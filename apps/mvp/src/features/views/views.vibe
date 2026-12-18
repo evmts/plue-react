@@ -57,18 +57,16 @@ export const show = (viewId: string, conversationId?: string) =>
       draft.conversationId = conversationId ?? null
     })
     if (conversationId !== undefined) try forConversation(conversationId)
-  }.pipe(
+  }
     // A local collection refuses only a row its own schema rejects, which an id never is: a bug, not a state.
-    Effect.orDie,
-  )
+    |> Effect.orDie(%)
 
 /** Dispatches the move: `view/set-state`, door `view`. Its outcome is the flow's to record (src/features/views/steps.ts). */
 export const move = (viewId: string, revision: number, event: Interactions.Event) =>
   effect {
-    try (try FlowDispatch).dispatch("view/set-state", { viewId, revision, event }, { door: "view" }).pipe(
-      Effect.ignore,
-    )
-  }.pipe(Effect.withSpan("views.move.dispatch"))
+    try ((try FlowDispatch).dispatch("view/set-state", { viewId, revision, event }, { door: "view" })
+      |> Effect.ignore(%))
+  } |> Effect.withSpan(%, "views.move.dispatch")
 
 export class Views extends Context.Service<Views, { readonly queries: ViewsQueries; readonly actions: ViewsActions }>()(
   "@smthrs/mvp/views/Views",

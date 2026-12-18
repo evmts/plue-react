@@ -28,12 +28,14 @@ export const admitIntent = effect (intent: WriteIntent, stage: "restore" | "retr
     return
   }
   const executionId = try executionOf(intent)
-  const id = engine ? undefined : try Uuid.v5(admissionNamespace(flow), executionId).pipe(Effect.provide(WebCrypto.layer), Effect.orDie)
+  const id = engine ? undefined : try (Uuid.v5(admissionNamespace(flow), executionId)
+    |> Effect.provide(%, WebCrypto.layer)
+    |> Effect.orDie(%))
   try identifyAdmission(intent, executionId, id)
   beginAttempt(receipts, intent.commandId, intent.commandId)
   if (stage === "restore" && intent.flow === "issue/create" && intent.draftId !== undefined) receipts.resumed.set(intent.payload.repo as string, id!)
   try recordAdmission(intent.commandId, intent.flow, stage, "recovered", started)
-  try effect {
+  try (effect {
     if (engine) {
       // Its line, if it has one, stays until its run finished (`settleFromRuns`).
       const { started: outcome, run } = try startOperation(flow, intent.payload, { executionId, door: intent.door ?? "button", scope })
@@ -45,13 +47,12 @@ export const admitIntent = effect (intent: WriteIntent, stage: "restore" | "retr
     const admitted = Option.isSome(result) && result.value !== "not_admitted"
     let cleaned = true
     if (admitted) {
-      const source = try admissionReceipt(clearMatchingDraft(intent, issues, todos).pipe(
-        Effect.flatMap(kept => kept ? Effect.void : Effect.fail("unconfirmed")),
-      ), intent.commandId, intent.flow, "source").pipe(Effect.result)
+      const source = try (admissionReceipt(clearMatchingDraft(intent, issues, todos)
+        |> Effect.flatMap(%, kept => kept ? Effect.void : Effect.fail("unconfirmed")), intent.commandId, intent.flow, "source") |> Effect.result(%))
       cleaned = source._tag === "Success"
     }
     try finishAdmission(intent, admitted, cleaned)
-  }.pipe(Effect.forkIn(scope, { startImmediately: true }))
+  } |> Effect.forkIn(%, scope, { startImmediately: true }))
 }
 
 /**
@@ -94,7 +95,7 @@ export const followRun = <A extends { readonly _tag: "Done" | "Failed" }>(intent
     const receipts = try Effect.serviceOption(WriteIntents)
     for (const store of Option.toArray(receipts)) store.answered.set(intent.executionId!, { flow: intent.flow, repo: try sync(() => repoOf(intent.payload)), state, at })
     try completeFromRun(intent, state)
-  }.pipe(Effect.forkIn(scope))
+  } |> Effect.forkIn(%, scope)
 
 /**
  * What the feed does, once per input per tab (`attempted`), for the engine operations whose run settled (`results`,
@@ -113,7 +114,7 @@ export const settleFromRuns = effect (results: ReadonlyMap<string, "done" | "fai
       continue
     }
     receipts.update(intent.commandId, { admitted: true, cleaned: false })
-    try completeFromRun(intent, state).pipe(Effect.forkIn(issues.scope, { startImmediately: true }))
+    try (completeFromRun(intent, state) |> Effect.forkIn(%, issues.scope, { startImmediately: true }))
   }
 }
 
@@ -145,7 +146,7 @@ const clearMatchingDraft = (intent: WriteIntent, issues: IssuesStore["Service"],
     const draft = try issues.drafts.get(key)
     if (Option.isSome(draft) && draft.value.body === (intent.payload.body ?? "") &&
       (intent.flow !== "issue/create" || draft.value.title.trim() === intent.payload.title)) {
-      try issues.drafts.delete(key).pipe(Effect.flatMap(write => write.persisted))
+      try (issues.drafts.delete(key) |> Effect.flatMap(%, write => write.persisted))
     }
   }
   if (intent.flow === "todo/commit" && intent.draftId !== undefined) {
@@ -153,8 +154,8 @@ const clearMatchingDraft = (intent: WriteIntent, issues: IssuesStore["Service"],
     const draft = try todos.drafts.get(intent.draftId)
     if (Option.isSome(draft) && draft.value.title.trim() === intent.payload.title && draft.value.prompt === intent.payload.prompt &&
       JSON.stringify(draft.value.acceptance) === JSON.stringify(intent.payload.acceptance ?? []) && draft.value.issue === intent.payload.issue) {
-      try todos.drafts.delete(intent.draftId).pipe(Effect.flatMap(write => write.persisted))
+      try (todos.drafts.delete(intent.draftId) |> Effect.flatMap(%, write => write.persisted))
     }
   }
   return intent.composer === undefined ? true : try clearComposerSource(intent.composer)
-}.pipe(Effect.orElseSucceed(() => false))
+} |> Effect.orElseSucceed(%, () => false)

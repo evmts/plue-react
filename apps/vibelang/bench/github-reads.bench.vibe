@@ -28,15 +28,16 @@ it.skipIf(!enabled)("public GitHub issues are projected, selected comments agree
         const cached = try publicReads(kv, undefined)
         const accounts = try Accounts.make()
         const actor = try accounts.choose("contributor")
-        provide Issues.IssueAuthority = { current: () => accounts.current().pipe(Effect.mapError(() => new IssueFailure({ reason: "unavailable" }))) }, PublicReads = { client: cached } {
-          const listed = try Issues.executeIssues("benchmark-public-issues", storage, issue).pipe(Effect.timeout("45 seconds"))
+        provide Issues.IssueAuthority = { current: () => accounts.current() |> Effect.mapError(%, () => new IssueFailure({ reason: "unavailable" })) }, PublicReads = { client: cached } {
+          const listed = try (Issues.executeIssues("benchmark-public-issues", storage, issue) |> Effect.timeout(%, "45 seconds"))
           const selected = listed.items.find(item => item.state === "closed" && item.comments > 0) ?? listed.items.find(item => item.comments > 0) ?? listed.items[0]!
-          const detailed = try Issues.executeIssues("benchmark-public-issues", storage, { ...issue, key: "public-read-2", number: selected.number }).pipe(Effect.timeout("45 seconds"))
+          const detailed = try (Issues.executeIssues("benchmark-public-issues", storage, { ...issue, key: "public-read-2", number: selected.number }) |> Effect.timeout(%, "45 seconds"))
           const repeated = try Issues.executeIssues("benchmark-public-issues", storage, { ...issue, key: "public-read-2", number: selected.number })
           const detail = detailed.items.find(item => item.number === selected.number)!
-          const comments = try GitHub.Issues.listComments(Issues.repository.owner, Issues.repository.name, selected.number).pipe(
-            GitHub.Calls.withToken(Redacted.make(""), Issues.repository.api), Effect.provideService(HttpClient.HttpClient, cached), Effect.timeout("20 seconds"),
-          )
+          const comments = try (GitHub.Issues.listComments(Issues.repository.owner, Issues.repository.name, selected.number)
+            |> GitHub.Calls.withToken(Redacted.make(""), Issues.repository.api)(%)
+            |> Effect.provideService(%, HttpClient.HttpClient, cached)
+            |> Effect.timeout(%, "20 seconds"))
           const actual = detail.notes.filter(note => !note.event)
           const sameComments = actual.length === comments.items.length && actual.every((note, index) => {
             const comment = comments.items[index]!
@@ -74,12 +75,13 @@ it.skipIf(!enabled)("public GitHub wiki bytes and revision agree while a private
         const accounts = try Accounts.make()
         const actor = try accounts.choose("contributor")
         try promise(() => kv.put(`wiki/draft/${actor.id}/index`, { page: "index", text: "Benchmark retained draft" }))
-        provide Wiki.WikiAuthority = { current: () => accounts.current().pipe(Effect.mapError(() => new WikiFailure({ reason: "unavailable" }))) }, PublicReads = { client: cached } {
-          const first = try Wiki.executeWiki("benchmark-public-wiki", storage, wiki).pipe(Effect.timeout("30 seconds"))
-          const again = try Wiki.executeWiki("benchmark-public-wiki", storage, { ...wiki, key: "public-read-2" }).pipe(Effect.timeout("30 seconds"))
-          const raw = try GitHub.Contents.getText(Wiki.wikiRepository.owner, Wiki.wikiRepository.name, `${Wiki.wikiRepository.root}/index.md`).pipe(
-            GitHub.Calls.withToken(Redacted.make(""), Wiki.wikiRepository.api), Effect.provideService(HttpClient.HttpClient, cached), Effect.timeout("20 seconds"),
-          )
+        provide Wiki.WikiAuthority = { current: () => accounts.current() |> Effect.mapError(%, () => new WikiFailure({ reason: "unavailable" })) }, PublicReads = { client: cached } {
+          const first = try (Wiki.executeWiki("benchmark-public-wiki", storage, wiki) |> Effect.timeout(%, "30 seconds"))
+          const again = try (Wiki.executeWiki("benchmark-public-wiki", storage, { ...wiki, key: "public-read-2" }) |> Effect.timeout(%, "30 seconds"))
+          const raw = try (GitHub.Contents.getText(Wiki.wikiRepository.owner, Wiki.wikiRepository.name, `${Wiki.wikiRepository.root}/index.md`)
+            |> GitHub.Calls.withToken(Redacted.make(""), Wiki.wikiRepository.api)(%)
+            |> Effect.provideService(%, HttpClient.HttpClient, cached)
+            |> Effect.timeout(%, "20 seconds"))
           const observed = first.pages.find(page => page.id === "index")
           const expected = Option.getOrUndefined(raw)
           const stored = try promise(() => kv.get(`wiki/draft/${actor.id}/index`)) as { readonly page: string; readonly text: string } | undefined

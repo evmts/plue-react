@@ -25,16 +25,15 @@ effect function answer(scripts: ReadonlyArray<Scripted>) {
   const ledger = ledgerOver(storage)
   const budget = try Budget.make(ledger, 1_000_000)
   const spend: Spend.Shape = { admit: (_day, reply, ceiling) => budget.admit(reply, ceiling), spend: (_day, reply, tokens, reported, ceiling) => budget.spend(reply, tokens, reported, ceiling) }
-  const flows = registration.pipe(
-    Layer.provideMerge(FlowEngine.layerMemory),
-    Layer.provide(Layer.mergeAll(
+  const flows = registration
+    |> Layer.provideMerge(%, FlowEngine.layerMemory)
+    |> Layer.provide(%, Layer.mergeAll(
       Layer.succeed(Replies, Objects.repliesOf(sequencer)), Layer.succeed(Tours, Objects.toursOf(sequencer, () => Effect.void)), Layer.succeed(Spend, spend),
       Layer.succeed(ChatModel, { model: scripted.model, unusable: "" }), Layer.succeed(HistoryTools, { history: unavailableHistory }),
-    )),
-  )
+    ))
   const engine = Context.get(try Layer.build(flows), FlowRuntime.FlowRuntime)
   try sequencer.post("one", "Bench", "Answer briefly.")
-  const ended = try exit(engine.execute(Reply, { executionId: "reply/m1", payload: { post: "m1" } }).pipe(Effect.timeout("20 seconds")))
+  const ended = try exit(engine.execute(Reply, { executionId: "reply/m1", payload: { post: "m1" } }) |> Effect.timeout(%, "20 seconds"))
   const snapshot = try sequencer.read(0)
   return { ended, entries: snapshot.entries, types: (try logOver(storage).read()).map(event => event.type), calls: try scripted.calls, spent: try ledger.read(Budget.SPENT), reserved: try ledger.read(Budget.RESERVED) }
 }

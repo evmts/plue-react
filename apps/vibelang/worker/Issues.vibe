@@ -111,7 +111,7 @@ export effect function githubHost(repo: Repository = repository, observe?: (item
     const items: Array<IssueRecord> = []
     const reviewers: Array<string> = []
     for (const value of raw) {
-      const i = try decodeIssue(value).pipe(Effect.mapError(() => new IssueFailure({ reason: "protocol" })))
+      const i = try (decodeIssue(value) |> Effect.mapError(%, () => new IssueFailure({ reason: "protocol" })))
       if (i.pull_request !== undefined) continue
       const labels = i.labels.map((l) => l.name)
       const assignee = i.assignees.flatMap((a) => a === null ? [] : [a.login]).join(", ")
@@ -176,17 +176,23 @@ export effect function githubHost(repo: Repository = repository, observe?: (item
         const permitted = (operation: GitHub.DelegationPolicy.Operation): Action.Keyed<GitHub.Delegation.Receipt, IssueFailure, never> => ({
           find: (name) => effect {
             const { connection, delegate } = try live
-            return try delegate.keyed(connection.person, connection.delegation, operation).find(name).pipe(Effect.provideService(HttpClient.HttpClient, http), Effect.mapError(issueFailureOf))
+            return try (delegate.keyed(connection.person, connection.delegation, operation).find(name)
+              |> Effect.provideService(%, HttpClient.HttpClient, http)
+              |> Effect.mapError(%, issueFailureOf))
           },
           perform: (name) => effect {
             const { connection, delegate } = try live
-            return try delegate.keyed(connection.person, connection.delegation, operation).perform(name).pipe(Effect.provideService(HttpClient.HttpClient, http), Effect.mapError(issueFailureOf))
+            return try (delegate.keyed(connection.person, connection.delegation, operation).perform(name)
+              |> Effect.provideService(%, HttpClient.HttpClient, http)
+              |> Effect.mapError(%, issueFailureOf))
           },
         })
         /** One idempotent write with no GitHub object of its own to adopt. */
         const written = effect (name: string, operation: GitHub.DelegationPolicy.Operation) => {
           const { connection, delegate } = try live
-          try delegate.write(connection.person, connection.delegation, try key(name), operation).pipe(Effect.provideService(HttpClient.HttpClient, http), Effect.mapError(issueFailureOf))
+          try (delegate.write(connection.person, connection.delegation, try key(name), operation)
+            |> Effect.provideService(%, HttpClient.HttpClient, http)
+            |> Effect.mapError(%, issueFailureOf))
         }
         if (request.op === "draft") {
           if (Option.isNone(writer)) throw new IssueFailure({ reason: "unavailable" })
@@ -263,10 +269,13 @@ export effect function githubHost(repo: Repository = repository, observe?: (item
         } else throw new IssueFailure({ reason: "unsupported" })
         return try read(existing.number)
       }
-      const run = (connection: Connection | undefined) => work.pipe(asPerson(connection, repo.api, http, delegate, reads), Effect.mapError((error) => {
+      const run = (connection: Connection | undefined) => work
+        |> asPerson(connection, repo.api, http, delegate, reads)(%)
+        |> Effect.mapError(%, (error) => {
         const failure = error._tag === "IssueFailure" ? error : issueFailureOf(error)
         return unwritten(fresh(), touched, failure.reason) ? new IssueFailure({ ...failure, unwritten: true }) : failure
-      }), Effect.tapError((failure) => connectFailure(failure.reason) && authority.lost !== undefined ? authority.lost() : Effect.void))
+      })
+        |> Effect.tapError(%, (failure) => connectFailure(failure.reason) && authority.lost !== undefined ? authority.lost() : Effect.void)
       // A delegation that ended must not hide public issues from its owner.
       if (readRetriesSignedOut(request.op, actor?.connection !== undefined) && actor?.connection !== undefined) {
         const first = try Effect.result(run(actor.connection))
@@ -288,7 +297,9 @@ export effect function serveIssues(hostId: string, storage: Storage, repo: Repos
   const actor = try authority.current()
   if (!objectMethod(request.method)) return HttpServerResponse.empty({ status: 405 })
   if (!withinBodyLimit(Number(request.headers["content-length"]), bodyLimit("issues"))) return HttpServerResponse.jsonUnsafe({ reason: "invalid" }, { status: 413 })
-  const body = request.method === "GET" ? { op: "read", number: 0, parent: 0, title: "", text: "", assignee: "", example: "", prior: "", key: `read-${try Clock.currentTimeMillis}` } : (request.json.pipe(Effect.provideService(HttpServerRequest.MaxBodySize, ByteSize.bytes(bodyLimit("issues"))), Effect.timeout("3 seconds")) catch () => undefined)
+  const body = request.method === "GET" ? { op: "read", number: 0, parent: 0, title: "", text: "", assignee: "", example: "", prior: "", key: `read-${try Clock.currentTimeMillis}` } : ((request.json
+    |> Effect.provideService(%, HttpServerRequest.MaxBodySize, ByteSize.bytes(bodyLimit("issues")))
+    |> Effect.timeout(%, "3 seconds")) catch () => undefined)
   const input = Schema.decodeUnknownOption(IssueRequest)(body)
   if (Option.isNone(input) || !requestKey(input.value.key)) return HttpServerResponse.jsonUnsafe({ reason: "invalid" }, { status: 400 })
   const payload = input.value
@@ -343,7 +354,7 @@ export effect function executeIssues(hostId: string, storage: Storage, payload: 
     const current = try authority.current()
     if (agentRefused(request.op, kindOf(current))) throw new IssueFailure({ reason: "forbidden" })
     const raw = try promise(() => storage.get("gates/state"))
-    const saved: typeof IssuesState.Type = raw === undefined ? { seq: 0, items: [], specification: emptySpecification } : try Schema.decodeUnknownEffect(IssuesState)(raw).pipe(Effect.mapError(() => new IssueFailure({ reason: "protocol" })))
+    const saved: typeof IssuesState.Type = raw === undefined ? { seq: 0, items: [], specification: emptySpecification } : try (Schema.decodeUnknownEffect(IssuesState)(raw) |> Effect.mapError(%, () => new IssueFailure({ reason: "protocol" })))
     if (!Number.isSafeInteger(saved.seq) || !revisionRoom(saved.seq)) throw new IssueFailure({ reason: "protocol" })
     if (request.op === "spec-revise" || request.op === "spec-review") {
       if (!issuePermission(roleOf(current), request.op)) throw new IssueFailure({ reason: "forbidden" })
@@ -373,7 +384,9 @@ export effect function executeIssues(hostId: string, storage: Storage, payload: 
   } }
   if (payload.recovery !== undefined && !requestKey(payload.recovery)) throw new IssueFailure({ reason: "invalid" })
   const { recovery, ...original } = payload
-  const runtime = (id: string) => Layer.merge(CloudflareRuntime.layer({ hostId, executionId: id, flow: flow._tag }, issueRegistration), RunInspection.layerWith({ flows: issueFlows })).pipe(Layer.provide(ObjectDatabase.layer(storage)), Layer.provide(Layer.succeed(IssueHost, host)))
+  const runtime = (id: string) => Layer.merge(CloudflareRuntime.layer({ hostId, executionId: id, flow: flow._tag }, issueRegistration), RunInspection.layerWith({ flows: issueFlows }))
+    |> Layer.provide(%, ObjectDatabase.layer(storage))
+    |> Layer.provide(%, Layer.succeed(IssueHost, host))
   // Only an explicit retry of a settled failure starts another execution. A lost success joins its receipt.
   const observed = try scoped(Effect.provide(effect {
     const polled = try Effect.result((try FlowRuntime.FlowRuntime).poll(flow, executionId))
@@ -382,7 +395,7 @@ export effect function executeIssues(hostId: string, storage: Storage, payload: 
   fresh = observed.fresh
   const failed = retriesSettledFailure(recovery !== undefined, observed.failed)
   const target = failed ? try issueRecoveryId(executionId, recovery!) : executionId
-  const result = try scoped(Effect.provide(effect {
+  const result = try (scoped(Effect.provide(effect {
     const engine = try FlowRuntime.FlowRuntime
     if (joinsReceipt(observed.fresh, failed)) {
       // A reused key joins only the exact request it first named; a changed payload is a typed refusal, never an engine conflict.
@@ -392,7 +405,7 @@ export effect function executeIssues(hostId: string, storage: Storage, payload: 
       if (Option.isNone(decoded) || Object.entries(original).some(([name, value]) => decoded.value[name as keyof IssueRequest] !== value)) throw new IssueFailure({ reason: "invalid" })
     }
     if (failed) {
-      const known = engine.poll(flow, target).pipe(Effect.as(true)) catch () => false
+      const known = (engine.poll(flow, target) |> Effect.as(%, true)) catch () => false
       if (!known) {
         // CloudflareRuntime's engine store always retries from a step (EngineStore's `retryFrom`).
         const retryFrom = engine.retryFrom!
@@ -417,7 +430,7 @@ export effect function executeIssues(hostId: string, storage: Storage, payload: 
       const inspection = try RunInspection.RunInspection
       const found = try Effect.result(inspection.payload(sourceId))
       const usedId = found._tag === "Failure" && found.failure._tag === "@smthrs/engine-store/RunNotFound" ? rootId : sourceId
-      const recorded = found._tag === "Success" ? found.success : try inspection.payload(usedId).pipe(Effect.mapError(() => new IssueFailure({ reason: "missing" })))
+      const recorded = found._tag === "Success" ? found.success : try (inspection.payload(usedId) |> Effect.mapError(%, () => new IssueFailure({ reason: "missing" })))
       // The run id names its op and key's digest, and only this function starts a run there: its payload is that request.
       const request = try Effect.orDie(Schema.decodeUnknownEffect(IssueRequest)(recorded.payload))
       // poll answers None for an unknown run; a store failure is unavailable, as everywhere in this execution.
@@ -427,17 +440,19 @@ export effect function executeIssues(hostId: string, storage: Storage, payload: 
       return { ...result, saved: { request, status: resumeStatus(completed !== undefined, completed?._tag === "Success"), unwritten: Option.isSome(failure) && failure.value.unwritten === true, selected: completed?._tag === "Success" ? completed.value.selected ?? request.number : request.number } }
     }
     return result
-  }, runtime(target))).pipe(
-    Effect.mapError((error) => error._tag === "IssueFailure" ? error : new IssueFailure({ reason: "unavailable" })),
-    Effect.catchDefect((defect) => RetryPolicy.errorTag(defect) === "@smthrs/flow/DeadlineExceeded"
-      ? Effect.logWarning("vibelang.issues.deadline").pipe(Effect.annotateLogs({ op: payload.op }), Effect.andThen(Metric.update(Metric.withAttributes(Metric.counter("vibelang_issue_deadline", { incremental: true }), { op: payload.op }), 1)), Effect.andThen(Effect.fail(new IssueFailure({ reason: "unavailable", code: "unavailable" }))))
-      : Effect.die(defect)),
-  )
+  }, runtime(target)))
+    |> Effect.mapError(%, (error) => error._tag === "IssueFailure" ? error : new IssueFailure({ reason: "unavailable" }))
+    |> Effect.catchDefect(%, (defect) => RetryPolicy.errorTag(defect) === "@smthrs/flow/DeadlineExceeded"
+      ? (Effect.logWarning("vibelang.issues.deadline")
+        |> Effect.annotateLogs(%, { op: payload.op })
+        |> Effect.andThen(%, Metric.update(Metric.withAttributes(Metric.counter("vibelang_issue_deadline", { incremental: true }), { op: payload.op }), 1))
+        |> Effect.andThen(%, Effect.fail(new IssueFailure({ reason: "unavailable", code: "unavailable" }))))
+      : Effect.die(defect)))
   return { ...result, role: roleOf(actor), connected: actor?.connection !== undefined }
 }
 
 /** Unconfigured sign-in still leaves GitHub's public issues readable. */
 export function publicIssues(hostId: string, storage: Storage, reads?: HttpClient.HttpClient) {
-  const served = serveIssues(hostId, storage).pipe(Effect.provideService(IssueAuthority, { current: () => Effect.succeed(undefined) }))
-  return (reads === undefined ? served : Effect.provideService(served, PublicReads, { client: reads })).pipe(Effect.provide(FetchHttpClient.layer))
+  const served = serveIssues(hostId, storage) |> Effect.provideService(%, IssueAuthority, { current: () => Effect.succeed(undefined) })
+  return (reads === undefined ? served : Effect.provideService(served, PublicReads, { client: reads })) |> Effect.provide(%, FetchHttpClient.layer)
 }

@@ -61,7 +61,7 @@ export const check = (page: {
     try annotateCurrentSpan({ "smithers.web.outcome": "refused" })
     try recordAgentOpening({ mode, outcome: "refused", reason: checked.reason })
     throw new WebPageRefused({ reason: checked.reason })
-  }.pipe(withOpenSpan(mode))
+  } |> withOpenSpan(mode)(%)
 }
 
 /** What a refused request to ChatApi means to the step, and the outcome it is counted as. */
@@ -90,7 +90,7 @@ export const preview = (page: CheckedPage) =>
     try annotateCurrentSpan({ "smithers.web.outcome": failed.outcome })
     try recordAgentOpening({ mode: page.mode, outcome: failed.outcome })
     throw failed.error
-  }.pipe(withOpenSpan(page.mode))
+  } |> withOpenSpan(page.mode)(%)
 
 /** What a card or a framed page shows of the page while it loads: its title, description and icon, when it has them. */
 const previewProps = ({ title, description, icon }: PreviewedPage["preview"]) => ({
@@ -130,7 +130,7 @@ export const show = ({ page, preview }: PreviewedPage) =>
       framing: preview.framing,
       ...(preview.title === undefined ? {} : { title: preview.title }),
     } satisfies WebPageOpened
-  }.pipe(withOpenSpan(page.mode))
+  } |> withOpenSpan(page.mode)(%)
 
 /** Registers `app/web/open` with its steps, over the host's `WebPolicy`, `PreviewClient` and `ViewsClient`. */
 export const registration = Interpreter.layerWithImplementations(

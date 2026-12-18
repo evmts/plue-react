@@ -48,7 +48,7 @@ export class Sharing extends Context.Service<
           },
         })
       },
-    ).pipe(Layer.provideMerge(SharingStore.layer(config)))
+    ) |> Layer.provideMerge(%, SharingStore.layer(config))
 }
 
 /** The sharing layer's value: what frontends get. */

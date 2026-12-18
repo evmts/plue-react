@@ -6,7 +6,7 @@ const config = (values: Record<string, string>) => Effect.provide(ConfigProvider
 
 // The fuzzer finishes any execution it starts, so a starved run is the report it leaves: zero executions.
 it.effect("a fuzz target that ran no execution fails and names its budget and the host load", () => effect {
-  const outcome = try Effect.result(gate("gate/starved", Duration.millis(250), Option.none(), { executions: 0 }).pipe(Effect.provide(NodeServices.layer)))
+  const outcome = try Effect.result(gate("gate/starved", Duration.millis(250), Option.none(), { executions: 0 }) |> Effect.provide(%, NodeServices.layer))
   expect(outcome._tag).toBe("Failure")
   if (outcome._tag === "Failure") {
     expect(outcome.failure._tag).toBe("NoExecution")
@@ -15,13 +15,13 @@ it.effect("a fuzz target that ran no execution fails and names its budget and th
 })
 
 it.effect("the gate passes a target that ran its property, and an explicit replay-only run", () => effect {
-  try gate("gate/fed", Duration.millis(250), Option.none(), { executions: 1 }).pipe(Effect.provide(NodeServices.layer))
-  try gate("gate/replay", Duration.millis(250), Option.some(0), { executions: 0 }).pipe(Effect.provide(NodeServices.layer))
+  try (gate("gate/fed", Duration.millis(250), Option.none(), { executions: 1 }) |> Effect.provide(%, NodeServices.layer))
+  try (gate("gate/replay", Duration.millis(250), Option.some(0), { executions: 0 }) |> Effect.provide(%, NodeServices.layer))
 })
 
 it.live("run passes a target that executed, and FUZZ_EXECUTIONS=0 replays without executing", () => effect {
-  try run("gate/fed", Schema.Int, (n) => Number.isInteger(n)).pipe(config({ FUZZ_BUDGET: "200 millis", FUZZ_SEED: "1" }))
-  try run("gate/replay", Schema.Int, () => false).pipe(config({ FUZZ_BUDGET: "200 millis", FUZZ_SEED: "1", FUZZ_EXECUTIONS: "0" }))
+  try (run("gate/fed", Schema.Int, (n) => Number.isInteger(n)) |> config({ FUZZ_BUDGET: "200 millis", FUZZ_SEED: "1" })(%))
+  try (run("gate/replay", Schema.Int, () => false) |> config({ FUZZ_BUDGET: "200 millis", FUZZ_SEED: "1", FUZZ_EXECUTIONS: "0" })(%))
 }, 30_000)
 
 /** The receipt a run leaves for `name`, as `run` writes it. */
@@ -34,12 +34,12 @@ effect function receipt(name: string) {
 
 // A target whose saved failures take longer to replay than a short budget declares a floor, so it still searches.
 it.live("a target's minimum budget outlasts a shorter FUZZ_BUDGET, and a longer FUZZ_BUDGET still wins", () => effect {
-  try run("gate/floor", Schema.Int, (n) => Number.isInteger(n), undefined, { minimum: "400 millis" }).pipe(config({ FUZZ_BUDGET: "1 millis", FUZZ_SEED: "1" }))
+  try (run("gate/floor", Schema.Int, (n) => Number.isInteger(n), undefined, { minimum: "400 millis" }) |> config({ FUZZ_BUDGET: "1 millis", FUZZ_SEED: "1" })(%))
   const floored = try receipt("gate--floor")
   expect(floored.budget).toBe(400)
   expect(floored.elapsedMs).toBeGreaterThanOrEqual(400)
   expect(floored.stats.executions).toBeGreaterThan(0)
-  try run("gate/floor", Schema.Int, (n) => Number.isInteger(n), undefined, { minimum: "400 millis" }).pipe(config({ FUZZ_BUDGET: "600 millis", FUZZ_SEED: "1" }))
+  try (run("gate/floor", Schema.Int, (n) => Number.isInteger(n), undefined, { minimum: "400 millis" }) |> config({ FUZZ_BUDGET: "600 millis", FUZZ_SEED: "1" })(%))
   expect((try receipt("gate--floor")).budget).toBe(600)
 }, 30_000)
 
@@ -57,16 +57,16 @@ it.live("a target whose saved-failure replay outlasts its budget still runs its 
       return Number.isInteger(n)
     }
     const values = { FUZZ_SEED: "1", FUZZ_CORPUS: corpus }
-    const saved = try Effect.result(run("gate/slow-replay", Schema.Int, property).pipe(config({ ...values, FUZZ_BUDGET: "200 millis" })))
+    const saved = try Effect.result(run("gate/slow-replay", Schema.Int, property) |> config({ ...values, FUZZ_BUDGET: "200 millis" })(%))
     expect(saved._tag).toBe("Failure")
     failing = false
-    try run("gate/slow-replay", Schema.Int, property).pipe(config({ ...values, FUZZ_BUDGET: "1 millis" }))
+    try (run("gate/slow-replay", Schema.Int, property) |> config({ ...values, FUZZ_BUDGET: "1 millis" })(%))
     const fed = try receipt("gate--slow-replay")
     expect(fed.floor).toBe(FLOOR)
     expect(fed.stats.regressions).toBe(1)
     expect(fed.stats.executions).toBe(FLOOR)
     // A fast target passes its floor within the budget, and the budget decides how far past it the search goes.
-    try run("gate/fed", Schema.Int, (n) => Number.isInteger(n)).pipe(config({ ...values, FUZZ_BUDGET: "200 millis" }))
+    try (run("gate/fed", Schema.Int, (n) => Number.isInteger(n)) |> config({ ...values, FUZZ_BUDGET: "200 millis" })(%))
     expect((try receipt("gate--fed")).stats.executions).toBeGreaterThan(FLOOR)
     try fs.remove(corpus, { recursive: true })
   }
@@ -83,14 +83,14 @@ it.live("FUZZ_FLOOR_ONLY runs a target's floor and no more, the same values for 
       const values: Array<number> = []
       seen.push(values)
       const settings = try fresh()
-      try run("gate/floor-only", Schema.Int, (n) => { values.push(n); return true }).pipe(config(settings))
+      try (run("gate/floor-only", Schema.Int, (n) => { values.push(n); return true }) |> config(settings)(%))
       expect((try receipt("gate--floor-only")).stats.executions).toBe(FLOOR)
       try fs.remove(settings.FUZZ_CORPUS, { recursive: true })
     }
     expect(seen[0]!.length).toBe(FLOOR)
     expect(seen[1]).toEqual(seen[0])
     const settings = try fresh()
-    try run("issues/steered-host", Schema.Int, (n) => Number.isInteger(n)).pipe(config(settings))
+    try (run("issues/steered-host", Schema.Int, (n) => Number.isInteger(n)) |> config(settings)(%))
     expect((try receipt("issues--steered-host")).stats.executions).toBe(FLOORS["issues/steered-host"])
     try fs.remove(settings.FUZZ_CORPUS, { recursive: true })
   }

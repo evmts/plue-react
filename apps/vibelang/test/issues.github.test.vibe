@@ -48,7 +48,7 @@ describe("issues on real GitHub through smithers.sh's delegation", () => {
       const path = `docs/design/vips/proposal-${w.label}.md`
       try w.client.request("POST", `/repos/${FULL}/git/refs`, { ref: `refs/heads/${branch}`, sha: main.object.sha })
       const contents = try Effect.try(() => Base64.encode("# A seeded proposal\n"))
-      try GitHub.Commits.createOnBranch(TEST_REPOSITORY.owner, TEST_REPOSITORY.name, { branch, expectedHeadOid: main.object.sha, headline: "A seeded proposal", additions: [{ path, contents }], deletions: [] }).pipe(Effect.provideService(GitHub.GitHubClient.GitHubClient, w.client))
+      try (GitHub.Commits.createOnBranch(TEST_REPOSITORY.owner, TEST_REPOSITORY.name, { branch, expectedHeadOid: main.object.sha, headline: "A seeded proposal", additions: [{ path, contents }], deletions: [] }) |> Effect.provideService(%, GitHub.GitHubClient.GitHubClient, w.client))
       const pull = try w.client.request("POST", `/repos/${FULL}/pulls`, { title: `VIP: ${w.label}`, head: branch, base: "main", body: "Seeded review" }, { schema: Opened })
       w.reviews.push({ number: pull.number, branch })
       try w.client.request("POST", `/repos/${FULL}/pulls/${pull.number}/reviews`, { event: "COMMENT", body: "Reviewed." })

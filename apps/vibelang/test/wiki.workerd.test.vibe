@@ -12,7 +12,7 @@ describe("wiki in live workerd", () => {
   beforeAll(async () => { api = await runPromise(serveApi()) }, deadline(120_000))
   afterAll(async () => { await api?.dispose() })
   it.live("replays numbered openings, refuses unknown pages and journals each request as a flow", () => effect {
-    provide LiveFactory(api!.origin).pipe(Layer.provide(FetchHttpClient.layer)), FetchHttpClient.layer {
+    provide (LiveFactory(api!.origin) |> Layer.provide(%, FetchHttpClient.layer)), FetchHttpClient.layer {
       const factory = try Factory
       try factory.openWiki("wiki-live", "rulings")
       try factory.openWiki("wiki-live", "decisions/0014-agent-tour")

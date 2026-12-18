@@ -74,18 +74,17 @@ effect function hostWith(calls: Ref.Ref<number>) {
 const body = { op: "new", number: 0, parent: 0, title: "a task", text: "do it", assignee: "", example: "", prior: "", key: "k1" }
 
 function post(origin: string, payload: unknown, cookie = "") {
-  return HttpClientRequest.post(origin + "/api/issues").pipe(
-    HttpClientRequest.setHeader("origin", ORIGIN),
-    HttpClientRequest.setHeader("cookie", cookie),
-    HttpClientRequest.bodyJsonUnsafe(payload),
-  )
+  return HttpClientRequest.post(origin + "/api/issues")
+    |> HttpClientRequest.setHeader(%, "origin", ORIGIN)
+    |> HttpClientRequest.setHeader(%, "cookie", cookie)
+    |> HttpClientRequest.bodyJsonUnsafe(%, payload)
 }
 
 effect function signIn(http: HttpClient.HttpClient, origin: string, code: string) {
   const start = try http.execute(HttpClientRequest.get(origin + "/api/auth/sign-in"))
   const state = new URL(start.headers["location"] ?? "").searchParams.get("state") ?? ""
   const stateCookie = cookieOf(start, "__Host-vibelang-sign-in")
-  const callback = try http.execute(HttpClientRequest.get(`${origin}${Accounts.CALLBACK}?state=${state}&code=${code}`).pipe(HttpClientRequest.setHeader("cookie", stateCookie)))
+  const callback = try http.execute(HttpClientRequest.get(`${origin}${Accounts.CALLBACK}?state=${state}&code=${code}`) |> HttpClientRequest.setHeader(%, "cookie", stateCookie))
   return cookieOf(callback, Accounts.SESSION)
 }
 
@@ -107,29 +106,29 @@ describe("the issues boundary over the accounts object", () => {
       const accounts = try Accounts.make("issues-test", storage, setupWith(github([{ id: 1, login: "will" }, { id: 7, login: "ada" }])))
       try HttpServer.serveEffect(accounts.fetch)
       const origin = originOf(try HttpServer.HttpServer)
-      provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+      provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
         const http = try HttpClient.HttpClient
         const read = try (try http.execute(HttpClientRequest.get(origin + "/api/issues"))).json
         const person = try signIn(http, origin, "7")
         const maintainer = try signIn(http, origin, "1")
         const anonymous = try http.execute(post(origin, body))
         const written = try (try http.execute(post(origin, body, person))).json
-        const promoted = try (try http.execute(HttpClientRequest.get(origin + "/api/auth/session").pipe(HttpClientRequest.setHeader("cookie", person)))).json
+        const promoted = try (try http.execute(HttpClientRequest.get(origin + "/api/auth/session") |> HttpClientRequest.setHeader(%, "cookie", person))).json
         const commented = try http.execute(post(origin, { ...body, op: "comment", key: "k2" }, person))
         const linked = try http.execute(post(origin, { ...body, op: "link", key: "k3" }, person))
         const committed = try (try http.execute(post(origin, { ...body, op: "commit", key: "k4" }, maintainer))).json
         const proposed = try http.execute(post(origin, { ...body, op: "propose", key: "k5", example: "x", prior: "y" }, person))
         const repeated = try (try http.execute(post(origin, body, person))).json
         const callsNow = try Ref.get(calls)
-        const method = try http.execute(HttpClientRequest.setMethod(HttpClientRequest.get(origin + "/api/issues"), "DELETE").pipe(HttpClientRequest.setHeader("origin", ORIGIN)))
-        const tooLong = try http.execute(HttpClientRequest.post(origin + "/api/issues").pipe(
-          HttpClientRequest.setHeader("origin", ORIGIN), HttpClientRequest.setHeader("cookie", person),
-          HttpClientRequest.bodyText("x".repeat(33_000)),
-        ))
-        const badJson = try http.execute(HttpClientRequest.post(origin + "/api/issues").pipe(
-          HttpClientRequest.setHeader("origin", ORIGIN), HttpClientRequest.setHeader("cookie", person),
-          HttpClientRequest.bodyText("{"),
-        ))
+        const method = try http.execute(HttpClientRequest.setMethod(HttpClientRequest.get(origin + "/api/issues"), "DELETE") |> HttpClientRequest.setHeader(%, "origin", ORIGIN))
+        const tooLong = try http.execute(HttpClientRequest.post(origin + "/api/issues")
+          |> HttpClientRequest.setHeader(%, "origin", ORIGIN)
+          |> HttpClientRequest.setHeader(%, "cookie", person)
+          |> HttpClientRequest.bodyText(%, "x".repeat(33_000)))
+        const badJson = try http.execute(HttpClientRequest.post(origin + "/api/issues")
+          |> HttpClientRequest.setHeader(%, "origin", ORIGIN)
+          |> HttpClientRequest.setHeader(%, "cookie", person)
+          |> HttpClientRequest.bodyText(%, "{"))
         const badKey = try http.execute(post(origin, { ...body, key: "has space" }, person))
         try Effect.try(() => {
           expect(read).toMatchObject({ seq: 1, role: "viewer", connected: false })
@@ -156,7 +155,7 @@ describe("the issues boundary over the accounts object", () => {
       const accounts = try Accounts.make("issues-failures", storage, setupWith(github([{ id: 1, login: "will" }])))
       try HttpServer.serveEffect(accounts.fetch)
       const origin = originOf(try HttpServer.HttpServer)
-      provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+      provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
         const http = try HttpClient.HttpClient
         const maintainer = try signIn(http, origin, "1")
         const cases: ReadonlyArray<readonly [string, number]> = [
@@ -191,7 +190,7 @@ describe("the issues boundary over the accounts object", () => {
       const accounts = try Accounts.make("issues-recovery", storage, setupWith(github([{ id: 1, login: "will" }])))
       try HttpServer.serveEffect(accounts.fetch)
       const origin = originOf(try HttpServer.HttpServer)
-      provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+      provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
         const http = try HttpClient.HttpClient
         const maintainer = try signIn(http, origin, "1")
         const first = try http.execute(post(origin, { ...body, key: "k-rec" }, maintainer))
@@ -220,7 +219,7 @@ describe("the issues boundary over the accounts object", () => {
       const accounts = try Accounts.make("issues-resume", storage, setupWith(github([{ id: 1, login: "will" }, { id: 7, login: "ada" }])))
       try HttpServer.serveEffect(accounts.fetch)
       const origin = originOf(try HttpServer.HttpServer)
-      provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+      provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
         const http = try HttpClient.HttpClient
         const person = try signIn(http, origin, "7")
         try http.execute(post(origin, { ...body, key: "k-done" }, person))
@@ -242,11 +241,10 @@ describe("the issues boundary over the accounts object", () => {
   it.effect("answers 404 for a path outside /api/issues, and serves public reads with no account host", () => effect {
     const storage = (try Effect.try(() => objectStorage())) as unknown as Storage
     const elsewhere = HttpServerRequest.fromWeb(try HttpClientRequest.toWeb(HttpClientRequest.get("https://factory.example/api/other")))
-    const notFound = try Issues.serveIssues("direct", storage).pipe(
-      Effect.provideService(Issues.IssueAuthority, { current: () => succeed(undefined) }),
-      Effect.provideService(HttpServerRequest.HttpServerRequest, elsewhere),
-      Effect.provide(FetchHttpClient.layer),
-    )
+    const notFound = try (Issues.serveIssues("direct", storage)
+      |> Effect.provideService(%, Issues.IssueAuthority, { current: () => succeed(undefined) })
+      |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, elsewhere)
+      |> Effect.provide(%, FetchHttpClient.layer))
     try Effect.try(() => expect(notFound.status).toBe(404))
   })
 })

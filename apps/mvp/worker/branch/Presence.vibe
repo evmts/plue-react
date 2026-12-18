@@ -40,7 +40,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) => 
       fields.code = code
       return HttpServerResponse.jsonUnsafe({ code }, { status, headers: noStore })
     }
-    const response = try effect {
+    const response = try (effect {
       if (request.method !== "GET") return HttpServerResponse.empty({ status: 405, headers: { allow: "GET" } })
       if (!(try Effect.sync(() => isUpgrade(request)))) return refuse(426, "upgrade")
       if (!(try Effect.sync(() => sameOrigin(request)))) return refuse(403, "origin")
@@ -48,12 +48,11 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) => 
       fields.branchId = branchId.toLowerCase()
       const actor = try (try Sessions).resolve
       if (Option.isNone(actor)) return refuse(401, "authentication")
-      const branch = try branchAccess(actor, branchId.toLowerCase()).pipe(Effect.provide(database))
+      const branch = try (branchAccess(actor, branchId.toLowerCase()) |> Effect.provide(%, database))
       if (branch === undefined) return refuse(404, "not_found")
       if (!canView(branch.access)) return refuse(403, "forbidden")
       fields.access = branch.access
-      const admission = try SocketAccess.admit(actor.value, { kind: "branch", branchId: branch.branchId }, branch.access)
-        .pipe(Effect.provide(database))
+      const admission = try (SocketAccess.admit(actor.value, { kind: "branch", branchId: branch.branchId }, branch.access) |> Effect.provide(%, database))
       if (admission._tag === "ended") return refuse(401, "authentication")
       if (admission._tag === "stale") return refuse(503, "unavailable")
       const joined = try (try Rooms).join(branch.branchId, {
@@ -66,21 +65,20 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) => 
       })
       fields.outcome = "joined"
       return joined
-    }.pipe(
-      Effect.catchCause((cause) =>
+    }
+      |> Effect.catchCause(%, (cause) =>
         Effect.sync(() => {
           fields.errorCode = codeOf(Cause.squash(cause))
           return refuse(503, "unavailable")
         })
-      ),
-    )
+      ))
     fields.status = response.status
     fields.durationMs = (try Clock.currentTimeMillis) - startedAt
     const outcome = String(fields.outcome ?? fields.code ?? "method")
     try Metric.update(Metric.withAttributes(joins, { outcome }), 1)
     try Effect.annotateCurrentSpan({ "http.response.status_code": response.status, outcome })
-    try Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
+    try (Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
       "branch.room",
-    ).pipe(Effect.annotateLogs({ ...fields, outcome }))
+    ) |> Effect.annotateLogs(%, { ...fields, outcome }))
     return response
-  }.pipe(Effect.withSpan("branch.room", { kind: "server" }))
+  } |> Effect.withSpan(%, "branch.room", { kind: "server" })

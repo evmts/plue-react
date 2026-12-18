@@ -158,9 +158,9 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
       const outcome = String(fields.outcome ?? fields.code ?? "refused")
       try Metric.update(Metric.withAttributes(requests, { route, outcome }), 1)
       try annotateCurrentSpan({ "http.response.status_code": response.status, outcome })
-      try logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
+      try (logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
         `terminal.${route}`,
-      ).pipe(annotateLogs({ ...fields, outcome }))
+      ) |> annotateLogs(%, { ...fields, outcome }))
       return response
     }, `terminal.${route}`, { kind: "server" })
 
@@ -177,53 +177,52 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
     return try recorded("open", (fields) =>
       effect {
         if (request.method !== "POST") return HttpServerResponse.empty({ status: 405, headers: { allow: "POST" } })
-        const actor = try sessions.resolve.pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, request))
+        const actor = try (sessions.resolve |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, request))
         if (Option.isNone(actor)) return refuse(fields, 401, "authentication")
         // A terminal is the person's own shell; the agent runs commands as jobs (decision 0017 slice 0).
         if (try refusesPersonOnly(actor.value, "terminal/open")) return refuse(fields, 403, "person_only")
-        const body = try readBounded(request, MAX_OPEN_BODY_BYTES).pipe(result)
+        const body = try (readBounded(request, MAX_OPEN_BODY_BYTES) |> result(%))
         if (body._tag === "Failure") return refuse(fields, body.failure.reason === "too_large" ? 413 : 400, "invalid")
-        const decoded = try decodeOpen(body.success).pipe(option)
+        const decoded = try (decodeOpen(body.success) |> option(%))
         if (Option.isNone(decoded)) return refuse(fields, 400, "invalid")
         const terminalId = decoded.value.terminalId.toLowerCase()
         const branchId = decoded.value.branchId.toLowerCase()
         fields.terminalId = terminalId
         fields.branchId = branchId
-        const branch = try branchAccess(actor, branchId).pipe(Effect.provide(database))
+        const branch = try (branchAccess(actor, branchId) |> Effect.provide(%, database))
         if (branch === undefined) return refuse(fields, 404, "not_found")
         if (!canEdit(branch.access)) return refuse(fields, 403, "forbidden")
-        if (!(try ComputeAccess.canRunMachine(actor.value).pipe(Effect.provide(database)))) return refuse(fields, 403, "members_only")
+        if (!(try (ComputeAccess.canRunMachine(actor.value) |> Effect.provide(%, database)))) return refuse(fields, 403, "members_only")
         // No terminal on a locked branch, nor yet on a restricted one, whose writers come with 0007's modes.
         if (branch.mode !== "open") return refuse(fields, 409, "locked")
         // A shell's exit reaches the browser socket immediately, but its row can still say open. A new open
         // checks only this person's existing shell before admission; otherwise the unique live-row fence would
         // keep returning the dead terminal forever. A resend of the same id retains its idempotency contract.
-        const live = try liveOf(branchId, actor.value.subject.id).pipe(Effect.provide(database))
+        const live = try (liveOf(branchId, actor.value.subject.id) |> Effect.provide(%, database))
         if (live?.status === "open" && live.id !== terminalId &&
           !(try (try TerminalSockets).alive(branchId, live.id, actor.value.subject.id))) {
-          try markLost(live.id).pipe(Effect.provide(database))
+          try (markLost(live.id) |> Effect.provide(%, database))
           fields.recoveredTerminalId = live.id
           try Metric.update(recoveries, 1)
           try annotateCurrentSpan({ "smithers.terminal.recovered": true })
         }
         // The terminal keeps the role on the branch's repository its host re-checks shares with (decision 0079).
-        const admitted = try admit(terminalId, branchId, { ...actor.value, role: branch.role }).pipe(
-          Effect.provide(database),
-        )
+        const admitted = try (admit(terminalId, branchId, { ...actor.value, role: branch.role })
+          |> Effect.provide(%, database))
         if (admitted === undefined) return refuse(fields, 409, "id_taken")
         if (admitted.terminalId === terminalId) {
           const { owner, name } = partsOf(branch.repoId)
-          const namespace = try namespaceOf(branch.branchId).pipe(Effect.provide(database))
-          const forge = try forgeOf(branch.branchId).pipe(Effect.provide(database))
+          const namespace = try (namespaceOf(branch.branchId) |> Effect.provide(%, database))
+          const forge = try (forgeOf(branch.branchId) |> Effect.provide(%, database))
           // A resend starts the same execution, a no-op, so an open whose first start was lost still gets one.
-          const started = try starter.start(TerminalOpen, {
+          const started = try (starter.start(TerminalOpen, {
             executionId: try sync(() => openExecutionId(terminalId)),
             payload: {
               terminalId,
               ownerId: actor.value.subject.id,
               branch: { branchId, owner, name, branch: branch.name, ...(namespace === "ephemeral" ? { namespace } : {}), ...(forge === undefined ? {} : { forge }) },
             },
-          }).pipe(result)
+          }) |> result(%))
           if (started._tag === "Failure") {
             fields.errorCode = started.failure._tag
             return refuse(fields, 503, "unavailable")
@@ -234,14 +233,13 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
           { terminalId: admitted.terminalId },
           { status: admitted.created ? 202 : 200, headers: noStore },
         )
-      }.pipe(
-        catchCause((cause) =>
+      }
+        |> catchCause(%, (cause) =>
           sync(() => {
             fields.errorCode = codeOf(Cause.squash(cause))
             return refuse(fields, 503, "unavailable")
           })
-        ),
-      ))
+        ))
   }
 
   /** `GET /api/shapes/terminals?branch=<id>`; sessions unreadable, 503 (worker/ShapeAccess.ts). */
@@ -252,10 +250,9 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
       const named = new URL(request.url, "http://localhost").searchParams.get("branch")
       const actor = try ShapeAccess.actor
       const found = named !== null && isUuid(named)
-        ? try branchAccess(actor, named.toLowerCase()).pipe(
-          Effect.provide(database),
-          mapError(() => ShapeAccess.unavailable),
-        )
+        ? try (branchAccess(actor, named.toLowerCase())
+          |> Effect.provide(%, database)
+          |> mapError(%, () => ShapeAccess.unavailable))
         : undefined
       const branch = found !== undefined && canView(found.access) ? found.branchId : NO_BRANCH
       return { table: TERMINALS_TABLE, where: "branch_id = $1", params: { "1": branch } }
@@ -276,26 +273,25 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         if (!(try sync(() => sameOrigin(request)))) return refuse(fields, 403, "origin")
         if (!isUuid(terminalId)) return refuse(fields, 404, "not_found")
         fields.terminalId = terminalId.toLowerCase()
-        const actor = try sessions.resolve.pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, request))
-        const [row] = try flatMap(SqlClient.SqlClient, (sql) =>
+        const actor = try (sessions.resolve |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, request))
+        const [row] = try (flatMap(SqlClient.SqlClient, (sql) =>
           sql<{ readonly branchId: string; readonly ownerId: string; readonly status: string }>`
             SELECT branch_id AS "branchId", owner_id AS "ownerId", status FROM terminal_sessions
-            WHERE id = ${terminalId.toLowerCase()}`).pipe(Effect.provide(database))
+            WHERE id = ${terminalId.toLowerCase()}`) |> Effect.provide(%, database))
         if (row === undefined) return refuse(fields, 404, "not_found")
         if (Option.isNone(actor)) return refuse(fields, 401, "authentication")
-        const branch = try branchAccess(actor, row.branchId).pipe(Effect.provide(database))
+        const branch = try (branchAccess(actor, row.branchId) |> Effect.provide(%, database))
         // A terminal's branch is never deleted while its rows stand (the foreign key).
         if (!canView(branch!.access)) return refuse(fields, 403, "forbidden")
-        if (!(try ComputeAccess.canRunMachine(actor.value).pipe(Effect.provide(database)))) return refuse(fields, 403, "members_only")
+        if (!(try (ComputeAccess.canRunMachine(actor.value) |> Effect.provide(%, database)))) return refuse(fields, 403, "members_only")
         const access = canEdit(branch!.access) ? "write" : "read"
         fields.access = access
         if (row.status !== "open") return refuse(fields, 409, row.status)
         if (!(try sockets.alive(row.branchId, terminalId.toLowerCase(), row.ownerId))) {
-          try markLost(terminalId.toLowerCase()).pipe(Effect.provide(database))
+          try (markLost(terminalId.toLowerCase()) |> Effect.provide(%, database))
           return refuse(fields, 410, "lost")
         }
-        const admission = try SocketAccess.admit(actor.value, { kind: "terminal", branchId: row.branchId }, access)
-          .pipe(Effect.provide(database))
+        const admission = try (SocketAccess.admit(actor.value, { kind: "terminal", branchId: row.branchId }, access) |> Effect.provide(%, database))
         if (admission._tag === "ended") return refuse(fields, 401, "authentication")
         if (admission._tag === "stale") return refuse(fields, 503, "unavailable")
         const attachment = {
@@ -306,18 +302,16 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
           principal: actor.value.subject.id,
           role: branch!.role,
         } as const
-        const attached = try sockets.attach(row.branchId, attachment)
-          .pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, request))
+        const attached = try (sockets.attach(row.branchId, attachment) |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, request))
         fields.outcome = "attached"
         return attached
-      }.pipe(
-        catchCause((cause) =>
+      }
+        |> catchCause(%, (cause) =>
           sync(() => {
             fields.errorCode = codeOf(Cause.squash(cause))
             return refuse(fields, 503, "unavailable")
           })
-        ),
-      ))
+        ))
   }
 
   return { open, shape, connect }

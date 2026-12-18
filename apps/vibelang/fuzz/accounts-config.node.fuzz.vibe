@@ -46,7 +46,9 @@ effect function configuredAs(input: typeof ConfigInput.Type) {
     const value = input[key as keyof typeof names]
     if (value !== null) values[name] = value
   }
-  const setup = try scoped(configured().pipe(Effect.provide(FetchHttpClient.layer), Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(values)))))
+  const setup = try scoped(configured()
+    |> Effect.provide(%, FetchHttpClient.layer)
+    |> Effect.provide(%, ConfigProvider.layer(ConfigProvider.fromUnknown(values))))
   const origin = input.origin
   const canonical = origin === "https://factory.example" || origin === "http://127.0.0.1:8787" || origin === "http://localhost:5178" || origin === "http://[::1]:1337"
   const valid = input.id !== null && input.secret !== null && input.signing === "fixture-only-signing-secret-32-chars"

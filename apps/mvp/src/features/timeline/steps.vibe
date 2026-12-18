@@ -36,13 +36,13 @@ export interface SpanClaim {
  * message, which every device syncs. A daily cap answers `capped`; an outage `unavailable`.
  */
 export class SummaryLedger extends Context.Service<SummaryLedger, {
-  readonly claim: (claim: { readonly messageId: string; readonly revision: string; readonly owner: string; readonly reason: SummaryReason }) => Effect.Effect<boolean, SummaryFailed>
-  readonly record: (record: { readonly messageId: string; readonly revision: string; readonly owner: string; readonly summary: string }) => Effect.Effect<void, SummaryFailed>
+  readonly claim: (claim: { readonly messageId: string; readonly revision: string; readonly owner: string; readonly reason: SummaryReason }) => boolean!SummaryFailed
+  readonly record: (record: { readonly messageId: string; readonly revision: string; readonly owner: string; readonly summary: string }) => void!SummaryFailed
   /** Frees a claim whose model never answered, so the message gets its summary once a model can make it. */
-  readonly release: (claim: { readonly messageId: string; readonly revision: string; readonly owner: string }) => Effect.Effect<void, SummaryFailed>
-  readonly claimSpans: (claim: SpanClaim) => Effect.Effect<boolean, SummaryFailed>
-  readonly recordSpans: (record: SpanClaim & { readonly spans: ReadonlyArray<StoredSpan> }) => Effect.Effect<void, SummaryFailed>
-  readonly releaseSpans: (claim: Omit<SpanClaim, "read">) => Effect.Effect<void, SummaryFailed>
+  readonly release: (claim: { readonly messageId: string; readonly revision: string; readonly owner: string }) => void!SummaryFailed
+  readonly claimSpans: (claim: SpanClaim) => boolean!SummaryFailed
+  readonly recordSpans: (record: SpanClaim & { readonly spans: ReadonlyArray<StoredSpan> }) => void!SummaryFailed
+  readonly releaseSpans: (claim: Omit<SpanClaim, "read">) => void!SummaryFailed
 }>()("timeline/SummaryLedger") {
   static readonly layer = (origin: string) => Layer.effect(SummaryLedger, effect {
     const client = (try HttpClient.HttpClient)
@@ -50,28 +50,33 @@ export class SummaryLedger extends Context.Service<SummaryLedger, {
       code: status === 429 ? "capped" : status >= 500 || status === 408 ? "server" : "refused",
     })
     const post = <A>(body: Readonly<Record<string, unknown>>, answer: Schema.Codec<A, unknown>) =>
-      client.execute(HttpClientRequest.post(`${origin}${TIMELINE_SUMMARIES_ROUTE}`).pipe(HttpClientRequest.bodyJsonUnsafe(body))).pipe(
-        Effect.mapError(() => new SummaryFailed({ code: "server" })),
-        Effect.flatMap(response => response.status === 200
-          ? response.json.pipe(Effect.flatMap(Schema.decodeUnknownEffect(answer)), Effect.mapError(() => new SummaryFailed({ code: "server" })))
-          : Effect.fail(failure(response.status))),
-        Effect.timeoutOrElse({ duration: "15 seconds", orElse: () => Effect.fail(new SummaryFailed({ code: "server" })) }),
-      )
+      client.execute(HttpClientRequest.post(`${origin}${TIMELINE_SUMMARIES_ROUTE}`) |> HttpClientRequest.bodyJsonUnsafe(%, body))
+        |> Effect.mapError(%, () => new SummaryFailed({ code: "server" }))
+        |> Effect.flatMap(%, response => response.status === 200
+          ? (response.json
+            |> Effect.flatMap(%, Schema.decodeUnknownEffect(answer))
+            |> Effect.mapError(%, () => new SummaryFailed({ code: "server" })))
+          : Effect.fail(failure(response.status)))
+        |> Effect.timeoutOrElse(%, { duration: "15 seconds", orElse: () => Effect.fail(new SummaryFailed({ code: "server" })) })
     return SummaryLedger.of({
-      claim: claim => post({ op: "claim", ...claim }, Schema.Struct({ claimed: Schema.Boolean })).pipe(
-        Effect.map(answer => answer.claimed), Effect.withSpan("timeline.summary.claim.post"),
-      ),
-      record: record => post({ op: "record", ...record }, Schema.Struct({ recorded: Schema.Literal(true) })).pipe(
-        Effect.asVoid, Effect.withSpan("timeline.summary.record.post"),
-      ),
-      release: claim => post({ op: "release", ...claim }, Released).pipe(Effect.asVoid, Effect.withSpan("timeline.summary.release.post")),
-      claimSpans: claim => post({ op: "claim_spans", ...claim }, Schema.Struct({ claimed: Schema.Boolean })).pipe(
-        Effect.map(answer => answer.claimed), Effect.withSpan("timeline.phases.claim.post"),
-      ),
-      recordSpans: record => post({ op: "record_spans", ...record }, Schema.Struct({ recorded: Schema.Literal(true) })).pipe(
-        Effect.asVoid, Effect.withSpan("timeline.phases.record.post"),
-      ),
-      releaseSpans: claim => post({ op: "release_spans", ...claim }, Released).pipe(Effect.asVoid, Effect.withSpan("timeline.phases.release.post")),
+      claim: claim => post({ op: "claim", ...claim }, Schema.Struct({ claimed: Schema.Boolean }))
+        |> Effect.map(%, answer => answer.claimed)
+        |> Effect.withSpan(%, "timeline.summary.claim.post"),
+      record: record => post({ op: "record", ...record }, Schema.Struct({ recorded: Schema.Literal(true) }))
+        |> Effect.asVoid(%)
+        |> Effect.withSpan(%, "timeline.summary.record.post"),
+      release: claim => post({ op: "release", ...claim }, Released)
+        |> Effect.asVoid(%)
+        |> Effect.withSpan(%, "timeline.summary.release.post"),
+      claimSpans: claim => post({ op: "claim_spans", ...claim }, Schema.Struct({ claimed: Schema.Boolean }))
+        |> Effect.map(%, answer => answer.claimed)
+        |> Effect.withSpan(%, "timeline.phases.claim.post"),
+      recordSpans: record => post({ op: "record_spans", ...record }, Schema.Struct({ recorded: Schema.Literal(true) }))
+        |> Effect.asVoid(%)
+        |> Effect.withSpan(%, "timeline.phases.record.post"),
+      releaseSpans: claim => post({ op: "release_spans", ...claim }, Released)
+        |> Effect.asVoid(%)
+        |> Effect.withSpan(%, "timeline.phases.release.post"),
     })
   })
 }
@@ -99,8 +104,8 @@ const failure = (error: unknown) => {
   return new SummaryFailed({ code: "unavailable" })
 }
 /** A step that fails frees its claim when its model never answered. */
-const releasing = (release: Effect.Effect<void, SummaryFailed>) =>
-  <A, R>(step: Effect.Effect<A, SummaryFailed, R>) =>
+const releasing = (release: void!SummaryFailed) =>
+  <A, R>(step: A!SummaryFailed!R) =>
     Effect.tapError(step, error => RELEASING.has(error.code) ? Effect.ignore(release) : Effect.void)
 const textOf = (events: Parameters<typeof ModelEvent.settledMessage>[0]) =>
   ModelEvent.settledMessage(events).message.content.filter(part => part.type === "text").map(part => part.text).join("")
@@ -150,19 +155,21 @@ export const summarize = ({ request: payload, owner }: { readonly request: Summa
   const held = { messageId: payload.id, revision: payload.revision, owner }
   const claimed = (try ledger.claim({ ...held, reason }))
   if (!claimed) {
-    try (Effect.logDebug("timeline.summary").pipe(Effect.annotateLogs({ outcome: "taken", reason })))
+    try (Effect.logDebug("timeline.summary") |> Effect.annotateLogs(%, { outcome: "taken", reason }))
     return { outcome: "taken" as const }
   }
   const seat = (try SummarySeat)
   try Metric.update(summaryCalls, 1)
-  const result = (try (ModelStep.run({ name: "timeline/summary/model", ...seat, request: summaryRequest(payload) }).pipe(Effect.mapError(failure), releasing(ledger.release(held)))))
-  if (result.error) return try (Effect.fail(failure(result.error)).pipe(releasing(ledger.release(held))))
+  const result = (try (ModelStep.run({ name: "timeline/summary/model", ...seat, request: summaryRequest(payload) })
+    |> Effect.mapError(%, failure)
+    |> releasing(ledger.release(held))(%)))
+  if (result.error) return try (Effect.fail(failure(result.error)) |> releasing(ledger.release(held))(%))
   const summary = cleanSummary(textOf(result.events))
   if (summary === undefined) return try new SummaryFailed({ code: "invalid" })
   try ledger.record({ ...held, summary })
-  try (Effect.logInfo("timeline.summary").pipe(Effect.annotateLogs({ outcome: "ready", replayed: result.replayed, reason })))
+  try (Effect.logInfo("timeline.summary") |> Effect.annotateLogs(%, { outcome: "ready", replayed: result.replayed, reason }))
   return { summary }
-}.pipe(Effect.withSpan("timeline.summary", { attributes: { role: "summary" } }))
+} |> Effect.withSpan(%, "timeline.summary", { attributes: { role: "summary" } })
 
 /**
  * Claims one segmentation, asks the summary role's model for its spans and records them on the messages they start at.
@@ -173,23 +180,25 @@ export const segment = ({ request: payload, owner }: { readonly request: Segment
   const claim = { messageId: payload.anchorId, level: payload.level, revision: payload.revision, owner, read: (try sync(() => readOf(payload.items))) }
   const held = { messageId: claim.messageId, level: claim.level, revision: claim.revision, owner }
   if (!(try ledger.claimSpans(claim))) {
-    try (Effect.logDebug("timeline.phases").pipe(Effect.annotateLogs({ outcome: "taken", level: payload.level })))
+    try (Effect.logDebug("timeline.phases") |> Effect.annotateLogs(%, { outcome: "taken", level: payload.level }))
     return { outcome: "taken" as const }
   }
   const seat = (try SummarySeat)
   try Metric.update(phaseCalls, 1)
-  const result = (try (ModelStep.run({ name: "timeline/phases/model", ...seat, request: segmentRequest(payload) }).pipe(Effect.mapError(failure), releasing(ledger.releaseSpans(held)))))
-  if (result.error) return try (Effect.fail(failure(result.error)).pipe(releasing(ledger.releaseSpans(held))))
+  const result = (try (ModelStep.run({ name: "timeline/phases/model", ...seat, request: segmentRequest(payload) })
+    |> Effect.mapError(%, failure)
+    |> releasing(ledger.releaseSpans(held))(%)))
+  if (result.error) return try (Effect.fail(failure(result.error)) |> releasing(ledger.releaseSpans(held))(%))
   const spans = try sync(() => cleanSpans(textOf(result.events), payload))
   // An unusable answer is asked again next time the app opens, within the daily cap: a kept claim would freeze the
   // conversation's phases at this point for ever.
-  if (spans === undefined) return try (Effect.fail(new SummaryFailed({ code: "invalid" })).pipe(Effect.tapError(() => Effect.ignore(ledger.releaseSpans(held)))))
+  if (spans === undefined) return try (Effect.fail(new SummaryFailed({ code: "invalid" })) |> Effect.tapError(%, () => Effect.ignore(ledger.releaseSpans(held))))
   try ledger.recordSpans({ ...claim, spans })
-  try (Effect.logInfo("timeline.phases").pipe(Effect.annotateLogs({
+  try (Effect.logInfo("timeline.phases") |> Effect.annotateLogs(%, {
     outcome: "ready", replayed: result.replayed, level: payload.level, items: payload.items.length, phases: spans.length,
-  })))
+  }))
   return { spans: spans.length }
-}.pipe(Effect.withSpan("timeline.phases", { attributes: { role: "summary", level: payload.level } }))
+} |> Effect.withSpan(%, "timeline.phases", { attributes: { role: "summary", level: payload.level } })
 
 const claimOwner = ClaimOwner.toLayer(() => Effect.sync(() => WebCrypto.defaultValue().randomUUID()))
 export const registration = Layer.merge(

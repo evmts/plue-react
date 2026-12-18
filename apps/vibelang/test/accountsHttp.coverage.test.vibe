@@ -20,7 +20,7 @@ describe("sign-in over the object's real HTTP boundary", () => {
       const initialRuns = try Effect.try(runs)
       provide FetchHttpClient.layer {
         const http = try HttpClient.HttpClient
-        const attempt = (body: unknown, address: string) => http.execute(post(origin, "/api/auth/device", body).pipe(HttpClientRequest.setHeader("cf-connecting-ip", address)))
+        const attempt = (body: unknown, address: string) => http.execute(post(origin, "/api/auth/device", body) |> HttpClientRequest.setHeader(%, "cf-connecting-ip", address))
         const bad = try attempt({}, "192.0.2.1")
         const statuses: number[] = []
         for (let i = 0; i < 11; i++) statuses.push((try attempt({ token: "junk" + i }, "192.0.2.1")).status)
@@ -41,7 +41,7 @@ describe("sign-in over the object's real HTTP boundary", () => {
   it.live("signs a person in through the real callback, serves their session, and signs them out durably", () => scoped(effect {
     provide NodeHttpServer.layerTest {
       const { origin, storage } = try serve(setupWith(github([{ id: 7, login: "ada" }])))
-      provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+      provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
         const http = try HttpClient.HttpClient
         const anonymous = try (try http.execute(get(origin, "/api/auth/session"))).json
         const { cookie, start, callback, state } = try signIn(http, origin, "7")
@@ -87,7 +87,7 @@ describe("sign-in over the object's real HTTP boundary", () => {
   it.live("rejects callbacks with a wrong or stale state, a long code, and an unknown person", () => scoped(effect {
     provide NodeHttpServer.layerTest {
       const { origin, storage } = try serve(setupWith(github([{ id: 7, login: "ada" }])))
-      provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+      provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
         const http = try HttpClient.HttpClient
         const start = try http.execute(get(origin, "/api/auth/sign-in"))
         const location = start.headers["location"] ?? ""
@@ -116,7 +116,7 @@ describe("sign-in over the object's real HTTP boundary", () => {
   it.live("turns a GitHub exchange refusal into the sign-in redirect", () => scoped(effect {
     provide NodeHttpServer.layerTest {
       try serve(setupWith(github([{ id: 0, login: "zero" }], ["exchange"])))
-      provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+      provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
         const http = try HttpClient.HttpClient
         const failed = try signIn(http, originOf(try HttpServer.HttpServer), "7")
         try Effect.try(() => {
@@ -130,7 +130,7 @@ describe("sign-in over the object's real HTTP boundary", () => {
   it.live("turns a GitHub user refusal into the sign-in redirect", () => scoped(effect {
     provide NodeHttpServer.layerTest {
       try serve(setupWith(github([{ id: 7, login: "ada" }], ["user"])))
-      provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+      provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
         const http = try HttpClient.HttpClient
         const failed = try signIn(http, originOf(try HttpServer.HttpServer), "7")
         try Effect.try(() => {
@@ -144,7 +144,7 @@ describe("sign-in over the object's real HTTP boundary", () => {
   it.live("refuses a callback whose person has no positive integer id", () => scoped(effect {
     provide NodeHttpServer.layerTest {
       try serve(setupWith(github([{ id: 0, login: "zero" }])))
-      provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+      provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
         const http = try HttpClient.HttpClient
         const zero = try signIn(http, originOf(try HttpServer.HttpServer), "0")
         try Effect.try(() => {
@@ -160,7 +160,7 @@ describe("grants over the object's real HTTP boundary", () => {
   it.live("checks every grant against current roles, lists members, and streams grant events", () => scoped(effect {
     provide NodeHttpServer.layerTest {
       const { origin, accounts } = try serve(setupWith(github([{ id: 1, login: "will" }, { id: 4, login: "rira" }])))
-      provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+      provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
         const http = try HttpClient.HttpClient
         const maintainer = (try signIn(http, origin, "1")).cookie
         const person = (try signIn(http, origin, "4")).cookie
@@ -172,19 +172,19 @@ describe("grants over the object's real HTTP boundary", () => {
         const peerDenied = try http.execute(post(origin, "/api/roles", { id: "5", role: "contributor" }, person))
         const demoted = try http.execute(post(origin, "/api/roles", { id: "4", role: "community" }, maintainer))
         const lastMaintainer = try http.execute(post(origin, "/api/roles", { id: "1", role: "new" }, maintainer))
-        const badJson = try http.execute(HttpClientRequest.post(origin + "/api/roles").pipe(
-          HttpClientRequest.setHeader("origin", ORIGIN), HttpClientRequest.setHeader("cookie", maintainer), HttpClientRequest.bodyText("{"),
-        ))
+        const badJson = try http.execute(HttpClientRequest.post(origin + "/api/roles")
+          |> HttpClientRequest.setHeader(%, "origin", ORIGIN)
+          |> HttpClientRequest.setHeader(%, "cookie", maintainer)
+          |> HttpClientRequest.bodyText(%, "{"))
         const badId = try http.execute(post(origin, "/api/roles", { id: "0", role: "new" }, maintainer))
         const badRole = try http.execute(post(origin, "/api/roles", { id: "4", role: "viewer" }, maintainer))
-        const crossOrigin = try http.execute(HttpClientRequest.post(origin + "/api/roles").pipe(
-          HttpClientRequest.setHeader("origin", "https://other.example"), HttpClientRequest.setHeader("cookie", maintainer),
-          HttpClientRequest.bodyJsonUnsafe({ id: "4", role: "new" }),
-        ))
-        const crossOriginSignOut = try http.execute(HttpClientRequest.post(origin + "/api/auth/sign-out").pipe(
-          HttpClientRequest.setHeader("origin", "https://other.example"),
-          HttpClientRequest.setHeader("cookie", person),
-        ))
+        const crossOrigin = try http.execute(HttpClientRequest.post(origin + "/api/roles")
+          |> HttpClientRequest.setHeader(%, "origin", "https://other.example")
+          |> HttpClientRequest.setHeader(%, "cookie", maintainer)
+          |> HttpClientRequest.bodyJsonUnsafe(%, { id: "4", role: "new" }))
+        const crossOriginSignOut = try http.execute(HttpClientRequest.post(origin + "/api/auth/sign-out")
+          |> HttpClientRequest.setHeader(%, "origin", "https://other.example")
+          |> HttpClientRequest.setHeader(%, "cookie", person))
         const notFound = try http.execute(get(origin, "/api/nope", maintainer))
         const wrongMethod = try http.execute(post(origin, "/api/auth/session", {}, maintainer))
         try Effect.try(() => {
@@ -211,7 +211,9 @@ describe("grants over the object's real HTTP boundary", () => {
         })
         const events = try http.execute(get(origin, "/api/roles/events?after=0", maintainer))
         const seen = try Ref.make("")
-        const reader = fork events.stream.pipe(Stream.decodeText(), Stream.runForEach((chunk) => Ref.update(seen, (text) => text + chunk)))
+        const reader = fork (events.stream
+          |> Stream.decodeText()(%)
+          |> Stream.runForEach(%, (chunk) => Ref.update(seen, (text) => text + chunk)))
         const text = try untilSse(seen)
         try Fiber.interrupt(reader)
         const session = try (try http.execute(get(origin, "/api/auth/session", person))).json
@@ -231,22 +233,22 @@ describe("grants over the object's real HTTP boundary", () => {
   it.live("bounds grant bodies by declared length and by streamed bytes", () => scoped(effect {
     provide NodeHttpServer.layerTest {
       const { origin, accounts } = try serve(setupWith(github([{ id: 1, login: "will" }, { id: 4, login: "rira" }])))
-      provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+      provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
         const http = try HttpClient.HttpClient
         const maintainer = (try signIn(http, origin, "1")).cookie
-        const tooLong = try http.execute(HttpClientRequest.post(origin + "/api/roles").pipe(
-          HttpClientRequest.setHeader("origin", ORIGIN), HttpClientRequest.setHeader("cookie", maintainer),
-          HttpClientRequest.bodyText("x".repeat(3000)),
-        ))
+        const tooLong = try http.execute(HttpClientRequest.post(origin + "/api/roles")
+          |> HttpClientRequest.setHeader(%, "origin", ORIGIN)
+          |> HttpClientRequest.setHeader(%, "cookie", maintainer)
+          |> HttpClientRequest.bodyText(%, "x".repeat(3000)))
         const chunk = new TextEncoder().encode(JSON.stringify({ id: "8", role: "community" }))
-        const chunked = try http.execute(HttpClientRequest.post(origin + "/api/roles").pipe(
-          HttpClientRequest.setHeader("origin", ORIGIN), HttpClientRequest.setHeader("cookie", maintainer),
-          HttpClientRequest.bodyStream(Stream.succeed(chunk), { contentType: "application/json" }),
-        ))
-        const largeChunked = try http.execute(HttpClientRequest.post(origin + "/api/roles").pipe(
-          HttpClientRequest.setHeader("origin", ORIGIN), HttpClientRequest.setHeader("cookie", maintainer),
-          HttpClientRequest.bodyStream(Stream.succeed(new TextEncoder().encode("x".repeat(3000))), { contentType: "application/json" }),
-        ))
+        const chunked = try http.execute(HttpClientRequest.post(origin + "/api/roles")
+          |> HttpClientRequest.setHeader(%, "origin", ORIGIN)
+          |> HttpClientRequest.setHeader(%, "cookie", maintainer)
+          |> HttpClientRequest.bodyStream(%, Stream.succeed(chunk), { contentType: "application/json" }))
+        const largeChunked = try http.execute(HttpClientRequest.post(origin + "/api/roles")
+          |> HttpClientRequest.setHeader(%, "origin", ORIGIN)
+          |> HttpClientRequest.setHeader(%, "cookie", maintainer)
+          |> HttpClientRequest.bodyStream(%, Stream.succeed(new TextEncoder().encode("x".repeat(3000))), { contentType: "application/json" }))
         const granted = try accounts.role("8")
         try Effect.try(() => {
           expect(tooLong.status).toBe(413)
@@ -261,7 +263,7 @@ describe("grants over the object's real HTTP boundary", () => {
   it.live("answers unavailable when an injected storage failure reaches the handler", () => scoped(effect {
     provide NodeHttpServer.layerTest {
       const { origin, storage } = try serve(setupWith(github([{ id: 1, login: "will" }])))
-      provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+      provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
         const http = try HttpClient.HttpClient
         const maintainer = (try signIn(http, origin, "1")).cookie
         const members = try http.execute(get(origin, "/api/roles", maintainer))
@@ -281,33 +283,31 @@ describe("grants over the object's real HTTP boundary", () => {
   it.live("answers a slow body at its read deadline", () => scoped(effect {
     provide NodeHttpServer.layerTest {
       const { origin, accounts } = try serve(setupWith(github([{ id: 1, login: "will" }])))
-      provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+      provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
         const http = try HttpClient.HttpClient
         const maintainer = (try signIn(http, origin, "1")).cookie
-        const pending = HttpServerRequest.fromClientRequest(HttpClientRequest.post(`${ORIGIN}/api/roles`).pipe(
-          HttpClientRequest.setHeader("origin", ORIGIN),
-          HttpClientRequest.setHeader("cookie", maintainer),
-          HttpClientRequest.bodyStream(Stream.concat(Stream.succeed(new TextEncoder().encode("{\"id\"")), Stream.never), { contentType: "application/json" }),
-        ))
-        const response = try accounts.fetch.pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, pending))
+        const pending = HttpServerRequest.fromClientRequest(HttpClientRequest.post(`${ORIGIN}/api/roles`)
+          |> HttpClientRequest.setHeader(%, "origin", ORIGIN)
+          |> HttpClientRequest.setHeader(%, "cookie", maintainer)
+          |> HttpClientRequest.bodyStream(%, Stream.concat(Stream.succeed(new TextEncoder().encode("{\"id\"")), Stream.never), { contentType: "application/json" }))
+        const response = try (accounts.fetch |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, pending))
         try Effect.try(() => expect(response.status).toBe(408))
       }
     }
   }), 30_000)
 
   it.effect("refuses a request whose absolute URL names another origin, whatever its method", () => effect {
-    const accounts = try Accounts.make("absolute", (try Effect.try(() => objectStorage())) as unknown as Storage, setupWith(github([]))).pipe(Effect.provideService(HttpClient.HttpClient, offline))
+    const accounts = try (Accounts.make("absolute", (try Effect.try(() => objectStorage())) as unknown as Storage, setupWith(github([]))) |> Effect.provideService(%, HttpClient.HttpClient, offline))
     const foreignRead = HttpServerRequest.fromWeb(
       try HttpClientRequest.toWeb(HttpClientRequest.get("http://other.example/api/auth/session")),
     ).modify({ url: "http://other.example/api/auth/session" })
     const foreignWrite = HttpServerRequest.fromWeb(
-      try HttpClientRequest.toWeb(HttpClientRequest.post(`${ORIGIN}/api/roles`).pipe(
-        HttpClientRequest.setHeader("origin", ORIGIN),
-        HttpClientRequest.bodyText("{}"),
-      )),
+      try HttpClientRequest.toWeb(HttpClientRequest.post(`${ORIGIN}/api/roles`)
+        |> HttpClientRequest.setHeader(%, "origin", ORIGIN)
+        |> HttpClientRequest.bodyText(%, "{}")),
     ).modify({ url: "http://other.example/api/roles" })
-    const read = try accounts.fetch.pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, foreignRead))
-    const write = try accounts.fetch.pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, foreignWrite))
+    const read = try (accounts.fetch |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, foreignRead))
+    const write = try (accounts.fetch |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, foreignWrite))
     try Effect.try(() => {
       expect(read.status).toBe(403)
       expect(write.status).toBe(403)
@@ -318,7 +318,7 @@ describe("connecting GitHub for issues", () => {
   it.live("requires a session and validates every resume parameter", () => scoped(effect {
     provide NodeHttpServer.layerTest {
       const { origin } = try serve(setupWith(github([{ id: 7, login: "ada" }])))
-      provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+      provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
         const http = try HttpClient.HttpClient
         const anonymous = try http.execute(post(origin, "/api/auth/connect", {}))
         const { cookie } = try signIn(http, origin, "7")
@@ -340,21 +340,21 @@ describe("the principal seam and the disabled host", () => {
   it.live("binds sandbox compute to signed owners and same-origin writes", () => scoped(effect {
     provide NodeHttpServer.layerTest {
       const { origin } = try serve(setupWith(github([{ id: 1, login: "will" }, { id: 4, login: "rira" }])))
-      provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+      provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
         const http = try HttpClient.HttpClient
         const person = (try signIn(http, origin, "4")).cookie
         const maintainer = (try signIn(http, origin, "1")).cookie
         const anonymous = try (try http.execute(get(origin, "/__principal"))).json
         const newcomer = try (try http.execute(get(origin, "/__principal", person))).json
-        const cross = try (try http.execute(HttpClientRequest.post(origin + "/__principal").pipe(
-          HttpClientRequest.setHeader("origin", "https://other.example"), HttpClientRequest.setHeader("cookie", person),
-          HttpClientRequest.bodyJsonUnsafe({}),
-        ))).json
+        const cross = try (try http.execute(HttpClientRequest.post(origin + "/__principal")
+          |> HttpClientRequest.setHeader(%, "origin", "https://other.example")
+          |> HttpClientRequest.setHeader(%, "cookie", person)
+          |> HttpClientRequest.bodyJsonUnsafe(%, {}))).json
         try http.execute(post(origin, "/api/roles", { id: "4", role: "contributor" }, maintainer))
-        const sameOrigin = try (try http.execute(HttpClientRequest.post(origin + "/__principal").pipe(
-          HttpClientRequest.setHeader("origin", origin), HttpClientRequest.setHeader("cookie", person),
-          HttpClientRequest.bodyJsonUnsafe({}),
-        ))).json
+        const sameOrigin = try (try http.execute(HttpClientRequest.post(origin + "/__principal")
+          |> HttpClientRequest.setHeader(%, "origin", origin)
+          |> HttpClientRequest.setHeader(%, "cookie", person)
+          |> HttpClientRequest.bodyJsonUnsafe(%, {}))).json
         const promoted = try (try http.execute(get(origin, "/__principal", person))).json
         try Effect.try(() => {
           expect(anonymous).toEqual({ owner: "", role: "viewer" })
@@ -371,7 +371,7 @@ describe("the principal seam and the disabled host", () => {
     provide NodeHttpServer.layerTest {
       try HttpServer.serveEffect(Accounts.disabled())
       const origin = originOf(try HttpServer.HttpServer)
-      provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+      provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
         const http = try HttpClient.HttpClient
         const session = try (try http.execute(get(origin, "/api/auth/session"))).json
         const signInUnavailable = try http.execute(get(origin, "/api/auth/sign-in"))
@@ -388,13 +388,13 @@ describe("the principal seam and the disabled host", () => {
 
 describe("direct identity and permission answers", () => {
   it.effect("resolves the bootstrap maintainer, every action's least role, and records participation once", () => effect {
-    const accounts = try Accounts.make("direct", (try Effect.try(() => objectStorage())) as unknown as Storage, setupWith(github([]))).pipe(Effect.provideService(HttpClient.HttpClient, offline))
+    const accounts = try (Accounts.make("direct", (try Effect.try(() => objectStorage())) as unknown as Storage, setupWith(github([]))) |> Effect.provideService(%, HttpClient.HttpClient, offline))
     const anonymous = try accounts.current(undefined)
     const bootstrap = try accounts.role("1")
     const newcomer = try accounts.role("9")
     const checks = try Effect.forEach(
       ["read", "ask", "tour", "people", "issue", "comment", "vip", "action", "sandbox", "triage", "merge", "settings", "roles"] as const,
-      (action) => Effect.zip(accounts.allowed("1", action), accounts.allowed("", action)).pipe(Effect.map((pair) => [action, ...pair] as const)),
+      (action) => Effect.zip(accounts.allowed("1", action), accounts.allowed("", action)) |> Effect.map(%, (pair) => [action, ...pair] as const),
     )
     try accounts.participation(undefined)
     try Effect.try(() => {
@@ -411,7 +411,7 @@ describe("direct identity and permission answers", () => {
   })
 
   it.effect("skips the bootstrap grant when the configured maintainer is not a numeric id", () => effect {
-    const accounts = try Accounts.make("no-bootstrap", (try Effect.try(() => objectStorage())) as unknown as Storage, setupWith(github([]), "0")).pipe(Effect.provideService(HttpClient.HttpClient, offline))
+    const accounts = try (Accounts.make("no-bootstrap", (try Effect.try(() => objectStorage())) as unknown as Storage, setupWith(github([]), "0")) |> Effect.provideService(%, HttpClient.HttpClient, offline))
     const role = try accounts.role("1")
     const allowed = try accounts.allowed("1", "roles")
     try Effect.try(() => {
@@ -423,7 +423,7 @@ describe("direct identity and permission answers", () => {
   it.live("promotes a signed-in person to community once through participation", () => scoped(effect {
     provide NodeHttpServer.layerTest {
       const { origin, accounts } = try serve(setupWith(github([{ id: 7, login: "ada" }])))
-      provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+      provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
         const http = try HttpClient.HttpClient
         const { cookie } = try signIn(http, origin, "7")
         const value = cookie.slice(Accounts.SESSION.length + 1)

@@ -131,32 +131,32 @@ export const make = <E, R>(repository: { readonly id: string }, database: Layer.
           const rawHostname = route.hostname
           const hostname = try Effect.sync(() => normalizeHostname(rawHostname))
           if (hostname === undefined) return refuse(400, "invalid_hostname")
-          const row = try Store.read(hostname).pipe(Effect.provide(database))
+          const row = try (Store.read(hostname) |> Effect.provide(%, database))
           const pollId = Option.isSome(row) && row.value.repoId === repo ? row.value.pollId : null
           const authority = try Effect.sync(() => WriteAuthority.protectedOf(actor.value))
-          const started = try starter.start(DomainFlows.Remove, {
+          const started = try (starter.start(DomainFlows.Remove, {
             executionId,
             // The flow asks again before it touches the provider or the row (DomainFlows.vibe).
             payload: { authority, repoId: repo, hostname, actorId: actor.value.subject.id, pollId },
-          }).pipe(Effect.result)
+          }) |> Effect.result(%))
           if (started._tag === "Failure") return refuse(503, "unavailable")
           fields.outcome = "removing"
           return HttpServerResponse.jsonUnsafe({ hostname }, { status: 202, headers: noStore })
         }
-        const body = try readBounded(request, MAX_DOMAIN_BODY_BYTES).pipe(Effect.result)
+        const body = try (readBounded(request, MAX_DOMAIN_BODY_BYTES) |> Effect.result(%))
         if (body._tag === "Failure") {
           return body.failure.reason === "too_large" ? refuse(413, "too_large") : refuse(400, "invalid")
         }
-        const decoded = try decodeAdd(body.success).pipe(Effect.option)
+        const decoded = try (decodeAdd(body.success) |> Effect.option(%))
         if (Option.isNone(decoded)) return refuse(400, "invalid")
         const hostname = try Effect.sync(() => normalizeHostname(decoded.value.hostname))
         if (hostname === undefined) return refuse(400, "invalid_hostname")
         const ownHost = new URL(request.originalUrl, "http://localhost").hostname
         if ((try Effect.sync(() => isUnder(hostname, provider.value.zone))) || hostname === ownHost) return refuse(400, "reserved")
-        const holder = try Store.holder(hostname).pipe(Effect.provide(database))
+        const holder = try (Store.holder(hostname) |> Effect.provide(%, database))
         if (Option.isSome(holder) && holder.value !== repo) return refuse(409, "taken")
         const authority = try Effect.sync(() => WriteAuthority.protectedOf(actor.value))
-        const started = try starter.start(DomainFlows.Verify, {
+        const started = try (starter.start(DomainFlows.Verify, {
           executionId,
           payload: {
             authority,
@@ -166,7 +166,7 @@ export const make = <E, R>(repository: { readonly id: string }, database: Layer.
             pollId: executionId,
             refresh: Option.isSome(holder),
           },
-        }).pipe(Effect.result)
+        }) |> Effect.result(%))
         if (started._tag === "Failure") return refuse(503, "unavailable")
         fields.outcome = Option.isSome(holder) ? "refreshing" : "adding"
         return HttpServerResponse.jsonUnsafe({ hostname }, { status: 202, headers: noStore })
@@ -181,11 +181,11 @@ export const make = <E, R>(repository: { readonly id: string }, database: Layer.
       const outcome = String(fields.outcome ?? fields.code ?? "refused")
       try Metric.update(Metric.withAttributes(requests, { op, outcome }), 1)
       try Effect.annotateCurrentSpan({ "http.response.status_code": response.status, outcome })
-      try Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
+      try (Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
         "domain.request",
-      ).pipe(Effect.annotateLogs({ ...fields, outcome }))
+      ) |> Effect.annotateLogs(%, { ...fields, outcome }))
       return response
-    }.pipe(Effect.withSpan("domain.request", { kind: "server" }))
+    } |> Effect.withSpan(%, "domain.request", { kind: "server" })
 
     /**
      * `GET /api/domains/resolve?host=<hostname>`: resolves an active custom domain to its repository path. Every answer
@@ -205,16 +205,15 @@ export const make = <E, R>(repository: { readonly id: string }, database: Layer.
         const raw = new URL(request.url, "http://localhost").searchParams.get("host")
         const hostname = raw === null ? undefined : try Effect.sync(() => normalizeHostname(raw))
         if (hostname === undefined) return refuse(400, "invalid")
-        const row = try Store.read(hostname).pipe(
-          Effect.provide(database),
-          Effect.map((found) => ({ ok: true as const, found })),
-          Effect.catchCause((cause) =>
+        const row = try (Store.read(hostname)
+          |> Effect.provide(%, database)
+          |> Effect.map(%, (found) => ({ ok: true as const, found }))
+          |> Effect.catchCause(%, (cause) =>
             Effect.sync(() => {
               fields.errorCode = codeOf(Cause.squash(cause))
               return { ok: false as const }
             })
-          ),
-        )
+          ))
         if (!row.ok) return refuse(503, "unavailable")
         if (
           Option.isNone(row.found) || row.found.value.state !== "active" || !row.found.value.repoId.startsWith("github/")
@@ -232,11 +231,10 @@ export const make = <E, R>(repository: { readonly id: string }, database: Layer.
       try Metric.update(Metric.withAttributes(resolves, { outcome }), 1)
       try Effect.annotateCurrentSpan({ "http.response.status_code": response.status, outcome })
       // A miss or a malformed host is the caller's ordinary answer; only a database failure is the route's fault.
-      try Effect.logWithLevel(response.status >= 500 ? "Error" : "Info")("domain.resolve").pipe(
-        Effect.annotateLogs(fields),
-      )
+      try (Effect.logWithLevel(response.status >= 500 ? "Error" : "Info")("domain.resolve")
+        |> Effect.annotateLogs(%, fields))
       return response
-    }.pipe(Effect.withSpan("domain.resolve", { kind: "server" }))
+    } |> Effect.withSpan(%, "domain.resolve", { kind: "server" })
 
     const fetch = effect {
       const request = try HttpServerRequest.HttpServerRequest

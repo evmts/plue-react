@@ -12,9 +12,9 @@ const inFlow = <A, R>(initial: A, body: A!Broker.BrokerRefused!R) => scoped(effe
   const runtime = try FlowRuntime.FlowRuntime
   const outcome = try Ref.make<Exit.Exit<A, Broker.BrokerRefused>>(Exit.succeed(initial))
   try runtime.register(TestFlow, () => effect { try Ref.set(outcome, try exit(body as A!Broker.BrokerRefused)); return null })
-  try runtime.execute(TestFlow, { executionId: try Effect.orDie(Core.Pkce.createCodeVerifier()), payload: {} }).pipe(Effect.orDie)
+  try (runtime.execute(TestFlow, { executionId: try Effect.orDie(Core.Pkce.createCodeVerifier()), payload: {} }) |> Effect.orDie(%))
   return try (try Ref.get(outcome))
-}).pipe(Effect.provide(Layer.mergeAll(FlowEngine.layerMemory, NodeCrypto.layer)))
+}) |> Effect.provide(%, Layer.mergeAll(FlowEngine.layerMemory, NodeCrypto.layer))
 
 /** Run the protocol's revoking steps in a real engine, just as the durable production host does. */
 export function durable(broker: Effect.Success<ReturnType<typeof Broker.make>>) {

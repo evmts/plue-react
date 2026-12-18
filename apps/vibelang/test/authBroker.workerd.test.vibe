@@ -9,7 +9,7 @@ const Delegation = GitHub.Delegation
 it.live("runs both apps' durable auth hosts in workerd, binding both browser cookies and consuming the handoff", () => scoped(effect {
   const host = try acquireRelease(serveAuthBroker(), host => promise(() => host.dispose()))
   const brokerOrigin = host.origin.replace("127.0.0.1", "localhost")
-  const http = try Effect.provide(HttpClient.HttpClient, FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))))
+  const http = try Effect.provide(HttpClient.HttpClient, FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" })))
   const start = try http.get(host.origin + "/api/auth/sign-in")
   const pending = start.cookies.cookies["vibelang-sign-in"]!.value
   const atBroker = try http.get(start.headers.location!)
@@ -20,21 +20,21 @@ it.live("runs both apps' durable auth hosts in workerd, binding both browser coo
   const approved = try http.get(allow)
   const callback = approved.headers.location!
   const crossBrowser = try http.get(callback)
-  const identityFree = try http.execute(HttpClientRequest.get(callback).pipe(HttpClientRequest.setHeader("cookie", "smithers-broker=" + browser)))
+  const identityFree = try http.execute(HttpClientRequest.get(callback) |> HttpClientRequest.setHeader(%, "cookie", "smithers-broker=" + browser))
   const handoff = identityFree.headers.location!
   const fragment = new URLSearchParams(new URL(handoff).hash.slice(1))
   const page = try http.get(host.origin + GitHub.Auth.Broker.CALLBACK)
   const script = try page.text
-  const submit = (cookie: string, origin = host.origin) => http.execute(HttpClientRequest.post(host.origin + GitHub.Auth.Broker.CALLBACK).pipe(
-    HttpClientRequest.setHeader("origin", origin), HttpClientRequest.setHeader("cookie", "vibelang-sign-in=" + cookie),
-    HttpClientRequest.bodyJsonUnsafe({ code: fragment.get("code"), state: fragment.get("state") }),
-  ))
+  const submit = (cookie: string, origin = host.origin) => http.execute(HttpClientRequest.post(host.origin + GitHub.Auth.Broker.CALLBACK)
+    |> HttpClientRequest.setHeader(%, "origin", origin)
+    |> HttpClientRequest.setHeader(%, "cookie", "vibelang-sign-in=" + cookie)
+    |> HttpClientRequest.bodyJsonUnsafe(%, { code: fragment.get("code"), state: fragment.get("state") }))
   const foreignPost = try submit(pending, brokerOrigin)
   const wrongBrowser = try submit(pending + "0")
   const accepted = try submit(pending)
   const repeated = try submit(pending)
   const session = accepted.cookies.cookies["vibelang-session"]!.value
-  const who = try (try http.execute(HttpClientRequest.get(host.origin + "/api/auth/session").pipe(HttpClientRequest.setHeader("cookie", "vibelang-session=" + session)))).json
+  const who = try (try http.execute(HttpClientRequest.get(host.origin + "/api/auth/session") |> HttpClientRequest.setHeader(%, "cookie", "vibelang-session=" + session))).json
   const journal = try (try http.get(brokerOrigin + "/__journal")).text
   try Effect.try(() => {
     expect([start.status, atBroker.status, approved.status, identityFree.status]).toEqual([302, 303, 303, 303])
@@ -56,7 +56,7 @@ it.live("runs both apps' durable auth hosts in workerd, binding both browser coo
 effect function signIn(hostOrigin: string) {
   const http = try HttpClient.HttpClient
   const { accepted, session } = try brokerSignIn(hostOrigin)
-  const identity = try (try http.execute(HttpClientRequest.get(hostOrigin + "/api/auth/session").pipe(HttpClientRequest.setHeader("cookie", "vibelang-session=" + session)))).json
+  const identity = try (try http.execute(HttpClientRequest.get(hostOrigin + "/api/auth/session") |> HttpClientRequest.setHeader(%, "cookie", "vibelang-session=" + session))).json
   try Effect.try(() => {
     expect(accepted.status).toBe(200)
     expect(identity).toMatchObject({ id: "7", login: "ada" })
@@ -67,7 +67,7 @@ effect function signIn(hostOrigin: string) {
 it.live("workerd: twelve broker sign-ins preserve the kept token under GitHub's ten-token rule", () => scoped(effect {
   const host = try acquireRelease(serveAuthBroker(), host => promise(() => host.dispose()))
   const broker = host.origin.replace("127.0.0.1", "localhost")
-  provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+  provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
     const http = try HttpClient.HttpClient
     const before = try (try http.get(broker + "/__tokens")).json
     try Effect.try(() => expect(before).toMatchObject({ kept: true, live: 1, attempts: 0 }))
@@ -91,7 +91,7 @@ it.live("workerd: twelve broker sign-ins preserve the kept token under GitHub's 
 it.live("workerd: exhausted revocation retries count failure without failing sign-in", () => scoped(effect {
   const host = try acquireRelease(serveAuthBroker(), host => promise(() => host.dispose()))
   const broker = host.origin.replace("127.0.0.1", "localhost")
-  provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+  provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
     const http = try HttpClient.HttpClient
     const before = try (try http.get(broker + "/__tokens")).json as { failures: number }
     try http.get(broker + "/__fault-revoke?count=100")
@@ -114,28 +114,30 @@ it.live("workerd: exhausted revocation retries count failure without failing sig
 
 it.live("connects through smithers.sh, writes once as the person, and every revocation stops the next write", () => scoped(effect {
   const host = try acquireRelease(serveAuthBroker(), host => promise(() => host.dispose()))
-  provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+  provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
     const http = try HttpClient.HttpClient
     const session = (try signIn(host.origin)).session
     const brokerOrigin = host.origin.replace("127.0.0.1", "localhost")
-    const anonymous = try http.execute(HttpClientRequest.post(host.origin + "/api/auth/connect").pipe(HttpClientRequest.setHeader("origin", host.origin)))
-    const issue = (key: string, title = "Delegated") => http.execute(HttpClientRequest.post(host.origin + "/api/issues").pipe(
-      HttpClientRequest.setHeader("origin", host.origin), HttpClientRequest.setHeader("cookie", "vibelang-session=" + session),
-      HttpClientRequest.bodyJsonUnsafe({ op: "new", key, number: 0, parent: 0, title, text: "private-issue-body", assignee: "", example: "", prior: "" }),
-    ))
+    const anonymous = try http.execute(HttpClientRequest.post(host.origin + "/api/auth/connect") |> HttpClientRequest.setHeader(%, "origin", host.origin))
+    const issue = (key: string, title = "Delegated") => http.execute(HttpClientRequest.post(host.origin + "/api/issues")
+      |> HttpClientRequest.setHeader(%, "origin", host.origin)
+      |> HttpClientRequest.setHeader(%, "cookie", "vibelang-session=" + session)
+      |> HttpClientRequest.bodyJsonUnsafe(%, { op: "new", key, number: 0, parent: 0, title, text: "private-issue-body", assignee: "", example: "", prior: "" }))
     const state = effect { return (try (try http.get(host.origin + "/__connection/state")).json) as { issues: Array<{ title: string }>; revoked: number; connections: Array<{ origin: string }>; journal: unknown; rows: unknown } }
     const unconnected = try issue("before")
     const openedBefore = (try (try http.get(host.origin + "/__opened")).json) as number
     const forged = try Delegation.signer({ origin: host.origin, brokerOrigin, secret: Redacted.make("not-the-site-secret-but-32-characters") })
     const call = { person: 9, delegation: "d", mode: "read" as const, key: "", payload: { path: "/repos/smithersai/vibelang" } }
-    const unsigned = try http.execute(HttpClientRequest.post(brokerOrigin + Delegation.ROUTE + "?person=9").pipe(HttpClientRequest.bodyJsonUnsafe({ origin: host.origin, person: 9, request: "", payload: "{}" })))
-    const wronglySigned = try http.execute(HttpClientRequest.post(brokerOrigin + Delegation.ROUTE + "?person=9").pipe(HttpClientRequest.bodyJsonUnsafe(try forged.envelope(call))))
+    const unsigned = try http.execute(HttpClientRequest.post(brokerOrigin + Delegation.ROUTE + "?person=9") |> HttpClientRequest.bodyJsonUnsafe(%, { origin: host.origin, person: 9, request: "", payload: "{}" }))
+    const wronglySigned = try http.execute(HttpClientRequest.post(brokerOrigin + Delegation.ROUTE + "?person=9") |> HttpClientRequest.bodyJsonUnsafe(%, try forged.envelope(call)))
     const openedAfter = (try (try http.get(host.origin + "/__opened")).json) as number
     const first = try brokerConnect(host.origin, session)
     const written = try issue("key-1")
     const again = try issue("key-1")
     const afterWrite = try state
-    const disconnect = try http.execute(HttpClientRequest.post(host.origin + "/api/auth/disconnect").pipe(HttpClientRequest.setHeader("origin", host.origin), HttpClientRequest.setHeader("cookie", "vibelang-session=" + session)))
+    const disconnect = try http.execute(HttpClientRequest.post(host.origin + "/api/auth/disconnect")
+      |> HttpClientRequest.setHeader(%, "origin", host.origin)
+      |> HttpClientRequest.setHeader(%, "cookie", "vibelang-session=" + session))
     const afterDisconnect = try issue("key-2")
     const revokedOnce = (try state).revoked
     try brokerConnect(host.origin, session)
@@ -176,11 +178,12 @@ it.live("connects through smithers.sh, writes once as the person, and every revo
 it.live("workerd: eight sign-in and sign-out cycles keep a person's connection", () => scoped(effect {
   const host = try acquireRelease(serveAuthBroker(), host => promise(() => host.dispose()))
   const broker = brokerOf(host.origin)
-  provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+  provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
     const http = try HttpClient.HttpClient
     const asPerson = (session: string) => HttpClientRequest.setHeaders({ origin: host.origin, cookie: "vibelang-session=" + session })
-    const write = (session: string, key: string) => http.execute(HttpClientRequest.post(host.origin + "/api/issues").pipe(asPerson(session),
-      HttpClientRequest.bodyJsonUnsafe({ op: "new", key, number: 0, parent: 0, title: key, text: "private-issue-body", assignee: "", example: "", prior: "" })))
+    const write = (session: string, key: string) => http.execute(HttpClientRequest.post(host.origin + "/api/issues")
+      |> asPerson(session)(%)
+      |> HttpClientRequest.bodyJsonUnsafe(%, { op: "new", key, number: 0, parent: 0, title: key, text: "private-issue-body", assignee: "", example: "", prior: "" }))
     const first = try brokerSignIn(host.origin)
     const connected = try brokerConnect(host.origin, first.session)
     const before = try write(first.session, "before")
@@ -190,8 +193,8 @@ it.live("workerd: eight sign-in and sign-out cycles keep a person's connection",
     let session = first.session
     const cycles: Array<{ readonly out: number; readonly ended: unknown; readonly page: string; readonly signedIn: number }> = []
     for (let cycle = 0; cycle < 8; cycle++) {
-      const out = try http.execute(HttpClientRequest.post(host.origin + "/api/auth/sign-out").pipe(asPerson(session)))
-      const ended = (try (try http.execute(HttpClientRequest.get(host.origin + "/api/auth/session").pipe(asPerson(session)))).json as { id: string }).id
+      const out = try http.execute(HttpClientRequest.post(host.origin + "/api/auth/sign-out") |> asPerson(session)(%))
+      const ended = (try (try http.execute(HttpClientRequest.get(host.origin + "/api/auth/session") |> asPerson(session)(%))).json as { id: string }).id
       const next = try brokerSignIn(host.origin)
       cycles.push({ out: out.status, ended, page: next.github, signedIn: next.accepted.status })
       session = next.session
@@ -223,17 +226,20 @@ effect function executions(broker: string) {
 it.live("workerd: a request the broker refuses before writing creates no execution in its one object", () => scoped(effect {
   const host = try acquireRelease(serveAuthBroker(), host => promise(() => host.dispose()))
   const broker = host.origin.replace("127.0.0.1", "localhost")
-  const http = try Effect.provide(HttpClient.HttpClient, FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))))
-  try signIn(host.origin).pipe(Effect.provideService(HttpClient.HttpClient, http))
-  const before = try executions(broker).pipe(Effect.provideService(HttpClient.HttpClient, http))
+  const http = try Effect.provide(HttpClient.HttpClient, FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" })))
+  try (signIn(host.origin) |> Effect.provideService(%, HttpClient.HttpClient, http))
+  const before = try (executions(broker) |> Effect.provideService(%, HttpClient.HttpClient, http))
   const refused = try.all [
     http.get(broker + GitHub.Auth.Broker.START + "?origin=x&return_to=y"),
     http.get(broker + GitHub.Auth.Broker.CALLBACK + "?" + new URLSearchParams({ state: "broker_" + "x".repeat(43), code: "c" })),
     http.get(broker + GitHub.Auth.Broker.CONSENT + "?consent=" + "x".repeat(43)),
-    http.execute(HttpClientRequest.post(broker + GitHub.Auth.Broker.EXCHANGE).pipe(HttpClientRequest.bodyJsonUnsafe({ origin: host.origin, request: "forged" }))),
-    http.execute(HttpClientRequest.post(broker + GitHub.Auth.Broker.CONSENT).pipe(HttpClientRequest.setHeader("sec-fetch-site", "same-origin"), HttpClientRequest.setHeader("origin", "null"), HttpClientRequest.bodyText("consent=x&answer=connect", "application/x-www-form-urlencoded"))),
+    http.execute(HttpClientRequest.post(broker + GitHub.Auth.Broker.EXCHANGE) |> HttpClientRequest.bodyJsonUnsafe(%, { origin: host.origin, request: "forged" })),
+    http.execute(HttpClientRequest.post(broker + GitHub.Auth.Broker.CONSENT)
+      |> HttpClientRequest.setHeader(%, "sec-fetch-site", "same-origin")
+      |> HttpClientRequest.setHeader(%, "origin", "null")
+      |> HttpClientRequest.bodyText(%, "consent=x&answer=connect", "application/x-www-form-urlencoded")),
   ]
-  const after = try executions(broker).pipe(Effect.provideService(HttpClient.HttpClient, http))
+  const after = try (executions(broker) |> Effect.provideService(%, HttpClient.HttpClient, http))
   try Effect.try(() => {
     expect(before).toBeGreaterThan(0)
     expect(refused.map((response) => response.status)).toEqual([400, 400, 400, 400, 400])
@@ -244,23 +250,23 @@ it.live("workerd: a request the broker refuses before writing creates no executi
 it.live("workerd: a slow GitHub exchange in one callback holds no other person's sign-in", () => scoped(effect {
   const host = try acquireRelease(serveAuthBroker(), host => promise(() => host.dispose()))
   const broker = host.origin.replace("127.0.0.1", "localhost")
-  const http = try Effect.provide(HttpClient.HttpClient, FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))))
+  const http = try Effect.provide(HttpClient.HttpClient, FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" })))
   const start = try http.get(host.origin + "/api/auth/sign-in")
   const atBroker = try http.get(start.headers.location!)
   const browser = atBroker.cookies.cookies["smithers-broker"]!.value
   const form = try (try http.get(atBroker.headers.location!)).text
   const approved = try http.get(form.match(/href="([^"]+)"/)![1]!.replaceAll("&amp;", "&"))
   try http.get(broker + "/__hold")
-  const slow = try Effect.forkChild(http.execute(HttpClientRequest.get(approved.headers.location!).pipe(HttpClientRequest.setHeader("cookie", "smithers-broker=" + browser))))
+  const slow = fork http.execute(HttpClientRequest.get(approved.headers.location!) |> HttpClientRequest.setHeader(%, "cookie", "smithers-broker=" + browser))
   // The held callback is inside GitHub's exchange before the second sign-in starts.
-  try Effect.flatMap(http.get(broker + "/__held"), (response) => response.json).pipe(
-    Effect.flatMap((held) => held === 1 ? Effect.void : Effect.fail("not held")),
-    Effect.retry(Schedule.spaced("50 millis")), Effect.timeout("20 seconds"),
-  )
+  try (Effect.flatMap(http.get(broker + "/__held"), (response) => response.json)
+    |> Effect.flatMap(%, (held) => held === 1 ? Effect.void : Effect.fail("not held"))
+    |> Effect.retry(%, Schedule.spaced("50 millis"))
+    |> Effect.timeout(%, "20 seconds"))
   const other = try http.get(host.origin + "/api/auth/sign-in")
-  const otherAtBroker = try http.get(other.headers.location!).pipe(Effect.timeout("10 seconds"))
+  const otherAtBroker = try (http.get(other.headers.location!) |> Effect.timeout(%, "10 seconds"))
   try http.get(broker + "/__release")
-  const released = try Fiber.join(slow).pipe(Effect.timeout("20 seconds"))
+  const released = try (Fiber.join(slow) |> Effect.timeout(%, "20 seconds"))
   try Effect.try(() => {
     expect(otherAtBroker.status).toBe(303)
     expect(released.status).toBe(303)
@@ -269,15 +275,15 @@ it.live("workerd: a slow GitHub exchange in one callback holds no other person's
 
 it.live("workerd: a Connect handoff finished in a browser without the pressing session connects no one", () => scoped(effect {
   const host = try acquireRelease(serveAuthBroker(), host => promise(() => host.dispose()))
-  provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+  provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
     const http = try HttpClient.HttpClient
     const pressing = (try signIn(host.origin)).session
     const other = (try signIn(host.origin)).session
     const refused = try brokerConnect(host.origin, pressing, "", other)
-    const write = try http.execute(HttpClientRequest.post(host.origin + "/api/issues").pipe(
-      HttpClientRequest.setHeader("origin", host.origin), HttpClientRequest.setHeader("cookie", "vibelang-session=" + pressing),
-      HttpClientRequest.bodyJsonUnsafe({ op: "new", key: "after-refusal", number: 0, parent: 0, title: "Refused", text: "", assignee: "", example: "", prior: "" }),
-    ))
+    const write = try http.execute(HttpClientRequest.post(host.origin + "/api/issues")
+      |> HttpClientRequest.setHeader(%, "origin", host.origin)
+      |> HttpClientRequest.setHeader(%, "cookie", "vibelang-session=" + pressing)
+      |> HttpClientRequest.bodyJsonUnsafe(%, { op: "new", key: "after-refusal", number: 0, parent: 0, title: "Refused", text: "", assignee: "", example: "", prior: "" }))
     try Effect.try(() => {
       expect(refused.answered.status).toBe(303)
       expect([refused.accepted.status, refused.location]).toEqual([403, { error: "identity" }])

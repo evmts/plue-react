@@ -25,7 +25,9 @@ export function faultyActions<E, R>(base: Layer.Layer<Actions, E, R>, point: Act
         followed?.push(id)
         if (first("follow")) return Stream.fail(unavailable())
         if (first("follow-close")) return Stream.empty
-        if (first("follow-drop")) return actions.follow(id).pipe(Stream.takeUntil(run => run.state === "running"), Stream.concat(Stream.fail(unavailable())))
+        if (first("follow-drop")) return actions.follow(id)
+          |> Stream.takeUntil(%, run => run.state === "running")
+          |> Stream.concat(%, Stream.fail(unavailable()))
         return actions.follow(id)
       },
       start: (flow, input, door) => first("start") ? Effect.fail(unavailable()) : actions.start(flow, input, door),
@@ -34,5 +36,5 @@ export function faultyActions<E, R>(base: Layer.Layer<Actions, E, R>, point: Act
       cancel: (id) => first("cancel") ? Effect.fail(unavailable()) : actions.cancel(id),
     }
     return shape
-  }).pipe(Layer.provide(base))
+  }) |> Layer.provide(%, base)
 }

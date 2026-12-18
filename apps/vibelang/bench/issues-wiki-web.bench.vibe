@@ -12,7 +12,7 @@ import { fixtureWikiHost, makeWikiStore } from "../src/core/WikiFactory.vibe"
 import { get, github, offline, post, serve, setupWith, signIn } from "../test/support/accountsWorld.vibe"
 import { artifact, workload, quick } from "./artifact.vibe"
 
-const manual = FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" })))
+const manual = FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))
 const issue = { op: "new", number: 0, parent: 0, title: "Benchmark task", text: "Measure it", assignee: "", example: "", prior: "", key: "new-1" }
 const ADA = { id: "7", login: "ada", role: "maintainer" as const }
 
@@ -38,7 +38,7 @@ effect function timed(http: HttpClient.HttpClient, request: Parameters<HttpClien
 effect function journey() {
   const wiki = try fixtureWikiHost(effect () => ADA, try makeWikiStore())
   provide Layer.succeed(IssueHost, issues), Layer.succeed(WikiHost, wiki) {
-    const { origin } = try serve(setupWith(github([{ id: 7, login: "ada" }]), "7")).pipe(Effect.provideService(HttpClient.HttpClient, offline))
+    const { origin } = try (serve(setupWith(github([{ id: 7, login: "ada" }]), "7")) |> Effect.provideService(%, HttpClient.HttpClient, offline))
     provide manual {
       const http = try HttpClient.HttpClient
       const { cookie } = try signIn(http, origin, "7")

@@ -100,18 +100,17 @@ export const RepoFork = Flow.make("repo/Fork", {
   body: Node.capture(
     { create: CreateOnGitHub.name, exhausted: ForkRetryExhausted.name, settle: Settle.name },
     (input) =>
-      CreateOnGitHub.call(input).pipe(
-        Node.catch({
+      CreateOnGitHub.call(input)
+        |> Node.catch(%, {
           onFailure: Node.capture({ exhausted: ForkRetryExhausted.name }, (error: Planned.Planned<ForkRetry>) =>
             ForkRetryExhausted.call({ error }),
           ),
-        }),
-        Node.bindPlanned(
+        })
+        |> Node.bindPlanned(%,
           Node.capture({ settle: Settle.name, forkId: input.forkId }, (result: Planned.Planned<ForkOutcome>) =>
             Settle.call({ forkId: input.forkId, result }),
           ),
         ),
-      ),
   ),
 })
 
@@ -136,15 +135,15 @@ export interface Services<E, R> {
 
 export const steps = <E, R>(services: Services<E, R>) => {
   const runHttp = <A, Err, Env>(
-    prog: Effect.Effect<A, Err, Env>,
-  ): Effect.Effect<A, Err, Exclude<Env, HttpClient.HttpClient>> =>
+    prog: A!Err!Env,
+  ): A!Err!Exclude<Env, HttpClient.HttpClient> =>
     services.http === undefined
       ? Effect.provide(prog, FetchHttpClient.layer)
       : Effect.provideService(prog, HttpClient.HttpClient, services.http)
 
   const createOnGitHub = (
     input: typeof CreateOnGitHub.payloadSchema.Type,
-  ): Effect.Effect<ForkOutcome, ForkRetry, R> =>
+  ): ForkOutcome!ForkRetry!R =>
     effect {
       if (Option.isNone(services.app) || Option.isNone(services.keys)) {
         return { outcome: "failed" as const, failure: "unavailable" as const }
@@ -154,10 +153,9 @@ export const steps = <E, R>(services: Services<E, R>) => {
         keys: services.keys,
         refresh: services.refresh,
       })
-      const tokenOutcome = try tokens.forSession(input.sessionId).pipe(
-        Effect.provide(services.database),
-        Effect.result,
-      )
+      const tokenOutcome = try (tokens.forSession(input.sessionId)
+        |> Effect.provide(%, services.database)
+        |> Effect.result(%))
       if (tokenOutcome._tag === "Failure") {
         const err = tokenOutcome.failure
         if (err instanceof Tokens.TokenUnavailable) {
@@ -177,11 +175,10 @@ export const steps = <E, R>(services: Services<E, R>) => {
         }
         throw new ForkRetry({ reason: "unavailable" })
       }
-      const forkedOutcome = try GitHub.Forks.createFork(input.upstreamOwner, input.upstreamName).pipe(
-        withToken(tokenOutcome.success, services.apiBaseUrl),
-        runHttp,
-        Effect.result,
-      )
+      const forkedOutcome = try (GitHub.Forks.createFork(input.upstreamOwner, input.upstreamName)
+        |> withToken(tokenOutcome.success, services.apiBaseUrl)(%)
+        |> runHttp(%)
+        |> Effect.result(%))
       if (forkedOutcome._tag === "Failure") {
         const status = httpStatusOf(forkedOutcome.failure)
         if (status === 404) return { outcome: "failed" as const, failure: "not_found" as const }
@@ -192,23 +189,22 @@ export const steps = <E, R>(services: Services<E, R>) => {
       const forkOwner = forked.owner.login
       const forkName = forked.name
       const forkRepoId = repoId(forkOwner, forkName)
-      const appInstalled = try Effect.flatMap(SqlClient.SqlClient, (sql) =>
+      const appInstalled = try (Effect.flatMap(SqlClient.SqlClient, (sql) =>
         sql`SELECT 1 FROM github_repositories WHERE repo_id = ${forkRepoId} LIMIT 1`,
-      ).pipe(
-        Effect.provide(services.database),
-        Effect.map((rows) => rows.length > 0),
-        Effect.catchCause(() => Effect.succeed(false)),
       )
+        |> Effect.provide(%, services.database)
+        |> Effect.map(%, (rows) => rows.length > 0)
+        |> Effect.catchCause(%, () => Effect.succeed(false)))
       return { outcome: "ready" as const, forkOwner, forkName, appInstalled }
-    }.pipe(Effect.withSpan("fork.create_on_github"))
+    } |> Effect.withSpan(%, "fork.create_on_github")
 
   const retryExhausted = (
     _input: typeof ForkRetryExhausted.payloadSchema.Type,
-  ): Effect.Effect<ForkOutcome> => Effect.succeed({ outcome: "failed" as const, failure: "unavailable" as const })
+  ): ForkOutcome!! => Effect.succeed({ outcome: "failed" as const, failure: "unavailable" as const })
 
   const settle = (
     input: typeof Settle.payloadSchema.Type,
-  ): Effect.Effect<{ readonly settled: boolean }, ForkSettleFailed, R> =>
+  ): { readonly settled: boolean }!ForkSettleFailed!R =>
     effect {
       const sql = try SqlClient.SqlClient
       if (input.result.outcome === "ready") {
@@ -232,21 +228,19 @@ export const steps = <E, R>(services: Services<E, R>) => {
           WHERE id = ${input.forkId}::uuid`
       }
       try Metric.update(Metric.withAttributes(forksCounter, { outcome: input.result.outcome }), 1)
-      try Effect.logInfo("repo.fork.settled").pipe(
-        Effect.annotateLogs({
+      try (Effect.logInfo("repo.fork.settled")
+        |> Effect.annotateLogs(%, {
           outcome: input.result.outcome,
           appInstalled: input.result.outcome === "ready" ? input.result.appInstalled : false,
-        }),
-      )
+        }))
       return { settled: true }
-    }.pipe(
-      Effect.provide(services.database),
-      Effect.mapError((err) => {
+    }
+      |> Effect.provide(%, services.database)
+      |> Effect.mapError(%, (err) => {
         void codeOf(err)
         return new ForkSettleFailed()
-      }),
-      Effect.withSpan("fork.settle"),
-    )
+      })
+      |> Effect.withSpan(%, "fork.settle")
 
   return { createOnGitHub, retryExhausted, settle }
 }
@@ -260,5 +254,5 @@ export const registration = <E, R>(services: Services<E, R>) => {
       ForkRetryExhausted.toLayer(s.retryExhausted),
       Settle.toLayer(s.settle),
     ),
-  ).pipe(Layer.provideMerge(Action.layerImplementations))
+  ) |> Layer.provideMerge(%, Action.layerImplementations)
 }

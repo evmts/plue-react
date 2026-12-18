@@ -80,16 +80,15 @@ export const Apply: Flow.Flow<
   success: Applied,
   error: ApplyUnavailable,
   body: Node.capture({ read: Read.name }, (request) =>
-    Read.call(request).pipe(
-      Node.branch({
+    Read.call(request)
+      |> Node.branch(%, {
         if: Node.capture({}, (result) => result.reviewCursor !== undefined),
         then: Node.capture({ apply: "github/Apply", request }, (result) => Apply.to({ ...request, changed: result.changed, reviewCursor: result.reviewCursor })),
         else: Node.capture({}, (result) => Node.map(
           Node.succeed(result), Node.capture({}, ({ outcome, changed }) => ({ outcome, changed })),
         )),
-      }),
-      Node.catch({ onFailure: Node.capture({ applied: "unavailable" }, () => Node.succeed(UNAVAILABLE)) }),
-    )),
+      })
+      |> Node.catch(%, { onFailure: Node.capture({ applied: "unavailable" }, () => Node.succeed(UNAVAILABLE)) })),
 })
 
 /** What the GitHub flows need from their host. */
@@ -110,10 +109,10 @@ export interface Services<E = unknown, R = never> {
   /** Independently configured tree candidates, in addition to recorded repositories. */
   readonly allowedRepositories?: ReadonlyArray<string>
   /** Complete a TODO's durable wait and wake its host; delivery is retried by this step. */
-  readonly invalidateTodo?: (stop: { readonly attemptId: string; readonly todoId: string; readonly baseClosed: boolean }) => Effect.Effect<void, unknown>
-  readonly signalTodo?: (executionId: string, prNumber: number) => Effect.Effect<void, unknown>
+  readonly invalidateTodo?: (stop: { readonly attemptId: string; readonly todoId: string; readonly baseClosed: boolean }) => void!unknown
+  readonly signalTodo?: (executionId: string, prNumber: number) => void!unknown
   /** Starts `github/Apply` for an issue on its own durable execution; the same request again changes nothing. */
-  readonly startApply?: (request: typeof Read.payloadSchema.Type) => Effect.Effect<void, unknown>
+  readonly startApply?: (request: typeof Read.payloadSchema.Type) => void!unknown
 }
 
 /**
@@ -144,11 +143,11 @@ export const read = <E, R>(services: Services<E, R>) => (request: typeof Read.pa
     const repository = repositoryOf(request.repo)
     const fields = { deliveryId: request.deliveryId, repoId: repository.id, number: request.number, event: request.event }
     const pull = PULL_EVENTS.has(request.event)
-    const token = try services.tokens.forInstallation(repository, pull ? "pulls" : "read").pipe(Effect.result)
+    const token = try (services.tokens.forInstallation(repository, pull ? "pulls" : "read") |> Effect.result(%))
     if (token._tag === "Failure") {
       if (token.failure.reason === "app_not_installed" || token.failure.reason === "not_allowed") {
         try Metric.update(Metric.withAttributes(Metrics.applies, { outcome: "not_installed" }), 1)
-        try Effect.logWarning("github.apply").pipe(Effect.annotateLogs({ ...fields, outcome: "not_installed" }))
+        try (Effect.logWarning("github.apply") |> Effect.annotateLogs(%, { ...fields, outcome: "not_installed" }))
         return { outcome: "not_installed", changed: 0 } satisfies Applied
       }
       throw new ApplyUnavailable(
@@ -167,12 +166,12 @@ export const read = <E, R>(services: Services<E, R>) => (request: typeof Read.pa
           if (!services.mayAct(parent.repository.id)) continue
           const known = try candidates(parent.repository.owner, services.allowedRepositories ?? [])
           if (!known.includes(parent.repository.id)) continue
-          try services.startApply({
+          try (services.startApply({
             deliveryId: `${delivery}:${parent.id}`,
             repo: `${parent.repository.owner}/${parent.repository.name}`,
             number: parent.number,
             event: request.event,
-          }).pipe(Effect.mapError(() => new ApplyUnavailable({})))
+          }) |> Effect.mapError(%, () => new ApplyUnavailable({})))
         }
       }
       return try project(repository, request.number, fetched)
@@ -184,12 +183,12 @@ export const read = <E, R>(services: Services<E, R>) => (request: typeof Read.pa
       reviewCursor = fetched.kind === "found" ? fetched.reviewsNext : null
       return try projectPull(repository, request.number, fetched)
     }
-    const projected = try (pull ? rereadPull : reread).pipe(
-      withToken(token.success, services.apiBaseUrl),
-      Effect.tapError((error) =>
-        Effect.logWarning("github.apply").pipe(Effect.annotateLogs({ ...fields, outcome: "failed", errorCode: codeOf(error) }))
-      ),
-      Effect.mapError((error) => {
+    const projected = try ((pull ? rereadPull : reread)
+      |> withToken(token.success, services.apiBaseUrl)(%)
+      |> Effect.tapError(%, (error) =>
+        Effect.logWarning("github.apply") |> Effect.annotateLogs(%, { ...fields, outcome: "failed", errorCode: codeOf(error) })
+      )
+      |> Effect.mapError(%, (error) => {
         if (error instanceof ApplyUnavailable) return error
         const classified = classify(error)
         return new ApplyUnavailable(
@@ -197,8 +196,7 @@ export const read = <E, R>(services: Services<E, R>) => (request: typeof Read.pa
             ? { retryAfterMillis: classified.retryAfterMillis }
             : {},
         )
-      }),
-    )
+      }))
     if (pull && services.signalTodo !== undefined) {
       const sql = try SqlClient.SqlClient
       // Only an authoritative terminal projection signals. Include stacked dependents: they must restack or
@@ -209,7 +207,7 @@ export const read = <E, R>(services: Services<E, R>) => (request: typeof Read.pa
         WHERE p.repo_id = ${repository.id} AND p.number = ${request.number}
           AND (p.merged OR i.state = 'closed') AND t.state IN ('working', 'in_review') AND t.run_id IS NOT NULL`
       try Effect.forEach(waiting, ({ runId }) => services.signalTodo!(runId, request.number), { discard: true })
-      try Effect.logInfo("todo.webhook").pipe(Effect.annotateLogs({ ...fields, woken: waiting.length }))
+      try (Effect.logInfo("todo.webhook") |> Effect.annotateLogs(%, { ...fields, woken: waiting.length }))
     }
     if (pull && services.invalidateTodo !== undefined) {
       const sql = try SqlClient.SqlClient
@@ -226,27 +224,24 @@ export const read = <E, R>(services: Services<E, R>) => (request: typeof Read.pa
     const lag = Option.map(received, (at) => Math.max(0, now - at))
     try Metric.update(Metric.withAttributes(Metrics.applies, { outcome: projected.outcome }), 1)
     if (Option.isSome(lag)) try Metric.update(Metrics.deliveryLag, lag.value)
-    try Effect.logInfo("github.apply").pipe(
-      Effect.annotateLogs({
+    try (Effect.logInfo("github.apply")
+      |> Effect.annotateLogs(%, {
         ...fields,
         outcome: projected.outcome,
         changed: projected.changed,
         ...(Option.isSome(lag) ? { lagMs: lag.value } : {}),
-      }),
-    )
+      }))
     return { ...projected, changed: projected.changed + (request.changed ?? 0), ...(reviewCursor === null ? {} : { reviewCursor }) }
-  }.pipe(
-    Effect.provideService(HttpClient.HttpClient, services.http),
-    Effect.provide(services.database),
+  }
+    |> Effect.provideService(%, HttpClient.HttpClient, services.http)
+    |> Effect.provide(%, services.database)
     // Postgres couldn't be reached for the token's installation, or a connection failed to open: tried again.
-    Effect.mapError((error) => (error instanceof ApplyUnavailable ? error : new ApplyUnavailable({}))),
-    Effect.withSpan("github.apply", {
+    |> Effect.mapError(%, (error) => (error instanceof ApplyUnavailable ? error : new ApplyUnavailable({})))
+    |> Effect.withSpan(%, "github.apply", {
       attributes: { "smithers.github.delivery": request.deliveryId, "smithers.github.number": request.number },
-    }),
-  )
+    })
 
 /** Registers `github/Apply` with its step over `services`. */
 export const registration = <E, R>(services: Services<E, R>) =>
-  Interpreter.layerWithImplementations(Apply, Read.toLayer(read(services))).pipe(
-    Layer.provideMerge(Action.layerImplementations),
-  )
+  Interpreter.layerWithImplementations(Apply, Read.toLayer(read(services)))
+    |> Layer.provideMerge(%, Action.layerImplementations)

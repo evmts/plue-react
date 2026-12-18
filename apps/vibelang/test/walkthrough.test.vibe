@@ -53,14 +53,14 @@ it.effect("a paused private Mock tour survives rebuilding its host and resumes w
     read: (room: string) => succeed(retained.get(room) ?? []),
     write: (room: string, events: ReadonlyArray<Event>) => sync(() => { retained.set(room, events) }),
   })
-  const layer = mockFactoryFor().pipe(Layer.provide(journal))
+  const layer = mockFactoryFor() |> Layer.provide(%, journal)
   try scoped(effect {
     provide layer {
       const factory = try Factory
       try factory.tour("tour-reload")
-      try Stream.runDrain(factory.events("tour-reload", 0).pipe(Stream.takeUntil(event => event.type === "ReplyDelta")))
+      try Stream.runDrain(factory.events("tour-reload", 0) |> Stream.takeUntil(%, event => event.type === "ReplyDelta"))
       try factory.controlTour!("tour-reload", "seek", 4)
-      try Stream.runDrain(factory.events("tour-reload", 0).pipe(Stream.takeUntil(event => event.type === "ReplyDelta" && event.text.endsWith(WALKTHROUGH[3]!.subtitle))))
+      try Stream.runDrain(factory.events("tour-reload", 0) |> Stream.takeUntil(%, event => event.type === "ReplyDelta" && event.text.endsWith(WALKTHROUGH[3]!.subtitle)))
       try factory.controlTour!("tour-reload", "pause", 0)
     }
   })
@@ -68,7 +68,7 @@ it.effect("a paused private Mock tour survives rebuilding its host and resumes w
   try scoped(effect {
     provide layer {
       const factory = try Factory
-      const events = Array.from(try Stream.runCollect(factory.events("tour-reload", 0).pipe(Stream.takeUntil(event => event.type === "TourPaused"))))
+      const events = Array.from(try Stream.runCollect(factory.events("tour-reload", 0) |> Stream.takeUntil(%, event => event.type === "TourPaused")))
       try TestClock.adjust("5 seconds")
       const before = try (try ConversationRead).read("tour-reload", 0)
       try Effect.try(() => {
@@ -78,7 +78,7 @@ it.effect("a paused private Mock tour survives rebuilding its host and resumes w
       })
       try factory.controlTour!("tour-reload", "resume", 0)
       try factory.controlTour!("tour-reload", "seek", 5)
-      try Stream.runDrain(factory.events("tour-reload", 0).pipe(Stream.takeUntil(event => event.type === "ReplyDelta" && event.text.endsWith(WALKTHROUGH[4]!.subtitle))))
+      try Stream.runDrain(factory.events("tour-reload", 0) |> Stream.takeUntil(%, event => event.type === "ReplyDelta" && event.text.endsWith(WALKTHROUGH[4]!.subtitle)))
       try factory.endTour("tour-reload")
       const refused = factory.controlTour!("tour-reload", "pause", 0) catch (error) => error._tag === "Refused" ? error.refusal : "unavailable"
       try Effect.try(() => expect(refused).toBe("not-replying"))

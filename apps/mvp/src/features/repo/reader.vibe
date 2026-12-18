@@ -29,7 +29,7 @@ export const aboutLayer = Layer.effect(
   AboutReader,
   effect {
     const client = try RepoClient
-    return AboutReader.of({ about: (owner, name) => client.about(owner, name).pipe(Effect.mapError(readFailure)) })
+    return AboutReader.of({ about: (owner, name) => client.about(owner, name) |> Effect.mapError(%, readFailure) })
   },
 )
 
@@ -39,21 +39,20 @@ export const readerLayer = Layer.effect(
   effect {
     const client = try RepoClient
     return RepoReader.of({
-      tree: (owner, name, sha) => client.tree(owner, name, sha).pipe(Effect.mapError(readFailure)),
-      refs: (owner, name) => client.refs(owner, name).pipe(Effect.mapError(readFailure)),
+      tree: (owner, name, sha) => client.tree(owner, name, sha) |> Effect.mapError(%, readFailure),
+      refs: (owner, name) => client.refs(owner, name) |> Effect.mapError(%, readFailure),
       read: (owner, name, sha, path) =>
-        client.blob(owner, name, sha, path).pipe(
-          Effect.map((blob): FileRead => {
+        client.blob(owner, name, sha, path)
+          |> Effect.map(%, (blob): FileRead => {
             const contents = textOf(blob.bytes)
             const size = blob.bytes.byteLength
             return contents === undefined ? { state: "binary", size } : { state: "text", contents, size }
-          }),
+          })
           // expected: a file too large to read is an answer; any other refusal fails the read
-          Effect.catchTag("RepoRefused", (refused) =>
+          |> Effect.catchTag(%, "RepoRefused", (refused) =>
             refused.status === 413 && refused.size !== undefined
               ? Effect.succeed<FileRead>({ state: "too-large", size: refused.size })
               : Effect.fail(readFailure(refused))),
-        ),
     })
   },
 )

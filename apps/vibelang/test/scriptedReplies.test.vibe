@@ -23,7 +23,7 @@ const ScratchLive = Layer.effect(Scratch, effect {
   const cache = (try Path.Path).resolve("node_modules/.cache")
   try fs.makeDirectory(cache, { recursive: true })
   return { directory: try fs.makeTempDirectoryScoped({ directory: cache, prefix: "scripted-replies-" }) }
-}).pipe(Layer.provideMerge(NodeServices.layer))
+}) |> Layer.provideMerge(%, NodeServices.layer)
 
 /** The full compiler's verdict on `source`, written as `name` in the scratch directory. */
 effect function compile(name: string, source: string) {

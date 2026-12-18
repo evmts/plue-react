@@ -17,14 +17,16 @@ it("a specification's unpaid or refused physical call ends as budget", async ({ 
     for (const fault of ["unreachable", "spent"] as const) {
       const before = (try Metric.value(counter)).count
       const values = try Ref.make<Readonly<Record<string, number>>>({})
-      const day = try Budget.make({ read: key => Ref.get(values).pipe(Effect.map(data => data[key])), write: entries => Ref.update(values, data => ({ ...data, ...entries })) }, 3 * REVIEW_CEILING)
+      const day = try Budget.make({ read: key => Ref.get(values) |> Effect.map(%, data => data[key]), write: entries => Ref.update(values, data => ({ ...data, ...entries })) }, 3 * REVIEW_CEILING)
       let attempts = 0
       const spend: Spend.Shape = {
         admit: (_day, key, ceiling) => fault === "spent" && key.startsWith("model/") ? succeed(false) : day.admit(key, ceiling),
         spend: (_day, key, used, reported, ceiling) => key.startsWith("model/") ? effect { attempts += 1; throw new Unreachable({ what: "budget" }) } : day.spend(key, used, reported, ceiling),
       }
       const scripted = try scriptedModel([{ kind: "stream", pieces: [cell(JSON.stringify({ verdict: "LGTM", grade: "A", review: "Consistent." }))], prompt: 3, completion: 4 }])
-      const layer = liveSpecificationReviewers.pipe(Layer.provide(Layer.succeed(Spend, spend)), Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ ...scripted.values, SPEC_REVIEW_SOL: JSON.stringify(scripted.record) }))))
+      const layer = liveSpecificationReviewers
+        |> Layer.provide(%, Layer.succeed(Spend, spend))
+        |> Layer.provide(%, ConfigProvider.layer(ConfigProvider.fromUnknown({ ...scripted.values, SPEC_REVIEW_SOL: JSON.stringify(scripted.record) })))
       const reason = try within(layer, effect {
         const empty = unansweredSpecificationReview()
         const answer = try Effect.result((try SpecificationReviewers).review("sol", { revision: 3, text: "# Spec", astra: empty, sol: empty, fable: empty, opus: empty }))

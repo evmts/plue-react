@@ -125,15 +125,15 @@ export interface Engine<E, R, RS = never> {
   readonly transcript: (
     runId: string,
     admission: SocketAccess.Admission,
-  ) => Effect.Effect<HttpServerResponse.HttpServerResponse, never, RS>
+  ) => HttpServerResponse.HttpServerResponse!never!RS
   /** The repository held by the execution's immutable intent, including before engine admission. */
-  readonly repositoryRun: (runId: string) => Effect.Effect<Option.Option<RepoRuns.Admitted>, unknown, RS>
+  readonly repositoryRun: (runId: string) => Option.Option<RepoRuns.Admitted>!unknown!RS
   /**
    * Stops a repository's run on the Durable Object that holds it (`ExecutionObject.make`'s `cancel`): a durable
    * tombstone, then the engine's cancellation of the run and every run it started. A run its object hasn't begun is
    * cancelled before it starts.
    */
-  readonly stop: (runId: string) => Effect.Effect<void, unknown, RS>
+  readonly stop: (runId: string) => void!unknown!RS
 }
 
 /** A run route's run, from `/api/remote-runs/<runId>`: the id, as the path names it; none for any other path. */
@@ -183,8 +183,8 @@ const steererOf = (actor: Actor) => ({
 
 const AfterSeq = Schema.Int.check(Schema.isGreaterThanOrEqualTo(-1))
 const Limit = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: JOURNAL_PAGE }))
-const decodeAfterSeq = Schema.decodeUnknownOption(Schema.NumberFromString.pipe(Schema.decodeTo(AfterSeq)))
-const decodeLimit = Schema.decodeUnknownOption(Schema.NumberFromString.pipe(Schema.decodeTo(Limit)))
+const decodeAfterSeq = Schema.decodeUnknownOption(Schema.NumberFromString |> Schema.decodeTo(AfterSeq)(%))
+const decodeLimit = Schema.decodeUnknownOption(Schema.NumberFromString |> Schema.decodeTo(Limit)(%))
 
 /** A query parameter as a number within its bounds: its default when absent, none when it isn't one. */
 const parameter = (
@@ -241,24 +241,21 @@ export const make = <E, R, EE, ER, RS>(
     const inspection = EngineStore.RunInspection.layerWith({ flows: [...engine.flows, ...CloudRuns.SYSTEM_FLOWS] })
     // The run's queue, over the engine's own journal in its schema. The route runs no migrations (the engine owns
     // them) and remembers one journal event at startup, not the journal's default thousands: it admits one steer.
-    const queue = Layer.provideMerge(inspection, NotificationQueue.layer.pipe(
-      Layer.provideMerge(Journal.SqlJournal.layer({ capacity: 1024, overflow: "reject", sourceEventCache: 1 }).pipe(
-        Layer.provideMerge(Layer.provideMerge(Database.DurableWriter.layer(), engine.writer)),
-      )),
-    ))
+    const queue = Layer.provideMerge(inspection, NotificationQueue.layer
+      |> Layer.provideMerge(%, Journal.SqlJournal.layer({ capacity: 1024, overflow: "reject", sourceEventCache: 1 })
+        |> Layer.provideMerge(%, Layer.provideMerge(Database.DurableWriter.layer(), engine.writer))))
 
     /**
      * Whether `actor` is a Member or above on `repoId`, by `RepoRoles` (decision 0079): a refusal that says the
      * deployment can't act there is no; GitHub or Postgres not answering passes on, never a guess.
      */
     const resolvedMember = (actor: Actor, repoId: string) =>
-      roles.resolve(actor, repositoryOf(repoId.slice("github/".length))).pipe(
-        Effect.map((resolved) => mayRead(Option.some({ ...actor, role: resolved.role })) ? Option.some(resolved) : Option.none()),
-        Effect.catch((error) => RepoRoles.REFUSALS[error.code] === 503 || error.code === "rate_limited"
-          ? Effect.fail(error) : Effect.succeed(Option.none<RepoRoles.Resolved>())),
-      )
+      roles.resolve(actor, repositoryOf(repoId.slice("github/".length)))
+        |> Effect.map(%, (resolved) => mayRead(Option.some({ ...actor, role: resolved.role })) ? Option.some(resolved) : Option.none())
+        |> Effect.catch(%, (error) => RepoRoles.REFUSALS[error.code] === 503 || error.code === "rate_limited"
+          ? Effect.fail(error) : Effect.succeed(Option.none<RepoRoles.Resolved>()))
 
-    const memberOn = (actor: Actor, repoId: string) => resolvedMember(actor, repoId).pipe(Effect.map(Option.isSome))
+    const memberOn = (actor: Actor, repoId: string) => resolvedMember(actor, repoId) |> Effect.map(%, Option.isSome)
 
     /**
      * A run's access comes from its recorded repository, never the deployment's session role on another one: a TODO's
@@ -271,7 +268,7 @@ export const make = <E, R, EE, ER, RS>(
       const attempt = try RepoRuns.firstAncestor(runId, engine.database, (generation) =>
         Effect.map(
           Effect.forEach(generation, attemptOf),
-          (attempts) => Option.fromNullishOr(attempts.find(Option.isSome)).pipe(Option.flatten),
+          (attempts) => Option.fromNullishOr(attempts.find(Option.isSome)) |> Option.flatten(%),
         ))
       if (Option.isSome(attempt)) {
         const authority = try resolvedMember(actor, attempt.value.repoId)
@@ -284,13 +281,15 @@ export const make = <E, R, EE, ER, RS>(
         const system = actor.role === "admin" && (try (Effect.flatMap(
           EngineStore.RunInspection.RunInspection,
           (reads) => reads.list({ runIds: [runId], flows: CloudRuns.SYSTEM_FLOW_TAGS, roots: false, limit: 1 }),
-        ).pipe(Effect.provide(inspection), Effect.provide(engine.database)))).runs.length === 1
+        )
+          |> Effect.provide(%, inspection)
+          |> Effect.provide(%, engine.database))).runs.length === 1
         return { allowed: ownRole || system, watched: system, repoRun: admitted, authority: Option.none<RepoRoles.Resolved>() }
       }
       const authority = try resolvedMember(actor, admitted.value.repoId)
       const permitted = Option.isSome(authority)
       return { allowed: ownRole || permitted, watched: permitted, repoRun: permitted ? admitted : Option.none<RepoRuns.Admitted>(), authority }
-    }.pipe(Effect.provide(database))
+    } |> Effect.provide(%, database)
 
     /** `POST /api/remote-runs/<runId>/stop`: a repository's run, stopped on its Durable Object. */
     const stop = (runId: string) =>
@@ -310,7 +309,7 @@ export const make = <E, R, EE, ER, RS>(
             fields.outcome = "method"
             return HttpServerResponse.empty({ status: 405, headers: { allow: "POST" } })
           }
-          const actor = try ((try Sessions).resolve.pipe(Effect.option))
+          const actor = try ((try Sessions).resolve |> Effect.option(%))
           if (Option.isNone(actor)) return refused(503, "unavailable")
           if (Option.isNone(actor.value)) return refused(401, "authentication")
           // A Member or above, in person or through an agent acting for them (ruling FLOW-3): stopping neither
@@ -320,22 +319,25 @@ export const make = <E, R, EE, ER, RS>(
           fields.via = actor.value.value.act === undefined ? "person" : "agent"
           const who = actor.value.value
           // Retain the resolved receipt, then lock and recheck it after all delayed reads, through the stop write.
-          const write = <E2, R2>(body: Effect.Effect<HttpServerResponse.HttpServerResponse, E2, R2>) =>
+          const write = <E2, R2>(body: HttpServerResponse.HttpServerResponse!E2!R2) =>
             Effect.flatMap(SqlClient.SqlClient, (sql) => sql.withTransaction(effect {
               if (Option.isNone(admitted.authority)) return refused(403, "forbidden")
               const refusal = try stillAdmitted(who, admitted.authority.value)
               if (refusal !== undefined) return refused({ authentication: 401, forbidden: 403, unavailable: 503 }[refusal], refusal)
               return try body
-            })).pipe(Effect.provide(database))
+            })) |> Effect.provide(%, database)
           // A TODO's run: its external agent stops, and the run goes on to fail the TODO, which keeps its place for
           // Retry (docs/features/runs.md#stopping-a-todos-agent).
-          const attempt = try (attemptOf(runId).pipe(Effect.provide(database)))
+          const attempt = try (attemptOf(runId) |> Effect.provide(%, database))
           if (Option.isSome(attempt)) {
             if (!admitted.watched) return refused(403, "forbidden")
             const read = try (Effect.flatMap(
               EngineStore.RunInspection.RunInspection,
               (reads) => reads.inspect(runId, { limit: 1 }),
-            ).pipe(Effect.provide(inspection), Effect.provide(engine.database), Effect.option))
+            )
+              |> Effect.provide(%, inspection)
+              |> Effect.provide(%, engine.database)
+              |> Effect.option(%))
             if (Option.isNone(read) || !(try Effect.sync(() => stoppable(read.value.run, read.value.steps)))) return refused(409, "not_working")
             return try write(effect {
               const open = try TodoSession.stop(attempt.value.id)
@@ -351,7 +353,7 @@ export const make = <E, R, EE, ER, RS>(
           const history = try (Effect.flatMap(SqlClient.SqlClient, (sql) =>
             sql<{ readonly status: string; readonly flow: string; readonly payload: unknown }>`
               SELECT status, state_json::jsonb ->> 'flowName' AS flow, state_json::jsonb -> 'payload' AS payload
-              FROM flows_runs WHERE run_id = ${runId}`).pipe(Effect.provide(engine.database)))
+              FROM flows_runs WHERE run_id = ${runId}`) |> Effect.provide(%, engine.database))
           const ended = history[0] !== undefined && (try Effect.sync(() => settled(history[0].status)))
           // Old conflicting starts may have left a poisoned projection. Neither path trusts that projection alone.
           const owned = ended
@@ -367,14 +369,13 @@ export const make = <E, R, EE, ER, RS>(
             fields.outcome = outcome
             return HttpServerResponse.jsonUnsafe({ outcome }, { status: outcome === "requested" ? 202 : 200, headers: noStore })
           })
-        }.pipe(
-          Effect.catchCause((cause) =>
+        }
+          |> Effect.catchCause(%, (cause) =>
             Effect.sync(() => {
               fields.errorCode = codeOf(Cause.squash(cause))
               return refused(503, "unavailable")
             })
-          ),
-        ))
+          ))
         const outcome = String(fields.outcome)
         fields.status = response.status
         fields.durationMs = (try Clock.currentTimeMillis) - startedAt
@@ -382,9 +383,9 @@ export const make = <E, R, EE, ER, RS>(
         try Effect.annotateCurrentSpan({ "http.response.status_code": response.status, "smithers.run.host": "remote", outcome })
         try (Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
           "run.stop",
-        ).pipe(Effect.annotateLogs({ ...fields, outcome })))
+        ) |> Effect.annotateLogs(%, { ...fields, outcome }))
         return response
-      }.pipe(Effect.withSpan("run.stop", { kind: "server" }))
+      } |> Effect.withSpan(%, "run.stop", { kind: "server" })
 
     /** `GET /api/remote-runs/<runId>/transcript`: a TODO run's transcript socket, for a Member. */
     const transcript = (runId: string) =>
@@ -404,13 +405,13 @@ export const make = <E, R, EE, ER, RS>(
             fields.outcome = "method"
             return HttpServerResponse.empty({ status: 405, headers: { allow: "GET" } })
           }
-          const actor = try ((try Sessions).resolve.pipe(Effect.option))
+          const actor = try ((try Sessions).resolve |> Effect.option(%))
           if (Option.isNone(actor)) return refused(503, "unavailable")
           if (Option.isNone(actor.value)) return refused(401, "authentication")
           // Only a TODO's run has a transcript, read by a Member or above of its attempt's repository (decision 0079).
-          const attempt = try (attemptOf(runId).pipe(Effect.provide(database)))
+          const attempt = try (attemptOf(runId) |> Effect.provide(%, database))
           if (Option.isNone(attempt)) return refused(404, "not_found")
-          if (!(try (memberOn(actor.value.value, attempt.value.repoId).pipe(Effect.provide(database))))) {
+          if (!(try (memberOn(actor.value.value, attempt.value.repoId) |> Effect.provide(%, database)))) {
             return refused(403, "forbidden")
           }
           if (!(try Effect.sync(() => isUpgrade(request)))) return refused(426, "upgrade")
@@ -419,28 +420,27 @@ export const make = <E, R, EE, ER, RS>(
           const admission = try (SocketAccess.admit(actor.value.value, {
             kind: "run",
             repoId: attempt.value.repoId,
-          }, "member").pipe(Effect.provide(database)))
+          }, "member") |> Effect.provide(%, database))
           if (admission._tag === "ended") return refused(401, "authentication")
           if (admission._tag === "stale") return refused(503, "unavailable")
           fields.outcome = "connected"
           return try engine.transcript(runId, admission.admission)
-        }.pipe(
-          Effect.catchCause((cause) =>
+        }
+          |> Effect.catchCause(%, (cause) =>
             Effect.sync(() => {
               fields.errorCode = codeOf(Cause.squash(cause))
               return refused(503, "unavailable")
             })
-          ),
-        ))
+          ))
         const outcome = String(fields.outcome)
         fields.status = response.status
         fields.durationMs = (try Clock.currentTimeMillis) - startedAt
         try Metric.update(Metric.withAttributes(transcriptConnects, { outcome }), 1)
         try Effect.annotateCurrentSpan({ "http.response.status_code": response.status, outcome })
         try (Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 && response.status !== 426
-          ? "Warn" : "Info")("run.transcript").pipe(Effect.annotateLogs({ ...fields, outcome })))
+          ? "Warn" : "Info")("run.transcript") |> Effect.annotateLogs(%, { ...fields, outcome }))
         return response
-      }.pipe(Effect.withSpan("run.transcript", { kind: "server" }))
+      } |> Effect.withSpan(%, "run.transcript", { kind: "server" })
 
     /** `POST /api/remote-runs/<runId>/steers`. */
     const steer = (runId: string) =>
@@ -460,16 +460,15 @@ export const make = <E, R, EE, ER, RS>(
             fields.outcome = "method"
             return HttpServerResponse.empty({ status: 405, headers: { allow: "POST" } })
           }
-          const actor = try ((try Sessions).resolve.pipe(Effect.option))
+          const actor = try ((try Sessions).resolve |> Effect.option(%))
           if (Option.isNone(actor)) return refused(503, "unavailable")
           if (Option.isNone(actor.value)) return refused(401, "authentication")
           // A Member or above on the TODO's repository (decision 0079), in person or through an agent acting for them
           // (ruling FLOW-3): steering neither commits, approves nor merges. Checked once the run's TODO is found.
           const steerer = steererOf(actor.value.value)
           fields.via = steerer.via
-          const text = try (readBounded(request, MAX_STEER_BODY_BYTES, (bytes) => (fields.bytes = bytes)).pipe(
-            Effect.result,
-          ))
+          const text = try (readBounded(request, MAX_STEER_BODY_BYTES, (bytes) => (fields.bytes = bytes))
+            |> Effect.result(%))
           if (text._tag === "Failure") return refused(text.failure.reason === "too_large" ? 413 : 400, text.failure.reason === "too_large" ? "too_large" : "invalid")
           const body = decodeSteerBody(text.success)
           if (Option.isNone(body)) return refused(400, "invalid")
@@ -480,12 +479,12 @@ export const make = <E, R, EE, ER, RS>(
           ) return refused(413, "too_large")
           const id = body.value.id.toLowerCase()
           fields.steerId = id
-          const attempt = try (attemptOf(runId).pipe(Effect.provide(database)))
+          const attempt = try (attemptOf(runId) |> Effect.provide(%, database))
           if (Option.isNone(attempt)) return refused(404, "not_found")
           const who = actor.value.value
           const authority = try resolvedMember(who, attempt.value.repoId)
           if (Option.isNone(authority)) return refused(403, "forbidden")
-          if (!(try ComputeAccess.canRunMachine(who).pipe(Effect.provide(database)))) return refused(403, "forbidden")
+          if (!(try (ComputeAccess.canRunMachine(who) |> Effect.provide(%, database)))) return refused(403, "forbidden")
           fields.runId = runId
           // The app's transaction stays open from before the engine writer is taken until the steer commits. Once the
           // writer is held, the session and role receipt are locked and rechecked, as Stop does, through admission.
@@ -494,7 +493,7 @@ export const make = <E, R, EE, ER, RS>(
             const notifications = try NotificationQueue.NotificationQueue
             const reads = try EngineStore.RunInspection.RunInspection
             return try journal.transact(effect {
-              const refusal = try (stillAdmitted(who, authority.value).pipe(Effect.provideService(SqlClient.SqlClient, app)))
+              const refusal = try (stillAdmitted(who, authority.value) |> Effect.provideService(%, SqlClient.SqlClient, app))
               if (refusal !== undefined) return try new Revoked({ refusal })
               // Admission resolves durable identity first. A duplicate keeps its
               // receipt even after completion; a new steer is rolled back unless
@@ -510,17 +509,20 @@ export const make = <E, R, EE, ER, RS>(
                 })),
               )
               if (!receipt.duplicate) {
-                const read = try (reads.inspect(runId, { limit: 1 }).pipe(
-                  Effect.catchIf(
+                const read = try (reads.inspect(runId, { limit: 1 })
+                  |> Effect.catchIf(%,
                     (error) => Predicate.isTagged(error, "@smthrs/engine-store/RunNotFound"),
                     () => Effect.fail(new NotWorking()),
-                  ),
-                ))
+                  ))
                 if (!(try Effect.sync(() => steerable(read.run, read.steps)))) return try new NotWorking()
               }
               return receipt
             })
-          }.pipe(Effect.provide(queue), Effect.scoped))).pipe(Effect.provide(database), Effect.result))
+          }
+            |> Effect.provide(%, queue)
+            |> Effect.scoped(%)))
+            |> Effect.provide(%, database)
+            |> Effect.result(%))
           if (admitted._tag === "Failure") {
             const failure = admitted.failure
             if (Predicate.isTagged(failure, "Revoked")) {
@@ -539,14 +541,13 @@ export const make = <E, R, EE, ER, RS>(
             { id, seq: admitted.success.seq },
             { status: admitted.success.duplicate ? 200 : 202, headers: noStore },
           )
-        }.pipe(
-          Effect.catchCause((cause) =>
+        }
+          |> Effect.catchCause(%, (cause) =>
             Effect.sync(() => {
               fields.errorCode = codeOf(Cause.squash(cause))
               return refused(503, "unavailable")
             })
-          ),
-        ))
+          ))
         const outcome = String(fields.outcome)
         fields.status = response.status
         fields.durationMs = (try Clock.currentTimeMillis) - startedAt
@@ -554,9 +555,9 @@ export const make = <E, R, EE, ER, RS>(
         try Effect.annotateCurrentSpan({ "http.response.status_code": response.status, "smithers.run.host": "remote", outcome })
         try (Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
           "run.steer",
-        ).pipe(Effect.annotateLogs({ ...fields, outcome })))
+        ) |> Effect.annotateLogs(%, { ...fields, outcome }))
         return response
-      }.pipe(Effect.withSpan("run.steer", { kind: "server" }))
+      } |> Effect.withSpan(%, "run.steer", { kind: "server" })
 
     /** `GET /api/remote-runs/<runId>`. */
     const read = (runId: string) =>
@@ -576,7 +577,7 @@ export const make = <E, R, EE, ER, RS>(
             fields.outcome = "method"
             return HttpServerResponse.empty({ status: 405, headers: { allow: "GET" } })
           }
-          const actor = try ((try Sessions).resolve.pipe(Effect.option))
+          const actor = try ((try Sessions).resolve |> Effect.option(%))
           if (Option.isNone(actor)) return refused(503, "unavailable")
           if (Option.isNone(actor.value)) return refused(401, "authentication")
           const admitted = try access(runId, actor.value.value)
@@ -590,7 +591,10 @@ export const make = <E, R, EE, ER, RS>(
           const read = try (Effect.flatMap(
             EngineStore.RunInspection.RunInspection,
             (reads) => reads.inspect(runId, { afterSeq: afterSeq.value, limit: limit.value }),
-          ).pipe(Effect.provide(inspection), Effect.provide(engine.database), Effect.result))
+          )
+            |> Effect.provide(%, inspection)
+            |> Effect.provide(%, engine.database)
+            |> Effect.result(%))
           if (read._tag === "Failure") {
             if (Predicate.isTagged(read.failure, "@smthrs/engine-store/RunNotFound")) return refused(404, "not_started")
             fields.errorCode = codeOf(read.failure)
@@ -607,14 +611,13 @@ export const make = <E, R, EE, ER, RS>(
             : noStore
           fields.repositoryScope = RUN_REPOSITORY_HEADER in headers ? "descendant" : "none"
           return HttpServerResponse.text(body, { contentType: "application/json", headers })
-        }.pipe(
-          Effect.catchCause((cause) =>
+        }
+          |> Effect.catchCause(%, (cause) =>
             Effect.sync(() => {
               fields.errorCode = codeOf(Cause.squash(cause))
               return refused(503, "unavailable")
             })
-          ),
-        ))
+          ))
         const outcome = String(fields.outcome)
         fields.status = response.status
         fields.durationMs = (try Clock.currentTimeMillis) - startedAt
@@ -622,9 +625,9 @@ export const make = <E, R, EE, ER, RS>(
         try Effect.annotateCurrentSpan({ "http.response.status_code": response.status, "smithers.run.host": "remote", outcome })
         try (Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
           "run.inspect",
-        ).pipe(Effect.annotateLogs({ ...fields, outcome })))
+        ) |> Effect.annotateLogs(%, { ...fields, outcome }))
         return response
-      }.pipe(Effect.withSpan("run.inspect", { kind: "server" }))
+      } |> Effect.withSpan(%, "run.inspect", { kind: "server" })
 
     /** `GET /api/shapes/remote-runs?run=<runId>`: the run's row of the change feed, for a Member; refused otherwise. */
     const changes = ShapeProxy.make({
@@ -634,7 +637,7 @@ export const make = <E, R, EE, ER, RS>(
         const actor = try ShapeAccess.actor
         if (Option.isNone(actor)) return try new ShapeProxy.Refused({ status: 401 })
         const runId = new URL(request.url, "http://localhost").searchParams.get("run") ?? ""
-        const admitted = try (access(runId, actor.value).pipe(Effect.mapError(() => ShapeAccess.unavailable)))
+        const admitted = try (access(runId, actor.value) |> Effect.mapError(%, () => ShapeAccess.unavailable))
         // A run no TODO and no repository started is no Member's to follow.
         if (!admitted.allowed || !admitted.watched) return try new ShapeProxy.Refused({ status: 403 })
         return {

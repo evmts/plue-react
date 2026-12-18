@@ -44,11 +44,11 @@ effect function drafts(input: typeof Input.Type) {
     available: input.agent !== "absent",
     run: effect (_request, meter) => {
       agents += 1
-      if (input.agent === "invalid-usage") try meter.record("invalid", { inputTokens: Number.NaN, outputTokens: 2 }).pipe(Effect.mapError(() => new IssueFailure({ reason: "budget" })))
+      if (input.agent === "invalid-usage") try (meter.record("invalid", { inputTokens: Number.NaN, outputTokens: 2 }) |> Effect.mapError(%, () => new IssueFailure({ reason: "budget" })))
       throw new IssueFailure({ reason: "draft" })
     },
-  }) : agentLayer.pipe(Layer.provide(Layer.succeed(ChatModel, input.agent === "no-model" ? { model: undefined, unusable: "unset" } : { model: scripted.model, unusable: "" })))
-  const layer = writer.pipe(Layer.provide(agent), Layer.provide(Layer.succeed(Spend, spend)))
+  }) : (agentLayer |> Layer.provide(%, Layer.succeed(ChatModel, input.agent === "no-model" ? { model: undefined, unusable: "unset" } : { model: scripted.model, unusable: "" })))
+  const layer = writer |> Layer.provide(%, agent) |> Layer.provide(%, Layer.succeed(Spend, spend))
   const request: IssueRequest = { op: "draft", key: "d1", number: 0, parent: 0, title: input.title, text: input.text, example: "e", prior: "p", assignee: "" }
   const outcome = try within(layer, effect {
     const result = try Effect.result((try VipWriter).draft(request))
@@ -75,7 +75,7 @@ effect function settlementDown(input: typeof Input.Type) {
     throw new Unreachable({ what: "budget" })
   } }
   const agent = Layer.succeed(DraftAgent, { available: true, run: (request) => succeed({ title: request.title, summary: request.text, example: request.example, prior: request.prior }) })
-  const layer = writer.pipe(Layer.provide(agent), Layer.provide(Layer.succeed(Spend, spend)))
+  const layer = writer |> Layer.provide(%, agent) |> Layer.provide(%, Layer.succeed(Spend, spend))
   const request: IssueRequest = { op: "draft", key: "d1", number: 0, parent: 0, title: input.title, text: input.text, example: "e", prior: "p", assignee: "" }
   const before = try spendFailures()
   const outcome = try virtually(within(layer, effect {
@@ -91,19 +91,21 @@ effect function unreadableUsage(input: typeof Input.Type) {
   const draft = { title: input.title, summary: input.text, example: "e", prior: "p" }
   const agent = Layer.succeed(DraftAgent, { available: true, run: () => succeed(draft) })
   const logs = try capturedLogs()
-  const layer = Layer.mergeAll(writer.pipe(Layer.provide(agent), Layer.provide(Layer.succeed(Spend, spend))), unreadableJournal)
+  const layer = Layer.mergeAll(writer
+    |> Layer.provide(%, agent)
+    |> Layer.provide(%, Layer.succeed(Spend, spend)), unreadableJournal)
   const request: IssueRequest = { op: "draft", key: "d1", number: 0, parent: 0, title: input.title, text: input.text, example: "e", prior: "p", assignee: "" }
-  const outcome = try within(layer, effect {
+  const outcome = try (within(layer, effect {
     const result = try Effect.result((try VipWriter).draft(request))
     return result._tag === "Success" ? JSON.stringify(result.success) : result.failure.reason as string
-  }).pipe(Effect.provide(logs.layer))
+  }) |> Effect.provide(%, logs.layer))
   return outcome === JSON.stringify(draft) && log.spent === 1 && usageUnavailable(try logs.lines)
 }
 
 it.live("vip/writer", () => run("vip/writer", Input, (input) => scoped(effect {
   if (!(try settlementDown(input)) || !(try unreadableUsage(input))) return false
   // The agent itself refuses with no model, even when asked past the writer's own check.
-  const bare = try Effect.provide(DraftAgent, agentLayer.pipe(Layer.provide(Layer.succeed(ChatModel, { model: undefined, unusable: "unset" }))))
+  const bare = try Effect.provide(DraftAgent, agentLayer |> Layer.provide(%, Layer.succeed(ChatModel, { model: undefined, unusable: "unset" })))
   const refusal = try Effect.flip(bare.run({ op: "draft", key: "d1", number: 0, parent: 0, title: input.title, text: input.text, example: "", prior: "", assignee: "" }, undefined as never) as never as Effect<never, IssueFailure>)
   if (bare.available || refusal.reason !== "no-model") return false
   for (const agent of Agents) if (!(try drafts({ ...input, agent, admission: "admit" }))) return false

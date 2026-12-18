@@ -75,7 +75,7 @@ import { machineOf } from "./TodoMachine.vibe"
  * `TODO_RUNS`: whether this deployment runs TODOs: on unless set to `false`. Off, every TODO stays Queued, as before
  * Track B. The run needs the GitHub App too (worker/ChatApi.ts).
  */
-export const enabled = Config.Boolean("TODO_RUNS").pipe(Config.withDefault(true))
+export const enabled = Config.Boolean("TODO_RUNS") |> Config.withDefault(%, true)
 
 /** The attempt a run is for: what the writer's `AttemptStart` says, so `TodoRuns.start` hands it over as it is. */
 export const TodoRequest = Schema.Struct({
@@ -344,8 +344,8 @@ export const Todo = Flow.make("todo", {
       fail: Fail.name,
     },
     (request) =>
-      Begin.call({ request }).pipe(
-        Node.bindPlanned(Node.capture({ agent: TodoSession.Agent.name }, (begun: Planned.Planned<Begun>) => {
+      Begin.call({ request })
+        |> Node.bindPlanned(%, Node.capture({ agent: TodoSession.Agent.name }, (begun: Planned.Planned<Begun>) => {
           const task = {
             attemptId: request.attemptId,
             todoId: request.todoId,
@@ -358,11 +358,11 @@ export const Todo = Flow.make("todo", {
           }
           // Who codes the attempt (decision 0136): the repository's named external agent on a runner when it names
           // one; otherwise the committer's model connection route, exactly as before (ruling AUTH-10, decision 0132).
-          return TodoSession.Agent.call({ attemptId: request.attemptId, repoId: request.repoId }).pipe(
-            Node.branch({
+          return TodoSession.Agent.call({ attemptId: request.attemptId, repoId: request.repoId })
+            |> Node.branch(%, {
               if: Node.capture({ external: "external" }, (coding: TodoSession.Coding) => coding.agent !== null),
               then: Node.capture({ session: TodoSession.Session._tag }, (coding: Planned.Planned<TodoSession.Coding>) =>
-                Wait.call({ request }).pipe(Node.andThen(TodoSession.Session.call({
+                Wait.call({ request }) |> Node.andThen(%, TodoSession.Session.call({
                   attemptId: request.attemptId,
                   todoId: request.todoId,
                   repoId: request.repoId,
@@ -374,33 +374,29 @@ export const Todo = Flow.make("todo", {
                   // The branch is taken only when the agent is set.
                   agent: coding.agent as unknown as Planned.Planned<AgentRunner.Agent>,
                   limits: { files: MAX_FILES, bytes: MAX_CHANGE_BYTES },
-                }).pipe(
-                  Node.bindPlanned(Node.capture({ received: Received.name }, (result: Planned.Planned<ExternalAgent.Result>) =>
-                    Received.call({ request, result }))),
-                )))),
+                })
+                  |> Node.bindPlanned(%, Node.capture({ received: Received.name }, (result: Planned.Planned<ExternalAgent.Result>) =>
+                    Received.call({ request, result }))))),
               else: Node.capture({ route: Route.name, collect: Collect.name }, () =>
-                Route.call({ ownerId: begun.ownerId }).pipe(
-                  Node.branch({
+                Route.call({ ownerId: begun.ownerId })
+                  |> Node.branch(%, {
                     if: Node.capture({ smithers: "smithers" }, (routed: typeof Routed.Type) => routed.agent === "smithers"),
                     then: Node.capture({ implement: Implement.name }, () => Implement.call(task)),
                     else: Node.capture({ cli: ImplementCli.name }, (routed: Planned.Planned<typeof Routed.Type>) =>
                       ImplementCli.call({ ...task, agent: routed.agent as never })),
-                  }),
-                  Node.andThen(Collect.call({ request, begun })),
-                )),
-            }),
-            Node.bindPlanned(Node.capture({ publish: Publish.name }, (collected: Planned.Planned<Collected>) =>
-              Publish.call({ request, begun, collected }))),
-            Node.bindPlanned(Node.capture({ await: Await.name }, (published: Planned.Planned<Published>) =>
-              Await.call({ request, begun, published }))),
-            Node.bindPlanned(Node.capture({ settle: Settle.name }, (awaited: Planned.Planned<Awaited>) =>
-              Settle.call({ request, awaited }))),
-          )
-        })),
-        Node.catch({
+                  })
+                  |> Node.andThen(%, Collect.call({ request, begun }))),
+            })
+            |> Node.bindPlanned(%, Node.capture({ publish: Publish.name }, (collected: Planned.Planned<Collected>) =>
+              Publish.call({ request, begun, collected })))
+            |> Node.bindPlanned(%, Node.capture({ await: Await.name }, (published: Planned.Planned<Published>) =>
+              Await.call({ request, begun, published })))
+            |> Node.bindPlanned(%, Node.capture({ settle: Settle.name }, (awaited: Planned.Planned<Awaited>) =>
+              Settle.call({ request, awaited })))
+        }))
+        |> Node.catch(%, {
           onFailure: Node.capture({ fail: Fail.name }, (error: Planned.Planned<Failure>) => Fail.call({ request, error })),
         }),
-      ),
   ),
 })
 
@@ -412,17 +408,17 @@ export interface Services<E, R> {
   readonly http: HttpClient.HttpClient
   readonly apiBaseUrl: string
   /** The engine's durable cancellation request, including an execution not yet admitted. */
-  readonly cancel?: (executionId: string) => Effect.Effect<void, unknown>
+  readonly cancel?: (executionId: string) => void!unknown
   /**
    * Whether the engine holds execution `executionId` ended (completed, failed or cancelled) or never admitted it, so
    * none of its steps can still write to GitHub (worker/flows/TodoDrop.ts `runEnded`).
    */
-  readonly runEnded?: (executionId: string) => Effect.Effect<boolean, unknown>
+  readonly runEnded?: (executionId: string) => boolean!unknown
   /**
    * Starts a remote execution on its own host: the next TODO's run, a head's checks. The same start again changes
    * nothing. Admission failures reach the step's durable retry policy, which replays the writer's persisted receipt.
    */
-  readonly start: (flow: Flow.Any, options: { readonly executionId: string; readonly payload: unknown }) => Effect.Effect<void, Stack.RunsUnavailable>
+  readonly start: (flow: Flow.Any, options: { readonly executionId: string; readonly payload: unknown }) => void!Stack.RunsUnavailable
   /**
    * The fleet's alerts (docs/features/fleet.md#alerts): their thresholds, and the start of one incident's
    * `ops/FleetAlert`. Without it, a run raises none.
@@ -443,25 +439,23 @@ export const admissions = Metric.counter("smithers_todo_admissions", {
 
 /** The production admission adapter: a lost or refused acknowledgment fails the durable action for replay. */
 export const admission = (
-  start: (flow: Flow.Any, options: { readonly executionId: string; readonly payload: unknown }) => Effect.Effect<void, unknown>,
+  start: (flow: Flow.Any, options: { readonly executionId: string; readonly payload: unknown }) => void!unknown,
 ): Services<never, never>["start"] => (flow, options) => {
   const record = (outcome: "started" | "not_started", errorCode?: string) =>
     effect {
       try Metric.update(Metric.withAttributes(admissions, { flow: flow._tag, outcome }), 1)
-      try Effect.logWithLevel(outcome === "started" ? "Info" : "Warn")("todo.start").pipe(
-        Effect.annotateLogs({ flow: flow._tag, executionId: options.executionId, outcome, ...(errorCode === undefined ? {} : { errorCode }) }),
-      )
+      try (Effect.logWithLevel(outcome === "started" ? "Info" : "Warn")("todo.start")
+        |> Effect.annotateLogs(%, { flow: flow._tag, executionId: options.executionId, outcome, ...(errorCode === undefined ? {} : { errorCode }) }))
     }
-  return start(flow, options).pipe(
-    Effect.tap(() => record("started")),
-    Effect.catchCause((cause) => {
+  return start(flow, options)
+    |> Effect.tap(%, () => record("started"))
+    |> Effect.catchCause(%, (cause) => {
       if (Cause.hasInterrupts(cause)) return Effect.interrupt
       const failure = Cause.squash(cause)
       const errorCode = failure instanceof Stack.RunsUnavailable ? failure.errorCode : codeOf(failure)
-      return record("not_started", errorCode).pipe(Effect.andThen(Effect.fail(new Stack.RunsUnavailable({ errorCode }))))
-    }),
-    Effect.withSpan("todo.start", { attributes: { "smithers.execution.id": options.executionId, "smithers.flow": flow._tag } }),
-  )
+      return record("not_started", errorCode) |> Effect.andThen(%, Effect.fail(new Stack.RunsUnavailable({ errorCode })))
+    })
+    |> Effect.withSpan(%, "todo.start", { attributes: { "smithers.execution.id": options.executionId, "smithers.flow": flow._tag } })
 }
 
 /** The part of a TODO's branch name every attempt shares: `smithers/t<n>-`. */
@@ -580,15 +574,14 @@ export const steps = <E, R>(services: Services<E, R>) => {
 
   /** An installation token for the request's repository; none is the run's failure, or a wait. */
   const tokenFor = (step: Step, request: TodoRequest, access: "publish" | "pulls") =>
-    services.tokens.forInstallation(repositoryOfRequest(request), access).pipe(
-      Effect.mapError((failure) =>
+    services.tokens.forInstallation(repositoryOfRequest(request), access)
+      |> Effect.mapError(%, (failure) =>
         failure.reason === "app_not_installed" || failure.reason === "not_allowed"
           ? new TodoFailed({ failure: "app_not_installed" })
           : new TodoUnavailable(
             failure.retryAfterMillis === undefined ? { step } : { step, retryAfterMillis: failure.retryAfterMillis },
           )
-      ),
-    )
+      )
 
   /**
    * Runs step `name` (`begin`, `collect` or `publish`) with GitHub's HTTP and Postgres, as a span and a log line with
@@ -597,31 +590,28 @@ export const steps = <E, R>(services: Services<E, R>) => {
   const step = <A>(
     name: Extract<Step, "begin" | "collect" | "publish">,
     request: TodoRequest,
-    effect: Effect.Effect<A, unknown, SqlClient.SqlClient | HttpClient.HttpClient | Machines>,
+    effect: A!unknown!(SqlClient.SqlClient | HttpClient.HttpClient | Machines),
   ) =>
-    effect.pipe(
-      Effect.provideService(HttpClient.HttpClient, services.http),
-      Effect.provide(services.database),
-      Effect.mapError(failureIn(name, "publish_refused")),
-      Effect.tap(() =>
-        Effect.logInfo("todo.step").pipe(
-          Effect.annotateLogs({ step: name, attemptId: request.attemptId, todoId: request.todoId, outcome: "done" }),
-        )
-      ),
-      Effect.tapError((error) =>
-        Effect.logWarning("todo.step").pipe(
-          Effect.annotateLogs({
+    effect
+      |> Effect.provideService(%, HttpClient.HttpClient, services.http)
+      |> Effect.provide(%, services.database)
+      |> Effect.mapError(%, failureIn(name, "publish_refused"))
+      |> Effect.tap(%, () =>
+        Effect.logInfo("todo.step")
+          |> Effect.annotateLogs(%, { step: name, attemptId: request.attemptId, todoId: request.todoId, outcome: "done" })
+      )
+      |> Effect.tapError(%, (error) =>
+        Effect.logWarning("todo.step")
+          |> Effect.annotateLogs(%, {
             step: name,
             attemptId: request.attemptId,
             todoId: request.todoId,
             outcome: error instanceof TodoFailed ? error.failure : "retry",
-          }),
-        )
-      ),
-      Effect.withSpan(`todo.${name}`, {
+          })
+      )
+      |> Effect.withSpan(%, `todo.${name}`, {
         attributes: { "smithers.todo.attempt": request.attemptId, "smithers.todo.number": request.number },
-      }),
-    )
+      })
 
   const begin = ({ request }: typeof Begin.payloadSchema.Type) =>
     step("begin", request, effect {
@@ -638,7 +628,7 @@ export const steps = <E, R>(services: Services<E, R>) => {
       // The branch's name, reserved: the TODO's number and title, then its key, from the attempt. `todo/Publish` makes
       // the branch under this name; until then it exists nowhere (ruling GH-11).
       const branch = try Effect.sync(() => GitHub.Once.branchName(branchPrefixOf(todo.number), slugOf(todo.title), branchKeyOf(request.attemptId)))
-      const made = try effect {
+      const made = try (effect {
         const client = try GitHub.GitHubClient.GitHubClient
         const facts = try client.request(
           "GET",
@@ -664,7 +654,7 @@ export const steps = <E, R>(services: Services<E, R>) => {
         // A run of this step that reported its branch already keeps the base it reported, even after its base moved.
         const baseSha = todo.branch === branch && todo.baseSha !== null ? todo.baseSha : head.value.sha
         return { branch, baseSha, baseRef, defaultBranch }
-      }.pipe(withToken(token, services.apiBaseUrl))
+      } |> withToken(token, services.apiBaseUrl)(%))
       try report(request, { kind: "branch", branch: made.branch, baseSha: made.baseSha, baseRef: made.baseRef })
       try report(request, { kind: "step", step: "implement" })
       return {
@@ -688,30 +678,30 @@ export const steps = <E, R>(services: Services<E, R>) => {
         ownerId: begun.ownerId,
       }))
       // The working copy's change against the base, read as Publish reads a branch's (worker/branch/Change.vibe).
-      return try Change.collect({
+      return try (Change.collect({
         branch: machine.branch,
         ownerId: machine.ownerId,
         base: begun.baseSha,
         maxFiles: MAX_FILES,
         maxBytes: MAX_CHANGE_BYTES,
         callId: (name) =>
-          Uuid.v5(STEP_CALL_NAMESPACE, `${request.attemptId}:collect:${name}`).pipe(Effect.provide(WebCrypto.layer), Effect.orDie),
-      }).pipe(
-        Effect.mapError((error) =>
+          Uuid.v5(STEP_CALL_NAMESPACE, `${request.attemptId}:collect:${name}`)
+            |> Effect.provide(%, WebCrypto.layer)
+            |> Effect.orDie(%),
+      })
+        |> Effect.mapError(%, (error) =>
           error._tag === "@smthrs/mvp/branch/ChangeRefused"
             ? new TodoFailed({ failure: error.reason === "empty" ? "empty_change" : "implement" })
             : new TodoUnavailable({ step: "collect" })
-        ),
-      )
+        ))
     })
 
   /** Waiting for a runner, reported once; a TODO that left Working ends the run as any stale report does. */
   const wait = ({ request }: typeof Wait.payloadSchema.Type) =>
-    report(request, { kind: "waiting", waiting: "runner" }).pipe(
-      Effect.provide(services.database),
-      Effect.mapError((error) => error instanceof TodoFailed ? error : new TodoUnavailable({ step: "collect" })),
-      Effect.withSpan("todo.wait", { attributes: { "smithers.todo.attempt": request.attemptId } }),
-    )
+    report(request, { kind: "waiting", waiting: "runner" })
+      |> Effect.provide(%, services.database)
+      |> Effect.mapError(%, (error) => error instanceof TodoFailed ? error : new TodoUnavailable({ step: "collect" }))
+      |> Effect.withSpan(%, "todo.wait", { attributes: { "smithers.todo.attempt": request.attemptId } })
 
   /**
    * The change an external agent's runner settled, checked as a machine's is: something changed, within the commit's
@@ -727,12 +717,11 @@ export const steps = <E, R>(services: Services<E, R>) => {
         : paths.length > MAX_FILES || bytes > MAX_CHANGE_BYTES || !paths.every(isCheckoutPath)
         ? "implement" as const
         : undefined
-      try Effect.logInfo("todo.received").pipe(
-        Effect.annotateLogs({ attemptId: request.attemptId, files: paths.length, generation: result.generation, outcome: outcome ?? "ok" }),
-      )
+      try (Effect.logInfo("todo.received")
+        |> Effect.annotateLogs(%, { attemptId: request.attemptId, files: paths.length, generation: result.generation, outcome: outcome ?? "ok" }))
       if (outcome !== undefined) throw new TodoFailed({ failure: outcome })
       return { additions, deletions } satisfies Collected
-    }.pipe(Effect.withSpan("todo.received", { attributes: { "smithers.todo.attempt": request.attemptId } }))
+    } |> Effect.withSpan(%, "todo.received", { attributes: { "smithers.todo.attempt": request.attemptId } })
 
   const publish = ({ request, begun, collected }: typeof Publish.payloadSchema.Type) =>
     step("publish", request, effect {
@@ -742,7 +731,7 @@ export const steps = <E, R>(services: Services<E, R>) => {
       const token = try tokenFor("publish", request, "publish")
       const message = commitMessageOf(request.number, begun.title, begun.ownerLogin)
       const closes = begun.issueNumber === null || (try Stack.openAboveFromIssue(attemptOf(request))) === 0
-      const published = try effect {
+      const published = try (effect {
         // The branch, made once at the base under the name `todo/Begin` reserved, and found again only by the
         // attempt's key, even after its base moved. One the key finds under another name isn't the reserved one.
         // A run begun before Publish made branches has its branch from Begin already (BEGIN_VERSION).
@@ -785,16 +774,15 @@ export const steps = <E, R>(services: Services<E, R>) => {
         }))
         // A run that opened its pull request before the attempt keyed it (2026-11-12) marked it with this dispatch's key.
         const dispatchKey = try Action.effectKey("pull")
-        const pull = try Action.once("pull", try Effect.sync(() => Action.keyed({
-          find: (key) => write.find(key).pipe(
-            Effect.flatMap((found) => Option.isSome(found) ? Effect.succeed(found) : write.find(dispatchKey)),
-          ),
+        const pull = try (Action.once("pull", try Effect.sync(() => Action.keyed({
+          find: (key) => write.find(key)
+            |> Effect.flatMap(%, (found) => Option.isSome(found) ? Effect.succeed(found) : write.find(dispatchKey)),
           perform: write.perform,
-        })), { key: try Effect.sync(() => pullKeyOf(request.attemptId)) }).pipe(Effect.mapError(failureIn("publish", "pr_refused")))
+        })), { key: try Effect.sync(() => pullKeyOf(request.attemptId)) }) |> Effect.mapError(%, failureIn("publish", "pr_refused")))
         // Read it back into the projection, so every device sees it before the webhook rings.
         try projectPull(repository, pull.number, try fetchPull(repository, pull.number))
         return { headSha, prNumber: pull.number } satisfies Published
-      }.pipe(withToken(token, services.apiBaseUrl))
+      } |> withToken(token, services.apiBaseUrl)(%))
       try report(request, {
         kind: "published",
         headSha: published.headSha,
@@ -821,27 +809,27 @@ export const steps = <E, R>(services: Services<E, R>) => {
     effect {
       const repository = repositoryOfRequest(request)
       const token = try tokenFor("await", request, "publish")
-      const merged = try GitHub.Commits.mergeInto(repository.owner, repository.name, {
+      const merged = try (GitHub.Commits.mergeInto(repository.owner, repository.name, {
         base: begun.branch,
         head: below.mergeSha,
         commitMessage: `Merge T${below.number} from ${begun.defaultBranch} into T${request.number}`,
-      }).pipe(Effect.result, withToken(token, services.apiBaseUrl))
+      })
+        |> Effect.result(%)
+        |> withToken(token, services.apiBaseUrl)(%))
       if (merged._tag === "Failure") {
         if (classify(merged.failure).kind !== "refused") throw merged.failure
-        try GitHub.Pulls.closePull(repository.owner, repository.name, pull.number).pipe(withToken(token, services.apiBaseUrl))
+        try (GitHub.Pulls.closePull(repository.owner, repository.name, pull.number) |> withToken(token, services.apiBaseUrl)(%))
         throw new TodoFailed({ failure: "pr_refused" })
       }
       // Up to date: the head this step read already holds the merge, as after an answer that was lost.
       const headSha = merged.success.kind === "merged" ? merged.success.sha : pull.head.sha
       try report(request, { kind: "published", headSha, prNumber: pull.number, draft: pull.draft })
       try startChecks(request, begun, pull.number, headSha, below.mergeSha)
-      try GitHub.Pulls.setBase(repository.owner, repository.name, pull.number, begun.defaultBranch).pipe(
-        withToken(token, services.apiBaseUrl),
-      )
+      try (GitHub.Pulls.setBase(repository.owner, repository.name, pull.number, begun.defaultBranch)
+        |> withToken(token, services.apiBaseUrl)(%))
       try ready(request, pull, headSha)
-      try Effect.logInfo("todo.restack").pipe(
-        Effect.annotateLogs({ attemptId: request.attemptId, todoId: request.todoId, below: below.number, prNumber: pull.number }),
-      )
+      try (Effect.logInfo("todo.restack")
+        |> Effect.annotateLogs(%, { attemptId: request.attemptId, todoId: request.todoId, below: below.number, prNumber: pull.number }))
     }
 
   /**
@@ -853,7 +841,7 @@ export const steps = <E, R>(services: Services<E, R>) => {
       if (pull.draft) {
         const repository = repositoryOfRequest(request)
         const token = try tokenFor("await", request, "publish")
-        try GitHub.Pulls.markReady(repository.owner, repository.name, pull.node_id).pipe(withToken(token, services.apiBaseUrl))
+        try (GitHub.Pulls.markReady(repository.owner, repository.name, pull.node_id) |> withToken(token, services.apiBaseUrl)(%))
       }
       try report(request, { kind: "published", headSha, prNumber: pull.number, draft: false })
     }
@@ -871,7 +859,7 @@ export const steps = <E, R>(services: Services<E, R>) => {
         onSome: (todo) => todo.attempt !== request.ordinal || todo.state === "dropped",
       })
       const token = try tokenFor("await", request, dropped ? "publish" : "pulls")
-      const read = try effect {
+      const read = try (effect {
         // Dropped in Smithers while its pull request is open: the run closes what it opened, as the App.
         if (dropped) {
           try GitHub.Pulls.closePull(repository.owner, repository.name, published.prNumber)
@@ -882,7 +870,7 @@ export const steps = <E, R>(services: Services<E, R>) => {
         if (fetched.kind === "gone") return { state: "closed", mergeSha: null } satisfies Awaited
         if (fetched.pull.merged) return { state: "merged", mergeSha: fetched.pull.merge_commit_sha } satisfies Awaited
         return fetched.pull
-      }.pipe(withToken(token, services.apiBaseUrl))
+      } |> withToken(token, services.apiBaseUrl)(%))
       if (!("node_id" in read)) return read
       // A run from before stacking carries no `begun`: its pull request is into the default branch.
       const stacked = begun !== undefined && baseOf(begun) !== begun.defaultBranch
@@ -893,7 +881,7 @@ export const steps = <E, R>(services: Services<E, R>) => {
         let below = try Stack.baseTodoOf(request.repoId, read.base.ref)
         // The hourly fallback must also recover a missed base webhook, without waiting for its TODO run to settle.
         if (Option.isSome(below) && below.value.state === "in_review" && below.value.prNumber !== null) {
-          const base = try fetchPull(repository, below.value.prNumber).pipe(withToken(token, services.apiBaseUrl))
+          const base = try (fetchPull(repository, below.value.prNumber) |> withToken(token, services.apiBaseUrl)(%))
           try projectPull(repository, below.value.prNumber, base)
           below = Option.some({
             ...below.value,
@@ -905,9 +893,8 @@ export const steps = <E, R>(services: Services<E, R>) => {
         if (belowClosed(below)) {
           if (read.state === "open") {
             const closing = try tokenFor("await", request, "publish")
-            try GitHub.Pulls.closePull(repository.owner, repository.name, read.number).pipe(
-              withToken(closing, services.apiBaseUrl),
-            )
+            try (GitHub.Pulls.closePull(repository.owner, repository.name, read.number)
+              |> withToken(closing, services.apiBaseUrl)(%))
           }
           throw new TodoFailed({ failure: "base_closed" })
         }
@@ -922,12 +909,11 @@ export const steps = <E, R>(services: Services<E, R>) => {
       // Moved onto the default branch, but stopped before it was marked ready: finish that.
       if (stacked && read.draft) try ready(request, read, read.head.sha)
       throw new StillOpen()
-    }.pipe(
-      Effect.provideService(HttpClient.HttpClient, services.http),
-      Effect.provide(services.database),
-      Effect.mapError((error) => (error instanceof StillOpen ? error : failureIn("await", "pr_refused")(error))),
-      Effect.withSpan("todo.await", { attributes: { "smithers.todo.attempt": request.attemptId } }),
-    )
+    }
+      |> Effect.provideService(%, HttpClient.HttpClient, services.http)
+      |> Effect.provide(%, services.database)
+      |> Effect.mapError(%, (error) => (error instanceof StillOpen ? error : failureIn("await", "pr_refused")(error)))
+      |> Effect.withSpan(%, "todo.await", { attributes: { "smithers.todo.attempt": request.attemptId } })
 
   const settle = ({ request, awaited }: typeof Settle.payloadSchema.Type) =>
     effect {
@@ -940,23 +926,20 @@ export const steps = <E, R>(services: Services<E, R>) => {
         ...(awaited.mergeSha === null ? {} : { mergeSha: awaited.mergeSha }),
       }, { runs: true })
       try Effect.forEach(reported.starts, startTodo, { discard: true })
-      try Effect.logInfo("todo.settle").pipe(
-        Effect.annotateLogs({ attemptId: request.attemptId, todoId: request.todoId, state, outcome: reported.outcome }),
-      )
+      try (Effect.logInfo("todo.settle")
+        |> Effect.annotateLogs(%, { attemptId: request.attemptId, todoId: request.todoId, state, outcome: reported.outcome }))
       return { state: reported.outcome === "stale" ? "ended" : state } satisfies Ran
-    }.pipe(
-      Effect.provide(services.database),
-      Effect.mapError(() => new TodoUnavailable({ step: "settle" })),
-      Effect.withSpan("todo.settle", { attributes: { "smithers.todo.attempt": request.attemptId } }),
-    )
+    }
+      |> Effect.provide(%, services.database)
+      |> Effect.mapError(%, () => new TodoUnavailable({ step: "settle" }))
+      |> Effect.withSpan(%, "todo.settle", { attributes: { "smithers.todo.attempt": request.attemptId } })
 
   const fail = ({ request, error }: typeof Fail.payloadSchema.Type) =>
     effect {
       const { harnessCode, modelCode, budgetScope, causeCode } = try Effect.sync(() => agentFailureCodes(error))
       const failure = failureOf(error, modelCode)
-      try Effect.logWarning("todo.fail").pipe(
-        Effect.annotateLogs({ attemptId: request.attemptId, todoId: request.todoId, failure, errorCode: codeOf(error), harnessCode, modelCode, budgetScope, causeCode }),
-      )
+      try (Effect.logWarning("todo.fail")
+        |> Effect.annotateLogs(%, { attemptId: request.attemptId, todoId: request.todoId, failure, errorCode: codeOf(error), harnessCode, modelCode, budgetScope, causeCode }))
       if (failure === "ended") return { state: "ended" } satisfies Ran
       const reported = try Stack.report(attemptOf(request), { kind: "finished", state: "failed", failure }, {
         runs: true,
@@ -976,11 +959,10 @@ export const steps = <E, R>(services: Services<E, R>) => {
         throw new NoSeat()
       }
       return { state: reported.outcome === "stale" ? "ended" : "failed" } satisfies Ran
-    }.pipe(
-      Effect.provide(services.database),
-      Effect.mapError((error) => error instanceof NoSeat ? error : new TodoUnavailable({ step: "settle" })),
-      Effect.withSpan("todo.fail", { attributes: { "smithers.todo.attempt": request.attemptId } }),
-    )
+    }
+      |> Effect.provide(%, services.database)
+      |> Effect.mapError(%, (error) => error instanceof NoSeat ? error : new TodoUnavailable({ step: "settle" }))
+      |> Effect.withSpan(%, "todo.fail", { attributes: { "smithers.todo.attempt": request.attemptId } })
 
   /**
    * The pull request attempt `request`'s Publish opened from `branch` without reporting it, found by its key alone
@@ -999,38 +981,36 @@ export const steps = <E, R>(services: Services<E, R>) => {
         body: "",
       }))
       const key = try Effect.sync(() => pullKeyOf(request.attemptId))
-      const found = try write.find(key).pipe(withToken(token, services.apiBaseUrl))
+      const found = try (write.find(key) |> withToken(token, services.apiBaseUrl)(%))
       return Option.map(found, (pull) => ({ headSha: pull.head.sha, prNumber: pull.number }) satisfies Published)
-    }.pipe(
-      Effect.provideService(HttpClient.HttpClient, services.http),
-      Effect.mapError(failureIn("await", "pr_refused")),
-    )
+    }
+      |> Effect.provideService(%, HttpClient.HttpClient, services.http)
+      |> Effect.mapError(%, failureIn("await", "pr_refused"))
 
   // Inspection stays independently testable. The registered action parks, rather than recording StillOpen as
   // failed attempts. There are only two external facts to wait for: the base PR, then this PR.
   const awaitMerge = (payload: typeof Await.payloadSchema.Type) => {
-    const own = () => awaitPullClosed(payload.published.prNumber).pipe(
-      Effect.andThen(await_(payload)),
+    const own = () => awaitPullClosed(payload.published.prNumber)
+      |> Effect.andThen(%, await_(payload))
       // A verified close ends this attempt even if the PR was reopened before the host resumed.
       // The hourly fallback never completes this terminal deferred.
-      Effect.catchTag("@smthrs/mvp/todo/StillOpen", () => Effect.succeed({ state: "closed", mergeSha: null } as Awaited)),
-    )
-    return await_(payload).pipe(Effect.catchTag("@smthrs/mvp/todo/StillOpen", () =>
+      |> Effect.catchTag(%, "@smthrs/mvp/todo/StillOpen", () => Effect.succeed({ state: "closed", mergeSha: null } as Awaited))
+    return await_(payload) |> Effect.catchTag(%, "@smthrs/mvp/todo/StillOpen", () =>
       effect {
         const base = payload.begun?.baseRef
         const below = base !== undefined && base !== payload.begun?.defaultBranch
-          ? try Stack.baseTodoOf(payload.request.repoId, base).pipe(
-            Effect.provide(services.database), Effect.mapError(() => new TodoUnavailable({ step: "await" })),
-          )
+          ? try (Stack.baseTodoOf(payload.request.repoId, base)
+            |> Effect.provide(%, services.database)
+            |> Effect.mapError(%, () => new TodoUnavailable({ step: "await" })))
           : Option.none()
         if (Option.isSome(below)) {
           if (below.value.prNumber !== null) try readPullClosed(below.value.prNumber)
           const signaled = below.value.state === "in_review" && below.value.prNumber !== null
           if (signaled) try awaitPullClosed(below.value.prNumber!)
-          return try await_(payload, signaled).pipe(Effect.catchTag("@smthrs/mvp/todo/StillOpen", own))
+          return try (await_(payload, signaled) |> Effect.catchTag(%, "@smthrs/mvp/todo/StillOpen", own))
         }
         return try own()
-      }))
+      })
   }
 
   return { begin, collect, wait, received, publish, await: await_, awaitMerge, unreported, settle, fail }
@@ -1069,5 +1049,5 @@ export const registration = <E, R, IE, IR>(
         services.requireCodingSeat,
       ),
     ),
-  ).pipe(Layer.provideMerge(Action.layerImplementations))
+  ) |> Layer.provideMerge(%, Action.layerImplementations)
 }

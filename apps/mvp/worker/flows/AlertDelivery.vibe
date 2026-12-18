@@ -168,13 +168,13 @@ export const observed = <E, R, DE, DR>(
   delivery: Delivered!E!R,
   database: Layer.Layer<SqlClient.SqlClient, DE, DR>,
 ) =>
-  delivery.pipe(
-    Effect.provide(database),
-    Effect.tapError((error) =>
+  delivery
+    |> Effect.provide(%, database)
+    |> Effect.tapError(%, (error) =>
       Effect.andThen(
         Metric.update(Metric.withAttributes(records.deliveries, { channel: target.channel, outcome: "failed" }), 1),
-        Effect.logWarning(records.name).pipe(
-          Effect.annotateLogs({
+        Effect.logWarning(records.name)
+          |> Effect.annotateLogs(%, {
             alertId: target.alertId,
             channel: target.channel,
             outcome: "failed",
@@ -182,24 +182,21 @@ export const observed = <E, R, DE, DR>(
               ? { errorCode: error.code, ...(error.status === undefined ? {} : { status: error.status }) }
               : { errorCode: codeOf(error) }),
           }),
-        ),
       )
-    ),
-    Effect.mapError((error) =>
+    )
+    |> Effect.mapError(%, (error) =>
       error instanceof Channels.DeliveryFailed ? error : new DeliverUnavailable({ reason: "database" })
-    ),
-    Effect.tap((delivered) =>
+    )
+    |> Effect.tap(%, (delivered) =>
       Effect.andThen(
         Metric.update(
           Metric.withAttributes(records.deliveries, { channel: target.channel, outcome: delivered.outcome }),
           1,
         ),
-        Effect.logWithLevel(delivered.outcome === "refused" ? "Warn" : "Info")(records.name).pipe(
-          Effect.annotateLogs({ alertId: target.alertId, channel: target.channel, outcome: delivered.outcome }),
-        ),
+        Effect.logWithLevel(delivered.outcome === "refused" ? "Warn" : "Info")(records.name)
+          |> Effect.annotateLogs(%, { alertId: target.alertId, channel: target.channel, outcome: delivered.outcome }),
       )
-    ),
-    Effect.withSpan(records.name, {
+    )
+    |> Effect.withSpan(%, records.name, {
       attributes: { [records.idAttribute]: target.alertId, "smithers.channel": target.channel },
-    }),
-  )
+    })

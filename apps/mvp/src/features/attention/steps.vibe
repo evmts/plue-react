@@ -64,4 +64,4 @@ export const registration = Layer.merge(
 )
 
 /** The feed's flows, asking ChatApi on `origin`. Needs the host's `HttpClient`. */
-export const registrationAt = (origin: string) => registration.pipe(Layer.provide(AttentionClient.layer({ origin })))
+export const registrationAt = (origin: string) => registration |> Layer.provide(%, AttentionClient.layer({ origin }))

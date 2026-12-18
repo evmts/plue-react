@@ -24,8 +24,8 @@ effect function heldDigest(latches: ReadonlyArray<Latch>) {
     try Deferred.await(found.release)
   }
   const digest: Digest.Digest["Service"] = {
-    digest: (algorithm, data) => hold(data).pipe(Effect.andThen(real.digest(algorithm, data))),
-    digestHex: (algorithm, data) => hold(data).pipe(Effect.andThen(real.digestHex(algorithm, data))),
+    digest: (algorithm, data) => hold(data) |> Effect.andThen(%, real.digest(algorithm, data)),
+    digestHex: (algorithm, data) => hold(data) |> Effect.andThen(%, real.digestHex(algorithm, data)),
   }
   return digest
 }
@@ -42,21 +42,25 @@ effect function contention(endBeforeDrive: boolean) {
     if (name === "vibelang.reply.start") runSync(Ref.update(starts, values => [...values, outcome]))
     if (name === "vibelang.tour.run") runSync(Deferred.succeed(tourRun, outcome))
   })], { mergeWithExisting: true })
-  const world = Layer.merge(MockFactory.pipe(Layer.provide(Layer.succeed(Digest.Digest, try heldDigest(gates)))), logs)
+  const world = Layer.merge(MockFactory |> Layer.provide(%, Layer.succeed(Digest.Digest, try heldDigest(gates))), logs)
   const cleanup = Effect.forEach(gates, gate => Deferred.succeed(gate.release, undefined), { discard: true })
   try Effect.provide(ensuring(effect {
     const factory = try Factory
     try factory.post("contended", "a", "Benchmark", "install")
     const post = (try (try ConversationRead).read("contended", 0)).entries[0]!
-    try Deferred.await(reply.entered).pipe(Effect.timeout("5 seconds"))
+    try (Deferred.await(reply.entered) |> Effect.timeout(%, "5 seconds"))
     try factory.tour("contended")
     try Deferred.succeed(reply.release, undefined)
-    if (endBeforeDrive) try Deferred.await(tour.entered).pipe(Effect.timeout("5 seconds"))
-    else try Stream.runDrain(factory.events("contended", 0).pipe(Stream.takeUntil(event => event.type === "ReplyDelta"), Stream.timeout("5 seconds")))
+    if (endBeforeDrive) try (Deferred.await(tour.entered) |> Effect.timeout(%, "5 seconds"))
+    else try Stream.runDrain(factory.events("contended", 0)
+      |> Stream.takeUntil(%, event => event.type === "ReplyDelta")
+      |> Stream.timeout(%, "5 seconds"))
     try factory.endTour("contended")
     try Deferred.succeed(tour.release, undefined)
-    const events = Array.from(try Stream.runCollect(factory.events("contended", 0).pipe(Stream.takeUntil(event => event.type === "ReplyFinished" && event.id === replyIdOf(post.id)), Stream.timeout("15 seconds"))))
-    const runOutcome = try Deferred.await(tourRun).pipe(Effect.timeout("5 seconds"))
+    const events = Array.from(try Stream.runCollect(factory.events("contended", 0)
+      |> Stream.takeUntil(%, event => event.type === "ReplyFinished" && event.id === replyIdOf(post.id))
+      |> Stream.timeout(%, "15 seconds")))
+    const runOutcome = try (Deferred.await(tourRun) |> Effect.timeout(%, "5 seconds"))
     const outcomes = try Ref.get(starts)
     const snapshot = try (try ConversationRead).read("contended", 0)
     const response = snapshot.entries.find(entry => entry.inReplyTo === post.id)!

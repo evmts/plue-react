@@ -78,7 +78,7 @@ export class SpendStore extends Context.Service<
         // session is confirmed; subsequent requests recheck it. Sign-out wipes the device's collections.
         const deniedAt = new Map<string, number>()
         const adminSource = adminShapeSource(source, auth, deniedAt)
-        const alerts = try ElectricCollection.make<SpendAlert>({
+        const alerts = try (ElectricCollection.make<SpendAlert>({
           id: "spend-alerts",
           schema: SpendAlert,
           getKey: (row) => row.id,
@@ -89,7 +89,7 @@ export class SpendStore extends Context.Service<
             columnMapper: try sync(() => ElectricCollection.snakeCamelMapper()),
             parser: { int8: (value: string) => Number(value) },
           },
-        }).pipe(Effect.provideService(ShapeSource.ShapeSource, adminSource))
+        }) |> Effect.provideService(%, ShapeSource.ShapeSource, adminSource))
         const seen = try Collection.persisted<Seen, string>({
           id: "spend-seen",
           schema: Seen,
@@ -101,35 +101,35 @@ export class SpendStore extends Context.Service<
           columnMapper: try sync(() => ElectricCollection.snakeCamelMapper()),
           parser: { timestamptz: (value: string) => new Date(value).toISOString() },
         }
-        const channels = try ElectricCollection.make<AlertChannel>({
+        const channels = try (ElectricCollection.make<AlertChannel>({
           id: "alert-channels",
           schema: AlertChannel,
           getKey: (row) => row.channel,
           syncMode: "eager",
           persist: { schemaVersion: 1 },
           shape: { url: `${config.origin}${ALERT_CHANNELS_SHAPE_ROUTE}`, ...shape },
-        }).pipe(Effect.provideService(ShapeSource.ShapeSource, adminSource))
-        const deliveries = try ElectricCollection.make<AlertDelivery>({
+        }) |> Effect.provideService(%, ShapeSource.ShapeSource, adminSource))
+        const deliveries = try (ElectricCollection.make<AlertDelivery>({
           id: "alert-deliveries",
           schema: AlertDelivery,
           getKey: (row) => `${row.alertId}:${row.channel}`,
           syncMode: "eager",
           persist: { schemaVersion: 1 },
           shape: { url: `${config.origin}${ALERT_DELIVERIES_SHAPE_ROUTE}`, ...shape },
-        }).pipe(Effect.provideService(ShapeSource.ShapeSource, adminSource))
+        }) |> Effect.provideService(%, ShapeSource.ShapeSource, adminSource))
         const saves = try Collection.local<ChannelSave, string>({
           id: "alert-channel-saves",
           schema: ChannelSave,
           getKey: (row) => row.channel,
         })
-        const limits = try ElectricCollection.make<SandboxLimitsRow>({
+        const limits = try (ElectricCollection.make<SandboxLimitsRow>({
           id: "sandbox-limits",
           schema: SandboxLimitsRow,
           getKey: (row) => row.audience,
           syncMode: "eager",
           persist: { schemaVersion: 1 },
           shape: { url: `${config.origin}${SANDBOX_LIMITS_SHAPE_ROUTE}`, ...shape },
-        }).pipe(Effect.provideService(ShapeSource.ShapeSource, adminSource))
+        }) |> Effect.provideService(%, ShapeSource.ShapeSource, adminSource))
         const limitSaves = try Collection.local<LimitsSave, string>({
           id: "sandbox-limit-saves",
           schema: LimitsSave,
@@ -145,8 +145,8 @@ export class SpendStore extends Context.Service<
         // edges: an old request's refusal may arrive after the newer confirmation.
         const resume = effect <A extends object>(shape: ElectricCollection.ElectricCollection<A>, route: string) => {
           let stopped = false
-          try Stream.merge(shape.sync, Stream.map(auth.confirmations, () => ({ _tag: "Authorized" as const }))).pipe(
-            Stream.runForEach(effect (event) => {
+          try (Stream.merge(shape.sync, Stream.map(auth.confirmations, () => ({ _tag: "Authorized" as const })))
+            |> Stream.runForEach(%, effect (event) => {
               if (event._tag !== "Authorized") stopped = event._tag === "Stopped" && event.error.status === 403
               const denied = deniedAt.get(route)
               if (!stopped || denied === undefined || (try auth.confirmation) <= denied) return
@@ -155,27 +155,25 @@ export class SpendStore extends Context.Service<
               stopped = false
               deniedAt.delete(route)
               try shape.reconnect
-            }),
-          )
+            }))
         }
-        try resume(alerts, SPEND_ALERTS_SHAPE_ROUTE).pipe(Effect.forkIn(scope, { startImmediately: true }))
-        try resume(channels, ALERT_CHANNELS_SHAPE_ROUTE).pipe(Effect.forkIn(scope, { startImmediately: true }))
-        try resume(deliveries, ALERT_DELIVERIES_SHAPE_ROUTE).pipe(Effect.forkIn(scope, { startImmediately: true }))
-        try resume(limits, SANDBOX_LIMITS_SHAPE_ROUTE).pipe(Effect.forkIn(scope, { startImmediately: true }))
+        try (resume(alerts, SPEND_ALERTS_SHAPE_ROUTE) |> Effect.forkIn(%, scope, { startImmediately: true }))
+        try (resume(channels, ALERT_CHANNELS_SHAPE_ROUTE) |> Effect.forkIn(%, scope, { startImmediately: true }))
+        try (resume(deliveries, ALERT_DELIVERIES_SHAPE_ROUTE) |> Effect.forkIn(%, scope, { startImmediately: true }))
+        try (resume(limits, SANDBOX_LIMITS_SHAPE_ROUTE) |> Effect.forkIn(%, scope, { startImmediately: true }))
 
         // A failed save another device's save has since superseded is no longer this tab's to show: the synced row is
         // what the channel says now.
-        try channelList.rows.pipe(
-          Stream.runForEach(effect (rows) => {
+        try (channelList.rows
+          |> Stream.runForEach(%, effect (rows) => {
             const now = new Map(rows.map((row) => [row.channel, row.updatedAt] as const))
             for (const save of try saves.toArray) {
               if (save.state === "failed" && (now.get(save.channel) ?? null) !== save.since) {
-                try saves.delete(save.channel).pipe(Effect.ignore)
+                try (saves.delete(save.channel) |> Effect.ignore(%))
               }
             }
-          }),
-          Effect.forkIn(scope, { startImmediately: true }),
-        )
+          })
+          |> Effect.forkIn(%, scope, { startImmediately: true }))
 
         // Record in the publication's turn, before it returns to its caller.
         // A queued rows-stream observer can lag behind the visible query.
@@ -187,9 +185,8 @@ export class SpendStore extends Context.Service<
             recorded.add(alert.id)
             return Effect.andThen(
               Metric.update(shown, 1),
-              Effect.logInfo("spend.alert.shown").pipe(
-                Effect.annotateLogs({ alertId: alert.id, calls: alert.calls, tokens: alert.tokens }),
-              ),
+              Effect.logInfo("spend.alert.shown")
+                |> Effect.annotateLogs(%, { alertId: alert.id, calls: alert.calls, tokens: alert.tokens }),
             )
           }, { discard: true })
         )

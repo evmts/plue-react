@@ -26,7 +26,9 @@ const walkthrough = { step: 2, target: "#home", paused: true, revision: 4, remai
 
 /** Runs `go` on an engine in memory with `layer` registered. */
 effect function onEngine<A, E>(layer: Layer.Layer<never, never, FlowRuntime.FlowRuntime>, go: (engine: FlowRuntime.FlowRuntime["Service"]) => A!E) {
-  const context = try Layer.build(layer.pipe(Layer.provideMerge(FlowEngine.layerMemory), Layer.provide(WebCrypto.layer)))
+  const context = try Layer.build(layer
+    |> Layer.provideMerge(%, FlowEngine.layerMemory)
+    |> Layer.provide(%, WebCrypto.layer))
   return try go(Context.get(context, FlowRuntime.FlowRuntime))
 }
 

@@ -101,10 +101,10 @@ describe("a follower's stream", () => {
   it.effect("delivers each event once, replay then live, in order", () => effect {
     const sequencer = try make(try memoryStore())
     try sequencer.record({ type: "OpenEpic", id: "e1", title: "Docs" })
-    const seen = try Effect.forkChild(Stream.runCollect(sequencer.follow(0).pipe(Stream.take(3))))
+    const seen = fork Stream.runCollect(sequencer.follow(0) |> Stream.take(%, 3))
     try sequencer.record({ type: "OpenEpic", id: "e2", title: "Tests" })
     try sequencer.record({ type: "OpenEpic", id: "e3", title: "Tools" })
-    const events = try Fiber.join(seen)
+    const events = join seen
     try Effect.try(() => expect(Array.from(events).map((event) => event.seq)).toEqual([1, 2, 3]))
   })
 })

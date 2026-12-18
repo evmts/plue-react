@@ -19,7 +19,7 @@ it.live("actions/identity", () => run("actions/identity", Input, (input) => effe
   }
   const trusted = input.trusted === "none" ? undefined : { owner: "9", ...(input.trusted === "named" ? { name: "Ada" } : {}) }
   const identity = fromAccounts(accounts, trusted)
-  const request = HttpServerRequest.fromWeb(try HttpClientRequest.toWeb(input.cookie ? HttpClientRequest.get("https://actions.invalid/").pipe(HttpClientRequest.setHeader("cookie", "a=b")) : HttpClientRequest.get("https://actions.invalid/")))
+  const request = HttpServerRequest.fromWeb(try HttpClientRequest.toWeb(input.cookie ? (HttpClientRequest.get("https://actions.invalid/") |> HttpClientRequest.setHeader(%, "cookie", "a=b")) : HttpClientRequest.get("https://actions.invalid/")))
   const principal = try Effect.provideService(identity.request(), HttpServerRequest.HttpServerRequest, request)
   const role = try identity.role(input.owner)
   if (input.owner === "" || !input.allowed ? role !== "viewer" : role !== input.grant) return false

@@ -35,7 +35,12 @@ export class IssuesObject {
       } }
       // Product scripted reviewer service at a native model boundary; HTTP and SQLite engine stay real.
       const reviewers: SpecificationReviewers.Shape = { review: (reviewer, spec) => Effect.succeed({ revision: spec.revision, verdict: "LGTM", grade: reviewer === "opus" && spec.opus.verdict === "" ? "B+" : reviewer === "opus" ? "A-" : "A", link: "#review", review: "Scripted workerd review" }) }
-      return try serveIssues(hostId, state.storage).pipe(Effect.provideService(IssueAuthority, authority), Effect.provideService(IssueHost, host), Effect.provideService(SpecificationReviewers, reviewers), Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request)), Effect.provide(FetchHttpClient.layer))
+      return try (serveIssues(hostId, state.storage)
+        |> Effect.provideService(%, IssueAuthority, authority)
+        |> Effect.provideService(%, IssueHost, host)
+        |> Effect.provideService(%, SpecificationReviewers, reviewers)
+        |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request))
+        |> Effect.provide(%, FetchHttpClient.layer))
     })))
     if (new URL(request.url).pathname === "/recovery") return HttpServerResponse.toWeb(HttpServerResponse.jsonUnsafe(await runPromise(effect {
       const resumed = try Ref.make(false)
@@ -46,7 +51,7 @@ export class IssuesObject {
         if (payload.op === "read") return { seq: 1, items: fixtureIssues }
         const key = try issueWriteKey(repository, "fixture-maintainer", payload, "issue")
         const made = try Action.once("issue", {
-          find: (writeKey) => Ref.get(child).pipe(Effect.map((value) => value?.key === writeKey ? Option.some(value) : Option.none())),
+          find: (writeKey) => Ref.get(child) |> Effect.map(%, (value) => value?.key === writeKey ? Option.some(value) : Option.none()),
           perform: effect (writeKey) => { try Ref.update(writes, n => n + 1); const value = { key: writeKey, linked: false }; try Ref.set(child, value); return value },
         }, { key })
         if (!(try Ref.get(resumed))) throw new IssueFailure({ reason: "connect" })
@@ -54,11 +59,17 @@ export class IssuesObject {
         return { seq: 1, items: fixtureIssues }
       } }
       const payload = { op: "split" as const, key: "partial-child", number: 42, parent: 0, title: "One child", text: "A summary", example: "", prior: "", assignee: "" }
-      const run = (request: IssueRequest) => executeIssues(hostId, state.storage, request).pipe(Effect.provideService(IssueAuthority, authority), Effect.provideService(IssueHost, faulty), Effect.provide(FetchHttpClient.layer))
+      const run = (request: IssueRequest) => executeIssues(hostId, state.storage, request)
+        |> Effect.provideService(%, IssueAuthority, authority)
+        |> Effect.provideService(%, IssueHost, faulty)
+        |> Effect.provide(%, FetchHttpClient.layer)
       const first = try Effect.result(run(payload))
       const failedReplay = try Effect.result(run(payload))
       const saved = try run({ ...payload, op: "read", key: "restore", resumeOp: "split", resumeKey: payload.key })
-      const other = executeIssues(hostId, state.storage, { ...payload, op: "read", key: "other-person-read", resumeOp: "split", resumeKey: payload.key }).pipe(Effect.provideService(IssueAuthority, { current: () => Effect.succeed({ id: "other-person", login: "other", role: "maintainer", connection: { person: 1, delegation: "fixture-delegation" } }) }), Effect.provideService(IssueHost, faulty), Effect.provide(FetchHttpClient.layer))
+      const other = executeIssues(hostId, state.storage, { ...payload, op: "read", key: "other-person-read", resumeOp: "split", resumeKey: payload.key })
+        |> Effect.provideService(%, IssueAuthority, { current: () => Effect.succeed({ id: "other-person", login: "other", role: "maintainer", connection: { person: 1, delegation: "fixture-delegation" } }) })
+        |> Effect.provideService(%, IssueHost, faulty)
+        |> Effect.provide(%, FetchHttpClient.layer)
       const differentPerson = try Effect.result(other)
       try Ref.set(resumed, true)
       const edited = try Effect.result(run({ ...payload, title: "Different request", recovery: "edited" }))
@@ -72,11 +83,13 @@ export class IssuesObject {
       const payload = { op: "draft" as const, key: "meter", number: 0, parent: 0, title: "One feature", text: "A summary", example: "const x = 1", prior: "ML", assignee: "" }
       // A faulty agent records paid usage then fails. The writer, ledger, SQLite and replay stay real.
       const faulty: DraftAgent.Shape = { available: true, run: effect (_request, meter) => {
-        try meter.record("paid-before-failure", { inputTokens: 11, outputTokens: 7 }).pipe(Effect.mapError(() => new IssueFailure({ reason: "budget" })))
+        try (meter.record("paid-before-failure", { inputTokens: 11, outputTokens: 7 }) |> Effect.mapError(%, () => new IssueFailure({ reason: "budget" })))
         throw new IssueFailure({ reason: "draft" })
       } }
       const spending: Spend.Shape = { admit: (_day, reply, ceiling) => daily.admit(reply, ceiling), spend: (_day, reply, tokens, reported, ceiling) => daily.spend(reply, tokens, reported, ceiling) }
-      const writerLayer = writer.pipe(Layer.provide(Layer.succeed(DraftAgent, faulty)), Layer.provide(Layer.succeed(Spend, spending)))
+      const writerLayer = writer
+        |> Layer.provide(%, Layer.succeed(DraftAgent, faulty))
+        |> Layer.provide(%, Layer.succeed(Spend, spending))
       const registration = Layer.effectDiscard(effect {
         const engine = try FlowRuntime.FlowRuntime
         const draft = try VipWriter
@@ -84,13 +97,13 @@ export class IssuesObject {
           const result = try Effect.result(draft.draft(payload))
           if (result._tag === "Success") return 0
           const instance = try FlowRuntime.FlowInstance
-          const freshMeter = try Budget.make({}).pipe(Effect.orDie)
-          return (try freshMeter.usageOf(instance.executionId).pipe(Effect.orDie)).tokens
+          const freshMeter = try (Budget.make({}) |> Effect.orDie(%))
+          return (try (freshMeter.usageOf(instance.executionId) |> Effect.orDie(%))).tokens
         })
-      }).pipe(Layer.provide(writerLayer))
+      }) |> Layer.provide(%, writerLayer)
       effect function execute(key: string) {
         const executionId = "test/vip/" + key
-        const runtime = CloudflareRuntime.layer({ hostId, executionId, flow: meterFlow._tag }, registration).pipe(Layer.provide(ObjectDatabase.layer(state.storage)))
+        const runtime = CloudflareRuntime.layer({ hostId, executionId, flow: meterFlow._tag }, registration) |> Layer.provide(%, ObjectDatabase.layer(state.storage))
         return try scoped(Effect.provide(effect { return try (try FlowRuntime.FlowRuntime).execute(meterFlow, { executionId, payload: {} }) }, runtime))
       }
       const first = try execute("first")
@@ -109,7 +122,9 @@ export class IssuesObject {
       const host = try fixtureHost("maintainer", current, try Semaphore.make(1))
       const flow = issueFlows.find((f) => f._tag === `vibelang/issues/${payload.op}`)!
       const executionId = `issues/fixture-maintainer/${payload.op}/${payload.key}`
-      const runtime = CloudflareRuntime.layer({ hostId: this.state.id.toString(), executionId, flow: flow._tag }, issueRegistration).pipe(Layer.provide(ObjectDatabase.layer(storage)), Layer.provide(Layer.succeed(IssueHost, host)))
+      const runtime = CloudflareRuntime.layer({ hostId: this.state.id.toString(), executionId, flow: flow._tag }, issueRegistration)
+        |> Layer.provide(%, ObjectDatabase.layer(storage))
+        |> Layer.provide(%, Layer.succeed(IssueHost, host))
       provide runtime {
         return try (try FlowRuntime.FlowRuntime).execute(flow, { executionId, payload })
       }

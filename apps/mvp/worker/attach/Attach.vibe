@@ -177,7 +177,7 @@ export interface AttachState {
 export interface AttachOptions<E, R> {
   readonly hostOrigin: string
   /** Rechecks the verified issuer's permissions against the target at mint, approval and on bearer requests. */
-  readonly permissions: (actor: Actor, target: Target) => Effect.Effect<ReadonlyArray<string> | undefined, E, R>
+  readonly permissions: (actor: Actor, target: Target) => (ReadonlyArray<string> | undefined)!E!R
   readonly state?: AttachState
   readonly limits?: Partial<AttachLimits>
   readonly now?: () => number
@@ -305,7 +305,7 @@ export const makeAttach = <E, R>(options: AttachOptions<E, R>) => {
     readonly branch: string
     readonly conversation: string
     readonly ceiling: ReadonlyArray<string>
-  }): Effect.Effect<Result.Result<{ readonly reference: string; readonly expiresAt: number; readonly ceiling: ReadonlyArray<string> }, AttachRefusal>, E, R> => {
+  }): Result.Result<{ readonly reference: string; readonly expiresAt: number; readonly ceiling: ReadonlyArray<string> }, AttachRefusal>!E!R => {
     const person = personOf(input)
     if (Result.isFailure(person)) return Result.fail(person.failure)
     const target: Target = { repo: input.repo, branch: input.branch, conversation: input.conversation }
@@ -377,7 +377,7 @@ export const makeAttach = <E, R>(options: AttachOptions<E, R>) => {
    * the reservation is taken before the first await, so of two concurrent approvals exactly one issues a code.
    */
   const approveIntent = effect (input: PersonRequest & { readonly claim: string; readonly pairing: string }):
-    Effect.Effect<Result.Result<{ readonly code: string; readonly grant: string }, AttachRefusal>, E, R> => {
+    Result.Result<{ readonly code: string; readonly grant: string }, AttachRefusal>!E!R => {
     const person = personOf(input)
     if (Result.isFailure(person)) return Result.fail(person.failure)
     const at = now()
@@ -503,7 +503,7 @@ export const makeAttach = <E, R>(options: AttachOptions<E, R>) => {
    * is narrowed to what the person holds now, and `forbidden` when the person no longer holds anything there.
    */
   const verifyBearer = effect (authorization: string | null, target: Omit<Target, "conversation">):
-    Effect.Effect<Result.Result<Grant, AttachRefusal>, E, R> => {
+    Result.Result<Grant, AttachRefusal>!E!R => {
     const key = try Effect.promise(() => bearerHash(authorization))
     if (key === undefined) return Result.fail("unauthenticated")
     const at = now()

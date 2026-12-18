@@ -15,7 +15,7 @@ const accountsLive = accountWithMachines(leaseClamped, withCounters)
 
 // Keep the existing Container recorder and its Init-time Config binding. Only this probe binds the counter export
 // around its objects (decision 0017); production's bindings carry none.
-const containerMode = Effect.orDie(Config.schema(ProbeContainerMode, CONTAINER_MODE).pipe(Config.withDefault("passthrough" as const)))
+const containerMode = Effect.orDie(Config.schema(ProbeContainerMode, CONTAINER_MODE) |> Config.withDefault(%, "passthrough" as const))
 const machinesLive = machineWithBody(effect {
   const mode = try containerMode
   return (box: MachineBox, state: ObjectState) => probeMachine(box, state, mode)
@@ -36,5 +36,7 @@ export default class SandboxProbe extends Cloudflare.Worker<SandboxProbe>()(
     observability: { enabled: true, logs: { enabled: true, invocationLogs: true, persist: true }, traces: { enabled: true, persist: true } },
     build: sandboxBenchmarkBuild,
   },
-  program.pipe(Effect.provide(Layer.mergeAll(gatewayWithAccounts(accountsLive, machinesLive), accountsLive.pipe(Layer.provideMerge(machinesLive)))), Effect.provide(identity)),
+  program
+    |> Effect.provide(%, Layer.mergeAll(gatewayWithAccounts(accountsLive, machinesLive), accountsLive |> Layer.provideMerge(%, machinesLive)))
+    |> Effect.provide(%, identity),
 ) {}

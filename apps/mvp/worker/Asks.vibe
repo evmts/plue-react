@@ -146,19 +146,19 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
         fields.outcome = found.value.status
         return HttpServerResponse.jsonUnsafe(found.value, { status: 200, headers: noStore })
       }
-      const body = try readBounded(request, MAX_RUN_BODY_BYTES, (bytes) => (fields.bytes = bytes)).pipe(Effect.result)
+      const body = try (readBounded(request, MAX_RUN_BODY_BYTES, (bytes) => (fields.bytes = bytes)) |> Effect.result(%))
       if (body._tag === "Failure") {
         return body.failure.reason === "too_large" ? refuse(413, "too_large") : refuse(400, "invalid")
       }
       // A decoding failure would quote the body: it is dropped whole.
-      const decoded = try decodeBody(body.success).pipe(Effect.option)
+      const decoded = try (decodeBody(body.success) |> Effect.option(%))
       if (Option.isNone(decoded)) return refuse(400, "invalid")
       const ask = decoded.value
       fields.askId = ask.id
       const person = try (try Directory).find(ask.to)
       if (Option.isNone(person)) return refuse(422, "unknown_person")
       const executionId = askExecutionId(full, ask.id)
-      const started = try (try FlowStarter).start(Ask, {
+      const started = try ((try FlowStarter).start(Ask, {
         executionId,
         payload: {
           repo: full,
@@ -168,7 +168,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
           prompt: ask.prompt,
           ...(ask.options === undefined ? {} : { options: ask.options }),
         },
-      }).pipe(Effect.result)
+      }) |> Effect.result(%))
       if (started._tag === "Failure") {
         if (started.failure._tag === "@smthrs/mvp/flows/StartConflict") return refuse(409, "conflict")
         fields.errorCode = started.failure.errorCode
@@ -176,24 +176,23 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
       }
       fields.outcome = "started"
       return HttpServerResponse.jsonUnsafe({ runId: try rowIdOf(executionId) }, { status: 202, headers: noStore })
-    }.pipe(
-      Effect.catchCause((cause) =>
+    }
+      |> Effect.catchCause(%, (cause) =>
         Effect.sync(() => {
           fields.errorCode = codeOf(Cause.squash(cause))
           return refuse(503, "unavailable")
         })
-      ),
-    ))
+      ))
     fields.status = response.status
     fields.durationMs = (try Clock.currentTimeMillis) - startedAt
     const outcome = String(fields.outcome)
     try Metric.update(Metric.withAttributes(requests, { op, outcome }), 1)
     try Effect.annotateCurrentSpan({ "http.response.status_code": response.status, op, outcome })
-    try Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
+    try (Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
       op === "create" ? "queue.ask.request" : "queue.ask.read",
-    ).pipe(Effect.annotateLogs(fields))
+    ) |> Effect.annotateLogs(%, fields))
     return response
   }
 
-  return { fetch: route.pipe(Effect.withSpan("queue.ask.request", { kind: "server" })) }
+  return { fetch: route |> Effect.withSpan(%, "queue.ask.request", { kind: "server" }) }
 }

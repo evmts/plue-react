@@ -24,7 +24,7 @@ effect function answerOf(http: HttpClient.HttpClient, request: HttpClientRequest
 }
 
 const post = (origin: string, path: string, body: unknown) =>
-  HttpClientRequest.post(`${origin}${path}`).pipe(HttpClientRequest.bodyText(JSON.stringify(body)))
+  HttpClientRequest.post(`${origin}${path}`) |> HttpClientRequest.bodyText(%, JSON.stringify(body))
 
 /** The principals a request can carry: a signed-out viewer, a named maintainer, one without a name, and an agent. */
 const principals = {
@@ -121,13 +121,13 @@ describe("the actions protocol", () => {
     const { calls, api } = fakeApi()
     try serving(api, "maintainer", (http, origin) => effect {
       const listed = try answerOf(http, HttpClientRequest.get(`${origin}/api/actions/runs?flow=vibelang/Post`))
-      const started = try answerOf(http, post(origin, "/api/actions/runs", { id: "a-1", flow: "vibelang/Post", input: { text: "hi" }, door: "button" }).pipe(HttpClientRequest.setHeader("origin", origin)))
-      const crossOrigin = try answerOf(http, post(origin, "/api/actions/runs", { id: "a-2", flow: "vibelang/Post", input: {}, door: "button" }).pipe(HttpClientRequest.setHeader("origin", "http://evil.test")))
-      const huge = try answerOf(http, HttpClientRequest.post(`${origin}/api/actions/runs`).pipe(HttpClientRequest.bodyText("x".repeat(32_001))))
-      const broken = try answerOf(http, HttpClientRequest.post(`${origin}/api/actions/runs`).pipe(HttpClientRequest.bodyText("{")))
+      const started = try answerOf(http, post(origin, "/api/actions/runs", { id: "a-1", flow: "vibelang/Post", input: { text: "hi" }, door: "button" }) |> HttpClientRequest.setHeader(%, "origin", origin))
+      const crossOrigin = try answerOf(http, post(origin, "/api/actions/runs", { id: "a-2", flow: "vibelang/Post", input: {}, door: "button" }) |> HttpClientRequest.setHeader(%, "origin", "http://evil.test"))
+      const huge = try answerOf(http, HttpClientRequest.post(`${origin}/api/actions/runs`) |> HttpClientRequest.bodyText(%, "x".repeat(32_001)))
+      const broken = try answerOf(http, HttpClientRequest.post(`${origin}/api/actions/runs`) |> HttpClientRequest.bodyText(%, "{"))
       const badId = try answerOf(http, post(origin, "/api/actions/runs", { id: "b-1", flow: "vibelang/Post", input: {}, door: "button" }))
       const found = try answerOf(http, HttpClientRequest.get(`${origin}/api/actions/runs/a-1`))
-      const missing = try answerOf(http, HttpClientRequest.get(`${origin}/api/actions/runs/a-9`).pipe(HttpClientRequest.setHeader("x", "y")))
+      const missing = try answerOf(http, HttpClientRequest.get(`${origin}/api/actions/runs/a-9`) |> HttpClientRequest.setHeader(%, "x", "y"))
       const badName = try answerOf(http, HttpClientRequest.get(`${origin}/api/actions/runs/zz`))
       const rerun = try answerOf(http, post(origin, "/api/actions/runs/a-1/rerun", { id: "a-5" }))
       const rerunBad = try answerOf(http, post(origin, "/api/actions/runs/a-1/rerun", { id: "x" }))
@@ -170,7 +170,7 @@ describe("the actions protocol", () => {
     const nameless = fakeApi()
     try serving(nameless.api, "nameless", (http, origin) => effect {
       const reran = try answerOf(http, post(origin, "/api/actions/runs/a-1/rerun", { id: "a-2" }))
-      const unreadable = try answerOf(http, HttpClientRequest.post(`${origin}/api/actions/runs/a-1/rerun`).pipe(HttpClientRequest.bodyText("{")))
+      const unreadable = try answerOf(http, HttpClientRequest.post(`${origin}/api/actions/runs/a-1/rerun`) |> HttpClientRequest.bodyText(%, "{"))
       try Effect.try(() => expect([reran.status, unreadable.status, unreadable.body]).toEqual([202, 400, { code: "input" }]))
     })
     const agent = fakeApi()
@@ -219,7 +219,7 @@ describe("ActionIdentity", () => {
   it.effect("a trusted entrypoint names its owner; an untrusted request reads its session", () => effect {
     const trusted = ActionIdentity.fromAccounts(accounts, { owner: "1", name: "Ada" })
     const request = HttpServerRequest.fromWeb(try HttpClientRequest.toWeb(HttpClientRequest.get("https://a.test/")))
-    const mine = try trusted.request().pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, request))
+    const mine = try (trusted.request() |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, request))
     const role = try trusted.role("1")
     const deniedRole = try trusted.role("9")
     try Effect.try(() => {
@@ -231,8 +231,8 @@ describe("ActionIdentity", () => {
 
   it.effect("the session path resolves the signed-in person, degrading to viewer when not allowed", () => effect {
     const untrusted = ActionIdentity.fromAccounts(accounts)
-    const request = HttpServerRequest.fromWeb(try HttpClientRequest.toWeb(HttpClientRequest.get("https://a.test/api/actions").pipe(HttpClientRequest.setHeader("cookie", `${SESSION}=s1`))))
-    const done = try effect {
+    const request = HttpServerRequest.fromWeb(try HttpClientRequest.toWeb(HttpClientRequest.get("https://a.test/api/actions") |> HttpClientRequest.setHeader(%, "cookie", `${SESSION}=s1`)))
+    const done = try (effect {
       const mine = try untrusted.request()
       const role = try untrusted.role("7")
       const outsider = try untrusted.role("9")
@@ -243,14 +243,14 @@ describe("ActionIdentity", () => {
         expect(outsider).toBe("viewer")
         expect(blank).toBe("viewer")
       })
-    }.pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, request))
+    } |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, request))
     void done
   })
 
   it.effect("a trusted principal the accounts deny acts as a viewer", () => effect {
     const trusted = ActionIdentity.fromAccounts(accounts, { owner: "9" })
     const request = HttpServerRequest.fromWeb(try HttpClientRequest.toWeb(HttpClientRequest.get("https://a.test/")))
-    const mine = try trusted.request().pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, request))
+    const mine = try (trusted.request() |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, request))
     try Effect.try(() => expect(mine).toEqual({ owner: "9", name: "Guest", agent: true, role: "viewer" }))
   })
 

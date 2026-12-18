@@ -50,8 +50,8 @@ describe("the API Worker under Alchemy's build and bridges, with the day's budge
 
   it.live("says it is live, and refuses a post's reply over Alchemy's RPC to the budget, before any model call", () => effect {
     const origin = api!.origin
-    const answer = try health(origin).pipe(Effect.provide(FetchHttpClient.layer))
-    provide LiveFactory(origin).pipe(Layer.provide(FetchHttpClient.layer)) {
+    const answer = try (health(origin) |> Effect.provide(%, FetchHttpClient.layer))
+    provide (LiveFactory(origin) |> Layer.provide(%, FetchHttpClient.layer)) {
       const factory = try Factory
       const conversation = try room("alchemy")
       try factory.post(conversation, "a", "Ada", "hi")

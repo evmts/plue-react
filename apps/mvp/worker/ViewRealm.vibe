@@ -34,7 +34,7 @@ const loadOn = (variant: Layer.Layer<QuickJSVariant.Variant>) =>
  * `load` once: the realm it loads the first time it succeeds, for every later call. QuickJS compiles once per realm, so
  * an isolate pays for it on its first generated view only; a load that failed is tried again on the next call.
  */
-export const once = <E>(load: Effect.Effect<PresentationRealm.Realm, E>): Effect.Effect<PresentationRealm.Realm, E> => {
+export const once = <E>(load: PresentationRealm.Realm!E): PresentationRealm.Realm!E => {
   let loaded: PresentationRealm.Realm | undefined
   return suspend(() =>
     loaded === undefined ? tap(load, (realm) => sync(() => void (loaded = realm))) : succeed(loaded)

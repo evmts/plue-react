@@ -31,11 +31,11 @@ export const make = effect (secret: Redacted.Redacted<string>, options: {
   const sealDigest = try digestEffect(`smithers-seal:${Redacted.value(options.sealSecret ?? secret)}`)
   const cipher = try (WebCryptoCipher.make({
     key: Redacted.make(hexToBase64(sealDigest)),
-  }).pipe(Effect.orDie))
+  }) |> Effect.orDie(%))
   const cookies = try Core.CookieKeys.make(secrets, LEGACY_KEY)
   return {
     ...cookies,
-    seal: (plaintext, context) => cipher.seal(plaintext, context).pipe(Effect.orDie),
+    seal: (plaintext, context) => cipher.seal(plaintext, context) |> Effect.orDie(%),
     open: cipher.open,
   } satisfies SessionKeys
 }

@@ -54,9 +54,9 @@ export effect function open(storage: SandboxStorage, machines: Machines) {
 }
 
 export function runtime(hostId: string, executionId: string, flow: string, storage: Storage, host: SandboxHost.Shape, retention: CloudflareRuntime.Retention = EXECUTION_RETENTION) {
-  return CloudflareRuntime.layer({ hostId, executionId, flow, retention }, sandboxRegistration).pipe(
-    Layer.provide(ObjectDatabase.layer(storage)), Layer.provide(Layer.succeed(SandboxHost, host)),
-  )
+  return CloudflareRuntime.layer({ hostId, executionId, flow, retention }, sandboxRegistration)
+    |> Layer.provide(%, ObjectDatabase.layer(storage))
+    |> Layer.provide(%, Layer.succeed(SandboxHost, host))
 }
 export effect function execute(hostId: string, storage: Storage, host: SandboxHost.Shape, kind: "start" | "stop" | "command" | "meter", conversation: string, operationId: string, generation: number, command: string, retention?: CloudflareRuntime.Retention) {
   const flow = kind === "start" ? SandboxStart : kind === "stop" ? SandboxStop : kind === "command" ? SandboxCommand : SandboxMeter

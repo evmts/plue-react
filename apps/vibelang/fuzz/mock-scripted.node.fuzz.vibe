@@ -63,15 +63,15 @@ it.live("mock/scripted-actions", () => run("mock/scripted-actions", Input, ({ wa
   // first read imports the large seed module, is drawn only; other targets reach its reply.
   const kinds = [...(["wiki", "draft", "index", "issue", "split", "sandbox", "review", "action", "unnamed"] as const), ...(walk ? [] : drawn)]
   // The app binds its actions service for the agent; the mock's actions run over their own mock Factory.
-  const actions = Context.get(try Layer.build(MockActions({ role, actor: "agent" }).pipe(Layer.provide(MockFactory))), Actions)
+  const actions = Context.get(try Layer.build(MockActions({ role, actor: "agent" }) |> Layer.provide(%, MockFactory)), Actions)
   provide mockFactoryFor(role), AgentActions = { actions } {
     const factory = try Factory
     const conversation = `scripted-${room}`
     let ended = 0
-    const following = fork Stream.runCollect(factory.events(conversation, 0).pipe(Stream.takeUntil((event) => {
+    const following = fork Stream.runCollect(factory.events(conversation, 0) |> Stream.takeUntil(%, (event) => {
       if (event.type === "ReplyFinished" || event.type === "ReplyFailed") ended++
       return ended === kinds.length
-    })))
+    }))
     for (const [index, kind] of kinds.entries()) {
       try factory.post(conversation, `c${index}`, "Guest", PROMPTS[kind])
       // One reply at a time: the next post waits until this one ends, so each reply answers its own request.
@@ -99,22 +99,23 @@ it.live("mock/scripted-actions", () => run("mock/scripted-actions", Input, ({ wa
  * maintainer signs out, the tour ends, and the reply requests nothing on their behalf ("Action unavailable.").
  */
 effect function signedOutCommand(room: number) {
-  const actions = Context.get(try Layer.build(MockActions({ role: "maintainer", actor: "agent" }).pipe(Layer.provide(MockFactory))), Actions)
+  const actions = Context.get(try Layer.build(MockActions({ role: "maintainer", actor: "agent" }) |> Layer.provide(%, MockFactory)), Actions)
   provide mockFactoryFor("maintainer"), AgentActions = { actions } {
     const factory = try Factory
     const conversation = `signed-out-${room}`
     try factory.tour(conversation)
-    const driven = try Stream.runCollect(factory.events(conversation, 0).pipe(Stream.takeUntil((event) => event.type === "WalkthroughDriven"), Stream.timeout("20 seconds")))
+    const driven = try Stream.runCollect(factory.events(conversation, 0)
+      |> Stream.takeUntil(%, (event) => event.type === "WalkthroughDriven")
+      |> Stream.timeout(%, "20 seconds"))
     if (!Array.from(driven).some((event) => event.type === "WalkthroughDriven")) throw new Refuted({ check: 30 })
     try factory.post(conversation, "s", "Guest", PROMPTS.action)
     const post = (try (try ConversationRead).read(conversation, 0)).entries.find((entry) => entry.clientId === "s")
     if (post === undefined) throw new Refuted({ check: 31 })
     try factory.accounts.signOut()
     try factory.endTour(conversation)
-    const events = Array.from(try Stream.runCollect(factory.events(conversation, 0).pipe(
-      Stream.takeUntil((event) => (event.type === "ReplyFinished" || event.type === "ReplyFailed") && event.id === replyIdOf(post.id)),
-      Stream.timeout("20 seconds"),
-    )))
+    const events = Array.from(try Stream.runCollect(factory.events(conversation, 0)
+      |> Stream.takeUntil(%, (event) => (event.type === "ReplyFinished" || event.type === "ReplyFailed") && event.id === replyIdOf(post.id))
+      |> Stream.timeout(%, "20 seconds")))
     const reply = events.reduce(apply, empty).entries.find((entry) => entry.author === "agent" && entry.inReplyTo === post.id)
     if (reply?.done !== true || reply.text !== "Action unavailable." || events.some((event) => event.type === "ActionRequested")) throw new Refuted({ check: 32 })
     return true

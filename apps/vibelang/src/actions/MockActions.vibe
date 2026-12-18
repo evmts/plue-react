@@ -96,7 +96,7 @@ export function MockActions(principal: Principal) {
           try orDie(factory.post(try conversationOfRun(), (try FlowRuntime.FlowInstance).executionId, "Guest", payload.text))
           return null
         }),
-        DispatchPost.toLayer(() => Effect.as(Effect.logInfo("vibelang.action.post.dispatch").pipe(Effect.annotateLogs({ outcome: "requested" })), null)),
+        DispatchPost.toLayer(() => Effect.as(Effect.logInfo("vibelang.action.post.dispatch") |> Effect.annotateLogs(%, { outcome: "requested" }), null)),
       )),
       // Start asks the factory for a tour and answers its id; guide follows that tour until it ends.
       Interpreter.layerWithImplementations(Tour, Layer.mergeAll(
@@ -104,11 +104,11 @@ export function MockActions(principal: Principal) {
           const conversation = try conversationOfRun()
           const before = try orDie(reader.read(conversation, 0))
           try orDie(factory.tour(conversation))
-          const started = try orDie(Stream.runHead(factory.events(conversation, before.seq).pipe(Stream.filter((event) => event.type === "TourStarted"))))
+          const started = try orDie(Stream.runHead(factory.events(conversation, before.seq) |> Stream.filter(%, (event) => event.type === "TourStarted")))
           return Option.getOrThrow(started).id
         }),
         GuideTour.toLayer(effect ({ tour }) => {
-          const end = Stream.runLast(factory.events(try conversationOfRun(), 0).pipe(Stream.takeUntil((event) => endsTour(event, tour))))
+          const end = Stream.runLast(factory.events(try conversationOfRun(), 0) |> Stream.takeUntil(%, (event) => endsTour(event, tour)))
           const last = try orDie(end)
           // Passed only when the tour itself ended or finished; a stream that closes first, or a failed tour, fails the run.
           if (!guidedTourPassed(Option.isSome(last), Option.isSome(last) && endsTour(last.value, tour), Option.isSome(last) && last.value.type === "ReplyFailed")) return try Effect.die(new ActionFailure({ code: "failed" }))
@@ -116,7 +116,10 @@ export function MockActions(principal: Principal) {
         }),
       )),
     )
-    const registrationLayer = Layer.mergeAll(baseRegistration, historyRegistration(history), deviceRegistration).pipe(Layer.provideMerge(FlowEngine.layerMemory), Layer.provide(Layer.succeed(Caller, caller)), Layer.provide(WebCrypto.layer))
+    const registrationLayer = Layer.mergeAll(baseRegistration, historyRegistration(history), deviceRegistration)
+      |> Layer.provideMerge(%, FlowEngine.layerMemory)
+      |> Layer.provide(%, Layer.succeed(Caller, caller))
+      |> Layer.provide(%, WebCrypto.layer)
     const engine = Context.get(try Layer.buildWithScope(registrationLayer, scope), FlowRuntime.FlowRuntime)
 
     effect function run(id: string, name: string, payload: object, door: Door) {
@@ -128,7 +131,10 @@ export function MockActions(principal: Principal) {
         return try execute(engine, try prepare(name, payload as Schema.Json, id), id)
       }
       const origin = try orDie(Effect.try(() => RunMetrics.withOrigin({ door, actor: actionActor(door, principal.actor) })))
-      const result = try exit(program.pipe(Effect.provideService(StepTrace.Sink, observer), Effect.provideService(ActionDevice, factory), origin))
+      const result = try exit(program
+        |> Effect.provideService(%, StepTrace.Sink, observer)
+        |> Effect.provideService(%, ActionDevice, factory)
+        |> origin(%))
       // A cancel interrupts this fiber before the engine's execution, so a run that gets here was not cancelled.
       const status = mockState(Exit.isSuccess(result), Exit.isSuccess(result) && refused(result.value))
       const output = Exit.isSuccess(result) ? try Effect.orDie(Schema.encodeUnknownEffect(Schema.fromJsonString(Schema.Json))(result.value)) : "Action failed"
@@ -145,9 +151,9 @@ export function MockActions(principal: Principal) {
       invocations.set(id, { input, flow: name, owner: person.id, conversation: (principal.conversation ?? `action-${id}`) })
       // The run waits until its request is recorded.
       const recorded = try Deferred.make<void>()
-      const body: Effect.Effect<void> = Effect.andThen(Deferred.await(recorded), run(id, name, payload, door))
+      const body: void!! = Effect.andThen(Deferred.await(recorded), run(id, name, payload, door))
       fibers.set(id, try forkIn(Effect.updateContext<void, never, never, never>(body, (): Context.Context<never> => world), scope))
-      try record({ type: "RequestAction", id, flow: name, door, actor: actionActor(door, principal.actor), at: try Clock.currentTimeMillis }).pipe(Effect.ensuring(Deferred.succeed(recorded, undefined)))
+      try (record({ type: "RequestAction", id, flow: name, door, actor: actionActor(door, principal.actor), at: try Clock.currentTimeMillis }) |> Effect.ensuring(%, Deferred.succeed(recorded, undefined)))
       return id
     }
     return {
@@ -186,7 +192,7 @@ export function MockActions(principal: Principal) {
       follow: (id: string) => Stream.unwrap(effect {
         const live = try PubSub.subscribe(published)
         const current = try read(id)
-        return Stream.concat(Stream.make(current), Stream.fromSubscription(live).pipe(Stream.filter((run) => sameRun(run.id, id))))
+        return Stream.concat(Stream.make(current), Stream.fromSubscription(live) |> Stream.filter(%, (run) => sameRun(run.id, id)))
       }),
       cancel: effect (id: string) => {
         const current = try read(id)

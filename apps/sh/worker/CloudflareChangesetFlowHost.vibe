@@ -5,5 +5,7 @@ import type { ChangesetOperationCallbacks } from "./ChangesetService.ts"
 /** Build once per Durable Object incarnation, sharing its invocation semaphore. */
 export effect function makeCloudflareChangesetOperations(hostId: string, storage: ObjectDatabase.Storage, journal: ChangesetJournal, callbacks: ChangesetOperationCallbacks) {
   return try makeChangesetFlowHost(journal, (executionId, registration) =>
-    CloudflareRuntime.layer({ hostId, executionId, flow: "sh/ChangesetStep" }, registration).pipe(Layer.provide(ObjectDatabase.layer(storage)), Layer.orDie), callbacks)
+    CloudflareRuntime.layer({ hostId, executionId, flow: "sh/ChangesetStep" }, registration)
+      |> Layer.provide(%, ObjectDatabase.layer(storage))
+      |> Layer.orDie(%), callbacks)
 }

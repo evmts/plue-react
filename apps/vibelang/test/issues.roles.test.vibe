@@ -66,7 +66,9 @@ it.live("filing an issue whose title mentions starting a sandbox performs only t
     try factory.accounts.choose("maintainer")
     const before = try factory.sandbox("issue-title")
     try factory.post("issue-title", "file-sandbox-title", "will", "File an issue: Start a sandbox for tuple tests")
-    try Stream.runDrain(factory.events("issue-title", 0).pipe(Stream.filter(event => event.type === "ReplyFinished"), Stream.take(1)))
+    try Stream.runDrain(factory.events("issue-title", 0)
+      |> Stream.filter(%, event => event.type === "ReplyFinished")
+      |> Stream.take(%, 1))
     const after = try factory.sandbox("issue-title")
     const issues = try factory.issues.read()
     try Effect.try(() => {

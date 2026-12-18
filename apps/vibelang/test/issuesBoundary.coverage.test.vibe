@@ -17,7 +17,7 @@ const person = (over: Partial<Issues.Principal> = {}): Issues.Principal => ({ id
 const unconnected: Issues.Principal = { id: "7", login: "ada", role: "maintainer" }
 const asking = (over: Partial<IssueRequest> = {}): IssueRequest => ({ op: "read", number: 0, parent: 0, title: "", text: "", assignee: "", example: "", prior: "", key: "k1", ...over })
 /** The typed failure of a program expected to refuse; any other failure fails the assertion on its `reason`. */
-const refusal = <A, E, R>(program: A!E!R) => Effect.flip(program).pipe(Effect.map((error) => error as unknown as IssueFailure))
+const refusal = <A, E, R>(program: A!E!R) => Effect.flip(program) |> Effect.map(%, (error) => error as unknown as IssueFailure)
 const newStorage = () => objectStorage() as unknown as Storage
 
 /** A transport that answers every request the same faulty way and counts how many it saw. */
@@ -40,7 +40,9 @@ function changing(...actors: ReadonlyArray<Issues.Principal | undefined>): Issue
 }
 
 effect function performed(authority: Issues.IssueAuthority["Service"], client: HttpClient.HttpClient, request: IssueRequest) {
-  const host = try Issues.githubHost(repo).pipe(Effect.provideService(Issues.IssueAuthority, authority), Effect.provideService(HttpClient.HttpClient, client))
+  const host = try (Issues.githubHost(repo)
+    |> Effect.provideService(%, Issues.IssueAuthority, authority)
+    |> Effect.provideService(%, HttpClient.HttpClient, client))
   // These paths end before the durable runtime the type names is read; a draft reaches it through executeIssues below.
   const perform = host.perform as unknown as (request: IssueRequest) => unknown!IssueFailure
   return try refusal(perform(request))
@@ -83,7 +85,9 @@ describe("a VIP marker is only a claim", () => {
     ["a review number past the safe range", marker("https://github.com/o/r/pull/9007199254740993"), 7],
   ] as const)("rejects %s before asking GitHub", ([_name, body, author]) => effect {
     const { client, seen } = transport(500, {})
-    const verified = try Issues.verifiedVip(repo, body, author).pipe(GitHub.Calls.withToken(Redacted.make("t"), repo.api), Effect.provideService(HttpClient.HttpClient, client))
+    const verified = try (Issues.verifiedVip(repo, body, author)
+      |> GitHub.Calls.withToken(Redacted.make("t"), repo.api)(%)
+      |> Effect.provideService(%, HttpClient.HttpClient, client))
     try Effect.try(() => {
       expect(verified).toBeUndefined()
       expect(seen.requests).toBe(0)
@@ -146,7 +150,10 @@ describe("the durable issues execution", () => {
     const storage = newStorage()
     const seen = { performed: 0 }
     const host: IssueHost.Shape = { perform: () => sync(() => { seen.performed += 1; return { seq: observed, items: items(), selected: 7 } }) }
-    const run = (request: IssueRequest) => Issues.executeIssues("h", storage, request, repo).pipe(Effect.provideService(Issues.IssueAuthority, authority), Effect.provideService(IssueHost, host), Effect.provideService(HttpClient.HttpClient, transport(500, {}).client))
+    const run = (request: IssueRequest) => Issues.executeIssues("h", storage, request, repo)
+      |> Effect.provideService(%, Issues.IssueAuthority, authority)
+      |> Effect.provideService(%, IssueHost, host)
+      |> Effect.provideService(%, HttpClient.HttpClient, transport(500, {}).client)
     return { storage, seen, run }
   }
 
@@ -319,7 +326,10 @@ describe("the durable issues execution", () => {
         if (state.failing && request.op !== "read") throw new IssueFailure({ reason: "title", unwritten: true })
         return { seq: 1, items: [], selected: 12 }
       } }
-      const run = (request: IssueRequest) => Issues.executeIssues("h", storage, request, repo).pipe(Effect.provideService(Issues.IssueAuthority, authorityOf(person())), Effect.provideService(IssueHost, host), Effect.provideService(HttpClient.HttpClient, transport(500, {}).client))
+      const run = (request: IssueRequest) => Issues.executeIssues("h", storage, request, repo)
+        |> Effect.provideService(%, Issues.IssueAuthority, authorityOf(person()))
+        |> Effect.provideService(%, IssueHost, host)
+        |> Effect.provideService(%, HttpClient.HttpClient, transport(500, {}).client)
       return { run, state }
     }
     const original = asking({ op: "new", title: "t", key: "op-1", number: 4 })
@@ -353,8 +363,10 @@ describe("the durable issues execution", () => {
     const storage = newStorage()
     const { client, seen } = transport(500, {})
     const writer: VipWriter.Shape = { draft: () => fail(new IssueFailure({ reason: "budget" })) }
-    const run = (request: IssueRequest) => Issues.executeIssues("h", storage, request, repo).pipe(Effect.provideService(Issues.IssueAuthority, authorityOf(person())), Effect.provideService(HttpClient.HttpClient, client))
-    const faulted = try refusal(run(asking({ op: "draft", key: "d-1", title: "t" })).pipe(Effect.provideService(VipWriter, writer)))
+    const run = (request: IssueRequest) => Issues.executeIssues("h", storage, request, repo)
+      |> Effect.provideService(%, Issues.IssueAuthority, authorityOf(person()))
+      |> Effect.provideService(%, HttpClient.HttpClient, client)
+    const faulted = try refusal(run(asking({ op: "draft", key: "d-1", title: "t" })) |> Effect.provideService(%, VipWriter, writer))
     const absent = try refusal(run(asking({ op: "draft", key: "d-2", title: "t" })))
     try Effect.try(() => {
       expect([faulted.reason, absent.reason]).toEqual(["budget", "unavailable"])
@@ -364,7 +376,7 @@ describe("the durable issues execution", () => {
 
   it.live("serves only its own path to the public", () => effect {
     const outside = HttpServerRequest.fromWeb(try HttpClientRequest.toWeb(HttpClientRequest.get("https://factory.example/api/other")))
-    const response = try Issues.publicIssues("h", newStorage()).pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, outside))
+    const response = try (Issues.publicIssues("h", newStorage()) |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, outside))
     try Effect.try(() => expect(response.status).toBe(404))
   })
 })

@@ -163,7 +163,10 @@ describe("wiki edit flows over the fixture repository (VL-13)", () => {
 describe("wiki flows against a faulty host (no mocks: an injected faulty service)", () => {
   const faulty: WikiHost.Shape = { perform: () => Effect.fail(new WikiFailure({ reason: "unavailable" })) }
   it.effect("the host's typed failure reaches the caller unchanged", () => scoped(effect {
-    const context = try Layer.build(wikiEditRegistration.pipe(Layer.provideMerge(FlowEngine.layerMemory), Layer.provide(Layer.succeed(WikiHost, faulty)), Layer.provide(WebCrypto.layer)))
+    const context = try Layer.build(wikiEditRegistration
+      |> Layer.provideMerge(%, FlowEngine.layerMemory)
+      |> Layer.provide(%, Layer.succeed(WikiHost, faulty))
+      |> Layer.provide(%, WebCrypto.layer))
     const engine = Context.get(context, FlowRuntime.FlowRuntime)
     const flow = wikiEditFlows.find((f) => f._tag === "vibelang/wiki/save")!
     const result = try Effect.result(engine.execute(flow, { executionId: "wiki/fixture-maintainer/save/faulty-1", payload: edit("save", { base: "b", text: "t" }) }))

@@ -131,22 +131,21 @@ export class BranchRoles extends Context.Service<
             ?? (installed ? repoId === roles.repository.id ? "deployment" : "repository" : "public"),
           grantFreshSeconds: roles.freshSeconds ?? RepoRoles.FRESH_SECONDS,
           roleOn: (actor, repoId) =>
-            RepoRoles.workRole(roles, actor, repositoryOf(repoId.replace(/^github\//, ""))).pipe(Effect.provideContext(context)),
+            RepoRoles.workRole(roles, actor, repositoryOf(repoId.replace(/^github\//, ""))) |> Effect.provideContext(%, context),
           uninstalled: (actor, repoId) => RepoRoles.uninstalledRole(roles, actor, repositoryOf(repoId.replace(/^github\//, ""))),
-          workUninstalled: (actor, repoId) => RepoRoles.workUninstalled(roles, actor, repositoryOf(repoId.replace(/^github\//, ""))).pipe(
-            Effect.provideContext(context),
-          ),
+          workUninstalled: (actor, repoId) => RepoRoles.workUninstalled(roles, actor, repositoryOf(repoId.replace(/^github\//, "")))
+            |> Effect.provideContext(%, context),
           repoRoleOn: (actor, repoId) =>
             effect {
               return roles.resolve(actor, repositoryOf(repoId.replace(/^github\//, ""))) catch effect (refused) => {
                 if (RepoRoles.CANT_ACT.has(refused.code)) return NO_ROLE
                 throw refused
               }
-            }.pipe(Effect.provideContext(context)),
+            } |> Effect.provideContext(%, context),
           publicCopy: (repoId) =>
             roles.publicCopy === undefined
               ? Effect.succeed(true)
-              : roles.publicCopy(repositoryOf(repoId.replace(/^github\//, ""))).pipe(Effect.provideContext(context)),
+              : (roles.publicCopy(repositoryOf(repoId.replace(/^github\//, ""))) |> Effect.provideContext(%, context)),
         })
       },
     )

@@ -59,7 +59,7 @@ export class Domains extends Context.Service<
           },
         })
       },
-    ).pipe(Layer.provideMerge(DomainsStore.layer(config)))
+    ) |> Layer.provideMerge(%, DomainsStore.layer(config))
 }
 
 /** The domains layer's value: what frontends get. */

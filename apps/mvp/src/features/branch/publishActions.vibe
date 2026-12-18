@@ -99,13 +99,12 @@ const pullTitles = (publication: PublicationRow | undefined) =>
     ? Stream.make(undefined)
     : Stream.unwrap(effect {
       const { items } = try (try IssuesStore).forRepo(publication.repoId)
-      return items.changes({ initial: true }).pipe(
-        Stream.mapEffect(() => items.toArray),
-        Stream.map((rows) =>
+      return items.changes({ initial: true })
+        |> Stream.mapEffect(%, () => items.toArray)
+        |> Stream.map(%, (rows) =>
           rows.find((row) => row.number === publication.prNumber && row.kind === "pull" && row.deletedAt === null)?.title
-        ),
-        Stream.map((title) => title === undefined ? undefined : { repoId: publication.repoId, title }),
-      )
+        )
+        |> Stream.map(%, (title) => title === undefined ? undefined : { repoId: publication.repoId, title })
     })
 
 /** Reads the publication's base and head into the Compare's comparisons, once per pair. */
@@ -129,23 +128,21 @@ export const show = (branchId: string | null, compareShown = false) =>
     try mirror((try store.shown.toArray).filter((row) => row.branchId === branchId))
     if (branchId === null) return
     const shape = try store.publications(branchId)
-    const publications = shape.changes({ initial: true }).pipe(
-      Stream.runForEach(() =>
+    const publications = shape.changes({ initial: true })
+      |> Stream.runForEach(%, () =>
         effect {
           const rows = try shape.toArray
           try mirror(rows)
           if (compareShown) try Effect.forEach(rows, compare, { discard: true })
         }
-      ),
-    )
-    const titles = shape.changes({ initial: true }).pipe(
-      Stream.mapEffect(() => Effect.map(shape.toArray, (rows) => rows[0])),
-      Stream.changesWith((a, b) => a?.repoId === b?.repoId && a?.prNumber === b?.prNumber),
-      Stream.switchMap(pullTitles),
-      Stream.runForEach((title) => keepTitle(branchId, title)),
-    )
+      )
+    const titles = shape.changes({ initial: true })
+      |> Stream.mapEffect(%, () => Effect.map(shape.toArray, (rows) => rows[0]))
+      |> Stream.changesWith(%, (a, b) => a?.repoId === b?.repoId && a?.prNumber === b?.prNumber)
+      |> Stream.switchMap(%, pullTitles)
+      |> Stream.runForEach(%, (title) => keepTitle(branchId, title))
     try FiberHandle.run(store.follower, Effect.all([publications, titles], { concurrency: 2, discard: true }))
-  }).pipe(Effect.annotateLogs({ feature: "branch" }))
+  }) |> Effect.annotateLogs(%, { feature: "branch" })
 
 /** Opens Publish's form on the shown branch. */
 export const openForm = effect {
@@ -180,7 +177,7 @@ const record = (
   effect {
     try Metric.update(Metric.withAttributes(counter, { outcome }), 1)
     try Effect.annotateCurrentSpan({ outcome })
-    try Effect.logWithLevel(outcome === "sent" ? "Info" : "Warn")(name).pipe(Effect.annotateLogs({ outcome }))
+    try (Effect.logWithLevel(outcome === "sent" ? "Info" : "Warn")(name) |> Effect.annotateLogs(%, { outcome }))
   }
 
 /**
@@ -198,7 +195,7 @@ export const publish = (title: string, body: string) =>
     if ((try pressOf(branchId))?.publishing === true) return false
     try setPress(branchId, { form: false, publishing: true, publishWriteId: null, publishRefused: null })
     const executionId = try Effect.sync(() => WebCryptoReference.defaultValue().randomUUID())
-    const expectedWriteId = try operationWriteId("publish", executionId).pipe(Effect.provide(WebCrypto.layer))
+    const expectedWriteId = try (operationWriteId("publish", executionId) |> Effect.provide(%, WebCrypto.layer))
     try requestWriteNotice({ writeId: expectedWriteId, repoId: `github/${owner}/${repo}`, branch: name, operation: "publish" })
     const dispatched = try Effect.result(
       (try FlowDispatch).dispatch(
@@ -212,7 +209,9 @@ export const publish = (title: string, body: string) =>
     try setPress(branchId, { publishing: false, publishWriteId: writeId, publishRefused: refused })
     try record(publishes, "branch.publish.press", refused ?? "sent")
     return true
-  }).pipe(Effect.withSpan("branch.publish.press"), Effect.annotateLogs({ feature: "branch" }))
+  })
+    |> Effect.withSpan(%, "branch.publish.press")
+    |> Effect.annotateLogs(%, { feature: "branch" })
 
 /**
  * Update branch on the shown branch: `branch/update`. The page says Updating… until the write settles, then how it
@@ -225,7 +224,7 @@ export const update = (effect {
   if ((try pressOf(branchId))?.updating === true) return false
   try setPress(branchId, { updating: true, updateWriteId: null, updateRefused: null })
   const executionId = try Effect.sync(() => WebCryptoReference.defaultValue().randomUUID())
-  const expectedWriteId = try operationWriteId("update", executionId).pipe(Effect.provide(WebCrypto.layer))
+  const expectedWriteId = try (operationWriteId("update", executionId) |> Effect.provide(%, WebCrypto.layer))
   try requestWriteNotice({ writeId: expectedWriteId, repoId: `github/${owner}/${repo}`, branch: name, operation: "update" })
   const dispatched = try Effect.result(
     (try FlowDispatch).dispatch("branch/update", { repo: `${owner}/${repo}`, branch: name }, { door: "button", executionId }),
@@ -235,7 +234,9 @@ export const update = (effect {
   try setPress(branchId, { updating: false, updateWriteId: writeId, updateRefused: refused })
   try record(updates, "branch.update.press", refused ?? "sent")
   return true
-}).pipe(Effect.withSpan("branch.update.press"), Effect.annotateLogs({ feature: "branch" }))
+})
+  |> Effect.withSpan(%, "branch.update.press")
+  |> Effect.annotateLogs(%, { feature: "branch" })
 
 /**
  * Resync on the shown branch: `branch/resync`. The page says Resyncing… until the write settles, then the files a
@@ -254,4 +255,6 @@ export const resync = (effect {
   try setPress(branchId, { resyncing: false, resyncWriteId: writeId, resyncRefused: refused })
   try record(resyncs, "branch.resync.press", refused ?? "sent")
   return true
-}).pipe(Effect.withSpan("branch.resync.press"), Effect.annotateLogs({ feature: "branch" }))
+})
+  |> Effect.withSpan(%, "branch.resync.press")
+  |> Effect.annotateLogs(%, { feature: "branch" })

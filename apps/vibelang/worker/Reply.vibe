@@ -120,10 +120,9 @@ export const draftSpend = RetryPolicy.make({ initialMs: 500, factor: 2, maxMs: 3
 
 /** Logs and counts a draft whose charge gave up, under fixed names and the draft's kind only. */
 export function draftSpendFailed(draft: "wiki" | "vip" | "specification") {
-  return Effect.logWarning("vibelang.draft.spend").pipe(
-    Effect.annotateLogs({ draft, outcome: "unreachable" }),
-    Effect.andThen(Metric.update(Metric.withAttributes(Metric.counter("vibelang_draft_spend_failures", { incremental: true }), { draft }), 1)),
-  )
+  return Effect.logWarning("vibelang.draft.spend")
+    |> Effect.annotateLogs(%, { draft, outcome: "unreachable" })
+    |> Effect.andThen(%, Metric.update(Metric.withAttributes(Metric.counter("vibelang_draft_spend_failures", { incremental: true }), { draft }), 1))
 }
 
 /** Whether an agent run failed because a model call was refused: the day's budget is spent (worker/CallBudget.vibe). */
@@ -240,8 +239,8 @@ export function agentOf<ROut, E, RIn>(
     route: model.route,
     contextWindowTokens: CONTEXT_WINDOW_TOKENS,
   })
-  return action.pipe(
-    Layer.provide(Layer.mergeAll(
+  return action
+    |> Layer.provide(%, Layer.mergeAll(
       AgentAction.layerHost({
         registry: Registry.makeNoop(),
         flows,
@@ -256,11 +255,10 @@ export function agentOf<ROut, E, RIn>(
       }),
       Agent.layer,
       EventSink.layer(sink),
-    )),
-    Layer.provide(Layer.mergeAll(QuotaPolicy.layerDefault(), Layer.succeed(Budget.Budget, budget))),
-    Layer.provide(Layer.mergeAll(Agent.layerDefaultsWithVariant, Evaluator.layerUnavailable())),
-    Layer.provide(QuickJSWorkerd.variant),
-  )
+    ))
+    |> Layer.provide(%, Layer.mergeAll(QuotaPolicy.layerDefault(), Layer.succeed(Budget.Budget, budget)))
+    |> Layer.provide(%, Layer.mergeAll(Agent.layerDefaultsWithVariant, Evaluator.layerUnavailable()))
+    |> Layer.provide(%, QuickJSWorkerd.variant)
 }
 
 data Outcome { Answered { text: string }; Failed { reason: string } }
@@ -320,7 +318,7 @@ effect function compose(post: string, reply: string) {
   const chat = try ChatModel
   const model = chat.model
   if (model === undefined) {
-    try Effect.logWarning("vibelang.reply.unconfigured").pipe(Effect.annotateLogs({ reason: chat.unusable }))
+    try (Effect.logWarning("vibelang.reply.unconfigured") |> Effect.annotateLogs(%, { reason: chat.unusable }))
     return Outcome.Failed({ reason: REASONS.unconfigured })
   }
   const admission = try Action.make({
@@ -350,7 +348,7 @@ effect function compose(post: string, reply: string) {
   })
   const failure = Exit.isFailure(answered) ? Cause.squash(answered.cause) : undefined
   const tag = failure === undefined ? "answered" : tagOf(failure)
-  try Effect.logInfo("vibelang.reply.agent").pipe(Effect.annotateLogs({ outcome: progress.usageValid ? progress.failed ?? tag : "invalid-usage", tokens: progress.tokens }))
+  try (Effect.logInfo("vibelang.reply.agent") |> Effect.annotateLogs(%, { outcome: progress.usageValid ? progress.failed ?? tag : "invalid-usage", tokens: progress.tokens }))
   const rawText = Exit.isSuccess(answered) ? answered.value : undefined
   const text = typeof rawText === "string" ? rawText : ""
   const disposition = completion(Exit.isFailure(answered), progress.usageValid, text.trim() !== "")
@@ -358,7 +356,7 @@ effect function compose(post: string, reply: string) {
   if (disposition === "empty") return Outcome.Failed({ reason: REASONS.empty })
   // The ledger could not record a model call's charge: the budget's failure, not the model's.
   if (meter.ledgerUnavailable()) {
-    try Effect.logWarning("vibelang.reply.spend").pipe(Effect.annotateLogs({ outcome: "unreachable" }))
+    try (Effect.logWarning("vibelang.reply.spend") |> Effect.annotateLogs(%, { outcome: "unreachable" }))
     try Metric.update(Metric.counter("vibelang_reply_spend_failures", { incremental: true }), 1)
     return Outcome.Failed({ reason: REASONS.budget })
   }
@@ -383,17 +381,17 @@ export effect function answer(post: string) {
   })
   run = recordReplyStart(run, started)
   if (!canComposeReply(run)) {
-    try Effect.logWarning("vibelang.reply").pipe(Effect.annotateLogs({ outcome: "refused" }))
+    try (Effect.logWarning("vibelang.reply") |> Effect.annotateLogs(%, { outcome: "refused" }))
     return null
   }
   // Interruption is the engine's (a reset or a yielded drive): it resumes the flow, so it is never a failed reply.
   run = beginReplyComposition(run)
   // The engine's deadline counts from the journaled start, so a restarted reply keeps it; expiry is a defect, a failed reply.
-  const bounded = try Effect.try(() => Deadline.bound({ flowName: Reply._tag, deadline: replyDeadline })).pipe(Effect.orDie)
-  const outcome = try Effect.catchCause(compose(post, reply).pipe(bounded), (cause) => {
+  const bounded = try (Effect.try(() => Deadline.bound({ flowName: Reply._tag, deadline: replyDeadline })) |> Effect.orDie(%))
+  const outcome = try Effect.catchCause(compose(post, reply) |> bounded(%), (cause) => {
     if (Cause.hasInterrupts(cause)) return Effect.failCause(cause)
     return Effect.as(
-      Effect.logError("vibelang.reply").pipe(Effect.annotateLogs({ outcome: "failed", error: tagOf(Cause.squash(cause)) })),
+      Effect.logError("vibelang.reply") |> Effect.annotateLogs(%, { outcome: "failed", error: tagOf(Cause.squash(cause)) }),
       Outcome.Failed({ reason: REASONS.failed }),
     )
   })
@@ -406,10 +404,9 @@ export effect function answer(post: string) {
   // and one composition and no settlement, which is `canSettleReply`.
   try Action.make({ name: "vibelang/reply/settle", success: Answered, execute: settled })
   run = recordReplySettlement(run)
-  try Effect.logInfo("vibelang.reply.order").pipe(Effect.annotateLogs({ startReceipts: run.starts, compositions: run.compositions, settlementReceipts: run.settlements }))
+  try (Effect.logInfo("vibelang.reply.order") |> Effect.annotateLogs(%, { startReceipts: run.starts, compositions: run.compositions, settlementReceipts: run.settlements }))
   return null
 }
 
 /** Registers `Reply` with the engine; its steps reach the sequencer, the budget and the model through services. */
-export const registration = Interpreter.layerWithImplementations(Reply, ReplyStep.toLayer((payload) => Effect.orDie(answer(payload.post))))
-  .pipe(Layer.provide(WebCrypto.layer))
+export const registration = Interpreter.layerWithImplementations(Reply, ReplyStep.toLayer((payload) => Effect.orDie(answer(payload.post)))) |> Layer.provide(%, WebCrypto.layer)

@@ -3,4 +3,4 @@ import { CONVERSATION_NAMESPACE } from "./contract"
 
 /** Both the optimistic launch and the durable operation name the same server receipt. */
 export const operationWriteId = (operation: "publish" | "update", executionId: string) =>
-  Uuid.v5(CONVERSATION_NAMESPACE, `${operation}:${executionId}`).pipe(orDie)
+  Uuid.v5(CONVERSATION_NAMESPACE, `${operation}:${executionId}`) |> orDie(%)

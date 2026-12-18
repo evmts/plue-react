@@ -121,4 +121,4 @@ export const registration = Layer.mergeAll(
 )
 
 /** The flows, asking ChatApi on `origin`. Needs the host's `HttpClient` and `BugTabs`. */
-export const registrationAt = (origin: string) => registration.pipe(Layer.provide(BugsClient.layer({ origin })))
+export const registrationAt = (origin: string) => registration |> Layer.provide(%, BugsClient.layer({ origin }))

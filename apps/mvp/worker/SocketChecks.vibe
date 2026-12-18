@@ -124,13 +124,12 @@ export const checker = effect <E, R>(
   const branchRoles = BranchRoles.layer(roles)
   return {
     check: (admission: Admission) =>
-      verdict(roles, admission, roleFreshMs).pipe(
-        Effect.provide(branchRoles),
-        provideService(Conversations.homeRepositoryNames, home),
-        provideService(SessionStore.SigningKeyIds, signingKeyIds),
-        catchCause(() => succeed<Checked>("unverified"))
-      ),
+      verdict(roles, admission, roleFreshMs)
+        |> Effect.provide(%, branchRoles)
+        |> provideService(%, Conversations.homeRepositoryNames, home)
+        |> provideService(%, SessionStore.SigningKeyIds, signingKeyIds)
+        |> catchCause(%, () => succeed<Checked>("unverified")),
     within: <A, R2>(renewal: A!never!R2) =>
-      renewal.pipe(Effect.provide(database)) as (A!unknown!Exclude<R2, SqlClient.SqlClient>)
+      (renewal |> Effect.provide(%, database)) as (A!unknown!Exclude<R2, SqlClient.SqlClient>)
   }
 }

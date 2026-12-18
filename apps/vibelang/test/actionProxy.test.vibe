@@ -6,11 +6,11 @@ import { MockActions } from "../src/actions/MockActions.vibe"
 import { MockFactory } from "../src/core/MockFactory.vibe"
 
 function settled(actions: Actions.Shape, id: string) {
-  return Stream.runLast(actions.follow(id).pipe(Stream.takeUntil(run => run.state !== "running" && run.state !== "queued")))
+  return Stream.runLast(actions.follow(id) |> Stream.takeUntil(%, run => run.state !== "running" && run.state !== "queued"))
 }
 
 it.live("cancels waiting calls without submitting them, then forwards every operation to the selected product service", () => scoped(effect {
-  provide MockActions({ role: "contributor", actor: "agent" }).pipe(Layer.provide(MockFactory)) {
+  provide (MockActions({ role: "contributor", actor: "agent" }) |> Layer.provide(%, MockFactory)) {
     const product = try Actions
     const proxy = try deferredActions()
     const abandoned = try Effect.timeoutOption(proxy.actions.command("/post Cancelled before binding", "agent"), "20 millis")

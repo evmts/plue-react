@@ -13,9 +13,9 @@ export class ProjectAccounts {
   readonly setup: Promise<Accounts.Setup | undefined>
   readonly service: Promise<Effect.Success<ReturnType<typeof Accounts.make>> | undefined>
   constructor(readonly state: State, readonly env: Env) {
-    this.setup = runPromise(scoped(Accounts.configured().pipe(
-      Effect.provide(FetchHttpClient.layer), Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(env))),
-    )))
+    this.setup = runPromise(scoped(Accounts.configured()
+      |> Effect.provide(%, FetchHttpClient.layer)
+      |> Effect.provide(%, ConfigProvider.layer(ConfigProvider.fromUnknown(env)))))
     this.service = this.setup.then(async setup => {
       if (setup === undefined) return undefined
       // The fault fixture deliberately selects Accounts.make's direct OAuth configuration. Hosted sign-in uses
@@ -37,7 +37,7 @@ export class ProjectAccounts {
         // The fixture App issued every `device-token-` token and no other.
         issuedHere: (token: Redacted.Redacted<string>) => succeed(Redacted.value(token).startsWith("device-token-")),
       } : setup
-      return await runPromise(Accounts.make(state.id.toString(), state.storage, configured).pipe(Effect.provide(FetchHttpClient.layer)))
+      return await runPromise(Accounts.make(state.id.toString(), state.storage, configured) |> Effect.provide(%, FetchHttpClient.layer))
     })
   }
   async fetch(request: Request): Promise<Response> {
@@ -58,7 +58,7 @@ export class ProjectAccounts {
       return HttpServerResponse.toWeb(HttpServerResponse.jsonUnsafe(service === undefined ? false : await runPromise(service.allowed(body.owner, body.action))))
     }
     if (service === undefined || setup === undefined) return HttpServerResponse.toWeb(await runPromise(
-      (url.pathname === "/api/issues" ? publicIssues(this.state.id.toString(), this.state.storage) : Accounts.disabled()).pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, incoming)),
+      (url.pathname === "/api/issues" ? publicIssues(this.state.id.toString(), this.state.storage) : Accounts.disabled()) |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, incoming),
     ))
     if (url.pathname === "/__fixture/oauth") {
       // Counts only: no state, session identifiers, verifier, token or cookie leaves storage through this route.
@@ -82,13 +82,13 @@ export class ProjectAccounts {
     }
     if (url.pathname === "/__fixture/sandbox-principal") {
       // Alchemy supplies this same raw Effect shape: relative `url`, absolute `originalUrl`.
-      const principal = await runPromise(Accounts.sandboxPrincipal(service.current, service.allowed).pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request))))
+      const principal = await runPromise(Accounts.sandboxPrincipal(service.current, service.allowed) |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request)))
       return HttpServerResponse.toWeb(HttpServerResponse.jsonUnsafe(principal))
     }
     if (url.pathname === "/__fixture/participation") {
       await runPromise(service.participation(Accounts.cookieOf(incoming)))
       return HttpServerResponse.toWeb(HttpServerResponse.empty())
     }
-    return HttpServerResponse.toWeb(await runPromise(service.fetch.pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, incoming))))
+    return HttpServerResponse.toWeb(await runPromise(service.fetch |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, incoming)))
   }
 }

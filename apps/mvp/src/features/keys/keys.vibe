@@ -47,9 +47,8 @@ export const buttonShortcuts = effect (target: EventTarget) => {
     if (FIELDS.has(button.tagName)) button.focus()
     else button.click()
     run(
-      Metric.update(Metric.withAttributes(shortcutPresses, { key }), 1).pipe(
-        Effect.andThen(Effect.logInfo("keys.press").pipe(Effect.annotateLogs({ key, feature: "keys" }))),
-      ),
+      Metric.update(Metric.withAttributes(shortcutPresses, { key }), 1)
+        |> Effect.andThen(%, Effect.logInfo("keys.press") |> Effect.annotateLogs(%, { key, feature: "keys" })),
     )
   }
   try Effect.acquireRelease(

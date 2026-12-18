@@ -190,15 +190,14 @@ effect function digestOf() {
 /** The history flows on the engine in memory for `principal`, every step reaching the faulty `unreachable` stack. */
 effect function engineFor(principal: Principal) {
   const digest = try digestOf()
-  const flows = historyRegistration.pipe(
-    Layer.provideMerge(FlowEngine.layerMemory),
-    Layer.provide(Layer.mergeAll(
+  const flows = historyRegistration
+    |> Layer.provideMerge(%, FlowEngine.layerMemory)
+    |> Layer.provide(%, Layer.mergeAll(
       Layer.succeed(Stack, unreachable),
       Layer.succeed(MainLog, unreadable),
       Layer.succeed(Caller, { principal }),
-    )),
-    Layer.provide(Layer.succeed(Digest.Digest, digest)),
-  )
+    ))
+    |> Layer.provide(%, Layer.succeed(Digest.Digest, digest))
   return Context.get(try Layer.build(flows), FlowRuntime.FlowRuntime)
 }
 

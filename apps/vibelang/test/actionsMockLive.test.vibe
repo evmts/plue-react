@@ -16,7 +16,7 @@ import { world, history } from "./support/actionObjects.vibe"
 
 const ROLES = ["viewer", "new", "community", "contributor", "maintainer"] as const
 
-effect function code(work: unknown!ActionFailure) { return work.pipe(Effect.as("ok")) catch error => error.code }
+effect function code(work: unknown!ActionFailure) { return (work |> Effect.as(%, "ok")) catch error => error.code }
 
 /** The code live answers `role` for starting `flow`. */
 effect function live(role: (typeof ROLES)[number], flow: string) {
@@ -46,7 +46,7 @@ effect function live(role: (typeof ROLES)[number], flow: string) {
 /** The code mock mode answers `role` for starting `flow`. */
 effect function mock(role: (typeof ROLES)[number], flow: string) {
   return try scoped(effect {
-    provide MockActions({ role, actor: "person" }).pipe(Layer.provide(MockFactory)) {
+    provide (MockActions({ role, actor: "person" }) |> Layer.provide(%, MockFactory)) {
       return try code((try Actions).start(flow, {}, "button"))
     }
   })

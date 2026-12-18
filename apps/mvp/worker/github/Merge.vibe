@@ -107,7 +107,7 @@ export const Merge = Flow.make("pr/Merge", {
   success: Merged,
   error: MergeUnavailable,
   body: Node.capture({ send: Send.name, giveUp: GiveUp.name }, (request) =>
-    Send.call(request).pipe(Node.catch({ onFailure: () => GiveUp.call(request) }))),
+    Send.call(request) |> Node.catch(%, { onFailure: () => GiveUp.call(request) })),
 })
 
 /**
@@ -168,7 +168,7 @@ export const steps = <E, R>(services: MergeServices<E, R>) => {
     settlement: Store.Settlement,
     mergeSha: string | null,
     landed?: Landed,
-    project?: Effect.Effect<unknown, never, SqlClient.SqlClient>,
+    project?: unknown!never!SqlClient.SqlClient,
     flow?: MergeFlow,
   ) => {
     const now = try Store.settleWrite(write.id, settlement, project)
@@ -181,9 +181,8 @@ export const steps = <E, R>(services: MergeServices<E, R>) => {
       try Metric.update(Metric.withAttributes(merges, { outcome, ...base }), 1)
       try Metric.update(Metric.withAttributes(Metrics.writeMs, { op: write.op }), (try Clock.currentTimeMillis) - write.createdAt)
     }
-    try Effect.logWithLevel(settlement.status === "done" && landed !== "moved" ? "Info" : "Warn")("github.merge").pipe(
-      Effect.annotateLogs({ writeId: write.id, outcome, settled: now, ...base }),
-    )
+    try (Effect.logWithLevel(settlement.status === "done" && landed !== "moved" ? "Info" : "Warn")("github.merge")
+      |> Effect.annotateLogs(%, { writeId: write.id, outcome, settled: now, ...base }))
     return { status: settlement.status, mergeSha } satisfies Merged
   }
 
@@ -199,23 +198,21 @@ export const steps = <E, R>(services: MergeServices<E, R>) => {
     checked: string,
     mergeSha: string,
   ) => {
-    const read = try services.tokens.forInstallation(repository, "pulls").pipe(Effect.option)
+    const read = try (services.tokens.forInstallation(repository, "pulls") |> Effect.option(%))
     const fetched = Option.isSome(read)
-      ? try fetchPull(repository, number).pipe(withToken(read.value, services.apiBaseUrl), Effect.option)
+      ? try (fetchPull(repository, number) |> withToken(read.value, services.apiBaseUrl)(%) |> Effect.option(%))
       : Option.none()
     const sql = try SqlClient.SqlClient
     return sql.withTransaction(effect {
       if (Option.isSome(fetched)) try projectPull(repository, number, fetched.value)
       try moveBase(repository.id, number, checked, mergeSha)
-    }).pipe(
-      Effect.catchCause(effect (cause) => {
+    })
+      |> Effect.catchCause(%, effect (cause) => {
         try Metric.update(Metric.withAttributes(Metrics.projectionFailures, { op: "pr/merge" }), 1)
-        try Effect.logWarning("github.merge").pipe(
-          Effect.annotateLogs({ writeId, projection: "failed", errorCode: codeOf(Cause.squash(cause)) }),
-        )
+        try (Effect.logWarning("github.merge")
+          |> Effect.annotateLogs(%, { writeId, projection: "failed", errorCode: codeOf(Cause.squash(cause)) }))
       }
-      ),
-    )
+      )
   }
 
   /**
@@ -224,16 +221,15 @@ export const steps = <E, R>(services: MergeServices<E, R>) => {
    * never read as the default, so a repository that asked for its queue never gets a direct merge by mistake.
    */
   const flowOf = effect (repository: ReturnType<typeof repositoryOf>, ref: string) => {
-    const token = try services.tokens.forInstallation(repository, "contents").pipe(
-      Effect.mapError((error) =>
+    const token = try (services.tokens.forInstallation(repository, "contents")
+      |> Effect.mapError(%, (error) =>
         error.reason === "app_not_installed" || error.reason === "not_allowed"
           ? new Refused({ failure: error.reason })
           : new MergeUnavailable(error.retryAfterMillis === undefined ? {} : { retryAfterMillis: error.retryAfterMillis })
-      ),
-    )
-    const file = try GitHub.Contents.getText(repository.owner, repository.name, MERGE_FLOW_FILE, { ref }).pipe(
-      withToken(token, services.apiBaseUrl),
-      Effect.catch(effect (error) => {
+      ))
+    const file = try (GitHub.Contents.getText(repository.owner, repository.name, MERGE_FLOW_FILE, { ref })
+      |> withToken(token, services.apiBaseUrl)(%)
+      |> Effect.catch(%, effect (error) => {
         // A directory, a file over 1 MB or bytes that aren't UTF-8: no merge flow we can read.
         const unreadable = try sync(() => Core.IntegrationError.isIntegrationError(error) && error.reason === "decode-failed")
         if (unreadable) {
@@ -247,8 +243,7 @@ export const steps = <E, R>(services: MergeServices<E, R>) => {
               ? { retryAfterMillis: classified.retryAfterMillis }
               : {},
           )
-      }),
-    )
+      }))
     if (Option.isNone(file)) return DEFAULT_MERGE_FLOW
     const flow = mergeFlowOf(file.value.text)
     if (Option.isSome(flow)) return flow.value
@@ -298,9 +293,8 @@ export const steps = <E, R>(services: MergeServices<E, R>) => {
     if (classified.kind === "unknown") {
       try Metric.update(Metric.withAttributes(Metrics.writeUnknown, { op: write.op }), 1)
     }
-    try Effect.logWarning("github.merge").pipe(
-      Effect.annotateLogs({ writeId: write.id, flow, outcome: classified.kind, errorCode: codeOf(failure) }),
-    )
+    try (Effect.logWarning("github.merge")
+      |> Effect.annotateLogs(%, { writeId: write.id, flow, outcome: classified.kind, errorCode: codeOf(failure) }))
     throw new MergeUnavailable(
       classified.kind === "retry" && classified.retryAfterMillis !== undefined
         ? { retryAfterMillis: classified.retryAfterMillis }
@@ -321,7 +315,7 @@ export const steps = <E, R>(services: MergeServices<E, R>) => {
       // Only a person's own session admits a merge. A write without one, which the route never admits, is refused now
       // rather than retried.
       if (write.sessionId === null) return try settled(write, { status: "refused", failure: "sign_in_required" }, null)
-      const token = try services.tokens.forSession(write.sessionId).pipe(Effect.result)
+      const token = try (services.tokens.forSession(write.sessionId) |> Effect.result(%))
       if (token._tag === "Failure") {
         if (token.failure.reason === "refreshing" || token.failure.reason === "unavailable") {
           throw new MergeUnavailable(
@@ -330,7 +324,7 @@ export const steps = <E, R>(services: MergeServices<E, R>) => {
         }
         return try settled(write, { status: "refused", failure: "sign_in_required" }, null)
       }
-      const flow = try flowOf(repository, payload.baseSha).pipe(Effect.result)
+      const flow = try (flowOf(repository, payload.baseSha) |> Effect.result(%))
       if (flow._tag === "Failure") {
         if (flow.failure instanceof Refused) {
           return try settled(write, { status: "refused", failure: flow.failure.failure }, null)
@@ -338,11 +332,13 @@ export const steps = <E, R>(services: MergeServices<E, R>) => {
         throw flow.failure
       }
       if (flow.success === "queue") {
-        const asked = try effect {
+        const asked = try (effect {
           // Counted for the write's record; `Action.once` decides what was asked, by the key alone.
           try Store.beginAttempt(write.id)
           return try queued(repository, payload.number, payload.headSha, try sync(() => mergeKeyOf(write.id)))
-        }.pipe(withToken(token.success, services.apiBaseUrl), Effect.result)
+        }
+          |> withToken(token.success, services.apiBaseUrl)(%)
+          |> Effect.result(%))
         if (asked._tag === "Failure") return try failedSend(write, asked.failure, "queue")
         return try settled(
           write,
@@ -359,7 +355,7 @@ export const steps = <E, R>(services: MergeServices<E, R>) => {
           method: payload.method,
           ...(commitTitle === undefined ? {} : { commitTitle }),
         })
-      const outcome = try effect {
+      const outcome = try (effect {
         // Counted for the write's record; `Action.once` decides what was merged, by the key alone.
         try Store.beginAttempt(write.id)
         const merged = try Action.once(
@@ -387,13 +383,14 @@ export const steps = <E, R>(services: MergeServices<E, R>) => {
         // A squash is one commit on the base GitHub merged onto: one ahead of the base checked, unless a push landed
         // between the check and the merge.
         const landed: Landed = payload.method === "squash"
-          ? try GitHub.Commits.compare(repository.owner, repository.name, payload.baseSha, merged.sha).pipe(
-            Effect.map((compared): Landed => (compared.aheadBy === 1 && compared.behindBy === 0 ? "seen" : "moved")),
-            Effect.catch(() => Effect.succeed<Landed>("unchecked")),
-          )
+          ? try (GitHub.Commits.compare(repository.owner, repository.name, payload.baseSha, merged.sha)
+            |> Effect.map(%, (compared): Landed => (compared.aheadBy === 1 && compared.behindBy === 0 ? "seen" : "moved"))
+            |> Effect.catch(%, () => Effect.succeed<Landed>("unchecked")))
           : "unchecked"
         return { sha: merged.sha, landed }
-      }.pipe(withToken(token.success, services.apiBaseUrl), Effect.result)
+      }
+        |> withToken(token.success, services.apiBaseUrl)(%)
+        |> Effect.result(%))
       if (outcome._tag === "Failure") {
         const failure = outcome.failure
         // The base moved: every open pull request into it shows the head read, so the person decides again on it.
@@ -414,19 +411,17 @@ export const steps = <E, R>(services: MergeServices<E, R>) => {
         try projected(write.id, repository, payload.number, payload.baseSha, merged.sha),
         "github",
       )
-    }.pipe(
-      Effect.provideService(HttpClient.HttpClient, services.http),
-      Effect.provide(services.database),
-      Effect.catch((error) =>
+    }
+      |> Effect.provideService(%, HttpClient.HttpClient, services.http)
+      |> Effect.provide(%, services.database)
+      |> Effect.catch(%, (error) =>
         error instanceof MergeUnavailable
           ? Effect.fail(error)
-          : Effect.logWarning("github.merge").pipe(
-            Effect.annotateLogs({ writeId, outcome: "failed", errorCode: codeOf(error) }),
-            Effect.andThen(Effect.fail(new MergeUnavailable({}))),
-          )
-      ),
-      Effect.withSpan("github.merge", { attributes: { "smithers.github.write": writeId } }),
-    )
+          : (Effect.logWarning("github.merge")
+            |> Effect.annotateLogs(%, { writeId, outcome: "failed", errorCode: codeOf(error) })
+            |> Effect.andThen(%, Effect.fail(new MergeUnavailable({}))))
+      )
+      |> Effect.withSpan(%, "github.merge", { attributes: { "smithers.github.write": writeId } })
 
   const giveUp = ({ writeId }: typeof GiveUp.payloadSchema.Type) =>
     effect {
@@ -435,11 +430,10 @@ export const steps = <E, R>(services: MergeServices<E, R>) => {
       // A write another run settled answers what it settled, never `failed`.
       if (found.value.status !== "pending") return { status: found.value.status, mergeSha: null } satisfies Merged
       return try settled(found.value, { status: "failed", failure: "unavailable" }, null)
-    }.pipe(
-      Effect.provide(services.database),
-      Effect.mapError(() => new MergeUnavailable({})),
-      Effect.withSpan("github.merge.give_up", { attributes: { "smithers.github.write": writeId } }),
-    )
+    }
+      |> Effect.provide(%, services.database)
+      |> Effect.mapError(%, () => new MergeUnavailable({}))
+      |> Effect.withSpan(%, "github.merge.give_up", { attributes: { "smithers.github.write": writeId } })
 
   return { send, giveUp }
 }
@@ -453,5 +447,5 @@ export const registration = <E, R>(services: MergeServices<E, R>) => {
       Send.toLayer(implementation.send, { implementationVersion: SEND_VERSION }),
       GiveUp.toLayer(implementation.giveUp),
     ),
-  ).pipe(Layer.provideMerge(Action.layerImplementations))
+  ) |> Layer.provideMerge(%, Action.layerImplementations)
 }

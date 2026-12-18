@@ -83,7 +83,7 @@ describe("the HTTP Factory", () => {
         provide LiveFactory(""), LiveRead("") {
           const factory = try Factory
           try factory.openWiki(room, "rulings")
-          const first = try Stream.runCollect(factory.events(room, 0).pipe(Stream.take(1)))
+          const first = try Stream.runCollect(factory.events(room, 0) |> Stream.take(%, 1))
           const snapshot = try (try ConversationRead).read(room, 0)
           const other = try (try ConversationRead).read("unrelated", 0)
           try Effect.try(() => {
@@ -104,7 +104,7 @@ describe("the HTTP Factory", () => {
         const factory = try Factory
         try factory.post("home", "a", "Ada", "question")
         const duplicate = factory.post("home", "a", "Ada", "question") catch (error) => error._tag === "Refused" ? error.refusal : error.reason
-        try Stream.runCollect(factory.events("home", 0).pipe(Stream.takeUntil((event) => event.type === "ReplyFinished")))
+        try Stream.runCollect(factory.events("home", 0) |> Stream.takeUntil(%, (event) => event.type === "ReplyFinished"))
         const snapshot = try (try ConversationRead).read("home", 0)
         const replay = try Stream.runCollect(Stream.take(factory.events("home", 0), 1))
         const cancelled = fork Stream.runDrain(factory.events("home", 1))
@@ -135,9 +135,9 @@ describe("the HTTP Factory", () => {
     provide NodeHttpServer.layerTest, MockFactory {
       const { origin } = try served()
       const client = try HttpClient.HttpClient
-      const send = (text: string, length: string) => client.execute(HttpClientRequest.post(`${origin}/api/conversations/home/posts`).pipe(
-        HttpClientRequest.bodyText(text), HttpClientRequest.setHeader("content-length", length),
-      ))
+      const send = (text: string, length: string) => client.execute(HttpClientRequest.post(`${origin}/api/conversations/home/posts`)
+        |> HttpClientRequest.bodyText(%, text)
+        |> HttpClientRequest.setHeader(%, "content-length", length))
       // The server's HTTP parser enforces actual byte framing; exercise valid-sized invalid protocol bodies here.
       const body = JSON.stringify({ clientId: "a", name: "x".repeat(MAX_NAME + 1), text: "hello" })
       const name = try send(body, String(body.length))

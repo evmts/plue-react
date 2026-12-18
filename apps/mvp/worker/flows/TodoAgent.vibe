@@ -190,9 +190,8 @@ const toolsOf = (commandSeconds: number) => [
 
 /** The call id of a tool call: the version 5 UUID of its replay-stable identity, so a resumed run runs it once. */
 export const callIdOf = (identity: { readonly session: string; readonly frame: number; readonly cell: string; readonly ordinal: number }) =>
-  Uuid.v5(TOOL_CALL_NAMESPACE, `${identity.session}:${identity.frame}:${identity.cell}:${identity.ordinal}`).pipe(
-    Effect.provide(WebCrypto.layer),
-  )
+  Uuid.v5(TOOL_CALL_NAMESPACE, `${identity.session}:${identity.frame}:${identity.cell}:${identity.ordinal}`)
+    |> Effect.provide(%, WebCrypto.layer)
 
 /**
  * The sandbox tools, bound to the machine of the attempt whose run calls them: the current execution's attempt
@@ -201,7 +200,7 @@ export const callIdOf = (identity: { readonly session: string; readonly frame: n
  */
 export const machineBindings = <E, R>(
   machines: Machines["Service"],
-  resolve: (executionId: string) => Effect.Effect<Option.Option<Machine.TodoMachine>, E, R>,
+  resolve: (executionId: string) => Option.Option<Machine.TodoMachine>!E!R,
   commandSeconds: number,
   stepWaitSeconds: number = COMMAND_LIMIT_SECONDS,
 ) =>
@@ -219,9 +218,8 @@ export const machineBindings = <E, R>(
         effect {
           const instance = try Effect.serviceOption(FlowRuntime.FlowInstance)
           if (Option.isNone(instance)) throw new ToolFailed({ reason: "no_run" })
-          const machine = try resolve(instance.value.executionId).pipe(
-            Effect.mapError(() => new ToolFailed({ reason: "unavailable" })),
-          )
+          const machine = try (resolve(instance.value.executionId)
+            |> Effect.mapError(%, () => new ToolFailed({ reason: "unavailable" })))
           if (Option.isNone(machine)) throw new ToolFailed({ reason: "no_machine" })
           // SHA-1 over a few bytes failing is the platform's defect, not the call's.
           const callId = try Effect.orDie(callIdOf(call.identity))
@@ -236,7 +234,7 @@ export const machineBindings = <E, R>(
               SandboxCommand.stepWait(tool, stepWaitSeconds),
             )
             : Effect.map(machines.tool(machine.value.branch, machine.value.ownerId, callId, tool), (done) => done.result)
-          return (try ran.pipe(Effect.mapError(failedAs))) as never
+          return (try (ran |> Effect.mapError(%, failedAs))) as never
         },
       // The agent sees why a tool failed as its kind only.
       publicError: (error) => error.reason,
@@ -252,7 +250,7 @@ export const bindings = <E>(
 ) =>
   machineBindings(
     machines,
-    (executionId) => Machine.ofExecution(executionId).pipe(Effect.provide(database)),
+    (executionId) => Machine.ofExecution(executionId) |> Effect.provide(%, database),
     commandSeconds,
     stepWaitSeconds,
   )
@@ -272,7 +270,7 @@ export const host = <E, R>(
       const machines = try Machines
       // The database's own requirements, captured here, so a tool call needs nothing of the agent's context.
       const context = try Effect.context<R>()
-      return try Effect.try({
+      return try (Effect.try({
         try: () => AgentAction.makeHost({
           registry: Registry.makeNoop(),
           flows: [
@@ -286,7 +284,7 @@ export const host = <E, R>(
           maxFrames: MAX_FRAMES,
         }),
         catch: identity,
-      }).pipe(Effect.orDie)
+      }) |> Effect.orDie(%))
     },
   )
 
@@ -311,7 +309,7 @@ export const seats = (seat: EndpointSeat) =>
  * (`Notifications.layerForExecution`). A Member's message admitted to `todo:<attempt id>` (worker/RemoteRuns.ts) reaches
  * that attempt's agent at its next turn, once, and a replay delivers what the first drain delivered.
  */
-export const steering = Notifications.layerForExecution().pipe(Layer.provide(NotificationQueue.layer))
+export const steering = Notifications.layerForExecution() |> Layer.provide(%, NotificationQueue.layer)
 
 /**
  * `todo/Implement`'s implementation over `seat`, `database` and the host's `Machines`, with `sandbox`, the agent's cell
@@ -328,9 +326,8 @@ export const registration = <E, R, SE, SR>(
   commandSeconds: number = COMMAND_LIMIT_SECONDS,
   stepWaitSeconds: number = COMMAND_LIMIT_SECONDS,
 ) =>
-  Implement.layer.pipe(
+  Implement.layer
     // Steering first: the first layer that provides the agent's `Steering.Source` is the one it drains.
-    Layer.provide(Layer.mergeAll(host(database, commandSeconds, stepWaitSeconds), seats(seat), Agent.layer, steering)),
-    Layer.provide(Layer.mergeAll(QuotaPolicy.layerDefault(), Budget.layerUnbounded())),
-    Layer.provide(Layer.mergeAll(sandbox, Evaluator.layerUnavailable())),
-  )
+    |> Layer.provide(%, Layer.mergeAll(host(database, commandSeconds, stepWaitSeconds), seats(seat), Agent.layer, steering))
+    |> Layer.provide(%, Layer.mergeAll(QuotaPolicy.layerDefault(), Budget.layerUnbounded()))
+    |> Layer.provide(%, Layer.mergeAll(sandbox, Evaluator.layerUnavailable()))

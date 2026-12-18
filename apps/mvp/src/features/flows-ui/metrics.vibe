@@ -62,8 +62,8 @@ export const recordRound = effect (round: Round) => {
     "smithers.flow.outcome": round.outcome,
     ...(round.failure === null ? {} : { "smithers.flow.failure": round.failure }),
   })
-  try (logWithLevel(round.outcome === "failed" ? "Warn" : "Info")("flow.author").pipe(
-    annotateLogs({
+  try (logWithLevel(round.outcome === "failed" ? "Warn" : "Info")("flow.author")
+    |> annotateLogs(%, {
       feature: "flows",
       draftId: round.draftId,
       round: round.round,
@@ -74,24 +74,21 @@ export const recordRound = effect (round: Round) => {
       checks: round.checks.join(","),
       questions: round.questions,
       durationMs: round.durationMs,
-    }),
-  ))
+    }))
 }
 
 /** Records a save: `flow.save` with its outcome, and its count. */
 export const recordSave = effect (draftId: string, outcome: string) => {
   try Metric.update(Metric.withAttributes(saves, { outcome }), 1)
-  try (logWithLevel(outcome === "saved" ? "Info" : "Warn")("flow.save").pipe(
-    annotateLogs({ feature: "flows", draftId, outcome }),
-  ))
+  try (logWithLevel(outcome === "saved" ? "Info" : "Warn")("flow.save")
+    |> annotateLogs(%, { feature: "flows", draftId, outcome }))
 }
 
 /** Records a write of a flow's code: `flow.write` with its outcome and where the code runs, and its count. */
 export const recordWrite = effect (outcome: string, placement: string) => {
   try Metric.update(Metric.withAttributes(writes, { outcome, placement }), 1)
-  try (logWithLevel(outcome === "written" ? "Info" : "Warn")("flow.write").pipe(
-    annotateLogs({ feature: "flows", outcome, placement }),
-  ))
+  try (logWithLevel(outcome === "written" ? "Info" : "Warn")("flow.write")
+    |> annotateLogs(%, { feature: "flows", outcome, placement }))
 }
 
 /**
@@ -99,23 +96,20 @@ export const recordWrite = effect (outcome: string, placement: string) => {
  * machine, or the failing check's code.
  */
 export const recordLoad = (outcome: string) =>
-  logWithLevel(outcome === "realm" ? "Debug" : "Warn")("flow.run.load").pipe(
-    annotateLogs({ feature: "flows", outcome }),
-  )
+  logWithLevel(outcome === "realm" ? "Debug" : "Warn")("flow.run.load")
+    |> annotateLogs(%, { feature: "flows", outcome })
 
 /** Records one realm evaluation: `flow.run.evaluate` with its outcome and the receipts it replayed, and its count. */
 export const recordEvaluate = effect (outcome: string, receipts: number) => {
   try Metric.update(Metric.withAttributes(realmEvaluations, { outcome }), 1)
   try annotateCurrentSpan({ "smithers.flow.outcome": outcome })
-  try (logWithLevel(["call", "agent", "complete"].includes(outcome) ? "Debug" : "Warn")("flow.run.evaluate").pipe(
-    annotateLogs({ feature: "flows", outcome, receipts }),
-  ))
+  try (logWithLevel(["call", "agent", "complete"].includes(outcome) ? "Debug" : "Warn")("flow.run.evaluate")
+    |> annotateLogs(%, { feature: "flows", outcome, receipts }))
 }
 
 /** Records one host call: `flow.run.call` with its kind and outcome, and its count. */
 export const recordCall = effect (kind: "agent" | "flow", outcome: string) => {
   try Metric.update(Metric.withAttributes(realmCalls, { kind, outcome }), 1)
-  try (logWithLevel(outcome === "ok" ? "Debug" : "Warn")("flow.run.call").pipe(
-    annotateLogs({ feature: "flows", kind, outcome }),
-  ))
+  try (logWithLevel(outcome === "ok" ? "Debug" : "Warn")("flow.run.call")
+    |> annotateLogs(%, { feature: "flows", kind, outcome }))
 }

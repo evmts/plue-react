@@ -8,11 +8,11 @@ import { recordingPath } from "./support/github.vibe"
 import { deadline, serveLiveIssues } from "./support/workerd.vibe"
 
 it.live("a failed new issue is recovered and retried once; a completed comment replays its saved receipt", () => scoped(effect {
-  const recording = try HttpRecording.load(try recordingPath("issues")).pipe(Effect.provide(NodeServices.layer))
+  const recording = try (HttpRecording.load(try recordingPath("issues")) |> Effect.provide(%, NodeServices.layer))
   const server = try acquireRelease(serveLiveIssues(), server => promise(() => server.dispose()))
   provide FetchHttpClient.layer {
     const http = try HttpClient.HttpClient
-    const post = (path: string, body: unknown) => http.execute(HttpClientRequest.post(server.origin + path).pipe(HttpClientRequest.bodyJsonUnsafe(body)))
+    const post = (path: string, body: unknown) => http.execute(HttpClientRequest.post(server.origin + path) |> HttpClientRequest.bodyJsonUnsafe(%, body))
     const payload = { op: "new", key: "browser-new", number: 0, parent: 0, title: recording.label + " issue", text: "Body", assignee: "", example: "", prior: "" }
     const answer = effect (body: unknown) => {
       const response = try post("/api/issues", body)

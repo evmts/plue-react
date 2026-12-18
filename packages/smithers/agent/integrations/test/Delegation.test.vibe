@@ -20,7 +20,7 @@ const create: Policy.Operation = { kind: "issue.create", repository: "smithersai
 
 interface World { calls: Array<string>; revoked: Array<string>; refreshes: number; status?: number; forkStatus?: number; refresh?: "rejected" | "unavailable"; details?: Record<string, unknown>; upstreamId?: number; fork?: unknown; found?: boolean; revokeFails?: boolean; login?: string; refreshNull?: boolean; sent?: Array<{ readonly path: string; readonly body: unknown }> }
 function client(world: World): GitHubClient {
-  const request = (method: string, path: string, body?: unknown): Effect.Effect<any, IntegrationError> => {
+  const request = (method: string, path: string, body?: unknown): any!IntegrationError => {
     world.calls.push(`${method} ${path}`)
     world.sent?.push({ path, body })
     if ((world.status !== undefined || world.details !== undefined) && method !== "GET") return Effect.fail(new IntegrationError("delivery-failed", "no", { ...(world.status === undefined ? {} : { status: world.status }), ...world.details }))
@@ -444,17 +444,21 @@ effect function serverFor() {
   return f
 }
 const post = (server: { readonly handle: (text: string) => unknown!Delegation.DelegationRefused }, body: string, headers: Record<string, string> = {}, method: "POST" | "GET" = "POST") => effect {
-  const request = method === "GET" ? HttpClientRequest.get(brokerOrigin + Delegation.ROUTE) : HttpClientRequest.post(brokerOrigin + Delegation.ROUTE).pipe(HttpClientRequest.setHeaders(headers), HttpClientRequest.bodyText(body, "application/json"))
+  const request = method === "GET" ? HttpClientRequest.get(brokerOrigin + Delegation.ROUTE) : (HttpClientRequest.post(brokerOrigin + Delegation.ROUTE)
+    |> HttpClientRequest.setHeaders(%, headers)
+    |> HttpClientRequest.bodyText(%, body, "application/json"))
   const web = try HttpClientRequest.toWeb(request)
-  return try Delegation.serve(server).pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web)))
+  return try (Delegation.serve(server) |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web)))
 }
 it.effect("serve answers one refused status per reason and bounds its body", () => effect {
   const f = try serverFor()
   const wrongMethod = try post(f.server, "", {}, "GET")
   const large = try post(f.server, "x".repeat(Delegation.MAX_BODY + 1))
   const refused = try post(f.server, "not json")
-  const stripped = HttpClientRequest.post(brokerOrigin + Delegation.ROUTE).pipe(HttpClientRequest.bodyText("x".repeat(Delegation.MAX_BODY + 1), "application/json"), HttpClientRequest.removeHeader("content-length"))
-  const headerless = try Delegation.serve(f.server).pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(try HttpClientRequest.toWeb(stripped))))
+  const stripped = HttpClientRequest.post(brokerOrigin + Delegation.ROUTE)
+    |> HttpClientRequest.bodyText(%, "x".repeat(Delegation.MAX_BODY + 1), "application/json")
+    |> HttpClientRequest.removeHeader(%, "content-length")
+  const headerless = try (Delegation.serve(f.server) |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(try HttpClientRequest.toWeb(stripped))))
   const statuses: Array<number> = [wrongMethod.status, large.status, refused.status, headerless.status]
   for (const reason of ["connect", "install", "fork", "forbidden", "unavailable", "unknown", "key_conflict", "missing"] as const) {
     const response = try post({ handle: () => fail(new Delegation.DelegationRefused({ reason })) }, "{}")
@@ -497,7 +501,7 @@ it.live("the site client signs, calls the one route, and maps every answer", () 
   const server = try promise(() => startFixture(async (request, response) => {
     if (override?.raw === true) { response.writeHead(override.status, { "content-type": "application/json" }); response.end(String(override.body)); return }
     if (override !== undefined) return json(response, override.status, override.body)
-    const answer = await Effect.runPromise(Effect.result(f.server.handle(request.body)).pipe(Effect.provide(Layer.empty)))
+    const answer = await Effect.runPromise(Effect.result(f.server.handle(request.body)) |> Effect.provide(%, Layer.empty))
     return answer._tag === "Success" ? json(response, 200, answer.success) : json(response, 401, { reason: answer.failure.reason })
   }))
   const client = try Delegation.site({ origin, brokerOrigin: server.origin, secret })
@@ -528,8 +532,8 @@ it.live("the site client signs, calls the one route, and maps every answer", () 
   const unknownAnswer = try Effect.result(live(keyed.perform(key)))
   override = { status: 200, body: "<html>", raw: true }
   const notJson = try Effect.result(live(keyed.perform(key)))
-  const brokenTransport = try Effect.result(keyed.perform(key).pipe(Effect.provideService(HttpClient.HttpClient, null as never)))
-  const http = try effect { return try HttpClient.HttpClient }.pipe(Effect.provide(FetchHttpClient.layer))
+  const brokenTransport = try Effect.result(keyed.perform(key) |> Effect.provideService(%, HttpClient.HttpClient, null as never))
+  const http = try (effect { return try HttpClient.HttpClient } |> Effect.provide(%, FetchHttpClient.layer))
   const reader = client.client(7, f.installed.delegation, http)
   override = { status: 200, body: { id: 11 } }
   const plain = try reader.request("GET", "/repos/smithersai/vibelang")
@@ -547,7 +551,7 @@ it.live("the site client signs, calls the one route, and maps every answer", () 
   const unknownRead = try Effect.result(reader.request("GET", "/repos/smithersai/vibelang"))
   override = { status: 404, body: { reason: "missing" } }
   const missingRead = try Effect.result(reader.request("GET", "/repos/smithersai/vibelang/git/ref/heads/none"))
-  const noBranch = try GitHub.Refs.getBranch("smithersai", "vibelang", "none").pipe(Effect.provideService(GitHubClient, reader))
+  const noBranch = try (GitHub.Refs.getBranch("smithersai", "vibelang", "none") |> Effect.provideService(%, GitHubClient, reader))
   override = { status: 200, body: "unused" }
   try promise(() => server.close())
   const unreachable = try Effect.result(live(keyed.perform(key)))
@@ -580,7 +584,7 @@ it.effect("a delegated read keeps its query: a read at a commit reads that commi
   // The site's network reaches the broker's own route; the broker's GitHub records each path it is asked for.
   const http = HttpClient.make((request) => effect {
     const web = try Effect.orDie(HttpClientRequest.toWeb(request))
-    const answer = try Delegation.serve(f.server).pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web)))
+    const answer = try (Delegation.serve(f.server) |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web)))
     return HttpClientResponse.fromWeb(request, HttpServerResponse.toWeb(answer))
   })
   const reader = (try Delegation.site({ origin, brokerOrigin, secret })).client(7, f.installed.delegation, http)
@@ -636,16 +640,16 @@ it("routes a call by the person named in its URL", () => {
 const routed = (body: string, options: { readonly person?: string; readonly method?: "POST" | "GET"; readonly length?: string } = {}) => effect {
   const opened: Array<number> = []
   const url = brokerOrigin + Delegation.ROUTE + "?person=" + (options.person ?? "7")
-  let request = options.method === "GET" ? HttpClientRequest.get(url) : HttpClientRequest.post(url).pipe(HttpClientRequest.bodyText(body, "application/json"))
+  let request = options.method === "GET" ? HttpClientRequest.get(url) : (HttpClientRequest.post(url) |> HttpClientRequest.bodyText(%, body, "application/json"))
   if (options.length !== undefined) request = HttpClientRequest.removeHeader(request, "content-length")
   const delivered = HttpServerRequest.fromWeb(try HttpClientRequest.toWeb(request))
   const server = options.length === undefined ? delivered : delivered.modify({ headers: { ...delivered.headers, "content-length": options.length } })
   const forwarded: Array<string> = []
-  const response = try Delegation.route({ origin: brokerOrigin, sites }, (person, inner) => effect {
+  const response = try (Delegation.route({ origin: brokerOrigin, sites }, (person, inner) => effect {
     opened.push(person)
     forwarded.push(try inner.text)
     return HttpServerResponse.jsonUnsafe({ ok: person })
-  }).pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, server))
+  }) |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, server))
   const text = try promise(() => HttpServerResponse.toWeb(response).text())
   return { status: response.status, text, opened, forwarded }
 }

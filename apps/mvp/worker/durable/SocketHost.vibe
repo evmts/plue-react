@@ -17,15 +17,15 @@ export const RoomUpgrade = Context.Reference("@smthrs/mvp/RoomUpgrade", {
  */
 export const singleFlight = () => {
   let running: Deferred.Deferred<void> | undefined
-  return <E, R>(renewal: Effect.Effect<void, E, R>): Effect.Effect<void, E, R> =>
+  return <E, R>(renewal: void!E!R): void!E!R =>
     Effect.suspend(() => {
       if (running !== undefined) return Deferred.await(running)
       const done = Deferred.makeUnsafe<void>()
       running = done
-      return renewal.pipe(Effect.ensuring(Effect.suspend(() => {
+      return renewal |> Effect.ensuring(%, Effect.suspend(() => {
         running = undefined
         return Deferred.succeed(done, undefined)
-      })))
+      }))
     })
 }
 
@@ -40,8 +40,8 @@ export const singleFlight = () => {
  */
 export const renewalLoop = <R, RE>(
   leases: () => ReadonlyArray<{ readonly admission: Admission; readonly leaseUntil: number }>,
-  renewDue: Effect.Effect<void, never, R>,
-  expire: Effect.Effect<void, never, RE>,
+  renewDue: void!never!R,
+  expire: void!never!RE,
   host: string,
 ) => {
   /** A sleep until `at` that `wakeIf` can cut short for a sooner time. */
@@ -53,7 +53,7 @@ export const renewalLoop = <R, RE>(
         wake = Deferred.makeUnsafe<void>()
         wakeAt = at
         return Effect.raceFirst(Effect.sleep(at - now), Deferred.await(wake))
-      }).pipe(Effect.ensuring(Effect.sync(() => void (wakeAt = undefined))))
+      }) |> Effect.ensuring(%, Effect.sync(() => void (wakeAt = undefined)))
     const wakeIf = (at: number) => {
       if (wakeAt !== undefined && at < wakeAt) Deferred.doneUnsafe(wake, Effect.void)
     }
@@ -70,7 +70,7 @@ export const renewalLoop = <R, RE>(
     loop: "renewal" | "expiry",
     timed: ReturnType<typeof timer>,
     next: (now: number) => number,
-    act: Effect.Effect<void, never, R | RE>,
+    act: void!never!(R | RE),
   ) => {
     const owners = new Set<object>()
     const run = (me: object) => {
@@ -87,21 +87,19 @@ export const renewalLoop = <R, RE>(
           try timed.sleep(next(now), now)
           try act
         }
-      }).pipe(
-        Effect.onError((cause) =>
+      })
+        |> Effect.onError(%, (cause) =>
           // The slot is free before anything reads the failure.
           Effect.andThen(
             Effect.sync(free),
             Effect.suspend(() =>
               Cause.hasInterruptsOnly(cause)
                 ? Effect.void
-                : Effect.logError("socket.loop").pipe(
-                  Effect.annotateLogs({ host, loop, outcome: "died", errorCode: codeOf(Cause.squash(cause)) }),
-                )
+                : (Effect.logError("socket.loop")
+                  |> Effect.annotateLogs(%, { host, loop, outcome: "died", errorCode: codeOf(Cause.squash(cause)) }))
             ),
           )
-        ),
-      )
+        )
     }
     /** Starts the child in `scope` unless one owns the slot; answers whether it did. */
     const start = (scope: Scope.Scope) =>

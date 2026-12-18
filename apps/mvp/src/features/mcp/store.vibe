@@ -150,15 +150,15 @@ export class McpClient extends Context.Service<
   {
     readonly pairing: PairingClient<McpNotTaken>
     /** `GET /api/me/mcp-tokens`: the person's connected agents. */
-    readonly tokens: Effect.Effect<ReadonlyArray<TokenSummary>, McpNotTaken>
+    readonly tokens: ReadonlyArray<TokenSummary>!McpNotTaken
     /** `DELETE /api/me/mcp-tokens/<id>`: revoke one. */
-    readonly revoke: (tokenId: string) => Effect.Effect<void, McpNotTaken>
+    readonly revoke: (tokenId: string) => void!McpNotTaken
     /** `GET /api/mcp/oauth/authorize<search>`: what the request asks for, and as whom. */
-    readonly consent: (search: string) => Effect.Effect<ConsentDetails, McpNotTaken>
+    readonly consent: (search: string) => ConsentDetails!McpNotTaken
     /** `POST /api/mcp/oauth/authorize<search> { decision }`: where the browser goes next. */
-    readonly decide: (decision: Decision, search: string) => Effect.Effect<string, McpNotTaken>
+    readonly decide: (decision: Decision, search: string) => string!McpNotTaken
     /** `POST /api/repos/<owner>/<name>/auth/one-time`: mint a single-use sandbox/agent auth token. */
-    readonly mintOneTime?: (owner: string, name: string, purpose: OneTimeAuthPurpose) => Effect.Effect<OneTimeMint, McpNotTaken>
+    readonly mintOneTime?: (owner: string, name: string, purpose: OneTimeAuthPurpose) => OneTimeMint!McpNotTaken
   }
 >()("@smthrs/mvp/mcp/McpClient") {
   /** The real client: ChatApi at `origin`. */
@@ -169,22 +169,21 @@ export class McpClient extends Context.Service<
         const send = <A>(
           request: HttpClientRequest.HttpClientRequest,
           expected: ReadonlyArray<number>,
-          read: (response: HttpClientResponse.HttpClientResponse) => Effect.Effect<A, unknown>,
+          read: (response: HttpClientResponse.HttpClientResponse) => A!unknown,
         ) =>
           effect {
-            const response = try client.execute(request).pipe(Effect.mapError(() => new McpNotTaken({})))
+            const response = try (client.execute(request) |> Effect.mapError(%, () => new McpNotTaken({})))
             if (!expected.includes(response.status)) {
-              const refusal = try response.json.pipe(Effect.flatMap(decodeRefusal), Effect.option)
+              const refusal = try (response.json |> Effect.flatMap(%, decodeRefusal) |> Effect.option(%))
               const code = Option.match(refusal, { onNone: () => undefined, onSome: (body) => body.code ?? body.error })
               throw new McpNotTaken({ status: response.status, ...(code === undefined ? {} : { code }) })
             }
-            return try read(response).pipe(Effect.mapError(() => new McpNotTaken({ status: response.status })))
-          }.pipe(
+            return try (read(response) |> Effect.mapError(%, () => new McpNotTaken({ status: response.status })))
+          }
             // Interrupting the request aborts its fetch, so a stalled body stops too.
-            Effect.timeoutOrElse({ duration: options.within ?? MCP_WITHIN, orElse: () => Effect.fail(new McpNotTaken({})) }),
-          )
+            |> Effect.timeoutOrElse(%, { duration: options.within ?? MCP_WITHIN, orElse: () => Effect.fail(new McpNotTaken({})) })
         const authorize = (search: string) => `${options.origin}${MCP_OAUTH_AUTHORIZE_ROUTE}${searchOf(search)}`
-        const post = (route: string, body: object) => HttpClientRequest.post(options.origin + route).pipe(HttpClientRequest.bodyJsonUnsafe(body))
+        const post = (route: string, body: object) => HttpClientRequest.post(options.origin + route) |> HttpClientRequest.bodyJsonUnsafe(%, body)
         return McpClient.of({
           pairing: {
             mint: target => send(post(ATTACH_INTENTS_ROUTE, { ...target, ceiling: ATTACH_CAPABILITIES }), [201],
@@ -196,10 +195,9 @@ export class McpClient extends Context.Service<
             revoke: grant => send(post(ATTACH_REVOCATIONS_ROUTE, { grant }), [204], () => Effect.void),
           },
           tokens: send(HttpClientRequest.get(`${options.origin}${MCP_TOKENS_ROUTE}`), [200], (response) =>
-            response.json.pipe(
-              Effect.flatMap(decodeTokens),
-              Effect.map((body) => ("tokens" in body ? body.tokens : body)),
-            )),
+            response.json
+              |> Effect.flatMap(%, decodeTokens)
+              |> Effect.map(%, (body) => ("tokens" in body ? body.tokens : body))),
           revoke: (tokenId) =>
             send(
               HttpClientRequest.delete(`${options.origin}${MCP_TOKENS_ROUTE}/${encodeURIComponent(tokenId)}`),
@@ -208,21 +206,22 @@ export class McpClient extends Context.Service<
             ),
           consent: (search) =>
             send(
-              HttpClientRequest.get(authorize(search)).pipe(HttpClientRequest.acceptJson),
+              HttpClientRequest.get(authorize(search)) |> HttpClientRequest.acceptJson(%),
               [200],
               (response) => Effect.flatMap(response.json, decodeDetails),
             ),
           decide: (decision, search) =>
             send(
-              HttpClientRequest.post(authorize(search)).pipe(HttpClientRequest.bodyJsonUnsafe({ decision })),
+              HttpClientRequest.post(authorize(search)) |> HttpClientRequest.bodyJsonUnsafe(%, { decision }),
               [200],
-              (response) => response.json.pipe(Effect.flatMap(decodeDecided), Effect.map((body) => body.redirectTo)),
+              (response) => response.json
+                |> Effect.flatMap(%, decodeDecided)
+                |> Effect.map(%, (body) => body.redirectTo),
             ),
           mintOneTime: (owner, name, purpose) =>
             send(
-              HttpClientRequest.post(`${options.origin}${repoOneTimeAuthRoute(owner, name)}`).pipe(
-                HttpClientRequest.bodyJsonUnsafe({ purpose }),
-              ),
+              HttpClientRequest.post(`${options.origin}${repoOneTimeAuthRoute(owner, name)}`)
+                |> HttpClientRequest.bodyJsonUnsafe(%, { purpose }),
               [201],
               (response) => Effect.flatMap(response.json, decodeOneTime),
             ),
@@ -321,13 +320,12 @@ export const mintOneTime = (owner: string, name: string, purpose: OneTimeAuthPur
       return
     }
     try setOneTime({ status: "minting", purpose, minted: null, error: null })
-    try client.mintOneTime(owner, name, purpose).pipe(
-      Effect.matchEffect({
+    try (client.mintOneTime(owner, name, purpose)
+      |> Effect.matchEffect(%, {
         onSuccess: (minted) => setOneTime({ status: "ready", purpose, minted, error: null }),
         onFailure: (refused) => setOneTime({ status: "failed", minted: null, error: codeOf(refused) }),
-      }),
-    )
-  }.pipe(Effect.annotateLogs({ feature: "mcp.one_time" }))
+      }))
+  } |> Effect.annotateLogs(%, { feature: "mcp.one_time" })
 
 /** A refusal's code for the views: ChatApi's, else `authentication` for a `401`, else `unavailable`. */
 const codeOf = (refused: McpNotTaken): string => refused.code ?? (refused.status === 401 ? "authentication" : "unavailable")
@@ -345,13 +343,12 @@ export const selectClient = (client: McpClientId) => setConnect({ client })
 export const loadTokens = effect {
   const client = try McpClient
   try setTokens({ status: "loading", error: null })
-  try client.tokens.pipe(
-    Effect.matchEffect({
+  try (client.tokens
+    |> Effect.matchEffect(%, {
       onSuccess: (tokens) => setTokens({ status: "ready", tokens: [...tokens] }),
       onFailure: (refused) => setTokens({ status: "failed", error: codeOf(refused) }),
-    }),
-  )
-}.pipe(Effect.annotateLogs({ feature: "mcp" }))
+    }))
+} |> Effect.annotateLogs(%, { feature: "mcp" })
 
 /**
  * Revokes `tokenId`: marks it in flight, and once ChatApi took it, marks the row revoked as of `now`. A token ChatApi no
@@ -362,18 +359,17 @@ export const revokeToken = (tokenId: string, now: () => string = () => new Date(
     const client = try McpClient
     const { tokens } = try McpStore
     try setTokens({ revokingId: tokenId, error: null })
-    const outcome = try client.revoke(tokenId).pipe(
-      Effect.as(undefined),
+    const outcome = try (client.revoke(tokenId)
+      |> Effect.as(%, undefined)
       // expected: a refused revoke is a state the row's `error` shows, not a fault
-      Effect.catch((refused) => Effect.succeed(refused.status === 404 ? undefined : codeOf(refused))),
-    )
+      |> Effect.catch(%, (refused) => Effect.succeed(refused.status === 404 ? undefined : codeOf(refused))))
     if (outcome !== undefined) return try setTokens({ revokingId: null, error: outcome })
     const listed = Option.getOrThrow(try tokens.get(TOKENS)).tokens
     try setTokens({
       revokingId: null,
       tokens: listed.map((token) => (token.id === tokenId && token.revokedAt === null ? { ...token, revokedAt: now() } : token)),
     })
-  }.pipe(Effect.annotateLogs({ feature: "mcp" }))
+  } |> Effect.annotateLogs(%, { feature: "mcp" })
 
 /**
  * Asks ChatApi what the authorization request in `search` asks for: `ready` with its details, `signed_out` on a `401`,
@@ -383,14 +379,13 @@ export const loadConsent = (search: string) =>
   effect {
     const client = try McpClient
     try setConsent({ status: "loading", details: null, submitting: null, error: null, redirectTo: null })
-    try client.consent(search).pipe(
-      Effect.matchEffect({
+    try (client.consent(search)
+      |> Effect.matchEffect(%, {
         onSuccess: (details) => setConsent({ status: "ready", details }),
         onFailure: (refused) =>
           refused.status === 401 ? setConsent({ status: "signed_out" }) : setConsent({ status: "failed", error: codeOf(refused) }),
-      }),
-    )
-  }.pipe(Effect.annotateLogs({ feature: "mcp" }))
+      }))
+  } |> Effect.annotateLogs(%, { feature: "mcp" })
 
 /**
  * Sends the person's `decision` on the request in `search`, and answers where the browser goes: ChatApi's `redirectTo`,
@@ -405,7 +400,7 @@ export const submitConsent = (decision: Decision, search: string) =>
     if (row.status !== "ready" || row.details === null || row.submitting !== null) return undefined
     const { redirectUri } = row.details
     try setConsent({ submitting: decision, error: null })
-    const answer = try client.decide(decision, search).pipe(Effect.result)
+    const answer = try (client.decide(decision, search) |> Effect.result(%))
     if (answer._tag === "Failure") {
       try setConsent({ submitting: null, error: codeOf(answer.failure) })
       return undefined
@@ -417,7 +412,7 @@ export const submitConsent = (decision: Decision, search: string) =>
     }
     try setConsent({ status: "done", submitting: null, redirectTo })
     return redirectTo
-  }.pipe(Effect.annotateLogs({ feature: "mcp" }))
+  } |> Effect.annotateLogs(%, { feature: "mcp" })
 
 type Store = McpStore["Service"]
 
@@ -484,11 +479,11 @@ export class Mcp extends Context.Service<Mcp, { readonly queries: McpQueries; re
         },
       })
     },
-  ).pipe(Layer.provideMerge(McpStore.layer))
+  ) |> Layer.provideMerge(%, McpStore.layer)
 
   /** The same over ChatApi at `origin`; it needs the page's `HttpClient`. */
   static readonly live = (options: { readonly origin: string; readonly within?: Duration.Input }) =>
-    Mcp.layer.pipe(Layer.provide(McpClient.layer(options)))
+    Mcp.layer |> Layer.provide(%, McpClient.layer(options))
 }
 
 /** The MCP layer's value: what frontends get. */

@@ -16,8 +16,7 @@ export const GITHUB_WEB = "https://github.com"
 export const GITHUB_API = "https://api.github.com"
 
 /** `GITHUB_APP_SLUG`: the Smithers GitHub App's name in its URLs, `smithers` unless set: where Install goes. */
-export const appSlug = Config.schema(Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,99}$/)), "GITHUB_APP_SLUG")
-  .pipe(Config.withDefault("smithers"))
+export const appSlug = Config.schema(Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,99}$/)), "GITHUB_APP_SLUG") |> Config.withDefault(%, "smithers")
 
 /**
  * GitHub didn't do what sign-in asked:
@@ -223,10 +222,9 @@ const make = effect (options: {
     if (!isSecureEndpoint(url)) throw misconfigured()
     const http = try Client.HttpClient
     const body = new URLSearchParams({ client_id: options.clientId, ...form }).toString()
-    const request = HttpClientRequest.post(url.toString()).pipe(
-      HttpClientRequest.setHeader("accept", "application/json"),
-      HttpClientRequest.bodyText(body, "application/x-www-form-urlencoded"),
-    )
+    const request = HttpClientRequest.post(url.toString())
+      |> HttpClientRequest.setHeader(%, "accept", "application/json")
+      |> HttpClientRequest.bodyText(%, body, "application/x-www-form-urlencoded")
     const unavailable = () => new GitHubRefused({ step: "device", reason: "unavailable" })
     const credentialHttp = try Effect.mapError(Effect.try(() => forCredentials(http)), unavailable)
     const response = try Effect.mapError(credentialHttp.execute(request), unavailable)

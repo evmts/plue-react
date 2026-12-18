@@ -45,7 +45,7 @@ describe("the real-Container suite in workerd", () => {
   /** Asks the host for a machine's Container; answers what the host answered. */
   effect function host(machine: string, path: string, body: unknown) {
     provide FetchHttpClient.layer {
-      const response = try (try HttpClient.HttpClient).execute(HttpClientRequest.post(`${probe!.origin}/${path.startsWith("clamped") ? path : `machine/${encodeURIComponent(machine)}/${path}`}`).pipe(HttpClientRequest.bodyJsonUnsafe(body)))
+      const response = try (try HttpClient.HttpClient).execute(HttpClientRequest.post(`${probe!.origin}/${path.startsWith("clamped") ? path : `machine/${encodeURIComponent(machine)}/${path}`}`) |> HttpClientRequest.bodyJsonUnsafe(%, body))
       try Effect.try(() => expect(response.status).toBe(200))
       return (try response.json) as unknown
     }
@@ -176,7 +176,7 @@ describe("the real-Container suite in workerd", () => {
       const empty = probeOwner(Date.now() + PROBE_WINDOW_MS)
       try choose(`${empty}/${DIRECT_CONVERSATION}`, { mode: "replay", calls: [] })
       // A call the recording does not hold is a defect, never an answer: the request fails, naming the call.
-      const missed = try probeClient(try HttpClient.HttpClient, PROBE_TOKEN, empty).execute(HttpClientRequest.post(`${probe!.origin}/api/probe/machine`).pipe(HttpClientRequest.bodyJsonUnsafe(["status", "", ""])))
+      const missed = try probeClient(try HttpClient.HttpClient, PROBE_TOKEN, empty).execute(HttpClientRequest.post(`${probe!.origin}/api/probe/machine`) |> HttpClientRequest.bodyJsonUnsafe(%, ["status", "", ""]))
       const refused = { status: missed.status, text: try missed.text }
       try Effect.try(() => {
         expect(started.body).toEqual({ ok: true, output: "" })
@@ -229,8 +229,8 @@ describe("the real-Container suite in workerd", () => {
 
   effect function probeAsk(path: string, headers: Readonly<Record<string, string>>, body?: unknown) {
     const client = try HttpClient.HttpClient
-    const base = HttpClientRequest.post(`${probe!.origin}${path}`).pipe(HttpClientRequest.setHeaders(headers))
-    const response = try client.execute(body === undefined ? base : base.pipe(HttpClientRequest.bodyJsonUnsafe(body)))
+    const base = HttpClientRequest.post(`${probe!.origin}${path}`) |> HttpClientRequest.setHeaders(%, headers)
+    const response = try client.execute(body === undefined ? base : (base |> HttpClientRequest.bodyJsonUnsafe(%, body)))
     return { status: response.status, body: (try response.json) as unknown }
   }
   const as = (owner: string | undefined, token = PROBE_TOKEN): Record<string, string> => ({ ...(token === "" ? {} : { authorization: `Bearer ${token}` }), ...(owner === undefined ? {} : { [OWNER_HEADER]: owner }) })

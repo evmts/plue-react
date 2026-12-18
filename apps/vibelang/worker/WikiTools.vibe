@@ -22,7 +22,7 @@ export function wikiTools(actor: string, tours: Tours.Shape, drafting?: WikiDraf
     flow: { name: "vibelang/wiki/draft", description: "Draft a wiki edit for the person to review and submit.", input: Schema.Struct({ page: Schema.String, ask: Schema.String }), output: Schema.Struct({ page: Schema.String, review: Schema.String }), capabilities: [], effects: undefined, modelInvocable: true },
     handler: effect (input: { readonly page: string; readonly ask: string }) => {
       if (!draftablePage(pages.some(page => page.id === input.page), input.page)) throw new WikiFailure({ reason: "missing" })
-      const key = try effect { return try (try Digest.Digest).digestHex(Digest.sha256, new TextEncoder().encode(JSON.stringify([actor, input.page, input.ask]))) }.pipe(Effect.provide(Digest.layerWebCrypto))
+      const key = try (effect { return try (try Digest.Digest).digestHex(Digest.sha256, new TextEncoder().encode(JSON.stringify([actor, input.page, input.ask]))) } |> Effect.provide(%, Digest.layerWebCrypto))
       try drafting.draft(input.page, input.ask, key)
       try Effect.provideService(openWiki(actor, input.page), Tours, tours)
       return { page: input.page, review: `#wiki-draft-${input.page}` }

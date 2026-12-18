@@ -78,7 +78,7 @@ const rowOf = (callId: string) =>
   Effect.flatMap(SqlClient.SqlClient, (sql) =>
     sql<CallRow>`
       SELECT branch_id AS "branchId", person_id AS "personId", tool, status, failure, result
-      FROM sandbox_calls WHERE id = ${callId}`).pipe(Effect.map((rows) => rows[0]))
+      FROM sandbox_calls WHERE id = ${callId}`) |> Effect.map(%, (rows) => rows[0])
 
 /** How a call stands, as the client reads it. The driver parses `result`, a `jsonb` column. */
 const standing = (row: CallRow) =>
@@ -113,7 +113,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, com
   /** One request's records: a log line `sandbox.<route>`, its span's status, and a count. */
   const recorded = <RR>(
     route: "call" | "result",
-    run: (fields: Fields) => Effect.Effect<HttpServerResponse.HttpServerResponse, never, RR>,
+    run: (fields: Fields) => HttpServerResponse.HttpServerResponse!never!RR,
   ) =>
     effect {
       const startedAt = try Clock.currentTimeMillis
@@ -124,11 +124,11 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, com
       const outcome = String(fields.outcome ?? fields.code ?? "refused")
       try Metric.update(Metric.withAttributes(requests, { route, outcome }), 1)
       try Effect.annotateCurrentSpan({ "http.response.status_code": response.status, outcome })
-      try Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
+      try (Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
         `sandbox.${route}`,
-      ).pipe(Effect.annotateLogs({ ...fields, outcome }))
+      ) |> Effect.annotateLogs(%, { ...fields, outcome }))
       return response
-    }.pipe(Effect.withSpan(`sandbox.${route}`, { kind: "server" }))
+    } |> Effect.withSpan(%, `sandbox.${route}`, { kind: "server" })
 
   const refuse = (fields: Fields, status: number, code: string) => {
     fields.code = code
@@ -149,11 +149,11 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, com
     return try recorded("call", (fields) =>
       effect {
         if (request.method !== "POST") return HttpServerResponse.empty({ status: 405, headers: { allow: "POST" } })
-        const actor = try sessions.resolve.pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, request))
+        const actor = try (sessions.resolve |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, request))
         if (Option.isNone(actor)) return refuse(fields, 401, "authentication")
-        const body = try readBounded(request, MAX_CALL_BODY_BYTES).pipe(Effect.result)
+        const body = try (readBounded(request, MAX_CALL_BODY_BYTES) |> Effect.result(%))
         if (body._tag === "Failure") return refuse(fields, body.failure.reason === "too_large" ? 413 : 400, "invalid")
-        const decoded = try decodeCall(body.success).pipe(Effect.option)
+        const decoded = try (decodeCall(body.success) |> Effect.option(%))
         if (Option.isNone(decoded)) return refuse(fields, 400, "invalid")
         const { answerId, call } = decoded.value
         const callId = decoded.value.callId.toLowerCase()
@@ -166,14 +166,14 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, com
         if (answerId !== undefined && !(try Effect.sync(() => boundTo(actor.value, answerId)))) return refuse(fields, 403, "other_run")
         const conversationId = answerId === undefined
           ? decoded.value.conversationId!.toLowerCase()
-          : try answerConversation(answerId.toLowerCase(), actor.value).pipe(Effect.provide(database))
+          : try (answerConversation(answerId.toLowerCase(), actor.value) |> Effect.provide(%, database))
         if (conversationId === "forbidden") return refuse(fields, 403, "forbidden")
         if (conversationId === undefined) return refuse(fields, 404, "not_found")
-        const branch = try branchAccess(actor, conversationId, "conversation").pipe(Effect.provide(database))
+        const branch = try (branchAccess(actor, conversationId, "conversation") |> Effect.provide(%, database))
         if (branch === undefined) return refuse(fields, 404, "not_found")
         fields.branchId = branch.branchId
         if (!canEdit(branch.access)) return refuse(fields, 403, "forbidden")
-        if (!(try ComputeAccess.canRunMachine(actor.value).pipe(Effect.provide(database)))) return refuse(fields, 403, "members_only")
+        if (!(try (ComputeAccess.canRunMachine(actor.value) |> Effect.provide(%, database)))) return refuse(fields, 403, "members_only")
         if (branch.mode === "locked") return refuse(fields, 409, "locked")
         if (call.tool === "run" && (call.timeoutSeconds ?? 60) > commandSeconds) {
           fields.code = "too_long"
@@ -185,38 +185,39 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, com
         // The receipt comes from the admitted write, never from the tab that waits for it.
         const saved = decoded.value.save === true && call.tool === "write"
           ? {
-            textId: try CryptoUuid.v5(TEXT_NAMESPACE, (try Effect.sync(() => textName({ kind: "file", conversation: conversationId, path: call.path }))))
-              .pipe(Effect.provide(WebCrypto.layer), Effect.orDie),
+            textId: try (CryptoUuid.v5(TEXT_NAMESPACE, (try Effect.sync(() => textName({ kind: "file", conversation: conversationId, path: call.path }))))
+              |> Effect.provide(%, WebCrypto.layer)
+              |> Effect.orDie(%)),
             mark: try Effect.sync(() => savedMarkOf(call.content)),
           }
           : undefined
         if (saved !== undefined) {
           // A mark alone is not file content: the editor must already have its shared seed.
-          const seeded = try Effect.flatMap(SqlClient.SqlClient, (sql) =>
+          const seeded = try (Effect.flatMap(SqlClient.SqlClient, (sql) =>
             sql`SELECT id FROM text_updates
               WHERE scope = ${`branch:${branch.branchId}`} AND text_id = ${saved.textId} AND seed = true
-              LIMIT 1`).pipe(Effect.provide(database))
+              LIMIT 1`) |> Effect.provide(%, database))
           if (seeded.length === 0) return refuse(fields, 400, "invalid")
         }
         const ownerId = actor.value.subject.id
-        const inserted = try Effect.flatMap(SqlClient.SqlClient, (sql) =>
+        const inserted = try (Effect.flatMap(SqlClient.SqlClient, (sql) =>
           sql`
             INSERT INTO sandbox_calls (id, branch_id, person_id, answer_id, tool)
             VALUES (${callId}, ${branch.branchId}, ${ownerId}, ${answerId?.toLowerCase() ?? null}, ${call.tool})
-            ON CONFLICT (id) DO NOTHING RETURNING id`).pipe(Effect.provide(database))
-        const row = try rowOf(callId).pipe(Effect.provide(database))
+            ON CONFLICT (id) DO NOTHING RETURNING id`) |> Effect.provide(%, database))
+        const row = try (rowOf(callId) |> Effect.provide(%, database))
         if (row === undefined || row.personId !== ownerId || row.branchId !== branch.branchId || row.tool !== call.tool) {
           return refuse(fields, 409, "id_taken")
         }
         if (row.status === "running") {
           const { owner, name } = partsOf(branch.repoId)
-          const namespace = try namespaceOf(branch.branchId).pipe(Effect.provide(database))
-          const forge = try forgeOf(branch.branchId).pipe(Effect.provide(database))
+          const namespace = try (namespaceOf(branch.branchId) |> Effect.provide(%, database))
+          const forge = try (forgeOf(branch.branchId) |> Effect.provide(%, database))
           // A resend starts the same execution, a no-op, so a call whose first start was lost still gets one.
-          const started = try starter.start(SandboxCall, {
+          const started = try (starter.start(SandboxCall, {
             executionId: try Effect.sync(() => callExecutionId(callId)),
             payload: { callId, ownerId, branch: { branchId: branch.branchId, owner, name, branch: branch.name, ...(namespace === "ephemeral" ? { namespace } : {}), ...(forge === undefined ? {} : { forge }) }, call, ...(saved === undefined ? {} : { saved }) },
-          }).pipe(Effect.result)
+          }) |> Effect.result(%))
           if (started._tag === "Failure") {
             fields.errorCode = started.failure._tag
             return refuse(fields, started.failure._tag === "@smthrs/mvp/flows/StartConflict" ? 409 : 503, "unavailable")
@@ -227,7 +228,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, com
           { callId, ...standing(row) },
           { status: inserted.length > 0 ? 202 : 200, headers: noStore },
         )
-      }.pipe(Effect.catchCause(failed(fields))))
+      } |> Effect.catchCause(%, failed(fields)))
   }
 
   /** `GET /api/sandbox/calls/<id>`. */
@@ -240,15 +241,15 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, com
           if (request.method !== "GET") return HttpServerResponse.empty({ status: 405, headers: { allow: "GET" } })
           if (!isUuid(callId)) return refuse(fields, 404, "not_found")
           fields.callId = callId.toLowerCase()
-          const actor = try sessions.resolve.pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, request))
+          const actor = try (sessions.resolve |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, request))
           if (Option.isNone(actor)) return refuse(fields, 401, "authentication")
-          const row = try rowOf(callId.toLowerCase()).pipe(Effect.provide(database))
+          const row = try (rowOf(callId.toLowerCase()) |> Effect.provide(%, database))
           // Someone else's call is not found: its existence is theirs.
           if (row === undefined || row.personId !== actor.value.subject.id) return refuse(fields, 404, "not_found")
           fields.tool = row.tool
           fields.outcome = row.status
           return HttpServerResponse.jsonUnsafe({ callId: callId.toLowerCase(), ...standing(row) }, { headers: noStore })
-        }.pipe(Effect.catchCause(failed(fields))))
+        } |> Effect.catchCause(%, failed(fields)))
     }
 
   const fetch = effect {

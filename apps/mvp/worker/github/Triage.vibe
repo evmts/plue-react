@@ -202,17 +202,15 @@ export const TriageRun = Flow.make("triage/Run", {
   body: Node.capture(
     { read: Read.name, decide: Decide.name, label: Label.name, comment: Comment.name, failed: CommentFailed.name },
     (request) =>
-      Read.call(request).pipe(
-        Node.bindPlanned(Node.capture({ decide: Decide.name }, (read: Planned.Planned<ReadOut>) => Decide.call({ read }))),
-        Node.bindPlanned(Node.capture({ label: Label.name }, (decided: Planned.Planned<Decided>) => Label.call({ decided }))),
-        Node.bindPlanned(
+      Read.call(request)
+        |> Node.bindPlanned(%, Node.capture({ decide: Decide.name }, (read: Planned.Planned<ReadOut>) => Decide.call({ read })))
+        |> Node.bindPlanned(%, Node.capture({ label: Label.name }, (decided: Planned.Planned<Decided>) => Label.call({ decided })))
+        |> Node.bindPlanned(%,
           Node.capture({ comment: Comment.name, failed: CommentFailed.name }, (labeled: Planned.Planned<Labeled>) =>
-            Comment.call({ labeled }).pipe(
-              Node.catch({ onFailure: Node.capture({ failed: CommentFailed.name }, () => CommentFailed.call({ labeled })) }),
-            )),
-        ),
-        Node.catch({ onFailure: Node.capture({ ran: "unavailable" }, () => Node.succeed(UNAVAILABLE)) }),
-      ),
+            Comment.call({ labeled })
+              |> Node.catch(%, { onFailure: Node.capture({ failed: CommentFailed.name }, () => CommentFailed.call({ labeled })) })),
+        )
+        |> Node.catch(%, { onFailure: Node.capture({ ran: "unavailable" }, () => Node.succeed(UNAVAILABLE)) }),
   ),
 })
 
@@ -285,22 +283,20 @@ const unavailableFrom = (error: unknown) => {
 /** The steps over `services`, each recording what it did: never a title, a body, a comment, a login or a token. */
 export const steps = <E, R>(services: Services<E, R>) => {
   const provided = <A, Err, Req>(program: A!Err!Req, span: string, attributes: Record<string, unknown>) =>
-    withSpan(program.pipe(
-      Effect.provideService(HttpClient.HttpClient, services.http),
-      Effect.provide(services.database),
-      Effect.catch((error) =>
+    withSpan(program
+      |> Effect.provideService(%, HttpClient.HttpClient, services.http)
+      |> Effect.provide(%, services.database)
+      |> Effect.catch(%, (error) =>
         error instanceof TriageUnavailable
           ? Effect.fail(error)
-          : Effect.logWarning(span).pipe(
-            Effect.annotateLogs({ ...attributes, outcome: "failed", errorCode: codeOf(error) }),
-            Effect.andThen(Effect.fail(unavailableFrom(error))),
-          )
-      ),
-    ), span, { attributes })
+          : (Effect.logWarning(span)
+            |> Effect.annotateLogs(%, { ...attributes, outcome: "failed", errorCode: codeOf(error) })
+            |> Effect.andThen(%, Effect.fail(unavailableFrom(error))))
+      ), span, { attributes })
 
   /** An installation token for `repository`, or why the step can't have one: not installed, else retried. */
   const token = (repository: ReturnType<typeof repositoryOf>, access: "read" | "write" | "contents") =>
-    Effect.flatMap(services.tokens.forInstallation(repository, access).pipe(Effect.result), (minted) =>
+    Effect.flatMap(services.tokens.forInstallation(repository, access) |> Effect.result(%), (minted) =>
       minted._tag === "Success"
         ? Effect.succeed(Option.some(minted.success))
         : minted.failure.reason === "app_not_installed" || minted.failure.reason === "not_allowed"
@@ -335,7 +331,7 @@ export const steps = <E, R>(services: Services<E, R>) => {
         const repository = repositoryOf(request.repo)
         const fields = { repoId: repository.id, number: request.number, trigger: request.trigger }
         const skip = effect (why: typeof Skipped.Type["why"]) => {
-          try Effect.logInfo("triage.read").pipe(Effect.annotateLogs({ ...fields, outcome: "skipped", why }))
+          try (Effect.logInfo("triage.read") |> Effect.annotateLogs(%, { ...fields, outcome: "skipped", why }))
           return { status: "skipped", why } satisfies ReadOut
         }
         // A person's Run triage again: the issue is theirs to hand back to the flow, whatever runs next.
@@ -350,7 +346,7 @@ export const steps = <E, R>(services: Services<E, R>) => {
         if (Option.isSome(item) && item.value.pinned) return try skip("pinned")
         const issueToken = try token(repository, "read")
         if (Option.isNone(issueToken)) return try skip("not_installed")
-        const fetched = try fetchIssue(repository, request.number).pipe(withToken(issueToken.value, services.apiBaseUrl))
+        const fetched = try (fetchIssue(repository, request.number) |> withToken(issueToken.value, services.apiBaseUrl)(%))
         if (fetched.kind === "gone") return try skip("gone")
         // A missing reproduction never reaches the judge. This is a sealed flow action; the marker belongs to the
         // issue rather than the run, so a new delivery, rerun or lost answer cannot ask the same question twice.
@@ -371,7 +367,9 @@ export const steps = <E, R>(services: Services<E, R>) => {
             try GitHub.Issues.addLabels(repository.owner, repository.name, request.number, [NEEDS_REPRO_LABEL])
             // One request per issue, keyed by the issue: a new delivery, a rerun or a lost answer finds it in the
             // thread instead of asking twice. A thread too long to read fails rather than post a second.
-            const marker = try Uuid.v5(REPRO_COMMENT_NAMESPACE, `${repository.id}#${request.number}`).pipe(Effect.provide(WebCrypto.layer), Effect.orDie)
+            const marker = try (Uuid.v5(REPRO_COMMENT_NAMESPACE, `${repository.id}#${request.number}`)
+              |> Effect.provide(%, WebCrypto.layer)
+              |> Effect.orDie(%))
             try Action.once(
               "repro",
               try sync(() => GitHub.Once.comment(repository.owner, repository.name, request.number, NEEDS_REPRO_COMMENT)),
@@ -394,9 +392,8 @@ export const steps = <E, R>(services: Services<E, R>) => {
         const contentsToken = try token(repository, "contents")
         const guidelines = Option.isNone(contentsToken)
           ? Option.none<{ readonly sha: string; readonly text: string }>()
-          : try GitHub.Contents.getText(repository.owner, repository.name, GUIDELINES_PATH).pipe(
-            withToken(contentsToken.value, services.apiBaseUrl),
-          )
+          : try (GitHub.Contents.getText(repository.owner, repository.name, GUIDELINES_PATH)
+            |> withToken(contentsToken.value, services.apiBaseUrl)(%))
         const { executionId } = try FlowRuntime.FlowInstance
         const issue = fetched.issue
         const digest = try sync(() => inputDigest(issue.title, issue.body))
@@ -425,15 +422,14 @@ export const steps = <E, R>(services: Services<E, R>) => {
           enabledLogin: settings.value.enabledLogin,
           dailyTokens: settings.value.dailyTokens,
         }
-        try Effect.logInfo("triage.read").pipe(
-          Effect.annotateLogs({
+        try (Effect.logInfo("triage.read")
+          |> Effect.annotateLogs(%, {
             ...fields,
             runId: executionId,
             outcome: "ready",
             comments: input.comments.length,
             guidelines: input.guidelinesSha === null ? "none" : "read",
-          }),
-        )
+          }))
         return input
       },
       "triage.read",
@@ -445,7 +441,7 @@ export const steps = <E, R>(services: Services<E, R>) => {
       effect {
         const repository = repositoryOf(input.repo)
         const started = try Clock.currentTimeMillis
-        const decisionId = try Uuid.v5(TRIAGE_DECISION_NAMESPACE, input.runId).pipe(Effect.orDie)
+        const decisionId = try (Uuid.v5(TRIAGE_DECISION_NAMESPACE, input.runId) |> Effect.orDie(%))
         const spent = try TriageStore.spentToday(repository.id)
         // Abstaining writes nothing: the issue stays proposed.
         const judged = spent >= input.dailyTokens
@@ -469,8 +465,8 @@ export const steps = <E, R>(services: Services<E, R>) => {
         })
         try Metric.update(Metric.withAttributes(Metrics.triageDecisions, { decision: judged.decision, via: "flow" }), 1)
         try Metric.update(Metrics.triageTokens, judged.tokens)
-        try Effect.logWithLevel(judged.decision === "abstain" ? "Warn" : "Info")("triage.decide").pipe(
-          Effect.annotateLogs({
+        try (Effect.logWithLevel(judged.decision === "abstain" ? "Warn" : "Info")("triage.decide")
+          |> Effect.annotateLogs(%, {
             repoId: repository.id,
             number: input.number,
             runId: input.runId,
@@ -480,8 +476,7 @@ export const steps = <E, R>(services: Services<E, R>) => {
             ...(judged.abstained === null ? {} : { abstained: judged.abstained }),
             tokens: judged.tokens,
             durationMs: (try Clock.currentTimeMillis) - started,
-          }),
-        )
+          }))
         return {
           status: "decided",
           decisionId,
@@ -504,11 +499,13 @@ export const steps = <E, R>(services: Services<E, R>) => {
    */
   const judge = effect (input: Input) => {
       const model = try ModelStep.model({ name: "triage/Decide/model", ...services.judge(input.enabledBy) })
-      const reading = try TriageClassifier.read({
+      const reading = try (TriageClassifier.read({
         repository: input.repo,
         guidelines: input.guidelines,
         issue: { title: input.title, body: input.body, comments: input.comments },
-      }).pipe(Effect.provide(Evaluator.layerFromSeat({ modelId: JUDGE_ROLE, model })), Effect.result)
+      })
+        |> Effect.provide(%, Evaluator.layerFromSeat({ modelId: JUDGE_ROLE, model }))
+        |> Effect.result(%))
       if (reading._tag === "Failure") {
         const usage = reading.failure.usage
         return {
@@ -543,9 +540,8 @@ export const steps = <E, R>(services: Services<E, R>) => {
         const dropped = effect (why: TriageStore.Dropped) => {
           try TriageStore.drop(decided.decisionId, why)
           try Metric.update(Metric.withAttributes(Metrics.triageDropped, { reason: why }), 1)
-          try Effect.logWithLevel(why === "enabler_demoted" ? "Error" : "Info")("triage.apply").pipe(
-            Effect.annotateLogs({ ...fields, outcome: "dropped", dropped: why }),
-          )
+          try (Effect.logWithLevel(why === "enabler_demoted" ? "Error" : "Info")("triage.apply")
+            |> Effect.annotateLogs(%, { ...fields, outcome: "dropped", dropped: why }))
           return outcome("dropped")
         }
         // Recorded before the pin is checked: a person admitted after the check waits for this label to land.
@@ -558,7 +554,7 @@ export const steps = <E, R>(services: Services<E, R>) => {
         const writeToken = try token(repository, "write")
         // The App lost the installation or its permission between the read and now: nothing is written.
         if (Option.isNone(writeToken)) return try dropped("off")
-        return try (effect {
+        return try ((effect {
           // The flow writes under the role of the person who enabled it, re-checked at every write (0007 decision 6).
           if (!(try maintains(repository, settings.value.enabledLogin))) {
             try TriageStore.pause(repository.id, "enabler_demoted")
@@ -566,15 +562,14 @@ export const steps = <E, R>(services: Services<E, R>) => {
           }
           // What the decision read must still be what GitHub has: a person relabeling the issue, or editing it, since
           // supersedes the decision.
-          const current = try GitHub.Issues.getIssue(repository.owner, repository.name, decided.number).pipe(
-            Effect.map(Option.some),
-            Effect.catch((error) => {
+          const current = try (GitHub.Issues.getIssue(repository.owner, repository.name, decided.number)
+            |> Effect.map(%, Option.some)
+            |> Effect.catch(%, (error) => {
               const status = classify(error)
               return status.kind === "refused" && (status.status === 404 || status.status === 410)
                 ? Effect.succeedNone
                 : Effect.fail(error)
-            }),
-          )
+            }))
           if (Option.isNone(current)) return try dropped("gone")
           // A retry after this step began writing labels, and lost an answer, sees its own label on GitHub: it finishes
           // the write rather than drop it as a person's relabel.
@@ -591,13 +586,12 @@ export const steps = <E, R>(services: Services<E, R>) => {
           const fetched = try fetchIssue(repository, decided.number)
           try TriageStore.labeled(decided.decisionId)
           try project(repository, decided.number, fetched)
-          try Effect.logInfo("triage.apply").pipe(Effect.annotateLogs({ ...fields, outcome: "labeled" }))
+          try (Effect.logInfo("triage.apply") |> Effect.annotateLogs(%, { ...fields, outcome: "labeled" }))
           return outcome("labeled")
-        }).pipe(
-          withToken(writeToken.value, services.apiBaseUrl),
+        })
+          |> withToken(writeToken.value, services.apiBaseUrl)(%)
           // GitHub refused a read or a label (a 403, 404 or 422): trying again changes nothing, so nothing is written.
-          Effect.catch((error) => (classify(error).kind === "refused" ? dropped("refused") : Effect.fail(error))),
-        )
+          |> Effect.catch(%, (error) => (classify(error).kind === "refused" ? dropped("refused") : Effect.fail(error))))
       },
       "triage.apply",
       { "smithers.github.number": decided.number, "smithers.triage.decision": decision },
@@ -624,21 +618,20 @@ export const steps = <E, R>(services: Services<E, R>) => {
         const item = try TriageStore.itemTriage(repository.id, labeled.number)
         if (Option.isSome(item) && item.value.pinned) {
           try TriageStore.skipComment(labeled.decisionId)
-          try Effect.logInfo("triage.comment").pipe(Effect.annotateLogs({ ...fields, outcome: "superseded" }))
+          try (Effect.logInfo("triage.comment") |> Effect.annotateLogs(%, { ...fields, outcome: "superseded" }))
           return try ended({ outcome: "labeled", decisionId: labeled.decisionId })
         }
         /** The comment can't be posted: the label receipt stands, and nothing claims the author was told. */
         const failed = effect (why: Record<string, unknown>) => {
           try TriageStore.commentFailed(labeled.decisionId)
-          try Effect.logWarning("triage.comment").pipe(
-            Effect.annotateLogs({ ...fields, ...why, outcome: "comment_failed" }),
-          )
+          try (Effect.logWarning("triage.comment")
+            |> Effect.annotateLogs(%, { ...fields, ...why, outcome: "comment_failed" }))
           return try ended({ outcome: "comment_failed", decisionId: labeled.decisionId })
         }
         const writeToken = try token(repository, "write")
         // The App lost the installation or its permission since it labeled: trying again changes nothing.
         if (Option.isNone(writeToken)) return try failed({ reason: "not_installed" })
-        const attempt = try (effect {
+        const attempt = try ((effect {
           // The comment is a write too: the enabler must still be a Maintainer.
           if (!(try maintains(repository, labeled.enabledLogin))) return Option.none()
           // One comment per decision, keyed by the decision: an attempt after a lost answer finds it in the whole
@@ -655,7 +648,9 @@ export const steps = <E, R>(services: Services<E, R>) => {
             )),
             { key: labeled.decisionId },
           ))
-        }).pipe(withToken(writeToken.value, services.apiBaseUrl), Effect.result)
+        })
+          |> withToken(writeToken.value, services.apiBaseUrl)(%)
+          |> Effect.result(%))
         if (attempt._tag === "Failure") {
           const classified = classify(attempt.failure)
           // GitHub refused the comment: trying again changes nothing.
@@ -664,14 +659,13 @@ export const steps = <E, R>(services: Services<E, R>) => {
         }
         if (Option.isNone(attempt.success)) {
           try TriageStore.pause(repository.id, "enabler_demoted")
-          try Effect.logError("triage.apply").pipe(
-            Effect.annotateLogs({ ...fields, outcome: "dropped", dropped: "enabler_demoted" }),
-          )
+          try (Effect.logError("triage.apply")
+            |> Effect.annotateLogs(%, { ...fields, outcome: "dropped", dropped: "enabler_demoted" }))
           return try failed({ reason: "enabler_demoted" })
         }
         const posted = attempt.success.value
         try TriageStore.commented(labeled.decisionId, posted.id)
-        try Effect.logInfo("triage.comment").pipe(Effect.annotateLogs({ ...fields, outcome: "commented" }))
+        try (Effect.logInfo("triage.comment") |> Effect.annotateLogs(%, { ...fields, outcome: "commented" }))
         return try ended({ outcome: "commented", decisionId: labeled.decisionId })
       },
       "triage.comment",
@@ -684,7 +678,7 @@ export const steps = <E, R>(services: Services<E, R>) => {
       effect {
         const decisionId = labeled.status === "skipped" ? null : labeled.decisionId
         if (decisionId !== null) try TriageStore.commentFailed(decisionId)
-        try Effect.logError("triage.comment").pipe(Effect.annotateLogs({ decisionId, outcome: "comment_failed" }))
+        try (Effect.logError("triage.comment") |> Effect.annotateLogs(%, { decisionId, outcome: "comment_failed" }))
         return try ended({ outcome: "comment_failed", decisionId })
       },
       "triage.comment",
@@ -714,5 +708,5 @@ export const registration = <E, R>(services: Services<E, R>) => {
       Comment.toLayer(implementation.comment, { implementationVersion: COMMENT_VERSION }),
       CommentFailed.toLayer(implementation.commentFailed),
     ),
-  ).pipe(Layer.provideMerge(Action.layerImplementations))
+  ) |> Layer.provideMerge(%, Action.layerImplementations)
 }

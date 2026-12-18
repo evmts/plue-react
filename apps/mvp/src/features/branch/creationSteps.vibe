@@ -19,15 +19,16 @@ export const executions = Metric.counter("smithers_branch_creation_steps", { inc
  */
 export const selection = (origin: string, query: Readonly<Record<string, string>>) => timeoutOrElse(effect {
   const client = try HttpClient.HttpClient
-  const response = try client.execute(HttpClientRequest.get(`${origin}${CREATION_ROUTE}`).pipe(
-    HttpClientRequest.setUrlParams(query),
-  )).pipe(mapError(() => new BranchTrackUnavailable()))
+  const response = try (client.execute(HttpClientRequest.get(`${origin}${CREATION_ROUTE}`)
+    |> HttpClientRequest.setUrlParams(%, query)) |> mapError(%, () => new BranchTrackUnavailable()))
   if (response.status === 401) throw new BranchTrackRefused({ reason: "sign_in" })
   if (response.status === 403) throw new BranchTrackRefused({ reason: "forbidden" })
   if (response.status === 404) throw new BranchTrackRefused({ reason: "not_found" })
   if (response.status === 400 || response.status === 413) throw new BranchTrackRefused({ reason: "invalid" })
   if (response.status !== 200) throw new BranchTrackUnavailable()
-  return try response.json.pipe(flatMap(Schema.decodeUnknownEffect(CreationSelection)), mapError(() => new BranchTrackUnavailable()))
+  return try (response.json
+    |> flatMap(%, Schema.decodeUnknownEffect(CreationSelection))
+    |> mapError(%, () => new BranchTrackUnavailable()))
 }, {
   duration: TRACK_WITHIN,
   orElse: effect () => { throw new BranchTrackUnavailable() },
@@ -45,32 +46,32 @@ export const evaluate = (state: typeof EvaluateCreation.payloadSchema.Type) => w
     catch: (cause) => cause,
   }))
   if (digest !== state.selection.digest || state.receipts.length > 1) throw invalid()
-  const result = try RealmFlow.step({
+  const result = try (RealmFlow.step({
     source: state.selection.source, expectedTag: state.selection.tag, payload: { ref: state.request.ref },
     allowedActions: state.selection.allowed, receipts: state.receipts,
-  }).pipe(mapError(invalid))
+  }) |> mapError(%, invalid))
   try Metric.update(Metric.withAttributes(executions, { outcome: result._tag }), 1)
-  try logInfo("branch.creation.evaluate").pipe(annotateLogs({ outcome: result._tag }))
+  try (logInfo("branch.creation.evaluate") |> annotateLogs(%, { outcome: result._tag }))
   if (result._tag === "Action") {
     if (state.receipts.length !== 0) throw invalid()
     return result
   }
   const receipt = state.receipts[0]
   if (receipt?.outcome._tag !== "Success") throw invalid()
-  const recorded = try Schema.decodeUnknownEffect(Tracked)(receipt.outcome.value).pipe(mapError(invalid))
-  const value = try Schema.decodeUnknownEffect(Tracked)(result.value).pipe(mapError(invalid))
+  const recorded = try (Schema.decodeUnknownEffect(Tracked)(receipt.outcome.value) |> mapError(%, invalid))
+  const value = try (Schema.decodeUnknownEffect(Tracked)(result.value) |> mapError(%, invalid))
   if (Object.keys(Tracked.fields).some((key) => value[key as keyof Tracked] !== recorded[key as keyof Tracked])) throw invalid()
   return { _tag: "Complete" as const, value }
 }, "branch.creation.evaluate")
 
 /** The plugin supplies a branch name; the host fixes repository, request identity and permissions. */
 export const call = effect ({ state, call }: typeof CallCreation.payloadSchema.Type) => {
-  const payload = try Schema.decodeUnknownEffect(Schema.Struct({ ref: Schema.String }))(call.payload).pipe(mapError(invalid))
+  const payload = try (Schema.decodeUnknownEffect(Schema.Struct({ ref: Schema.String }))(call.payload) |> mapError(%, invalid))
   if (!(try sync(() => isBranchName(payload.ref))) || !state.selection.allowed.includes(call.name) || (call.name !== "branches/ephemeral" && call.name !== "branches/github")) throw invalid()
-  const made = try (try BranchClient).track({
+  const made = try ((try BranchClient).track({
     owner: state.selection.owner, name: state.selection.name, ref: payload.ref, create: true,
     request: state.request.request, ...(call.name === "branches/github" ? { provider: "github" as const } : {}), ...(state.request.openedAt === undefined ? {} : { openedAt: state.request.openedAt }),
-  }).pipe(mapError((error) => error.status === 403 ? new BranchTrackRefused({ reason: "forbidden" })
+  }) |> mapError(%, (error) => error.status === 403 ? new BranchTrackRefused({ reason: "forbidden" })
     : error.status === 404 ? new BranchTrackRefused({ reason: "not_found" })
     : error.status === 401 ? new BranchTrackRefused({ reason: "sign_in" })
     : error.status === 409 ? new BranchTrackRefused({ reason: "exists" })
@@ -82,10 +83,10 @@ export const call = effect ({ state, call }: typeof CallCreation.payloadSchema.T
 
 export const registration = (origin: string) => Layer.mergeAll(
   Layer.unwrap(map(HttpClient.HttpClient, (client) => Interpreter.layerWithImplementations(CreationStart,
-    SelectCreation.toLayer((request) => select(origin)(request).pipe(provideService(HttpClient.HttpClient, client))),
+    SelectCreation.toLayer((request) => select(origin)(request) |> provideService(%, HttpClient.HttpClient, client)),
   ))),
   Interpreter.layerWithImplementations(CreationProgram, Layer.mergeAll(
-    EvaluateCreation.toLayer(evaluate).pipe(Layer.provide(RealmFlow.layerDefaultVariant)),
+    EvaluateCreation.toLayer(evaluate) |> Layer.provide(%, RealmFlow.layerDefaultVariant),
     CallCreation.toLayer(call),
   )),
 )
@@ -96,15 +97,16 @@ export const registration = (origin: string) => Layer.mergeAll(
  */
 const creationDefect = effect (defect: unknown) => {
   const errorCode = try sync(() => codeOf(defect))
-  try logError("branch.creation.defect").pipe(
-    annotateLogs({ feature: "branch", outcome: "defect", errorCode }),
-  )
+  try (logError("branch.creation.defect")
+    |> annotateLogs(%, { feature: "branch", outcome: "defect", errorCode }))
   throw new BranchTrackUnavailable()
 }
 
 /** Run as a child of the caller's durable step, with a stable identity across its retries. */
 export const run = effect (request: Omit<CreationRequest, "request"> & { readonly request?: string }) => {
   const { executionId } = try FlowRuntime.FlowInstance
-  const requestId = request.request ?? (try Uuid.v5(CONVERSATION_NAMESPACE, executionId).pipe(orDie))
-  return try (try FlowRuntime.FlowRuntime).execute(CreationStart, { executionId: `branch-creation:${requestId}`, payload: { ...request, request: requestId } }).pipe(catchDefect(creationDefect), mapError((error) => error instanceof BranchTrackRefused || error instanceof BranchTrackUnavailable ? error : new BranchTrackUnavailable()))
+  const requestId = request.request ?? (try (Uuid.v5(CONVERSATION_NAMESPACE, executionId) |> orDie(%)))
+  return try ((try FlowRuntime.FlowRuntime).execute(CreationStart, { executionId: `branch-creation:${requestId}`, payload: { ...request, request: requestId } })
+    |> catchDefect(%, creationDefect)
+    |> mapError(%, (error) => error instanceof BranchTrackRefused || error instanceof BranchTrackUnavailable ? error : new BranchTrackUnavailable()))
 }

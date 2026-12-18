@@ -128,33 +128,30 @@ export const record = (window: Window) =>
  */
 export const observedRecord = <E, R>(window: Window, database: Layer.Layer<SqlClient.SqlClient, E, R>) => {
   const id = executionId(window)
-  return record(window).pipe(
-    Effect.provide(database),
-    Effect.tapError((error) =>
+  return record(window)
+    |> Effect.provide(%, database)
+    |> Effect.tapError(%, (error) =>
       Effect.andThen(
         Metric.update(Metric.withAttributes(alerts, { outcome: "failed" }), 1),
-        Effect.logWarning("model.spend.alert").pipe(
-          Effect.annotateLogs({ alertId: id, outcome: "failed", errorCode: codeOf(error) }),
-        ),
+        Effect.logWarning("model.spend.alert")
+          |> Effect.annotateLogs(%, { alertId: id, outcome: "failed", errorCode: codeOf(error) }),
       )
-    ),
-    Effect.mapError(() => new AlertFailed({ reason: "database" })),
-    Effect.tap((alerted) =>
+    )
+    |> Effect.mapError(%, () => new AlertFailed({ reason: "database" }))
+    |> Effect.tap(%, (alerted) =>
       Effect.andThen(
         Metric.update(Metric.withAttributes(alerts, { outcome: alerted.outcome }), 1),
-        Effect.logWithLevel(alerted.outcome === "recorded" ? "Warn" : "Info")("model.spend.alert").pipe(
-          Effect.annotateLogs({
+        Effect.logWithLevel(alerted.outcome === "recorded" ? "Warn" : "Info")("model.spend.alert")
+          |> Effect.annotateLogs(%, {
             alertId: id,
             outcome: alerted.outcome,
             calls: alerted.calls,
             tokens: alerted.tokens,
             ...(alerted.costUsd === null ? {} : { costUsd: alerted.costUsd }),
           }),
-        ),
       )
-    ),
-    Effect.withSpan("model.spend.alert", { attributes: { "smithers.spend_alert.id": id } }),
-  )
+    )
+    |> Effect.withSpan(%, "model.spend.alert", { attributes: { "smithers.spend_alert.id": id } })
 }
 
 /** What a shared channel says of a spend alert (decision 0149): `Model spend`, and the link to the app. */
@@ -173,9 +170,8 @@ export const deliver = (request: DeliverRequest) =>
     // (decision 0149).
     return try AlertDelivery.deliver(request,
       Effect.flatMap(SqlClient.SqlClient, (sql) =>
-        sql<{ readonly id: string }>`SELECT id FROM spend_alerts WHERE id = ${request.alertId}`).pipe(
-        Effect.map(([alert]) => Option.map(Option.fromUndefinedOr(alert), () => NOTICE)),
-      ))
+        sql<{ readonly id: string }>`SELECT id FROM spend_alerts WHERE id = ${request.alertId}`)
+        |> Effect.map(%, ([alert]) => Option.map(Option.fromUndefinedOr(alert), () => NOTICE)))
   }
 
 /**
@@ -207,4 +203,6 @@ export const registration = <E, R>(
       Record.toLayer((window) => observedRecord(window, database)),
       Deliver.toLayer((request) => observedDeliver(request, database), { implementationVersion: DELIVER_VERSION }),
     ),
-  ).pipe(Layer.provide(channels), Layer.provideMerge(Action.layerImplementations))
+  )
+    |> Layer.provide(%, channels)
+    |> Layer.provideMerge(%, Action.layerImplementations)

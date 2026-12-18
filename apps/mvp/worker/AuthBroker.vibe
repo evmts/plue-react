@@ -34,9 +34,9 @@ export const live = HostedAuthBroker.make(effect {
   const clientSecret = try Effect.orDie(Config.option(Config.Redacted("GITHUB_APP_CLIENT_SECRET")))
   return effect {
     if (setup === undefined || Option.isNone(clientId) || Option.isNone(clientSecret)) return { fetch: succeed(HttpServerResponse.empty({ status: 503, headers: Broker.HEADERS })) }
-    const github = try GitHub.Auth.GitHubAuth.pipe(Effect.provide(GitHub.Auth.layer({
+    const github = try (GitHub.Auth.GitHubAuth |> Effect.provide(%, GitHub.Auth.layer({
       clientId: clientId.value, clientSecret: clientSecret.value,
-    }).pipe(Layer.provide(FetchHttpClient.layer))))
+    }) |> Layer.provide(%, FetchHttpClient.layer)))
     const runtime = try Effect.context<RuntimeContext>()
     return try make(try Effect.orDie(Effect.try(() => state.id.toString())), state.raw.storage, { ...setup, ...(Option.isNone(keys) ? {} : { connections: connectionsOf(connectionObjects, runtime) }) }, github)
 

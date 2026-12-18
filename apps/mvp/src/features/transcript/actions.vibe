@@ -25,7 +25,7 @@ const FINAL: Readonly<Record<number, NonNullable<Panel["closed"]>>> = {
   404: "not_found",
 }
 
-const setPanel = (fields: Partial<Omit<Panel, "id">>): Effect.Effect<void, never, TranscriptStore> =>
+const setPanel = (fields: Partial<Omit<Panel, "id">>): void!never!TranscriptStore =>
   Effect.flatMap(TranscriptStore, ({ panel }) =>
     Effect.asVoid(Effect.orDie(panel.update(PANEL, (row) => void Object.assign(row, fields)))))
 
@@ -40,7 +40,7 @@ export const apply = (frame: Frame) =>
       const verified = frame.n === panel.last && frame.digest === panel.digest
       try Metric.update(Metric.withAttributes(replays, { verified: String(verified) }), 1)
       try Metric.update(Metric.withAttributes(dials, { outcome: "live" }), 1)
-      try (Effect.logInfo("transcript.live").pipe(Effect.annotateLogs({ events: panel.events, verified })))
+      try (Effect.logInfo("transcript.live") |> Effect.annotateLogs(%, { events: panel.events, verified }))
       return try setPanel({ phase: "live", verified })
     }
     // A redial replays after the last event held, so nothing arrives twice; anything at or before it is dropped.
@@ -98,13 +98,13 @@ const session = (runId: string) =>
       }),
       (hangUp) => Effect.sync(hangUp),
     )
-    const step = (event: { readonly data: unknown } | { readonly code: number }): Effect.Effect<void, Dropped, TranscriptStore> => {
+    const step = (event: { readonly data: unknown } | { readonly code: number }): void!Dropped!TranscriptStore => {
       if ("code" in event) return Effect.fail(new Dropped(event.code))
       if (typeof event.data !== "string") return Effect.void
       const frame = decodeFrame(event.data)
       return Option.isNone(frame) ? Effect.void : Effect.asVoid(apply(frame.value))
     }
-    return try (Stream.fromQueue(events).pipe(Stream.runForEach(step)))
+    return try (Stream.fromQueue(events) |> Stream.runForEach(%, step))
   })
 
 /** Whether ChatApi refuses the panel run `runId` for good: the route over plain HTTP answers its refusal. */
@@ -113,10 +113,9 @@ const refusalOf = (runId: string) =>
     const store = (try TranscriptStore)
     const client = (try HttpClient.HttpClient)
     const url = try sync(() => `${store.origin}${transcriptRoute(runId)}`)
-    const response = (try (client.execute(HttpClientRequest.get(url)).pipe(
-      Effect.timeout("10 seconds"),
-      Effect.option,
-    )))
+    const response = (try (client.execute(HttpClientRequest.get(url))
+      |> Effect.timeout(%, "10 seconds")
+      |> Effect.option(%)))
     return Option.isNone(response) ? undefined : FINAL[response.value.status]
   }
 
@@ -140,14 +139,14 @@ export const watch = (runId: string | null) =>
     try forget
     try setPanel({ ...IDLE, runId, phase: runId === null ? "idle" : "connecting", digest: GENESIS })
     if (runId === null) return
-    const attempt = (n: number, startedAt: number | undefined): Effect.Effect<void, Dropped, TranscriptStore | HttpClient.HttpClient | Socket.WebSocketConstructor> =>
-      session(runId).pipe(
-        Effect.catch((dropped: Dropped) =>
+    const attempt = (n: number, startedAt: number | undefined): void!Dropped!(TranscriptStore | HttpClient.HttpClient | Socket.WebSocketConstructor) =>
+      session(runId)
+        |> Effect.catch(%, (dropped: Dropped) =>
           effect {
             const refused = (try refusalOf(runId))
             if (refused !== undefined) {
               try Metric.update(Metric.withAttributes(dials, { outcome: refused }), 1)
-              try (Effect.logWarning("transcript.closed").pipe(Effect.annotateLogs({ outcome: refused })))
+              try (Effect.logWarning("transcript.closed") |> Effect.annotateLogs(%, { outcome: refused }))
               // A refusal ends what the panel shows too: the items it held go with the socket (Astra on 0c7b9f01).
               try forget
               try setPanel({ phase: "closed", closed: refused })
@@ -164,22 +163,20 @@ export const watch = (runId: string | null) =>
               error: dropped,
               elapsedMs: now - firstFailureAt,
             }))
-            if (decision._tag === "GiveUp") return try Effect.fail(dropped)
+            if (decision._tag === "GiveUp") throw dropped
             try Effect.sleep(Duration.millis(decision.delayMs))
             return try attempt(attemptNumber + 1, firstFailureAt)
           }
-        ),
-      )
-    const follow: Effect.Effect<void, never, TranscriptStore | HttpClient.HttpClient> = attempt(1, undefined).pipe(
-      Effect.catch((dropped) =>
+        )
+    const follow: void!never!(TranscriptStore | HttpClient.HttpClient) = attempt(1, undefined)
+      |> Effect.catch(%, (dropped) =>
         Effect.andThen(
-          Effect.logWarning("transcript.closed").pipe(Effect.annotateLogs({ outcome: "failed", code: dropped.code })),
+          Effect.logWarning("transcript.closed") |> Effect.annotateLogs(%, { outcome: "failed", code: dropped.code }),
           setPanel({ phase: "closed", closed: "failed" }),
         )
-      ),
-      Effect.provide(Socket.layerWebSocketConstructorGlobal),
-      Effect.withSpan("transcript.watch"),
-      Effect.annotateLogs({ feature: "transcript" }),
-    )
+      )
+      |> Effect.provide(%, Socket.layerWebSocketConstructorGlobal)
+      |> Effect.withSpan(%, "transcript.watch")
+      |> Effect.annotateLogs(%, { feature: "transcript" })
     try FiberHandle.run(store.socket, follow)
   }

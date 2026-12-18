@@ -9,7 +9,7 @@ import * as Store from "../github/Store.vibe"
 const quota = (key: string) => Config.schema(
   Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 60 })),
   key,
-).pipe(Config.withDefault(0))
+) |> Config.withDefault(%, 0)
 
 export const perHour = quota("REPO_FLOWS_HOSTED_CI_PER_HOUR")
 export const scopedPerHour = quota("REPO_FLOWS_HOSTED_CI_SCOPED_PER_HOUR")

@@ -12,6 +12,6 @@ export function application(node: HTMLElement, resources: Layer.Layer<Factory | 
     Model, Flags, init: initialize, update: (model: Model, message: Message) => { dispatched(message); return update(model, message) },
     view: (model, h) => { observe(model); return view(model, h) },
     subscriptions: subscriptions(node.ownerDocument, node.ownerDocument), viewTransition,
-    resources: actions.pipe(Layer.provideMerge(resources)), container: node,
+    resources: actions |> Layer.provideMerge(%, resources), container: node,
   })
 }

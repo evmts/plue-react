@@ -240,9 +240,9 @@ effect function readingAlarm(hostId: string, storage: Objects.Storage, sequencer
   })
   try ExecutionObject.alarm(Objects.executionStorage(storage), {
     flows: [Tour],
-    runtime: (intent) => CloudflareRuntime.layer({ hostId, executionId: intent.executionId, flow: Tour._tag }, tourAgentRegistration).pipe(
-      Layer.provide(ObjectDatabase.layer(storage)), Layer.provide(Layer.succeed(Tours, tours)),
-    ),
+    runtime: (intent) => CloudflareRuntime.layer({ hostId, executionId: intent.executionId, flow: Tour._tag }, tourAgentRegistration)
+      |> Layer.provide(%, ObjectDatabase.layer(storage))
+      |> Layer.provide(%, Layer.succeed(Tours, tours)),
     router: Objects.unrouted,
     settledRetentionMs: 10000,
   })
@@ -434,7 +434,10 @@ export default {
       })),
     }
     const response = await Effect.runPromise(
-      handle(conversations, histories, sandboxGateway(env), actions).pipe(Effect.provideService(ActionIdentity, actionIdentity(env)), Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request)), Effect.provide(noRuntime)),
+      handle(conversations, histories, sandboxGateway(env), actions)
+        |> Effect.provideService(%, ActionIdentity, actionIdentity(env))
+        |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request))
+        |> Effect.provide(%, noRuntime),
     )
     return HttpServerResponse.toWeb(response)
   },

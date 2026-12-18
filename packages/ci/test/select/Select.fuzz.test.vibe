@@ -31,7 +31,7 @@ const historyCase = Arbitrary.all({
 })
 
 const check = <A, E, R>(
-  arb: Arbitrary.Arbitrary<A>, seed: number, property: (value: A) => Effect.Effect<boolean, E, R>, runs = 180
+  arb: Arbitrary.Arbitrary<A>, seed: number, property: (value: A) => boolean!E!R, runs = 180
 ) => effect {
   const outcome = try Arbitrary.checkEffect(arb, property, { runs, seed })
   try Effect.try(() => expect(outcome._tag, Arbitrary.formatCheckFailure(outcome)).toBe("Passed"))

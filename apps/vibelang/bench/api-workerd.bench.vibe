@@ -14,7 +14,9 @@ import { artifact, workload, slow } from "./artifact.vibe"
 
 const http = runSync(Effect.provide(HttpClient.HttpClient, FetchHttpClient.layer))
 const call = async (origin: string, path: string, init: { readonly method?: "GET" | "POST" | "DELETE"; readonly body?: string; readonly headers?: Record<string, string> } = {}) => {
-  const request = HttpClientRequest.make(init.method ?? "GET")(`${origin}${path}`).pipe(HttpClientRequest.setHeaders(init.headers ?? {}), init.body === undefined ? (same) => same : HttpClientRequest.bodyText(init.body, "application/json"))
+  const request = HttpClientRequest.make(init.method ?? "GET")(`${origin}${path}`)
+    |> HttpClientRequest.setHeaders(%, init.headers ?? {})
+    |> (init.body === undefined ? % : HttpClientRequest.bodyText(%, init.body, "application/json"))
   const response = await runPromise(http.execute(request))
   return { status: response.status, body: await runPromise(response.text) }
 }
@@ -22,7 +24,12 @@ const call = async (origin: string, path: string, init: { readonly method?: "GET
 const firstEvent = async <A, I>(url: string, schema: Schema.Codec<A, I>) => {
   const response = await runPromise(http.execute(HttpClientRequest.get(url)))
   expect(response.status).toBe(200)
-  const first = await runPromise(response.stream.pipe(Stream.decodeText(), Stream.pipeThroughChannel(Sse.decode()), Stream.runHead, Effect.timeoutOption("10 seconds"), Effect.map(Option.flatten)))
+  const first = await runPromise(response.stream
+    |> Stream.decodeText()(%)
+    |> Stream.pipeThroughChannel(%, Sse.decode())
+    |> Stream.runHead(%)
+    |> Effect.timeoutOption(%, "10 seconds")
+    |> Effect.map(%, Option.flatten))
   expect(Option.isSome(first), url).toBe(true)
   return await runPromise(Schema.decodeUnknownEffect(Schema.fromJsonString(schema))(Option.getOrThrow(first).data))
 }
@@ -56,14 +63,14 @@ it("the API Worker's production object bodies answer through workerd", { timeout
         AUTH_BROKER_ORIGIN: "https://broker.invalid",
         AUTH_BROKER_SITE_SECRET: "benchmark-only-public-read-site-key",
       }), (served) => promise(served.dispose))
-      provide Layer.merge(LiveFactory(api.origin), LiveRead(api.origin)).pipe(Layer.provide(FetchHttpClient.layer)) {
+      provide (Layer.merge(LiveFactory(api.origin), LiveRead(api.origin)) |> Layer.provide(%, FetchHttpClient.layer)) {
         const factory = try Factory
         const reader = try ConversationRead
         let run = 0
         const conversation = workload(bench, "api-objects-conversation", "async", async () => {
           const room = `bench-api-${++run}`
           await runPromise(factory.post(room, "a", "Bench", "Reply briefly."))
-          const events = Array.from(await runPromise(Stream.runCollect(factory.events(room, 0).pipe(Stream.takeUntil((event) => event.type === "ReplyFinished" || event.type === "ReplyFailed")))))
+          const events = Array.from(await runPromise(Stream.runCollect(factory.events(room, 0) |> Stream.takeUntil(%, (event) => event.type === "ReplyFinished" || event.type === "ReplyFailed"))))
           expect(events.at(-1)).toMatchObject({ type: "ReplyFinished" })
           const read = await runPromise(reader.read(room, 0))
           expect(read.entries.map((entry) => [entry.author, entry.text])).toEqual([["person", "Reply briefly."], ["agent", "Deterministic answer."]])
@@ -118,7 +125,9 @@ it("the API Worker's production object bodies answer through workerd", { timeout
           await object(api.origin, "history", "vibelang", "write", ["plan", { how: "append", epic: "", newEpic: title, target: "", title, task: "Task" }, { role: "maintainer", name: "Bench", agent: false }])
           expect(await firstEvent(`${api.origin}/api/history/events?after=${after}`, HistoryEvent)).toMatchObject({ type: "EpicOpened" })
         })
-        const typesUntil = async (room: string, last: string) => Array.from(await runPromise(Stream.runCollect(factory.events(room, 0).pipe(Stream.takeUntil((event) => event.type === last), Stream.timeout("20 seconds"))))).map((event) => event.type)
+        const typesUntil = async (room: string, last: string) => Array.from(await runPromise(Stream.runCollect(factory.events(room, 0)
+          |> Stream.takeUntil(%, (event) => event.type === last)
+          |> Stream.timeout(%, "20 seconds")))).map((event) => event.type)
         const tour = workload(bench, "api-objects-tour", "async", async () => {
           const room = `bench-tour-${++run}`
           await runPromise(factory.tour(room))
@@ -134,7 +143,9 @@ it("the API Worker's production object bodies answer through workerd", { timeout
         const agentTools = workload(bench, "api-objects-agent-tools", "async", async () => {
           const room = `bench-tools-${++run}`
           await runPromise(factory.post(room, "a", "Bench", "Bench tools."))
-          const events = Array.from(await runPromise(Stream.runCollect(factory.events(room, 0).pipe(Stream.takeUntil((event) => event.type === "ReplyFinished" || event.type === "ReplyFailed"), Stream.timeout("30 seconds")))))
+          const events = Array.from(await runPromise(Stream.runCollect(factory.events(room, 0)
+            |> Stream.takeUntil(%, (event) => event.type === "ReplyFinished" || event.type === "ReplyFailed")
+            |> Stream.timeout(%, "30 seconds"))))
           expect(events.at(-1)).toMatchObject({ type: "ReplyFinished" })
           const reply = (await runPromise(reader.read(room, 0))).entries.at(-1)!
           expect(reply.author).toBe("agent")
@@ -219,7 +230,9 @@ it("the API Worker's production object bodies answer through workerd", { timeout
           const props = { "x-bench-props": JSON.stringify({ actionOwner: "7", actionName: "Bench" }) }
           const posted = await call(api.origin, `/api/conversations/${room}/posts`, { method: "POST", headers: props, body: JSON.stringify({ clientId: "a", name: "Bench", text: "Bench tools." }) })
           expect(posted.status).toBe(200)
-          const events = Array.from(await runPromise(Stream.runCollect(factory.events(room, 0).pipe(Stream.takeUntil(event => event.type === "ReplyFinished" || event.type === "ReplyFailed"), Stream.timeout("60 seconds")))))
+          const events = Array.from(await runPromise(Stream.runCollect(factory.events(room, 0)
+            |> Stream.takeUntil(%, event => event.type === "ReplyFinished" || event.type === "ReplyFailed")
+            |> Stream.timeout(%, "60 seconds"))))
           expect(events.at(-1)).toMatchObject({ type: "ReplyFinished" })
           const reply = (await runPromise(reader.read(room, 0))).entries.at(-1)!
           const answered = JSON.parse(reply.text)

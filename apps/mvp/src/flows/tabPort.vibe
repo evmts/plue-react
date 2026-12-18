@@ -71,21 +71,20 @@ export class TabPort extends Context.Service<
           call: effect (method, input) => {
             const id = try sync(() => WebCrypto.defaultValue().randomUUID())
             const reply = try Deferred.make<typeof Reply.Type>()
-            const answered = try (effect {
+            const answered = try ((effect {
               waiting.set(id, reply)
               try sync(() => scope.postMessage({ kind: "smithers/tab-call", id, method, input }))
               return try Deferred.await(reply)
-            }).pipe(
-              timeoutOrElse({
+            })
+              |> timeoutOrElse(%, {
                 duration: within,
                 orElse: effect () => { throw new TabCallFailed({ method, reason: "timeout" }) },
-              }),
-              ensuring(effect {
+              })
+              |> ensuring(%, effect {
                 waiting.delete(id)
                 // Cancellation is best effort: the original transport failure must survive.
-                try sync(() => scope.postMessage({ kind: "smithers/tab-cancel", id })).pipe(ignoreCause)
-              }),
-            )
+                try (sync(() => scope.postMessage({ kind: "smithers/tab-cancel", id })) |> ignoreCause(%))
+              }))
             if (!answered.ok) {
               throw new TabCallFailed({
                 method,
@@ -147,23 +146,22 @@ export const answer = effect (worker: Endpoint, handlers: Handlers): (() => void
       (effect {
         if (handler === undefined) throw "unknown_method" as const
         return try handler(input)
-      }).pipe(
-        tapCause((cause) => recordRefusal(method, cause)),
-        Effect.match({
+      })
+        |> tapCause(%, (cause) => recordRefusal(method, cause))
+        |> Effect.match(%, {
           onSuccess: (output) => ({ kind: "smithers/tab-reply", id, ok: true, output }),
           onFailure: (error) => ({ kind: "smithers/tab-reply", id, ok: false, output: error === "unknown_method" ? "unknown_method" : "refused" }),
-        }),
-        flatMap((reply) => sync(() => worker.postMessage(reply))),
-        ensuring(sync(() => { active.delete(id) })),
-        Effect.forkScoped,
-        tap((fiber) => sync(() => { active.set(id, fiber) })),
-        Scope.provide(scope),
-      ),
+        })
+        |> flatMap(%, (reply) => sync(() => worker.postMessage(reply)))
+        |> ensuring(%, sync(() => { active.delete(id) }))
+        |> Effect.forkScoped(%)
+        |> tap(%, (fiber) => sync(() => { active.set(id, fiber) }))
+        |> Scope.provide(%, scope),
     )
   }
-  try acquireRelease(
+  try (acquireRelease(
     sync(() => worker.addEventListener("message", listener)),
     () => sync(() => { stopped = true; worker.removeEventListener("message", listener) }),
-  ).pipe(Scope.provide(scope))
+  ) |> Scope.provide(%, scope))
   return () => { stopped = true; run(Scope.close(scope, Exit.void)) }
 }

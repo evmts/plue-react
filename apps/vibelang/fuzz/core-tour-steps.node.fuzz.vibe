@@ -36,7 +36,10 @@ it.live("tours/pane-steps", () => run("tours/pane-steps", Input, (input) => scop
     Interpreter.layerWithImplementations(OpenDocs, OpenDocsStep.toLayer(({ path }) => openDocs("r1", path))),
     wikiRegistration,
   )
-  const context = try Layer.build(flows.pipe(Layer.provideMerge(FlowEngine.layerMemory), Layer.provide(WebCrypto.layer), Layer.provide(Layer.succeed(Tours, tours))))
+  const context = try Layer.build(flows
+    |> Layer.provideMerge(%, FlowEngine.layerMemory)
+    |> Layer.provide(%, WebCrypto.layer)
+    |> Layer.provide(%, Layer.succeed(Tours, tours)))
   const engine = Context.get(context, FlowRuntime.FlowRuntime)
   let replying = true
   let index = 0

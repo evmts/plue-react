@@ -109,7 +109,7 @@ export class AttentionStore extends Context.Service<
         // What Try again on this tab's refusal admits through: the same stores and dispatch as opening the page.
         const admitting = try Effect.context<IssuesStore | TodosStore | WriteIntents | FlowDispatch | RunSteers | ChatStore>()
         const shapeSource = try ShapeSource.ShapeSource
-        const notices = try ElectricCollection.make<Notice>({
+        const notices = try (ElectricCollection.make<Notice>({
           id: "notifications",
           schema: Notice,
           getKey: (row) => row.subject,
@@ -121,7 +121,7 @@ export class AttentionStore extends Context.Service<
             url: `${config.origin}${NOTIFICATIONS_SHAPE_ROUTE}`,
             columnMapper: try Effect.sync(() => ElectricCollection.snakeCamelMapper()),
           },
-        }).pipe(Effect.provideService(ShapeSource.ShapeSource, try Effect.sync(() => signedInShapeSource(shapeSource, auth))))
+        }) |> Effect.provideService(%, ShapeSource.ShapeSource, try Effect.sync(() => signedInShapeSource(shapeSource, auth))))
         const pending = try Collection.persisted<Pending, string>({
           id: "attention-pending",
           schema: Pending,
@@ -159,10 +159,9 @@ export class AttentionStore extends Context.Service<
         // The engine's runs of the operations the stack follows, as its last read said; read again soon after its events
         // and each new leader, so a run this tab just started replaces its input's Requested without a gap.
         const runs = try Ref.make<ReadonlyArray<RunSummary>>([])
-        try engine.runs({ limit: RUNS_READ, flows: Object.keys(OPERATION_RUNS), within: LISTED_FOR_MS, every: "50 millis" }).pipe(
-          Stream.runForEach((read) => Effect.andThen(Ref.set(runs, read.runs), Queue.offer(ticks, undefined))),
-          Effect.forkIn(scope, { startImmediately: true }),
-        )
+        try (engine.runs({ limit: RUNS_READ, flows: Object.keys(OPERATION_RUNS), within: LISTED_FOR_MS, every: "50 millis" })
+          |> Stream.runForEach(%, (read) => Effect.andThen(Ref.set(runs, read.runs), Queue.offer(ticks, undefined)))
+          |> Effect.forkIn(%, scope, { startImmediately: true }))
         /** This tab's staged inputs of the operations the stack follows, with what this tab knows of their admission. */
         const inputs = Effect.sync((): ReadonlyArray<Input> =>
           intents.pending().filter((intent) => OPERATION_RUNS[intent.flow] !== undefined || intent.flow in OPERATION_WRITES).map((intent) => ({
@@ -214,7 +213,7 @@ export class AttentionStore extends Context.Service<
           const progress = try Effect.sync(() => progressOf(receipts, now))
           for (const subject of [...known, ...progress.decided]) seen.add(subject)
           // An engine operation's input bridges until its run settled; then the run's result admits and retires it.
-          try settleFromRuns(progress.results, settling).pipe(Effect.provideContext(admitting))
+          try (settleFromRuns(progress.results, settling) |> Effect.provideContext(%, admitting))
 
           // A dismissal outlives the failure it hid only as long as the list could still show that failure.
           const lapsed = acted.filter((row) => row.at < now - LISTED_FOR_MS).map((row) => row.id)
@@ -243,9 +242,8 @@ export class AttentionStore extends Context.Service<
             if (entry.stack && !recorded.has(key)) {
               recorded.add(key)
               try Metric.update(Metric.withAttributes(shown, { state: entry.state }), 1)
-              try Effect.logInfo("notifications.shown").pipe(
-                Effect.annotateLogs({ subject: entry.id, version: entry.version, state: entry.state, kind: entry.kind, local: entry.local === true }),
-              )
+              try (Effect.logInfo("notifications.shown")
+                |> Effect.annotateLogs(%, { subject: entry.id, version: entry.version, state: entry.state, kind: entry.kind, local: entry.local === true }))
             }
           }
           const done = try Effect.sync(() => landed(rows, acts))
@@ -254,17 +252,15 @@ export class AttentionStore extends Context.Service<
           else {
             try FiberHandle.run(
               timer,
-              Effect.sleep(Duration.millis(feed.nextAt - now)).pipe(
-                Effect.andThen(Queue.offer(ticks, undefined)),
-                Effect.asVoid,
-              ),
+              Effect.sleep(Duration.millis(feed.nextAt - now))
+                |> Effect.andThen(%, Queue.offer(ticks, undefined))
+                |> Effect.asVoid(%),
             )
           }
-        }).pipe(
+        })
           // Local collections refuse only rows their own schema rejects, which `feedOf` never makes: a bug, not a state.
-          Effect.orDie,
-        )
-        try Stream.mergeAll(
+          |> Effect.orDie(%)
+        try (Stream.mergeAll(
           [
             Stream.map(notices.changes({ initial: true }), () => undefined),
             Stream.map(launches.changes({ initial: true }), () => undefined),
@@ -282,7 +278,9 @@ export class AttentionStore extends Context.Service<
             Stream.fromQueue(ticks),
           ],
           { concurrency: "unbounded" },
-        ).pipe(Stream.runForEach(() => work), Effect.forkIn(scope, { startImmediately: true }))
+        )
+          |> Stream.runForEach(%, () => work)
+          |> Effect.forkIn(%, scope, { startImmediately: true }))
 
         // The watch: each conversation this tab shows, once per person, once sign-in says a Member is signed in, or
         // can't say (ChatApi decides then). Signed out, still loading, or below a Member, nothing is asked.
@@ -295,19 +293,17 @@ export class AttentionStore extends Context.Service<
           if (!(try Effect.sync(() => follows(session))) || watched.has(key)) return
           // Reserve before forking: another emission must see this launch while its child is still scheduled.
           watched.add(key)
-          try flows.dispatch("watch/set", { conversationId: shown.conversationId }, { door: "view" }).pipe(
-            Effect.onExit((exit) => Effect.sync(() => {
+          try (flows.dispatch("watch/set", { conversationId: shown.conversationId }, { door: "view" })
+            |> Effect.onExit(%, (exit) => Effect.sync(() => {
               // A refused dispatch or failed flow is not a watch. A later place/session change may ask again.
               if (Exit.isFailure(exit) || exit.value._tag === "Failed") watched.delete(key)
-            })),
-            Effect.ignore,
-            Effect.forkIn(scope),
-          )
+            }))
+            |> Effect.ignore(%)
+            |> Effect.forkIn(%, scope))
         }
-        try Stream.merge(auth.session.changes({ initial: true }), place.changes({ initial: true })).pipe(
-          Stream.runForEach(() => watch),
-          Effect.forkIn(scope, { startImmediately: true }),
-        )
+        try (Stream.merge(auth.session.changes({ initial: true }), place.changes({ initial: true }))
+          |> Stream.runForEach(%, () => watch)
+          |> Effect.forkIn(%, scope, { startImmediately: true }))
 
         // The detail: the expanded entry, with what this device has of its run, worked out again on every change to them.
         const answerOf = effect (runId: string, conversationId: string | null) => {
@@ -345,27 +341,25 @@ export class AttentionStore extends Context.Service<
           if (fields.some((key) => JSON.stringify(old[key]) !== JSON.stringify(next[key]))) {
             try details.update(next.id, (draft) => void Object.assign(draft, next))
           }
-        }).pipe(
+        })
           // Local collections refuse only rows their own schema rejects, which `detailOf` never makes: a bug, not a state.
-          Effect.orDie,
-        )
+          |> Effect.orDie(%)
         // Switch the subscription with the expanded entry. A branch answer can change without its notification,
         // run row, or the home conversation changing; opening that branch later also makes its messages available.
         const branchAnswers = Stream.mergeAll([
           Stream.map(panel.changes({ initial: true }), () => undefined),
           Stream.map(entries.changes(), () => undefined),
           Stream.map(place.changes(), () => undefined),
-        ], { concurrency: "unbounded" }).pipe(
-          Stream.mapEffect(() => effect {
+        ], { concurrency: "unbounded" })
+          |> Stream.mapEffect(%, () => effect {
             const { expanded } = (try panel.toArray)[0]!
             const entry = expanded === null ? Option.none() : try entries.get(expanded)
             const conversationId = Option.isSome(entry) ? entry.value.conversationId : null
             return conversationId === null ? undefined : try Effect.sync(() => chat.opened(conversationId))
-          }),
-          Stream.changes,
-          Stream.switchMap((branch) => branch === undefined ? Stream.empty : branch.messages.changes({ initial: true })),
-        )
-        try Stream.mergeAll(
+          })
+          |> Stream.changes(%)
+          |> Stream.switchMap(%, (branch) => branch === undefined ? Stream.empty : branch.messages.changes({ initial: true }))
+        try (Stream.mergeAll(
           [
             Stream.map(branchAnswers, () => undefined),
             Stream.map(panel.changes({ initial: true }), () => undefined),
@@ -375,7 +369,9 @@ export class AttentionStore extends Context.Service<
             Stream.map(status.local.changes(), () => undefined),
           ],
           { concurrency: "unbounded" },
-        ).pipe(Stream.runForEach(() => explain), Effect.forkIn(scope, { startImmediately: true }))
+        )
+          |> Stream.runForEach(%, () => explain)
+          |> Effect.forkIn(%, scope, { startImmediately: true }))
 
         // The data gate (decision 0110, 2026-11-03): an entry shows only while its repository, or its conversation's
         // repository, may show, from the change that hides it; one naming neither is the person's own.
@@ -406,7 +402,7 @@ export class AttentionStore extends Context.Service<
           panelState: try panelQuery(panel),
           detail: try detailQuery(details, shownEntries),
           scope,
-          retryInput: (subject) => retryInput(subject).pipe(Effect.provideContext(admitting)),
+          retryInput: (subject) => retryInput(subject) |> Effect.provideContext(%, admitting),
         })
       },
     )

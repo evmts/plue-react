@@ -58,7 +58,7 @@ effect function issueNumber(pick: number) {
   return items[pick % Math.max(1, items.length)]?.number ?? 0
 }
 
-type AnyCommand = { readonly name: string; readonly effect: Effect.Effect<unknown, unknown, Factory | Actions> }
+type AnyCommand = { readonly name: string; readonly effect: unknown!unknown!(Factory | Actions) }
 
 /** Builds a Command and runs it once: it must answer one of the program's Messages. */
 effect function answer(make: () => AnyCommand) {
@@ -105,7 +105,7 @@ effect function firstWhileFiring(stream: Stream.Stream<Message, never, never>, f
       try Effect.try(fire)
       try sleep("1 millis")
     }
-    return try Fiber.join(fiber)
+    return join fiber
   }, "5 seconds")
   if (Option.isNone(got)) {
     try Fiber.interrupt(fiber)

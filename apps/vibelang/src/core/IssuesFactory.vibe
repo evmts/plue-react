@@ -102,7 +102,10 @@ export effect function fixtureHost(identity: FixtureIdentity, state: Ref.Ref<typ
 export effect function makeIssueFactory(identity: FixtureIdentity = "maintainer", participated?: (id: string) => void!!, shared?: FixtureStore, engine: Layer.Layer<FlowRuntime.FlowRuntime> = FlowEngine.layerMemory): IssuesApi!!Scope.Scope {
   const store = shared ?? (try makeIssueStore())
   const host = try fixtureHost(identity, store.state, store.lock)
-  const context = try Layer.build(issueRegistration.pipe(Layer.provideMerge(engine), Layer.provide(Layer.succeed(IssueHost, host)), Layer.provide(WebCrypto.layer)))
+  const context = try Layer.build(issueRegistration
+    |> Layer.provideMerge(%, engine)
+    |> Layer.provide(%, Layer.succeed(IssueHost, host))
+    |> Layer.provide(%, WebCrypto.layer))
   const runtime = Context.get(context, FlowRuntime.FlowRuntime)
   const act = effect (request: IssueRequest) => {
     // The live Worker refuses this text at its wire schema; the mock answers with the same typed reason, never a defect.
@@ -114,13 +117,12 @@ export effect function makeIssueFactory(identity: FixtureIdentity = "maintainer"
     const executionId = try issueExecutionId(person.id || "public", request.op, request.key)
     // A reused key with a changed request is a typed conflict, never an engine defect: the engine refuses a held
     // identity with an ExecutionIdentityConflict defect, and the caller that chose the id receives it as a failure.
-    const result = try runtime.execute(flow, { executionId, payload }).pipe(
-      Effect.catchCause((cause): Effect.Effect<never, IssueFailure | FlowRuntime.ExecutionIdentityConflict | FlowRuntime.FlowCycleDetected | FlowRuntime.StoreUnavailable> => {
+    const result = try (runtime.execute(flow, { executionId, payload })
+      |> Effect.catchCause(%, (cause): never!(IssueFailure | FlowRuntime.ExecutionIdentityConflict | FlowRuntime.FlowCycleDetected | FlowRuntime.StoreUnavailable) => {
         const reason = cause.reasons.length === 1 ? cause.reasons.find(Cause.isDieReason) : undefined
         return reason?.defect instanceof FlowRuntime.ExecutionIdentityConflict ? Effect.fail(reason.defect) : Effect.failCause(cause)
-      }),
-      Effect.mapError((error) => error._tag === "IssueFailure" ? error : new IssueFailure({ reason: fixtureErrorReason(error._tag), unwritten: fixtureErrorUnwritten(error._tag) })),
-    )
+      })
+      |> Effect.mapError(%, (error) => error._tag === "IssueFailure" ? error : new IssueFailure({ reason: fixtureErrorReason(error._tag), unwritten: fixtureErrorUnwritten(error._tag) })))
     if (participated !== undefined && fixtureParticipation(request.op)) try participated(person.id)
     return { ...result, reviewers: ["Will"], role: (try personOf(identity)).role }
   }

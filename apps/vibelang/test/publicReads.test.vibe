@@ -64,21 +64,20 @@ function github(world: World): HttpClient.HttpClient {
 function smithers(world: World): HttpClient.HttpClient {
   return HttpClient.make((request) => effect {
     const web = try Effect.orDie(HttpClientRequest.toWeb(request))
-    const routed = try GitHub.PublicRead.route({ origin: brokerOrigin, sites, github: github(world), token: (read) => succeed(Redacted.make("ghs_installation_" + read.repositoryId)) }).pipe(
-      Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web)),
-    )
+    const routed = try (GitHub.PublicRead.route({ origin: brokerOrigin, sites, github: github(world), token: (read) => succeed(Redacted.make("ghs_installation_" + read.repositoryId)) })
+      |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web)))
     return HttpClientResponse.fromWeb(request, HttpServerResponse.toWeb(routed))
   })
 }
 
 effect function object(world: World) {
   const storage = try Effect.try(() => objectStorage()) as unknown as Storage
-  const reads = try publicReads(storage, { origin, brokerOrigin, secret }).pipe(Effect.provideService(HttpClient.HttpClient, smithers(world)))
+  const reads = try (publicReads(storage, { origin, brokerOrigin, secret }) |> Effect.provideService(%, HttpClient.HttpClient, smithers(world)))
   return { storage, reads }
 }
 /** One signed-out GET of the API, as the object serves it: status and JSON. */
 effect function get(serve: HttpServerResponse.HttpServerResponse!unknown!HttpServerRequest.HttpServerRequest, path: string) {
-  const response = try serve.pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromClientRequest(HttpClientRequest.get(path))))
+  const response = try (serve |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromClientRequest(HttpClientRequest.get(path))))
   const web = HttpServerResponse.toWeb(response)
   return { status: web.status, body: try promise(() => web.json() as Promise<Record<string, unknown>>) }
 }
@@ -177,7 +176,7 @@ describe("signed-out reads through smithers.sh", () => {
   for (const boundary of ["public", "accounts"] as const) it.effect(`issues: a cold list of 410 issues completes through smithers.sh at the ${boundary} boundary without first timing out to warm the cache`, () => scoped(effect {
     const world: World = { limited: false, seen: [], pages: 5, delay: "1100 millis" }
     const { storage, reads } = try object(world)
-    const serve = boundary === "public" ? publicIssues("issues-public-reads-cold", storage, reads) : (try Accounts.make("issues-accounts-reads-cold", storage, { ...setupWith(authUnavailable([])), origin, broker: { origin: brokerOrigin, secret } }).pipe(Effect.provideService(HttpClient.HttpClient, smithers(world)))).fetch
+    const serve = boundary === "public" ? publicIssues("issues-public-reads-cold", storage, reads) : (try (Accounts.make("issues-accounts-reads-cold", storage, { ...setupWith(authUnavailable([])), origin, broker: { origin: brokerOrigin, secret } }) |> Effect.provideService(%, HttpClient.HttpClient, smithers(world)))).fetch
     const fiber = try forkChild(get(serve, "/api/issues"))
     let elapsed = 0
     while (fiber.pollUnsafe() === undefined && elapsed < 15_000) {
@@ -201,7 +200,7 @@ describe("signed-out reads through smithers.sh", () => {
   it.effect("issues: a cold GitHub that never answers still releases the accounts read within its finite budget", () => scoped(effect {
     const world: World = { limited: false, seen: [], delay: "60 seconds" }
     const storage = try Effect.try(() => objectStorage()) as unknown as Storage
-    const accounts = try Accounts.make("issues-accounts-reads-stuck", storage, { ...setupWith(authUnavailable([])), origin, broker: { origin: brokerOrigin, secret } }).pipe(Effect.provideService(HttpClient.HttpClient, smithers(world)))
+    const accounts = try (Accounts.make("issues-accounts-reads-stuck", storage, { ...setupWith(authUnavailable([])), origin, broker: { origin: brokerOrigin, secret } }) |> Effect.provideService(%, HttpClient.HttpClient, smithers(world)))
     const fiber = try forkChild(get(accounts.fetch, "/api/issues"))
     let elapsed = 0
     while (fiber.pollUnsafe() === undefined && elapsed < 15_000) {
@@ -239,7 +238,7 @@ describe("signed-out reads through smithers.sh", () => {
     try store.put("k", 1)
     try store.remove("k")
     const world: World = { limited: false, seen: [] }
-    const reads = try publicReads(broken, { origin, brokerOrigin, secret }).pipe(Effect.provideService(HttpClient.HttpClient, smithers(world)))
+    const reads = try (publicReads(broken, { origin, brokerOrigin, secret }) |> Effect.provideService(%, HttpClient.HttpClient, smithers(world)))
     const commits = try githubMain("smithersai/vibelang", reads).since("")
     try Effect.try(() => {
       expect(got).toBeUndefined()
@@ -250,7 +249,7 @@ describe("signed-out reads through smithers.sh", () => {
   it.effect("without the site's key the object reads GitHub anonymously, still cached and served stale", () => effect {
     const world: World = { limited: false, seen: [] }
     const storage = try Effect.try(() => objectStorage()) as unknown as Storage
-    const reads = try publicReads(storage, undefined).pipe(Effect.provideService(HttpClient.HttpClient, github(world)))
+    const reads = try (publicReads(storage, undefined) |> Effect.provideService(%, HttpClient.HttpClient, github(world)))
     const main = githubMain("smithersai/vibelang", reads)
     const first = try main.since("")
     try TestClock.adjust("10 minutes")
@@ -263,7 +262,7 @@ describe("signed-out reads through smithers.sh", () => {
   })
 
   it.effect("the site reads its key from the deployment, and without the key or origin reads anonymously", () => effect {
-    const configured = (values: Record<string, string>) => readSetup().pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(values))))
+    const configured = (values: Record<string, string>) => readSetup() |> Effect.provide(%, ConfigProvider.layer(ConfigProvider.fromUnknown(values)))
     const full = try configured({ VIBELANG_ORIGIN: origin, AUTH_BROKER_SITE_SECRET: "v".repeat(32) })
     const elsewhere = try configured({ VIBELANG_ORIGIN: origin, AUTH_BROKER_SITE_SECRET: "v".repeat(32), AUTH_BROKER_ORIGIN: "http://localhost:1337" })
     const keyless = try configured({ VIBELANG_ORIGIN: origin })

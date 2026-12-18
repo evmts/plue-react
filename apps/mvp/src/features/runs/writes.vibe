@@ -44,13 +44,13 @@ export class SteerWrites extends Context.Service<
         schemaVersion: 1,
       })
       const context = try Effect.context<RemoteRunsClient>()
-      const mutation: Outbox.Mutation<never> = (params) => send(sent, params).pipe(Effect.provideContext(context))
+      const mutation: Outbox.Mutation<never> = (params) => send(sent, params) |> Effect.provideContext(%, context)
       const writes = try OutboxWrites.adding({
         collections: { [STEER_SENDING]: sending },
         mutations: { [RUN_STEER]: mutation },
         orderingKeys: { [RUN_STEER]: (rows) => (rows as ReadonlyArray<SteerSending>).map((row) => `run:${row.runId}`) },
       })
-      return Context.make(SteerWrites, SteerWrites.of({ sending, sent })).pipe(Context.add(OutboxWrites, writes))
+      return Context.make(SteerWrites, SteerWrites.of({ sending, sent })) |> Context.add(%, OutboxWrites, writes)
     },
   )
 }
@@ -63,13 +63,13 @@ export class SteerWrites extends Context.Service<
 export const keep = (sent: Collection.Collection<SteerSent, string>, row: SteerSending, status: SteerSent["status"], reason: SteerRefusal | null) =>
   effect {
     const { id, runId, body, queuedAt } = row
-    const kept = try (Option.isNone(try sent.get(row.id))
+    const kept = try ((Option.isNone(try sent.get(row.id))
       ? sent.insert({ id, runId, body, queuedAt, status, reason })
       : sent.update(row.id, (draft) => {
         draft.status = status
         draft.reason = reason
-      })).pipe(Effect.orDie)
-    try kept.persisted.pipe(Effect.mapError(() => new Outbox.Retry({})))
+      })) |> Effect.orDie(%))
+    try (kept.persisted |> Effect.mapError(%, () => new Outbox.Retry({})))
   }
 
 /**
@@ -116,21 +116,19 @@ export const send = (sent: Collection.Collection<SteerSent, string>, { rows }: {
       : "refused"
     try Metric.update(Metric.withAttributes(steerSends, { outcome }), 1)
     try Effect.annotateCurrentSpan({ outcome })
-    try Effect.logWithLevel(answer._tag === "Success" ? "Info" : "Warn")("run.steer.send").pipe(
-      Effect.annotateLogs({
+    try (Effect.logWithLevel(answer._tag === "Success" ? "Info" : "Warn")("run.steer.send")
+      |> Effect.annotateLogs(%, {
         outcome,
         ...(status === undefined ? {} : { status }),
         ...(reason === undefined ? {} : { code: reason }),
         durationMs: (try Clock.currentTimeMillis) - startedAt,
-      }),
-    )
+      }))
     if (answer._tag === "Success") return try keep(sent, row, "sent", null)
     if (holding) return try held()
     if (reason === undefined) return try (new Outbox.Retry(status === undefined ? {} : { status }))
     try keep(sent, row, "not_sent", reason)
     return try (new Outbox.Refused({ status: status! }))
-  }.pipe(
-    Effect.annotateLogs({ feature: "runs", steerId: row.id, runId: row.runId }),
-    Effect.withSpan("run.steer.send", { attributes: { steerId: row.id, runId: row.runId } }),
-  )
+  }
+    |> Effect.annotateLogs(%, { feature: "runs", steerId: row.id, runId: row.runId })
+    |> Effect.withSpan(%, "run.steer.send", { attributes: { steerId: row.id, runId: row.runId } })
 }

@@ -96,7 +96,7 @@ effect function scripted(
       const decision = try record({ type: "StartReply", id, inReplyTo: post })
       if (!decision.ok) {
         try Metric.update(Metric.withAttributes(replyStarts, { outcome: "contended" }), 1)
-        try Effect.logInfo("vibelang.reply.start").pipe(Effect.annotateLogs({ outcome: "contended" }))
+        try (Effect.logInfo("vibelang.reply.start") |> Effect.annotateLogs(%, { outcome: "contended" }))
         // The accepted tour's run belongs to the room's tour sequencer: hand it over and wait for that run to end. The
         // engine then retries this same start action, preserving the post's reply execution and ordering.
         try handTour(touring((try Ref.get(state)).conversation))
@@ -196,7 +196,7 @@ interface TourRun {
  * the fixture repository its wiki starts from: the build's pages by default. `device` makes each owner's sandbox machines:
  * the product mock's by default.
  */
-export function mockFactoryFor(role?: Role, repository: Effect.Effect<WikiFixtureStore> = makeWikiStore(), device: () => Machines = memoryMachines) {
+export function mockFactoryFor(role?: Role, repository: WikiFixtureStore!! = makeWikiStore(), device: () => Machines = memoryMachines) {
 return Layer.effectContext(effect {
   const journal = try MockJournal
   const scope = try Effect.scope
@@ -309,7 +309,7 @@ return Layer.effectContext(effect {
       const retained = appliedIndexes(journaled.map(event => event.seq)).map(index => journaled[index]!)
       if (retained.length < journaled.length) {
         try Metric.update(trimmedJournalEvents, journaled.length - retained.length)
-        try Effect.logInfo("vibelang.mock.restore").pipe(Effect.annotateLogs({ outcome: "journal-trimmed", dropped: journaled.length - retained.length }))
+        try (Effect.logInfo("vibelang.mock.restore") |> Effect.annotateLogs(%, { outcome: "journal-trimmed", dropped: journaled.length - retained.length }))
       }
       try Ref.update(ids, value => restoredCounter(value, restored.seq))
       const state = try Ref.make<State>({ conversation: restored, log: retained })
@@ -330,7 +330,7 @@ return Layer.effectContext(effect {
         dispatch: () => Effect.asVoid(Queue.offer(wake, undefined)),
       }
       const cryptoLayer = Layer.mergeAll(Layer.succeed(Digest.Digest, crypto.digest), Layer.succeed(SecureRandom.SecureRandom, crypto.random))
-      const engine = Context.get(try Layer.buildWithScope(FlowEngine.layerMemory.pipe(Layer.provide(cryptoLayer)), scope), FlowRuntime.FlowRuntime)
+      const engine = Context.get(try Layer.buildWithScope(FlowEngine.layerMemory |> Layer.provide(%, cryptoLayer), scope), FlowRuntime.FlowRuntime)
       const activeTour = try Ref.make("")
       const tourRuns = try Scope.provide(scope)(acquireRelease(Queue.unbounded<TourRun>(), Queue.shutdown))
       // Hands `tour`'s run to the tour sequencer and waits for that run to end. The run's execution id is the tour's, so
@@ -338,7 +338,7 @@ return Layer.effectContext(effect {
       const handTour = (tour: string) => effect {
         const done = try Deferred.make<void>()
         try Queue.offer(tourRuns, { tour, done })
-        try Effect.logInfo("vibelang.mock.tour").pipe(Effect.annotateLogs({ outcome: "handed" }))
+        try (Effect.logInfo("vibelang.mock.tour") |> Effect.annotateLogs(%, { outcome: "handed" }))
         try Deferred.await(done)
       }
       const accepted = (intent: Intent) => Effect.map(record(intent), (decision) => decision.ok)
@@ -379,8 +379,10 @@ return Layer.effectContext(effect {
         // the log keeps the event that ends the tour from falling between the two.
         ended: (tour: string) => scoped(effect {
           const live = try PubSub.subscribe(published)
-          const later = Stream.fromSubscription(live).pipe(Stream.filter((item) => item.conversation === conversation), Stream.map((item) => item.event))
-          return stoppedBy(try Stream.runLast(Stream.concat(Stream.fromIterable((try Ref.get(state)).log), later).pipe(Stream.takeUntil((event) => endsTour(event, tour)))))
+          const later = Stream.fromSubscription(live)
+            |> Stream.filter(%, (item) => item.conversation === conversation)
+            |> Stream.map(%, (item) => item.event)
+          return stoppedBy(try Stream.runLast(Stream.concat(Stream.fromIterable((try Ref.get(state)).log), later) |> Stream.takeUntil(%, (event) => endsTour(event, tour))))
         }),
       }
       const flows = Layer.mergeAll(
@@ -401,18 +403,17 @@ return Layer.effectContext(effect {
             startSandbox: effect (room, operationId) => try (try sandboxForOwner(postOwners.get(payload.post) ?? "")).startSandbox(room, operationId),
           }, effect () => (try Effect.orDie(accounts.current())).id === (postOwners.get(payload.post) ?? "")), "vibelang.reply"))
         })),
-      ).pipe(
-        Layer.provide(Layer.succeed(FlowRuntime.FlowRuntime, engine)),
-        Layer.provide(Layer.mergeAll(Layer.succeed(Posts, posts), Layer.succeed(Tours, tours))),
-        Layer.provide(Layer.mergeAll(Layer.succeed(Digest.Digest, crypto.digest), Layer.succeed(SecureRandom.SecureRandom, crypto.random))),
       )
+        |> Layer.provide(%, Layer.succeed(FlowRuntime.FlowRuntime, engine))
+        |> Layer.provide(%, Layer.mergeAll(Layer.succeed(Posts, posts), Layer.succeed(Tours, tours)))
+        |> Layer.provide(%, Layer.mergeAll(Layer.succeed(Digest.Digest, crypto.digest), Layer.succeed(SecureRandom.SecureRandom, crypto.random)))
       try Layer.buildWithScope(flows, scope)
       // A journal retained mid-reply has no execution left to finish that reply: fail it, so later posts are answered.
       // A retained tour is different: the answer loop runs it again below.
       if (restored.agent === "working" && !isTouring(restored, restored.replying)) {
         try record({ type: "FailReply", id: restored.replying, reason: INTERRUPTED })
         try Metric.update(restoredReplies, 1)
-        try Effect.logInfo("vibelang.mock.restore").pipe(Effect.annotateLogs({ outcome: "reply-failed" }))
+        try (Effect.logInfo("vibelang.mock.restore") |> Effect.annotateLogs(%, { outcome: "reply-failed" }))
       }
       const room: Room = { state, engine }
       try Ref.set(rooms, new Map(all).set(conversation, room))
@@ -519,14 +520,13 @@ return Layer.effectContext(effect {
         const replayed = replayedTo(after, log.length, log.at(-1)?.seq ?? after)
         return Stream.concat(
           Stream.fromIterable(log),
-          Stream.fromSubscription(live).pipe(
-            Stream.filter((item) => liveEvent(item.conversation === conversation, item.event.seq, replayed)),
-            Stream.map((item) => item.event),
-          ),
+          Stream.fromSubscription(live)
+            |> Stream.filter(%, (item) => liveEvent(item.conversation === conversation, item.event.seq, replayed))
+            |> Stream.map(%, (item) => item.event),
         )
       }),
   }
-  return Context.make(Factory, factory).pipe(Context.add(ConversationRead, { read }))
+  return Context.make(Factory, factory) |> Context.add(%, ConversationRead, { read })
 })
 
 }

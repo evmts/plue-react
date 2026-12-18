@@ -18,7 +18,7 @@ const Paged = Schema.Struct({
   ...f, readFailures: Schema.optionalKey(f.readFailures), disconnected: Schema.optionalKey(f.disconnected),
 })
 const Saved = Schema.Union([Paged, Legacy])
-const Compatible = Saved.pipe(Schema.decodeTo(HistoryModel, {
+const Compatible = Saved |> Schema.decodeTo(HistoryModel, {
   decode: SchemaGetter.transform((model) => {
     if (!("history" in model)) return { ...model, readFailures: model.readFailures ?? [], disconnected: model.disconnected ?? false }
     return {
@@ -31,7 +31,7 @@ const Compatible = Saved.pipe(Schema.decodeTo(HistoryModel, {
     }
   }),
   encode: SchemaGetter.passthrough(),
-}))
+})(%)
 
 export const historyModelCodec = {
   id: "json",

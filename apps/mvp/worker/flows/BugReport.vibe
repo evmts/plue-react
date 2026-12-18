@@ -159,15 +159,14 @@ export const observedBell = <E, R>(
   database: Layer.Layer<SqlClient.SqlClient, E, R>,
 ) => {
   const alertId = bugAlertId(report.id)
-  return bell(report).pipe(
-    Effect.provide(database),
-    Effect.tapError((error) =>
-      Effect.logWarning("bug.report.bell").pipe(Effect.annotateLogs({ alertId, errorCode: codeOf(error) }))
-    ),
-    Effect.mapError(() => new BugReportUnavailable({ reason: "database" })),
-    Effect.tap(({ admins }) => Effect.logInfo("bug.report.bell").pipe(Effect.annotateLogs({ alertId, admins }))),
-    Effect.withSpan("bug.report.bell", { attributes: { "smithers.bug_report.id": alertId } }),
-  )
+  return bell(report)
+    |> Effect.provide(%, database)
+    |> Effect.tapError(%, (error) =>
+      Effect.logWarning("bug.report.bell") |> Effect.annotateLogs(%, { alertId, errorCode: codeOf(error) })
+    )
+    |> Effect.mapError(%, () => new BugReportUnavailable({ reason: "database" }))
+    |> Effect.tap(%, ({ admins }) => Effect.logInfo("bug.report.bell") |> Effect.annotateLogs(%, { alertId, admins }))
+    |> Effect.withSpan(%, "bug.report.bell", { attributes: { "smithers.bug_report.id": alertId } })
 }
 
 /**
@@ -204,4 +203,6 @@ export const registration = <E, R>(
       Bell.toLayer((report) => observedBell(report, database)),
       Deliver.toLayer((request) => observedDeliver(request, database)),
     ),
-  ).pipe(Layer.provide(channels), Layer.provideMerge(Action.layerImplementations))
+  )
+    |> Layer.provide(%, channels)
+    |> Layer.provideMerge(%, Action.layerImplementations)

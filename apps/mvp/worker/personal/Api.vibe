@@ -154,11 +154,11 @@ export const make = <E, R>(
   })
 
   /** Check Access on one connection: a tiny real call, a Jev judgment or a token refresh, by its kind. */
-  const testOne = (personId: string, connection: Store.Saved, latency: Effect.Effect<number>) =>
+  const testOne = (personId: string, connection: Store.Saved, latency: number!!) =>
     effect {
       const personal = try PersonalModels
       if (connection.protocol !== null) {
-        const opened = try personal.openConnection(personId, connection.id).pipe(Effect.result)
+        const opened = try (personal.openConnection(personId, connection.id) |> Effect.result(%))
         if (opened._tag === "Failure") {
           const failure = opened.failure
           // Postgres couldn't say: the route answers 503.
@@ -172,7 +172,7 @@ export const make = <E, R>(
         ({ ok: false, latencyMs, code: "unusable", status: null, host: "" }))
       if (Option.isNone(keys)) return try unusable
       if (connection.kind === "jev") {
-        const key = try keys.value.cipher.open(connection, sealContext(personId, connection.keyVersion)).pipe(Effect.option)
+        const key = try (keys.value.cipher.open(connection, sealContext(personId, connection.keyVersion)) |> Effect.option(%))
         if (Option.isNone(key)) return try unusable
         const answered = try judged(personId, connection, key.value, "test", JEV_CHECK)
         const latencyMs = try latency
@@ -181,12 +181,11 @@ export const make = <E, R>(
         return { ok: false, latencyMs, code: failure.code, status: jevStatus(failure) ?? null, host: JEV_HOST } satisfies TestResult
       }
       if (connection.kind === "codex_subscription") {
-        const refreshed = try Subscriptions.fresh(personId, keys.value, true, connection.id).pipe(
-          Effect.provideService(Codex.CodexAuth, codexAuth),
-          Effect.provide(database),
-          Effect.provideContext(context),
-          Effect.result,
-        )
+        const refreshed = try (Subscriptions.fresh(personId, keys.value, true, connection.id)
+          |> Effect.provideService(%, Codex.CodexAuth, codexAuth)
+          |> Effect.provide(%, database)
+          |> Effect.provideContext(%, context)
+          |> Effect.result(%))
         const latencyMs = try latency
         if (refreshed._tag === "Success") return { ok: true, latencyMs, sample: "" } satisfies TestResult
         const status = refreshed.failure instanceof Codex.CodexAuthFailed ? refreshed.failure.status : null
@@ -205,7 +204,9 @@ export const make = <E, R>(
     effect {
       const startedAt = try Clock.currentTimeMillis
       const latency = Effect.map(Clock.currentTimeMillis, (now) => now - startedAt)
-      const saved = try Store.saved(personId).pipe(Effect.provide(database), Effect.provideContext(context))
+      const saved = try (Store.saved(personId)
+        |> Effect.provide(%, database)
+        |> Effect.provideContext(%, context))
       const targets = connectionId === undefined
         ? saved.filter((connection) => connection.active && connection.kind !== "claude_subscription")
         : saved.filter((connection) => connection.id === connectionId)
@@ -221,12 +222,14 @@ export const make = <E, R>(
   /** The person's active Jev connection opened for one call, or none. */
   const openJev = (personId: string) =>
     effect {
-      const saved = try Store.saved(personId).pipe(Effect.provide(database), Effect.provideContext(context))
+      const saved = try (Store.saved(personId)
+        |> Effect.provide(%, database)
+        |> Effect.provideContext(%, context))
       const connection = (try Effect.orDie(Effect.try(() => jevOf(saved)))) as Store.Saved | undefined
       if (connection === undefined) return Option.none()
       const opened = try SecretKeys
       if (Option.isNone(opened)) return Option.none()
-      const key = try opened.value.cipher.open(connection, sealContext(personId, connection.keyVersion)).pipe(Effect.option)
+      const key = try (opened.value.cipher.open(connection, sealContext(personId, connection.keyVersion)) |> Effect.option(%))
       return Option.some({ connection, key })
     }
 
@@ -252,18 +255,17 @@ export const make = <E, R>(
         protocol: null,
         tier: undefined,
       }
-      try PersonalUsage.begin(call).pipe(Effect.provide(database), Effect.provideContext(context))
-      const answered = try Effect.flatMap(Effect.service(Evaluator.Evaluator), (judge) => judge.evaluate(asked)).pipe(
-        Effect.provide(Evaluator.layerVercelGateway({ apiKey: key }).pipe(Layer.provide(FetchHttpClient.layer))),
-        Effect.exit,
-      )
+      try (PersonalUsage.begin(call) |> Effect.provide(%, database) |> Effect.provideContext(%, context))
+      const answered = try (Effect.flatMap(Effect.service(Evaluator.Evaluator), (judge) => judge.evaluate(asked))
+        |> Effect.provide(%, Evaluator.layerVercelGateway({ apiKey: key }) |> Layer.provide(%, FetchHttpClient.layer))
+        |> Effect.exit(%))
       const failure = Exit.isFailure(answered) ? Cause.squash(answered.cause) as Evaluator.EvaluatorError : undefined
       const usage = Exit.isSuccess(answered) ? answered.value.usage : failure?.usage
-      try PersonalUsage.end(call, {
+      try (PersonalUsage.end(call, {
         outcome: failure === undefined ? "success" : "failed",
         usage: { inputTokens: usage?.inputTokens, outputTokens: usage?.outputTokens },
         ...(failure === undefined ? {} : { errorCode: failure.code, httpStatus: jevStatus(failure) }),
-      }, database).pipe(Effect.provideContext(context))
+      }, database) |> Effect.provideContext(%, context))
       return answered
     }
 
@@ -283,9 +285,9 @@ export const make = <E, R>(
         return HttpServerResponse.jsonUnsafe({ code: "refused" }, { status: 409, headers: noStore })
       }
       const key = opened.value.key.value
-      const body = try readBounded(request, MAX_JEV_BODY_BYTES).pipe(Effect.option)
+      const body = try (readBounded(request, MAX_JEV_BODY_BYTES) |> Effect.option(%))
       if (Option.isNone(body)) return refuse(400, "invalid")
-      const asked = try decodeJudgment(body.value).pipe(Effect.option)
+      const asked = try (decodeJudgment(body.value) |> Effect.option(%))
       if (Option.isNone(asked)) return refuse(400, "invalid")
       const answered = try judged(
         personId,
@@ -306,7 +308,7 @@ export const make = <E, R>(
     }
 
   /** One tiny real call with `opened`, settled in the person's ledger: how it went. */
-  const testCall = (personId: string, opened: Opened, latency: Effect.Effect<number>) =>
+  const testCall = (personId: string, opened: Opened, latency: number!!) =>
     effect {
       const { model, modelId, host, protocol, connectionId, credentialNonce } = opened
       const invocationId = randomUuid()
@@ -322,7 +324,7 @@ export const make = <E, R>(
         protocol,
         tier: undefined,
       }
-      try PersonalUsage.begin(call).pipe(Effect.provide(database), Effect.provideContext(context))
+      try (PersonalUsage.begin(call) |> Effect.provide(%, database) |> Effect.provideContext(%, context))
       let usage: ModelEvent.Usage = {}
       let text = ""
       const request = try Effect.orDie(Effect.try(() => ModelRequest.ModelRequest.make({
@@ -332,29 +334,28 @@ export const make = <E, R>(
         tools: [],
         params: ModelRequest.GenerationParams.make({ maxTokens: TEST_MAX_TOKENS }),
       })))
-      const exit = try model.stream(request).pipe(
-        Stream.runForEach((event) =>
+      const exit = try (model.stream(request)
+        |> Stream.runForEach(%, (event) =>
           Effect.sync(() => {
             usage = ModelEvent.settledMessage([{ type: "usage", ...usage }, event]).usage
             if (event.type === "text-delta") text += event.text
           })
-        ),
-        Effect.timeoutOrElse({
+        )
+        |> Effect.timeoutOrElse(%, {
           duration: options.testWithin ?? TEST_WITHIN,
           orElse: () => Effect.fail(new ModelError.ModelError({ code: "call_timeout", message: "The test timed out." })),
-        }),
+        })
         // A request cancelled while the provider answers settles its row too, as interrupted.
-        Effect.onInterrupt(() =>
-          PersonalUsage.end(call, { outcome: "interrupted", usage }, database).pipe(Effect.provideContext(context))
-        ),
-        Effect.exit,
-      )
+        |> Effect.onInterrupt(%, () =>
+          PersonalUsage.end(call, { outcome: "interrupted", usage }, database) |> Effect.provideContext(%, context)
+        )
+        |> Effect.exit(%))
       const failure = Exit.isFailure(exit) ? (try Effect.orDie(Effect.try(() => ModelProxy.failureOf(exit.cause)))) : undefined
-      try PersonalUsage.end(call, {
+      try (PersonalUsage.end(call, {
         outcome: failure === undefined ? "success" : "failed",
         usage,
         ...(failure ?? {}),
-      }, database).pipe(Effect.provideContext(context))
+      }, database) |> Effect.provideContext(%, context))
       const latencyMs = try latency
       return failure === undefined
         ? { ok: true, latencyMs, sample: sampleOf(text) } satisfies TestResult
@@ -383,7 +384,7 @@ export const make = <E, R>(
       fields.code = code
       return HttpServerResponse.jsonUnsafe({ code }, { status, headers: noStore })
     }
-    const response = try (effect {
+    const response = try ((effect {
       const posted = op === "test" || op === "link" || op === "jev"
       if (posted ? request.method !== "POST" : request.method !== "PUT" && request.method !== "DELETE") {
         return HttpServerResponse.empty({ status: 405, headers: { allow: posted ? "POST" : "PUT, DELETE" } })
@@ -395,9 +396,9 @@ export const make = <E, R>(
       // Anyone signed in removes their own model, a person who lost their role included.
       if (op === "delete") {
         const authority = try Effect.orDie(Effect.try(() => WriteAuthority.sessionOf(actor.value)))
-        const started = try starter.start(ModelFlows.Delete, {
+        const started = try (starter.start(ModelFlows.Delete, {
           executionId, payload: { personId, authority: authority ?? null },
-        }).pipe(Effect.result)
+        }) |> Effect.result(%))
         if (started._tag === "Failure") return refuse(503, "unavailable")
         fields.outcome = "deleting"
         return HttpServerResponse.jsonUnsafe({}, { status: 202, headers: noStore })
@@ -420,8 +421,10 @@ export const make = <E, R>(
       if (try refusesPersonOnly(actor.value, "model")) return refuse(403, "forbidden")
       if (Option.isNone(keys)) return refuse(503, "off")
       if (op === "link") {
-        const generation = try Store.linkGeneration(personId).pipe(Effect.provide(database))
-        const device = try Codex.requestCode.pipe(Effect.provideService(Codex.CodexAuth, codexAuth), Effect.result)
+        const generation = try (Store.linkGeneration(personId) |> Effect.provide(%, database))
+        const device = try (Codex.requestCode
+          |> Effect.provideService(%, Codex.CodexAuth, codexAuth)
+          |> Effect.result(%))
         if (device._tag === "Failure") {
           fields.outcome = "refused"
           if (device.failure.status !== null) fields.providerStatus = device.failure.status
@@ -435,10 +438,10 @@ export const make = <E, R>(
         )
         const linkExecutionId = try Effect.orDie(Effect.try(() => writeExecutionId("link", randomUuid())))
         const authority = try Effect.orDie(Effect.try(() => WriteAuthority.sessionOf(actor.value)))
-        const started = try starter.start(ModelFlows.CodexLink, {
+        const started = try (starter.start(ModelFlows.CodexLink, {
           executionId: linkExecutionId,
           payload: { authority: authority ?? null, personId, id: randomUuid(), generation, ...sealed, keyVersion: version },
-        }).pipe(Effect.result)
+        }) |> Effect.result(%))
         if (started._tag === "Failure") return refuse(503, "unavailable")
         fields.outcome = "linking"
         return HttpServerResponse.jsonUnsafe(
@@ -446,18 +449,20 @@ export const make = <E, R>(
           { status: 202, headers: noStore },
         )
       }
-      const body = try readBounded(request, MAX_PUT_BODY_BYTES).pipe(Effect.result)
+      const body = try (readBounded(request, MAX_PUT_BODY_BYTES) |> Effect.result(%))
       if (body._tag === "Failure") {
         return body.failure.reason === "too_large" ? refuse(413, "too_large") : refuse(400, "invalid")
       }
       // A decoding failure would quote its input, the key: it is dropped whole.
-      const decoded = try decodePut(body.success).pipe(Effect.option)
+      const decoded = try (decodePut(body.success) |> Effect.option(%))
       if (Option.isNone(decoded)) return refuse(400, "invalid")
       if (decoded.value.connections.some(({ id }) => id !== undefined && id !== "" && !UUID.test(id))) {
         return refuse(400, "invalid")
       }
       // A key kept without its value must be the one saved at the same base URL: read what the person saved.
-      const saved = try Store.saved(personId).pipe(Effect.provide(database), Effect.provideContext(context))
+      const saved = try (Store.saved(personId)
+        |> Effect.provide(%, database)
+        |> Effect.provideContext(%, context))
       // A list edited from other connections than the saved ones would remove one this device never saw (`model/Store`
       // checks again under its lock).
       const { known } = decoded.value
@@ -477,33 +482,32 @@ export const make = <E, R>(
           )
       })
       const authority = try Effect.orDie(Effect.try(() => WriteAuthority.sessionOf(actor.value)))
-      const started = try starter.start(ModelFlows.Put, {
+      const started = try (starter.start(ModelFlows.Put, {
         executionId,
         payload: { authority: authority ?? null, personId, connections: writes, known },
-      }).pipe(Effect.result)
+      }) |> Effect.result(%))
       if (started._tag === "Failure") return refuse(503, "unavailable")
       fields.outcome = "putting"
       fields.connections = checked.connections.length
       fields.kinds = [...new Set(checked.connections.map((connection) => connection.kind))].join(",")
       return HttpServerResponse.jsonUnsafe({}, { status: 202, headers: noStore })
-    }).pipe(
-      Effect.catchCause((cause) =>
+    })
+      |> Effect.catchCause(%, (cause) =>
         Effect.sync(() => {
           fields.errorCode = codeOf(Cause.squash(cause))
           return refuse(503, "unavailable")
         })
-      ),
-    )
+      ))
     fields.status = response.status
     fields.durationMs = (try Clock.currentTimeMillis) - startedAt
     const outcome = String(fields.outcome ?? fields.code ?? "refused")
     try Metric.update(Metric.withAttributes(requests, { op, outcome }), 1)
     try Effect.annotateCurrentSpan({ "http.response.status_code": response.status, outcome })
-    try Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
+    try (Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
       "personal_model.request",
-    ).pipe(Effect.annotateLogs({ ...fields, outcome }))
+    ) |> Effect.annotateLogs(%, { ...fields, outcome }))
     return response
-  }).pipe(Effect.withSpan("personal_model.request", { kind: "server" }))
+  }) |> Effect.withSpan(%, "personal_model.request", { kind: "server" })
 
   const fetch = effect {
     const request = try HttpServerRequest.HttpServerRequest

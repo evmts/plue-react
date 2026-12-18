@@ -7,9 +7,9 @@ import { callCeilingUsable } from "./budgetDecision.vibe"
 import { SecureRandom } from "effect/crypto"
 
 interface Ledger {
-  readonly checkpoint?: (day: string, key: string, used: number, reported: boolean, ceiling: number) => Effect.Effect<void, unknown>
-  admit(day: string, key: string, ceiling: number): Effect.Effect<boolean, unknown>
-  spend(day: string, key: string, used: number, reported: boolean, ceiling: number): Effect.Effect<void, unknown>
+  readonly checkpoint?: (day: string, key: string, used: number, reported: boolean, ceiling: number) => void!unknown
+  admit(day: string, key: string, ceiling: number): boolean!unknown
+  spend(day: string, key: string, used: number, reported: boolean, ceiling: number): void!unknown
 }
 
 /** The input allowance shared by the agent compactor and each call reservation. */
@@ -31,42 +31,43 @@ export function callBudget(meter: Budget.Service, ledger: Ledger, parent: string
    * One ledger attempt, then accounting unavailable. DUR-2: the flow engine owns retries, never this callback.
    * The model step seals its receipt before recording usage; a failed charge retains its reservation (0030).
    */
-  const steady = <A>(operation: Effect.Effect<A, unknown>) => operation.pipe(
-    Effect.tapError(() => Effect.sync(() => { outage = true })),
-    Effect.mapError(unavailable),
-  )
+  const steady = <A>(operation: A!unknown) => operation
+    |> Effect.tapError(%, () => Effect.sync(() => { outage = true }))
+    |> Effect.mapError(%, unavailable)
   return {
     ...meter,
     ledgerUnavailable: () => outage,
-    reserveCall: request => Effect.gen(function*() {
+    reserveCall: effect (request) => {
       // The run admission prevents work when the day is full. Physical receipts
       // take over its reservation, once; the final run charge is then an idempotent no-op.
-      yield* steady(ledger.spend(admittedDay, parent, 0, true, parentCeiling))
+      try steady(ledger.spend(admittedDay, parent, 0, true, parentCeiling))
       const maximum = request.params.maxTokens
       if (maximum === undefined || !callCeilingUsable(Number.isSafeInteger(maximum), maximum, Number.isSafeInteger(INPUT_CEILING + maximum))) {
-        return yield* Effect.fail(new HarnessError.HarnessError({ code: "engine_failed", message: "The model call has no usable ceiling" }))
+        throw new HarnessError.HarnessError({ code: "engine_failed", message: "The model call has no usable ceiling" })
       }
       const ceiling = INPUT_CEILING + maximum
-      const day = new Date(yield* Clock.currentTimeMillis).toISOString().slice(0, 10)
-      const id = yield* Effect.gen(function*() { return yield* (yield* SecureRandom.SecureRandom).uuidV4() }).pipe(Effect.provide(SecureRandom.layerWebCrypto), Effect.mapError(unavailable))
+      const day = new Date(try Clock.currentTimeMillis).toISOString().slice(0, 10)
+      const id = try (effect { return try (try SecureRandom.SecureRandom).uuidV4() }
+        |> Effect.provide(%, SecureRandom.layerWebCrypto)
+        |> Effect.mapError(%, unavailable))
       const key = `model/${id}`
-      const admitted = yield* steady(ledger.admit(day, key, ceiling))
-      if (!admitted) return yield* Effect.fail(new HarnessError.HarnessError({ code: "engine_failed", cause: { _tag: "vibelang/DailyBudgetExceeded" }, message: "The daily model budget is spent" }))
-      return yield* Schema.encodeEffect(Receipt)({ day, key, ceiling }).pipe(Effect.mapError(unavailable))
-    }),
+      const admitted = try steady(ledger.admit(day, key, ceiling))
+      if (!admitted) throw new HarnessError.HarnessError({ code: "engine_failed", cause: { _tag: "vibelang/DailyBudgetExceeded" }, message: "The daily model budget is spent" })
+      return try (Schema.encodeEffect(Receipt)({ day, key, ceiling }) |> Effect.mapError(%, unavailable))
+    },
     // A checkpoint that cannot reach the ledger is the same outage an admission or a charge meets (review R1 D4,
     // Astra-D4-027): one attempt through `steady`, so the reply fails as the budget's and its outage is counted.
     checkpointCall: ledger.checkpoint === undefined ? undefined : effect (receipt, usage, settled) => {
-      const call = try Schema.decodeUnknownEffect(Receipt)(receipt).pipe(Effect.mapError(unavailable))
-      const usable = try Effect.try(() => usableCall(settled, Budget.reportsTokens(usage))).pipe(Effect.mapError(unavailable))
-      const used = try Effect.try(() => usable ? Budget.tokensOf(usage) : 0).pipe(Effect.mapError(unavailable))
+      const call = try (Schema.decodeUnknownEffect(Receipt)(receipt) |> Effect.mapError(%, unavailable))
+      const usable = try (Effect.try(() => usableCall(settled, Budget.reportsTokens(usage))) |> Effect.mapError(%, unavailable))
+      const used = try (Effect.try(() => usable ? Budget.tokensOf(usage) : 0) |> Effect.mapError(%, unavailable))
       try steady(ledger.checkpoint!(call.day, call.key, used, usable, call.ceiling))
     },
-    recordCall: (receipt, usage, settled) => Effect.gen(function*() {
-      const call = yield* Schema.decodeUnknownEffect(Receipt)(receipt).pipe(Effect.mapError(unavailable))
-      const usable = usableCall(settled, Budget.reportsTokens(usage))
-      const used = usable ? Budget.tokensOf(usage) : 0
-      yield* steady(ledger.spend(call.day, call.key, used, usable, call.ceiling))
-    }),
+    recordCall: effect (receipt, usage, settled) => {
+      const call = try (Schema.decodeUnknownEffect(Receipt)(receipt) |> Effect.mapError(%, unavailable))
+      const usable = try Effect.sync(() => usableCall(settled, Budget.reportsTokens(usage)))
+      const used = usable ? try Effect.sync(() => Budget.tokensOf(usage)) : 0
+      try steady(ledger.spend(call.day, call.key, used, usable, call.ceiling))
+    },
   }
 }

@@ -25,7 +25,9 @@ export const makePairing = effect <E>(client: PairingClient<E>, errorCode: (erro
   const rows = try Collection.local({ id: "chat-attach", schema: Row, getKey: (row) => row.id, initialData: [empty] })
   const query = try LiveQuery.make(q => q.from({ row: rows.tanstack }).findOne())
   let generation = 0
-  const put = (change: Partial<typeof Row.Type>) => rows.update(empty.id, row => void Object.assign(row, change)).pipe(orDie, asVoid)
+  const put = (change: Partial<typeof Row.Type>) => rows.update(empty.id, row => void Object.assign(row, change))
+    |> orDie(%)
+    |> asVoid(%)
   const current = () => rows.tanstack.get(empty.id)
   const send = effect <A>(request: A!E, change: (value: A) => Partial<typeof Row.Type>) => {
     if (current()?.busy) return

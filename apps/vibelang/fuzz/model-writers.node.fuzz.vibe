@@ -54,8 +54,10 @@ function physicalLedger(physical: "refuse" | "fault") {
 /** A wiki draft whose model call the day refuses or cannot record: `budget`, never `draft`. */
 effect function wikiPhysical(physical: "refuse" | "fault") {
   const scripted = try scriptedModel([{ kind: "stream", pieces: [cell(JSON.stringify({ page: "roadmap", text: "# Edited" }))], prompt: 3, completion: 4 }])
-  const agent = wikiAgentLayer.pipe(Layer.provide(Layer.succeed(ChatModel, { model: scripted.model, unusable: "" })))
-  return try within(wikiWriter.pipe(Layer.provide(agent), Layer.provide(Layer.succeed(Spend, physicalLedger(physical)))), effect {
+  const agent = wikiAgentLayer |> Layer.provide(%, Layer.succeed(ChatModel, { model: scripted.model, unusable: "" }))
+  return try within(wikiWriter
+    |> Layer.provide(%, agent)
+    |> Layer.provide(%, Layer.succeed(Spend, physicalLedger(physical))), effect {
     const result = try Effect.result((try WikiWriter).draft({ page: "roadmap", source: "# Page", ask: "Shorter." }))
     return result._tag === "Success" ? "ok" : result.failure.reason as string
   })
@@ -65,7 +67,9 @@ effect function wikiPhysical(physical: "refuse" | "fault") {
 effect function reviewPhysical(reviewer: "astra" | "sol" | "fable" | "opus", physical: "refuse" | "fault") {
   const scripted = try scriptedModel([{ kind: "stream", pieces: [cell(JSON.stringify({ verdict: "LGTM", grade: "A", review: "Fine." }))], prompt: 2, completion: 2 }])
   const values = { ...scripted.values, [`SPEC_REVIEW_${reviewer.toUpperCase()}`]: JSON.stringify(scripted.record) }
-  const layer = liveSpecificationReviewers.pipe(Layer.provide(Layer.succeed(Spend, physicalLedger(physical))), Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(values))))
+  const layer = liveSpecificationReviewers
+    |> Layer.provide(%, Layer.succeed(Spend, physicalLedger(physical)))
+    |> Layer.provide(%, ConfigProvider.layer(ConfigProvider.fromUnknown(values)))
   const spec = { revision: 1, text: "spec", astra: unansweredSpecificationReview(), sol: unansweredSpecificationReview(), fable: unansweredSpecificationReview(), opus: unansweredSpecificationReview() }
   return try within(layer, effect {
     const result = try Effect.result((try SpecificationReviewers).review(reviewer, spec))
@@ -89,7 +93,9 @@ effect function wikiSettlementDown(ask: string) {
   const { log, spend } = unchargeable()
   const agent = Layer.succeed(WikiDraftAgent, { available: true, run: (request) => succeed({ page: request.page, text: `${request.source}${ask}` }) })
   const before = try spendFailures("wiki")
-  const outcome = try virtually(within(wikiWriter.pipe(Layer.provide(agent), Layer.provide(Layer.succeed(Spend, spend))), effect {
+  const outcome = try virtually(within(wikiWriter
+    |> Layer.provide(%, agent)
+    |> Layer.provide(%, Layer.succeed(Spend, spend)), effect {
     const result = try Effect.result((try WikiWriter).draft({ page: "roadmap", source: "# Page", ask }))
     return result._tag === "Success" ? "ok" : result.failure.reason as string
   }), 300)
@@ -101,17 +107,19 @@ effect function wikiUnreadableUsage(ask: string) {
   const { log, spend } = ledger("admit")
   const agent = Layer.succeed(WikiDraftAgent, { available: true, run: (request) => succeed({ page: request.page, text: `${request.source}${ask}` }) })
   const logs = try capturedLogs()
-  const outcome = try within(Layer.mergeAll(wikiWriter.pipe(Layer.provide(agent), Layer.provide(Layer.succeed(Spend, spend))), unreadableJournal), effect {
+  const outcome = try (within(Layer.mergeAll(wikiWriter
+    |> Layer.provide(%, agent)
+    |> Layer.provide(%, Layer.succeed(Spend, spend)), unreadableJournal), effect {
     const result = try Effect.result((try WikiWriter).draft({ page: "roadmap", source: "# Page", ask }))
     return result._tag === "Success" ? "ok:" + result.success.text : result.failure.reason as string
-  }).pipe(Effect.provide(logs.layer))
+  }) |> Effect.provide(%, logs.layer))
   return outcome === `ok:# Page${ask}` && log.spent === 1 && usageUnavailable(try logs.lines)
 }
 
 /** No admission means no agent and no charge; a charge follows exactly one admitted attempt. */
 it.live("wiki/writer", () => run("wiki/writer", WikiInput, (input) => scoped(effect {
   // The agent itself refuses with no model, even when asked past the writer's own check.
-  const bare = try Effect.provide(WikiDraftAgent, wikiAgentLayer.pipe(Layer.provide(Layer.succeed(ChatModel, { model: undefined, unusable: "unset" }))))
+  const bare = try Effect.provide(WikiDraftAgent, wikiAgentLayer |> Layer.provide(%, Layer.succeed(ChatModel, { model: undefined, unusable: "unset" })))
   const refusal = try Effect.flip(bare.run({ page: input.page, source: "# Page", ask: input.ask }, undefined as never) as never as Effect<never, WikiFailure>)
   if (bare.available || refusal.reason !== "no-model") return false
   if (!(try wikiSettlementDown(input.ask)) || !(try wikiUnreadableUsage(input.ask))) return false
@@ -125,8 +133,8 @@ it.live("wiki/writer", () => run("wiki/writer", WikiInput, (input) => scoped(eff
       if (input.agent === "fails") throw new WikiFailure({ reason: "draft" })
       return { page: request.page, text: `${request.source}${request.ask}` }
     },
-  }) : wikiAgentLayer.pipe(Layer.provide(Layer.succeed(ChatModel, input.agent === "no-model" ? { model: undefined, unusable: "unset" } : { model: (try scriptedModel(FAILING)).model, unusable: "" })))
-  const writer = wikiWriter.pipe(Layer.provide(agent), Layer.provide(Layer.succeed(Spend, spend)))
+  }) : (wikiAgentLayer |> Layer.provide(%, Layer.succeed(ChatModel, input.agent === "no-model" ? { model: undefined, unusable: "unset" } : { model: (try scriptedModel(FAILING)).model, unusable: "" })))
+  const writer = wikiWriter |> Layer.provide(%, agent) |> Layer.provide(%, Layer.succeed(Spend, spend))
   const answer = try within(writer, effect {
     const result = try Effect.result((try WikiWriter).draft({ page: input.page, source: "# Page", ask: input.ask }))
     return result._tag === "Success" ? "ok" : result.failure.reason as string
@@ -143,7 +151,9 @@ effect function reviewSettlementDown(reviewer: "astra" | "sol" | "fable" | "opus
   const { log, spend } = unchargeable()
   const scripted = try scriptedModel([{ kind: "stream", pieces: [cell(JSON.stringify({ verdict: "LGTM", grade: "A", review: "Fine." }))], prompt: 2, completion: 2 }])
   const values = { ...scripted.values, [`SPEC_REVIEW_${reviewer.toUpperCase()}`]: JSON.stringify(scripted.record) }
-  const layer = liveSpecificationReviewers.pipe(Layer.provide(Layer.succeed(Spend, spend)), Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(values))))
+  const layer = liveSpecificationReviewers
+    |> Layer.provide(%, Layer.succeed(Spend, spend))
+    |> Layer.provide(%, ConfigProvider.layer(ConfigProvider.fromUnknown(values)))
   const spec = { revision, text: "spec", astra: unansweredSpecificationReview(), sol: unansweredSpecificationReview(), fable: unansweredSpecificationReview(), opus: unansweredSpecificationReview() }
   const before = try spendFailures("specification")
   const outcome = try virtually(within(layer, effect {
@@ -161,13 +171,15 @@ effect function reviewUnreadableUsage(reviewer: "astra" | "sol" | "fable" | "opu
   const { log, spend } = ledger("admit")
   const scripted = try scriptedModel([{ kind: "stream", pieces: [cell(JSON.stringify({ verdict: "LGTM", grade: "A", review: "Fine." }))], prompt: 2, completion: 2 }])
   const values = { ...scripted.values, [`SPEC_REVIEW_${reviewer.toUpperCase()}`]: JSON.stringify(scripted.record) }
-  const layer = liveSpecificationReviewers.pipe(Layer.provide(Layer.succeed(Spend, spend)), Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(values))))
+  const layer = liveSpecificationReviewers
+    |> Layer.provide(%, Layer.succeed(Spend, spend))
+    |> Layer.provide(%, ConfigProvider.layer(ConfigProvider.fromUnknown(values)))
   const spec = { revision: 1, text: "spec", astra: unansweredSpecificationReview(), sol: unansweredSpecificationReview(), fable: unansweredSpecificationReview(), opus: unansweredSpecificationReview() }
   const logs = try capturedLogs()
-  const outcome = try within(Layer.mergeAll(layer, unreadableJournal), effect {
+  const outcome = try (within(Layer.mergeAll(layer, unreadableJournal), effect {
     const result = try Effect.result((try SpecificationReviewers).review(reviewer, spec))
     return result._tag === "Success" ? "ok" : result.failure.reason as string
-  }).pipe(Effect.provide(logs.layer))
+  }) |> Effect.provide(%, logs.layer))
   return outcome === "review" && log.spent === 1 && log.calls === 0 && (try scripted.calls) === 0 && usageUnavailable(try logs.lines)
 }
 
@@ -175,7 +187,9 @@ effect function reviewUnreadableUsage(reviewer: "astra" | "sol" | "fable" | "opu
 effect function keylessReviewer(reviewer: "astra" | "sol" | "fable" | "opus") {
   const { log, spend } = ledger("admit")
   const scripted = try scriptedModel(FAILING)
-  const layer = liveSpecificationReviewers.pipe(Layer.provide(Layer.succeed(Spend, spend)), Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ [`SPEC_REVIEW_${reviewer.toUpperCase()}`]: JSON.stringify(scripted.record) }))))
+  const layer = liveSpecificationReviewers
+    |> Layer.provide(%, Layer.succeed(Spend, spend))
+    |> Layer.provide(%, ConfigProvider.layer(ConfigProvider.fromUnknown({ [`SPEC_REVIEW_${reviewer.toUpperCase()}`]: JSON.stringify(scripted.record) })))
   const spec = { revision: 1, text: "spec", astra: unansweredSpecificationReview(), sol: unansweredSpecificationReview(), fable: unansweredSpecificationReview(), opus: unansweredSpecificationReview() }
   const outcome = try within(layer, effect {
     const result = try Effect.result((try SpecificationReviewers).review(reviewer, spec))
@@ -193,7 +207,9 @@ it.live("specification/reviewers", () => run("specification/reviewers", Reviewer
   const name = `SPEC_REVIEW_${input.reviewer.toUpperCase()}`
   const failing = input.bound === "refused" ? try scriptedModel(FAILING) : undefined
   const values = { ...failing?.values, ...(failing !== undefined ? { [name]: JSON.stringify(failing.record) } : input.bound === "broken" ? { [name]: "{not json" } : {}) }
-  const layer = liveSpecificationReviewers.pipe(Layer.provide(Layer.succeed(Spend, spend)), Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(values))))
+  const layer = liveSpecificationReviewers
+    |> Layer.provide(%, Layer.succeed(Spend, spend))
+    |> Layer.provide(%, ConfigProvider.layer(ConfigProvider.fromUnknown(values)))
   const spec = { revision: input.revision, text: input.text, astra: unansweredSpecificationReview(), sol: unansweredSpecificationReview(), fable: unansweredSpecificationReview(), opus: unansweredSpecificationReview() }
   const outcome = try Effect.exit(within(layer, effect {
     const result = try Effect.result((try SpecificationReviewers).review(input.reviewer, spec))
@@ -216,8 +232,8 @@ it.live("wiki/writer-answers", () => run("wiki/writer-answers", WikiAnswer, ({ a
   const output = answer === "other-page" ? { page: "index", text: "# X" } : answer === "blank" ? { page, text: "   " } : answer === "not-a-draft" ? { nope: 1 } : { page, text: "# Edited" }
   const script = answer === "unavailable" ? { kind: "status" as const, status: 400, code: "invalid" } : { kind: "stream" as const, pieces: [answer === "no-cell" ? "prose only" : cell(JSON.stringify(output))], prompt: 3, completion: 4 }
   const scripted = try scriptedModel([script])
-  const agent = wikiAgentLayer.pipe(Layer.provide(Layer.succeed(ChatModel, { model: scripted.model, unusable: "" })))
-  const writer = wikiWriter.pipe(Layer.provide(agent), Layer.provide(Layer.succeed(Spend, spend)))
+  const agent = wikiAgentLayer |> Layer.provide(%, Layer.succeed(ChatModel, { model: scripted.model, unusable: "" }))
+  const writer = wikiWriter |> Layer.provide(%, agent) |> Layer.provide(%, Layer.succeed(Spend, spend))
   const outcome = try within(writer, effect {
     const result = try Effect.result((try WikiWriter).draft({ page, source: "# Page", ask }))
     return result._tag === "Success" ? "ok:" + result.success.text : result.failure.reason as string
@@ -233,7 +249,9 @@ it.live("specification/reviewer-answers", () => run("specification/reviewer-answ
   const { log, spend } = ledger("admit")
   const scripted = try scriptedModel([{ kind: "stream", pieces: [cell(JSON.stringify({ verdict: input.verdict, grade: input.grade, review: input.review }))], prompt: 2, completion: 2 }])
   const values = { ...scripted.values, [`SPEC_REVIEW_${input.reviewer.toUpperCase()}`]: JSON.stringify(scripted.record) }
-  const layer = liveSpecificationReviewers.pipe(Layer.provide(Layer.succeed(Spend, spend)), Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(values))))
+  const layer = liveSpecificationReviewers
+    |> Layer.provide(%, Layer.succeed(Spend, spend))
+    |> Layer.provide(%, ConfigProvider.layer(ConfigProvider.fromUnknown(values)))
   const spec = { revision: input.revision, text: "spec", astra: unansweredSpecificationReview(), sol: unansweredSpecificationReview(), fable: unansweredSpecificationReview(), opus: unansweredSpecificationReview() }
   const outcome = try within(layer, effect {
     const result = try Effect.result((try SpecificationReviewers).review(input.reviewer, spec))
@@ -393,7 +411,7 @@ function replyServices(model: HostModelService, log: { finished: Array<string>; 
 it.live("reply/actions-bound", () => run("reply/actions-bound", ActionsInput, (input) => scoped(effect {
   const log = { finished: [] as Array<string>, failed: [] as Array<string> }
   const announced: Array<string> = []
-  const actions = Context.get(try Layer.build(MockActions({ role: "contributor", actor: "agent" }).pipe(Layer.provide(MockFactory))), Actions)
+  const actions = Context.get(try Layer.build(MockActions({ role: "contributor", actor: "agent" }) |> Layer.provide(%, MockFactory)), Actions)
   const start = input.start ? `var started = await ctx.call("vibelang/actions/Start", { flow: "vibelang/Post", input: { text: ${JSON.stringify(input.text)} } });\n` : "var started = null;\n"
   const code = "```cell\nvar listed = await ctx.call(\"vibelang/actions/List\", {});\n" + start + "ctx.done(JSON.stringify({ listed: listed, started: started }));\n```"
   const scripted = try scriptedModel([{ kind: "stream", pieces: [code], prompt: 3, completion: 4 }])

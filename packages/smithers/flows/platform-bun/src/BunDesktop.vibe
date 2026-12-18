@@ -26,7 +26,7 @@ function observed<A, E, R>(operation: string, body: A!E!R) {
   return withSpan(effect {
     const result = try exit(body)
     const outcome = Exit.isSuccess(result) ? "done" : "failed"
-    try Effect.logInfo("desktop.native").pipe(Effect.annotateLogs({ operation, outcome }))
+    try (Effect.logInfo("desktop.native") |> Effect.annotateLogs(%, { operation, outcome }))
     try Metric.update(Metric.withAttributes(Metric.counter("desktop_native_operations", { incremental: true }), { operation, outcome }), 1)
     return try result
   }, `desktop.native.${operation}`)
@@ -56,7 +56,7 @@ const implementation = Layer.effect(DesktopWindow, effect {
         }),
         catch: () => new DesktopUnavailable(),
       })
-      try Scope.addFinalizer(scope, observed("close", Effect.try({ try: () => window.close(), catch: () => new DesktopUnavailable() })).pipe(Effect.orDie))
+      try Scope.addFinalizer(scope, observed("close", Effect.try({ try: () => window.close(), catch: () => new DesktopUnavailable() })) |> Effect.orDie(%))
       // Electrobun 1.x stores constructor rules in JS but applies native rules through this public setter.
       try Effect.try({ try: () => window.webview.setNavigationRules(["^*", `${new URL(url).origin}/*`]), catch: () => new DesktopUnavailable() })
     }),
@@ -77,7 +77,7 @@ const implementation = Layer.effect(DesktopWindow, effect {
 })
 
 /** Compose the native seam with an explicit external binding service. */
-export const layerWith = (loader: NativeLoader.Shape) => implementation.pipe(Layer.provide(Layer.succeed(NativeLoader, loader)))
+export const layerWith = (loader: NativeLoader.Shape) => implementation |> Layer.provide(%, Layer.succeed(NativeLoader, loader))
 
 /** Load the supported Electrobun peer lazily at the host boundary. */
 export const layer = layerWith({ load: observed("load", tryPromise({ try: () => import("#electrobun"), catch: () => new DesktopUnavailable() })) })

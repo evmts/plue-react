@@ -40,7 +40,9 @@ const namespaces = (env: Env) => ({ conversations: named(env.CONVERSATION), acco
 
 async function entry(request: Request, env: Env, props: Record<string, unknown>) {
   const program = apiFetch(namespaces(env), signedOutGateway as never, "bench-commit", succeed(props))
-  return HttpServerResponse.toWeb(await runPromise(program.pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request)), Effect.provide(noRuntime)) as never))
+  return HttpServerResponse.toWeb(await runPromise((program
+    |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request))
+    |> Effect.provide(%, noRuntime)) as never))
 }
 
 /** The entrypoint a conversation's alarm calls back into, as `Cloudflare.toHttpClient` adapts it. */
@@ -57,20 +59,25 @@ class ObjectHost {
   readonly api: Promise<Api>
   constructor(body: unknown, env: Env) {
     const scope = runSync(Scope.make())
-    this.api = runPromise((body as Effect.Effect<Api, never, Scope.Scope>).pipe(Effect.provideService(Scope.Scope, scope), Effect.provide(noRuntime), Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(env)))) as never)
+    this.api = runPromise(((body as Api!never!Scope.Scope)
+      |> Effect.provideService(%, Scope.Scope, scope)
+      |> Effect.provide(%, noRuntime)
+      |> Effect.provide(%, ConfigProvider.layer(ConfigProvider.fromUnknown(env)))) as never)
   }
   async fetch(request: Request): Promise<Response> {
     const api = await this.api
     if (new URL(request.url).pathname === "/__rpc") {
       const { method, args } = await request.json() as { readonly method: string; readonly args: ReadonlyArray<unknown> }
-      const value = await runPromise(Effect.provide((api[method] as (...args: ReadonlyArray<unknown>) => Effect.Effect<unknown>)(...args), noRuntime) as never)
+      const value = await runPromise(Effect.provide((api[method] as (...args: ReadonlyArray<unknown>) => unknown!!)(...args), noRuntime) as never)
       return json({ value })
     }
-    return HttpServerResponse.toWeb(await runPromise((api.fetch as Effect.Effect<HttpServerResponse.HttpServerResponse>).pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request)), Effect.provide(noRuntime)) as never))
+    return HttpServerResponse.toWeb(await runPromise(((api.fetch as HttpServerResponse.HttpServerResponse!!)
+      |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request))
+      |> Effect.provide(%, noRuntime)) as never))
   }
   async alarm(): Promise<void> {
     const api = await this.api
-    if (api.alarm !== undefined) await runPromise(Effect.provide((api.alarm as () => Effect.Effect<void>)(), noRuntime) as never)
+    if (api.alarm !== undefined) await runPromise(Effect.provide((api.alarm as () => void!!)(), noRuntime) as never)
   }
 }
 
@@ -85,7 +92,7 @@ export class ProjectAccounts extends ObjectHost {
     super(effect {
       const model = try Effect.orDie(configured(env, chatModel()))
       // readSetup builds the GitHub layer, which needs a Scope; without one configured() answers undefined (sign-in off).
-      const setup = try Effect.orDie(scoped(configured(env, Accounts.configured()).pipe(Effect.provide(FetchHttpClient.layer))))
+      const setup = try Effect.orDie(scoped(configured(env, Accounts.configured()) |> Effect.provide(%, FetchHttpClient.layer)))
       return try accountsObject(stateOf(state), named(env.BUDGET), model, setup, try Effect.provide(HttpClient.HttpClient, FetchHttpClient.layer))
     }, env)
   }
@@ -112,7 +119,9 @@ export default {
         const role = try identity.role(principal.owner)
         return { principal, role }
       }
-      return json(await runPromise(answer.pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request)), Effect.provide(noRuntime)) as never))
+      return json(await runPromise((answer
+        |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request))
+        |> Effect.provide(%, noRuntime)) as never))
     }
     if (url.pathname.startsWith("/__object/")) {
       const [, , kind, name, method] = url.pathname.split("/")

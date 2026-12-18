@@ -6,7 +6,7 @@ import { makeDurableObjectBridge, makeWorkerBridge } from "@alchemy.run/cloudfla
 import entrypoint from "../../worker/Api.vibe"
 
 // Alchemy's generated entry is untyped JavaScript; the Worker's provider requirement is satisfied at deploy, not here.
-const meta = { entrypoint: entrypoint as unknown as Effect.Effect<Record<string, any>>, stack: { name: "vibelang", stage: "workerd-test" } }
+const meta = { entrypoint: entrypoint as unknown as Record<string, any>!!, stack: { name: "vibelang", stage: "workerd-test" } }
 
 export default makeWorkerBridge(WorkerEntrypoint, meta)
 

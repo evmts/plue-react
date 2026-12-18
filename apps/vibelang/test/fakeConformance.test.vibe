@@ -252,7 +252,7 @@ it.live("every real GitHub recording conforms to the fuzz fake", () => scoped(ef
           if (typeof body.sub_issue_id === "number") body.sub_issue_id = identities.get("issue:id:" + body.sub_issue_id) ?? body.sub_issue_id
           wire = HttpClientRequest.bodyJsonUnsafe(wire, body)
         }
-        const actual = try client.execute(wire).pipe(Effect.mapError(() => new Error(context + " differing field $.transport")))
+        const actual = try (client.execute(wire) |> Effect.mapError(%, () => new Error(context + " differing field $.transport")))
         expect(actual.status, context + " differing field $.status").toBe(response.status)
         const next = (headers: Readonly<Record<string, string>>) => {
           const link = /<([^>]+)>;\s*rel="next"/.exec(headers["link"] ?? "")?.[1]
@@ -264,12 +264,12 @@ it.live("every real GitHub recording conforms to the fuzz fake", () => scoped(ef
         expect(next(actual.headers), context + " differing field $.headers.link.next").toBe(next(response.headers))
         expect(actual.headers["retry-after"], context + " differing field $.headers.retry-after").toBe(response.headers["retry-after"])
         if (response.status === 204) { expect(try actual.text, context + " differing field $.body").toBe(""); exchanges++; continue }
-        const answered = try actual.json.pipe(Effect.mapError(() => new Error(context + " differing field $.body (JSON)")))
+        const answered = try (actual.json |> Effect.mapError(%, () => new Error(context + " differing field $.body (JSON)")))
         const answer = recording.label !== undefined && request.method === "GET" && /\/issues$/.test(url.pathname) && Array.isArray(answered) ? answered.filter(keptInIssueList(recording.label)) : answered
         const decoder = responseSchema(url.pathname, response.status)
         expect(decoder, context + " missing decoder coverage").toBeDefined()
-        const realDecoded = try Schema.decodeUnknownEffect(decoder!)(response.body).pipe(Effect.mapError(() => new Error(context + " differing field $.body (GitHub decoder)")))
-        const fakeDecoded = try Schema.decodeUnknownEffect(decoder!)(answer).pipe(Effect.mapError(() => new Error(context + " differing field $.body (fake decoder)")))
+        const realDecoded = try (Schema.decodeUnknownEffect(decoder!)(response.body) |> Effect.mapError(%, () => new Error(context + " differing field $.body (GitHub decoder)")))
+        const fakeDecoded = try (Schema.decodeUnknownEffect(decoder!)(answer) |> Effect.mapError(%, () => new Error(context + " differing field $.body (fake decoder)")))
         const kind = /\/issues(?:\/\d+(?:\/sub_issues)?)?$/.test(url.pathname) ? "issue"
           : /\/pulls(?:\/\d+)?$/.test(url.pathname) ? "pull"
           : /\/comments$/.test(url.pathname) ? "comment"
@@ -300,12 +300,12 @@ it.live("every real GitHub recording conforms to the fuzz fake", () => scoped(ef
         if (field !== undefined) failures.push(context + " differing field " + field + (Array.isArray(realDecoded) ? ` recorded${rows(realDecoded)} fake${rows(fakeDecoded)}` : ""))
         exchanges++
       }
-      try Effect.logInfo("fake conformance recording").pipe(Effect.annotateLogs({ recording: name, exchanges: recording.exchanges.length }))
+      try (Effect.logInfo("fake conformance recording") |> Effect.annotateLogs(%, { recording: name, exchanges: recording.exchanges.length }))
     }
     expect(github).toBeGreaterThan(0)
     expect(others, "every OTHER_CONTRACTS recording exists").toBe(Object.keys(OTHER_CONTRACTS).length)
     expect(failures).toEqual([])
     try Metric.update(Metric.counter("vibelang.test.fake_conformance.exchanges"), exchanges)
-    try Effect.logInfo("fake conformance complete").pipe(Effect.annotateLogs({ recordings: names.length, exchanges }))
+    try (Effect.logInfo("fake conformance complete") |> Effect.annotateLogs(%, { recordings: names.length, exchanges }))
   }
-}).pipe(Effect.withSpan("vibelang.test.fake_conformance")))
+}) |> Effect.withSpan(%, "vibelang.test.fake_conformance"))

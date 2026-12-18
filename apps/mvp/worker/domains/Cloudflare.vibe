@@ -145,21 +145,20 @@ export const make = (options: Options) =>
 
     /** One request: its status and body, or `ProviderUnavailable` when Cloudflare didn't answer in time. */
     const send = (request: HttpClientRequest.HttpClientRequest) =>
-      http.execute(HttpClientRequest.bearerToken(request, Redacted.value(options.token))).pipe(
-        Effect.flatMap((response) => Effect.map(response.text, (text) => ({ status: response.status, body: parse(text) }))),
-        Effect.mapError(() => new ProviderUnavailable({ code: "unreachable" })),
-        Effect.timeoutOrElse({
+      http.execute(HttpClientRequest.bearerToken(request, Redacted.value(options.token)))
+        |> Effect.flatMap(%, (response) => Effect.map(response.text, (text) => ({ status: response.status, body: parse(text) })))
+        |> Effect.mapError(%, () => new ProviderUnavailable({ code: "unreachable" }))
+        |> Effect.timeoutOrElse(%, {
           duration: REQUEST_TIMEOUT,
           orElse: () => Effect.fail(new ProviderUnavailable({ code: "timeout" })),
-        }),
-      )
+        })
 
     /** A status Cloudflare didn't answer with success as `ProviderUnavailable`, named by status. */
     const unavailable = (status: number) => Effect.fail(new ProviderUnavailable({ code: `http_${status}` }))
 
     const find = (hostname: string) =>
-      send(HttpClientRequest.get(base, { urlParams: { hostname } })).pipe(
-        Effect.flatMap(({ status, body }) =>
+      send(HttpClientRequest.get(base, { urlParams: { hostname } }))
+        |> Effect.flatMap(%, ({ status, body }) =>
           status === 200 && Array.isArray(body.result)
             ? Effect.succeed(
               Option.fromUndefinedOr((body.result as ReadonlyArray<CustomHostname>).find((custom) =>
@@ -167,14 +166,12 @@ export const make = (options: Options) =>
               )),
             )
             : unavailable(status)
-        ),
-      )
+        )
 
     const create = (hostname: string) =>
       send(
-        HttpClientRequest.post(base).pipe(
-          HttpClientRequest.bodyJsonUnsafe({ hostname, ssl: { method: "http", type: "dv" } }),
-        ),
+        HttpClientRequest.post(base)
+          |> HttpClientRequest.bodyJsonUnsafe(%, { hostname, ssl: { method: "http", type: "dv" } }),
       )
 
     const ensure: Provider["ensure"] = effect (hostname) => {
@@ -194,20 +191,18 @@ export const make = (options: Options) =>
     }
 
     const status: Provider["status"] = (id) =>
-      send(HttpClientRequest.get(`${base}/${encodeURIComponent(id)}`)).pipe(
-        Effect.flatMap(({ status, body }) =>
+      send(HttpClientRequest.get(`${base}/${encodeURIComponent(id)}`))
+        |> Effect.flatMap(%, ({ status, body }) =>
           status === 200
             ? Effect.succeed(Option.some(registrationOf(body.result as CustomHostname, options.target)))
             : status === 404
             ? Effect.succeed(Option.none())
             : unavailable(status)
-        ),
-      )
+        )
 
     const remove: Provider["remove"] = (id) =>
-      send(HttpClientRequest.delete(`${base}/${encodeURIComponent(id)}`)).pipe(
-        Effect.flatMap(({ status }) => status === 200 || status === 404 ? Effect.void : unavailable(status)),
-      )
+      send(HttpClientRequest.delete(`${base}/${encodeURIComponent(id)}`))
+        |> Effect.flatMap(%, ({ status }) => status === 200 || status === 404 ? Effect.void : unavailable(status))
 
     return { name: "cloudflare", target: options.target, zone: options.zone, ensure, status, remove } satisfies Provider
   }

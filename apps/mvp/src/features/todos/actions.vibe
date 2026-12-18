@@ -86,20 +86,18 @@ export const configureStack = effect (
   try orDie(view.update(VIEW, (row) => {
     row.settingsOutcome = { status: "saving" }
   }))
-  const outcome = try client.change(
+  const outcome = try (client.change(
     owner,
     name,
     { opId: try sync(() => WebCryptoReference.defaultValue().randomUUID()), op: "configure", lanes: settings.lanes, maxOpen: settings.maxOpen, base: settings.base },
-  ).pipe(
-    Effect.as({ status: "saved" as const }),
-    catchTag("ChangeNotTaken", (error) => {
-      const code = error.code ?? "unavailable"
-      return logWarning("todos.configure").pipe(
-        annotateLogs({ feature: "todos", code }),
-        Effect.as({ status: "failed" as const, code }),
-      )
-    }),
   )
+    |> Effect.as(%, { status: "saved" as const })
+    |> catchTag(%, "ChangeNotTaken", (error) => {
+      const code = error.code ?? "unavailable"
+      return logWarning("todos.configure")
+        |> annotateLogs(%, { feature: "todos", code })
+        |> Effect.as(%, { status: "failed" as const, code })
+    }))
   try orDie(view.update(VIEW, (row) => {
     row.settingsOutcome = outcome
   }))
@@ -133,7 +131,9 @@ const setCommitting = effect (id: string, committing: boolean) => {
 
 /** Stable for an unchanged draft snapshot; its content never enters the flow's recorded identity. */
 const commitIdentity = (draft: Draft) => ({ namespace: OP_ID_NAMESPACE, value: JSON.stringify([draft.id, draft.repo, draft.title.trim(), draft.prompt, draft.acceptance, draft.issue ?? null, draft.after === undefined ? "default" : draft.after]) })
-const commitExecutionId = (draft: Draft) => Uuid.v5(OP_ID_NAMESPACE, commitIdentity(draft).value).pipe(Effect.provide(WebCrypto.layer), orDie)
+const commitExecutionId = (draft: Draft) => Uuid.v5(OP_ID_NAMESPACE, commitIdentity(draft).value)
+  |> Effect.provide(%, WebCrypto.layer)
+  |> orDie(%)
 
 /** Commit retains its draft until the device durably admits its snapshot. */
 export const commit = effect (id: string) => {
@@ -153,7 +153,7 @@ export const commit = effect (id: string) => {
   const admission = try beginAdmission("todo/commit", payload, commitIdentity(draft), id)
   if (Option.isNone(admission)) { try setCommitting(id, false); return undefined }
   const executionId = try executionOf(admission.value)
-  const opId = try Uuid.v5(OP_ID_NAMESPACE, executionId).pipe(Effect.provide(WebCrypto.layer), orDie)
+  const opId = try (Uuid.v5(OP_ID_NAMESPACE, executionId) |> Effect.provide(%, WebCrypto.layer) |> orDie(%))
   try identifyAdmission(admission.value, executionId, opId)
   const { kept } = try store.queue({ ...payload, id: opId, op: "commit", number: 0, acceptance: draft.acceptance })
   let cleaned = true
@@ -165,7 +165,9 @@ export const commit = effect (id: string) => {
         admission.value.commandId, "todo/commit", "source",
       ) |> Effect.as(%, true)) catch () => false
     }
-    try flows.dispatch("todo/commit", payload, { door: "button", executionId }).pipe(ignore, forkIn(store.scope, { startImmediately: true }))
+    try (flows.dispatch("todo/commit", payload, { door: "button", executionId })
+      |> ignore(%)
+      |> forkIn(%, store.scope, { startImmediately: true }))
   }
   try finishAdmission(admission.value, kept, cleaned)
   try setCommitting(id, false)
@@ -177,7 +179,7 @@ export const commit = effect (id: string) => {
 const record = (action: "edit" | "discard" | "discard_draft", fields: Record<string, string>) =>
   andThen(
     Metric.update(Metric.withAttributes(pendingActions, { action }), 1),
-    logInfo("todos.pending").pipe(annotateLogs({ ...fields, action, feature: "todos" })),
+    logInfo("todos.pending") |> annotateLogs(%, { ...fields, action, feature: "todos" }),
   )
 
 /** Discard on draft `id`: it goes. */
@@ -224,7 +226,7 @@ const admitChange = effect (op: "drop" | "retry" | "attach", owner: string, name
   const admission = try beginAdmission(flowOfChange[op], payload)
   if (Option.isNone(admission)) {
     const row: Requested = { ...payload, id: try sync(() => WebCryptoReference.defaultValue().randomUUID()), repoId: repoId(owner, name), op, title: "", prompt: "", acceptance: [], queuedAt: try Clock.currentTimeMillis, status: "not_sent", reason: null, taken: null }
-    try store.view.update(VIEW, view => { view.admissionFailures = [...view.admissionFailures ?? [], { ...row, acceptance: [...row.acceptance] }] }).pipe(orDie)
+    try (store.view.update(VIEW, view => { view.admissionFailures = [...view.admissionFailures ?? [], { ...row, acceptance: [...row.acceptance] }] }) |> orDie(%))
     // Refusal is visible synchronously. Persist its same-identity recovery row once when that store is usable.
     const persistRefusal = effect {
       try admissionReceipt(keep(store.requested, { ...row, v: 4 }, "not_sent", null, null), row.id, flowOfChange[op], "refusal")
@@ -234,14 +236,14 @@ const admitChange = effect (op: "drop" | "retry" | "attach", owner: string, name
     return
   }
   const executionId = try executionOf(admission.value)
-  const id = try Uuid.v5(OP_ID_NAMESPACE, executionId).pipe(Effect.provide(WebCrypto.layer), orDie)
+  const id = try (Uuid.v5(OP_ID_NAMESPACE, executionId) |> Effect.provide(%, WebCrypto.layer) |> orDie(%))
   try identifyAdmission(admission.value, executionId, id)
   const row: QueuedOp = { ...payload, id, op, title: "", prompt: "", acceptance: [] }
   const { kept } = try store.queue(row)
   try finishAdmission(admission.value, kept)
-  if (kept) try flows.dispatch(flowOfChange[op], payload, { door: "button", executionId }).pipe(
-    ignore, forkIn(store.scope, { startImmediately: true }),
-  )
+  if (kept) try (flows.dispatch(flowOfChange[op], payload, { door: "button", executionId })
+    |> ignore(%)
+    |> forkIn(%, store.scope, { startImmediately: true }))
 }
 
 export const drop = (owner: string, name: string, number: number) => admitChange("drop", owner, name, number)
@@ -271,7 +273,9 @@ const clearFailure = (id: string) => orDie(effect {
  */
 const restoreDraft = effect (change: Requested) => {
   const { drafts } = try TodosStore
-  const id = try Uuid.v5(OP_ID_NAMESPACE, `edit:${change.id}`).pipe(Effect.provide(WebCrypto.layer), orDie)
+  const id = try (Uuid.v5(OP_ID_NAMESPACE, `edit:${change.id}`)
+    |> Effect.provide(%, WebCrypto.layer)
+    |> orDie(%))
   if (Option.isSome(try drafts.get(id))) return { id, kept: true, made: false }
   const kept = (drafts.insert({
     id,
@@ -301,7 +305,7 @@ const handle = effect (opId: string, action: "edit" | "discard") => {
   // the change stays Not sent with its text.
   const restored = action === "edit" && change.op === "commit" ? try restoreDraft(change) : undefined
   if (restored?.kept === false) {
-    try logWarning("todos.pending").pipe(annotateLogs({ opId, op: change.op, action, outcome: "not_kept", feature: "todos" }))
+    try (logWarning("todos.pending") |> annotateLogs(%, { opId, op: change.op, action, outcome: "not_kept", feature: "todos" }))
     return undefined
   }
   if (!(try forgetAdmission(OP_ID_NAMESPACE, change.id))) {
@@ -330,7 +334,9 @@ export const retryChange = (id: string) => whileAdmitting(id, effect {
   const { kept } = try store.queue(row.value)
   let cleaned = true
   if (kept && row.value.op === "commit") for (const draft of try store.drafts.toArray) {
-    const opId = try Uuid.v5(OP_ID_NAMESPACE, try commitExecutionId(draft)).pipe(Effect.provide(WebCrypto.layer), orDie)
+    const opId = try (Uuid.v5(OP_ID_NAMESPACE, try commitExecutionId(draft))
+      |> Effect.provide(%, WebCrypto.layer)
+      |> orDie(%))
     if (opId === id) {
       const removed = (store.drafts.delete(draft.id) |> flatMap(%, (deleted) => deleted.persisted) |> Effect.as(%, true)) catch () => false
       cleaned = removed && cleaned

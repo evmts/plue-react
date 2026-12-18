@@ -189,8 +189,10 @@ it.live("actions/held-replies", () => run("actions/held-replies", Text, (text) =
       try settle("cancelled", cancelled)
       const entered = try Deferred.make<void>()
       const release = try Deferred.make<void>()
-      const held = { admit: (day: string, reply: string, ceiling: number) => Deferred.succeed(entered, undefined).pipe(Effect.andThen(Deferred.await(release)), Effect.andThen(w.spend.admit(day, reply, ceiling))), spend: w.spend.spend }
-      const running = try Effect.forkScoped(Effect.exit(cancelled.host.alarm(held, { model: scripted.model, unusable: "" }, product)))
+      const held = { admit: (day: string, reply: string, ceiling: number) => Deferred.succeed(entered, undefined)
+        |> Effect.andThen(%, Deferred.await(release))
+        |> Effect.andThen(%, w.spend.admit(day, reply, ceiling)), spend: w.spend.spend }
+      const running = fork.scoped Effect.exit(cancelled.host.alarm(held, { model: scripted.model, unusable: "" }, product))
       try bounded("reply admission", Deferred.await(entered))
       const row = (try Runs.read(cancelled.sequencer)).find((item) => item.id === "cancelled-reply")
       if (row?.state !== "running") throw new Finding({ report: `a held reply's run is ${row?.state}` })
@@ -257,7 +259,9 @@ const steeredObject = (id: string, authority: Parameters<typeof Runs.make>[3], s
       steer.says -= 1
       return Effect.die(new Error("tour voice unavailable"))
     },
-    start: (post) => hold === undefined ? sequencer.start(post) : Deferred.succeed(hold.entered, undefined).pipe(Effect.andThen(Deferred.await(hold.release)), Effect.andThen(sequencer.start(post))),
+    start: (post) => hold === undefined ? sequencer.start(post) : (Deferred.succeed(hold.entered, undefined)
+      |> Effect.andThen(%, Deferred.await(hold.release))
+      |> Effect.andThen(%, sequencer.start(post))),
   }
   return { storage, sequencer, host: Runs.make(id, storage, faulty, authority) }
 }
@@ -378,7 +382,7 @@ it.live("actions/steered-runs", () => run("actions/steered-runs", Text, (text) =
       const nameless: RunRequest = { id: "early", flow: Post._tag, input: { text: "Question" }, door: "button", actor: "person", owner: w.person.id }
       if ((try early.host.start(nameless, "maintainer")) !== null) throw new Finding({ report: "a post was refused" })
       if ((try early.sequencer.read(0)).entries.find((entry) => entry.clientId === "early")?.name !== "Guest") throw new Finding({ report: "a nameless post was not signed Guest" })
-      const replying = try Effect.forkScoped(Effect.exit(early.host.alarm(w.spend, model, product)))
+      const replying = fork.scoped Effect.exit(early.host.alarm(w.spend, model, product))
       try bounded("reply start", Deferred.await(hold.entered))
       const child = try state(early, "early-reply")
       if (child === "running") {

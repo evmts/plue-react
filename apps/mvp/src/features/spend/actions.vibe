@@ -19,16 +19,14 @@ export const hide = (id: string) =>
       ? try seen.insert({ kind, through: createdAt })
       : try seen.update(kind, (draft) => Object.assign(draft, { through: createdAt }))
     // A mark the device couldn't store rolls back, and the collection logs it (`persisted write failed`).
-    try written.persisted.pipe(
-      Effect.andThen(Metric.update(hidden, 1)),
-      Effect.andThen(Effect.logInfo("spend.alert.hidden").pipe(Effect.annotateLogs({ alertId: id }))),
-      Effect.ignore,
-      Effect.forkIn(scope),
-    )
-  }.pipe(
+    try (written.persisted
+      |> Effect.andThen(%, Metric.update(hidden, 1))
+      |> Effect.andThen(%, Effect.logInfo("spend.alert.hidden") |> Effect.annotateLogs(%, { alertId: id }))
+      |> Effect.ignore(%)
+      |> Effect.forkIn(%, scope))
+  }
     // A device collection refuses only a row its own schema rejects, which these never are: a bug, not a state.
-    Effect.orDie,
-  )
+    |> Effect.orDie(%)
 
 /**
  * Sets where spend alerts go on `channel`: `destinations`, none to turn it off. It returns at once; the tab shows the
@@ -43,24 +41,22 @@ export const setChannel = (channel: AlertChannelName, destinations: ReadonlyArra
     const held = try saves.get(channel)
     if (Option.isSome(held)) try saves.update(channel, (draft) => Object.assign(draft, { state: "saving", since }))
     else try saves.insert({ channel, state: "saving", since })
-    try flows.dispatch("alert/channel", { channel, destinations: [...destinations] }, { door: "button" }).pipe(
-      Effect.exit,
+    try (flows.dispatch("alert/channel", { channel, destinations: [...destinations] }, { door: "button" })
+      |> Effect.exit(%)
       // Done removes the save; ChatApi's refusal, or a flow that couldn't run, leaves it failed, unless the channel
       // changed while it ran: another device's save superseded it.
-      Effect.flatMap(effect (exit) => {
+      |> Effect.flatMap(%, effect (exit) => {
         if (Exit.isSuccess(exit) && exit.value._tag === "Done") return try saves.delete(channel)
         const now = Option.match(try channels.get(channel), { onNone: () => null, onSome: (row) => row.updatedAt })
         if (now === since) return try saves.update(channel, (draft) => void (draft.state = "failed"))
         return try saves.delete(channel)
-      }),
+      })
       // expected: a second save of the channel shares the row, and the first to finish may have removed it
-      Effect.ignore,
-      Effect.forkIn(scope),
-    )
-  }.pipe(
+      |> Effect.ignore(%)
+      |> Effect.forkIn(%, scope))
+  }
     // A local collection refuses only a row its own schema rejects, which these never are: a bug, not a state.
-    Effect.orDie,
-  )
+    |> Effect.orDie(%)
 
 /**
  * Sets the sandbox limits (docs/features/sandbox-budgets.md#the-limits). It returns at once; the tab shows the save
@@ -73,19 +69,17 @@ export const setLimits = (limits: SandboxLimitsRequest) =>
     const held = try limitSaves.get("sandbox")
     if (Option.isSome(held)) try limitSaves.update("sandbox", (draft) => void (draft.state = "saving"))
     else try limitSaves.insert({ id: "sandbox", state: "saving" })
-    try flows.dispatch("sandbox/limits", { ...limits }, { door: "button" }).pipe(
-      Effect.exit,
+    try (flows.dispatch("sandbox/limits", { ...limits }, { door: "button" })
+      |> Effect.exit(%)
       // Done removes the save; ChatApi's refusal, or a flow that couldn't run, leaves it failed.
-      Effect.flatMap((exit) =>
+      |> Effect.flatMap(%, (exit) =>
         Exit.isSuccess(exit) && exit.value._tag === "Done"
           ? limitSaves.delete("sandbox")
           : limitSaves.update("sandbox", (draft) => void (draft.state = "failed"))
-      ),
+      )
       // expected: a second save of the limits shares the row, and the first to finish may have removed it
-      Effect.ignore,
-      Effect.forkIn(scope),
-    )
-  }.pipe(
+      |> Effect.ignore(%)
+      |> Effect.forkIn(%, scope))
+  }
     // A local collection refuses only a row its own schema rejects, which these never are: a bug, not a state.
-    Effect.orDie,
-  )
+    |> Effect.orDie(%)

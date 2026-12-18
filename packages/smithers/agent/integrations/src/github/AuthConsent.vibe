@@ -59,6 +59,6 @@ export effect function observe(fields: { readonly page: Page; readonly afterRevo
   const attributes = { page: fields.page, after_revocation: fields.afterRevocation ? "yes" : "no", hourly_tokens: hourlyBucket(fields.hourlyTokens), path: fields.path }
   try withSpan(effect {
     try Metric.update(Metric.withAttributes(counter, attributes), 1)
-    try Effect.logInfo(LOG).pipe(Effect.annotateLogs(attributes))
+    try (Effect.logInfo(LOG) |> Effect.annotateLogs(%, attributes))
   }, SPAN, { attributes })
 }

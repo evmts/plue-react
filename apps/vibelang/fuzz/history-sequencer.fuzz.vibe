@@ -106,7 +106,7 @@ it.live("history/sequencer-operations", () => run("history/sequencer-operations"
   // is sent every stored event in order.
   const again = try make(store)
   const stored = try store.since(0)
-  const followed = try Stream.runCollect(sequencer.follow(0).pipe(Stream.take(stored.length)))
+  const followed = try Stream.runCollect(sequencer.follow(0) |> Stream.take(%, stored.length))
   return same(try again.read(), try sequencer.read()) && same(Array.from(followed), stored)
 }))
 

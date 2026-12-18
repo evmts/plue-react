@@ -8,7 +8,7 @@ import type * as Native from "#electrobun"
 const fixture = inject("nativeFixture")
 const native = bindings(fixture)
 const meta = () => nativeMeta(fixture)
-const withNative = <A, E, R>(body: A!E!R, port: typeof Native = native) => scoped(body.pipe(Effect.provide(BunDesktop.layerWith({ load: Effect.succeed(port) }))))
+const withNative = <A, E, R>(body: A!E!R, port: typeof Native = native) => scoped(body |> Effect.provide(%, BunDesktop.layerWith({ load: Effect.succeed(port) })))
 const unavailable = async (body: unknown!BunDesktop.DesktopUnavailable!BunDesktop.DesktopWindow, port: typeof Native = native) => {
   const result = await runPromise(exit(withNative(body, port)))
   expect(Exit.isFailure(result)).toBe(true)

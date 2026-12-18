@@ -114,7 +114,7 @@ import { LiveRead } from "../src/core/LiveRead.vibe"
 it.effect("refuses invalid identifiers before every live Factory operation reaches HTTP", () => effect {
   let requests = 0
   const faulty = HttpClient.make(() => effect { requests++; return try Effect.die("unexpected invalid-id request") })
-  const live = Layer.merge(LiveFactory("https://invalid.test"), LiveRead("https://invalid.test")).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, faulty)))
+  const live = Layer.merge(LiveFactory("https://invalid.test"), LiveRead("https://invalid.test")) |> Layer.provide(%, Layer.succeed(HttpClient.HttpClient, faulty))
   provide live {
     const factory = try Factory
     const reader = try ConversationRead

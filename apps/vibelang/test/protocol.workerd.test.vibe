@@ -29,7 +29,7 @@ effect function at(origin: string, path: string, body?: string) {
   const client = try HttpClient.HttpClient
   return try client.execute(body === undefined
     ? HttpClientRequest.get(origin + path)
-    : HttpClientRequest.post(origin + path).pipe(HttpClientRequest.bodyText(body)))
+    : (HttpClientRequest.post(origin + path) |> HttpClientRequest.bodyText(%, body)))
 }
 
 /** The JSON body of `response`. */
@@ -212,7 +212,7 @@ describe("the signed-in CLI process in local workerd", () => {
       const logout = try command(["logout"])
       // layerTest also supplies a client pointed at the identity-provider fixture. Use native fetch for workerd.
       const native = try Effect.provide(HttpClient.HttpClient, FetchHttpClient.layer)
-      const oldResponse = try native.execute(HttpClientRequest.get(device!.origin + "/api/auth/session").pipe(HttpClientRequest.setHeader("cookie", credential.cookie)))
+      const oldResponse = try native.execute(HttpClientRequest.get(device!.origin + "/api/auth/session") |> HttpClientRequest.setHeader(%, "cookie", credential.cookie))
       const oldText = try oldResponse.text
       try Effect.try(() => { expect(oldResponse.status, oldText).toBe(200); expect(oldText).not.toBe("") })
       const old = try Effect.try(() => JSON.parse(oldText) as unknown)
@@ -316,10 +316,9 @@ describe("the signed-in CLI process in local workerd", () => {
       const client = try HttpClient.HttpClient
       // A completed device sign-in's end state, stored where the CLI keeps its settings; the flow itself and its
       // refusals are covered in accounts.workerd.test.vibe.
-      const issued = try json(try client.execute(HttpClientRequest.post(origin + "/api/auth/device").pipe(
-        HttpClientRequest.setHeader("origin", deviceOrigin),
-        HttpClientRequest.bodyJsonUnsafe({ token: "device-token-9" }),
-      )))
+      const issued = try json(try client.execute(HttpClientRequest.post(origin + "/api/auth/device")
+        |> HttpClientRequest.setHeader(%, "origin", deviceOrigin)
+        |> HttpClientRequest.bodyJsonUnsafe(%, { token: "device-token-9" })))
       const cookie = (issued as { readonly cookie: string }).cookie
       const fs = try FileSystem.FileSystem
       const path = try Path.Path

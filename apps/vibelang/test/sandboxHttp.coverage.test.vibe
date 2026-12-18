@@ -14,7 +14,7 @@ function originOf(server: HttpServer.HttpServer["Service"]): string {
 }
 
 function write(origin: string, path: string, body: unknown): HttpClientRequest.HttpClientRequest {
-  return HttpClientRequest.post(`${origin}${path}`).pipe(HttpClientRequest.bodyText(JSON.stringify(body)))
+  return HttpClientRequest.post(`${origin}${path}`) |> HttpClientRequest.bodyText(%, JSON.stringify(body))
 }
 
 /** The status and JSON body of one answer. */
@@ -93,8 +93,8 @@ describe("the sandbox protocol", () => {
     const { calls, gateway } = try fakeGateway()
     try serving(gateway, (http, origin) => effect {
       const none = try answerOf(http, HttpClientRequest.post(`${origin}/api/sandboxes/c-1/start`))
-      const huge = try answerOf(http, HttpClientRequest.post(`${origin}/api/sandboxes/c-1/start`).pipe(HttpClientRequest.bodyText("x".repeat(20_001))))
-      const broken = try answerOf(http, HttpClientRequest.post(`${origin}/api/sandboxes/c-1/start`).pipe(HttpClientRequest.bodyText("{")))
+      const huge = try answerOf(http, HttpClientRequest.post(`${origin}/api/sandboxes/c-1/start`) |> HttpClientRequest.bodyText(%, "x".repeat(20_001)))
+      const broken = try answerOf(http, HttpClientRequest.post(`${origin}/api/sandboxes/c-1/start`) |> HttpClientRequest.bodyText(%, "{"))
       const wrongShape = try answerOf(http, write(origin, "/api/sandboxes/c-1/start", { operationId: 5 }))
       const badId = try answerOf(http, write(origin, "/api/sandboxes/c-1/start", { operationId: "op id" }))
       const noGeneration = try answerOf(http, write(origin, "/api/sandboxes/c-1/stop", { operationId: "op-1" }))
@@ -147,16 +147,14 @@ describe("the sandbox protocol", () => {
 
 it.effect("rejects a sandbox body without a declared size and a body that resets while being read", () => effect {
   const path = "http://api.invalid/api/sandboxes/closed/start"
-  const chunked = HttpClientRequest.post(path).pipe(
-    HttpClientRequest.bodyStream(Stream.make(new TextEncoder().encode(JSON.stringify({ operationId: "closed-start" }))), { contentType: "application/json" }),
-  )
-  const reset = HttpClientRequest.post(path).pipe(
-    HttpClientRequest.bodyStream(Stream.fail(new Unreachable({ what: "connection reset" })), { contentType: "application/json" }),
-    HttpClientRequest.setHeader("content-length", "32"),
-  )
+  const chunked = HttpClientRequest.post(path)
+    |> HttpClientRequest.bodyStream(%, Stream.make(new TextEncoder().encode(JSON.stringify({ operationId: "closed-start" }))), { contentType: "application/json" })
+  const reset = HttpClientRequest.post(path)
+    |> HttpClientRequest.bodyStream(%, Stream.fail(new Unreachable({ what: "connection reset" })), { contentType: "application/json" })
+    |> HttpClientRequest.setHeader(%, "content-length", "32")
   const request = HttpServerRequest.fromWeb(try HttpClientRequest.toWeb(chunked))
-  const missingSize = try sandboxRequest(signedOutGateway).pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, request))
-  const brokenBody = try sandboxRequest(signedOutGateway).pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(try HttpClientRequest.toWeb(reset))))
+  const missingSize = try (sandboxRequest(signedOutGateway) |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, request))
+  const brokenBody = try (sandboxRequest(signedOutGateway) |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(try HttpClientRequest.toWeb(reset))))
   try Effect.try(() => {
     expect(request.headers["content-length"]).toBeUndefined()
     expect(missingSize.status).toBe(413)

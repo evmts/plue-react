@@ -75,15 +75,14 @@ const host = AgentAction.layerHost({
 })
 
 const layer = (model: Model.Model) =>
-  Layer.mergeAll(Research.layer, Interpreter.layer(ResearchFlow)).pipe(
-    Layer.provideMerge(Layer.mergeAll(host, seats(model), Agent.layer)),
-    Layer.provideMerge(Layer.mergeAll(QuotaPolicy.layerDefault(), Budget.layerUnbounded())),
-    Layer.provideMerge(Agent.layerDefaults),
-    Layer.provideMerge(ScriptedJudge.layer),
-    Layer.provideMerge(Action.layerImplementations),
-    Layer.provideMerge(FlowEngine.layerMemory),
-    Layer.provideMerge(NodeCrypto.layer)
-  )
+  Layer.mergeAll(Research.layer, Interpreter.layer(ResearchFlow))
+    |> Layer.provideMerge(%, Layer.mergeAll(host, seats(model), Agent.layer))
+    |> Layer.provideMerge(%, Layer.mergeAll(QuotaPolicy.layerDefault(), Budget.layerUnbounded()))
+    |> Layer.provideMerge(%, Agent.layerDefaults)
+    |> Layer.provideMerge(%, ScriptedJudge.layer)
+    |> Layer.provideMerge(%, Action.layerImplementations)
+    |> Layer.provideMerge(%, FlowEngine.layerMemory)
+    |> Layer.provideMerge(%, NodeCrypto.layer)
 
 /** Runs the flow with a model that answers `answer`, the cell's `ctx.done` argument as code. */
 export effect function research(topic: string, answer: string) {

@@ -10,7 +10,9 @@ describe("sandbox HTTP boundary in real workerd", () => {
     provide FetchHttpClient.layer {
       const client = try HttpClient.HttpClient
       const read = try client.get(api!.origin + "/api/sandboxes/home")
-      const start = try client.execute(HttpClientRequest.post(api!.origin + "/api/sandboxes/home/start").pipe(HttpClientRequest.setHeader("x-role", "maintainer"), HttpClientRequest.bodyJsonUnsafe({ operationId: "forged", role: "maintainer" })))
+      const start = try client.execute(HttpClientRequest.post(api!.origin + "/api/sandboxes/home/start")
+        |> HttpClientRequest.setHeader(%, "x-role", "maintainer")
+        |> HttpClientRequest.bodyJsonUnsafe(%, { operationId: "forged", role: "maintainer" }))
       try Effect.try(() => { expect(read.status).toBe(200); expect(start.status).toBe(403) })
       const body = try read.json
       try Effect.try(() => expect(body).toMatchObject({ role: "viewer", remaining: 0, status: "stopped" }))
@@ -20,7 +22,7 @@ describe("sandbox HTTP boundary in real workerd", () => {
     provide FetchHttpClient.layer {
       const client = try HttpClient.HttpClient
       const call = effect (kind: string, operationId: string, generation = 0, command = "") => {
-        const response = try client.execute(HttpClientRequest.post(api!.origin + "/sandbox-ledger/run").pipe(HttpClientRequest.bodyJsonUnsafe({ kind, operationId, generation, command, conversation: "home" })))
+        const response = try client.execute(HttpClientRequest.post(api!.origin + "/sandbox-ledger/run") |> HttpClientRequest.bodyJsonUnsafe(%, { kind, operationId, generation, command, conversation: "home" }))
         return try response.json
       }
       const started = try call("start", "start-a")
@@ -45,7 +47,7 @@ describe("sandbox HTTP boundary in real workerd", () => {
     provide FetchHttpClient.layer {
       const client = try HttpClient.HttpClient
       const call = effect (kind: string, operationId: string, generation = 0) => {
-        const response = try client.execute(HttpClientRequest.post(api!.origin + "/sandbox-ledger/run").pipe(HttpClientRequest.bodyJsonUnsafe({ kind, operationId, generation, command: "", conversation: "prune" })))
+        const response = try client.execute(HttpClientRequest.post(api!.origin + "/sandbox-ledger/run") |> HttpClientRequest.bodyJsonUnsafe(%, { kind, operationId, generation, command: "", conversation: "prune" }))
         return try response.json
       }
       const prune = effect () => {
@@ -88,11 +90,13 @@ describe("a signed-in person's sandbox through the production gateway, account a
       const issued = try (try client.get(api!.origin + "/__fixture/issue?id=1&login=will")).json
       const cookie = (issued as { readonly cookie: string }).cookie
       const send = effect (path: string, body: unknown, origin = api!.origin) => {
-        const response = try client.execute(HttpClientRequest.post(api!.origin + "/api/sandboxes/home" + path).pipe(
-          HttpClientRequest.setHeader("cookie", cookie), HttpClientRequest.setHeader("origin", origin), HttpClientRequest.bodyJsonUnsafe(body)))
+        const response = try client.execute(HttpClientRequest.post(api!.origin + "/api/sandboxes/home" + path)
+          |> HttpClientRequest.setHeader(%, "cookie", cookie)
+          |> HttpClientRequest.setHeader(%, "origin", origin)
+          |> HttpClientRequest.bodyJsonUnsafe(%, body))
         return { status: response.status, body: try response.json }
       }
-      const read = try (try client.execute(HttpClientRequest.get(api!.origin + "/api/sandboxes/home").pipe(HttpClientRequest.setHeader("cookie", cookie)))).json
+      const read = try (try client.execute(HttpClientRequest.get(api!.origin + "/api/sandboxes/home") |> HttpClientRequest.setHeader(%, "cookie", cookie))).json
       const started = try send("/start", { operationId: "start-1" })
       const generation = (started.body as { readonly generation: number }).generation
       const wrote = try send("/command", { operationId: "write-1", command: "echo saved > keep", generation })

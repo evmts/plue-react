@@ -19,11 +19,11 @@ export const refreshingSource = (source: ShapeSource.Source, view: Collection.Co
     const receipt = decode(response.headers.get(PULL_RECEIPT_HEADER))
     if (response.ok && receipt._tag === "Some" && receipt.value.number === number) {
       const read = receipt.value
-      try view.update(VIEW, (row) => {
+      try (view.update(VIEW, (row) => {
         if (row.repoId !== id || row.number !== number || read.checkedAt < (row.pullCheckedAt ?? 0)) return
         row.pullAbsent = read.missing
         row.pullCheckedAt = read.checkedAt
-      }).pipe(Effect.orDie)
+      }) |> Effect.orDie(%))
     }
     return response
   },

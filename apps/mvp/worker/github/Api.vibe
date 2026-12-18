@@ -506,7 +506,7 @@ export interface LocalSynced {
 }
 
 /** Ends a person's GitHub connection on smithers.sh when they revoke the App at GitHub (decision 0165). ChatApi supplies it. */
-export const EndGitHubConnection = Context.Reference<(githubId: number) => Effect.Effect<void, unknown>>("@smthrs/mvp/EndGitHubConnection", {
+export const EndGitHubConnection = Context.Reference<(githubId: number) => void!unknown>("@smthrs/mvp/EndGitHubConnection", {
   defaultValue: () => () => Effect.void,
 })
 
@@ -540,12 +540,11 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
         ? RepoRoles.actsOn(repository, allowed)(id)
         : id === repository.id || id === localSynced?.repository.id
     // Check current metadata for anonymous readers, using the shared metadata token policy.
-    const readToken = try ReadToken.fromConfig.pipe(
-      options.http === undefined ? Effect.provide(FetchHttpClient.layer) : Effect.provideService(HttpClient.HttpClient, options.http),
-      Effect.orDie,
-    )
+    const readToken = try (ReadToken.fromConfig
+      |> (options.http === undefined ? Effect.provide(FetchHttpClient.layer) : Effect.provideService(HttpClient.HttpClient, options.http))(%)
+      |> Effect.orDie(%))
     const metadataApiUrl = Option.isSome(options.app) ? options.app.value.apiBaseUrl : (try apiUrl)
-    const metadataHttp = options.http ?? (try HttpClient.HttpClient.pipe(Effect.provide(FetchHttpClient.layer)))
+    const metadataHttp = options.http ?? (try (HttpClient.HttpClient |> Effect.provide(%, FetchHttpClient.layer)))
     const visibility = try Effect.sync(() => Visibility.make(metadataApiUrl, readToken, metadataHttp))
     // A pull request's files (worker/github/Compare.vibe), read with the App's token: none without the App.
     // Review on request (worker/github/Review.ts): any pull request of a repository the deployment acts on.
@@ -597,13 +596,13 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
             ? HttpServerResponse.empty({ status, headers: noStore })
             : refuse(status, code)
         }
-      const response = try effect {
+      const response = try (effect {
         if (request.method !== "POST") return HttpServerResponse.empty({ status: 405, headers: { allow: "POST" } })
         if (Option.isNone(channel)) return try answer(503, "not_configured", "not_configured")
         const deliveryId = request.headers["x-github-delivery"] ?? ""
         if (!DELIVERY_ID.test(deliveryId)) return try answer(400, "invalid", "invalid")
         fields.deliveryId = deliveryId
-        const text = try readBounded(request, MAX_WEBHOOK_BYTES, (bytes) => (fields.bytes = bytes)).pipe(Effect.result)
+        const text = try (readBounded(request, MAX_WEBHOOK_BYTES, (bytes) => (fields.bytes = bytes)) |> Effect.result(%))
         if (text._tag === "Failure") {
           return text.failure.reason === "too_large"
             ? try answer(413, "too_large", "too_large")
@@ -614,9 +613,9 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
           headers: { ...request.headers },
           idempotencyKey: deliveryId,
         }
-        const verified = try channel.value.verify(raw).pipe(Effect.result)
+        const verified = try (channel.value.verify(raw) |> Effect.result(%))
         if (verified._tag === "Failure") return try answer(401, "refused", "invalid_signature")
-        const decoded = try channel.value.decode(raw).pipe(Effect.result)
+        const decoded = try (channel.value.decode(raw) |> Effect.result(%))
         if (decoded._tag === "Failure") return try answer(400, "invalid", "invalid")
         // `Core.Channel` checked the decoder's output as an `ExternalEvent`.
         const delivered = decoded.success as Core.ExternalEvent.ExternalEvent
@@ -626,7 +625,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
         const installation = installationChangesOf(event, payload)
         if (installation !== undefined) {
           // A failed update rolls back the receipt so redelivery can apply it. Repeated deliveries cannot revert newer changes.
-          const counts = try effect {
+          const counts = try (effect {
             const sql = try SqlClient.SqlClient
             return try sql.withTransaction(effect {
               const first = try Store.recordDelivery({ deliveryId, event, action: recordedAction, repoId: null, subject: null })
@@ -654,7 +653,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
               }
               return { installed: added.length, uninstalled }
             })
-          }.pipe(Effect.provide(database))
+          } |> Effect.provide(%, database))
           fields.installed = counts?.installed ?? 0
           fields.uninstalled = counts?.uninstalled ?? 0
           try Effect.annotateCurrentSpan({ installed: fields.installed, uninstalled: fields.uninstalled })
@@ -678,19 +677,19 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
           const configured = [repository.id, ...Option.match(allowed, { onNone: () => [], onSome: (ids) => [...ids] })]
           const independent: typeof named = []
           for (const subject of named) {
-            const known = try TreeScope.candidates(subject.target.owner, configured).pipe(Effect.provide(database))
+            const known = try (TreeScope.candidates(subject.target.owner, configured) |> Effect.provide(%, database))
             if (known.includes(subject.target.id)) independent.push(subject)
           }
           named = independent
         }
         const [firstNamed] = named
-        const first = try Store.recordDelivery({
+        const first = try (Store.recordDelivery({
           deliveryId,
           event,
           action: recordedAction,
           repoId: firstNamed === undefined ? null : firstNamed.target.id,
           subject: firstNamed === undefined ? null : firstNamed.issue.number,
-        }).pipe(Effect.provide(database))
+        }) |> Effect.provide(%, database))
         // Only issue and pull request events of a repository the deployment acts on name a subject.
         for (const [index, subject] of named.entries()) {
           // A second side of a delivery runs as a parent's refresh does, named by the delivery and the issue.
@@ -707,7 +706,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
           fields.repoId = target.id
           const repo = `${target.owner}/${target.name}`
           // A new issue, while triage is on: the repository's triage flow decides it (decision 0012 §5).
-          if (event === "issues" && action === "opened" && (try TriageStore.isOn(target.id).pipe(Effect.provide(database)))) {
+          if (event === "issues" && action === "opened" && (try (TriageStore.isOn(target.id) |> Effect.provide(%, database)))) {
             fields.triage = "started"
             try (try FlowStarter).start(TriageRun, {
               executionId: try Effect.sync(() => triageRunExecutionId(deliveryId)),
@@ -744,31 +743,29 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
         const now = new Date(try Clock.currentTimeMillis)
         const repoEvent = try Effect.sync(() => Notifications.repoEventOf(event, payload, repository, now))
         if (Option.isSome(repoEvent)) {
-          fields.notified = try Notifications.recordRepoEvent(repoEvent.value, options.localPeople).pipe(
-            Effect.provide(database),
-          )
+          fields.notified = try (Notifications.recordRepoEvent(repoEvent.value, options.localPeople)
+            |> Effect.provide(%, database))
         }
         if (!first) return try answer(200, "duplicate")
         return try answer(200, firstNamed !== undefined || Option.isSome(repoEvent) || Option.isSome(dispatch) || Option.isSome(mirror) ? "applied" : "ignored")
-      }.pipe(
-        Effect.catchCause((cause) =>
+      }
+        |> Effect.catchCause(%, (cause) =>
           effect {
             fields.errorCode = codeOf(Cause.squash(cause))
             return try answer(503, "unavailable", "unavailable")
           }
-        ),
-      )
+        ))
       try Effect.annotateCurrentSpan({ "http.response.status_code": response.status })
-      try Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
+      try (Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
         "github.webhook",
-      ).pipe(Effect.annotateLogs({ ...fields, status: response.status }))
+      ) |> Effect.annotateLogs(%, { ...fields, status: response.status }))
       return response
-    }.pipe(Effect.withSpan("github.webhook", { kind: "server" }))
+    } |> Effect.withSpan(%, "github.webhook", { kind: "server" })
 
     /** Starts the owner's dispatcher. Its id is the epoch's, so a start that was lost is made good by any later request. */
     const startDispatch = (owner: string) =>
       effect {
-        const epoch = try MachineWrite.launch(owner).pipe(Effect.provide(database))
+        const epoch = try (MachineWrite.launch(owner) |> Effect.provide(%, database))
         try (try FlowStarter).start(MachineWrite.MachineDispatch, {
           executionId: try Effect.sync(() => MachineWrite.dispatchExecutionId(owner, epoch)),
           payload: try Effect.sync(() => MachineWrite.dispatchPayload(owner, epoch)),
@@ -787,9 +784,9 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
         const repo = repositoryOf(`${target.owner}/${target.name}`)
         if (!mayAct(repo.id)) return refuse(404, "not_found")
         if (Option.isNone(options.app)) return refuse(503, "not_configured")
-        const machine = try MachineWrite.machineOf(request, repo.id).pipe(Effect.provide(database))
+        const machine = try (MachineWrite.machineOf(request, repo.id) |> Effect.provide(%, database))
         if (Option.isNone(machine)) return refuse(401, "authentication")
-        const text = try readBounded(request, MAX_WRITE_BYTES).pipe(Effect.result)
+        const text = try (readBounded(request, MAX_WRITE_BYTES) |> Effect.result(%))
         if (text._tag === "Failure") return text.failure.reason === "too_large" ? refuse(413, "too_large") : refuse(400, "invalid")
         const body = try Effect.sync(() => MachineWrite.decodeBody(text.success))
         if (Option.isNone(body)) return refuse(400, "invalid")
@@ -800,27 +797,26 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
         // What a machine posts is public, and a `smithers:` label is a person's or a flow's: refused whatever sent it.
         const content = try Effect.sync(() => MachineWrite.refusalOf(write))
         if (content !== undefined) {
-          try Effect.logWarning("github.machine_write.request").pipe(Effect.annotateLogs({ op: write.op, agent: machine.value.agent, lane: machine.value.lane, outcome: content }))
+          try (Effect.logWarning("github.machine_write.request") |> Effect.annotateLogs(%, { op: write.op, agent: machine.value.agent, lane: machine.value.lane, outcome: content }))
           return content === "reserved_label" ? refuse(403, "forbidden") : HttpServerResponse.jsonUnsafe({ code: "public_content", reason: content }, { status: 422, headers: noStore })
         }
         // A sub-issue writes to its parent's repository too: it must be one this deployment acts on.
         const parent = write.op === "issue/relate" ? repositoryOf(write.parent.repo) : undefined
         if (parent !== undefined && !mayAct(parent.id)) return refuse(404, "not_found")
         const owner = repo.owner.toLowerCase()
-        const admitted = try MachineWrite.admit({ repoId: repo.id, owner, machine: machine.value, body: write }).pipe(Effect.provide(database))
+        const admitted = try (MachineWrite.admit({ repoId: repo.id, owner, machine: machine.value, body: write }) |> Effect.provide(%, database))
         if (admitted.kind === "token") return refuse(401, "authentication")
         if (admitted.kind === "parent") return refuse(403, "forbidden")
         if (admitted.kind === "conflict") return refuse(409, "conflict")
         if (admitted.kind === "backlog") return refuse(429, "rate_limited", 30)
         if (admitted.kind === "inserted" || admitted.status === "pending") try startDispatch(owner)
-        try Effect.logInfo("github.machine_write.request").pipe(
-          Effect.annotateLogs({ op: write.op, writeId: write.writeId, agent: machine.value.agent, lane: machine.value.lane, outcome: admitted.kind }),
-        )
+        try (Effect.logInfo("github.machine_write.request")
+          |> Effect.annotateLogs(%, { op: write.op, writeId: write.writeId, agent: machine.value.agent, lane: machine.value.lane, outcome: admitted.kind }))
         return HttpServerResponse.jsonUnsafe(
           { writeId: write.writeId, ...(admitted.kind === "existing" ? { status: admitted.status } : {}) },
           { status: admitted.kind === "inserted" ? 202 : 200, headers: noStore },
         )
-      }.pipe(Effect.catchCause(() => Effect.succeed(refuse(503, "unavailable"))))
+      } |> Effect.catchCause(%, () => Effect.succeed(refuse(503, "unavailable")))
 
     /** `GET .../writes/<id>`: its status and issue number. `POST .../writes/<id>/retry`: a failed write, back in the queue. */
     const machineWriteStatus = (target: { readonly owner: string; readonly name: string; readonly id: string; readonly retry: boolean }) =>
@@ -830,22 +826,22 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
         if (request.method !== method) return HttpServerResponse.empty({ status: 405, headers: { allow: method } })
         if (!(try Effect.sync(() => isRepository(target.owner, target.name)))) return refuse(404, "not_found")
         const repo = repositoryOf(`${target.owner}/${target.name}`)
-        const machine = try MachineWrite.machineOf(request, repo.id).pipe(Effect.provide(database))
+        const machine = try (MachineWrite.machineOf(request, repo.id) |> Effect.provide(%, database))
         if (Option.isNone(machine)) return refuse(401, "authentication")
         if (target.retry) {
           if (!mayAct(repo.id)) return refuse(404, "not_found")
-          const again = try MachineWrite.retry(target.id, repo.id, machine.value, mayAct).pipe(Effect.provide(database))
+          const again = try (MachineWrite.retry(target.id, repo.id, machine.value, mayAct) |> Effect.provide(%, database))
           if (again === "conflict") return refuse(409, "conflict")
           if (again === "forbidden") return refuse(403, "forbidden")
           if (again === "backlog") return refuse(429, "rate_limited", 30)
           try startDispatch(repo.owner.toLowerCase())
           return HttpServerResponse.jsonUnsafe({ writeId: target.id, status: "pending" }, { status: 202, headers: noStore })
         }
-        const found = try MachineWrite.statusOf(target.id, repo.id, machine.value).pipe(Effect.provide(database))
+        const found = try (MachineWrite.statusOf(target.id, repo.id, machine.value) |> Effect.provide(%, database))
         return Option.isNone(found)
           ? refuse(404, "not_found")
           : HttpServerResponse.jsonUnsafe(found.value, { status: 200, headers: noStore })
-      }.pipe(Effect.catchCause(() => Effect.succeed(refuse(503, "unavailable"))))
+      } |> Effect.catchCause(%, () => Effect.succeed(refuse(503, "unavailable")))
 
     /** `POST /api/repos/<owner>/<name>/writes`. */
     const writes = (target: { readonly owner: string; readonly name: string }) =>
@@ -857,12 +853,12 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
           fields.outcome = code
           return refuse(status, code)
         }
-        const response = try effect {
+        const response = try (effect {
           if (request.method !== "POST") {
             fields.outcome = "method"
             return HttpServerResponse.empty({ status: 405, headers: { allow: "POST" } })
           }
-          const actor = try (try Sessions).resolve.pipe(Effect.option)
+          const actor = try ((try Sessions).resolve |> Effect.option(%))
           if (Option.isNone(actor)) return refused(503, "unavailable")
           if (Option.isNone(actor.value)) return refused(401, "authentication")
           const signed = actor.value.value
@@ -875,7 +871,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
           // deployment's own repository that is the session's role, checked before the App as it always was.
           if (own && signed.role === null) return refused(403, "forbidden")
           if (Option.isNone(options.app)) return refused(503, "not_configured")
-          const resolved = try options.roles.resolve(signed, repo).pipe(Effect.result)
+          const resolved = try (options.roles.resolve(signed, repo) |> Effect.result(%))
           if (resolved._tag === "Failure") {
             const { code, retryAfterSeconds } = resolved.failure
             fields.outcome = code
@@ -883,7 +879,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
           }
           const who: Actor = { ...signed, role: resolved.success.role }
           if (who.role === null) return refused(403, "forbidden")
-          const text = try readBounded(request, MAX_WRITE_BYTES).pipe(Effect.result)
+          const text = try (readBounded(request, MAX_WRITE_BYTES) |> Effect.result(%))
           if (text._tag === "Failure") {
             return text.failure.reason === "too_large" ? refused(413, "too_large") : refused(400, "invalid")
           }
@@ -912,7 +908,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
           // needs one of the two; Run triage again judges on the enabler's, as a new issue's run does.
           if (
             write.op === "triage/enable" && !(try Effect.sync(() => canAsk(signed))) &&
-            !(try PersonalStore.hasModel(who.subject.id).pipe(Effect.provide(database)))
+            !(try (PersonalStore.hasModel(who.subject.id) |> Effect.provide(%, database)))
           ) {
             fields.refused = "deployment_model"
             return refused(403, "forbidden")
@@ -927,13 +923,13 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
             fields.branchId = branchId
             // A branch of another repository is not found here before anyone's role there is asked: its repository's
             // GitHub metadata never decides this route's answer.
-            const located = try branchAccessAs(Option.none(), branchId).pipe(Effect.provide(database))
+            const located = try (branchAccessAs(Option.none(), branchId) |> Effect.provide(%, database))
             if (located === undefined || located.repoId !== repo.id) return refused(404, "not_found")
-            const branch = try branchAccess(Option.some(who), branchId).pipe(Effect.provide(database))
+            const branch = try (branchAccess(Option.some(who), branchId) |> Effect.provide(%, database))
             if (branch === undefined || branch.repoId !== repo.id) return refused(404, "not_found")
             if (!canEdit(branch.access)) return refused(403, "forbidden")
             if (write.op === "branch/publish" || write.op === "branch/resync") {
-              const blocked = try publishBlocked(branchId, write.writeId).pipe(Effect.provide(database))
+              const blocked = try (publishBlocked(branchId, write.writeId) |> Effect.provide(%, database))
               if (blocked !== undefined) {
                 fields.blocked = blocked
                 return refused(409, "conflict")
@@ -941,12 +937,12 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
             }
           }
           const plain = payloadOf(write)
-          const payloadHash = try Effect.try({
+          const payloadHash = try (Effect.try({
             try: () => digestSync(JSON.stringify({ via, ...plain })),
             catch: Function.identity,
-          }).pipe(Effect.orDie)
+          }) |> Effect.orDie(%))
           const insert = effect (held: Option.Option<RepoRoles.Held>) => {
-            return try Store.insertWrite({
+            return try (Store.insertWrite({
               id: write.writeId,
               repoId: repo.id,
               actorId: who.subject.id,
@@ -956,7 +952,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
                 ? { ...plain, authority: try Effect.sync(() => WriteAuthority.protectedOf(who, held)) } : plain,
               payloadHash,
               reauthorize: plain.op === "triage/enable" || plain.op === "triage/pause",
-            }, Option.isSome(held) ? RepoRoles.holds(held.value) : undefined).pipe(Effect.provide(database))
+            }, Option.isSome(held) ? RepoRoles.holds(held.value) : undefined) |> Effect.provide(%, database))
           }
           let inserted = try insert(resolved.success.held)
           // The row the request read expired, or changed, before the write's transaction: GitHub decides again, once,
@@ -964,7 +960,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
           const read = resolved.success.held
           if (inserted.kind === "stale" && Option.isSome(read) && options.roles.refresh !== undefined) {
             fields.refreshed = 1
-            const again = try options.roles.refresh(signed, repo, read.value).pipe(Effect.result)
+            const again = try (options.roles.refresh(signed, repo, read.value) |> Effect.result(%))
             if (again._tag === "Failure") {
               const { code, retryAfterSeconds } = again.failure
               fields.outcome = code
@@ -1036,14 +1032,13 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
             { txid: inserted.txid, writeId: write.writeId },
             { status: 202, headers: noStore },
           )
-        }.pipe(
-          Effect.catchCause((cause) =>
+        }
+          |> Effect.catchCause(%, (cause) =>
             Effect.sync(() => {
               fields.errorCode = codeOf(Cause.squash(cause))
               return refused(503, "unavailable")
             })
-          ),
-        )
+          ))
         const outcome = String(fields.outcome)
         try Metric.update(
           Metric.withAttributes(Metrics.writeRequests, {
@@ -1054,18 +1049,17 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
           1,
         )
         try Effect.annotateCurrentSpan({ "http.response.status_code": response.status })
-        try Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
+        try (Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
           "github.write.request",
-        ).pipe(
-          Effect.annotateLogs({
+        )
+          |> Effect.annotateLogs(%, {
             ...fields,
             outcome,
             status: response.status,
             durationMs: (try Clock.currentTimeMillis) - startedAt,
-          }),
-        )
+          }))
         return response
-      }.pipe(Effect.withSpan("github.write.request", { kind: "server" }))
+      } |> Effect.withSpan(%, "github.write.request", { kind: "server" })
 
     // The last admitted bucket per repository: completed values only. Each request that finds a bucket behind
     // starts it itself, without sharing pending work (decision 0104).
@@ -1086,51 +1080,47 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
         // Local development's synced repository keeps its one issue, read as of its own `updated_at`: an upsert that
         // changes nothing once the row is there, and puts it back if the dev database was reset.
         if (localSynced !== undefined && target.id === localSynced.repository.id) {
-          try Store.upsertIssue(target.id, localSynced.issue, Date.parse(localSynced.issue.updated_at)).pipe(
-            Effect.provide(database),
-            Effect.catchCause(() => Effect.logWarning("github.local_synced.seed").pipe(Effect.annotateLogs({ repoId: target.id, outcome: "failed" }))),
-          )
+          try (Store.upsertIssue(target.id, localSynced.issue, Date.parse(localSynced.issue.updated_at))
+            |> Effect.provide(%, database)
+            |> Effect.catchCause(%, () => Effect.logWarning("github.local_synced.seed") |> Effect.annotateLogs(%, { repoId: target.id, outcome: "failed" })))
         }
         return
       }
       const now = try Clock.currentTimeMillis
-      const state = try Store.syncState(target.id, ISSUES_STREAM).pipe(Effect.provide(database))
+      const state = try (Store.syncState(target.id, ISSUES_STREAM) |> Effect.provide(%, database))
       if (state.syncedAt !== null) try Metric.update(Metrics.syncAge, Math.round((now - state.syncedAt) / 1000))
       if (state.syncedAt !== null && now - state.syncedAt < SYNC_STALE_MS) return
       const bucket = try Effect.sync(() => reconcileBucketStart(now))
       if ((try Ref.get(admitted)).get(target.id) === bucket) return
-      const started = try (try FlowStarter).start(Reconcile, {
+      const started = try ((try FlowStarter).start(Reconcile, {
         executionId: try Effect.sync(() => reconcileExecutionId(target.id, now)),
         payload: { repo: `${target.owner}/${target.name}`, requestedAtMs: bucket },
-      }).pipe(Effect.timeoutOption(RECONCILE_START_TIMEOUT))
+      }) |> Effect.timeoutOption(%, RECONCILE_START_TIMEOUT))
       const outcome = Option.isSome(started) ? "started" : "timed_out"
       if (Option.isSome(started)) try Ref.update(admitted, (buckets) => new Map(buckets).set(target.id, bucket))
       try Metric.update(Metric.withAttributes(Metrics.reconcileStarts, { outcome }), 1)
-      try Effect.logWithLevel(outcome === "started" ? "Info" : "Warn")("github.reconcile.start").pipe(
-        Effect.annotateLogs({
+      try (Effect.logWithLevel(outcome === "started" ? "Info" : "Warn")("github.reconcile.start")
+        |> Effect.annotateLogs(%, {
           repoId: target.id,
           outcome,
           durationMs: (try Clock.currentTimeMillis) - now,
           ...(Option.isNone(started) ? { errorCode: "TimeoutError" } : {}),
-        }),
-      )
-    }.pipe(
-      Effect.catchCause((cause) => {
+        }))
+    }
+      |> Effect.catchCause(%, (cause) => {
         const error = Cause.squash(cause)
         return Effect.andThen(
           Metric.update(Metric.withAttributes(Metrics.reconcileStarts, { outcome: "not_started" }), 1),
-          Effect.logWarning("github.reconcile.start").pipe(
-            Effect.annotateLogs({
+          Effect.logWarning("github.reconcile.start")
+            |> Effect.annotateLogs(%, {
               repoId: target.id,
               outcome: "not_started",
               errorCode: error instanceof StartUnavailable ? error.errorCode : codeOf(error),
             }),
-          ),
         )
-      }),
-      Effect.withSpan("github.reconcile.start"),
-      Effect.withSpan("github.reconcile.admission"),
-    )
+      })
+      |> Effect.withSpan(%, "github.reconcile.start")
+      |> Effect.withSpan(%, "github.reconcile.admission")
 
     /**
      * The repository a shape names, `?repo=<owner>/<name>`, the deployment's own unless it names one; `400 invalid` for
@@ -1175,17 +1165,16 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
     const readableSet = (target: Repository) =>
       effect {
         const listed = Option.match(allowed, { onNone: () => [] as ReadonlyArray<string>, onSome: (ids) => [...ids] })
-        const known = try TreeScope.candidates(target.owner, listed).pipe(
-          Effect.provide(database), Effect.result,
-          Effect.tap((read) => Effect.annotateCurrentSpan({ "smithers.github.outcome": read._tag === "Failure" ? "unavailable" : "read" })),
-          Effect.withSpan("github.tree_candidates"),
-        )
+        const known = try (TreeScope.candidates(target.owner, listed)
+          |> Effect.provide(%, database)
+          |> Effect.result(%)
+          |> Effect.tap(%, (read) => Effect.annotateCurrentSpan({ "smithers.github.outcome": read._tag === "Failure" ? "unavailable" : "read" }))
+          |> Effect.withSpan(%, "github.tree_candidates"))
         const outcome = known._tag === "Failure" ? "unavailable" : "read"
         try Metric.update(Metric.withAttributes(Metrics.treeCandidateReads, { outcome }), 1)
         if (known._tag === "Failure") {
-          try Effect.logWarning("github.tree_candidates").pipe(
-            Effect.annotateLogs({ repoId: target.id, outcome, errorCode: codeOf(known.failure) }),
-          )
+          try (Effect.logWarning("github.tree_candidates")
+            |> Effect.annotateLogs(%, { repoId: target.id, outcome, errorCode: codeOf(known.failure) }))
           return { _tag: "Refused", proof: {
             _tag: "Refused", target, stage: "viewer", refusal: "unavailable", status: 503,
           } } as const
@@ -1207,18 +1196,16 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
       const now = try Clock.currentTimeMillis
       const bucket = try Effect.sync(() => reconcileBucketStart(now))
       if ((try Ref.get(relationsAdmitted)).get(target.id) === bucket) return
-      const started = try (try FlowStarter).start(Relations, {
+      const started = try ((try FlowStarter).start(Relations, {
         executionId: try Effect.sync(() => relationsExecutionId(target.id, now)),
         payload: { repo: `${target.owner}/${target.name}`, requestedAtMs: bucket },
-      }).pipe(Effect.timeoutOption(RECONCILE_START_TIMEOUT))
+      }) |> Effect.timeoutOption(%, RECONCILE_START_TIMEOUT))
       if (Option.isSome(started)) try Ref.update(relationsAdmitted, (buckets) => new Map(buckets).set(target.id, bucket))
-    }.pipe(
-      Effect.catchCause((cause) =>
-        Effect.logWarning("github.relations.start").pipe(
-          Effect.annotateLogs({ repoId: target.id, errorCode: codeOf(Cause.squash(cause)) }),
-        )
-      ),
-    )
+    }
+      |> Effect.catchCause(%, (cause) =>
+        Effect.logWarning("github.relations.start")
+          |> Effect.annotateLogs(%, { repoId: target.id, errorCode: codeOf(Cause.squash(cause)) })
+      )
 
     /**
      * `GET /api/repos/<owner>/<name>/issues/tree-scope` (worker/github/TreeScope.ts): the repositories the tree reaches,
@@ -1242,12 +1229,14 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
             return refusalOf(readable.proof as Access.Proof & { readonly _tag: "Refused" })
           }
           const now = try Clock.currentTimeMillis
-          const found = try effect {
+          const found = try (effect {
             const pairs = try TreeScope.reachedPairs(target.id, readable.ids)
             const ordered = try Effect.sync(() => TreeScope.byDistance(target.id, pairs))
             const synced = try TreeScope.currentRelations(ordered, now)
             return { ordered, synced }
-          }.pipe(Effect.provide(database), Effect.result)
+          }
+            |> Effect.provide(%, database)
+            |> Effect.result(%))
           if (found._tag === "Failure") {
             fields.outcome = "unavailable"
             fields.errorCode = codeOf(found.failure)
@@ -1269,11 +1258,10 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
         }
         try Metric.update(Metric.withAttributes(Metrics.treeScopes, { outcome: String(fields.outcome) }), 1)
         try Effect.annotateCurrentSpan({ "http.response.status_code": response.status })
-        try Effect.logWithLevel(response.status >= 500 ? "Warn" : "Info")("github.tree_scope").pipe(
-          Effect.annotateLogs({ ...fields, status: response.status }),
-        )
+        try (Effect.logWithLevel(response.status >= 500 ? "Warn" : "Info")("github.tree_scope")
+          |> Effect.annotateLogs(%, { ...fields, status: response.status }))
         return response
-      }.pipe(Effect.withSpan("github.tree_scope", { kind: "server" }))
+      } |> Effect.withSpan(%, "github.tree_scope", { kind: "server" })
 
     /**
      * `GET /api/shapes/github-writes`: the signed-in person's own writes; signed out, none; sessions unreadable, 503
@@ -1319,7 +1307,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
           if (proof.via === "runner") fields.by = "runner"
           const [, found] = try Effect.all([
             reconcileIfStale(target),
-            IssueList.page(target.id, query!).pipe(Effect.provide(database), Effect.result),
+            IssueList.page(target.id, query!) |> Effect.provide(%, database) |> Effect.result(%),
           ], { concurrency: 2 })
           if (found._tag === "Failure") {
             fields.outcome = "unavailable"
@@ -1334,11 +1322,10 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
         const outcome = String(fields.outcome)
         try Metric.update(Metric.withAttributes(Metrics.issueLists, { outcome }), 1)
         try Effect.annotateCurrentSpan({ "http.response.status_code": response.status, "smithers.issues.outcome": outcome })
-        try Effect.logWithLevel(response.status >= 500 ? "Error" : "Info")("github.issues.list").pipe(
-          Effect.annotateLogs({ ...fields, status: response.status, durationMs: (try Clock.currentTimeMillis) - startedAt }),
-        )
+        try (Effect.logWithLevel(response.status >= 500 ? "Error" : "Info")("github.issues.list")
+          |> Effect.annotateLogs(%, { ...fields, status: response.status, durationMs: (try Clock.currentTimeMillis) - startedAt }))
         return response
-      }.pipe(Effect.withSpan("github.issues.list", { kind: "server" }))
+      } |> Effect.withSpan(%, "github.issues.list", { kind: "server" })
 
     /**
      * `GET /api/repos/<owner>/<name>/first-paint` (worker/github/FirstPaint.ts, devpriv FINAL §3.10): an issue's heading
@@ -1364,7 +1351,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
             fields.outcome = `refused_${proof.status}`
             return try Effect.sync(() => FirstPaint.nothing())
           }
-          const found = try FirstPaint.read(target.id, form!).pipe(Effect.provide(database))
+          const found = try (FirstPaint.read(target.id, form!) |> Effect.provide(%, database))
           if (found === undefined) {
             fields.outcome = "missing"
             return try Effect.sync(() => FirstPaint.nothing())
@@ -1385,11 +1372,10 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
         const outcome = String(fields.outcome)
         try Metric.update(Metric.withAttributes(Metrics.firstPaints, { form: String(fields.form), outcome }), 1)
         try Effect.annotateCurrentSpan({ "http.response.status_code": response.status, "smithers.first_paint.outcome": outcome })
-        try Effect.logWithLevel(outcome === "error" ? "Warn" : "Info")("github.first_paint").pipe(
-          Effect.annotateLogs({ ...fields, status: response.status, durationMs: (try Clock.currentTimeMillis) - startedAt }),
-        )
+        try (Effect.logWithLevel(outcome === "error" ? "Warn" : "Info")("github.first_paint")
+          |> Effect.annotateLogs(%, { ...fields, status: response.status, durationMs: (try Clock.currentTimeMillis) - startedAt }))
         return response
-      }.pipe(Effect.withSpan("github.first_paint", { kind: "server" }))
+      } |> Effect.withSpan(%, "github.first_paint", { kind: "server" })
 
     /**
      * `POST /api/repos/<owner>/<name>/issues/<number>/links` (decision 0147, docs/features/work-links.md): a Member or
@@ -1414,17 +1400,17 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
           const target = repositoryOf(`${named.owner}/${named.name}`)
           fields.repoId = target.id
           if (!mayAct(target.id)) return refused(404, "not_found")
-          const actor = try (try Sessions).resolve.pipe(Effect.option)
+          const actor = try ((try Sessions).resolve |> Effect.option(%))
           if (Option.isNone(actor)) return refused(503, "unavailable")
           let source: string
           let byRunner: { readonly tokenSha256: string } | undefined
           let byMachine: { readonly tokenSha256: string } | undefined
           // The body is read before a runner is authorized: the write then checks the runner again, in its own
           // transaction, so a token revoked while the body arrived writes nothing (decision 0148).
-          const text = try readBounded(request, WorkLinks.MAX_POST_BYTES).pipe(Effect.result)
+          const text = try (readBounded(request, WorkLinks.MAX_POST_BYTES) |> Effect.result(%))
           if (Option.isSome(actor.value)) {
             fields.by = "person"
-            const resolved = try WriteAuthority.wait("role", options.roles.resolve(actor.value.value, target)).pipe(Effect.result)
+            const resolved = try (WriteAuthority.wait("role", options.roles.resolve(actor.value.value, target)) |> Effect.result(%))
             if (resolved._tag === "Failure") {
               const { code, retryAfterSeconds } = resolved.failure
               fields.outcome = code
@@ -1433,7 +1419,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
             if (!(try Effect.sync(() => mayAsk(resolved.success.role)))) return refused(403, "forbidden")
             source = actor.value.value.login ?? actor.value.value.subject.id
           } else {
-            const machine = try WriteAuthority.wait("runner_lookup", MachineWrite.machineOf(request, target.id).pipe(Effect.provide(database))).pipe(Effect.result)
+            const machine = try (WriteAuthority.wait("runner_lookup", MachineWrite.machineOf(request, target.id) |> Effect.provide(%, database)) |> Effect.result(%))
             if (machine._tag === "Failure") return refused(503, "unavailable")
             if (Option.isSome(machine.success)) {
               fields.by = "machine"
@@ -1442,7 +1428,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
               byMachine = { tokenSha256: machine.success.value.tokenSha256 }
             } else {
             fields.by = "runner"
-            const runner = try WriteAuthority.wait("runner_lookup", WorkLinks.runnerOf(request, target.id).pipe(Effect.provide(database))).pipe(Effect.result)
+            const runner = try (WriteAuthority.wait("runner_lookup", WorkLinks.runnerOf(request, target.id) |> Effect.provide(%, database)) |> Effect.result(%))
             if (runner._tag === "Failure") return refused(503, "unavailable")
             if (Option.isNone(runner.success)) return refused(401, "authentication")
             // Registered, but not current as a claim requires (decision 0148): it needs registering again.
@@ -1460,9 +1446,8 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
           if (byMachine !== undefined && (try Effect.sync(() => MachineWrite.publicContentProblem(post.links.flatMap((link) => [link.ref, link.label, link.url])))) !== undefined) {
             return refused(400, "invalid")
           }
-          const written = try WriteAuthority.wait("commit", WorkLinks.write(target.id, named.number, post, source, now, byRunner, byMachine).pipe(
-            Effect.provide(database),
-          )).pipe(Effect.result)
+          const written = try (WriteAuthority.wait("commit", WorkLinks.write(target.id, named.number, post, source, now, byRunner, byMachine)
+            |> Effect.provide(%, database)) |> Effect.result(%))
           if (written._tag === "Failure") {
             fields.errorCode = codeOf(written.failure)
             return refused(503, "unavailable")
@@ -1476,11 +1461,10 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
         const outcome = String(fields.outcome)
         try Metric.update(Metric.withAttributes(Metrics.workLinkPosts, { outcome, by: String(fields.by ?? "none") }), 1)
         try Effect.annotateCurrentSpan({ "http.response.status_code": response.status, "smithers.work.outcome": outcome })
-        try Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")("work.links").pipe(
-          Effect.annotateLogs({ ...fields, status: response.status, durationMs: (try Clock.currentTimeMillis) - startedAt }),
-        )
+        try (Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")("work.links")
+          |> Effect.annotateLogs(%, { ...fields, status: response.status, durationMs: (try Clock.currentTimeMillis) - startedAt }))
         return response
-      }.pipe(Effect.withSpan("work.links", { kind: "server" }))
+      } |> Effect.withSpan(%, "work.links", { kind: "server" })
 
     const fetch = effect {
       const request = try HttpServerRequest.HttpServerRequest
@@ -1532,11 +1516,10 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
             )
           }
           if (proof.refusal === "app_not_installed") {
-            try Effect.logInfo(`github.shape.${repositoryShape.table}`).pipe(
-              Effect.annotateLogs({ status: 404, errorCode: "app_not_installed", repoId: target.id }),
-            )
+            try (Effect.logInfo(`github.shape.${repositoryShape.table}`)
+              |> Effect.annotateLogs(%, { status: 404, errorCode: "app_not_installed", repoId: target.id }))
           } else if (counted) {
-            try Effect.logWarning(`github.shape.${repositoryShape.table}`).pipe(Effect.annotateLogs({ status: proof.status }))
+            try (Effect.logWarning(`github.shape.${repositoryShape.table}`) |> Effect.annotateLogs(%, { status: proof.status }))
           }
           try settled
           return refusalOf(proof)
@@ -1562,7 +1545,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
         if (proof._tag === "Refused") {
           if (proof.refusal === "app_not_installed" || proof.stage === "viewer") {
             try Metric.update(Metric.withAttributes(Metrics.shapes, { table: RUNS_TABLE, status: String(proof.status), live: "false" }), 1)
-            try Effect.logWarning(`github.shape.${RUNS_TABLE}`).pipe(Effect.annotateLogs({ status: proof.status }))
+            try (Effect.logWarning(`github.shape.${RUNS_TABLE}`) |> Effect.annotateLogs(%, { status: proof.status }))
           }
           return refusalOf(proof)
         }
@@ -1578,10 +1561,9 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
         const { proof } = try access.repositoryReadable(target, "session")
         if (proof._tag === "Refused") return refusalOf(proof)
         if (Option.isNone(compare)) return refuse(503, "not_configured")
-        return try compare.value(target, compared.base, compared.head).pipe(
-          Effect.provide(database),
-          Effect.catchCause(() => Effect.succeed(refuse(503, "unavailable"))),
-        )
+        return try (compare.value(target, compared.base, compared.head)
+          |> Effect.provide(%, database)
+          |> Effect.catchCause(%, () => Effect.succeed(refuse(503, "unavailable"))))
       }
       const reviewed = try Effect.sync(() => Review.parseReviewPath(path))
       if (reviewed !== undefined) return try review(reviewed)
@@ -1613,7 +1595,10 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
         ? Effect.succeed(true)
         : !mayAct(target.id)
         ? Effect.succeed(false)
-        : Store.appAbsent(target.id).pipe(Effect.provide(database), Effect.map((absent) => !absent), Effect.orElseSucceed(() => true))
+        : (Store.appAbsent(target.id)
+          |> Effect.provide(%, database)
+          |> Effect.map(%, (absent) => !absent)
+          |> Effect.orElseSucceed(%, () => true))
 
     /**
      * The role route's `readable` (worker/home/Api.ts): whether the request may read `target`'s content by the shapes'
@@ -1638,7 +1623,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
     const mayBrowse = (target: Repository) =>
       effect {
         if (target.id === repository.id || !mayAct(target.id)) return false
-        const absent = try Store.appAbsent(target.id).pipe(Effect.provide(database), Effect.option)
+        const absent = try (Store.appAbsent(target.id) |> Effect.provide(%, database) |> Effect.option(%))
         if (Option.isNone(absent)) return { unavailable: true as const }
         if (!absent.value) return false
         const current = try visibility(target)

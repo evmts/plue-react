@@ -56,13 +56,14 @@ export effect function issuesWorld(recording: string, mode?: HttpRecording.Mode)
   /** The durable flow, as HTTP, the CLI and the agent's tool run it; its exit, so a refusal can be read. */
   const act = (op: IssueRequest["op"], extra: Partial<IssueRequest> = {}) => {
     keys += 1
-    return Effect.exit(executeIssues("issues-recorded", storage, { ...blank, op, key: `${real.label}-${keys}`, ...extra }, repo).pipe(
-      Effect.provideService(IssueAuthority, authority), Effect.provideService(HttpClient.HttpClient, site.http),
-      Effect.provideService(GitHubDelegate, site.delegate), Effect.provide(WebCrypto.layer),
-    ))
+    return Effect.exit(executeIssues("issues-recorded", storage, { ...blank, op, key: `${real.label}-${keys}`, ...extra }, repo)
+      |> Effect.provideService(%, IssueAuthority, authority)
+      |> Effect.provideService(%, HttpClient.HttpClient, site.http)
+      |> Effect.provideService(%, GitHubDelegate, site.delegate)
+      |> Effect.provide(%, WebCrypto.layer))
   }
   /** The test's own GitHub client: seeds, checks and cleanup, never counted as the person's writes. */
-  const client = try GitHub.GitHubClient.make({ token: Redacted.value(real.token) }, {}).pipe(Effect.provideService(HttpClient.HttpClient, real.client))
+  const client = try (GitHub.GitHubClient.make({ token: Redacted.value(real.token) }, {}) |> Effect.provideService(%, HttpClient.HttpClient, real.client))
   const made: Array<number> = []
   const reviews: Array<{ number: number; branch: string }> = []
   const labels: Array<string> = []
@@ -87,7 +88,7 @@ export effect function issuesWorld(recording: string, mode?: HttpRecording.Mode)
     for (let attempt = 1; attempt <= 30; attempt++) {
       const shown = try client.request("GET", `/repos/${FULL}/issues?state=all&per_page=100`, undefined, { schema: Schema.Array(Schema.Struct({ number: Schema.Number })) })
       if (numbers.every((number) => shown.some((entry) => entry.number === number))) {
-        try Effect.logInfo("issues listed").pipe(Effect.annotateLogs({ attempts: attempt, issues: numbers.length }))
+        try (Effect.logInfo("issues listed") |> Effect.annotateLogs(%, { attempts: attempt, issues: numbers.length }))
         return
       }
       if (real.mode !== "replay") try Effect.sleep("1 second")
@@ -104,7 +105,7 @@ export effect function issuesWorld(recording: string, mode?: HttpRecording.Mode)
     } |> ignore(%), { discard: true }),
     Effect.forEach(labels, (name) => client.request("DELETE", `/repos/${FULL}/labels/${encodeURIComponent(name)}`) |> ignore(%), { discard: true }),
   ], { discard: true }))
-  try Effect.addFinalizer(() => Effect.logInfo("issues recording world closed").pipe(Effect.annotateLogs({ recording, issues: made.length, reviews: reviews.length, labels: labels.length })))
+  try Effect.addFinalizer(() => Effect.logInfo("issues recording world closed") |> Effect.annotateLogs(%, { recording, issues: made.length, reviews: reviews.length, labels: labels.length }))
   return {
     label: real.label, act, client, made, reviews, caller, storage, seedIssue, bringsLabel, listed, cleanup,
     /** Writes GitHub accepted from smithers.sh for the person: the test's own seeds and cleanup are not counted. */

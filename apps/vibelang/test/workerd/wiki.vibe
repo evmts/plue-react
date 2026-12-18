@@ -42,12 +42,11 @@ export class WikiObject {
       if (Option.isSome(Schema.decodeUnknownOption(StoredProposals)(proposals))) try Ref.set(store.proposals, Schema.decodeUnknownSync(StoredProposals)(proposals))
       const host = try fixtureWikiHost(effect () => person, store)
       const authority: WikiAuthority.Shape = { current: () => Effect.succeed(person) }
-      const response = try serveWiki(state.id.toString(), storage).pipe(
-        Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request)),
-        Effect.provideService(WikiAuthority, authority),
-        Effect.provideService(WikiHost, host),
-        Effect.provide(FetchHttpClient.layer),
-      )
+      const response = try (serveWiki(state.id.toString(), storage)
+        |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request))
+        |> Effect.provideService(%, WikiAuthority, authority)
+        |> Effect.provideService(%, WikiHost, host)
+        |> Effect.provide(%, FetchHttpClient.layer))
       const finalPages = try Ref.get(store.state)
       const finalDrafts = try Ref.get(store.drafts)
       const finalProposals = try Ref.get(store.proposals)

@@ -52,10 +52,10 @@ effect function now() { return try Clock.currentTimeMillis }
 function watching(seen: Array<Seen>) {
   return (repository: Repository.Repository): Repository.Repository => ({
     ...repository,
-    writeBlob: (text) => Effect.tap(now(), (at) => Effect.sync(() => void seen.push({ kind: "write", at }))).pipe(Effect.andThen(repository.writeBlob(text))),
-    writeTree: (entries) => Effect.tap(now(), (at) => Effect.sync(() => void seen.push({ kind: "write", at }))).pipe(Effect.andThen(repository.writeTree(entries))),
-    writeCommit: (commit) => Effect.tap(now(), (at) => Effect.sync(() => void seen.push({ kind: "write", at }))).pipe(Effect.andThen(repository.writeCommit(commit))),
-    updateRefs: (transaction) => Effect.tap(now(), (at) => Effect.sync(() => void seen.push({ kind: "update", at }))).pipe(Effect.andThen(repository.updateRefs(transaction))),
+    writeBlob: (text) => Effect.tap(now(), (at) => Effect.sync(() => void seen.push({ kind: "write", at }))) |> Effect.andThen(%, repository.writeBlob(text)),
+    writeTree: (entries) => Effect.tap(now(), (at) => Effect.sync(() => void seen.push({ kind: "write", at }))) |> Effect.andThen(%, repository.writeTree(entries)),
+    writeCommit: (commit) => Effect.tap(now(), (at) => Effect.sync(() => void seen.push({ kind: "write", at }))) |> Effect.andThen(%, repository.writeCommit(commit)),
+    updateRefs: (transaction) => Effect.tap(now(), (at) => Effect.sync(() => void seen.push({ kind: "update", at }))) |> Effect.andThen(%, repository.updateRefs(transaction)),
   })
 }
 
@@ -96,11 +96,11 @@ effect function world(options: Options = {}) {
     for (let n = 0; n < 400; n++) {
       const armed = kv.alarmAt
       if (armed !== undefined && armed > (try now())) try TestClock.setTime(armed)
-      const running = try Effect.forkChild(publishing.alarm())
+      const running = fork publishing.alarm()
       if (tick !== undefined) {
         for (let polls = 0; polls < 10_000 && running.pollUnsafe() === undefined; polls++) try TestClock.adjust(tick)
       }
-      const outcome = try Fiber.join(running)
+      const outcome = join running
       outcomes.push(outcome._tag)
       if (done(outcome)) return outcomes
     }

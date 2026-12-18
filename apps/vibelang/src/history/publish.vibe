@@ -59,10 +59,9 @@ export const Publish: PublishFlow = Flow.make("vibelang/history/Publish", {
   payload: {},
   success: PublishAnswer,
   error: Sleep.SleepRequestInvalid,
-  body: Node.capture({}, () => RunPublish.call({}).pipe(
-    Node.andThen(Sleep.action.call({ millis: FOLLOW_MS })),
-    Node.andThen(Publish.to({})),
-  )),
+  body: Node.capture({}, () => RunPublish.call({})
+    |> Node.andThen(%, Sleep.action.call({ millis: FOLLOW_MS }))
+    |> Node.andThen(%, Publish.to({}))),
 })
 
 /** One batch of a paced export: the trees it read, the objects it wrote, and what is left. */

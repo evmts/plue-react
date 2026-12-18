@@ -33,7 +33,7 @@ export class DomainsStore extends Context.Service<
     readonly saves: Collection.Collection<DomainSave, string>
     readonly savesState: Success<typeof savesQuery>
     /** A repository's domains, synced while this tab has opened them, for as long as the store lives. */
-    readonly domains: (repoId: string) => Effect.Effect<ElectricCollection.ElectricCollection<Domain>>
+    readonly domains: (repoId: string) => ElectricCollection.ElectricCollection<Domain>!!
     /** What keeps `list` equal to the open repository's: only the latest page's runs. */
     readonly follower: FiberHandle.FiberHandle<void, never>
     /** Where the work an action starts runs. */
@@ -72,7 +72,9 @@ export class DomainsStore extends Context.Service<
         // Requests wait while the repository is refused, so an eviction doesn't sync rows back (decision 0110).
         const unrefused = (id: string) => {
           const marked = ShapeSource.gated(source,
-            repos.rolesState.rows.pipe(Stream.map((rows) => rows.find((row) => row.id === id)?.refused !== "forbidden"), Stream.changes))
+            repos.rolesState.rows
+              |> Stream.map(%, (rows) => rows.find((row) => row.id === id)?.refused !== "forbidden")
+              |> Stream.changes(%))
           return narrow.source(marked, id, evict(id))
         }
         const open = effect (repoId: string) => {
@@ -87,11 +89,10 @@ export class DomainsStore extends Context.Service<
               columnMapper,
               parser: { timestamptz: (value: string) => new Date(value).toISOString() },
             },
-          }).pipe(
-            Effect.provideService(ShapeSource.ShapeSource, unrefused(repoId)),
-            Scope.provide(scope),
-            Effect.tap((collection) => Effect.sync(() => opened.set(repoId, collection))),
-          ))
+          })
+            |> Effect.provideService(%, ShapeSource.ShapeSource, unrefused(repoId))
+            |> Scope.provide(%, scope)
+            |> Effect.tap(%, (collection) => Effect.sync(() => opened.set(repoId, collection))))
         }
         try repos.registerCache(["domains"], evict)
         // One at a time, so two callers asking for one repository at once open it once.

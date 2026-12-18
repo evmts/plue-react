@@ -27,12 +27,14 @@ effect function guarded(program: void!unknown!(FlowRuntime.FlowRuntime | FlowRun
     const engine = try FlowRuntime.FlowRuntime
     try engine.register(Guards, () => program)
   })
-  const context = try Layer.build(registration.pipe(Layer.provideMerge(FlowEngine.layerMemory), Layer.provide(WebCrypto.layer)))
+  const context = try Layer.build(registration
+    |> Layer.provideMerge(%, FlowEngine.layerMemory)
+    |> Layer.provide(%, WebCrypto.layer))
   try Context.get(context, FlowRuntime.FlowRuntime).execute(Guards, { executionId: "provider-guards", payload: {} })
 }
 
 it("the GitHub issue host refuses local specification operations without writing to GitHub", async ({ bench }) => {
-  const recording = await runPromise(HttpRecording.load(await runPromise(recordingPath("issues"))).pipe(Effect.provide(NodeServices.layer)))
+  const recording = await runPromise(HttpRecording.load(await runPromise(recordingPath("issues"))) |> Effect.provide(%, NodeServices.layer))
   const result = await workload(bench, "provider-host-unsupported-operation", "async", () => runPromise(scoped(guarded(effect {
     const storage = (try Effect.try(() => objectStorage())) as unknown as Storage
     const replay = recordedClient(recording, "read", "new")
@@ -53,7 +55,9 @@ it("the GitHub issue host refuses local specification operations without writing
 it("provider diagnostics are bounded and malformed VIP claims never request authority", async ({ bench }) => {
   const result = await workload(bench, "provider-guards", "async", async () => {
     const unavailable = HttpClient.make(request => fail(new HttpClientError.HttpClientError({ reason: new HttpClientError.TransportError({ request, cause: "Unexpected request" }) })))
-    const check = (body: string, author: number) => runPromise(Issues.verifiedVip(Issues.repository, body, author).pipe(GitHub.Calls.withToken(Redacted.make(""), Issues.repository.api), Effect.provideService(HttpClient.HttpClient, unavailable)))
+    const check = (body: string, author: number) => runPromise(Issues.verifiedVip(Issues.repository, body, author)
+      |> GitHub.Calls.withToken(Redacted.make(""), Issues.repository.api)(%)
+      |> Effect.provideService(%, HttpClient.HttpClient, unavailable))
     for (const [details, reason, code] of [[undefined, "unavailable", "unavailable"], [{ status: 401 }, "sign-in", undefined], [{ status: 403 }, "forbidden", undefined], [{ status: 404 }, "missing", undefined], [{ rateLimited: true, retryAfterMillis: 500 }, "rate-limited", "rate-limited"], [{ incomplete: true }, "partial", undefined], [{ outcomeUnknown: true, status: 403 }, "unknown", "unknown"]] as const) {
       const error = { details, message: "Synthetic provider detail must stay private" }
       for (const failure of [Issues.issueFailureOf(error), Wiki.wikiFailureOf(error)]) {

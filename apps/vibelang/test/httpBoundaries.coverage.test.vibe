@@ -54,16 +54,15 @@ effect function status(request: HttpClientRequest.HttpClientRequest) {
   return { status: response.status, body: try response.json }
 }
 
-const post = (path: string, text: string, length?: string) => HttpClientRequest.post(path).pipe(
-  HttpClientRequest.bodyText(text), length === undefined ? (request) => request : HttpClientRequest.setHeader("content-length", length),
-)
+const post = (path: string, text: string, length?: string) => HttpClientRequest.post(path)
+  |> HttpClientRequest.bodyText(%, text)
+  |> (length === undefined ? % : HttpClientRequest.setHeader(%, "content-length", length))
 
 /** A request whose body stream fails after its headers, as a reset connection's does. */
 effect function resetRequest(path: string, length: string) {
-  const request = HttpClientRequest.post(`http://api.invalid${path}`).pipe(
-    HttpClientRequest.bodyStream(Stream.fail(new Unreachable({ what: "connection reset" })), { contentType: "application/json" }),
-    HttpClientRequest.setHeader("content-length", length),
-  )
+  const request = HttpClientRequest.post(`http://api.invalid${path}`)
+    |> HttpClientRequest.bodyStream(%, Stream.fail(new Unreachable({ what: "connection reset" })), { contentType: "application/json" })
+    |> HttpClientRequest.setHeader(%, "content-length", length)
   return HttpServerRequest.fromWeb(try HttpClientRequest.toWeb(request))
 }
 
@@ -105,12 +104,12 @@ describe("the API's HTTP routes", () => {
       provide LiveFactory("") {
         const factory = try Factory
         try factory.tour("tour-room")
-        try Stream.runDrain(factory.events("tour-room", 0).pipe(Stream.takeUntil((event) => event.type === "WalkthroughDriven")))
+        try Stream.runDrain(factory.events("tour-room", 0) |> Stream.takeUntil(%, (event) => event.type === "WalkthroughDriven"))
         try factory.controlTour!("tour-room", "pause", 0)
         try factory.controlTour!("tour-room", "seek", 2)
         try factory.controlTour!("tour-room", "resume", 2)
         try factory.endTour("tour-room")
-        const recorded = try Stream.runCollect(factory.events("tour-room", 0).pipe(Stream.takeUntil((event) => event.type === "TourEnded")))
+        const recorded = try Stream.runCollect(factory.events("tour-room", 0) |> Stream.takeUntil(%, (event) => event.type === "TourEnded"))
         const controls = Array.from(recorded).filter((event) => event.type === "TourPaused" || event.type === "TourSought" || event.type === "TourResumed")
         try Effect.try(() => {
           expect(idle.status).toBe(409)
@@ -155,9 +154,8 @@ describe("the API's HTTP routes", () => {
     it.effect(`refuses a ${route} body without a declared length, reaching no conversation`, () => effect {
       provide MockFactory {
         const body = JSON.stringify(route === "wiki" ? { page: "rulings" } : route === "posts" ? { clientId: "a", name: "Ada", text: "hi" } : { action: "pause", step: 0 })
-        const chunked = HttpClientRequest.post(`http://api.invalid/api/conversations/chunked/${route}`).pipe(
-          HttpClientRequest.bodyStream(Stream.make(new TextEncoder().encode(body)), { contentType: "application/json" }),
-        )
+        const chunked = HttpClientRequest.post(`http://api.invalid/api/conversations/chunked/${route}`)
+          |> HttpClientRequest.bodyStream(%, Stream.make(new TextEncoder().encode(body)), { contentType: "application/json" })
         const request = HttpServerRequest.fromWeb(try HttpClientRequest.toWeb(chunked))
         const response = try Effect.provideService(handle(try conversations(true), unavailableHistory), HttpServerRequest.HttpServerRequest, request)
         const snapshot = try (try ConversationRead).read("chunked", 0)
@@ -175,10 +173,9 @@ describe("the API's HTTP routes", () => {
   for (const [route, declared, sent] of [["wiki", "64", 4096], ["posts", "64", 1_048_576], ["tour-control", "64", 4096]] as const) {
     it.effect(`stops reading a ${route} body that outgrows its declared length, reaching no conversation`, () => effect {
       provide MockFactory {
-        const lying = HttpClientRequest.post(`http://api.invalid/api/conversations/lying/${route}`).pipe(
-          HttpClientRequest.bodyStream(Stream.make(new TextEncoder().encode("x".repeat(sent))), { contentType: "application/json" }),
-          HttpClientRequest.setHeader("content-length", declared),
-        )
+        const lying = HttpClientRequest.post(`http://api.invalid/api/conversations/lying/${route}`)
+          |> HttpClientRequest.bodyStream(%, Stream.make(new TextEncoder().encode("x".repeat(sent))), { contentType: "application/json" })
+          |> HttpClientRequest.setHeader(%, "content-length", declared)
         const request = HttpServerRequest.fromWeb(try HttpClientRequest.toWeb(lying))
         const response = try Effect.provideService(handle(try conversations(true), unavailableHistory), HttpServerRequest.HttpServerRequest, request)
         const snapshot = try (try ConversationRead).read("lying", 0)

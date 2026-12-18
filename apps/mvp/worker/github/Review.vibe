@@ -99,7 +99,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
         fields.outcome = "method"
         return HttpServerResponse.empty({ status: 405, headers: { allow: "POST" } })
       }
-      const actor = try ((try Sessions).resolve.pipe(Effect.option))
+      const actor = try ((try Sessions).resolve |> Effect.option(%))
       if (Option.isNone(actor)) return refused(503, "unavailable")
       if (Option.isNone(actor.value)) return refused(401, "authentication")
       const signed = actor.value.value
@@ -112,7 +112,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
       // On the deployment's own repository the session's role decides, checked before the App, as the writes route does.
       if (repo.id === options.repository.id && signed.role === null) return refused(403, "forbidden")
       if (Option.isNone(options.app)) return refused(503, "not_configured")
-      const resolved = try (options.roles.resolve(signed, repo).pipe(Effect.result))
+      const resolved = try (options.roles.resolve(signed, repo) |> Effect.result(%))
       if (resolved._tag === "Failure") {
         const { code, retryAfterSeconds } = resolved.failure
         // Where the role read failed, as `github.repo_role` logs it: Postgres down on the session receipt says database.
@@ -122,7 +122,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
       // A Maintainer's or Admin's act on that repository (decision 0007 `repo:merge`'s tier): the review spends a model.
       const role = resolved.success.role
       if (role !== "maintainer" && role !== "admin") return refused(403, "forbidden")
-      const text = try (readBounded(request, MAX_REVIEW_BYTES).pipe(Effect.result))
+      const text = try (readBounded(request, MAX_REVIEW_BYTES) |> Effect.result(%))
       if (text._tag === "Failure") return refused(400, "invalid")
       const body = decodeBody(text.success === "" ? "{}" : text.success)
       if (Option.isNone(body)) return refused(400, "invalid")
@@ -175,29 +175,27 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
           fields.outcome = "started"
           return HttpServerResponse.jsonUnsafe({ sha: pull.head_sha, started: true }, { status: 202, headers: noStore })
         })
-      }.pipe(Effect.provide(database)))
-    }.pipe(
-      Effect.catchCause((cause) =>
+      } |> Effect.provide(%, database))
+    }
+      |> Effect.catchCause(%, (cause) =>
         Effect.sync(() => {
           fields.errorCode = codeOf(Cause.squash(cause))
           return refused(503, "unavailable")
         })
-      ),
-    ))
+      ))
     const outcome = String(fields.outcome)
     try Metric.update(Metric.withAttributes(requests, { outcome }), 1)
     try Effect.annotateCurrentSpan({ "http.response.status_code": response.status, "smithers.review.outcome": outcome })
     try (Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
       "pull.review.request",
-    ).pipe(
-      Effect.annotateLogs({
+    )
+      |> Effect.annotateLogs(%, {
         ...fields,
         outcome,
         status: response.status,
         durationMs: (try Clock.currentTimeMillis) - startedAt,
-      }),
-    ))
+      }))
     return response
-  }.pipe(Effect.withSpan("pull.review.request", { kind: "server" }))
+  } |> Effect.withSpan(%, "pull.review.request", { kind: "server" })
 
 export { MAX_REVIEW_BYTES } from "../../src/features/issues/contract.ts"

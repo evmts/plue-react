@@ -172,13 +172,12 @@ const foldMissingRun = effect (runId: string, held: ReadonlySet<string>) => {
   const allowed = try filter(existing, (row) =>
     row.conversationId === null
       ? succeed(row.mine)
-      : branchAccessAs(
+      : (branchAccessAs(
         Option.some({ subject: { kind: "person", id: row.recipient }, role: "member" }),
         row.conversationId,
         "conversation",
-      ).pipe(
-        map((branch) => branch !== undefined && canView(branch.access)),
-      ))
+      )
+        |> map(%, (branch) => branch !== undefined && canView(branch.access))))
   try annotateCurrentSpan({
     "smithers.run.id": runId,
     "smithers.run.missing": true,
@@ -199,9 +198,8 @@ const foldMissingRun = effect (runId: string, held: ReadonlySet<string>) => {
   for (const row of rows) try Metric.update(Metric.withAttributes(routed, { kind: "run", state: row.state }), 1)
   try annotateCurrentSpan({ "smithers.run.missing": true, "smithers.notifications.written": rows.length })
   if (rows.length > 0) {
-    try logWarning("notifications.run_missing").pipe(
-      annotateLogs({ runId, written: rows.length }),
-    )
+    try (logWarning("notifications.run_missing")
+      |> annotateLogs(%, { runId, written: rows.length }))
   }
   return rows.length
 }
@@ -366,7 +364,7 @@ export const foldRun = (runId: string, launcherLogin: string | undefined, locked
     }
     try annotateCurrentSpan({ "smithers.run.id": runId, "smithers.notifications.written": written })
     return written
-  }.pipe(withSpan("runs.fold"))
+  } |> withSpan(%, "runs.fold")
 
 /** A repository event as the feed records it: `main` moving to `ref`, or release `ref` published. */
 export interface RepoEvent {
@@ -578,20 +576,18 @@ export const recordRepoEvent = (event: RepoEvent, localPeople: ReadonlyArray<Loc
       written += rows.length
     }
     if (written > 0) try Metric.update(Metric.withAttributes(routed, { kind: event.kind, state: "update" }), written)
-    try logInfo("notifications.repo_event").pipe(
-      annotateLogs({
+    try (logInfo("notifications.repo_event")
+      |> annotateLogs(%, {
         kind: event.kind,
         repoId: event.repoId,
         watchers: watchers.length,
         readers: readers.size,
         written,
-      }),
-    )
+      }))
     return written
-  }.pipe(
-    (effect) => flatMap(SqlClient.SqlClient, (sql) => sql.withTransaction(effect)),
-    withSpan("notifications.repo_event", { attributes: { "smithers.notification.kind": event.kind } }),
-  )
+  }
+    |> ((effect) => flatMap(SqlClient.SqlClient, (sql) => sql.withTransaction(effect)))(%)
+    |> withSpan(%, "notifications.repo_event", { attributes: { "smithers.notification.kind": event.kind } })
 
 const decodeWatch = Schema.decodeUnknownEffect(Schema.fromJsonString(WatchRequest))
 const decodeAck = Schema.decodeUnknownEffect(Schema.fromJsonString(AckRequest))
@@ -663,42 +659,40 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
       const request = try HttpServerRequest.HttpServerRequest
       const startedAt = try Clock.currentTimeMillis
       const fields: Fields = {}
-      const response = try effect {
+      const response = try (effect {
         if (request.method !== "POST") return HttpServerResponse.empty({ status: 405, headers: { allow: "POST" } })
         const actor = try (try Sessions).resolve
         // A feed is anyone's signed in, of their own rows (ruling AUTH-8); following is a Member's (`watch`).
         if (Option.isNone(actor)) return refusal(401, "authentication")
-        const body = try readBounded(request, MAX_ATTENTION_BODY_BYTES, (bytes) => (fields.bytes = bytes)).pipe(
-          result,
-        )
+        const body = try (readBounded(request, MAX_ATTENTION_BODY_BYTES, (bytes) => (fields.bytes = bytes))
+          |> result(%))
         if (body._tag === "Failure") {
           return body.failure.reason === "too_large" ? refusal(413, "too_large") : refusal(400, "invalid")
         }
-        return try handle(body.success, actor, fields).pipe(Effect.provide(database))
-      }.pipe(
-        catchCause((cause) =>
+        return try (handle(body.success, actor, fields) |> Effect.provide(%, database))
+      }
+        |> catchCause(%, (cause) =>
           sync(() => {
             fields.errorCode = codeOf(Cause.squash(cause))
             return refusal(503, "unavailable")
           })
-        ),
-      )
+        ))
       fields.status = response.status
       fields.durationMs = (try Clock.currentTimeMillis) - startedAt
       try Metric.update(Metric.withAttributes(requests, { route: name, status: String(response.status) }), 1)
       try annotateCurrentSpan({ "http.response.status_code": response.status })
-      try logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
+      try (logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
         `notifications.${name}`,
-      ).pipe(annotateLogs(fields))
+      ) |> annotateLogs(%, fields))
       return response
-    }.pipe(withSpan("notifications.request", { kind: "server", attributes: { "smithers.route": name } }))
+    } |> withSpan(%, "notifications.request", { kind: "server", attributes: { "smithers.route": name } })
 
   /** `POST /api/watches`: follow the branch and repository of a conversation, `null` for the home one. */
   const watch = route("watch", effect (body, actor, fields) => {
     // Following is a Member's or above's of the deployment's own repository, the session's role, as `foldRun`
     // checks each recipient as one.
     if (!isMember(actor)) return refusal(403, "forbidden")
-    const decoded = try decodeWatch(body).pipe(option)
+    const decoded = try (decodeWatch(body) |> option(%))
     if (Option.isNone(decoded)) return refusal(400, "invalid")
     const named = decoded.value.conversationId?.toLowerCase() ?? null
     const conversationId = named ?? (try Conversations.home)
@@ -717,7 +711,7 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
   const ack = route("ack", effect (body, actor, fields) => {
     // Read, Dismiss and Hide record what the person saw and chose (decision 0017 slice 0).
     if (try refusesPersonOnly(actor.value, "notification/ack")) return refusal(403, "person_only")
-    const decoded = try decodeAck(body).pipe(option)
+    const decoded = try (decodeAck(body) |> option(%))
     if (Option.isNone(decoded)) return refusal(400, "invalid")
     fields.subject = decoded.value.subject
     fields.act = decoded.value.act
@@ -750,7 +744,7 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         const base = member ? "recipient = $1" : "recipient = $1 AND mine = true"
         const candidates = Option.isNone(actor)
           ? []
-          : try flatMap(
+          : try (flatMap(
             SqlClient.SqlClient,
             (
               sql,
@@ -789,7 +783,9 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
             LEFT JOIN github_repo_roles r ON r.person_id = ${actor.value.subject.id} AND r.repo_id = candidates."repoId"
             LEFT JOIN github_repositories g ON g.repo_id = candidates."repoId"
             ORDER BY candidates."repoId"`,
-          ).pipe(Effect.provide(database), mapError(() => ShapeAccess.unavailable))
+          )
+            |> Effect.provide(%, database)
+            |> mapError(%, () => ShapeAccess.unavailable))
         // A projection is not an authority receipt. Its cache must not outlive the permission or visibility
         // that the configured resolver actually uses; otherwise repeated polls skip the renewal they need.
         const repositories = candidates.map(row => {
@@ -813,20 +809,19 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
             1,
           ))
         // The observation orders concurrent projections; an older read cannot undo a newer outage or denial.
-        const [observation] = try flatMap(
+        const [observation] = try (flatMap(
           SqlClient.SqlClient,
           (sql) => sql<{ readonly at: string }>`SELECT clock_timestamp()::text AS at`,
-        ).pipe(
-          Effect.provide(database),
-          mapError(() => ShapeAccess.unavailable),
         )
+          |> Effect.provide(%, database)
+          |> mapError(%, () => ShapeAccess.unavailable))
         // Reuse branch policy, but project access into rows rather than changing Electric's definition.
         // At two seconds per resolver, 36 cold candidates take three batches instead of nine.
         const resolved = try forEach(
           unresolved,
           ({ repoId, installed }) =>
-            workRoleOn(Option.getOrThrow(actor), repoId, installed).pipe(
-              tap((role) =>
+            workRoleOn(Option.getOrThrow(actor), repoId, installed)
+              |> tap(%, (role) =>
                 Metric.update(
                   Metric.withAttributes(repositoryChecks, {
                     outcome: memberOrAbove(role) ? "allowed" : "denied",
@@ -834,9 +829,9 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
                   }),
                   1,
                 )
-              ),
-              map((role) => ({ repoId, role, permitted: memberOrAbove(role) })),
-              Effect.catch(effect (refused) => {
+              )
+              |> map(%, (role) => ({ repoId, role, permitted: memberOrAbove(role) }))
+              |> Effect.catch(%, effect (refused) => {
                 unavailableRepositories++
                 retryAfterSeconds = Math.max(
                   retryAfterSeconds,
@@ -848,7 +843,6 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
                 )
                 return { repoId, role: null, permitted: false }
               }),
-            ),
           { concurrency: 16 },
         )
         const checked = [...resolved, ...reused.map(row => ({ repoId: row.repoId, permitted: row.readable === true }))]
@@ -856,7 +850,7 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         if (Option.isSome(actor) && resolved.length > 0) {
           const personId = actor.value.subject.id
           const allowed = new Set(permitted)
-          try flatMap(SqlClient.SqlClient, (sql) => sql.withTransaction(effect {
+          try (flatMap(SqlClient.SqlClient, (sql) => sql.withTransaction(effect {
             try FeedLocks.lock(sql, resolved.map(({ repoId }) => ({ repoId, personId })))
             // A resolver may itself record denial. Adopt its fence only for withheld repositories; a permitted
             // result must retain the sequence it started with, even if another tab already restored access.
@@ -884,7 +878,9 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
               // sequence and is refused after Electric, even if another tab restored the same permission.
               if (updated[0] !== undefined) denialSequences.set(repoId, updated[0].denialSequence)
             }
-          })).pipe(Effect.provide(database), mapError(() => ShapeAccess.unavailable))
+          }))
+            |> Effect.provide(%, database)
+            |> mapError(%, () => ShapeAccess.unavailable))
         }
         if (Option.isSome(actor)) {
           const personId = actor.value.subject.id
@@ -1016,8 +1012,8 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
                 (SELECT count(*)::int FROM projected WHERE emit_readable) AS "restoredSubjects",
                 ARRAY(SELECT subject FROM pruned) AS "prunedSubjects",
                 coalesce((SELECT jsonb_agg(jsonb_build_object('repoId', repo_id, 'denialSequence', denial_sequence::text)) FROM access WHERE repo_id = ANY(${repoIds}::text[])), '[]'::jsonb) AS access`
-          })).pipe(
-            map(([current]) => {
+          }))
+            |> map(%, ([current]) => {
               allowedSubjects = current!.subjects
               // Only reductions/pruning need a cursor fence. Restoration can emit its inserts immediately using
               // this snapshot; comparing old readability would unnecessarily refuse that safe recovery.
@@ -1040,8 +1036,8 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
                 prunedSubjects: current!.prunedSubjects.length,
                 repositories: current!.repositories.length,
               }
-            }),
-            tap(fields => Effect.all([
+            })
+            |> tap(%, fields => Effect.all([
               Metric.update(
                 Metric.withAttributes(emissionTransitions, { direction: "withdrawn" }),
                 fields.withdrawnSubjects,
@@ -1055,31 +1051,30 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
                 "notifications.withdrawn": fields.withdrawnSubjects,
                 "notifications.restored": fields.restoredSubjects,
               }),
-            ])),
-            tap(fields =>
+            ]))
+            |> tap(%, fields =>
               Metric.update(Metric.withAttributes(repositoryPruned, { scope: "fleet" }), fields.prunedSubjects)
-            ),
-            tap(({ reason: _reason, ...fields }) => logInfo("notifications.access.emit").pipe(annotateLogs(fields))),
-            tap(fields =>
+            )
+            |> tap(%, ({ reason: _reason, ...fields }) => logInfo("notifications.access.emit") |> annotateLogs(%, fields))
+            |> tap(%, fields =>
               fields.reason === undefined
                 ? Effect.void
-                : logWarning("notifications.access.refused").pipe(annotateLogs({
+                : (logWarning("notifications.access.refused") |> annotateLogs(%, {
                   reason: fields.reason,
                   subjects: fields.subjects,
                   repositories: fields.repositories,
                 }))
-            ),
-            map(fields => fields.cursorStable),
-            Effect.provide(database),
-            tapError(() => logWarning("notifications.access.refused").pipe(annotateLogs({
+            )
+            |> map(%, fields => fields.cursorStable)
+            |> Effect.provide(%, database)
+            |> tapError(%, () => logWarning("notifications.access.refused") |> annotateLogs(%, {
               reason: "read_failed",
               subjects: Object.keys(allowedSubjects).length,
               repositories: repoIds.length,
-            }))),
-            mapError(() => ShapeAccess.unavailable),
-          )
+            }))
+            |> mapError(%, () => ShapeAccess.unavailable)
         }
-        try logInfo("notifications.access").pipe(annotateLogs({
+        try (logInfo("notifications.access") |> annotateLogs(%, {
           repositories: repositories.length,
           reused: reused.length,
           permitted: permitted.length,
@@ -1093,21 +1088,21 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
           params,
           columns: SYNCED_NOTIFICATION_COLUMNS,
         }
-      }.pipe(withSpan("notifications.access")),
+      } |> withSpan(%, "notifications.access"),
       rowAccess: {
         keyColumns: ["recipient", "subject"],
-        validate: suspend(() => validateAccess).pipe(withSpan("notifications.access.emit")),
+        validate: suspend(() => validateAccess) |> withSpan(%, "notifications.access.emit"),
         allows: (row) =>
           typeof row["subject"] === "string" && Object.hasOwn(allowedSubjects, row["subject"])
           && (!Object.hasOwn(row, "repo_id") || row["repo_id"] === allowedSubjects[row["subject"]]),
       },
       name: "notifications.shape",
       metric: shapes,
-    }).pipe(map((response) =>
+    }) |> map(%, (response) =>
       retryAfterSeconds === 0
         ? response
         : HttpServerResponse.setHeader(response, "retry-after", String(retryAfterSeconds))
-    ))
+    )
   })
 
   return { watch, ack, shape }

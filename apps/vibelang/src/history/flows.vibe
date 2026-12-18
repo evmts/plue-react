@@ -89,7 +89,7 @@ export const historySteps = Metric.counter("vibelang_history_steps", {
 /** Logs and counts one step by its outcome only: never a title, a task, a note or a person's name. */
 export effect function counted(step: string, outcome: string) {
   try Metric.update(Metric.withAttributes(historySteps, { step, outcome }), 1)
-  try Effect.logInfo(`vibelang.history.${step}`).pipe(Effect.annotateLogs({ outcome }))
+  try (Effect.logInfo(`vibelang.history.${step}`) |> Effect.annotateLogs(%, { outcome }))
 }
 
 /** The name a note or an approval carries: the person's, marked when the agent acts for them. */
@@ -157,19 +157,19 @@ export const Plan = Flow.make("vibelang/history/Plan", {
   modelInvocable: true,
   payload: planFields,
   success: HistoryAnswer,
-  body: Node.capture({}, (payload) => Node.succeed(payload.how).pipe(Node.branch({
+  body: Node.capture({}, (payload) => Node.succeed(payload.how) |> Node.branch(%, {
     if: Node.capture({}, (how) => how === "append"),
-    then: () => AuthorizeAppend.call({}).pipe(Node.branch({
+    then: () => AuthorizeAppend.call({}) |> Node.branch(%, {
       if: Node.capture({}, (run) => canRecord(run)),
       then: (run) => RecordAppend.call({ ...payload, principal: run.principal }),
       else: () => Node.succeed(FORBIDDEN),
-    })),
-    else: () => AuthorizeRetell.call({}).pipe(Node.branch({
+    }),
+    else: () => AuthorizeRetell.call({}) |> Node.branch(%, {
       if: Node.capture({}, (run) => canRecord(run)),
       then: (run) => RecordRetell.call({ ...payload, principal: run.principal }),
       else: () => Node.succeed(FORBIDDEN),
-    })),
-  }))),
+    }),
+  })),
 })
 
 export const Start = Flow.make("vibelang/history/Start", {
@@ -177,11 +177,11 @@ export const Start = Flow.make("vibelang/history/Start", {
   modelInvocable: true,
   payload: startFields,
   success: HistoryAnswer,
-  body: Node.capture({}, (payload) => AuthorizeStart.call({}).pipe(Node.branch({
+  body: Node.capture({}, (payload) => AuthorizeStart.call({}) |> Node.branch(%, {
     if: Node.capture({}, (run) => canRecord(run)),
     then: (run) => RecordStart.call({ ...payload, principal: run.principal }),
     else: () => Node.succeed(FORBIDDEN),
-  }))),
+  })),
 })
 
 export const Note = Flow.make("vibelang/history/Note", {
@@ -189,11 +189,11 @@ export const Note = Flow.make("vibelang/history/Note", {
   modelInvocable: true,
   payload: noteFields,
   success: HistoryAnswer,
-  body: Node.capture({}, (payload) => AuthorizeNote.call({}).pipe(Node.branch({
+  body: Node.capture({}, (payload) => AuthorizeNote.call({}) |> Node.branch(%, {
     if: Node.capture({}, (run) => canRecord(run)),
     then: (run) => RecordNote.call({ ...payload, principal: run.principal }),
     else: () => Node.succeed(FORBIDDEN),
-  }))),
+  })),
 })
 
 export const Approve = Flow.make("vibelang/history/Approve", {
@@ -201,11 +201,11 @@ export const Approve = Flow.make("vibelang/history/Approve", {
   modelInvocable: false,
   payload: approveFields,
   success: HistoryAnswer,
-  body: Node.capture({}, (payload) => AuthorizeApprove.call({}).pipe(Node.branch({
+  body: Node.capture({}, (payload) => AuthorizeApprove.call({}) |> Node.branch(%, {
     if: Node.capture({}, (run) => canRecord(run)),
     then: (run) => RecordApprove.call({ ...payload, principal: run.principal }),
     else: () => Node.succeed(FORBIDDEN),
-  }))),
+  })),
 })
 
 export const Fold = Flow.make("vibelang/history/Fold", {
@@ -213,15 +213,17 @@ export const Fold = Flow.make("vibelang/history/Fold", {
   modelInvocable: false,
   payload: {},
   success: FoldAnswer,
-  body: Node.capture({}, () => AuthorizeFold.call({}).pipe(Node.branch({
+  body: Node.capture({}, () => AuthorizeFold.call({}) |> Node.branch(%, {
     if: Node.capture({}, (run) => canRecord(run)),
-    then: () => FoldMain.call({}).pipe(Node.bindPlanned(Node.capture({}, (main) => FoldRead.call({ main }))), Node.branch({
+    then: () => FoldMain.call({})
+      |> Node.bindPlanned(%, Node.capture({}, (main) => FoldRead.call({ main })))
+      |> Node.branch(%, {
       if: Node.capture({}, (read) => read.available),
       then: (read) => FoldCommits.call({ commits: read.commits }),
       else: () => Node.succeed({ folded: 0, refusal: "unavailable" }),
-    })),
+    }),
     else: () => Node.succeed({ folded: 0, refusal: "forbidden" }),
-  }))),
+  })),
 })
 
 export const Export = Flow.make("vibelang/history/Export", {
@@ -229,11 +231,11 @@ export const Export = Flow.make("vibelang/history/Export", {
   modelInvocable: false,
   payload: {},
   success: ExportAnswer,
-  body: Node.capture({}, () => AuthorizeExport.call({}).pipe(Node.branch({
+  body: Node.capture({}, () => AuthorizeExport.call({}) |> Node.branch(%, {
     if: Node.capture({}, (run) => canRecord(run)),
     then: () => RunExport.call({}),
     else: () => Node.succeed({ mythical: "", written: 0, refusal: "forbidden" }),
-  }))),
+  })),
 })
 
 export const Bootstrap = Flow.make("vibelang/history/Bootstrap", {

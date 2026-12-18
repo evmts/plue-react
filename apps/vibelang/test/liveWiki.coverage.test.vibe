@@ -23,11 +23,10 @@ effect function served(actor: Principal | undefined) {
   const server = try HttpServer.HttpServer
   try HttpServer.serveEffect(effect {
     const host = try fixtureWikiHost(effect () => actor ?? { id: "", login: "Guest", role: "viewer" as const }, store)
-    return try serveWiki("live-wiki", storage).pipe(
-      Effect.provideService(WikiAuthority, { current: () => Effect.succeed(actor) }),
-      Effect.provideService(WikiHost, host),
-      Effect.provide(FetchHttpClient.layer),
-    )
+    return try (serveWiki("live-wiki", storage)
+      |> Effect.provideService(%, WikiAuthority, { current: () => Effect.succeed(actor) })
+      |> Effect.provideService(%, WikiHost, host)
+      |> Effect.provide(%, FetchHttpClient.layer))
   })
   const address = server.address
   return address._tag === "UnixPathAddress" ? "http://localhost" : `http://127.0.0.1:${address.port}`

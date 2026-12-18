@@ -48,7 +48,7 @@ it.live("bootstraps real commits and queue attempts deterministically, and prese
     const target = path.join(emitted, "src/history/seed/vibelang.vibe")
     try fs.makeDirectory(path.join(emitted, "src/history/seed"), { recursive: true })
     try fs.remove(target, { force: true })
-    try Effect.addFinalizer(() => fs.remove(target, { force: true }).pipe(Effect.orDie))
+    try Effect.addFinalizer(() => fs.remove(target, { force: true }) |> Effect.orDie(%))
     const executable = try node()
     const env = { VIBELANG_REPO: repository, VIBELANG_QUEUE: queue, VIBELANG_LANES: remote }
     const written = try run(executable, [script], env)
@@ -75,7 +75,9 @@ it.live("bootstraps real commits and queue attempts deterministically, and prese
     })
     const destination = try path.toFileUrl(target)
     const configured = ConfigProvider.layer(ConfigProvider.fromUnknown(env))
-    const collision = try Effect.provide(seedMain(destination), configured).pipe(Effect.provideService(ChildProcessSpawner, colliding), Effect.result)
+    const collision = try (Effect.provide(seedMain(destination), configured)
+      |> Effect.provideService(%, ChildProcessSpawner, colliding)
+      |> Effect.result(%))
     const afterCollision = try fs.readFileString(target)
     // Removing the faulty service recovers the command and produces exactly the prior seed.
     try Effect.provide(seedMain(destination), configured)

@@ -12,18 +12,18 @@ let api: Served | undefined
 beforeAll(async () => { api = await runPromise(serveApi()) })
 afterAll(async () => { await api?.dispose() })
 it.live("live walks the same ten destinations, pauses durably, seeks and cancels through the public API", () => effect {
-  provide Layer.merge(LiveFactory(api!.origin), LiveRead(api!.origin)).pipe(Layer.provide(FetchHttpClient.layer)) {
+  provide (Layer.merge(LiveFactory(api!.origin), LiveRead(api!.origin)) |> Layer.provide(%, FetchHttpClient.layer)) {
     const factory = try Factory
     const conversation = try room("walkthrough-controls")
     try factory.tour(conversation)
     for (let step = 1; step <= WALKTHROUGH.length; step++) {
       if (step > 1) try factory.controlTour!(conversation, "seek", step)
-      const events = Array.from(try Stream.runCollect(factory.events(conversation, 0).pipe(Stream.takeUntil(event => event.type === "ReplyDelta" && event.text.endsWith(WALKTHROUGH[step - 1]!.subtitle)))))
+      const events = Array.from(try Stream.runCollect(factory.events(conversation, 0) |> Stream.takeUntil(%, event => event.type === "ReplyDelta" && event.text.endsWith(WALKTHROUGH[step - 1]!.subtitle))))
       const state = events.reduce(apply, empty)
       try Effect.try(() => expect(state.walkthrough).toMatchObject({ step, target: WALKTHROUGH[step - 1]!.target, paused: false }))
       if (step === 4) {
         try factory.controlTour!(conversation, "pause", 0)
-        const paused = Array.from(try Stream.runCollect(factory.events(conversation, 0).pipe(Stream.takeUntil(event => event.type === "TourPaused"))))
+        const paused = Array.from(try Stream.runCollect(factory.events(conversation, 0) |> Stream.takeUntil(%, event => event.type === "TourPaused")))
         const at = paused.reduce(apply, empty)
         try sleep("100 millis")
         const snapshot = try (try ConversationRead).read(conversation, 0)
@@ -32,7 +32,7 @@ it.live("live walks the same ten destinations, pauses durably, seeks and cancels
       }
     }
     try factory.controlTour!(conversation, "seek", 11)
-    const finished = Array.from(try Stream.runCollect(factory.events(conversation, 0).pipe(Stream.takeUntil(event => event.type === "ReplyFinished"))))
+    const finished = Array.from(try Stream.runCollect(factory.events(conversation, 0) |> Stream.takeUntil(%, event => event.type === "ReplyFinished")))
     try Effect.try(() => {
       expect(finished.filter(event => event.type === "WalkthroughDriven").map(event => event.target)).toEqual(WALKTHROUGH.map(step => step.target))
       expect(finished.reduce(apply, empty).entries[0]?.text).toBe(WALKTHROUGH.map(step => step.subtitle).join("\n\n"))

@@ -76,7 +76,9 @@ export const cloneServices = <E, R>(
       budgets,
       deadline: try RepoClone.deadline,
       index: (owner, name, sha) =>
-        reads.files(owner, name, sha).pipe(Effect.provide(cache), Effect.mapError(() => new RepoClone.CloneUnavailable())),
+        reads.files(owner, name, sha)
+          |> Effect.provide(%, cache)
+          |> Effect.mapError(%, () => new RepoClone.CloneUnavailable()),
       installed: installedWith(app),
     })
   }

@@ -23,10 +23,9 @@ const repositoryNames = (repository: string) => {
 }
 
 /** Captured at program build; the deployment repository's `main` is the home conversation. */
-export const configuredHomeRepositoryNames = Config.String("GITHUB_REPOSITORY").pipe(
-  Config.withDefault(DEFAULT_REPOSITORY),
-  Config.map(repositoryNames),
-)
+export const configuredHomeRepositoryNames = Config.String("GITHUB_REPOSITORY")
+  |> Config.withDefault(%, DEFAULT_REPOSITORY)
+  |> Config.map(%, repositoryNames)
 
 /** The program's captured home repository; the unconfigured deployment uses the documented default. */
 export const homeRepositoryNames = Context.Reference<{ readonly owner: string; readonly name: string }>(

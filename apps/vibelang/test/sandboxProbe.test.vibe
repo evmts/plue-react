@@ -40,10 +40,10 @@ effect function probe(options: { readonly accountBinding?: boolean; readonly mac
   try HttpServer.serveEffect(probeFetch(TOKEN, gateway, accounts, machines))
   return { local, machineStorage, account }
 }
-const reason = <A, R>(program: A!{ readonly _tag: string; readonly refusal?: string; readonly reason?: string }!R) => Effect.flip(program).pipe(Effect.map((error) => error.refusal ?? error.reason ?? error._tag))
+const reason = <A, R>(program: A!{ readonly _tag: string; readonly refusal?: string; readonly reason?: string }!R) => Effect.flip(program) |> Effect.map(%, (error) => error.refusal ?? error.reason ?? error._tag)
 /** The Factory client as `owner` with `token`, against the test server. */
 function asOwner(token: string, owner: string) {
-  return LiveFactory("").pipe(Layer.provide(Layer.effect(HttpClient.HttpClient, Effect.map(HttpClient.HttpClient, (client) => probeClient(client, token, owner)))))
+  return LiveFactory("") |> Layer.provide(%, Layer.effect(HttpClient.HttpClient, Effect.map(HttpClient.HttpClient, (client) => probeClient(client, token, owner))))
 }
 effect function asked<A, E>(token: string, owner: string, use: (factory: Factory.Shape) => A!E) {
   provide asOwner(token, owner) {
@@ -52,7 +52,7 @@ effect function asked<A, E>(token: string, owner: string, use: (factory: Factory
 }
 /** The Factory client with the probe's token and no owner header at all. */
 effect function unowned<A, E>(use: (factory: Factory.Shape) => A!E) {
-  provide LiveFactory("").pipe(Layer.provide(Layer.effect(HttpClient.HttpClient, Effect.map(HttpClient.HttpClient, (client) => HttpClient.mapRequest(client, HttpClientRequest.setHeader("authorization", `Bearer ${TOKEN}`)))))) {
+  provide (LiveFactory("") |> Layer.provide(%, Layer.effect(HttpClient.HttpClient, Effect.map(HttpClient.HttpClient, (client) => HttpClient.mapRequest(client, HttpClientRequest.setHeader("authorization", `Bearer ${TOKEN}`)))))) {
     return try use(try Factory)
   }
 }
@@ -162,11 +162,15 @@ describe("the sandbox probe", () => {
     try probe()
     const client = try HttpClient.HttpClient
     const statuses = try Effect.forEach([
-      HttpClientRequest.post("/api/probe/sweep").pipe(HttpClientRequest.setHeader(OWNER_HEADER, probeOwner(Date.now() + 60_000))),
-      HttpClientRequest.post("/api/probe/sweep").pipe(HttpClientRequest.setHeader("authorization", "Bearer wrong"), HttpClientRequest.setHeader(OWNER_HEADER, probeOwner(Date.now() + 60_000))),
-      HttpClientRequest.post("/api/probe/sweep").pipe(HttpClientRequest.setHeader("authorization", `Bearer ${TOKEN}`), HttpClientRequest.setHeader(OWNER_HEADER, "person-1")),
-      HttpClientRequest.post("/api/probe/sweep").pipe(HttpClientRequest.setHeader("authorization", `Bearer ${TOKEN}`)),
-      HttpClientRequest.get("/api/probe/sweep").pipe(HttpClientRequest.setHeader("authorization", `Bearer ${TOKEN}`)),
+      HttpClientRequest.post("/api/probe/sweep") |> HttpClientRequest.setHeader(%, OWNER_HEADER, probeOwner(Date.now() + 60_000)),
+      HttpClientRequest.post("/api/probe/sweep")
+        |> HttpClientRequest.setHeader(%, "authorization", "Bearer wrong")
+        |> HttpClientRequest.setHeader(%, OWNER_HEADER, probeOwner(Date.now() + 60_000)),
+      HttpClientRequest.post("/api/probe/sweep")
+        |> HttpClientRequest.setHeader(%, "authorization", `Bearer ${TOKEN}`)
+        |> HttpClientRequest.setHeader(%, OWNER_HEADER, "person-1"),
+      HttpClientRequest.post("/api/probe/sweep") |> HttpClientRequest.setHeader(%, "authorization", `Bearer ${TOKEN}`),
+      HttpClientRequest.get("/api/probe/sweep") |> HttpClientRequest.setHeader(%, "authorization", `Bearer ${TOKEN}`),
       HttpClientRequest.get("/api/health"),
     ], (request) => Effect.map(client.execute(request), (response) => response.status))
     // An owner that never ran a sandbox has nothing running.
@@ -182,7 +186,10 @@ describe("the sandbox probe", () => {
     const client = try HttpClient.HttpClient
     const owner = probeOwner(Date.now() + 60_000)
     const ask = (path: string, who: string, body?: unknown) => Effect.flatMap(
-      client.execute(HttpClientRequest.post(path).pipe(HttpClientRequest.setHeader("authorization", `Bearer ${TOKEN}`), HttpClientRequest.setHeader(OWNER_HEADER, who), (request) => body === undefined ? request : HttpClientRequest.bodyJsonUnsafe(request, body))),
+      client.execute(HttpClientRequest.post(path)
+        |> HttpClientRequest.setHeader(%, "authorization", `Bearer ${TOKEN}`)
+        |> HttpClientRequest.setHeader(%, OWNER_HEADER, who)
+        |> ((request) => body === undefined ? request : HttpClientRequest.bodyJsonUnsafe(request, body))(%)),
       (response) => Effect.map(response.json, (json) => [response.status, json]),
     )
     const answers = [
@@ -205,7 +212,10 @@ describe("the sandbox probe", () => {
     const client = try HttpClient.HttpClient
     const owner = probeOwner(Date.now() + 60_000)
     const statuses = try Effect.forEach(["/api/probe/machine", "/api/probe/container?conversation=live"], (path) => Effect.map(
-      client.execute(HttpClientRequest.post(path).pipe(HttpClientRequest.setHeader("authorization", `Bearer ${TOKEN}`), HttpClientRequest.setHeader(OWNER_HEADER, owner), HttpClientRequest.bodyJsonUnsafe(["status", "", ""]))),
+      client.execute(HttpClientRequest.post(path)
+        |> HttpClientRequest.setHeader(%, "authorization", `Bearer ${TOKEN}`)
+        |> HttpClientRequest.setHeader(%, OWNER_HEADER, owner)
+        |> HttpClientRequest.bodyJsonUnsafe(%, ["status", "", ""])),
       (response) => response.status,
     ))
     try Effect.try(() => expect(statuses).toEqual([503, 503]))

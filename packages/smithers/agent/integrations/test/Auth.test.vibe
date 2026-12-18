@@ -6,9 +6,8 @@ import { rejectingTransport } from "./Http.ts"
 
 describe("shared GitHub user authentication", () => {
   it.effect("builds the exact PKCE S256 authorization request without a network call", () => effect {
-    provide GitHub.Auth.layer({ clientId: "Iv1.example", clientSecret: Redacted.make("not-a-live-secret") }).pipe(
-      Layer.provide(Layer.succeed(HttpClient.HttpClient, try Effect.try(() => rejectingTransport("must not call")))),
-    ) {
+    provide (GitHub.Auth.layer({ clientId: "Iv1.example", clientSecret: Redacted.make("not-a-live-secret") })
+      |> Layer.provide(%, Layer.succeed(HttpClient.HttpClient, try Effect.try(() => rejectingTransport("must not call"))))) {
       const auth = try GitHub.Auth.GitHubAuth
       const url = new URL(auth.authorizeUrl({ state: "state", codeChallenge: "challenge", redirectUri: "https://factory.example/api/auth/github/callback" }))
       try Effect.try(() => expect(Object.fromEntries(url.searchParams)).toEqual({
@@ -19,9 +18,8 @@ describe("shared GitHub user authentication", () => {
   })
 
   it.effect("faulty transport fails every step with a safe typed refusal", () => effect {
-    provide GitHub.Auth.layer({ clientId: "Iv1.example", clientSecret: Redacted.make("secret-never-in-output") }).pipe(
-      Layer.provide(Layer.succeed(HttpClient.HttpClient, try Effect.try(() => rejectingTransport("provider-private-text")))),
-    ) {
+    provide (GitHub.Auth.layer({ clientId: "Iv1.example", clientSecret: Redacted.make("secret-never-in-output") })
+      |> Layer.provide(%, Layer.succeed(HttpClient.HttpClient, try Effect.try(() => rejectingTransport("provider-private-text"))))) {
       const auth = try GitHub.Auth.GitHubAuth
       const token = Redacted.make("private-token")
       const operations = [
@@ -90,9 +88,8 @@ describe("shared GitHub user authentication over a real token endpoint", () => {
       if (request.url === "/user") return json(response, 200, { id: 7, login: "person" })
       json(response, 404, { message: "Not Found" })
     }))
-    provide GitHub.Auth.layer({ clientId: "Iv1.example", clientSecret: Redacted.make("secret-never-in-output"), webBaseUrl: fixture.origin, apiBaseUrl: fixture.origin }).pipe(
-      Layer.provide(FetchHttpClient.layer),
-    ) {
+    provide (GitHub.Auth.layer({ clientId: "Iv1.example", clientSecret: Redacted.make("secret-never-in-output"), webBaseUrl: fixture.origin, apiBaseUrl: fixture.origin })
+      |> Layer.provide(%, FetchHttpClient.layer)) {
       const auth = try GitHub.Auth.GitHubAuth
       const granted = try auth.exchange({ code: Redacted.make("the-code"), codeVerifier: Redacted.make("the-verifier"), redirectUri: "https://factory.example/callback" })
       const refreshed = try auth.refresh(Redacted.make("ghr_first"))
@@ -124,9 +121,8 @@ describe("shared GitHub user authentication over a real token endpoint", () => {
   it.effect("maps a refused grant, a missing client id and a bad API URL to safe reasons", () => effect {
     const refused = try promise(() => startFixture((_request, response) =>
       json(response, 200, { error: "bad_verification_code", error_description: "The code passed is incorrect or expired." })))
-    provide GitHub.Auth.layer({ clientId: "Iv1.example", clientSecret: Redacted.make("secret-never-in-output"), webBaseUrl: refused.origin, apiBaseUrl: refused.origin }).pipe(
-      Layer.provide(FetchHttpClient.layer),
-    ) {
+    provide (GitHub.Auth.layer({ clientId: "Iv1.example", clientSecret: Redacted.make("secret-never-in-output"), webBaseUrl: refused.origin, apiBaseUrl: refused.origin })
+      |> Layer.provide(%, FetchHttpClient.layer)) {
       const auth = try GitHub.Auth.GitHubAuth
       const failure = try Effect.flip(auth.exchange({ code: Redacted.make("used-code"), codeVerifier: Redacted.make("v"), redirectUri: "https://factory.example/callback" }))
       try Effect.try(() => {
@@ -136,16 +132,14 @@ describe("shared GitHub user authentication over a real token endpoint", () => {
       })
     }
     try promise(() => refused.close())
-    provide GitHub.Auth.layer({ clientId: "", clientSecret: Redacted.make("secret-never-in-output") }).pipe(
-      Layer.provide(Layer.succeed(HttpClient.HttpClient, try Effect.try(() => rejectingTransport("must not call")))),
-    ) {
+    provide (GitHub.Auth.layer({ clientId: "", clientSecret: Redacted.make("secret-never-in-output") })
+      |> Layer.provide(%, Layer.succeed(HttpClient.HttpClient, try Effect.try(() => rejectingTransport("must not call"))))) {
       const auth = try GitHub.Auth.GitHubAuth
       const failure = try Effect.flip(auth.refresh(Redacted.make("ghr_any")))
       try Effect.try(() => expect([failure.step, failure.reason]).toEqual(["refresh", "misconfigured"]))
     }
-    provide GitHub.Auth.layer({ clientId: "Iv1.example", clientSecret: Redacted.make("secret-never-in-output"), apiBaseUrl: "not a url" }).pipe(
-      Layer.provide(Layer.succeed(HttpClient.HttpClient, try Effect.try(() => rejectingTransport("must not call")))),
-    ) {
+    provide (GitHub.Auth.layer({ clientId: "Iv1.example", clientSecret: Redacted.make("secret-never-in-output"), apiBaseUrl: "not a url" })
+      |> Layer.provide(%, Layer.succeed(HttpClient.HttpClient, try Effect.try(() => rejectingTransport("must not call"))))) {
       const auth = try GitHub.Auth.GitHubAuth
       const failure = try Effect.flip(auth.user(Redacted.make("ghu_any")))
       try Effect.try(() => expect([failure.step, failure.reason]).toEqual(["user", "misconfigured"]))
@@ -155,9 +149,8 @@ describe("shared GitHub user authentication over a real token endpoint", () => {
   it.effect("classifies a refused token and a rate limit on who the person is", () => effect {
     let current: { readonly status: number; readonly body: unknown; readonly headers?: Record<string, string> } = { status: 401, body: { message: "Bad credentials" } }
     const fixture = try promise(() => startFixture((_request, response) => json(response, current.status, current.body, current.headers)))
-    provide GitHub.Auth.layer({ clientId: "Iv1.example", clientSecret: Redacted.make("secret-never-in-output"), apiBaseUrl: fixture.origin }).pipe(
-      Layer.provide(FetchHttpClient.layer),
-    ) {
+    provide (GitHub.Auth.layer({ clientId: "Iv1.example", clientSecret: Redacted.make("secret-never-in-output"), apiBaseUrl: fixture.origin })
+      |> Layer.provide(%, FetchHttpClient.layer)) {
       const auth = try GitHub.Auth.GitHubAuth
       const refused = try Effect.flip(auth.user(Redacted.make("ghu_revoked")))
       current = { status: 403, body: { message: "API rate limit exceeded" }, headers: { "x-ratelimit-remaining": "0" } }
@@ -173,9 +166,8 @@ describe("shared GitHub user authentication over a real token endpoint", () => {
   it.effect("maps GitHub's repository permissions to each named role, and none it cannot see", () => effect {
     let current: { readonly status: number; readonly body: unknown } = { status: 200, body: {} }
     const fixture = try promise(() => startFixture((_request, response) => json(response, current.status, current.body)))
-    provide GitHub.Auth.layer({ clientId: "Iv1.example", clientSecret: Redacted.make("secret-never-in-output"), apiBaseUrl: fixture.origin }).pipe(
-      Layer.provide(FetchHttpClient.layer),
-    ) {
+    provide (GitHub.Auth.layer({ clientId: "Iv1.example", clientSecret: Redacted.make("secret-never-in-output"), apiBaseUrl: fixture.origin })
+      |> Layer.provide(%, FetchHttpClient.layer)) {
       const auth = try GitHub.Auth.GitHubAuth
       const token = Redacted.make("ghu_permission")
       const cases = [
@@ -211,9 +203,8 @@ describe("shared GitHub user authentication over a real token endpoint", () => {
   it.effect("revokes as the App, treating a token GitHub no longer has as revoked", () => effect {
     let status = 204
     const fixture = try promise(() => startFixture((_request, response) => json(response, status, status === 204 ? undefined : { message: "answer" })))
-    provide GitHub.Auth.layer({ clientId: "Iv1.example", clientSecret: Redacted.make("secret-never-in-output"), apiBaseUrl: fixture.origin }).pipe(
-      Layer.provide(FetchHttpClient.layer),
-    ) {
+    provide (GitHub.Auth.layer({ clientId: "Iv1.example", clientSecret: Redacted.make("secret-never-in-output"), apiBaseUrl: fixture.origin })
+      |> Layer.provide(%, FetchHttpClient.layer)) {
       const auth = try GitHub.Auth.GitHubAuth
       for (const gone of [204, 404]) {
         status = gone
@@ -270,9 +261,8 @@ describe("GitHub device sign-in, for a CLI or MCP server acting as a person's ag
       if (request.url === "/login/oauth/access_token") return json(response, 200, answer)
       json(response, 404, { message: "Not Found" })
     }))
-    provide GitHub.Auth.layer({ clientId: "Iv1.example", clientSecret: Redacted.make("secret-never-in-output"), webBaseUrl: fixture.origin, apiBaseUrl: fixture.origin }).pipe(
-      Layer.provide(FetchHttpClient.layer),
-    ) {
+    provide (GitHub.Auth.layer({ clientId: "Iv1.example", clientSecret: Redacted.make("secret-never-in-output"), webBaseUrl: fixture.origin, apiBaseUrl: fixture.origin })
+      |> Layer.provide(%, FetchHttpClient.layer)) {
       const auth = try GitHub.Auth.GitHubAuth
       const signIn = try auth.deviceCode()
       const pending = try auth.deviceToken(signIn.deviceCode)
@@ -327,9 +317,8 @@ describe("GitHub device sign-in, for a CLI or MCP server acting as a person's ag
   it.effect("reports the person's no and an expired code as outcomes, not failures", () => effect {
     let answer: unknown = { error: "access_denied" }
     const fixture = try promise(() => startFixture((_request, response) => json(response, 200, answer)))
-    provide GitHub.Auth.layer({ clientId: "Iv1.example", clientSecret: Redacted.make("secret-never-in-output"), webBaseUrl: fixture.origin }).pipe(
-      Layer.provide(FetchHttpClient.layer),
-    ) {
+    provide (GitHub.Auth.layer({ clientId: "Iv1.example", clientSecret: Redacted.make("secret-never-in-output"), webBaseUrl: fixture.origin })
+      |> Layer.provide(%, FetchHttpClient.layer)) {
       const auth = try GitHub.Auth.GitHubAuth
       const denied = try auth.deviceToken(Redacted.make("device-private"))
       answer = { error: "expired_token" }
@@ -359,9 +348,8 @@ describe("GitHub device sign-in, for a CLI or MCP server acting as a person's ag
         promise(() => startFixture((_request, response) => json(response, status, { error, error_description: "provider-private-text", interval: "ignored" }))),
         fixture => promise(() => fixture.close()),
       )
-      provide GitHub.Auth.layer({ clientId: "Iv1.example", clientSecret: Redacted.make("secret-never-in-output"), webBaseUrl: fixture.origin }).pipe(
-        Layer.provide(FetchHttpClient.layer),
-      ) {
+      provide (GitHub.Auth.layer({ clientId: "Iv1.example", clientSecret: Redacted.make("secret-never-in-output"), webBaseUrl: fixture.origin })
+        |> Layer.provide(%, FetchHttpClient.layer)) {
         const auth = try GitHub.Auth.GitHubAuth
         for (const code of [200, 201, 302, 400, 401, 403, 404, 429, 500]) {
           status = code
@@ -383,9 +371,8 @@ describe("GitHub device sign-in, for a CLI or MCP server acting as a person's ag
   it.effect("fails safe: a refused client is misconfigured, faults carry no code or token", () => effect {
     let status = 401
     const refused = try promise(() => startFixture((_request, response) => json(response, status, { message: "bad client" })))
-    provide GitHub.Auth.layer({ clientId: "Iv1.nope", clientSecret: Redacted.make("secret-never-in-output"), webBaseUrl: refused.origin }).pipe(
-      Layer.provide(FetchHttpClient.layer),
-    ) {
+    provide (GitHub.Auth.layer({ clientId: "Iv1.nope", clientSecret: Redacted.make("secret-never-in-output"), webBaseUrl: refused.origin })
+      |> Layer.provide(%, FetchHttpClient.layer)) {
       const auth = try GitHub.Auth.GitHubAuth
       const failure = try Effect.flip(auth.deviceCode())
       status = 404
@@ -401,9 +388,8 @@ describe("GitHub device sign-in, for a CLI or MCP server acting as a person's ag
       })
     }
     try promise(() => refused.close())
-    provide GitHub.Auth.layer({ clientId: "Iv1.example", clientSecret: Redacted.make("secret-never-in-output") }).pipe(
-      Layer.provide(Layer.succeed(HttpClient.HttpClient, try Effect.try(() => rejectingTransport("provider-private-text")))),
-    ) {
+    provide (GitHub.Auth.layer({ clientId: "Iv1.example", clientSecret: Redacted.make("secret-never-in-output") })
+      |> Layer.provide(%, Layer.succeed(HttpClient.HttpClient, try Effect.try(() => rejectingTransport("provider-private-text"))))) {
       const auth = try GitHub.Auth.GitHubAuth
       const start = try Effect.flip(auth.deviceCode())
       const poll = try Effect.flip(auth.deviceToken(Redacted.make("device-private")))
@@ -418,9 +404,8 @@ describe("GitHub device sign-in, for a CLI or MCP server acting as a person's ag
   it.effect("refuses malformed answers without trusting them", () => effect {
     let answer: unknown = { device_code: "device-private" }
     const fixture = try promise(() => startFixture((_request, response) => json(response, 200, answer)))
-    provide GitHub.Auth.layer({ clientId: "Iv1.example", clientSecret: Redacted.make("secret-never-in-output"), webBaseUrl: fixture.origin }).pipe(
-      Layer.provide(FetchHttpClient.layer),
-    ) {
+    provide (GitHub.Auth.layer({ clientId: "Iv1.example", clientSecret: Redacted.make("secret-never-in-output"), webBaseUrl: fixture.origin })
+      |> Layer.provide(%, FetchHttpClient.layer)) {
       const auth = try GitHub.Auth.GitHubAuth
       const start = try Effect.flip(auth.deviceCode())
       answer = { device_code: "device-private", user_code: "WXYZ-1234", verification_uri: "https://github.com/login/device", expires_in: 900 }

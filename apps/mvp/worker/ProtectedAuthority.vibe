@@ -61,14 +61,13 @@ export const check = (authority: Session | null | undefined, roles: ReadonlyArra
       latestRole(sql, sql`${authority.personId}::uuid`)
     } AS role`
     return row?.role != null && roles.includes(row.role) ? "held" as const : "denied" as const
-  }.pipe(
-    tap(effect outcome => {
+  }
+    |> tap(%, effect outcome => {
       try Metric.update(Metric.withAttributes(checks, { outcome }), 1)
       try annotateCurrentSpan({ "protected.authority.outcome": outcome })
-      if (outcome !== "held") try logWarning("protected.authority").pipe(annotateLogs({ outcome }))
-    }),
-    withSpan("protected.authority"),
-  )
+      if (outcome !== "held") try (logWarning("protected.authority") |> annotateLogs(%, { outcome }))
+    })
+    |> withSpan(%, "protected.authority")
 
 /** Stores that already return retryable stale authority keep their boolean check. */
 export const holds = (authority: Session | null | undefined, roles: ReadonlyArray<Role>) =>
@@ -82,7 +81,7 @@ export const requireAtCommit = (authority: Session | null | undefined) =>
     try Metric.update(Metric.withAttributes(commitChecks, { outcome }), 1)
     try annotateCurrentSpan({ "protected.authority.stage": "commit", "protected.authority.outcome": outcome })
     if (outcome === "unavailable") {
-      try logWarning("protected.authority").pipe(annotateLogs({ stage: "commit", outcome }))
+      try (logWarning("protected.authority") |> annotateLogs(%, { stage: "commit", outcome }))
       throw new WriteAuthority.Expired({})
     }
-  }.pipe(withSpan("protected.authority"))
+  } |> withSpan(%, "protected.authority")

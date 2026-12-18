@@ -78,20 +78,22 @@ export effect function run<S extends Schema.Constraint>(
       const judge = (input: S["Type"]) => scoped(Effect.suspend(() => {
         const output = property(input)
         return Effect.isEffect(output) ? output : succeed(output)
-      })).pipe(Effect.provideService(References.MinimumLogLevel, "Warn"), Effect.provide(Logger.layer([])))
+      }))
+        |> Effect.provideService(%, References.MinimumLogLevel, "Warn")
+        |> Effect.provide(%, Logger.layer([]))
       const chosen = options?.chosen ?? []
       for (let index = 0; index < chosen.length; index++) {
         if (!(try judge(chosen[index]))) throw new Finding({ report: `${name}: chosen input ${index} refuted` })
       }
-      if (chosen.length > 0) try Effect.logInfo("vibelang.fuzz.chosen").pipe(Effect.annotateLogs({ target: name, inputs: chosen.length }))
+      if (chosen.length > 0) try (Effect.logInfo("vibelang.fuzz.chosen") |> Effect.annotateLogs(%, { target: name, inputs: chosen.length }))
       const target = try Effect.try(() => Fuzz.target(schema, judge, { id: name, revision: options?.revision ?? "1", ...(options?.codec === undefined ? {} : { codec: options.codec }) }))
       const searched = { seed, maxShrinks: name.startsWith("browser/") ? 16 : 64, ...(execution === undefined ? {} : { execution }) }
       // The deadline covers the replay of saved failures too, so a slow box could spend it all replaying them; the
       // floor still runs (0015). FUZZ_EXECUTIONS caps it, as `executions: 0` does for the replay-only mode.
-      const report = try Fuzz.runTarget(target, { duration: budget, minExecutions: floor, ...searched, ...(Option.isSome(limit) ? { executions: limit.value } : {}) }).pipe(Effect.provideService(Fuzz.Corpus, store))
+      const report = try (Fuzz.runTarget(target, { duration: budget, minExecutions: floor, ...searched, ...(Option.isSome(limit) ? { executions: limit.value } : {}) }) |> Effect.provideService(%, Fuzz.Corpus, store))
       const ended = try Clock.currentTimeMillis
       try Metric.update(Metric.withAttributes(executions, { target: name }), report.stats.executions)
-      try Effect.logInfo("vibelang.fuzz.target").pipe(Effect.annotateLogs({ target: name, outcome: report._tag, executions: report.stats.executions, regressions: report.stats.regressions, stoppedBy: report.stats.stoppedBy, floor }))
+      try (Effect.logInfo("vibelang.fuzz.target") |> Effect.annotateLogs(%, { target: name, outcome: report._tag, executions: report.stats.executions, regressions: report.stats.regressions, stoppedBy: report.stats.stoppedBy, floor }))
       const fs = try FileSystem.FileSystem
       const receipts = path.resolve("fuzz-results")
       try fs.makeDirectory(receipts, { recursive: true })
@@ -111,7 +113,9 @@ export effect function run<S extends Schema.Constraint>(
 export effect function gate(name: string, budget: Duration.Duration, limit: Option.Option<number>, stats: { readonly executions: number }) {
   if (stats.executions > 0 || (Option.isSome(limit) && limit.value === 0)) return
   const fs = try FileSystem.FileSystem
-  const load = try fs.readFileString("/proc/loadavg").pipe(Effect.map((text) => text.split(" ")[0] ?? "unknown"), Effect.orElseSucceed(() => "unknown"))
+  const load = try (fs.readFileString("/proc/loadavg")
+    |> Effect.map(%, (text) => text.split(" ")[0] ?? "unknown")
+    |> Effect.orElseSucceed(%, () => "unknown"))
   throw new NoExecution({ report: `${name} ran no execution in ${Duration.toMillis(budget)} ms (host load ${load})` })
 }
 
@@ -135,7 +139,7 @@ export const STEERED_FLOOR = "30 seconds"
 export effect function virtually<A, E, R>(program: A!E!R, seconds: number) {
   provide TestClock.layer() {
     let done = false
-    const running = fork program.pipe(Effect.ensuring(sync(() => { done = true })))
+    const running = fork (program |> Effect.ensuring(%, sync(() => { done = true })))
     for (let second = 0; second < seconds && !done; second++) {
       try TestClock.adjust("1 second")
       try TestClock.withLive(sleep("2 millis"))

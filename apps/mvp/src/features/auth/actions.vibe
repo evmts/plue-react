@@ -15,7 +15,7 @@ const change = (fields: Partial<Omit<Session, "id">>) =>
   effect {
     const { session } = try AuthStore
     try session.update(SESSION, (row) => void Object.assign(row, fields))
-  }.pipe(Effect.orDie)
+  } |> Effect.orDie(%)
 
 /** A failure's log fields: `outcome` `failed`, its code (src/errorCode.ts), and the HTTP status when ChatApi answered. */
 const failed = (failure: AuthUnreachable | WipeFailed) => ({
@@ -48,7 +48,7 @@ const confirm = (row: Omit<Confirmed, "id"> | null) =>
         Object.assign(draft, row)
       })
     }
-  }.pipe(Effect.orDie)
+  } |> Effect.orDie(%)
 
 /** Marks the session row `restored` once the device's confirmed session has been read, or couldn't be. */
 export const restore = effect {
@@ -70,7 +70,7 @@ export const load = effect {
     // keeps the hiding an earlier answer started (Astra on 0c7b9f01).
     const unverifiable = answer.failure.code === "status" || answer.failure.code === "malformed" || answer.failure.code === "credential_stale"
     try change(unverifiable ? { status: "unreachable", unverifiable: true } : { status: "unreachable" })
-    try Effect.logWarning("session unreachable").pipe(Effect.annotateLogs(failed(answer.failure)))
+    try (Effect.logWarning("session unreachable") |> Effect.annotateLogs(%, failed(answer.failure)))
     return "unreachable" as CheckOutcome
   }
   const state = answer.success
@@ -103,9 +103,9 @@ export const load = effect {
       ...(state.homeConversationId === undefined ? {} : { homeConversationId: state.homeConversationId }),
     })
   }
-  try Effect.logInfo("session loaded").pipe(Effect.annotateLogs({ signedIn: state.signedIn }))
+  try (Effect.logInfo("session loaded") |> Effect.annotateLogs(%, { signedIn: state.signedIn }))
   return (state.signedIn ? state.roleConfirmed === false ? "unconfirmed" : "signed_in" : "signed_out") as CheckOutcome
-}.pipe(Effect.annotateLogs({ feature: "auth" }))
+} |> Effect.annotateLogs(%, { feature: "auth" })
 
 /** What started a session check: the app opening, the browser coming back online, a manual retry, or `auth/refresh` asking again. */
 export type CheckVia = "startup" | "online" | "retry"
@@ -118,10 +118,9 @@ export const check = (via: CheckVia) =>
   effect {
     const { checking } = try AuthStore
     return try checking.withPermits(1)(
-      Metric.update(Metric.withAttributes(sessionRefreshes, { via }), 1).pipe(
-        Effect.andThen(Effect.logInfo("auth.session_refresh").pipe(Effect.annotateLogs({ via }))),
-        Effect.andThen(load),
-      ),
+      Metric.update(Metric.withAttributes(sessionRefreshes, { via }), 1)
+        |> Effect.andThen(%, Effect.logInfo("auth.session_refresh") |> Effect.annotateLogs(%, { via }))
+        |> Effect.andThen(%, load),
     )
   }
 
@@ -134,19 +133,17 @@ export const refresh = effect {
   const { refreshing, scope } = try AuthStore
   if (try Ref.getAndSet(refreshing, true)) return
   const flows = try FlowDispatch
-  try Effect.logInfo("auth.refresh").pipe(Effect.annotateLogs({ stage: "started" }))
-  try flows.dispatch("auth/refresh", {}, { door: "sync" }).pipe(
-    Effect.ignore,
-    Effect.ensuring(Ref.set(refreshing, false)),
-    Effect.forkIn(scope, { startImmediately: true }),
-  )
-}.pipe(Effect.annotateLogs({ feature: "auth" }))
+  try (Effect.logInfo("auth.refresh") |> Effect.annotateLogs(%, { stage: "started" }))
+  try (flows.dispatch("auth/refresh", {}, { door: "sync" })
+    |> Effect.ignore(%)
+    |> Effect.ensuring(%, Ref.set(refreshing, false))
+    |> Effect.forkIn(%, scope, { startImmediately: true }))
+} |> Effect.annotateLogs(%, { feature: "auth" })
 
 /** "Sign in with GitHub" pressed: counted. The link it is takes the browser to GitHub. */
-export const pressSignIn = Metric.update(signInPresses, 1).pipe(
-  Effect.andThen(Effect.logInfo("sign in pressed")),
-  Effect.annotateLogs({ feature: "auth" }),
-)
+export const pressSignIn = Metric.update(signInPresses, 1)
+  |> Effect.andThen(%, Effect.logInfo("sign in pressed"))
+  |> Effect.annotateLogs(%, { feature: "auth" })
 
 /**
  * Wipes this device's synced data and outbox once ChatApi has ended the session (decision 0008 §4.6): what came from
@@ -159,29 +156,29 @@ const wipeDevice = effect {
   try Metric.update(Metric.withAttributes(deviceWipes, { outcome }), 1)
   try (wiped._tag === "Success"
     ? Effect.logInfo("device wiped")
-    : Effect.logWarning("device wipe failed").pipe(Effect.annotateLogs(failed(wiped.failure))))
+    : (Effect.logWarning("device wipe failed") |> Effect.annotateLogs(%, failed(wiped.failure))))
 }
 
 /** Sends the sign-out and settles the tab's state when ChatApi answers; a sign-out ChatApi took wipes the device. */
 const sendSignOut = effect {
   const device = try DeviceWipe
-  try effect {
+  try (effect {
     const client = try AuthClient
     const sent = try Effect.result(client.signOut)
     if (sent._tag === "Failure") {
       try change({ signingOut: false })
       try Metric.update(Metric.withAttributes(signOuts, { outcome: "failed" }), 1)
-      return try Effect.logWarning("sign out failed").pipe(Effect.annotateLogs(failed(sent.failure)))
+      return try (Effect.logWarning("sign out failed") |> Effect.annotateLogs(%, failed(sent.failure)))
     }
     // The server ended the session. No local state or telemetry failure may bypass durable wipe marking or sealing.
-    try effect {
+    try (effect {
       try change({ status: "signed_out", personId: undefined, login: null, role: null, signingOut: false, confirmSignOut: false })
       try confirm(null)
       try Metric.update(Metric.withAttributes(signOuts, { outcome: "signed_out" }), 1)
       try Effect.logInfo("signed out")
-    }.pipe(Effect.ensuring(wipeDevice))
-  }.pipe(Effect.ensuring(device.finishSignOut))
-}.pipe(Effect.annotateLogs({ feature: "auth" }))
+    } |> Effect.ensuring(%, wipeDevice))
+  } |> Effect.ensuring(%, device.finishSignOut))
+} |> Effect.annotateLogs(%, { feature: "auth" })
 
 /** Sign out pressed: `signingOut` at once, then signed out when ChatApi ends the session. Once at a time. */
 export const signOut = effect {
@@ -204,11 +201,11 @@ const sendHostedModel = (enabled: boolean) =>
     const sent = try Effect.result(client.setHostedModel(enabled))
     if (sent._tag === "Failure") {
       try change({ hostedModelSaving: false, hostedModelError: true })
-      return try Effect.logWarning("hosted model failed").pipe(Effect.annotateLogs(failed(sent.failure)))
+      return try (Effect.logWarning("hosted model failed") |> Effect.annotateLogs(%, failed(sent.failure)))
     }
     try change({ hostedModel: sent.success.enabled, hostedModelSaving: false, hostedModelError: false })
-    try Effect.logInfo("hosted model updated").pipe(Effect.annotateLogs({ enabled: sent.success.enabled }))
-  }.pipe(Effect.annotateLogs({ feature: "auth" }))
+    try (Effect.logInfo("hosted model updated") |> Effect.annotateLogs(%, { enabled: sent.success.enabled }))
+  } |> Effect.annotateLogs(%, { feature: "auth" })
 
 /** Admin hosted-inference toggle pressed: one update at a time. */
 export const setHostedModel = (enabled: boolean) =>

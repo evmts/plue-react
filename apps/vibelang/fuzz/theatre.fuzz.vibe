@@ -16,7 +16,7 @@ const forget = sync(() => { forgetTours(); KEYS.forEach((key) => window.sessionS
 effect function presenting(page: Window) {
   const style = try Effect.try(() => window.getComputedStyle.bind(window))
   const host = Layer.merge(Layer.succeed(Experimental.Window.Window, Experimental.Window.make({ window: () => page, computedStyle: style })), ExperimentalBrowserDocument.layer)
-  return try Effect.provide(TourPresentation, presentationFromHost.pipe(Layer.provide(host)))
+  return try Effect.provide(TourPresentation, presentationFromHost |> Layer.provide(%, host))
 }
 
 /** A Finding named `name` unless `holds`. */

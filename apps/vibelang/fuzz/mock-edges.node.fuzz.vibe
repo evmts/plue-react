@@ -41,10 +41,9 @@ function journal(retained: Record<string, ReadonlyArray<Event>>) {
 
 /** Every event of `room` until the reply to `post` settles, bounded. */
 effect function settled(factory: Factory.Shape, room: string, post: string) {
-  const events = try Stream.runCollect(factory.events(room, 0).pipe(
-    Stream.takeUntil((event) => (event.type === "ReplyFinished" || event.type === "ReplyFailed") && event.id === replyIdOf(post)),
-    Stream.timeout("20 seconds"),
-  ))
+  const events = try Stream.runCollect(factory.events(room, 0)
+    |> Stream.takeUntil(%, (event) => (event.type === "ReplyFinished" || event.type === "ReplyFailed") && event.id === replyIdOf(post))
+    |> Stream.timeout(%, "20 seconds"))
   if (!Array.from(events).some((event) => (event.type === "ReplyFinished" || event.type === "ReplyFailed") && event.id === replyIdOf(post))) throw new Refuted({ check: 1 })
 }
 
@@ -67,7 +66,7 @@ it.live("mock/factory-edges", () => run("mock/factory-edges", Input, ({ text, st
       { type: "Posted", seq: 3, id: "m3", clientId: "c", name: "Ada", text: "later" },
     ],
   })
-  provide mockFactoryFor().pipe(Layer.provide(retained)) {
+  provide (mockFactoryFor() |> Layer.provide(%, retained)) {
     const factory = try Factory
     const controlTour = factory.controlTour
     if (controlTour === undefined) throw new Refuted({ check: 0 })
@@ -95,7 +94,9 @@ it.live("mock/factory-edges", () => run("mock/factory-edges", Input, ({ text, st
     try settled(factory, "renumbered", "m1")
     const restored = try (try ConversationRead).read("renumbered", 0)
     if ((try Metric.value(trimmed)).count - dropped !== 2 || restored.entries.some((entry) => entry.id === "m2" || entry.id === "m3")) throw new Refuted({ check: 14 })
-    const numbers = Array.from(try Stream.runCollect(factory.events("renumbered", 0).pipe(Stream.take(restored.seq), Stream.timeout("20 seconds")))).map((event) => event.seq)
+    const numbers = Array.from(try Stream.runCollect(factory.events("renumbered", 0)
+      |> Stream.take(%, restored.seq)
+      |> Stream.timeout(%, "20 seconds"))).map((event) => event.seq)
     if (numbers.some((seq, index) => seq !== index + 1)) throw new Refuted({ check: 15 })
 
     // A control outside the protocol is Unavailable; one with no tour is Refused; neither writes an event.
@@ -112,7 +113,9 @@ it.live("mock/factory-edges", () => run("mock/factory-edges", Input, ({ text, st
 
     // Once the walkthrough drives its first step every control answers; a post behind the tour waits, then is answered.
     try factory.tour(room)
-    const driven = try Stream.runCollect(factory.events(room, 0).pipe(Stream.takeUntil((event) => event.type === "WalkthroughDriven"), Stream.timeout("20 seconds")))
+    const driven = try Stream.runCollect(factory.events(room, 0)
+      |> Stream.takeUntil(%, (event) => event.type === "WalkthroughDriven")
+      |> Stream.timeout(%, "20 seconds"))
     if (!Array.from(driven).some((event) => event.type === "WalkthroughDriven")) throw new Refuted({ check: 19 })
     for (const [index, control] of (["pause", "resume", "seek"] as const).entries()) {
       const answered = try exit(controlTour(room, control, 1 + step % 11))
@@ -159,14 +162,16 @@ it.live("mock/retained-unowned", () => run("mock/retained-unowned", Input, ({ st
     { type: "Posted", seq: 1, id: "m1", clientId: "a", name: "Ada", text: "Please start a sandbox for this" },
     { type: "Posted", seq: 2, id: "m2", clientId: "b", name: "Ada", text: "run /history" },
   ] })
-  const actions = Context.get(try Layer.build(MockActions({ role: "maintainer", actor: "agent" }).pipe(Layer.provide(MockFactory))), Actions)
-  provide mockFactoryFor("maintainer").pipe(Layer.provide(retained)), AgentActions = { actions } {
+  const actions = Context.get(try Layer.build(MockActions({ role: "maintainer", actor: "agent" }) |> Layer.provide(%, MockFactory)), Actions)
+  provide (mockFactoryFor("maintainer") |> Layer.provide(%, retained)), AgentActions = { actions } {
     const factory = try Factory
     try settled(factory, room, "m2")
     const sandbox = try reply(factory, room, "m1")
     const action = try reply(factory, room, "m2")
     if (sandbox?.done !== true || sandbox.text !== "Couldn't start a sandbox" || action?.done !== true || action.text !== "Action unavailable.") throw new Refuted({ check: 40 })
-    const events = Array.from(try Stream.runCollect(factory.events(room, 0).pipe(Stream.take((try (try ConversationRead).read(room, 0)).seq), Stream.timeout("20 seconds"))))
+    const events = Array.from(try Stream.runCollect(factory.events(room, 0)
+      |> Stream.take(%, (try (try ConversationRead).read(room, 0)).seq)
+      |> Stream.timeout(%, "20 seconds")))
     if (events.some((event) => event.type === "ActionRequested")) throw new Refuted({ check: 41 })
     return true
   }
@@ -198,7 +203,7 @@ it.live("mock/host-services", () => run("mock/host-services", Input, ({ step }) 
       return typeof value === "function" ? (...args: ReadonlyArray<unknown>) => { digests++; return Reflect.apply(value, target, args) } : value
     },
   }))
-  provide mockFactoryFor("maintainer").pipe(Layer.provide(counting)) {
+  provide (mockFactoryFor("maintainer") |> Layer.provide(%, counting)) {
     const factory = try Factory
     const room = `services-${step}`
     try factory.post(room, "a", "Ada", "Please start a sandbox for this")

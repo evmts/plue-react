@@ -56,15 +56,14 @@ export const requestTrack = (
     })()
   try Metric.update(Metric.withAttributes(tracks, { outcome }), 1)
   try annotateCurrentSpan({ outcome })
-  try logWithLevel(answer._tag === "Success" ? "Info" : "Warn")("branch.track").pipe(
-    annotateLogs({
+  try (logWithLevel(answer._tag === "Success" ? "Info" : "Warn")("branch.track")
+    |> annotateLogs(%, {
       outcome,
       ...(answer._tag === "Failure" && answer.failure.status !== undefined ? { status: answer.failure.status } : {}),
       durationMs: (try Clock.currentTimeMillis) - startedAt,
       feature: "branch",
       ...(create ? { create } : {}),
-    }),
-  )
+    }))
   if (answer._tag === "Success") return answer.success
   throw trackFailure(answer.failure)
 }, "branch.track")
@@ -92,4 +91,4 @@ export const registration = Layer.merge(
 )
 
 /** `branch/track` and `branch/create`, asking ChatApi on `origin`. Needs the host's `HttpClient`. */
-export const registrationAt = (origin: string) => registration.pipe(Layer.provide(BranchClient.layer({ origin })))
+export const registrationAt = (origin: string) => registration |> Layer.provide(%, BranchClient.layer({ origin }))

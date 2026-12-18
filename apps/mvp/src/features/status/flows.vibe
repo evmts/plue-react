@@ -138,19 +138,18 @@ export const Ask = Flow.make("app/agent/ask", {
   body: Node.capture(
     { request: AskRequest.name, answer: AskAnswer.name, task: ASK_TASK },
     ({ kind, prompt, options }) =>
-      AskRequest.call({ kind, prompt, options }).pipe(
-        Node.bindPlanned(Node.capture({ task: ASK_TASK }, (request) =>
+      AskRequest.call({ kind, prompt, options })
+        |> Node.bindPlanned(%, Node.capture({ task: ASK_TASK }, (request) =>
           HumanTask.action.call({
             name: ASK_TASK,
             kind: request.kind,
             prompt: request.prompt,
             timeoutMs: request.timeoutMs,
             maxAttempts: request.maxAttempts,
-          }).pipe(Node.map(Node.capture({ answer: "words or yes/no" }, answerOf))))),
+          }) |> Node.map(%, Node.capture({ answer: "words or yes/no" }, answerOf))))
         // Unshown, or nobody answered in time: the agent hears it wasn't answered.
-        Node.catch({ onFailure: Node.capture({ value: null }, () => Node.succeed<AnswerValue | null>(null)) }),
-        Node.bindPlanned(Node.capture({ answer: AskAnswer.name }, (value) => AskAnswer.call({ kind, value }))),
-      ),
+        |> Node.catch(%, { onFailure: Node.capture({ value: null }, () => Node.succeed<AnswerValue | null>(null)) })
+        |> Node.bindPlanned(%, Node.capture({ answer: AskAnswer.name }, (value) => AskAnswer.call({ kind, value }))),
   ),
 }).annotate(Flow.Placement, Placement.client())
 
@@ -185,7 +184,7 @@ export const AnswerRun = Flow.make("run/answer", {
   body: Node.capture(
     { record: RecordAnswer.name, deliver: DeliverAnswer.name },
     ({ runId, version, execution, value }) =>
-      RecordAnswer.call({ runId, version, value }).pipe(Node.andThen(DeliverAnswer.call({ execution, value }))),
+      RecordAnswer.call({ runId, version, value }) |> Node.andThen(%, DeliverAnswer.call({ execution, value })),
   ),
 }).annotate(Flow.Placement, Placement.client())
 

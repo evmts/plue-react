@@ -48,12 +48,11 @@ export const checkSession = effect {
   const outcome = Option.match(reply, { onNone: () => "gone" as const, onSome: (answered) => answered.output.outcome })
   try Effect.annotateCurrentSpan({ "smithers.auth.outcome": outcome })
   const durationMs = (try Clock.currentTimeMillis) - startedAt
-  try Effect.logWithLevel(outcome === "unreachable" || outcome === "unconfirmed" ? "Warn" : "Info")("auth.refresh.check").pipe(
-    Effect.annotateLogs({ outcome, executionId, durationMs, feature: "auth" }),
-  )
+  try (Effect.logWithLevel(outcome === "unreachable" || outcome === "unconfirmed" ? "Warn" : "Info")("auth.refresh.check")
+    |> Effect.annotateLogs(%, { outcome, executionId, durationMs, feature: "auth" }))
   if (outcome === "unreachable" || outcome === "unconfirmed") throw new SessionUnreachable()
   return { outcome }
-}.pipe(Effect.withSpan("auth.refresh.check"))
+} |> Effect.withSpan(%, "auth.refresh.check")
 
 /** Registers `auth/refresh` with its step, reaching the tabs through the host's `TabSession`. */
 export const registration = Interpreter.layerWithImplementations(AuthRefresh, CheckSession.toLayer(() => checkSession))

@@ -29,11 +29,10 @@ export class RunsNavigation extends Context.Service<RunsNavigation, {
 
 /** Sets fields of the view's one row. */
 const setView = (fields: Partial<Omit<RunView, "id">>) =>
-  Effect.flatMap(RunsStore, ({ view }) => view.update(VIEW, (draft) => void Object.assign(draft, fields))).pipe(
-    Effect.asVoid,
+  Effect.flatMap(RunsStore, ({ view }) => view.update(VIEW, (draft) => void Object.assign(draft, fields)))
+    |> Effect.asVoid(%)
     // The view's row always exists, and its schema takes every field set here: a refusal is a bug.
-    Effect.orDie,
-  )
+    |> Effect.orDie(%)
 
 /** Hovering the list's link reads it without changing the page. */
 export const warmList = Effect.flatMap(RunsStore, (store) => store.warmList)
@@ -113,7 +112,7 @@ type Act = "stop" | "retry" | "retry_from" | "resume"
  */
 const acting = (
   act: Act,
-  run: (inspection: Inspection, current: Effect.Effect<boolean, never, RunsStore>) => Effect.Effect<Option.Option<string>, DispatchFailed, FlowDispatch | RunsStore | RunsNavigation | BrowserEngine.BrowserEngine>,
+  run: (inspection: Inspection, current: boolean!never!RunsStore) => Option.Option<string>!DispatchFailed!(FlowDispatch | RunsStore | RunsNavigation | BrowserEngine.BrowserEngine),
 ) =>
   effect {
     const inspection = try openInspection
@@ -127,15 +126,14 @@ const acting = (
     // Installing the marker and its finalizer is one uninterruptible acquisition.
     try Effect.uninterruptibleMask((restore) => effect {
       try setView({ acting: act, actToken: token, refusal: null })
-      const refresh = try restore(effect {
-        const refused = try run(inspection.value, current).pipe(
+      const refresh = try (restore(effect {
+        const refused = try (run(inspection.value, current)
           // expected: flow.dispatch logs and counts every failed dispatch; the page shows its reason
-          Effect.catch((error) => Effect.succeed(Option.some(error.reason))),
-        )
+          |> Effect.catch(%, (error) => Effect.succeed(Option.some(error.reason))))
         if (!(try current)) return false
         try setView({ refusal: Option.getOrNull(refused) })
         return true
-      }).pipe(Effect.ensuring(effect {
+      }) |> Effect.ensuring(%, effect {
         if (try current) try setView({ acting: null, actToken: null })
       }))
       // A refresh publishes the result only after the act's finalizer released its indicator.
@@ -157,20 +155,18 @@ export const stop = acting("stop", (inspection) =>
       place === "own" && !(try Effect.sync(() => isRemoteRun(inspection.run.runId))) ? payload : { ...payload, host: "cloud" as const },
       { door: "button" },
     )
-  }.pipe(
-    Effect.map(refusalOf),
+  }
+    |> Effect.map(%, refusalOf)
     // A TODO's agent stops at its runner's next heartbeat: until its step ends, the page reads Stopping.
-    Effect.tap((refusal) => effect {
+    |> Effect.tap(%, (refusal) => effect {
       if (Option.isNone(refusal) && (try Effect.sync(() => isRemoteRun(inspection.run.runId)))) try setView({ stopping: inspection.run.runId })
-    }),
-  ))
+    }))
 
 /** Resume: `run/resume` on the open run. */
 export const resume = acting("resume", (inspection) =>
   Effect.flatMap(FlowDispatch, (flows) =>
-    flows.dispatch("run/resume", { runId: inspection.run.runId, seq: inspection.run.lastSeq }, { door: "button" })).pipe(
-      Effect.map(refusalOf),
-    ))
+    flows.dispatch("run/resume", { runId: inspection.run.runId, seq: inspection.run.lastSeq }, { door: "button" }))
+      |> Effect.map(%, refusalOf))
 
 /**
  * The next unused `retry:<runId>:<n>`, checked against durable history beyond the bounded list: Retry and Retry from
@@ -178,7 +174,7 @@ export const resume = acting("resume", (inspection) =>
  */
 const nextRetryAct = (
   runId: string,
-): Effect.Effect<{ readonly actId: string } | { readonly refusal: string }, never, RunsStore | BrowserEngine.BrowserEngine> =>
+): ({ readonly actId: string } | { readonly refusal: string })!never!(RunsStore | BrowserEngine.BrowserEngine) =>
   effect {
     const store = try RunsStore
     // The list holds this device's earlier retries of the run: read it now, so the act is the next one.
@@ -197,9 +193,8 @@ const nextRetryAct = (
         if (existing._tag === "Success") { reserved = true; break }
         if (!(existing.failure instanceof BrowserEngine.RequestRefused) || existing.failure.error !== "@smthrs/engine-store/RunNotFound") {
           // The engine couldn't say whether this retry's id is taken, so Retry is refused as unavailable.
-          try Effect.logWarning("run.retry.reserve").pipe(
-            Effect.annotateLogs({ feature: "runs", outcome: "unavailable", errorCode: readCode(existing.failure) }),
-          )
+          try (Effect.logWarning("run.retry.reserve")
+            |> Effect.annotateLogs(%, { feature: "runs", outcome: "unavailable", errorCode: readCode(existing.failure) }))
           return { refusal: "unavailable" } as const
         }
       }
@@ -208,7 +203,7 @@ const nextRetryAct = (
   }
 
 /** Opens a retry's new run, while this view still owns the act that started it. */
-const openRetried = (runId: string, current: Effect.Effect<boolean, never, RunsStore>) =>
+const openRetried = (runId: string, current: boolean!never!RunsStore) =>
   effect {
     try (try RunsStore).readList
     if (try current) (try RunsNavigation).navigate(try Effect.sync(() => runPath(runId)))
@@ -297,8 +292,8 @@ export const scrub = (at: number | null) => effect {
     if (current.runId !== null) try store.readRun(current.runId)
   }
   try Metric.update(Metric.withAttributes(replaySelections, { mode: at === null ? "live" : "replay" }), 1)
-  try Effect.logDebug("run.replay.selected").pipe(Effect.annotateLogs({ mode: at === null ? "live" : "replay", sequence: at }))
-}.pipe(Effect.withSpan("run.replay.select"))
+  try (Effect.logDebug("run.replay.selected") |> Effect.annotateLogs(%, { mode: at === null ? "live" : "replay", sequence: at }))
+} |> Effect.withSpan(%, "run.replay.select")
 export const inspectStep = (stepId: string) => setView({ selected: stepId, inspectorOpen: true })
 export const showInspector = (inspectorOpen: boolean) => setView({ inspectorOpen })
 
@@ -329,15 +324,20 @@ export const steer = effect {
   if (runId === null || body === "") return
   if (!(try Effect.sync(() => isRemoteRun(runId))) || body.length > MAX_STEER_CHARS) return try setView({ refusal: "unavailable" })
   const revision = try Ref.get(store.steerRevision)
-  const executionId = try Uuid.v5(STEER_ID_NAMESPACE, JSON.stringify([store.steerNamespace, revision, current.runId, body])).pipe(Effect.provide(WebCrypto.layer), Effect.orDie)
+  const executionId = try (Uuid.v5(STEER_ID_NAMESPACE, JSON.stringify([store.steerNamespace, revision, current.runId, body]))
+    |> Effect.provide(%, WebCrypto.layer)
+    |> Effect.orDie(%))
   const recovery = (try (try SteerWrites).sent.toArray).find((row) => row.runId === current.runId && row.body === body && row.status === "not_sent" && row.reason === null)
-  const id = recovery?.id ?? (try Uuid.v5(STEER_ID_NAMESPACE, executionId).pipe(Effect.provide(WebCrypto.layer), Effect.orDie))
+  const id = recovery?.id ?? (try (Uuid.v5(STEER_ID_NAMESPACE, executionId)
+    |> Effect.provide(%, WebCrypto.layer)
+    |> Effect.orDie(%)))
   const { kept } = try (try RunSteers).queue({ id, runId, body })
   if (!kept) return try setView(afterFailedSteer(Option.getOrThrow(try store.view.get(VIEW)), current.runId, body))
   const latest = Option.getOrThrow(try store.view.get(VIEW))
   if (latest.runId === current.runId && latest.steerDraft === current.steerDraft && (try Ref.get(store.steerRevision)) === revision) try setView({ steerDraft: "", refusal: null })
-  if (recovery === undefined) try (try FlowDispatch).dispatch("run/steer", { runId, body }, { door: "composer", executionId })
-    .pipe(Effect.ignore, Effect.forkIn(store.scope, { startImmediately: true }))
+  if (recovery === undefined) try ((try FlowDispatch).dispatch("run/steer", { runId, body }, { door: "composer", executionId })
+    |> Effect.ignore(%)
+    |> Effect.forkIn(%, store.scope, { startImmediately: true }))
 }
 
 /**
@@ -355,7 +355,7 @@ export const openRepoRuns = (repo: RepoName) =>
   effect {
     const store = try RunsStore
     // The flows are GitHub's answer through ChatApi: the page shows its runs without waiting for them.
-    try store.loadRepoFlows(repo).pipe(Effect.forkIn(store.scope, { startImmediately: true }))
+    try (store.loadRepoFlows(repo) |> Effect.forkIn(%, store.scope, { startImmediately: true }))
     try store.openRepoRuns(repo.owner, repo.name)
   }
 
@@ -388,7 +388,9 @@ export const runRepoFlow = (values: Readonly<Record<string, string | number | bo
     const repo = form.repo
     const token = try Effect.sync(() => WebCryptoReference.defaultValue().randomUUID())
     const setForm = (fields: Partial<Omit<RepoRunForm, "id">>) =>
-      store.form.update(FORM, (draft) => void Object.assign(draft, fields)).pipe(Effect.asVoid, Effect.orDie)
+      store.form.update(FORM, (draft) => void Object.assign(draft, fields))
+        |> Effect.asVoid(%)
+        |> Effect.orDie(%)
     if (form.schema === null) {
       try store.chooseRepoFlow(form.flow, token)
       const checked = Option.getOrThrow(try store.form.get(FORM))
@@ -400,12 +402,12 @@ export const runRepoFlow = (values: Readonly<Record<string, string | number | bo
       }
     }
     try setForm({ state: "starting", refusal: null, token })
-    const dispatched = try (try FlowDispatch).dispatch("repo/run", {
+    const dispatched = try ((try FlowDispatch).dispatch("repo/run", {
       repo: `${repo.owner}/${repo.name}`,
       flow: form.flow,
       ref: form.ref,
       input: form.schema === null ? {} : values,
-    }, { door: "button" }).pipe(Effect.result)
+    }, { door: "button" }) |> Effect.result(%))
     // The page left, or a newer form took its place: this answer moves nothing.
     if (Option.getOrThrow(try store.form.get(FORM)).token !== token) return
     if (dispatched._tag === "Success" && dispatched.success._tag === "Done") {

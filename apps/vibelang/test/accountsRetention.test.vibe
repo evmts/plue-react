@@ -8,7 +8,7 @@ import { github, offline, post, serve, setupWith } from "./support/accountsWorld
 
 it.effect("an Accounts object forgets account steps a day after they settle and keeps its roles", () => scoped(effect {
   provide NodeHttpServer.layerTest {
-    const { accounts, origin, storage } = try serve(setupWith(github([{ id: 7, login: "ada" }]), "7")).pipe(Effect.provideService(HttpClient.HttpClient, offline))
+    const { accounts, origin, storage } = try (serve(setupWith(github([{ id: 7, login: "ada" }]), "7")) |> Effect.provideService(%, HttpClient.HttpClient, offline))
     const runs = () => storage.sql.exec("SELECT run_id FROM flows_runs").toArray().map((row) => String(row["run_id"]))
     provide FetchHttpClient.layer {
       const http = try HttpClient.HttpClient

@@ -11,14 +11,14 @@ import { heldHealth } from "./support/heldHealth.vibe"
 
 it.live("a tour the agent requests while it replies starts, and its guide runs", () => scoped(effect {
   const health = try heldHealth()
-  provide BrowserFactory("http://startup.test", true, "maintainer").pipe(Layer.provide(health.layer)) {
+  provide (BrowserFactory("http://startup.test", true, "maintainer") |> Layer.provide(%, health.layer)) {
     const factory = try Factory
     const actions = try Actions
     try factory.post("home", "c1", "Ada", "Run /tour")
-    const requested = Option.getOrThrow(try Stream.runHead(factory.events("home", 0).pipe(Stream.filter((event) => event.type === "ActionRequested"))))
+    const requested = Option.getOrThrow(try Stream.runHead(factory.events("home", 0) |> Stream.filter(%, (event) => event.type === "ActionRequested")))
     const id = requested.type === "ActionRequested" ? requested.id : ""
     const start = (run: { readonly steps: ReadonlyArray<{ readonly name: string; readonly state: string }> }) => run.steps.find((step) => step.name === "vibelang/tour/start")
-    const run = Option.getOrThrow(try Stream.runHead(actions.follow(id).pipe(Stream.filter((run) => run.state === "failed" || (start(run) !== undefined && start(run)!.state !== "running")))))
+    const run = Option.getOrThrow(try Stream.runHead(actions.follow(id) |> Stream.filter(%, (run) => run.state === "failed" || (start(run) !== undefined && start(run)!.state !== "running"))))
     try Effect.try(() => {
       expect(run.state).toBe("running")
       expect(start(run)?.state).toBe("passed")

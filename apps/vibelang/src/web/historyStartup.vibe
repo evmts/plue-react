@@ -64,15 +64,14 @@ function signedRoles(): Stream.Stream<HistoryMessage, never, Accounts> {
     const identity = accounts.current() catch () => undefined
     const asked: Stream.Stream<HistoryMessage, never, Accounts> = Stream.make(try message(() => HistoryMessage.ResolvedRole({ role: identity === undefined ? "viewer" : identity.role })))
     const again = (why: string): Stream.Stream<HistoryMessage, never, Accounts> =>
-      Stream.concat(Stream.fromEffect(Effect.andThen(Effect.logWarning(why), Effect.sleep("2 seconds"))).pipe(Stream.drain), Stream.suspend(signedRoles))
+      Stream.concat(Stream.fromEffect(Effect.andThen(Effect.logWarning(why), Effect.sleep("2 seconds"))) |> Stream.drain(%), Stream.suspend(signedRoles))
     if (identity === undefined) return Stream.concat(asked, again("session unavailable; asking again"))
     // Signed out there are no grants to follow; signed in, the session carries the ledger its role was read from.
     if (!("ledger" in identity)) return asked
-    const granted: Stream.Stream<HistoryMessage, never, Accounts> = accounts.events(identity.ledger.seq).pipe(
-      Stream.flatMap((event): Stream.Stream<HistoryMessage> =>
-        event.type === "RoleGranted" && grantsMe(event.type, event.id, identity.id) ? Stream.fromEffect(message(() => HistoryMessage.ResolvedRole({ role: event.role }))) : Stream.empty),
-      Stream.catch(() => again("role events lost; following again")),
-    )
+    const granted: Stream.Stream<HistoryMessage, never, Accounts> = accounts.events(identity.ledger.seq)
+      |> Stream.flatMap(%, (event): Stream.Stream<HistoryMessage> =>
+        event.type === "RoleGranted" && grantsMe(event.type, event.id, identity.id) ? Stream.fromEffect(message(() => HistoryMessage.ResolvedRole({ role: event.role }))) : Stream.empty)
+      |> Stream.catch(%, () => again("role events lost; following again"))
     return Stream.concat(asked, granted)
   })
 }
@@ -107,9 +106,9 @@ export effect function historyMain(around: (layer: HistoryLayer) => HistoryLayer
   const origin = window.location.origin
   const http = Layer.succeed(HttpClient.HttpClient, client)
   const resources = Layer.mergeAll(
-    around(BrowserMythical(origin, askedForMock(window), { role, name: "Guest", agent: false }).pipe(Layer.provide(http))),
+    around(BrowserMythical(origin, askedForMock(window), { role, name: "Guest", agent: false }) |> Layer.provide(%, http)),
     // Live, the session says who you are (decision 0019); the mock plays `role` and never asks.
-    Layer.effect(Accounts, LiveAccounts.make(origin)).pipe(Layer.provide(http)),
+    Layer.effect(Accounts, LiveAccounts.make(origin)) |> Layer.provide(%, http),
     ExperimentalBrowserWindow.layer,
   )
   const flags: HistoryFlags = { mode: "pending", role, hash: window.location.hash.slice(1) }

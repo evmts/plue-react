@@ -18,10 +18,10 @@ export const routeTiming = effect {
       const record = (stage: Stage, phase: Phase, rows?: number) => (effect {
         const elapsedMs = Math.max(0, (try Clock.currentTimeMillis) - started)
         try Metric.update(Metric.withAttributes(elapsed, { stage, phase }), elapsedMs)
-        try Effect.logInfo("run.route.stage").pipe(Effect.annotateLogs({
+        try (Effect.logInfo("run.route.stage") |> Effect.annotateLogs(%, {
           feature: "runs", routeAttempt, stage, phase, elapsedMs, ...(rows === undefined ? {} : { rows }),
         }))
-      }).pipe(Effect.withSpan("run.route.stage"))
+      }) |> Effect.withSpan(%, "run.route.stage")
       let rendered = false
       try record("match", "start")
       return {

@@ -16,8 +16,8 @@ import type { Storage } from "../worker/Objects.vibe"
 import { artifact, workload, slow } from "./artifact.vibe"
 
 it("recorded public issue and wiki reads survive an ended delegation", { timeout: 120_000 }, async ({ bench }) => {
-  const issues = await runPromise(HttpRecording.load(await runPromise(recordingPath("issues"))).pipe(Effect.provide(NodeServices.layer)))
-  const wiki = await runPromise(HttpRecording.load(await runPromise(recordingPath("wiki"))).pipe(Effect.provide(NodeServices.layer)))
+  const issues = await runPromise(HttpRecording.load(await runPromise(recordingPath("issues"))) |> Effect.provide(%, NodeServices.layer))
+  const wiki = await runPromise(HttpRecording.load(await runPromise(recordingPath("wiki"))) |> Effect.provide(%, NodeServices.layer))
   const result = await workload(bench, "delegated-read-fallback", "async", () => runPromise(scoped(effect {
     const answers: Array<{ status: number; body: unknown }> = []
     for (const kind of ["issues", "wiki"] as const) for (const mode of ["valid", "expired", "forbidden"] as const) {
@@ -31,8 +31,14 @@ it("recorded public issue and wiki reads survive an ended delegation", { timeout
         const delegate = mode === "forbidden" ? try GitHub.Delegation.site({ origin: "https://vibelang.invalid", brokerOrigin: "https://smithers.invalid", secret: Redacted.make("wrong-fixture-signing-secret-32-chars") }) : site.delegate
         const provided = Layer.mergeAll(Layer.succeed(HttpClient.HttpClient, site.http), Layer.succeed(GitHubDelegate, delegate), WebCrypto.layer)
         const response = kind === "issues"
-          ? try serveIssues("retained-issues", storage, REPOSITORY).pipe(Effect.provideService(IssueAuthority, { current: () => succeed(actor), lost: () => sync(() => { lost++ }) }), Effect.provideService(HttpServerRequest.HttpServerRequest, request), Effect.provide(provided))
-          : try serveWiki("retained-wiki", storage, { ...REPOSITORY, root: "wiki", branch: `vibelang/wiki-base-${wiki.label}` }).pipe(Effect.provideService(WikiAuthority, { current: () => succeed(actor), lost: () => sync(() => { lost++ }) }), Effect.provideService(HttpServerRequest.HttpServerRequest, request), Effect.provide(provided))
+          ? try (serveIssues("retained-issues", storage, REPOSITORY)
+            |> Effect.provideService(%, IssueAuthority, { current: () => succeed(actor), lost: () => sync(() => { lost++ }) })
+            |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, request)
+            |> Effect.provide(%, provided))
+          : try (serveWiki("retained-wiki", storage, { ...REPOSITORY, root: "wiki", branch: `vibelang/wiki-base-${wiki.label}` })
+            |> Effect.provideService(%, WikiAuthority, { current: () => succeed(actor), lost: () => sync(() => { lost++ }) })
+            |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, request)
+            |> Effect.provide(%, provided))
         const body = try promise(() => HttpServerResponse.toWeb(response).json())
         try Effect.try(() => { expect(response.status).toBe(mode === "forbidden" ? 403 : 200); expect(lost).toBe(mode === "expired" ? 1 : 0) })
         if (mode !== "forbidden") answers.push({ status: response.status, body })

@@ -28,14 +28,14 @@ function failing(fault: "unavailable" | "refused", refusal: string) {
     outline: () => fail(new Unavailable({ reason: "fault" })), epic: () => fail(new Unavailable({ reason: "fault" })),
     commit: () => fail(new Unavailable({ reason: "fault" })), search: () => fail(new Unavailable({ reason: "fault" })),
     plan: () => fail(error()), start: () => fail(error()), note: () => fail(error()), approve: () => fail(error()), fold: () => fail(error()), publish: () => fail(error()),
-  }))).pipe(Layer.provide(MockMythical(MAINTAINER, small)))
+  }))) |> Layer.provide(%, MockMythical(MAINTAINER, small))
 }
 
-type AnyCommand = { readonly name: string; readonly effect: Effect.Effect<unknown, unknown, unknown> }
+type AnyCommand = { readonly name: string; readonly effect: unknown!unknown!unknown }
 
 effect function answer(make: () => AnyCommand) {
   const command = try Effect.try(make)
-  const result = try exit(timeout(command.effect as Effect.Effect<unknown, unknown, never>, "5 seconds"))
+  const result = try exit(timeout(command.effect as unknown!unknown!never, "5 seconds"))
   if (result._tag === "Failure") throw new Finding({ report: `${command.name}: ${Cause.pretty(result.cause)}` })
   if (!Schema.is(HistoryMessage)(result.value)) throw new Finding({ report: `${command.name}: answered with an undeclared Message` })
   return result.value as HistoryMessage
@@ -98,7 +98,7 @@ it.live("history/command-arms", () => run("history/command-arms", Input, (input)
         try sync(() => window.dispatchEvent(new (window as unknown as { KeyboardEvent: new (type: string, init: object) => Event }).KeyboardEvent("keydown", { key: "Escape" })))
         try sleep("1 millis")
       }
-      return try Fiber.join(keys)
+      return join keys
     }, "5 seconds")
     if (Option.isNone(escaped) || Option.isNone(escaped.value) || escaped.value.value._tag !== "PressedEscape") throw new Finding({ report: "Escape" })
     // A lost stream and a stream that ends both leave the page disconnected after the outline; neither follows again

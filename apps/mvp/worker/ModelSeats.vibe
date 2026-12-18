@@ -35,8 +35,8 @@ const recordRefusal = (role: ModelRole, error: Model.ModelFailure) => {
   const attributes = { role, errorCode: error.code, httpStatus: error.httpStatus ?? 0 }
   return andThen(
     Metric.update(Metric.withAttributes(quotaRefusals, { role, errorCode: error.code }), 1),
-    logWarning("model.quota.refused").pipe(annotateLogs(attributes)),
-  ).pipe(withSpan("model.quota.refused", { attributes }))
+    logWarning("model.quota.refused") |> annotateLogs(%, attributes),
+  ) |> withSpan(%, "model.quota.refused", { attributes })
 }
 
 /** The deployment's token budget per UTC day, input and output together, when `MODEL_DAILY_TOKEN_BUDGET` is unset. */
@@ -56,9 +56,8 @@ export const MAX_MESSAGES = 200
  */
 export const MAX_REQUEST_BYTES = 192 * 1024
 
-const modelBytes = Config.schema(Schema.Int.check(Schema.isGreaterThan(0)), "MODEL_MAX_REQUEST_BYTES").pipe(
-  Config.withDefault(MAX_REQUEST_BYTES),
-)
+const modelBytes = Config.schema(Schema.Int.check(Schema.isGreaterThan(0)), "MODEL_MAX_REQUEST_BYTES")
+  |> Config.withDefault(%, MAX_REQUEST_BYTES)
 
 /**
  * How long a call's reservation lasts before it is final, when `MODEL_RESERVATION_EXPIRY` is unset: an hour. A
@@ -107,50 +106,44 @@ const INVALID_CAPS = "Send maxTokens as a whole number above 0 and thinkingBudge
  * `database` opens a Postgres client for each read and write.
  */
 export const metering = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, hostedFallback = false) => {
-  const budget = try Config.schema(positive, "MODEL_DAILY_TOKEN_BUDGET").pipe(
-    Config.withDefault(DAILY_TOKEN_BUDGET),
-  )
-  const maxOutputTokens = try Config.schema(positive, "MODEL_MAX_OUTPUT_TOKENS").pipe(
-    Config.withDefault(MAX_OUTPUT_TOKENS),
-  )
-  const maxMessages = try Config.schema(positive, "MODEL_MAX_MESSAGES").pipe(Config.withDefault(MAX_MESSAGES))
+  const budget = try (Config.schema(positive, "MODEL_DAILY_TOKEN_BUDGET")
+    |> Config.withDefault(%, DAILY_TOKEN_BUDGET))
+  const maxOutputTokens = try (Config.schema(positive, "MODEL_MAX_OUTPUT_TOKENS")
+    |> Config.withDefault(%, MAX_OUTPUT_TOKENS))
+  const maxMessages = try (Config.schema(positive, "MODEL_MAX_MESSAGES") |> Config.withDefault(%, MAX_MESSAGES))
   const maxBodyBytes = try modelBytes
-  const expiry = try Config.Duration("MODEL_RESERVATION_EXPIRY").pipe(Config.withDefault(RESERVATION_EXPIRY))
+  const expiry = try (Config.Duration("MODEL_RESERVATION_EXPIRY") |> Config.withDefault(%, RESERVATION_EXPIRY))
   // Whether the deployment's model answers when no Admin set it; a value that doesn't parse is off.
   const hostedDefault = HostedModel.hostedModelDefault(hostedFallback) catch () => false
   // Alchemy binds settings while the program builds. Configuration failures stay local to the seat that needs it.
   const host = try serviceOption(HostModel)
   const defaults: ModelRoles.Defaults = {
-    summary: try ModelRoles.summaryModel.pipe(
-      mapError(() => new HostModelUnusable({ reason: "config" })),
-      result,
-    ),
-    tiers: try ModelRoles.tierModels.pipe(
-      mapError(() => new HostModelUnusable({ reason: "config" })),
-      result,
-    ),
+    summary: try (ModelRoles.summaryModel
+      |> mapError(%, () => new HostModelUnusable({ reason: "config" }))
+      |> result(%)),
+    tiers: try (ModelRoles.tierModels
+      |> mapError(%, () => new HostModelUnusable({ reason: "config" }))
+      |> result(%)),
     fallback: Option.isSome(host)
       ? Result.succeed({ source: "default", modelId: host.value.modelId, model: host.value.model })
-      : try ModelRoles.defaultModel.pipe(result),
+      : try (ModelRoles.defaultModel |> result(%)),
   }
   // Which tier answers each role; a value that doesn't parse leaves the defaults, logged once.
-  const routes = try ModelTiers.roleTiers.pipe(
-    tapError((error) => logError("model.endpoint").pipe(annotateLogs({ errorCode: `role_tiers:${codeOf(error)}` }))),
-    orElseSucceed(() => ModelTiers.ROLE_TIERS),
-  )
+  const routes = try (ModelTiers.roleTiers
+    |> tapError(%, (error) => logError("model.endpoint") |> annotateLogs(%, { errorCode: `role_tiers:${codeOf(error)}` }))
+    |> orElseSucceed(%, () => ModelTiers.ROLE_TIERS))
 
   /** Logs why a role couldn't serve the call, by code only. */
   const logFailure = (role: ModelRole, errorCode: string) =>
-    logError("model.endpoint").pipe(annotateLogs({ role, errorCode }))
+    logError("model.endpoint") |> annotateLogs(%, { role, errorCode })
 
   const resolve = effect (role: ModelRole, personId: string | undefined, deploymentPays: boolean) => {
     const route = routes[role]
-    const opened = personId === undefined ? Option.none() : try (try PersonalModels).open(personId, route.tier).pipe(
-      tapError((error) =>
+    const opened = personId === undefined ? Option.none() : try ((try PersonalModels).open(personId, route.tier)
+      |> tapError(%, (error) =>
         logFailure(role, error instanceof PersonalModelUnusable ? `own_unusable:${error.reason}` : error.errorCode)
-      ),
-      mapError((error) => error instanceof PersonalModelUnusable ? ownUnusable : unavailable),
-    )
+      )
+      |> mapError(%, (error) => error instanceof PersonalModelUnusable ? ownUnusable : unavailable))
     if (Option.isSome(opened)) return { kind: "personal" as const, opened: opened.value }
     // No model of the person's own: the deployment's answers only its own Members (ruling AUTH-8), and only while
     // hosted inference is on.
@@ -158,22 +151,20 @@ export const metering = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient,
       try logFailure(role, "hosted_members_only")
       throw hostedOff
     }
-    const hosted = try HostedModel.enabled(hostedDefault).pipe(
-      Effect.provide(database),
-      tapError((error) => logFailure(role, codeOf(error))),
-      mapError(() => unavailable),
-    )
+    const hosted = try (HostedModel.enabled(hostedDefault)
+      |> Effect.provide(%, database)
+      |> tapError(%, (error) => logFailure(role, codeOf(error)))
+      |> mapError(%, () => unavailable))
     if (!hosted) {
       try logFailure(role, "hosted_off")
       throw hostedOff
     }
-    const resolved = try ModelRoles.resolve(role, route.tier, defaults).pipe(
-      Effect.provide(database),
-      tapError((error) =>
+    const resolved = try (ModelRoles.resolve(role, route.tier, defaults)
+      |> Effect.provide(%, database)
+      |> tapError(%, (error) =>
         logFailure(role, error instanceof HostModelUnusable ? `unusable:${error.reason}` : codeOf(error))
-      ),
-      mapError((error) => error instanceof HostModelUnusable ? noRoute : unavailable),
-    )
+      )
+      |> mapError(%, (error) => error instanceof HostModelUnusable ? noRoute : unavailable))
     return { kind: "deployment" as const, resolved }
   }
 
@@ -230,16 +221,15 @@ export const metering = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient,
           protocol: chosen.opened.protocol,
           tier: chosen.opened.tier,
         }
-        try PersonalUsage.begin(own).pipe(
-          Effect.provide(database),
-          tapError((error) =>
+        try (PersonalUsage.begin(own)
+          |> Effect.provide(%, database)
+          |> tapError(%, (error) =>
             andThen(
               Metric.update(Metric.withAttributes(PersonalUsage.errors, { op: "begin" }), 1),
               logFailure(role, codeOf(error)),
             )
-          ),
-          mapError(() => unavailable),
-        )
+          )
+          |> mapError(%, () => unavailable))
         const effort = try ModelTiers.effortFor(role, route, request, chosen.opened.modelId)
         return {
           own,
@@ -254,7 +244,7 @@ export const metering = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient,
         } satisfies Admitted
       }
       const resolved = chosen.resolved
-      const reserved = try ModelUsage.reserve(
+      const reserved = try (ModelUsage.reserve(
         {
           invocationId: admission.invocationId,
           requestId: admission.requestId,
@@ -263,11 +253,10 @@ export const metering = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient,
           tokens: admission.requestBytes + maxTokens + (thinkingBudget ?? 0),
         },
         { budget, expiry },
-      ).pipe(
-        Effect.provide(database),
-        tapError((error) => logFailure(role, codeOf(error))),
-        mapError(() => unavailable),
       )
+        |> Effect.provide(%, database)
+        |> tapError(%, (error) => logFailure(role, codeOf(error)))
+        |> mapError(%, () => unavailable))
       if (!reserved) throw refuse(429, "quota_exceeded", "Today's model budget is spent.")
       // The record's effort when it sets one, else the role's hint where the model takes one.
       const effort = try ModelTiers.effortFor(role, route, request, resolved.modelId, resolved.reasoningEffort)
@@ -276,10 +265,9 @@ export const metering = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient,
           model: Model.Model.of({
             ...resolved.model,
             stream: (request) =>
-              resolved.model.stream(request).pipe(
-                Stream.mapError(finalFailure),
-                Stream.tapError((error) => recordRefusal(role, error)),
-              ),
+              resolved.model.stream(request)
+                |> Stream.mapError(%, finalFailure)
+                |> Stream.tapError(%, (error) => recordRefusal(role, error)),
           }),
           request: try sync(() => ModelRequest.ModelRequest.make({
             ...request,
@@ -316,15 +304,13 @@ export const metering = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient,
       const counted = Metric.update(Metric.withAttributes(usageWrites, { outcome }), 1)
       if (outcome === "recorded") return counted
       const line = outcome === "expired"
-        ? logWarning("model.usage").pipe(
-          annotateLogs({ ...ids, outcome, ended: end.outcome, ...failure }),
-        )
-        : logInfo("model.usage").pipe(
-          annotateLogs({ ...ids, outcome, ended: end.outcome, reported, ...failure }),
-        )
+        ? (logWarning("model.usage")
+          |> annotateLogs(%, { ...ids, outcome, ended: end.outcome, ...failure }))
+        : (logInfo("model.usage")
+          |> annotateLogs(%, { ...ids, outcome, ended: end.outcome, reported, ...failure }))
       return andThen(counted, line)
     }
-    return try andThen(
+    return try (andThen(
       ModelSpend.record(role, end),
       ModelUsage.settle({
         invocationId: end.invocationId,
@@ -343,18 +329,16 @@ export const metering = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient,
           ...(end.httpStatus === undefined ? {} : { httpStatus: end.httpStatus }),
         },
       }),
-    ).pipe(
-      Effect.provide(database),
-      flatMap(record),
-      catchCause((cause) =>
+    )
+      |> Effect.provide(%, database)
+      |> flatMap(%, record)
+      |> catchCause(%, (cause) =>
         andThen(
           Metric.update(Metric.withAttributes(usageWrites, { outcome: "error" }), 1),
-          logError("model.usage").pipe(
-            annotateLogs({ ...ids, errorCode: codeOf(Cause.squash(cause)) }),
-          ),
+          logError("model.usage")
+            |> annotateLogs(%, { ...ids, errorCode: codeOf(Cause.squash(cause)) }),
         )
-      ),
-    )
+      ))
   }
 
   /** Settles a person's own call (`PersonalUsage.end`): never the deployment's budget, ledger or spend. */
@@ -405,9 +389,8 @@ export const local = effect <E, R>(
     const call = (request: ModelRequest.ModelRequest, executionId: string | undefined) =>
       effect {
         // Each model call has a fresh id for its ledger reservation.
-        const invocationId = try SecureRandom.SecureRandom.use((random) => random.uuidV4()).pipe(
-          Effect.provide(SecureRandom.layerWebCrypto),
-        )
+        const invocationId = try (SecureRandom.SecureRandom.use((random) => random.uuidV4())
+          |> Effect.provide(%, SecureRandom.layerWebCrypto))
         const encoded = try prepare(request)
         if (encoded.body.byteLength > maxBodyBytes) {
           throw new ModelError.ModelError({
@@ -419,33 +402,31 @@ export const local = effect <E, R>(
         // A run's owner supplies their own model or uses an eligible deployment seat (ruling AUTH-8).
         const owned = owner === undefined || executionId === undefined
           ? Option.none<Owned>()
-          : try owner(executionId).pipe(
-            mapError(() =>
+          : try (owner(executionId)
+            |> mapError(%, () =>
               new ModelError.ModelError({ code: "provider_internal", message: "Smithers can't reach its database." })
-            ),
-          )
+            ))
         const admission = { requestId: invocationId, invocationId, requestBytes: encoded.body.byteLength }
-        const admitted = try admit(
+        const admitted = try (admit(
           role,
           Option.getOrUndefined(Option.map(owned, (run) => run.personId)),
           Option.match(owned, { onNone: () => true, onSome: (run) => run.deploymentPays }),
-        )(request, admission).pipe(
-          mapError(refusedCall),
-        )
+        )(request, admission)
+          |> mapError(%, refusedCall))
         const { prepared, own } = admitted
-        if (own === undefined && starter !== undefined) try alert.pipe(provideService(FlowStarter, starter))
+        if (own === undefined && starter !== undefined) try (alert |> provideService(%, FlowStarter, starter))
         // What the model reported, merged as `ModelEvent.settledMessage` merges it: a `retry` event starts it over.
         let usage: ModelEvent.Usage = {}
         // Whether the model sent any output, which tells a refusal (that spent nothing) from a failure that may have.
         let produced = false
-        return prepared.model.stream(prepared.request).pipe(
-          Stream.tap((event) =>
+        return prepared.model.stream(prepared.request)
+          |> Stream.tap(%, (event) =>
             sync(() => {
               usage = ModelEvent.settledMessage([{ type: "usage", ...usage }, event]).usage
               produced ||= ModelProxy.producesOutput(event)
             })
-          ),
-          Stream.onExit(effect (exit) => {
+          )
+          |> Stream.onExit(%, effect (exit) => {
             const end: ModelProxy.End = {
               requestId: invocationId,
               invocationId,
@@ -460,9 +441,8 @@ export const local = effect <E, R>(
             }
             if (own === undefined) return try meter(role)(end)
             return try meterOwn(own)(end)
-          }),
-        )
-      }.pipe(provideContext(context))
+          })
+      } |> provideContext(%, context)
     return {
       model: Model.make({
         // The run calling, read before the captured context replaces the caller's: its owner's model answers it.
@@ -471,18 +451,16 @@ export const local = effect <E, R>(
             map(
               serviceOption(FlowRuntime.FlowInstance),
               (instance) =>
-                Stream.unwrap(call(request, Option.getOrUndefined(Option.map(instance, (run) => run.executionId))))
-                  .pipe(Stream.provideContext(context)),
+                Stream.unwrap(call(request, Option.getOrUndefined(Option.map(instance, (run) => run.executionId)))) |> Stream.provideContext(%, context),
             ),
           ),
       }),
       route: { prepare },
       requireSeat: (owner: Owned) =>
-        resolve(role, owner.personId, owner.deploymentPays).pipe(
-          asVoid,
-          mapError((error) => error.modelErrorCode === "no_route" ? new NoSeat() : error),
-          provideContext(context),
-        ),
+        resolve(role, owner.personId, owner.deploymentPays)
+          |> asVoid(%)
+          |> mapError(%, (error) => error.modelErrorCode === "no_route" ? new NoSeat() : error)
+          |> provideContext(%, context),
     } satisfies Seat & { readonly requireSeat: (owner: Owned) => void!(NoSeat | ModelProxy.Refusal) }
   }
 }

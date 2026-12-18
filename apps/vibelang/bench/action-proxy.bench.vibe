@@ -9,12 +9,14 @@ import { Cell, FlowBinding } from "@smthrs/harness"
 import { actionTools } from "../src/actions/tools.vibe"
 import { artifact, workload, slow } from "./artifact.vibe"
 
-const settled = (actions: Actions.Shape, id: string) => Stream.runLast(actions.follow(id).pipe(Stream.takeUntil(run => run.state !== "running" && run.state !== "queued"), Stream.timeout("15 seconds")))
+const settled = (actions: Actions.Shape, id: string) => Stream.runLast(actions.follow(id)
+  |> Stream.takeUntil(%, run => run.state !== "running" && run.state !== "queued")
+  |> Stream.timeout(%, "15 seconds"))
 
 it("deferred action binding forwards product runs and cancels unbound calls", async ({ bench }) => {
   const result = await workload(bench, "action-deferred-binding", "async", async () => {
     await runPromise(scoped(effect {
-      provide MockActions({ role: "contributor", actor: "agent" }).pipe(Layer.provide(MockFactory)) {
+      provide (MockActions({ role: "contributor", actor: "agent" }) |> Layer.provide(%, MockFactory)) {
         const product = try Actions
         const proxy = try deferredActions()
         const abandoned = try Effect.timeoutOption(proxy.actions.command("/post Cancelled before binding", "agent"), "20 millis")
@@ -55,7 +57,7 @@ it("deferred action binding forwards product runs and cancels unbound calls", as
 
 it("an agent tool starts a tour without an announcement sink and its end settles the run", async ({ bench }) => {
   const result = await workload(bench, "action-tool-tour-end", "async", () => runPromise(scoped(effect {
-    provide MockActions({ role: "contributor", actor: "agent", conversation: "tool-tour" }).pipe(Layer.provideMerge(MockFactory)) {
+    provide (MockActions({ role: "contributor", actor: "agent", conversation: "tool-tour" }) |> Layer.provideMerge(%, MockFactory)) {
       const actions = try Actions
       const factory = try Factory
       const catalog = try FlowBinding.catalog([actionTools(actions)])
@@ -67,7 +69,9 @@ it("an agent tool starts a tour without an announcement sink and its end settles
       }))
       const answer = try start.run(call)
       const runs = try actions.runs("vibelang/Tour")
-      try Stream.runDrain(factory.events("tool-tour", 0).pipe(Stream.takeUntil(event => event.type === "TourStarted"), Stream.timeout("10 seconds")))
+      try Stream.runDrain(factory.events("tool-tour", 0)
+        |> Stream.takeUntil(%, event => event.type === "TourStarted")
+        |> Stream.timeout(%, "10 seconds"))
       try factory.endTour("tool-tour")
       const end = try settled(actions, runs[0]!.id)
       try Effect.try(() => {

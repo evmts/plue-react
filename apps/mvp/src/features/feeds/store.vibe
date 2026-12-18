@@ -48,7 +48,7 @@ export interface FeedIndex {
 const shownDocuments = (
   repos: Option.Option<RepoStore["Service"]>,
   collection: ElectricCollection.ElectricCollection<FeedDocument>,
-): Effect.Effect<Source<FeedDocument>, never, Scope.Scope> =>
+): Source<FeedDocument>!never!Scope.Scope =>
   effect {
     if (Option.isNone(repos)) return collection
     return (try repos.value.gate(collection, "repo")) as unknown as Source<FeedDocument>
@@ -67,7 +67,7 @@ export class FeedsStore extends Context.Service<
   FeedsStore,
   {
     /** Repository `repo`'s (`owner/name`, lowercased) index, opened once and synced while the store lives. */
-    readonly index: (repo: string) => Effect.Effect<FeedIndex>
+    readonly index: (repo: string) => FeedIndex!!
     /** Document `name` of `repo`, live: synced while it has a listener, never kept. One per document. */
     readonly document: (repo: string, name: string) => LiveRows<FeedDocument>
   }
@@ -81,7 +81,7 @@ export class FeedsStore extends Context.Service<
         const context = try Effect.context<never>()
         const run = try sync(() => runners(context, "feeds"))
         // What is open of each repository (`owner/name`): its refusal drops all of it.
-        const holding = new Map<string, Set<{ readonly evict: Effect.Effect<void> }>>()
+        const holding = new Map<string, Set<{ readonly evict: void!! }>>()
         const held = (repo: string) => {
           const key = `github/${repo}`.toLowerCase()
           const set = holding.get(key) ?? new Set()
@@ -99,10 +99,9 @@ export class FeedsStore extends Context.Service<
           const narrow = try shapeRefusals(repositoryStore, scope)
           unrefused = (source, repo): ShapeSource.Source => {
             const id = `github/${repo}`.toLowerCase()
-            const marked = ShapeSource.gated(source, repositoryStore.rolesState.rows.pipe(
-              Stream.map((rows) => rows.find((row) => row.id === id)?.refused !== "forbidden"),
-              Stream.changes,
-            ))
+            const marked = ShapeSource.gated(source, repositoryStore.rolesState.rows
+              |> Stream.map(%, (rows) => rows.find((row) => row.id === id)?.refused !== "forbidden")
+              |> Stream.changes(%))
             return narrow.source(marked, id, evict(id))
           }
           try repositoryStore.registerCache(["feeds", "feed"], evict)
@@ -117,10 +116,12 @@ export class FeedsStore extends Context.Service<
                 getKey: (row) => row.id,
                 syncMode: "eager",
                 shape: try sync(() => shapeOf(config.origin, repo)),
-              }).pipe(Effect.provideService(ShapeSource.ShapeSource, unrefused(try ShapeSource.ShapeSource, repo))))
+              }) |> Effect.provideService(%, ShapeSource.ShapeSource, unrefused(try ShapeSource.ShapeSource, repo)))
               try sync(() => held(repo).add(collection))
               return { byName: try indexQuery(try shownDocuments(repos, collection)) }
-            }).pipe(Scope.provide(scope), Effect.orDie),
+            })
+              |> Scope.provide(%, scope)
+              |> Effect.orDie(%),
           capacity: Number.MAX_SAFE_INTEGER,
         })
 
@@ -133,7 +134,7 @@ export class FeedsStore extends Context.Service<
               getKey: (row) => row.id,
               syncMode: "eager",
               shape: try sync(() => shapeOf(config.origin, repo, name)),
-            }).pipe(Effect.provideService(ShapeSource.ShapeSource, unrefused(try ShapeSource.ShapeSource, repo))))
+            }) |> Effect.provideService(%, ShapeSource.ShapeSource, unrefused(try ShapeSource.ShapeSource, repo)))
             try sync(() => held(repo).add(collection))
             try Effect.addFinalizer(() => Effect.sync(() => held(repo).delete(collection)))
             const shown = try shownDocuments(repos, collection)
@@ -160,12 +161,11 @@ export class FeedsStore extends Context.Service<
               listeners.add(listener)
               if (fiber === undefined) {
                 fiber = run.runFork(
-                  Metric.update(Metric.withAttributes(documents, { outcome: "opened" }), 1).pipe(
-                    Effect.andThen(follow(repo, name, (rows): void => {
+                  Metric.update(Metric.withAttributes(documents, { outcome: "opened" }), 1)
+                    |> Effect.andThen(%, follow(repo, name, (rows): void => {
                       current = rows
                       for (const each of listeners) each()
                     })),
-                  ),
                 )
                 running.add(fiber)
               }
@@ -177,9 +177,8 @@ export class FeedsStore extends Context.Service<
                 current = []
                 running.delete(stopping)
                 run.runFork(
-                  Fiber.interrupt(stopping).pipe(
-                    Effect.andThen(Metric.update(Metric.withAttributes(documents, { outcome: "closed" }), 1)),
-                  ),
+                  Fiber.interrupt(stopping)
+                    |> Effect.andThen(%, Metric.update(Metric.withAttributes(documents, { outcome: "closed" }), 1)),
                 )
               }
             },

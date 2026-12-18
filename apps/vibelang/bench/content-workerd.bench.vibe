@@ -15,7 +15,9 @@ effect function read(server: Served, path: string) {
   return try response.json
 }
 effect function post(server: Served, path: string, body: unknown, role = "maintainer") {
-  const response = try (try HttpClient.HttpClient).execute(HttpClientRequest.post(server.origin + path).pipe(HttpClientRequest.setHeader("x-fixture-role", role), HttpClientRequest.bodyJsonUnsafe(body)))
+  const response = try (try HttpClient.HttpClient).execute(HttpClientRequest.post(server.origin + path)
+    |> HttpClientRequest.setHeader(%, "x-fixture-role", role)
+    |> HttpClientRequest.bodyJsonUnsafe(%, body))
   return { status: response.status, body: try response.json }
 }
 

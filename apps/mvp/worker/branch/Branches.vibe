@@ -89,16 +89,15 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, app
       }
       return refusal(status, code)
     }
-    const madeBy = (branchId: string) => Conversations.createRequestOf(branchId).pipe(Effect.provide(database))
-    const response = try effect {
+    const madeBy = (branchId: string) => Conversations.createRequestOf(branchId) |> Effect.provide(%, database)
+    const response = try (effect {
       if (request.method !== "POST") return HttpServerResponse.empty({ status: 405, headers: { allow: "POST" } })
       const actor = try (try Sessions).resolve
       if (Option.isNone(actor)) return answerRefusal(401, "authentication")
-      const body = try readBounded(request, MAX_TRACK_BODY_BYTES, (bytes) => (fields.bytes = bytes)).pipe(
-        Effect.result,
-      )
+      const body = try (readBounded(request, MAX_TRACK_BODY_BYTES, (bytes) => (fields.bytes = bytes))
+        |> Effect.result(%))
       if (body._tag === "Failure") return answerRefusal(body.failure.reason === "too_large" ? 413 : 400, "invalid")
-      const decoded = try decodeTrack(body.success).pipe(Effect.option)
+      const decoded = try (decodeTrack(body.success) |> Effect.option(%))
       if (Option.isNone(decoded) || (decoded.value.openedAt ?? 0) > startedAt + 24 * 60 * 60 * 1000) {
         return answerRefusal(400, "invalid")
       }
@@ -116,14 +115,14 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, app
           return answerRefusal(status, code)
         }
         // A Member or above on the repository itself (decision 0079); GitHub creation checks it again on GitHub.
-        if (!(try isMemberOn(actor, repo).pipe(Effect.provide(database)))) return reject(403, "forbidden")
-        const existing = try GitHubCreation.read(createRequest!, actor.value.subject.id).pipe(Effect.provide(database))
+        if (!(try (isMemberOn(actor, repo) |> Effect.provide(%, database)))) return reject(403, "forbidden")
+        const existing = try (GitHubCreation.read(createRequest!, actor.value.subject.id) |> Effect.provide(%, database))
         if (existing !== undefined && (existing.repo !== repo || existing.ref !== ref)) return reject(409, "exists")
-        const completed = try Conversations.createdFor(repo, actor.value.subject.id, createRequest!).pipe(Effect.provide(database))
+        const completed = try (Conversations.createdFor(repo, actor.value.subject.id, createRequest!) |> Effect.provide(%, database))
         if (completed !== undefined) {
-          const found = try branchAccess(actor, completed.branchId).pipe(Effect.provide(database))
+          const found = try (branchAccess(actor, completed.branchId) |> Effect.provide(%, database))
           if (found === undefined || !canView(found.access)) return reject(404, "not_found")
-          try ConversationPeople.opened(completed.conversationId, actor.value.subject.id, owner, name, completed.name, openedAt).pipe(Effect.provide(database))
+          try (ConversationPeople.opened(completed.conversationId, actor.value.subject.id, owner, name, completed.name, openedAt) |> Effect.provide(%, database))
           fields.outcome = "tracked"
           return HttpServerResponse.jsonUnsafe({ ...completed, access: found.access, shared: found.shared }, { status: 201, headers: noStore })
         }
@@ -135,39 +134,38 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, app
         }
         if (Option.isNone(app)) return reject(503, "not_configured")
         if (existing === undefined) {
-          const from = try defaultBranch({ owner, name }).pipe(Effect.result)
+          const from = try (defaultBranch({ owner, name }) |> Effect.result(%))
           if (from._tag === "Failure" || from.success.branch === undefined) return from._tag === "Failure" && !["not_found", "empty"].includes(from.failure.code)
             ? reject(503, "unavailable") : reject(404, "not_found")
-          const admitted = try GitHubCreation.admit({ actor: actor.value, repository: { id: repo, owner, name }, ref,
-            from: from.success.sha, request: createRequest! }).pipe(Effect.provide(database))
+          const admitted = try (GitHubCreation.admit({ actor: actor.value, repository: { id: repo, owner, name }, ref,
+            from: from.success.sha, request: createRequest! }) |> Effect.provide(%, database))
           if (admitted === undefined) return reject(409, "exists")
         }
-        const started = try (try FlowStarter).start(GitHubCreation.Create, {
+        const started = try ((try FlowStarter).start(GitHubCreation.Create, {
           executionId: createRequest!, payload: { request: createRequest! },
-        }).pipe(Effect.result)
+        }) |> Effect.result(%))
         if (started._tag === "Failure" && started.failure._tag === "@smthrs/mvp/flows/StartConflict") return reject(409, "exists")
         fields.outcome = started._tag === "Failure" ? "unavailable" : "requested"
         return started._tag === "Failure" ? reject(503, "unavailable") : reject(202, "requested")
       }
-      const known = try Conversations.find(repo, ref).pipe(Effect.provide(database))
+      const known = try (Conversations.find(repo, ref) |> Effect.provide(%, database))
       if (known !== undefined) {
-        const found = try branchAccess(actor, known.branchId).pipe(Effect.provide(database))
+        const found = try (branchAccess(actor, known.branchId) |> Effect.provide(%, database))
         if (found === undefined) return answerRefusal(404, "not_found")
         if (!canView(found.access)) return answerRefusal(403, "forbidden")
         if (createRequest !== undefined && (try madeBy(known.branchId)) !== createRequest) {
           fields.outcome = "exists"
           return answerRefusal(409, "exists")
         }
-        try ConversationPeople.opened(known.conversationId, actor.value.subject.id, owner, name, ref, openedAt).pipe(
-          Effect.provide(database),
-        )
+        try (ConversationPeople.opened(known.conversationId, actor.value.subject.id, owner, name, ref, openedAt)
+          |> Effect.provide(%, database))
         fields.outcome = "existing"
         fields.access = found.access
         return HttpServerResponse.jsonUnsafe({ ...known, access: found.access, shared: found.shared }, { headers: noStore })
       }
       // Tracking a branch makes it the tracker's: only a Member or above may (`repo:branch-create`, decision 0007), by
       // their role on the repository itself (decision 0079).
-      if (!(try isMemberOn(actor, repo).pipe(Effect.provide(database)))) return answerRefusal(403, "forbidden")
+      if (!(try (isMemberOn(actor, repo) |> Effect.provide(%, database)))) return answerRefusal(403, "forbidden")
       let resolvedDefault: string | undefined
       // This request's claim on its new ref (`claimOf`), released in the transaction that tracks the ref.
       let held = false
@@ -176,7 +174,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, app
         // already has is someone's branch, not this request's: 409 `exists`, and nothing is tracked. A branch name
         // carries no mark of who made it, so its existence is never read as our own create
         // (docs/proposals/durable-external-effects.md). A retry after a lost answer finds the branch tracked above.
-        const from = try defaultBranch({ owner, name }).pipe(Effect.result)
+        const from = try (defaultBranch({ owner, name }) |> Effect.result(%))
         if (from._tag === "Failure" || from.success.branch === undefined) {
           if (from._tag === "Failure") Object.assign(fields, failureFields("default_branch", from.failure))
           fields.forge = from._tag === "Failure" ? from.failure.code : "no_default_branch"
@@ -191,7 +189,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, app
           return answerRefusal(409, "exists")
         }
         // App identity is repository + name, so a private ephemeral ref cannot claim an ordinary ref's URL.
-        const ordinary = try branchHead({ owner, name }, ref).pipe(Effect.result)
+        const ordinary = try (branchHead({ owner, name }, ref) |> Effect.result(%))
         if (ordinary._tag === "Success") {
           fields.created = "exists"
           fields.outcome = "exists"
@@ -204,10 +202,10 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, app
         }
         if (createRequest !== undefined) {
           const person = actor.value.subject.id
-          let claim = try claimOf(createRequest).pipe(Effect.provide(database))
+          let claim = try (claimOf(createRequest) |> Effect.provide(%, database))
           if (claim === undefined) {
             // Claimed only while the ephemeral namespace lacks the name, so a ref found under a claim is the claim's.
-            const ephemeral = try branchHead({ owner, name }, ref, "ephemeral").pipe(Effect.result)
+            const ephemeral = try (branchHead({ owner, name }, ref, "ephemeral") |> Effect.result(%))
             if (ephemeral._tag === "Success") {
               fields.created = "exists"
               fields.outcome = "exists"
@@ -219,7 +217,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, app
               fields.outcome = "unavailable"
               return answerRefusal(503, "unavailable")
             }
-            claim = try admitClaim(createRequest, person, repo, ref).pipe(Effect.provide(database))
+            claim = try (admitClaim(createRequest, person, repo, ref) |> Effect.provide(%, database))
           }
           held = claim !== undefined && claim.person === person && claim.repo === repo && claim.ref === ref
           if (!held) {
@@ -228,7 +226,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, app
             return answerRefusal(409, "exists")
           }
         }
-        const made = try createBranch({ owner, name }, ref, from.success.branch).pipe(Effect.result)
+        const made = try (createBranch({ owner, name }, ref, from.success.branch) |> Effect.result(%))
         fields.created = made._tag === "Success" ? "created" : held && made.failure.code === "exists" ? "recovered" : made.failure.code
         if (made._tag === "Failure") Object.assign(fields, failureFields("create_ref", made.failure))
         if (made._tag === "Failure" && fields.created !== "recovered") {
@@ -237,7 +235,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, app
             return answerRefusal(409, "exists")
           }
           // Refused outright, nothing was written: the name is free again. An unavailable write may have landed.
-          if (held && made.failure.code !== "unavailable") try releaseClaim(createRequest!).pipe(Effect.provide(database))
+          if (held && made.failure.code !== "unavailable") try (releaseClaim(createRequest!) |> Effect.provide(%, database))
           return made.failure.code === "forbidden"
             ? answerRefusal(403, "forbidden")
             : made.failure.code === "not_found"
@@ -249,7 +247,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, app
       }
       const namespace = decoded.value.create === true ? "ephemeral" : "default"
       const readHead = branchHead({ owner, name }, ref, namespace)
-      const head = try readHead.pipe(Effect.result)
+      const head = try (readHead |> Effect.result(%))
       if (head._tag === "Failure") {
         Object.assign(fields, failureFields("refs_read", head.failure))
         const code = head.failure.code
@@ -259,7 +257,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, app
           : answerRefusal(503, "unavailable")
       }
       if (resolvedDefault === undefined) {
-        const remoteDefault = try defaultBranch({ owner, name }).pipe(Effect.result)
+        const remoteDefault = try (defaultBranch({ owner, name }) |> Effect.result(%))
         if (remoteDefault._tag === "Failure" || remoteDefault.success.branch === undefined) {
           if (remoteDefault._tag === "Failure") Object.assign(fields, failureFields("default_branch", remoteDefault.failure))
           fields.forge = remoteDefault._tag === "Failure" ? remoteDefault.failure.code : "no_default_branch"
@@ -268,19 +266,18 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, app
         resolvedDefault = remoteDefault.success.branch
       }
       const mode = decoded.value.create !== true && resolvedDefault === ref ? "locked" : "open"
-      const tracked = try Effect.flatMap(SqlClient.SqlClient, (sql) =>
+      const tracked = try (Effect.flatMap(SqlClient.SqlClient, (sql) =>
         sql.withTransaction(Effect.tap(
           Conversations.track(repo, ref, mode, head.success, actor.value.subject.id, createRequest, namespace, "deployment"),
           () => (held ? releaseClaim(createRequest!) : Effect.void),
-        ))).pipe(Effect.provide(database))
+        ))) |> Effect.provide(%, database))
       // Devices may discover private refs only after their branch and conversation have been persisted.
-      if (decoded.value.create === true && tracked.created) try Repos.refsChanged(repo).pipe(Effect.provide(database))
+      if (decoded.value.create === true && tracked.created) try (Repos.refsChanged(repo) |> Effect.provide(%, database))
       // Two people tracking one new branch at once: the one whose insert won owns it; the other may not see it.
-      const found = try branchAccess(actor, tracked.branch.branchId).pipe(Effect.provide(database))
+      const found = try (branchAccess(actor, tracked.branch.branchId) |> Effect.provide(%, database))
       if (found === undefined) return answerRefusal(404, "not_found")
       if (!canView(found.access)) return answerRefusal(403, "forbidden")
-      try ConversationPeople.opened(tracked.branch.conversationId, actor.value.subject.id, owner, name, ref, openedAt)
-        .pipe(Effect.provide(database))
+      try (ConversationPeople.opened(tracked.branch.conversationId, actor.value.subject.id, owner, name, ref, openedAt) |> Effect.provide(%, database))
       fields.outcome = tracked.created ? "tracked" : "existing"
       fields.mode = mode
       fields.access = found.access
@@ -288,22 +285,21 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, app
         { ...tracked.branch, access: found.access, shared: found.shared },
         { status: tracked.created ? 201 : 200, headers: noStore },
       )
-    }.pipe(
-      Effect.catchCause((cause) =>
+    }
+      |> Effect.catchCause(%, (cause) =>
         Effect.sync(() => {
           fields.errorCode = codeOf(Cause.squash(cause))
           return answerRefusal(503, "unavailable")
         })
-      ),
-    )
+      ))
     fields.status = response.status
     fields.durationMs = (try Clock.currentTimeMillis) - startedAt
     const outcome = String(fields.outcome ?? (response.status === 405 ? "method" : codeFor(response.status)))
     try Metric.update(Metric.withAttributes(tracks, { outcome }), 1)
     try Effect.annotateCurrentSpan({ ...fields, "http.response.status_code": response.status, outcome })
-    try Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
+    try (Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
       "branch.track",
-    ).pipe(Effect.annotateLogs({ ...fields, outcome }))
+    ) |> Effect.annotateLogs(%, { ...fields, outcome }))
     return response
   }, "branch.track", { kind: "server" })
 

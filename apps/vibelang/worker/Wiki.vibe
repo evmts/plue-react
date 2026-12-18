@@ -68,7 +68,7 @@ export effect function githubWikiHost(repo: WikiRepository = wikiRepository, sto
   effect function loadDraft(person: string, page: string): ({ readonly page: string; readonly text: string } | undefined)!WikiFailure {
     if (storage === undefined || person === "") return undefined
     const stored = try storageCall(() => storage.get(`wiki/draft/${person}/${page}`))
-    const decoded = Schema.decodeUnknownOption(StoredDraft)(stored).pipe(Option.getOrUndefined)
+    const decoded = Schema.decodeUnknownOption(StoredDraft)(stored) |> Option.getOrUndefined(%)
     if (decoded === undefined) return undefined
     const text = decoded.blob === 1 ? try decodeWikiText(storage, decoded.text) : decoded.text
     return { page: decoded.page, text }
@@ -83,7 +83,7 @@ export effect function githubWikiHost(repo: WikiRepository = wikiRepository, sto
     try storageCall(() => storage.put(`wiki/draft/${person}/${page}`, { page, text: encoded.value, blob: 1 }))
   }
   effect function readSource(path: string, ref = repo.branch) {
-    const file = try GitHub.Contents.getText(repo.owner, repo.name, path, { ref }).pipe(Effect.mapError(wikiFailureOf))
+    const file = try (GitHub.Contents.getText(repo.owner, repo.name, path, { ref }) |> Effect.mapError(%, wikiFailureOf))
     if (Option.isNone(file)) throw new WikiFailure({ reason: "missing" })
     return file.value
   }
@@ -123,17 +123,21 @@ export effect function githubWikiHost(repo: WikiRepository = wikiRepository, sto
         }
         const authorized = <A, E, R>(program: A!E!R) => effect {
           const { connection } = try live
-          return try program.pipe(asPerson(connection, repo.api, http, delegate, reads))
+          return try (program |> asPerson(connection, repo.api, http, delegate, reads)(%))
         }
         const permitted = (operation: GitHub.DelegationPolicy.Operation): Action.Keyed<GitHub.Delegation.Receipt, WikiFailure, never> => ({
           find: (name) => effect {
             const { connection, delegate } = try live
-            return try delegate.keyed(connection.person, connection.delegation, operation).find(name).pipe(Effect.provideService(HttpClient.HttpClient, http), Effect.mapError(wikiFailureOf))
+            return try (delegate.keyed(connection.person, connection.delegation, operation).find(name)
+              |> Effect.provideService(%, HttpClient.HttpClient, http)
+              |> Effect.mapError(%, wikiFailureOf))
           },
           perform: (name) => effect {
             const { connection, delegate } = try live
             touched = true
-            return try delegate.keyed(connection.person, connection.delegation, operation).perform(name).pipe(Effect.provideService(HttpClient.HttpClient, http), Effect.mapError(wikiFailureOf))
+            return try (delegate.keyed(connection.person, connection.delegation, operation).perform(name)
+              |> Effect.provideService(%, HttpClient.HttpClient, http)
+              |> Effect.mapError(%, wikiFailureOf))
           },
         })
         if (request.op === "draft") {
@@ -176,17 +180,20 @@ export effect function githubWikiHost(repo: WikiRepository = wikiRepository, sto
         const pull = try Action.once("review", permitted({ kind: "pull.create", repository: base.repository, head: `${actor.login}:${branch.name!}`, base: base.branch, title: `Wiki: ${request.page}`, body: `A proposed edit to [${request.page}](https://vibelang.smithers.sh/wiki/${request.page}).` }), { key: try key("review") })
         // Native evidence before the answer: the PR exists, is the person's, and changes exactly this page.
         const observedReview = try authorized(GitHub.Proposals.documentReview(repo.owner, repo.name, pull.number!))
-        const authored = observedReview.pipe(Option.exists((review) => reviewAuthored(String(review.author), actor.id)))
-        const changed = observedReview.pipe(Option.exists((review) => reviewChangesPage(review.files.length, review.files[0]?.filename ?? "", path, review.files[0]?.status ?? "")))
+        const authored = observedReview |> Option.exists(%, (review) => reviewAuthored(String(review.author), actor.id))
+        const changed = observedReview |> Option.exists(%, (review) => reviewChangesPage(review.files.length, review.files[0]?.filename ?? "", path, review.files[0]?.status ?? ""))
         if (!authored || !changed) throw new WikiFailure({ reason: "unavailable", code: "unavailable" })
         const retained = try loadDraft(actor.id, request.page)
         if (storage !== undefined && draftProposed(retained !== undefined, retained?.text ?? "", request.text)) try promise(() => storage.delete(`wiki/draft/${actor.id}/${request.page}`))
         return { ...edits, review: `https://github.com/${repo.owner}/${repo.name}/pull/${pull.number!}` }
       }
-      const run = (connection: Connection | undefined) => work.pipe(asPerson(connection, repo.api, http, delegate, reads), Effect.mapError((error) => {
+      const run = (connection: Connection | undefined) => work
+        |> asPerson(connection, repo.api, http, delegate, reads)(%)
+        |> Effect.mapError(%, (error) => {
         const failure = error._tag === "WikiFailure" ? error : wikiFailureOf(error)
         return wikiUnwritten(fresh(), touched, failure.reason) ? new WikiFailure({ ...failure, unwritten: true }) : failure
-      }), Effect.tapError((failure) => connectFailure(failure.reason) && authority.lost !== undefined ? authority.lost() : Effect.void))
+      })
+        |> Effect.tapError(%, (failure) => connectFailure(failure.reason) && authority.lost !== undefined ? authority.lost() : Effect.void)
       // A delegation that ended must not hide the public wiki from its owner.
       if (readRetriesSignedOut(request.op, actor?.connection !== undefined) && actor?.connection !== undefined) {
         const first = try Effect.result(run(actor.connection))
@@ -209,8 +216,10 @@ export effect function serveWiki(hostId: string, storage: Storage, repo: WikiRep
   if (!objectMethod(request.method)) return HttpServerResponse.empty({ status: 405 })
   if (!withinBodyLimit(Number(request.headers["content-length"]), bodyLimit("wiki"))) return HttpServerResponse.jsonUnsafe({ reason: "invalid" }, { status: 413 })
   const body = request.method === "GET"
-    ? { op: "read", page: url.searchParams.get("page") ?? "index", base: "", text: "", key: `read-${try effect { return try (try SecureRandom.SecureRandom).uuidV4() }.pipe(Effect.provide(SecureRandom.layerWebCrypto))}` }
-    : (request.json.pipe(Effect.provideService(HttpServerRequest.MaxBodySize, ByteSize.bytes(bodyLimit("wiki"))), Effect.timeout("3 seconds")) catch () => undefined)
+    ? { op: "read", page: url.searchParams.get("page") ?? "index", base: "", text: "", key: `read-${try (effect { return try (try SecureRandom.SecureRandom).uuidV4() } |> Effect.provide(%, SecureRandom.layerWebCrypto))}` }
+    : ((request.json
+      |> Effect.provideService(%, HttpServerRequest.MaxBodySize, ByteSize.bytes(bodyLimit("wiki")))
+      |> Effect.timeout(%, "3 seconds")) catch () => undefined)
   const input = Schema.decodeUnknownOption(WikiRequest)(body)
   if (Option.isNone(input) || !requestKey(input.value.key)) return HttpServerResponse.jsonUnsafe({ reason: "invalid" }, { status: 400 })
   const result = try Effect.result(executeWiki(hostId, storage, input.value, repo))
@@ -364,7 +373,7 @@ export effect function hydrateWikiState(storage: Storage, state: typeof WikiStat
 
 /** The same durable execution for HTTP, CLI/MCP and a delegated chat tool. */
 export effect function executeWiki(hostId: string, storage: Storage, input: WikiRequest, repo: WikiRepository = wikiRepository) {
-  const payload = try Schema.decodeUnknownEffect(WikiRequest)(input).pipe(Effect.mapError(() => new WikiFailure({ reason: "invalid", unwritten: true })))
+  const payload = try (Schema.decodeUnknownEffect(WikiRequest)(input) |> Effect.mapError(%, () => new WikiFailure({ reason: "invalid", unwritten: true })))
   if (!requestKey(payload.key)) throw new WikiFailure({ reason: "invalid" })
   if (payload.op === "read" && (payload.base !== "" || payload.text !== "")) throw new WikiFailure({ reason: "invalid", unwritten: true })
   const authority = try WikiAuthority
@@ -389,7 +398,9 @@ export effect function executeWiki(hostId: string, storage: Storage, input: Wiki
   const executionId = try wikiExecutionId(keyOf(actor), payload.op, payload.key)
   if (payload.recovery !== undefined && !requestKey(payload.recovery)) throw new WikiFailure({ reason: "invalid" })
   const { recovery, ...original } = payload
-  const runtime = (id: string) => Layer.merge(CloudflareRuntime.layer({ hostId, executionId: id, flow: flow._tag }, wikiEditRegistration), RunInspection.layerWith({ flows: wikiEditFlows })).pipe(Layer.provide(ObjectDatabase.layer(storage)), Layer.provide(Layer.succeed(WikiHost, host)))
+  const runtime = (id: string) => Layer.merge(CloudflareRuntime.layer({ hostId, executionId: id, flow: flow._tag }, wikiEditRegistration), RunInspection.layerWith({ flows: wikiEditFlows }))
+    |> Layer.provide(%, ObjectDatabase.layer(storage))
+    |> Layer.provide(%, Layer.succeed(WikiHost, host))
   // Only an explicit retry of a settled failure starts another execution. A lost success joins its receipt.
   const observed = try scoped(Effect.provide(effect {
     const polled = try Effect.result((try FlowRuntime.FlowRuntime).poll(flow, executionId))
@@ -411,7 +422,7 @@ export effect function executeWiki(hostId: string, storage: Storage, input: Wiki
     hydrateReq = (try storageCall(() => storage.get(reqMarkerKey))) === 1
     if (hydrateReq) journaled = (try dehydrateWikiRequest(storage, original, false)).value
   }
-  const result = try scoped(Effect.provide(effect {
+  const result = try (scoped(Effect.provide(effect {
     const engine = try FlowRuntime.FlowRuntime
     // Both the original execution and every recovery are bound to the original recorded payload.
     if (!observed.fresh) {
@@ -421,7 +432,7 @@ export effect function executeWiki(hostId: string, storage: Storage, input: Wiki
       if (Option.isNone(decoded) || Object.entries(journaled).some(([name, value]) => decoded.value[name as keyof WikiRequest] !== value)) throw new WikiFailure({ reason: "invalid" })
     }
     if (failed) {
-      const known = engine.poll(flow, target).pipe(Effect.as(true)) catch () => false
+      const known = (engine.poll(flow, target) |> Effect.as(%, true)) catch () => false
       if (!known) {
         // CloudflareRuntime's engine store always retries from a step (EngineStore's `retryFrom`).
         const retryFrom = engine.retryFrom!
@@ -433,13 +444,15 @@ export effect function executeWiki(hostId: string, storage: Storage, input: Wiki
       }
     }
     return try engine.execute(flow, { executionId: target, payload: journaled })
-  }, runtime(target))).pipe(
-    Effect.mapError((error) => error._tag === "WikiFailure" ? error : new WikiFailure({ reason: "unavailable" })),
+  }, runtime(target)))
+    |> Effect.mapError(%, (error) => error._tag === "WikiFailure" ? error : new WikiFailure({ reason: "unavailable" }))
     // The read flow's engine deadline (0015) settles it as a defect, journaled as an Error named by its tag; the person sees "unavailable" and Retry.
-    Effect.catchDefect((defect) => RetryPolicy.errorTag(defect) === "@smthrs/flow/DeadlineExceeded"
-      ? Effect.logWarning("vibelang.wiki.deadline").pipe(Effect.annotateLogs({ op: payload.op }), Effect.andThen(Metric.update(Metric.withAttributes(Metric.counter("vibelang_wiki_deadline", { incremental: true }), { op: payload.op }), 1)), Effect.andThen(Effect.fail(new WikiFailure({ reason: "unavailable", code: "unavailable" }))))
-      : Effect.die(defect)),
-  )
+    |> Effect.catchDefect(%, (defect) => RetryPolicy.errorTag(defect) === "@smthrs/flow/DeadlineExceeded"
+      ? (Effect.logWarning("vibelang.wiki.deadline")
+        |> Effect.annotateLogs(%, { op: payload.op })
+        |> Effect.andThen(%, Metric.update(Metric.withAttributes(Metric.counter("vibelang_wiki_deadline", { incremental: true }), { op: payload.op }), 1))
+        |> Effect.andThen(%, Effect.fail(new WikiFailure({ reason: "unavailable", code: "unavailable" }))))
+      : Effect.die(defect)))
   const resEncoded = (try storageCall(() => storage.get(`${WIKI_BLOB_RES_MARKER}${target}`))) === 1
   const hydrated = resEncoded ? try hydrateWikiState(storage, result) : result
   return { ...hydrated, role: roleOf(actor) }
@@ -447,6 +460,6 @@ export effect function executeWiki(hostId: string, storage: Storage, input: Wiki
 
 /** Unconfigured sign-in still leaves the repository's public wiki readable, through `reads` when given. */
 export function publicWiki(hostId: string, storage: Storage, reads?: HttpClient.HttpClient) {
-  const served = serveWiki(hostId, storage).pipe(Effect.provideService(WikiAuthority, { current: () => Effect.succeed(undefined) }))
-  return (reads === undefined ? served : Effect.provideService(served, PublicReads, { client: reads })).pipe(Effect.provide(FetchHttpClient.layer))
+  const served = serveWiki(hostId, storage) |> Effect.provideService(%, WikiAuthority, { current: () => Effect.succeed(undefined) })
+  return (reads === undefined ? served : Effect.provideService(served, PublicReads, { client: reads })) |> Effect.provide(%, FetchHttpClient.layer)
 }

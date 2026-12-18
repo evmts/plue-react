@@ -36,7 +36,7 @@ effect function memoryStore(preload?: { readonly state: SandboxState; readonly r
     state,
     receipts,
     read: () => Ref.get(state),
-    receipt: (id: string) => Ref.get(receipts).pipe(Effect.map((all) => all.get(id))),
+    receipt: (id: string) => Ref.get(receipts) |> Effect.map(%, (all) => all.get(id)),
     write: (next: SandboxState, receipt?: Receipt) => Effect.andThen(Ref.set(state, next), receipt === undefined ? Effect.void : Ref.update(receipts, (all) => new Map(all).set(receipt.request.operationId, receipt))),
     alarm: () => Effect.void,
   }
@@ -240,7 +240,7 @@ it.live("sandbox/host-recovery", () => run("sandbox/host-recovery", Recovery, ({
     monotonicTimeNanos: succeed(0n),
     sleep: () => Effect.void,
   })
-  const clocked = <A, E, R>(work: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> => clockFails ? Effect.provide(work, brokenClock) : jumpClock ? Effect.provide(work, jumpClockLayer) : work
+  const clocked = <A, E, R>(work: A!E!R): A!E!R => clockFails ? Effect.provide(work, brokenClock) : jumpClock ? Effect.provide(work, jumpClockLayer) : work
   const answer = try exit(clocked(host.tick()))
   if (answer._tag === "Failure") {
     if (Cause.hasDies(answer.cause)) return false
@@ -344,7 +344,7 @@ it.live("sandbox/mock-meter-alarm", () => run("sandbox/mock-meter-alarm", Schema
     const snapshot = try factory.sandbox("metered")
     return snapshot.status === "running" && snapshot.generation === started.generation && snapshot.used * 60000 === 1500
   }
-}.pipe(Effect.provide(TestClock.layer()))))
+} |> Effect.provide(%, TestClock.layer())))
 
 /** The documented limits: an exhausted allowance refuses a start, and a stop for a stopped sandbox records nothing. */
 it.live("sandbox/host-limits", () => run("sandbox/host-limits", Schema.Struct({ stop: Schema.Boolean, role: Schema.Literals(["contributor", "maintainer"]) }), ({ stop, role }) => effect {

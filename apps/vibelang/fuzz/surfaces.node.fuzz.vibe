@@ -71,7 +71,7 @@ it.live("surfaces/mcp-arguments", () => run("surfaces/mcp-arguments", Arguments,
       const command = ChildProcess.make(try node(), [try serverPath(), "--mock"])
       return McpClient.layerStdio({ name: "Fuzz", version: "1", protocol: McpProtocol.v2025_11_25, timeout: "15 seconds", command })
     }
-  }).pipe(Layer.provide(platform))
+  }) |> Layer.provide(%, platform)
   provide clients {
     const client = try McpClient.McpClient
     const tools = try client.listTools()
@@ -134,7 +134,7 @@ it.live("surfaces/history-mcp-arguments", () => run("surfaces/history-mcp-argume
     provide platform {
       return McpClient.layerStdio({ name: "Fuzz history", version: "1", protocol: McpProtocol.v2025_11_25, timeout: "15 seconds", command: ChildProcess.make(try node(), [try serverPath(), "--mock"]) })
     }
-  }).pipe(Layer.provide(platform))
+  }) |> Layer.provide(%, platform)
   provide clients {
     const client = try McpClient.McpClient
     const tools = try client.listTools()

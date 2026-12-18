@@ -30,7 +30,7 @@ describe("the API Worker's startup, built and measured as Cloudflare accepts a d
   it.live("keeps the main module under its budget", () => effect {
     const { modules } = try built
     const main = modules[0]!
-    try Effect.logInfo("vibelang.worker.startup").pipe(Effect.annotateLogs({ step: "build", main: main.name, mainBytes: main.bytes, modules: modules.length }))
+    try (Effect.logInfo("vibelang.worker.startup") |> Effect.annotateLogs(%, { step: "build", main: main.name, mainBytes: main.bytes, modules: modules.length }))
     try Effect.try(() => {
       expect(main.name).toBe("Api.js")
       expect(main.bytes, `main module ${main.bytes} bytes; budget ${MAIN_MODULE_BUDGET_BYTES}`).toBeLessThanOrEqual(MAIN_MODULE_BUDGET_BYTES)
@@ -43,7 +43,7 @@ describe("the API Worker's startup, built and measured as Cloudflare accepts a d
     for (let run = 0; run < RUNS; run++) samples.push(try promise(() => startupSample(deployed)))
     const measured = samples.every((sample) => sample.cpuMs !== undefined) ? "cpu" : "profiled"
     const fastest = Math.min(...samples.map((sample) => measured === "cpu" ? sample.cpuMs! : sample.activeMs))
-    try Effect.logInfo("vibelang.worker.startup").pipe(Effect.annotateLogs({ step: "profile", runs: RUNS, measured, fastestMs: Math.round(fastest), cpuMs: samples.map((sample) => sample.cpuMs ?? -1).join(","), activeMs: samples.map((sample) => Math.round(sample.activeMs)).join(","), budgetMs: STARTUP_BUDGET_MS }))
+    try (Effect.logInfo("vibelang.worker.startup") |> Effect.annotateLogs(%, { step: "profile", runs: RUNS, measured, fastestMs: Math.round(fastest), cpuMs: samples.map((sample) => sample.cpuMs ?? -1).join(","), activeMs: samples.map((sample) => Math.round(sample.activeMs)).join(","), budgetMs: STARTUP_BUDGET_MS }))
     try Effect.try(() => {
       expect(samples.every((sample) => sample.evaluated)).toBe(true)
       expect(STARTUP_BUDGET_MS).toBeLessThan(CLOUDFLARE_LIMIT_MS / 2)

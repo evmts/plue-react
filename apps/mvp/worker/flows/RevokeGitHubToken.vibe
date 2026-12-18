@@ -87,9 +87,8 @@ export const RevokeGitHubToken = Flow.make("auth/RevokeGitHubToken", {
   success: Revoked,
   error: RevocationFailed,
   body: Node.capture({}, (request) =>
-    EndSession.call(request).pipe(
-      Node.andThen(RevokeToken.call(request).pipe(Node.catch({ onFailure: () => ForgetTokens.call(request) }))),
-    )),
+    EndSession.call(request)
+      |> Node.andThen(%, RevokeToken.call(request) |> Node.catch(%, { onFailure: () => ForgetTokens.call(request) }))),
 })
 
 /** What the revocation needs besides Postgres: the session keys, to open the token, and GitHub. */
@@ -135,30 +134,28 @@ const failed = (error: unknown) =>
 const recorded = <A extends { readonly outcome: string }, E, R>(
   sessionId: string,
   step: "end" | "revoke" | "forget",
-  effect: Effect.Effect<A, unknown, SqlClient.SqlClient>,
+  effect: A!unknown!SqlClient.SqlClient,
   database: Layer.Layer<SqlClient.SqlClient, E, R>,
 ) =>
-  effect.pipe(
-    Effect.provide(database),
-    Effect.tapError((error) =>
+  effect
+    |> Effect.provide(%, database)
+    |> Effect.tapError(%, (error) =>
       Effect.andThen(
         Metric.update(Metric.withAttributes(revocations, { step, outcome: "failed" }), 1),
-        Effect.logWarning("auth.revoke_token").pipe(
-          Effect.annotateLogs({ sessionId, step, outcome: "failed", errorCode: codeOf(error) }),
-        ),
+        Effect.logWarning("auth.revoke_token")
+          |> Effect.annotateLogs(%, { sessionId, step, outcome: "failed", errorCode: codeOf(error) }),
       )
-    ),
-    Effect.mapError(failed),
-    Effect.tap((result) =>
+    )
+    |> Effect.mapError(%, failed)
+    |> Effect.tap(%, (result) =>
       Effect.andThen(
         Metric.update(Metric.withAttributes(revocations, { step, outcome: result.outcome }), 1),
-        Effect.logInfo("auth.revoke_token").pipe(Effect.annotateLogs({ sessionId, step, outcome: result.outcome })),
+        Effect.logInfo("auth.revoke_token") |> Effect.annotateLogs(%, { sessionId, step, outcome: result.outcome }),
       )
-    ),
-    Effect.withSpan("auth.revoke_token", {
+    )
+    |> Effect.withSpan(%, "auth.revoke_token", {
       attributes: { "smithers.auth.session_id": sessionId, "smithers.auth.step": step },
-    }),
-  )
+    })
 
 /** Ends session `sessionId` for signing out, over `database`, with its records; a session that ended is left alone. */
 export const end = <E, R>(sessionId: string, database: Layer.Layer<SqlClient.SqlClient, E, R>) =>
@@ -194,4 +191,4 @@ export const registration = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E,
       RevokeToken.toLayer(({ sessionId }) => observed(sessionId, services, database)),
       ForgetTokens.toLayer(({ sessionId }) => forget(sessionId, database)),
     ),
-  ).pipe(Layer.provideMerge(Action.layerImplementations))
+  ) |> Layer.provideMerge(%, Action.layerImplementations)

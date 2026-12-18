@@ -62,7 +62,7 @@ const answer = (status: number, body: Record<string, unknown>, outcome = String(
 
 /** The person's claims in any 24 hours that start a model call: `TIMELINE_SUMMARY_DAILY_CAP`, 200 unless set. */
 export const dailyCap = (unset: number = SUMMARY_DAILY_CAP) =>
-  Config.schema(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)), "TIMELINE_SUMMARY_DAILY_CAP").pipe(Config.withDefault(unset))
+  Config.schema(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)), "TIMELINE_SUMMARY_DAILY_CAP") |> Config.withDefault(%, unset)
 /** Each request's outcome: `claimed`, `resumed`, `taken`, `capped`, `recorded`, `unclaimed`, or a refusal's code. */
 export const claims = Metric.counter("smithers_timeline_summary_claims", { incremental: true })
 
@@ -93,9 +93,8 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         /** The conversation's items at `level`, in order, as the server holds them. */
         const unitsOf = (conversationId: string, level: 1 | 2) => sql<PhaseRow & { readonly arc: string | null }>`
           SELECT id, role, status, '' AS text, question_id AS "questionId", phase, arc
-          FROM messages WHERE conversation_id = ${conversationId} AND role IN ('user', 'assistant') ORDER BY position`.pipe(
-          map(rows => level === 1 ? exchangeUnits(rows) : phaseUnits(rows)),
-        )
+          FROM messages WHERE conversation_id = ${conversationId} AND role IN ('user', 'assistant') ORDER BY position`
+          |> map(%, rows => level === 1 ? exchangeUnits(rows) : phaseUnits(rows))
         const [message] = try sql<{ readonly conversationId: string; readonly finished: boolean; readonly position: string }>`
           SELECT conversation_id AS "conversationId", role IN ('user', 'assistant') AND status = 'done' AS finished, position
           FROM messages WHERE id = ${messageId}`

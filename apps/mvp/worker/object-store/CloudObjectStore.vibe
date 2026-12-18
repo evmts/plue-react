@@ -472,7 +472,7 @@ export function makeRoutes<E, R>(options: {
           actor,
           role,
           policy: options.policy,
-        }).pipe(Effect.provide(options.database)),
+        }) |> Effect.provide(%, options.database),
       )
       if (listed._tag === "Failure") {
         return HttpServerResponse.jsonUnsafe({ error: "unavailable" }, { status: 503, headers: NO_STORE })
@@ -496,7 +496,7 @@ export function makeRoutes<E, R>(options: {
             policy: options.policy,
           },
           options.r2,
-        ).pipe(Effect.provide(options.database)),
+        ) |> Effect.provide(%, options.database),
       )
       if (read._tag === "Failure") {
         const isNotFound = read.failure instanceof ObjectStoreError && read.failure.code === "not_found"
@@ -562,7 +562,7 @@ export function makeRoutes<E, R>(options: {
             policy: options.policy,
           },
           options.r2,
-        ).pipe(Effect.provide(options.database)),
+        ) |> Effect.provide(%, options.database),
       )
       if (stored._tag === "Failure") {
         const err = stored.failure

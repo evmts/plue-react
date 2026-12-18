@@ -164,17 +164,15 @@ export const Report = Action.make("checks/Report", {
  * the check Failed.
  */
 const reviewOf = (request: ChecksRequest) =>
-  ReviewPrepare.call({ request }).pipe(
-    Node.bindPlanned(Node.capture({ request, rounds: ReviewRounds.ReviewFiles.name }, (prepared: Planned.Planned<PreparedReview>) =>
-      ReviewRounds.ReviewFiles.child(prepared.rounds).pipe(
-        Node.catch({ onFailure: Node.capture({ none: "none" }, () => Node.succeed(null)) }),
-        Node.bindPlanned(Node.capture(
+  ReviewPrepare.call({ request })
+    |> Node.bindPlanned(%, Node.capture({ request, rounds: ReviewRounds.ReviewFiles.name }, (prepared: Planned.Planned<PreparedReview>) =>
+      ReviewRounds.ReviewFiles.child(prepared.rounds)
+        |> Node.catch(%, { onFailure: Node.capture({ none: "none" }, () => Node.succeed(null)) })
+        |> Node.bindPlanned(%, Node.capture(
           { request, review: Review.name },
           (result: Planned.Planned<ReviewRounds.ReviewResult | null>) =>
             Review.call({ request, notReviewed: prepared.notReviewed, refusal: prepared.refusal, result }),
-        )),
-      ))),
-  )
+        ))))
 
 /** The flows the review check runs as its child execution, which a host registers beside `checks/Run`. */
 export const reviewFlows: typeof ReviewRounds.flows = ReviewRounds.flows
@@ -190,15 +188,14 @@ export const ChecksRun = Flow.make("checks/Run", {
   success: Reported,
   error: ChecksUnavailable,
   body: Node.capture({ scripts: Scripts.name, review: Review.name, report: Report.name }, (request) =>
-    Scripts.call({ request }).pipe(
-      Node.catch({ onFailure: Node.capture({ none: "none" }, () => Node.succeed({ checks: [] })) }),
-      Node.andThen(Report.call({ request, after: "scripts" })),
-      Node.catch({ onFailure: Node.capture({ none: "none" }, () => Node.succeed({ statuses: [] })) }),
-      Node.andThen(reviewOf(request)),
-      Node.catch({ onFailure: Node.capture({ none: "none" }, () => Node.succeed({ checks: [] })) }),
-      Node.andThen(Report.call({ request, after: "review" })),
-      Node.catch({ onFailure: Node.capture({ none: "none" }, () => Node.succeed({ statuses: [] })) }),
-    )),
+    Scripts.call({ request })
+      |> Node.catch(%, { onFailure: Node.capture({ none: "none" }, () => Node.succeed({ checks: [] })) })
+      |> Node.andThen(%, Report.call({ request, after: "scripts" }))
+      |> Node.catch(%, { onFailure: Node.capture({ none: "none" }, () => Node.succeed({ statuses: [] })) })
+      |> Node.andThen(%, reviewOf(request))
+      |> Node.catch(%, { onFailure: Node.capture({ none: "none" }, () => Node.succeed({ checks: [] })) })
+      |> Node.andThen(%, Report.call({ request, after: "review" }))
+      |> Node.catch(%, { onFailure: Node.capture({ none: "none" }, () => Node.succeed({ statuses: [] })) })),
 })
 
 /**
@@ -216,11 +213,10 @@ export const ReviewRun = Flow.make("pull/Review", {
   success: Reported,
   error: ChecksUnavailable,
   body: Node.capture({ review: Review.name, report: Report.name }, (request) =>
-    reviewOf(request).pipe(
-      Node.catch({ onFailure: Node.capture({ none: "none" }, () => Node.succeed({ checks: [] })) }),
-      Node.andThen(Report.call({ request, after: "review" })),
-      Node.catch({ onFailure: Node.capture({ none: "none" }, () => Node.succeed({ statuses: [] })) }),
-    )),
+    reviewOf(request)
+      |> Node.catch(%, { onFailure: Node.capture({ none: "none" }, () => Node.succeed({ checks: [] })) })
+      |> Node.andThen(%, Report.call({ request, after: "review" }))
+      |> Node.catch(%, { onFailure: Node.capture({ none: "none" }, () => Node.succeed({ statuses: [] })) })),
 })
 
 /** Checks that ran, by `check` (`script` or `review`) and `outcome` (`done`, `failed`). */
@@ -282,9 +278,8 @@ export const BUILT_IN_CHECKS: ReadonlySet<string> = new Set([REVIEW_CHECK, CHECK
 
 /** Check `name`'s run id on `request`'s head: the version 5 UUID of its execution and name. */
 export const checkRunIdOf = (request: Pick<ChecksRequest, "repoId" | "sha">, name: string) =>
-  Uuid.v5(CHECK_RUN_NAMESPACE, `${checkExecutionId(request.repoId, request.sha, "all")}:${name}`).pipe(
-    Effect.provide(WebCrypto.layer),
-  )
+  Uuid.v5(CHECK_RUN_NAMESPACE, `${checkExecutionId(request.repoId, request.sha, "all")}:${name}`)
+    |> Effect.provide(%, WebCrypto.layer)
 
 /** Records check `name` running on the head, once: whether this call recorded it. */
 const started = (request: ChecksRequest, id: string, name: string) =>
@@ -292,13 +287,12 @@ const started = (request: ChecksRequest, id: string, name: string) =>
     sql`
       INSERT INTO runs (id, flow, status, launched_by, repo_id, sha)
       VALUES (${id}::uuid, ${checkFlowOf(name)}, 'working', ${request.ownerId}, ${request.repoId}, ${request.sha})
-      ON CONFLICT (id) DO NOTHING RETURNING id`).pipe(Effect.map((rows) => rows.length > 0))
+      ON CONFLICT (id) DO NOTHING RETURNING id`) |> Effect.map(%, (rows) => rows.length > 0)
 
 /** Records how check `id` ended, once: whether this call recorded it. */
 const ended = (id: string, status: "done" | "failed") =>
   Effect.flatMap(SqlClient.SqlClient, (sql) =>
-    sql`UPDATE runs SET status = ${status}, updated_at = now() WHERE id = ${id}::uuid AND status = 'working' RETURNING id`)
-    .pipe(Effect.map((rows) => rows.length > 0))
+    sql`UPDATE runs SET status = ${status}, updated_at = now() WHERE id = ${id}::uuid AND status = 'working' RETURNING id`) |> Effect.map(%, (rows) => rows.length > 0)
 
 /** Severities, the most severe first. */
 const SEVERITY_ORDER = ["critical", "major", "minor", "info"] as const
@@ -380,19 +374,21 @@ export const steps = <E, R>(
       state,
       context: statusContextOf(name),
       description: STATUS_DESCRIPTIONS[state],
-    }).pipe(withToken(token, services.apiBaseUrl), Effect.provideService(HttpClient.HttpClient, services.http))
+    })
+      |> withToken(token, services.apiBaseUrl)(%)
+      |> Effect.provideService(%, HttpClient.HttpClient, services.http)
 
   const statusRecorded = (request: ChecksRequest, name: string, state: string, outcome: string, error?: unknown) =>
     Effect.andThen(
       Metric.update(Metric.withAttributes(statuses, { state, outcome }), 1),
-      Effect.logInfo("checks.status").pipe(Effect.annotateLogs({
+      Effect.logInfo("checks.status") |> Effect.annotateLogs(%, {
         repoId: request.repoId,
         sha: request.sha,
         check: name,
         state,
         outcome,
         ...(error === undefined ? {} : { errorCode: codeOf(error) }),
-      })),
+      }),
     )
 
   /**
@@ -405,7 +401,7 @@ export const steps = <E, R>(
       const token = try services.tokens.forInstallation(repository, "status")
       try sendStatus(repository, request, token, name, "pending")
       try statusRecorded(request, name, "pending", "sent")
-    }.pipe(Effect.catch((error) => statusRecorded(request, name, "pending", "dropped", error)))
+    } |> Effect.catch(%, (error) => statusRecorded(request, name, "pending", "dropped", error))
 
   const scripts = ({ request }: typeof Scripts.payloadSchema.Type) =>
     effect {
@@ -414,9 +410,8 @@ export const steps = <E, R>(
       // The machine generation the last tool ran on, which the checkout's success sets: the one put to sleep at the end.
       let generation = 0
       const tool = effect (name: string, call: SandboxTools.Call) => {
-        const callId = try Uuid.v5(CHECK_RUN_NAMESPACE, `${request.attemptId}:${request.sha}:${name}`).pipe(
-          Effect.provide(WebCrypto.layer),
-        )
+        const callId = try (Uuid.v5(CHECK_RUN_NAMESPACE, `${request.attemptId}:${request.sha}:${name}`)
+          |> Effect.provide(%, WebCrypto.layer))
         const ran = try machines.tool(machine.branch, machine.ownerId, callId, call)
         generation = ran.generation
         return ran.result
@@ -426,24 +421,23 @@ export const steps = <E, R>(
       // script: the head gets a Failed `checkout` check, never a pass another commit earned. A machine that couldn't
       // start is tried again; a command the machine ran and failed isn't, since it runs once per call.
       const validRef = try sync(() => GitHub.Refs.isBranch(request.branch) && SHA.test(request.sha))
-      const synced = !validRef ? "refused" as const : try tool("sync", {
+      const synced = !validRef ? "refused" as const : try (tool("sync", {
         tool: "run",
         command: `git fetch --quiet origin '${request.branch}' && git reset --quiet --hard ${request.sha} && git clean -fdq`,
         timeoutSeconds: 120,
-      }).pipe(
+      })
         // A tool answers its own call's result.
-        Effect.map((result) => ((result as typeof SandboxTools.RunResult.Type).exitCode === 0 ? "synced" as const : "failed" as const)),
-        Effect.catch((error) =>
+        |> Effect.map(%, (result) => ((result as typeof SandboxTools.RunResult.Type).exitCode === 0 ? "synced" as const : "failed" as const))
+        |> Effect.catch(%, (error) =>
           error._tag === "@smthrs/mvp/branch/SandboxUnavailable" ? Effect.fail(error) : Effect.succeed("failed" as const)
-        ),
-      )
+        ))
       // The head's scripts: only a checks directory that isn't there means a head with none. A machine that couldn't
       // answer the listing is tried again; a listing it refused or lost otherwise fails the checkout check too, never
       // passing a head whose scripts nobody read.
-      const listed = synced !== "synced" ? synced : try tool("list", { tool: "list", path: CHECKS_DIRECTORY }).pipe(
+      const listed = synced !== "synced" ? synced : try (tool("list", { tool: "list", path: CHECKS_DIRECTORY })
         // A tool answers its own call's result.
-        Effect.map((result) => Option.some(result as typeof SandboxTools.ListResult.Type)),
-        Effect.catch((error) =>
+        |> Effect.map(%, (result) => Option.some(result as typeof SandboxTools.ListResult.Type))
+        |> Effect.catch(%, (error) =>
           error._tag === "@smthrs/mvp/branch/SandboxUnavailable" || error._tag === "@smthrs/mvp/branch/SandboxStartTimedOut"
             ? Effect.fail(error)
             : Effect.succeed(
@@ -451,10 +445,9 @@ export const steps = <E, R>(
                 ? Option.none<typeof SandboxTools.ListResult.Type>()
                 : "unlisted" as const,
             )
-        ),
-      )
+        ))
       if (typeof listed === "string") {
-        try Effect.logWarning("checks.sync").pipe(Effect.annotateLogs({ repoId: request.repoId, sha: request.sha, outcome: listed }))
+        try (Effect.logWarning("checks.sync") |> Effect.annotateLogs(%, { repoId: request.repoId, sha: request.sha, outcome: listed }))
         const id = try checkRunIdOf(request, CHECKOUT_CHECK)
         try started(request, id, CHECKOUT_CHECK)
         try ended(id, "failed")
@@ -469,7 +462,7 @@ export const steps = <E, R>(
       })
       const names = found.filter((name) => !BUILT_IN_CHECKS.has(name))
       for (const name of found.filter((name) => BUILT_IN_CHECKS.has(name))) {
-        try Effect.logWarning("checks.reserved").pipe(Effect.annotateLogs({ repoId: request.repoId, sha: request.sha, check: name }))
+        try (Effect.logWarning("checks.reserved") |> Effect.annotateLogs(%, { repoId: request.repoId, sha: request.sha, check: name }))
       }
       // The scripts are a check suite of the checks this head turned out to have (`CheckSuite.runDiscovered`,
       // `@smthrs/patterns`), one at a time in name order. A script that fails is its check's answer, a failed row, so
@@ -486,35 +479,31 @@ export const steps = <E, R>(
             // answers here, and a longer one parks this step while its job runs, which then runs again from the top once
             // it ends: a check is announced, counted and logged only by the call that recorded its start or end.
             if (try started(request, id, name)) try pending(request, name)
-            const callId = try Uuid.v5(CHECK_RUN_NAMESPACE, `${request.attemptId}:${request.sha}:check:${name}`).pipe(
-              Effect.provide(WebCrypto.layer),
-            )
+            const callId = try (Uuid.v5(CHECK_RUN_NAMESPACE, `${request.attemptId}:${request.sha}:check:${name}`)
+              |> Effect.provide(%, WebCrypto.layer))
             const script = { tool: "run" as const, command: `sh ${CHECKS_DIRECTORY}/${name}.sh`, timeoutSeconds: commandSeconds }
             const wait = try sync(() => SandboxCommand.stepWait(script, stepWaitSeconds))
-            const ran = try SandboxCommand.run(machines, machine, callId, script, wait)
-              .pipe(Effect.option)
+            const ran = try (SandboxCommand.run(machines, machine, callId, script, wait) |> Effect.option(%))
             const status = Option.match(ran, {
               onNone: () => "failed" as const,
               onSome: (run) => (run.exitCode === 0 && !run.timedOut ? "done" as const : "failed" as const),
             })
             if (try ended(id, status)) {
               try Metric.update(Metric.withAttributes(checks, { check: "script", outcome: status }), 1)
-              try Effect.logInfo("checks.script").pipe(
-                Effect.annotateLogs({ repoId: request.repoId, sha: request.sha, check: name, outcome: status }),
-              )
+              try (Effect.logInfo("checks.script")
+                |> Effect.annotateLogs(%, { repoId: request.repoId, sha: request.sha, check: name, outcome: status }))
             }
             return { passed: status === "done" }
           },
       })
       const done = names.map((name) => ({ name, status: verdict.failed.includes(name) ? "failed" as const : "done" as const }))
       // Done with the job: its machine sleeps now rather than idling until its keep-alive gives up. Best effort.
-      try machines.sleepIfIdle(machine.branch.branchId, generation, 0).pipe(Effect.ignore)
+      try (machines.sleepIfIdle(machine.branch.branchId, generation, 0) |> Effect.ignore(%))
       return { checks: done } satisfies Checked
-    }.pipe(
-      Effect.provide(services.database),
-      Effect.mapError(() => new ChecksUnavailable()),
-      Effect.withSpan("checks.scripts", { attributes: { "smithers.checks.sha": request.sha } }),
-    )
+    }
+      |> Effect.provide(%, services.database)
+      |> Effect.mapError(%, () => new ChecksUnavailable())
+      |> Effect.withSpan(%, "checks.scripts", { attributes: { "smithers.checks.sha": request.sha } })
 
   /** Whether `error` is GitHub's refusal or a token the App can't have, which fails the check; else it's retried. */
   const refused = (error: unknown) =>
@@ -528,16 +517,14 @@ export const steps = <E, R>(
       try started(request, id, REVIEW_CHECK)
       try pending(request, REVIEW_CHECK)
       const repository = repositoryOfRequest(request)
-      const read = try effect {
+      const read = try (effect {
         const token = try services.tokens.forInstallation(repository, "review")
-        const compared = try GitHub.Commits.compare(repository.owner, repository.name, request.baseSha, request.sha)
-          .pipe(withToken(token, services.apiBaseUrl))
+        const compared = try (GitHub.Commits.compare(repository.owner, repository.name, request.baseSha, request.sha) |> withToken(token, services.apiBaseUrl)(%))
         return { files: compared.files, refusal: null }
-      }.pipe(
-        Effect.catch((error) =>
+      }
+        |> Effect.catch(%, (error) =>
           refused(error) ? Effect.succeed({ files: [], refusal: codeOf(error) }) : Effect.fail(new ChecksUnavailable())
-        ),
-      )
+        ))
       // A refused comparison still runs the rounds, with nothing to review: they ask no model.
       const input = Schema.decodeUnknownSync(ReviewRounds.ReviewInput)({
         narrate: false,
@@ -564,12 +551,11 @@ export const steps = <E, R>(
         ],
         refusal: read.refusal,
       } satisfies PreparedReview
-    }.pipe(
-      Effect.provideService(HttpClient.HttpClient, services.http),
-      Effect.provide(services.database),
-      Effect.mapError(() => new ChecksUnavailable()),
-      Effect.withSpan("checks.review.prepare", { attributes: { "smithers.checks.sha": request.sha } }),
-    )
+    }
+      |> Effect.provideService(%, HttpClient.HttpClient, services.http)
+      |> Effect.provide(%, services.database)
+      |> Effect.mapError(%, () => new ChecksUnavailable())
+      |> Effect.withSpan(%, "checks.review.prepare", { attributes: { "smithers.checks.sha": request.sha } })
 
   const review = ({ request, notReviewed, refusal, result }: typeof Review.payloadSchema.Type) =>
     effect {
@@ -583,11 +569,11 @@ export const steps = <E, R>(
         ? try fail("rounds", "rounds_failed")
         : result.review.status === "failed"
         ? try fail("model", "review_failed")
-        : try effect {
+        : try (effect {
           const token = try services.tokens.forInstallation(repository, "review")
           const login = try Effect.flatMap(SqlClient.SqlClient, (sql) =>
             sql<{ readonly login: string }>`SELECT github_login AS login FROM people WHERE id::text = ${request.ownerId}`)
-          return try effect {
+          return try (effect {
             // One review, keyed by this run's check: a step run again after a lost answer finds it by that key.
             const descriptor = try sync(() => GitHub.Once.review(repository.owner, repository.name, request.prNumber, {
               commitId: request.sha,
@@ -598,20 +584,19 @@ export const steps = <E, R>(
             // Read the pull request back, so its page shows the review before the webhook rings.
             try projectPull(repository, request.prNumber, try fetchPull(repository, request.prNumber))
             return "done" as const
-          }.pipe(withToken(token, services.apiBaseUrl))
-        }.pipe(
+          } |> withToken(token, services.apiBaseUrl)(%))
+        }
           // GitHub's refusal, or a token the App can't have, fails the check; a lost answer or an outage is tried again,
           // and the next attempt finds the review it posted by its key.
-          Effect.catch((error) => refused(error) ? fail("github", codeOf(error)) : Effect.fail(new ChecksUnavailable())),
-        )
+          |> Effect.catch(%, (error) => refused(error) ? fail("github", codeOf(error)) : Effect.fail(new ChecksUnavailable())))
       try ended(id, reviewed)
       try Metric.update(Metric.withAttributes(checks, { check: "review", outcome: reviewed }), 1)
       try Effect.annotateCurrentSpan({
         "smithers.review.outcome": reviewed,
         ...(failure.errorCode === undefined ? {} : { "smithers.review.error_code": failure.errorCode }),
       })
-      try Effect.logWithLevel(reviewed === "failed" ? "Warn" : "Info")("checks.review").pipe(
-        Effect.annotateLogs({
+      try (Effect.logWithLevel(reviewed === "failed" ? "Warn" : "Info")("checks.review")
+        |> Effect.annotateLogs(%, {
           repoId: request.repoId,
           sha: request.sha,
           prNumber: request.prNumber,
@@ -619,15 +604,13 @@ export const steps = <E, R>(
           findings: result?.review.comments.length ?? 0,
           notReviewed: notReviewed.length,
           ...failure,
-        }),
-      )
+        }))
       return { checks: [{ name: REVIEW_CHECK, status: reviewed }] } satisfies Checked
-    }.pipe(
-      Effect.provideService(HttpClient.HttpClient, services.http),
-      Effect.provide(services.database),
-      Effect.mapError(() => new ChecksUnavailable()),
-      Effect.withSpan("checks.review", { attributes: { "smithers.checks.sha": request.sha } }),
-    )
+    }
+      |> Effect.provideService(%, HttpClient.HttpClient, services.http)
+      |> Effect.provide(%, services.database)
+      |> Effect.mapError(%, () => new ChecksUnavailable())
+      |> Effect.withSpan(%, "checks.review", { attributes: { "smithers.checks.sha": request.sha } })
 
   /**
    * Sends each check of the head that ended, as its run in Postgres says, as a commit status, after failing any still
@@ -656,31 +639,29 @@ export const steps = <E, R>(
         for (const run of ofHead) try statusRecorded(request, run.name, run.state, "refused", error)
         return { statuses: ofHead.map((run) => ({ ...run, outcome: "refused" as const })) } satisfies Reported
       }
-      const token = try services.tokens.forInstallation(repository, "status").pipe(Effect.result)
+      const token = try (services.tokens.forInstallation(repository, "status") |> Effect.result(%))
       if (token._tag === "Failure") {
         if (token.failure.reason === "unavailable") throw new ChecksUnavailable()
         return try refusedBy(token.failure)
       }
       const sent: Array<Reported["statuses"][number]> = []
       for (const run of ofHead) {
-        const outcome = try sendStatus(repository, request, token.success, run.name, run.state).pipe(
-          Effect.as("sent" as const),
-          Effect.catch(effect (error) => {
+        const outcome = try (sendStatus(repository, request, token.success, run.name, run.state)
+          |> Effect.as(%, "sent" as const)
+          |> Effect.catch(%, effect (error) => {
             const classified = try sync(() => classify(error))
             if (classified.kind !== "refused") throw new ChecksUnavailable()
             try statusRecorded(request, run.name, run.state, "refused", error)
             return "refused" as const
-          }),
-        )
+          }))
         if (outcome === "sent") try statusRecorded(request, run.name, run.state, "sent")
         sent.push({ ...run, outcome })
       }
       return { statuses: sent } satisfies Reported
-    }.pipe(
-      Effect.provide(services.database),
-      Effect.mapError(() => new ChecksUnavailable()),
-      Effect.withSpan("checks.report", { attributes: { "smithers.checks.sha": request.sha } }),
-    )
+    }
+      |> Effect.provide(%, services.database)
+      |> Effect.mapError(%, () => new ChecksUnavailable())
+      |> Effect.withSpan(%, "checks.report", { attributes: { "smithers.checks.sha": request.sha } })
 
   return { scripts, prepare, review, report }
 }
@@ -693,11 +674,10 @@ const REVIEW_HOST = { registry: Registry.makeNoop(), limits: { calls: 8 }, maxFr
  * tools and no budget of their own: the model endpoint admits and meters each call.
  */
 export const reviewRounds = <E, R>(services: Services<E, R>) =>
-  ReviewRounds.layer.pipe(
-    Layer.provide(Layer.mergeAll(AgentAction.layerHost(REVIEW_HOST), reviewSeats(services.reviewerFor), Agent.layer)),
-    Layer.provide(Layer.mergeAll(QuotaPolicy.layerDefault(), Budget.layerUnbounded())),
-    Layer.provide(Layer.mergeAll(services.reviewAgent ?? Agent.layerDefaults, Evaluator.layerUnavailable())),
-  )
+  ReviewRounds.layer
+    |> Layer.provide(%, Layer.mergeAll(AgentAction.layerHost(REVIEW_HOST), reviewSeats(services.reviewerFor), Agent.layer))
+    |> Layer.provide(%, Layer.mergeAll(QuotaPolicy.layerDefault(), Budget.layerUnbounded()))
+    |> Layer.provide(%, Layer.mergeAll(services.reviewAgent ?? Agent.layerDefaults, Evaluator.layerUnavailable()))
 
 /**
  * Registers `checks/Run` and `pull/Review` with their steps over `services` and the host's `Machines`, and the review
@@ -720,5 +700,5 @@ export const registration = <E, R>(
     ),
     Interpreter.layerWithImplementations(ReviewRun, Layer.mergeAll(prepare, review, report)),
     reviewRounds(services),
-  ).pipe(Layer.provideMerge(Action.layerImplementations))
+  ) |> Layer.provideMerge(%, Action.layerImplementations)
 }

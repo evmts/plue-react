@@ -79,9 +79,9 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
   const checkoutOrigin = try Config.withDefault(Config.String("COMPUTE_CHECKOUT_ORIGIN"), "https://smithers.sh")
   const taxMode = try Config.withDefault(Config.String("COMPUTE_TAX_MODE"), "")
   const sales = policy.enabled && (taxMode === "automatic" || taxMode === "manual") && /^https:\/\/[a-z0-9.-]+(:[0-9]+)?$/i.test(checkoutOrigin)
-  const allowed = (id: string) => sales ? Recovery.eligible(id, policy.buyers).pipe(
-    Effect.provide(database), Effect.orElseSucceed(() => false),
-  ) : Effect.succeed(false)
+  const allowed = (id: string) => sales ? (Recovery.eligible(id, policy.buyers)
+    |> Effect.provide(%, database)
+    |> Effect.orElseSucceed(%, () => false)) : Effect.succeed(false)
   const leaseKey = try Config.option(Config.Redacted("CLOUD_LEASE_KEY"))
   // Read during the Alchemy plan so the runtime and durable job settlements see the same binding.
   const ownerGithubId = try BillingStore.configuredOwner
@@ -93,7 +93,7 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
     effect {
       const durationMs = (try Clock.currentTimeMillis) - startedAt
       try Metric.update(Metric.withAttributes(requests, { route, outcome }), 1)
-      try Effect.logInfo("billing.request").pipe(Effect.annotateLogs({ route, outcome, durationMs }))
+      try (Effect.logInfo("billing.request") |> Effect.annotateLogs(%, { route, outcome, durationMs }))
     }
 
   const fetch = effect {
@@ -106,7 +106,7 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
           !timingSafeEqualHex(request.headers["x-smithers-lease"] ?? "", Redacted.value(leaseKey.value))) {
         return json(403, { code: "forbidden" })
       }
-      const raw = try readBounded(request, 1024).pipe(Effect.result)
+      const raw = try (readBounded(request, 1024) |> Effect.result(%))
       if (raw._tag === "Failure") return json(400, { code: "invalid" })
       const decoded = decodeLease(raw.success)
       if (Option.isNone(decoded)) return json(400, { code: "invalid" })
@@ -115,9 +115,9 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
       if (used === null && request.headers[CLOUD_FORK_RATE_HEADER] !== String(CLOUD_FORK_HOURLY_MICRO_USD)) {
         return json(409, { code: "rate_changed" })
       }
-      const status = try BillingStore.cloudLease(personId, lease, seconds, used, ownerGithubId, policy).pipe(
-        Effect.provide(database), Effect.catchCause(() => Effect.succeed(503)),
-      )
+      const status = try (BillingStore.cloudLease(personId, lease, seconds, used, ownerGithubId, policy)
+        |> Effect.provide(%, database)
+        |> Effect.catchCause(%, () => Effect.succeed(503)))
       return json(status, { ok: status === 200 })
     }
 
@@ -135,13 +135,13 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         try record("webhook", "invalid_signature", startedAt)
         return json(400, { code: "invalid_signature" })
       }
-      const bodyRes = try readBounded(request, MAX_WEBHOOK_BODY_BYTES).pipe(Effect.result)
+      const bodyRes = try (readBounded(request, MAX_WEBHOOK_BODY_BYTES) |> Effect.result(%))
       if (bodyRes._tag === "Failure") {
         const tooLarge = bodyRes.failure.reason === "too_large"
         try record("webhook", tooLarge ? "too_large" : "invalid", startedAt)
         return json(tooLarge ? 413 : 400, { code: tooLarge ? "too_large" : "invalid" })
       }
-      const verified = try provider.verifyWebhook(bodyRes.success, sig).pipe(Effect.result)
+      const verified = try (provider.verifyWebhook(bodyRes.success, sig) |> Effect.result(%))
       if (verified._tag === "Failure") {
         const code = verified.failure.code
         const status = code === "not_configured" ? 503 : 400
@@ -153,22 +153,21 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         return json(200, { received: true, ignored: true })
       }
       const ev = verified.success
-      const received = try Recovery.receive(ev).pipe(Effect.provide(database), Effect.result)
+      const received = try (Recovery.receive(ev) |> Effect.provide(%, database) |> Effect.result(%))
       if (received._tag === "Failure") return json(503, { code: "unavailable" })
       if (!received.success) return json(409, { code: "event_conflict" })
       const starter = try Flows.FlowStarter
-      const started = try starter.start(BillingFlows.Payment, {
+      const started = try (starter.start(BillingFlows.Payment, {
         executionId: "billing-event:" + ev.eventId,
         payload: { operation: "reconcile", id: ev.eventId },
-      }).pipe(Effect.result)
+      }) |> Effect.result(%))
       if (started._tag === "Failure") {
         if (started.failure instanceof Flows.StartConflict) {
           try record("webhook", "duplicate", startedAt)
           return json(200, { received: true, duplicate: true })
         }
-        try Effect.logWarning("billing.webhook.start_failed").pipe(
-          Effect.annotateLogs({ errorCode: codeOf(started.failure) }),
-        )
+        try (Effect.logWarning("billing.webhook.start_failed")
+          |> Effect.annotateLogs(%, { errorCode: codeOf(started.failure) }))
         try record("webhook", "unavailable", startedAt)
         return json(503, { code: "unavailable" })
       }
@@ -177,10 +176,9 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
     }
 
     const sessions = try Sessions
-    const actorOpt = try sessions.resolve.pipe(
-      Effect.provideService(HttpServerRequest.HttpServerRequest, request),
-      Effect.result,
-    )
+    const actorOpt = try (sessions.resolve
+      |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, request)
+      |> Effect.result(%))
     if (actorOpt._tag === "Failure") {
       try record("auth", "unavailable", startedAt)
       return json(503, { code: "unavailable" })
@@ -196,7 +194,7 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         return HttpServerResponse.empty({ status: 405, headers: { ...noStore, allow: "GET" } })
       }
       const provider = try BillingProvider
-      const state = try BillingStore.accountState({
+      const state = try (BillingStore.accountState({
         personId: actor.subject.id,
         ownerGithubId,
         isDeploymentMember: canAsk(actor),
@@ -205,15 +203,17 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         stripeConfigured: provider.configured && provider.sales?.enabled === true && (try allowed(actor.subject.id)),
         multiplier,
         defaultInstance,
-      }).pipe(Effect.provide(database), Effect.result)
+      })
+        |> Effect.provide(%, database)
+        |> Effect.result(%))
       if (state._tag === "Failure") {
         try record("account", "unavailable", startedAt)
         return json(503, { code: "unavailable" })
       }
       const orderId = request.headers["x-smithers-order"]
-      const receipt = uuid(orderId) ? try Recovery.receiptStatus(orderId, actor.subject.id).pipe(
-        Effect.provide(database), Effect.orElseSucceed(() => undefined),
-      ) : undefined
+      const receipt = uuid(orderId) ? try (Recovery.receiptStatus(orderId, actor.subject.id)
+        |> Effect.provide(%, database)
+        |> Effect.orElseSucceed(%, () => undefined)) : undefined
       try record("account", "ok", startedAt)
       const account = policy.enabled ? { ...state.success, salesEnabled: true } : {
         ...state.success, salesEnabled: false, packs: [], rates: [], priceMultiplier: 0, minAdmitMicroUsd: 0,
@@ -251,7 +251,7 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         try record("checkout", "not_configured", startedAt)
         return json(503, { code: "not_configured" })
       }
-      const bodyRes = try readBounded(request, MAX_BILLING_BODY_BYTES).pipe(Effect.result)
+      const bodyRes = try (readBounded(request, MAX_BILLING_BODY_BYTES) |> Effect.result(%))
       if (bodyRes._tag === "Failure") {
         const tooLarge = bodyRes.failure.reason === "too_large"
         try record("checkout", tooLarge ? "too_large" : "invalid", startedAt)
@@ -271,8 +271,9 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
       const id = request.headers["idempotency-key"]?.toLowerCase()
       if (!uuid(id)) return json(400, { code: "order_required" })
       const url = checkoutOrigin + (request.headers["x-smithers-cloud"] === "1" ? "/cloud" : "/app/settings")
-      const order = try Recovery.order(id, actor.subject.id, pack.id, url, taxMode === "automatic")
-        .pipe(Effect.provide(database), Effect.result)
+      const order = try (Recovery.order(id, actor.subject.id, pack.id, url, taxMode === "automatic")
+        |> Effect.provide(%, database)
+        |> Effect.result(%))
       if (order._tag === "Failure") return json(503, { code: "unavailable" })
       const row = order.success
       if (!row) return json(409, { code: "order_conflict" })
@@ -282,17 +283,17 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         return json(200, { sessionId: row.session, url: row.url })
       }
       const starter = try Flows.FlowStarter
-      const started = try starter.start(BillingFlows.Payment, {
+      const started = try (starter.start(BillingFlows.Payment, {
         executionId: "billing-order:" + id, payload: { operation: "create", id },
-      }).pipe(Effect.result)
+      }) |> Effect.result(%))
       if (started._tag === "Failure" && !(started.failure instanceof Flows.StartConflict)) {
         return json(503, { code: "unavailable" })
       }
       // Give the durable start a short head start. The browser can resume the same order after any timeout.
       try Effect.sleep("1200 millis")
-      const session = try Recovery.readySession(id, actor.subject.id).pipe(
-        Effect.provide(database), Effect.orElseSucceed(() => undefined),
-      )
+      const session = try (Recovery.readySession(id, actor.subject.id)
+        |> Effect.provide(%, database)
+        |> Effect.orElseSucceed(%, () => undefined))
       try record("checkout", "accepted", startedAt)
       if (session) return json(200, session)
       return json(202, { code: "preparing", orderId: id })
@@ -317,7 +318,7 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         try record("grant", "forbidden", startedAt)
         return json(403, { code: "forbidden" })
       }
-      const bodyRes = try readBounded(request, MAX_BILLING_BODY_BYTES).pipe(Effect.result)
+      const bodyRes = try (readBounded(request, MAX_BILLING_BODY_BYTES) |> Effect.result(%))
       if (bodyRes._tag === "Failure") {
         const tooLarge = bodyRes.failure.reason === "too_large"
         try record("grant", tooLarge ? "too_large" : "invalid", startedAt)
@@ -334,7 +335,9 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         try record("grant", "invalid", startedAt)
         return json(400, { code: "invalid" })
       }
-      const target = try BillingStore.findPersonByLogin(login).pipe(Effect.provide(database), Effect.result)
+      const target = try (BillingStore.findPersonByLogin(login)
+        |> Effect.provide(%, database)
+        |> Effect.result(%))
       if (target._tag === "Failure") {
         try record("grant", "unavailable", startedAt)
         return json(503, { code: "unavailable" })
@@ -347,7 +350,7 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
       if (!uuid(key)) return json(400, { code: "grant_id_required" })
       const grantId = actor.subject.id + ":" + key
       const starter = try Flows.FlowStarter
-      const started = try starter.start(BillingFlows.AdminGrant, {
+      const started = try (starter.start(BillingFlows.AdminGrant, {
         executionId: BillingFlows.grantExecutionId(grantId),
         payload: {
           grantId,
@@ -356,7 +359,7 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
           amountMicroUsd,
           note: note.trim().slice(0, 80),
         },
-      }).pipe(Effect.result)
+      }) |> Effect.result(%))
       if (started._tag === "Failure") {
         if (started.failure instanceof Flows.StartConflict) return json(409, { code: "grant_conflict" })
         try record("grant", "unavailable", startedAt)
@@ -367,7 +370,7 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
     }
 
     return json(404, { code: "not_found" })
-  }.pipe(Effect.withSpan("billing.api"))
+  } |> Effect.withSpan(%, "billing.api")
 
   return { fetch }
 }

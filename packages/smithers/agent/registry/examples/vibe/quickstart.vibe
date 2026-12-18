@@ -33,9 +33,8 @@ export effect function discover(args: string) {
   return try scoped(effect {
     const root = try (try FileSystem.FileSystem).makeTempDirectoryScoped()
     try writeFlows(root, { review, draft })
-    const registry = Registry.layer({ sources: [{ source: "project", root, naming: "path" }] }).pipe(
-      Layer.provide(Discovery.layer)
-    )
+    const registry = Registry.layer({ sources: [{ source: "project", root, naming: "path" }] })
+      |> Layer.provide(%, Discovery.layer)
     provide registry {
       const catalog = try Registry.Registry
       const entries = (try catalog.list()).map((entry) => `${entry.name} tier=${entry.effects.tier}`)

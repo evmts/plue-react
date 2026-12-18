@@ -49,9 +49,8 @@ export const renewed = effect (origin: string, credential: string) => {
   const renewal = renewalOf(credential)
   if (Option.isNone(renewal)) throw { status: 403 as number | undefined }
   const client = try HttpClient.HttpClient
-  const request = try sync(() => HttpClientRequest.post(`${origin}${credentialRoute(renewal.value.run)}`).pipe(
-    HttpClientRequest.bodyJsonUnsafe({ flow: renewal.value.flow, renew: credential }),
-  ))
+  const request = try sync(() => HttpClientRequest.post(`${origin}${credentialRoute(renewal.value.run)}`)
+    |> HttpClientRequest.bodyJsonUnsafe(%, { flow: renewal.value.flow, renew: credential }))
   const response = client.execute(request) catch effect () => {
     throw { status: undefined as number | undefined }
   }

@@ -74,7 +74,7 @@ export effect function main() {
     },
     write: (conversation, events) => sync(() => { if (/^(tour|demo)-/.test(conversation)) { try { window.localStorage.setItem(`vibelang:walkthrough:${conversation}`, JSON.stringify(events)) } catch { /* Storage denial leaves the current tour usable. */ } } }),
   }
-  const resources = BrowserFactory(origin, askedForMock(window), role, journal).pipe(Layer.provide(Layer.merge(Layer.succeed(HttpClient.HttpClient, client), Layer.succeed(Clock.Clock, clock))))
+  const resources = BrowserFactory(origin, askedForMock(window), role, journal) |> Layer.provide(%, Layer.merge(Layer.succeed(HttpClient.HttpClient, client), Layer.succeed(Clock.Clock, clock)))
   const reducedMotion = try (try Experimental.MediaQuery.MediaQuery).matches("(prefers-reduced-motion: reduce)")
   const freshSession = try (try SecureRandom.SecureRandom).uuidV4()
   const saved = try sync(() => {

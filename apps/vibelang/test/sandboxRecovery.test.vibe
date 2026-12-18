@@ -39,7 +39,7 @@ describe("sandbox writer recovery with a faulty Effect service", () => {
       const host = try makeSandboxHost(faulty, w.machines)
       const first = try host.start("home", "start")
       try host.command("home", "write", "echo saved > keep", first.generation)
-      const stop = try Effect.forkChild(host.stop("home", "stop", first.generation))
+      const stop = fork host.stop("home", "stop", first.generation)
       try Deferred.await(entered)
       try Fiber.interrupt(stop)
       const recovered = try makeSandboxHost(w.store, w.machines)
@@ -107,16 +107,16 @@ it.effect("Stop does not wait for a held terminal command, and its late result c
     } }
     const host = try makeSandboxHost(w.store, machines)
     const first = try host.start("home", "start")
-    const command = try Effect.forkChild(Effect.result(host.command("home", "slow", "echo late", first.generation)))
+    const command = fork Effect.result(host.command("home", "slow", "echo late", first.generation))
     try Deferred.await(entered)
-    const stop = try Effect.forkChild(host.stop("home", "stop", first.generation))
+    const stop = fork host.stop("home", "stop", first.generation)
     try TestClock.adjust("1 millis")
     const finished = try sync(() => stop.pollUnsafe())
     try Effect.try(() => expect(finished).toBeDefined())
-    const stopped = try Fiber.join(stop)
+    const stopped = join stop
     const second = try host.start("home", "restart")
     try Deferred.succeed(release, undefined)
-    const late = try Fiber.join(command)
+    const late = join command
     const final = try host.snapshot("home")
     try Effect.try(() => { expect(stopped.status).toBe("stopped"); expect(late._tag).toBe("Failure"); expect(final.generation).toBe(second.generation); expect(final.status).toBe("running"); expect(final.output).not.toContain("late") })
   }

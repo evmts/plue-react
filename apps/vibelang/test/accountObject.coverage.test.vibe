@@ -83,7 +83,7 @@ describe("a person's sandbox account", () => {
     const direct = try viewer.account.run(OWNER, "start", "c-1", "op-2", 0, "")
     const directDenied = try denied.account.run(OWNER, "start", "c-1", "op-2", 0, "")
     const defaults = try Effect.provide(effect { return try SandboxIdentity }, noIdentity)
-    const signedOut = try Effect.all([defaults.request(), defaults.role("x")]).pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, {} as never))
+    const signedOut = try (Effect.all([defaults.request(), defaults.role("x")]) |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, {} as never))
     try Effect.try(() => {
       expect(read).toMatchObject({ ok: true })
       expect(answers.map((answer) => answer.ok ? answer : answer.failure)).toMatchObject([

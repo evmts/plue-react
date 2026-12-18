@@ -79,21 +79,18 @@ export class Forge extends Context.Service<
       Forge.of({
         upstream: ({ owner, name }, namespace) => client.gitRemote(repoId(owner, name), namespace),
         create: ({ owner, name }, branch, from) =>
-          client.createBranch(repoId(owner, name), { branch, from, namespace: "ephemeral" }).pipe(
-            Effect.asVoid,
-            Effect.mapError(refusedOf),
-          ),
+          client.createBranch(repoId(owner, name), { branch, from, namespace: "ephemeral" })
+            |> Effect.asVoid(%)
+            |> Effect.mapError(%, refusedOf),
         // The commit is any the repository holds: a mirror's GitHub branch shares its objects with the ephemeral refs.
         move: ({ owner, name }, branch, to) =>
-          client.createBranch(repoId(owner, name), { branch, from: to, namespace: "ephemeral", force: true }).pipe(
-            Effect.asVoid,
-            Effect.mapError(refusedOf),
-          ),
+          client.createBranch(repoId(owner, name), { branch, from: to, namespace: "ephemeral", force: true })
+            |> Effect.asVoid(%)
+            |> Effect.mapError(%, refusedOf),
         pull: ({ owner, name }) =>
-          client.pullUpstream(repoId(owner, name)).pipe(
-            Effect.catchIf((error) => error.code === "sync_in_progress", () => Effect.void),
-            Effect.mapError(refusedOf),
-          ),
+          client.pullUpstream(repoId(owner, name))
+            |> Effect.catchIf(%, (error) => error.code === "sync_in_progress", () => Effect.void)
+            |> Effect.mapError(%, refusedOf),
       }),
     )
 
@@ -122,15 +119,13 @@ export const branchHead = (repository: Repository, branch: string, namespace: Co
 
 /** Creates `branch` on the repository's forge at the commit `from` names. */
 export const createBranch = (repository: Repository, branch: string, from: string) =>
-  Effect.flatMap(Forge, (forge) => forge.create(repository, branch, from)).pipe(
-    Effect.tapError((error) => {
+  Effect.flatMap(Forge, (forge) => forge.create(repository, branch, from))
+    |> Effect.tapError(%, (error) => {
       const fields = failureFields("create_ref", error)
-      return Effect.annotateCurrentSpan(fields).pipe(
-        Effect.andThen(Effect.logWarning("forge.createBranch").pipe(Effect.annotateLogs(fields))),
-      )
-    }),
-    Effect.withSpan("forge.createBranch"),
-  )
+      return Effect.annotateCurrentSpan(fields)
+        |> Effect.andThen(%, Effect.logWarning("forge.createBranch") |> Effect.annotateLogs(%, fields))
+    })
+    |> Effect.withSpan(%, "forge.createBranch")
 
 /**
  * Safe typed error metadata only: never a URL, branch, credential, message or raw cause.
@@ -218,9 +213,8 @@ export const proxy = (
       "http.response.status_code": 403,
       outcome: "namespace_unscoped",
     })
-    try Effect.logWarning("sandbox.forge").pipe(
-      Effect.annotateLogs({ status: 403, outcome: "namespace_unscoped" }),
-    )
+    try (Effect.logWarning("sandbox.forge")
+      |> Effect.annotateLogs(%, { status: 403, outcome: "namespace_unscoped" }))
     return HttpServerResponse.empty({ status: 403 })
   }
   const upstreamKind = branch.forge === "github" ? "github" as const : "deployment" as const
@@ -236,4 +230,6 @@ export const proxy = (
           notifyProxy(options.onResponse, { kind: "response", upstream: upstreamKind, ...observation }),
       },
   )
-}).pipe((effect) => withUserAgent(effect, true), Effect.withSpan("sandbox.forge", { kind: "server" }))
+})
+  |> withUserAgent(%, true)
+  |> Effect.withSpan(%, "sandbox.forge", { kind: "server" })

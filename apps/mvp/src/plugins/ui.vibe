@@ -71,7 +71,9 @@ export const buildTab = (plugin: string) =>
     const host = try hostFor(plugin)
     // Replacing the context keeps privileged services out of a tab even when it captures its ambient context.
     const telemetry = Context.pick(Logger.CurrentLoggers, Metric.MetricRegistry, References.MinimumLogLevel)(try context<never>())
-    const allowed = telemetry.pipe(Context.add(Host.PluginHost, host), Context.add(Scope.Scope, plugins.scope))
+    const allowed = telemetry
+      |> Context.add(%, Host.PluginHost, host)
+      |> Context.add(%, Scope.Scope, plugins.scope)
     return try setContext(module.tab, allowed)
   }
 

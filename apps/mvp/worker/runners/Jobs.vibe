@@ -54,17 +54,15 @@ const standingOf = (row: { readonly status: Status; readonly outcome: unknown; r
   }
 
 /** One operation's records: a span `agent.jobs.<op>`, a count by outcome, and a log line on failure. */
-const recorded = <A, E, R>(op: "start" | "status" | "cancel", key: string, outcomeOf: (value: A) => string) =>
-(effect: A!E!R) =>
-  effect.pipe(
-    Effect.tap((value) => Metric.update(Metric.withAttributes(operations, { op, outcome: outcomeOf(value) }), 1)),
-    Effect.tapError(effect (error) => {
+const recorded = <A, E, R>(effect: A!E!R, op: "start" | "status" | "cancel", key: string, outcomeOf: (value: A) => string) =>
+  effect
+    |> Effect.tap(%, (value) => Metric.update(Metric.withAttributes(operations, { op, outcome: outcomeOf(value) }), 1))
+    |> Effect.tapError(%, effect (error) => {
       const errorCode = try Effect.sync(() => codeOf(error))
       try Metric.update(Metric.withAttributes(operations, { op, outcome: "error" }), 1)
-      try Effect.logWarning(`agent.jobs.${op}`).pipe(Effect.annotateLogs({ key, outcome: "error", errorCode }))
-    }),
-    Effect.withSpan(`agent.jobs.${op}`, { attributes: { "smithers.agent.job.key": key } }),
-  )
+      try (Effect.logWarning(`agent.jobs.${op}`) |> Effect.annotateLogs(%, { key, outcome: "error", errorCode }))
+    })
+    |> Effect.withSpan(%, `agent.jobs.${op}`, { attributes: { "smithers.agent.job.key": key } })
 
 /** How the probe raises the fleet's alerts: its thresholds, and the start of one alert's `ops/FleetAlert`. */
 export interface Alerts {
@@ -86,33 +84,31 @@ export const make = <E>(
   const settings = alerts?.settings ?? Fleet.DEFAULTS
   /** The fleet's part of an operation: its failure is a log line by code, never the operation's. */
   const projected = (op: string, key: string, effect: unknown!unknown!SqlClient.SqlClient) =>
-    effect.pipe(
-      Effect.provide(database),
-      Effect.catchCause(effect (cause) => {
+    effect
+      |> Effect.provide(%, database)
+      |> Effect.catchCause(%, effect (cause) => {
         const errorCode = try Effect.sync(() => codeOf(Cause.squash(cause)))
-        try Effect.logWarning("fleet.project").pipe(
-          Effect.annotateLogs({ op, key, outcome: "error", errorCode }),
-        )
-      }),
-      Effect.asVoid,
-    )
+        try (Effect.logWarning("fleet.project")
+          |> Effect.annotateLogs(%, { op, key, outcome: "error", errorCode }))
+      })
+      |> Effect.asVoid(%)
   /** The probe's projection, then the alerts it found due. */
   const probe = (key: string) =>
     effect {
       // A run whose start's projection failed is queued now, so the probe still keeps it.
-      const due = try Fleet.queue(key).pipe(Effect.andThen(Fleet.probe(key, settings)), Effect.provide(database))
+      const due = try (Fleet.queue(key)
+        |> Effect.andThen(%, Fleet.probe(key, settings))
+        |> Effect.provide(%, database))
       if (wake !== undefined) {
-        const overflow = try Overflow.due(key).pipe(Effect.provide(database))
+        const overflow = try (Overflow.due(key) |> Effect.provide(%, database))
         if (Option.isSome(overflow)) {
-          try wake(overflow.value).pipe(
-            Effect.tap(() => Effect.logInfo("agent.overflow").pipe(Effect.annotateLogs({ key, repoId: overflow.value.repoId, outcome: "woken" }))),
-            Effect.catchCause(effect (cause) => {
+          try (wake(overflow.value)
+            |> Effect.tap(%, () => Effect.logInfo("agent.overflow") |> Effect.annotateLogs(%, { key, repoId: overflow.value.repoId, outcome: "woken" }))
+            |> Effect.catchCause(%, effect (cause) => {
               const errorCode = try Effect.sync(() => codeOf(Cause.squash(cause)))
-              try Effect.logWarning("agent.overflow").pipe(
-                Effect.annotateLogs({ key, repoId: overflow.value.repoId, outcome: "not_woken", errorCode }),
-              )
-            }),
-          )
+              try (Effect.logWarning("agent.overflow")
+                |> Effect.annotateLogs(%, { key, repoId: overflow.value.repoId, outcome: "not_woken", errorCode }))
+            }))
         }
       }
       if (alerts === undefined || due.length === 0) return
@@ -144,12 +140,11 @@ export const make = <E>(
         FROM (SELECT COALESCE((SELECT stopped FROM previous), false) AS stopped) AS ended
         ON CONFLICT (key) DO NOTHING RETURNING key`
       return inserted.length > 0
-    }.pipe(
-      Effect.tap((queued) => (queued ? projected("queue", key, Fleet.queue(key)) : Effect.void)),
-      Effect.provide(database),
-      recorded("start", key, (queued) => (queued ? "queued" : "existing")),
-      Effect.catch(() => Effect.fail(new AgentRunner.AgentJobsUnavailable())),
-    )
+    }
+      |> Effect.tap(%, (queued) => (queued ? projected("queue", key, Fleet.queue(key)) : Effect.void))
+      |> Effect.provide(%, database)
+      |> recorded(%, "start", key, (queued) => (queued ? "queued" : "existing"))
+      |> Effect.catch(%, () => Effect.fail(new AgentRunner.AgentJobsUnavailable()))
 
   const status = (key: string) =>
     effect {
@@ -169,13 +164,12 @@ export const make = <E>(
         SELECT status, outcome, task, generation FROM agent_jobs WHERE key = ${key} AND NOT EXISTS (SELECT 1 FROM expired)`
       // A key with no row was never queued: another generation.
       return row === undefined ? { _tag: "Again" } as AgentRunner.Standing : try standingOf(row)
-    }.pipe(
-      Effect.provide(database),
-      Effect.tap(() => projected("probe", key, probe(key))),
-      recorded("status", key, (standing) =>
-        (standing._tag === "Ended" ? standing.outcome._tag : standing._tag).toLowerCase()),
-      Effect.catch(() => Effect.fail(new AgentRunner.AgentJobsUnavailable())),
-    )
+    }
+      |> Effect.provide(%, database)
+      |> Effect.tap(%, () => projected("probe", key, probe(key)))
+      |> recorded(%, "status", key, (standing) =>
+        (standing._tag === "Ended" ? standing.outcome._tag : standing._tag).toLowerCase())
+      |> Effect.catch(%, () => Effect.fail(new AgentRunner.AgentJobsUnavailable()))
 
   const cancel = (key: string) =>
     effect {
@@ -195,13 +189,12 @@ export const make = <E>(
           updated_at = now()
         RETURNING status`
       return row!.status
-    }.pipe(
-      Effect.provide(database),
-      Effect.tap((status) => projected("stop", key, Fleet.stopping(key, status))),
-      recorded("cancel", key, (status) => status),
-      Effect.asVoid,
-      Effect.catch(() => Effect.fail(new AgentRunner.AgentJobsUnavailable())),
-    )
+    }
+      |> Effect.provide(%, database)
+      |> Effect.tap(%, (status) => projected("stop", key, Fleet.stopping(key, status)))
+      |> recorded(%, "cancel", key, (status) => status)
+      |> Effect.asVoid(%)
+      |> Effect.catch(%, () => Effect.fail(new AgentRunner.AgentJobsUnavailable()))
 
   return AgentRunner.AgentJobs.of({ start: (task, key) => Effect.asVoid(start(task, key)), status, cancel })
 }
@@ -228,7 +221,7 @@ export const stop = (origin: string) =>
     try Effect.forEach(rows, (row) => Fleet.stopping(row.key, row.status), { discard: true })
     try Metric.update(Metric.withAttributes(operations, { op: "stop", outcome: rows.length === 0 ? "ended" : "stopping" }), 1)
     return rows.length
-  }.pipe(Effect.withSpan("agent.jobs.stop", { attributes: { "smithers.agent.job.origin": origin } }))
+  } |> Effect.withSpan(%, "agent.jobs.stop", { attributes: { "smithers.agent.job.origin": origin } })
 
 /**
  * `AgentRunner.AgentJobs` on Postgres through `database`, whose own requirements it captures when built, raising the

@@ -58,13 +58,13 @@ export const handle = (plan: PlanTreeShard.LivePlanTree) =>
       return respond(try plan.journal.snapshot(shard))
     }
     return HttpServerResponse.empty({ status: 404, headers: noStore })
-  }.pipe(Effect.catch((error) => {
+  } |> Effect.catch(%, (error) => {
     if (error._tag === "@smthrs/app-core/AuthRefused") return Effect.succeed(HttpServerResponse.empty({ status: 401, headers: noStore }))
     if (error._tag === "BodyRefused" && error.reason === "too_large") {
       return Effect.succeed(HttpServerResponse.empty({ status: 413, headers: noStore }))
     }
     return Effect.succeed(invalid)
-  }))
+  })
 
 export class PlanTreeObject extends Cloudflare.DurableObject<PlanTreeObject, {}>()("PlanTreeObject") {}
 
@@ -82,7 +82,7 @@ export const makeShardHandler = (storage: ObjectDatabase.Storage, shard: ShardPr
   effect {
     const grants: Record<string, Principal.Grant> = Object.create(null)
     const credentials = try sync(() => Principal.make({ verify: Principal.sessions(grants) }))
-    const plan = try PlanTreeShard.make(storage, shard, credentials).pipe(Effect.provide(Reactivity.layer))
+    const plan = try (PlanTreeShard.make(storage, shard, credentials) |> Effect.provide(%, Reactivity.layer))
     return effect {
       const request = try HttpServerRequest.HttpServerRequest
       const admission = decodeAdmission(request.headers[admissionHeader])
@@ -93,8 +93,8 @@ export const makeShardHandler = (storage: ObjectDatabase.Storage, shard: ShardPr
       if (write) capabilities.push(PlanTreeShard.writeCapability(shard))
       return try Effect.acquireUseRelease(
         Effect.sync(() => { grants[token] = { kind: "mcp", subject, session, capabilities } }),
-        () => handle(plan).pipe(Effect.provideService(HttpServerRequest.HttpServerRequest,
-          request.modify({ headers: Headers.set(request.headers, "authorization", `Bearer ${token}`) }))),
+        () => handle(plan) |> Effect.provideService(%, HttpServerRequest.HttpServerRequest,
+          request.modify({ headers: Headers.set(request.headers, "authorization", `Bearer ${token}`) })),
         () => Effect.sync(() => { delete grants[token] })
       )
     }
@@ -103,8 +103,8 @@ export const makeShardHandler = (storage: ObjectDatabase.Storage, shard: ShardPr
 export const live = PlanTreeObject.make(effect {
   const state = try Cloudflare.DurableObjectState
   return effect {
-    const shard = try Schema.decodeUnknownEffect(ShardProtocol.ShardId)(state.raw.id.name).pipe(Effect.orDie)
-    return { fetch: try makeShardHandler(state.raw.storage, shard).pipe(Effect.orDie) }
+    const shard = try (Schema.decodeUnknownEffect(ShardProtocol.ShardId)(state.raw.id.name) |> Effect.orDie(%))
+    return { fetch: try (makeShardHandler(state.raw.storage, shard) |> Effect.orDie(%)) }
   }
 })
 
@@ -188,7 +188,7 @@ export const dispatch = <R, E2, R2>(
     && !holdsDeploymentAuthority(actor, policy.admins)) {
     return try recordAndReturn(HttpServerResponse.empty({ status: 404, headers: noStore }), "ops_hidden")
   }
-  const { role } = try roles.resolve(actor, try sync(() => repositoryOf(repo))).pipe(Effect.orElseSucceed(() => ({ role: null })))
+  const { role } = try (roles.resolve(actor, try sync(() => repositoryOf(repo))) |> Effect.orElseSucceed(%, () => ({ role: null })))
   const shard = try sync(() => Schema.decodeUnknownSync(ShardProtocol.ShardId)(`repo:${repo}`))
   const permits = (capability: string) => actor.act === undefined ||
     (actor.act.ceiling !== undefined && actor.act.ceiling.length > 0 &&
@@ -197,7 +197,7 @@ export const dispatch = <R, E2, R2>(
     return try recordAndReturn(forbidden, "forbidden")
   }
   const write = (try sync(() => rankOf(role) >= rankOf("maintainer"))) && permits(PlanTreeShard.writeCapability(shard))
-  const content = try (request.method === "POST" ? readBounded(request, MAX_PLAN_MCP_BYTES) : Effect.undefined).pipe(Effect.result)
+  const content = try ((request.method === "POST" ? readBounded(request, MAX_PLAN_MCP_BYTES) : Effect.undefined) |> Effect.result(%))
   if (content._tag === "Failure") {
     const tooLarge = content.failure.reason === "too_large"
     return try recordAndReturn(

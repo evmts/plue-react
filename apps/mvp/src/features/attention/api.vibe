@@ -41,7 +41,7 @@ export class AttentionClient extends Context.Service<
             const malformed = logWarning("notifications.malformed") |> annotateLogs(%, { status: 200 })
             const exchange = effect {
               const response = try (
-                client.execute(HttpClientRequest.post(`${options.origin}${path}`).pipe(HttpClientRequest.bodyJsonUnsafe(body)))
+                client.execute(HttpClientRequest.post(`${options.origin}${path}`) |> HttpClientRequest.bodyJsonUnsafe(%, body))
                   |> mapError(%, () => new AttentionRefused({ reason: "unreachable" }))
               )
               written = response.status === 200

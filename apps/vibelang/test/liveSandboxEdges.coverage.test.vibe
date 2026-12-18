@@ -15,7 +15,7 @@ effect function answering(answer: HttpServerResponse.HttpServerResponse) {
     return answer
   })
 }
-const reason = <A, R>(program: A!{ readonly _tag: string; readonly reason?: string }!R) => Effect.flip(program).pipe(Effect.map((error) => error.reason ?? error._tag))
+const reason = <A, R>(program: A!{ readonly _tag: string; readonly reason?: string }!R) => Effect.flip(program) |> Effect.map(%, (error) => error.reason ?? error._tag)
 
 it.live.each([500, 404])("a sandbox server answering %s fails every operation with that status", (status) => scoped(effect {
   provide NodeHttpServer.layerTest {

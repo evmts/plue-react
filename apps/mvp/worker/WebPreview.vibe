@@ -59,7 +59,7 @@ const refusal = (status: number, code: string) => HttpServerResponse.jsonUnsafe(
  */
 export const make = effect (options: { readonly localHttp?: boolean } = {}) => {
   const localHttp = try localHttpConfig(options.localHttp ?? false)
-  const kept = Duration.toMillis(try Config.Duration("WEB_PAGE_CHECK_KEPT").pipe(Config.withDefault(KEPT)))
+  const kept = Duration.toMillis(try (Config.Duration("WEB_PAGE_CHECK_KEPT") |> Config.withDefault(%, KEPT)))
   const privateHosts = localHttp ? [...LOCAL_HOSTS] : []
 
   const preview = withSpan(effect {

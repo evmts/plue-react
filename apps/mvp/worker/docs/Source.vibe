@@ -46,8 +46,8 @@ export type PageRead = { readonly _tag: "Page"; readonly page: Docs.Page; readon
 export class DocsSource extends Context.Service<
   DocsSource,
   {
-    readonly index: (owner: string, name: string) => Effect.Effect<IndexRead>
-    readonly page: (owner: string, name: string, path: string) => Effect.Effect<PageRead>
+    readonly index: (owner: string, name: string) => IndexRead!!
+    readonly page: (owner: string, name: string, path: string) => PageRead!!
   }
 >()("@smthrs/mvp/docs/DocsSource") {}
 
@@ -145,7 +145,7 @@ export const make = <R = never>({ kept }: { readonly kept: number }, options: Op
       }
 
     /** Anything that isn't an answer (a defect, a cache that broke) is `unavailable`, logged by its code only. */
-    const orUnavailable = <A, E, R>(read: Effect.Effect<A | Refused, E, R>) =>
+    const orUnavailable = <A, E, R>(read: (A | Refused)!E!R) =>
       Effect.catchCause(read, effect (cause) => {
         const errorCode = try orDie(Effect.try({ try: () => codeOf(Cause.squash(cause)), catch: identity }))
         try annotateLogs(logWarning("docs.source"), { errorCode })
@@ -153,7 +153,7 @@ export const make = <R = never>({ kept }: { readonly kept: number }, options: Op
       })
 
     /** The index of `owner/name`; a name GitHub couldn't have is `not_found`, as GitHub would answer. */
-    const index = (owner: string, name: string): Effect.Effect<IndexRead> =>
+    const index = (owner: string, name: string): IndexRead!! =>
       orUnavailable(effect {
         const found = try named(owner, name)
         if ("_tag" in found) return found
@@ -166,9 +166,9 @@ export const make = <R = never>({ kept }: { readonly kept: number }, options: Op
           source: found.source,
           cached: read.success.cached,
         }
-      }).pipe(Effect.provideContext(context))
+      }) |> Effect.provideContext(%, context)
 
-    const page = (owner: string, name: string, path: string): Effect.Effect<PageRead> =>
+    const page = (owner: string, name: string, path: string): PageRead!! =>
       orUnavailable(effect {
         const read = try index(owner, name)
         if (read._tag === "Refused") return read
@@ -177,7 +177,7 @@ export const make = <R = never>({ kept }: { readonly kept: number }, options: Op
         const fetched = try result(text("docs.page", listed.url, MAX_PAGE_BYTES))
         if (fetched._tag === "Failure") return refused("docs_unreachable", fetched.failure.reason)
         return { _tag: "Page" as const, page: listed, text: fetched.success.text, cached: fetched.success.cached }
-      }).pipe(Effect.provideContext(context))
+      }) |> Effect.provideContext(%, context)
 
     return DocsSource.of({ index, page })
   }

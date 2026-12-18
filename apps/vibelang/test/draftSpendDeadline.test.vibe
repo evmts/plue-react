@@ -62,24 +62,32 @@ effect function unreachableDraft(draft: "wiki" | "vip" | "specification") {
   const program = match (draft) {
     when "wiki": effect {
       const model = { model: (try scriptedModel([answering({ page: "roadmap", text: "# Shorter\n" })])).model, unusable: "" }
-      const layer = wikiWriter.pipe(Layer.provide(wikiAgentLayer), Layer.provide(Layer.succeed(ChatModel, model)), Layer.provide(budget))
+      const layer = wikiWriter
+        |> Layer.provide(%, wikiAgentLayer)
+        |> Layer.provide(%, Layer.succeed(ChatModel, model))
+        |> Layer.provide(%, budget)
       return try within(layer, reasonOf(effect { return try (try WikiWriter).draft(PAGE) }))
     };
     when "vip": effect {
       const model = { model: (try scriptedModel([answering({ title: "T", summary: "S", example: "E", prior: "P" })])).model, unusable: "" }
-      const layer = writer.pipe(Layer.provide(agentLayer), Layer.provide(Layer.succeed(ChatModel, model)), Layer.provide(budget))
+      const layer = writer
+        |> Layer.provide(%, agentLayer)
+        |> Layer.provide(%, Layer.succeed(ChatModel, model))
+        |> Layer.provide(%, budget)
       return try within(layer, reasonOf(effect { return try (try VipWriter).draft(VIP) }))
     };
     when "specification": effect {
       const scripted = try scriptedModel([answering({ verdict: "LGTM", grade: "A", review: "Consistent." })])
       const config = { ...scripted.values, SPEC_REVIEW_SOL: JSON.stringify(scripted.record) }
-      const layer = liveSpecificationReviewers.pipe(Layer.provide(budget), Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(config))))
+      const layer = liveSpecificationReviewers
+        |> Layer.provide(%, budget)
+        |> Layer.provide(%, ConfigProvider.layer(ConfigProvider.fromUnknown(config)))
       return try within(layer, reasonOf(effect { return try (try SpecificationReviewers).review("sol", SPEC) }))
     };
   }
   const counter = Metric.withAttributes(Metric.counter("vibelang_draft_spend_failures", { incremental: true }), { draft })
   const before = try Metric.value(counter)
-  const fiber = try forkChild(program.pipe(Effect.provide(capture)))
+  const fiber = try forkChild(program |> Effect.provide(%, capture))
   const { elapsed, exit } = try settleWithin(fiber, 600)
   const after = try Metric.value(counter)
   const records = (try Ref.get(lines)).filter(line => line.includes("vibelang.draft.spend"))

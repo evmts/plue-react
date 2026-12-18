@@ -46,7 +46,7 @@ export const make = (app: GitHubApp, http: Option.Option<HttpClient.HttpClient> 
     const appAuth = GitHub.AppAuth.make({ appId: app.appId, privateKey: app.privateKey, apiBaseUrl: app.apiBaseUrl })
     return (repository: Repository, base: string, head: string) =>
       effect {
-        const outcome = try effect {
+        const outcome = try (effect {
           const auth = try appAuth
           const tokens = try Effect.sync(() => Tokens.make({
             app: auth,
@@ -55,18 +55,15 @@ export const make = (app: GitHubApp, http: Option.Option<HttpClient.HttpClient> 
             refresh: Function.constant(Effect.void),
           }))
           const token = try tokens.forInstallation(repository, "pulls")
-          return try GitHub.Commits.compare(repository.owner, repository.name, base, head).pipe(
-            withToken(token, app.apiBaseUrl),
-          )
-        }.pipe(
-          Option.isSome(http) ? Effect.provideService(HttpClient.HttpClient, http.value) : Effect.provide(FetchHttpClient.layer),
-          Effect.result,
-        )
+          return try (GitHub.Commits.compare(repository.owner, repository.name, base, head)
+            |> withToken(token, app.apiBaseUrl)(%))
+        }
+          |> (Option.isSome(http) ? Effect.provideService(HttpClient.HttpClient, http.value) : Effect.provide(FetchHttpClient.layer))(%)
+          |> Effect.result(%))
         if (outcome._tag === "Success") {
           try Metric.update(Metric.withAttributes(compares, { outcome: "read" }), 1)
-          try Effect.logInfo("github.compare").pipe(
-            Effect.annotateLogs({ outcome: "read", files: outcome.success.files.length }),
-          )
+          try (Effect.logInfo("github.compare")
+            |> Effect.annotateLogs(%, { outcome: "read", files: outcome.success.files.length }))
           return HttpServerResponse.jsonUnsafe(
             {
               files: outcome.success.files,
@@ -80,9 +77,8 @@ export const make = (app: GitHubApp, http: Option.Option<HttpClient.HttpClient> 
         const status = statusOf(outcome.failure)
         const code = status === 404 || status === 422 ? "not_found" : "unavailable"
         try Metric.update(Metric.withAttributes(compares, { outcome: code }), 1)
-        try Effect.logWarning("github.compare").pipe(
-          Effect.annotateLogs({ outcome: code, errorCode: codeOf(outcome.failure) }),
-        )
+        try (Effect.logWarning("github.compare")
+          |> Effect.annotateLogs(%, { outcome: code, errorCode: codeOf(outcome.failure) }))
         return HttpServerResponse.jsonUnsafe({ code }, { status: code === "not_found" ? 404 : 503, headers: noStore })
-      }.pipe(Effect.withSpan("github.compare", { kind: "server" }))
+      } |> Effect.withSpan(%, "github.compare", { kind: "server" })
   }

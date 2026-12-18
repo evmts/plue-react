@@ -26,11 +26,10 @@ export function BrowserFactory(origin: string, forceMock: boolean, role: import(
       // The mock carries the flow engine (0011) and its actions run on it. Live pages never load either module.
       const services = Layer.merge(Layer.succeed(HttpClient.HttpClient, client), Layer.succeed(AgentActions, { actions: proxy.actions }))
       const context: Context.Context<Factory | Actions> = mode === "live"
-        ? try Layer.buildWithScope(Layer.merge(LiveFactory(origin), LiveActions(origin)).pipe(Layer.provide(services)), scope)
-        : try Layer.buildWithScope((try promise(() => import("../actions/MockActions.vibe"))).MockActions({ actor: "person" }).pipe(
-          Layer.provideMerge((try promise(() => import("../core/MockFactory.vibe"))).mockFactoryFor(forceMock ? role : "viewer").pipe(Layer.provide(journal === undefined ? Layer.empty : Layer.succeed(MockJournal, journal)))),
-          Layer.provide(services),
-        ), scope)
+        ? try Layer.buildWithScope(Layer.merge(LiveFactory(origin), LiveActions(origin)) |> Layer.provide(%, services), scope)
+        : try Layer.buildWithScope((try promise(() => import("../actions/MockActions.vibe"))).MockActions({ actor: "person" })
+          |> Layer.provideMerge(%, (try promise(() => import("../core/MockFactory.vibe"))).mockFactoryFor(forceMock ? role : "viewer") |> Layer.provide(%, journal === undefined ? Layer.empty : Layer.succeed(MockJournal, journal)))
+          |> Layer.provide(%, services), scope)
       const factory = Context.get(context, Factory)
       const actions = Context.get(context, Actions)
       try proxy.resolve(actions)
@@ -99,6 +98,9 @@ export function BrowserFactory(origin: string, forceMock: boolean, role: import(
       cancel: effect (id) => try (try ready).actions.cancel(id),
       follow: (id) => Stream.unwrap(effect { return (try ready).actions.follow(id) }),
     }
-    return Context.make(Factory, factory).pipe(Context.add(AgentActions, { actions: proxy.actions }), Context.add(Actions, actions), Context.add(AgentBackend, { ready: map(ready, (choice) => choice.mode) }))
+    return Context.make(Factory, factory)
+      |> Context.add(%, AgentActions, { actions: proxy.actions })
+      |> Context.add(%, Actions, actions)
+      |> Context.add(%, AgentBackend, { ready: map(ready, (choice) => choice.mode) })
   })
 }

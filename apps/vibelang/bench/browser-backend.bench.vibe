@@ -10,7 +10,7 @@ it("browser backend: agent sign-in, participation and a typed command in mock mo
   const seen: Array<{ agent: boolean; agentRole: string; flow: string; door: string; participant: string }> = []
   const result = await workload(bench, "browser-backend-doors", "async", async () => {
     await runPromise(scoped(effect {
-      provide BrowserFactory("http://benchmark.invalid", true, "maintainer").pipe(Layer.provide(FetchHttpClient.layer)) {
+      provide (BrowserFactory("http://benchmark.invalid", true, "maintainer") |> Layer.provide(%, FetchHttpClient.layer)) {
         const factory = try Factory
         const actions = try Actions
         const accounts = factory.accounts!

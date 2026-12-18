@@ -99,7 +99,7 @@ const conversationRead = defineTool({
         LIMIT ${ATTACH_READ_LIMIT}
       ) recent ORDER BY position`
     try annotateCurrentSpan({ "smithers.chat.stage": "conversation_read", "smithers.chat.conversation_id": grant.conversation })
-    try logInfo("chat.conversation_read").pipe(annotateLogs({ conversationId: grant.conversation, count: messages.length }))
+    try (logInfo("chat.conversation_read") |> annotateLogs(%, { conversationId: grant.conversation, count: messages.length }))
     return { messages }
   },
 })
@@ -254,7 +254,7 @@ effect function serveMcp(origin: string, web: Request, body: Result.Result<strin
   const serve = (state?: AttachState) => makeMcpRoute({
     attach: makeAttach({ hostOrigin: origin, permissions, state }),
     hostOrigin: origin, tools, pathPrefix: ATTACH_MCP_ROUTE,
-  })(web, body).pipe(provideService(RecordedAnswers, { record: (questionId) => void answers.push(questionId) }))
+  })(web, body) |> provideService(%, RecordedAnswers, { record: (questionId) => void answers.push(questionId) })
   const target = targetOf(new URL(web.url), ATTACH_MCP_ROUTE)
   if (key === undefined || target === undefined) return try serve()
   const [candidate] = try sql<AttachmentRow>`
@@ -274,7 +274,7 @@ effect function serveMcp(origin: string, web: Request, body: Result.Result<strin
   // an answer it could not send is sent by the same answer given again.
   for (const questionId of answers) {
     try annotateCurrentSpan({ "smithers.chat.stage": "answered", "smithers.chat.question_id": questionId })
-    try logInfo("chat.answered").pipe(annotateLogs({ questionId, stage: "answered" }))
+    try (logInfo("chat.answered") |> annotateLogs(%, { questionId, stage: "answered" }))
     try MessagesShardSource.answered(questionId)
   }
   return response
@@ -372,18 +372,16 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) => 
       if (actor.value.act !== undefined) return refused(403, "person_only")
       if (callerOrigin !== origin) return refused(403, "wrong_origin")
       return try personRoute(attachPath, body.success, origin, web, actor.value)
-    }.pipe(
-      Effect.provide(database),
-      catchCause((cause) => annotateCurrentSpan({ "error.code": codeOf(Cause.squash(cause)) }).pipe(
-        as(refused(503, "unavailable")),
-      )),
-    ))
+    }
+      |> Effect.provide(%, database)
+      |> catchCause(%, (cause) => annotateCurrentSpan({ "error.code": codeOf(Cause.squash(cause)) })
+        |> as(%, refused(503, "unavailable"))))
     const status = response.status
     try Metric.update(Metric.withAttributes(requests, { route, status: String(status) }), 1)
     try annotateCurrentSpan({ route, "http.response.status_code": status })
     const requestLog = logWithLevel(status >= 500 ? "Error" : status >= 400 ? "Warn" : "Info")("attach.request")
-    try requestLog.pipe(annotateLogs({ route, status, durationMs: (try Clock.currentTimeMillis) - start }))
+    try (requestLog |> annotateLogs(%, { route, status, durationMs: (try Clock.currentTimeMillis) - start }))
     return response
-  }.pipe(withSpan("attach.request", { kind: "server" }))
+  } |> withSpan(%, "attach.request", { kind: "server" })
   return { fetch }
 }

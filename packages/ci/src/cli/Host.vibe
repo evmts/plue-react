@@ -79,7 +79,7 @@ export const judge = (
     const seat = try Effect.cached(effect {
       const NodeControl = try promise(load)
       const transport = NodeControl.layerRebuildableRequestExecutor(NodeControl.environmentDispatcher(environment))
-      return try Layer.buildWithScope(NodeControl.layerSeatEvaluator(environment).pipe(Layer.provide(transport)), scope)
+      return try Layer.buildWithScope(NodeControl.layerSeatEvaluator(environment) |> Layer.provide(%, transport), scope)
     })
     return Evaluator.Evaluator.of({
       evaluate: (request) =>

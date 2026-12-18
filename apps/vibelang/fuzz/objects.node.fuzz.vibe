@@ -210,8 +210,10 @@ const objectScenario = (scenario: typeof OBJECT_SCENARIOS[number], pick: number,
       const configured = { model: scripted.model, unusable: "" }
       const entered = try Deferred.make<void>()
       const release = try Deferred.make<void>()
-      const held = { admit: (_day: string) => Deferred.succeed(entered, undefined).pipe(Effect.andThen(Deferred.await(release)), Effect.as(false)), spend: spend.spend }
-      const replying = try Effect.forkScoped(Effect.exit(Objects.alarm("conv", object, sequencer, held, configured, history)))
+      const held = { admit: (_day: string) => Deferred.succeed(entered, undefined)
+        |> Effect.andThen(%, Deferred.await(release))
+        |> Effect.as(%, false), spend: spend.spend }
+      const replying = fork.scoped Effect.exit(Objects.alarm("conv", object, sequencer, held, configured, history))
       try bounded("reply admission", Deferred.await(entered))
       const during = try bounded("tour", Objects.tour("conv", object, sequencer))
       if (during !== "busy" || touring(try sequencer.snapshot()) !== "") throw new Finding({ report: `a tour while a reply runs answered ${during}` })

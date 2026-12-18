@@ -27,7 +27,7 @@ function faultyEngine(cause: Cause.Cause<FlowRuntime.FlowCycleDetected | FlowRun
   return Layer.effect(FlowRuntime.FlowRuntime)(effect {
     const real = try FlowRuntime.FlowRuntime
     return { ...real, execute: () => Effect.failCause(cause) }
-  }).pipe(Layer.provide(FlowEngine.layerMemory))
+  }) |> Layer.provide(%, FlowEngine.layerMemory)
 }
 
 /** The memory engine, losing the first execution's receipt after its flow committed. */
@@ -36,12 +36,12 @@ function lostReceipt(lost: Ref.Ref<boolean>) {
     const real = try FlowRuntime.FlowRuntime
     const faulty: typeof real = {
       ...real,
-      execute: (flow, options) => real.execute(flow, options).pipe(Effect.tap(effect {
+      execute: (flow, options) => real.execute(flow, options) |> Effect.tap(%, effect {
         if (try Ref.getAndSet(lost, false)) throw new FlowRuntime.StoreUnavailable({ executionId: options.executionId })
-      })),
+      }),
     }
     return faulty
-  }).pipe(Layer.provide(FlowEngine.layerMemory))
+  }) |> Layer.provide(%, FlowEngine.layerMemory)
 }
 
 const held = () => new FlowRuntime.ExecutionIdentityConflict({ executionId: "wiki/a", field: "payload", expected: "a", actual: "b", message: "held identity" })

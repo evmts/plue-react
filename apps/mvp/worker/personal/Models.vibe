@@ -71,12 +71,12 @@ export class PersonalModels extends Context.Service<
     readonly open: (
       personId: string,
       tier: ModelTier,
-    ) => Effect.Effect<Option.Option<Opened>, PersonalModelUnusable | PersonalModelsUnavailable>
+    ) => Option.Option<Opened>!(PersonalModelUnusable | PersonalModelsUnavailable)
     /** One connection of theirs on a model wire, opened for Check Access; none when it isn't theirs or isn't one. */
     readonly openConnection: (
       personId: string,
       connectionId: string,
-    ) => Effect.Effect<Option.Option<Opened>, PersonalModelUnusable | PersonalModelsUnavailable>
+    ) => Option.Option<Opened>!(PersonalModelUnusable | PersonalModelsUnavailable)
   }
 >()("@smthrs/mvp/personal/PersonalModels") {
   /** Nobody has a model of their own: every call is the deployment's. */
@@ -99,7 +99,7 @@ export class PersonalModels extends Context.Service<
         // What the database layer needs, captured here, so opening a model needs nothing of its caller.
         const context = try Effect.context<R>()
         const savedOf = effect (personId: string) =>
-          Store.saved(personId).pipe(Effect.provide(database), Effect.provideContext(context)) catch effect (error) => {
+          (Store.saved(personId) |> Effect.provide(%, database) |> Effect.provideContext(%, context)) catch effect (error) => {
             throw new PersonalModelsUnavailable({ errorCode: try Effect.sync(() => codeOf(error)) })
           }
         /** `row`'s credential opened and pinned to its base URL, as `modelId` for `tier`. */
@@ -109,9 +109,8 @@ export class PersonalModels extends Context.Service<
             const baseUrl = row.baseUrl!
             const host = try Effect.sync(() => hostOf(baseUrl))
             if (Option.isNone(keys)) throw new PersonalModelUnusable({ reason: "off", host })
-            const key = try keys.value.cipher.open(row, sealContext(personId, row.keyVersion)).pipe(
-              Effect.mapError(() => new PersonalModelUnusable({ reason: "key", host })),
-            )
+            const key = try (keys.value.cipher.open(row, sealContext(personId, row.keyVersion))
+              |> Effect.mapError(%, () => new PersonalModelUnusable({ reason: "key", host })))
             const planned = try Effect.sync(() => ConfiguredModel.planModelBinding(
               { protocol: wireOf(protocol, host, modelId), baseUrl, modelId, credential: CREDENTIAL },
               [{ name: CREDENTIAL, present: true, origins: [new URL(baseUrl).origin] }],
@@ -122,7 +121,7 @@ export class PersonalModels extends Context.Service<
             const built = try Effect.orDie(toModel(planned.plan, key))
             const model: Model.Model = {
               ...built.model,
-              stream: (request) => built.model.stream(request).pipe(Stream.mapError(finalFailure)),
+              stream: (request) => built.model.stream(request) |> Stream.mapError(%, finalFailure),
             }
             return { modelId: planned.plan.modelId, model, host, protocol, connectionId: row.id, credentialNonce: row.nonce, tier } satisfies Opened
           }

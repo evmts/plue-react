@@ -39,7 +39,7 @@ for (const raw of malformed) {
         const presenter = try TourPresentation
         try presenter.present({ step: 1, sound, active: true, paused: false })
         try presenter.present({ step: 1, sound, active: false, paused: false })
-      }, presentationFromHost.pipe(Layer.provide(host))))
+      }, presentationFromHost |> Layer.provide(%, host)))
       const stored = try Effect.try(() => window.sessionStorage.getItem("vibelang:tour-audio"))
       try Effect.try(() => {
         expect(Exit.isSuccess(result)).toBe(true)

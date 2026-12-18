@@ -588,7 +588,7 @@ export effect function readOverview(includeEnded: boolean = false) {
       },
     ]
     : nodes
-  try Effect.logInfo("fleet.overview").pipe(Effect.annotateLogs({
+  try (Effect.logInfo("fleet.overview") |> Effect.annotateLogs(%, {
     staleHosts: nodes.filter((node) => node["reportedOnline"] === true && node["online"] === false).length,
     liveSandboxLeases: sandboxes[0]?.["awakeCount"] ?? 0,
     returnedSandboxLeases: cfSessions.length,

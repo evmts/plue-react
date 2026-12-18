@@ -95,7 +95,7 @@ it("the engine fails an open reply and a person cancels a reply mid-answer", asy
             prompt: 3, completion: 4, pause: { after: 1, entered, release },
           }])
           const heldModel = { model: answering.model, unusable: "" }
-          const running = try Effect.forkScoped(Effect.exit(object.host.alarm(w.spendFor("held"), heldModel, product)))
+          const running = fork.scoped Effect.exit(object.host.alarm(w.spendFor("held"), heldModel, product))
           try Effect.mapError(timeout(Deferred.await(entered), "15 seconds"), () => new Error("Model never reached the cancellation pause"))
           const during = try replyOf("held", object.sequencer)
           const cancelled = try object.host.cancel("held-reply", "maintainer", w.person.id)

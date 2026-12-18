@@ -22,10 +22,9 @@ export const Greeting = Flow.make("examples/Greeting", {
 export const GreetingLayer = Interpreter.layerWithImplementations(
   Greeting,
   Greet.toLayer(effect ({ name }) => `Hello, ${name}.`)
-).pipe(
-  Layer.provideMerge(FlowEngine.layerMemory),
-  Layer.provideMerge(NodeCrypto.layer)
 )
+  |> Layer.provideMerge(%, FlowEngine.layerMemory)
+  |> Layer.provideMerge(%, NodeCrypto.layer)
 
 /** Runs `greeting-ada-1` twice; the second call answers with the settled run's result. */
 export effect function twice() {

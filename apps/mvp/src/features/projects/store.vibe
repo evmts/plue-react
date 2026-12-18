@@ -58,7 +58,7 @@ export const projectsLayer = ({ origin }: { readonly origin: string }) => Layer.
   const authority = () => authorityOf(session())
   const get = <A>(person: string, path: string, decode: (body: unknown) => A!Schema.SchemaError) =>
     withSpan(effect {
-      const request = HttpClientRequest.get(origin + path).pipe(HttpClientRequest.setHeader(PROJECT_PERSON_HEADER, person))
+      const request = HttpClientRequest.get(origin + path) |> HttpClientRequest.setHeader(%, PROJECT_PERSON_HEADER, person)
       const response = try http.execute(request)
       if (response.status !== 200) throw new ProjectReadRefused({ status: response.status })
       return try decode(try response.json)
@@ -67,7 +67,7 @@ export const projectsLayer = ({ origin }: { readonly origin: string }) => Layer.
   const summaries = Schema.decodeUnknownEffect(Summaries)
   const record = (operation: "list" | "summary", outcome: "ready" | "unavailable") => effect {
     try Metric.update(Metric.withAttributes(loads, { operation, outcome }), 1)
-    try logWithLevel(outcome === "ready" ? "Info" : "Warn")("projects.load").pipe(Effect.annotateLogs({ operation, outcome }))
+    try (logWithLevel(outcome === "ready" ? "Info" : "Warn")("projects.load") |> Effect.annotateLogs(%, { operation, outcome }))
   }
   let currentAuthority: string | undefined
   let deniedAt: number | undefined
@@ -192,11 +192,13 @@ export const projectsLayer = ({ origin }: { readonly origin: string }) => Layer.
   const resumeRefused: void!! = effect {
     if (deniedAt !== undefined && (try auth.confirmation) > deniedAt) try refresh()
   }
-  try auth.confirmations.pipe(Stream.runForEach(() => effect {
+  try (auth.confirmations
+    |> Stream.runForEach(%, () => effect {
     if (deniedAt !== undefined) return try resumeRefused
     // A same-role confirmation may follow a change to access on an individual repository.
     if (listeners.size > 0 && (try sync(() => rows.tanstack.get(initial.id)))?.summariesPending === false) try refresh()
-  }), Effect.forkIn(scope, { startImmediately: true }))
+  })
+    |> Effect.forkIn(%, scope, { startImmediately: true }))
 
   const live: ProjectsLive = {
     refresh: (person) => {

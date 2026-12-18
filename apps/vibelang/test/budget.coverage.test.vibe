@@ -6,7 +6,9 @@ effect function ledger() {
   const data = try Ref.make<Readonly<Record<string, number>>>({})
   return {
     data,
-    service: { read: (key: string) => Effect.yieldNow.pipe(Effect.andThen(Ref.get(data)), Effect.map((entries) => entries[key])), write: (entries: Readonly<Record<string, number>>) => Ref.update(data, (current) => ({ ...current, ...entries })) },
+    service: { read: (key: string) => Effect.yieldNow
+      |> Effect.andThen(%, Ref.get(data))
+      |> Effect.map(%, (entries) => entries[key]), write: (entries: Readonly<Record<string, number>>) => Ref.update(data, (current) => ({ ...current, ...entries })) },
   }
 }
 

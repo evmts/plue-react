@@ -89,11 +89,11 @@ export class Fork extends Context.Service<Fork, ForkView>()("@smthrs/mvp/fork/Fo
       Fork,
       effect {
         const http = try HttpClient.HttpClient
-        const col = try Collection.local<ForkRow, string>({
+        const col = try (Collection.local<ForkRow, string>({
           id: "repo-forks",
           schema: ForkRow,
           getKey: (row) => row.id,
-        }).pipe(Effect.orDie)
+        }) |> Effect.orDie(%))
         const allQuery = try allForksQuery(col)
         const base = options.origin.replace(/\/+$/, "")
         const openExternal = options.openExternal ?? openBrowserTab
@@ -110,21 +110,20 @@ export class Fork extends Context.Service<Fork, ForkView>()("@smthrs/mvp/fork/Fo
                 ...next,
               })
             } else {
-              try col.update(id, (draft) => void Object.assign(draft, next)).pipe(Effect.orDie)
+              try (col.update(id, (draft) => void Object.assign(draft, next)) |> Effect.orDie(%))
             }
           }
 
         const loadEffect = (owner: string, name: string) =>
           effect {
             const key = forkKey(owner, name)
-            const res = try http.execute(HttpClientRequest.get(`${base}${forkRoute(owner, name)}`)).pipe(
-              Effect.timeout(options.within),
-              Effect.result,
-            )
+            const res = try (http.execute(HttpClientRequest.get(`${base}${forkRoute(owner, name)}`))
+              |> Effect.timeout(%, options.within)
+              |> Effect.result(%))
             if (res._tag === "Failure" || res.success.status < 200 || res.success.status >= 300) {
               return
             }
-            const body = try res.success.json.pipe(Effect.result)
+            const body = try (res.success.json |> Effect.result(%))
             if (body._tag === "Failure") return
             const decoded = decodeForkAnswer(body.success)
             if (Option.isNone(decoded)) return
@@ -135,13 +134,12 @@ export class Fork extends Context.Service<Fork, ForkView>()("@smthrs/mvp/fork/Fo
           effect {
             const key = forkKey(owner, name)
             try upsert(key, { busy: true, failure: undefined })
-            const res = try http.execute(HttpClientRequest.post(`${base}${forkRoute(owner, name)}`)).pipe(
-              Effect.timeout(options.within),
-              Effect.result,
-            )
+            const res = try (http.execute(HttpClientRequest.post(`${base}${forkRoute(owner, name)}`))
+              |> Effect.timeout(%, options.within)
+              |> Effect.result(%))
             if (res._tag === "Failure") {
               try Metric.update(Metric.withAttributes(forkCounter, { outcome: "unreachable" }), 1)
-              try Effect.logWarning("fork.start").pipe(Effect.annotateLogs({ outcome: "unreachable" }))
+              try (Effect.logWarning("fork.start") |> Effect.annotateLogs(%, { outcome: "unreachable" }))
               try upsert(key, { busy: false, failure: "Couldn't reach server." })
               return
             }
@@ -153,11 +151,11 @@ export class Fork extends Context.Service<Fork, ForkView>()("@smthrs/mvp/fork/Fo
             }
             if (res.success.status < 200 || res.success.status >= 300) {
               try Metric.update(Metric.withAttributes(forkCounter, { outcome: "refused" }), 1)
-              try Effect.logWarning("fork.start").pipe(Effect.annotateLogs({ outcome: "refused", status: res.success.status }))
+              try (Effect.logWarning("fork.start") |> Effect.annotateLogs(%, { outcome: "refused", status: res.success.status }))
               try upsert(key, { busy: false, failure: "Couldn't fork repository." })
               return
             }
-            const body = try res.success.json.pipe(Effect.result)
+            const body = try (res.success.json |> Effect.result(%))
             const decoded = body._tag === "Success" ? decodePostFork(body.success) : Option.none()
             if (Option.isNone(decoded)) {
               try upsert(key, { busy: false, failure: "Unexpected response." })
@@ -178,20 +176,19 @@ export class Fork extends Context.Service<Fork, ForkView>()("@smthrs/mvp/fork/Fo
             const key = forkKey(owner, name)
             try upsert(key, { syncing: true, syncMessage: undefined })
             const payload = try Effect.sync(() => JSON.stringify({ branch }))
-            const req = HttpClientRequest.post(`${base}${syncUpstreamRoute(owner, name)}`).pipe(
-              HttpClientRequest.setHeader("content-type", "application/json"),
-              HttpClientRequest.bodyText(payload),
-            )
-            const res = try http.execute(req).pipe(Effect.timeout(options.within), Effect.result)
+            const req = HttpClientRequest.post(`${base}${syncUpstreamRoute(owner, name)}`)
+              |> HttpClientRequest.setHeader(%, "content-type", "application/json")
+              |> HttpClientRequest.bodyText(%, payload)
+            const res = try (http.execute(req) |> Effect.timeout(%, options.within) |> Effect.result(%))
             if (res._tag === "Failure") {
-              try Effect.logWarning("fork.sync_upstream").pipe(Effect.annotateLogs({ outcome: "unreachable" }))
+              try (Effect.logWarning("fork.sync_upstream") |> Effect.annotateLogs(%, { outcome: "unreachable" }))
               try upsert(key, { syncing: false, syncMessage: "Couldn't reach server." })
               return
             }
-            const body = try res.success.json.pipe(Effect.result)
+            const body = try (res.success.json |> Effect.result(%))
             if (res.success.status < 200 || res.success.status >= 300) {
               const msg = res.success.status === 409 ? "Merge conflict with upstream." : "Couldn't sync upstream."
-              try Effect.logWarning("fork.sync_upstream").pipe(Effect.annotateLogs({ outcome: "failed", status: res.success.status }))
+              try (Effect.logWarning("fork.sync_upstream") |> Effect.annotateLogs(%, { outcome: "failed", status: res.success.status }))
               try upsert(key, { syncing: false, syncMessage: msg })
               return
             }

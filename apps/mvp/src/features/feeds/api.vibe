@@ -24,7 +24,7 @@ export class FeedsClient extends Context.Service<
   FeedsClient,
   {
     /** `POST /api/repos/<owner>/<name>/feeds/answers { id, item, choice, text }`. */
-    readonly answer: (payload: FeedAnswerPayload) => Effect.Effect<Answered, AnswerNotTaken>
+    readonly answer: (payload: FeedAnswerPayload) => Answered!AnswerNotTaken
   }
 >()("@smthrs/mvp/feeds/FeedsClient") {
   /** The client over the host's `HttpClient`: a `200` recorded the answer; anything else didn't. */
@@ -36,31 +36,27 @@ export class FeedsClient extends Context.Service<
         return FeedsClient.of({
           answer: ({ owner, name, id, item, choice, text }) =>
             (effect {
-              const request = try sync(() => HttpClientRequest.post(`${options.origin}${feedAnswersRoute(owner, name)}`).pipe(
-                HttpClientRequest.bodyJsonUnsafe({ id, item, choice: choice ?? null, text: text ?? null }),
-              ))
-              const response = try (client.execute(request).pipe(Effect.mapError(() => new AnswerNotTaken({}))))
+              const request = try sync(() => HttpClientRequest.post(`${options.origin}${feedAnswersRoute(owner, name)}`)
+                |> HttpClientRequest.bodyJsonUnsafe(%, { id, item, choice: choice ?? null, text: text ?? null }))
+              const response = try (client.execute(request) |> Effect.mapError(%, () => new AnswerNotTaken({})))
               try Effect.annotateCurrentSpan({ "http.response.status_code": response.status })
               if (response.status !== 200) {
-                const refusal = try (response.json.pipe(Effect.flatMap(decodeRefusal), Effect.option))
+                const refusal = try (response.json |> Effect.flatMap(%, decodeRefusal) |> Effect.option(%))
                 throw new AnswerNotTaken({
                   status: response.status,
                   ...Option.match(refusal, { onNone: () => ({}), onSome: ({ code }) => ({ code }) }),
                 })
               }
-              return try (response.json.pipe(
-                Effect.flatMap(decodeAnswered),
-                Effect.mapError(() => new AnswerNotTaken({ status: response.status })),
-              ))
-            }).pipe(
+              return try (response.json
+                |> Effect.flatMap(%, decodeAnswered)
+                |> Effect.mapError(%, () => new AnswerNotTaken({ status: response.status })))
+            })
               // Interrupting the request aborts its fetch, so a stalled body stops too.
-              (effect) =>
-                Effect.timeoutOrElse(effect, {
-                  duration: options.within ?? FEED_ANSWER_WITHIN,
-                  orElse: () => Effect.fail(new AnswerNotTaken({})),
-                }),
-              Effect.withSpan("feed.answer.send", { kind: "client" }),
-            ),
+              |> Effect.timeoutOrElse(%, {
+                duration: options.within ?? FEED_ANSWER_WITHIN,
+                orElse: () => Effect.fail(new AnswerNotTaken({})),
+              })
+              |> Effect.withSpan(%, "feed.answer.send", { kind: "client" }),
         })
       },
     )

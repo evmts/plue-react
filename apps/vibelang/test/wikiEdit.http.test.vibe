@@ -30,11 +30,10 @@ effect function served(sessions: Readonly<Record<string, Principal>>) {
     const actor = sessions[request.cookies["session"] ?? ""]
     const host = try fixtureWikiHost(effect () => actor === undefined ? { id: "", login: "Guest", role: "viewer" as const } : actor, store)
     const authority: WikiAuthority.Shape = { current: () => Effect.succeed(actor) }
-    return try serveWiki("wiki-http", storage).pipe(
-      Effect.provideService(WikiAuthority, authority),
-      Effect.provideService(WikiHost, host),
-      Effect.provide(FetchHttpClient.layer),
-    )
+    return try (serveWiki("wiki-http", storage)
+      |> Effect.provideService(%, WikiAuthority, authority)
+      |> Effect.provideService(%, WikiHost, host)
+      |> Effect.provide(%, FetchHttpClient.layer))
   })
   const address = server.address
   return { origin: address._tag === "UnixPathAddress" ? "http://localhost" : `http://127.0.0.1:${address.port}` }
@@ -42,9 +41,8 @@ effect function served(sessions: Readonly<Record<string, Principal>>) {
 
 effect function call(origin: string, request: { readonly method: string; readonly path: string; readonly body?: unknown; readonly cookie?: string }): Answer!import("effect/http").HttpClientError.HttpClientError!HttpClient.HttpClient {
   const client = try HttpClient.HttpClient
-  const wire = (request.method === "GET" ? HttpClientRequest.get(origin + request.path) : HttpClientRequest.post(origin + request.path).pipe(HttpClientRequest.bodyJsonUnsafe(request.body))).pipe(
-    HttpClientRequest.setHeader("cookie", request.cookie ?? ""),
-  )
+  const wire = (request.method === "GET" ? HttpClientRequest.get(origin + request.path) : (HttpClientRequest.post(origin + request.path) |> HttpClientRequest.bodyJsonUnsafe(%, request.body)))
+    |> HttpClientRequest.setHeader(%, "cookie", request.cookie ?? "")
   const response = try client.execute(wire)
   const json = (response.json catch () => undefined)
   const state = Schema.decodeUnknownOption(WikiState)(json)
@@ -151,44 +149,48 @@ it.live("retains and hydrates a multi-megabyte draft, spills JSON-expanded text 
   const storage = try Effect.try(() => objectStorage()) as unknown as Storage & { readonly kv: Map<string, unknown> }
   const { connection: _connection, ...unconnected } = will
   const large = pages.find(page => page.id === "decisions/0018-proofs")!.source
-  const rejectedRead = try Effect.result(executeWiki("read-abuse", storage, { op: "read", page: "roadmap", base: large, text: large, key: "read-abuse" }).pipe(
-    Effect.provideService(WikiAuthority, { current: () => Effect.succeed(undefined) }), Effect.provide(FetchHttpClient.layer),
-  ))
-  const rejectedMissing = try Effect.result(executeWiki("missing-abuse", storage, { op: "save", page: "decisions/9999-nope", base: large, text: large, key: "missing-abuse" }).pipe(
-    Effect.provideService(WikiAuthority, { current: () => Effect.succeed(will) }), Effect.provide(FetchHttpClient.layer),
-  ))
+  const rejectedRead = try Effect.result(executeWiki("read-abuse", storage, { op: "read", page: "roadmap", base: large, text: large, key: "read-abuse" })
+    |> Effect.provideService(%, WikiAuthority, { current: () => Effect.succeed(undefined) })
+    |> Effect.provide(%, FetchHttpClient.layer))
+  const rejectedMissing = try Effect.result(executeWiki("missing-abuse", storage, { op: "save", page: "decisions/9999-nope", base: large, text: large, key: "missing-abuse" })
+    |> Effect.provideService(%, WikiAuthority, { current: () => Effect.succeed(will) })
+    |> Effect.provide(%, FetchHttpClient.layer))
   const blobKeysAfterRefusals = [...storage.kv.keys()].filter((key) => key.startsWith("wiki/blob/"))
   const retainedText = large + "\nRetain large edit.\n"
-  const outcome = try Effect.result(executeWiki("unconnected-large-wiki", storage, { op: "save", page: "decisions/0018-proofs", base: large, text: retainedText, key: "connect-large-edit" }).pipe(
-    Effect.provideService(WikiAuthority, { current: () => Effect.succeed(unconnected) }), Effect.provide(FetchHttpClient.layer),
-  ))
+  const outcome = try Effect.result(executeWiki("unconnected-large-wiki", storage, { op: "save", page: "decisions/0018-proofs", base: large, text: retainedText, key: "connect-large-edit" })
+    |> Effect.provideService(%, WikiAuthority, { current: () => Effect.succeed(unconnected) })
+    |> Effect.provide(%, FetchHttpClient.layer))
   const storedDraft = try promise(() => storage.get(`wiki/draft/${will.id}/decisions/0018-proofs`)) as { readonly page?: string; readonly text?: string; readonly blob?: number } | undefined
   // Read back the chunked draft through githubWikiHost and assert byte-for-byte hydration.
   const stubContents = HttpClient.make((request) => Effect.succeed(HttpClientResponse.fromWeb(request, HttpServerResponse.toWeb(HttpServerResponse.jsonUnsafe({ type: "file", sha: "rev-1", content: "IyBzdHViCg==", encoding: "base64" })))))
-  const readWithDraft = try executeWiki("read-draft-back", storage, { op: "read", page: "decisions/0018-proofs", base: "", text: "", key: "read-draft-back" }).pipe(
-    Effect.provideService(WikiAuthority, { current: () => Effect.succeed(unconnected) }), Effect.provideService(HttpClient.HttpClient, stubContents),
-  )
+  const readWithDraft = try (executeWiki("read-draft-back", storage, { op: "read", page: "decisions/0018-proofs", base: "", text: "", key: "read-draft-back" })
+    |> Effect.provideService(%, WikiAuthority, { current: () => Effect.succeed(unconnected) })
+    |> Effect.provideService(%, HttpClient.HttpClient, stubContents))
   // Verify raw text < 256 KiB (60 KiB of \u0001 -> 360 KiB JSON) spills into wiki/blob/.
   const store = try makeWikiStore()
   const host = try fixtureWikiHost(() => Effect.succeed(will), store)
   const blobsBeforeCtrl = [...storage.kv.keys()].filter((key) => key.startsWith("wiki/blob/")).length
   const ctrlText = roadmap.source + "\n" + "\u0001".repeat(60 * 1024)
-  const ctrlSaved = try executeWiki("ctrl-spill", storage, { op: "save", page: "roadmap", base: roadmap.source, text: ctrlText, key: "ctrl-spill-key" }).pipe(
-    Effect.provideService(WikiAuthority, { current: () => Effect.succeed(will) }), Effect.provideService(WikiHost, host), Effect.provide(FetchHttpClient.layer),
-  )
+  const ctrlSaved = try (executeWiki("ctrl-spill", storage, { op: "save", page: "roadmap", base: roadmap.source, text: ctrlText, key: "ctrl-spill-key" })
+    |> Effect.provideService(%, WikiAuthority, { current: () => Effect.succeed(will) })
+    |> Effect.provideService(%, WikiHost, host)
+    |> Effect.provide(%, FetchHttpClient.layer))
   const blobsAfterCtrl = [...storage.kv.keys()].filter((key) => key.startsWith("wiki/blob/")).length
   // Verify an unmarked (legacy) receipt without wiki/blob-req/* replays verbatim and rejects changed text.
   const legacyReq = { op: "save" as const, page: "roadmap", base: roadmap.source, text: roadmap.source + "\nLegacy.\n", key: "legacy-key" }
-  const legacyFirst = try executeWiki("legacy-host", storage, legacyReq).pipe(
-    Effect.provideService(WikiAuthority, { current: () => Effect.succeed(will) }), Effect.provideService(WikiHost, host), Effect.provide(FetchHttpClient.layer),
-  )
+  const legacyFirst = try (executeWiki("legacy-host", storage, legacyReq)
+    |> Effect.provideService(%, WikiAuthority, { current: () => Effect.succeed(will) })
+    |> Effect.provideService(%, WikiHost, host)
+    |> Effect.provide(%, FetchHttpClient.layer))
   const reqMarkersForLegacy = [...storage.kv.keys()].filter((key) => key.startsWith("wiki/blob-req/") && key.includes("legacy-key"))
-  const legacyReplay = try executeWiki("legacy-host", storage, legacyReq).pipe(
-    Effect.provideService(WikiAuthority, { current: () => Effect.succeed(will) }), Effect.provideService(WikiHost, host), Effect.provide(FetchHttpClient.layer),
-  )
-  const legacyTampered = try Effect.result(executeWiki("legacy-host", storage, { ...legacyReq, text: roadmap.source + "\nChanged.\n" }).pipe(
-    Effect.provideService(WikiAuthority, { current: () => Effect.succeed(will) }), Effect.provideService(WikiHost, host), Effect.provide(FetchHttpClient.layer),
-  ))
+  const legacyReplay = try (executeWiki("legacy-host", storage, legacyReq)
+    |> Effect.provideService(%, WikiAuthority, { current: () => Effect.succeed(will) })
+    |> Effect.provideService(%, WikiHost, host)
+    |> Effect.provide(%, FetchHttpClient.layer))
+  const legacyTampered = try Effect.result(executeWiki("legacy-host", storage, { ...legacyReq, text: roadmap.source + "\nChanged.\n" })
+    |> Effect.provideService(%, WikiAuthority, { current: () => Effect.succeed(will) })
+    |> Effect.provideService(%, WikiHost, host)
+    |> Effect.provide(%, FetchHttpClient.layer))
   try Effect.try(() => {
     expect(rejectedRead).toMatchObject({ _tag: "Failure", failure: { reason: "invalid", unwritten: true } })
     expect(rejectedMissing).toMatchObject({ _tag: "Failure", failure: { reason: "missing", unwritten: true } })
@@ -220,9 +222,9 @@ import { executeWiki } from "../worker/Wiki.vibe"
 it.live("an unconnected person keeps their reviewed text before credential connection, without a GitHub request", () => scoped(effect {
   const storage = try Effect.try(() => objectStorage()) as unknown as Storage
   const { connection: _connection, ...unconnected } = will
-  const outcome = try Effect.result(executeWiki("unconnected-wiki", storage, { op: "save", page: "roadmap", base: roadmap.source, text: roadmap.source + "\nRetain my edit.\n", key: "connect-edit" }).pipe(
-    Effect.provideService(WikiAuthority, { current: () => Effect.succeed(unconnected) }), Effect.provide(FetchHttpClient.layer),
-  ))
+  const outcome = try Effect.result(executeWiki("unconnected-wiki", storage, { op: "save", page: "roadmap", base: roadmap.source, text: roadmap.source + "\nRetain my edit.\n", key: "connect-edit" })
+    |> Effect.provideService(%, WikiAuthority, { current: () => Effect.succeed(unconnected) })
+    |> Effect.provide(%, FetchHttpClient.layer))
   const stored = try promise(() => storage.get(`wiki/draft/${will.id}/roadmap`))
   try Effect.try(() => {
     expect(outcome).toMatchObject({ _tag: "Failure", failure: { reason: "connect", unwritten: true } })

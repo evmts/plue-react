@@ -60,6 +60,6 @@ export function heldActions(holds: Held, answered: () => void) {
         return commands
       },
     }
-  }).pipe(Layer.provide(MockActions({ actor: "person" })))
+  }) |> Layer.provide(%, MockActions({ actor: "person" }))
   return { layer, release: () => gate.open() }
 }

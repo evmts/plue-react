@@ -40,13 +40,14 @@ effect function issueWorld() {
     if (reason !== "") throw new IssueFailure({ reason, unwritten: true })
     return try real.perform(request)
   } }
-  const authority: Issues.IssueAuthority.Shape = { current: () => Ref.get(identity).pipe(Effect.map(actor => ({ ...actor }))) }
+  const authority: Issues.IssueAuthority.Shape = { current: () => Ref.get(identity) |> Effect.map(%, actor => ({ ...actor })) }
   const serve = effect (path: string, method = "GET", body?: unknown) => {
     const request = try incoming(path, method, body)
-    return try Issues.serveIssues("bench-issues", storage).pipe(
-      Effect.provideService(HttpServerRequest.HttpServerRequest, request),
-      Effect.provideService(Issues.IssueAuthority, authority), Effect.provideService(IssueHost, host), Effect.provide(FetchHttpClient.layer),
-    )
+    return try (Issues.serveIssues("bench-issues", storage)
+      |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, request)
+      |> Effect.provideService(%, Issues.IssueAuthority, authority)
+      |> Effect.provideService(%, IssueHost, host)
+      |> Effect.provide(%, FetchHttpClient.layer))
   }
   const trace = try Config.withDefault(Config.Boolean("BENCH_TRACE_RECOVERY"), false)
   let ordinal = 0
@@ -150,13 +151,14 @@ effect function wikiWorld() {
     if (reason !== "") throw new WikiFailure({ reason, unwritten: true })
     return try real.perform(request)
   } }
-  const authority: Wiki.WikiAuthority.Shape = { current: () => Ref.get(identity).pipe(Effect.map(actor => ({ ...actor }))) }
+  const authority: Wiki.WikiAuthority.Shape = { current: () => Ref.get(identity) |> Effect.map(%, actor => ({ ...actor })) }
   const serve = effect (path: string, method = "GET", body?: unknown) => {
     const request = try incoming(path, method, body)
-    return try Wiki.serveWiki("bench-wiki", storage).pipe(
-      Effect.provideService(HttpServerRequest.HttpServerRequest, request),
-      Effect.provideService(Wiki.WikiAuthority, authority), Effect.provideService(WikiHost, host), Effect.provide(FetchHttpClient.layer),
-    )
+    return try (Wiki.serveWiki("bench-wiki", storage)
+      |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, request)
+      |> Effect.provideService(%, Wiki.WikiAuthority, authority)
+      |> Effect.provideService(%, WikiHost, host)
+      |> Effect.provide(%, FetchHttpClient.layer))
   }
   const call = effect (body: WikiRequest) => try decoded(try serve("/api/wiki", "POST", body))
   return { kv, storage, identity, store, fault, call, serve }

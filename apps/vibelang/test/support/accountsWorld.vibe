@@ -74,18 +74,16 @@ export effect function serve(setup: Accounts.Setup) {
 }
 
 export function get(origin: string, path: string, cookie = "") {
-  return HttpClientRequest.get(origin + path).pipe(
-    HttpClientRequest.setHeader("origin", ORIGIN),
-    HttpClientRequest.setHeader("cookie", cookie),
-  )
+  return HttpClientRequest.get(origin + path)
+    |> HttpClientRequest.setHeader(%, "origin", ORIGIN)
+    |> HttpClientRequest.setHeader(%, "cookie", cookie)
 }
 
 export function post(origin: string, path: string, body: unknown, cookie = "") {
-  return HttpClientRequest.post(origin + path).pipe(
-    HttpClientRequest.setHeader("origin", ORIGIN),
-    HttpClientRequest.setHeader("cookie", cookie),
-    HttpClientRequest.bodyJsonUnsafe(body),
-  )
+  return HttpClientRequest.post(origin + path)
+    |> HttpClientRequest.setHeader(%, "origin", ORIGIN)
+    |> HttpClientRequest.setHeader(%, "cookie", cookie)
+    |> HttpClientRequest.bodyJsonUnsafe(%, body)
 }
 
 export function cookieOf(response: HttpClientResponse.HttpClientResponse, name: string): string {

@@ -190,9 +190,8 @@ export effect function callFleetTool<E>(
   admins: ReadonlySet<string> = DeploymentPolicy.DEFAULT_ADMINS
 ): FleetToolResult!McpToolError {
   const runDb = <A>(prog: A!unknown!SqlClient.SqlClient) =>
-    Effect.provide(prog, database).pipe(
-      Effect.mapError(() => new McpToolError({ code: "unavailable", message: "Fleet database unavailable." }))
-    )
+    Effect.provide(prog, database)
+      |> Effect.mapError(%, () => new McpToolError({ code: "unavailable", message: "Fleet database unavailable." }))
 
   if (name === "fleet_heartbeat") {
     try requireFleetAccess(ctx, "mcp:write", admins)

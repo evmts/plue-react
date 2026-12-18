@@ -42,34 +42,31 @@ export class AlertsClient extends Context.Service<
         /** One `POST` of `body` to `route`: a `200` with a transaction took it; anything else is refused. */
         const post = (route: string, body: unknown) =>
           effect {
-            const response = try client.execute(
-              HttpClientRequest.post(`${options.origin}${route}`).pipe(HttpClientRequest.bodyJsonUnsafe(body)),
-            ).pipe(Effect.mapError(() => new ChannelNotTaken({})))
+            const response = try (client.execute(
+              HttpClientRequest.post(`${options.origin}${route}`) |> HttpClientRequest.bodyJsonUnsafe(%, body),
+            ) |> Effect.mapError(%, () => new ChannelNotTaken({})))
             try Effect.annotateCurrentSpan({ "http.response.status_code": response.status })
             if (response.status !== 200) {
-              const refusal = try response.json.pipe(Effect.flatMap(decodeRefusal), Effect.option)
+              const refusal = try (response.json |> Effect.flatMap(%, decodeRefusal) |> Effect.option(%))
               throw new ChannelNotTaken({
                 status: response.status,
                 ...Option.match(refusal, { onNone: () => ({}), onSome: ({ code }) => ({ code }) }),
               })
             }
-            try response.json.pipe(
-              Effect.flatMap(decodeTaken),
-              Effect.mapError(() => new ChannelNotTaken({ status: response.status })),
-            )
-          }.pipe((effect) =>
+            try (response.json
+              |> Effect.flatMap(%, decodeTaken)
+              |> Effect.mapError(%, () => new ChannelNotTaken({ status: response.status })))
+          }
             // Interrupting the request aborts its fetch, so a stalled body stops too.
-            Effect.timeoutOrElse(effect, {
+            |> Effect.timeoutOrElse(%, {
               duration: options.within ?? CHANNEL_WITHIN,
               orElse: () => Effect.fail(new ChannelNotTaken({})),
             })
-          )
         const set = (request: SetChannelRequest) =>
-          post(ALERT_CHANNELS_ROUTE, request).pipe(
-            Effect.withSpan("alerts.channel.set", { kind: "client", attributes: { "smithers.channel": request.channel } }),
-          )
+          post(ALERT_CHANNELS_ROUTE, request)
+            |> Effect.withSpan(%, "alerts.channel.set", { kind: "client", attributes: { "smithers.channel": request.channel } })
         const setLimits = (request: SandboxLimitsRequest) =>
-          post(SANDBOX_LIMITS_ROUTE, request).pipe(Effect.withSpan("sandbox.limits.set", { kind: "client" }))
+          post(SANDBOX_LIMITS_ROUTE, request) |> Effect.withSpan(%, "sandbox.limits.set", { kind: "client" })
         return AlertsClient.of({ set, setLimits })
       },
     )

@@ -12,9 +12,9 @@ import { agentSessionConfirmed, answerRefused, factoryOriginAccepted, offersCode
 import { readMockSession, writeMockSession, removeMockSession, activeSession, readPending, readSession, removePending, removeSession, writePending, writeSession, type PendingDevice } from "./session.vibe"
 
 /** The sign-in calls' transport: never follows a redirect, so a moved endpoint can't receive the device grant. */
-const FetchLive = FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "error" as const })))
+const FetchLive = FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "error" as const }))
 
-const waitDefault = Schema.Boolean.pipe(Schema.withDecodingDefaultKey(succeed(false)))
+const waitDefault = Schema.Boolean |> Schema.withDecodingDefaultKey(succeed(false))(%)
 export schema LoginInput { readonly wait: waitDefault }
 export schema LoginOutput {
   /** `started`/`pending` carry the person's code; `signed-in` carries the login. */
@@ -29,7 +29,7 @@ const DeviceRoute = Schema.Struct({ clientId: Schema.String })
 const DeviceSession = Schema.Struct({ cookie: Schema.String, login: Schema.String })
 
 /** `VIBELANG_GITHUB_WEB`: where GitHub's device flow lives, for the integration fixture; default github.com. */
-const githubWeb = Config.String("VIBELANG_GITHUB_WEB").pipe(Config.withDefault("https://github.com"))
+const githubWeb = Config.String("VIBELANG_GITHUB_WEB") |> Config.withDefault(%, "https://github.com")
 
 /** GitHub's device flow. Imported on first use, so commands other than `login` don't load the integrations package. */
 effect function githubAuth(clientId: string) {
@@ -81,10 +81,9 @@ effect function settle(flow: PendingDevice, origin: string, answer: GitHub.Auth.
     return "pending" as const
   }
   const client = try HttpClient.HttpClient
-  const response = try Effect.mapError(client.execute(HttpClientRequest.post(origin + "/api/auth/device").pipe(
-    HttpClientRequest.setHeader("origin", origin),
-    HttpClientRequest.bodyJsonUnsafe({ token: Redacted.value(answer.tokens.accessToken) }),
-  )), () => new SignInFailed({ message: `Sign-in at ${origin} can't be reached.` }))
+  const response = try Effect.mapError(client.execute(HttpClientRequest.post(origin + "/api/auth/device")
+    |> HttpClientRequest.setHeader(%, "origin", origin)
+    |> HttpClientRequest.bodyJsonUnsafe(%, { token: Redacted.value(answer.tokens.accessToken) })), () => new SignInFailed({ message: `Sign-in at ${origin} can't be reached.` }))
   if (!signInAnswered("session", response.status)) throw new SignInFailed({ message: `Sign-in at ${origin} was refused.` })
   const body = try Effect.mapError(response.json, () => new SignInFailed({ message: `Sign-in at ${origin} can't be understood.` }))
   const decoded = Schema.decodeUnknownOption(DeviceSession)(body)
@@ -147,7 +146,7 @@ effect function startLogin() {
   const client = try HttpClient.HttpClient
   const stored = try safeSettings(readSession())
   if (stored !== undefined && storedSessionUsable(stored.origin, origin, stored.cookie)) {
-    const response = try Effect.mapError(client.execute(HttpClientRequest.get(origin + "/api/auth/session").pipe(HttpClientRequest.setHeader("cookie", stored.cookie))), () => new SignInFailed({ message: "Sign-in can't be reached." }))
+    const response = try Effect.mapError(client.execute(HttpClientRequest.get(origin + "/api/auth/session") |> HttpClientRequest.setHeader(%, "cookie", stored.cookie)), () => new SignInFailed({ message: "Sign-in can't be reached." }))
     const body = response.json catch () => undefined
     const identity = Schema.decodeUnknownOption(Schema.Struct({ id: Schema.String, agent: Schema.optional(Schema.Boolean) }))(body)
     if (Option.isSome(identity) && agentSessionConfirmed(response.status, identity.value.id, identity.value.agent === true)) return "signed-in" as const
@@ -191,9 +190,9 @@ export effect function signOutSurface() {
       if (stored !== undefined && revokesRemote(factory.mode === "live", stored.cookie)) {
         provide FetchLive {
           const client = try HttpClient.HttpClient
-          const response = try Effect.mapError(client.execute(HttpClientRequest.post(stored.origin + "/api/auth/sign-out").pipe(
-            HttpClientRequest.setHeader("origin", stored.origin), HttpClientRequest.setHeader("cookie", stored.cookie),
-          )), () => new SignInFailed({ message: "Sign-out couldn't reach the factory." }))
+          const response = try Effect.mapError(client.execute(HttpClientRequest.post(stored.origin + "/api/auth/sign-out")
+            |> HttpClientRequest.setHeader(%, "origin", stored.origin)
+            |> HttpClientRequest.setHeader(%, "cookie", stored.cookie)), () => new SignInFailed({ message: "Sign-out couldn't reach the factory." }))
           if (!signInAnswered("sign-out", response.status)) throw new SignInFailed({ message: "Sign-out was refused." })
         }
       }

@@ -44,14 +44,12 @@ export interface Services<E = unknown, R = never> {
 }
 
 /** Reads `REPO_TREE_MAX_PATHS`. */
-export const maxTreePaths = Config.schema(Schema.Int.check(Schema.isGreaterThan(0)), "REPO_TREE_MAX_PATHS").pipe(
-  Config.withDefault(50_000),
-)
+export const maxTreePaths = Config.schema(Schema.Int.check(Schema.isGreaterThan(0)), "REPO_TREE_MAX_PATHS")
+  |> Config.withDefault(%, 50_000)
 
 /** Reads `REPO_MAX_REFS`. */
-export const maxRefs = Config.schema(Schema.Int.check(Schema.isGreaterThan(0)), "REPO_MAX_REFS").pipe(
-  Config.withDefault(1_000),
-)
+export const maxRefs = Config.schema(Schema.Int.check(Schema.isGreaterThan(0)), "REPO_MAX_REFS")
+  |> Config.withDefault(%, 1_000)
 
 /** Code Storage's codes for a repository, ref or path it doesn't have. */
 const MISSING = new Set(["not_found", "repository_not_found", "ref_not_found", "branch_not_found", "repository_deleted"])
@@ -73,10 +71,7 @@ const decodeRefs = Schema.decodeUnknownEffect(Schema.fromJsonString(RefsListing)
 
 /** Every page of a listing until `max` entries: what it holds, whether it stopped early, and the bytes it read. */
 const pages = <A, E>(
-  page: (cursor: string | undefined) => Effect.Effect<
-    { readonly items: ReadonlyArray<A>; readonly nextCursor: string | undefined; readonly bytesRead: number },
-    E
-  >,
+  page: (cursor: string | undefined) => { readonly items: ReadonlyArray<A>; readonly nextCursor: string | undefined; readonly bytesRead: number }!E,
   max: number,
 ) =>
   effect {
@@ -97,29 +92,29 @@ export const make = <E, R>(services: Services<E, R>) => {
   const { codeStorage, database, budgets } = services
 
   /** Refuses a miss once this month's reads are spent; a budget Postgres can't read is `unavailable`. */
-  const admitRead = Repos.readsSpent(budgets).pipe(
-    Effect.provide(database),
-    Effect.mapError(() => new ReadRefused({ code: "unavailable" })),
-    Effect.flatMap((spent) => (spent ? Effect.fail(new ReadRefused({ code: "capacity" })) : Effect.void)),
-  )
+  const admitRead = Repos.readsSpent(budgets)
+    |> Effect.provide(%, database)
+    |> Effect.mapError(%, () => new ReadRefused({ code: "unavailable" }))
+    |> Effect.flatMap(%, (spent) => (spent ? Effect.fail(new ReadRefused({ code: "capacity" })) : Effect.void))
 
   /** Adds what Code Storage served to this month's reads. A meter Postgres refuses is logged, and the read answers. */
   const meter = (bytes: number) =>
-    Repos.meterRead(bytes, budgets).pipe(
-      Effect.provide(database),
-      Effect.flatMap(RepoMetrics.recordSpend),
-      Effect.catchCause((cause) =>
-        Effect.logWarning("repo.meter").pipe(Effect.annotateLogs({ bytes, errorCode: codeOf(Cause.squash(cause)) }))
-      ),
-    )
+    Repos.meterRead(bytes, budgets)
+      |> Effect.provide(%, database)
+      |> Effect.flatMap(%, RepoMetrics.recordSpend)
+      |> Effect.catchCause(%, (cause) =>
+        Effect.logWarning("repo.meter") |> Effect.annotateLogs(%, { bytes, errorCode: codeOf(Cause.squash(cause)) })
+      )
 
   // A missing path at a known commit is genuinely absent. A missing commit isn't proof of absence on GitHub.
   const classifyMissing = (id: string, sha: string, error: CodeStorage.CodeStorageError) => {
     if (!MISSING.has(error.code)) return Effect.fail(refusedBy(error))
     return effect {
-      const head = try (Repos.readyHead(id).pipe(Effect.provide(database), Effect.mapError(() => new ReadRefused({ code: "unavailable" }))))
+      const head = try (Repos.readyHead(id)
+        |> Effect.provide(%, database)
+        |> Effect.mapError(%, () => new ReadRefused({ code: "unavailable" })))
       if (Option.isNone(head)) return try new ReadRefused({ code: "not_imported" })
-      const commit = try (codeStorage.listCommits(id, { ref: sha, limit: 1 }).pipe(Effect.result))
+      const commit = try (codeStorage.listCommits(id, { ref: sha, limit: 1 }) |> Effect.result(%))
       if (commit._tag === "Failure" && !MISSING.has(commit.failure.code)) return try refusedBy(commit.failure)
       if (commit._tag === "Success") try meter(commit.success.bytesRead)
       return try new ReadRefused({ code: commit._tag === "Success" && commit.success.commits.length > 0 ? "not_found" : "not_synced" })
@@ -180,19 +175,18 @@ export const make = <E, R>(services: Services<E, R>) => {
       { namespace: "repo.tree", parts: [id, sha] },
       effect {
         try admitRead
-        const { listing, bytesRead } = try (listAll(id, sha).pipe(Effect.catch((error) => classifyMissing(id, sha, error))))
+        const { listing, bytesRead } = try (listAll(id, sha) |> Effect.catch(%, (error) => classifyMissing(id, sha, error)))
         try meter(bytesRead)
         return { bytes: encoder.encode(JSON.stringify(listing)), metadata: {} }
       },
-    ).pipe(Effect.map((entry) => entry.bytes))
+    ) |> Effect.map(%, (entry) => entry.bytes)
   }
 
   /** How many files `owner/name` has at `sha`, read as `tree` reads them, so the list is cached for the first visit. */
   const files = (owner: string, name: string, sha: string) =>
-    tree(owner, name, sha).pipe(
-      Effect.flatMap((bytes) => Effect.orDie(decodeListing(decoder.decode(bytes)))),
-      Effect.map((listing) => listing.paths.length),
-    )
+    tree(owner, name, sha)
+      |> Effect.flatMap(%, (bytes) => Effect.orDie(decodeListing(decoder.decode(bytes))))
+      |> Effect.map(%, (listing) => listing.paths.length)
 
   /** One file of `owner/name` at `sha`: its bytes, and its git blob id when Code Storage sent one. */
   const blob = (owner: string, name: string, sha: string, path: string) => {
@@ -201,9 +195,8 @@ export const make = <E, R>(services: Services<E, R>) => {
       { namespace: "repo.blob", parts: [id, sha, path] },
       effect {
         try admitRead
-        const file = try (codeStorage.readFile(id, { path, ref: sha, maxBytes: MAX_BLOB_BYTES }).pipe(
-          Effect.catch((error) => classifyMissing(id, sha, error)),
-        ))
+        const file = try (codeStorage.readFile(id, { path, ref: sha, maxBytes: MAX_BLOB_BYTES })
+          |> Effect.catch(%, (error) => classifyMissing(id, sha, error)))
         try meter(file.bytes.length)
         const metadata: Record<string, string> = file.blobSha === undefined ? {} : { blobSha: file.blobSha }
         return { bytes: file.bytes, metadata }
@@ -218,16 +211,15 @@ export const make = <E, R>(services: Services<E, R>) => {
   const refs = (owner: string, name: string, ephemeralNames: ReadonlyArray<string> = []) => {
     const id = repoId(owner, name)
     return effect {
-      const head = try (Repos.readyHead(id).pipe(
-        Effect.provide(database),
-        Effect.mapError(() => new ReadRefused({ code: "unavailable" })),
-      ))
+      const head = try (Repos.readyHead(id)
+        |> Effect.provide(%, database)
+        |> Effect.mapError(%, () => new ReadRefused({ code: "unavailable" })))
       if (Option.isNone(head)) return try new ReadRefused({ code: "not_imported" })
       const entry = try ImmutableCache.readThrough(
         { namespace: "repo.refs", parts: [id, head.value.sha, String(head.value.refsChangedAt)] },
         effect {
           try admitRead
-          const { listing, bytesRead } = try (listRefs(id).pipe(Effect.mapError(refusedBy)))
+          const { listing, bytesRead } = try (listRefs(id) |> Effect.mapError(%, refusedBy))
           try meter(bytesRead)
           return { bytes: encoder.encode(JSON.stringify(listing)), metadata: {} }
         },
@@ -240,11 +232,10 @@ export const make = <E, R>(services: Services<E, R>) => {
       // across an access decision. Object reads remain pinned to SHA: both namespaces share Git objects.
       try admitRead
       const ephemeral = try (pages(
-        (cursor) => codeStorage.listBranches(id, { namespace: "ephemeral", cursor, limit: REFS_PAGE_SIZE }).pipe(
-          Effect.map((page) => ({ items: page.branches, nextCursor: page.nextCursor, bytesRead: page.bytesRead })),
-        ),
+        (cursor) => codeStorage.listBranches(id, { namespace: "ephemeral", cursor, limit: REFS_PAGE_SIZE })
+          |> Effect.map(%, (page) => ({ items: page.branches, nextCursor: page.nextCursor, bytesRead: page.bytesRead })),
         services.maxRefs,
-      ).pipe(Effect.mapError(refusedBy)))
+      ) |> Effect.mapError(%, refusedBy))
       try meter(ephemeral.bytesRead)
       const visible = new Set(ephemeralNames)
       const branches = new Map(listing.branches.map((branch) => [branch.name, branch]))
@@ -262,22 +253,20 @@ export const make = <E, R>(services: Services<E, R>) => {
   const download = (owner: string, name: string, sha: string, path: string) => effect {
     const id = repoId(owner, name)
     try admitRead
-    const file = try (codeStorage.streamFile(id, { path, ref: sha }).pipe(
-      Effect.catch((error) => classifyMissing(id, sha, error)),
-    ))
+    const file = try (codeStorage.streamFile(id, { path, ref: sha })
+      |> Effect.catch(%, (error) => classifyMissing(id, sha, error)))
     const context = try Effect.context<R>()
     const received = try Ref.make(0)
-    return { ...file, stream: file.stream.pipe(
-      Stream.mapError(refusedBy),
-      Stream.tap((chunk) => Ref.update(received, (bytes) => bytes + chunk.length)),
-      Stream.ensuring(effect {
+    return { ...file, stream: file.stream
+      |> Stream.mapError(%, refusedBy)
+      |> Stream.tap(%, (chunk) => Ref.update(received, (bytes) => bytes + chunk.length))
+      |> Stream.ensuring(%, effect {
         const bytes = try Ref.get(received)
         try meter(bytes)
         try Metric.update(RepoMetrics.readBytes, bytes)
-        try (Effect.logInfo("repo.download.closed").pipe(Effect.annotateLogs({ repoId: id, bytes })))
-      }),
-      Stream.provideContext(context),
-    ) }
+        try (Effect.logInfo("repo.download.closed") |> Effect.annotateLogs(%, { repoId: id, bytes }))
+      })
+      |> Stream.provideContext(%, context) }
   }
   return { tree, files, blob, refs, download }
 }
@@ -299,27 +288,27 @@ export const reader = (reads: ReturnType<typeof make<unknown, never>>, cache: La
     RepoReader,
     RepoReader.of({
       tree: (owner, name, sha) =>
-        reads.tree(owner, name, sha).pipe(
-          Effect.flatMap((bytes) => Effect.orDie(decodeListing(decoder.decode(bytes)))),
-          Effect.mapError(flowFailure),
-          Effect.provide(cache),
-        ),
-      refs: (owner, name) => reads.refs(owner, name).pipe(Effect.mapError(flowFailure), Effect.provide(cache)),
+        reads.tree(owner, name, sha)
+          |> Effect.flatMap(%, (bytes) => Effect.orDie(decodeListing(decoder.decode(bytes))))
+          |> Effect.mapError(%, flowFailure)
+          |> Effect.provide(%, cache),
+      refs: (owner, name) => reads.refs(owner, name)
+        |> Effect.mapError(%, flowFailure)
+        |> Effect.provide(%, cache),
       read: (owner, name, sha, path) =>
-        reads.blob(owner, name, sha, path).pipe(
-          Effect.map(({ bytes }): FileRead => {
+        reads.blob(owner, name, sha, path)
+          |> Effect.map(%, ({ bytes }): FileRead => {
             const text = textOf(bytes)
             return text === undefined
               ? { state: "binary", size: bytes.length }
               : { state: "text", contents: text, size: bytes.length }
-          }),
-          Effect.catchIf(
+          })
+          |> Effect.catchIf(%,
             (refused) => refused.code === "too_large",
-            (refused): Effect.Effect<FileRead> => Effect.succeed({ state: "too-large", size: refused.size ?? MAX_BLOB_BYTES + 1 }),
-          ),
-          Effect.mapError(flowFailure),
-          Effect.provide(cache),
-        ),
+            (refused): FileRead!! => Effect.succeed({ state: "too-large", size: refused.size ?? MAX_BLOB_BYTES + 1 }),
+          )
+          |> Effect.mapError(%, flowFailure)
+          |> Effect.provide(%, cache),
     }),
   )
 

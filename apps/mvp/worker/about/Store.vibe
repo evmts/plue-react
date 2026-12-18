@@ -45,18 +45,18 @@ export class StoreUnavailable extends Data.TaggedError("AboutStoreUnavailable")<
 /** The about read's store; `R` is what its effects need. */
 export interface AboutStore<R = never> {
   /** `repoId`'s row; none before anyone read it. */
-  readonly get: (repoId: string) => Effect.Effect<Option.Option<Kept>, StoreUnavailable, R>
+  readonly get: (repoId: string) => Option.Option<Kept>!StoreUnavailable!R
   /**
    * Takes `repoId`'s next read until `untilMs`, only when it is due at `nowMs` (no row, or `next_read_at` passed):
    * the generation when this caller holds it, `false` otherwise.
    */
-  readonly claim: (repoId: string, nowMs: number, untilMs: number, recoverAnonymous?: boolean) => Effect.Effect<string | false, StoreUnavailable, R>
+  readonly claim: (repoId: string, nowMs: number, untilMs: number, recoverAnonymous?: boolean) => (string | false)!StoreUnavailable!R
   /** Keeps an answer only for the matching claim generation, consuming it; `false` means superseded. */
-  readonly keep: (repoId: string, answer: KeptAnswer, generation: string) => Effect.Effect<boolean, StoreUnavailable, R>
+  readonly keep: (repoId: string, answer: KeptAnswer, generation: string) => boolean!StoreUnavailable!R
   /** Keeps GitHub's refusal with no read before `nextReadAtMs`; `not_found` also drops the answer. */
-  readonly refuse: (repoId: string, refusal: KeptRefusal, nextReadAtMs: number, via: Via | undefined, generation: string) => Effect.Effect<boolean, StoreUnavailable, R>
+  readonly refuse: (repoId: string, refusal: KeptRefusal, nextReadAtMs: number, via: Via | undefined, generation: string) => boolean!StoreUnavailable!R
   /** Remembers that the Smithers App isn't installed on `repoId`, until `untilMs`. */
-  readonly appAbsent: (repoId: string, untilMs: number) => Effect.Effect<void, StoreUnavailable, R>
+  readonly appAbsent: (repoId: string, untilMs: number) => void!StoreUnavailable!R
 }
 
 const iso = (ms: number) => new Date(ms).toISOString()
@@ -88,15 +88,14 @@ const keptOf = (row: Row): Kept => ({
 
 /** The store over `database`: each operation opens its own Postgres client, so none is held while GitHub answers. */
 export const postgres = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>): AboutStore<R> => {
-  const run = <A>(op: StoreUnavailable["op"], query: (sql: SqlClient.SqlClient) => Effect.Effect<A, unknown>) =>
+  const run = <A>(op: StoreUnavailable["op"], query: (sql: SqlClient.SqlClient) => A!unknown) =>
     (effect {
       const sql = try SqlClient.SqlClient
       return try query(sql)
-    }).pipe(
-      Effect.provide(database),
-      Effect.mapError(() => new StoreUnavailable({ op })),
-      Effect.withSpan(`repo.about.store.${op}`),
-    )
+    })
+      |> Effect.provide(%, database)
+      |> Effect.mapError(%, () => new StoreUnavailable({ op }))
+      |> Effect.withSpan(%, `repo.about.store.${op}`)
   return {
     get: (repoId) =>
       run("get", (sql) =>
@@ -148,6 +147,6 @@ export const postgres = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>)
       run("app_absent", (sql) =>
         sql`
           INSERT INTO repo_about (repo_id, app_absent_until) VALUES (${repoId}, ${iso(untilMs)}::timestamptz)
-          ON CONFLICT (repo_id) DO UPDATE SET app_absent_until = EXCLUDED.app_absent_until`.pipe(Effect.asVoid)),
+          ON CONFLICT (repo_id) DO UPDATE SET app_absent_until = EXCLUDED.app_absent_until` |> Effect.asVoid(%)),
   }
 }

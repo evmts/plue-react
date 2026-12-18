@@ -50,7 +50,7 @@ it("persistent wiki MCP operations preserve source and replay their reviews", as
   const clientLayer = Layer.unwrap(effect {
     const settings = try (try FileSystem.FileSystem).makeTempDirectoryScoped()
     return McpClient.layerStdio({ name: "Wiki benchmarks", version: "1", protocol: McpProtocol.v2025_11_25, timeout: "10 seconds", command: ChildProcess.make(try node(), [try serverPath(), "--mock"], { env: { XDG_CONFIG_HOME: settings }, extendEnv: true }) })
-  }).pipe(Layer.provide(platform))
+  }) |> Layer.provide(%, platform)
   const results = await runPromise(Effect.provide(effect {
     const client = try McpClient.McpClient
     const tools = try client.listTools()

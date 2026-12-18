@@ -134,7 +134,7 @@ export effect function make(store: Store) {
         const replayedTo = followCut(after, stored.seq)
         return Stream.concat(
           Stream.fromIterable(replay),
-          Stream.fromSubscription(live).pipe(Stream.filter((event) => fresh(event.seq, replayedTo))),
+          Stream.fromSubscription(live) |> Stream.filter(%, (event) => fresh(event.seq, replayedTo)),
         )
       }),
 

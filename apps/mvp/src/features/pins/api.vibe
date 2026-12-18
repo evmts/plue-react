@@ -7,6 +7,6 @@ export class PinClient extends Context.Service<PinClient, {
 }>()("@smthrs/mvp/pins/PinClient") {
   static readonly layer = (origin: string) => Layer.effect(PinClient, effect {
     const client = try HttpClient.HttpClient
-    return PinClient.of({ post: (payload, stamping) => client.execute(HttpClientRequest.post(`${origin}${PIN_ROUTE}${stamping ? "/stamp" : ""}`).pipe(HttpClientRequest.bodyJsonUnsafe(payload))) })
+    return PinClient.of({ post: (payload, stamping) => client.execute(HttpClientRequest.post(`${origin}${PIN_ROUTE}${stamping ? "/stamp" : ""}`) |> HttpClientRequest.bodyJsonUnsafe(%, payload)) })
   })
 }

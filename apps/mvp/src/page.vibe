@@ -3,7 +3,7 @@ import type { AppReloadReason } from "./reloadReason"
 
 // The page the app runs in, as an action may change it. main.tsx's start gives the window's; a test gives its own.
 
-export class Page extends Context.Service<Page, { readonly reload: (reason: AppReloadReason) => Effect.Effect<void> }>()(
+export class Page extends Context.Service<Page, { readonly reload: (reason: AppReloadReason) => void!! }>()(
   "@smthrs/mvp/Page",
 ) {
   /**
@@ -29,4 +29,4 @@ export const reload = (reason: AppReloadReason) =>
   (effect {
     const page = try Page
     try page.reload(reason)
-  }).pipe(Effect.annotateLogs({ feature: "app" }))
+  }) |> Effect.annotateLogs(%, { feature: "app" })

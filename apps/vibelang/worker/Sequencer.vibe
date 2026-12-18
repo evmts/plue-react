@@ -67,9 +67,9 @@ export effect function make(log: Log, dispatch?: Dispatch) {
   effect function state() {
     const current = try Ref.get(loaded)
     if (current !== undefined) return current
-    const events = try Schema.decodeUnknownEffect(Schema.Array(EventSchema))(try log.read()).pipe(
-      Effect.mapError(() => new Error("Invalid conversation events")), Effect.orDie,
-    )
+    const events = try (Schema.decodeUnknownEffect(Schema.Array(EventSchema))(try log.read())
+      |> Effect.mapError(%, () => new Error("Invalid conversation events"))
+      |> Effect.orDie(%))
     const restored: State = { conversation: replayLog(empty, events), log: events }
     try Ref.set(loaded, restored)
     return restored
@@ -115,7 +115,7 @@ export effect function make(log: Log, dispatch?: Dispatch) {
       const replayedTo = followCut(after, replay.length === 0 ? after : replay[replay.length - 1]!.seq)
       return Stream.concat(
         Stream.fromIterable(replay),
-        Stream.fromSubscription(live).pipe(Stream.filter((event) => fresh(event.seq, replayedTo))),
+        Stream.fromSubscription(live) |> Stream.filter(%, (event) => fresh(event.seq, replayedTo)),
       )
     })
   }
@@ -284,7 +284,7 @@ export effect function make(log: Log, dispatch?: Dispatch) {
     },
 
     /** Completes once `tour` no longer runs, with how it stopped: `finished`, or `ended` (failed or ended by the person). */
-    ended: (tour: string) => Effect.map(Stream.runLast(follow(0).pipe(Stream.takeUntil((event) => endsTour(event, tour)))), stoppedBy),
+    ended: (tour: string) => Effect.map(Stream.runLast(follow(0) |> Stream.takeUntil(%, (event) => endsTour(event, tour))), stoppedBy),
   }
 }
 

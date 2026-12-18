@@ -91,18 +91,20 @@ export interface Settings {
 }
 
 const minutes = (name: string, fallback: number) =>
-  Config.schema(Schema.Int.check(Schema.isGreaterThan(0)), name).pipe(Config.withDefault(fallback), Config.map(Duration.minutes))
+  Config.schema(Schema.Int.check(Schema.isGreaterThan(0)), name)
+    |> Config.withDefault(%, fallback)
+    |> Config.map(%, Duration.minutes)
 
 /** Reads {@link Settings} at program build. An App configuration that doesn't read leaves the App out. */
 export const settings = effect {
   const token = try ReadToken.fromConfig
   return {
     token,
-    apiBaseUrl: try (Config.String("GITHUB_API_URL").pipe(Config.withDefault(GitHubConfig.DEFAULT_API_URL))),
+    apiBaseUrl: try (Config.String("GITHUB_API_URL") |> Config.withDefault(%, GitHubConfig.DEFAULT_API_URL)),
     appSlug: try appSlug,
     freshFor: try minutes("REPO_ABOUT_FRESH_MINUTES", 10),
     anonymousFreshFor: try minutes("REPO_ABOUT_ANONYMOUS_FRESH_MINUTES", 60),
-    app: try (GitHubConfig.configured.pipe(Effect.orElseSucceed(() => Option.none<GitHubConfig.GitHubApp>()))),
+    app: try (GitHubConfig.configured |> Effect.orElseSucceed(%, () => Option.none<GitHubConfig.GitHubApp>())),
     allowed: try allowedRepositories,
   } satisfies Settings
 }
@@ -179,8 +181,8 @@ export interface Source<R = never> {
   readonly answer: (
     owner: string,
     name: string,
-    member: Effect.Effect<boolean>,
-  ) => Effect.Effect<Outcome, never, HttpClient.HttpClient | R>
+    member: boolean!!,
+  ) => Outcome!never!(HttpClient.HttpClient | R)
 }
 
 /** The token a read goes out with, and why the App's couldn't be had when the read fell back without it. */
@@ -233,19 +235,21 @@ export const make = <E, R>(
       id: string,
       appAbsentUntilMs: number | null,
       nowMs: number,
-      member: Effect.Effect<boolean>,
+      member: boolean!!,
       failed: Array<string>,
-    ): Effect.Effect<Chosen, never, HttpClient.HttpClient | R> =>
+    ): Chosen!never!(HttpClient.HttpClient | R) =>
       effect {
         let tokenError: string | undefined
         if (Option.isSome(app) && mayAct(app.value.repository, id) && !(appAbsentUntilMs !== null && appAbsentUntilMs > nowMs)) {
           const minted = try (effect {
             const tokens = Tokens.make({ app: try app.value.auth, keys: Option.none(), refresh: Function.constant(Effect.void) })
             return try tokens.forInstallation({ owner, name, id }, "contents")
-          }.pipe(Effect.provide(database), Effect.result))
+          }
+            |> Effect.provide(%, database)
+            |> Effect.result(%))
           if (minted._tag === "Success") return { via: "app", token: Option.some(minted.success) }
           if (minted.failure instanceof Tokens.TokenUnavailable && minted.failure.reason === "app_not_installed") {
-            try (store.appAbsent(id, nowMs + ms(APP_RECHECK)).pipe(Effect.catch(() => Effect.sync(() => void failed.push("app_absent")))))
+            try (store.appAbsent(id, nowMs + ms(APP_RECHECK)) |> Effect.catch(%, () => Effect.sync(() => void failed.push("app_absent"))))
           } else {
             tokenError = minted.failure instanceof Tokens.TokenUnavailable ? `token:${minted.failure.reason}` : codeOf(minted.failure)
           }
@@ -276,8 +280,10 @@ export const make = <E, R>(
           },
           // An explicit, empty environment: no ambient GITHUB_TOKEN chooses the account.
           {},
-        ).pipe(Effect.provideService(HttpClient.HttpClient, http), Effect.orDie))
-        const read = try ((Option.isSome(token) && (try Effect.sync(() => Curated.find(owner, name))) === undefined ? graphql : rest)(client, owner, name, options.appSlug).pipe(Effect.result))
+        )
+          |> Effect.provideService(%, HttpClient.HttpClient, http)
+          |> Effect.orDie(%))
+        const read = try ((Option.isSome(token) && (try Effect.sync(() => Curated.find(owner, name))) === undefined ? graphql : rest)(client, owner, name, options.appSlug) |> Effect.result(%))
         return { read, rateRemaining: try Ref.get(remaining) }
       }
 
@@ -290,13 +296,12 @@ export const make = <E, R>(
     const absentOnWeb = (owner: string, name: string) =>
       options.apiBaseUrl !== GitHubConfig.DEFAULT_API_URL
         ? Effect.succeed(false)
-        : Effect.flatMap(HttpClient.HttpClient, (client) =>
-            client.head(`${GITHUB_WEB}/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`)).pipe(
-            withUserAgent,
-            Effect.timeout(REQUEST_TIMEOUT),
-            Effect.map((response) => response.status === 404),
-            Effect.orElseSucceed(() => false),
-          )
+        : (Effect.flatMap(HttpClient.HttpClient, (client) =>
+            client.head(`${GITHUB_WEB}/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`))
+            |> withUserAgent(%)
+            |> Effect.timeout(%, REQUEST_TIMEOUT)
+            |> Effect.map(%, (response) => response.status === 404)
+            |> Effect.orElseSucceed(%, () => false))
 
     /** A fresh answer as a request's: the browser keeps it until it goes stale. */
     const answered = (kept: KeptAnswer, cache: "hit" | "miss", nowMs: number) => ({
@@ -322,8 +327,8 @@ export const make = <E, R>(
         if (read.rateRemaining !== undefined) {
           try Metric.update(Metric.withAttributes(RepoMetrics.aboutRateRemaining, { via: read.via }), read.rateRemaining)
         }
-        try (Effect.logWithLevel(read.outcome === "answered" ? "Info" : "Warn")("repo.about.read").pipe(
-          Effect.annotateLogs({
+        try (Effect.logWithLevel(read.outcome === "answered" ? "Info" : "Warn")("repo.about.read")
+          |> Effect.annotateLogs(%, {
             repoId: id,
             via: read.via,
             outcome: read.outcome,
@@ -333,20 +338,19 @@ export const make = <E, R>(
             ...(read.rateRemaining === undefined ? {} : { rateRemaining: read.rateRemaining }),
             ...(read.missing.length === 0 ? {} : { missing: read.missing.join(",") }),
             ...(read.tokenError === undefined ? {} : { tokenError: read.tokenError }),
-          }),
-        ))
+          }))
       }
 
     /**
      * Another request's first read of `id`, watched in the store from `startedMs` until it keeps an answer or a
      * refusal, for `timing.waitFor` at most; then the browser is asked to come back in `WAIT`.
      */
-    const awaitRead = (id: string, startedMs: number): Effect.Effect<Outcome, never, R> =>
+    const awaitRead = (id: string, startedMs: number): Outcome!never!R =>
       effect {
         while (true) {
           try Effect.sleep(timing.poll)
           // A store that can't answer now is nothing yet; the wait still ends at its deadline.
-          const row = Option.getOrUndefined(Option.flatten(try (store.get(id).pipe(Effect.option))))
+          const row = Option.getOrUndefined(Option.flatten(try (store.get(id) |> Effect.option(%))))
           const nowMs = try Clock.currentTimeMillis
           const waitedMs = nowMs - startedMs
           const answer = row === undefined ? undefined : Option.getOrUndefined(row.answer)
@@ -373,12 +377,12 @@ export const make = <E, R>(
       id: string,
       owner: string,
       name: string,
-      member: Effect.Effect<boolean>,
-    ): Effect.Effect<Outcome, never, HttpClient.HttpClient | R> =>
+      member: boolean!!,
+    ): Outcome!never!(HttpClient.HttpClient | R) =>
       effect {
         const failed: Array<string> = []
         const storeDown = <A>(op: string, fallback: A) => () => Effect.sync(() => (failed.push(op), fallback))
-        const kept = try (store.get(id).pipe(Effect.option))
+        const kept = try (store.get(id) |> Effect.option(%))
         const nowMs = try Clock.currentTimeMillis
         if (Option.isNone(kept)) {
           return { _tag: "Refused", code: "unavailable", cache: "wait", retryAfterMillis: ms(WAIT), store: ["get"] }
@@ -402,9 +406,8 @@ export const make = <E, R>(
           Option.isSome(row) && row.value.refusal === "rate_limited" &&
           (row.value.refusalVia === undefined || row.value.refusalVia === "anonymous")
         // Unknown ownership refuses both cold reads and refreshes; an outage never fans out to GitHub.
-        const claim = store.claim(id, nowMs, nowMs + ms(CLAIM), recoverAnonymous).pipe(
-          Effect.catch(storeDown("claim", undefined)),
-        )
+        const claim = store.claim(id, nowMs, nowMs + ms(CLAIM), recoverAnonymous)
+          |> Effect.catch(%, storeDown("claim", undefined))
         const claimed = (due || recoverAnonymous) && (try claim)
         if (claimed === undefined) {
           return { _tag: "Refused", code: "unavailable", cache: "wait", retryAfterMillis: ms(WAIT), ...extra() }
@@ -428,8 +431,7 @@ export const make = <E, R>(
         if (recoverAnonymous && Option.isNone(chosen.token)) {
           // Authentication could not be obtained: retain the anonymous quota hold without reading metadata.
           const held = Option.getOrThrow(row)
-          const saved = try (store.refuse(id, "rate_limited", held.nextReadAtMs!, held.refusalVia, claimed)
-            .pipe(Effect.catch(storeDown("refuse", false))))
+          const saved = try (store.refuse(id, "rate_limited", held.nextReadAtMs!, held.refusalVia, claimed) |> Effect.catch(%, storeDown("refuse", false)))
           return { _tag: "Refused", code: saved ? "rate_limited" : "unavailable", cache: saved ? "refusal" : "wait",
             retryAfterMillis: saved ? Math.max(1000, held.nextReadAtMs! - nowMs) : ms(WAIT),
             ...(held.refusalVia === undefined ? {} : { refusalVia: held.refusalVia }),
@@ -454,7 +456,7 @@ export const make = <E, R>(
           }
           const record: GitHubRead = { ...facts, outcome: missing.length === 0 ? "answered" : "partial", missing }
           try recorded(id, record)
-          const saved = try (store.keep(id, fresh, claimed).pipe(Effect.catch(storeDown("keep", false))))
+          const saved = try (store.keep(id, fresh, claimed) |> Effect.catch(%, storeDown("keep", false)))
           if (!saved) {
             return { _tag: "Refused", code: "unavailable", cache: "wait", retryAfterMillis: ms(WAIT),
               read: record, writeRejected: "keep", ...extra() }
@@ -478,7 +480,7 @@ export const make = <E, R>(
           missing: [],
         }
         try recorded(id, record)
-        const saved = try (store.refuse(id, refusal.code, nowMs + holdFor(refusal, nowMs), chosen.via, claimed).pipe(Effect.catch(storeDown("refuse", false))))
+        const saved = try (store.refuse(id, refusal.code, nowMs + holdFor(refusal, nowMs), chosen.via, claimed) |> Effect.catch(%, storeDown("refuse", false)))
         if (!saved) {
           return { _tag: "Refused", code: "unavailable", cache: "wait", retryAfterMillis: ms(WAIT),
             read: record, writeRejected: "refuse", ...extra() }
@@ -494,7 +496,7 @@ export const make = <E, R>(
       }
 
     const answer: Source<R>["answer"] = (owner, name, member) =>
-      resolve(repoId(owner, name), owner, name, member).pipe(Effect.withSpan("repo.about.answer"))
+      resolve(repoId(owner, name), owner, name, member) |> Effect.withSpan(%, "repo.about.answer")
 
     return { answer } satisfies Source<R>
   }

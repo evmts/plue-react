@@ -27,17 +27,17 @@ export effect function runStage(stage: "prepare" | "build" | "targets" | "browse
     : stage === "browser" ? ["exec", "playwright", "test", "--config", "fuzz/browser.config.ts"]
     : ["exec", "node", "--import=vibelang/register", "fuzz/coverage.vibe"]
   try withSpan(scoped(effect {
-    try Effect.logInfo("vibelang.fuzz.phase").pipe(Effect.annotateLogs({ stage, outcome: "started" }))
+    try (Effect.logInfo("vibelang.fuzz.phase") |> Effect.annotateLogs(%, { stage, outcome: "started" }))
     const process = try ChildProcess.make("pnpm", argv, { cwd: root, stdout: "inherit", stderr: "inherit", env: { ...bootstrap, E2E_PORT: port, E2E_4501: port, FUZZ_BUDGET: budget, FUZZ_SEED: seed, ...(settings.executions === undefined ? {} : { FUZZ_EXECUTIONS: String(settings.executions) }), ...(settings.floorOnly === true ? { FUZZ_FLOOR_ONLY: "1" } : {}), ...(settings.reportFiles === undefined ? {} : { FUZZ_REPORT_FILES: settings.reportFiles.join(" ") }), FUZZ_BROWSER: settings.browser === false ? "0" : "1", FUZZ_COLLECT_PARTIAL: coverage ? "1" : "0", ...(coverage && stage === "targets" ? { WORKERD_COVERAGE: "1", WORKERD_COVERAGE_DIR: "coverage/fuzz-unit/workerd-raw" } : {}), NODE_OPTIONS: "--import=vibelang/register", PLAYWRIGHT_BROWSERS_PATH: (try Path.Path).join(root, "node_modules/.cache/ms-playwright") }, extendEnv: false })
     const status = Number(try process.exitCode)
     try Metric.update(Metric.counter("vibelang_fuzz_phases", { incremental: true }), 1)
-    try Effect.logInfo("vibelang.fuzz.phase").pipe(Effect.annotateLogs({ stage, outcome: status === 0 ? "passed" : "failed", status }))
+    try (Effect.logInfo("vibelang.fuzz.phase") |> Effect.annotateLogs(%, { stage, outcome: status === 0 ? "passed" : "failed", status }))
     if (status !== 0) throw new FuzzPhaseFailed({ stage, status, reason: "exit" })
   }), `vibelang.fuzz.phase.${stage}`)
   } catch effect (error) => {
     if (error._tag === "FuzzPhaseFailed") throw error
     const reason = error._tag === "PlatformError" ? `${error.reason._tag}:${error.reason.module}.${error.reason.method}` : error._tag
-    try Effect.logError("vibelang.fuzz.phase").pipe(Effect.annotateLogs({ stage, outcome: "failed", reason }))
+    try (Effect.logError("vibelang.fuzz.phase") |> Effect.annotateLogs(%, { stage, outcome: "failed", reason }))
     throw new FuzzPhaseFailed({ stage, status: -1, reason })
   }
 }

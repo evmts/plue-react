@@ -39,7 +39,9 @@ it.live("in mock mode too, the tour after an ended one greets the person first",
     const factory = try Factory
     /** The first line the tour that starts after `after` says. */
     const firstLine = (after: number) => effect {
-      const events = Array.from(try Stream.runCollect(factory.events("again", after).pipe(Stream.takeUntil((event) => event.type === "ReplyDelta"), Stream.timeout("5 seconds"))))
+      const events = Array.from(try Stream.runCollect(factory.events("again", after)
+        |> Stream.takeUntil(%, (event) => event.type === "ReplyDelta")
+        |> Stream.timeout(%, "5 seconds")))
       const said = events.at(-1)
       return { types: events.map((event) => event.type), text: said?.type === "ReplyDelta" ? said.text : "" }
     }
@@ -67,7 +69,7 @@ it.live("an immediately ended queued tour releases the next post", () => scoped(
     try factory.tour("immediate")
     try factory.endTour("immediate")
     try factory.post("immediate", "after-ends", "Guest", "How do I install it?")
-    const events = Array.from(try Stream.runCollect(factory.events("immediate", 0).pipe(Stream.takeUntil(event => event.type === "ReplyFinished"))))
+    const events = Array.from(try Stream.runCollect(factory.events("immediate", 0) |> Stream.takeUntil(%, event => event.type === "ReplyFinished")))
     try Effect.try(() => {
       expect(events.filter(event => event.type === "TourEnded")).toHaveLength(2)
       expect(events.filter(event => event.type === "ReplyFinished")).toHaveLength(1)

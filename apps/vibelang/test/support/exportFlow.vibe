@@ -60,16 +60,15 @@ export effect function world(options: WorldOptions = {}) {
   const base = options.repository ?? mockRepository(sequencer)
   const names = options.names ?? REF_NAMES
   const repository = (options.wrap ?? ((each) => each))(base)
-  const flows = exportRegistration.pipe(
-    Layer.provideMerge(FlowEngine.layerMemory),
-    Layer.provide(Layer.mergeAll(
+  const flows = exportRegistration
+    |> Layer.provideMerge(%, FlowEngine.layerMemory)
+    |> Layer.provide(%, Layer.mergeAll(
       Layer.succeed(Stack, stackOf(sequencer, () => Effect.succeed(empty))),
       Layer.succeed(Caller, { principal: options.principal ?? MAINTAINER }),
       Layer.succeed(Repository.Repository, repository),
       Layer.succeed(ExportTarget, options.pace === undefined ? { names } : { names, pace: options.pace }),
-    )),
-    Layer.provide(Layer.succeed(Digest.Digest, try digestOf())),
-  )
+    ))
+    |> Layer.provide(%, Layer.succeed(Digest.Digest, try digestOf()))
   const engine = Context.get(try Layer.build(flows), FlowRuntime.FlowRuntime)
   let runs = 0
   return {

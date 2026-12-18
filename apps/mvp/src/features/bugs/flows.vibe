@@ -100,9 +100,8 @@ export const ReportBug = Flow.make("app/bug/report", {
   success: Reported,
   error: BugFailure,
   body: Node.capture({ context: ContextStep.name, send: SendStep.name }, (payload) =>
-    ContextStep.call(payload).pipe(
-      Node.bindPlanned(Node.capture({ send: SendStep.name }, (report) => SendStep.call(report))),
-    )),
+    ContextStep.call(payload)
+      |> Node.bindPlanned(%, Node.capture({ send: SendStep.name }, (report) => SendStep.call(report)))),
 }).annotate(Flow.Placement, Placement.client())
 
 /** The step: read the latest reports from ChatApi. */

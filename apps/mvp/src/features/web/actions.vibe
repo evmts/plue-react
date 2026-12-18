@@ -35,7 +35,7 @@ export const refusedPage = (page: { readonly url: string; readonly mode?: WebMod
     const mode = page.mode ?? "embed"
     const checked = try sync(() => checkUrl(page.url, mode, host.value.policy))
     if (checked.ok) return Option.none<Refusal>()
-    try recordOpening({ mode, door, outcome: "refused", reason: checked.reason }).pipe(withOpenSpan(mode))
+    try (recordOpening({ mode, door, outcome: "refused", reason: checked.reason }) |> withOpenSpan(mode)(%))
     return Option.some(checked.reason)
   }
 
@@ -54,7 +54,7 @@ export const openFromGesture = (page: { readonly url: string; readonly mode: Web
     if (!checked.ok) return false
     const opened = try sync(() => host.value.openTab(checked.page.href))
     if (!opened) return false
-    try recordOpening({ mode: "tab", door, outcome: "opened" }).pipe(withOpenSpan("tab"))
+    try (recordOpening({ mode: "tab", door, outcome: "opened" }) |> withOpenSpan("tab")(%))
     return true
   }
 
@@ -93,7 +93,7 @@ export const dispatchOpen = (page: { readonly url: string; readonly mode: WebMod
       ? "embedded"
       : "card"
     try recordOpening({ mode: page.mode, door, outcome, ...(opened === undefined ? {} : { framing: opened.framing }) })
-  }.pipe(withOpenSpan(page.mode))
+  } |> withOpenSpan(page.mode)(%)
 
 /**
  * A person's `app/web/open { url, mode? }` through `door`: a `tab` page opens straight from their gesture when the
@@ -113,4 +113,4 @@ export const openWebPage = (
   }
 
 /** A person opened a card's page in a new tab: their click on its Open button, door `view`. */
-export const cardOpened = recordOpening({ mode: "tab", door: "view", outcome: "opened" }).pipe(withOpenSpan("tab"))
+export const cardOpened = recordOpening({ mode: "tab", door: "view", outcome: "opened" }) |> withOpenSpan("tab")(%)

@@ -136,21 +136,19 @@ export const SandboxCall = Flow.make("sandbox/Call", {
   body: Node.capture(
     { tool: Tool.name, command: Command._tag, failed: ToolFailed.name, settle: Settle.name },
     ({ callId, ownerId, branch, call, saved }) =>
-      Node.succeed(call).pipe(
-        Node.branch({
+      Node.succeed(call)
+        |> Node.branch(%, {
           if: Node.capture({ tool: "run" }, (asked: SandboxTools.Call) => asked.tool === "run"),
           then: (run) =>
-            Command.call({ target: { branch, ownerId, callId }, call: run as Planned.Planned<typeof SandboxTools.Run.Type> })
-              .pipe(Node.map(Node.capture({ outcome: "done" }, ranOf))),
+            Command.call({ target: { branch, ownerId, callId }, call: run as Planned.Planned<typeof SandboxTools.Run.Type> }) |> Node.map(%, Node.capture({ outcome: "done" }, ranOf)),
           else: () => Tool.call({ branch, ownerId, callId, call }),
-        }),
-        Node.catch({
+        })
+        |> Node.catch(%, {
           onFailure: Node.capture({ failed: ToolFailed.name }, (error: Planned.Planned<CallError>) =>
             ToolFailed.call({ error })),
-        }),
-        Node.bindPlanned(Node.capture({ settle: Settle.name }, (outcome: Planned.Planned<Outcome>) =>
+        })
+        |> Node.bindPlanned(%, Node.capture({ settle: Settle.name }, (outcome: Planned.Planned<Outcome>) =>
           Settle.call({ callId, tool: call.tool, outcome, saved }))),
-      ),
   ),
 })
 
@@ -198,7 +196,9 @@ export const settle = effect (callId: string, outcome: Outcome, saved?: typeof S
         const name = try sync(() => savedNameOf(sequence))
         return (try replica.mark(name, saved.mark))!
       })
-      const id = try Uuid.v5(TEXT_NAMESPACE, `saved/${callId}`).pipe(Effect.provide(WebCrypto.layer), Effect.orDie)
+      const id = try (Uuid.v5(TEXT_NAMESPACE, `saved/${callId}`)
+        |> Effect.provide(%, WebCrypto.layer)
+        |> Effect.orDie(%))
       try sql`
         INSERT INTO text_updates (id, scope, text_id, data, seed, person_id)
         VALUES (${id}, ${`branch:${row.branchId}`}, ${saved.textId}, ${Base64.encode(update)}, false, ${row.personId})`
@@ -210,34 +210,32 @@ export const settle = effect (callId: string, outcome: Outcome, saved?: typeof S
 /** The steps over the host's `Machines` and `database`; each records ids, the tool and outcomes, never content. */
 export const steps = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) => {
   const tool = ({ branch, ownerId, callId, call }: typeof Tool.payloadSchema.Type) =>
-    Effect.flatMap(Machines, (machines) => machines.tool(branch, ownerId, callId, call)).pipe(
-      Effect.map(({ result, generation }): Outcome => ({ status: "done", result, generation })),
-      Effect.tapError(effect (error) => {
+    Effect.flatMap(Machines, (machines) => machines.tool(branch, ownerId, callId, call))
+      |> Effect.map(%, ({ result, generation }): Outcome => ({ status: "done", result, generation }))
+      |> Effect.tapError(%, effect (error) => {
         const details = error._tag === "@smthrs/mvp/branch/CheckoutFailed"
           ? try sync(() => checkoutDetails(error))
           : {}
-        try logWarning("sandbox.tool").pipe(
-          Effect.annotateLogs({ callId, branchId: branch.branchId, tool: call.tool, errorCode: codeOf(error),
-            ...details }),
-        )
-      }),
-      Effect.withSpan("sandbox.call.tool", {
+        try (logWarning("sandbox.tool")
+          |> Effect.annotateLogs(%, { callId, branchId: branch.branchId, tool: call.tool, errorCode: codeOf(error),
+            ...details }))
+      })
+      |> Effect.withSpan(%, "sandbox.call.tool", {
         attributes: { "smithers.branch.id": branch.branchId, "smithers.sandbox.tool": call.tool },
-      }),
-    )
+      })
 
   const failed = ({ error }: typeof ToolFailed.payloadSchema.Type) => Effect.succeed(failureOf(error))
 
   const record = ({ callId, tool, outcome, saved }: typeof Settle.payloadSchema.Type) =>
-    settle(callId, outcome, saved).pipe(
-      Effect.provide(database),
-      Effect.mapError(() => new SettleUnavailable()),
-      Effect.tap(({ settled }) => {
+    settle(callId, outcome, saved)
+      |> Effect.provide(%, database)
+      |> Effect.mapError(%, () => new SettleUnavailable())
+      |> Effect.tap(%, ({ settled }) => {
         const result = outcome.status === "done" ? "done" : outcome.failure
         return Effect.andThen(
           settled ? Metric.update(Metric.withAttributes(calls, { tool, outcome: result }), 1) : Effect.void,
-          Effect.logWithLevel(outcome.status === "done" ? "Info" : "Warn")("sandbox.call").pipe(
-            Effect.annotateLogs({
+          Effect.logWithLevel(outcome.status === "done" ? "Info" : "Warn")("sandbox.call")
+            |> Effect.annotateLogs(%, {
               callId,
               tool,
               outcome: result,
@@ -246,11 +244,9 @@ export const steps = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) =>
                 ? { exitCode: outcome.result.exitCode, timedOut: outcome.result.timedOut }
                 : {}),
             }),
-          ),
         )
-      }),
-      Effect.withSpan("sandbox.call.settle", { attributes: { "smithers.sandbox.call.id": callId } }),
-    )
+      })
+      |> Effect.withSpan(%, "sandbox.call.settle", { attributes: { "smithers.sandbox.call.id": callId } })
 
   return { tool, failed, record }
 }
@@ -268,5 +264,5 @@ export const registration = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E,
       ToolFailed.toLayer(implementation.failed),
       Settle.toLayer(implementation.record),
     ),
-  ).pipe(Layer.provideMerge(Action.layerImplementations))
+  ) |> Layer.provideMerge(%, Action.layerImplementations)
 }

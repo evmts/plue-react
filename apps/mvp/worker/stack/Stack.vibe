@@ -148,7 +148,7 @@ const recordRun = effect (sql: SqlClient.SqlClient, start: AttemptStart) => {
     base_ref = ${Option.isSome(below) ? below.value.branch : null} WHERE id = ${start.todoId}::uuid`
   try Metric.update(Metric.withAttributes(admissions, { base: Option.isSome(below) ? "after" : "default" }), 1)
   const requestedAtMs = try Clock.currentTimeMillis
-  try logInfo("todo.run.requested").pipe(annotateLogs({
+  try (logInfo("todo.run.requested") |> annotateLogs(%, {
     "smithers.execution.id": executionId, requestedAtMs,
     base: Option.isSome(below) ? "after" : "default",
   }))
@@ -217,7 +217,7 @@ export const apply = <E = never, R = never>(
     const startedAt = try Clock.currentTimeMillis
     const sql = try SqlClient.SqlClient
     const hash = try sync(() => payloadHash(change))
-    const applied = try sql.withTransaction(tap(effect {
+    const applied = try (sql.withTransaction(tap(effect {
       try WriteAuthority.bound
       if (!(try WriteAuthority.holds(options.session))) return { kind: "stale" } satisfies Applied
       try sql`INSERT INTO stacks (repo_id) VALUES (${change.repoId}) ON CONFLICT (repo_id) DO NOTHING`
@@ -372,10 +372,12 @@ export const apply = <E = never, R = never>(
         lanes: lanesOf(after),
       } as const
     }, result => result.kind === "applied" || result.kind === "repeated"
-      ? linkWork(change.repoId).pipe(andThen(options.retryGrant ?? Effect.void), andThen(options.session?.scope === undefined
+      ? (linkWork(change.repoId)
+        |> andThen(%, options.retryGrant ?? Effect.void)
+        |> andThen(%, options.session?.scope === undefined
         ? WriteAuthority.requireAtCommit(options.session)
         : ProtectedAuthority.requireAtCommit(options.session)))
-      : Effect.void)).pipe(catchTag("WriteAuthorityExpired", () => succeed({ kind: "stale" as const })))
+      : Effect.void)) |> catchTag(%, "WriteAuthorityExpired", () => succeed({ kind: "stale" as const })))
     const outcome = applied.kind === "applied"
       ? applied.receipt.outcome
       : applied.kind === "repeated"
@@ -401,9 +403,8 @@ export const apply = <E = never, R = never>(
     }
     try Metric.update(Metric.withAttributes(changes, { op: change.op.kind, outcome }), 1)
     try annotateCurrentSpan(fields)
-    try logWithLevel(applied.kind === "conflict" || applied.kind === "stale" ? "Warn" : "Info")("stack.apply").pipe(
-      annotateLogs(fields),
-    )
+    try (logWithLevel(applied.kind === "conflict" || applied.kind === "stale" ? "Warn" : "Info")("stack.apply")
+      |> annotateLogs(%, fields))
     if (applied.kind === "applied") {
       const { moved: _, lanes: __, ...rest } = applied
       return rest satisfies Applied
@@ -694,8 +695,8 @@ export const report = (attempt: RunAttempt, event: RunEvent, options: { readonly
       return { outcome: "applied", starts } satisfies Reported
     }, () => linkWork(attempt.repoId)))
     try Metric.update(Metric.withAttributes(reports, { kind: event.kind, outcome: reported.outcome }), 1)
-    try logWithLevel(reported.outcome === "stale" ? "Warn" : "Info")("stack.report").pipe(
-      annotateLogs({
+    try (logWithLevel(reported.outcome === "stale" ? "Warn" : "Info")("stack.report")
+      |> annotateLogs(%, {
         repoId: attempt.repoId,
         todoId: attempt.todoId,
         attemptId: attempt.attemptId,
@@ -706,8 +707,7 @@ export const report = (attempt: RunAttempt, event: RunEvent, options: { readonly
         ...(event.kind === "published" ? { prNumber: event.prNumber } : {}),
         ...(event.kind === "finished" ? { state: event.state, ...(event.failure ? { failure: event.failure } : {}) } : {}),
         starts: reported.starts.length,
-      }),
-    )
+      }))
     return reported
   }, "stack.report")
 

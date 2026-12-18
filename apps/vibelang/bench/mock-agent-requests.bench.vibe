@@ -13,13 +13,12 @@ import { artifact, workload, slow } from "./artifact.vibe"
  * conversation is what its events build. */
 effect function answer(factory: Factory.Shape, room: string) {
   let post = ""
-  const events = Array.from(try Stream.runCollect(factory.events(room, 0).pipe(
-    Stream.takeUntil(event => {
+  const events = Array.from(try Stream.runCollect(factory.events(room, 0)
+    |> Stream.takeUntil(%, event => {
       if (post === "" && event.type === "Posted" && event.clientId === "a") post = event.id
       return (event.type === "ReplyFinished" || event.type === "ReplyFailed") && post !== "" && event.id === replyIdOf(post)
-    }),
-    Stream.timeout("15 seconds"),
-  )))
+    })
+    |> Stream.timeout(%, "15 seconds")))
   const reply = events.reduce(apply, empty).entries.find(entry => entry.inReplyTo === post)!
   try Effect.try(() => { expect(reply.done).toBe(true); expect(reply.error).toBe("") })
   return { text: reply.text, events }
@@ -33,7 +32,7 @@ effect function ask(factory: Factory.Shape, room: string, prompt: string) {
 it("the mock agent requests a registered action and refuses unknown or borrowed authority", async ({ bench }) => {
   const result = await workload(bench, "mock-agent-actions", "async", async () => {
     await runPromise(scoped(effect {
-      provide BrowserFactory("http://benchmark.invalid", true, "maintainer").pipe(Layer.provide(FetchHttpClient.layer)) {
+      provide (BrowserFactory("http://benchmark.invalid", true, "maintainer") |> Layer.provide(%, FetchHttpClient.layer)) {
         const factory = try Factory
         const actions = try Actions
         const planned = try ask(factory, "plan", 'run /plan {"how":"append","epic":"","newEpic":"Benchmark","target":"","title":"Measure","task":"Check"}')
@@ -62,7 +61,7 @@ it("the mock agent requests a registered action and refuses unknown or borrowed 
 it("the mock agent files and splits issues and names an unavailable wiki draft", async ({ bench }) => {
   const result = await workload(bench, "mock-agent-content", "async", async () => {
     await runPromise(scoped(effect {
-      provide BrowserFactory("http://benchmark.invalid", true, "maintainer").pipe(Layer.provide(FetchHttpClient.layer)) {
+      provide (BrowserFactory("http://benchmark.invalid", true, "maintainer") |> Layer.provide(%, FetchHttpClient.layer)) {
         const factory = try Factory
         const before = try factory.issues!.read()
         const filed = try ask(factory, "file", "File an issue: Benchmark request")
@@ -104,23 +103,29 @@ it("retained mock replies fail visibly and retained tours resume without losing 
         ["demo-ownerless", [{ type: "Posted", seq: 1, id: "m1", clientId: "a", name: "Benchmark", text: "start a sandbox" }]],
       ]))
       const journal: MockJournal.Shape = {
-        read: room => Ref.get(journals).pipe(Effect.map(all => all.get(room) ?? [])),
+        read: room => Ref.get(journals) |> Effect.map(%, all => all.get(room) ?? []),
         write: (room, events) => Ref.update(journals, all => new Map(all).set(room, events)),
       }
-      provide mockFactoryFor("contributor").pipe(Layer.provide(Layer.succeed(MockJournal, journal))) {
+      provide (mockFactoryFor("contributor") |> Layer.provide(%, Layer.succeed(MockJournal, journal))) {
         const factory = try Factory
         try factory.post("demo-interrupted", "fresh", "Benchmark", "install")
         const post = (try (try ConversationRead).read("demo-interrupted", 0)).entries.find(entry => entry.clientId === "fresh")!
-        const events = Array.from(try Stream.runCollect(factory.events("demo-interrupted", 0).pipe(
-          Stream.takeUntil(event => event.type === "ReplyFinished" && event.id === replyIdOf(post.id)), Stream.timeout("15 seconds"),
-        )))
+        const events = Array.from(try Stream.runCollect(factory.events("demo-interrupted", 0)
+          |> Stream.takeUntil(%, event => event.type === "ReplyFinished" && event.id === replyIdOf(post.id))
+          |> Stream.timeout(%, "15 seconds")))
         const snapshot = try (try ConversationRead).read("demo-interrupted", 0)
         const old = snapshot.entries.find(entry => entry.id === "r1")!
         const next = snapshot.entries.find(entry => entry.inReplyTo === post.id)!
-        const walked = Array.from(try Stream.runCollect(factory.events("tour-retained", 0).pipe(Stream.takeUntil(event => event.type === "WalkthroughDriven"), Stream.timeout("15 seconds"))))
+        const walked = Array.from(try Stream.runCollect(factory.events("tour-retained", 0)
+          |> Stream.takeUntil(%, event => event.type === "WalkthroughDriven")
+          |> Stream.timeout(%, "15 seconds")))
         try factory.endTour("tour-retained")
-        const toured = Array.from(try Stream.runCollect(factory.events("tour-retained", 0).pipe(Stream.takeUntil(event => event.type === "TourEnded"), Stream.timeout("15 seconds"))))
-        try Stream.runDrain(factory.events("demo-ownerless", 0).pipe(Stream.takeUntil(event => event.type === "ReplyFinished" && event.id === "r1"), Stream.timeout("15 seconds")))
+        const toured = Array.from(try Stream.runCollect(factory.events("tour-retained", 0)
+          |> Stream.takeUntil(%, event => event.type === "TourEnded")
+          |> Stream.timeout(%, "15 seconds")))
+        try Stream.runDrain(factory.events("demo-ownerless", 0)
+          |> Stream.takeUntil(%, event => event.type === "ReplyFinished" && event.id === "r1")
+          |> Stream.timeout(%, "15 seconds"))
         const ownerless = (try (try ConversationRead).read("demo-ownerless", 0)).entries.find(entry => entry.inReplyTo === "m1")!
         const saved = try Ref.get(journals)
         try Effect.try(() => {
@@ -148,7 +153,7 @@ it("the mock agent starts its signed-in owner's sandbox", async ({ bench }) => {
   const seen: Array<{ text: string; id: string; status: string; unknown: string; stopped: string }> = []
   const result = await workload(bench, "mock-agent-sandbox-start", "async", async () => {
     await runPromise(scoped(effect {
-      provide BrowserFactory("http://benchmark.invalid", true, "maintainer").pipe(Layer.provide(FetchHttpClient.layer)) {
+      provide (BrowserFactory("http://benchmark.invalid", true, "maintainer") |> Layer.provide(%, FetchHttpClient.layer)) {
         const factory = try Factory
         const asked = try ask(factory, "sandbox", "start a sandbox")
         const running = try factory.sandbox("sandbox")
@@ -177,13 +182,15 @@ it("a restored journal with a repeated event number keeps only the events its re
       { type: "Posted", seq: 3, id: "m3", clientId: "d", name: "Benchmark", text: "third" },
     ]]]))
     const journal: MockJournal.Shape = {
-      read: room => Ref.get(journals).pipe(Effect.map(all => all.get(room) ?? [])),
+      read: room => Ref.get(journals) |> Effect.map(%, all => all.get(room) ?? []),
       write: (room, events) => Ref.update(journals, all => new Map(all).set(room, events)),
     }
-    provide mockFactoryFor("contributor").pipe(Layer.provide(Layer.succeed(MockJournal, journal))) {
+    provide (mockFactoryFor("contributor") |> Layer.provide(%, Layer.succeed(MockJournal, journal))) {
       const factory = try Factory
       // Following the conversation opens and restores it, as the page does; a bare read opens nothing.
-      const replayed = Array.from(try Stream.runCollect(factory.events("demo-trimmed", 0).pipe(Stream.takeUntil(event => event.seq === 3), Stream.timeout("15 seconds"))))
+      const replayed = Array.from(try Stream.runCollect(factory.events("demo-trimmed", 0)
+        |> Stream.takeUntil(%, event => event.seq === 3)
+        |> Stream.timeout(%, "15 seconds")))
       const restored = try (try ConversationRead).read("demo-trimmed", 0)
       try factory.post("demo-trimmed", "fresh", "Benchmark", "fourth")
       const written = (try Ref.get(journals)).get("demo-trimmed") ?? []

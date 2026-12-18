@@ -36,12 +36,14 @@ export interface Settings {
 }
 
 const minutes = (name: string, fallback: number) =>
-  Config.schema(Schema.Int.check(Schema.isGreaterThan(0)), name).pipe(Config.withDefault(fallback), Config.map(Duration.minutes))
+  Config.schema(Schema.Int.check(Schema.isGreaterThan(0)), name)
+    |> Config.withDefault(%, fallback)
+    |> Config.map(%, Duration.minutes)
 
 /** Reads {@link Settings} at program build (never inside a request handler). */
 export const settings = effect {
   const token = try ReadToken.fromConfig
-  const apiBaseUrl = try Config.String("GITHUB_API_URL").pipe(Config.withDefault(GitHubConfig.DEFAULT_API_URL))
+  const apiBaseUrl = try (Config.String("GITHUB_API_URL") |> Config.withDefault(%, GitHubConfig.DEFAULT_API_URL))
   const freshFor = try minutes("PROFILE_FRESH_MINUTES", 10)
   const anonymousFreshFor = try minutes("PROFILE_ANONYMOUS_FRESH_MINUTES", 60)
   return { token, apiBaseUrl, freshFor, anonymousFreshFor } satisfies Settings
@@ -120,23 +122,21 @@ export const make = <R>(
     const remaining = try Ref.make<number | undefined>(undefined)
     const base = try HttpClient.HttpClient
     const watched = HttpClient.make((request) =>
-      base.execute(request).pipe(
-        tap((response) => Ref.update(remaining, (current) => least(current, response.headers["x-ratelimit-remaining"]))),
-      )
+      base.execute(request)
+        |> tap(%, (response) => Ref.update(remaining, (current) => least(current, response.headers["x-ratelimit-remaining"])))
     )
-    const read = try GitHub.GitHubClient.make(
+    const read = try (GitHub.GitHubClient.make(
       {
         apiBaseUrl: options.apiBaseUrl,
         requestTimeout: REQUEST_TIMEOUT,
         ...(Option.isSome(token) ? { token: Redacted.value(token.value) } : {}),
       },
       {},
-    ).pipe(
-      mapError(() => new ProfileRefused({ code: "github_unavailable", stage: "owner" })),
-      flatMap((client) => (Option.isSome(token) ? graphql(client, owner) : rest(client, owner))),
-      Effect.provideService(HttpClient.HttpClient, watched),
-      result,
     )
+      |> mapError(%, () => new ProfileRefused({ code: "github_unavailable", stage: "owner" }))
+      |> flatMap(%, (client) => (Option.isSome(token) ? graphql(client, owner) : rest(client, owner)))
+      |> Effect.provideService(%, HttpClient.HttpClient, watched)
+      |> result(%))
     const rateRemaining = try Ref.get(remaining)
     return { read, rateRemaining }
   }
@@ -144,13 +144,12 @@ export const make = <R>(
   const absentOnWeb = (owner: string) =>
     options.apiBaseUrl !== GitHubConfig.DEFAULT_API_URL
       ? succeed(false)
-      : flatMap(HttpClient.HttpClient, (client) =>
-          client.head(`${GITHUB_WEB}/${encodeURIComponent(owner)}`)).pipe(
-          withUserAgent,
-          timeout(REQUEST_TIMEOUT),
-          map((response) => response.status === 404),
-          orElseSucceed(() => false),
-        )
+      : (flatMap(HttpClient.HttpClient, (client) =>
+          client.head(`${GITHUB_WEB}/${encodeURIComponent(owner)}`))
+          |> withUserAgent(%)
+          |> timeout(%, REQUEST_TIMEOUT)
+          |> map(%, (response) => response.status === 404)
+          |> orElseSucceed(%, () => false))
 
   const answered = (kept: KeptAnswer, cache: "hit" | "miss", nowMs: number) => ({
     _tag: "Answered" as const,
@@ -169,8 +168,8 @@ export const make = <R>(
 
   const recorded = effect (read: GitHubReadRecord) => {
     try Metric.update(Metric.withAttributes(ProfileMetrics.profileReads, { via: read.via, outcome: read.outcome }), 1)
-    try logWithLevel(read.outcome === "answered" ? "Info" : "Warn")("profile.read").pipe(
-      annotateLogs({
+    try (logWithLevel(read.outcome === "answered" ? "Info" : "Warn")("profile.read")
+      |> annotateLogs(%, {
         via: read.via,
         outcome: read.outcome,
         durationMs: read.durationMs,
@@ -178,15 +177,14 @@ export const make = <R>(
         ...(read.upstreamStatus === undefined ? {} : { upstreamStatus: read.upstreamStatus }),
         ...(read.rateRemaining === undefined ? {} : { rateRemaining: read.rateRemaining }),
         ...(read.missing.length === 0 ? {} : { missing: read.missing.join(",") }),
-      }),
-    )
+      }))
   }
 
   const awaitRead = (key: string, startedMs: number): Outcome!never!R =>
     withSpan(effect {
       while (true) {
         try sleep(timing.poll)
-        const row = Option.getOrUndefined(Option.flatten(try store.get(key).pipe(option)))
+        const row = Option.getOrUndefined(Option.flatten(try (store.get(key) |> option(%))))
         const nowMs = try Clock.currentTimeMillis
         const waitedMs = nowMs - startedMs
         const answer = row === undefined ? undefined : Option.getOrUndefined(row.answer)
@@ -322,6 +320,6 @@ export const make = <R>(
   }
 
   return {
-    answer: (owner) => resolve(profileKey(owner), owner).pipe(withSpan("profile.answer")),
+    answer: (owner) => resolve(profileKey(owner), owner) |> withSpan(%, "profile.answer"),
   }
 }

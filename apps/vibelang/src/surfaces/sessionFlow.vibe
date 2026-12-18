@@ -16,15 +16,15 @@ const Logout = Action.make("vibelang/session/logout", { payload: {}, success: St
 const Operation = Flow.make("vibelang/Session", {
   description: "Changes the CLI and MCP sign-in through a private journaled action.",
   payload: { step: Schema.Literals(["login", "poll", "logout"]) }, success: Status, error: SignInFailed,
-  body: Node.capture({}, (payload) => Node.succeed(payload.step).pipe(Node.branch({
+  body: Node.capture({}, (payload) => Node.succeed(payload.step) |> Node.branch(%, {
     if: Node.capture({}, (step) => step === "login"),
     then: () => Login.call({}),
-    else: (step) => Node.succeed(step).pipe(Node.branch({
+    else: (step) => Node.succeed(step) |> Node.branch(%, {
       if: Node.capture({}, (step) => step === "poll"),
       then: () => PollSession.call({}),
       else: () => Logout.call({}),
-    })),
-  }))),
+    }),
+  })),
 })
 const Check = Action.make("vibelang/session/check", { payload: {}, success: Poll.CheckResult(Status) })
 const Wait = Poll.make("vibelang/SessionWait", {
@@ -35,7 +35,7 @@ const Wait = Poll.make("vibelang/SessionWait", {
 effect function observe(step: string, program: Status!SignInFailed) {
   return try withSpan(onExit(program, result => effect {
     const outcome = Exit.isSuccess(result) ? result.value : "failed"
-    try logInfo("vibelang.session").pipe(annotateLogs({ step, outcome }))
+    try (logInfo("vibelang.session") |> annotateLogs(%, { step, outcome }))
     try Metric.update(Metric.withAttributes(Metric.counter("vibelang_session_steps", { incremental: true }), { step, outcome }), 1)
   }), "vibelang.session." + step)
 }
@@ -70,7 +70,11 @@ export effect function waitForSignIn<R>(check: Status!SignInFailed!R) {
     const output = observe("poll", Effect.provide(check, captured)) catch () => "failed" as const
     return { satisfied: output !== "pending", output }
   })
-  const registration = Interpreter.layer(Wait).pipe(Layer.provideMerge(implementations), Layer.provideMerge(Poll.layer), Layer.provideMerge(Sleep.layer), Layer.provideMerge(Action.layerImplementations))
+  const registration = Interpreter.layer(Wait)
+    |> Layer.provideMerge(%, implementations)
+    |> Layer.provideMerge(%, Poll.layer)
+    |> Layer.provideMerge(%, Sleep.layer)
+    |> Layer.provideMerge(%, Action.layerImplementations)
   const root = try privateSettings()
   const id = try Effect.provide(effect { return try (try SecureRandom.SecureRandom).uuidV4() }, SecureRandom.layerWebCrypto)
   const { NodeRuntime } = try promise(() => import("@smthrs/platform-node"))

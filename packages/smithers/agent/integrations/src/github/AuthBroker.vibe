@@ -100,7 +100,7 @@ export function observed<A, E, R>(step: string, body: A!E!R) {
 }
 effect function record(step: string, outcome: string) {
   try Metric.update(Metric.withAttributes(Metric.counter("smithers_auth_broker_steps", { incremental: true }), { step, outcome }), 1)
-  try Effect.logInfo("auth.broker").pipe(Effect.annotateLogs({ step, outcome }))
+  try (Effect.logInfo("auth.broker") |> Effect.annotateLogs(%, { step, outcome }))
 }
 
 const revocationRetry = RetryPolicy.make({ initialMs: 100, factor: 2, maxMs: 1_000, maxAttempts: 3 })
@@ -118,12 +118,12 @@ export effect function discard(github: Auth.GitHubAuth["Service"], token: Redact
   try withSpan(effect {
     const outcome = revocation catch effect () => {
       try Metric.update(Metric.counter("smithers_auth_broker_revocation_failures", { incremental: true }), 1)
-      try Effect.logWarning("auth.broker.revoke").pipe(Effect.annotateLogs({ outcome: "failed" }))
+      try (Effect.logWarning("auth.broker.revoke") |> Effect.annotateLogs(%, { outcome: "failed" }))
       return "failed"
     }
     if (outcome === "failed") return
     try Metric.update(Metric.counter("smithers_auth_broker_revocations", { incremental: true }), 1)
-    try Effect.logInfo("auth.broker.revoke").pipe(Effect.annotateLogs({ outcome: "revoked" }))
+    try (Effect.logInfo("auth.broker.revoke") |> Effect.annotateLogs(%, { outcome: "revoked" }))
   }, "auth.broker.revoke")
 }
 
@@ -131,10 +131,10 @@ export effect function discard(github: Auth.GitHubAuth["Service"], token: Redact
 export effect function memoryStore(): Store!! {
   const rows = try Ref.make(new Map<string, { binding: string; value: string; expires: number }>())
   return {
-    peek: (key, binding, now) => Ref.get(rows).pipe(Effect.map(rows => {
+    peek: (key, binding, now) => Ref.get(rows) |> Effect.map(%, rows => {
       const row = rows.get(key)
       return row === undefined || !Policy.liveRecord(row.binding, binding, row.expires, now) ? undefined : row.value
-    })),
+    }),
     insert: (key, binding, value, expires) => Ref.modify(rows, rows => {
       if (rows.has(key)) return [false, rows]
       const next = new Map(rows)
@@ -174,9 +174,8 @@ export effect function site(options: { readonly origin: string; readonly brokerO
     exchange: (signed: string) => observed("site_exchange", (effect {
       const ambient = try HttpClient.HttpClient
       const http = try checked(Effect.try(() => forCredentials(ambient)))
-      const response = try checked(http.execute(HttpClientRequest.post(options.brokerOrigin + EXCHANGE).pipe(
-        HttpClientRequest.bodyJsonUnsafe({ origin: options.origin, request: signed }),
-      )))
+      const response = try checked(http.execute(HttpClientRequest.post(options.brokerOrigin + EXCHANGE)
+        |> HttpClientRequest.bodyJsonUnsafe(%, { origin: options.origin, request: signed })))
       if (response.status !== 200) throw refused()
       const identity = try checked(Schema.decodeUnknownEffect(Identity)(try checked(response.json)))
       if (!Number.isSafeInteger(identity.id) || identity.id <= 0 || !isOwner(identity.login)) throw refused()
@@ -184,7 +183,7 @@ export effect function site(options: { readonly origin: string; readonly brokerO
     }) |> timeoutOrElse(%, {
       duration: DEFAULT_REQUEST_TIMEOUT,
       orElse: effect () => { throw refused() },
-    })).pipe(Effect.provideService(HttpClient.TracerDisabledWhen, () => true)),
+    })) |> Effect.provideService(%, HttpClient.TracerDisabledWhen, () => true),
   }
 }
 
@@ -421,7 +420,9 @@ function withCookie(origin: string, response: HttpServerResponse.HttpServerRespo
 const consentPost = (request: HttpServerRequest.HttpServerRequest, origin: string) =>
   (request.headers.origin === origin || request.headers.origin === "null") && request.headers["sec-fetch-site"] === "same-origin" && !(Number(request.headers["content-length"]) > CONSENT_BODY)
 /** The request reads its body once; a second read answers the same text. */
-const bodyOf = (request: HttpServerRequest.HttpServerRequest, limit: number) => checked(request.text.pipe(Effect.provideService(HttpServerRequest.MaxBodySize, ByteSize.bytes(limit)), Effect.timeout("3 seconds")))
+const bodyOf = (request: HttpServerRequest.HttpServerRequest, limit: number) => checked(request.text
+  |> Effect.provideService(%, HttpServerRequest.MaxBodySize, ByteSize.bytes(limit))
+  |> Effect.timeout(%, "3 seconds"))
 /** GitHub's callback for a cancel: an error and no code. */
 const cancelled = (url: URL) => url.searchParams.has("error") && !url.searchParams.has("code")
 const decodeExchange = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Struct({ origin: Schema.String, request: Schema.String })))

@@ -173,22 +173,20 @@ export const bell = (alert: Fleet.Alert, home: string) =>
 
 /** The bell step over `database`, with its `fleet.alert.bell` line, span and count: the alert and a count, never who. */
 export const observedBell = <E, R>(alert: Fleet.Alert, home: string, database: Layer.Layer<SqlClient.SqlClient, E, R>) =>
-  bell(alert, home).pipe(
-    Effect.provide(database),
-    Effect.tapError((error) =>
-      Effect.logWarning("fleet.alert.bell").pipe(Effect.annotateLogs({ alertId: alert.alertId, errorCode: codeOf(error) }))
-    ),
-    Effect.mapError(() => new FleetAlertUnavailable({ reason: "database" })),
-    Effect.tap((belled) =>
+  bell(alert, home)
+    |> Effect.provide(%, database)
+    |> Effect.tapError(%, (error) =>
+      Effect.logWarning("fleet.alert.bell") |> Effect.annotateLogs(%, { alertId: alert.alertId, errorCode: codeOf(error) })
+    )
+    |> Effect.mapError(%, () => new FleetAlertUnavailable({ reason: "database" }))
+    |> Effect.tap(%, (belled) =>
       Effect.andThen(
         Metric.update(Metric.withAttributes(bells, { kind: alert.kind }), belled.recipients),
-        Effect.logInfo("fleet.alert.bell").pipe(
-          Effect.annotateLogs({ alertId: alert.alertId, kind: alert.kind, ...belled }),
-        ),
+        Effect.logInfo("fleet.alert.bell")
+          |> Effect.annotateLogs(%, { alertId: alert.alertId, kind: alert.kind, ...belled }),
       )
-    ),
-    Effect.withSpan("fleet.alert.bell", { attributes: { "smithers.fleet_alert.id": alert.alertId } }),
-  )
+    )
+    |> Effect.withSpan(%, "fleet.alert.bell", { attributes: { "smithers.fleet_alert.id": alert.alertId } })
 
 /**
  * What a shared channel says of an incident (decision 0149): its kind (`KIND_WORDS`), its repository,
@@ -206,7 +204,7 @@ export const deliver = (request: { readonly alertId: string; readonly channel: C
     Effect.flatMap(SqlClient.SqlClient, (sql) =>
       sql<{ readonly kind: Fleet.Kind; readonly repoId: string; readonly href: string }>`
         SELECT kind, repo_id AS "repoId", href FROM fleet_alerts WHERE id = ${request.alertId}`
-    ).pipe(Effect.map((rows) => Option.map(Option.fromNullishOr(rows[0]), noticeOf))))
+    ) |> Effect.map(%, (rows) => Option.map(Option.fromNullishOr(rows[0]), noticeOf)))
 
 /** The delivery step over `database`, with its records (`AlertDelivery.observed`): `fleet.alert.delivery`. */
 export const observedDeliver = <E, R>(
@@ -235,7 +233,9 @@ export const registration = <E, R>(
       Bell.toLayer((alert) => observedBell(alert, home, database)),
       Deliver.toLayer((request) => observedDeliver(request, database)),
     ),
-  ).pipe(Layer.provide(channels), Layer.provideMerge(Action.layerImplementations))
+  )
+    |> Layer.provide(%, channels)
+    |> Layer.provideMerge(%, Action.layerImplementations)
 
 // ─── ops/RunnerHealth ─────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -308,43 +308,40 @@ export const offline = (offlineSeconds: number) =>
 export const check = <E, R>(
   database: Layer.Layer<SqlClient.SqlClient, E, R>,
   offlineSeconds: number,
-  start: (alert: Fleet.Alert) => Effect.Effect<void, unknown>,
+  start: (alert: Fleet.Alert) => void!unknown,
 ) =>
 (_window: Flows.Window) =>
-  offline(offlineSeconds).pipe(
-    Effect.provide(database),
-    Effect.flatMap((alerts) => Effect.as(Effect.forEach(alerts, start, { discard: true }), alerts.length)),
-    Effect.tapError((error) =>
+  offline(offlineSeconds)
+    |> Effect.provide(%, database)
+    |> Effect.flatMap(%, (alerts) => Effect.as(Effect.forEach(alerts, start, { discard: true }), alerts.length))
+    |> Effect.tapError(%, (error) =>
       Effect.andThen(
         Metric.update(Metric.withAttributes(checks, { outcome: "failed" }), 1),
-        Effect.logWarning("runner.health").pipe(Effect.annotateLogs({ outcome: "failed", errorCode: codeOf(error) })),
+        Effect.logWarning("runner.health") |> Effect.annotateLogs(%, { outcome: "failed", errorCode: codeOf(error) }),
       )
-    ),
-    Effect.mapError(() => new FleetAlertUnavailable({ reason: "database" })),
-    Effect.tap((count) =>
+    )
+    |> Effect.mapError(%, () => new FleetAlertUnavailable({ reason: "database" }))
+    |> Effect.tap(%, (count) =>
       Effect.andThen(
         Metric.update(Metric.withAttributes(checks, { outcome: "checked" }), 1),
-        Effect.logInfo("runner.health").pipe(Effect.annotateLogs({ outcome: "checked", offline: count })),
+        Effect.logInfo("runner.health") |> Effect.annotateLogs(%, { outcome: "checked", offline: count }),
       )
-    ),
-    Effect.map((count) => ({ offline: count })),
-    Effect.withSpan("runner.health"),
-  )
+    )
+    |> Effect.map(%, (count) => ({ offline: count }))
+    |> Effect.withSpan(%, "runner.health")
 
 /** Registers `ops/RunnerHealth` over `database`, starting alerts through `start`, with `offlineSeconds`. */
 export const healthRegistration = <E, R>(
   database: Layer.Layer<SqlClient.SqlClient, E, R>,
   offlineSeconds: number,
-  start: (alert: Fleet.Alert) => Effect.Effect<void, unknown>,
+  start: (alert: Fleet.Alert) => void!unknown,
 ) =>
-  Interpreter.layerWithImplementations(RunnerHealth, Check.toLayer(check(database, offlineSeconds, start)))
-    .pipe(Layer.provideMerge(Action.layerImplementations))
+  Interpreter.layerWithImplementations(RunnerHealth, Check.toLayer(check(database, offlineSeconds, start))) |> Layer.provideMerge(%, Action.layerImplementations)
 
 /** Starts one alert's `ops/FleetAlert` through `starter`: its id is the execution's; a repeat start is no conflict. */
 export const startWith = (starter: Flows.FlowStarter["Service"]) => (alert: Fleet.Alert) =>
-  starter.start(FleetAlert, { executionId: alert.alertId, payload: alert }).pipe(
-    Effect.catchTag("@smthrs/mvp/flows/StartConflict", () => Effect.void),
-  )
+  starter.start(FleetAlert, { executionId: alert.alertId, payload: alert })
+    |> Effect.catchTag(%, "@smthrs/mvp/flows/StartConflict", () => Effect.void)
 
 /** What each `FlowExecution` alarm runs once it is done: its window's `ops/RunnerHealth`, once a window per isolate. */
 export const sampler = Flows.startEachWindow(
@@ -353,6 +350,6 @@ export const sampler = Flows.startEachWindow(
   (errorCode) =>
     Effect.andThen(
       Metric.update(Metric.withAttributes(checks, { outcome: "not_started" }), 1),
-      Effect.logError("runner.health").pipe(Effect.annotateLogs({ outcome: "not_started", errorCode })),
+      Effect.logError("runner.health") |> Effect.annotateLogs(%, { outcome: "not_started", errorCode }),
     ),
 )

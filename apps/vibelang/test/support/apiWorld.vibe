@@ -84,9 +84,15 @@ const DRAFT_CELL = cellOf([DRAFT_CALL])
  */
 export effect function withAbsentGitHub<A, E, R>(program: A!E!R) {
   const anonymous = { current: () => Effect.succeed(undefined) } as never
-  const wiki = try githubWikiHost().pipe(Effect.provideService(WikiAuthority, anonymous), Effect.provideService(HttpClient.HttpClient, absentGitHub))
-  const issues = try githubHost().pipe(Effect.provideService(IssueAuthority, anonymous), Effect.provideService(HttpClient.HttpClient, absentGitHub))
-  return try program.pipe(Effect.provideService(WikiHost, wiki), Effect.provideService(IssueHost, issues))
+  const wiki = try (githubWikiHost()
+    |> Effect.provideService(%, WikiAuthority, anonymous)
+    |> Effect.provideService(%, HttpClient.HttpClient, absentGitHub))
+  const issues = try (githubHost()
+    |> Effect.provideService(%, IssueAuthority, anonymous)
+    |> Effect.provideService(%, HttpClient.HttpClient, absentGitHub))
+  return try (program
+    |> Effect.provideService(%, WikiHost, wiki)
+    |> Effect.provideService(%, IssueHost, issues))
 }
 
 /** The model: unset, failing, calling every tool, or drafting the wiki only. */
@@ -116,8 +122,8 @@ export effect function world(signIn: boolean, limit: number, agent: Agent) {
     budget: effect (name) => { return (try budgetObject(try stateOf("budget", name), limit)) as never },
     history: effect (name) => { return (try historyObject(try stateOf("history", name), undefined, refusingGitHub)) as never },
     accounts: effect (name) => { return (try accountsObject(try stateOf("accounts", name), namespaces.budget, model as never, signIn ? setup : undefined, wikiGitHub)) as never },
-    conversation: effect (name) => { return (try conversationObject(try stateOf("conversation", name), namespaces.budget, namespaces.history, namespaces.accounts, model as never, clientOf as never).pipe(Effect.provideService(RuntimeContext, runtime))) as never },
-    actions: effect (name) => { return (try actionIndexObject(try stateOf("actions", name), namespaces.accounts, namespaces.conversation).pipe(Effect.provideService(RuntimeContext, runtime))) as never },
+    conversation: effect (name) => { return (try (conversationObject(try stateOf("conversation", name), namespaces.budget, namespaces.history, namespaces.accounts, model as never, clientOf as never) |> Effect.provideService(%, RuntimeContext, runtime))) as never },
+    actions: effect (name) => { return (try (actionIndexObject(try stateOf("actions", name), namespaces.accounts, namespaces.conversation) |> Effect.provideService(%, RuntimeContext, runtime))) as never },
   }
   const object = effect (kind: Kind, name: string) => {
     const key = `${kind}/${name}`
@@ -137,8 +143,8 @@ export effect function world(signIn: boolean, limit: number, agent: Agent) {
           calls[kind].methods++
           if (faults[kind] === "faulty" || (faults[kind] === "faulty-later" && calls[kind].methods > after[kind])) return Effect.fail(new Error("unreachable"))
           const call = Effect.flatMap(object(kind, name), (api) => method === "fetch"
-            ? Effect.provideService(api.fetch as Effect.Effect<unknown, unknown, HttpServerRequest.HttpServerRequest>, HttpServerRequest.HttpServerRequest, args[0] as HttpServerRequest.HttpServerRequest)
-            : (api[method] as (...input: Array<unknown>) => Effect.Effect<unknown>)(...args))
+            ? Effect.provideService(api.fetch as unknown!unknown!HttpServerRequest.HttpServerRequest, HttpServerRequest.HttpServerRequest, args[0] as HttpServerRequest.HttpServerRequest)
+            : (api[method] as (...input: Array<unknown>) => unknown!!)(...args))
           return kind === "accounts" && method !== "draftWiki" ? withAbsentGitHub(call) : call
         },
       })
@@ -148,7 +154,8 @@ export effect function world(signIn: boolean, limit: number, agent: Agent) {
   /** `release` null: a deployment built without a commit. */
   const fetchOf = (request: HttpServerRequest.HttpServerRequest, props: Record<string, unknown>, release: string | null = "fuzz-commit") =>
     apiFetch({ conversations: namespaces.conversation, accounts: namespaces.accounts, actions: namespaces.actions, histories: namespaces.history, budgets: namespaces.budget }, signedOutGateway as never, release ?? undefined, succeed(props))
-      .pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, request), Effect.provideService(RuntimeContext, runtime))
+      |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, request)
+      |> Effect.provideService(%, RuntimeContext, runtime)
   /** The entrypoint an alarm calls back into, as `Cloudflare.toHttpClient` adapts it. */
   const clientOf = (self: { readonly props: Record<string, unknown> }) => HttpClient.make((request) => Effect.orDie(effect {
     const web = try HttpClientRequest.toWeb(request)

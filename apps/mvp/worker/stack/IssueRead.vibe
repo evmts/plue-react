@@ -24,7 +24,7 @@ export const make = effect (app: GitHubApp, http: Option.Option<HttpClient.HttpC
             refresh: Fn.constant<void!!>(Effect.void),
           }))
           const token = try tokens.forInstallation(repository, "read")
-          try (readIssue(repository, number).pipe(withToken(token, app.apiBaseUrl)))
+          try (readIssue(repository, number) |> withToken(token, app.apiBaseUrl)(%))
         }
         if (Option.isSome(http)) {
           provide HttpClient.HttpClient = http.value {

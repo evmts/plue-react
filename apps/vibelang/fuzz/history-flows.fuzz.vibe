@@ -36,15 +36,14 @@ it.live("history/fold-flows", () => run("history/fold-flows", Input, ({ commits,
   }))
   const sequencer = try make(try memoryStore())
   const digest = try Effect.provide(Digest.Digest, WebCrypto.layer)
-  const flows = historyRegistration.pipe(
-    Layer.provideMerge(FlowEngine.layerMemory),
-    Layer.provide(Layer.mergeAll(
+  const flows = historyRegistration
+    |> Layer.provideMerge(%, FlowEngine.layerMemory)
+    |> Layer.provide(%, Layer.mergeAll(
       Layer.succeed(Stack, stackOf(sequencer, () => Effect.succeed(small()))),
       Layer.succeed(MainLog, { since: () => Effect.succeed(main) }),
       Layer.succeed(Caller, { principal: maintainer }),
-    )),
-    Layer.provide(Layer.succeed(Digest.Digest, digest)),
-  )
+    ))
+    |> Layer.provide(%, Layer.succeed(Digest.Digest, digest))
   const engine = Context.get(try Layer.build(flows), FlowRuntime.FlowRuntime)
   const fail = (why: string) => effect { try Console.error(`history/fold-flows: ${why}: ${JSON.stringify({ commits, restart })}`); return false }
   if (!(try engine.execute(Bootstrap, { executionId: "bootstrap/1", payload: {} }))) return try fail("first bootstrap")

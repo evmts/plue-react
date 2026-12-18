@@ -54,25 +54,23 @@ const exchange = <A, R>(
   request: HttpClientRequest.HttpClientRequest,
   within: Duration.Input,
   ok: (status: number) => boolean,
-  read: (response: HttpClientResponse.HttpClientResponse) => Effect.Effect<A, RepoRefused, R>,
+  read: (response: HttpClientResponse.HttpClientResponse) => A!RepoRefused!R,
 ) =>
   effect {
     const client = try HttpClient.HttpClient
-    const response = try client.execute(request).pipe(Effect.mapError(() => new RepoRefused({})))
+    const response = try (client.execute(request) |> Effect.mapError(%, () => new RepoRefused({})))
     if (!ok(response.status)) return try refusedBy(response)
     try Effect.annotateCurrentSpan({ "http.response.status_code": response.status })
     return try read(response)
-  }.pipe(
+  }
     // Interrupting the request aborts its fetch, so a stalled body stops too.
-    Effect.timeoutOrElse({ duration: within, orElse: () => Effect.fail(new RepoRefused({})) }),
-  )
+    |> Effect.timeoutOrElse(%, { duration: within, orElse: () => Effect.fail(new RepoRefused({})) })
 
 /** Reads a JSON body with `schema`; a body outside it is refused with the response's status. */
 const json = <A>(schema: Schema.Codec<A, unknown>) => (response: HttpClientResponse.HttpClientResponse) =>
-  response.json.pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(schema)),
-    Effect.mapError(() => new RepoRefused({ status: response.status })),
-  )
+  response.json
+    |> Effect.flatMap(%, Schema.decodeUnknownEffect(schema))
+    |> Effect.mapError(%, () => new RepoRefused({ status: response.status }))
 
 /**
  * `POST /api/repos`: asks for a clone of `owner/name`, which RepoApi persists and answers at once. `202` a new attempt;
@@ -84,7 +82,7 @@ export const postClone = Effect.fn("repo.clone.post")(effect (
   within: Duration.Input,
 ) => {
   return try exchange(
-    HttpClientRequest.post(`${origin}${REPOS_ROUTE}`).pipe(HttpClientRequest.bodyJsonUnsafe(repository)),
+    HttpClientRequest.post(`${origin}${REPOS_ROUTE}`) |> HttpClientRequest.bodyJsonUnsafe(%, repository),
     within,
     (status) => status === 200 || status === 202,
     json(CloneAccepted),
@@ -98,7 +96,7 @@ export const postLaunch = Effect.fn("repo.clone.launch.post")(effect (
   within: Duration.Input,
 ) => {
   return try exchange(
-    HttpClientRequest.post(`${origin}${LAUNCH_ROUTE}`).pipe(HttpClientRequest.bodyJsonUnsafe(attempt)),
+    HttpClientRequest.post(`${origin}${LAUNCH_ROUTE}`) |> HttpClientRequest.bodyJsonUnsafe(%, attempt),
     within,
     (status) => status === 200 || status === 202,
     json(CloneLaunched),
@@ -135,10 +133,9 @@ export const getBlob = Effect.fn("repo.blob.get")(effect (
       ? refusedBy(response, 413)
       :
       // Keep the file-state contract while absence travels as a successful HTTP response.
-      response.status === 204 ? Effect.fail(new RepoRefused({ status: 404, code: "not_found" })) : response.arrayBuffer.pipe(
-        Effect.map((buffer): Blob => ({ bytes: new Uint8Array(buffer) })),
-        Effect.mapError(() => new RepoRefused({ status: response.status })),
-      ),
+      response.status === 204 ? Effect.fail(new RepoRefused({ status: 404, code: "not_found" })) : (response.arrayBuffer
+        |> Effect.map(%, (buffer): Blob => ({ bytes: new Uint8Array(buffer) }))
+        |> Effect.mapError(%, () => new RepoRefused({ status: response.status }))),
   )
 })
 
@@ -199,14 +196,14 @@ export const getRole = Effect.fn("repo.role.get")(effect (
 export class RepoClient extends Context.Service<
   RepoClient,
   {
-    readonly clone: (owner: string, name: string) => Effect.Effect<CloneAccepted, RepoRefused>
-    readonly launch: (owner: string, name: string, cloneId: string) => Effect.Effect<CloneLaunched, RepoRefused>
-    readonly tree: (owner: string, name: string, sha: string) => Effect.Effect<TreeListing, RepoRefused>
-    readonly blob: (owner: string, name: string, sha: string, path: string) => Effect.Effect<Blob, RepoRefused>
-    readonly refs: (owner: string, name: string) => Effect.Effect<Refs, RepoRefused>
-    readonly about: (owner: string, name: string) => Effect.Effect<About, RepoRefused>
+    readonly clone: (owner: string, name: string) => CloneAccepted!RepoRefused
+    readonly launch: (owner: string, name: string, cloneId: string) => CloneLaunched!RepoRefused
+    readonly tree: (owner: string, name: string, sha: string) => TreeListing!RepoRefused
+    readonly blob: (owner: string, name: string, sha: string, path: string) => Blob!RepoRefused
+    readonly refs: (owner: string, name: string) => Refs!RepoRefused
+    readonly about: (owner: string, name: string) => About!RepoRefused
     /** Who the person is on the repository: their role there, and whether it is the deployment's own. */
-    readonly role: (owner: string, name: string) => Effect.Effect<RepoRoleAnswer, RepoRefused>
+    readonly role: (owner: string, name: string) => RepoRoleAnswer!RepoRefused
   }
 >()("@smthrs/mvp/repo/RepoClient") {
   /** The real client: RepoApi at `origin`, with `within` for each whole request. */

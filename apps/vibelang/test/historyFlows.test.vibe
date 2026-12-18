@@ -193,10 +193,10 @@ describe("following", () => {
   it.effect("replays the events after a cursor, then each new one", () => withHistory(as("contributor"), effect {
     const mythical = try Mythical
     const seq = (try mythical.outline()).seq
-    const seen = try Effect.forkChild(Stream.runCollect(Stream.take(mythical.events(seq), 2)))
+    const seen = fork Stream.runCollect(Stream.take(mythical.events(seq), 2))
     try mythical.plan({ how: "append", epic: "e1", newEpic: "", target: "", title: "fix(compiler): four", task: "" })
     try mythical.start("m4", "lane")
-    const events: ReadonlyArray<Event> = try Fiber.join(seen)
+    const events: ReadonlyArray<Event> = join seen
     try Effect.try(() => expect(events.map((event) => [event.type, event.seq])).toEqual([["Planned", seq + 1], ["Started", seq + 2]]))
   }))
 })

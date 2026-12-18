@@ -15,21 +15,21 @@ it("probe direct machine lifecycle and expired-owner metering run through worker
       const result = try tryPromise(() => workload(bench, "probe-direct-and-expiry", "async", () => runPromise(scoped(effect {
         const client = try HttpClient.HttpClient
         const choose = effect (owner: string, choice: unknown) => {
-          const answer = try client.execute(HttpClientRequest.post(`${server.origin}/machine/${encodeURIComponent(owner + "/direct")}/container`).pipe(HttpClientRequest.bodyJsonUnsafe(choice)))
+          const answer = try client.execute(HttpClientRequest.post(`${server.origin}/machine/${encodeURIComponent(owner + "/direct")}/container`) |> HttpClientRequest.bodyJsonUnsafe(%, choice))
           try Effect.try(() => expect(answer.status).toBe(200))
         }
         const run = try direct(server.origin, PROBE_TOKEN, owner => choose(owner, { mode: "record" }))
         try Effect.try(() => expectDirect(run))
         const calls = try containerCalls(server.origin, PROBE_TOKEN, run.owner, "direct")
         const replayed = try direct(server.origin, PROBE_TOKEN, owner => choose(owner, { mode: "replay", calls }))
-        const remaining = try client.execute(HttpClientRequest.post(`${server.origin}/machine/${encodeURIComponent(replayed.owner + "/direct")}/remaining`).pipe(HttpClientRequest.bodyJsonUnsafe({})))
+        const remaining = try client.execute(HttpClientRequest.post(`${server.origin}/machine/${encodeURIComponent(replayed.owner + "/direct")}/remaining`) |> HttpClientRequest.bodyJsonUnsafe(%, {}))
         const rest = try remaining.json
         try Effect.try(() => { expect(calls.length).toBeGreaterThan(0); expectDirect(replayed); expect(rest).toEqual({ remaining: 0 }) })
         const expired = try deadline(server.origin, PROBE_TOKEN, 1500)
         try Effect.try(() => expect([expired.started.status, expired.swept]).toEqual(["running", { running: false, status: 200 }]))
         const early = try sweepBefore(server.origin, PROBE_TOKEN)
         try Effect.try(() => expect([early.started.status, early.swept]).toEqual(["running", { running: false, status: 200 }]))
-      }).pipe(Effect.provide(FetchHttpClient.layer)))).run(slow))
+      }) |> Effect.provide(%, FetchHttpClient.layer))).run(slow))
       try artifact("probe-direct-and-expiry", "Vitest built-in bench; existing workerd probe host, direct start/command/lease/status/checkpoint/restore/stop script recorded through the Container seam, then replayed on another machine with every call consumed. A sandbox whose 1.5-second owner expires is swept through account.meter; a second is swept before expiry through its Stop flow. Exact script answers, zero replay remainder and stopped compute checked. Host startup outside timing; owner deadline wait included.", ["Real local workerd and SQLite, product in-memory Container (VL-38), whose calls are recorded/replayed here; no Cloudflare Container or network latency claim."], result)
       const counts = try effect {
         const client = try HttpClient.HttpClient
@@ -44,7 +44,9 @@ it("probe direct machine lifecycle and expired-owner metering run through worker
         ] as const
         const statuses: Array<number> = []
         for (const [path, identity, body, faulty, expected] of cases) {
-          const response = try client.execute(HttpClientRequest.post(server.origin + path).pipe(HttpClientRequest.setHeaders({ authorization: `Bearer ${PROBE_TOKEN}`, [OWNER_HEADER]: identity, ...(faulty ? { "x-host-fault": "machine-binding" } : {}) }), HttpClientRequest.bodyJsonUnsafe(body)))
+          const response = try client.execute(HttpClientRequest.post(server.origin + path)
+            |> HttpClientRequest.setHeaders(%, { authorization: `Bearer ${PROBE_TOKEN}`, [OWNER_HEADER]: identity, ...(faulty ? { "x-host-fault": "machine-binding" } : {}) })
+            |> HttpClientRequest.bodyJsonUnsafe(%, body))
           statuses.push(response.status)
           try Effect.try(() => expect(response.status).toBe(expected))
         }

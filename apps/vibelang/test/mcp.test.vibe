@@ -28,7 +28,7 @@ function clientLayer(settings: string, server: "built" | "in-process" = "in-proc
     const client = McpClient.layerStdio({
       name: "Factory surface tests", version: "1", protocol: McpProtocol.v2025_11_25, timeout: "10 seconds", command,
     })
-    return client.pipe(Layer.provide(server === "built" ? platform : Layer.provide(inProcessServer(settings), platform)))
+    return client |> Layer.provide(%, server === "built" ? platform : Layer.provide(inProcessServer(settings), platform))
   })
 }
 

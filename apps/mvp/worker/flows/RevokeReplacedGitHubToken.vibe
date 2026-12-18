@@ -19,7 +19,7 @@ const retryPolicy = RetryPolicy.make({ initialMs: 1_000, factor: 2, maxMs: 60_00
 export const cleanups = Metric.counter("smithers_auth_token_cleanup", { incremental: true })
 const record = (outcome: "revoked" | "retried" | "failed") => Effect.andThen(
   Metric.update(Metric.withAttributes(cleanups, { outcome }), 1),
-  Effect.logWithLevel(outcome === "revoked" ? "Info" : "Warn")("auth.token_cleanup").pipe(Effect.annotateLogs({ outcome })),
+  Effect.logWithLevel(outcome === "revoked" ? "Info" : "Warn")("auth.token_cleanup") |> Effect.annotateLogs(%, { outcome }),
 )
 export const executionId = (id: string) => `cleanup:${id}`
 export const Revoke = Action.make("auth/RevokeReplacedToken", {
@@ -42,28 +42,25 @@ export const revoke = (id: string, services: Services):
     FROM github_token_cleanups WHERE id = ${id}`
   if (row === undefined || row.finished) return { outcome: "none" as const }
   if (row.access !== null) {
-    const sealed = try Schema.decodeUnknownEffect(SessionStore.Sealed)(row.access).pipe(
-      Effect.mapError(() => new CleanupFailed({ reason: "unreadable" })),
-    )
-    const token = try services.keys.open(sealed, { id: row.sessionId, name: "github_access", version: 1 }).pipe(
-      Effect.mapError(() => new CleanupFailed({ reason: "unreadable" })),
-    )
+    const sealed = try (Schema.decodeUnknownEffect(SessionStore.Sealed)(row.access)
+      |> Effect.mapError(%, () => new CleanupFailed({ reason: "unreadable" })))
+    const token = try (services.keys.open(sealed, { id: row.sessionId, name: "github_access", version: 1 })
+      |> Effect.mapError(%, () => new CleanupFailed({ reason: "unreadable" })))
     try services.github.revoke(token)
   }
   try sql`UPDATE github_token_cleanups SET sealed_access = NULL, sealed_refresh = NULL, finished_at = clock_timestamp()
     WHERE id = ${id} AND finished_at IS NULL`
   try record("revoked")
   return { outcome: "revoked" as const }
-}.pipe(Effect.withSpan("auth.token_cleanup"))
+} |> Effect.withSpan(%, "auth.token_cleanup")
 
 /** A durable row covers a refused launch or a crash between commit and launch. */
 export const start = effect (id: string) => {
   const starter = try Effect.serviceOption(Flows.FlowStarter)
   if (Option.isNone(starter)) { try record("retried"); return }
-  try starter.value.start(RevokeReplacedGitHubToken, { executionId: executionId(id), payload: { cleanupId: id } }).pipe(
-    Effect.catchTag("@smthrs/mvp/flows/StartConflict", () => Effect.void),
-    Effect.catchCause(() => record("retried")),
-  )
+  try (starter.value.start(RevokeReplacedGitHubToken, { executionId: executionId(id), payload: { cleanupId: id } })
+    |> Effect.catchTag(%, "@smthrs/mvp/flows/StartConflict", () => Effect.void)
+    |> Effect.catchCause(%, () => record("retried")))
 }
 
 /** Pending rows are durable requests. Finished rows keep their digest for thirty days after completion. */
@@ -89,9 +86,12 @@ export const SweepReplacedGitHubTokens = Flow.make("auth/SweepReplacedGitHubToke
 const failed = (error: unknown) => error instanceof CleanupFailed ? error : new CleanupFailed({
   reason: error instanceof GitHubRefused ? error.reason === "misconfigured" ? "github_misconfigured" : "github_unavailable" : "database",
 })
-const observed = <A, E, R>(effect: Effect.Effect<A, unknown, SqlClient.SqlClient>, database: Layer.Layer<SqlClient.SqlClient, E, R>) =>
-  effect.pipe(Effect.provide(database), Effect.tapError(error => Effect.andThen(record("failed"),
-    Effect.logWarning("auth.token_cleanup.failure").pipe(Effect.annotateLogs({ errorCode: codeOf(error) })))), Effect.mapError(failed))
+const observed = <A, E, R>(effect: A!unknown!SqlClient.SqlClient, database: Layer.Layer<SqlClient.SqlClient, E, R>) =>
+  effect
+    |> Effect.provide(%, database)
+    |> Effect.tapError(%, error => Effect.andThen(record("failed"),
+    Effect.logWarning("auth.token_cleanup.failure") |> Effect.annotateLogs(%, { errorCode: codeOf(error) })))
+    |> Effect.mapError(%, failed)
 const maintenanceCapabilities = ["db:write:sessions", "db:write:host_sessions", "db:write:github_token_cleanups", "db:write:session_end_receipts", "db:write:person_role_receipts"]
 const maintenanceError = Schema.Union([CleanupFailed, Sleep.SleepRequestInvalid])
 
@@ -103,28 +103,26 @@ export const MaintainSessions: Flow.Flow<
   description: "Retain session ends and recover pending token cleanup every five minutes.",
   capabilities: maintenanceCapabilities, modelInvocable: false,
   payload: {}, success: Schema.Void, error: maintenanceError,
-  body: Node.capture({}, () => Sweep.call({ from: 0, until: 0 }).pipe(
-    Node.andThen(Sleep.action.call({ millis: 300_000 })),
-    Node.andThen(MaintainSessions.to({})),
-  )),
+  body: Node.capture({}, () => Sweep.call({ from: 0, until: 0 })
+    |> Node.andThen(%, Sleep.action.call({ millis: 300_000 }))
+    |> Node.andThen(%, MaintainSessions.to({}))),
 })
 
 export const maintenance = Metric.counter("smithers_auth_session_maintenance", { incremental: true })
 const maintenanceRecord = (outcome: "admitted" | "unavailable" | "swept") => Effect.andThen(
   Metric.update(Metric.withAttributes(maintenance, { outcome }), 1),
-  Effect.logWithLevel(outcome === "unavailable" ? "Warn" : "Info")("auth.session_maintenance").pipe(Effect.annotateLogs({ outcome })),
+  Effect.logWithLevel(outcome === "unavailable" ? "Warn" : "Info")("auth.session_maintenance") |> Effect.annotateLogs(%, { outcome }),
 )
 
 /** One bounded seed per isolate; failure never denies authentication. The durable alarm owns subsequent rounds. */
 export const ensure = Effect.flatMap(Flows.FlowStarter, starter => starter.start(MaintainSessions, {
   executionId: "auth:session-maintenance:v1", payload: {},
-})).pipe(
-  Effect.catchTag("@smthrs/mvp/flows/StartConflict", () => Effect.void),
-  Effect.timeout("1 second"),
-  Effect.tap(() => maintenanceRecord("admitted")),
-  Effect.tapCause(() => maintenanceRecord("unavailable")),
-  Effect.withSpan("auth.session_maintenance.admit"),
-)
+}))
+  |> Effect.catchTag(%, "@smthrs/mvp/flows/StartConflict", () => Effect.void)
+  |> Effect.timeout(%, "1 second")
+  |> Effect.tap(%, () => maintenanceRecord("admitted"))
+  |> Effect.tapCause(%, () => maintenanceRecord("unavailable"))
+  |> Effect.withSpan(%, "auth.session_maintenance.admit")
 
 export const registration = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, services: Services) => {
   const sweeping = Sweep.toLayer(() => observed(effect {
@@ -137,6 +135,6 @@ export const registration = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E,
     Interpreter.layerWithImplementations(RevokeReplacedGitHubToken, Revoke.toLayer(({ cleanupId }) => observed(revoke(cleanupId, services), database))),
     Interpreter.layerWithImplementations(SweepReplacedGitHubTokens, sweeping),
     Interpreter.layerWithImplementations(MaintainSessions, sweeping),
-  ).pipe(Layer.provideMerge(Action.layerImplementations))
+  ) |> Layer.provideMerge(%, Action.layerImplementations)
 }
 

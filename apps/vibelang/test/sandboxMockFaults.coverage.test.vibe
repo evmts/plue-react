@@ -12,7 +12,7 @@ import { signedOut } from "../src/core/sandboxPolicy.vibe"
 const cyclingEngine = Layer.effect(FlowRuntime.FlowRuntime)(effect {
   const real = try FlowRuntime.FlowRuntime
   return { ...real, execute: () => Effect.fail(new FlowRuntime.FlowCycleDetected({ path: ["sandbox/a", "sandbox/a"] })) }
-}).pipe(Layer.provide(FlowEngine.layerMemory))
+}) |> Layer.provide(%, FlowEngine.layerMemory)
 
 describe("the mock sandboxes", () => {
   it.effect("over an engine that fails with a flow cycle, every operation is an unavailable sandbox", () => scoped(effect {
@@ -33,7 +33,7 @@ describe("the mock sandboxes", () => {
     const failedEngine = Layer.effect(FlowRuntime.FlowRuntime)(effect {
       const real = try FlowRuntime.FlowRuntime
       return { ...real, execute: () => Effect.fail(failure) }
-    }).pipe(Layer.provide(FlowEngine.layerMemory))
+    }) |> Layer.provide(%, FlowEngine.layerMemory)
     const sandboxes = try makeMockSandboxes("contributor", undefined, failedEngine)
     const results = [
       try Effect.flip(sandboxes.sandbox("home")),

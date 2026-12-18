@@ -228,6 +228,6 @@ it.live("sandbox/account-gateway", () => run("sandbox/account-gateway", AccountI
 
 /** A deployment with no container image binds no objects: every sandbox request answers signed out. */
 it.live("sandbox/gateway-without-image", () => run("sandbox/gateway-without-image", Schema.Boolean, () => scoped(effect {
-  const context = try Layer.build(gatewayWithIdentity as unknown as Layer.Layer<SandboxGateway>).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({}))))
+  const context = try (Layer.build(gatewayWithIdentity as unknown as Layer.Layer<SandboxGateway>) |> Effect.provide(%, ConfigProvider.layer(ConfigProvider.fromUnknown({}))))
   return Context.get(context, SandboxGateway).gateway === signedOutGateway
 })))

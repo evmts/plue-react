@@ -69,7 +69,7 @@ type Entry = typeof Entry.Type
 /** Fixed vocabulary only: never a URL, body or header. */
 effect function record(outcome: Outcome) {
   try Metric.update(Metric.withAttributes(Metric.counter("smithers_github_read_cache", { incremental: true }), { outcome }), 1)
-  try Effect.logInfo("github.read_cache").pipe(Effect.annotateLogs({ outcome }))
+  try (Effect.logInfo("github.read_cache") |> Effect.annotateLogs(%, { outcome }))
 }
 
 /** `request` answered from text already read: a response's body can be read once. A 204 or 304 carries no body. */
@@ -131,7 +131,7 @@ export effect function make(options: { readonly store: Store; readonly upstream:
   return HttpClient.make((request, url) => withSpan(effect {
     if (request.method !== "GET") return try options.upstream.execute(request)
     const key = "github-read/" + (try Effect.orDie(Signature.computeHmacSha256Hex(url.href, "smithers-github-read-cache-v1")))
-    const entry: Entry | undefined = Schema.decodeUnknownOption(Entry)(try options.store.get(key)).pipe(Option.getOrUndefined)
+    const entry: Entry | undefined = Schema.decodeUnknownOption(Entry)(try options.store.get(key)) |> Option.getOrUndefined(%)
     const now = try Clock.currentTimeMillis
     const reader = try Stale
     const answer = (copy: Entry, stale: boolean) => rebuilt(request, 200, { ...copy.headers, etag: copy.etag, ...(stale ? { [STALE]: String(copy.confirmed) } : {}) }, copy.body)
@@ -150,7 +150,7 @@ export effect function make(options: { readonly store: Store; readonly upstream:
     const running = known ?? try Effect.forkDetach(ensuring(settle(key, entry, request), sync(() => { pending.delete(key) })))
     if (known === undefined) pending.set(key, running)
     const waited = entry === undefined || reader.until === undefined
-      ? Option.some(try Fiber.join(running))
+      ? Option.some(join running)
       : reader.until > now ? try Effect.timeoutOption(Fiber.join(running), reader.until - now) : Option.none<Settled>()
     if (Option.isNone(waited)) return try staleCopy(entry!, "slow")
     const settled = waited.value

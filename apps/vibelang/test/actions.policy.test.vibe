@@ -5,13 +5,13 @@ import { Factory } from "../src/core/Factory.vibe"
 import { mockFactoryFor } from "../src/core/MockFactory.vibe"
 
 it.live("demotion removes commands and refuses start, rerun and cancellation before cached receipts", () => effect {
-  const resources = MockActions({ role: "contributor", actor: "person" }).pipe(Layer.provideMerge(mockFactoryFor("contributor")))
+  const resources = MockActions({ role: "contributor", actor: "person" }) |> Layer.provideMerge(%, mockFactoryFor("contributor"))
   provide resources {
     const actions = try Actions
     const accounts = (try Factory).accounts
     const before = try accounts.current()
     const id = try actions.start("vibelang/Post", { text: "Hello" }, "button")
-    try Stream.runLast(actions.follow(id).pipe(Stream.takeUntil(run => run.state === "passed" || run.state === "failed")))
+    try Stream.runLast(actions.follow(id) |> Stream.takeUntil(%, run => run.state === "passed" || run.state === "failed"))
     try accounts.grant(before.id, "new")
     const after = try accounts.current()
     const commands = try actions.commands()

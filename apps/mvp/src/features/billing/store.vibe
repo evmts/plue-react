@@ -105,7 +105,7 @@ export class Billing extends Context.Service<Billing, BillingView>()("@smthrs/mv
       Billing,
       effect {
         const http = try HttpClient.HttpClient
-        const col = try Collection.local<BillingRow, string>({
+        const col = try (Collection.local<BillingRow, string>({
           id: "billing-account",
           schema: BillingRow,
           getKey: (row) => row.id,
@@ -121,10 +121,12 @@ export class Billing extends Context.Service<Billing, BillingView>()("@smthrs/mv
               grantStatus: null,
             },
           ],
-        }).pipe(Effect.orDie)
+        }) |> Effect.orDie(%))
         const stateQuery = try accountQuery(col)
         const patch = (next: Partial<Omit<BillingRow, "id">>) =>
-          col.update(BILLING, (draft) => void Object.assign(draft, next)).pipe(Effect.orDie, Effect.asVoid)
+          col.update(BILLING, (draft) => void Object.assign(draft, next))
+            |> Effect.orDie(%)
+            |> Effect.asVoid(%)
 
         const base = options.origin.replace(/\/+$/, "")
         const keys = try Effect.sync(purchaseKeys)
@@ -134,12 +136,11 @@ export class Billing extends Context.Service<Billing, BillingView>()("@smthrs/mv
           try patch({ status: "loading", error: null })
           const order = try Effect.sync(returnedOrder)
           const request = HttpClientRequest.get(`${base}${BILLING_ACCOUNT_ROUTE}`)
-          const res = try http.execute(order ? HttpClientRequest.setHeader(request, "x-smithers-order", order) : request).pipe(
-            Effect.timeout(options.within),
-            Effect.result,
-          )
+          const res = try (http.execute(order ? HttpClientRequest.setHeader(request, "x-smithers-order", order) : request)
+            |> Effect.timeout(%, options.within)
+            |> Effect.result(%))
           if (res._tag === "Failure") {
-            try Effect.logWarning("billing.account.load").pipe(Effect.annotateLogs({ outcome: "unreachable" }))
+            try (Effect.logWarning("billing.account.load") |> Effect.annotateLogs(%, { outcome: "unreachable" }))
             try patch({ status: "failed", error: "unavailable" })
             return
           }
@@ -148,11 +149,11 @@ export class Billing extends Context.Service<Billing, BillingView>()("@smthrs/mv
             return
           }
           if (res.success.status < 200 || res.success.status >= 300) {
-            try Effect.logWarning("billing.account.load").pipe(Effect.annotateLogs({ outcome: "error", status: res.success.status }))
+            try (Effect.logWarning("billing.account.load") |> Effect.annotateLogs(%, { outcome: "error", status: res.success.status }))
             try patch({ status: "failed", error: "unavailable" })
             return
           }
-          const body = try res.success.json.pipe(Effect.result)
+          const body = try (res.success.json |> Effect.result(%))
           if (body._tag === "Failure") {
             try patch({ status: "failed", error: "invalid" })
             return
@@ -170,18 +171,17 @@ export class Billing extends Context.Service<Billing, BillingView>()("@smthrs/mv
             try patch({ checkoutPackId: packId, checkoutError: null })
             const payload = try Effect.sync(() => JSON.stringify({ packId }))
             const key = try Effect.sync(() => keys.current(packId))
-            const req = HttpClientRequest.post(`${base}${BILLING_CHECKOUT_ROUTE}`).pipe(
-              HttpClientRequest.setHeader("idempotency-key", key),
-              HttpClientRequest.bodyText(payload, "application/json"),
-            )
-            const res = try http.execute(req).pipe(Effect.timeout(options.within), Effect.result)
+            const req = HttpClientRequest.post(`${base}${BILLING_CHECKOUT_ROUTE}`)
+              |> HttpClientRequest.setHeader(%, "idempotency-key", key)
+              |> HttpClientRequest.bodyText(%, payload, "application/json")
+            const res = try (http.execute(req) |> Effect.timeout(%, options.within) |> Effect.result(%))
             if (res._tag === "Failure") {
               try Metric.update(Metric.withAttributes(checkoutCounter, { outcome: "unreachable" }), 1)
-              try Effect.logWarning("billing.checkout.start").pipe(Effect.annotateLogs({ outcome: "unreachable", packId }))
+              try (Effect.logWarning("billing.checkout.start") |> Effect.annotateLogs(%, { outcome: "unreachable", packId }))
               try patch({ checkoutPackId: null, checkoutError: "unavailable" })
               return
             }
-            const body = try res.success.json.pipe(Effect.result)
+            const body = try (res.success.json |> Effect.result(%))
             if (res.success.status === 202) {
               try patch({ checkoutPackId: null, checkoutError: "preparing" })
               return
@@ -193,7 +193,7 @@ export class Billing extends Context.Service<Billing, BillingView>()("@smthrs/mv
                   : "unavailable"
               if (code === "order_closed" || code === "order_conflict") try Effect.sync(() => keys.forget(packId))
               try Metric.update(Metric.withAttributes(checkoutCounter, { outcome: code }), 1)
-              try Effect.logWarning("billing.checkout.start").pipe(Effect.annotateLogs({ outcome: code, packId, status: res.success.status }))
+              try (Effect.logWarning("billing.checkout.start") |> Effect.annotateLogs(%, { outcome: code, packId, status: res.success.status }))
               try patch({ checkoutPackId: null, checkoutError: code })
               return
             }
@@ -212,18 +212,17 @@ export class Billing extends Context.Service<Billing, BillingView>()("@smthrs/mv
             try patch({ grantSaving: true, grantStatus: null })
             const payload = try Effect.sync(() => JSON.stringify(input))
             const key = try Effect.sync(() => keys.current("grant"))
-            const req = HttpClientRequest.post(`${base}${BILLING_ADMIN_GRANT_ROUTE}`).pipe(
-              HttpClientRequest.setHeader("idempotency-key", key),
-              HttpClientRequest.bodyText(payload, "application/json"),
-            )
-            const res = try http.execute(req).pipe(Effect.timeout(options.within), Effect.result)
+            const req = HttpClientRequest.post(`${base}${BILLING_ADMIN_GRANT_ROUTE}`)
+              |> HttpClientRequest.setHeader(%, "idempotency-key", key)
+              |> HttpClientRequest.bodyText(%, payload, "application/json")
+            const res = try (http.execute(req) |> Effect.timeout(%, options.within) |> Effect.result(%))
             if (res._tag === "Failure") {
-              try Effect.logWarning("billing.grant.start").pipe(Effect.annotateLogs({ outcome: "unreachable" }))
+              try (Effect.logWarning("billing.grant.start") |> Effect.annotateLogs(%, { outcome: "unreachable" }))
               try patch({ grantSaving: false, grantStatus: "Couldn't reach server." })
               return
             }
             if (res.success.status < 200 || res.success.status >= 300) {
-              const body = try res.success.json.pipe(Effect.result)
+              const body = try (res.success.json |> Effect.result(%))
               const code =
                 body._tag === "Success"
                   ? Option.getOrElse(decodeCode(body.success), () => ({ code: "failed" })).code
@@ -234,7 +233,7 @@ export class Billing extends Context.Service<Billing, BillingView>()("@smthrs/mv
                 return
               }
               const msg = code === "not_found" ? "User not found (they must sign in once first)." : `Refused (${code}).`
-              try Effect.logWarning("billing.grant.start").pipe(Effect.annotateLogs({ outcome: code, status: res.success.status }))
+              try (Effect.logWarning("billing.grant.start") |> Effect.annotateLogs(%, { outcome: code, status: res.success.status }))
               try patch({ grantSaving: false, grantStatus: msg })
               return
             }

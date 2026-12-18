@@ -14,7 +14,7 @@ describe("sandbox objects refuse a faulty Container in workerd", () => {
 
   effect function post(path: string, args: ReadonlyArray<unknown>) {
     const client = try HttpClient.HttpClient
-    const response = try client.execute(HttpClientRequest.post(api!.origin + path).pipe(HttpClientRequest.bodyJsonUnsafe(args)))
+    const response = try client.execute(HttpClientRequest.post(api!.origin + path) |> HttpClientRequest.bodyJsonUnsafe(%, args))
     try Effect.try(() => expect(response.status).toBe(200))
     return (try response.json) as unknown
   }

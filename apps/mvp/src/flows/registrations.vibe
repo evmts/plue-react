@@ -54,7 +54,7 @@ import { type Endpoint, TabPort } from "./tabPort.vibe"
  * host's `HttpClient`: the device never holds the Code Storage key. Needs the host's `TabClipboard`, where a copy goes.
  */
 export const repoFlows = (origin: string) =>
-  Repo.registration.pipe(Layer.provide(RepoClient.layer({ origin, within: REQUEST_WITHIN })))
+  Repo.registration |> Layer.provide(%, RepoClient.layer({ origin, within: REQUEST_WITHIN }))
 
 /**
  * `app/web/open`, checking each page and adding its views through ChatApi on `origin` (src/features/web/api.vibe,
@@ -62,21 +62,19 @@ export const repoFlows = (origin: string) =>
  * (development), never the app's own origin.
  */
 export const webPages = (origin: string, localHttp: boolean) =>
-  WebPages.registration.pipe(
-    Layer.provide(PreviewClient.layer({ origin })),
-    Layer.provide(ViewsClient.layer({ origin })),
-    Layer.provide(WebPages.WebPolicy.layer({ localHttp, appOrigin: origin })),
-  )
+  WebPages.registration
+    |> Layer.provide(%, PreviewClient.layer({ origin }))
+    |> Layer.provide(%, ViewsClient.layer({ origin }))
+    |> Layer.provide(%, WebPages.WebPolicy.layer({ localHttp, appOrigin: origin }))
 
 /**
  * `app/docs/search`, searching a repository's docs and adding its pages as views through ChatApi on `origin`
  * (src/features/docs/api.ts, src/features/views/api.ts).
  */
 export const docsSearch = (origin: string) =>
-  DocsSearch.registration.pipe(
-    Layer.provide(DocsClient.layer({ origin })),
-    Layer.provide(ViewsClient.layer({ origin })),
-  )
+  DocsSearch.registration
+    |> Layer.provide(%, DocsClient.layer({ origin }))
+    |> Layer.provide(%, ViewsClient.layer({ origin }))
 
 /** What a client flow host uses to reach routes and provide its own model seats. */
 export interface HostOptions {
@@ -94,13 +92,12 @@ export interface HostOptions {
  * `origin`, where the renderer uses the host's explicit seat.
  */
 export const views = (origin: string, rendererModel?: import("@smthrs/model").Model.Model) =>
-  ViewSteps.registration.pipe(
-    Layer.provide(ViewsClient.layer({ origin })),
-    Layer.provide(ViewSteps.RendererSeat.layer(origin, rendererModel)),
-  )
+  ViewSteps.registration
+    |> Layer.provide(%, ViewsClient.layer({ origin }))
+    |> Layer.provide(%, ViewSteps.RendererSeat.layer(origin, rendererModel))
 
 /** Jev's flows, which can read the person's configured Jev connection on `origin`. */
-export const jev = (origin: string) => Jev.registration.pipe(Layer.provide(Jev.JudgeSeat.layer(origin)))
+export const jev = (origin: string) => Jev.registration |> Layer.provide(%, Jev.JudgeSeat.layer(origin))
 
 /**
  * Every client flow, registered with its steps: sign-in's refresh, the theme's, navigation's, web pages', docs search's,
@@ -113,9 +110,9 @@ export const jev = (origin: string) => Jev.registration.pipe(Layer.provide(Jev.J
  */
 export const registrations = (options: HostOptions) =>
   Layer.mergeAll(
-    Timeline.registration.pipe(Layer.provide(Layer.merge(
+    Timeline.registration |> Layer.provide(%, Layer.merge(
       Timeline.SummarySeat.layer(options.origin, options.summaryModel), Timeline.SummaryLedger.layer(options.origin),
-    ))),
+    )),
     AuthSteps.registration,
     Theme.registration,
     Navigation.registration,
@@ -128,9 +125,8 @@ export const registrations = (options: HostOptions) =>
     Status.registration,
     PersonalFlows.layer(options.origin, options.flowModel),
     // Stop on a repository's run goes to ChatApi, which its Durable Object answers (docs/features/actions.md#acts).
-    Runs.registration.pipe(
-      Layer.provide(RemoteRunsClient.layer({ origin: options.origin, within: REQUEST_WITHIN })),
-    ),
+    Runs.registration
+      |> Layer.provide(%, RemoteRunsClient.layer({ origin: options.origin, within: REQUEST_WITHIN })),
     BranchSteps.registrationAt(options.origin),
     PublishSteps.registrationAt(options.origin),
     ConversationSteps.registrationAt(options.origin),
@@ -149,7 +145,10 @@ export const registrations = (options: HostOptions) =>
     BugSteps.registrationAt(options.origin),
     ProjectSteps.registrationAt(options.origin),
     FeedSteps.registrationAt(options.origin),
-  ).pipe(Layer.provide(FlowRegistry.layer), Layer.provide(statusReports(options.origin)), Layer.provideMerge(Action.layerImplementations))
+  )
+    |> Layer.provide(%, FlowRegistry.layer)
+    |> Layer.provide(%, statusReports(options.origin))
+    |> Layer.provideMerge(%, Action.layerImplementations)
 
 /**
  * Where runs report their status and people's answers are recorded (docs/features/agent-status.md): ChatApi's runs
@@ -157,7 +156,7 @@ export const registrations = (options: HostOptions) =>
  * once.
  */
 export const statusReports = (origin: string) =>
-  RunReporter.layer.pipe(Layer.provideMerge(RunsClient.layer({ origin })))
+  RunReporter.layer |> Layer.provideMerge(%, RunsClient.layer({ origin }))
 
 /** What the engine worker's registrations take: the host's options, and the engine's name. */
 export interface WorkerOptions extends HostOptions {
@@ -173,20 +172,19 @@ export interface WorkerOptions extends HostOptions {
  * the host's `FlowRuntime`, `Crypto` and `HttpClient`, which `BrowserRuntime` provides.
  */
 export const workerRegistrations = (scope: Endpoint, options: WorkerOptions) =>
-  registrations(options).pipe(
+  registrations(options)
     // Every request a run makes to ChatApi goes as that run: the person's session only for their own press, else the
     // run's credential (decision 0017 slice 0).
-    Layer.provide(RunCredentials.layer({ origin: options.origin, name: options.name, flows: clientFlows }).pipe(Layer.provide(FlowRegistry.layer))),
-    Layer.provide(Theme.workerPreferences),
-    Layer.provide(TabPort.layer(scope)),
-    Layer.provide(Navigation.Tabs.layerChannel({ name: options.name, origin: options.origin })),
-    Layer.provide(Files.FileTabsTabs.layerChannel({ name: options.name })),
-    Layer.provide(TabClipboard.layerChannel({ name: options.name, origin: options.origin })),
-    Layer.provide(Issues.TabIssues.layerChannel({ name: options.name })),
-    Layer.provide(TodoSteps.TabTodos.layerChannel({ name: options.name })),
-    Layer.provide(Runs.TabRuns.layerChannel({ name: options.name })),
-    Layer.provide(ChatSteps.TabChat.layerChannel({ name: options.name })),
-    Layer.provide(AuthSteps.TabSession.layerChannel({ name: options.name })),
-    Layer.provide(BugTabs.layerChannel({ name: options.name })),
-    Layer.provide(TabChannel.layer),
-  )
+    |> Layer.provide(%, RunCredentials.layer({ origin: options.origin, name: options.name, flows: clientFlows }) |> Layer.provide(%, FlowRegistry.layer))
+    |> Layer.provide(%, Theme.workerPreferences)
+    |> Layer.provide(%, TabPort.layer(scope))
+    |> Layer.provide(%, Navigation.Tabs.layerChannel({ name: options.name, origin: options.origin }))
+    |> Layer.provide(%, Files.FileTabsTabs.layerChannel({ name: options.name }))
+    |> Layer.provide(%, TabClipboard.layerChannel({ name: options.name, origin: options.origin }))
+    |> Layer.provide(%, Issues.TabIssues.layerChannel({ name: options.name }))
+    |> Layer.provide(%, TodoSteps.TabTodos.layerChannel({ name: options.name }))
+    |> Layer.provide(%, Runs.TabRuns.layerChannel({ name: options.name }))
+    |> Layer.provide(%, ChatSteps.TabChat.layerChannel({ name: options.name }))
+    |> Layer.provide(%, AuthSteps.TabSession.layerChannel({ name: options.name }))
+    |> Layer.provide(%, BugTabs.layerChannel({ name: options.name }))
+    |> Layer.provide(%, TabChannel.layer)

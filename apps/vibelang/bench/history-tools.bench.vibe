@@ -64,7 +64,7 @@ it("mock agent reads actual committed history", async ({ bench }) => {
       provide MockFactory {
         const factory = try Factory
         try factory.post("history-bench", "a", "Bench", "What is in the mythical history?")
-        const events = Array.from(try Stream.runCollect(factory.events("history-bench", 0).pipe(Stream.takeUntil((event) => event.type === "ReplyFinished"))))
+        const events = Array.from(try Stream.runCollect(factory.events("history-bench", 0) |> Stream.takeUntil(%, (event) => event.type === "ReplyFinished")))
         const state = events.reduce(apply, noConversation)
         try Effect.try(() => {
           expect(events.map((event) => event.seq)).toEqual(events.map((_, index) => index + 1))

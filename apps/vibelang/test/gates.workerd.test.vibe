@@ -9,7 +9,9 @@ beforeAll(async () => { server = await runPromise(serveIssuesHost()) })
 afterAll(async () => { await server?.dispose() })
 const input = (op: string, key: string) => ({ op, key, number: 45, parent: 0, title: "", text: "", assignee: "", example: "", prior: "" })
 effect function call(body: unknown, agent = false) {
-  return try (try HttpClient.HttpClient).execute(HttpClientRequest.post(server.origin + "/api/issues").pipe(HttpClientRequest.setHeader("x-test-principal", agent ? "agent" : "person"), HttpClientRequest.bodyJsonUnsafe(body)))
+  return try (try HttpClient.HttpClient).execute(HttpClientRequest.post(server.origin + "/api/issues")
+    |> HttpClientRequest.setHeader(%, "x-test-principal", agent ? "agent" : "person")
+    |> HttpClientRequest.bodyJsonUnsafe(%, body))
 }
 effect function accepted(body: unknown) {
   const response = try call(body)

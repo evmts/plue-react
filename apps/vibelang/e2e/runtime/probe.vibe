@@ -2,6 +2,6 @@ import { apply, empty } from "../../src/core/conversation.vibe"
 import type { Trace } from "../../test/support/FaultyFactory.vibe"
 
 export effect function canonical(observation: Trace) {
-  const events = try Stream.runCollect(observation.base!.events("home", 0).pipe(Stream.takeUntil(event => event.type === "ReplyFinished")))
+  const events = try Stream.runCollect(observation.base!.events("home", 0) |> Stream.takeUntil(%, event => event.type === "ReplyFinished"))
   return Array.from(events).reduce(apply, empty)
 }

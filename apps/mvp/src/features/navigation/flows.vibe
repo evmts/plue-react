@@ -39,7 +39,7 @@ export class Tabs extends Context.Service<
      * Asks the tab that started `requester` to go to `path`, or, without one, to stay. Answers with its reply, or none
      * when no tab answered within the wait: the tab that asked is gone.
      */
-    readonly ask: (call: { readonly requester: string; readonly path?: string }) => Effect.Effect<Option.Option<Reply>>
+    readonly ask: (call: { readonly requester: string; readonly path?: string }) => Option.Option<Reply>!!
   }
 >()("@smthrs/mvp/navigation/Tabs") {
   /**
@@ -62,9 +62,8 @@ export class Tabs extends Context.Service<
         return Tabs.of({
           origin: options.origin,
           ask: ({ requester, path }) =>
-            ask(requester, path === undefined ? {} : { path }).pipe(
-              Effect.map(Option.map(({ door, output }) => ({ door, moved: output.moved }))),
-            ),
+            ask(requester, path === undefined ? {} : { path })
+              |> Effect.map(%, Option.map(({ door, output }) => ({ door, moved: output.moved }))),
         })
       },
     )
@@ -121,19 +120,17 @@ export const goTo = ({ to }: { readonly to: string }) =>
     try Metric.update(Metric.withAttributes(navigations, { door, outcome }), 1)
     try Effect.annotateCurrentSpan({ "smithers.navigation.door": door, "smithers.navigation.outcome": outcome })
     const durationMs = (try Clock.currentTimeMillis) - startedAt
-    try Effect.logWithLevel(outcome === "refused" ? "Warn" : outcome === "failed" ? "Error" : "Info")("web.navigate")
-      .pipe(
-        Effect.annotateLogs({
+    try (Effect.logWithLevel(outcome === "refused" ? "Warn" : outcome === "failed" ? "Error" : "Info")("web.navigate")
+        |> Effect.annotateLogs(%, {
           door,
           outcome,
           executionId,
           durationMs,
           ...(target._tag === "Refused" ? { reason: target.reason } : {}),
-        }),
-      )
+        }))
     if (target._tag === "Refused") throw new NavigationRefused({ reason: target.reason })
     return { path: target.path, moved: outcome === "navigated" }
-  }.pipe(Effect.withSpan("web.navigate"))
+  } |> Effect.withSpan(%, "web.navigate")
 
 /** Registers `app/navigate` with its step, reaching the tabs through the host's `Tabs`. */
 export const registration = Interpreter.layerWithImplementations(Navigate, GoTo.toLayer(goTo))

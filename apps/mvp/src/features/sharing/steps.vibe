@@ -47,21 +47,20 @@ export const requestShare = ({ branchId, change }: typeof RequestShare.payloadSc
       : "unavailable"
     try Metric.update(Metric.withAttributes(shares, { change: kindOf(change), outcome }), 1)
     try annotateCurrentSpan({ outcome })
-    try logWithLevel(failure === undefined ? "Info" : "Warn")("branch.share").pipe(
-      annotateLogs({
+    try (logWithLevel(failure === undefined ? "Info" : "Warn")("branch.share")
+      |> annotateLogs(%, {
         outcome,
         change: kindOf(change),
         ...(answer._tag === "Failure" && answer.failure.status !== undefined ? { status: answer.failure.status } : {}),
         durationMs: (try Clock.currentTimeMillis) - startedAt,
         feature: "sharing",
-      }),
-    )
+      }))
     if (answer._tag === "Success") return answer.success
     throw failure!
-  }.pipe(withSpan("branch.share"))
+  } |> withSpan(%, "branch.share")
 
 /** Registers `branch/share` with its step, asking through the host's `ShareClient`. */
 export const registration = Interpreter.layerWithImplementations(BranchShare, RequestShare.toLayer(requestShare))
 
 /** `branch/share`, asking ChatApi on `origin`. Needs the host's `HttpClient`. */
-export const registrationAt = (origin: string) => registration.pipe(Layer.provide(ShareClient.layer({ origin })))
+export const registrationAt = (origin: string) => registration |> Layer.provide(%, ShareClient.layer({ origin }))

@@ -51,16 +51,15 @@ export type DispatchRequest = typeof DispatchRequest.Type
  * `REPO_FLOWS`: whether GitHub's pushes and pull requests start repositories' flows. Off unless set to `true`: each run
  * needs a repository allowlist entry or a separately admitted generated hosted CI flow.
  */
-export const enabled = Config.Boolean("REPO_FLOWS").pipe(Config.withDefault(false))
+export const enabled = Config.Boolean("REPO_FLOWS") |> Config.withDefault(%, false)
 
 const parseRepositories = (value: string) =>
   new Set(value.split(",").map((name) => name.trim().toLowerCase()).filter((name) => /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(name)))
 
 /** Comma-separated owner/name allowlist; unset or blank allows no repositories. */
-const repositorySet = (key: string) => Config.String(key).pipe(
-  Config.withDefault(""),
-  Config.map(parseRepositories),
-)
+const repositorySet = (key: string) => Config.String(key)
+  |> Config.withDefault(%, "")
+  |> Config.map(%, parseRepositories)
 
 /** Keep the global quota at zero during a limited rollout so older hosts also deny admission. */
 export const hostedSettings = effect {
@@ -69,7 +68,7 @@ export const hostedSettings = effect {
   const scope = try repositorySet("REPO_FLOWS_HOSTED_CI_REPOSITORIES")
   const perHour = scoped > 0 ? scoped : global
   if (perHour > 0 && scope.size === 0) {
-    try Effect.logWarning("ci.hosted.no_invited_repositories").pipe(Effect.annotateLogs({ perHour }))
+    try (Effect.logWarning("ci.hosted.no_invited_repositories") |> Effect.annotateLogs(%, { perHour }))
   }
   return {
     perHour,
@@ -214,15 +213,14 @@ export const Dispatch = Flow.make("triggers/Dispatch", {
   success: Schema.Array(Schema.String),
   error: DispatchUnavailable,
   body: Node.capture({ match: Match.name, start: Start.name, hosted: StartHosted.name }, (request: DispatchRequest) =>
-    Match.call({ request }).pipe(
-      Node.branch({
+    Match.call({ request })
+      |> Node.branch(%, {
         if: Node.capture({}, (matched: Matched) => matched.hosted !== undefined),
         then: Node.capture({ hosted: StartHosted.name, request }, (matched) =>
           StartHosted.call({ request, flows: matched.flows, hosted: matched.hosted })),
         else: Node.capture({ start: Start.name, request }, (matched) =>
           Start.call({ request, flows: matched.flows })),
-      }),
-    )),
+      })),
 })
 
 /** Deliveries dispatched, by `event` and `outcome` (`matched`, `none`, `no_manifest`, `unreadable`, `not_allowed`). */
@@ -259,7 +257,7 @@ export interface Services<E, R> {
 export const asApp = (services: Pick<Services<unknown, unknown>, "tokens" | "http" | "apiBaseUrl">, repo: string) =>
   effect {
     const repository = try sync(() => repositoryOf(repo))
-    const token = try services.tokens.forInstallation(repository, "contents").pipe(Effect.result)
+    const token = try (services.tokens.forInstallation(repository, "contents") |> Effect.result(%))
     if (token._tag === "Failure") {
       if (token.failure.reason === "unavailable" || token.failure.reason === "refreshing") {
         throw new DispatchUnavailable()
@@ -267,7 +265,9 @@ export const asApp = (services: Pick<Services<unknown, unknown>, "tokens" | "htt
       return Option.none()
     }
     const call = <A, CE, CR>(effect: A!CE!CR) =>
-      effect.pipe(withToken(token.success, services.apiBaseUrl), Effect.provideService(HttpClient.HttpClient, services.http))
+      effect
+        |> withToken(token.success, services.apiBaseUrl)(%)
+        |> Effect.provideService(%, HttpClient.HttpClient, services.http)
     const read = effect (path: string, ref: string) => {
       const file = call(GitHub.Contents.getText(repository.owner, repository.name, path, { ref })) catch effect (error) => {
         if (try sync(() => RepoFlow.isUnreadable(error))) return Option.none()
@@ -330,24 +330,23 @@ export const steps = <E, R>(services: Services<E, R>) => {
         if (Option.isSome(try app.value.workflow(flow, request.defaultBranch))) active.push(flow)
       }
       return { flows: active, outcome: active.length > 0 ? "matched" : "none" } satisfies Matched
-    }.pipe(
-      Effect.provide(services.database),
-      Effect.mapError(() => new DispatchUnavailable()),
-      Effect.tap((matched) =>
+    }
+      |> Effect.provide(%, services.database)
+      |> Effect.mapError(%, () => new DispatchUnavailable())
+      |> Effect.tap(%, (matched) =>
         Effect.andThen(
           Metric.update(Metric.withAttributes(dispatches, { event: request.event, outcome: matched.outcome }), 1),
-          Effect.logInfo("ci.dispatch").pipe(Effect.annotateLogs({
+          Effect.logInfo("ci.dispatch") |> Effect.annotateLogs(%, {
             delivery: request.delivery,
             repo: request.repo,
             event: request.event,
             sha: request.sha,
             outcome: matched.outcome,
             flows: matched.flows.join(","),
-          })),
+          }),
         )
-      ),
-      Effect.withSpan("ci.dispatch.match", { attributes: { "smithers.ci.delivery": request.delivery } }),
-    )
+      )
+      |> Effect.withSpan(%, "ci.dispatch.match", { attributes: { "smithers.ci.delivery": request.delivery } })
 
   const start = ({ flows, request, hosted }: typeof Start.payloadSchema.Type) =>
     effect {
@@ -357,7 +356,7 @@ export const steps = <E, R>(services: Services<E, R>) => {
           hosted.installationId === request.installationId && flows.length === 1 && flows[0] === "ci"
       if (!allowed) {
         try Metric.update(Metric.withAttributes(starts, { outcome: "not_allowed" }), 1)
-        try Effect.logInfo("ci.start").pipe(Effect.annotateLogs({ repo: request.repo, outcome: "not_allowed" }))
+        try (Effect.logInfo("ci.start") |> Effect.annotateLogs(%, { repo: request.repo, outcome: "not_allowed" }))
         return []
       }
       const hostedId = hosted ? try Hosted.runId(request.repo, request.sha) : undefined
@@ -377,14 +376,14 @@ export const steps = <E, R>(services: Services<E, R>) => {
         const record = (outcome: "started" | "not_started" | "limited" | "existing" | "not_allowed", errorCode?: string) =>
           Effect.andThen(
             Metric.update(Metric.withAttributes(starts, { outcome }), 1),
-            Effect.logWithLevel(outcome === "started" || outcome === "existing" ? "Info" : "Warn")("ci.start").pipe(Effect.annotateLogs({
+            Effect.logWithLevel(outcome === "started" || outcome === "existing" ? "Info" : "Warn")("ci.start") |> Effect.annotateLogs(%, {
               delivery: request.delivery,
               repo: request.repo,
               flow,
               executionId,
               outcome,
               ...(errorCode === undefined ? {} : { errorCode }),
-            })),
+            }),
           )
         return effect {
           const sql = try SqlClient.SqlClient
@@ -444,27 +443,27 @@ export const steps = <E, R>(services: Services<E, R>) => {
               event: pending.event, secrets: false,
               hosted: { installationId: hosted.installationId, digest: pending.digest },
             }
-            try services.start(RepoFlow.Run, { executionId, payload: original }).pipe(
-              onError(() => sql`UPDATE hosted_ci_pending SET claimed_by = NULL, claimed_until = NULL
-                WHERE execution = ${executionId} AND claimed_by = ${request.delivery}`.pipe(Effect.ignore)),
-            )
+            try (services.start(RepoFlow.Run, { executionId, payload: original })
+              |> onError(%, () => sql`UPDATE hosted_ci_pending SET claimed_by = NULL, claimed_until = NULL
+                WHERE execution = ${executionId} AND claimed_by = ${request.delivery}` |> Effect.ignore(%)))
             try sql`UPDATE hosted_ci_pending SET delivered = true, claimed_by = NULL, claimed_until = NULL
               WHERE execution = ${executionId}`
             return "started" as const
           }
           try record(outcome)
           return outcome === "started" || outcome === "existing" ? executionId : undefined
-        }.pipe(
-          Effect.provide(services.database),
-          Effect.catchCause(effect (cause) => {
+        }
+          |> Effect.provide(%, services.database)
+          |> Effect.catchCause(%, effect (cause) => {
             const errorCode = try sync(() => codeOf(Cause.squash(cause)))
             try record("not_started", errorCode)
             throw new DispatchUnavailable()
-          }),
-        )
+          })
       })
       return started.filter((id) => id !== undefined)
-    }.pipe(Effect.mapError(() => new DispatchUnavailable()), Effect.withSpan("ci.dispatch.start", { attributes: { "smithers.ci.delivery": request.delivery } }))
+    }
+      |> Effect.mapError(%, () => new DispatchUnavailable())
+      |> Effect.withSpan(%, "ci.dispatch.start", { attributes: { "smithers.ci.delivery": request.delivery } })
 
   return { match, start }
 }
@@ -479,5 +478,5 @@ export const registration = <E, R>(services: Services<E, R>) => {
       Start.toLayer(implementation.start),
       StartHosted.toLayer(implementation.start),
     ),
-  ).pipe(Layer.provideMerge(Action.layerImplementations))
+  ) |> Layer.provideMerge(%, Action.layerImplementations)
 }

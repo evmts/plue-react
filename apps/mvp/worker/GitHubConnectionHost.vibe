@@ -29,7 +29,7 @@ export interface Setup {
   readonly keyring: GitHub.Delegation.Keyring
 }
 export const realAct = (apiBase: string): GitHub.Delegation.Act => (token) => (program) =>
-  program.pipe(GitHub.Calls.withToken(token, apiBase), Effect.provide(FetchHttpClient.layer)) as never
+  (program |> GitHub.Calls.withToken(token, apiBase)(%) |> Effect.provide(%, FetchHttpClient.layer)) as never
 
 export effect function make(person: number, hostId: string, storage: ObjectDatabase.Storage, setup: Setup, github: GitHub.Auth.GitHubAuth["Service"], act: GitHub.Delegation.Act = realAct("https://api.github.com")) {
   const store = try Delegation.sqliteStore(storage.sql)
@@ -47,7 +47,7 @@ export effect function make(person: number, hostId: string, storage: ObjectDatab
     })
     return Effect.orDie(scoped(Effect.provide(effect {
       return try Effect.orDie((try FlowRuntime.FlowRuntime).execute(Step, { executionId, payload: { step } }))
-    }, CloudflareRuntime.layer({ hostId, executionId, flow: Step._tag, retention: EXECUTION_RETENTION }, registration).pipe(Layer.provide(ObjectDatabase.layer(storage))))))
+    }, CloudflareRuntime.layer({ hostId, executionId, flow: Step._tag, retention: EXECUTION_RETENTION }, registration) |> Layer.provide(%, ObjectDatabase.layer(storage)))))
   }
   /** Records success only: a refused attempt moves to a fresh execution, so a transient failure can be retried. */
   const journal: GitHub.Delegation.Journal = (name, body) => effect {
@@ -64,7 +64,9 @@ export effect function make(person: number, hostId: string, storage: ObjectDatab
   /** A fresh execution per call; its answer may carry a delegation handle, so it stays out of the journal. */
   const once = <A>(step: string, body: A!GitHub.Delegation.DelegationRefused) => effect {
     let outcome: Exit.Exit<A, GitHub.Delegation.DelegationRefused> | undefined
-    const id = try effect { return try (try SecureRandom.SecureRandom).uuidV4() }.pipe(Effect.provide(SecureRandom.layerWebCrypto), Effect.orDie)
+    const id = try (effect { return try (try SecureRandom.SecureRandom).uuidV4() }
+      |> Effect.provide(%, SecureRandom.layerWebCrypto)
+      |> Effect.orDie(%))
     try run("auth-connection/" + step + "/" + id, step, Effect.map(Effect.exit(body), (exit) => { outcome = exit; return "" }))
     return try outcome!
   }

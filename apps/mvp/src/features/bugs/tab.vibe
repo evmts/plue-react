@@ -44,20 +44,19 @@ export const tabBugContext = (host: BugHost) =>
       let pages: ReadonlyArray<string> = []
       const listen = host.pages
       if (listen !== undefined) {
-        try Stream.callback<string>((queue) =>
+        try (Stream.callback<string>((queue) =>
           acquireRelease(
             sync(() => listen((path) => void Queue.offerUnsafe(queue, path))),
             (stop) => sync(stop),
           )
-        ).pipe(
-          Stream.runForEach((path) =>
+        )
+          |> Stream.runForEach(%, (path) =>
             sync(() => {
               pages = [path, ...pages.filter((page) => page !== path)].slice(0, PAGES_KEPT)
             })
-          ),
+          )
           // Subscribed before the layer is built, so no page the router shows next is missed.
-          forkScoped({ startImmediately: true }),
-        )
+          |> forkScoped(%, { startImmediately: true }))
       }
       const history = try serviceOption(TabHistory)
       const errors = try serviceOption(TabErrors)

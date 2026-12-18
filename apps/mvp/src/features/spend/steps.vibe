@@ -38,15 +38,14 @@ export const requestChannel = (request: SetChannelRequest) =>
     const failure = answer._tag === "Failure" ? failureOf(answer.failure) : undefined
     const outcome = failure === undefined ? "sent" : failure._tag === "@smthrs/mvp/spend/ChannelRefused" ? "refused" : "unsent"
     try Metric.update(Metric.withAttributes(sets, { channel: request.channel, outcome }), 1)
-    try Effect.logWithLevel(failure === undefined ? "Info" : "Warn")("alerts.channel.set").pipe(
-      Effect.annotateLogs({
+    try (Effect.logWithLevel(failure === undefined ? "Info" : "Warn")("alerts.channel.set")
+      |> Effect.annotateLogs(%, {
         channel: request.channel,
         destinations: request.destinations.length,
         outcome,
         ...(answer._tag === "Failure" && answer.failure.status !== undefined ? { status: answer.failure.status } : {}),
         ...(answer._tag === "Failure" && answer.failure.code !== undefined ? { code: answer.failure.code } : {}),
-      }),
-    )
+      }))
     if (failure !== undefined) throw failure
     return { saved: true }
   }
@@ -67,13 +66,12 @@ export const requestLimits = (request: SandboxLimitsRequest) =>
     const failure = answer._tag === "Failure" ? failureOf(answer.failure) : undefined
     const outcome = failure === undefined ? "sent" : failure._tag === "@smthrs/mvp/spend/ChannelRefused" ? "refused" : "unsent"
     try Metric.update(Metric.withAttributes(limitSets, { outcome }), 1)
-    try Effect.logWithLevel(failure === undefined ? "Info" : "Warn")("sandbox.limits.set").pipe(
-      Effect.annotateLogs({
+    try (Effect.logWithLevel(failure === undefined ? "Info" : "Warn")("sandbox.limits.set")
+      |> Effect.annotateLogs(%, {
         ...request,
         outcome,
         ...(answer._tag === "Failure" && answer.failure.status !== undefined ? { status: answer.failure.status } : {}),
-      }),
-    )
+      }))
     if (failure !== undefined) throw failure
     return { saved: true }
   }
@@ -85,4 +83,4 @@ export const registration = Layer.mergeAll(
 )
 
 /** The flow, asking ChatApi on `origin`. Needs the host's `HttpClient`. */
-export const registrationAt = (origin: string) => registration.pipe(Layer.provide(AlertsClient.layer({ origin })))
+export const registrationAt = (origin: string) => registration |> Layer.provide(%, AlertsClient.layer({ origin }))

@@ -10,9 +10,8 @@ afterAll(async () => { await server?.dispose() })
 
 effect function call(request: { readonly method: string; readonly path: string; readonly body?: unknown; readonly role?: string }) {
   const client = try HttpClient.HttpClient
-  const wire = (request.method === "GET" ? HttpClientRequest.get(server.origin + request.path) : HttpClientRequest.post(server.origin + request.path).pipe(HttpClientRequest.bodyJsonUnsafe(request.body))).pipe(
-    HttpClientRequest.setHeader("x-fixture-role", request.role ?? "maintainer"),
-  )
+  const wire = (request.method === "GET" ? HttpClientRequest.get(server.origin + request.path) : (HttpClientRequest.post(server.origin + request.path) |> HttpClientRequest.bodyJsonUnsafe(%, request.body)))
+    |> HttpClientRequest.setHeader(%, "x-fixture-role", request.role ?? "maintainer")
   const response = try client.execute(wire)
   return { status: response.status, body: try response.json }
 }

@@ -47,7 +47,7 @@ const factoryAndGitHub = (token: Answer, post: Answer = notFound) => (method: st
 function configured(origin: string, directory: string, github = origin) {
   return ConfigProvider.layer(ConfigProvider.fromUnknown({ VIBELANG_FACTORY_URL: origin, VIBELANG_GITHUB_WEB: github, XDG_CONFIG_HOME: directory }))
 }
-const message = <A, E, R>(program: A!E!R) => Effect.flip(program).pipe(Effect.map((error) => (error as unknown as SignInFailed).message))
+const message = <A, E, R>(program: A!E!R) => Effect.flip(program) |> Effect.map(%, (error) => (error as unknown as SignInFailed).message)
 effect function pendingFor(origin: string, over: Partial<PendingDevice> = {}) {
   const now = try Clock.currentTimeMillis
   return { origin, clientId: "fixture-client-id", deviceCode: "private-device-code", userCode: "OLDC-ODE1", verificationUri: origin + "/device", intervalSeconds: 1, expiresAt: now + 600_000, nextPollAt: 0, ...over } satisfies PendingDevice

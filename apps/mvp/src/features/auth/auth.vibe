@@ -48,9 +48,8 @@ export class Auth extends Context.Service<Auth, { readonly queries: AuthQueries;
     effect {
       const store = try AuthStore
       const { runSync: run } = runners(try Effect.context<AuthStore | AuthClient | DeviceWipe | FlowDispatch>(), "auth")
-      const reload = Effect.asVoid(Effect.forkIn(check("retry").pipe(
-        Effect.tap((outcome) => outcome === "unreachable" || outcome === "unconfirmed" ? refresh : Effect.void),
-      ), store.scope, { startImmediately: true }))
+      const reload = Effect.asVoid(Effect.forkIn(check("retry")
+        |> Effect.tap(%, (outcome) => outcome === "unreachable" || outcome === "unconfirmed" ? refresh : Effect.void), store.scope, { startImmediately: true }))
       try Effect.forkIn(restore, store.scope, { startImmediately: true })
       return Auth.of({
         queries: { session: store.sessionState.tanstack, confirmed: store.confirmedState.tanstack },
@@ -80,11 +79,10 @@ export const bindSessionConnectivity = (target: EventTarget) => effect {
   const store = try AuthStore
   const source = Stream.callback<"startup" | "online" | "retry">((queue) => effect {
     // A burst of shapes answering 401 asks once.
-    try store.checksAsked.pipe(
-      Stream.debounce("100 millis"),
-      Stream.runForEach(() => Queue.offer(queue, "retry")),
-      Effect.forkScoped({ startImmediately: true }),
-    )
+    try (store.checksAsked
+      |> Stream.debounce(%, "100 millis")
+      |> Stream.runForEach(%, () => Queue.offer(queue, "retry"))
+      |> Effect.forkScoped(%, { startImmediately: true }))
     const online = () => { Queue.offerUnsafe(queue, "online") }
     try Effect.acquireRelease(
       Effect.sync(() => target.addEventListener("online", online)),
@@ -94,9 +92,11 @@ export const bindSessionConnectivity = (target: EventTarget) => effect {
     try Queue.offer(queue, "startup")
     try Deferred.succeed(listening, undefined)
   })
-  try source.pipe(Stream.runForEach((via) => check(via).pipe(
-    Effect.flatMap((outcome) => outcome === "unreachable" || outcome === "unconfirmed" ? refresh : Effect.void),
-  )), Effect.ensuring(Effect.logInfo("auth.session_subscription").pipe(Effect.annotateLogs({ stage: "stopped" }))), Effect.forkScoped({ startImmediately: true }))
+  try (source
+    |> Stream.runForEach(%, (via) => check(via)
+    |> Effect.flatMap(%, (outcome) => outcome === "unreachable" || outcome === "unconfirmed" ? refresh : Effect.void))
+    |> Effect.ensuring(%, Effect.logInfo("auth.session_subscription") |> Effect.annotateLogs(%, { stage: "stopped" }))
+    |> Effect.forkScoped(%, { startImmediately: true }))
   try Deferred.await(listening)
-  try Effect.logInfo("auth.session_subscription").pipe(Effect.annotateLogs({ stage: "listening" }))
+  try (Effect.logInfo("auth.session_subscription") |> Effect.annotateLogs(%, { stage: "listening" }))
 }

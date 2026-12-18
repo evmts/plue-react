@@ -67,9 +67,8 @@ export const refusalOf = (refused: CallRefused): SandboxCallRefused | SandboxCom
 const settled = (tool: SandboxTools.Tool, callId: string, outcome: string) =>
   Effect.andThen(
     Metric.update(Metric.withAttributes(calls, { tool, outcome }), 1),
-    Effect.logWithLevel(outcome === "done" ? "Info" : "Warn")("sandbox.call").pipe(
-      Effect.annotateLogs({ tool, outcome, callId, feature: "sandbox" })
-    )
+    Effect.logWithLevel(outcome === "done" ? "Info" : "Warn")("sandbox.call")
+      |> Effect.annotateLogs(%, { tool, outcome, callId, feature: "sandbox" })
   )
 
 const outcomeOf = (failure: Failure): string =>
@@ -89,7 +88,7 @@ export const start =
   (tool: SandboxTools.Tool) => (input: { readonly conversationId?: string | undefined } & Record<string, unknown>) =>
     (effect {
       const { executionId } = try FlowRuntime.FlowInstance
-      const callId = try Uuid.v5(CALL_ID_NAMESPACE, executionId).pipe(Effect.orDie)
+      const callId = try (Uuid.v5(CALL_ID_NAMESPACE, executionId) |> Effect.orDie(%))
       const { door, target } = try targetOf(input.conversationId)
       try Effect.annotateCurrentSpan({ "smithers.sandbox.tool": tool, door })
       const fail = (failure: Failure) => Effect.andThen(settled(tool, callId, outcomeOf(failure)), Effect.fail(failure))
@@ -103,7 +102,7 @@ export const start =
         return try fail(new SandboxCallFailed({ failure: answer.success.failure }))
       }
       return { callId }
-    }).pipe(Effect.withSpan("sandbox.call.start"))
+    }) |> Effect.withSpan(%, "sandbox.call.start")
 
 /**
  * `sandbox/<tool>/result`: one `GET /api/sandbox/calls/<id>`. While the machine runs the call it fails
@@ -125,14 +124,14 @@ export const result = (tool: SandboxTools.Tool) => ({ callId }: { readonly callI
     if (standing.status === "failed") return try fail(new SandboxCallFailed({ failure: standing.failure }))
     try settled(tool, callId, "done")
     return standing.result
-  }).pipe(Effect.withSpan("sandbox.call.result", { attributes: { "smithers.sandbox.tool": tool } }))
+  }) |> Effect.withSpan(%, "sandbox.call.result", { attributes: { "smithers.sandbox.tool": tool } })
 
 type StartStep = (
   payload: typeof Run.Start.payloadSchema.Type
-) => Effect.Effect<{ readonly callId: string }, Failure, FlowRuntime.FlowInstance | EffectDigest.Digest | SandboxClient>
+) => { readonly callId: string }!Failure!(FlowRuntime.FlowInstance | EffectDigest.Digest | SandboxClient)
 type ResultStep = (
   payload: typeof Run.Result.payloadSchema.Type
-) => Effect.Effect<typeof Run.Result.successSchema.Type, Failure, SandboxClient>
+) => (typeof Run.Result.successSchema.Type)!Failure!SandboxClient
 
 /**
  * Registers one tool's flow with its steps. Every tool's flow has the same two steps over its own schemas, so the
@@ -158,4 +157,4 @@ export const registration = Layer.mergeAll(
 )
 
 /** The tools' flows, asking ChatApi on `origin`. Needs the host's `HttpClient` and `Crypto`. */
-export const registrationAt = (origin: string) => registration.pipe(Layer.provide(SandboxClient.layer({ origin })))
+export const registrationAt = (origin: string) => registration |> Layer.provide(%, SandboxClient.layer({ origin }))

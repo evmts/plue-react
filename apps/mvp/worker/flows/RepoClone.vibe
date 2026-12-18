@@ -199,9 +199,9 @@ export const Clone = Flow.make("repo/Clone", {
       settle: Settle.name,
     },
     (request) =>
-      Inspect.call(request).pipe(
-        Node.catch({ onFailure: Node.capture({ inspection: "unavailable" }, () => Node.succeed(INSPECTION_UNAVAILABLE)) }),
-        Node.branch({
+      Inspect.call(request)
+        |> Node.catch(%, { onFailure: Node.capture({ inspection: "unavailable" }, () => Node.succeed(INSPECTION_UNAVAILABLE)) })
+        |> Node.branch(%, {
           if: Node.capture({ admitted: "admitted" }, (inspection: Inspection) => inspection.outcome === "admitted"),
           then: Node.capture({ synced: "ready" }, (inspection) =>
             Import.call({
@@ -209,29 +209,26 @@ export const Clone = Flow.make("repo/Clone", {
               owner: request.owner,
               name: request.name,
               defaultBranch: inspection.defaultBranch,
-            }).pipe(
-              Node.andThen(Pull.call({ id: request.id })),
-              Node.andThen(
+            })
+              |> Node.andThen(%, Pull.call({ id: request.id }))
+              |> Node.andThen(%,
                 AwaitSync.call({ id: request.id, defaultBranch: inspection.defaultBranch, requestedAt: request.requestedAt }),
-              ),
-              Node.catch({ onFailure: Node.capture({ synced: "unavailable" }, () => Node.succeed(UNAVAILABLE)) }),
-              Node.bindPlanned(Node.capture({ index: Index.name, settle: Settle.name }, (synced) =>
+              )
+              |> Node.catch(%, { onFailure: Node.capture({ synced: "unavailable" }, () => Node.succeed(UNAVAILABLE)) })
+              |> Node.bindPlanned(%, Node.capture({ index: Index.name, settle: Settle.name }, (synced) =>
                 Index.call({
                   id: request.id,
                   owner: request.owner,
                   name: request.name,
                   cloneId: request.cloneId,
                   synced,
-                }).pipe(
-                  Node.catch({ onFailure: Node.capture({ indexed: "none" }, () => Node.succeed(NOT_INDEXED)) }),
-                  Node.bindPlanned(Node.capture({ settle: Settle.name }, (indexed) =>
-                    Settle.call({ id: request.id, cloneId: request.cloneId, inspection, synced, indexed }))),
-                ))),
-            )),
+                })
+                  |> Node.catch(%, { onFailure: Node.capture({ indexed: "none" }, () => Node.succeed(NOT_INDEXED)) })
+                  |> Node.bindPlanned(%, Node.capture({ settle: Settle.name }, (indexed) =>
+                    Settle.call({ id: request.id, cloneId: request.cloneId, inspection, synced, indexed })))))),
           else: Node.capture({ synced: "skipped" }, (inspection) =>
             Settle.call({ id: request.id, cloneId: request.cloneId, inspection, synced: SKIPPED, indexed: NOT_INDEXED })),
         }),
-      ),
   ),
 })
 
@@ -254,7 +251,7 @@ export interface Services<E = unknown, R = never> {
 }
 
 /** Reads `REPO_CLONE_DEADLINE`. */
-export const deadline = Config.Duration("REPO_CLONE_DEADLINE").pipe(Config.withDefault(Duration.minutes(10)))
+export const deadline = Config.Duration("REPO_CLONE_DEADLINE") |> Config.withDefault(%, Duration.minutes(10))
 
 /** A Code Storage failure as a step reports it: transient ones retried after its wait, the rest refused. */
 const fromCodeStorage = effect (error: CodeStorage.CodeStorageError) => {
@@ -272,7 +269,7 @@ const NOT_YET = new Set(["sync_in_progress", "not_found", "repository_not_found"
 export const steps = <E, R>(services: Services<E, R>) => {
   const { codeStorage, upstream, database, budgets } = services
   const record = (step: string, fields: Record<string, string | number | boolean>) =>
-    Effect.logInfo("repo.clone.step").pipe(Effect.annotateLogs({ step, ...fields }))
+    Effect.logInfo("repo.clone.step") |> Effect.annotateLogs(%, { step, ...fields })
 
   const inspect = (request: typeof Inspect.payloadSchema.Type) =>
     effect {
@@ -284,15 +281,13 @@ export const steps = <E, R>(services: Services<E, R>) => {
       }
       const branch = head.success.branch
       if (branch === undefined) return failed("unavailable")
-      const size = try upstream.size(request.owner, request.name).pipe(
-        Effect.mapError((error) => new CloneUnavailable(error.retryAfterMillis === undefined ? {} : { retryAfterMillis: error.retryAfterMillis })),
-      )
+      const size = try (upstream.size(request.owner, request.name)
+        |> Effect.mapError(%, (error) => new CloneUnavailable(error.retryAfterMillis === undefined ? {} : { retryAfterMillis: error.retryAfterMillis })))
       if ("missing" in size) return failed("not_found")
-      const admission = try Repos.admit({ id: request.id, cloneId: request.cloneId }, size, budgets).pipe(
-        Effect.provide(database),
+      const admission = try (Repos.admit({ id: request.id, cloneId: request.cloneId }, size, budgets)
+        |> Effect.provide(%, database)
         // A stale attempt imports nothing: Try again's attempt owns the row.
-        Effect.mapError((error) => error instanceof Repos.AdmissionLost ? new CloneRefused() : new CloneUnavailable()),
-      )
+        |> Effect.mapError(%, (error) => error instanceof Repos.AdmissionLost ? new CloneRefused() : new CloneUnavailable()))
       return admission.admitted
         ? {
           outcome: "admitted",
@@ -310,38 +305,36 @@ export const steps = <E, R>(services: Services<E, R>) => {
           retryAt: admission.retryAt,
           failure: null,
         } satisfies Inspection
-    }.pipe(
-      Effect.tap((inspection) =>
+    }
+      |> Effect.tap(%, (inspection) =>
         record("inspect", {
           id: request.id,
           cloneId: request.cloneId,
           outcome: inspection.outcome,
           reason: inspection.capacity ?? inspection.failure ?? "none",
         })
-      ),
-      withSpan("repo.clone.inspect", { attributes: { "smithers.repo.id": request.id } }),
-    )
+      )
+      |> withSpan(%, "repo.clone.inspect", { attributes: { "smithers.repo.id": request.id } })
 
   const importRepo = (payload: typeof Import.payloadSchema.Type) =>
     effect {
       if (payload.defaultBranch === null) throw new CloneRefused()
-      const created = try codeStorage.createRepo({
+      const created = try (codeStorage.createRepo({
         name: payload.id,
         defaultBranch: payload.defaultBranch,
         github: { owner: payload.owner, name: payload.name },
-      }).pipe(Effect.catch(fromCodeStorage))
+      }) |> Effect.catch(%, fromCodeStorage))
       try record("import", { id: payload.id, created: created.created })
       return { created: created.created }
-    }.pipe(withSpan("repo.clone.import", { attributes: { "smithers.repo.id": payload.id } }))
+    } |> withSpan(%, "repo.clone.import", { attributes: { "smithers.repo.id": payload.id } })
 
   const pull = (payload: { readonly id: string }) =>
-    codeStorage.pullUpstream(payload.id).pipe(
-      Effect.catchIf((error) => error.code === "sync_in_progress", () => Effect.void),
-      Effect.catch(fromCodeStorage),
-      Effect.tap(() => record("pull", { id: payload.id })),
-      Effect.as({}),
-      withSpan("repo.clone.pull", { attributes: { "smithers.repo.id": payload.id } }),
-    )
+    codeStorage.pullUpstream(payload.id)
+      |> Effect.catchIf(%, (error) => error.code === "sync_in_progress", () => Effect.void)
+      |> Effect.catch(%, fromCodeStorage)
+      |> Effect.tap(%, () => record("pull", { id: payload.id }))
+      |> Effect.as(%, {})
+      |> withSpan(%, "repo.clone.pull", { attributes: { "smithers.repo.id": payload.id } })
 
   const awaitSync = (payload: typeof AwaitSync.payloadSchema.Type) =>
     effect {
@@ -363,16 +356,15 @@ export const steps = <E, R>(services: Services<E, R>) => {
       }
       const wait = listed._tag === "Failure" ? listed.failure.retryAfterMillis : undefined
       throw new SyncPending(wait === undefined ? {} : { retryAfterMillis: wait })
-    }.pipe(withSpan("repo.clone.await_sync", { attributes: { "smithers.repo.id": payload.id } }))
+    } |> withSpan(%, "repo.clone.await_sync", { attributes: { "smithers.repo.id": payload.id } })
 
   const index = (payload: typeof Index.payloadSchema.Type) =>
     effect {
       const head = payload.synced.head
       if (payload.synced.status !== "ready" || head === null) return NOT_INDEXED
-      const owned = try Repos.indexing({ id: payload.id, cloneId: payload.cloneId }).pipe(
-        Effect.provide(database),
-        Effect.mapError(() => new CloneUnavailable()),
-      )
+      const owned = try (Repos.indexing({ id: payload.id, cloneId: payload.cloneId })
+        |> Effect.provide(%, database)
+        |> Effect.mapError(%, () => new CloneUnavailable()))
       if (!owned) return NOT_INDEXED
       // Best effort: a list that can't be read now is read by the first visit instead.
       const files = services.index(payload.owner, payload.name, head.sha) catch () => null
@@ -380,20 +372,18 @@ export const steps = <E, R>(services: Services<E, R>) => {
       const installed = services.installed(payload.owner, payload.name) catch () => null
       try record("index", { id: payload.id, files: files ?? -1, installed: installed ?? "unknown" })
       return { files, installed } satisfies Indexed
-    }.pipe(withSpan("repo.clone.index", { attributes: { "smithers.repo.id": payload.id } }))
+    } |> withSpan(%, "repo.clone.index", { attributes: { "smithers.repo.id": payload.id } })
 
   const settle = (payload: typeof Settle.payloadSchema.Type) =>
     effect {
       const outcome = outcomeOf(payload.inspection, payload.synced, payload.indexed)
-      const written = try Repos.settle({ id: payload.id, cloneId: payload.cloneId }, outcome, budgets).pipe(
-        Effect.provide(database),
-        Effect.tapError((error) =>
-          Effect.logWarning("repo.clone.settle").pipe(
-            Effect.annotateLogs({ id: payload.id, cloneId: payload.cloneId, errorCode: codeOf(error) }),
-          )
-        ),
-        Effect.mapError(() => new CloneUnavailable()),
-      )
+      const written = try (Repos.settle({ id: payload.id, cloneId: payload.cloneId }, outcome, budgets)
+        |> Effect.provide(%, database)
+        |> Effect.tapError(%, (error) =>
+          Effect.logWarning("repo.clone.settle")
+            |> Effect.annotateLogs(%, { id: payload.id, cloneId: payload.cloneId, errorCode: codeOf(error) })
+        )
+        |> Effect.mapError(%, () => new CloneUnavailable()))
       const reason = outcome.status === "failed"
         ? outcome.failure
         : outcome.status === "capacity"
@@ -406,17 +396,16 @@ export const steps = <E, R>(services: Services<E, R>) => {
         }
       }
       if (written.spend !== null) try RepoMetrics.recordSpend(written.spend)
-      try Effect.logWithLevel(outcome.status === "failed" ? "Warn" : "Info")("repo.clone.settle").pipe(
-        Effect.annotateLogs({
+      try (Effect.logWithLevel(outcome.status === "failed" ? "Warn" : "Info")("repo.clone.settle")
+        |> Effect.annotateLogs(%, {
           id: payload.id,
           cloneId: payload.cloneId,
           status: outcome.status,
           reason,
           settled: written.settled,
-        }),
-      )
+        }))
       return { status: outcome.status, settled: written.settled }
-    }.pipe(withSpan("repo.clone.settle", { attributes: { "smithers.repo.id": payload.id } }))
+    } |> withSpan(%, "repo.clone.settle", { attributes: { "smithers.repo.id": payload.id } })
 
   return { inspect, importRepo, pull, awaitSync, index, settle }
 }
@@ -456,5 +445,5 @@ export const registration = <E, R>(services: Services<E, R>) => {
       Index.toLayer(implementation.index),
       Settle.toLayer(implementation.settle),
     ),
-  ).pipe(Layer.provideMerge(Action.layerImplementations))
+  ) |> Layer.provideMerge(%, Action.layerImplementations)
 }

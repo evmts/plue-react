@@ -11,16 +11,16 @@ it("the physical call meter refuses unusable answer ceilings before admitting an
     const events: string[] = []
     const values = try Ref.make<Readonly<Record<string, number>>>({})
     const day = try Daily.make({
-      read: key => Ref.get(values).pipe(Effect.map(data => data[key])),
+      read: key => Ref.get(values) |> Effect.map(%, data => data[key]),
       write: entries => Ref.update(values, data => ({ ...data, ...entries })),
     }, 81_920)
     try day.admit("run", 40_960)
     const ledger = {
-      admit: (_day: string, key: string, ceiling: number) => day.admit(key, ceiling).pipe(Effect.tap(() => sync(() => { events.push("admit") }))),
-      spend: (_day: string, key: string, used: number, reported: boolean, ceiling: number) => day.spend(key, used, reported, ceiling).pipe(Effect.tap(() => sync(() => {
+      admit: (_day: string, key: string, ceiling: number) => day.admit(key, ceiling) |> Effect.tap(%, () => sync(() => { events.push("admit") })),
+      spend: (_day: string, key: string, used: number, reported: boolean, ceiling: number) => day.spend(key, used, reported, ceiling) |> Effect.tap(%, () => sync(() => {
         expect([key, used, reported, ceiling]).toEqual(["run", 0, true, 40_960])
         events.push("release")
-      }))),
+      })),
     }
     const meter = callBudget(try Effect.orDie(Budget.make({})), ledger, "run", "2026-11-11", 40_960)
     for (const maxTokens of [undefined, 0, -1, 1.5, Number.MAX_SAFE_INTEGER]) {

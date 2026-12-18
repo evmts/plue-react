@@ -60,7 +60,7 @@ export const make = effect <E, R>(
   const keysOpt = options.keys ?? Option.none<SessionKeys>()
   const refresh = options.refresh ?? (() => Effect.void)
 
-  const runHttp = <A, X, Y>(prog: Effect.Effect<A, X, Y>): Effect.Effect<A, X, Exclude<Y, HttpClient.HttpClient>> =>
+  const runHttp = <A, X, Y>(prog: A!X!Y): A!X!Exclude<Y, HttpClient.HttpClient> =>
     options.http === undefined
       ? Effect.provide(prog, FetchHttpClient.layer)
       : Effect.provideService(prog, HttpClient.HttpClient, options.http)
@@ -69,7 +69,7 @@ export const make = effect <E, R>(
     effect {
       const durationMs = (try Clock.currentTimeMillis) - startedAt
       try Metric.update(Metric.withAttributes(forkApiRequests, { route, outcome }), 1)
-      try Effect.logInfo("repo.fork.request").pipe(Effect.annotateLogs({ route, outcome, durationMs }))
+      try (Effect.logInfo("repo.fork.request") |> Effect.annotateLogs(%, { route, outcome, durationMs }))
     }
 
   const fetch = effect {
@@ -85,10 +85,9 @@ export const make = effect <E, R>(
     const targetRepoId = repoId(owner, name)
 
     const sessions = try Sessions
-    const actorOpt = try sessions.resolve.pipe(
-      Effect.provideService(HttpServerRequest.HttpServerRequest, request),
-      Effect.result,
-    )
+    const actorOpt = try (sessions.resolve
+      |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, request)
+      |> Effect.result(%))
     if (actorOpt._tag === "Failure") {
       try record(action, "unavailable", startedAt)
       return json(503, { code: "unavailable" })
@@ -100,7 +99,7 @@ export const make = effect <E, R>(
     const actor = actorOpt.success.value
 
     if (action === "fork" && request.method === "GET") {
-      const stateRes = try Effect.flatMap(SqlClient.SqlClient, (sql) =>
+      const stateRes = try (Effect.flatMap(SqlClient.SqlClient, (sql) =>
         effect {
           // 1. Has this person forked `owner/name`?
           const [mine] = try sql<{
@@ -164,7 +163,9 @@ export const make = effect <E, R>(
           }
           return state
         },
-      ).pipe(Effect.provide(database), Effect.result)
+      )
+        |> Effect.provide(%, database)
+        |> Effect.result(%))
       if (stateRes._tag === "Failure") {
         try record("fork_get", "unavailable", startedAt)
         return json(503, { code: "unavailable" })
@@ -189,7 +190,7 @@ export const make = effect <E, R>(
       const forkOwner = actor.login
       const forkName = name
       const forkRepoId = repoId(forkOwner, forkName)
-      const persisted = try Effect.flatMap(SqlClient.SqlClient, (sql) =>
+      const persisted = try (Effect.flatMap(SqlClient.SqlClient, (sql) =>
         sql<{ readonly id: string; readonly status: string }>`
           INSERT INTO repo_forks (
             person_id, upstream_repo_id, upstream_owner, upstream_name, fork_owner, fork_name, fork_repo_id, status
@@ -201,7 +202,9 @@ export const make = effect <E, R>(
               failure = CASE WHEN repo_forks.status = 'ready' THEN repo_forks.failure ELSE NULL END,
               updated_at = now()
           RETURNING id::text AS id, status`,
-      ).pipe(Effect.provide(database), Effect.result)
+      )
+        |> Effect.provide(%, database)
+        |> Effect.result(%))
       if (persisted._tag === "Failure" || persisted.success[0] === undefined) {
         try record("fork_post", "unavailable", startedAt)
         return json(503, { code: "unavailable" })
@@ -212,7 +215,7 @@ export const make = effect <E, R>(
         return json(200, { forkId: row.id, status: "ready", forkOwner, forkName, installUrl })
       }
       const starter = try Flows.FlowStarter
-      const started = try starter.start(RepoFork.RepoFork, {
+      const started = try (starter.start(RepoFork.RepoFork, {
         executionId: RepoFork.forkExecutionId(row.id),
         payload: {
           forkId: row.id,
@@ -221,11 +224,10 @@ export const make = effect <E, R>(
           upstreamOwner: owner,
           upstreamName: name,
         },
-      }).pipe(Effect.result)
+      }) |> Effect.result(%))
       if (started._tag === "Failure") {
-        try Effect.logWarning("repo.fork.start_failed").pipe(
-          Effect.annotateLogs({ errorCode: codeOf(started.failure) }),
-        )
+        try (Effect.logWarning("repo.fork.start_failed")
+          |> Effect.annotateLogs(%, { errorCode: codeOf(started.failure) }))
         try record("fork_post", "unavailable", startedAt)
         return json(503, { code: "unavailable" })
       }
@@ -242,25 +244,24 @@ export const make = effect <E, R>(
         try record("sync_upstream", "not_configured", startedAt)
         return json(503, { code: "not_configured" })
       }
-      const bodyRes = try readBounded(request, 4096).pipe(Effect.result)
+      const bodyRes = try (readBounded(request, 4096) |> Effect.result(%))
       const branch =
         bodyRes._tag === "Success" && bodyRes.success.trim() !== ""
           ? Option.getOrUndefined(decodeSync(bodyRes.success))?.branch ?? "main"
           : "main"
       const appCfg = appOpt.value
-      const synced = try effect {
-        const appAuth = try GitHub.AppAuth.make({
+      const synced = try (effect {
+        const appAuth = try (GitHub.AppAuth.make({
           appId: appCfg.appId,
           privateKey: appCfg.privateKey,
           apiBaseUrl: appCfg.apiBaseUrl,
-        }).pipe(runHttp)
+        }) |> runHttp(%))
         const tokens = Tokens.make({ app: appAuth, keys: keysOpt, refresh })
-        const userToken = try tokens.forSession(actor.session!).pipe(Effect.provide(database))
-        return try GitHub.Forks.syncUpstream(owner, name, branch).pipe(
-          withToken(userToken, appCfg.apiBaseUrl),
-          runHttp,
-        )
-      }.pipe(Effect.result)
+        const userToken = try (tokens.forSession(actor.session!) |> Effect.provide(%, database))
+        return try (GitHub.Forks.syncUpstream(owner, name, branch)
+          |> withToken(userToken, appCfg.apiBaseUrl)(%)
+          |> runHttp(%))
+      } |> Effect.result(%))
       if (synced._tag === "Failure") {
         const status = httpStatusOf(synced.failure)
         if (status === 409) {
@@ -287,7 +288,7 @@ export const make = effect <E, R>(
       status: 405,
       headers: { ...noStore, allow: action === "fork" ? "GET, POST" : "POST" },
     })
-  }.pipe(Effect.withSpan("repo.fork.api"))
+  } |> Effect.withSpan(%, "repo.fork.api")
 
   return { fetch }
 }

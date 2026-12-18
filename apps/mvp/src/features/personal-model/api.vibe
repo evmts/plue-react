@@ -83,35 +83,33 @@ export class PersonalModelClient extends Context.Service<
           within: Duration.Input,
         ) =>
           (effect {
-            const response = try client.execute(request).pipe(Effect.mapError(() => new ModelNotTaken({})))
+            const response = try (client.execute(request) |> Effect.mapError(%, () => new ModelNotTaken({})))
             try Effect.annotateCurrentSpan({ "http.response.status_code": response.status })
             if (response.status !== expected) {
-              const refused = try response.json.pipe(Effect.flatMap(decodeRefused), Effect.option)
+              const refused = try (response.json |> Effect.flatMap(%, decodeRefused) |> Effect.option(%))
               throw new ModelNotTaken({
                 status: response.status,
                 ...Option.match(refused, { onNone: () => ({}), onSome: ({ code }) => ({ code }) }),
               })
             }
-            return try read(response).pipe(Effect.mapError(() => new ModelNotTaken({ status: response.status })))
-          }).pipe(
+            return try (read(response) |> Effect.mapError(%, () => new ModelNotTaken({ status: response.status })))
+          })
             // Interrupting the request aborts its fetch, so a stalled body stops too.
-            Effect.timeoutOrElse({ duration: within, orElse: () => Effect.fail(new ModelNotTaken({})) }),
-            Effect.withSpan(RECORD[op], { kind: "client" }),
-          )
+            |> Effect.timeoutOrElse(%, { duration: within, orElse: () => Effect.fail(new ModelNotTaken({})) })
+            |> Effect.withSpan(%, RECORD[op], { kind: "client" })
         const url = `${options.origin}${PERSONAL_MODEL_ROUTE}`
         const within = options.within ?? MODEL_WITHIN
         return PersonalModelClient.of({
           put: (put) =>
             send(
               "put",
-              HttpClientRequest.put(url).pipe(
-                HttpClientRequest.bodyJsonUnsafe({
+              HttpClientRequest.put(url)
+                |> HttpClientRequest.bodyJsonUnsafe(%, {
                   connections: put.connections.map(({ key, ...connection }) =>
                     key === undefined ? connection : { ...connection, key: Redacted.value(key) }
                   ),
                   known: put.known,
                 }),
-              ),
               202,
               () => Effect.void,
               within,

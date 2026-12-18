@@ -42,9 +42,9 @@ export interface McpToolDefinition<S extends Schema.Top, E, R> {
    * Asked after decoding and before `call`. `false` refuses the call `forbidden`. A tool whose arguments name any
    * resource beyond the top-level `repo`, `branch` and `conversation` must supply it.
    */
-  readonly authorize?: (grant: Grant, args: S["Type"]) => boolean | Effect.Effect<boolean, E, R>
+  readonly authorize?: (grant: Grant, args: S["Type"]) => boolean | (boolean!E!R)
   /** Runs with a frozen copy of the grant and the decoded arguments, never the raw ones. */
-  readonly call: (grant: Grant, args: S["Type"]) => Effect.Effect<unknown, E, R>
+  readonly call: (grant: Grant, args: S["Type"]) => unknown!E!R
 }
 
 /** A registered tool. Only {@link defineTool} makes one, so every tool's arguments are decoded before it runs. */
@@ -54,7 +54,7 @@ export interface McpTool<E = never, R = never> {
   readonly inputSchema: McpInputSchema
   readonly capability: string
   readonly policy: McpPolicy
-  readonly invoke: (grant: Grant, args: unknown) => Effect.Effect<Result.Result<unknown, "invalid_arguments" | "forbidden">, E, R>
+  readonly invoke: (grant: Grant, args: unknown) => Result.Result<unknown, "invalid_arguments" | "forbidden">!E!R
 }
 
 const defined = new WeakSet<object>()

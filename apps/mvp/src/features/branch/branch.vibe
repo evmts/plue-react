@@ -81,14 +81,13 @@ export class Branch extends Context.Service<
           publishing: try Publishing,
         })
       },
-    ).pipe(
-      Layer.provideMerge(BranchRoute.layer(config.reopenRoute)),
-      Layer.provideMerge(Sharing.layer(config)),
-      Layer.provideMerge(Presence.layer(config)),
-      Layer.provideMerge(Coedit.layer),
-      Layer.provideMerge(Conversations.layer(config)),
-      Layer.provideMerge(Publishing.layer(config)),
     )
+      |> Layer.provideMerge(%, BranchRoute.layer(config.reopenRoute))
+      |> Layer.provideMerge(%, Sharing.layer(config))
+      |> Layer.provideMerge(%, Presence.layer(config))
+      |> Layer.provideMerge(%, Coedit.layer)
+      |> Layer.provideMerge(%, Conversations.layer(config))
+      |> Layer.provideMerge(%, Publishing.layer(config))
 }
 
 /** The branch layer's value: what frontends get. */

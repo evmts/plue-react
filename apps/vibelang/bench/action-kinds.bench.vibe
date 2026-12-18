@@ -9,12 +9,12 @@ import { artifact, workload, slow } from "./artifact.vibe"
 it("history show, note and a sandbox's start, command and stop run as actions to settlement", async ({ bench }) => {
   const result = await workload(bench, "action-kinds", "async", async () => {
     // A fresh world per sample: the mock's sandbox and history live for one MockFactory.
-    const world = MockActions({ role: "contributor", actor: "person" }).pipe(Layer.provide(MockFactory))
+    const world = MockActions({ role: "contributor", actor: "person" }) |> Layer.provide(%, MockFactory)
     await runPromise(scoped(effect {
       provide world {
         const actions = try Actions
         const settled = effect (name: string, input: Schema.Json) => {
-          const run = try Stream.runLast(actions.follow(try actions.start(name, input, "button")).pipe(Stream.takeUntil((run) => run.state !== "running" && run.state !== "queued")))
+          const run = try Stream.runLast(actions.follow(try actions.start(name, input, "button")) |> Stream.takeUntil(%, (run) => run.state !== "running" && run.state !== "queued"))
           if (Option.isNone(run)) return { state: "none", result: null as unknown }
           return { state: run.value.state, result: (try Effect.try(() => JSON.parse(run.value.result))) as unknown }
         }

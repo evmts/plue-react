@@ -48,7 +48,7 @@ const machineRefused = effect {
   const phase = machineRefusalOf(Option.getOrThrow(try session.get(SESSION)))
   if (phase === undefined) return false
   try setPanel({ phase, access: null })
-  try Effect.logWarning("terminal.show").pipe(Effect.annotateLogs({ outcome: phase, feature: "terminal" }))
+  try (Effect.logWarning("terminal.show") |> Effect.annotateLogs(%, { outcome: phase, feature: "terminal" }))
   return true
 }
 
@@ -109,8 +109,8 @@ export const show = (branchId: string | null, watching?: string) =>
     const terminals = try store.terminals(branchId)
     // Rows load behind the screen, so navigation never waits or offers a duplicate terminal while they are unknown.
     const startedAt = try Clock.currentTimeMillis
-    const loaded = try terminals.preload.pipe(
-      Effect.onExit((exit) => effect {
+    const loaded = try (terminals.preload
+      |> Effect.onExit(%, (exit) => effect {
         const fields = {
           preloadMs: (try Clock.currentTimeMillis) - startedAt,
           rowCount: (try terminals.toArray).length,
@@ -120,13 +120,12 @@ export const show = (branchId: string | null, watching?: string) =>
         // Rows that couldn't load leave the panel loading: a failure, with its code.
         if (exit._tag === "Failure" && fields.outcome === "failed") {
           const errorCode = try sync(() => codeOf(Cause.squash(exit.cause)))
-          try Effect.logWarning("terminal.show").pipe(Effect.annotateLogs({ ...fields, errorCode }))
+          try (Effect.logWarning("terminal.show") |> Effect.annotateLogs(%, { ...fields, errorCode }))
         } else {
-          try Effect.logInfo("terminal.show").pipe(Effect.annotateLogs(fields))
+          try (Effect.logInfo("terminal.show") |> Effect.annotateLogs(%, fields))
         }
-      }),
-      Effect.option,
-    )
+      })
+      |> Effect.option(%))
     if (Option.isNone(loaded)) return null
     const rows = try terminals.toArray
     try mirrorTabs(rows)
@@ -142,7 +141,7 @@ export const show = (branchId: string | null, watching?: string) =>
     // sync, so the screen follows terminals opened later too.
     try FiberHandle.run(
       store.follower,
-      terminals.changes().pipe(Stream.runForEach(() =>
+      terminals.changes() |> Stream.runForEach(%, () =>
         effect {
           const now = try terminals.toArray
           try mirrorTabs(now)
@@ -152,13 +151,15 @@ export const show = (branchId: string | null, watching?: string) =>
           const found = try pick(now)
           if (found !== undefined) try showRow(found)
         }
-      )),
+      ),
     )
     const shown = watching === undefined ? try pick(rows) : rows.find((row) => row.id === watching)
     if (shown === undefined) try setPanel({ branchId, terminalId: null, phase: "idle", access: null })
     else try showRow(shown)
     return shown?.id ?? null
-  }.pipe(Effect.withSpan("terminal.show"), Effect.annotateLogs({ feature: "terminal" }))
+  }
+    |> Effect.withSpan(%, "terminal.show")
+    |> Effect.annotateLogs(%, { feature: "terminal" })
 
 /** The panel's phase for a row that isn't open. */
 const phaseOf = (row: TerminalRow): Panel["phase"] =>
@@ -178,12 +179,11 @@ const awaitOpen = (branchId: string, terminalId: string, startedAt: number | und
     const awaitRow = (match: (row: Partial<TerminalRow>) => boolean, until: number) =>
       effect {
         const remaining = Math.max(0, until - (try Clock.currentTimeMillis))
-        return try terminals.awaitMatch((change) => change.value.id === terminalId && match(change.value), remaining).pipe(
-          Effect.timeoutOption(remaining),
-          Effect.ignore,
-          Effect.andThen(terminals.get(terminalId)),
-          Effect.map(Option.getOrUndefined),
-        )
+        return try (terminals.awaitMatch((change) => change.value.id === terminalId && match(change.value), remaining)
+          |> Effect.timeoutOption(%, remaining)
+          |> Effect.ignore(%)
+          |> Effect.andThen(%, terminals.get(terminalId))
+          |> Effect.map(%, Option.getOrUndefined))
       }
     // An update carries only the columns it changed: a change settles the row only when it says its status.
     const settles = (value: Partial<TerminalRow>) => value.status !== undefined && value.status !== "opening"
@@ -198,9 +198,8 @@ const awaitOpen = (branchId: string, terminalId: string, startedAt: number | und
     if (panel.terminalId !== terminalId) return
     if (row === undefined || row.status === "opening") {
       // The row never settled within its wait, or it went: the panel shows the terminal failed.
-      try Effect.logWarning("terminal.open.unsettled").pipe(
-        Effect.annotateLogs({ feature: "terminal", outcome: row === undefined ? "missing" : "timeout" }),
-      )
+      try (Effect.logWarning("terminal.open.unsettled")
+        |> Effect.annotateLogs(%, { feature: "terminal", outcome: row === undefined ? "missing" : "timeout" }))
       return try setPanel({ phase: "failed" })
     }
     try setPanel({ phase: row.status === "open" ? "connecting" : phaseOf(row) })
@@ -238,7 +237,9 @@ export const open: (Collection.Transaction | undefined)!never!(FlowDispatch | Te
   const answered = dispatched.success.value.terminalId
   try setPanel({ terminalId: answered })
   fork.in(store.scope) awaitOpen(branchId, answered, startedAt)
-}.pipe(Effect.withSpan("terminal.open.press"), Effect.annotateLogs({ feature: "terminal" }))
+}
+  |> Effect.withSpan(%, "terminal.open.press")
+  |> Effect.annotateLogs(%, { feature: "terminal" })
 
 /** The socket's status, as the panel shows it, with its records. */
 const onStatus = (status: TerminalSocket.Status) => {
@@ -288,14 +289,13 @@ export const attach = (terminalId: string, sink: Sink) =>
     const { session } = try AuthStore
     const initial = Option.getOrThrow(try session.get(SESSION))
     // Include current rows when subscribing, so a demotion between the first check and this watch cannot be missed.
-    const authorizationEnds = session.changes({ initial: true }).pipe(
-      Stream.map(batch => batch.map(change => machineRefusalOf(change.value) ??
+    const authorizationEnds = session.changes({ initial: true })
+      |> Stream.map(%, batch => batch.map(change => machineRefusalOf(change.value) ??
         (change.value.status === "signed_in" && change.value.login !== initial.login ? "no_access" as const : undefined)
-      ).find(phase => phase !== undefined)),
-      Stream.filter((phase): phase is "members_only" | "no_access" => phase !== undefined),
-      Stream.runHead,
-      Effect.map(Option.getOrThrow),
-    )
+      ).find(phase => phase !== undefined))
+      |> Stream.filter(%, (phase): phase is "members_only" | "no_access" => phase !== undefined)
+      |> Stream.runHead(%)
+      |> Effect.map(%, Option.getOrThrow)
     const connected = scoped(effect {
       const connection = try TerminalSocket.connect(socketUrl(store.origin, terminalId), {
         onOutput: (chunk) => {
@@ -310,26 +310,27 @@ export const attach = (terminalId: string, sink: Sink) =>
       const panel = try panelNow
       const terminals = panel.branchId === null ? undefined : try store.terminals(panel.branchId)
       // The row ending (the machine slept or was lost) ends the panel, even while the socket redials.
-      const rowEnds = terminals === undefined ? Effect.never : terminals.awaitMatch(
+      const rowEnds = terminals === undefined ? Effect.never : (terminals.awaitMatch(
         (change) => change.value.id === terminalId && (change.value.status === "ended" || change.value.status === "failed"),
         ROW_WATCH,
-      ).pipe(Effect.ignore, Effect.andThen(setPanel({ phase: "ended" })))
-      try Effect.raceFirst(connection.status.pipe(Stream.runForEach(onStatus)), rowEnds)
-    }).pipe(
-      Effect.provide(TerminalSocket.layerWebSocket),
-      Effect.ensuring(Effect.flatMap(TerminalStore, (s) => Ref.set(s.connection, undefined))),
-      Effect.withSpan("terminal.connect"),
-    )
+      )
+        |> Effect.ignore(%)
+        |> Effect.andThen(%, setPanel({ phase: "ended" })))
+      try Effect.raceFirst(connection.status |> Stream.runForEach(%, onStatus), rowEnds)
+    })
+      |> Effect.provide(%, TerminalSocket.layerWebSocket)
+      |> Effect.ensuring(%, Effect.flatMap(TerminalStore, (s) => Ref.set(s.connection, undefined)))
+      |> Effect.withSpan(%, "terminal.connect")
     const run = effect {
-      const phase = try Effect.raceFirst(connected.pipe(Effect.as(undefined)), authorizationEnds)
+      const phase = try Effect.raceFirst(connected |> Effect.as(%, undefined), authorizationEnds)
       // The connection's scope closes before the refusal is shown, so a late socket status cannot overwrite it.
       if (phase !== undefined) {
         try setPanel({ phase, access: null })
-        try Effect.logWarning("terminal.show").pipe(Effect.annotateLogs({ outcome: phase, feature: "terminal" }))
+        try (Effect.logWarning("terminal.show") |> Effect.annotateLogs(%, { outcome: phase, feature: "terminal" }))
       }
     }
     try FiberHandle.run(store.attached, run)
-  }.pipe(Effect.annotateLogs({ feature: "terminal" }))
+  } |> Effect.annotateLogs(%, { feature: "terminal" })
 
 /** Records `terminal_open_ms` once, at the first byte after Open terminal. */
 const recordFirstByte = effect {

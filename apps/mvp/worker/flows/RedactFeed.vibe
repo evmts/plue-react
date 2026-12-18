@@ -101,13 +101,12 @@ export const RedactFeed: Flow.Flow<
   error: RedactUnavailable,
   maxRounds: MAX_ROUNDS,
   body: Node.capture({}, (round: Round) =>
-    Batch.call(round).pipe(
-      Node.branch({
+    Batch.call(round)
+      |> Node.branch(%, {
         if: Node.capture({}, (next: Round) => next.outcome !== "going"),
         then: Node.capture({}, (next) => Flow.done(next)),
         else: Node.capture({}, (next) => RedactFeed.to(next)),
-      }),
-    )),
+      })),
 })
 
 /** `text` cut to `max` characters with an ellipsis in the last place, as titles are cut. */
@@ -221,26 +220,22 @@ export const batch = effect (round: Round, size: number = BATCH) => {
 
 /** The batch step over `database`, `size` rows a batch, with its `feed.redact` line and span: never who. */
 export const observedBatch = <E, R>(round: Round, database: Layer.Layer<SqlClient.SqlClient, E, R>, size: number = BATCH) =>
-  batch(round, size).pipe(
-    Effect.provide(database),
-    Effect.tapError((error) =>
-      Effect.logWarning("feed.redact").pipe(
-        Effect.annotateLogs({ barrier: round.barrier, phase: round.phase, errorCode: codeOf(error) }),
-      )
-    ),
-    Effect.mapError(() => new RedactUnavailable({ reason: "database" })),
-    Effect.tap((next) =>
-      Effect.logInfo("feed.redact").pipe(
-        Effect.annotateLogs({ barrier: round.barrier, phase: next.phase, outcome: next.outcome }),
-      )
-    ),
-    withSpan("feed.redact", { attributes: { "smithers.feed_redact.barrier": round.barrier } }),
-  )
+  batch(round, size)
+    |> Effect.provide(%, database)
+    |> Effect.tapError(%, (error) =>
+      Effect.logWarning("feed.redact")
+        |> Effect.annotateLogs(%, { barrier: round.barrier, phase: round.phase, errorCode: codeOf(error) })
+    )
+    |> Effect.mapError(%, () => new RedactUnavailable({ reason: "database" }))
+    |> Effect.tap(%, (next) =>
+      Effect.logInfo("feed.redact")
+        |> Effect.annotateLogs(%, { barrier: round.barrier, phase: next.phase, outcome: next.outcome })
+    )
+    |> withSpan(%, "feed.redact", { attributes: { "smithers.feed_redact.barrier": round.barrier } })
 
 /** Registers `ops/RedactFeed` over `database`, `size` rows a batch. */
 export const registration = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, size: number = BATCH) =>
-  Interpreter.layerWithImplementations(RedactFeed, Batch.toLayer((round) => observedBatch(round, database, size)))
-    .pipe(Layer.provideMerge(Action.layerImplementations))
+  Interpreter.layerWithImplementations(RedactFeed, Batch.toLayer((round) => observedBatch(round, database, size))) |> Layer.provideMerge(%, Action.layerImplementations)
 
 const decodeRound = (value: unknown): Round | undefined => {
   const decoded = Schema.decodeUnknownOption(Round)(value)
@@ -276,18 +271,15 @@ export const recordingHandoffs = <
   database: Layer.Layer<SqlClient.SqlClient, DE, DR>,
 ) =>
 (intent: I) =>
-  start(intent).pipe(
-    Effect.tap(() =>
-      recordHandoff(intent).pipe(
-        Effect.provide(database),
-        Effect.tapCause((cause) =>
-          Effect.logWarning("feed.redact").pipe(
-            Effect.annotateLogs({ outcome: "handoff_unrecorded", errorCode: codeOf(Cause.squash(cause)) }),
-          )
-        ),
-      )
-    ),
-  )
+  start(intent)
+    |> Effect.tap(%, () =>
+      recordHandoff(intent)
+        |> Effect.provide(%, database)
+        |> Effect.tapCause(%, (cause) =>
+          Effect.logWarning("feed.redact")
+            |> Effect.annotateLogs(%, { outcome: "handoff_unrecorded", errorCode: codeOf(Cause.squash(cause)) })
+        )
+    )
 
 /** Starts of a barrier's pass, by `outcome`: `launched` (its host holds it) or `not_started`. */
 export const launches = Metric.counter("smithers_feed_redact_launches", {
@@ -310,18 +302,16 @@ const start = (barrier: string) =>
     try starter.start(RedactFeed, { executionId: executionIdOf(barrier), payload: startOf(barrier) })
     try sql`UPDATE feed_barriers SET launched_at = now() WHERE id = ${barrier} AND launched_at IS NULL`
     try Metric.update(Metric.withAttributes(launches, { outcome: "launched" }), 1)
-    try Effect.logInfo("feed.redact").pipe(Effect.annotateLogs({ barrier, outcome: "launched" }))
-  }.pipe(
-    Effect.tapCause((cause) =>
+    try (Effect.logInfo("feed.redact") |> Effect.annotateLogs(%, { barrier, outcome: "launched" }))
+  }
+    |> Effect.tapCause(%, (cause) =>
       Effect.andThen(
         Metric.update(Metric.withAttributes(launches, { outcome: "not_started" }), 1),
-        Effect.logWarning("feed.redact").pipe(
-          Effect.annotateLogs({ barrier, outcome: "not_started", errorCode: codeOf(Cause.squash(cause)) }),
-        ),
+        Effect.logWarning("feed.redact")
+          |> Effect.annotateLogs(%, { barrier, outcome: "not_started", errorCode: codeOf(Cause.squash(cause)) }),
       )
-    ),
-    withSpan("feed.redact.start", { attributes: { "smithers.feed_redact.barrier": barrier } }),
-  )
+    )
+    |> withSpan(%, "feed.redact.start", { attributes: { "smithers.feed_redact.barrier": barrier } })
 
 /** Starts only the barrier the database owner confirmed. Its capability cannot create a barrier or select another flow. */
 export const confirm = effect (method: string, path: string, authorization: string | undefined) => {

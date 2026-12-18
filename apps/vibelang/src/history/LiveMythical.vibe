@@ -28,7 +28,7 @@ export function LiveMythical(origin: string) {
     effect function write(name: string, body: object, operation?: string) {
       // Trusted agent replay uses HistoryObject.readerOver; public HTTP does not accept its private identity.
       if (operation !== undefined) throw new Unavailable({ reason: "history replay unavailable" })
-      const request = HttpClientRequest.post(`${origin}${HISTORY_PATH}/${name}`).pipe(HttpClientRequest.bodyJsonUnsafe(body))
+      const request = HttpClientRequest.post(`${origin}${HISTORY_PATH}/${name}`) |> HttpClientRequest.bodyJsonUnsafe(%, body)
       const response: HttpClientResponse.HttpClientResponse = try Effect.mapError(client.execute(request), unavailable(`${name} unreachable`))
       const json = try Effect.mapError(response.json, unavailable(`${name} is not JSON`))
       const outcome = historyResponse(response.status)
@@ -60,17 +60,15 @@ export function LiveMythical(origin: string) {
       search: (query) => page({ what: "search", query }, Matches),
       events: (after) =>
         Stream.unwrap(effect {
-          const request = HttpClientRequest.get(`${origin}${HISTORY_PATH}/events?after=${after}`).pipe(
-            HttpClientRequest.setHeader("accept", "text/event-stream"),
-          )
+          const request = HttpClientRequest.get(`${origin}${HISTORY_PATH}/events?after=${after}`)
+            |> HttpClientRequest.setHeader(%, "accept", "text/event-stream")
           const response = try Effect.mapError(client.execute(request), unavailable("history events unreachable"))
           if (response.status !== 200) throw new Unavailable({ reason: `history events answered ${response.status}` })
-          return response.stream.pipe(
-            Stream.decodeText(),
-            Stream.pipeThroughChannel(Sse.decode()),
-            Stream.mapEffect((message) => decodeEvent(message.data)),
-            Stream.mapError(unavailable("history events interrupted")),
-          )
+          return response.stream
+            |> Stream.decodeText()(%)
+            |> Stream.pipeThroughChannel(%, Sse.decode())
+            |> Stream.mapEffect(%, (message) => decodeEvent(message.data))
+            |> Stream.mapError(%, unavailable("history events interrupted"))
         }),
       plan: effect (request, operation?: string) => (try write("plan", request, operation)).id,
       start: effect (id, lane, operation?: string) => {

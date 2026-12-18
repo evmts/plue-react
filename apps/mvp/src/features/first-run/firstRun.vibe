@@ -34,7 +34,7 @@ export class FirstRun extends Context.Service<
         actions: { press: (step) => run(press(step)) },
       })
     },
-  ).pipe(Layer.provideMerge(FirstRunStore.layer))
+  ) |> Layer.provideMerge(%, FirstRunStore.layer)
 }
 
 /** The first run layer's value: what frontends get. */

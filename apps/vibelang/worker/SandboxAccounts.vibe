@@ -32,6 +32,8 @@ export const gatewayWithAccounts = (accounts: typeof accountLive, machines: type
   return Layer.effect(SandboxGateway, effect {
     const namespace = (try SandboxAccount) as Cloudflare.DurableObject<AccountShape>
     return gatewayOf(namespace, try SandboxIdentity)
-  }).pipe(Layer.provide(accounts), Layer.provide(machines))
+  })
+    |> Layer.provide(%, accounts)
+    |> Layer.provide(%, machines)
 })
 export const gatewayWithIdentity = gatewayWithAccounts(accountLive)

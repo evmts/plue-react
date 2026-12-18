@@ -34,7 +34,7 @@ it("sequencer lifecycle, ordering, retry and replay", async ({ bench }) => {
       try sequencer.ended(tour)
       const final = try sequencer.read(0)
       const events = try Ref.get(log)
-      const follower = Array.from(try Stream.runCollect(sequencer.follow(0).pipe(Stream.take(events.length))))
+      const follower = Array.from(try Stream.runCollect(sequencer.follow(0) |> Stream.take(%, events.length)))
       const reopened = try Sequencer.make(stored, dispatch)
       const replayed = try reopened.read(0)
       const tail = try reopened.read(final.seq)
@@ -49,10 +49,9 @@ it("sequencer lifecycle, ordering, retry and replay", async ({ bench }) => {
       try reopened.finishTour(failingTour, "failed")
       const failed = try reopened.read(0)
       const liveReady = try Deferred.make<void>()
-      const followerLive = fork Stream.runCollect(reopened.follow(failed.seq - 1).pipe(
-        Stream.tap((event) => event.seq === failed.seq ? Effect.asVoid(Deferred.succeed(liveReady, undefined)) : Effect.void),
-        Stream.take(2),
-      ))
+      const followerLive = fork Stream.runCollect(reopened.follow(failed.seq - 1)
+        |> Stream.tap(%, (event) => event.seq === failed.seq ? Effect.asVoid(Deferred.succeed(liveReady, undefined)) : Effect.void)
+        |> Stream.take(%, 2))
       try Deferred.await(liveReady)
       try reopened.post("live", "Ada", "after replay")
       const followed = Array.from(join followerLive)

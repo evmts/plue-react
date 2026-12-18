@@ -9,10 +9,10 @@ import { FetchHttpClient, HttpClient } from "effect/http"
 import { get, github, offline, post, serve, setupWith, signIn } from "../test/support/accountsWorld.vibe"
 import { artifact, workload, quick } from "./artifact.vibe"
 
-const manual = FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" })))
+const manual = FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))
 
 effect function journey() {
-  const { origin } = try serve(setupWith(github([{ id: 7, login: "ada" }]), "7")).pipe(Effect.provideService(HttpClient.HttpClient, offline))
+  const { origin } = try (serve(setupWith(github([{ id: 7, login: "ada" }]), "7")) |> Effect.provideService(%, HttpClient.HttpClient, offline))
   provide manual {
     const http = try HttpClient.HttpClient
     const { cookie, callback } = try signIn(http, origin, "7")
@@ -31,7 +31,7 @@ effect function journey() {
 }
 
 effect function refused() {
-  const { origin } = try serve(setupWith(github([{ id: 7, login: "ada" }], ["exchange"]), "7")).pipe(Effect.provideService(HttpClient.HttpClient, offline))
+  const { origin } = try (serve(setupWith(github([{ id: 7, login: "ada" }], ["exchange"]), "7")) |> Effect.provideService(%, HttpClient.HttpClient, offline))
   provide manual {
     const { callback, cookie } = try signIn(try HttpClient.HttpClient, origin, "7")
     try Effect.try(() => {

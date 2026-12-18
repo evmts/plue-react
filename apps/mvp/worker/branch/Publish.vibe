@@ -133,10 +133,9 @@ export const Publish = Flow.make("branch/Publish", {
   success: Settled,
   error: PublishUnavailable,
   body: Node.capture({ send: PublishSend.name, giveUp: PublishGiveUp.name, resync: PublishResync.name }, (request) =>
-    PublishSend.call(request).pipe(
-      Node.catch({ onFailure: () => PublishGiveUp.call(request) }),
-      Node.andThen(PublishResync.call(request).pipe(Node.catch({ onFailure: () => PublishGiveUp.call(request) }))),
-    )),
+    PublishSend.call(request)
+      |> Node.catch(%, { onFailure: () => PublishGiveUp.call(request) })
+      |> Node.andThen(%, PublishResync.call(request) |> Node.catch(%, { onFailure: () => PublishGiveUp.call(request) }))),
 })
 
 export const UpdateSend = Action.make("branch/Update/send", {
@@ -172,10 +171,9 @@ export const Update = Flow.make("branch/Update", {
   success: Settled,
   error: PublishUnavailable,
   body: Node.capture({ send: UpdateSend.name, giveUp: UpdateGiveUp.name, resync: UpdateResync.name }, (request) =>
-    UpdateSend.call(request).pipe(
-      Node.catch({ onFailure: () => UpdateGiveUp.call(request) }),
-      Node.andThen(UpdateResync.call(request).pipe(Node.catch({ onFailure: () => UpdateGiveUp.call(request) }))),
-    )),
+    UpdateSend.call(request)
+      |> Node.catch(%, { onFailure: () => UpdateGiveUp.call(request) })
+      |> Node.andThen(%, UpdateResync.call(request) |> Node.catch(%, { onFailure: () => UpdateGiveUp.call(request) }))),
 })
 
 export const ResyncSend = Action.make("branch/Resync/send", {
@@ -205,7 +203,7 @@ export const Resync = Flow.make("branch/Resync", {
   success: Settled,
   error: PublishUnavailable,
   body: Node.capture({ send: ResyncSend.name, giveUp: ResyncGiveUp.name }, (request) =>
-    ResyncSend.call(request).pipe(Node.catch({ onFailure: () => ResyncGiveUp.call(request) }))),
+    ResyncSend.call(request) |> Node.catch(%, { onFailure: () => ResyncGiveUp.call(request) })),
 })
 
 /** Publishes, by `outcome`: `done`, or the failure. */
@@ -359,7 +357,7 @@ export const steps = <E, R>(services: GitHubServices<E, R>) => {
   const settled = (
     write: Store.Write,
     settlement: Store.Settlement,
-    project: Effect.Effect<unknown, never, SqlClient.SqlClient> = Effect.void,
+    project: unknown!never!SqlClient.SqlClient = Effect.void,
     method?: UpdateMethod,
     state?: UpdateState,
   ) =>
@@ -379,9 +377,8 @@ export const steps = <E, R>(services: GitHubServices<E, R>) => {
         }
         try Metric.update(Metric.withAttributes(Metrics.writeMs, { op: write.op }), (try Clock.currentTimeMillis) - write.createdAt)
       }
-      try Effect.logWithLevel(settlement.status === "done" ? "Info" : "Warn")(labelOf(write.op)).pipe(
-        Effect.annotateLogs({ writeId: write.id, outcome, settled: now, ...(method === undefined ? {} : { method }) }),
-      )
+      try (Effect.logWithLevel(settlement.status === "done" ? "Info" : "Warn")(labelOf(write.op))
+        |> Effect.annotateLogs(%, { writeId: write.id, outcome, settled: now, ...(method === undefined ? {} : { method }) }))
       return {
         status: settlement.status,
         prNumber: settlement.status === "done" ? settlement.itemNumber : null,
@@ -392,23 +389,25 @@ export const steps = <E, R>(services: GitHubServices<E, R>) => {
   const tokenOf = (write: Store.Write, repository: Repository) =>
     effect {
       if (write.via === "agent") {
-        return try services.tokens.forInstallation(repository, "publish").pipe(Effect.mapError((failure) =>
+        return try (services.tokens.forInstallation(repository, "publish") |> Effect.mapError(%, (failure) =>
           failure.reason === "app_not_installed" || failure.reason === "not_allowed" || failure.reason === "sign_in_required"
             ? new Refused({ failure: failure.reason })
             : new PublishUnavailable(failure.retryAfterMillis === undefined ? {} : { retryAfterMillis: failure.retryAfterMillis })
         ))
       }
       // The route admits a person's write only from their session, and Postgres holds every person's write to one.
-      const token = try services.tokens.forSession(write.sessionId!).pipe(Effect.mapError((failure) =>
+      const token = try (services.tokens.forSession(write.sessionId!) |> Effect.mapError(%, (failure) =>
         failure.reason === "refreshing" || failure.reason === "unavailable"
           ? new PublishUnavailable(failure.retryAfterMillis === undefined ? {} : { retryAfterMillis: failure.retryAfterMillis })
           : new Refused({ failure: "sign_in_required" })
       ))
       // Opening a sealed credential proves only where it was stored. Ask GitHub who it acts as before any write:
       // an installation token in a person's session must never silently publish as the App.
-      const person = try Effect.flatMap(GitHub.GitHubClient.GitHubClient, (client) =>
+      const person = try (Effect.flatMap(GitHub.GitHubClient.GitHubClient, (client) =>
         client.request("GET", "/user", undefined, { schema: Schema.Struct({ id: Schema.Number, type: Schema.String }) })
-      ).pipe(withToken(token, services.apiBaseUrl), Effect.mapError((error) => {
+      )
+        |> withToken(token, services.apiBaseUrl)(%)
+        |> Effect.mapError(%, (error) => {
         const failure = classify(error)
         return failure.kind === "refused"
           ? new Refused({ failure: "sign_in_required" })
@@ -453,23 +452,23 @@ export const steps = <E, R>(services: GitHubServices<E, R>) => {
    */
   const projected = (writeId: string, repository: Repository, number: number) =>
     effect {
-      const read = try services.tokens.forInstallation(repository, "pulls").pipe(Effect.option)
+      const read = try (services.tokens.forInstallation(repository, "pulls") |> Effect.option(%))
       const fetched = Option.isSome(read)
-        ? try fetchPull(repository, number).pipe(withToken(read.value, services.apiBaseUrl), Effect.option)
+        ? try (fetchPull(repository, number)
+          |> withToken(read.value, services.apiBaseUrl)(%)
+          |> Effect.option(%))
         : Option.none()
-      const project: Effect.Effect<void, unknown, SqlClient.SqlClient> = Option.isSome(fetched)
+      const project: void!unknown!SqlClient.SqlClient = Option.isSome(fetched)
         ? Effect.asVoid(projectPull(repository, number, fetched.value))
         : Effect.void
-      return project.pipe(
-        Effect.catchCause((cause) =>
+      return project
+        |> Effect.catchCause(%, (cause) =>
           effect {
             try Metric.update(Metric.withAttributes(Metrics.projectionFailures, { op: "branch/publish" }), 1)
-            try Effect.logWarning("branch.publish").pipe(
-              Effect.annotateLogs({ writeId, projection: "failed", errorCode: codeOf(Cause.squash(cause)) }),
-            )
+            try (Effect.logWarning("branch.publish")
+              |> Effect.annotateLogs(%, { writeId, projection: "failed", errorCode: codeOf(Cause.squash(cause)) }))
           }
-        ),
-      )
+        )
     }
 
   /** A step's end: the settlement it reached, or the retry it asks for. */
@@ -480,9 +479,8 @@ export const steps = <E, R>(services: GitHubServices<E, R>) => {
       if (classify(error).kind === "unknown") {
         try Metric.update(Metric.withAttributes(Metrics.writeUnknown, { op: write.op }), 1)
       }
-      try Effect.logWarning(labelOf(write.op)).pipe(
-        Effect.annotateLogs({ writeId: write.id, outcome: "retry", errorCode: codeOf(error) }),
-      )
+      try (Effect.logWarning(labelOf(write.op))
+        |> Effect.annotateLogs(%, { writeId: write.id, outcome: "retry", errorCode: codeOf(error) }))
       return try (Effect.fail(failure) as A!PublishUnavailable)
     }
 
@@ -497,7 +495,7 @@ export const steps = <E, R>(services: GitHubServices<E, R>) => {
     readonly title: string
     readonly existing: Publication
     readonly machine: SandboxBranch
-    readonly callId: (name: string) => Effect.Effect<string>
+    readonly callId: (name: string) => string!!
     readonly change: Change
     readonly token: Redacted.Redacted<string>
     readonly repository: Repository
@@ -512,8 +510,8 @@ export const steps = <E, R>(services: GitHubServices<E, R>) => {
       const machines = try Machines
       const restoring: { additions: Array<Change["additions"][number]>; deletions: Array<string> } = { additions: [], deletions: [] }
       for (const path of restored) {
-        const read = try Effect.flatMap(input.callId(`restore:${path}`), (callId) =>
-          machines.tool(input.machine, write.actorId, callId, { tool: "read", path, encoding: "base64" })).pipe(Effect.result)
+        const read = try (Effect.flatMap(input.callId(`restore:${path}`), (callId) =>
+          machines.tool(input.machine, write.actorId, callId, { tool: "read", path, encoding: "base64" })) |> Effect.result(%))
         if (read._tag === "Success") {
           const file = read.success.result as typeof SandboxTools.ReadResult.Type
           if (file.truncated) throw new Refused({ failure: "too_large" })
@@ -530,7 +528,7 @@ export const steps = <E, R>(services: GitHubServices<E, R>) => {
       if (delta.additions.length + delta.deletions.length === 0) throw new Refused({ failure: "empty_change" })
       const sql = try SqlClient.SqlClient
       const { owner, name } = repository
-      const headSha = try effect {
+      const headSha = try (effect {
         try actsForWriter(write, repository)
         const pull = try GitHub.Pulls.getPull(owner, name, existing.prNumber)
         if (pull.merged) throw new Refused({ failure: "merged" })
@@ -562,7 +560,7 @@ export const steps = <E, R>(services: GitHubServices<E, R>) => {
           })),
           { key: try sync(() => keyOf(write.id, "commit")) },
         )
-      }.pipe(withToken(input.token, services.apiBaseUrl))
+      } |> withToken(input.token, services.apiBaseUrl)(%))
       const next = try sync(() => pushedOf(existing.pushed, { additions, deletions }, restored))
       const projection = try projected(write.id, repository, existing.prNumber)
       return try settled(
@@ -574,7 +572,7 @@ export const steps = <E, R>(services: GitHubServices<E, R>) => {
               pushing_write = NULL, pushing_from = NULL, updated_at = now()
             WHERE branch_id = ${existing.branchId}::uuid`
           try sql.withTransaction(projection)
-        }.pipe(Effect.orDie),
+        } |> Effect.orDie(%),
       )
     }
 
@@ -587,7 +585,7 @@ export const steps = <E, R>(services: GitHubServices<E, R>) => {
       const write = found.value
       const payload = found.value.payload
       if (write.status !== "pending") return { status: write.status, prNumber: write.itemNumber } satisfies Settled
-      return try effect {
+      return try (effect {
         const repository = repositoryOf(write.repoId.replace(/^github\//, ""))
         const branch = try branchOf(payload.branchId)
         if (branch === undefined || branch.repoId !== write.repoId) throw new Refused({ failure: "not_found" })
@@ -610,37 +608,38 @@ export const steps = <E, R>(services: GitHubServices<E, R>) => {
           namespace: "ephemeral",
         }
         const callId = (name: string) =>
-          Uuid.v5(CALL_NAMESPACE, `${write.id}:${name}`).pipe(Effect.provide(WebCrypto.layer), Effect.orDie)
+          Uuid.v5(CALL_NAMESPACE, `${write.id}:${name}`)
+            |> Effect.provide(%, WebCrypto.layer)
+            |> Effect.orDie(%)
         // Publishing again, a working copy back at its base still has something to push: the files it reverted. Once a
         // resync brought the working copy to GitHub's head, the change is measured from that head.
-        const change = try collect({
+        const change = try (collect({
           branch: machine,
           ownerId: write.actorId,
           base: existing?.syncedSha ?? baseSha,
           maxFiles: MAX_PUBLISH_FILES,
           maxBytes: MAX_PUBLISH_BYTES,
           callId,
-        }).pipe(
-          Effect.catchTags({
+        })
+          |> Effect.catchTags(%, {
             "@smthrs/mvp/branch/ChangeRefused": (refused) =>
               refused.reason === "empty" && existing !== undefined
                 ? Effect.succeed<Change>({ additions: [], deletions: [] })
                 : Effect.fail(new Refused({ failure: refused.reason === "empty" ? "empty_change" : refused.reason === "too_large" ? "too_large" : "invalid" })),
             "@smthrs/mvp/branch/ChangeUnavailable": () => Effect.fail(new PublishUnavailable({})),
-          }),
-        )
+          }))
         // Counted for the write's record; `Action.once` decides what was made, by the keys alone.
         try Store.beginAttempt(write.id)
         const identity = write.via === "person" ? "person" : "app"
         try Metric.update(Metric.withAttributes(writeIdentities, { op: write.op, identity }), 1)
-        try Effect.logInfo("branch.write.identity").pipe(Effect.annotateLogs({ writeId: write.id, op: write.op, identity }))
+        try (Effect.logInfo("branch.write.identity") |> Effect.annotateLogs(%, { writeId: write.id, op: write.op, identity }))
         // Store.writeOf reads the person's login with the write; `actsForWriter` refuses an agent's write without one.
         const attribution = write.via === "agent" ? try sync(() => agentAttribution(write.login!)) : undefined
         const sql = try SqlClient.SqlClient
         if (existing !== undefined) {
           return try again({ write, title: payload.title, existing, machine, callId, change, token, repository, attribution })
         }
-        const made = try effect {
+        const made = try (effect {
           try actsForWriter(write, repository)
           const client = try GitHub.GitHubClient.GitHubClient
           const facts = try client.request(
@@ -651,7 +650,7 @@ export const steps = <E, R>(services: GitHubServices<E, R>) => {
           )
           // The base must be a commit GitHub has: a mirror behind GitHub, or a base GitHub dropped, can't publish. Comparing
           // the base with itself reads nothing else, and GitHub answers 404 for a commit it doesn't have.
-          const base = try GitHub.Commits.compare(repository.owner, repository.name, baseSha, baseSha).pipe(Effect.result)
+          const base = try (GitHub.Commits.compare(repository.owner, repository.name, baseSha, baseSha) |> Effect.result(%))
           if (base._tag === "Failure") {
             const status = statusOf(base.failure)
             if (status === 404 || status === 422) throw new Refused({ failure: "base_missing" })
@@ -685,7 +684,7 @@ export const steps = <E, R>(services: GitHubServices<E, R>) => {
             { key: try sync(() => keyOf(write.id, "pull")) },
           )
           return { ref: ref.name, defaultBranch: facts.default_branch, headSha, number: pull.number }
-        }.pipe(withToken(token, services.apiBaseUrl))
+        } |> withToken(token, services.apiBaseUrl)(%))
         const projection = try projected(write.id, repository, made.number)
         return try settled(
           write,
@@ -698,22 +697,20 @@ export const steps = <E, R>(services: GitHubServices<E, R>) => {
                 ${made.number}, ${write.id}::uuid, ${JSON.stringify(try sync(() => pushedOf({}, change)))}::jsonb, ${made.headSha})
               ON CONFLICT (branch_id) DO NOTHING`
             try sql.withTransaction(projection)
-          }.pipe(Effect.orDie),
+          } |> Effect.orDie(%),
         )
-      }.pipe(Effect.catch(ended<Settled>(write)))
-    }.pipe(
-      Effect.provideService(HttpClient.HttpClient, services.http),
-      Effect.provide(services.database),
-      Effect.catch((error) =>
+      } |> Effect.catch(%, ended<Settled>(write)))
+    }
+      |> Effect.provideService(%, HttpClient.HttpClient, services.http)
+      |> Effect.provide(%, services.database)
+      |> Effect.catch(%, (error) =>
         error instanceof PublishUnavailable
           ? Effect.fail(error)
-          : Effect.logWarning("branch.publish").pipe(
-            Effect.annotateLogs({ writeId, outcome: "failed", errorCode: codeOf(error) }),
-            Effect.andThen(Effect.fail(new PublishUnavailable({}))),
-          )
-      ),
-      Effect.withSpan("branch.publish", { attributes: { "smithers.github.write": writeId } }),
-    )
+          : (Effect.logWarning("branch.publish")
+            |> Effect.annotateLogs(%, { writeId, outcome: "failed", errorCode: codeOf(error) })
+            |> Effect.andThen(%, Effect.fail(new PublishUnavailable({}))))
+      )
+      |> Effect.withSpan(%, "branch.publish", { attributes: { "smithers.github.write": writeId } })
 
   const update = ({ writeId }: typeof UpdateSend.payloadSchema.Type) =>
     effect {
@@ -726,7 +723,7 @@ export const steps = <E, R>(services: GitHubServices<E, R>) => {
       if (write.status !== "pending") return { status: write.status, prNumber: write.itemNumber } satisfies Settled
       const method = payload.method
       const sql = try SqlClient.SqlClient
-      return try effect {
+      return try (effect {
         const repository = repositoryOf(write.repoId.replace(/^github\//, ""))
         const publication = try publicationOf(payload.branchId)
         if (publication === undefined || publication.repoId !== write.repoId) throw new Refused({ failure: "not_published" })
@@ -734,15 +731,15 @@ export const steps = <E, R>(services: GitHubServices<E, R>) => {
         try Store.beginAttempt(write.id)
         const identity = write.via === "person" ? "person" : "app"
         try Metric.update(Metric.withAttributes(writeIdentities, { op: write.op, identity }), 1)
-        try Effect.logInfo("branch.write.identity").pipe(Effect.annotateLogs({ writeId: write.id, op: write.op, identity }))
-        const outcome = try effect {
+        try (Effect.logInfo("branch.write.identity") |> Effect.annotateLogs(%, { writeId: write.id, op: write.op, identity }))
+        const outcome = try (effect {
           try actsForWriter(write, repository)
           const pull = try GitHub.Pulls.getPull(repository.owner, repository.name, publication.prNumber)
           if (pull.merged) throw new Refused({ failure: "merged" })
           if (pull.state === "closed") throw new Refused({ failure: "closed" })
           if (method === "merge") {
             // A merge commit carries the write's key, so a lost answer is found by it, never by a head that looks alike.
-            const merged = try Action.once(
+            const merged = try (Action.once(
               "update",
               try sync(() => GitHub.Once.mergeInto(repository.owner, repository.name, {
                 base: pull.head.ref,
@@ -750,7 +747,7 @@ export const steps = <E, R>(services: GitHubServices<E, R>) => {
                 commitMessage: `Merge ${pull.base.ref} into ${pull.head.ref}`,
               })),
               { key: try sync(() => keyOf(write.id, "update")) },
-            ).pipe(Effect.catchIf(
+            ) |> Effect.catchIf(%,
               (error) => statusOf(error) === 409,
               () => Effect.fail(new Refused({ failure: "conflict" })),
             ))
@@ -765,7 +762,7 @@ export const steps = <E, R>(services: GitHubServices<E, R>) => {
           const behind = (head: string) =>
             Effect.map(GitHub.Commits.compare(repository.owner, repository.name, baseHead.value.sha, head), (compared) => compared.behindBy)
           if ((try behind(pull.head.sha)) === 0) return { state: "up_to_date" as const, headSha: pull.head.sha }
-          const rebased = try Action.once(
+          const rebased = try (Action.once(
             "update",
             try sync(() => Action.keyed({
               find: () =>
@@ -783,7 +780,7 @@ export const steps = <E, R>(services: GitHubServices<E, R>) => {
                 }),
             })),
             { key: try sync(() => keyOf(write.id, "update")) },
-          ).pipe(Effect.catchIf(
+          ) |> Effect.catchIf(%,
             (error) => classify(error).kind === "refused",
             () =>
               effect {
@@ -794,7 +791,7 @@ export const steps = <E, R>(services: GitHubServices<E, R>) => {
               },
           ))
           return { state: "updated" as const, headSha: rebased.headSha }
-        }.pipe(withToken(token, services.apiBaseUrl))
+        } |> withToken(token, services.apiBaseUrl)(%))
         const projection = try projected(write.id, repository, publication.prNumber)
         return try settled(
           write,
@@ -804,12 +801,12 @@ export const steps = <E, R>(services: GitHubServices<E, R>) => {
               UPDATE branch_publications SET head_sha = ${outcome.headSha}, update_state = ${outcome.state}, updated_at = now()
               WHERE branch_id = ${publication.branchId}::uuid`
             try sql.withTransaction(projection)
-          }.pipe(Effect.orDie),
+          } |> Effect.orDie(%),
           method,
           outcome.state,
         )
-      }.pipe(
-        Effect.catch((error) =>
+      }
+        |> Effect.catch(%, (error) =>
           error instanceof Refused && error.failure === "conflict"
             // The conflict shows on the branch for everyone, with the write that found it.
             ? sql.withTransaction(effect {
@@ -820,21 +817,18 @@ export const steps = <E, R>(services: GitHubServices<E, R>) => {
               return answer
             })
             : ended<Settled>(write, method)(error)
-        ),
-      )
-    }.pipe(
-      Effect.provideService(HttpClient.HttpClient, services.http),
-      Effect.provide(services.database),
-      Effect.catch((error) =>
+        ))
+    }
+      |> Effect.provideService(%, HttpClient.HttpClient, services.http)
+      |> Effect.provide(%, services.database)
+      |> Effect.catch(%, (error) =>
         error instanceof PublishUnavailable
           ? Effect.fail(error)
-          : Effect.logWarning("branch.update").pipe(
-            Effect.annotateLogs({ writeId, outcome: "failed", errorCode: codeOf(error) }),
-            Effect.andThen(Effect.fail(new PublishUnavailable({}))),
-          )
-      ),
-      Effect.withSpan("branch.update", { attributes: { "smithers.github.write": writeId } }),
-    )
+          : (Effect.logWarning("branch.update")
+            |> Effect.annotateLogs(%, { writeId, outcome: "failed", errorCode: codeOf(error) })
+            |> Effect.andThen(%, Effect.fail(new PublishUnavailable({}))))
+      )
+      |> Effect.withSpan(%, "branch.update", { attributes: { "smithers.github.write": writeId } })
 
   /** A resync's failure as a step's: a refusal settles, an outage is tried again. */
   const resyncFailure = (error: ResyncRefused | ResyncUnavailable): Refused | PublishUnavailable =>
@@ -856,7 +850,7 @@ export const steps = <E, R>(services: GitHubServices<E, R>) => {
       const write = found.value
       const payload = found.value.payload
       if (write.status !== "pending") return { status: write.status, prNumber: write.itemNumber } satisfies Settled
-      return try effect {
+      return try (effect {
         const repository = repositoryOf(write.repoId.replace(/^github\//, ""))
         const branch = try branchOf(payload.branchId)
         const publication = try publicationOf(payload.branchId)
@@ -865,34 +859,31 @@ export const steps = <E, R>(services: GitHubServices<E, R>) => {
         }
         const token = try tokenOf(write, repository)
         try Store.beginAttempt(write.id)
-        const head = try GitHub.Refs.getBranch(repository.owner, repository.name, publication.githubRef).pipe(
-          withToken(token, services.apiBaseUrl),
-        )
+        const head = try (GitHub.Refs.getBranch(repository.owner, repository.name, publication.githubRef)
+          |> withToken(token, services.apiBaseUrl)(%))
         if (Option.isNone(head)) throw new Refused({ failure: "not_found" })
-        const resynced = try resync({
+        const resynced = try (resync({
           branch,
           publication,
           repository,
           onto: head.value.sha,
           actorId: write.actorId,
           key: write.id,
-        }).pipe(Effect.mapError(resyncFailure))
+        }) |> Effect.mapError(%, resyncFailure))
         if (resynced.state === "conflict") throw new Refused({ failure: "conflict" })
         return try settled(write, { status: "done", itemNumber: publication.prNumber, githubId: null })
-      }.pipe(Effect.catch(ended<Settled>(write)))
-    }.pipe(
-      Effect.provideService(HttpClient.HttpClient, services.http),
-      Effect.provide(services.database),
-      Effect.catch((error) =>
+      } |> Effect.catch(%, ended<Settled>(write)))
+    }
+      |> Effect.provideService(%, HttpClient.HttpClient, services.http)
+      |> Effect.provide(%, services.database)
+      |> Effect.catch(%, (error) =>
         error instanceof PublishUnavailable
           ? Effect.fail(error)
-          : Effect.logWarning("branch.resync").pipe(
-            Effect.annotateLogs({ writeId, outcome: "failed", errorCode: codeOf(error) }),
-            Effect.andThen(Effect.fail(new PublishUnavailable({}))),
-          )
-      ),
-      Effect.withSpan("branch.resync.send", { attributes: { "smithers.github.write": writeId } }),
-    )
+          : (Effect.logWarning("branch.resync")
+            |> Effect.annotateLogs(%, { writeId, outcome: "failed", errorCode: codeOf(error) })
+            |> Effect.andThen(%, Effect.fail(new PublishUnavailable({}))))
+      )
+      |> Effect.withSpan(%, "branch.resync.send", { attributes: { "smithers.github.write": writeId } })
 
   /**
    * After a Publish or an Update settled `done`: the working copy follows the head GitHub's branch reached, as
@@ -914,30 +905,27 @@ export const steps = <E, R>(services: GitHubServices<E, R>) => {
       if (branch === undefined || publication === undefined) return answer
       // Followed already: an Update that found the branch up to date with its working copy there.
       if (publication.syncedSha === publication.headSha && publication.syncState === "synced") return answer
-      try resync({
+      try (resync({
         branch,
         publication,
         repository: repositoryOf(write.repoId.replace(/^github\//, "")),
         onto: publication.headSha,
         actorId: write.actorId,
         key: write.id,
-      }).pipe(
-        Effect.catchTag("@smthrs/mvp/branch/ResyncRefused", () => Effect.void),
-        Effect.mapError((error) => resyncFailure(error) as PublishUnavailable),
-      )
+      })
+        |> Effect.catchTag(%, "@smthrs/mvp/branch/ResyncRefused", () => Effect.void)
+        |> Effect.mapError(%, (error) => resyncFailure(error) as PublishUnavailable))
       return answer
-    }.pipe(
-      Effect.provide(services.database),
-      Effect.catch((error) =>
+    }
+      |> Effect.provide(%, services.database)
+      |> Effect.catch(%, (error) =>
         error instanceof PublishUnavailable
           ? Effect.fail(error)
-          : Effect.logWarning("branch.resync").pipe(
-            Effect.annotateLogs({ writeId, outcome: "failed", errorCode: codeOf(error) }),
-            Effect.andThen(Effect.fail(new PublishUnavailable({}))),
-          )
-      ),
-      Effect.withSpan("branch.resync.after", { attributes: { "smithers.github.write": writeId } }),
-    )
+          : (Effect.logWarning("branch.resync")
+            |> Effect.annotateLogs(%, { writeId, outcome: "failed", errorCode: codeOf(error) })
+            |> Effect.andThen(%, Effect.fail(new PublishUnavailable({}))))
+      )
+      |> Effect.withSpan(%, "branch.resync.after", { attributes: { "smithers.github.write": writeId } })
 
   /** Settles a write still pending once its send gave up: `failed unavailable`. One another run settled answers that. */
   const giveUp = ({ writeId }: { readonly writeId: string }) =>
@@ -947,11 +935,10 @@ export const steps = <E, R>(services: GitHubServices<E, R>) => {
       if (found.value.status !== "pending") return { status: found.value.status, prNumber: found.value.itemNumber } satisfies Settled
       const method = found.value.payload.op === "branch/update" ? found.value.payload.method : undefined
       return try settled(found.value, { status: "failed", failure: "unavailable" }, Effect.void, method)
-    }.pipe(
-      Effect.provide(services.database),
-      Effect.mapError(() => new PublishUnavailable({})),
-      Effect.withSpan("branch.publish.give_up", { attributes: { "smithers.github.write": writeId } }),
-    )
+    }
+      |> Effect.provide(%, services.database)
+      |> Effect.mapError(%, () => new PublishUnavailable({}))
+      |> Effect.withSpan(%, "branch.publish.give_up", { attributes: { "smithers.github.write": writeId } })
 
   return { publish, update, resync: resyncSend, afterSettled, giveUp }
 }
@@ -990,5 +977,8 @@ export const registration = <E, R, ME, MR, FE, FR>(
         ResyncGiveUp.toLayer(implementation.giveUp),
       ),
     ),
-  ).pipe(Layer.provide(machines), Layer.provide(forge), Layer.provideMerge(Action.layerImplementations))
+  )
+    |> Layer.provide(%, machines)
+    |> Layer.provide(%, forge)
+    |> Layer.provideMerge(%, Action.layerImplementations)
 }

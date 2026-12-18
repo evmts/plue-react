@@ -71,21 +71,20 @@ export const open = (owner: string, name: string, number?: number, tab: PullTab 
     // A detail refresh or another merge may move either SHA after the first comparison.
     // Follow the pair while this route shows Files; each immutable pair is still read only once.
     if (number !== undefined && tab === "files" && !alreadyFollowing) {
-      const route = store.view.changes({ initial: true }).pipe(Stream.mapEffect(() => store.view.toArray))
+      const route = store.view.changes({ initial: true }) |> Stream.mapEffect(%, () => store.view.toArray)
       const routed = try sync(() => store.routed())
-      fork.in(store.scope) Stream.zipLatest(route, routed.pull.rows).pipe(
-        Stream.takeWhile(([views]) => {
+      fork.in(store.scope) (Stream.zipLatest(route, routed.pull.rows)
+        |> Stream.takeWhile(%, ([views]) => {
           const view = views[0]!
           return view.owner === owner && view.name === name && view.number === number && view.tab === "files"
-        }),
-        Stream.map(([, rows]) => rows.find((row) => row.number === number && SHA.test(row.baseSha) && SHA.test(row.headSha))),
-        Stream.filter((row) => row !== undefined),
-        Stream.map((row) => ({ baseSha: row.baseSha, headSha: row.headSha })),
-        Stream.changesWith((before, after) => before.baseSha === after.baseSha && before.headSha === after.headSha),
-        Stream.runForEach((row) => loadFiles(owner, name, row.baseSha, row.headSha)),
-      )
+        })
+        |> Stream.map(%, ([, rows]) => rows.find((row) => row.number === number && SHA.test(row.baseSha) && SHA.test(row.headSha)))
+        |> Stream.filter(%, (row) => row !== undefined)
+        |> Stream.map(%, (row) => ({ baseSha: row.baseSha, headSha: row.headSha }))
+        |> Stream.changesWith(%, (before, after) => before.baseSha === after.baseSha && before.headSha === after.headSha)
+        |> Stream.runForEach(%, (row) => loadFiles(owner, name, row.baseSha, row.headSha)))
     }
-  }.pipe(Effect.orDie)
+  } |> Effect.orDie(%)
 
 /** A Files route left. Bound to that page so a late exit cannot close the next pull's Files tab. */
 export const closeFiles = (owner: string, name: string, number: number) =>
@@ -94,7 +93,7 @@ export const closeFiles = (owner: string, name: string, number: number) =>
     return try store.view.update(VIEW, (row) => {
       if (row.owner === owner && row.name === name && row.number === number && row.tab === "files") row.tab = "conversation"
     })
-  }.pipe(Effect.orDie)
+  } |> Effect.orDie(%)
 
 /** Reads the files `base` and `head` differ by into this tab, once: a comparison of two SHAs never changes. */
 export const loadFiles = (owner: string, name: string, base: string, head: string) =>
@@ -138,7 +137,7 @@ export const merge = (headSha: string, baseSha: string, number: number) =>
           const refused = error.status === 403 ? "forbidden" : error.status === 401 ? "sign_in" : "unavailable"
           try Metric.update(Metric.withAttributes(mergePresses, { outcome: String(error.status ?? "unreachable") }), 1)
           const errorCode = try sync(() => codeOf(error))
-          try Effect.logWarning("pulls.merge").pipe(Effect.annotateLogs({
+          try (Effect.logWarning("pulls.merge") |> Effect.annotateLogs(%, {
             feature: "pulls",
             outcome: refused,
             errorCode,
@@ -154,7 +153,7 @@ export const merge = (headSha: string, baseSha: string, number: number) =>
       })),
     )
     return true
-  }.pipe(Effect.orDie)
+  } |> Effect.orDie(%)
 
 /**
  * Review on the routed pull request (decision 0129): `pull/review`, the person's own press, door `button`, bound to the
@@ -177,4 +176,4 @@ export const review = (headSha: string, number: number) =>
     }
     fork.in(store.scope) Effect.orDie(answer)
     return true
-  }.pipe(Effect.orDie)
+  } |> Effect.orDie(%)

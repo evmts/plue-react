@@ -49,12 +49,12 @@ const formEncode = (fields: ReadonlyArray<readonly [string, string]>): string =>
 
 /** Builds a Stripe-backed BillingProvider over the supplied HttpClient (defaults to FetchHttpClient). */
 export const make = (cfg: StripeConfig, http?: HttpClient.HttpClient): Layer.Layer<BillingProvider> => {
-  const runHttp = <A, E, R>(prog: Effect.Effect<A, E, R>): Effect.Effect<A, E, Exclude<R, HttpClient.HttpClient>> =>
+  const runHttp = <A, E, R>(prog: A!E!R): A!E!Exclude<R, HttpClient.HttpClient> =>
     http === undefined
       ? Effect.provide(prog, FetchHttpClient.layer)
       : Effect.provideService(prog, HttpClient.HttpClient, http)
 
-  const createCheckoutSession = (req: CheckoutRequest): Effect.Effect<CheckoutSession, BillingProviderError> =>
+  const createCheckoutSession = (req: CheckoutRequest): CheckoutSession!BillingProviderError =>
     effect {
       if (!cfg.sales?.enabled || Option.isNone(cfg.webhookSecret)) {
         throw new BillingProviderError({ code: "not_configured" })
@@ -77,20 +77,17 @@ export const make = (cfg: StripeConfig, http?: HttpClient.HttpClient): Layer.Lay
         ["metadata[pack_id]", req.packId],
         ["metadata[amount_micro_usd]", String(req.amountMicroUsd)],
       ])
-      const request = HttpClientRequest.post(`${cfg.apiUrl}/v1/checkout/sessions`).pipe(
-        HttpClientRequest.setHeader("authorization", `Bearer ${Redacted.value(cfg.secretKey)}`),
-        HttpClientRequest.setHeader("idempotency-key", "compute:" + req.orderId),
-        HttpClientRequest.bodyText(body, "application/x-www-form-urlencoded"),
-      )
-      const response = try client.execute(request).pipe(
-        Effect.mapError(() => new BillingProviderError({ code: "upstream_error" })),
-      )
+      const request = HttpClientRequest.post(`${cfg.apiUrl}/v1/checkout/sessions`)
+        |> HttpClientRequest.setHeader(%, "authorization", `Bearer ${Redacted.value(cfg.secretKey)}`)
+        |> HttpClientRequest.setHeader(%, "idempotency-key", "compute:" + req.orderId)
+        |> HttpClientRequest.bodyText(%, body, "application/x-www-form-urlencoded")
+      const response = try (client.execute(request)
+        |> Effect.mapError(%, () => new BillingProviderError({ code: "upstream_error" })))
       if (response.status < 200 || response.status >= 300) {
         throw new BillingProviderError({ code: "upstream_error", status: response.status })
       }
-      const parsed = try response.json.pipe(
-        Effect.mapError(() => new BillingProviderError({ code: "invalid_response" })),
-      )
+      const parsed = try (response.json
+        |> Effect.mapError(%, () => new BillingProviderError({ code: "invalid_response" })))
       const obj = parsed as { readonly id?: unknown; readonly url?: unknown }
       if (typeof obj?.id !== "string" || typeof obj?.url !== "string" || !reference(obj.id) || !obj.url.startsWith("https://checkout.stripe.com/")) {
         throw new BillingProviderError({ code: "invalid_response" })
@@ -100,14 +97,12 @@ export const make = (cfg: StripeConfig, http?: HttpClient.HttpClient): Layer.Lay
 
   const get = effect (path: string) => {
     const client = try HttpClient.HttpClient
-    const request = HttpClientRequest.get(cfg.apiUrl + path).pipe(
-      HttpClientRequest.setHeader("authorization", `Bearer ${Redacted.value(cfg.secretKey)}`),
-    )
-    const response = try client.execute(request).pipe(
-      Effect.mapError(() => new BillingProviderError({ code: "upstream_error" })),
-    )
+    const request = HttpClientRequest.get(cfg.apiUrl + path)
+      |> HttpClientRequest.setHeader(%, "authorization", `Bearer ${Redacted.value(cfg.secretKey)}`)
+    const response = try (client.execute(request)
+      |> Effect.mapError(%, () => new BillingProviderError({ code: "upstream_error" })))
     if (response.status !== 200) throw new BillingProviderError({ code: "upstream_error", status: response.status })
-    return try response.json.pipe(Effect.mapError(() => new BillingProviderError({ code: "invalid_response" })))
+    return try (response.json |> Effect.mapError(%, () => new BillingProviderError({ code: "invalid_response" })))
   }
 
   const listPaid = effect (after: string | null) => {
@@ -118,7 +113,7 @@ export const make = (cfg: StripeConfig, http?: HttpClient.HttpClient): Layer.Lay
     return page
   }
 
-  const inspect = (id: string): Effect.Effect<Settlement, BillingProviderError> =>
+  const inspect = (id: string): Settlement!BillingProviderError =>
     effect {
       if (!reference(id)) throw new BillingProviderError({ code: "invalid_response" })
       const session = record(try get("/v1/checkout/sessions/" + id + "?expand[]=payment_intent.latest_charge"))
@@ -131,7 +126,7 @@ export const make = (cfg: StripeConfig, http?: HttpClient.HttpClient): Layer.Lay
   const verifyWebhook = (
     rawBody: string,
     signatureHeader: string,
-  ): Effect.Effect<VerifiedWebhookEvent, BillingWebhookError> =>
+  ): VerifiedWebhookEvent!BillingWebhookError =>
     effect {
       if (Option.isNone(cfg.webhookSecret)) {
         throw new BillingWebhookError({ code: "not_configured" })
@@ -152,9 +147,8 @@ export const make = (cfg: StripeConfig, http?: HttpClient.HttpClient): Layer.Lay
       if (!matched) {
         throw new BillingWebhookError({ code: "invalid_signature" })
       }
-      const payload = try Effect.try(() => JSON.parse(rawBody) as Record<string, unknown>).pipe(
-        Effect.mapError(() => new BillingWebhookError({ code: "invalid_payload" })),
-      )
+      const payload = try (Effect.try(() => JSON.parse(rawBody) as Record<string, unknown>)
+        |> Effect.mapError(%, () => new BillingWebhookError({ code: "invalid_payload" })))
       if (!payload) throw new BillingWebhookError({ code: "invalid_payload" })
       const eventId = typeof payload.id === "string" ? payload.id : ""
       const eventType = typeof payload.type === "string" ? payload.type : ""
@@ -221,7 +215,7 @@ export const fromOption = (
 export const layerFromEnv = (http?: HttpClient.HttpClient): Layer.Layer<BillingProvider> =>
   Layer.unwrap(
     effect {
-      const cfg = try configFromEnv.pipe(Effect.catchCause(() => Effect.succeed(Option.none<StripeConfig>())))
+      const cfg = try (configFromEnv |> Effect.catchCause(%, () => Effect.succeed(Option.none<StripeConfig>())))
       return fromOption(cfg, http)
     },
   )

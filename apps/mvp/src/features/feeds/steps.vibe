@@ -41,14 +41,13 @@ export const requestAnswer = (payload: FeedAnswerPayload) =>
       ? "refused"
       : "unsent"
     try Metric.update(Metric.withAttributes(answers, { outcome }), 1)
-    try (Effect.logWithLevel(failure === undefined ? "Info" : "Warn")("feed.answer").pipe(
-      Effect.annotateLogs({
+    try (Effect.logWithLevel(failure === undefined ? "Info" : "Warn")("feed.answer")
+      |> Effect.annotateLogs(%, {
         outcome,
         ...(answer._tag === "Failure" && answer.failure.status !== undefined ? { status: answer.failure.status } : {}),
         ...(answer._tag === "Failure" && answer.failure.code !== undefined ? { code: answer.failure.code } : {}),
         feature: "feeds",
-      }),
-    ))
+      }))
     if (answer._tag === "Success") return answer.success
     throw failure!
   }
@@ -57,4 +56,4 @@ export const requestAnswer = (payload: FeedAnswerPayload) =>
 export const registration = Interpreter.layerWithImplementations(FeedAnswer, AnswerRequestStep.toLayer(requestAnswer))
 
 /** The flow, asking ChatApi on `origin`. Needs the host's `HttpClient`. */
-export const registrationAt = (origin: string) => registration.pipe(Layer.provide(FeedsClient.layer({ origin })))
+export const registrationAt = (origin: string) => registration |> Layer.provide(%, FeedsClient.layer({ origin }))

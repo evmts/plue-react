@@ -535,7 +535,7 @@ export const makeOAuthHandlers = effect <E, R, R2>(
     ?? Option.getOrElse(try Effect.serviceOption(Sessions), () => Sessions.of({ resolve: Effect.succeedNone }))
 
   const withDb = <A, E2>(effect: A!E2!SqlClient.SqlClient) =>
-    effect.pipe(Effect.provide(options.database), Effect.provide(context))
+    effect |> Effect.provide(%, options.database) |> Effect.provide(%, context)
 
   const recordEvent = (step: string, outcome: string, extra: Record<string, string | number | boolean> = {}) =>
     Effect.andThen(
@@ -549,13 +549,13 @@ export const makeOAuthHandlers = effect <E, R, R2>(
           : "Warn",
       )(
         "mcp.oauth",
-      ).pipe(Effect.annotateLogs({ step, outcome, ...extra })),
+      ) |> Effect.annotateLogs(%, { step, outcome, ...extra }),
     )
 
   const recordPersonOnly = (act: string, by: string, runId: string, depth: number) =>
     Effect.andThen(
       Metric.update(Metric.withAttributes(personOnlyRefusals, { act, by }), 1),
-      Effect.logWarning("auth.person_only").pipe(Effect.annotateLogs({ act, by, runId, depth })),
+      Effect.logWarning("auth.person_only") |> Effect.annotateLogs(%, { act, by, runId, depth }),
     )
 
   /**
@@ -574,10 +574,9 @@ export const makeOAuthHandlers = effect <E, R, R2>(
       try recordPersonOnly(act, "agent", "mcp:bearer", 1)
       throw errorJson(403, "person_only", oauthStyle ? "access_denied" : undefined)
     }
-    const resolved = try sessions.resolve.pipe(
-      Effect.provideService(HttpServerRequest.HttpServerRequest, request),
-      Effect.mapError(() => errorJson(503, "unavailable", oauthStyle ? "temporarily_unavailable" : undefined)),
-    )
+    const resolved = try (sessions.resolve
+      |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, request)
+      |> Effect.mapError(%, () => errorJson(503, "unavailable", oauthStyle ? "temporarily_unavailable" : undefined)))
     if (Option.isNone(resolved)) {
       throw errorJson(401, "authentication", oauthStyle ? "access_denied" : undefined)
     }
@@ -681,14 +680,13 @@ export const makeOAuthHandlers = effect <E, R, R2>(
             LIMIT 100`
         return rows.map(summaryOf)
       },
-    ).pipe(
-      Effect.catchCause((cause) =>
+    )
+      |> Effect.catchCause(%, (cause) =>
         Effect.andThen(
           recordEvent("list_tokens", "error", { errorCode: codeOf(Cause.squash(cause)) }),
           Effect.fail(new McpAuthError({ code: "unavailable", status: 503 })),
         )
-      ),
-    )
+      )
 
   /** Revokes a single active MCP token owned by `personId`. Malformed UUIDs return `false`. */
   const revokeToken = (personId: string, tokenId: string): boolean!McpAuthError =>
@@ -707,14 +705,13 @@ export const makeOAuthHandlers = effect <E, R, R2>(
         },
       )
       return rows.length === 1
-    }.pipe(
-      Effect.catchCause((cause) =>
+    }
+      |> Effect.catchCause(%, (cause) =>
         Effect.andThen(
           recordEvent("revoke_token", "error", { errorCode: codeOf(Cause.squash(cause)) }),
           Effect.fail(new McpAuthError({ code: "unavailable", status: 503 })),
         )
-      ),
-    )
+      )
 
   // -----------------------------------------------------------------------------------------------------------------
   // Shared OAuth authorize parameter validator.
@@ -775,9 +772,8 @@ export const makeOAuthHandlers = effect <E, R, R2>(
     if (explicitRepo !== null && resourceRepo !== null && explicitRepo.repoId !== resourceRepo.repoId) {
       throw errorJson(400, "invalid_request", "invalid_request", "repo and resource name different repositories.")
     }
-    const client = try findClient(clientId).pipe(
-      Effect.mapError(() => errorJson(503, "unavailable", "temporarily_unavailable")),
-    )
+    const client = try (findClient(clientId)
+      |> Effect.mapError(%, () => errorJson(503, "unavailable", "temporarily_unavailable")))
     if (Option.isNone(client)) {
       throw errorJson(400, "invalid_client", "invalid_client", "Unknown OAuth client.")
     }
@@ -816,7 +812,7 @@ export const makeOAuthHandlers = effect <E, R, R2>(
           return errorJson(415, "invalid_request", "invalid_client_metadata", "Content-Type must be application/json.")
         }
       }
-      const rawBody = try readBounded(request, OAUTH_MAX_BODY_BYTES).pipe(Effect.result)
+      const rawBody = try (readBounded(request, OAUTH_MAX_BODY_BYTES) |> Effect.result(%))
       if (rawBody._tag === "Failure") {
         const status = rawBody.failure.reason === "too_large" ? 413 : 400
         try recordEvent("register", rawBody.failure.reason)
@@ -938,15 +934,14 @@ export const makeOAuthHandlers = effect <E, R, R2>(
         },
         { status: 201, headers: NO_STORE_HEADERS },
       )
-    }.pipe(
-      Effect.catchCause((cause) =>
+    }
+      |> Effect.catchCause(%, (cause) =>
         Effect.as(
           recordEvent("register", "error", { errorCode: codeOf(Cause.squash(cause)) }),
           errorJson(503, "unavailable", "temporarily_unavailable"),
         )
-      ),
-      Effect.withSpan("mcp.oauth.register"),
-    )
+      )
+      |> Effect.withSpan(%, "mcp.oauth.register")
 
   /** `GET /api/mcp/oauth/authorize`: HTML navigation -> 302 to consent UI; JSON -> `McpConsentDetails`. */
   const handleAuthorizeGet = (request: HttpServerRequest.HttpServerRequest, url: URL, origin: string) =>
@@ -960,7 +955,7 @@ export const makeOAuthHandlers = effect <E, R, R2>(
         })
       }
 
-      const personResult = try requirePerson(request, "mcp/oauth_authorize", true).pipe(Effect.result)
+      const personResult = try (requirePerson(request, "mcp/oauth_authorize", true) |> Effect.result(%))
       if (personResult._tag === "Failure") {
         try recordEvent("authorize_get", personResult.failure.status === 403 ? "person_only" : "unauthenticated")
         return personResult.failure
@@ -973,7 +968,7 @@ export const makeOAuthHandlers = effect <E, R, R2>(
         return errorJson(400, "invalid_request", "invalid_request", "Duplicate query parameter.")
       }
 
-      const validated = try validateAuthorizeParams(queryParams, origin).pipe(Effect.result)
+      const validated = try (validateAuthorizeParams(queryParams, origin) |> Effect.result(%))
       if (validated._tag === "Failure") {
         try recordEvent("authorize_get", "invalid_request", { status: validated.failure.status })
         return validated.failure
@@ -994,17 +989,15 @@ export const makeOAuthHandlers = effect <E, R, R2>(
         } else {
           const repo = asked.repo
           const repository = try Effect.orDie(Effect.try(() => repositoryOf(`${repo.owner}/${repo.name}`)))
-          const roleResult = try options
+          const roleResult = try (options
             .resolveRole(actor, repository)
-            .pipe(
-              Effect.provide(context),
-              Effect.catch((refused) =>
+              |> Effect.provide(%, context)
+              |> Effect.catch(%, (refused) =>
                 RepoRoles.CANT_ACT.has(refused.code)
                   ? Effect.succeed<Role | null>(null)
                   : Effect.fail(refused)
-              ),
-              Effect.result,
-            )
+              )
+              |> Effect.result(%))
           if (roleResult._tag === "Failure") {
             try recordEvent("authorize_get", "error", { reason: roleResult.failure.code })
             return errorJson(503, "unavailable", "temporarily_unavailable")
@@ -1028,20 +1021,19 @@ export const makeOAuthHandlers = effect <E, R, R2>(
 
       try recordEvent("authorize_get", "ok", { hasRepoScope: asked.repo !== null })
       return HttpServerResponse.jsonUnsafe(details, { status: 200, headers: NO_STORE_HEADERS })
-    }.pipe(
-      Effect.catchCause((cause) =>
+    }
+      |> Effect.catchCause(%, (cause) =>
         Effect.as(
           recordEvent("authorize_get", "error", { errorCode: codeOf(Cause.squash(cause)) }),
           errorJson(503, "unavailable", "temporarily_unavailable"),
         )
-      ),
-      Effect.withSpan("mcp.oauth.authorize_get"),
-    )
+      )
+      |> Effect.withSpan(%, "mcp.oauth.authorize_get")
 
   /** `POST /api/mcp/oauth/authorize`: person-only consent submission returning `{ redirectTo }`. */
   const handleAuthorizePost = (request: HttpServerRequest.HttpServerRequest, url: URL, origin: string) =>
     effect {
-      const personResult = try requirePerson(request, "mcp/oauth_authorize", true).pipe(Effect.result)
+      const personResult = try (requirePerson(request, "mcp/oauth_authorize", true) |> Effect.result(%))
       if (personResult._tag === "Failure") {
         try recordEvent("authorize_post", personResult.failure.status === 403 ? "person_only" : "unauthenticated")
         return personResult.failure
@@ -1062,7 +1054,7 @@ export const makeOAuthHandlers = effect <E, R, R2>(
         }
       }
 
-      const rawBody = try readBounded(request, OAUTH_MAX_BODY_BYTES).pipe(Effect.result)
+      const rawBody = try (readBounded(request, OAUTH_MAX_BODY_BYTES) |> Effect.result(%))
       if (rawBody._tag === "Failure") {
         const status = rawBody.failure.reason === "too_large" ? 413 : 400
         try recordEvent("authorize_post", rawBody.failure.reason)
@@ -1097,7 +1089,7 @@ export const makeOAuthHandlers = effect <E, R, R2>(
         merged[key] = value
       }
 
-      const validated = try validateAuthorizeParams(merged, origin).pipe(Effect.result)
+      const validated = try (validateAuthorizeParams(merged, origin) |> Effect.result(%))
       if (validated._tag === "Failure") {
         try recordEvent("authorize_post", "invalid_request", { status: validated.failure.status })
         return validated.failure
@@ -1173,22 +1165,21 @@ export const makeOAuthHandlers = effect <E, R, R2>(
         { redirectTo: redirect.toString() },
         { status: 200, headers: NO_STORE_HEADERS },
       )
-    }.pipe(
-      Effect.catchCause((cause) =>
+    }
+      |> Effect.catchCause(%, (cause) =>
         Effect.as(
           recordEvent("authorize_post", "error", { errorCode: codeOf(Cause.squash(cause)) }),
           errorJson(503, "unavailable", "temporarily_unavailable"),
         )
-      ),
-      Effect.withSpan("mcp.oauth.authorize_post"),
-    )
+      )
+      |> Effect.withSpan(%, "mcp.oauth.authorize_post")
 
   /** `POST /api/mcp/oauth/token`: atomic single-use code exchange + PKCE S256 + active token cap. */
   const handleToken = (request: HttpServerRequest.HttpServerRequest, origin: string) =>
     effect {
       if (request.method !== "POST") return methodNotAllowed("POST", TOKEN_RESPONSE_HEADERS)
 
-      const rawBody = try readBounded(request, OAUTH_MAX_BODY_BYTES).pipe(Effect.result)
+      const rawBody = try (readBounded(request, OAUTH_MAX_BODY_BYTES) |> Effect.result(%))
       if (rawBody._tag === "Failure") {
         const status = rawBody.failure.reason === "too_large" ? 413 : 400
         try recordEvent("token", rawBody.failure.reason)
@@ -1281,7 +1272,9 @@ export const makeOAuthHandlers = effect <E, R, R2>(
 
       const resourceRequested = params["resource"] !== undefined
       // The public grant ID is a namespaced digest of the code, independent of the random bearer secret.
-      const tokenId = try Uuid.v5(GRANT_NAMESPACE, codeSha256).pipe(Effect.provide(WebCrypto.layer), Effect.orDie)
+      const tokenId = try (Uuid.v5(GRANT_NAMESPACE, codeSha256)
+        |> Effect.provide(%, WebCrypto.layer)
+        |> Effect.orDie(%))
       return try withDb(Effect.flatMap(SqlClient.SqlClient, (sql) => sql.withTransaction(effect {
         const [consumed] = try sql<ConsumedCodeRow>`
             UPDATE mcp_oauth_codes
@@ -1388,38 +1381,37 @@ export const makeOAuthHandlers = effect <E, R, R2>(
           { status: 200, headers: TOKEN_RESPONSE_HEADERS },
         )
       })))
-    }.pipe(
-      Effect.catchCause((cause) =>
+    }
+      |> Effect.catchCause(%, (cause) =>
         Effect.as(
           recordEvent("token", "error", { errorCode: codeOf(Cause.squash(cause)) }),
           errorJson(503, "unavailable", "temporarily_unavailable", undefined, TOKEN_RESPONSE_HEADERS),
         )
-      ),
-      Effect.withSpan("mcp.oauth.token"),
-    )
+      )
+      |> Effect.withSpan(%, "mcp.oauth.token")
 
   /** `GET /api/me/mcp-tokens` (person-only). */
   const handleListTokens = (request: HttpServerRequest.HttpServerRequest) =>
     effect {
       if (request.method !== "GET") return methodNotAllowed("GET")
-      const personResult = try requirePerson(request, "mcp/tokens_list").pipe(Effect.result)
+      const personResult = try (requirePerson(request, "mcp/tokens_list") |> Effect.result(%))
       if (personResult._tag === "Failure") {
         try recordEvent("list_tokens", personResult.failure.status === 403 ? "person_only" : "unauthenticated")
         return personResult.failure
       }
-      const tokens = try listTokens(personResult.success.subject.id).pipe(Effect.result)
+      const tokens = try (listTokens(personResult.success.subject.id) |> Effect.result(%))
       if (tokens._tag === "Failure") {
         return errorJson(tokens.failure.status, tokens.failure.code)
       }
       try recordEvent("list_tokens", "ok", { count: tokens.success.length })
       return HttpServerResponse.jsonUnsafe({ tokens: tokens.success }, { status: 200, headers: NO_STORE_HEADERS })
-    }.pipe(Effect.withSpan("mcp.oauth.list_tokens"))
+    } |> Effect.withSpan(%, "mcp.oauth.list_tokens")
 
   /** `DELETE /api/me/mcp-tokens/:id` (person-only; enforces ownership & CSRF binding). */
   const handleDeleteToken = (request: HttpServerRequest.HttpServerRequest, tokenId: string, origin: string) =>
     effect {
       if (request.method !== "DELETE") return methodNotAllowed("DELETE")
-      const personResult = try requirePerson(request, "mcp/tokens_revoke").pipe(Effect.result)
+      const personResult = try (requirePerson(request, "mcp/tokens_revoke") |> Effect.result(%))
       if (personResult._tag === "Failure") {
         try recordEvent("revoke_token", personResult.failure.status === 403 ? "person_only" : "unauthenticated")
         return personResult.failure
@@ -1429,7 +1421,7 @@ export const makeOAuthHandlers = effect <E, R, R2>(
         try recordEvent("revoke_token", "csrf_rejected")
         return errorJson(403, "forbidden")
       }
-      const revoked = try revokeToken(actor.subject.id, tokenId).pipe(Effect.result)
+      const revoked = try (revokeToken(actor.subject.id, tokenId) |> Effect.result(%))
       if (revoked._tag === "Failure") {
         return errorJson(revoked.failure.status, revoked.failure.code)
       }
@@ -1439,7 +1431,7 @@ export const makeOAuthHandlers = effect <E, R, R2>(
       }
       try recordEvent("revoke_token", "revoked")
       return HttpServerResponse.jsonUnsafe({ revoked: true }, { status: 200, headers: NO_STORE_HEADERS })
-    }.pipe(Effect.withSpan("mcp.oauth.revoke_token"))
+    } |> Effect.withSpan(%, "mcp.oauth.revoke_token")
 
   /** Unified dispatcher for `.well-known/*`, `/api/mcp/oauth/*`, and `/api/me/mcp-tokens*`. */
   const handleOAuthOrTokenRoute = effect (

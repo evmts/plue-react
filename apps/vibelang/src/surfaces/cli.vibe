@@ -4,10 +4,14 @@ import { backend } from "./backend.vibe"
 import { manifest } from "./manifest.vibe"
 import { exitStatus, needsSession, parseFailure } from "./processDecision.vibe"
 
-const Json = GlobalFlag.Setting("json")({ flag: Flag.Boolean("json").pipe(Flag.withDefault(false), Flag.withDescription("Print JSON.")) })
-const Mock = GlobalFlag.Setting("mock")({ flag: Flag.Boolean("mock").pipe(Flag.withDefault(false), Flag.withDescription("Use the mock Factory.")) })
+const Json = GlobalFlag.Setting("json")({ flag: Flag.Boolean("json")
+  |> Flag.withDefault(%, false)
+  |> Flag.withDescription(%, "Print JSON.") })
+const Mock = GlobalFlag.Setting("mock")({ flag: Flag.Boolean("mock")
+  |> Flag.withDefault(%, false)
+  |> Flag.withDescription(%, "Use the mock Factory.") })
 const Llms = GlobalFlag.Action({
-  flag: Flag.Boolean("llms").pipe(Flag.withDescription("Print the command manifest for agents.")),
+  flag: Flag.Boolean("llms") |> Flag.withDescription(%, "Print the command manifest for agents."),
   run: () => Console.log(manifest),
 })
 
@@ -18,15 +22,14 @@ function commandFor<D extends (typeof commands)[number]>(definition: D, environm
     provide backend(mock, environment, needsSession(definition.name)) {
       try Console.log(try definition.render(input, json))
     }
-  }).pipe(Command.withDescription(definition.description))
+  }) |> Command.withDescription(%, definition.description)
 }
 
 export effect function cli(args: ReadonlyArray<string>, environment: string | undefined) {
-  const root = Command.make("vibelang-factory").pipe(
-    Command.withDescription("Talk to the VibeLang Factory."),
-    Command.withSubcommands(commands.map((command) => commandFor(command, environment))),
-    Command.withGlobalFlags([Json, Mock, Llms]),
-  )
+  const root = Command.make("vibelang-factory")
+    |> Command.withDescription(%, "Talk to the VibeLang Factory.")
+    |> Command.withSubcommands(%, commands.map((command) => commandFor(command, environment)))
+    |> Command.withGlobalFlags(%, [Json, Mock, Llms])
   const result = Command.runWith(root, { version: "0.0.0", renderErrors: true })(args) catch effect (error) => {
     const failure = parseFailure(error._tag === "ShowHelp", error._tag === "ShowHelp" ? error.errors.length : 0)
     if (failure === "printed") try Console.error(error.message)

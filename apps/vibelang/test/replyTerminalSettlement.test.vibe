@@ -89,7 +89,7 @@ describe("terminal reply settlement", () => {
           },
         }
         expect(try object.host.start(request("acancelcharge", "vibelang/Post", { text: "Question?" }, w.person.id), "maintainer")).toBeNull()
-        const running = try Effect.forkScoped(exit(object.host.alarm(unavailable, model, product)))
+        const running = fork.scoped exit(object.host.alarm(unavailable, model, product))
         try timeout(Deferred.await(metered), "20 seconds")
         expect(try promise(() => w.budgetStorage.get(Daily.RESERVED))).toBe(REPLY_CEILING)
         expect(try object.host.cancel("acancelcharge-reply", "maintainer", w.person.id)).toBeNull()
@@ -141,9 +141,8 @@ describe("terminal reply settlement", () => {
         expect(try object.host.start(request("adeadline", "vibelang/Post", { text: "Question?" }, w.person.id), "maintainer")).toBeNull()
         // Stop the host before advancing time: no virtual fractional retry wake becomes a stored timestamp.
         const running = try forkChild(object.host.alarm(unavailable, model, product))
-        try TestClock.withLive(timeout(Deferred.await(metered), "20 seconds")).pipe(
-          Effect.mapError(() => new Error("deadline test: model usage was not checkpointed")),
-        )
+        try (TestClock.withLive(timeout(Deferred.await(metered), "20 seconds"))
+          |> Effect.mapError(%, () => new Error("deadline test: model usage was not checkpointed")))
         try TestClock.withLive(timeout(Fiber.interrupt(running), "10 seconds"))
         expect(try promise(() => w.budgetStorage.get(Daily.RESERVED))).toBe(REPLY_CEILING)
         expect(try scripted.calls).toBe(1)
@@ -151,9 +150,8 @@ describe("terminal reply settlement", () => {
         const expiredSequencer = try Objects.conversation(object.storage)
         const expired = Runs.make("adeadline", object.storage, expiredSequencer, w.authority)
         const expiredDrive = try forkChild(expired.alarm(unavailable, model, product))
-        const expiredOutcome = try TestClock.withLive(timeout(Fiber.join(expiredDrive), "20 seconds")).pipe(
-          Effect.mapError(() => new Error("deadline test: expired reply drive did not finish")),
-        )
+        const expiredOutcome = try (TestClock.withLive(timeout(Fiber.join(expiredDrive), "20 seconds"))
+          |> Effect.mapError(%, () => new Error("deadline test: expired reply drive did not finish")))
         expect(expiredOutcome._tag).toBe("Settled")
         const snapshot = try expiredSequencer.read(0)
         expect(snapshot.entries.find(entry => entry.author === "agent")).toMatchObject({ done: true, error: REASONS.failed })
@@ -166,9 +164,8 @@ describe("terminal reply settlement", () => {
         const restarted = Runs.make("adeadline", object.storage, try Objects.conversation(object.storage), w.authority)
         cleanupPhase = 1
         const settling = try forkChild(restarted.alarm(unavailable, model, product))
-        try TestClock.withLive(timeout(Deferred.await(cleanupStarted), "20 seconds")).pipe(
-          Effect.mapError(() => new Error("deadline test: first cleanup did not contact Budget")),
-        )
+        try (TestClock.withLive(timeout(Deferred.await(cleanupStarted), "20 seconds"))
+          |> Effect.mapError(%, () => new Error("deadline test: first cleanup did not contact Budget")))
         try TestClock.withLive(timeout(Fiber.interrupt(settling), "10 seconds"))
         expect(try promise(() => w.budgetStorage.get(Daily.RESERVED))).toBe(REPLY_CEILING)
         // Another unavailable incarnation must keep the same charge without reissuing the model.
@@ -176,9 +173,8 @@ describe("terminal reply settlement", () => {
         const stillUnavailable = Runs.make("adeadline", object.storage, try Objects.conversation(object.storage), w.authority)
         cleanupPhase = 2
         const retrying = try forkChild(stillUnavailable.alarm(unavailable, model, product))
-        try TestClock.withLive(timeout(Deferred.await(cleanupRetried), "20 seconds")).pipe(
-          Effect.mapError(() => new Error("deadline test: restarted cleanup did not contact Budget")),
-        )
+        try (TestClock.withLive(timeout(Deferred.await(cleanupRetried), "20 seconds"))
+          |> Effect.mapError(%, () => new Error("deadline test: restarted cleanup did not contact Budget")))
         try TestClock.withLive(timeout(Fiber.interrupt(retrying), "10 seconds"))
         expect(try promise(() => w.budgetStorage.get(Daily.RESERVED))).toBe(REPLY_CEILING)
         available = true

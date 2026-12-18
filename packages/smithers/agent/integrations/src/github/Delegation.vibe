@@ -69,7 +69,7 @@ const digestOf = (value: string) => Signature.computeHmacSha256Hex(value, "smith
 /** Fixed vocabulary only: never a person, key, path or text. */
 effect function record(step: string, outcome: string) {
   try Metric.update(Metric.withAttributes(Metric.counter("smithers_github_delegation_steps", { incremental: true }), { step, outcome }), 1)
-  try Effect.logInfo("github.delegation").pipe(Effect.annotateLogs({ step, outcome }))
+  try (Effect.logInfo("github.delegation") |> Effect.annotateLogs(%, { step, outcome }))
 }
 function observed<A, R>(step: string, body: A!DelegationRefused!R) {
   return withSpan(Effect.tapError(Effect.tap(body, () => record(step, "accepted")), (error) => record(step, error.reason)), "github.delegation." + step)
@@ -152,7 +152,9 @@ export effect function serve(server: { readonly handle: (text: string) => unknow
   const request = try HttpServerRequest.HttpServerRequest
   if (request.method !== "POST") return HttpServerResponse.empty({ status: 405, headers: NO_STORE })
   if (Number(request.headers["content-length"]) > MAX_BODY) return HttpServerResponse.jsonUnsafe({ reason: "forbidden" }, { status: 413, headers: NO_STORE })
-  const text = request.text.pipe(Effect.provideService(HttpServerRequest.MaxBodySize, ByteSize.bytes(MAX_BODY)), Effect.timeout("3 seconds")) catch () => undefined
+  const text = (request.text
+    |> Effect.provideService(%, HttpServerRequest.MaxBodySize, ByteSize.bytes(MAX_BODY))
+    |> Effect.timeout(%, "3 seconds")) catch () => undefined
   if (text === undefined) return HttpServerResponse.jsonUnsafe({ reason: "forbidden" }, { status: 413, headers: NO_STORE })
   const result = try Effect.result(server.handle(text))
   return result._tag === "Success"
@@ -175,15 +177,17 @@ export effect function site(options: { readonly origin: string; readonly brokerO
     const ambient = try HttpClient.HttpClient
     const http = try Effect.mapError(Effect.try(() => forCredentials(ambient)), () => refused("unavailable"))
     const body = try sign.envelope({ person, delegation, mode, key, payload })
-    const response = http.execute(HttpClientRequest.post(options.brokerOrigin + ROUTE + "?person=" + person).pipe(HttpClientRequest.bodyJsonUnsafe(body))) catch () => undefined
+    const response = http.execute(HttpClientRequest.post(options.brokerOrigin + ROUTE + "?person=" + person) |> HttpClientRequest.bodyJsonUnsafe(%, body)) catch () => undefined
     if (response === undefined) throw refused("unavailable")
     const answer = response.json catch () => undefined
     if (response.status === 200) {
       if (answer === undefined) throw refused("unavailable")
       return answer
     }
-    throw refused(Schema.decodeUnknownOption(Refusal)(answer).pipe(Option.map((value) => value.reason), Option.getOrElse(() => "unavailable" as const)))
-  }).pipe(Effect.provideService(HttpClient.TracerDisabledWhen, () => true))
+    throw refused(Schema.decodeUnknownOption(Refusal)(answer)
+      |> Option.map(%, (value) => value.reason)
+      |> Option.getOrElse(%, () => "unavailable" as const))
+  }) |> Effect.provideService(%, HttpClient.TracerDisabledWhen, () => true)
   return {
     /** A key's write, once: for `Action.once`. */
     keyed: (person: number, delegation: string, operation: Policy.Operation): Action.Keyed<Receipt, DelegationRefused, HttpClient.HttpClient> => Action.keyed({
@@ -198,7 +202,7 @@ export effect function site(options: { readonly origin: string; readonly brokerO
     revoke: (person: number, delegation: string) => Effect.asVoid(call("revoke", person, delegation, "", {})),
     /** GET-only: the person's reads run against their own rate limit. Every write goes through `keyed` or `write`. */
     client: (person: number, delegation: string, http: HttpClient.HttpClient): GitHubClient => {
-      const read = (path: string, paginate?: unknown) => Effect.mapError(call("read", person, delegation, "", { path, ...(paginate === undefined ? {} : { paginate }) }).pipe(Effect.provideService(HttpClient.HttpClient, http)), asIntegration)
+      const read = (path: string, paginate?: unknown) => Effect.mapError(call("read", person, delegation, "", { path, ...(paginate === undefined ? {} : { paginate }) }) |> Effect.provideService(%, HttpClient.HttpClient, http), asIntegration)
       const request = (method: string, unqueried: string, _body?: unknown, requestOptions?: RequestOptions & { readonly schema?: Schema.Top }) => {
         if (method !== "GET") return Effect.die("delegated writes use typed operations")
         // The query travels in the read's path, as a paginated read's does: a read at `ref` reads that commit.
@@ -251,7 +255,9 @@ export effect function route<E, R>(options: { readonly origin: string; readonly 
   const request = try HttpServerRequest.HttpServerRequest
   if (request.method !== "POST") return HttpServerResponse.empty({ status: 405, headers: NO_STORE })
   if (Number(request.headers["content-length"]) > MAX_BODY) return HttpServerResponse.jsonUnsafe({ reason: "forbidden" }, { status: 413, headers: NO_STORE })
-  const text = request.text.pipe(Effect.provideService(HttpServerRequest.MaxBodySize, ByteSize.bytes(MAX_BODY)), Effect.timeout("3 seconds")) catch () => undefined
+  const text = (request.text
+    |> Effect.provideService(%, HttpServerRequest.MaxBodySize, ByteSize.bytes(MAX_BODY))
+    |> Effect.timeout(%, "3 seconds")) catch () => undefined
   if (text === undefined) return HttpServerResponse.jsonUnsafe({ reason: "forbidden" }, { status: 413, headers: NO_STORE })
   const person = personOf(request.originalUrl)
   const admitted = try Effect.result(observed("route", effect {
@@ -261,7 +267,7 @@ export effect function route<E, R>(options: { readonly origin: string; readonly 
     return person
   }))
   if (admitted._tag === "Failure") return HttpServerResponse.jsonUnsafe({ reason: admitted.failure.reason }, { status: statusFor(admitted.failure.reason), headers: NO_STORE })
-  const inner = try Effect.orDie(HttpClientRequest.toWeb(HttpClientRequest.post(new URL(request.originalUrl, options.origin).href).pipe(HttpClientRequest.bodyText(text, "application/json"))))
+  const inner = try Effect.orDie(HttpClientRequest.toWeb(HttpClientRequest.post(new URL(request.originalUrl, options.origin).href) |> HttpClientRequest.bodyText(%, text, "application/json")))
   return try forward(admitted.success, HttpServerRequest.fromWeb(inner))
 }
 
@@ -319,7 +325,7 @@ export effect function make(options: {
   }
   const delegationOf = effect (origin: string) => {
     const raw = try options.store.get("delegation/" + origin)
-    return raw === undefined ? undefined : Schema.decodeUnknownOption(Row)(raw).pipe(Option.getOrUndefined)
+    return raw === undefined ? undefined : (Schema.decodeUnknownOption(Row)(raw) |> Option.getOrUndefined(%))
   }
   const token = effect () => {
     const row = try credential()
@@ -497,7 +503,7 @@ export effect function make(options: {
     const now = try Clock.currentTimeMillis
     const live: Array<typeof Row.Type> = []
     for (const raw of try options.store.list("delegation/")) {
-      const row = Schema.decodeUnknownOption(Row)(raw).pipe(Option.getOrUndefined)
+      const row = Schema.decodeUnknownOption(Row)(raw) |> Option.getOrUndefined(%)
       if (row !== undefined && Policy.liveDelegation(row.state, row.expires, now)) live.push(row)
       else if (row !== undefined) try options.store.remove("delegation/" + row.origin)
     }
@@ -532,7 +538,7 @@ export effect function make(options: {
       // A row that no longer decodes names no origin to remove. With the credential gone it authorizes nothing, and
       // liveRows counts it as none, so it is counted and skipped: one bad row never keeps the others connected.
       for (const raw of try options.store.list("delegation/")) {
-        const row = Schema.decodeUnknownOption(Row)(raw).pipe(Option.getOrUndefined)
+        const row = Schema.decodeUnknownOption(Row)(raw) |> Option.getOrUndefined(%)
         if (row === undefined) try record("webhook", "corrupt")
         else try options.store.remove("delegation/" + row.origin)
       }

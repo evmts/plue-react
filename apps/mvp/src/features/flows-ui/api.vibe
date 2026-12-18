@@ -88,7 +88,7 @@ export class FlowsClient extends Context.Service<
           }, { duration: within, orElse: () => fail(new FlowsUnavailable({})) })
 
         const post = (path: string, body: unknown) =>
-          HttpClientRequest.post(`${options.origin}${path}`).pipe(HttpClientRequest.bodyJsonUnsafe(body))
+          HttpClientRequest.post(`${options.origin}${path}`) |> HttpClientRequest.bodyJsonUnsafe(%, body)
         const get = (path: string) => HttpClientRequest.get(`${options.origin}${path}`)
 
         return FlowsClient.of({
@@ -102,40 +102,35 @@ export class FlowsClient extends Context.Service<
               ),
               FlowSource,
               new FlowNotFound(),
-            ).pipe(withSpan("flow.client.source")),
-          draft: (draftId) => exchange(get(`${FLOW_DRAFTS_ROUTE}/${draftId}`), Draft).pipe(withSpan("flow.client.draft")),
+            ) |> withSpan(%, "flow.client.source"),
+          draft: (draftId) => exchange(get(`${FLOW_DRAFTS_ROUTE}/${draftId}`), Draft) |> withSpan(%, "flow.client.draft"),
           drafts: withSpan(exchange(get(FLOW_DRAFTS_ROUTE), DraftList), "flow.client.drafts"),
           writeDraft: (draftId, write) =>
-            exchange(post(`${FLOW_DRAFTS_ROUTE}/${draftId}`, write), Written).pipe(
-              asVoid,
-              withSpan("flow.client.write_draft"),
-            ),
+            exchange(post(`${FLOW_DRAFTS_ROUTE}/${draftId}`, write), Written)
+              |> asVoid(%)
+              |> withSpan(%, "flow.client.write_draft"),
           answer: (draftId, answers) =>
-            exchange(post(`${FLOW_DRAFTS_ROUTE}/${draftId}/answers`, answers), Written).pipe(
-              asVoid,
-              withSpan("flow.client.answer"),
-            ),
-          save: (request) => exchange(post(`${FLOWS_ROUTE}/save`, request), Saved).pipe(withSpan("flow.client.save")),
+            exchange(post(`${FLOW_DRAFTS_ROUTE}/${draftId}/answers`, answers), Written)
+              |> asVoid(%)
+              |> withSpan(%, "flow.client.answer"),
+          save: (request) => exchange(post(`${FLOWS_ROUTE}/save`, request), Saved) |> withSpan(%, "flow.client.save"),
           write: (request) =>
-            exchange(post(`${FLOWS_ROUTE}/write`, request), Saved, new FlowNotFound()).pipe(
-              withSpan("flow.client.write"),
-            ),
+            exchange(post(`${FLOWS_ROUTE}/write`, request), Saved, new FlowNotFound())
+              |> withSpan(%, "flow.client.write"),
           remove: (flowId) =>
-            exchange(post(`${FLOWS_ROUTE}/${flowId}/delete`, {}), Written, new FlowNotFound()).pipe(
-              as(true),
+            exchange(post(`${FLOWS_ROUTE}/${flowId}/delete`, {}), Written, new FlowNotFound())
+              |> as(%, true)
               // Not the person's, or deleted already: nothing to delete.
               // expected: a flow already gone answers false
-              catchTag("@smthrs/mvp/flows/FlowNotFound", () => Effect.succeed(false)),
-              withSpan("flow.client.delete"),
-            ),
+              |> catchTag(%, "@smthrs/mvp/flows/FlowNotFound", () => Effect.succeed(false))
+              |> withSpan(%, "flow.client.delete"),
           deleteDraft: (draftId) =>
-            exchange(post(`${FLOW_DRAFTS_ROUTE}/${draftId}/delete`, {}), Written, new FlowNotFound()).pipe(
-              as(true),
+            exchange(post(`${FLOW_DRAFTS_ROUTE}/${draftId}/delete`, {}), Written, new FlowNotFound())
+              |> as(%, true)
               // Gone already, or never the person's to read.
               // expected: a draft already gone answers false
-              catchTag("@smthrs/mvp/flows/FlowNotFound", () => Effect.succeed(false)),
-              withSpan("flow.client.delete_draft"),
-            ),
+              |> catchTag(%, "@smthrs/mvp/flows/FlowNotFound", () => Effect.succeed(false))
+              |> withSpan(%, "flow.client.delete_draft"),
         })
       },
     )

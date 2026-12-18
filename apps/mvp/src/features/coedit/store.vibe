@@ -71,7 +71,7 @@ export const textsQuery = (texts: Collection.Collection<Shared, string>) =>
 /** A text's id: the version 5 UUID of what it is, the same on every device. */
 export const textIdOf = effect (of: TextOf) => {
   const name = try Effect.sync(() => textName(of))
-  return try Uuid.v5(TEXT_NAMESPACE, name).pipe(Effect.provide(WebCrypto.layer), Effect.orDie)
+  return try (Uuid.v5(TEXT_NAMESPACE, name) |> Effect.provide(%, WebCrypto.layer) |> Effect.orDie(%))
 }
 
 /** The key a text's row carries: the conversation, `<conversation>/<path>` for a file, or `<run>/<version>`. */
@@ -110,15 +110,15 @@ export class CoeditStore extends Context.Service<
     readonly texts: Collection.Collection<Shared, string>
     readonly textsState: Effect.Success<ReturnType<typeof textsQuery>>
     /** Opens `of`, unless it is open: its replica and updates are kept for as long as the store lives. */
-    readonly open: (of: TextOf) => Effect.Effect<Live>
+    readonly open: (of: TextOf) => Live!!
     /** An open text, by id. */
     readonly live: (textId: string) => Live | undefined
     /** Joins an open text's room, unless this tab is in it. */
-    readonly show: (live: Live) => Effect.Effect<void>
+    readonly show: (live: Live) => void!!
     /** Leaves an open text's room: nobody sees this tab's caret there, and it sees nobody's. */
-    readonly hide: (live: Live) => Effect.Effect<void>
+    readonly hide: (live: Live) => void!!
     /** Brings an open text's row up to date: its text, this person's selection and everyone else's carets. */
-    readonly refresh: (live: Live) => Effect.Effect<void>
+    readonly refresh: (live: Live) => void!!
     /**
      * Whether `live`'s row may carry its text now: always for a run's answer box, which is the person's own; a
      * branch's prompt or file only while the branch's conversation may show.
@@ -129,7 +129,7 @@ export class CoeditStore extends Context.Service<
      * after its row was emptied, or may show again (`readable` true), before its row is brought up to date; until the
      * scope closes.
      */
-    readonly onReadable: (listener: (live: Live, readable: boolean) => void) => Effect.Effect<void, never, Scope.Scope>
+    readonly onReadable: (listener: (live: Live, readable: boolean) => void) => void!never!Scope.Scope
     /** Where background work an action starts runs. */
     readonly scope: Scope.Scope
   }
@@ -221,7 +221,7 @@ const make = effect (config: CoeditConfig) => {
             }
           }
           if (live.of.kind === "prompt") for (const listener of listeners) listener(live, allowed)
-          if (allowed) runFork(refresh(live).pipe(Effect.forkIn(scope)))
+          if (allowed) runFork(refresh(live) |> Effect.forkIn(%, scope))
         }
       }
     }, { includeInitialState: true })),
@@ -234,7 +234,7 @@ const make = effect (config: CoeditConfig) => {
       const bytes = Base64.decode(data)
       const applied = bytes._tag === "Success" ? try Effect.exit(live.replica.apply(bytes.success)) : Exit.void
       if (bytes._tag === "Failure" || Exit.isFailure(applied)) {
-        try Effect.logWarning("coedit.apply").pipe(Effect.annotateLogs({ outcome: "invalid", textId: live.id }))
+        try (Effect.logWarning("coedit.apply") |> Effect.annotateLogs(%, { outcome: "invalid", textId: live.id }))
       }
     }
 
@@ -286,8 +286,8 @@ const make = effect (config: CoeditConfig) => {
       lives.set(id, live)
       // What ChatApi stored, then what this device typed and the outbox still holds. A file's first content comes only
       // from ChatApi, so every device starts it from the same seed.
-      try updates.changes({ initial: true }).pipe(
-        Stream.runForEach((changes) =>
+      try (updates.changes({ initial: true })
+        |> Stream.runForEach(%, (changes) =>
           effect {
             for (const change of changes) if (change.type === "insert") try apply(live, change.value.data)
             // A file is ready once its content arrived and its row carries it: with this refresh, or, for a file
@@ -295,11 +295,10 @@ const make = effect (config: CoeditConfig) => {
             if (of.kind === "file" && changes.some((change) => change.type === "insert")) veiled.add(id)
             try refresh(live)
           }
-        ),
-        Effect.forkIn(scope),
-      )
-      try sending.changes({ initial: true }).pipe(
-        Stream.runForEach((changes) =>
+        )
+        |> Effect.forkIn(%, scope))
+      try (sending.changes({ initial: true })
+        |> Stream.runForEach(%, (changes) =>
           effect {
             const mineToApply = changes.filter((change) =>
               change.type === "insert" && change.value.textId === id && !change.value.seed
@@ -307,46 +306,41 @@ const make = effect (config: CoeditConfig) => {
             for (const change of mineToApply) try apply(live, change.value.data)
             if (mineToApply.length > 0) try refresh(live)
           }
-        ),
-        Effect.forkIn(scope),
-      )
-      try Effect.logInfo("coedit.open").pipe(Effect.annotateLogs({ kind: of.kind, textId: id }))
+        )
+        |> Effect.forkIn(%, scope))
+      try (Effect.logInfo("coedit.open") |> Effect.annotateLogs(%, { kind: of.kind, textId: id }))
       try Metric.update(Metric.withAttributes(opens, { kind: of.kind }), 1)
       return live
-    }.pipe(
-      opening.withPermits(1),
-      Effect.provideService(Scope.Scope, scope),
-      Effect.provideService(Persistence.Persistence, persistence),
-      Effect.annotateLogs({ feature: "coedit" }),
-    )
+    }
+      |> opening.withPermits(1)(%)
+      |> Effect.provideService(%, Scope.Scope, scope)
+      |> Effect.provideService(%, Persistence.Persistence, persistence)
+      |> Effect.annotateLogs(%, { feature: "coedit" })
 
   const show = (live: Live) =>
     effect {
       if ((try Ref.get(live.room)) !== undefined) return
       const roomScope = try Scope.fork(scope)
       const url = try Effect.sync(() => `${roomOrigin}${textRoomRoute(live.id)}?${new URLSearchParams(scopeParams(live.scope)).toString()}`)
-      const connection = try PresenceSocket.connect(url).pipe(
-        Effect.provide(sockets),
-        Effect.provideService(Scope.Scope, roomScope),
-      )
+      const connection = try (PresenceSocket.connect(url)
+        |> Effect.provide(%, sockets)
+        |> Effect.provideService(%, Scope.Scope, roomScope))
       try Ref.set(live.room, { scope: roomScope, connection })
       try Effect.orDie(texts.update(live.id, (draft) => void (draft.shown = true)))
       const mine = try Ref.get(live.mine)
       if (mine !== undefined) try connection.set(encodeCursor(mine))
-      try connection.roster.pipe(
-        Stream.runForEach((participants) =>
+      try (connection.roster
+        |> Stream.runForEach(%, (participants) =>
           Effect.andThen(Ref.update(live.roster, (roster) => ({ ...roster, participants })), refresh(live))
-        ),
-        Effect.forkIn(roomScope),
-      )
-      try connection.status.pipe(
-        Stream.runForEach((status) =>
+        )
+        |> Effect.forkIn(%, roomScope))
+      try (connection.status
+        |> Stream.runForEach(%, (status) =>
           status._tag === "Open"
             ? Effect.andThen(Ref.update(live.roster, (roster) => ({ ...roster, self: status.self })), refresh(live))
             : Effect.void
-        ),
-        Effect.forkIn(roomScope),
-      )
+        )
+        |> Effect.forkIn(%, roomScope))
     }
 
   const hide = (live: Live) =>

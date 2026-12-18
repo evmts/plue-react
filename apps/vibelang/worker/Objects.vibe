@@ -72,7 +72,7 @@ function dispatcher(storage: KeyValue): Sequencer.Dispatch {
         onFailure: () => false,
         onSuccess: () => true,
       })
-      try Effect.logInfo("vibelang.dispatch").pipe(Effect.annotateLogs({ outcome: started ? "started" : "waiting", tour }))
+      try (Effect.logInfo("vibelang.dispatch") |> Effect.annotateLogs(%, { outcome: started ? "started" : "waiting", tour }))
       if (started) try promise(() => storage.put(dispatchedKey(executionId), true))
     },
     start: effect (posts: ReadonlyArray<string>) => {
@@ -89,7 +89,7 @@ function dispatcher(storage: KeyValue): Sequencer.Dispatch {
           onSuccess: () => true,
         })
         scan = finishDispatch(scan, started)
-        try Effect.logInfo("vibelang.dispatch").pipe(Effect.annotateLogs({ outcome: scan.started ? "started" : "waiting", post }))
+        try (Effect.logInfo("vibelang.dispatch") |> Effect.annotateLogs(%, { outcome: scan.started ? "started" : "waiting", post }))
         if (scan.started) try promise(() => storage.put(dispatchedKey(post), true))
       }
     },
@@ -156,7 +156,7 @@ effect function wakeTour(hostId: string, storage: Storage) {
   const intent = try Schema.decodeUnknownEffect(Schema.fromJsonString(ExecutionObject.Intent))(raw)
   if (intent.flow !== Tour._tag) return
   const executionId = intent.executionId
-  const runtime = CloudflareRuntime.layer({ hostId, executionId, flow: Tour._tag, retention: EXECUTION_RETENTION }, Layer.empty).pipe(Layer.provide(ObjectDatabase.layer(storage)))
+  const runtime = CloudflareRuntime.layer({ hostId, executionId, flow: Tour._tag, retention: EXECUTION_RETENTION }, Layer.empty) |> Layer.provide(%, ObjectDatabase.layer(storage))
   provide runtime {
     const engine = try FlowRuntime.FlowRuntime
     const state = engine.poll(Tour, executionId) catch () => undefined
@@ -176,7 +176,7 @@ export effect function tour(hostId: string, storage: Storage, sequencer: Sequenc
   // wait on a tour accepted now while the tour waits on it. Learn more is busy until that question is answered.
   const held = try promise(() => storage.get(ExecutionObject.intentKey))
   if (held !== undefined && unanswered(try sequencer.snapshot()).length > 0) {
-    try Effect.logInfo("vibelang.tour.start").pipe(Effect.annotateLogs({ outcome: "busy", reason: "reply-waiting" }))
+    try (Effect.logInfo("vibelang.tour.start") |> Effect.annotateLogs(%, { outcome: "busy", reason: "reply-waiting" }))
     const busy: Refusal = "busy"
     return busy
   }
@@ -191,18 +191,17 @@ export effect function endTour(hostId: string, storage: Storage, sequencer: Sequ
 export effect function controlTour(hostId: string, storage: Storage, sequencer: Sequencer.Sequencer, action: "pause" | "resume" | "seek", step: number) {
   const executionId = try postExecutionId("control-tour")
   const flow = action === "pause" ? PauseTour : action === "resume" ? ResumeTour : SeekTour
-  const runtime = CloudflareRuntime.layer({ hostId, executionId, flow: flow._tag, retention: EXECUTION_RETENTION }, tourRegistration).pipe(
-    Layer.provide(ObjectDatabase.layer(storage)), Layer.provide(Layer.succeed(Tours, toursOf(sequencer, tourWaker(hostId, storage)))),
-  )
+  const runtime = CloudflareRuntime.layer({ hostId, executionId, flow: flow._tag, retention: EXECUTION_RETENTION }, tourRegistration)
+    |> Layer.provide(%, ObjectDatabase.layer(storage))
+    |> Layer.provide(%, Layer.succeed(Tours, toursOf(sequencer, tourWaker(hostId, storage))))
   return try Effect.orDie(Effect.provide(effect { const engine = try FlowRuntime.FlowRuntime; return try (action === "pause" ? engine.execute(PauseTour, { executionId, payload: {} }) : action === "resume" ? engine.execute(ResumeTour, { executionId, payload: {} }) : engine.execute(SeekTour, { executionId, payload: { step } })) }, runtime))
 }
 
 effect function asked(hostId: string, storage: Storage, sequencer: Sequencer.Sequencer, flow: typeof StartTour | typeof EndTour, prefix: string) {
   const executionId = try postExecutionId(prefix)
-  const runtime = CloudflareRuntime.layer({ hostId, executionId, flow: flow._tag, retention: EXECUTION_RETENTION }, tourRegistration).pipe(
-    Layer.provide(ObjectDatabase.layer(storage)),
-    Layer.provide(Layer.succeed(Tours, toursOf(sequencer, tourWaker(hostId, storage)))),
-  )
+  const runtime = CloudflareRuntime.layer({ hostId, executionId, flow: flow._tag, retention: EXECUTION_RETENTION }, tourRegistration)
+    |> Layer.provide(%, ObjectDatabase.layer(storage))
+    |> Layer.provide(%, Layer.succeed(Tours, toursOf(sequencer, tourWaker(hostId, storage))))
   return try Effect.orDie(effect {
     provide runtime {
       const engine = try FlowRuntime.FlowRuntime
@@ -220,10 +219,9 @@ export effect function post(hostId: string, storage: Storage, sequencer: Sequenc
   // HTTP decodes PostBody first; malformed direct host calls leave storage untouched.
   if (!Schema.is(PostBody)({ clientId, name, text })) return "invalid"
   const executionId = try postExecutionId()
-  const runtime = CloudflareRuntime.layer({ hostId, executionId, flow: Post._tag, retention: EXECUTION_RETENTION }, postRegistration).pipe(
-    Layer.provide(ObjectDatabase.layer(storage)),
-    Layer.provide(Layer.succeed(Posts, postsOf(sequencer))),
-  )
+  const runtime = CloudflareRuntime.layer({ hostId, executionId, flow: Post._tag, retention: EXECUTION_RETENTION }, postRegistration)
+    |> Layer.provide(%, ObjectDatabase.layer(storage))
+    |> Layer.provide(%, Layer.succeed(Posts, postsOf(sequencer)))
   // The engine's store failing to open is a defect, as the log failing to write is: the post was not answered.
   return try Effect.orDie(execute(runtime, executionId, { clientId, name, text, ...(owner === undefined ? {} : { owner }) }))
 }
@@ -291,9 +289,9 @@ function executionLayer(hostId: string, storage: Storage, sequencer: Sequencer.S
     Layer.succeed(Tours, toursOf(sequencer, tourWaker(hostId, storage))),
     Layer.succeed(Spend, ReplyAccounting.tracked(storage, intent.executionId, active.spend)), Layer.succeed(ChatModel, active.model),
   )
-  return CloudflareRuntime.layer({ hostId, executionId: intent.executionId, flow: intent.flow, retention: EXECUTION_RETENTION }, Layer.mergeAll(registration, tourAgentRegistration)).pipe(
-    Layer.provide(ObjectDatabase.layer(storage)), Layer.provide(services),
-  )
+  return CloudflareRuntime.layer({ hostId, executionId: intent.executionId, flow: intent.flow, retention: EXECUTION_RETENTION }, Layer.mergeAll(registration, tourAgentRegistration))
+    |> Layer.provide(%, ObjectDatabase.layer(storage))
+    |> Layer.provide(%, services)
 }
 
 /** One SDK host per action-object incarnation: cancellation interrupts the active drive and survives reload. */
@@ -320,7 +318,7 @@ export effect function existingReceipt<A, E, R>(storage: Storage, poll: Option.O
       const cancelled = try promise(() => storage.get<number>(ExecutionObject.cancelledKey))
       if (cancelled === undefined) throw error
       try Metric.update(Metric.withAttributes(Metric.counter("vibelang_action_receipts", { incremental: true }), { outcome: "unadmitted-cancelled" }), 1)
-      try Effect.logInfo("vibelang.action.receipt").pipe(Effect.annotateLogs({ outcome: "unadmitted-cancelled" }))
+      try (Effect.logInfo("vibelang.action.receipt") |> Effect.annotateLogs(%, { outcome: "unadmitted-cancelled" }))
       return Option.none()
     }
   }, "vibelang.action.receipt")
@@ -328,7 +326,7 @@ export effect function existingReceipt<A, E, R>(storage: Storage, poll: Option.O
 
 /** Read the existing SDK journal result; alarm settlement also includes failed and cancelled executions. */
 export effect function executionResult(hostId: string, storage: Storage, intent: ExecutionObject.Intent) {
-  const runtime = CloudflareRuntime.layer({ hostId, executionId: intent.executionId, flow: intent.flow }, Layer.empty).pipe(Layer.provide(ObjectDatabase.layer(storage)))
+  const runtime = CloudflareRuntime.layer({ hostId, executionId: intent.executionId, flow: intent.flow }, Layer.empty) |> Layer.provide(%, ObjectDatabase.layer(storage))
   return try Effect.orDie(Effect.provide(effect {
     const engine = try FlowRuntime.FlowRuntime
     if (intent.flow === Reply._tag) return try existingReceipt(storage, engine.poll(Reply, intent.executionId))
@@ -341,9 +339,9 @@ export effect function executionResult(hostId: string, storage: Storage, intent:
 export effect function openWiki(hostId: string, storage: Storage, sequencer: Sequencer.Sequencer, page: string) {
   const executionId = try postExecutionId("wiki")
   // An unauthenticated route with a fresh execution id per call: forgotten a day after it settles, as every other is.
-  const runtime = CloudflareRuntime.layer({ hostId, executionId, flow: OpenWiki._tag, retention: EXECUTION_RETENTION }, wikiRegistration).pipe(
-    Layer.provide(ObjectDatabase.layer(storage)), Layer.provide(Layer.succeed(Tours, toursOf(sequencer, tourWaker(hostId, storage)))),
-  )
+  const runtime = CloudflareRuntime.layer({ hostId, executionId, flow: OpenWiki._tag, retention: EXECUTION_RETENTION }, wikiRegistration)
+    |> Layer.provide(%, ObjectDatabase.layer(storage))
+    |> Layer.provide(%, Layer.succeed(Tours, toursOf(sequencer, tourWaker(hostId, storage))))
   const opened = try Effect.orDie(effect {
     provide runtime {
       return try (try FlowRuntime.FlowRuntime).execute(OpenWiki, { executionId, payload: { page } })

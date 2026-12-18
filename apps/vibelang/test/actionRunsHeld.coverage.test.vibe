@@ -74,7 +74,7 @@ describe("a run's reply in flight", () => {
         const model = { model: scripted.model, unusable: "" }
         const object = try w.object("stream-held")
         expect(try object.host.start(request("stream-held", POST, { text: "Question?" }, w.person.id), "maintainer")).toBeNull()
-        const running = try Effect.forkScoped(Effect.exit(object.host.alarm(w.spend, model, product)))
+        const running = fork.scoped Effect.exit(object.host.alarm(w.spend, model, product))
         try timeout(Deferred.await(entered), "15 seconds")
         expect(try scripted.calls).toBe(1)
         expect(try replyOf("stream-held", object.sequencer)).toEqual({ done: false, error: "", state: "running" })
@@ -106,13 +106,15 @@ describe("a run's reply in flight", () => {
         expect(try object.host.start(request("held", POST, { text: "Question?" }, w.person.id), "maintainer")).toBeNull()
         const entered = try Deferred.make<void>()
         const release = try Deferred.make<void>()
-        const held = { admit: (day: string, reply: string, ceiling: number) => Deferred.succeed(entered, undefined).pipe(Effect.andThen(Deferred.await(release)), Effect.andThen(w.spend.admit(day, reply, ceiling))), spend: w.spend.spend }
-        const running = try Effect.forkScoped(Effect.exit(object.host.alarm(held, { model: scripted.model, unusable: "" }, product)))
+        const held = { admit: (day: string, reply: string, ceiling: number) => Deferred.succeed(entered, undefined)
+          |> Effect.andThen(%, Deferred.await(release))
+          |> Effect.andThen(%, w.spend.admit(day, reply, ceiling)), spend: w.spend.spend }
+        const running = fork.scoped Effect.exit(object.host.alarm(held, { model: scripted.model, unusable: "" }, product))
         try Deferred.await(entered)
         expect((try replyOf("held", object.sequencer)).state).toBe("running")
         expect(try object.host.cancel("held-reply", "maintainer", w.person.id)).toBeNull()
         try Deferred.succeed(release, undefined)
-        try Fiber.join(running)
+        join running
         for (let turn = 0; turn < 2; turn++) try exit(object.host.alarm(w.spend, { model: scripted.model, unusable: "" }, product))
         expect(try replyOf("held", object.sequencer)).toEqual({ done: true, error: "Cancelled", state: "cancelled" })
       }

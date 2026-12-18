@@ -55,14 +55,15 @@ export effect function delegated(github: HttpClient.HttpClient, counter: Reach, 
     refresh: () => fail(new GitHub.Auth.GitHubRefused({ step: "refresh", reason: "rejected" })),
     revoke: () => Effect.void,
   })
-  const act: GitHub.Delegation.Act = (token) => (program) => program.pipe(GitHub.Calls.withToken(token, target.api), Effect.provideService(HttpClient.HttpClient, counted)) as never
+  const act: GitHub.Delegation.Act = (token) => (program) => (program
+    |> GitHub.Calls.withToken(token, target.api)(%)
+    |> Effect.provideService(%, HttpClient.HttpClient, counted)) as never
   const host = try Connection.make(PERSON, "fuzz-connection", storage as never, { origin: BROKER, sites, keyring }, auth, act)
   const installed = try host.install({ origin: SITE, login, tokens: { accessToken: target.token, refreshToken: null, expiresAt: null } })
   const delegate = try GitHub.Delegation.site({ origin: SITE, brokerOrigin: BROKER, secret })
   const broker = (request: HttpClientRequest.HttpClientRequest) => effect {
     const web = try Effect.orDie(HttpClientRequest.toWeb(request))
-    const answer = try GitHub.Delegation.route({ origin: BROKER, sites }, (_, inner) => Effect.provideService(host.fetch, HttpServerRequest.HttpServerRequest, inner))
-      .pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web)))
+    const answer = try (GitHub.Delegation.route({ origin: BROKER, sites }, (_, inner) => Effect.provideService(host.fetch, HttpServerRequest.HttpServerRequest, inner)) |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web)))
     return HttpClientResponse.fromWeb(request, HttpServerResponse.toWeb(answer))
   }
   const http = HttpClient.make((request, url) => url.origin === BROKER ? broker(request) : github.execute(request))

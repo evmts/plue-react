@@ -202,7 +202,7 @@ it.live("surfaces/mcp-stdio", () => run("surfaces/mcp-stdio", McpInput, (input) 
       : { ...files, readFileString: (path, encoding) => !path.endsWith("mock-session.json") ? files.readFileString(path, encoding) : input.fault === "settings-defect" ? Effect.die(new Error("settings EIO")) : Effect.interrupt }
     const failed = () => errors.some((line) => /Error|Interrupt|EIO/.test(line))
     provide ConfigProvider.layer(ConfigProvider.fromUnknown({ XDG_CONFIG_HOME: directory })), Stdio.layerTest({ args: Effect.succeed([]), stdin, stdout: () => stdout, stderr: () => Sink.drain }), FileSystem.FileSystem = settings, Console.Console = terminal {
-      const server = try Effect.forkScoped(mcp(true, undefined))
+      const server = fork.scoped mcp(true, undefined)
       if (input.fault === "settings-interrupted") {
         // An interrupted read is no failure to report: the server ends, printing nothing.
         const exit = try Effect.timeoutOption(Fiber.await(server), "60 seconds")

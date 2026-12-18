@@ -11,7 +11,7 @@ const Request = { owner: Schema.String, name: Schema.String }
 const Target = Schema.Struct({ ready: Schema.Boolean, id: Schema.String, branch: Schema.String, sha: Schema.String, owner: Schema.String, name: Schema.String })
 const outcomes = Metric.counter("repo_refresh_steps", { description: "Mirror refresh steps by stage and outcome" })
 const record = (stage: string, ref: string, outcome: string) => Effect.all([
-  Effect.logInfo("repo.refresh").pipe(Effect.annotateLogs({ stage, ref, outcome })),
+  Effect.logInfo("repo.refresh") |> Effect.annotateLogs(%, { stage, ref, outcome }),
   Metric.update(Metric.withAttributes(outcomes, { stage, outcome }), 1),
 ], { discard: true })
 
@@ -31,12 +31,12 @@ export const Refresh = Flow.make("repo/Refresh", {
   capabilities: ["db:write:repositories"], modelInvocable: false,
   payload: Request, success: Schema.Struct({}), error: CloneUnavailable,
   body: Node.capture({ inspect: Inspect.name, pull: Pull.name, settle: Settle.name }, (request) =>
-    Inspect.call(request).pipe(Node.branch({
+    Inspect.call(request) |> Node.branch(%, {
       if: Node.capture({ ready: true }, (target: typeof Target.Type) => target.ready),
       then: Node.capture({ pull: Pull.name, settle: Settle.name }, (target) =>
-        Pull.call({ id: target.id, sha: target.sha }).pipe(Node.andThen(Settle.call(target)))),
+        Pull.call({ id: target.id, sha: target.sha }) |> Node.andThen(%, Settle.call(target))),
       else: Node.capture({ skipped: true }, () => Node.succeed({})),
-    }))),
+    })),
 })
 
 export const steps = <E, R>(services: Pick<Services<E, R>, "database" | "upstream" | "codeStorage">) => {
@@ -47,22 +47,24 @@ export const steps = <E, R>(services: Pick<Services<E, R>, "database" | "upstrea
       try record("inspect", "", "not_cloned")
       return { ...request, id, ready: false, branch: "", sha: "" }
     }
-    const head = try services.upstream.head(request.owner, request.name).pipe(Effect.mapError(() => new CloneUnavailable()))
+    const head = try (services.upstream.head(request.owner, request.name) |> Effect.mapError(%, () => new CloneUnavailable()))
     if (head.branch === undefined) throw new CloneUnavailable()
     try record("inspect", head.sha, "ready")
     return { ready: true, id, branch: head.branch, sha: head.sha, owner: request.owner, name: request.name }
-  }.pipe(Effect.provide(services.database), Effect.mapError((error) => error instanceof CloneUnavailable ? error : new CloneUnavailable()), withSpan("repo.refresh.inspect"))
+  }
+    |> Effect.provide(%, services.database)
+    |> Effect.mapError(%, (error) => error instanceof CloneUnavailable ? error : new CloneUnavailable())
+    |> withSpan(%, "repo.refresh.inspect")
 
   const settle = (target: typeof Target.Type) => effect {
     const current = try Repos.readyHead(target.id)
     if (Option.isNone(current)) return {}
-    const upstream = try services.upstream.head(target.owner, target.name).pipe(Effect.mapError(() => new CloneUnavailable()))
+    const upstream = try (services.upstream.head(target.owner, target.name) |> Effect.mapError(%, () => new CloneUnavailable()))
     if (upstream.branch === undefined) throw new CloneUnavailable()
-    const page = try services.codeStorage.listCommits(target.id, { ref: upstream.branch, limit: 1 }).pipe(
-      Effect.mapError((error: CodeStorage.CodeStorageError) => new CloneUnavailable(
+    const page = try (services.codeStorage.listCommits(target.id, { ref: upstream.branch, limit: 1 })
+      |> Effect.mapError(%, (error: CodeStorage.CodeStorageError) => new CloneUnavailable(
         error.retryAfterMillis === undefined ? {} : { retryAfterMillis: error.retryAfterMillis },
-      )),
-    )
+      )))
     const head = page.commits[0]
     // A pull acknowledgment isn't completion. Never publish the previous mirror head as a successful refresh.
     if (head === undefined || head.sha !== upstream.sha) {
@@ -78,12 +80,15 @@ export const steps = <E, R>(services: Pick<Services<E, R>, "database" | "upstrea
     if (updated.length === 0) throw new CloneUnavailable()
     try record("settle", head.sha, "ready")
     return {}
-  }.pipe(Effect.provide(services.database), Effect.mapError((error) => error instanceof CloneUnavailable ? error : new CloneUnavailable()), withSpan("repo.refresh.settle"))
-  const pull = (target: typeof Pull.payloadSchema.Type) => services.codeStorage.pullUpstream(target.id).pipe(
-    Effect.tap(() => record("pull", target.sha, "requested")),
-    Effect.mapError((error) => new CloneUnavailable(error.retryAfterMillis === undefined ? {} : { retryAfterMillis: error.retryAfterMillis })),
-    Effect.as({}), withSpan("repo.refresh.pull"),
-  )
+  }
+    |> Effect.provide(%, services.database)
+    |> Effect.mapError(%, (error) => error instanceof CloneUnavailable ? error : new CloneUnavailable())
+    |> withSpan(%, "repo.refresh.settle")
+  const pull = (target: typeof Pull.payloadSchema.Type) => services.codeStorage.pullUpstream(target.id)
+    |> Effect.tap(%, () => record("pull", target.sha, "requested"))
+    |> Effect.mapError(%, (error) => new CloneUnavailable(error.retryAfterMillis === undefined ? {} : { retryAfterMillis: error.retryAfterMillis }))
+    |> Effect.as(%, {})
+    |> withSpan(%, "repo.refresh.pull")
   return { inspect, pull, settle }
 }
 
@@ -91,5 +96,5 @@ export const registration = <E, R>(services: Pick<Services<E, R>, "database" | "
   const handlers = steps(services)
   return Interpreter.layerWithImplementations(Refresh, Layer.mergeAll(
     Inspect.toLayer(handlers.inspect), Pull.toLayer(handlers.pull), Settle.toLayer(handlers.settle),
-  )).pipe(Layer.provideMerge(Action.layerImplementations))
+  )) |> Layer.provideMerge(%, Action.layerImplementations)
 }

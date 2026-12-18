@@ -18,7 +18,7 @@ import { DomainProvider, type Provider } from "./Provider.vibe"
 export const DEV_ZONE = "localhost"
 
 const off = (reason: string) =>
-  as(logWarning("domains.off").pipe(annotateLogs({ reason })), Option.none<Provider>())
+  as(logWarning("domains.off") |> annotateLogs(%, { reason }), Option.none<Provider>())
 
 /** The provider `DOMAINS_PROVIDER` names, over the `HttpClient` in context; with `dev`, `dns` when it names none. */
 export const provider = (
@@ -31,7 +31,7 @@ export const provider = (
     const zone = try Config.option(Config.NonEmptyString("DOMAINS_ZONE"))
     const zoneName = Option.isSome(zone) ? zone.value : chosen === "dns" && options.dev === true ? DEV_ZONE : undefined
     if (zoneName === undefined) return try off("no_zone")
-    const target = try (Config.NonEmptyString("DOMAINS_CNAME_TARGET").pipe(Config.withDefault(`domains.${zoneName}`)))
+    const target = try (Config.NonEmptyString("DOMAINS_CNAME_TARGET") |> Config.withDefault(%, `domains.${zoneName}`))
     if (chosen === "dns") {
       const dohUrl = try Config.option(Config.NonEmptyString("DOMAINS_DOH_URL"))
       return Option.some<Provider>(

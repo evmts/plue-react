@@ -17,7 +17,9 @@ export effect function world() {
   const person = try accounts.choose("maintainer")
   const authority = Identity.fromAccounts({
     current: () => Effect.orDie(accounts.current()), role: accounts.role,
-    allowed: (actor, action) => accounts.policy.authorize(actor, action).pipe(Effect.as(true), Effect.catch(() => succeed(false))),
+    allowed: (actor, action) => accounts.policy.authorize(actor, action)
+      |> Effect.as(%, true)
+      |> Effect.catch(%, () => succeed(false)),
   })
   const objects = new Map<string, {
     readonly storage: Objects.Storage

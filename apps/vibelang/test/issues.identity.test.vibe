@@ -5,10 +5,9 @@ import { MockFactory } from "../src/core/MockFactory.vibe"
 effect function finish(factory: Factory.Shape, room: string, clientId: string) {
   const post = (try (try ConversationRead).read(room, 0)).entries.find(entry => entry.clientId === clientId)!
   try factory.endTour(room)
-  try Stream.runDrain(factory.events(room, 0).pipe(
-    Stream.dropUntil(event => event.type === "ReplyStarted" && event.inReplyTo === post.id),
-    Stream.takeUntil(event => event.type === "ReplyFinished"),
-  ))
+  try Stream.runDrain(factory.events(room, 0)
+    |> Stream.dropUntil(%, event => event.type === "ReplyStarted" && event.inReplyTo === post.id)
+    |> Stream.takeUntil(%, event => event.type === "ReplyFinished"))
 }
 
 it.live("a queued Viewer issue request cannot borrow the subsequently selected Maintainer", () => effect {

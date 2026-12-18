@@ -101,7 +101,7 @@ export const registration = <E, R>(
 ) =>
   Layer.mergeAll(
     Agent.toLayer(agentStep(database)),
-    Session.toLayer().pipe(Layer.provide(Jobs.layer(database, alerts, wake))),
+    Session.toLayer() |> Layer.provide(%, Jobs.layer(database, alerts, wake)),
   )
 
 /** The run whose transcript a TODO's job writes: the attempt's `todo:<attempt>` run (decision 0141). */
@@ -133,11 +133,9 @@ export const claimed = (attemptId: string) =>
 export const steering = <E, R>(writer: Layer.Layer<SqlClient.SqlClient, E, R>): Steering<R> => {
   // The run's queue over the engine's own journal. It runs no migrations (the engine owns them) and remembers one
   // journal event at startup, not the journal's default thousands.
-  const queue = NotificationQueue.layer.pipe(
-    Layer.provideMerge(Journal.SqlJournal.layer({ capacity: 1024, overflow: "reject", sourceEventCache: 1 }).pipe(
-      Layer.provideMerge(Layer.provideMerge(Database.DurableWriter.layer(), writer)),
-    )),
-  )
+  const queue = NotificationQueue.layer
+    |> Layer.provideMerge(%, Journal.SqlJournal.layer({ capacity: 1024, overflow: "reject", sourceEventCache: 1 })
+      |> Layer.provideMerge(%, Layer.provideMerge(Database.DurableWriter.layer(), writer)))
   return {
     pending: effect (task) => {
       const runId = runOf(task)

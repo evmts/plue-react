@@ -22,5 +22,5 @@ export function overlaid(base: Factory.Shape, over: Overrides): Factory.Shape {
 
 /** `mock` with its Factory replaced by `change` of it; reads pass through, so the mock's actions read the same rooms. */
 export function overlaidLayer<E>(mock: Layer.Layer<Factory | ConversationRead, E>, change: (base: Factory.Shape) => Factory.Shape) {
-  return Layer.merge(Layer.effect(ConversationRead, effect { return try ConversationRead }), Layer.effect(Factory, map(Factory, change))).pipe(Layer.provide(mock))
+  return Layer.merge(Layer.effect(ConversationRead, effect { return try ConversationRead }), Layer.effect(Factory, map(Factory, change))) |> Layer.provide(%, mock)
 }

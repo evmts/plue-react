@@ -92,11 +92,10 @@ export const open = effect ({ name, request }: { readonly name: string; readonly
   const round = named?.round ?? 0
   if (round === 0) {
     // A name the person already has: this draft edits that flow, from its latest revision.
-    const existing = try (client.source(name).pipe(
-      Effect.map(Option.some),
+    const existing = try (client.source(name)
+      |> Effect.map(%, Option.some)
       // expected: a new name has no flow to edit
-      Effect.catchTag("@smthrs/mvp/flows/FlowNotFound", () => Effect.succeed(Option.none())),
-    ))
+      |> Effect.catchTag(%, "@smthrs/mvp/flows/FlowNotFound", () => Effect.succeed(Option.none())))
     const flowId = Option.match(existing, { onNone: () => null, onSome: (flow) => flow.flowId })
     try client.writeDraft(draftId, {
       scope: "person",
@@ -262,13 +261,12 @@ export const admit = effect ({ draftId }: { readonly draftId: string }) => {
     description: (try sync(() => readSource(file.text, name))).description!,
     source: file.text,
     digest: try digest(file.text),
-  }).pipe(
-    Effect.catchTag("@smthrs/mvp/flows/FlowsRefused", effect (refused) => {
+  })
+    |> Effect.catchTag(%, "@smthrs/mvp/flows/FlowsRefused", effect (refused) => {
       try recordSave(draftId, refused.code)
       if (refused.code === "name_taken") throw new NameTaken()
       throw refused
-    }),
-  ))
+    }))
   try recordSave(draftId, "saved")
   return { flowId: saved.flowId, name: saved.name, revision: saved.revision }
 }
@@ -330,13 +328,13 @@ export const evaluate = (state: CodeState) =>
     }
     if (state.runtime !== RealmFlow.version) return try fail(new FlowCodeFailed({ code: "version" }))
     if ((try digest(state.source)) !== state.digest) return try fail(new FlowCodeFailed({ code: "invalid_source" }))
-    const result = try RealmFlow.step({
+    const result = try (RealmFlow.step({
       source: state.source,
       expectedTag: state.name,
       payload: { input: state.input },
       allowedActions: [RealmFlow.agentAction, ...state.allowed],
       receipts: state.receipts,
-    }).pipe(Effect.catchTag("RealmFlowError", (refused) => fail(refusalOf(refused.code))))
+    }) |> Effect.catchTag(%, "RealmFlowError", (refused) => fail(refusalOf(refused.code))))
     if (result._tag === "Complete") {
       try recordEvaluate("complete", state.receipts.length)
       return { _tag: "Complete" as const, value: answerText(result.value) }
@@ -344,7 +342,7 @@ export const evaluate = (state: CodeState) =>
     if (state.receipts.length >= MAX_REALM_CALLS) return try fail(new FlowLimitExceeded({ code: "too_many_calls" }))
     try recordEvaluate(result.name === RealmFlow.agentAction ? "agent" : "call", state.receipts.length)
     return result
-  }.pipe(Effect.withSpan("flow.run.evaluate"))
+  } |> Effect.withSpan(%, "flow.run.evaluate")
 
 /**
  * `flow/run/call`: the host makes the call the code asked for. An agent step runs `flow/run/prompt` on the prompt its
@@ -368,14 +366,13 @@ export const call = ({ pin, call }: typeof CallHost.payloadSchema.Type) =>
       if (Option.isNone(asked)) return try refuse("agent", "payload")
       if (asked.value.seat !== FLOW_MODEL_ROLE) return try refuse("agent", "seat")
       const { flowId, name, revision, digest, allowed } = pin
-      const answer = try runtime.execute(FlowPrompt, {
+      const answer = try (runtime.execute(FlowPrompt, {
         executionId: child,
         payload: { flowId, name, revision, digest, prompt: asked.value.prompt, allowed },
-      }).pipe(
-        Effect.catchTag("@smthrs/flow/FlowCycleDetected", Effect.die),
-        Effect.catchTag("@smthrs/flow/StoreUnavailable", Effect.die),
-        Effect.tapError(() => recordCall("agent", "failed")),
-      )
+      })
+        |> Effect.catchTag(%, "@smthrs/flow/FlowCycleDetected", Effect.die)
+        |> Effect.catchTag(%, "@smthrs/flow/StoreUnavailable", Effect.die)
+        |> Effect.tapError(%, () => recordCall("agent", "failed")))
       try recordCall("agent", "ok")
       return { ...call, outcome: { _tag: "Success" as const, value: answer } }
     }
@@ -391,19 +388,17 @@ export const call = ({ pin, call }: typeof CallHost.payloadSchema.Type) =>
     if (Option.isNone(input)) return try refuse("flow", "payload")
     const inspection = try EngineStore.RunInspection.RunInspection
     const execute = try sync(() => callFlow({ entryOf }, runtime, inspection))
-    const outcome = try execute(name, input.value, child).pipe(
-      Effect.matchEffect({
+    const outcome = try (execute(name, input.value, child)
+      |> Effect.matchEffect(%, {
         onFailure: (error) => sync(() => ({ _tag: "Failure" as const, error: publicError(error) })),
         onSuccess: (value) =>
-          Schema.encodeUnknownEffect(codec(flow.successSchema))(value).pipe(
-            Effect.orDie,
-            Effect.map((encoded) => ({ _tag: "Success" as const, value: encoded })),
-          ),
-      }),
-    )
+          Schema.encodeUnknownEffect(codec(flow.successSchema))(value)
+            |> Effect.orDie(%)
+            |> Effect.map(%, (encoded) => ({ _tag: "Success" as const, value: encoded })),
+      }))
     try recordCall("flow", outcome._tag === "Success" ? "ok" : "failed")
     return { ...call, outcome }
-  }.pipe(Effect.withSpan("flow.run.call"))
+  } |> Effect.withSpan(%, "flow.run.call")
 
 /** `flow/read/source`: one revision's code, and where it runs. */
 export const read = effect (input: typeof ReadCode.payloadSchema.Type) => {
@@ -429,14 +424,14 @@ export const writeCode = effect (input: typeof AdmitWrite.payloadSchema.Type) =>
     try recordWrite(`check:${failed.check}`, placement)
     throw new FlowInvalid({ check: failed.check })
   }
-  const written = try (try FlowsClient).write({
+  const written = try ((try FlowsClient).write({
     name: input.name,
     revision: input.revision,
     // The checks passed, so the registry read a description.
     description: (try sync(() => readSource(input.source, input.name))).description!,
     source: input.source,
     digest: try digest(input.source),
-  }).pipe(Effect.tapError((error) => recordWrite(writeOutcome(error), placement)))
+  }) |> Effect.tapError(%, (error) => recordWrite(writeOutcome(error), placement)))
   try recordWrite("written", placement)
   return { flowId: written.flowId, name: written.name, revision: written.revision, placement }
 }
@@ -454,14 +449,13 @@ export const remove = effect ({ flowId }: { readonly flowId: string }) => {
 export const removeDraft = effect ({ draftId }: { readonly draftId: string }) => {
   const client = try FlowsClient
   // Gone, or not the person's: nothing to delete. Any other refusal (signed out, say) fails the step.
-  const draft = try client.draft(draftId).pipe(
-    Effect.map(Option.some),
+  const draft = try (client.draft(draftId)
+    |> Effect.map(%, Option.some)
     // expected: a draft gone or not the person's deletes nothing
-    Effect.catchTag("@smthrs/mvp/flows/FlowsRefused", effect (refused) => {
+    |> Effect.catchTag(%, "@smthrs/mvp/flows/FlowsRefused", effect (refused) => {
       if (refused.status === 404 || refused.status === 403) return Option.none()
       throw refused
-    }),
-  )
+    }))
   if (Option.isNone(draft)) return { deleted: false }
   // An id this engine doesn't hold is ignored; a stop the store couldn't record leaves a round whose write is refused,
   // and is logged by its code.
@@ -502,7 +496,7 @@ export const registration = Layer.mergeAll(
   Interpreter.layerWithImplementations(FlowRun, LoadFlow.toLayer(load)),
   Interpreter.layerWithImplementations(
     FlowCode,
-    Layer.mergeAll(EvaluateCode.toLayer(evaluate).pipe(Layer.provide(RealmFlow.layerDefaultVariant)), CallHost.toLayer(call)),
+    Layer.mergeAll(EvaluateCode.toLayer(evaluate) |> Layer.provide(%, RealmFlow.layerDefaultVariant), CallHost.toLayer(call)),
   ),
   Interpreter.layerWithImplementations(FlowPrompt, PromptAgent.layer),
   Interpreter.layerWithImplementations(FlowRead, ReadCode.toLayer(read)),
@@ -528,14 +522,12 @@ const promptRuntime = (origin: string, model?: Model.Model) =>
     })))),
     model === undefined ? SeatResolver.layerNoop() : promptSeats(origin, model),
     Agent.layer,
-  ).pipe(
-    Layer.provideMerge(Layer.mergeAll(QuotaPolicy.layerDefault(), Budget.layerUnbounded())),
-    Layer.provideMerge(Layer.mergeAll(Agent.layerDefaults, Evaluator.layerUnavailable())),
   )
+    |> Layer.provideMerge(%, Layer.mergeAll(QuotaPolicy.layerDefault(), Budget.layerUnbounded()))
+    |> Layer.provideMerge(%, Layer.mergeAll(Agent.layerDefaults, Evaluator.layerUnavailable()))
 
 /** Your own flows on a host: the registration and its ChatApi client. */
 export const layer = (origin: string, model?: Model.Model) =>
-  registration.pipe(
-    Layer.provide(promptRuntime(origin, model)),
-    Layer.provide(FlowsClient.layer({ origin })),
-  )
+  registration
+    |> Layer.provide(%, promptRuntime(origin, model))
+    |> Layer.provide(%, FlowsClient.layer({ origin }))

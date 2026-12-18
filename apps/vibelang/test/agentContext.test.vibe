@@ -31,7 +31,7 @@ it.live("writes an isolated context and rejects missing or changed generated out
     const target = path.join(root, "worker/agentContext.vibe")
     try fs.makeDirectory(path.join(root, "worker"), { recursive: true })
     try fs.remove(target, { force: true })
-    try Effect.addFinalizer(() => fs.remove(target, { force: true }).pipe(Effect.orDie))
+    try Effect.addFinalizer(() => fs.remove(target, { force: true }) |> Effect.orDie(%))
     const executable = try node()
     const missing = try run(executable, [script, "--check"])
     const written = try run(executable, [script])

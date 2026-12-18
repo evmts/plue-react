@@ -177,5 +177,5 @@ export class TabErrors extends Context.Service<
           })
         },
       ),
-    ).pipe(Layer.provideMerge(TabErrors.ring(kept)))
+    ) |> Layer.provideMerge(%, TabErrors.ring(kept))
 }

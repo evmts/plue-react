@@ -44,19 +44,21 @@ export function make(hostId: string, storage: Storage, admit?: () => boolean!!) 
   const runtime = (intent: ExecutionObject.Intent) => CloudflareRuntime.layer(
     { hostId, executionId: intent.executionId, flow: intent.flow },
     Layer.merge(historyRegistration(map(HistoryAccess, (access) => access.history)), deviceRegistration),
-  ).pipe(Layer.provide(ObjectDatabase.layer(storage)))
+  ) |> Layer.provide(%, ObjectDatabase.layer(storage))
   const host = ExecutionObject.make(executionStorage(storage), { flows, runtime, router: unrouted, canStart: admit, settledRetentionMs: 0 })
   return {
     /** Starts a prepared history or sandbox run; posts and tours are the conversation's (ActionRuns routes them). */
     start: effect (request: RunRequest, invocation: HistoryInvocation) => {
       const intent = try intentOf(invocation, executionId(request))
-      return host.start(intent).pipe(Effect.as(null)) catch () => "busy"
+      return (host.start(intent) |> Effect.as(%, null)) catch () => "busy"
     },
     /** Drives the run, its record steps asking `history` and its authorize steps who `caller` is. */
-    alarm: (history: HistoryReader, caller: Caller.Shape) => host.alarm().pipe(Effect.provideService(HistoryAccess, { history }), Effect.provideService(Caller, caller)),
+    alarm: (history: HistoryReader, caller: Caller.Shape) => host.alarm()
+      |> Effect.provideService(%, HistoryAccess, { history })
+      |> Effect.provideService(%, Caller, caller),
     cancel: host.cancel,
     receipt: effect (request: RunRequest, invocation: HistoryInvocation) => {
-      const engine = CloudflareRuntime.layer({ hostId, executionId: executionId(request), flow: request.flow }, Layer.empty).pipe(Layer.provide(ObjectDatabase.layer(storage)))
+      const engine = CloudflareRuntime.layer({ hostId, executionId: executionId(request), flow: request.flow }, Layer.empty) |> Layer.provide(%, ObjectDatabase.layer(storage))
       return try Effect.orDie(Effect.provide(existingReceipt(storage, poll(invocation, executionId(request))), engine))
     },
   }

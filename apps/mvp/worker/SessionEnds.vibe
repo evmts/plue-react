@@ -7,7 +7,7 @@ export type Reason = "sign_out" | "github_refused" | "unreadable" | "expired" | 
 export const ends = Metric.counter("smithers_auth_session_ends", { incremental: true })
 const recorded = (reason: Reason, alias: boolean) => Effect.andThen(
   Metric.update(Metric.withAttributes(ends, { reason, kind: alias ? "alias" : "home" }), 1),
-  Effect.logInfo("auth.session_end").pipe(Effect.annotateLogs({ reason, kind: alias ? "alias" : "home" })),
+  Effect.logInfo("auth.session_end") |> Effect.annotateLogs(%, { reason, kind: alias ? "alias" : "home" }),
 )
 
 /** Every terminal writer holds the parent before any alias. End records and cleanup commit with revocation. */
@@ -108,5 +108,5 @@ export const sweep = () => withSpan(effect {
     try sql`DELETE FROM host_sessions WHERE id = ${alias.id} AND revoked_at < clock_timestamp() - interval '30 days'`
   })
   try sql`DELETE FROM session_end_receipts WHERE ended_at < clock_timestamp() - interval '400 days'`
-  try (Effect.logInfo("auth.session_retention").pipe(Effect.annotateLogs({ outcome: "completed" })))
+  try (Effect.logInfo("auth.session_retention") |> Effect.annotateLogs(%, { outcome: "completed" }))
 }, "auth.session_retention")

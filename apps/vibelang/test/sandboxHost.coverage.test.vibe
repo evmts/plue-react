@@ -58,10 +58,10 @@ describe("sandbox writer boundaries", () => {
 
   it.effect("refuses a person who does not own the ledger", () => effect {
     const w = try world()
-    const host = try makeSandboxHost(w.store, w.machines).pipe(Effect.provide(mockPolicy("contributor")))
-    try host.start("home", "start-home").pipe(Effect.provide(mockPolicy("contributor")))
+    const host = try (makeSandboxHost(w.store, w.machines) |> Effect.provide(%, mockPolicy("contributor")))
+    try (host.start("home", "start-home") |> Effect.provide(%, mockPolicy("contributor")))
     const other = Layer.succeed(SandboxPolicy, { current: () => succeed({ owner: "someone-else", role: "contributor" as const }) })
-    const intruder = try makeSandboxHost(w.store, w.machines).pipe(Effect.provide(other))
+    const intruder = try (makeSandboxHost(w.store, w.machines) |> Effect.provide(%, other))
     const refused = try Effect.result(intruder.snapshot("home"))
     try Effect.try(() => expect(failureOf(refused)).toMatchObject({ refusal: "forbidden" }))
   })
@@ -154,12 +154,12 @@ describe("sandbox writer boundaries", () => {
     const w = try world()
     const stopped: Array<string> = []
     const counted: Machines = { ...w.machines, stop: (id, generation) => { stopped.push(id); return w.machines.stop(id, generation) } }
-    const host = try makeSandboxHost(w.store, counted).pipe(Effect.provide(mockPolicy("contributor")))
-    const first = try host.start("home", "start-home").pipe(Effect.provide(mockPolicy("contributor")))
-    try host.stop("home", "stop-home", first.generation).pipe(Effect.provide(mockPolicy("contributor")))
+    const host = try (makeSandboxHost(w.store, counted) |> Effect.provide(%, mockPolicy("contributor")))
+    const first = try (host.start("home", "start-home") |> Effect.provide(%, mockPolicy("contributor")))
+    try (host.stop("home", "stop-home", first.generation) |> Effect.provide(%, mockPolicy("contributor")))
     stopped.length = 0
     try change(w, (state) => ({ ...state, pending: pendingOf("start", "start-away", "away") }))
-    const demoted = try makeSandboxHost(w.store, counted).pipe(Effect.provide(mockPolicy("viewer")))
+    const demoted = try (makeSandboxHost(w.store, counted) |> Effect.provide(%, mockPolicy("viewer")))
     try demoted.tick()
     const saved = (try Ref.get(w.state))!
     try Effect.try(() => { expect(stopped).toEqual(["mock-person/away"]); expect(saved.pending).toBeNull(); expect(w.receipts.has("start-away")).toBe(false) })
@@ -211,11 +211,11 @@ describe("sandbox writer boundaries", () => {
       const { held, entered, release } = try holding(w.machines)
       const host = try makeSandboxHost(w.store, held)
       const started = try host.start("home", "start-home")
-      const running = try Effect.forkChild(host.command("home", "slow", "echo late", started.generation))
+      const running = fork host.command("home", "slow", "echo late", started.generation)
       try Deferred.await(entered)
       const refused = try Effect.result(host.command("home", "slow", "echo late", started.generation))
       try Deferred.succeed(release, undefined)
-      const output = try Fiber.join(running)
+      const output = join running
       try Effect.try(() => { expect(failureOf(refused)).toMatchObject({ refusal: "busy" }); expect(output).toBe("late") })
     }
   })
@@ -238,12 +238,12 @@ describe("sandbox writer boundaries", () => {
       const { held, entered, release } = try holding(w.machines)
       const host = try makeSandboxHost(w.store, held)
       const started = try host.start("home", "start-home")
-      const running = try Effect.forkChild(Effect.result(host.command("home", "slow", "echo late", started.generation)))
+      const running = fork Effect.result(host.command("home", "slow", "echo late", started.generation))
       try Deferred.await(entered)
       const state = (try Ref.get(w.state))!
       try w.store.write({ ...state, pending: null }, { request: state.pending!, snapshot: sandboxSnapshot(state, "home"), output: "", refusal: "command-uncertain" })
       try Deferred.succeed(release, undefined)
-      const result = try Fiber.join(running)
+      const result = join running
       try Effect.try(() => expect(failureOf(result)).toMatchObject({ reason: "command-uncertain" }))
     }
   })
@@ -254,14 +254,14 @@ describe("sandbox writer boundaries", () => {
       const { held, entered, release, control } = try holding(w.machines)
       const host = try makeSandboxHost(w.store, held)
       const started = try host.start("home", "start-home")
-      const running = try Effect.forkChild(host.command("home", "slow", "echo late", started.generation))
+      const running = fork host.command("home", "slow", "echo late", started.generation)
       try Deferred.await(entered)
       try host.start("away", "start-away")
       control.held = false
       const other = try makeSandboxHost(w.store, held)
       const answer = try other.command("home", "slow", "echo late", started.generation)
       try Deferred.succeed(release, undefined)
-      const output = try Fiber.join(running)
+      const output = join running
       try Effect.try(() => { expect(output).toBe(answer); expect(answer).toBe("late") })
     }
   })

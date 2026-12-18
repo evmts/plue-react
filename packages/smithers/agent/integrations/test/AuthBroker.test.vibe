@@ -173,11 +173,10 @@ it.effect("fails closed on bad registry/key configuration, malformed signed clai
 })
 
 effect function call(broker: ReturnType<typeof durable>, path: string, body?: unknown, cookie = "", home = "https://smithers.sh", method = body === undefined ? "GET" : "POST") {
-  const web = try HttpClientRequest.toWeb(HttpClientRequest.make(method as "GET" | "POST")(home + path).pipe(
-    HttpClientRequest.setHeader("cookie", cookie),
-    request => body === undefined ? request : HttpClientRequest.bodyJsonUnsafe(request, body),
-  ))
-  return try Broker.serve(broker, "https://smithers.sh").pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web)))
+  const web = try HttpClientRequest.toWeb(HttpClientRequest.make(method as "GET" | "POST")(home + path)
+    |> HttpClientRequest.setHeader(%, "cookie", cookie)
+    |> (request => body === undefined ? request : HttpClientRequest.bodyJsonUnsafe(request, body))(%))
+  return try (Broker.serve(broker, "https://smithers.sh") |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web)))
 }
 
 it.effect("serves both broker endpoints and its existing callback, bounding inputs and refusing every invalid route", () => effect {
@@ -266,7 +265,7 @@ it.effect("the explicit loopback host uses a separate non-Secure broker cookie",
   const broker = durable(try Broker.make(options))
   const pending = try f.client.begin()
   const web = try HttpClientRequest.toWeb(HttpClientRequest.get(options.origin + Broker.START + "?" + new URLSearchParams({ origin, return_to: pending.returnTo })))
-  const response = try Broker.serve(broker, options.origin).pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web)))
+  const response = try (Broker.serve(broker, options.origin) |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web)))
   try Effect.try(() => expect(response.cookies.cookies["smithers-broker"]!.options).toMatchObject({ secure: false, httpOnly: true }))
 })
 
@@ -544,17 +543,16 @@ it.live("releases the issued pair even when identity lookup fails", () => effect
 /** One web request to the broker's host, as a browser or site would send it. */
 effect function webOf(path: string, options: { readonly body?: string; readonly cookie?: string; readonly method?: "GET" | "POST"; readonly headers?: Record<string, string>; readonly streamed?: boolean } = {}, home = "https://smithers.sh") {
   const method = options.method ?? (options.body === undefined ? "GET" : "POST")
-  return HttpServerRequest.fromWeb(try HttpClientRequest.toWeb(HttpClientRequest.make(method)(home + path).pipe(
-    HttpClientRequest.setHeaders({ cookie: options.cookie ?? "", ...options.headers }),
-    request => options.body === undefined ? request
+  return HttpServerRequest.fromWeb(try HttpClientRequest.toWeb(HttpClientRequest.make(method)(home + path)
+    |> HttpClientRequest.setHeaders(%, { cookie: options.cookie ?? "", ...options.headers })
+    |> (request => options.body === undefined ? request
       // Streamed: no Content-Length, so only reading the body finds it too long.
       : options.streamed === true ? HttpClientRequest.bodyStream(request, Stream.make(new TextEncoder().encode(options.body)), { contentType: "application/x-www-form-urlencoded" })
-      : HttpClientRequest.bodyText(request, options.body, "application/x-www-form-urlencoded"),
-  )))
+      : HttpClientRequest.bodyText(request, options.body, "application/x-www-form-urlencoded"))(%)))
 }
 /** What the host would journal, for one request. */
 effect function screened(broker: ReturnType<typeof durable>, path: string, options: Parameters<typeof webOf>[1] = {}, home = "https://smithers.sh") {
-  return try Broker.screen(broker, "https://smithers.sh").pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, try webOf(path, options, home)))
+  return try (Broker.screen(broker, "https://smithers.sh") |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, try webOf(path, options, home)))
 }
 it.effect("screens out every request the broker refuses before it writes, and admits each step of a real sign-in and Connect", () => effect {
   const f = try fixture()
@@ -605,7 +603,7 @@ it.effect("screens out every request the broker refuses before it writes, and ad
     try screened(broker, Broker.CONSENT, { ...post, body: "answer=connect" }),
     try screened(broker, Broker.CONSENT, { ...post, body: form + "&pad=" + "x".repeat(3000), streamed: true }),
   ]
-  const consentResponse = try Broker.serve(broker, "https://smithers.sh").pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, try webOf(Broker.CONSENT, post)))
+  const consentResponse = try (Broker.serve(broker, "https://smithers.sh") |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, try webOf(Broker.CONSENT, post)))
   const handoff = new URLSearchParams(new URL(consentResponse.headers.location!).hash.slice(1)).get("code")!
   const exchangeBody = JSON.stringify({ origin, request: try f.client.redemption(next, handoff) })
   const exchangeAdmitted = try screened(broker, Broker.EXCHANGE, { body: exchangeBody })
@@ -648,7 +646,7 @@ it.effect("both stores keep an expired consent until drained, then hand it over 
   })
 })
 it.effect("records at each callback whether GitHub showed a page, after the broker revoked the person's token or not, and at GitHub's hourly limit", () => effect {
-  const counted = (page: string, after: string, hourly: string, path: string) => Metric.value(Metric.withAttributes(GitHub.Auth.Consent.counter, { page, after_revocation: after, hourly_tokens: hourly, path })).pipe(Effect.map((state) => Number(state.count)))
+  const counted = (page: string, after: string, hourly: string, path: string) => Metric.value(Metric.withAttributes(GitHub.Auth.Consent.counter, { page, after_revocation: after, hourly_tokens: hourly, path })) |> Effect.map(%, (state) => Number(state.count))
   const tally = () => all({
     first: counted("skipped", "no", "under_limit", "hosted_sign_in"),
     shown: counted("shown", "yes", "under_limit", "hosted_sign_in"),

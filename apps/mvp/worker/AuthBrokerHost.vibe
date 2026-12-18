@@ -36,7 +36,7 @@ export effect function make(hostId: string, storage: ObjectDatabase.Storage, set
       const operation = pathname === Broker.START ? "start" : pathname === Broker.EXCHANGE ? "exchange" : pathname === Broker.CONSENT ? "consent" : "callback"
       if (!(try Broker.screen(broker, setup.origin))) {
         try Metric.update(Metric.withAttributes(Metric.counter("smithers_auth_broker_screened", { incremental: true }), { operation }), 1)
-        try Effect.logInfo("auth.broker.screen").pipe(Effect.annotateLogs({ operation, outcome: "refused" }))
+        try (Effect.logInfo("auth.broker.screen") |> Effect.annotateLogs(%, { operation, outcome: "refused" }))
         return Broker.refusal(setup.origin)
       }
       const executionId = "auth-broker/" + (try keys.token)
@@ -45,16 +45,16 @@ export effect function make(hostId: string, storage: ObjectDatabase.Storage, set
         const runtime = try FlowRuntime.FlowRuntime
         try runtime.register(Step, () => effect {
           try Action.make({ name: "auth/broker/" + operation, success: Schema.Null, execute: effect {
-            response = try Broker.serve(broker, setup.origin).pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, request))
+            response = try (Broker.serve(broker, setup.origin) |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, request))
             return null
           } })
           return null
         })
       })
-      provide CloudflareRuntime.layer({ hostId, executionId, flow: Step._tag, retention: EXECUTION_RETENTION }, registration).pipe(Layer.provide(ObjectDatabase.layer(storage))) {
+      provide (CloudflareRuntime.layer({ hostId, executionId, flow: Step._tag, retention: EXECUTION_RETENTION }, registration) |> Layer.provide(%, ObjectDatabase.layer(storage))) {
         try Effect.orDie((try FlowRuntime.FlowRuntime).execute(Step, { executionId, payload: { step: operation } }))
       }
       return response
-    }.pipe(Effect.provide(StructuredLogger.layerStructuredJson())) }
+    } |> Effect.provide(%, StructuredLogger.layerStructuredJson()) }
 }
 

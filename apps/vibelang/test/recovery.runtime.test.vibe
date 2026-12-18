@@ -43,7 +43,7 @@ for (const fault of ["drop", "disconnect", "end"] as const) {
       expect(latest.client.conversation.entries[1]?.text).toBe(mockReply("What is a service?"))
       expect(new Set(latest.client.conversation.entries.map(entry => entry.id)).size).toBe(2)
     })
-    const canonical = try Stream.runCollect(observation.base!.events("home", 0).pipe(Stream.takeUntil(event => event.type === "ReplyFinished")))
+    const canonical = try Stream.runCollect(observation.base!.events("home", 0) |> Stream.takeUntil(%, event => event.type === "ReplyFinished"))
     try Effect.try(() => expect(latest.client.conversation).toEqual(Array.from(canonical).reduce(apply, empty)))
     // Prove this remains a live subscription, rather than only repairing a replay snapshot.
     try sync(focusComposer)

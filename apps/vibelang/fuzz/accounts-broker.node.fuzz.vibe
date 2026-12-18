@@ -60,7 +60,7 @@ const inFlow = <R>(body: string!GitHub.Auth.Broker.BrokerRefused!R) => scoped(ef
   try runtime.register(BrokerStep, () => effect { try Ref.set(outcome, try exit(body as string!GitHub.Auth.Broker.BrokerRefused)); return null })
   try Effect.orDie(runtime.execute(BrokerStep, { executionId: try Effect.orDie(Core.Pkce.createCodeVerifier()), payload: {} }))
   return try (try Ref.get(outcome))
-}).pipe(Effect.provide(Layer.mergeAll(FlowEngine.layerMemory, NodeCrypto.layer)))
+}) |> Effect.provide(%, Layer.mergeAll(FlowEngine.layerMemory, NodeCrypto.layer))
 
 interface Answer { readonly status: number; readonly location: string; readonly text: string; readonly cookies: ReadonlyArray<string> }
 type Jar = Map<string, string>
@@ -133,7 +133,7 @@ effect function world(slug: boolean, brokered: boolean, named: boolean, legacy =
     if (jar.size > 0) request = HttpClientRequest.setHeader(request, "cookie", [...jar].map(([name, value]) => `${name}=${value}`).join("; "))
     if (options.body !== undefined) request = HttpClientRequest.bodyText(request, options.body, options.form === true ? "application/x-www-form-urlencoded" : "application/json")
     // A body with no length header: its chunks, or a stream that never ends.
-    if (options.chunks !== undefined) request = HttpClientRequest.bodyStream(request, options.chunks === "stall" ? Stream.never : Stream.fromIterable(options.chunks).pipe(Stream.encodeText), { contentType: "application/json" })
+    if (options.chunks !== undefined) request = HttpClientRequest.bodyStream(request, options.chunks === "stall" ? Stream.never : (Stream.fromIterable(options.chunks) |> Stream.encodeText(%)), { contentType: "application/json" })
     const parsed = HttpServerRequest.fromWeb(try HttpClientRequest.toWeb(request))
     // A platform that hands the object an absolute URL for another host.
     const server = options.url === undefined ? parsed : parsed.modify({ url: options.url })

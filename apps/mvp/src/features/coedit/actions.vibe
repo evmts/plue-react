@@ -62,7 +62,7 @@ const send = (live: Live, update: Uint8Array | undefined): void!!Needs =>
     if (Option.isNone(write)) {
       // Only a tab that doesn't lead is refused at once: it takes the lead, then sends what waits.
       try keep
-      try chat.lead.pipe(Effect.andThen(send(live, undefined)))
+      try (chat.lead |> Effect.andThen(%, send(live, undefined)))
       return
     }
     try Ref.update(live.admitting, (count) => count + 1)
@@ -74,29 +74,26 @@ const send = (live: Live, update: Uint8Array | undefined): void!!Needs =>
     // The outbox's storage refused the update: kept in this tab to go with the next, and logged by its code.
     const refused = effect (failure: Outbox.NotAdmitted) => {
       const errorCode = try Effect.sync(() => codeOf(failure))
-      try Effect.logWarning("coedit.admit").pipe(
-        Effect.annotateLogs({ feature: "coedit", outcome: "failed", reason: failure.reason, errorCode }),
-        Effect.andThen(keep),
-      )
+      try (Effect.logWarning("coedit.admit")
+        |> Effect.annotateLogs(%, { feature: "coedit", outcome: "failed", reason: failure.reason, errorCode })
+        |> Effect.andThen(%, keep))
     }
-    const admitted = try write.value.admitted.pipe(
-      Effect.as(true),
-      Effect.catch((failure) => Effect.as(refused(failure), false)),
-      Effect.ensuring(settled),
-    )
+    const admitted = try (write.value.admitted
+      |> Effect.as(%, true)
+      |> Effect.catch(%, (failure) => Effect.as(refused(failure), false))
+      |> Effect.ensuring(%, settled))
     if (admitted && more) try send(live, undefined)
-  }.pipe(Effect.orDie)
+  } |> Effect.orDie(%)
 
 /** Puts `row` in the outbox: its write, or nothing in a tab that doesn't lead the outbox. */
 const admit = (row: Sending) =>
   effect {
     const chat = try ChatStore
     const { sending } = try TextWrites
-    return try chat.outbox.transact(TEXT_UPDATE, { idempotencyKey: row.id, joinExisting: true }, Effect.asVoid(sending.insert(row))).pipe(
-      Effect.map(Option.some),
+    return try (chat.outbox.transact(TEXT_UPDATE, { idempotencyKey: row.id, joinExisting: true }, Effect.asVoid(sending.insert(row)))
+      |> Effect.map(%, Option.some)
       // expected: a follower tab takes the lead and sends later
-      Effect.catchTag("NotAdmitted", () => Effect.succeedNone),
-    )
+      |> Effect.catchTag(%, "NotAdmitted", () => Effect.succeedNone))
   }
 
 /** Remembers where this person's caret is in `live`, and tells its room. */
@@ -217,17 +214,16 @@ const adoptDraft = (conversation: string, live: Live, typed: string, adopting: R
     const draft = typed !== "" ? typed : kept?.text
     if (draft === undefined) return
     try type(live.id, draft, { base: "" })
-    try Effect.logInfo("coedit.draft adopted").pipe(Effect.annotateLogs({ textId: live.id, chars: draft.length }))
+    try (Effect.logInfo("coedit.draft adopted") |> Effect.annotateLogs(%, { textId: live.id, chars: draft.length }))
     if (kept === undefined) return
     try Ref.update(adopting, (keys) => new Set(keys).add(conversation))
-    try store.texts.changes({ initial: true }).pipe(
-      Stream.filter((changes) => changes.some((change) => change.key === live.id && change.value.stored)),
-      Stream.take(1),
-      Stream.runDrain,
-      Effect.andThen(Effect.orDie(drafts.delete(conversation))),
-      Effect.ensuring(Ref.update(adopting, (keys) => new Set([...keys].filter((key) => key !== conversation)))),
-      Effect.forkIn(store.scope),
-    )
+    try (store.texts.changes({ initial: true })
+      |> Stream.filter(%, (changes) => changes.some((change) => change.key === live.id && change.value.stored))
+      |> Stream.take(%, 1)
+      |> Stream.runDrain(%)
+      |> Effect.andThen(%, Effect.orDie(drafts.delete(conversation)))
+      |> Effect.ensuring(%, Ref.update(adopting, (keys) => new Set([...keys].filter((key) => key !== conversation))))
+      |> Effect.forkIn(%, store.scope))
   }
 
 /** Leaves the room of the prompt shown: the composer's draft is the person's own again. */
@@ -266,19 +262,19 @@ export const followPrompt = (current: Ref.Ref<ShownPrompt | undefined>, pending:
     const context = try Effect.context<ChatStore | CoeditStore | TextWrites>()
     const runSync = Effect.runSyncWith(context)
     const runFork = Effect.runForkWith(context)
-    try store.onReadable((live, readable) => {
+    try (store.onReadable((live, readable) => {
       const shown = runSync(Ref.get(current))
       // Only the prompt of the conversation chat shows now: a place the person has just left is no longer its draft.
       if (shown?.textId !== live.id || runSync(shownConversation) !== shown.conversation) return
       // Hidden: emptied in this turn, with the row. Shown again: after the prompt's text is read.
       if (!readable) runSync(mirrorDraft(""))
-      else runFork(enter(shown.conversation, live).pipe(Effect.forkIn(store.scope)))
-    }).pipe(Effect.provideService(Scope.Scope, store.scope))
-    try chat.place.changes({ initial: true }).pipe(
-      Stream.flatMap((changes) => Stream.fromIterable(changes)),
-      Stream.map((change) => (change.value.shared ? change.value.conversationId : null)),
-      Stream.changes,
-      Stream.runForEach((conversation) =>
+      else runFork(enter(shown.conversation, live) |> Effect.forkIn(%, store.scope))
+    }) |> Effect.provideService(%, Scope.Scope, store.scope))
+    try (chat.place.changes({ initial: true })
+      |> Stream.flatMap(%, (changes) => Stream.fromIterable(changes))
+      |> Stream.map(%, (change) => (change.value.shared ? change.value.conversationId : null))
+      |> Stream.changes(%)
+      |> Stream.runForEach(%, (conversation) =>
         effect {
           if (conversation === null) {
             try Ref.set(current, undefined)
@@ -289,12 +285,11 @@ export const followPrompt = (current: Ref.Ref<ShownPrompt | undefined>, pending:
           try Ref.set(current, { conversation, textId: live.id })
           try enter(conversation, live)
         }
-      ),
-      Effect.forkIn(store.scope),
-    )
+      )
+      |> Effect.forkIn(%, store.scope))
     // It mirrors the text as it is when the change is heard, never the change's own: the person may have typed since.
-    try store.texts.changes().pipe(
-      Stream.runForEach((changes) =>
+    try (store.texts.changes()
+      |> Stream.runForEach(%, (changes) =>
         effect {
           const shown = (try Ref.get(current))?.textId
           if (shown === undefined || !changes.some((change) => change.key === shown)) return
@@ -302,9 +297,8 @@ export const followPrompt = (current: Ref.Ref<ShownPrompt | undefined>, pending:
           if (!store.readable(store.live(shown)!)) return
           try mirrorDraft(Option.getOrThrow(try store.texts.get(shown)).text)
         }
-      ),
-      Effect.forkIn(store.scope),
-    )
+      )
+      |> Effect.forkIn(%, store.scope))
   }
 
 /**
@@ -318,7 +312,9 @@ export const showFile = (branchId: string, path: string | undefined) =>
   effect {
     const store = try CoeditStore
     if (path === undefined) return try Effect.as(hideFiles, undefined)
-    const conversation = try Uuid.v5(CONVERSATION_NAMESPACE, branchId).pipe(Effect.provide(WebCrypto.layer), Effect.orDie)
+    const conversation = try (Uuid.v5(CONVERSATION_NAMESPACE, branchId)
+      |> Effect.provide(%, WebCrypto.layer)
+      |> Effect.orDie(%))
     const live = try showOnly({ kind: "file", conversation, path }, (row) => row.kind === "file")
     if ((try rowOf(live)).status === "loading") try Effect.forkIn(seed(live, conversation, path), store.scope)
     return live.id
@@ -357,8 +353,10 @@ const seed = (live: Live, conversation: string, path: string) =>
     }
     // Only a tab that doesn't lead is refused at once: it takes the lead first. A tab that leads is never refused.
     if (Option.isNone(try admit(row))) try Effect.andThen(chat.lead, Effect.flatMap(admit(row), Effect.fromOption))
-    try Effect.logInfo("coedit.seed").pipe(Effect.annotateLogs({ textId: live.id, bytes: row.data.length }))
-  }.pipe(Effect.orDie, Effect.annotateLogs({ feature: "coedit" }))
+    try (Effect.logInfo("coedit.seed") |> Effect.annotateLogs(%, { textId: live.id, bytes: row.data.length }))
+  }
+    |> Effect.orDie(%)
+    |> Effect.annotateLogs(%, { feature: "coedit" })
 
 /**
  * Save on an open file: what everyone typed is written to the branch's working copy through `sandbox/write`, the
@@ -388,16 +386,17 @@ export const save = (textId: string) =>
     try setRow(live, { saving: false, saveFailed: outcome === "failed" })
     try store.refresh(live)
     try Metric.update(Metric.withAttributes(saves, { outcome }), 1)
-    try Effect.logWithLevel(outcome === "saved" ? "Info" : "Warn")("coedit.save").pipe(
-      Effect.annotateLogs({
+    try (Effect.logWithLevel(outcome === "saved" ? "Info" : "Warn")("coedit.save")
+      |> Effect.annotateLogs(%, {
         outcome,
         textId,
         executionId,
         bytes: content.length,
         durationMs: (try Clock.currentTimeMillis) - startedAt,
-      }),
-    )
-  }.pipe(Effect.annotateLogs({ feature: "coedit" }), Effect.withSpan("coedit.save"))
+      }))
+  }
+    |> Effect.annotateLogs(%, { feature: "coedit" })
+    |> Effect.withSpan(%, "coedit.save")
 
 /**
  * Follows the runs that need this person: the answer box of each open question is a text their devices type together,
@@ -407,8 +406,8 @@ export const save = (textId: string) =>
 export const followAnswers = effect {
   const status = try StatusStore
   const store = try CoeditStore
-  try status.runs.changes({ initial: true }).pipe(
-    Stream.runForEach(() =>
+  try (status.runs.changes({ initial: true })
+    |> Stream.runForEach(%, () =>
       effect {
         // An agent's question to the person (`queue/ask`) has no answer box: the queue's strip answers it, and its room
         // is its launcher's alone (worker/branch/Texts.ts), never the person's.
@@ -427,7 +426,6 @@ export const followAnswers = effect {
           if (live !== undefined) try store.hide(live)
         }
       }
-    ),
-    Effect.forkIn(store.scope),
-  )
+    )
+    |> Effect.forkIn(%, store.scope))
 }

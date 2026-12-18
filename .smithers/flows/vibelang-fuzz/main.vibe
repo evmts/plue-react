@@ -11,34 +11,35 @@ import flow, { layer } from "./flow.ts"
 
 export effect function main() {
   const root = (try Path.Path).resolve(".")
-  const coverage = try Config.Boolean("FUZZ_COVERAGE").pipe(Config.withDefault(false))
+  const coverage = try (Config.Boolean("FUZZ_COVERAGE") |> Config.withDefault(%, false))
   const configuredBudget = try Config.option(Config.String("FUZZ_BUDGET"))
   const budget = Option.getOrElse(configuredBudget, () => coverage ? "5 seconds" : "250 millis")
   const browserBudget = Option.getOrElse(configuredBudget, () => "25 seconds")
-  const seed = try Config.String("FUZZ_SEED").pipe(Config.withDefault("20261107"))
+  const seed = try (Config.String("FUZZ_SEED") |> Config.withDefault(%, "20261107"))
   const executions = try Config.option(Config.Int("FUZZ_EXECUTIONS"))
   // `pnpm fuzz:affected` (apps/vibelang/verify/fuzz_affected.cjs) names its targets and sources, space-separated.
-  const floorOnly = try Config.Boolean("FUZZ_FLOOR_ONLY").pipe(Config.withDefault(false))
-  const browser = try Config.Boolean("FUZZ_BROWSER").pipe(Config.withDefault(true))
-  const surfaces = try Config.Boolean("FUZZ_SURFACES").pipe(Config.withDefault(true))
-  const unit = try Config.Boolean("FUZZ_UNIT").pipe(Config.withDefault(true))
-  const words = (name: string) => Config.option(Config.String(name)).pipe(Config.map(Option.map((text) => text.split(/\s+/).filter((word) => word !== ""))))
+  const floorOnly = try (Config.Boolean("FUZZ_FLOOR_ONLY") |> Config.withDefault(%, false))
+  const browser = try (Config.Boolean("FUZZ_BROWSER") |> Config.withDefault(%, true))
+  const surfaces = try (Config.Boolean("FUZZ_SURFACES") |> Config.withDefault(%, true))
+  const unit = try (Config.Boolean("FUZZ_UNIT") |> Config.withDefault(%, true))
+  const words = (name: string) => Config.option(Config.String(name)) |> Config.map(%, Option.map((text) => text.split(/\s+/).filter((word) => word !== "")))
   const targets = try words("FUZZ_TARGETS")
   const reportFiles = try words("FUZZ_REPORT_FILES")
-  const hostId = try Config.String("HOSTNAME").pipe(Config.withDefault("vibelang-fuzz-local"))
+  const hostId = try (Config.String("HOSTNAME") |> Config.withDefault(%, "vibelang-fuzz-local"))
   const requested = try Config.option(Config.String("FUZZ_RUN_ID"))
   const executionId = Option.isSome(requested) ? requested.value : `vibelang-fuzz/${try (try SecureRandom.SecureRandom).uuidV4()}`
-  const registered = Interpreter.layer(flow).pipe(Layer.provideMerge(layer), Layer.provideMerge(Action.layerImplementations))
+  const registered = Interpreter.layer(flow)
+    |> Layer.provideMerge(%, layer)
+    |> Layer.provideMerge(%, Action.layerImplementations)
   const filename = (try Path.Path).join(root, ".flows/vibelang-fuzz/engine.db")
-  const ledger = ProcessLedger.layer({ hostId, ownerPid: try (try Process.Process).pid }).pipe(
-    Layer.provide(NodeRuntime.storage(filename, root)),
-    Layer.provide(Layer.merge(NodeHost.layerAt(root), NodeHost.NodeCrypto.layer)),
-  )
-  const host = Layer.merge(NodeHost.layerContainedAt(root, { graceMs: 1000 }).pipe(Layer.provide(ledger)), NodeHost.NodeCrypto.layer)
+  const ledger = ProcessLedger.layer({ hostId, ownerPid: try (try Process.Process).pid })
+    |> Layer.provide(%, NodeRuntime.storage(filename, root))
+    |> Layer.provide(%, Layer.merge(NodeHost.layerAt(root), NodeHost.NodeCrypto.layer))
+  const host = Layer.merge(NodeHost.layerContainedAt(root, { graceMs: 1000 }) |> Layer.provide(%, ledger), NodeHost.NodeCrypto.layer)
   const runtime = NodeRuntime.layer(
     { filename, workspaceRoot: root, owner: { hostId }, isAlive: HostLiveness.sameHostPidProbe },
     StepBoundary.layer, WorkspaceSandbox.layerFileSystem(), registered,
-  ).pipe(Layer.provide(host))
+  ) |> Layer.provide(%, host)
   try Console.log(`Fuzz run: ${executionId}`)
   try scoped(Effect.provide(flow.execute({ coverage, budget, browserBudget, seed, ...(Option.isSome(executions) ? { executions: executions.value } : {}), ...(floorOnly ? { floorOnly } : {}), ...(browser ? {} : { browser }), ...(surfaces ? {} : { surfaces }), ...(unit ? {} : { unit }), ...(Option.isSome(targets) ? { targets: targets.value } : {}), ...(Option.isSome(reportFiles) ? { reportFiles: reportFiles.value } : {}) }, { executionId }), runtime))
 }

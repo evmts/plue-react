@@ -65,21 +65,20 @@ export function failureReason(error: unknown): string {
  * refusal (the machine's `{ ok: false, reason }`): that step is `refused`, with the reason, not `done`.
  */
 export effect function observed<A, E, R>(step: string, work: A!E!R, refusalOf: (answer: A) => string = () => "") {
-  return try work.pipe(
-    Effect.tap((answer) => effect {
+  return try (work
+    |> Effect.tap(%, (answer) => effect {
       const reason = refusalOf(answer)
       const outcome = stepOutcome(reason)
       const attributes: Record<string, string> = outcome === "done" ? { step, outcome } : { step, outcome, reason }
       try Metric.update(Metric.withAttributes(steps, attributes), 1)
-      try (outcome === "done" ? Effect.logInfo("vibelang.sandbox") : Effect.logWarning("vibelang.sandbox")).pipe(Effect.annotateLogs(attributes))
-    }),
-    Effect.tapError((error) => effect {
+      try ((outcome === "done" ? Effect.logInfo("vibelang.sandbox") : Effect.logWarning("vibelang.sandbox")) |> Effect.annotateLogs(%, attributes))
+    })
+    |> Effect.tapError(%, (error) => effect {
       const attributes = { step, outcome: "failed", reason: failureReason(error) }
       try Metric.update(Metric.withAttributes(steps, attributes), 1)
-      try Effect.logWarning("vibelang.sandbox").pipe(Effect.annotateLogs(attributes))
-    }),
-    Effect.withSpan(`vibelang.sandbox.${step}`),
-  )
+      try (Effect.logWarning("vibelang.sandbox") |> Effect.annotateLogs(%, attributes))
+    })
+    |> Effect.withSpan(%, `vibelang.sandbox.${step}`))
 }
 
 export effect function makeSandboxHost(store: Store, machines: Machines) {

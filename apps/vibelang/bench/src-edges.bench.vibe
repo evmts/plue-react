@@ -82,7 +82,9 @@ it("the docs tool answers what its open step answered", async ({ bench }) => {
   const layer = Interpreter.layerWithImplementations(OpenDocs, OpenDocsStep.toLayer(({ path }) => Effect.succeed(path === "/setup")))
   let n = 0
   const result = await workload(bench, "docs-open-flow", "async", () => runPromise(scoped(effect {
-    const context = try Layer.build(layer.pipe(Layer.provideMerge(FlowEngine.layerMemory), Layer.provide(WebCrypto.layer)))
+    const context = try Layer.build(layer
+      |> Layer.provideMerge(%, FlowEngine.layerMemory)
+      |> Layer.provide(%, WebCrypto.layer))
     const engine = Context.get(context, FlowRuntime.FlowRuntime)
     n += 1
     const opened = try engine.execute(OpenDocs, { executionId: `docs/${n}/a`, payload: { path: "/setup" } })

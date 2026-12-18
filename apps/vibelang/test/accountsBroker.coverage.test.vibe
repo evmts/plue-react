@@ -16,7 +16,7 @@ import { objectStorage } from "./support/objectStorage.ts"
 const ORIGIN = "https://factory.example"
 const STATE = "__Host-vibelang-sign-in"
 const SITE_SECRET = Redacted.make("fixture-only-broker-site-secret-32-chars")
-const manual = FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" })))
+const manual = FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))
 
 /** GitHub with one person per numeric code; a code of 0 has no account. */
 const github: GitHub.Auth.GitHubAuth["Service"] = {
@@ -52,7 +52,7 @@ const inFlow = <R>(body: string!GitHub.Auth.Broker.BrokerRefused!R) => scoped(ef
   try runtime.register(BrokerStep, () => effect { try Ref.set(outcome, try exit(body as string!GitHub.Auth.Broker.BrokerRefused)); return null })
   try Effect.orDie(runtime.execute(BrokerStep, { executionId: try Effect.orDie(Core.Pkce.createCodeVerifier()), payload: {} }))
   return try (try Ref.get(outcome))
-}).pipe(Effect.provide(Layer.mergeAll(FlowEngine.layerMemory, NodeCrypto.layer)))
+}) |> Effect.provide(%, Layer.mergeAll(FlowEngine.layerMemory, NodeCrypto.layer))
 
 /** The object and, when `brokered`, the real broker it trusts, on one loopback server. A brokered host needs the
  * plain client: the test server's own client prepends its address, so an absolute exchange URL never arrives. */
@@ -81,19 +81,18 @@ effect function serve(brokered: boolean, named?: Accounts.Setup["broker"]) {
 
 const value = (response: HttpClientResponse.HttpClientResponse, name: string) => response.cookies.cookies[name]?.value ?? ""
 function callback(origin: string, body: string, cookie: string, requestOrigin = ORIGIN, site?: string) {
-  return HttpClientRequest.post(origin + Accounts.CALLBACK).pipe(
-    HttpClientRequest.setHeader("origin", requestOrigin),
-    HttpClientRequest.setHeader("cookie", `${STATE}=${cookie}`),
-    site === undefined ? identity : HttpClientRequest.setHeader("sec-fetch-site", site),
-    HttpClientRequest.bodyText(body, "application/json"),
-  )
+  return HttpClientRequest.post(origin + Accounts.CALLBACK)
+    |> HttpClientRequest.setHeader(%, "origin", requestOrigin)
+    |> HttpClientRequest.setHeader(%, "cookie", `${STATE}=${cookie}`)
+    |> (site === undefined ? identity : HttpClientRequest.setHeader("sec-fetch-site", site))(%)
+    |> HttpClientRequest.bodyText(%, body, "application/json")
 }
 /** The browser's whole trip through the broker, up to the fragment the handoff page reads. */
 effect function handoff(http: HttpClient.HttpClient, origin: string, code: string) {
   const start = try http.get(origin + "/api/auth/sign-in")
   const atBroker = try http.get(start.headers["location"] ?? "")
   const state = new URL(atBroker.headers["location"] ?? "").searchParams.get("state") ?? ""
-  const back = try http.execute(HttpClientRequest.get(`${origin}${Accounts.CALLBACK}?state=${state}&code=${code}`).pipe(HttpClientRequest.setHeader("cookie", `smithers-broker=${value(atBroker, "smithers-broker")}`)))
+  const back = try http.execute(HttpClientRequest.get(`${origin}${Accounts.CALLBACK}?state=${state}&code=${code}`) |> HttpClientRequest.setHeader(%, "cookie", `smithers-broker=${value(atBroker, "smithers-broker")}`))
   const fragment = new URLSearchParams(new URL(back.headers["location"] ?? "").hash.slice(1))
   return { start, pending: value(start, STATE), code: fragment.get("code") ?? "", state: fragment.get("state") ?? "", location: back.headers["location"] ?? "" }
 }
@@ -135,7 +134,7 @@ describe("sign-in through the broker", () => {
         const flow = try handoff(http, origin, "7")
         const accepted = try http.execute(callback(origin, posted(flow), flow.pending))
         const session = value(accepted, Accounts.SESSION)
-        const who = try (try http.execute(HttpClientRequest.get(origin + "/api/auth/session").pipe(HttpClientRequest.setHeader("cookie", `${Accounts.SESSION}=${session}`)))).json
+        const who = try (try http.execute(HttpClientRequest.get(origin + "/api/auth/session") |> HttpClientRequest.setHeader(%, "cookie", `${Accounts.SESSION}=${session}`))).json
         const replay = try http.execute(callback(origin, posted(flow), flow.pending))
         try Effect.try(() => {
           expect(flow.location.startsWith(`${ORIGIN}${Accounts.CALLBACK}#`)).toBe(true)
@@ -243,15 +242,15 @@ describe("a broker named without its secret", () => {
 })
 
 describe("the object's request guards", () => {
-  const device = (origin: string, body: HttpClientRequest.HttpClientRequest) => body.pipe(HttpClientRequest.setHeader("origin", origin))
+  const device = (origin: string, body: HttpClientRequest.HttpClientRequest) => body |> HttpClientRequest.setHeader(%, "origin", origin)
   it.live("bounds a device body by its bytes and by its read deadline", () => scoped(effect {
     provide NodeHttpServer.layerTest {
       const { origin, accounts } = try serve(false)
       provide manual {
         const http = try HttpClient.HttpClient
-        const large = try http.execute(device(ORIGIN, HttpClientRequest.post(origin + "/api/auth/device").pipe(HttpClientRequest.bodyStream(Stream.succeed(new TextEncoder().encode("x".repeat(3000))), { contentType: "application/json" }))))
-        const slow = HttpServerRequest.fromClientRequest(device(ORIGIN, HttpClientRequest.post(ORIGIN + "/api/auth/device").pipe(HttpClientRequest.bodyStream(Stream.concat(Stream.succeed(new TextEncoder().encode("{")), Stream.never), { contentType: "application/json" }))))
-        const timed = try accounts.fetch.pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, slow))
+        const large = try http.execute(device(ORIGIN, HttpClientRequest.post(origin + "/api/auth/device") |> HttpClientRequest.bodyStream(%, Stream.succeed(new TextEncoder().encode("x".repeat(3000))), { contentType: "application/json" })))
+        const slow = HttpServerRequest.fromClientRequest(device(ORIGIN, HttpClientRequest.post(ORIGIN + "/api/auth/device") |> HttpClientRequest.bodyStream(%, Stream.concat(Stream.succeed(new TextEncoder().encode("{")), Stream.never), { contentType: "application/json" })))
+        const timed = try (accounts.fetch |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, slow))
         try Effect.try(() => expect([large.status, timed.status]).toEqual([413, 408]))
       }
     }
@@ -260,7 +259,7 @@ describe("the object's request guards", () => {
     provide NodeHttpServer.layerTest {
       const { origin } = try serve(false)
       provide manual {
-        const answer = try (try HttpClient.HttpClient).execute(device("https://evil.example", HttpClientRequest.post(origin + path).pipe(HttpClientRequest.bodyText("{}", "application/json"))))
+        const answer = try (try HttpClient.HttpClient).execute(device("https://evil.example", HttpClientRequest.post(origin + path) |> HttpClientRequest.bodyText(%, "{}", "application/json")))
         try Effect.try(() => expect(answer.status).toBe(403))
       }
     }
@@ -269,7 +268,7 @@ describe("the object's request guards", () => {
     provide NodeHttpServer.layerTest {
       const { origin } = try serve(false)
       provide manual {
-        const answer = try (try HttpClient.HttpClient).execute(device(ORIGIN, HttpClientRequest.post(origin + "/api/wiki").pipe(HttpClientRequest.bodyJsonUnsafe({ op: "draft", page: "index", base: "", text: "ask", key: "k1" }))))
+        const answer = try (try HttpClient.HttpClient).execute(device(ORIGIN, HttpClientRequest.post(origin + "/api/wiki") |> HttpClientRequest.bodyJsonUnsafe(%, { op: "draft", page: "index", base: "", text: "ask", key: "k1" })))
         const body = try answer.json
         try Effect.try(() => expect([answer.status, body]).toEqual([401, { reason: "sign-in" }]))
       }
@@ -279,7 +278,7 @@ describe("the object's request guards", () => {
     const storage = try Effect.try(() => objectStorage())
     const accounts = try Accounts.make("accounts-broker-test", storage as unknown as Storage, setup())
     expect(try accounts.draftWiki("99", "index", "ask", "k1")).toBe("forbidden")
-  }.pipe(Effect.provide(FetchHttpClient.layer)))
+  } |> Effect.provide(%, FetchHttpClient.layer))
 })
 
 describe("a Connect GitHub press through the broker", () => {
@@ -293,9 +292,9 @@ describe("a Connect GitHub press through the broker", () => {
         const destinations: Array<readonly [number, string | undefined]> = []
         for (const query of ["?wiki-page=roadmap", "?resume-op=comment&resume-key=k1", "?resume-op=comment&resume-key=k1&resume-recovery=r1", ""]) {
           for (const key of (try promise(() => storage.list({ prefix: "broker/" }))).keys()) try promise(() => storage.delete(key))
-          const press = try http.execute(HttpClientRequest.post(origin + "/api/auth/connect" + query).pipe(
-            HttpClientRequest.setHeader("origin", ORIGIN), HttpClientRequest.setHeader("cookie", `${Accounts.SESSION}=${session}`),
-          ))
+          const press = try http.execute(HttpClientRequest.post(origin + "/api/auth/connect" + query)
+            |> HttpClientRequest.setHeader(%, "origin", ORIGIN)
+            |> HttpClientRequest.setHeader(%, "cookie", `${Accounts.SESSION}=${session}`))
           const [record] = Array.from((try promise(() => storage.list({ prefix: "broker/" }))).values()) as ReadonlyArray<{ readonly returnTo?: string }>
           destinations.push([press.status, record?.returnTo])
         }

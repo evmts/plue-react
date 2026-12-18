@@ -65,19 +65,18 @@ export function LiveFactory(origin: string) {
       issues,
       wiki: try liveWiki(origin),
       post: effect (conversation: string, clientId: string, name: string, text: string) => {
-        const request = HttpClientRequest.post(origin + (try pathOf(conversation)) + "/posts").pipe(
-          HttpClientRequest.bodyJsonUnsafe({ clientId, name, text }),
-        )
+        const request = HttpClientRequest.post(origin + (try pathOf(conversation)) + "/posts")
+          |> HttpClientRequest.bodyJsonUnsafe(%, { clientId, name, text })
         const response = try Effect.mapError(client.execute(request), unavailable("post unreachable"))
         try refusable(response, "post")
       },
       openWiki: effect (conversation: string, page: string) => {
-        const request = HttpClientRequest.post(origin + (try pathOf(conversation)) + "/wiki").pipe(HttpClientRequest.bodyJsonUnsafe({ page }))
+        const request = HttpClientRequest.post(origin + (try pathOf(conversation)) + "/wiki") |> HttpClientRequest.bodyJsonUnsafe(%, { page })
         const response = try Effect.mapError(client.execute(request), unavailable("wiki unreachable"))
         try refusable(response, "wiki")
       },
       controlTour: effect (conversation, action, step) => {
-        const request = HttpClientRequest.post(origin + (try pathOf(conversation)) + "/tour-control").pipe(HttpClientRequest.bodyJsonUnsafe({ action, step }))
+        const request = HttpClientRequest.post(origin + (try pathOf(conversation)) + "/tour-control") |> HttpClientRequest.bodyJsonUnsafe(%, { action, step })
         const response = try Effect.mapError(client.execute(request), unavailable("tour control unreachable"))
         try refusable(response, "tour control")
       },
@@ -97,21 +96,21 @@ export function LiveFactory(origin: string) {
         return try Effect.mapError(decodeSandbox(try Effect.mapError(response.json, unavailable("sandbox is not JSON"))), unavailable("sandbox is not the protocol"))
       },
       startSandbox: effect (conversation: string, operationId: string) => {
-        const request = HttpClientRequest.post(origin + (try sandboxPathOf(conversation)) + "/start").pipe(HttpClientRequest.bodyJsonUnsafe({ operationId }))
+        const request = HttpClientRequest.post(origin + (try sandboxPathOf(conversation)) + "/start") |> HttpClientRequest.bodyJsonUnsafe(%, { operationId })
         const response = try Effect.mapError(client.execute(request), unavailable("sandbox start unreachable"))
         try sandboxRefusal(response)
         if (response.status !== 200) throw new Unavailable({ reason: `sandbox start answered ${response.status}` })
         return try Effect.mapError(decodeSandbox(try Effect.mapError(response.json, unavailable("sandbox start is not JSON"))), unavailable("sandbox start is not the protocol"))
       },
       stopSandbox: effect (conversation: string, operationId: string, generation: number) => {
-        const request = HttpClientRequest.post(origin + (try sandboxPathOf(conversation)) + "/stop").pipe(HttpClientRequest.bodyJsonUnsafe({ operationId, generation }))
+        const request = HttpClientRequest.post(origin + (try sandboxPathOf(conversation)) + "/stop") |> HttpClientRequest.bodyJsonUnsafe(%, { operationId, generation })
         const response = try Effect.mapError(client.execute(request), unavailable("sandbox stop unreachable"))
         try sandboxRefusal(response)
         if (response.status !== 200) throw new Unavailable({ reason: `sandbox stop answered ${response.status}` })
         return try Effect.mapError(decodeSandbox(try Effect.mapError(response.json, unavailable("sandbox stop is not JSON"))), unavailable("sandbox stop is not the protocol"))
       },
       sandboxCommand: effect (conversation: string, operationId: string, command: string, generation: number) => {
-        const request = HttpClientRequest.post(origin + (try sandboxPathOf(conversation)) + "/command").pipe(HttpClientRequest.bodyJsonUnsafe({ operationId, command, generation }))
+        const request = HttpClientRequest.post(origin + (try sandboxPathOf(conversation)) + "/command") |> HttpClientRequest.bodyJsonUnsafe(%, { operationId, command, generation })
         const response = try Effect.mapError(client.execute(request), unavailable("terminal unreachable"))
         try sandboxRefusal(response)
         if (response.status !== 200) throw new Unavailable({ reason: `terminal answered ${response.status}` })
@@ -121,15 +120,14 @@ export function LiveFactory(origin: string) {
       events: (conversation: string, after: number) =>
         Stream.unwrap(effect {
           const url = origin + (try pathOf(conversation)) + `/events?after=${after}`
-          const request = HttpClientRequest.get(url).pipe(HttpClientRequest.setHeader("accept", "text/event-stream"))
+          const request = HttpClientRequest.get(url) |> HttpClientRequest.setHeader(%, "accept", "text/event-stream")
           const response = try Effect.mapError(client.execute(request), unavailable("events unreachable"))
           if (response.status !== 200) throw new Unavailable({ reason: `events answered ${response.status}` })
-          return response.stream.pipe(
-            Stream.decodeText(),
-            Stream.pipeThroughChannel(Sse.decode()),
-            Stream.mapEffect((message) => decodeEvent(message.data)),
-            Stream.mapError(unavailable("events interrupted")),
-          )
+          return response.stream
+            |> Stream.decodeText()(%)
+            |> Stream.pipeThroughChannel(%, Sse.decode())
+            |> Stream.mapEffect(%, (message) => decodeEvent(message.data))
+            |> Stream.mapError(%, unavailable("events interrupted"))
         }),
     }
   })

@@ -61,13 +61,13 @@ export class SharingStore extends Context.Service<
         effect function open(branchId: string) {
           const url = `${config.origin}${SHARES_SHAPE_ROUTE}?branch=${encodeURIComponent(branchId)}`
           const columnMapper = try sync(ElectricCollection.snakeCamelMapper)
-          const collection = try ElectricCollection.make<ShareRow>({
+          const collection = try (ElectricCollection.make<ShareRow>({
             id: `shares:${branchId}`,
             schema: ShareRow,
             getKey: (row) => row.grantee,
             syncMode: "eager",
             shape: { url, columnMapper },
-          }).pipe(Scope.provide(scope))
+          }) |> Scope.provide(%, scope))
           opened.set(branchId, collection)
           return collection
         }

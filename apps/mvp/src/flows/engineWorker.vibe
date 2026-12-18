@@ -25,13 +25,12 @@ export const engineWorker = (host: EngineWorkerHost, development: boolean, start
   // Who the browser is signed in as, read for the device's owner check; behind the page's switch under
   // `?faults=session-503` (src/test/authFaults.ts). The first read takes the one the worker started as it loaded
   // (src/flows/sessionRead.ts), except behind that switch, whose refused reads never reach it.
-  let session = getSession(host.origin, "10 seconds").pipe(
-    Effect.provide(FetchHttpClient.layer),
-    Effect.provideService(
+  let session = getSession(host.origin, "10 seconds")
+    |> Effect.provide(%, FetchHttpClient.layer)
+    |> Effect.provideService(%,
       FetchHttpClient.Fetch,
       firstReadFrom(host.unbound, host.sessionAddress, loadFaults === undefined ? started : undefined),
-    ),
-  )
+    )
   const report = (database: SharedSqlite.Service) =>
     (owner: string | undefined, outcome: string, continuous: boolean, sessionTag?: string) => {
       // An adopted visitor's data never grants authority over earlier outbox writes.
@@ -57,8 +56,8 @@ export const engineWorker = (host: EngineWorkerHost, development: boolean, start
   // This listener belongs to the existing BrowserRuntime program, including its scope and telemetry. Requests are
   // handled in order; adopting never starts a second runtime from a BroadcastChannel callback.
   const identityRequests = Layer.effectDiscard(
-    host.requests.pipe(
-      Stream.runForEach(effect (event) => {
+    host.requests
+      |> Stream.runForEach(%, effect (event) => {
         const opened = activation
         if (opened?.receipt.owner === undefined) return
         if (event.data?.request === "adopt") return try adopt(opened)
@@ -66,9 +65,8 @@ export const engineWorker = (host: EngineWorkerHost, development: boolean, start
         const current = try host.sessionNow
         const response = try sync(() => answer(opened.receipt, current))
         try host.broadcast(response)
-      }),
-      forkScoped({ startImmediately: true }),
-    ),
+      })
+      |> forkScoped(%, { startImmediately: true }),
   )
   host.bindFetch({
     principal: () => activation?.receipt.owner ?? NO_DEVICE_DATA,
@@ -80,7 +78,7 @@ export const engineWorker = (host: EngineWorkerHost, development: boolean, start
     // The SQLite build loads only once this worker leads, and only in this worker's bundle.
     sqlite: {
       module: sqliteModule,
-      wasm: BrowserCache.readAsset(wasmUrl).pipe(Effect.provide(BrowserCache.layerAssets())),
+      wasm: BrowserCache.readAsset(wasmUrl) |> Effect.provide(%, BrowserCache.layerAssets()),
     },
     flows: clientFlows,
     // Before it serves the device store to any tab, the leader brings it to this build's versions, once per epoch, as
@@ -99,10 +97,9 @@ export const engineWorker = (host: EngineWorkerHost, development: boolean, start
       name: ENGINE_NAME,
       localHttp: development,
     }),
-    telemetry: identityRequests.pipe(
-      Layer.provideMerge(engineRequests(host.origin)),
-      Layer.provideMerge(engineTelemetry(host.origin)),
-    ),
+    telemetry: identityRequests
+      |> Layer.provideMerge(%, engineRequests(host.origin))
+      |> Layer.provideMerge(%, engineTelemetry(host.origin)),
   }
   return {
     options,

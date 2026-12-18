@@ -13,7 +13,7 @@ const cleaned = acquireRelease(sync(() => { forgetTours(); KEYS.forEach((key) =>
 effect function presenting(page: Window) {
   const style = try Effect.try(() => window.getComputedStyle.bind(window))
   const host = Layer.merge(Layer.succeed(Experimental.Window.Window, Experimental.Window.make({ window: () => page, computedStyle: style })), ExperimentalBrowserDocument.layer)
-  return try Effect.provide(TourPresentation, presentationFromHost.pipe(Layer.provide(host)))
+  return try Effect.provide(TourPresentation, presentationFromHost |> Layer.provide(%, host))
 }
 
 it.effect("the voice speaks a line, keeps it, pauses, resumes, and stops when the tour ends", () => scoped(effect {

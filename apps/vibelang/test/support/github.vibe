@@ -20,7 +20,7 @@ export const TEST_AUTHOR_ID = 297525718
 /** A person the test repository can assign: its owner. */
 export const TEST_ASSIGNEE = "codeplanesmithers"
 
-export const configured: HttpRecording.Mode = runSync(Config.schema(HttpRecording.Mode, "VIBE_GITHUB").pipe(Config.withDefault("replay" as const)))
+export const configured: HttpRecording.Mode = runSync(Config.schema(HttpRecording.Mode, "VIBE_GITHUB") |> Config.withDefault(%, "replay" as const))
 const token = runSync(Config.option(Config.Redacted("GITHUB_TEST_TOKEN")))
 
 /** The file a test's recording lives in, beside the tests. (A template literal here is a Vite asset glob.) */
@@ -73,9 +73,9 @@ const pruneFor = (label: string) => (body: unknown, request: HttpRecording.Recor
 export effect function github(name: string, mode: HttpRecording.Mode = configured) {
   const path = try recordingPath(name)
   if (mode !== "replay" && Option.isNone(token)) return try Effect.die(new Error(`VIBE_GITHUB=${mode} needs GITHUB_TEST_TOKEN for ${TEST_REPOSITORY.owner}/${TEST_REPOSITORY.name}`))
-  const label = mode === "replay" ? (try HttpRecording.load(path).pipe(Effect.provide(NodeServices.layer))).label ?? name : `${name}-${try Clock.currentTimeMillis}`
+  const label = mode === "replay" ? (try (HttpRecording.load(path) |> Effect.provide(%, NodeServices.layer))).label ?? name : `${name}-${try Clock.currentTimeMillis}`
   const live = try Effect.provide(HttpClient.HttpClient, FetchHttpClient.layer)
-  const client = try HttpRecording.make({ mode, path, live, label, normalize, prune: pruneFor(label), secrets: Option.isSome(token) ? [token.value] : [] }).pipe(Effect.provide(NodeServices.layer))
-  try Effect.logInfo("github test client").pipe(Effect.annotateLogs({ mode, recording: name }))
+  const client = try (HttpRecording.make({ mode, path, live, label, normalize, prune: pruneFor(label), secrets: Option.isSome(token) ? [token.value] : [] }) |> Effect.provide(%, NodeServices.layer))
+  try (Effect.logInfo("github test client") |> Effect.annotateLogs(%, { mode, recording: name }))
   return { client, label, mode, token: Option.getOrElse(token, () => Redacted.make("replay-sends-no-token")) }
 }

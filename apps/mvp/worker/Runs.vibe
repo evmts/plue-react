@@ -277,11 +277,11 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) =>
       fields: Fields,
     ) =>
       effect {
-        const body = try readBounded(request, MAX_RUN_BODY_BYTES, (bytes) => (fields.bytes = bytes)).pipe(Effect.result)
+        const body = try (readBounded(request, MAX_RUN_BODY_BYTES, (bytes) => (fields.bytes = bytes)) |> Effect.result(%))
         if (body._tag === "Failure") {
           return body.failure.reason === "too_large" ? refusal(413, "too_large") : refusal(400, "invalid")
         }
-        const decoded = try decodeReport(body.success).pipe(Effect.option)
+        const decoded = try (decodeReport(body.success) |> Effect.option(%))
         if (Option.isNone(decoded)) return refusal(400, "invalid")
         fields.report = decoded.value.status
         const askedBy = try askerOf(runId)
@@ -360,11 +360,11 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) =>
     ) =>
       effect {
         const actorId = actor.subject.id
-        const body = try readBounded(request, MAX_RUN_BODY_BYTES, (bytes) => (fields.bytes = bytes)).pipe(Effect.result)
+        const body = try (readBounded(request, MAX_RUN_BODY_BYTES, (bytes) => (fields.bytes = bytes)) |> Effect.result(%))
         if (body._tag === "Failure") {
           return body.failure.reason === "too_large" ? refusal(413, "too_large") : refusal(400, "invalid")
         }
-        const decoded = try decodeAnswer(body.success).pipe(Effect.option)
+        const decoded = try (decodeAnswer(body.success) |> Effect.option(%))
         if (Option.isNone(decoded)) return refusal(400, "invalid")
         fields.version = decoded.value.version
         const row = try runOf(runId)
@@ -395,7 +395,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) =>
         const runId = kind === "credential" ? decodedRun(segment) : segment
         const startedAt = try Clock.currentTimeMillis
         const fields: Fields = { runId: runId ?? "" }
-        const response = try effect {
+        const response = try (effect {
           if (
             (tail !== undefined && tail !== "answer" && tail !== "credential") || more.length > 0 || runId === undefined ||
             (kind !== "credential" && !isUuid(runId))
@@ -405,11 +405,11 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) =>
           if (request.method !== "POST") return HttpServerResponse.empty({ status: 405, headers: { allow: "POST" } })
           const actor = try (try Sessions).resolve
           if (Option.isNone(actor)) return refusal(401, "authentication")
-          if (kind === "credential") return try credential(request, runId, actor.value, fields).pipe(Effect.provide(database))
+          if (kind === "credential") return try (credential(request, runId, actor.value, fields) |> Effect.provide(%, database))
           const id = runId.toLowerCase()
           // A run is its answer's (decision 0009 §2): only a Member or above on that conversation's repository who may
           // edit its branch asks there, so reports or answers its runs (ruling AUTH-8).
-          const asking = try askingOnAnswer(actor.value, id).pipe(Effect.provide(database))
+          const asking = try (askingOnAnswer(actor.value, id) |> Effect.provide(%, database))
           if (asking !== undefined && asking !== "ask") {
             fields.errorCode = asking
             return refusal(403, "forbidden")
@@ -424,24 +424,23 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) =>
           const handled = kind === "report"
             ? report(request, id, actor.value.subject.id, actor.value.login, fields)
             : answer(request, id, actor.value, fields)
-          return try handled.pipe(Effect.provide(database))
-        }.pipe(
-          Effect.catchCause((cause) =>
+          return try (handled |> Effect.provide(%, database))
+        }
+          |> Effect.catchCause(%, (cause) =>
             Effect.sync(() => {
               fields.errorCode = codeOf(Cause.squash(cause))
               return refusal(503, "unavailable")
             })
-          ),
-        )
+          ))
         fields.status = response.status
         fields.durationMs = (try Clock.currentTimeMillis) - startedAt
         try Metric.update(Metric.withAttributes(requests, { route: kind, status: String(response.status) }), 1)
         try Effect.annotateCurrentSpan({ "http.response.status_code": response.status })
-        try Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
+        try (Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
           kind === "credential" ? "auth.credential" : `agent.status.${kind}`,
-        ).pipe(Effect.annotateLogs(fields))
+        ) |> Effect.annotateLogs(%, fields))
         return response
-      }.pipe(Effect.withSpan("agent.status.request", { kind: "server", attributes: { "smithers.run.id": rest.split("/")[0] } }))
+      } |> Effect.withSpan(%, "agent.status.request", { kind: "server", attributes: { "smithers.run.id": rest.split("/")[0] } })
 
     /**
      * `POST /api/runs/<run>/credential`: the run credential of run `runId` for `actor`. The person's agent run is their
@@ -450,13 +449,12 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) =>
      */
     const credential = (request: HttpServerRequest.HttpServerRequest, runId: string, actor: Actor, fields: Fields) =>
       effect {
-        const body = try readBounded(request, MAX_CREDENTIAL_BODY_BYTES, (bytes) => (fields.bytes = bytes)).pipe(
-          Effect.result,
-        )
+        const body = try (readBounded(request, MAX_CREDENTIAL_BODY_BYTES, (bytes) => (fields.bytes = bytes))
+          |> Effect.result(%))
         if (body._tag === "Failure") {
           return body.failure.reason === "too_large" ? refusal(413, "too_large") : refusal(400, "invalid")
         }
-        const decoded = try decodeMint(body.success).pipe(Effect.option)
+        const decoded = try (decodeMint(body.success) |> Effect.option(%))
         if (Option.isNone(decoded)) return refusal(400, "invalid")
         const { flow, renew } = decoded.value
         if (renew !== undefined) {

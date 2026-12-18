@@ -63,7 +63,7 @@ export const lists = Metric.counter("smithers_cloud_run_lists", {
 export const MAX_REPOSITORIES = 8
 
 const Limit = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: CLOUD_RUNS_LIMIT }))
-const decodeLimit = Schema.decodeUnknownOption(Schema.NumberFromString.pipe(Schema.decodeTo(Limit)))
+const decodeLimit = Schema.decodeUnknownOption(Schema.NumberFromString |> Schema.decodeTo(Limit)(%))
 
 const noStore = { "cache-control": "no-store" }
 
@@ -145,7 +145,7 @@ export const read = <E, R, EE, ER>(
     const readable = new Map<string, boolean>()
     let partial = repoIds.length > MAX_REPOSITORIES
     for (const repoId of repoIds.slice(0, MAX_REPOSITORIES)) {
-      const resolved = try options.roles.resolve(actor, repositoryOf(repoOf(repoId))).pipe(Effect.result)
+      const resolved = try (options.roles.resolve(actor, repositoryOf(repoOf(repoId))) |> Effect.result(%))
       if (resolved._tag === "Failure") {
         const status = RepoRoles.REFUSALS[resolved.failure.code]
         if (status === 503 || resolved.failure.code === "rate_limited") partial = true
@@ -216,10 +216,9 @@ export const read = <E, R, EE, ER>(
       .sort((left, right) => right.createdAtMs - left.createdAtMs)
       .slice(0, limit)
     return { runs, partial, counts: { todo: todos.length, repo: repos.length, system: system.length } }
-  }.pipe(
-    Effect.provide(options.database),
-    Effect.provide(Layer.provide(options.inspection, options.engine)),
-  )
+  }
+    |> Effect.provide(%, options.database)
+    |> Effect.provide(%, Layer.provide(options.inspection, options.engine))
 
 /** `GET /api/cloud-runs?limit=<n>`: the runs on Cloudflare the asker may read, newest first. */
 export const route = <E, R, EE, ER>(options: Parameters<typeof read<E, R, EE, ER>>[2]) =>
@@ -234,12 +233,12 @@ export const route = <E, R, EE, ER>(options: Parameters<typeof read<E, R, EE, ER
         headers: status === 503 ? { ...noStore, "retry-after": String(ShapeAccess.RETRY_AFTER_SECONDS) } : noStore,
       })
     }
-    const response = try effect {
+    const response = try (effect {
       if (request.method !== "GET") {
         fields.outcome = "method"
         return HttpServerResponse.empty({ status: 405, headers: { allow: "GET" } })
       }
-      const actor = try (try Sessions).resolve.pipe(Effect.option)
+      const actor = try ((try Sessions).resolve |> Effect.option(%))
       if (Option.isNone(actor)) return refused(503, "unavailable")
       if (Option.isNone(actor.value)) return refused(401, "authentication")
       const text = new URL(request.url, "http://localhost").searchParams.get("limit")
@@ -252,21 +251,20 @@ export const route = <E, R, EE, ER>(options: Parameters<typeof read<E, R, EE, ER
       fields.repo = listed.counts.repo
       fields.system = listed.counts.system
       return HttpServerResponse.jsonUnsafe({ runs: listed.runs }, { headers: noStore })
-    }.pipe(
-      Effect.catchCause((cause) =>
+    }
+      |> Effect.catchCause(%, (cause) =>
         Effect.sync(() => {
           fields.errorCode = codeOf(Cause.squash(cause))
           return refused(503, "unavailable")
         })
-      ),
-    )
+      ))
     const outcome = String(fields.outcome)
     fields.status = response.status
     fields.durationMs = (try Clock.currentTimeMillis) - startedAt
     try Metric.update(Metric.withAttributes(lists, { outcome }), 1)
     try Effect.annotateCurrentSpan({ "http.response.status_code": response.status, outcome })
-    try Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
+    try (Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
       "runs.cloud.list",
-    ).pipe(Effect.annotateLogs({ ...fields, outcome }))
+    ) |> Effect.annotateLogs(%, { ...fields, outcome }))
     return response
-  }.pipe(Effect.withSpan("runs.cloud.list", { kind: "server" }))
+  } |> Effect.withSpan(%, "runs.cloud.list", { kind: "server" })

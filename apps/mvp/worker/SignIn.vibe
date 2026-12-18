@@ -101,9 +101,9 @@ service CookieReceipt {
 export class RoleChecks extends Context.Service<
   RoleChecks,
   {
-    readonly start: (sessionId: string, generation: number) => Effect.Effect<void>
+    readonly start: (sessionId: string, generation: number) => void!!
     /** Advance the already-admitted durable check when an idle session first returns past expiry. */
-    readonly wait?: (sessionId: string, generation: number) => Effect.Effect<void, unknown>
+    readonly wait?: (sessionId: string, generation: number) => void!unknown
     readonly waitWithin?: Duration.Input
   }
 >()("@smthrs/mvp/auth/RoleChecks") {}
@@ -151,25 +151,22 @@ export const configured = (github?: GitHubAuth["Service"]) =>
     const secret = try Config.option(Config.Redacted("SESSION_SECRET"))
     const encodedSecrets = try Config.option(Config.Redacted("SESSION_SECRETS"))
     const sealSecret = try Config.option(Config.Redacted("SESSION_SEAL_SECRET"))
-    const repository = try Config.schema(repositoryName, "GITHUB_REPOSITORY").pipe(
-      Config.withDefault(DEFAULT_REPOSITORY),
-    )
-    const maxAgeDays = try Config.schema(positive, "SESSION_MAX_AGE_DAYS").pipe(
-      Config.withDefault(SESSION_MAX_AGE_DAYS),
-    )
-    const recheckMinutes = try Config.schema(positive, "ROLE_RECHECK_MINUTES").pipe(
-      Config.withDefault(ROLE_RECHECK_MINUTES),
-    )
+    const repository = try (Config.schema(repositoryName, "GITHUB_REPOSITORY")
+      |> Config.withDefault(%, DEFAULT_REPOSITORY))
+    const maxAgeDays = try (Config.schema(positive, "SESSION_MAX_AGE_DAYS")
+      |> Config.withDefault(%, SESSION_MAX_AGE_DAYS))
+    const recheckMinutes = try (Config.schema(positive, "ROLE_RECHECK_MINUTES")
+      |> Config.withDefault(%, ROLE_RECHECK_MINUTES))
     if (Option.isNone(clientId) || Option.isNone(clientSecret) || (Option.isNone(secret) && Option.isNone(encodedSecrets))) {
       return Option.none<Configured>()
     }
     if (Option.isSome(secret) && Redacted.value(secret.value).length < SessionKeys.MIN_SECRET_LENGTH) {
-      try logError("auth.config").pipe(annotateLogs({ errorCode: "session_secret_too_short" }))
+      try (logError("auth.config") |> annotateLogs(%, { errorCode: "session_secret_too_short" }))
       return Option.none<Configured>()
     }
     const sealing = Option.orElse(sealSecret, () => secret)
     if (Option.isNone(sealing) || Redacted.value(sealing.value).length < SessionKeys.MIN_SECRET_LENGTH) {
-      try logError("auth.config").pipe(annotateLogs({ errorCode: "session_seal_secret_missing" }))
+      try (logError("auth.config") |> annotateLogs(%, { errorCode: "session_seal_secret_missing" }))
       return Option.none<Configured>()
     }
     const signing = Option.isSome(encodedSecrets) ? SessionKeys.decodeSecrets(encodedSecrets.value)
@@ -177,15 +174,14 @@ export const configured = (github?: GitHubAuth["Service"]) =>
         legacy: Redacted.value(Option.getOrThrow(secret)),
       })))
     if (Option.isNone(signing)) {
-      try logError("auth.config").pipe(annotateLogs({ errorCode: "session_secrets_invalid" }))
+      try (logError("auth.config") |> annotateLogs(%, { errorCode: "session_secrets_invalid" }))
       return Option.none<Configured>()
     }
     return Option.some<Configured>({
       keys: try SessionKeys.make(sealing.value, { sealSecret: sealing.value, secrets: signing.value }),
       github: github ??
-        (try GitHubAuth.pipe(
-          Effect.provide(GitHubAuth.layer({ clientId: clientId.value, clientSecret: clientSecret.value })),
-        )),
+        (try (GitHubAuth
+          |> Effect.provide(%, GitHubAuth.layer({ clientId: clientId.value, clientSecret: clientSecret.value })))),
       repository,
       maxAgeSeconds: maxAgeDays * 24 * 60 * 60,
       recheckAfterMs: recheckMinutes * 60 * 1000,
@@ -338,7 +334,7 @@ const sameString = (left: string, right: string) =>
 const reauths = Metric.counter("smithers_auth_reauth", { incremental: true })
 const recordReauth = (outcome: "renewed_in_place" | "new_row", reason: string) => andThen(
   Metric.update(Metric.withAttributes(reauths, { outcome, reason }), 1),
-  logInfo("auth.reauth").pipe(annotateLogs({ outcome, reason })),
+  logInfo("auth.reauth") |> annotateLogs(%, { outcome, reason }),
 )
 
 schema error SignOutNotStarted {
@@ -353,13 +349,12 @@ const startSignOut = (sessionId: string) =>
   flatMap(
     Flows.FlowStarter,
     (starter) => starter.start(RevokeGitHubToken, { executionId: revokeExecutionId(sessionId), payload: { sessionId } }),
-  ).pipe(
-    mapError((error) =>
+  )
+    |> mapError(%, (error) =>
       new SignOutNotStarted({
         errorCode: error._tag === "@smthrs/mvp/flows/StartUnavailable" ? error.errorCode : "conflict",
       })
-    ),
-  )
+    )
 
 /** Why an alias's redemption of a hand-off didn't sign anyone in; logged and counted, shown as "Couldn't sign in." */
 class ArriveFailed extends Schema.TaggedError<ArriveFailed>()("ArriveFailed", {
@@ -401,8 +396,9 @@ export const make = <E, R>(
     const roleFreshMs = try SessionStore.roleFreshMs
     const signingKeyIds = Option.isSome(setup) ? setup.value.keys.keyIds : []
     const withSigningKeys = <A, E2, R2>(effect: A!E2!R2) =>
-      effect.pipe(provideService(SessionStore.SigningKeyIds, signingKeyIds),
-        provideService(SessionStore.RoleFreshMs, roleFreshMs))
+      effect
+        |> provideService(%, SessionStore.SigningKeyIds, signingKeyIds)
+        |> provideService(%, SessionStore.RoleFreshMs, roleFreshMs)
     // Read whether or not sign-in is configured: Alchemy binds a setting only if its plan reads it, and no plan sees
     // SESSION_SECRET, which the stack binds itself, so a read behind `setup` never reached production
     // (worker/ChatApi.bindings.test.ts).
@@ -413,7 +409,7 @@ export const make = <E, R>(
     // Where Install goes (the GitHub App's installation on GitHub), when this deployment signs in with the App.
     const install = Option.isSome(setup) ? try sync(() => installUrl(slug)) : undefined
     // Whether the deployment's own model answers when no Admin set it (decision 0099); a value that doesn't parse is off.
-    const hostedDefault = try HostedModel.hostedModelDefault(options.hostedModel).pipe(orElseSucceed(() => false))
+    const hostedDefault = try (HostedModel.hostedModelDefault(options.hostedModel) |> orElseSucceed(%, () => false))
 
     /** Logs and counts one request's outcome. */
     const record = (route: string, fields: Record<string, string | number>) =>
@@ -428,7 +424,7 @@ export const make = <E, R>(
         ),
         logWithLevel(fields.outcome === "failed" || fields.outcome === "refused" ? "Warn" : "Info")(
           `auth.${route}`,
-        ).pipe(annotateLogs(fields)),
+        ) |> annotateLogs(%, fields),
       )
 
     /** Both cookie and bearer traffic admit the same generation of the durable role recheck. */
@@ -439,14 +435,12 @@ export const make = <E, R>(
       const renewAfter = window - Math.min(ROLE_RECHECK_MARGIN_MS, window / 2)
       const due = live.roleVerifiedAt === null || live.serverNow - live.roleVerifiedAt >= renewAfter
       if (checkedAgo >= renewAfter || (due && checkedAgo >= Math.min(UNCONFIRMED_RECHECK_MS, renewAfter))) {
-        try (try RoleChecks).start(live.home ?? live.id, live.roleCheckedAt).pipe(
-          timeoutOrElse({ duration: ROLE_CHECK_START_DEADLINE, orElse: () =>
-            logWarning("auth.role_check").pipe(
-              annotateLogs({ sessionId: live.home ?? live.id, outcome: "not_started", errorCode: "start_timeout" }),
-              andThen(Metric.update(Metric.withAttributes(requests, { route: "role_check", outcome: "not_started", reason: "start_timeout" }), 1)),
-            ),
-          }),
-        )
+        try ((try RoleChecks).start(live.home ?? live.id, live.roleCheckedAt)
+          |> timeoutOrElse(%, { duration: ROLE_CHECK_START_DEADLINE, orElse: () =>
+            logWarning("auth.role_check")
+              |> annotateLogs(%, { sessionId: live.home ?? live.id, outcome: "not_started", errorCode: "start_timeout" })
+              |> andThen(%, Metric.update(Metric.withAttributes(requests, { route: "role_check", outcome: "not_started", reason: "start_timeout" }), 1)),
+          }))
         return true
       }
       return false
@@ -465,16 +459,16 @@ export const make = <E, R>(
       }
       const checks = try RoleChecks
       if (checks.wait !== undefined) {
-        try checks.wait(live.home ?? live.id, live.roleCheckedAt).pipe(
-          Effect.catch((error) => logWarning("auth.role_check").pipe(
-            annotateLogs({ outcome: "wait_failed", errorCode: codeOf(error) }))),
-          timeoutOrElse({ duration: checks.waitWithin ?? "10 seconds", orElse: () =>
-            logWarning("auth.role_check").pipe(annotateLogs({ outcome: "wait_expired" })) }),
-        )
+        try (checks.wait(live.home ?? live.id, live.roleCheckedAt)
+          |> Effect.catch(%, (error) => logWarning("auth.role_check")
+            |> annotateLogs(%, { outcome: "wait_failed", errorCode: codeOf(error) }))
+          |> timeoutOrElse(%, { duration: checks.waitWithin ?? "10 seconds", orElse: () =>
+            logWarning("auth.role_check") |> annotateLogs(%, { outcome: "wait_expired" }) }))
       }
       const nextStarted = try (try Clock.Clock).monotonicTimeNanos
-      const next = try (lookup ?? SessionStore.findLiveById(live.home ?? live.id).pipe(
-        Effect.provide(database), mapError(() => new Actor.SessionsUnavailable())))
+      const next = try (lookup ?? (SessionStore.findLiveById(live.home ?? live.id)
+        |> Effect.provide(%, database)
+        |> mapError(%, () => new Actor.SessionsUnavailable())))
       return {
         live: Option.map(next, (updated): SessionStore.Live => ({ ...live,
           role: updated.role, roleCheckedAt: updated.roleCheckedAt, roleVerifiedAt: updated.roleVerifiedAt,
@@ -485,24 +479,23 @@ export const make = <E, R>(
     }
 
     const signWithIssuer = effect (keys: SessionKeys.SessionKeys, purpose: SessionKeys.Purpose, value: string, keyId?: string) => {
-        const issuer = keyId ?? (try SessionStore.signingIssuer(keys.keyIds).pipe(Effect.provide(database)))
+        const issuer = keyId ?? (try (SessionStore.signingIssuer(keys.keyIds) |> Effect.provide(%, database)))
         return try keys.sign(purpose, value, issuer)
       }
 
     const recordCookieRejected = andThen(
       Metric.update(Metric.withAttributes(sessionOutcomes, { outcome: "cookie_rejected" }), 1),
-      logInfo("auth.session").pipe(annotateLogs({ outcome: "cookie_rejected" })),
+      logInfo("auth.session") |> annotateLogs(%, { outcome: "cookie_rejected" }),
     )
     const recordStale = andThen(
       Metric.update(Metric.withAttributes(sessionOutcomes, { outcome: "credential_stale" }), 1),
-      logInfo("auth.session").pipe(annotateLogs({ outcome: "credential_stale" })),
+      logInfo("auth.session") |> annotateLogs(%, { outcome: "credential_stale" }),
     )
     const credentialStale = (digest: string, host: string | null, keyId: string) =>
-      SessionStore.credentialStale(digest, host, keyId).pipe(
-        Effect.provide(database),
-        mapError(error => new Actor.SessionsUnavailable({ errorCode: codeOf(error) })),
-        withSigningKeys,
-      )
+      SessionStore.credentialStale(digest, host, keyId)
+        |> Effect.provide(%, database)
+        |> mapError(%, error => new Actor.SessionsUnavailable({ errorCode: codeOf(error) }))
+        |> withSigningKeys(%)
     // Only clients that retain writes through stale credentials may receive this retryable response.
     // Its own generator reads the request: worker-config.test.ts takes the innermost function reading one for the handler.
     const staleResponse = effect {
@@ -528,13 +521,11 @@ export const make = <E, R>(
       // Away from home, an alias session first; a session signed in at this host itself, as before 0130, still reads.
       const away = Option.isSome(handoff) && url.hostname !== handoff.value.host
       if (request.method === "GET" && request.url.split("?")[0] === SESSION_ROUTE) {
-        const renewed = try SessionStore.renew(digest, away ? url.hostname : null, configured.maxAgeSeconds, token.value.keyId).pipe(
-          Effect.provide(database),
-          tapError(error => logError("auth.session").pipe(
-            annotateLogs({ outcome: "error", errorCode: codeOf(error) }),
-          )),
-          mapError(error => new Actor.SessionsUnavailable({ errorCode: codeOf(error) })),
-        )
+        const renewed = try (SessionStore.renew(digest, away ? url.hostname : null, configured.maxAgeSeconds, token.value.keyId)
+          |> Effect.provide(%, database)
+          |> tapError(%, error => logError("auth.session")
+            |> annotateLogs(%, { outcome: "error", errorCode: codeOf(error) }))
+          |> mapError(%, error => new Actor.SessionsUnavailable({ errorCode: codeOf(error) })))
         if (renewed) try record("session", { outcome: "renewed" })
       }
       const lookupStarted = try lookupClock.monotonicTimeNanos
@@ -543,13 +534,12 @@ export const make = <E, R>(
           SessionStore.findHostLive(digest, url.hostname, token.value.keyId),
           (found) => Option.isSome(found) ? succeed(found) : SessionStore.findLive(digest, token.value.keyId),
         )
-        : SessionStore.findLive(digest, token.value.keyId)).pipe(
-        Effect.provide(database),
-        tapError((error) =>
-          logError("auth.session").pipe(annotateLogs({ outcome: "error", errorCode: codeOf(error) }))
-        ),
-        mapError(error => new Actor.SessionsUnavailable({ errorCode: codeOf(error) })),
-      )
+        : SessionStore.findLive(digest, token.value.keyId))
+        |> Effect.provide(%, database)
+        |> tapError(%, (error) =>
+          logError("auth.session") |> annotateLogs(%, { outcome: "error", errorCode: codeOf(error) })
+        )
+        |> mapError(%, error => new Actor.SessionsUnavailable({ errorCode: codeOf(error) }))
       const found = try lookup
       const receipt = Option.isNone(found)
         ? { live: found, lookupStarted }
@@ -560,7 +550,7 @@ export const make = <E, R>(
         return receipt
       }
       return receipt
-    }.pipe(withSigningKeys)
+    } |> withSigningKeys(%)
 
     const guard = <E2, R2>(next: HttpServerResponse.HttpServerResponse!E2!R2) => effect {
       const request = try HttpServerRequest.HttpServerRequest
@@ -572,18 +562,17 @@ export const make = <E, R>(
         [SESSION_ROUTE, SIGN_IN_ROUTE, SIGN_OUT_ROUTE, CALLBACK_ROUTE, ARRIVE_ROUTE, HANDOFF_ROUTE].includes(path)) return try next
       if (Option.isSome(try serviceOption(CookieReceipt))) return try next
       const receipt = try readCookie(setup.value)
-      return try next.pipe(provideService(CookieReceipt, receipt))
-    }.pipe(
-      catchTag("CredentialStale", () => staleResponse),
-      catchTag("@smthrs/mvp/auth/SessionsUnavailable", error => effect {
+      return try (next |> provideService(%, CookieReceipt, receipt))
+    }
+      |> catchTag(%, "CredentialStale", () => staleResponse)
+      |> catchTag(%, "@smthrs/mvp/auth/SessionsUnavailable", error => effect {
         const request = try HttpServerRequest.HttpServerRequest
         if (request.url.split("?")[0] === SIGN_OUT_ROUTE) try record("sign_out", {
           outcome: "failed", reason: "error", errorCode: "errorCode" in error && typeof error.errorCode === "string" ? error.errorCode : "sessions_unavailable",
         })
         return HttpServerResponse.empty({ status: 503, headers: noStore })
-      }),
-      withSigningKeys,
-    )
+      })
+      |> withSigningKeys(%)
 
     // One seed in flight per isolate's SignIn service, claimed before yielding so concurrent requests never join its RPC.
     // Only an admitted seed is remembered: one that fails or times out frees the next request to seed again.
@@ -593,11 +582,11 @@ export const make = <E, R>(
     const admit = <E2, R2>(next: HttpServerResponse.HttpServerResponse!E2!R2,
       preflight?: Parameters<typeof WriteAdmission.afterBody>[1]) => WriteAdmission.afterBody(effect {
       if (Option.isSome(setup)) {
-        try acquireUseRelease(
+        try (acquireUseRelease(
           claimSeed,
           claimed => claimed ? ReplacedTokens.ensure : Effect.void,
           (claimed, exit) => claimed ? Ref.set(maintenance, Exit.isSuccess(exit) ? "admitted" : "idle") : Effect.void,
-        ).pipe(catchCause(() => Effect.void))
+        ) |> catchCause(%, () => Effect.void))
       }
       return try guard(next)
     }, preflight)
@@ -641,7 +630,7 @@ export const make = <E, R>(
         deadline: live.value.deadline,
         session: live.value.sessionTag,
       })
-    }.pipe(withSpan("auth.resolve"))
+    } |> withSpan(%, "auth.resolve")
 
     /**
      * Whether `host` is one sign-in hands sessions to: not `APP_DOMAIN`, and an `APP_ALIASES` host or a verified custom
@@ -652,16 +641,16 @@ export const make = <E, R>(
         ? succeed(false)
         : handoff.value.aliases.has(host)
         ? succeed(true)
-        : Domains.active(host).pipe(Effect.provide(database))
+        : (Domains.active(host) |> Effect.provide(%, database))
 
     /** Records a sign-in that returns to `returnTo` on this origin and sends the browser to GitHub. */
     const toGitHub = (keys: SessionKeys.SessionKeys, github: GitHubAuth["Service"], origin: string, secure: boolean, returnTo: string) =>
       effect {
         const state = try keys.token
         const stateDigest = try digestToken(state)
-        const pkce = try Core.Pkce.createPkcePair().pipe(orDie)
+        const pkce = try (Core.Pkce.createPkcePair() |> orDie(%))
         const redirectUri = `${origin}${CALLBACK_ROUTE}`
-        try SessionStore.beginAttempt({
+        try (SessionStore.beginAttempt({
           stateDigest,
           verifier: try keys.seal(Redacted.make(pkce.codeVerifier), {
             id: stateDigest,
@@ -671,18 +660,17 @@ export const make = <E, R>(
           redirectUri,
           returnTo,
           ttlSeconds: SIGN_IN_TTL_SECONDS,
-        }).pipe(Effect.provide(database))
+        }) |> Effect.provide(%, database))
         try record("sign_in", { outcome: "redirected" })
         return HttpServerResponse.redirect(
           github.authorizeUrl({ state, codeChallenge: pkce.codeChallenge, redirectUri }),
           { status: 302, headers: noStore },
-        ).pipe(
-          HttpServerResponse.setCookieUnsafe(
+        )
+          |> HttpServerResponse.setCookieUnsafe(%,
             cookieNames(secure).signIn,
             try signWithIssuer(keys, "sign_in", state),
             cookieOptions(secure, Duration.seconds(SIGN_IN_TTL_SECONDS)),
-          ),
-        )
+          )
       }
 
     /**
@@ -697,9 +685,8 @@ export const make = <E, R>(
         const { url, origin, secure } = arrival(request)
         try record("sign_in", { outcome: "signed_in", reason: "local_developer" })
         const back = returnPath(url.searchParams.get("return"), origin)
-        return HttpServerResponse.redirect(back, { status: 303, headers: noStore }).pipe(
-          HttpServerResponse.expireCookieUnsafe(cookieNames(secure).devSignedOut, cookieOptions(secure, Duration.zero)),
-        )
+        return HttpServerResponse.redirect(back, { status: 303, headers: noStore })
+          |> HttpServerResponse.expireCookieUnsafe(%, cookieNames(secure).devSignedOut, cookieOptions(secure, Duration.zero))
       }
       if (Option.isNone(setup)) {
         try record("sign_in", { outcome: "failed", reason: "not_configured" })
@@ -726,22 +713,20 @@ export const make = <E, R>(
       return HttpServerResponse.redirect(
         `${url.protocol}//${handoff.value.host}${HANDOFF_ROUTE}?request=${encodeURIComponent(handoffRequest)}${url.searchParams.get("reauth") === "1" ? "&reauth=1" : ""}`,
         { status: 302, headers: noReferrer },
-      ).pipe(
-        HttpServerResponse.setCookieUnsafe(
+      )
+        |> HttpServerResponse.setCookieUnsafe(%,
           cookieNames(secure).handoff,
           try signWithIssuer(keys, "handoff", nonce),
           cookieOptions(secure, Duration.seconds(SIGN_IN_TTL_SECONDS)),
-        ),
-      )
-    }.pipe(
-      catchCause((cause) =>
+        )
+    }
+      |> catchCause(%, (cause) =>
         as(
           record("sign_in", { outcome: "failed", reason: "error", errorCode: codeOf(Cause.squash(cause)) }),
           HttpServerResponse.empty({ status: 503, headers: noStore }),
         )
-      ),
-      withSpan("auth.sign_in"),
-    )
+      )
+      |> withSpan(%, "auth.sign_in")
 
     /**
      * `GET /api/auth/handoff?request=<signed>` at `APP_DOMAIN` (decision 0130): hands this browser's session to the alias
@@ -769,7 +754,7 @@ export const make = <E, R>(
         return HttpServerResponse.empty({ status: 403, headers: noStore })
       }
       const signed = confirming
-        ? new URLSearchParams(try readBounded(request, 4096).pipe(orElseSucceed(() => ""))).get("request")
+        ? new URLSearchParams(try (readBounded(request, 4096) |> orElseSucceed(%, () => ""))).get("request")
         : url.searchParams.get("request")
       const verified = try keys.verify("handoff_request", signed ?? undefined)
       const asked = Option.flatMap(verified, proof => decodeHandoffRequest(proof.value))
@@ -789,7 +774,7 @@ export const make = <E, R>(
         try record("handoff", { outcome: "failed", reason: "sign_in_failed", host })
         return HttpServerResponse.redirect(`${away}${failedPath(returnTo, away)}`, { status: 303, headers: noReferrer })
       }
-      const signedIn = try current.pipe(catchTag("CredentialStale", () => succeedNone))
+      const signedIn = try (current |> catchTag(%, "CredentialStale", () => succeedNone))
       const reauth = url.searchParams.get("reauth") === "1" && Option.isSome(signedIn) &&
         signedIn.value.deadline !== undefined && signedIn.value.serverNow !== undefined &&
         signedIn.value.deadline - signedIn.value.serverNow <= 7 * 86400_000
@@ -806,25 +791,24 @@ export const make = <E, R>(
         })
       }
       const code = try keys.token
-      try SessionStore.beginHandoff({
+      try (SessionStore.beginHandoff({
         codeDigest: try digestToken(code),
         sessionId: signedIn.value.actor.session!,
         host,
         nonceDigest: nonce,
         returnTo,
         ttlSeconds: HANDOFF_CODE_TTL_SECONDS,
-      }).pipe(Effect.provide(database))
+      }) |> Effect.provide(%, database))
       try record("handoff", { outcome: "issued", host })
       return HttpServerResponse.redirect(`${away}${ARRIVE_ROUTE}#code=${code}`, { status: 303, headers: noReferrer })
-    }.pipe(
-      catchCause((cause) =>
+    }
+      |> catchCause(%, (cause) =>
         as(
           record("handoff", { outcome: "failed", reason: "error", errorCode: codeOf(Cause.squash(cause)) }),
           HttpServerResponse.empty({ status: 503, headers: noStore }),
         )
-      ),
-      withSpan("auth.handoff"),
-    )
+      )
+      |> withSpan(%, "auth.handoff")
 
     /**
      * `GET /api/auth/arrive` at an alias: the page that posts a hand-off's code from its fragment back here. `POST` with
@@ -844,7 +828,7 @@ export const make = <E, R>(
       if (request.method !== "POST") return HttpServerResponse.empty({ status: 405, headers: { allow: "GET, POST" } })
       const { keys } = setup.value
       const host = url.hostname
-      const outcome = try effect {
+      const outcome = try (effect {
         // Only this origin's page posts a code: another site's form signs nobody in here (login CSRF). The arrive page
         // sends no referrer, so a browser's post from it says `Origin: null` (Fetch serializes a no-referrer POST's
         // origin as null); then, as with no Origin at all, Fetch Metadata decides.
@@ -853,17 +837,16 @@ export const make = <E, R>(
           ? request.headers["sec-fetch-site"] === "same-origin"
           : claimed === origin
         if (!fromHere) throw new ArriveFailed({ reason: "cross_site" })
-        const body = try readBounded(request, 1024).pipe(mapError(() => new ArriveFailed({ reason: "body" })))
+        const body = try (readBounded(request, 1024) |> mapError(%, () => new ArriveFailed({ reason: "body" })))
         const code = new URLSearchParams(body).get("code")
         if (code === null || code.length === 0) throw new ArriveFailed({ reason: "missing_code" })
         const fromDatabase = <A, E, R2>(effect: A!E!R2, returnTo?: string) =>
-          effect.pipe(
-            mapError((error) =>
+          effect
+            |> mapError(%, (error) =>
               new ArriveFailed({ reason: "database", errorCode: codeOf(error), ...(returnTo === undefined ? {} : { returnTo }) })
-            ),
-          )
+            )
         // Taken before anything is checked, so every attempt spends the code.
-        const taken = try fromDatabase(SessionStore.takeHandoff(try digestToken(code)).pipe(Effect.provide(database)))
+        const taken = try fromDatabase(SessionStore.takeHandoff(try digestToken(code)) |> Effect.provide(%, database))
         if (Option.isNone(taken)) throw new ArriveFailed({ reason: "unknown_code" })
         const { sessionId, nonceDigest, live } = taken.value
         // Another host's code says nothing of where to return here.
@@ -878,7 +861,7 @@ export const make = <E, R>(
         if (Option.isNone(nonce)) throw failing("nonce_missing")
         if (!sameString(try digestToken(nonce.value.value), nonceDigest)) throw failing("nonce_mismatch")
         const stored = <A, E>(effect: A!E!SqlClient.SqlClient) =>
-          fromDatabase(effect.pipe(Effect.provide(database)), returnTo)
+          fromDatabase(effect |> Effect.provide(%, database), returnTo)
         // A pre-0130 home session holds GitHub tokens, so its existing sign-out flow still owns termination.
         // Alias rows are decided under the arrival transaction’s locks below.
         const previous = try keys.verify("session", request.cookies[names.session])
@@ -886,9 +869,8 @@ export const make = <E, R>(
           const digest = try digestToken(previous.value.value)
           const pending = try stored(SessionStore.signingOut(digest))
           if (Option.isSome(pending)) {
-            try startSignOut(pending.value).pipe(
-              mapError((error) => failing("sign_out_not_started", error.errorCode)),
-            )
+            try (startSignOut(pending.value)
+              |> mapError(%, (error) => failing("sign_out_not_started", error.errorCode)))
             try stored(SessionStore.revoke({ id: pending.value }, "sign_out"))
           }
         }
@@ -899,16 +881,14 @@ export const make = <E, R>(
         const token = issued.value.renewed ? Option.getOrThrow(previous).value : freshToken
         try recordReauth(issued.value.renewed ? "renewed_in_place" : "new_row", issued.value.renewed ? "eligible_alias" : "ineligible_alias")
         return { returnTo, cookie: try keys.sign("session", token, issued.value.key), deadline: issued.value.deadline }
-      }.pipe(
-        catchDefect((defect) => fail(new ArriveFailed({ reason: "error", errorCode: codeOf(defect) }))),
-        result,
-      )
+      }
+        |> catchDefect(%, (defect) => fail(new ArriveFailed({ reason: "error", errorCode: codeOf(defect) })))
+        |> result(%))
       if (outcome._tag === "Success") {
         try record("arrive", { outcome: "signed_in", host })
-        return HttpServerResponse.redirect(returnPath(outcome.success.returnTo, origin), { status: 303, headers: noReferrer }).pipe(
-          HttpServerResponse.setCookieUnsafe(names.session, outcome.success.cookie, sessionCookieOptions(secure, outcome.success.deadline)),
-          HttpServerResponse.expireCookieUnsafe(names.handoff, cookieOptions(secure, Duration.zero)),
-        )
+        return HttpServerResponse.redirect(returnPath(outcome.success.returnTo, origin), { status: 303, headers: noReferrer })
+          |> HttpServerResponse.setCookieUnsafe(%, names.session, outcome.success.cookie, sessionCookieOptions(secure, outcome.success.deadline))
+          |> HttpServerResponse.expireCookieUnsafe(%, names.handoff, cookieOptions(secure, Duration.zero))
       }
       const failure = outcome.failure
       try record("arrive", {
@@ -918,9 +898,8 @@ export const make = <E, R>(
         ...(failure.errorCode === undefined ? {} : { errorCode: failure.errorCode }),
       })
       if (failure.reason === "cross_site") return HttpServerResponse.empty({ status: 403, headers: noStore })
-      return HttpServerResponse.redirect(failedPath(failure.returnTo ?? "/", origin), { status: 303, headers: noReferrer })
-        .pipe(HttpServerResponse.expireCookieUnsafe(names.handoff, cookieOptions(secure, Duration.zero)))
-    }.pipe(withSpan("auth.arrive"))
+      return HttpServerResponse.redirect(failedPath(failure.returnTo ?? "/", origin), { status: 303, headers: noReferrer }) |> HttpServerResponse.expireCookieUnsafe(%, names.handoff, cookieOptions(secure, Duration.zero))
+    } |> withSpan(%, "auth.arrive")
 
     /** `GET /api/auth/callback?code&state`: GitHub's answer. Signs the browser in, or sends it back saying so. */
     const callback = effect {
@@ -928,7 +907,7 @@ export const make = <E, R>(
       const { url, origin, secure } = arrival(request)
       const names = cookieNames(secure)
       const startedAt = try Clock.currentTimeMillis
-      const outcome = try effect {
+      const outcome = try (effect {
         if (request.method !== "GET") throw new CallbackFailed({ reason: "method" })
         if (Option.isNone(setup)) throw new CallbackFailed({ reason: "not_configured" })
         const { keys, github, repository, maxAgeSeconds } = setup.value
@@ -939,10 +918,9 @@ export const make = <E, R>(
           throw new CallbackFailed({ reason: "state_mismatch" })
         }
         const stateDigest = try digestToken(state)
-        const attempt = try SessionStore.takeAttempt(stateDigest).pipe(
-          Effect.provide(database),
-          mapError((error) => new CallbackFailed({ reason: "database", errorCode: codeOf(error) })),
-        )
+        const attempt = try (SessionStore.takeAttempt(stateDigest)
+          |> Effect.provide(%, database)
+          |> mapError(%, (error) => new CallbackFailed({ reason: "database", errorCode: codeOf(error) })))
         if (Option.isNone(attempt)) throw new CallbackFailed({ reason: "replayed" })
         const { returnTo, redirectUri, verifier, live } = attempt.value
         const failing = (reason: string) => new CallbackFailed({ reason, returnTo })
@@ -950,27 +928,25 @@ export const make = <E, R>(
         if (url.searchParams.get("error") !== null) throw failing("denied")
         const code = url.searchParams.get("code")
         if (code === null || code.length === 0) throw failing("invalid")
-        const codeVerifier = try keys.open(verifier, { id: stateDigest, name: "pkce_verifier", version: 1 }).pipe(
-          mapError(() => failing("unreadable")),
-        )
+        const codeVerifier = try (keys.open(verifier, { id: stateDigest, name: "pkce_verifier", version: 1 })
+          |> mapError(%, () => failing("unreadable")))
         const previous = try keys.verify("session", request.cookies[names.session])
         const fromGitHub = <A>(effect: A!GitHubRefused) =>
           mapError(effect, (error) => failing(`${error.step}_${error.reason}`))
         const tokens = try fromGitHub(github.exchange({ code: Redacted.make(code), codeVerifier, redirectUri }))
         // Until issuance commits, this callback owns the pair. Failed sign-in must hand it to durable cleanup.
         const discardedId = try newSessionId
-        const signedIn = try effect {
+        const signedIn = try (effect {
           const user = try fromGitHub(github.user(tokens.accessToken))
-          const roleGeneration = try SessionStore.roleObservation.pipe(
-            Effect.provide(database),
-            mapError((error) => new CallbackFailed({ reason: "database", returnTo, errorCode: codeOf(error) })),
-          )
+          const roleGeneration = try (SessionStore.roleObservation
+            |> Effect.provide(%, database)
+            |> mapError(%, (error) => new CallbackFailed({ reason: "database", returnTo, errorCode: codeOf(error) })))
           // The role is GitHub's answer for the repository, never more and never less (decision 0007): deployment
           // authority (worker/DeploymentPolicy.vibe) grants no repository role.
           const role = roleOf(try fromGitHub(github.permission(tokens.accessToken, repository)))
           const freshId = try newSessionId
           const freshToken = try keys.token
-          return try SessionStore.issuance(effect {
+          return try (SessionStore.issuance(effect {
             const personId = try SessionStore.upsertPerson({ id: try newSessionId, githubId: user.id, login: user.login })
             const candidate = Option.isNone(previous) ? Option.none<{ id: string; eligible: boolean }>()
               : try SessionStore.reauthCandidate(try digestToken(previous.value.value), personId, previous.value.keyId, keys.keyIds)
@@ -980,9 +956,10 @@ export const make = <E, R>(
               const held = try SessionStore.held(candidate.value.id)
               if (Option.isSome(held) && held.value.access !== null) {
                 // Pre-migration rows have no pair digest. Opening their pinned seal recovers it without exposing the token.
-                const pairDigest = held.value.pairDigest ?? (try keys.open(held.value.access,
-                  { id: candidate.value.id, name: "github_access", version: 1 }).pipe(map(value => SessionKeys.digest(Redacted.value(value))),
-                    catchTag("/control/PersistenceError", () => succeed(null))))
+                const pairDigest = held.value.pairDigest ?? (try (keys.open(held.value.access,
+                  { id: candidate.value.id, name: "github_access", version: 1 })
+                  |> map(%, value => SessionKeys.digest(Redacted.value(value)))
+                    |> catchTag(%, "/control/PersistenceError", () => succeed(null))))
                 if (pairDigest === null) {
                   try SessionStore.revoke(candidate.value, "unreadable")
                   renewed = false
@@ -1008,53 +985,49 @@ export const make = <E, R>(
             const live = try SessionStore.findLive(try digestToken(token))
             if (Option.isNone(live)) throw new CallbackFailed({ reason: "expired", returnTo })
             return { personId, sessionId, role: effectiveRole, deadline: live.value.deadline, cookieKey: live.value.cookieKey, token, pending, renewed }
-          }).pipe(
-            Effect.provide(database),
-            mapError((error) => new CallbackFailed({ reason: error instanceof SessionStore.IssuerUnconfigured ? "issuer_unconfigured" : "database", returnTo, errorCode: codeOf(error) })),
-          )
-        }.pipe(onError(() => effect {
+          })
+            |> Effect.provide(%, database)
+            |> mapError(%, (error) => new CallbackFailed({ reason: error instanceof SessionStore.IssuerUnconfigured ? "issuer_unconfigured" : "database", returnTo, errorCode: codeOf(error) })))
+        } |> onError(%, () => effect {
           const access = try keys.seal(tokens.accessToken, { id: discardedId, name: "github_access", version: 1 })
           const refresh = tokens.refreshToken === null ? null : try keys.seal(tokens.refreshToken, { id: discardedId, name: "github_refresh", version: 1 })
-          const pending = try SessionStore.enqueueCleanup({ sessionId: discardedId,
-            pairDigest: try digestToken(Redacted.value(tokens.accessToken)), access, refresh }).pipe(Effect.provide(database))
+          const pending = try (SessionStore.enqueueCleanup({ sessionId: discardedId,
+            pairDigest: try digestToken(Redacted.value(tokens.accessToken)), access, refresh }) |> Effect.provide(%, database))
           if (Option.isSome(pending)) try ReplacedTokens.start(pending.value)
-        }.pipe(catchCause(() => andThen(
+        } |> catchCause(%, () => andThen(
           Metric.update(Metric.withAttributes(ReplacedTokens.cleanups, { outcome: "failed" }), 1),
-          logWarning("auth.token_cleanup").pipe(annotateLogs({ outcome: "failed" })),
-        )))))
+          logWarning("auth.token_cleanup") |> annotateLogs(%, { outcome: "failed" }),
+        ))))
         // Commit the cleanup request before admitting its flow. A refused start leaves it for the alarm's sweeper.
         try forEach(signedIn.pending, ReplacedTokens.start, { discard: true })
         try recordReauth(signedIn.renewed ? "renewed_in_place" : "new_row", signedIn.renewed ? "eligible" : "ineligible")
         // Whether GitHub showed a page, after one of our revocations or not (decision 0165). It never fails sign-in.
-        try SessionStore.tokenHistory(signedIn.personId, signedIn.sessionId).pipe(
-          Effect.provide(database),
-          flatMap((history) => GitHub.Auth.Consent.observe({
+        try (SessionStore.tokenHistory(signedIn.personId, signedIn.sessionId)
+          |> Effect.provide(%, database)
+          |> flatMap(%, (history) => GitHub.Auth.Consent.observe({
             page: GitHub.Auth.Consent.pageOf(request.headers.referer, GitHub.Auth.Consent.githubOrigin(github)),
             ...history,
             path: "sign_in",
-          })),
-          Effect.catch((error) => logWarning("auth.github.consent").pipe(annotateLogs({ outcome: "failed", errorCode: codeOf(error) }))),
-        )
+          }))
+          |> Effect.catch(%, (error) => logWarning("auth.github.consent") |> annotateLogs(%, { outcome: "failed", errorCode: codeOf(error) })))
         return { ...signedIn, returnTo, cookie: try keys.sign("session", signedIn.token, signedIn.cookieKey) }
-      }.pipe(
+      }
         // A bug: logged by its name, and the browser told sign-in failed.
-        catchDefect((defect) =>
+        |> catchDefect(%, (defect) =>
           fail(new CallbackFailed({ reason: "error", errorCode: codeOf(defect) }))
-        ),
-        result,
-      )
+        )
+        |> result(%))
       const durationMs = (try Clock.currentTimeMillis) - startedAt
       if (outcome._tag === "Success") {
         const { personId, role, returnTo, cookie, deadline } = outcome.success
         try record("callback", { outcome: "signed_in", personId, role: role ?? "none", durationMs })
-        return HttpServerResponse.redirect(returnPath(returnTo, origin), { status: 303, headers: noStore }).pipe(
-          HttpServerResponse.setCookieUnsafe(
+        return HttpServerResponse.redirect(returnPath(returnTo, origin), { status: 303, headers: noStore })
+          |> HttpServerResponse.setCookieUnsafe(%,
             names.session,
             cookie,
             sessionCookieOptions(secure, deadline),
-          ),
-          HttpServerResponse.expireCookieUnsafe(names.signIn, cookieOptions(secure, Duration.zero)),
-        )
+          )
+          |> HttpServerResponse.expireCookieUnsafe(%, names.signIn, cookieOptions(secure, Duration.zero))
       }
       const failure = outcome.failure
       try record("callback", {
@@ -1063,9 +1036,8 @@ export const make = <E, R>(
         durationMs,
         ...(failure.errorCode === undefined ? {} : { errorCode: failure.errorCode }),
       })
-      return HttpServerResponse.redirect(failedPath(failure.returnTo ?? "/", origin), { status: 303, headers: noStore })
-        .pipe(HttpServerResponse.expireCookieUnsafe(names.signIn, cookieOptions(secure, Duration.zero)))
-    }.pipe(withSpan("auth.callback"))
+      return HttpServerResponse.redirect(failedPath(failure.returnTo ?? "/", origin), { status: 303, headers: noStore }) |> HttpServerResponse.expireCookieUnsafe(%, names.signIn, cookieOptions(secure, Duration.zero))
+    } |> withSpan(%, "auth.callback")
 
     /** `POST /api/auth/sign-out`: ends this browser's session, from this site only. */
     const signOut = effect {
@@ -1090,31 +1062,29 @@ export const make = <E, R>(
       if (expected !== NO_DEVICE_DATA && (expected !== undefined || request.headers.cookie !== undefined)) {
         const owner = Option.isNone(setup)
           ? Option.map(try current, (signed) => signed.actor.subject.id)
-          : try effect {
+          : try (effect {
             const token = try setup.value.keys.verify("session", request.cookies[names.session])
             if (Option.isNone(token)) return Option.none<string>()
             const digest = try digestToken(token.value.value)
             const atAlias = away ? try SessionStore.hostOwnerOf(digest, hostname) : Option.none<string>()
             return Option.isSome(atAlias) ? atAlias : try SessionStore.ownerOf(digest)
-          }.pipe(Effect.provide(database))
+          } |> Effect.provide(%, database))
         if (Option.isSome(owner) && (expected === undefined || owner.value !== expected)) {
           try record("sign_out", { outcome: "refused", reason: expected === undefined ? "unbound" : "other_person" })
           return HttpServerResponse.empty({ status: 403, headers: noStore })
         }
       }
-      const signedOut = HttpServerResponse.empty({ status: 204, headers: noStore }).pipe(
-        HttpServerResponse.expireCookieUnsafe(names.session, cookieOptions(secure, Duration.zero)),
-      )
+      const signedOut = HttpServerResponse.empty({ status: 204, headers: noStore })
+        |> HttpServerResponse.expireCookieUnsafe(%, names.session, cookieOptions(secure, Duration.zero))
       if (Option.isNone(setup) && options.fallback !== undefined) {
         // Local development: the developer stays signed out until they sign in again.
         try record("sign_out", { outcome: "signed_out", reason: "local_developer" })
-        return signedOut.pipe(
-          HttpServerResponse.setCookieUnsafe(
+        return signedOut
+          |> HttpServerResponse.setCookieUnsafe(%,
             names.devSignedOut,
             "1",
             cookieOptions(secure, Duration.days(SESSION_MAX_AGE_DAYS)),
-          ),
-        )
+          )
       }
       const token = Option.isNone(setup)
         ? Option.none<SessionKeys.Verified>()
@@ -1122,7 +1092,7 @@ export const make = <E, R>(
       // At an alias, signing out ends this alias's session only; its home session and every other alias's stay
       // (decision 0130). Nothing to revoke on GitHub: an alias session holds no token.
       const ended = Option.isSome(token) && away
-        ? try SessionStore.revokeHost(try digestToken(token.value.value), hostname).pipe(Effect.provide(database))
+        ? try (SessionStore.revokeHost(try digestToken(token.value.value), hostname) |> Effect.provide(%, database))
         : Option.none<string>()
       if (Option.isSome(ended)) {
         try record("sign_out", { outcome: "signed_out", reason: "alias" })
@@ -1134,27 +1104,26 @@ export const make = <E, R>(
       // so it is refused at once; the flow ends it again, which changes nothing, and revokes its GitHub token.
       const pending = Option.isNone(token)
         ? Option.none<string>()
-        : try SessionStore.signingOut(try digestToken(token.value.value)).pipe(Effect.provide(database))
+        : try (SessionStore.signingOut(try digestToken(token.value.value)) |> Effect.provide(%, database))
       if (Option.isSome(pending)) {
         try startSignOut(pending.value)
-        try SessionStore.revoke({ id: pending.value }, "sign_out").pipe(Effect.provide(database))
+        try (SessionStore.revoke({ id: pending.value }, "sign_out") |> Effect.provide(%, database))
       }
       try record("sign_out", { outcome: Option.isSome(pending) ? "signed_out" : "no_session" })
       return signedOut
-    }.pipe(
-      catchIf((error): error is SignOutNotStarted => error instanceof SignOutNotStarted, (error) =>
+    }
+      |> catchIf(%, (error): error is SignOutNotStarted => error instanceof SignOutNotStarted, (error) =>
         as(
           record("sign_out", { outcome: "failed", reason: "not_started", errorCode: error.errorCode }),
           HttpServerResponse.empty({ status: 503, headers: noStore }),
-        )),
-      catchCause((cause) =>
+        ))
+      |> catchCause(%, (cause) =>
         as(
           record("sign_out", { outcome: "failed", reason: "error", errorCode: codeOf(Cause.squash(cause)) }),
           HttpServerResponse.empty({ status: 503, headers: noStore }),
         )
-      ),
-      withSpan("auth.sign_out"),
-    )
+      )
+      |> withSpan(%, "auth.sign_out")
 
     /**
      * `GET /api/auth/session`: who this browser is signed in as, and whether the deployment's own model answers them
@@ -1167,26 +1136,23 @@ export const make = <E, R>(
       const request = try HttpServerRequest.HttpServerRequest
       if (request.method !== "GET") return HttpServerResponse.empty({ status: 405, headers: { allow: "GET" } })
       const signed = try current
-      const hostedModel = try HostedModel.enabled(hostedDefault).pipe(
-        Effect.provide(database),
-        catchCause((cause) =>
+      const hostedModel = try (HostedModel.enabled(hostedDefault)
+        |> Effect.provide(%, database)
+        |> catchCause(%, (cause) =>
           as(record("session", { outcome: "failed", reason: "hosted_model", errorCode: codeOf(Cause.squash(cause)) }), true)
-        ),
-      )
+        ))
       // The home conversation is every signed-in person's own (decision 0110, the data gate): its rows show on their
       // devices by this id, with no repository's say. None when the home branch doesn't exist yet.
       const homeConversationId = Option.isSome(signed)
-        ? try Conversations.home.pipe(
-          Effect.provide(database),
+        ? try (Conversations.home
+          |> Effect.provide(%, database)
           // A deployment with no home repository configured, or a database that can't say, names none.
-          catchCause(() => succeed(undefined)),
-        )
+          |> catchCause(%, () => succeed(undefined)))
         : undefined
       const compute = Option.isSome(signed)
-        ? try ComputeAccess.sessionSummary(signed.value.actor).pipe(
-          Effect.provide(database),
-          catchCause(() => succeed(undefined)),
-        )
+        ? try (ComputeAccess.sessionSummary(signed.value.actor)
+          |> Effect.provide(%, database)
+          |> catchCause(%, () => succeed(undefined)))
         : undefined
       const state: SessionState = Option.isSome(signed)
         ? {
@@ -1209,26 +1175,24 @@ export const make = <E, R>(
         }
         : { signedIn: false, available: Option.isSome(setup) || options.fallback !== undefined, hostedModel }
       return HttpServerResponse.jsonUnsafe({ ...state, ...(prior === undefined ? {} : { prior }) }, { status: 200, headers: noStore })
-    }.pipe(
-      catchTag("CredentialStale", () => succeed(HttpServerResponse.jsonUnsafe({ credential: "stale", ...(prior === undefined ? {} : { prior }) }, { status: 200, headers: noStore }))),
-      catchTag("@smthrs/mvp/auth/SessionsUnavailable", () =>
+    }
+      |> catchTag(%, "CredentialStale", () => succeed(HttpServerResponse.jsonUnsafe({ credential: "stale", ...(prior === undefined ? {} : { prior }) }, { status: 200, headers: noStore })))
+      |> catchTag(%, "@smthrs/mvp/auth/SessionsUnavailable", () =>
         succeed(prior === undefined ? HttpServerResponse.empty({ status: 503, headers: noStore })
-          : HttpServerResponse.jsonUnsafe({ prior }, { status: 503, headers: noStore }))),
-      withSpan("auth.session"),
-    )
+          : HttpServerResponse.jsonUnsafe({ prior }, { status: 503, headers: noStore })))
+      |> withSpan(%, "auth.session")
 
     const session = effect {
       const request = try HttpServerRequest.HttpServerRequest
       const tag = request.headers["x-smithers-session-tag"]
-      const prior = request.method !== "GET" || tag === undefined ? undefined : try SessionPrior.read(tag).pipe(
-        Effect.provide(database),
-        catchCause(() => succeed("failed" as const)),
-        tap(outcome => andThen(
+      const prior = request.method !== "GET" || tag === undefined ? undefined : try (SessionPrior.read(tag)
+        |> Effect.provide(%, database)
+        |> catchCause(%, () => succeed("failed" as const))
+        |> tap(%, outcome => andThen(
           Metric.update(Metric.withAttributes(Metric.counter("smithers_auth_session_prior", { incremental: true }), { outcome }), 1),
-          logInfo("auth.session_prior").pipe(annotateLogs({ outcome })),
-        )),
-        withSpan("auth.session_prior"),
-      )
+          logInfo("auth.session_prior") |> annotateLogs(%, { outcome }),
+        ))
+        |> withSpan(%, "auth.session_prior"))
       return try sessionAnswer(prior)
     }
 
@@ -1267,7 +1231,7 @@ export const make = <E, R>(
       : try SessionKeys.make(
         Option.isSome(devSecret)
           ? devSecret.value
-          : Redacted.make(try Core.Pkce.createCodeVerifier(48).pipe(orDie)),
+          : Redacted.make(try (Core.Pkce.createCodeVerifier(48) |> orDie(%))),
       )
     const local = [options.fallback, ...Object.values(options.teammates ?? {})]
 
@@ -1277,13 +1241,12 @@ export const make = <E, R>(
         ? succeed(
           Option.fromNullishOr(
             local.find((signed) => signed?.actor.subject.id === claims.sub) ?? options.newcomer?.(claims.sub),
-          ).pipe(
-            Option.map((signed) => ({ ...signed.actor, login: signed.login })),
-          ),
+          )
+            |> Option.map(%, (signed) => ({ ...signed.actor, login: signed.login })),
         )
         : claims.sid === undefined
         ? succeedNone
-        : effect {
+        : (effect {
           const lookupClock = try Clock.Clock
           const lookupStarted = try lookupClock.monotonicTimeNanos
           const found = try SessionStore.findLiveById(claims.sid!)
@@ -1299,13 +1262,12 @@ export const make = <E, R>(
           }
           return Option.some<Actor.Actor>({ subject: { kind: "person", id: live.personId },
             role: live.role, session: live.id, cookieKey: live.cookieKey, login: live.login })
-        }.pipe(
-          Effect.provide(database),
-          tapError((error) =>
-            logError("auth.session").pipe(annotateLogs({ outcome: "error", errorCode: codeOf(error) }))
-          ),
-          mapError(error => new Actor.SessionsUnavailable({ errorCode: codeOf(error) })),
-        )
+        }
+          |> Effect.provide(%, database)
+          |> tapError(%, (error) =>
+            logError("auth.session") |> annotateLogs(%, { outcome: "error", errorCode: codeOf(error) })
+          )
+          |> mapError(%, error => new Actor.SessionsUnavailable({ errorCode: codeOf(error) })))
 
     /**
      * `Actor.Sessions` and `RunCredentials`: a request carrying a run credential is that run's, and never falls back to
@@ -1317,44 +1279,41 @@ export const make = <E, R>(
           keys: {
             ...runKeys,
             sign: (purpose, value, keyId) => Option.isNone(setup) ? runKeys.sign(purpose, value, keyId)
-              : signWithIssuer(runKeys, purpose, value, keyId).pipe(Effect.provide(context), orDie),
+              : (signWithIssuer(runKeys, purpose, value, keyId) |> Effect.provide(%, context) |> orDie(%)),
           },
-          person: (claims) => personOf(claims).pipe(withSigningKeys, Effect.provide(context)),
+          person: (claims) => personOf(claims) |> withSigningKeys(%) |> Effect.provide(%, context),
         })
-        return Context.make(RunCredentials.RunCredentials, credentials).pipe(
-          Context.add(SessionStore.SigningKeyIds, signingKeyIds),
-          Context.add(SessionStore.RoleFreshMs, roleFreshMs),
-          Context.add(
+        return Context.make(RunCredentials.RunCredentials, credentials)
+          |> Context.add(%, SessionStore.SigningKeyIds, signingKeyIds)
+          |> Context.add(%, SessionStore.RoleFreshMs, roleFreshMs)
+          |> Context.add(%,
             Actor.Sessions,
             (() => {
-              const authorized = current.pipe(flatMap((signed) =>
+              const authorized = current |> flatMap(%, (signed) =>
                 Option.isSome(signed) && signed.value.roleConfirmed === false
-                  ? fail(new Actor.SessionsUnavailable()) : succeed(signed)))
-              const person = authorized.pipe(
-                map(Option.map((signed) => ({ ...signed.actor, login: signed.login }))),
-                catchTag("CredentialStale", () => succeedNone),
-                Effect.provide(context),
-              )
+                  ? fail(new Actor.SessionsUnavailable()) : succeed(signed))
+              const person = authorized
+                |> map(%, Option.map((signed) => ({ ...signed.actor, login: signed.login })))
+                |> catchTag(%, "CredentialStale", () => succeedNone)
+                |> Effect.provide(%, context)
               // The cookie's person also carries when its session ends and the database's clock as it read that, for a
               // read that answers with its deadline.
-              const cookiePerson = authorized.pipe(
-                map(Option.map((signed): Actor.Actor => ({
+              const cookiePerson = authorized
+                |> map(%, Option.map((signed): Actor.Actor => ({
                   ...signed.actor,
                   login: signed.login,
                   ...(signed.expiresAt === undefined || signed.serverNow === undefined
                     ? {}
                     : { expiry: { at: signed.expiresAt, now: signed.serverNow } }),
-                }))),
-                catchTag("CredentialStale", () => succeedNone),
-                Effect.provide(context),
-              )
+                })))
+                |> catchTag(%, "CredentialStale", () => succeedNone)
+                |> Effect.provide(%, context)
               return Actor.Sessions.of({
                 resolve: RunCredentials.resolveWith(credentials, person),
                 resolveCookie: RunCredentials.resolveCookieWith(cookiePerson),
               })
             })(),
-          ),
-        )
+          )
       }),
     )
 

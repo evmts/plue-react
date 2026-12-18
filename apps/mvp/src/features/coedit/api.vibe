@@ -34,32 +34,28 @@ export const postUpdate = (origin: string, textId: string, request: UpdateReques
   effect {
     const client = try HttpClient.HttpClient
     const route = try Effect.sync(() => textRoute(textId))
-    const response = try client
+    const response = try (client
       .execute(
-        HttpClientRequest.post(`${origin}${route}`).pipe(
-          HttpClientRequest.bodyJsonUnsafe(request),
+        HttpClientRequest.post(`${origin}${route}`)
+          |> HttpClientRequest.bodyJsonUnsafe(%, request)
           // A 401 is checked against the session first: an update is queued, so it can be held (writes.ts).
-          HttpClientRequest.setHeader(CONFIRM_401_HEADER, "1"),
-        ),
-      )
-      .pipe(Effect.catch(() => Effect.fail(new UpdateNotTaken({}))))
+          |> HttpClientRequest.setHeader(%, CONFIRM_401_HEADER, "1"),
+      ) |> Effect.catch(%, () => Effect.fail(new UpdateNotTaken({}))))
     try Effect.annotateCurrentSpan({ "http.response.status_code": response.status })
     if (response.status !== 200) {
-      const refused = try response.json.pipe(Effect.option, Effect.map(Option.flatMap(decodeRefusal)))
+      const refused = try (response.json |> Effect.option(%) |> Effect.map(%, Option.flatMap(decodeRefusal)))
       throw new UpdateNotTaken({
         status: response.status,
         ...(Option.isSome(refused) ? { code: refused.value.code } : {}),
         ...(try Effect.sync(() => sessionCheckOf(response.headers))),
       })
     }
-    return try response.json.pipe(
-      Effect.flatMap(decodeTaken),
-      Effect.catch(() => Effect.fail(new UpdateNotTaken({ status: response.status }))),
-    )
-  }.pipe(
+    return try (response.json
+      |> Effect.flatMap(%, decodeTaken)
+      |> Effect.catch(%, () => Effect.fail(new UpdateNotTaken({ status: response.status }))))
+  }
     // Interrupting the request aborts its fetch, so a stalled body stops too.
-    Effect.timeoutOrElse({ duration: within, orElse: () => Effect.fail(new UpdateNotTaken({})) }),
-  )
+    |> Effect.timeoutOrElse(%, { duration: within, orElse: () => Effect.fail(new UpdateNotTaken({})) })
 
 /**
  * ChatApi's text route, as a service: the one way the browser writes to a text. Tests of a route that fails provide a
@@ -71,7 +67,7 @@ export class TextsClient extends Context.Service<
     readonly write: (
       textId: string,
       request: UpdateRequest,
-    ) => Effect.Effect<{ readonly txid: number | null }, UpdateNotTaken>
+    ) => { readonly txid: number | null }!UpdateNotTaken
   }
 >()("@smthrs/mvp/coedit/TextsClient") {
   /** The real client: ChatApi at `origin`, with `within` for each whole request. */
@@ -81,9 +77,8 @@ export class TextsClient extends Context.Service<
       Effect.map(HttpClient.HttpClient, (client) =>
         TextsClient.of({
           write: (textId, request) =>
-            postUpdate(options.origin, textId, request, options.within).pipe(
-              Effect.provideService(HttpClient.HttpClient, client),
-            ),
+            postUpdate(options.origin, textId, request, options.within)
+              |> Effect.provideService(%, HttpClient.HttpClient, client),
         })),
     )
 }

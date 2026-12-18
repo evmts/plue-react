@@ -81,13 +81,12 @@ const sessionFor = effect (target: Target) => {
       const server = try servers.open({
         paths: target.paths,
         read: (path) =>
-          client.blob(target.owner, target.name, target.sha, path).pipe(
-            map((blob) => {
+          client.blob(target.owner, target.name, target.sha, path)
+            |> map(%, (blob) => {
               const text = textOf(blob.bytes)
               if (text !== undefined) texts.set(path, text)
               return text
             }),
-          ),
       })
       try Metric.update(sessions, 1)
       return { key, server, texts, paths: new Set(target.paths) } satisfies Session

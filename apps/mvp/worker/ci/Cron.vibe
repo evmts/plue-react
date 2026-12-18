@@ -45,7 +45,7 @@ export const WINDOW = Duration.minutes(1)
  * through the durable writer. Building it applies the package's migrations.
  */
 export const storeOn = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) =>
-  SqlTriggerStore.layer.pipe(Layer.provide(DurableWriter.layer().pipe(Layer.provideMerge(database))))
+  SqlTriggerStore.layer |> Layer.provide(%, DurableWriter.layer() |> Layer.provideMerge(%, database))
 
 /** A default-branch push's sync: its delivery and the repository. */
 export const SyncRequest = Schema.Struct({
@@ -170,15 +170,14 @@ export const Tick = Flow.make("triggers/Tick", {
   success: Schema.Void,
   error: Schema.Union([ScheduleUnavailable, Sleep.SleepRequestInvalid]),
   body: Node.capture({ since: Since.name, fire: Fire.name }, ({ from, until }: Flows.Window) =>
-    Since.call({ from }).pipe(
-      Node.bindPlanned(Node.capture(
+    Since.call({ from })
+      |> Node.bindPlanned(%, Node.capture(
         { fire: Fire.name, from },
         function(this: { readonly from: number }, since) {
           return Fire.call({ from: this.from, since })
         },
-      )),
-      Node.andThen(Sleep.action.call({ until })),
-    )),
+      ))
+      |> Node.andThen(%, Sleep.action.call({ until }))),
 })
 
 /** Sync deliveries, by `outcome` (`registered`, `unreadable`, `not_allowed`). */
@@ -234,9 +233,8 @@ export const runner = <E, R>(services: Services<E, R>): Scheduler.RunnerService!
   const record = (outcome: "started" | "not_allowed" | "refused" | "unavailable", fields: Record<string, string>) =>
     Effect.andThen(
       Metric.update(Metric.withAttributes(starts, { outcome }), 1),
-      Effect.logWithLevel(outcome === "started" ? "Info" : "Warn")("ci.schedule.start").pipe(
-        Effect.annotateLogs({ ...fields, outcome }),
-      ),
+      Effect.logWithLevel(outcome === "started" ? "Info" : "Warn")("ci.schedule.start")
+        |> Effect.annotateLogs(%, { ...fields, outcome }),
     )
   const start = ({ input, idempotencyKey }: Scheduler.StartInput) =>
     effect {
@@ -273,20 +271,19 @@ export const runner = <E, R>(services: Services<E, R>): Scheduler.RunnerService!
       try sql.withTransaction(RepoRuns.record({
         execution: executionId, repoId: `github/${repo.toLowerCase()}`, flow, sha: sha.value, ref, event: "schedule",
         launchedBy: "github",
-      }).pipe(Effect.andThen(services.start(RepoFlow.Run, { executionId, payload }))))
+      }) |> Effect.andThen(%, services.start(RepoFlow.Run, { executionId, payload })))
       try record("started", fields)
       return executionId
-    }.pipe(
-      Effect.provide(services.database),
-      Effect.catchCause(effect (cause) => {
+    }
+      |> Effect.provide(%, services.database)
+      |> Effect.catchCause(%, effect (cause) => {
         const error = Cause.squash(cause)
         if (error instanceof TriggerError.TriggerError) throw error
         const errorCode = try sync(() => codeOf(error))
         try record("unavailable", { errorCode })
         throw runnerError("GitHub, Postgres or the host couldn't start the run", "runner_unavailable")
-      }),
-      Effect.withSpan("ci.schedule.start"),
-    )
+      })
+      |> Effect.withSpan(%, "ci.schedule.start")
   const inspect = (runId: string) =>
     effect {
       const sql = try SqlClient.SqlClient
@@ -298,16 +295,14 @@ export const runner = <E, R>(services: Services<E, R>): Scheduler.RunnerService!
         : status === "failed" ? "failed"
         : status === "stopped" ? "cancelled"
         : "active") satisfies Scheduler.RunState
-    }.pipe(
-      Effect.provide(services.database),
-      Effect.mapError(() => runnerError("Postgres couldn't read the run")),
-      Effect.withSpan("ci.schedule.inspect"),
-    )
+    }
+      |> Effect.provide(%, services.database)
+      |> Effect.mapError(%, () => runnerError("Postgres couldn't read the run"))
+      |> Effect.withSpan(%, "ci.schedule.inspect")
   const cancel = (runId: string) =>
-    services.cancel(runId).pipe(
-      Effect.mapError(() => runnerError("The host couldn't stop the run")),
-      Effect.withSpan("ci.schedule.cancel"),
-    )
+    services.cancel(runId)
+      |> Effect.mapError(%, () => runnerError("The host couldn't stop the run"))
+      |> Effect.withSpan(%, "ci.schedule.cancel")
   return Effect.map(Effect.context<R>(), (context) =>
     Scheduler.makeRunner({
       start: (input) => Effect.provide(start(input), context),
@@ -350,9 +345,8 @@ export const steps = <E, R>(services: Services<E, R>) => {
         }))
         if (Result.isFailure(made)) {
           refused++
-          try Effect.logWarning("ci.schedule.refused").pipe(
-            Effect.annotateLogs({ delivery: request.delivery, repo, flow: row.flow, errorCode: made.failure.code }),
-          )
+          try (Effect.logWarning("ci.schedule.refused")
+            |> Effect.annotateLogs(%, { delivery: request.delivery, repo, flow: row.flow, errorCode: made.failure.code }))
           continue
         }
         wanted.set(id, made.success)
@@ -381,13 +375,13 @@ export const steps = <E, R>(services: Services<E, R>) => {
         disabled++
       }
       return { outcome: "registered", registered, unchanged, disabled, refused } satisfies Registered
-    }.pipe(
-      Effect.provide(Layer.merge(services.database, services.store)),
-      Effect.mapError(() => new ScheduleUnavailable({ reason: "unavailable" })),
-      Effect.tap((done) =>
+    }
+      |> Effect.provide(%, Layer.merge(services.database, services.store))
+      |> Effect.mapError(%, () => new ScheduleUnavailable({ reason: "unavailable" }))
+      |> Effect.tap(%, (done) =>
         Effect.andThen(
           Metric.update(Metric.withAttributes(registrations, { outcome: done.outcome }), 1),
-          Effect.logInfo("ci.schedule.register").pipe(Effect.annotateLogs({
+          Effect.logInfo("ci.schedule.register") |> Effect.annotateLogs(%, {
             delivery: request.delivery,
             repo: request.repo,
             outcome: done.outcome,
@@ -395,58 +389,54 @@ export const steps = <E, R>(services: Services<E, R>) => {
             unchanged: done.unchanged,
             disabled: done.disabled,
             refused: done.refused,
-          })),
+          }),
         )
-      ),
-      Effect.withSpan("ci.schedule.register", { attributes: { "smithers.ci.delivery": request.delivery } }),
-    )
+      )
+      |> Effect.withSpan(%, "ci.schedule.register", { attributes: { "smithers.ci.delivery": request.delivery } })
 
   const since = ({ from }: typeof Since.payloadSchema.Type) =>
     effect {
       const store = try TriggerStore.TriggerStore
       const beat = try store.lastHeartbeat()
       return Option.isSome(beat) ? beat.value.tickedAt : null
-    }.pipe(
-      Effect.provide(services.store),
-      Effect.mapError(() => new ScheduleUnavailable({ reason: "unavailable" })),
-      Effect.tap((at) =>
-        Effect.logInfo("ci.schedule.since").pipe(Effect.annotateLogs({ from, since: at === null ? "none" : at }))
-      ),
-      Effect.withSpan("ci.schedule.since", { attributes: { "smithers.ci.window": from } }),
-    )
+    }
+      |> Effect.provide(%, services.store)
+      |> Effect.mapError(%, () => new ScheduleUnavailable({ reason: "unavailable" }))
+      |> Effect.tap(%, (at) =>
+        Effect.logInfo("ci.schedule.since") |> Effect.annotateLogs(%, { from, since: at === null ? "none" : at })
+      )
+      |> Effect.withSpan(%, "ci.schedule.since", { attributes: { "smithers.ci.window": from } })
 
   const fire = ({ from, since }: typeof Fire.payloadSchema.Type) =>
     effect {
       const built = try runner(services)
-      return try Scheduler.tick({ since: since ?? undefined, host: HOST, startTimeout: START_TIMEOUT }).pipe(
-        Effect.provideService(Scheduler.Runner, built),
-      )
-    }.pipe(
-      Effect.provide(services.store),
-      Effect.mapError(() => new ScheduleUnavailable({ reason: "unavailable" })),
+      return try (Scheduler.tick({ since: since ?? undefined, host: HOST, startTimeout: START_TIMEOUT })
+        |> Effect.provideService(%, Scheduler.Runner, built))
+    }
+      |> Effect.provide(%, services.store)
+      |> Effect.mapError(%, () => new ScheduleUnavailable({ reason: "unavailable" }))
       // A trigger that didn't finish dispatching: the same interval again, which the claim protocol keeps to once.
-      Effect.filterOrFail(
+      |> Effect.filterOrFail(%,
         (ticked): ticked is typeof ticked & { readonly watermark: number } =>
           ticked.watermark !== undefined && ticked.watermark >= ticked.at,
         () => new ScheduleUnavailable({ reason: "unclean" }),
-      ),
-      Effect.tapCause((cause) => {
+      )
+      |> Effect.tapCause(%, (cause) => {
         const error = Cause.squash(cause)
         const outcome = error instanceof ScheduleUnavailable && error.reason === "unclean" ? "unclean" : "failed"
         return Effect.andThen(
           Metric.update(Metric.withAttributes(ticks, { outcome }), 1),
-          Effect.logWarning("ci.schedule.tick").pipe(Effect.annotateLogs({ from, outcome })),
+          Effect.logWarning("ci.schedule.tick") |> Effect.annotateLogs(%, { from, outcome }),
         )
-      }),
-      Effect.tap((ticked) =>
+      })
+      |> Effect.tap(%, (ticked) =>
         Effect.andThen(
           Metric.update(Metric.withAttributes(ticks, { outcome: "clean" }), 1),
-          Effect.logInfo("ci.schedule.tick").pipe(Effect.annotateLogs({ from, outcome: "clean", at: ticked.at })),
+          Effect.logInfo("ci.schedule.tick") |> Effect.annotateLogs(%, { from, outcome: "clean", at: ticked.at }),
         )
-      ),
-      Effect.map((ticked) => ({ at: ticked.at, watermark: ticked.watermark })),
-      Effect.withSpan("ci.schedule.fire", { attributes: { "smithers.ci.window": from } }),
-    )
+      )
+      |> Effect.map(%, (ticked) => ({ at: ticked.at, watermark: ticked.watermark }))
+      |> Effect.withSpan(%, "ci.schedule.fire", { attributes: { "smithers.ci.window": from } })
 
   return { register, since, fire }
 }
@@ -460,7 +450,7 @@ export const registration = <E, R>(services: Services<E, R>) => {
       Tick,
       Layer.merge(Since.toLayer(implementation.since), Fire.toLayer(implementation.fire)),
     ),
-  ).pipe(Layer.provideMerge(Action.layerImplementations))
+  ) |> Layer.provideMerge(%, Action.layerImplementations)
 }
 
 /**
@@ -474,7 +464,7 @@ export const ticker = Flows.startEachWindow(
   (errorCode) =>
     Effect.andThen(
       Metric.update(Metric.withAttributes(ticks, { outcome: "not_started" }), 1),
-      Effect.logError("ci.schedule.tick").pipe(Effect.annotateLogs({ outcome: "not_started", errorCode })),
+      Effect.logError("ci.schedule.tick") |> Effect.annotateLogs(%, { outcome: "not_started", errorCode }),
     ),
 )
 
@@ -496,21 +486,19 @@ export const scheduledWake = (options: {
 }) =>
   Effect.map(ticker, (tick) => (event: ScheduledTickEvent): void!!Flows.FlowStarter => {
     if (!options.repoFlows || !options.appConfigured) return Effect.void
-    return tick.pipe(
-      Effect.andThen(
-        Effect.logInfo("ci.schedule.cron_wake").pipe(
-          Effect.annotateLogs({
+    return tick
+      |> Effect.andThen(%,
+        Effect.logInfo("ci.schedule.cron_wake")
+          |> Effect.annotateLogs(%, {
             cron: event.cron,
             scheduledTime: event.scheduledTime,
             outcome: "triggered",
           }),
-        ),
-      ),
-      Effect.withSpan("ci.schedule.cron_wake", {
+      )
+      |> Effect.withSpan(%, "ci.schedule.cron_wake", {
         attributes: {
           "smithers.ci.cron": event.cron,
           "smithers.ci.scheduled_time": event.scheduledTime,
         },
-      }),
-    )
+      })
   })

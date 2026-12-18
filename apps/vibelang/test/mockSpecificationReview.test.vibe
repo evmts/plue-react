@@ -10,7 +10,7 @@ effect function reviewReply(role: "viewer" | "community" | "contributor") {
   provide mockFactoryFor(role) {
     const factory = try Factory
     try factory.post("review", "c0", "Guest", "Ask Claude Opus to review the specification")
-    const events = try timeout(Stream.runCollect(factory.events("review", 0).pipe(Stream.takeUntil((event) => event.type === "ReplyFinished" || event.type === "ReplyFailed"))), "20 seconds")
+    const events = try timeout(Stream.runCollect(factory.events("review", 0) |> Stream.takeUntil(%, (event) => event.type === "ReplyFinished" || event.type === "ReplyFailed")), "20 seconds")
     return Array.from(events).reduce(apply, empty).entries.find((entry) => entry.author === "agent")
   }
 }

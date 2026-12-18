@@ -74,20 +74,19 @@ export const cleanup = <E, R>(services: Todo.Services<E, R>) => (stop: Stack.Att
       try steps.await({ request, published: published.value })
       return { outcome: "closed" } as const
     }
-  }.pipe(
-    Effect.provide(services.database),
-    Effect.mapError((error) => error instanceof Todo.TodoFailed || error instanceof Todo.TodoUnavailable
+  }
+    |> Effect.provide(%, services.database)
+    |> Effect.mapError(%, (error) => error instanceof Todo.TodoFailed || error instanceof Todo.TodoUnavailable
       ? error
-      : new Todo.TodoUnavailable({ step: "await" })),
-    Effect.tap(({ outcome }) => record(stop, outcome)),
-    Effect.tapError((error) => record(stop, error instanceof Todo.TodoFailed ? "refused" : "retry")),
-    Effect.withSpan("todo.drop", { attributes: { "smithers.todo.attempt": stop.attemptId } }),
-  )
+      : new Todo.TodoUnavailable({ step: "await" }))
+    |> Effect.tap(%, ({ outcome }) => record(stop, outcome))
+    |> Effect.tapError(%, (error) => record(stop, error instanceof Todo.TodoFailed ? "refused" : "retry"))
+    |> Effect.withSpan(%, "todo.drop", { attributes: { "smithers.todo.attempt": stop.attemptId } })
 
 const record = (stop: Stack.AttemptStop, outcome: "closed" | "skipped" | "refused" | "retry") =>
   effect {
     try Metric.update(Metric.withAttributes(cleanups, { outcome }), 1)
-    try (logInfo("todo.drop").pipe(Effect.annotateLogs({ ...stop, outcome })))
+    try (logInfo("todo.drop") |> Effect.annotateLogs(%, { ...stop, outcome }))
   }
 
 const ENDED = ["completed", "failed", "cancelled"]
@@ -101,9 +100,9 @@ export const runEnded = <E, R>(engine: Layer.Layer<SqlClient.SqlClient, E, R>) =
     const sql = try SqlClient.SqlClient
     const [run] = try sql<{ readonly status: string }>`SELECT status FROM flows_runs WHERE run_id = ${executionId}`
     return run === undefined || ENDED.includes(run.status)
-  }.pipe(Effect.provide(engine))
+  } |> Effect.provide(%, engine)
 
 export const registration = <E, R>(services: Todo.Services<E, R>) =>
   Interpreter.layerWithImplementations(Drop, Close.toLayer(cleanup(services), {
     implementationVersion: "todo/drop-pull/v1",
-  })).pipe(Layer.provideMerge(Action.layerImplementations))
+  })) |> Layer.provideMerge(%, Action.layerImplementations)

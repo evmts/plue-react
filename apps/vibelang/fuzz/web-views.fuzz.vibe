@@ -231,7 +231,7 @@ function actionHolds(c: ActionCase, input: typeof ActionInput.Type): boolean {
     // The docked composer and the (closed) palette each hold the menu.
     if (menus.length !== (c.menu === undefined ? 0 : 2)) holds = false
     for (const menu of menus) {
-      const options = getAllByRole("option")(menu).map((node) => attr(node, "aria-label").pipe(Option.getOrElse(() => "")))
+      const options = getAllByRole("option")(menu).map((node) => attr(node, "aria-label") |> Option.getOrElse(%, () => ""))
       if (c.menu !== undefined && !same(options, c.menu)) { holds = false; shown = `menu ${JSON.stringify(options)}` }
     }
     const panes = findAll(html, "section.vl-actions-pane")
@@ -251,7 +251,7 @@ function actionHolds(c: ActionCase, input: typeof ActionInput.Type): boolean {
     if (c.notice && (alerts.length !== 1 || textContent(alerts[0]!) !== actions.error)) holds = false
     const inputs = getAllByRole("textbox", { name: "Action input" })(pane)
     if (inputs.length !== (c.input === undefined ? 0 : 1)) holds = false
-    if (c.input !== undefined && inputs.length === 1 && attr(inputs[0]!, "placeholder").pipe(Option.getOrElse(() => "")) !== c.input) holds = false
+    if (c.input !== undefined && inputs.length === 1 && (attr(inputs[0]!, "placeholder") |> Option.getOrElse(%, () => "")) !== c.input) holds = false
     const rows = findAll(pane, "button.vl-run").length
     if (c.rows !== undefined && (rows !== c.rows || (findAll(pane, ".sui-empty").length === 1) !== (c.rows === 0))) holds = false
     const steps = getAllByRole("list", { name: "Steps" })(pane)

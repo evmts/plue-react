@@ -43,12 +43,13 @@ it("a live issue write clears its resume address once it settles, and keeps it w
     } }
     const authority: Issues.IssueAuthority.Shape = { current: () => succeed({ ...person }) }
     provide NodeHttpServer.layerTest {
-      try HttpServer.serveEffect(Issues.serveIssues(`bench-resume-${suffix}`, storage).pipe(
-        Effect.provideService(Issues.IssueAuthority, authority), Effect.provideService(IssueHost, host), Effect.provide(FetchHttpClient.layer),
-      ))
+      try HttpServer.serveEffect(Issues.serveIssues(`bench-resume-${suffix}`, storage)
+        |> Effect.provideService(%, Issues.IssueAuthority, authority)
+        |> Effect.provideService(%, IssueHost, host)
+        |> Effect.provide(%, FetchHttpClient.layer))
       const address = (try HttpServer.HttpServer).address
       const origin = address._tag === "UnixPathAddress" ? "http://localhost" : `http://127.0.0.1:${address.port}`
-      provide LiveFactory(origin).pipe(Layer.provide(EgressHttpClient.layer({}))) {
+      provide (LiveFactory(origin) |> Layer.provide(%, EgressHttpClient.layer({}))) {
         const act = effect (request: IssueRequest) => {
           try sync(() => setLocation("/?issues=1"))
           const message = try execute(() => ActOnIssue({ request }))

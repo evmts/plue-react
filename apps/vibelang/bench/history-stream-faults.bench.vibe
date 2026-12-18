@@ -32,7 +32,7 @@ function failing(counts: { outlines: number; follows: number }) {
       publish: () => real.publish(),
     }
     return service
-  }).pipe(Layer.provide(MockMythical({ role: "maintainer", name: "Benchmark", agent: false }, () => succeed(plannedHistory(10)))))
+  }) |> Layer.provide(%, MockMythical({ role: "maintainer", name: "Benchmark", agent: false }, () => succeed(plannedHistory(10))))
 }
 
 it("history page: outline outage, Retry, then a lost event stream", async ({ bench }) => {
@@ -100,7 +100,7 @@ function failingReads(counts: { commits: number; epics: number; searches: number
       publish: () => real.publish(),
     }
     return service
-  }).pipe(Layer.provide(MockMythical({ role: "maintainer", name: "Benchmark", agent: false }, () => succeed(plannedHistory(10)))))
+  }) |> Layer.provide(%, MockMythical({ role: "maintainer", name: "Benchmark", agent: false }, () => succeed(plannedHistory(10))))
 }
 
 /** The actual history page at `hash`, embedded in a fresh container for the current scope; `seen` is its last model. */

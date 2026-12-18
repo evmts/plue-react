@@ -25,7 +25,7 @@ it.live("a parked tour pauses, resumes and seeks to its final stop, then its rea
     expect((try obj.sequencer.snapshot()).walkthrough?.target).toBe("finish")
     try sleep(WALKTHROUGH.at(-1)!.duration)
     for (let round = 0; round < 3; round++) {
-      try obj.host.alarm(w.spend, w.model, product).pipe(Effect.timeout("5 seconds"))
+      try (obj.host.alarm(w.spend, w.model, product) |> Effect.timeout(%, "5 seconds"))
     }
     const snapshot = try obj.sequencer.snapshot()
     expect(snapshot.entries[0]).toMatchObject({ done: true, error: "" })

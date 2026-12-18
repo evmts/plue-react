@@ -56,7 +56,7 @@ export class Attention extends Context.Service<
     Attention,
     effect {
       const store = try AttentionStore
-      type Needs<A> = A extends (...args: never) => Effect.Effect<unknown, unknown, infer R> ? R : never
+      type Needs<A> = A extends (...args: never) => unknown!unknown!infer R ? R : never
       const { runSync: run, runPromise: promise } = runners(
         try Effect.context<
           | Needs<typeof open>

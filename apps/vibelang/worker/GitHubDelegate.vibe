@@ -20,6 +20,8 @@ export function refusalOf(error: unknown): GitHub.Delegation.Reason | undefined 
  */
 export function asPerson(connection: Connection | undefined, api: string, http: HttpClient.HttpClient, delegate: Option.Option<Delegate>, reads: Option.Option<PublicReads["Service"]> = Option.none()) {
   return <A, E, R>(program: A!E!R) => connection !== undefined && Option.isSome(delegate)
-    ? Effect.provideService(program, GitHub.GitHubClient.GitHubClient, delegate.value.client(connection.person, connection.delegation, http)) as Effect.Effect<A, E, Exclude<R, GitHub.GitHubClient.GitHubClient>>
-    : program.pipe(GitHub.Calls.withToken(Redacted.make(""), api), Effect.provideService(HttpClient.HttpClient, Option.isSome(reads) ? reads.value.client : http)) as Effect.Effect<A, E, Exclude<Exclude<R, GitHub.GitHubClient.GitHubClient>, HttpClient.HttpClient>>
+    ? Effect.provideService(program, GitHub.GitHubClient.GitHubClient, delegate.value.client(connection.person, connection.delegation, http)) as A!E!Exclude<R, GitHub.GitHubClient.GitHubClient>
+    : (program
+      |> GitHub.Calls.withToken(Redacted.make(""), api)(%)
+      |> Effect.provideService(%, HttpClient.HttpClient, Option.isSome(reads) ? reads.value.client : http)) as A!E!Exclude<Exclude<R, GitHub.GitHubClient.GitHubClient>, HttpClient.HttpClient>
 }

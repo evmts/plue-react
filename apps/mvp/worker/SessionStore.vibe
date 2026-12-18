@@ -20,10 +20,9 @@ const millis = (value: string | null) => (value === null ? null : Number(value))
 
 /** The default maximum age of a confirmed deployment-repository role. Failed checks never extend it. */
 export const ROLE_RECHECK_MINUTES = 60
-export const roleFreshMs = Config.schema(Schema.Int.check(Schema.isGreaterThan(0)), "ROLE_RECHECK_MINUTES").pipe(
-  Config.withDefault(ROLE_RECHECK_MINUTES),
-  Config.map((minutes) => minutes * 60_000),
-)
+export const roleFreshMs = Config.schema(Schema.Int.check(Schema.isGreaterThan(0)), "ROLE_RECHECK_MINUTES")
+  |> Config.withDefault(%, ROLE_RECHECK_MINUTES)
+  |> Config.map(%, (minutes) => minutes * 60_000)
 
 /** The host captures roleFreshMs while building; runtime checks never reread ambient configuration. */
 export const RoleFreshMs = Context.Reference<number>("@smthrs/mvp/auth/RoleFreshMs", {
@@ -77,7 +76,7 @@ export const issues = Metric.counter("smithers_auth_issue", { incremental: true 
 const configuredIssuer = (key: string | undefined, configuredKeys: ReadonlyArray<string>) =>
   key !== undefined && configuredKeys.includes(key) ? Effect.void : effect {
     try Metric.update(Metric.withAttributes(issues, { outcome: "issuer_unconfigured" }), 1)
-    try Effect.logWarning("auth.issue").pipe(Effect.annotateLogs({ outcome: "issuer_unconfigured" }))
+    try (Effect.logWarning("auth.issue") |> Effect.annotateLogs(%, { outcome: "issuer_unconfigured" }))
     throw new IssuerUnconfigured()
   }
 
@@ -362,7 +361,7 @@ export const freshRole = (actor: Actor, freshMs?: number) => effect {
     // A previously admitted cookie can lose authority during reauthentication. It says nothing about the
     // person's current permission: a permanent denial here would discard an otherwise valid queued write.
     try Effect.annotateCurrentSpan({ "auth.role.available": false, "auth.role.reason": "session_authority" })
-    try Effect.logWarning("auth.role_unavailable").pipe(Effect.annotateLogs({ reason: "session_authority" }))
+    try (Effect.logWarning("auth.role_unavailable") |> Effect.annotateLogs(%, { reason: "session_authority" }))
     throw new SessionsUnavailable({ errorCode: "session_authority" })
   }
   if (found.value.personId !== actor.subject.id) return null
@@ -373,7 +372,7 @@ export const freshRole = (actor: Actor, freshMs?: number) => effect {
     throw new SessionsUnavailable()
   }
   return found.value.role
-}.pipe(Effect.withSpan("auth.role"))
+} |> Effect.withSpan(%, "auth.role")
 
 /** The live session whose token has `tokenDigest`: not signed out, not revoked and not past its end. */
 export const findLive = (tokenDigest: string, verifiedKey?: string) => findLiveBy((sql) => sql`s.token_digest = ${tokenDigest}`, verifiedKey)

@@ -38,7 +38,7 @@ effect function replace(fs: FileSystem.FileSystem, name: string, before: string,
       const directory = try fs.open(path.dirname(name))
       try directory.sync
     })
-  }, fs.remove(temporary, { force: true }).pipe(Effect.orDie))
+  }, fs.remove(temporary, { force: true }) |> Effect.orDie(%))
 }
 
 effect function syncReplacement(fs: FileSystem.FileSystem, name: string, parent: string) {
@@ -55,7 +55,7 @@ export function replaceFileString(fs: FileSystem.FileSystem, name: string, befor
   return withSpan(effect {
     const result = try exit(replace(fs, name, before, after))
     const outcome = Exit.isSuccess(result) ? "done" : "failed"
-    try Effect.logInfo("filesystem.replace").pipe(Effect.annotateLogs({ outcome }))
+    try (Effect.logInfo("filesystem.replace") |> Effect.annotateLogs(%, { outcome }))
     try Metric.update(Metric.withAttributes(Metric.counter("filesystem_replacements", { incremental: true }), { outcome }), 1)
     return try result
   }, "filesystem.replace")

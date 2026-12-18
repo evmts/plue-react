@@ -23,7 +23,9 @@ export effect function boundedBody() {
   const request = try HttpServerRequest.HttpServerRequest
   const declared = request.headers["content-length"]
   if (declaredTooLarge(declared, Number(declared))) return { status: 413, text: "" }
-  const read = request.text.pipe(Effect.provideService(HttpServerRequest.MaxBodySize, ByteSize.bytes(MAX_BYTES)), Effect.timeoutOption("3 seconds")) catch () => undefined
+  const read = (request.text
+    |> Effect.provideService(%, HttpServerRequest.MaxBodySize, ByteSize.bytes(MAX_BYTES))
+    |> Effect.timeoutOption(%, "3 seconds")) catch () => undefined
   return read === undefined ? { status: 413, text: "" } : Option.isNone(read) ? { status: 408, text: "" } : { status: 200, text: read.value }
 }
 export effect function handle(api: ActionsApi, url: URL) {

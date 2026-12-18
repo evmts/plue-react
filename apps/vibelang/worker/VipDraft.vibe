@@ -54,17 +54,17 @@ export const writer = Layer.effect(VipWriter, effect {
       const instance = try FlowRuntime.FlowInstance
       const admission = try Action.make({ name: "vibelang/vip/admit", success: Schema.Struct({ day: Schema.String, admitted: Schema.Boolean }), error: IssueFailure, execute: effect {
         const day = dayOf(try Clock.currentTimeMillis)
-        return { day, admitted: try spend.admit(day, `vip-draft/${instance.executionId}`, VIP_CEILING).pipe(Effect.mapError(() => new IssueFailure({ reason: "budget" }))) }
+        return { day, admitted: try (spend.admit(day, `vip-draft/${instance.executionId}`, VIP_CEILING) |> Effect.mapError(%, () => new IssueFailure({ reason: "budget" }))) }
       } })
       if (!admission.admitted) throw new IssueFailure({ reason: "budget" })
       // An empty policy is valid, so making the meter cannot fail.
       const meter = callBudget(try Effect.orDie(Budget.make({})), spend, `vip-draft/${instance.executionId}`, admission.day, VIP_CEILING)
       const result = try Effect.result(agent.run(request, meter))
       const usage = meter.usageOf(instance.executionId) catch effect () => {
-        try Effect.logWarning("vibelang.budget.usage").pipe(Effect.annotateLogs({ outcome: "unavailable" }))
+        try (Effect.logWarning("vibelang.budget.usage") |> Effect.annotateLogs(%, { outcome: "unavailable" }))
         return { tokens: 0, calls: 0, unreported: 1 }
       }
-      try Effect.tapError(effect { try Action.make({ name: "vibelang/vip/spend", error: IssueFailure, retryPolicy: draftSpend, execute: spend.spend(admission.day, `vip-draft/${instance.executionId}`, usage.tokens, usageReported(usage.calls, usage.unreported), VIP_CEILING).pipe(Effect.mapError(() => new IssueFailure({ reason: "budget" }))) }) }, () => draftSpendFailed("vip"))
+      try Effect.tapError(effect { try Action.make({ name: "vibelang/vip/spend", error: IssueFailure, retryPolicy: draftSpend, execute: spend.spend(admission.day, `vip-draft/${instance.executionId}`, usage.tokens, usageReported(usage.calls, usage.unreported), VIP_CEILING) |> Effect.mapError(%, () => new IssueFailure({ reason: "budget" })) }) }, () => draftSpendFailed("vip"))
       if (result._tag === "Failure") {
         // The run failed because the ledger could not record a model call (its answer is sealed, so a retry pays
         // the ledger, not the provider): the budget's failure, logged and counted like a failed settlement.
@@ -78,4 +78,4 @@ export const writer = Layer.effect(VipWriter, effect {
     },
   }
 })
-export const writerLayer = writer.pipe(Layer.provide(agentLayer))
+export const writerLayer = writer |> Layer.provide(%, agentLayer)

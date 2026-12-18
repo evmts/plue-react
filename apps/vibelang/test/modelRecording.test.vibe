@@ -61,12 +61,14 @@ it.live("a reviewer that builds its model from configuration sends its calls thr
   const answer = try scoped(effect {
     const scripted = try scriptedModel([{ kind: "stream", pieces: [cell(JSON.stringify({ verdict: "LGTM", grade: "A", review: "Consistent." }))], prompt: 2, completion: 3 }])
     const recorded = try recordedModel("review", { mode: "record", record: scripted.record, values: scripted.values, path })
-    const layer = liveSpecificationReviewers.pipe(Layer.provide(Layer.succeed(Spend, ledger("admit").spend)), Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ ...recorded.values, SPEC_REVIEW_SOL: JSON.stringify(recorded.record) }))))
+    const layer = liveSpecificationReviewers
+      |> Layer.provide(%, Layer.succeed(Spend, ledger("admit").spend))
+      |> Layer.provide(%, ConfigProvider.layer(ConfigProvider.fromUnknown({ ...recorded.values, SPEC_REVIEW_SOL: JSON.stringify(recorded.record) })))
     const spec = { revision: 3, text: "# VIP\n\nA spec.", astra: unansweredSpecificationReview(), sol: unansweredSpecificationReview(), fable: unansweredSpecificationReview(), opus: unansweredSpecificationReview() }
-    return try within(layer, effect {
+    return try (within(layer, effect {
       const result = try Effect.result((try SpecificationReviewers).review("sol", spec))
       return result._tag === "Success" ? result.success.verdict : result.failure.reason
-    }).pipe(Effect.provideService(FetchHttpClient.Fetch, recorded.fetch))
+    }) |> Effect.provideService(%, FetchHttpClient.Fetch, recorded.fetch))
   })
   expect(answer).toBe("LGTM")
   const recording = try HttpRecording.load(path)
@@ -78,7 +80,9 @@ it.live("a recording run refuses the model call after its limit, before it reach
   const reached = { calls: 0 }
   const provider = HttpClient.make((request) => effect {
     reached.calls += 1
-    return try HttpClient.HttpClient.pipe(Effect.provide(FetchHttpClient.layer), Effect.flatMap((client) => client.execute(request)))
+    return try (HttpClient.HttpClient
+      |> Effect.provide(%, FetchHttpClient.layer)
+      |> Effect.flatMap(%, (client) => client.execute(request)))
   })
   const scripted = try scriptedModel([{ kind: "stream", pieces: [cell("\"Hi\"")], prompt: 1, completion: 1 }])
   const limited = capped(provider, { calls: 0, limit: 2 })

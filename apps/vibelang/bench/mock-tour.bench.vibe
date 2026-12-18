@@ -17,7 +17,7 @@ it("complete mock tour and cancellation", { timeout: tourDuration + 60000 }, asy
         const factory = try Factory
         try factory.tour("tour")
         const busy = factory.tour("tour") catch (error) => error._tag === "Refused" ? error.refusal : "unavailable"
-        const events = Array.from(try Stream.runCollect(factory.events("tour", 0).pipe(Stream.takeUntil((event) => event.type === "ReplyFinished"))))
+        const events = Array.from(try Stream.runCollect(factory.events("tour", 0) |> Stream.takeUntil(%, (event) => event.type === "ReplyFinished")))
         const state = events.reduce(apply, empty)
         const snapshot = try (try ConversationRead).read("tour", 0)
         const none = factory.endTour("tour") catch (error) => error._tag === "Refused" ? error.refusal : "unavailable"
@@ -37,9 +37,9 @@ it("complete mock tour and cancellation", { timeout: tourDuration + 60000 }, asy
       provide MockFactory {
         const factory = try Factory
         try factory.tour("tour")
-        try Stream.runDrain(factory.events("tour", 0).pipe(Stream.takeUntil((event) => event.type === "ReplyDelta")))
+        try Stream.runDrain(factory.events("tour", 0) |> Stream.takeUntil(%, (event) => event.type === "ReplyDelta"))
         try factory.endTour("tour")
-        const events = Array.from(try Stream.runCollect(factory.events("tour", 0).pipe(Stream.takeUntil((event) => event.type === "TourEnded"))))
+        const events = Array.from(try Stream.runCollect(factory.events("tour", 0) |> Stream.takeUntil(%, (event) => event.type === "TourEnded")))
         const snapshot = try (try ConversationRead).read("tour", 0)
         try Effect.try(() => {
           expect(snapshot.seq).toBe(events.at(-1)?.seq)

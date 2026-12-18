@@ -46,10 +46,9 @@ export const MAX_SOCKETS_PER_PERSON = 50
 export const ROLE_GRACE_MS = 10 * 60_000
 
 /** `roleFreshMs`'s value from `ROLE_RECHECK_MINUTES`, which each program and object captures when it starts. */
-export const configuredRoleFreshMs = Config.Number("ROLE_RECHECK_MINUTES").pipe(
-  Config.withDefault(ROLE_RECHECK_MINUTES),
-  Config.map((minutes) => minutes * 60_000 + ROLE_GRACE_MS),
-)
+export const configuredRoleFreshMs = Config.Number("ROLE_RECHECK_MINUTES")
+  |> Config.withDefault(%, ROLE_RECHECK_MINUTES)
+  |> Config.map(%, (minutes) => minutes * 60_000 + ROLE_GRACE_MS)
 
 /**
  * The oldest a role's last confirmation by GitHub may be to admit a socket or renew its lease, in milliseconds: the
@@ -254,23 +253,21 @@ export const renew = <RC, R>(
   host: string,
   admissions: ReadonlyArray<Admission>,
   check: (admission: Admission) => Checked!never!RC,
-  within: <A>(effect: Effect.Effect<A, never, RC | R>) => A!unknown!R,
+  within: <A>(effect: A!never!(RC | R)) => A!unknown!R,
 ) =>
   effect {
     const asked = new Map<string, Admission>()
     for (const admission of admissions) asked.set(authorityOf(admission), admission)
-    const checked = try within(forEach(
+    const checked = try (within(forEach(
       [...asked],
       ([key, admission]) =>
-        check(admission).pipe(
-          timeoutOrElse({ duration: CHECK_TIMEOUT_MS, orElse: () => succeed<Checked>("unverified") }),
-          map((verdict) => [key, verdict] as const),
-        ),
+        check(admission)
+          |> timeoutOrElse(%, { duration: CHECK_TIMEOUT_MS, orElse: () => succeed<Checked>("unverified") })
+          |> map(%, (verdict) => [key, verdict] as const),
       { concurrency: CHECK_CONCURRENCY },
-    )).pipe(
-      timeoutOrElse({ duration: RENEW_DEADLINE_MS, orElse: () => succeed([]) }),
-      catchCause(() => succeed([])),
-    )
+    ))
+      |> timeoutOrElse(%, { duration: RENEW_DEADLINE_MS, orElse: () => succeed([]) })
+      |> catchCause(%, () => succeed([])))
     const verdicts = new Map<string, Checked>(checked)
     // Only the authoritative result may advance a cached end. An elapsed result grants no lease.
     const after = try Clock.currentTimeMillis
@@ -290,11 +287,10 @@ export const renew = <RC, R>(
       counts[outcome]++
       try Metric.update(Metric.withAttributes(leases, { host, outcome }), 1)
     }
-    try logWithLevel(counts.unverified > 0 ? "Warn" : "Info")("socket.lease").pipe(
-      annotateLogs({ host, sockets: admissions.length, checks: asked.size, ...counts }),
-    )
+    try (logWithLevel(counts.unverified > 0 ? "Warn" : "Info")("socket.lease")
+      |> annotateLogs(%, { host, sockets: admissions.length, checks: asked.size, ...counts }))
     return answers
-  }.pipe(withSpan("socket.lease", { attributes: { "smithers.socket.host": host } }))
+  } |> withSpan(%, "socket.lease", { attributes: { "smithers.socket.host": host } })
 
 /** Counts a socket from before leases, which its host closes with `CLOSES.legacy` before anything else. */
 export const countLegacy = (host: string, count: number) =>
@@ -332,9 +328,9 @@ export const crowded = (admissions: ReadonlyArray<Admission | undefined>, princi
 
 /** The storage a hibernating host keeps its alarm in: a Durable Object's, or a test's. */
 export interface Storage<R = never> {
-  readonly get: <T>(key: string) => Effect.Effect<T | undefined, never, R>
+  readonly get: <T>(key: string) => (T | undefined)!never!R
   readonly put: <T>(key: string, value: T) => void!never!R
-  readonly getAlarm: () => Effect.Effect<number | null, never, R>
+  readonly getAlarm: () => (number | null)!never!R
   readonly setAlarm: (at: number) => void!never!R
 }
 
@@ -355,8 +351,8 @@ export const safely = <R>(effect: unknown!unknown!R): void!never!R =>
 
 /** A hibernatable socket as a host holds it: Alchemy's `Cloudflare.WebSocket`, or a test's. */
 export interface HostSocket {
-  readonly send: (text: string) => Effect.Effect<void, unknown>
-  readonly close: (code: number, reason: string) => Effect.Effect<void, unknown>
+  readonly send: (text: string) => void!unknown
+  readonly close: (code: number, reason: string) => void!unknown
   readonly serializeAttachment: (value: unknown) => void
   readonly deserializeAttachment: <T>() => T | null
 }

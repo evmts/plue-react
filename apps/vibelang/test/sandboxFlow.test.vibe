@@ -20,15 +20,18 @@ it.live("the real engine stops a generation while its command step remains unres
     return result
   } }
   const host = try Effect.provide(makeSandboxHost(store, machines), mockPolicy("contributor"))
-  const layer = sandboxRegistration.pipe(Layer.provideMerge(FlowEngine.layerMemory), Layer.provide(Layer.succeed(SandboxHost, host)), Layer.provide(WebCrypto.layer))
+  const layer = sandboxRegistration
+    |> Layer.provideMerge(%, FlowEngine.layerMemory)
+    |> Layer.provide(%, Layer.succeed(SandboxHost, host))
+    |> Layer.provide(%, WebCrypto.layer)
   const engine = Context.get(try Layer.build(layer), FlowRuntime.FlowRuntime)
   const first = try engine.execute(SandboxStart, { executionId: "start-1", payload: { conversation: "home", operationId: "start-1" } })
-  const command = try Effect.forkChild(Effect.result(engine.execute(SandboxCommand, { executionId: "slow", payload: { conversation: "home", operationId: "slow", generation: first.generation, command: "echo late" } })))
+  const command = fork Effect.result(engine.execute(SandboxCommand, { executionId: "slow", payload: { conversation: "home", operationId: "slow", generation: first.generation, command: "echo late" } }))
   try Deferred.await(entered)
   const stop = try engine.execute(SandboxStop, { executionId: "stop", payload: { conversation: "home", operationId: "stop", generation: first.generation } })
   const second = try engine.execute(SandboxStart, { executionId: "start-2", payload: { conversation: "home", operationId: "start-2" } })
   try Deferred.succeed(release, undefined)
-  const old = try Fiber.join(command)
+  const old = join command
   const final = try host.snapshot("home")
   try Effect.try(() => { expect(stop.status).toBe("stopped"); expect(old._tag).toBe("Failure"); expect(final.generation).toBe(second.generation); expect(final.output).not.toContain("late") })
 }))

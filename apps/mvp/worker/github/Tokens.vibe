@@ -128,9 +128,8 @@ const unavailable = (error: unknown) => {
 const counted = (kind: "user" | "app", outcome: string, fields: Record<string, string | number> = {}) =>
   Effect.andThen(
     Metric.update(Metric.withAttributes(Metrics.tokenMints, { kind, outcome }), 1),
-    Effect.logWithLevel(outcome === "minted" || outcome === "opened" ? "Debug" : "Warn")("github.token.mint").pipe(
-      Effect.annotateLogs({ kind, outcome, ...fields }),
-    ),
+    Effect.logWithLevel(outcome === "minted" || outcome === "opened" ? "Debug" : "Warn")("github.token.mint")
+      |> Effect.annotateLogs(%, { kind, outcome, ...fields }),
   )
 
 /** The two tokens over `services`, each reading Postgres through the `SqlClient` in context. */
@@ -141,9 +140,8 @@ export const make = (services: Services) => {
       const signInRequired = (reason: string) =>
         Effect.andThen(counted("user", "sign_in_required", { reason }), new TokenUnavailable({ reason: "sign_in_required" }))
       if (Option.isNone(services.keys)) return try signInRequired("sign_in_off")
-      const held = try Store.sessionToken(sessionId).pipe(
-        Effect.mapError(() => new TokenUnavailable({ reason: "unavailable" })),
-      )
+      const held = try (Store.sessionToken(sessionId)
+        |> Effect.mapError(%, () => new TokenUnavailable({ reason: "unavailable" })))
       if (Option.isNone(held) || !held.value.live || held.value.access === null) return try signInRequired("ended")
       const session = held.value
       const now = try Clock.currentTimeMillis
@@ -160,14 +158,13 @@ export const make = (services: Services) => {
 
   /** The installation the App has on `repository`: remembered, or asked of GitHub and remembered. */
   const installation = effect (repository: Repository) => {
-    const known = try Store.installationOf(repository.id).pipe(Effect.mapError(unavailable))
+    const known = try (Store.installationOf(repository.id) |> Effect.mapError(%, unavailable))
     if (Option.isSome(known)) return known.value
-    const found = try services.app.installation(repository.owner, repository.name).pipe(
-      Effect.mapError((error) =>
+    const found = try (services.app.installation(repository.owner, repository.name)
+      |> Effect.mapError(%, (error) =>
         statusOf(error) === 404 ? new TokenUnavailable({ reason: "app_not_installed", upstreamStatus: 404 }) : unavailable(error)
-      ),
-    )
-    try Store.rememberInstallation(repository.id, found.id).pipe(Effect.mapError(unavailable))
+      ))
+    try (Store.rememberInstallation(repository.id, found.id) |> Effect.mapError(%, unavailable))
     return found.id
   }
 
@@ -183,11 +180,11 @@ export const make = (services: Services) => {
     withSpan(effect {
       const installationId = try installation(repository)
       const names = [repository.name, ...also.map((other) => other.name).filter((name) => name.toLowerCase() !== repository.name.toLowerCase())]
-      const minted = try services.app.installationToken({
+      const minted = try (services.app.installationToken({
         installationId,
         repositories: names,
         permissions: permissionsOf(access),
-      }).pipe(Effect.result)
+      }) |> Effect.result(%))
       if (minted._tag === "Success") {
         try counted("app", "minted", { access })
         return minted.success.token
@@ -195,7 +192,7 @@ export const make = (services: Services) => {
       const status = statusOf(minted.failure)
       // The installation is gone, or no longer covers the repository: forget it, so the next step asks again.
       if (status === 404) {
-        try Store.forgetInstallation(repository.id).pipe(Effect.mapError(unavailable))
+        try (Store.forgetInstallation(repository.id) |> Effect.mapError(%, unavailable))
         try counted("app", "app_not_installed", { access })
         throw new TokenUnavailable({ reason: "app_not_installed", upstreamStatus: 404 })
       }

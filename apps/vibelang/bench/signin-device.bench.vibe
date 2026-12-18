@@ -13,7 +13,7 @@ import { artifact, workload, slow } from "./artifact.vibe"
 const CLOSED = "http://127.0.0.1:9"
 
 const pendingFor = (origin: string): PendingDevice => ({ origin, clientId: "fixture-client-id", deviceCode: "private-device-code", userCode: "OLDC-ODE1", verificationUri: origin + "/device", intervalSeconds: 1, expiresAt: Date.now() + 600_000, nextPollAt: 0 })
-const refusal = <A, E, R>(program: A!E!R) => Effect.flip(program).pipe(Effect.map(error => (error as unknown as SignInFailed).message))
+const refusal = <A, E, R>(program: A!E!R) => Effect.flip(program) |> Effect.map(%, error => (error as unknown as SignInFailed).message)
 
 it("a person signs in with a device code, is remembered, and signs out", async ({ bench }) => {
   const result = await workload(bench, "signin-device", "async", () => runPromise(scoped(effect {
@@ -111,28 +111,28 @@ it("a waited sign-in succeeds, and an unreachable factory or unwritable settings
       const fs = try FileSystem.FileSystem
       const directory = try fs.makeTempDirectoryScoped()
       // `login` waits through the poll the person authorizes.
-      const waited = try (effect {
+      const waited = try ((effect {
         try Ref.set(grant, "authorized")
         return try signIn({ wait: true })
-      }).pipe(Effect.provide(configured(origin, directory)))
-      const out = try signOutSurface().pipe(Effect.provide(configured(origin, directory)))
+      }) |> Effect.provide(%, configured(origin, directory)))
+      const out = try (signOutSurface() |> Effect.provide(%, configured(origin, directory)))
       // GitHub grants the device, but the factory that should turn it into a session is gone.
-      const grantLost = try (effect {
+      const grantLost = try ((effect {
         try writePending(pendingFor(CLOSED))
         return try refusal(signIn({ wait: false }))
-      }).pipe(Effect.provide(configured(CLOSED, directory, origin)))
-      const keptPending = try readPending().pipe(Effect.provide(configured(CLOSED, directory, origin)))
+      }) |> Effect.provide(%, configured(CLOSED, directory, origin)))
+      const keptPending = try (readPending() |> Effect.provide(%, configured(CLOSED, directory, origin)))
       // A remembered session whose factory is gone: sign-out reports it, and the session is still forgotten.
-      const signOutLost = try (effect {
+      const signOutLost = try ((effect {
         try removePending()
         try writeSession({ origin: CLOSED, cookie: "vibelang-session=forged", login: "old" })
         return try refusal(signOutSurface())
-      }).pipe(Effect.provide(configured(CLOSED, directory)))
-      const forgotten = try readSession().pipe(Effect.provide(configured(CLOSED, directory)))
+      }) |> Effect.provide(%, configured(CLOSED, directory)))
+      const forgotten = try (readSession() |> Effect.provide(%, configured(CLOSED, directory)))
       // The settings directory works, but the pending flow can't be written: a directory holds its file's place.
       const blocked = try fs.makeTempDirectoryScoped()
       try fs.makeDirectory(`${blocked}/vibelang-factory/device.json/held`, { recursive: true })
-      const unwritable = try refusal(signIn({ wait: false })).pipe(Effect.provide(configured(origin, blocked)))
+      const unwritable = try (refusal(signIn({ wait: false })) |> Effect.provide(%, configured(origin, blocked)))
       try Effect.try(() => {
         expect([waited.status, waited.login, out.signedOut]).toEqual(["signed-in", PERSON.login, true])
         expect(grantLost).toBe(`Sign-in at ${CLOSED} can't be reached.`)

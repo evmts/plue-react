@@ -49,7 +49,7 @@ export effect function succeeded(exit: Exit.Exit<State, unknown>) {
 
 export effect function wikiWorld(recording: string, mode?: HttpRecording.Mode) {
   const real = try github(recording, mode)
-  const client = try GitHub.GitHubClient.make({ token: Redacted.value(real.token) }, {}).pipe(Effect.provideService(HttpClient.HttpClient, real.client))
+  const client = try (GitHub.GitHubClient.make({ token: Redacted.value(real.token) }, {}) |> Effect.provideService(%, HttpClient.HttpClient, real.client))
   const asTest = <A, E>(program: A!E!GitHub.GitHubClient.GitHubClient) => Effect.provideService(program, GitHub.GitHubClient.GitHubClient, client)
   const base = `vibelang/wiki-base-${real.label}`
   const repo: WikiRepository = { owner: TEST_REPOSITORY.owner, name: TEST_REPOSITORY.name, api: TEST_REPOSITORY.api, agent: "", root: "wiki", branch: base }
@@ -66,10 +66,12 @@ export effect function wikiWorld(recording: string, mode?: HttpRecording.Mode) {
   let authority = checked
   /** A deterministic writer: the model-written draft is the opt-in live path. */
   const writer = Layer.succeed(WikiWriter, { draft: (request) => succeed({ page: request.page, text: `${request.source}\n${request.ask}\n` }) })
-  const provided = <A, E, R>(program: A!E!R) => program.pipe(
-    Effect.provideService(WikiAuthority, authority), Effect.provideService(HttpClient.HttpClient, site.http),
-    Effect.provideService(GitHubDelegate, site.delegate), Effect.provide(writer), Effect.provide(WebCrypto.layer),
-  )
+  const provided = <A, E, R>(program: A!E!R) => program
+    |> Effect.provideService(%, WikiAuthority, authority)
+    |> Effect.provideService(%, HttpClient.HttpClient, site.http)
+    |> Effect.provideService(%, GitHubDelegate, site.delegate)
+    |> Effect.provide(%, writer)
+    |> Effect.provide(%, WebCrypto.layer)
   let keys = 0
   /** The durable flow, as HTTP, the CLI and the agent's tool run it; its exit, so a refusal can be read. */
   const act = (op: WikiRequest["op"], extra: Partial<WikiRequest> = {}) => {
@@ -117,7 +119,7 @@ export effect function wikiWorld(recording: string, mode?: HttpRecording.Mode) {
     } |> ignore(%), { discard: true }),
     cut ? client.request("DELETE", `/repos/${FULL}/git/refs/heads/${base}`) |> ignore(%) : Effect.void,
   ], { discard: true }))
-  try Effect.addFinalizer(() => Effect.logInfo("wiki recording world closed").pipe(Effect.annotateLogs({ recording, reviews: reviews.length })))
+  try Effect.addFinalizer(() => Effect.logInfo("wiki recording world closed") |> Effect.annotateLogs(%, { recording, reviews: reviews.length }))
   return {
     label: real.label, act, perform, reader, kept, draftKey, caller, storage, seed, review, cleanup, client,
     /** Writes GitHub accepted from smithers.sh for the person: the test's own seed and cleanup are not counted. */

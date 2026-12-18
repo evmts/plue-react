@@ -15,8 +15,8 @@ import { LoginInput, LoginOutput, LogoutOutput, SignInFailed, signIn, signOutSur
 export schema error CommandError { readonly message: string }
 
 const Conversation = Schema.String.check(Schema.makeFilter(commandConversation, Schema.isMinLength(1).annotations))
-const conversation = Conversation.pipe(Schema.withDecodingDefaultKey(succeed("home")))
-const after = Seq.pipe(Schema.withDecodingDefaultKey(succeed(0)))
+const conversation = Conversation |> Schema.withDecodingDefaultKey(succeed("home"))(%)
+const after = Seq |> Schema.withDecodingDefaultKey(succeed(0))(%)
 export schema AskInput { readonly text: string; readonly conversation: conversation }
 export schema ReadInput { readonly conversation: conversation; readonly after: after }
 export schema AskOutput {
@@ -87,12 +87,12 @@ function define<const Name extends string, I extends Schema.ConstraintCodec<unkn
 
 export const Ask = define("ask", "Post a message and wait for the complete agent reply.", AskInput, AskOutput, {
   text: Argument.String("text"),
-  conversation: Flag.String("conversation").pipe(Flag.withDefault("home"), Flag.withSchema(Conversation)),
+  conversation: Flag.String("conversation") |> Flag.withDefault(%, "home") |> Flag.withSchema(%, Conversation),
 }, ask, (output) => `${output.text}\n\nEvents: ${output.events.join(", ")}`)
 
 export const Read = define("read", "Read current entries changed after an event number.", ReadInput, ReadOutput, {
-  conversation: Flag.String("conversation").pipe(Flag.withDefault("home"), Flag.withSchema(Conversation)),
-  after: Flag.Int("after").pipe(Flag.withDefault(0), Flag.withSchema(Seq)),
+  conversation: Flag.String("conversation") |> Flag.withDefault(%, "home") |> Flag.withSchema(%, Conversation),
+  after: Flag.Int("after") |> Flag.withDefault(%, 0) |> Flag.withSchema(%, Seq),
 }, read, (output) => output.entries.length === 0 ? `No entries. Event: ${output.seq}`
   : `${output.entries.map((entry) => `${entry.name}: ${entry.text}`).join("\n\n")}\n\nEvent: ${output.seq}`)
 
@@ -102,7 +102,7 @@ export const Read = define("read", "Read current entries changed after an event 
 export const HISTORY_REFUSED = "The history refused it"
 
 const Id = Schema.String.check(Schema.isMinLength(1))
-const optional = Schema.String.pipe(Schema.withDecodingDefaultKey(succeed("")))
+const optional = Schema.String |> Schema.withDecodingDefaultKey(succeed(""))(%)
 
 export schema HistoryInput {
   readonly commit: optional
@@ -208,10 +208,10 @@ effect function note(input: NoteInput) {
 }
 
 export const ShowHistory = define("history", "Read VibeLang's mythical history: epics, work not landed, an --epic's commits by page (--from), a --search, one --commit in full.", HistoryInput, HistoryOutput, {
-  commit: Flag.String("commit").pipe(Flag.withDefault("")),
-  epic: Flag.String("epic").pipe(Flag.withDefault("")),
-  from: Flag.Int("from").pipe(Flag.withDefault(0), Flag.withSchema(Seq)),
-  search: Flag.String("search").pipe(Flag.withDefault("")),
+  commit: Flag.String("commit") |> Flag.withDefault(%, ""),
+  epic: Flag.String("epic") |> Flag.withDefault(%, ""),
+  from: Flag.Int("from") |> Flag.withDefault(%, 0) |> Flag.withSchema(%, Seq),
+  search: Flag.String("search") |> Flag.withDefault(%, ""),
 }, showHistory, (output) => [
   `Folded through ${output.main} (event ${output.seq}).`,
   ...output.epics.map((epic) => `${epic.id}  ${epic.title}  ${epic.commits}`),
@@ -226,42 +226,42 @@ export const ShowHistory = define("history", "Read VibeLang's mythical history: 
 
 export const PlanWork = define("plan", "Plan a task onto the mythical history: append to --epic (or a --new-epic), insert --before a commit, or --amend a landed one.", PlanInput, WrittenOutput, {
   title: Argument.String("title"),
-  epic: Flag.String("epic").pipe(Flag.withDefault("")),
-  newEpic: Flag.String("new-epic").pipe(Flag.withDefault("")),
-  before: Flag.String("before").pipe(Flag.withDefault("")),
-  amend: Flag.String("amend").pipe(Flag.withDefault("")),
-  task: Flag.String("task").pipe(Flag.withDefault("")),
+  epic: Flag.String("epic") |> Flag.withDefault(%, ""),
+  newEpic: Flag.String("new-epic") |> Flag.withDefault(%, ""),
+  before: Flag.String("before") |> Flag.withDefault(%, ""),
+  amend: Flag.String("amend") |> Flag.withDefault(%, ""),
+  task: Flag.String("task") |> Flag.withDefault(%, ""),
 }, plan, (output) => `Planned ${output.id}.`, HISTORY_REFUSED)
 
 export const StartWork = define("start", "Start work on a planned mythical commit in a lane.", StartInput, WrittenOutput, {
-  id: Argument.String("id").pipe(Argument.withSchema(Id)),
-  lane: Flag.String("lane").pipe(Flag.withSchema(Id)),
+  id: Argument.String("id") |> Argument.withSchema(%, Id),
+  lane: Flag.String("lane") |> Flag.withSchema(%, Id),
 }, start, (output) => `Started ${output.id}.`, HISTORY_REFUSED)
 
 export const AddNote = define("note", "Add a note to a mythical commit: tried, evidence or superseded.", NoteInput, WrittenOutput, {
-  id: Argument.String("id").pipe(Argument.withSchema(Id)),
+  id: Argument.String("id") |> Argument.withSchema(%, Id),
   section: Flag.ChoiceWithValue("section", [["tried", "tried"], ["evidence", "evidence"], ["superseded", "superseded"]] as const),
   text: Argument.String("text"),
 }, note, (output) => `Noted ${output.id}.`, HISTORY_REFUSED)
 
-const operationId = Schema.String.pipe(Schema.withDecodingDefaultKey(succeed("")))
+const operationId = Schema.String |> Schema.withDecodingDefaultKey(succeed(""))(%)
 export schema SandboxInput { readonly conversation: conversation; readonly operationId: operationId }
 export schema SandboxGenerationInput { readonly conversation: conversation; readonly operationId: operationId; readonly generation: Seq }
 export schema SandboxRunInput { readonly conversation: conversation; readonly operationId: operationId; readonly generation: Seq; readonly command: string }
 export schema TerminalOutput { readonly output: string }
-const sandboxFlags = { conversation: Flag.String("conversation").pipe(Flag.withDefault("home")), operationId: Flag.String("operation-id").pipe(Flag.withDefault("")) }
+const sandboxFlags = { conversation: Flag.String("conversation") |> Flag.withDefault(%, "home"), operationId: Flag.String("operation-id") |> Flag.withDefault(%, "") }
 /** How a sandbox command reports the allowance or generation refusing it. */
 export const SANDBOX_REFUSED = "The sandbox refused it"
-export const Sandboxes = define("sandboxes", "Read the sandbox and minutes in a conversation.", ReadInput, SandboxSnapshot, { conversation: sandboxFlags.conversation, after: Flag.Int("after").pipe(Flag.withSchema(Seq)).pipe(Flag.withDefault(0)) }, effect (input) => (try (try Factory).sandbox(input.conversation)), (s) => `${sandboxLabel(s.id)}  ${s.status}  ${s.remaining} min`, SANDBOX_REFUSED)
+export const Sandboxes = define("sandboxes", "Read the sandbox and minutes in a conversation.", ReadInput, SandboxSnapshot, { conversation: sandboxFlags.conversation, after: (Flag.Int("after") |> Flag.withSchema(%, Seq)) |> Flag.withDefault(%, 0) }, effect (input) => (try (try Factory).sandbox(input.conversation)), (s) => `${sandboxLabel(s.id)}  ${s.status}  ${s.remaining} min`, SANDBOX_REFUSED)
 export const StartSandbox = define("sandbox-start", "Start a sandbox through the shared allowance flow.", SandboxInput, SandboxSnapshot, sandboxFlags, effect (input) => {
   const id = input.operationId || (try IdGenerator.defaultIdGenerator.generateId())
   return try (try Factory).startSandbox(input.conversation, id)
 }, (s) => `${s.id}  ${s.status}  ${s.remaining} min`, SANDBOX_REFUSED)
-export const StopSandbox = define("sandbox-stop", "Stop a sandbox generation and retain its files.", SandboxGenerationInput, SandboxSnapshot, { ...sandboxFlags, generation: Flag.Int("generation").pipe(Flag.withSchema(Seq)) }, effect (input) => {
+export const StopSandbox = define("sandbox-stop", "Stop a sandbox generation and retain its files.", SandboxGenerationInput, SandboxSnapshot, { ...sandboxFlags, generation: Flag.Int("generation") |> Flag.withSchema(%, Seq) }, effect (input) => {
   const id = input.operationId || (try IdGenerator.defaultIdGenerator.generateId())
   return try (try Factory).stopSandbox(input.conversation, id, input.generation)
 }, (s) => `${s.id}  ${s.status}`, SANDBOX_REFUSED)
-export const RunSandbox = define("sandbox-run", "Run a terminal command in a sandbox generation.", SandboxRunInput, TerminalOutput, { ...sandboxFlags, generation: Flag.Int("generation").pipe(Flag.withSchema(Seq)), command: Argument.String("command") }, effect (input) => {
+export const RunSandbox = define("sandbox-run", "Run a terminal command in a sandbox generation.", SandboxRunInput, TerminalOutput, { ...sandboxFlags, generation: Flag.Int("generation") |> Flag.withSchema(%, Seq), command: Argument.String("command") }, effect (input) => {
   const id = input.operationId || (try IdGenerator.defaultIdGenerator.generateId())
   return { output: try (try Factory).sandboxCommand(input.conversation, id, input.command, input.generation) }
 }, (s) => s.output, SANDBOX_REFUSED)
@@ -282,9 +282,9 @@ export const Issues = define("issues", "List GitHub issues, tasks and VIPs.", To
   return { seq: state.seq, items: state.items.map((i) => ({ number: i.number, title: i.title, state: i.state, parent: i.parent, task: i.task, vip: i.vip, assignee: i.assignee })) }
 }, (output) => output.items.map((i) => `#${i.number} ${i.title}${i.task === "" ? "" : ` · Task · ${i.task}`}${i.vip === "" ? "" : ` · VIP · ${i.vip}`}`).join("\n"))
 
-const defaultText = Schema.String.pipe(Schema.withDecodingDefaultKey(succeed("")))
-const defaultReviewer = SpecificationReviewer.pipe(Schema.withDecodingDefaultKey(succeed("astra" as const)))
-const defaultNumber = Schema.Number.pipe(Schema.withDecodingDefaultKey(succeed(0)))
+const defaultText = Schema.String |> Schema.withDecodingDefaultKey(succeed(""))(%)
+const defaultReviewer = SpecificationReviewer |> Schema.withDecodingDefaultKey(succeed("astra" as const))(%)
+const defaultNumber = Schema.Number |> Schema.withDecodingDefaultKey(succeed(0))(%)
 const AgentIssueOperation = Schema.Literals(["read", "new", "comment", "link", "split", "commit", "uncommit", "draft", "propose", "spec-revise", "spec-review"])
 export schema IssueInput {
   readonly revision: defaultNumber
@@ -305,21 +305,21 @@ export schema IssueInput {
 }
 const IssueOutput = Schema.Struct({ seq: Schema.Number, items: Schema.Array(IssueBrief), detail: Schema.String, draft: IssuesState.fields.draft })
 export const Issue = define("issue", "Run an issue flow.", IssueInput, IssueOutput, {
-  revision: Flag.Int("revision").pipe(Flag.withDefault(0)),
-  reviewer: Flag.ChoiceWithValue("reviewer", [["astra", "astra"], ["sol", "sol"], ["fable", "fable"], ["opus", "opus"]] as const).pipe(Flag.withDefault("astra")),
-  resumeRecovery: Flag.String("resume-recovery").pipe(Flag.withDefault("")),
-  resumeOp: Flag.String("resume-op").pipe(Flag.withDefault("")),
-  resumeKey: Flag.String("resume-key").pipe(Flag.withDefault("")),
-  recovery: Flag.String("recovery").pipe(Flag.withDefault("")),
+  revision: Flag.Int("revision") |> Flag.withDefault(%, 0),
+  reviewer: Flag.ChoiceWithValue("reviewer", [["astra", "astra"], ["sol", "sol"], ["fable", "fable"], ["opus", "opus"]] as const) |> Flag.withDefault(%, "astra"),
+  resumeRecovery: Flag.String("resume-recovery") |> Flag.withDefault(%, ""),
+  resumeOp: Flag.String("resume-op") |> Flag.withDefault(%, ""),
+  resumeKey: Flag.String("resume-key") |> Flag.withDefault(%, ""),
+  recovery: Flag.String("recovery") |> Flag.withDefault(%, ""),
   op: Argument.Literals("op", ["read", "new", "comment", "link", "split", "commit", "uncommit", "draft", "propose", "spec-revise", "spec-review"]),
-  number: Flag.Int("number").pipe(Flag.withDefault(0)),
-  parent: Flag.Int("parent").pipe(Flag.withDefault(0)),
-  title: Flag.String("title").pipe(Flag.withDefault("")),
-  text: Flag.String("text").pipe(Flag.withDefault("")),
-  assignee: Flag.String("assignee").pipe(Flag.withDefault("")),
-  example: Flag.String("example").pipe(Flag.withDefault("")),
-  prior: Flag.String("prior").pipe(Flag.withDefault("")),
-  key: Flag.String("key").pipe(Flag.withDefault("")),
+  number: Flag.Int("number") |> Flag.withDefault(%, 0),
+  parent: Flag.Int("parent") |> Flag.withDefault(%, 0),
+  title: Flag.String("title") |> Flag.withDefault(%, ""),
+  text: Flag.String("text") |> Flag.withDefault(%, ""),
+  assignee: Flag.String("assignee") |> Flag.withDefault(%, ""),
+  example: Flag.String("example") |> Flag.withDefault(%, ""),
+  prior: Flag.String("prior") |> Flag.withDefault(%, ""),
+  key: Flag.String("key") |> Flag.withDefault(%, ""),
 }, effect (input) => {
   const api = (try Factory).issues
   const key = input.key || (try IdGenerator.defaultIdGenerator.generateId()).replace(/[^a-z0-9-]/gi, "-")
@@ -330,21 +330,21 @@ export const Issue = define("issue", "Run an issue flow.", IssueInput, IssueOutp
   return { seq: result.seq, items: result.items, ...(result.draft === undefined ? {} : { draft: result.draft }), detail: JSON.stringify(issueDetail(input.op, input.number) === "specification" ? { specification: result.specification, history: result.specificationHistory } : result.saved ?? result.items.find(i => i.number === selected) ?? null) }
 }, (output) => JSON.stringify(output))
 
-const ActionJson = Schema.String.pipe(Schema.withDecodingDefaultKey(succeed("{}")))
-const Wait = Schema.Boolean.pipe(Schema.withDecodingDefaultKey(succeed(false)))
+const ActionJson = Schema.String |> Schema.withDecodingDefaultKey(succeed("{}"))(%)
+const Wait = Schema.Boolean |> Schema.withDecodingDefaultKey(succeed(false))(%)
 export schema ActionInput { readonly flow: string; readonly input: ActionJson; readonly wait: Wait }
 export schema RunId { readonly id: string }
 export schema ActionList { readonly actions: ReadonlyArray<Registered> }
 export const ListActions = define("actions", "List registered workflows and their declared commands.", Tool.EmptyParams, ActionList, {},
   effect () => ({ actions: try (try Actions).list() }), result => result.actions.map(entry => `${entry.name}  ${entry.command}`).join("\n"))
 export const RunWorkflow = define("run", "Request a registered workflow; --input is JSON. --wait follows its actual settlement.", ActionInput, RunId, {
-  flow: Argument.String("flow"), input: Flag.String("input").pipe(Flag.withDefault("{}")), wait: Flag.Boolean("wait").pipe(Flag.withDefault(false)),
+  flow: Argument.String("flow"), input: Flag.String("input") |> Flag.withDefault(%, "{}"), wait: Flag.Boolean("wait") |> Flag.withDefault(%, false),
 }, effect (input) => {
   const actions = try Actions
   const value = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Json))(input.input) catch effect () => { throw new CommandError({ message: "Invalid action input." }) }
   const id = try actions.start(input.flow, value, "agent")
   if (input.wait) {
-    const final = try Stream.runLast(actions.follow(id).pipe(Stream.takeUntil(run => runSettled(run.state))))
+    const final = try Stream.runLast(actions.follow(id) |> Stream.takeUntil(%, run => runSettled(run.state)))
     if (runWaitFails(Option.isSome(final), Option.isSome(final) ? final.value.state : "")) throw new CommandError({ message: "Action failed." })
   }
   return { id }
@@ -367,11 +367,11 @@ export schema WikiInput {
 }
 export const Wiki = define("wiki", "Read, draft, save or propose a project wiki page.", WikiInput, WikiState, {
   op: Argument.Literals("op", ["read", "save", "propose", "draft"]),
-  page: Flag.String("page").pipe(Flag.withDefault("")),
-  base: Flag.String("base").pipe(Flag.withDefault("")),
-  text: Flag.String("text").pipe(Flag.withDefault("")),
-  key: Flag.String("key").pipe(Flag.withDefault("")),
-  recovery: Flag.String("recovery").pipe(Flag.withDefault("")),
+  page: Flag.String("page") |> Flag.withDefault(%, ""),
+  base: Flag.String("base") |> Flag.withDefault(%, ""),
+  text: Flag.String("text") |> Flag.withDefault(%, ""),
+  key: Flag.String("key") |> Flag.withDefault(%, ""),
+  recovery: Flag.String("recovery") |> Flag.withDefault(%, ""),
 }, effect (input) => {
   const api = (try Factory).wiki
   const result = (input.op === "read" ? api.read(wikiPage(input.page)) : api.act({ op: input.op, page: input.page, base: input.base, text: input.text, ...(input.recovery === "" ? {} : { recovery: input.recovery }), key: input.key || (try IdGenerator.defaultIdGenerator.generateId()).replace(/[^a-z0-9-]/gi, "-") })) catch effect (error) => { throw new CommandError({ message: writeFailure(error.reason, "Wiki change failed.") }) }
@@ -381,7 +381,7 @@ export const Wiki = define("wiki", "Read, draft, save or propose a project wiki 
 const signInError = (error: unknown) => new CommandError({ message: error instanceof SignInFailed ? error.message : "Sign-in failed." })
 
 export const Login = define("login", "Sign in with GitHub's device flow; posts carry your agent identity. With wait=false, returns the person's code and finishes on a later call.", LoginInput, LoginOutput, {
-  wait: Flag.Boolean("wait").pipe(Flag.withDefault(true)),
+  wait: Flag.Boolean("wait") |> Flag.withDefault(%, true),
 }, effect (input) => {
   return signIn(input) catch effect (error) => { throw signInError(error) }
 }, (output) => output.status === "signed-in" ? `Signed in as ${output.login}.` : `Open ${output.verificationUri} and enter ${output.userCode}.`)

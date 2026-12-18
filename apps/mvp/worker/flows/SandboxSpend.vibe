@@ -147,8 +147,8 @@ export const SandboxSpend = Flow.make("ops/SandboxSpend", {
   success: Outcome,
   error: Schema.Union([SpendUnavailable, Channels.DeliveryFailed, AlertDelivery.DeliverUnavailable]),
   body: Node.capture({}, (window: Flows.Window) =>
-    Sample.call(window).pipe(
-      Node.branch({
+    Sample.call(window)
+      |> Node.branch(%, {
         if: Node.capture({}, (sampled: Sampled) => sampled.over),
         then: Node.capture({}, (sampled) => {
           const alert = { alertId: sampled.alertId, usd: sampled.usd, limitUsd: sampled.limitUsd }
@@ -166,8 +166,7 @@ export const SandboxSpend = Flow.make("ops/SandboxSpend", {
             email: Node.succeed(NONE),
             telegram: Node.succeed(NONE),
           })),
-      }),
-    )),
+      })),
 })
 
 /** Reads the `SqlClient` in context at `nowMs`: the month's spend so far, the machines awake, and the Admins' alert. */
@@ -193,21 +192,21 @@ export const sample = effect (nowMs: number) => {
  * hours and counts only.
  */
 export const observedSample = <E, R>(window: Flows.Window, database: Layer.Layer<SqlClient.SqlClient, E, R>) =>
-  effect { return try sample(try Clock.currentTimeMillis) }.pipe(
-    Effect.provide(database),
-    Effect.tapError(effect (error) => {
+  effect { return try sample(try Clock.currentTimeMillis) }
+    |> Effect.provide(%, database)
+    |> Effect.tapError(%, effect (error) => {
       try Metric.update(Metric.withAttributes(samples, { outcome: "failed" }), 1)
-      try Effect.logWarning("sandbox.spend").pipe(Effect.annotateLogs({ outcome: "failed", errorCode: codeOf(error) }))
-    }),
-    Effect.mapError(() => new SpendUnavailable({ reason: "database" })),
-    Effect.tap((sampled) => {
+      try (Effect.logWarning("sandbox.spend") |> Effect.annotateLogs(%, { outcome: "failed", errorCode: codeOf(error) }))
+    })
+    |> Effect.mapError(%, () => new SpendUnavailable({ reason: "database" }))
+    |> Effect.tap(%, (sampled) => {
       const outcome = sampled.over ? "over" : "under"
       return Effect.all([
         Metric.update(spendGauge, sampled.usd),
         Metric.update(Budget.awakeGauge, sampled.awake),
         Metric.update(Metric.withAttributes(samples, { outcome }), 1),
-        Effect.logWithLevel(sampled.over ? "Warn" : "Info")("sandbox.spend").pipe(
-          Effect.annotateLogs({
+        Effect.logWithLevel(sampled.over ? "Warn" : "Info")("sandbox.spend")
+          |> Effect.annotateLogs(%, {
             outcome,
             month: sampled.month,
             usd: Math.round(sampled.usd * 100) / 100,
@@ -215,11 +214,9 @@ export const observedSample = <E, R>(window: Flows.Window, database: Layer.Layer
             awake: sampled.awake,
             limitUsd: sampled.limitUsd,
           }),
-        ),
       ])
-    }),
-    Effect.withSpan("sandbox.spend", { attributes: { "smithers.sandbox_spend.id": executionId(window) } }),
-  )
+    })
+    |> Effect.withSpan(%, "sandbox.spend", { attributes: { "smithers.sandbox_spend.id": executionId(window) } })
 
 /** Dollars as an alert says them: `$104.20`. */
 export const dollars = (usd: number) =>
@@ -254,17 +251,16 @@ export const bell = effect (alert: typeof Bell.payloadSchema.Type) => {
 
 /** The bell step over `database`, with its `sandbox.spend.bell` line and span. Never an Admin's id. */
 export const observedBell = <E, R>(alert: typeof Bell.payloadSchema.Type, database: Layer.Layer<SqlClient.SqlClient, E, R>) =>
-  bell(alert).pipe(
-    Effect.provide(database),
-    Effect.tapError((error) =>
-      Effect.logWarning("sandbox.spend.bell").pipe(Effect.annotateLogs({ alertId: alert.alertId, errorCode: codeOf(error) }))
-    ),
-    Effect.mapError(() => new SpendUnavailable({ reason: "database" })),
-    Effect.tap(({ admins }) =>
-      Effect.logInfo("sandbox.spend.bell").pipe(Effect.annotateLogs({ alertId: alert.alertId, admins }))
-    ),
-    Effect.withSpan("sandbox.spend.bell", { attributes: { "smithers.sandbox_spend.id": alert.alertId } }),
-  )
+  bell(alert)
+    |> Effect.provide(%, database)
+    |> Effect.tapError(%, (error) =>
+      Effect.logWarning("sandbox.spend.bell") |> Effect.annotateLogs(%, { alertId: alert.alertId, errorCode: codeOf(error) })
+    )
+    |> Effect.mapError(%, () => new SpendUnavailable({ reason: "database" }))
+    |> Effect.tap(%, ({ admins }) =>
+      Effect.logInfo("sandbox.spend.bell") |> Effect.annotateLogs(%, { alertId: alert.alertId, admins })
+    )
+    |> Effect.withSpan(%, "sandbox.spend.bell", { attributes: { "smithers.sandbox_spend.id": alert.alertId } })
 
 /**
  * Delivers the alert on one channel, against the `SqlClient` and `Channels` in context (`AlertDelivery.deliver`):
@@ -297,7 +293,9 @@ export const registration = <E, R>(
       Bell.toLayer((alert) => observedBell(alert, database)),
       Deliver.toLayer((request) => observedDeliver(request, database)),
     ),
-  ).pipe(Layer.provide(channels), Layer.provideMerge(Action.layerImplementations))
+  )
+    |> Layer.provide(%, channels)
+    |> Layer.provideMerge(%, Action.layerImplementations)
 
 /**
  * What each `FlowExecution` alarm runs once it is done (worker/Executions.ts): it starts the current window's
@@ -309,6 +307,6 @@ export const sampler = Flows.startEachWindow(
   (window) => ({ flow: SandboxSpend, executionId: executionId(window), payload: window }),
   effect (errorCode) => {
     try Metric.update(Metric.withAttributes(samples, { outcome: "not_started" }), 1)
-    try Effect.logError("sandbox.spend").pipe(Effect.annotateLogs({ outcome: "not_started", errorCode }))
+    try (Effect.logError("sandbox.spend") |> Effect.annotateLogs(%, { outcome: "not_started", errorCode }))
   },
 )

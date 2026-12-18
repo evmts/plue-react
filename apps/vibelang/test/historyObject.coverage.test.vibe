@@ -30,7 +30,7 @@ const emptyMain: MainLog.Shape = { since: () => succeed([]) }
 
 /** `tag:detail` of the Refused or Unavailable a read or write fails with, or `ok`. */
 effect function failureOf<A>(work: A!(Refused | Unavailable)) {
-  return work.pipe(Effect.map(() => "ok")) catch (error) => error._tag + ":" + (error._tag === "Refused" ? error.refusal : error.reason)
+  return (work |> Effect.map(%, () => "ok")) catch (error) => error._tag + ":" + (error._tag === "Refused" ? error.refusal : error.reason)
 }
 
 describe("the history store", () => {

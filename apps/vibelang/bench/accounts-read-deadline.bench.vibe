@@ -9,7 +9,7 @@ import { IssueHost } from "../src/core/issueFlows.vibe"
 import { get, github, offline, post, serve, setupWith, signIn } from "../test/support/accountsWorld.vibe"
 import { artifact, workload, slow } from "./artifact.vibe"
 
-const manual = FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" })))
+const manual = FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))
 const issue = { op: "new", number: 0, parent: 0, title: "Held task", text: "Waits on GitHub", assignee: "", example: "", prior: "", key: "held-1" }
 
 effect function timed(http: HttpClient.HttpClient, request: Parameters<HttpClient.HttpClient["execute"]>[0]) {
@@ -36,15 +36,15 @@ effect function journey() {
     },
   }
   provide Layer.succeed(IssueHost, issues) {
-    const { origin } = try serve(setupWith(github([{ id: 7, login: "ada" }]), "7")).pipe(Effect.provideService(HttpClient.HttpClient, offline))
+    const { origin } = try (serve(setupWith(github([{ id: 7, login: "ada" }]), "7")) |> Effect.provideService(%, HttpClient.HttpClient, offline))
     provide manual {
       const http = try HttpClient.HttpClient
       const { cookie } = try signIn(http, origin, "7")
-      const writing = try Effect.forkScoped(timed(http, post(origin, "/api/issues", issue, cookie)))
+      const writing = fork.scoped timed(http, post(origin, "/api/issues", issue, cookie))
       try Deferred.await(entered)
       const queued = try timed(http, get(origin, "/api/issues", cookie))
       try Deferred.succeed(release, undefined)
-      const written = try Fiber.join(writing)
+      const written = join writing
       const after = try timed(http, get(origin, "/api/issues", cookie))
       try Effect.try(() => {
         expect([queued.status, written.status, after.status]).toEqual([503, 200, 200])

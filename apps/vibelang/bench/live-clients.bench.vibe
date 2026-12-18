@@ -14,7 +14,7 @@ import { liveWiki } from "../src/core/LiveWiki.vibe"
 import { ORIGIN, github, offline, serve, setupWith, signIn } from "../test/support/accountsWorld.vibe"
 import { artifact, workload, quick } from "./artifact.vibe"
 
-const manual = FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" })))
+const manual = FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))
 const ADA = { id: "7", login: "ada", role: "maintainer" as const }
 const issue = { op: "new" as const, number: 0, parent: 0, title: "Benchmark task", text: "Measure it", assignee: "", example: "", prior: "", key: "client-new-1" }
 
@@ -39,16 +39,16 @@ effect function timed<A, E>(run: A!E) {
 effect function journey() {
   const wikiHost = try fixtureWikiHost(effect () => ADA, try makeWikiStore())
   provide Layer.succeed(IssueHost, issues), Layer.succeed(WikiHost, wikiHost) {
-    const { origin } = try serve(setupWith(github([{ id: 7, login: "ada" }]), "7")).pipe(Effect.provideService(HttpClient.HttpClient, offline))
+    const { origin } = try (serve(setupWith(github([{ id: 7, login: "ada" }]), "7")) |> Effect.provideService(%, HttpClient.HttpClient, offline))
     provide manual {
       const http = try HttpClient.HttpClient
       const { cookie } = try signIn(http, origin, "7")
-      const visitor = http.pipe(HttpClient.mapRequest(HttpClientRequest.setHeader("origin", ORIGIN)))
-      const signed = visitor.pipe(HttpClient.mapRequest(HttpClientRequest.setHeader("cookie", cookie)))
-      const issueClient = try liveIssues(origin).pipe(Effect.provideService(HttpClient.HttpClient, signed))
-      const wikiClient = try liveWiki(origin).pipe(Effect.provideService(HttpClient.HttpClient, signed))
-      const visitorWiki = try liveWiki(origin).pipe(Effect.provideService(HttpClient.HttpClient, visitor))
-      const visitorIssues = try liveIssues(origin).pipe(Effect.provideService(HttpClient.HttpClient, visitor))
+      const visitor = http |> HttpClient.mapRequest(%, HttpClientRequest.setHeader("origin", ORIGIN))
+      const signed = visitor |> HttpClient.mapRequest(%, HttpClientRequest.setHeader("cookie", cookie))
+      const issueClient = try (liveIssues(origin) |> Effect.provideService(%, HttpClient.HttpClient, signed))
+      const wikiClient = try (liveWiki(origin) |> Effect.provideService(%, HttpClient.HttpClient, signed))
+      const visitorWiki = try (liveWiki(origin) |> Effect.provideService(%, HttpClient.HttpClient, visitor))
+      const visitorIssues = try (liveIssues(origin) |> Effect.provideService(%, HttpClient.HttpClient, visitor))
       const list = try timed(issueClient.read())
       const created = try timed(issueClient.act(issue))
       const page = try timed(wikiClient.read("index"))

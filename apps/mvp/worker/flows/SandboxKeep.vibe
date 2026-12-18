@@ -88,53 +88,47 @@ export const Keep = Flow.make("sandbox/Keep", {
   success: Slept.successSchema,
   error: Schema.Union([MachineBusy, SleptUnrecorded]),
   body: Node.capture({ sleep: SleepIfIdle.name, slept: Slept.name }, (kept) =>
-    SleepIfIdle.call(kept).pipe(
-      Node.bindPlanned(Node.capture({ slept: Slept.name }, (ended: Planned.Planned<"slept" | "gone">) =>
-        Slept.call({ branchId: kept.branchId, generation: kept.generation, ended }))),
-    )),
+    SleepIfIdle.call(kept)
+      |> Node.bindPlanned(%, Node.capture({ slept: Slept.name }, (ended: Planned.Planned<"slept" | "gone">) =>
+        Slept.call({ branchId: kept.branchId, generation: kept.generation, ended })))),
 })
 
 /** How long a machine may be idle before it sleeps: `SANDBOX_IDLE_SECONDS`, `DEFAULT_IDLE_SECONDS` unless set. */
-export const idleSeconds = Config.Int("SANDBOX_IDLE_SECONDS").pipe(Config.withDefault(DEFAULT_IDLE_SECONDS))
+export const idleSeconds = Config.Int("SANDBOX_IDLE_SECONDS") |> Config.withDefault(%, DEFAULT_IDLE_SECONDS)
 
 /** The steps over the host's `Machines` and `database`, the machine idle for `idleMs` before it sleeps. */
 export const steps = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, idleMs: number) => {
   const sleepIfIdle = ({ branchId, generation, machine }: typeof SleepIfIdle.payloadSchema.Type) => effect {
     const machines = try Machines
-    const outcome = try machines.sleepIfIdle(branchId, generation, idleMs, machine).pipe(
-      Effect.catchTag("@smthrs/mvp/branch/SandboxUnavailable", effect (error) => {
-        try Effect.logWarning("sandbox.keep").pipe(Effect.annotateLogs({ branchId, generation, errorCode: codeOf(error) }))
+    const outcome = try (machines.sleepIfIdle(branchId, generation, idleMs, machine)
+      |> Effect.catchTag(%, "@smthrs/mvp/branch/SandboxUnavailable", effect (error) => {
+        try (Effect.logWarning("sandbox.keep") |> Effect.annotateLogs(%, { branchId, generation, errorCode: codeOf(error) }))
         return "unavailable" as const
-      }),
-    )
+      }))
     try Metric.update(Metric.withAttributes(keeps, { outcome }), 1)
     // A busy machine is awake: its ledger slot is renewed. A renewal Postgres refused is logged; the next ask renews it.
     if (outcome === "busy") {
-      const billed = try Budget.seen(branchId, generation).pipe(
-        Effect.provide(database),
-        Effect.catchCause((cause) =>
+      const billed = try (Budget.seen(branchId, generation)
+        |> Effect.provide(%, database)
+        |> Effect.catchCause(%, (cause) =>
           Effect.andThen(
-            Effect.logWarning("sandbox.keep.seen").pipe(
-              Effect.annotateLogs({ branchId, generation, errorCode: codeOf(Cause.squash(cause)) }),
-            ),
+            Effect.logWarning("sandbox.keep.seen")
+              |> Effect.annotateLogs(%, { branchId, generation, errorCode: codeOf(Cause.squash(cause)) }),
             Effect.succeed({ paid: false, chargedMicroUsd: 0, balanceMicroUsd: 0, exhausted: false }),
           )
-        ),
-      )
+        ))
       if (billed.paid && billed.exhausted) {
         try Metric.update(exhaustedSleeps, 1)
-        try Effect.logWarning("sandbox.keep.credits_exhausted").pipe(
-          Effect.annotateLogs({ branchId, generation }),
-        )
-        const sleptNow = try machines.sleepIfIdle(branchId, generation, 0, machine).pipe(
-          Effect.catchTag("@smthrs/mvp/branch/SandboxUnavailable", () => Effect.succeed("unavailable" as const)),
-        )
+        try (Effect.logWarning("sandbox.keep.credits_exhausted")
+          |> Effect.annotateLogs(%, { branchId, generation }))
+        const sleptNow = try (machines.sleepIfIdle(branchId, generation, 0, machine)
+          |> Effect.catchTag(%, "@smthrs/mvp/branch/SandboxUnavailable", () => Effect.succeed("unavailable" as const)))
         if (sleptNow === "slept" || sleptNow === "gone") return sleptNow
       }
     }
     if (outcome === "slept" || outcome === "gone") return outcome
     throw new MachineBusy()
-  }.pipe(Effect.withSpan("sandbox.keep", { attributes: { "smithers.branch.id": branchId } }))
+  } |> Effect.withSpan(%, "sandbox.keep", { attributes: { "smithers.branch.id": branchId } })
 
   const slept = ({ branchId, generation, ended }: typeof Slept.payloadSchema.Type) => effect {
     const sql = try SqlClient.SqlClient
@@ -143,15 +137,13 @@ export const steps = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, id
       WHERE branch_id = ${branchId} AND generation = ${generation} AND status = 'open'
       RETURNING id`
     try Budget.ended(branchId, generation)
-    try Effect.logInfo("sandbox.slept").pipe(
-      Effect.annotateLogs({ branchId, generation, ended, terminals: rows.length }),
-    )
+    try (Effect.logInfo("sandbox.slept")
+      |> Effect.annotateLogs(%, { branchId, generation, ended, terminals: rows.length }))
     return { ended, terminals: rows.length }
-  }.pipe(
-    Effect.provide(database),
-    Effect.mapError(() => new SleptUnrecorded()),
-    Effect.withSpan("sandbox.slept", { attributes: { "smithers.branch.id": branchId } }),
-  )
+  }
+    |> Effect.provide(%, database)
+    |> Effect.mapError(%, () => new SleptUnrecorded())
+    |> Effect.withSpan(%, "sandbox.slept", { attributes: { "smithers.branch.id": branchId } })
 
   return { sleepIfIdle, slept }
 }
@@ -162,5 +154,5 @@ export const registration = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E,
   return Interpreter.layerWithImplementations(
     Keep,
     Layer.mergeAll(SleepIfIdle.toLayer(implementation.sleepIfIdle), Slept.toLayer(implementation.slept)),
-  ).pipe(Layer.provideMerge(Action.layerImplementations))
+  ) |> Layer.provideMerge(%, Action.layerImplementations)
 }

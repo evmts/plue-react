@@ -174,7 +174,7 @@ effect function everyCommand(input: typeof Input.Type & { readonly kind: typeof 
 
         // With no settings place, the CLI's mock still starts, as the fixture maintainer.
         if (input.kind === "surface") {
-          const homeless = try Effect.result(Effect.provide(C.Read.run({ conversation: "fresh" }), Layer.fresh(surfaceBackend(true, undefined)).pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "" }))))))
+          const homeless = try Effect.result(Effect.provide(C.Read.run({ conversation: "fresh" }), Layer.fresh(surfaceBackend(true, undefined)) |> Layer.provide(%, ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "" })))))
           if (homeless._tag !== "Success") return `${input.kind}: no settings place: ${homeless.failure.message}`
         }
 
@@ -237,7 +237,7 @@ it.live("surfaces/ask-correlation", () => run("surfaces/ask-correlation", Schema
         case "ReplyFailed": return { type: "ReplyFailed" as const, seq, id: "r1", reason: event.text || "fault" }
       }
     }))),
-  }))).pipe(Layer.provide(mockFactoryFor("maintainer")))
+  }))) |> Layer.provide(%, mockFactoryFor("maintainer"))
   provide scripted {
     const answer = try Effect.result(C.Ask.run({ text: "install" }))
     // The reference: the first own post, then the first reply to it; its events until it finishes or fails.
@@ -269,7 +269,7 @@ it.live("surfaces/run-wait", () => run("surfaces/run-wait", Schema.Array(RunStat
   const scripted = Layer.effect(Actions, map(Actions, (actions) => Object.assign(Object.create(actions) as Actions.Shape, {
     start: () => succeed("a1"),
     follow: (id: string) => Stream.fromIterable(states.map((state, index) => ({ id, flow: "vibelang/Tour", door: "agent" as const, actor: "agent" as const, state, started: 0, at: index, result: "", steps: [] }))),
-  }))).pipe(Layer.provide(base))
+  }))) |> Layer.provide(%, base)
   provide scripted {
     const answer = try Effect.result(C.RunWorkflow.run({ flow: "vibelang/Tour", input: "{}", wait: true }))
     const settled = states.find((state) => state !== "queued" && state !== "running")

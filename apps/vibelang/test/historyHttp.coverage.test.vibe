@@ -22,7 +22,7 @@ it.live("reads, follows, plans, works, notes, approves and folds through the sha
     provide LiveMythical("") {
       const client = try Mythical
       const initial = try client.outline()
-      const event = fork Stream.runCollect(client.events(initial.seq).pipe(Stream.take(1)))
+      const event = fork Stream.runCollect(client.events(initial.seq) |> Stream.take(%, 1))
       const id = try client.plan(plan)
       try client.start(id, "coverage")
       try client.note(id, "evidence", "The public HTTP lifecycle passed.")
@@ -62,14 +62,14 @@ it.live("refuses viewer writes without changing history, and validates each writ
     try serveHistory()
     const http = try HttpClient.HttpClient
     const before = try (try Mythical).outline()
-    const forbidden = try http.execute(HttpClientRequest.post("/api/history/plan").pipe(HttpClientRequest.bodyJsonUnsafe(plan)))
+    const forbidden = try http.execute(HttpClientRequest.post("/api/history/plan") |> HttpClientRequest.bodyJsonUnsafe(%, plan))
     const missing = try http.post("/api/history/fold")
     for (const write of ["plan", "start", "note", "approve"]) {
-      const invalid = try http.execute(HttpClientRequest.post(`/api/history/${write}`).pipe(HttpClientRequest.bodyText("{}")))
+      const invalid = try http.execute(HttpClientRequest.post(`/api/history/${write}`) |> HttpClientRequest.bodyText(%, "{}"))
       try Effect.try(() => expect(invalid.status).toBe(400))
     }
-    const malformed = try http.execute(HttpClientRequest.post("/api/history/fold").pipe(HttpClientRequest.bodyText("{")))
-    const large = try http.execute(HttpClientRequest.post("/api/history/note").pipe(HttpClientRequest.bodyText("x".repeat(MAX_WRITE_BYTES + 1))))
+    const malformed = try http.execute(HttpClientRequest.post("/api/history/fold") |> HttpClientRequest.bodyText(%, "{"))
+    const large = try http.execute(HttpClientRequest.post("/api/history/note") |> HttpClientRequest.bodyText(%, "x".repeat(MAX_WRITE_BYTES + 1)))
     const cursor = try http.get("/api/history/events?after=01")
     const method = try http.get("/api/history/plan")
     const after = try (try Mythical).outline()
@@ -92,9 +92,9 @@ it.live("bounds a chunked history write: over the limit is refused unread, under
     const http = try HttpClient.HttpClient
     const before = try (try Mythical).outline()
     // 64 KiB pieces, 4 MiB in all: far past MAX_WRITE_BYTES, and no Content-Length to refuse it by.
-    const large = try http.execute(HttpClientRequest.post("/api/history/note").pipe(chunked("x".repeat(65536), 64)))
+    const large = try http.execute(HttpClientRequest.post("/api/history/note") |> chunked("x".repeat(65536), 64)(%))
     const unchanged = try (try Mythical).outline()
-    const small = try http.execute(HttpClientRequest.post("/api/history/plan").pipe(chunked(JSON.stringify(plan), 1)))
+    const small = try http.execute(HttpClientRequest.post("/api/history/plan") |> chunked(JSON.stringify(plan), 1)(%))
     try Effect.try(() => {
       expect(large.status).toBe(413)
       expect(unchanged).toEqual(before)

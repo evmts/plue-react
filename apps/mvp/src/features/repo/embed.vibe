@@ -104,17 +104,15 @@ export const embed = (viewId: string, target: EmbedTarget) =>
     try put(store.embeds, viewId, row)
     if (row.state === "missing") return
     const startedAt = try Clock.currentTimeMillis
-    try load(row, target).pipe(
-      Effect.andThen(effect {
+    try (load(row, target)
+      |> Effect.andThen(%, effect {
         const held = try store.embeds.get(viewId)
         if (Option.isNone(held)) return
         const outcome = held.value.state
         const durationMs = (try Clock.currentTimeMillis) - startedAt
         try Metric.update(Metric.withAttributes(embedLoadMs, { outcome }), durationMs)
-        try Effect.logWithLevel(outcome === "failed" ? "Warn" : "Info")("repo.embed.load").pipe(
-          Effect.annotateLogs({ outcome, durationMs, feature: "repo" }),
-        )
-      }),
-      Effect.forkIn(store.scope, { startImmediately: true }),
-    )
+        try (Effect.logWithLevel(outcome === "failed" ? "Warn" : "Info")("repo.embed.load")
+          |> Effect.annotateLogs(%, { outcome, durationMs, feature: "repo" }))
+      })
+      |> Effect.forkIn(%, store.scope, { startImmediately: true }))
   }

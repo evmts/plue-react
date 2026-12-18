@@ -39,9 +39,9 @@ export const open = (owner: string, name: string) =>
     const domains = try store.domains(repoId(owner, name))
     try FiberHandle.run(
       store.follower,
-      domains.changes({ initial: true }).pipe(Stream.runForEach(() => Effect.flatMap(domains.toArray, mirror))),
+      domains.changes({ initial: true }) |> Stream.runForEach(%, () => Effect.flatMap(domains.toArray, mirror)),
     )
-  }).pipe(Effect.annotateLogs({ feature: "domains" }))
+  }) |> Effect.annotateLogs(%, { feature: "domains" })
 
 /** Each press's span, by what it writes. */
 const PRESS: Record<DomainOp, string> = {
@@ -60,10 +60,9 @@ const save = (hostname: string, op: DomainOp, state: "saving" | "failed", code: 
     } else {
       try saves.insert(row)
     }
-  }).pipe(
+  })
     // A local collection refuses only a row its own schema rejects, which these never are: a bug, not a state.
-    Effect.orDie,
-  )
+    |> Effect.orDie(%)
 
 /**
  * Writes `hostname` on the page's repository through `domain/add` or `domain/remove`. It returns at once; the page shows
@@ -87,7 +86,9 @@ const write = (op: DomainOp, hostname: string) =>
         : undefined
       return try save(hostname, op, "failed", refused ?? "unavailable")
     })
-  }).pipe(Effect.withSpan(PRESS[op]), Effect.annotateLogs({ feature: "domains" }))
+  })
+    |> Effect.withSpan(%, PRESS[op])
+    |> Effect.annotateLogs(%, { feature: "domains" })
 
 /** Adds the domain `raw` names to the page's repository. A name that can't be a domain is refused here, unsent. */
 export const add = (raw: string) =>
@@ -112,9 +113,8 @@ export const copy = (text: string) =>
       return true
     }) catch effect (refused) => {
       const errorCode = try Effect.sync(() => codeOf(refused))
-      try Effect.logWarning("domain.copy").pipe(
-        Effect.annotateLogs({ feature: "domains", outcome: "failed", errorCode }),
-      )
+      try (Effect.logWarning("domain.copy")
+        |> Effect.annotateLogs(%, { feature: "domains", outcome: "failed", errorCode }))
       return false
     }
   }

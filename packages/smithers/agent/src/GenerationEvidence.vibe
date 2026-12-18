@@ -289,11 +289,10 @@ const diffPaths = (a: ReadonlyArray<FileDigest>, b: ReadonlyArray<FileDigest>): 
  * @since 1.0.0
  */
 export effect function verifyReceipt(input: unknown) {
-  const r = try Schema.decodeUnknownEffect(GenerationReceipt)(input, strict).pipe(
-    Effect.mapError((e) =>
+  const r = try (Schema.decodeUnknownEffect(GenerationReceipt)(input, strict)
+    |> Effect.mapError(%, (e) =>
       new GenerationEvidenceError({ code: "malformed", message: `Malformed receipt: ${e.message}` })
-    )
-  )
+    ))
   try validateFiles(r.inputs, false, true)
   try validateFiles(r.outputs, true, true)
   if (![r.action, r.model, r.executionId, r.origin.executionId].every((id) => id && id.trim() === id)) {
@@ -378,11 +377,10 @@ export effect function reuseReceipt(prior: unknown, current: ReceiptInput) {
  * @since 1.0.0
  */
 export effect function verifyEvidence(input: unknown) {
-  const e = try Schema.decodeUnknownEffect(EvidenceRecord)(input, strict).pipe(
-    Effect.mapError((err) =>
+  const e = try (Schema.decodeUnknownEffect(EvidenceRecord)(input, strict)
+    |> Effect.mapError(%, (err) =>
       new GenerationEvidenceError({ code: "malformed", message: `Malformed evidence: ${err.message}` })
-    )
-  )
+    ))
   const gen = try verifyReceipt(e.generation)
   if (e.executionId !== gen.executionId) throw invalid("run_mismatch", "Evidence executionId differs from generation")
   let prevFiles = gen.outputs, prevDigest = gen.outputsDigest

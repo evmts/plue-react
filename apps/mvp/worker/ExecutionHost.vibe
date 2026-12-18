@@ -185,8 +185,7 @@ export const withTodos = <ROut, E, R, SE, SR, DE, DR, ME, MR, IE, IR>(
         TodoDrop.registration(built),
         TodoBaseClosed.registration(built),
         Checks.registration(built, commandSeconds, stepWaitSeconds),
-      )
-        .pipe(Layer.provide(machines))
+      ) |> Layer.provide(%, machines)
     )),
   ),
 })
@@ -220,7 +219,7 @@ export const withTerminals = <ROut, E, R, DE, DR, SE, SR>(
   sandboxes: Layer.Layer<Sandboxes, SE, SR>,
 ) => ({
   flows: [...flows.flows, TerminalOpen.TerminalOpen],
-  registration: Layer.merge(flows.registration, TerminalOpen.registration(database).pipe(Layer.provide(sandboxes))),
+  registration: Layer.merge(flows.registration, TerminalOpen.registration(database) |> Layer.provide(%, sandboxes)),
 })
 
 /**
@@ -238,9 +237,9 @@ export const withSandboxTools = <ROut, E, R, DE, DR, ME, MR>(
   flows: [...flows.flows, SandboxCall.SandboxCall, SandboxKeep.Keep, ...SandboxCommand.Command.flows],
   registration: Layer.mergeAll(
     flows.registration,
-    SandboxCall.registration(database).pipe(Layer.provide(machines)),
-    SandboxKeep.registration(database, idleMs).pipe(Layer.provide(machines)),
-    SandboxCommand.registration.pipe(Layer.provide(machines)),
+    SandboxCall.registration(database) |> Layer.provide(%, machines),
+    SandboxKeep.registration(database, idleMs) |> Layer.provide(%, machines),
+    SandboxCommand.registration |> Layer.provide(%, machines),
   ),
 })
 
@@ -508,16 +507,16 @@ export const make = <RS, RD, ROut, E, R, RE, RR, RA = never, RT = never>(
 ) => {
   const { flows } = options.flows
   const withKeys = options.signingKeyIds === undefined ? options.flows.registration
-    : options.flows.registration.pipe(Layer.provideMerge(Layer.succeed(SigningKeyIds, options.signingKeyIds)))
+    : (options.flows.registration |> Layer.provideMerge(%, Layer.succeed(SigningKeyIds, options.signingKeyIds)))
   const registration = options.roleFreshMs === undefined ? withKeys
-    : withKeys.pipe(Layer.provideMerge(Layer.succeed(RoleFreshMs, options.roleFreshMs)))
+    : (withKeys |> Layer.provideMerge(%, Layer.succeed(RoleFreshMs, options.roleFreshMs)))
   const object = ExecutionObject.make(storage, {
     flows,
     runtime: (intent) =>
       CloudflareRuntime.layer(
         { hostId: options.hostId, executionId: intent.executionId, flow: intent.flow },
         registration,
-      ).pipe(Layer.provide(options.database)),
+      ) |> Layer.provide(%, options.database),
     router: options.router,
     canStart: options.canStart,
     driveBudgetMs: options.driveBudgetMs,
@@ -535,13 +534,13 @@ export const make = <RS, RD, ROut, E, R, RE, RR, RA = never, RT = never>(
       if (raw === undefined) return
       const intent = try Schema.decodeUnknownEffect(Schema.fromJsonString(ExecutionObject.Intent))(raw)
       const deferred = try sync(() => DurableDeferred.make(deferredName, { success: Schema.Json }))
-      try Effect.flatMap(FlowRuntime.FlowRuntime, (engine) => engine.deferredDone(deferred, {
+      try (Effect.flatMap(FlowRuntime.FlowRuntime, (engine) => engine.deferredDone(deferred, {
         flowName: intent.flow, executionId: intent.executionId, deferredName, exit: Exit.succeed(null),
-      })).pipe(Effect.provide(CloudflareRuntime.layer(
+      })) |> Effect.provide(%, CloudflareRuntime.layer(
         { hostId: options.hostId, executionId: intent.executionId, flow: intent.flow }, registration,
-      ).pipe(Layer.provide(options.database))))
+      ) |> Layer.provide(%, options.database)))
       try ExecutionObject.wake(storage)
-    }).pipe(Effect.orDie),
+    }) |> Effect.orDie(%),
 
     /**
      * Records `value` as the answer of human task `task`'s open attempt, when the execution is parked on it, then wakes
@@ -556,7 +555,7 @@ export const make = <RS, RD, ROut, E, R, RE, RR, RA = never, RT = never>(
       const flow = flows.find((candidate) => candidate._tag === intent.flow)
       if (flow === undefined) return false
       const { executionId } = intent
-      const taken = try effect {
+      const taken = try (effect {
         const state = try EngineStore.DurableEngineState.DurableEngineState
         const waiting = try state.waiting(executionId)
         if (Option.isNone(waiting) || waiting.value.reason !== "approval" || waiting.value.token === null) return false
@@ -571,17 +570,16 @@ export const make = <RS, RD, ROut, E, R, RE, RR, RA = never, RT = never>(
         if (token !== parked) return false
         try HumanTask.answer({ token, value })
         return true
-      }.pipe(
+      }
         // An answer the task's boundary refuses, or that lost a race with another, is not taken.
-        Effect.orElseSucceed(() => false),
-        Effect.provide(CloudflareRuntime.layer(
+        |> Effect.orElseSucceed(%, () => false)
+        |> Effect.provide(%, CloudflareRuntime.layer(
           { hostId: options.hostId, executionId, flow: intent.flow }, registration,
-        ).pipe(Layer.provide(options.database))),
-      )
+        ) |> Layer.provide(%, options.database)))
       if (taken) try ExecutionObject.wake(storage)
-      try Effect.logInfo("flow.answer").pipe(Effect.annotateLogs({ executionId, task, outcome: taken ? "taken" : "not_waiting" }))
+      try (Effect.logInfo("flow.answer") |> Effect.annotateLogs(%, { executionId, task, outcome: taken ? "taken" : "not_waiting" }))
       return taken
-    }).pipe(Effect.orDie),
+    }) |> Effect.orDie(%),
   }
 }
 

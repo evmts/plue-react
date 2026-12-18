@@ -58,11 +58,11 @@ function rolesGapFault(accounts: Accounts.Shape, loses: () => boolean): Accounts
     choose: (role) => accounts.choose(role),
     signInAgent: () => accounts.signInAgent(),
     participated: (personId) => accounts.participated(personId),
-    events: (after) => accounts.events(after).pipe(Stream.filter((event) => {
+    events: (after) => accounts.events(after) |> Stream.filter(%, (event) => {
       if (!lost.pending || event.type !== "RoleGranted") return true
       lost.pending = false
       return false
-    })),
+    }),
   }
 }
 
@@ -122,7 +122,7 @@ function accountsFault(accounts: Accounts.Shape, first: (name: string) => boolea
 export function faultyFactory(fault: Fault, observation: Trace) {
   const device = machineFault(fault)
   // The faulty machines move the meter's clock, which the Factory below owns.
-  const meterClock: { exhaust: Effect.Effect<void> } = { exhaust: Effect.void }
+  const meterClock: { exhaust: void!! } = { exhaust: Effect.void }
   // Reads pass through to the mock; the page never reads (Factory.vibe `ConversationRead`).
   return Layer.merge(Layer.effect(ConversationRead, effect { return try ConversationRead }), Layer.effect(Factory, effect {
     const base = try Factory
@@ -174,7 +174,7 @@ export function faultyFactory(fault: Fault, observation: Trace) {
       sleep: (duration) => wall.sleep(duration),
     }
     // `sandbox-clock`: the call that reads the broken clock mends it when it ends.
-    const metered = <A, E, R>(run: Effect.Effect<A, E, R>) => skewed || clockFault
+    const metered = <A, E, R>(run: A!E!R) => skewed || clockFault
       ? Effect.provideService(clockFault ? Effect.ensuring(run, sync(() => { if (broken) { broken = false; jumped = true } })) : run, Clock.Clock, clock)
       : run
     return {
@@ -281,7 +281,7 @@ export function faultyFactory(fault: Fault, observation: Trace) {
           jumped = true
           skew += fault === "sandbox-last-minute" ? started.remaining * 60_000 - 8_000 : (fault === "sandbox-low" || fault === "sandbox-month-end" ? started.remaining - 5 : started.remaining + 1) * 60_000
           skewNanos = try Effect.orDie(Effect.try(() => BigInt(skew) * 1_000_000n))
-          try Effect.logInfo("vibelang.e2e.sandbox-clock").pipe(Effect.annotateLogs({ fault }))
+          try (Effect.logInfo("vibelang.e2e.sandbox-clock") |> Effect.annotateLogs(%, { fault }))
         }
         return started
       },
@@ -292,7 +292,7 @@ export function faultyFactory(fault: Fault, observation: Trace) {
           const at = new Date(wall.currentTimeMillisUnsafe() + skew)
           skew += Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1) - 3_000 - at.getTime()
           skewNanos = try Effect.orDie(Effect.try(() => BigInt(skew) * 1_000_000n))
-          try Effect.logInfo("vibelang.e2e.sandbox-clock").pipe(Effect.annotateLogs({ fault }))
+          try (Effect.logInfo("vibelang.e2e.sandbox-clock") |> Effect.annotateLogs(%, { fault }))
         }
         return stopped
       },
@@ -301,7 +301,7 @@ export function faultyFactory(fault: Fault, observation: Trace) {
       sandboxCommand: effect (conversation, operationId, command, generation) => {
         if ((fault === "sandbox-clock" || fault === "machine-stop-clock") && !jumped && !broken) {
           broken = true
-          try Effect.logInfo("vibelang.e2e.sandbox-clock").pipe(Effect.annotateLogs({ fault }))
+          try (Effect.logInfo("vibelang.e2e.sandbox-clock") |> Effect.annotateLogs(%, { fault }))
         }
         if (first("sandbox-replay:command")) {
           firstCommand = operationId
@@ -320,8 +320,8 @@ export function faultyFactory(fault: Fault, observation: Trace) {
         const ending = fault === "end" && !observation.faulted
         const forged = fault === "forged" && forges(conversation)
         const resumed = forged ? resumeAt(forging, conversation, after) : { cursor: after, first: [] }
-        const real = base.events(conversation, resumed.cursor).pipe(
-          Stream.mapEffect(effect (event) => {
+        const real = base.events(conversation, resumed.cursor)
+          |> Stream.mapEffect(%, effect (event) => {
             // Hold each real terminal event until the browser has observed its streamed text and announcements.
             if (fault === "streaming" && event.type === "ReplyFinished") try Queue.take(completions)
             if (fault === "thinking" && event.type === "ReplyDelta" && !observation.faulted) {
@@ -335,18 +335,17 @@ export function faultyFactory(fault: Fault, observation: Trace) {
             }
             try sync(() => { observation.delivered.push(event) })
             return Result.succeed(event)
-          }),
-          Stream.filterMap((event) => event),
-          Stream.takeUntil((event) => {
+          })
+          |> Stream.filterMap(%, (event) => event)
+          |> Stream.takeUntil(%, (event) => {
             if (ending && event.seq === 3) { observation.faulted = true; return true }
             return false
-          }),
-          Stream.takeUntil((event) => closes && event.type === "TourStarted"),
-        )
-        return forged ? Stream.concat(Stream.fromIterable(resumed.first), real.pipe(Stream.flatMap((event) => Stream.fromIterable(forge(forging, conversation, event))))) : real
+          })
+          |> Stream.takeUntil(%, (event) => closes && event.type === "TourStarted")
+        return forged ? Stream.concat(Stream.fromIterable(resumed.first), real |> Stream.flatMap(%, (event) => Stream.fromIterable(forge(forging, conversation, event)))) : real
       }),
     }
-  })).pipe(Layer.provide((fault === "wiki-repository" ? mockFactoryFor(undefined, recordedWikiStore()) : device !== undefined ? mockFactoryFor(undefined, makeWikiStore(), faultyMachines(device, Effect.suspend(() => meterClock.exhaust))) : MockFactory).pipe(Layer.provide(fault === "held-tour-step" ? heldStepJournal(observation) : Layer.empty))))
+  })) |> Layer.provide(%, (fault === "wiki-repository" ? mockFactoryFor(undefined, recordedWikiStore()) : device !== undefined ? mockFactoryFor(undefined, makeWikiStore(), faultyMachines(device, Effect.suspend(() => meterClock.exhaust))) : MockFactory) |> Layer.provide(%, fault === "held-tour-step" ? heldStepJournal(observation) : Layer.empty))
 }
 
 /** `held-tour-step`'s journal: the first write that records a tour's step waits for the page's release. */

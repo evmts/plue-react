@@ -18,8 +18,8 @@ it("wiki generation preserves links, metadata and prior output on failure", asyn
         try fs.makeDirectory(path.join(wiki, "decisions"), { recursive: true })
         try fs.makeDirectory(path.join(wiki, "designs"), { recursive: true })
         try fs.makeDirectory(path.dirname(target), { recursive: true })
-        try Effect.addFinalizer(() => fs.remove(wiki, { recursive: true, force: true }).pipe(Effect.orDie))
-        try Effect.addFinalizer(() => fs.remove(target, { force: true }).pipe(Effect.orDie))
+        try Effect.addFinalizer(() => fs.remove(wiki, { recursive: true, force: true }) |> Effect.orDie(%))
+        try Effect.addFinalizer(() => fs.remove(target, { force: true }) |> Effect.orDie(%))
         const input = {
           "index.md": "# Measured wiki\n\n[Rules](rulings.md#rules) [Design](designs/) [Decisions](decisions/) [External](https://example.test/) [Anchor](#measured-wiki)\n",
           "rulings.md": "# Rules\n",

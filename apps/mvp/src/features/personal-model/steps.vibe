@@ -39,19 +39,17 @@ const request = <A>(op: "delete" | "test", send: (client: PersonalModelClient["S
  * `ok`, or `failed` with the model error's code and the provider's status.
  */
 export const requestTest = (connection?: string) =>
-  request("test", (client) => client.test(connection)).pipe(
-    Effect.tap((result) =>
+  request("test", (client) => client.test(connection))
+    |> Effect.tap(%, (result) =>
       result.ok
         ? record("test", "ok")
         : record("test", "failed", { code: result.code, ...(result.status === null ? {} : { status: result.status }) })
-    ),
-  )
+    )
 
 /** `model/remove/request`: one `DELETE /api/me/model`. */
-export const requestRemove = request("delete", (client) => client.remove).pipe(
-  Effect.tap(() => record("delete", "sent")),
-  Effect.as({ removed: true as const }),
-)
+export const requestRemove = request("delete", (client) => client.remove)
+  |> Effect.tap(%, () => record("delete", "sent"))
+  |> Effect.as(%, { removed: true as const })
 
 /** Registers `model/test` and `model/remove` with their steps, asking through the host's `PersonalModelClient`. */
 export const registration = Layer.merge(
@@ -60,4 +58,4 @@ export const registration = Layer.merge(
 )
 
 /** The flows, asking ChatApi on `origin`. Needs the host's `HttpClient`. */
-export const registrationAt = (origin: string) => registration.pipe(Layer.provide(PersonalModelClient.layer({ origin })))
+export const registrationAt = (origin: string) => registration |> Layer.provide(%, PersonalModelClient.layer({ origin }))

@@ -11,17 +11,17 @@ export effect function liveWiki(origin: string): WikiApi!!HttpClient.HttpClient 
       const failure = Schema.decodeUnknownOption(Schema.Struct({ unwritten: Schema.optionalKey(Schema.Boolean), reason: Schema.Literals(reasons) }))(body)
       throw new WikiFailure(Option.isSome(failure) ? failure.value : { reason: "unavailable" })
     }
-    const body = try response.json.pipe(Effect.mapError(() => new WikiFailure({ reason: "protocol" })))
-    return try Schema.decodeUnknownEffect(WikiState)(body).pipe(Effect.mapError(() => new WikiFailure({ reason: "protocol" })))
+    const body = try (response.json |> Effect.mapError(%, () => new WikiFailure({ reason: "protocol" })))
+    return try (Schema.decodeUnknownEffect(WikiState)(body) |> Effect.mapError(%, () => new WikiFailure({ reason: "protocol" })))
   }
   return {
     read: effect (page) => {
-      try Schema.decodeUnknownEffect(DurableText)(page).pipe(Effect.mapError(() => new WikiFailure({ reason: "invalid", unwritten: true })))
-      const response = try client.execute(HttpClientRequest.get(origin + "/api/wiki?page=" + encodeURIComponent(page))).pipe(Effect.mapError(() => new WikiFailure({ reason: "unavailable" })))
+      try (Schema.decodeUnknownEffect(DurableText)(page) |> Effect.mapError(%, () => new WikiFailure({ reason: "invalid", unwritten: true })))
+      const response = try (client.execute(HttpClientRequest.get(origin + "/api/wiki?page=" + encodeURIComponent(page))) |> Effect.mapError(%, () => new WikiFailure({ reason: "unavailable" })))
       return try answer(response)
     },
     act: effect (request: WikiRequest) => {
-      const response = try client.execute(HttpClientRequest.post(origin + "/api/wiki").pipe(HttpClientRequest.bodyJsonUnsafe(request))).pipe(Effect.mapError(() => new WikiFailure({ reason: "unavailable" })))
+      const response = try (client.execute(HttpClientRequest.post(origin + "/api/wiki") |> HttpClientRequest.bodyJsonUnsafe(%, request)) |> Effect.mapError(%, () => new WikiFailure({ reason: "unavailable" })))
       return try answer(response)
     },
   }

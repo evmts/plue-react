@@ -238,7 +238,7 @@ export const make = effect (
       pendingIdempotencyWrite = idempotency === null
         ? null
         : { key: idempotency.key, requestHash: idempotency.requestHash, event, cause: requested.cause }
-      const commit = try journal.submit({
+      const commit = try (journal.submit({
         version: 2,
         shard,
         epoch: current.epoch,
@@ -247,7 +247,7 @@ export const make = effect (
           stream,
           payload: { event, cause: requested.cause }
         }
-      }).pipe(Effect.orDie)
+      }) |> Effect.orDie(%))
       if (commit._tag !== "Accepted") return try Effect.die(new Error("Plan journal refused its own commit"))
       return { _tag: "Committed" as const, run: requested }
     }

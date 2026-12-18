@@ -64,7 +64,7 @@ export class TerminalStore extends Context.Service<
         const opened = new Map<string, ElectricCollection.ElectricCollection<TerminalRow>>()
         const opening = try Semaphore.make(1)
         const open = effect (branchId: string) => {
-          const collection = try ElectricCollection.make<TerminalRow>({
+          const collection = try (ElectricCollection.make<TerminalRow>({
             id: `terminals:${branchId}`,
             schema: TerminalRow,
             getKey: (row) => row.id,
@@ -74,7 +74,7 @@ export class TerminalStore extends Context.Service<
               columnMapper: try sync(ElectricCollection.snakeCamelMapper),
               parser: { int8: (value: string) => Number(value) },
             },
-          }).pipe(Scope.provide(storeScope))
+          }) |> Scope.provide(%, storeScope))
           opened.set(branchId, collection)
           return collection
         }

@@ -24,7 +24,7 @@ const decodeDecision = Schema.decodeUnknownOption(Decision, { onExcessProperty: 
 
 /** A plugin's repository-scoped decision port. None means this repository has no policy. */
 export class RecipientPolicy extends Context.Service<RecipientPolicy, {
-  readonly decide: (request: Request) => Effect.Effect<Option.Option<unknown>, unknown>
+  readonly decide: (request: Request) => Option.Option<unknown>!unknown
 }>()("@smthrs/mvp/notifications/RecipientPolicy") {}
 
 /**
@@ -64,7 +64,7 @@ export interface Selection {
 }
 
 /** A failed policy keeps the existing audience. Authorization always belongs to the caller, after this returns. */
-export const select = (request: Request): Effect.Effect<Selection> => (effect {
+export const select = (request: Request): Selection!! => (effect {
   const fallback = (reason?: Reason): Selection => ({ recipients: request.defaults, source: "default", ...(reason === undefined ? {} : { reason }) })
   const policy = try serviceOption(RecipientPolicy)
   if (Option.isNone(policy)) return fallback()

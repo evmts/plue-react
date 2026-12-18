@@ -15,7 +15,7 @@ export effect function revision(cwd: string) {
   const local = run("jj", ["log", "--no-graph", "-r", "@", "-T", "commit_id"], {}, cwd) catch () => undefined
   const commit = local !== undefined && local.status === 0 ? local.stdout.trim() : (try Config.withDefault(Config.String("BENCH_REVISION"), "")).trim()
   if (!/^[0-9a-f]{40}$/.test(commit)) throw new MetadataUnavailable({ reason: "revision" })
-  try logInfo("vibelang.bench.revision").pipe(Effect.annotateLogs({ source: local !== undefined && local.status === 0 ? "jj" : "BENCH_REVISION" }))
+  try (logInfo("vibelang.bench.revision") |> Effect.annotateLogs(%, { source: local !== undefined && local.status === 0 ? "jj" : "BENCH_REVISION" }))
   return commit
 }
 
@@ -42,7 +42,7 @@ export effect function artifact(name: string, method: string, limitations: Reado
       method, limitations, measurements,
     }
     try fs.writeFileString(`bench/results/${stamp.replaceAll(":", "-")}-${name}.json`, JSON.stringify(record, null, 2) + "\n", { flag: "wx" })
-    try withSpan(logInfo("vibelang.bench.artifact").pipe(Effect.annotateLogs({ suite: name })), "vibelang.bench.artifact")
+    try withSpan(logInfo("vibelang.bench.artifact") |> Effect.annotateLogs(%, { suite: name }), "vibelang.bench.artifact")
     try Metric.update(Metric.counter("vibelang_benchmark_artifacts"), 1)
   }
 }

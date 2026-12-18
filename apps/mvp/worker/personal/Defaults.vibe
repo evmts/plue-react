@@ -9,7 +9,7 @@ import { DEFAULTS, type Defaults } from "../../src/features/personal-model/contr
  * Moonshot's international endpoint and Kimi K3 unless set (platform.moonshot.ai/docs/api/chat, read 2026-10-31).
  */
 export const connectionDefaults: Defaults!! = effect {
-  const baseUrl = try Config.String("MOONSHOT_BASE_URL").pipe(Config.withDefault(DEFAULTS.moonshot.baseUrl))
-  const modelId = try Config.String("MOONSHOT_MODEL").pipe(Config.withDefault(DEFAULTS.moonshot.modelId))
+  const baseUrl = try (Config.String("MOONSHOT_BASE_URL") |> Config.withDefault(%, DEFAULTS.moonshot.baseUrl))
+  const modelId = try (Config.String("MOONSHOT_MODEL") |> Config.withDefault(%, DEFAULTS.moonshot.modelId))
   return { moonshot: { baseUrl, modelId } }
-}.pipe(Effect.orDie)
+} |> Effect.orDie(%)

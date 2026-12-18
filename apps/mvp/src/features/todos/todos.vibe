@@ -80,13 +80,12 @@ export class Todos extends Context.Service<Todos, { readonly queries: TodosQueri
     effect {
       const store = try TodosStore
       // Routes and restored or newly kept drafts own issue subscriptions, even without a mounted card.
-      try Stream.zipLatest(store.viewQuery.rows, store.draftsQuery.rows).pipe(
-        Stream.runForEach(([views, drafts]) => syncIssueChoices([
+      try (Stream.zipLatest(store.viewQuery.rows, store.draftsQuery.rows)
+        |> Stream.runForEach(%, ([views, drafts]) => syncIssueChoices([
           ...views.map((view) => view.repoId),
           ...drafts.map((draft) => draft.repoId),
-        ])),
-        forkIn(store.scope, { startImmediately: true }),
-      )
+        ]))
+        |> forkIn(%, store.scope, { startImmediately: true }))
       const context = try Effect.context<TodosStore | FlowDispatch | StackClient>()
       const { runSync: run, runPromise: runAsync } = runners(context, "todos")
       const stackQueries = (stack: RepoStack): StackQueries => ({

@@ -79,7 +79,7 @@ describe("Factory commands", () => {
       const factory = try Factory
       try factory.post("home", "direct", "Ada", "install")
       const posted = try Read.run({})
-      try Stream.runDrain(factory.events("home", 0).pipe(Stream.takeUntil((event) => event.type === "ReplyFinished")))
+      try Stream.runDrain(factory.events("home", 0) |> Stream.takeUntil(%, (event) => event.type === "ReplyFinished"))
       const updated = try Read.run({ after: posted.seq })
       const future = try Read.run({ after: 999 })
       try Effect.try(() => {
@@ -111,7 +111,7 @@ effect function withBackend(mock: boolean, environment: string | undefined) {
   // An empty settings directory, composed over the ambient provider so the caller's overrides still win.
   const isolated = ConfigProvider.layer(effect {
     const current = try ConfigProvider.ConfigProvider
-    return ConfigProvider.fromUnknown({ XDG_CONFIG_HOME: "/tmp/vibelang-factory-commands-test" }).pipe(ConfigProvider.orElse(current))
+    return ConfigProvider.fromUnknown({ XDG_CONFIG_HOME: "/tmp/vibelang-factory-commands-test" }) |> ConfigProvider.orElse(%, current)
   })
   return try Effect.provide(effect {
     provide NodeServices.layer {

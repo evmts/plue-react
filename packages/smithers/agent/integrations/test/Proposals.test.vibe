@@ -10,7 +10,7 @@ it.effect("refuses a same-named unrelated repository instead of writing a propos
     : { name: "language", owner: { login: "person" }, default_branch: "personal", fork: true, parent: { full_name: "unrelated/language" } },
   })))
   provide Layer.succeed(HttpClient.HttpClient, fault.transport) {
-    const result = try Effect.result(GitHub.Proposals.ensureFork("project", "language", "person").pipe(GitHub.Calls.withToken(Redacted.make("fixture-user-only"), "https://api.github.com")))
+    const result = try Effect.result(GitHub.Proposals.ensureFork("project", "language", "person") |> GitHub.Calls.withToken(Redacted.make("fixture-user-only"), "https://api.github.com")(%))
     try Effect.try(() => {
       expect(result._tag).toBe("Failure")
       if (result._tag === "Failure") expect(result.failure.reason).toBe("invalid-config")
@@ -29,7 +29,7 @@ for (const scenario of ["incomplete", "changed-head"]) {
       return { status: 200, body: pull(scenario === "changed-head" && reads > 1 ? "changed" : "observed") }
     }))
     provide Layer.succeed(HttpClient.HttpClient, fault.transport) {
-      const result = try Effect.result(GitHub.Proposals.documentReview("project", "language", 1).pipe(GitHub.Calls.withToken(Redacted.make("fixture-user-only"), "https://api.github.com")))
+      const result = try Effect.result(GitHub.Proposals.documentReview("project", "language", 1) |> GitHub.Calls.withToken(Redacted.make("fixture-user-only"), "https://api.github.com")(%))
       try Effect.try(() => {
         expect(result._tag).toBe("Failure")
         if (result._tag === "Failure") expect(result.failure.details?.incomplete).toBe(true)
@@ -52,7 +52,7 @@ it.effect("bases a person's own repository on its own default branch without a f
     ? { status: 200, body: { name: "language", owner: { login: "project" }, default_branch: "trunk" } }
     : undefined))
   provide Layer.succeed(HttpClient.HttpClient, fault.transport) {
-    const prepared = try GitHub.Proposals.ensureFork("project", "language", "project").pipe(GitHub.Calls.withToken(Redacted.make("fixture-user-only"), "https://api.github.com"))
+    const prepared = try (GitHub.Proposals.ensureFork("project", "language", "project") |> GitHub.Calls.withToken(Redacted.make("fixture-user-only"), "https://api.github.com")(%))
     try Effect.try(() => {
       expect(prepared).toMatchObject({ name: "language", default_branch: "trunk", sourceDefaultBranch: "trunk" })
       expect(fault.handled).toHaveLength(1)
@@ -67,7 +67,7 @@ it.effect("reuses the person's actual fork, however GitHub cased its parent", ()
     return undefined
   }))
   provide Layer.succeed(HttpClient.HttpClient, fault.transport) {
-    const prepared = try GitHub.Proposals.ensureFork("project", "language", "person").pipe(GitHub.Calls.withToken(Redacted.make("fixture-user-only"), "https://api.github.com"))
+    const prepared = try (GitHub.Proposals.ensureFork("project", "language", "person") |> GitHub.Calls.withToken(Redacted.make("fixture-user-only"), "https://api.github.com")(%))
     try Effect.try(() => {
       expect(prepared).toMatchObject({ owner: { login: "person" }, sourceDefaultBranch: "main" })
       expect(fault.handled.every((request) => request.method === "GET")).toBe(true)
@@ -84,9 +84,9 @@ it.effect("refuses an occupied same-named repository that is no fork, and create
     return undefined
   }))
   provide Layer.succeed(HttpClient.HttpClient, fault.transport) {
-    const refused = try Effect.result(GitHub.Proposals.ensureFork("project", "language", "person").pipe(GitHub.Calls.withToken(Redacted.make("fixture-user-only"), "https://api.github.com")))
+    const refused = try Effect.result(GitHub.Proposals.ensureFork("project", "language", "person") |> GitHub.Calls.withToken(Redacted.make("fixture-user-only"), "https://api.github.com")(%))
     occupied = false
-    const created = try GitHub.Proposals.ensureFork("project", "language", "person").pipe(GitHub.Calls.withToken(Redacted.make("fixture-user-only"), "https://api.github.com"))
+    const created = try (GitHub.Proposals.ensureFork("project", "language", "person") |> GitHub.Calls.withToken(Redacted.make("fixture-user-only"), "https://api.github.com")(%))
     try Effect.try(() => {
       expect(refused._tag).toBe("Failure")
       if (refused._tag === "Failure") expect(refused.failure.reason).toBe("invalid-config")
@@ -101,7 +101,7 @@ it.effect("rethrows a fork lookup failure that is not a missing repository", () 
     ? { status: 200, body: { name: "language", owner: { login: "project" }, default_branch: "main" } }
     : { status: 500, body: { message: "boom" } }))
   provide Layer.succeed(HttpClient.HttpClient, fault.transport) {
-    const result = try Effect.result(GitHub.Proposals.ensureFork("project", "language", "person").pipe(GitHub.Calls.withToken(Redacted.make("fixture-user-only"), "https://api.github.com")))
+    const result = try Effect.result(GitHub.Proposals.ensureFork("project", "language", "person") |> GitHub.Calls.withToken(Redacted.make("fixture-user-only"), "https://api.github.com")(%))
     try Effect.try(() => {
       expect(result._tag).toBe("Failure")
       if (result._tag === "Failure") expect(result.failure.details?.status).toBe(500)
@@ -116,7 +116,7 @@ it.effect("observes a complete unchanged review as its author, head and files", 
     return { status: 200, body: pullBody("observed") }
   }))
   provide Layer.succeed(HttpClient.HttpClient, fault.transport) {
-    const observed = try GitHub.Proposals.documentReview("project", "language", 1).pipe(GitHub.Calls.withToken(Redacted.make("fixture-user-only"), "https://api.github.com"))
+    const observed = try (GitHub.Proposals.documentReview("project", "language", 1) |> GitHub.Calls.withToken(Redacted.make("fixture-user-only"), "https://api.github.com")(%))
     try Effect.try(() => {
       expect(Option.isSome(observed)).toBe(true)
       if (Option.isSome(observed)) expect(observed.value).toEqual({ author: 42, head: "observed", files: fileList })
@@ -133,9 +133,9 @@ it.effect("reads a missing review and a deleted author as absent, never as a fai
     return { status: 200, body: pullBody("observed", null) }
   }))
   provide Layer.succeed(HttpClient.HttpClient, fault.transport) {
-    const missing = try GitHub.Proposals.documentReview("project", "language", 1).pipe(GitHub.Calls.withToken(Redacted.make("fixture-user-only"), "https://api.github.com"))
+    const missing = try (GitHub.Proposals.documentReview("project", "language", 1) |> GitHub.Calls.withToken(Redacted.make("fixture-user-only"), "https://api.github.com")(%))
     scenario = "anonymous"
-    const anonymous = try GitHub.Proposals.documentReview("project", "language", 1).pipe(GitHub.Calls.withToken(Redacted.make("fixture-user-only"), "https://api.github.com"))
+    const anonymous = try (GitHub.Proposals.documentReview("project", "language", 1) |> GitHub.Calls.withToken(Redacted.make("fixture-user-only"), "https://api.github.com")(%))
     try Effect.try(() => {
       expect(Option.isNone(missing)).toBe(true)
       expect(Option.isNone(anonymous)).toBe(true)
@@ -157,7 +157,7 @@ it.effect("refuses a review that gained a file, an author or a truncated listing
     if (scenario === "author") return { status: 200, body: pullBody("observed", { id: reads > 1 ? 43 : 42, login: "person" }) }
     return { status: 200, body: pullBody("observed", reads > 1 ? null : { id: 42, login: "person" }) }
   }))
-  const read = () => GitHub.Proposals.documentReview("project", "language", 1).pipe(GitHub.Calls.withToken(Redacted.make("fixture-user-only"), "https://api.github.com"))
+  const read = () => GitHub.Proposals.documentReview("project", "language", 1) |> GitHub.Calls.withToken(Redacted.make("fixture-user-only"), "https://api.github.com")(%)
   provide Layer.succeed(HttpClient.HttpClient, fault.transport) {
     scenario = "grew"
     reads = 0
@@ -184,7 +184,7 @@ it.effect("refuses a review that gained a file, an author or a truncated listing
 it.effect("fails a review read GitHub itself failed", () => effect {
   const fault = try Effect.try(() => faultingTransport(() => ({ status: 500, body: { message: "boom" } })))
   provide Layer.succeed(HttpClient.HttpClient, fault.transport) {
-    const result = try Effect.result(GitHub.Proposals.documentReview("project", "language", 1).pipe(GitHub.Calls.withToken(Redacted.make("fixture-user-only"), "https://api.github.com")))
+    const result = try Effect.result(GitHub.Proposals.documentReview("project", "language", 1) |> GitHub.Calls.withToken(Redacted.make("fixture-user-only"), "https://api.github.com")(%))
     try Effect.try(() => {
       expect(result._tag).toBe("Failure")
       if (result._tag === "Failure") {
@@ -199,7 +199,7 @@ it.effect("refuses a review whose file listing is not the protocol", () => effec
   const fault = try Effect.try(() => faultingTransport(({ path }) =>
     path.endsWith("/files") ? { status: 200, body: [{ filename: 3 }] } : { status: 200, body: pullBody("observed") }))
   provide Layer.succeed(HttpClient.HttpClient, fault.transport) {
-    const result = try Effect.result(GitHub.Proposals.documentReview("project", "language", 1).pipe(GitHub.Calls.withToken(Redacted.make("fixture-user-only"), "https://api.github.com")))
+    const result = try Effect.result(GitHub.Proposals.documentReview("project", "language", 1) |> GitHub.Calls.withToken(Redacted.make("fixture-user-only"), "https://api.github.com")(%))
     try Effect.try(() => {
       expect(result._tag).toBe("Failure")
       if (result._tag === "Failure") expect(result.failure.reason).toBe("decode-failed")

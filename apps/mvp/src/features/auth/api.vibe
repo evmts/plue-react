@@ -18,28 +18,25 @@ export error AuthUnreachable {
 /** `GET /api/auth/session`: who this browser is signed in as. */
 export const getSession = Effect.fn("auth.session.get")(effect (origin: string, within: Duration.Input) => {
   const client = try HttpClient.HttpClient
-  return try effect {
-    const response = try client.execute(HttpClientRequest.get(`${origin}${SESSION_ROUTE}`)).pipe(
-      Effect.mapError(error => new AuthUnreachable({ code:
+  return try (effect {
+    const response = try (client.execute(HttpClientRequest.get(`${origin}${SESSION_ROUTE}`))
+      |> Effect.mapError(%, error => new AuthUnreachable({ code:
         error.reason._tag === "TransportError" && error.reason.cause instanceof DeviceIdentityRefused && error.reason.cause.reason === "credential_stale"
           ? "credential_stale" : "unreachable",
-      })),
-    )
+      })))
     try Effect.annotateCurrentSpan({ "http.response.status_code": response.status })
     if (response.status !== 200) throw new AuthUnreachable({ status: response.status, code: "status" })
-    return try HttpClientResponse.schemaBodyJson(SessionState)(response).pipe(
-      Effect.mapError(() => new AuthUnreachable({ status: 200, code: "malformed" })),
-    )
-  }.pipe(Effect.timeoutOrElse({ duration: within, orElse: () => Effect.fail(new AuthUnreachable({ code: "timeout" })) }))
+    return try (HttpClientResponse.schemaBodyJson(SessionState)(response)
+      |> Effect.mapError(%, () => new AuthUnreachable({ status: 200, code: "malformed" })))
+  } |> Effect.timeoutOrElse(%, { duration: within, orElse: () => Effect.fail(new AuthUnreachable({ code: "timeout" })) }))
 })
 
 /** `POST /api/auth/sign-out`: ends this browser's session; `204` when it did. */
 export const postSignOut = Effect.fn("auth.sign_out.post")(effect (origin: string, within: Duration.Input) => {
   const client = try HttpClient.HttpClient
-  const response = try client.execute(HttpClientRequest.post(`${origin}${SIGN_OUT_ROUTE}`)).pipe(
-    Effect.mapError(() => new AuthUnreachable({ code: "unreachable" })),
-    Effect.timeoutOrElse({ duration: within, orElse: () => Effect.fail(new AuthUnreachable({ code: "timeout" })) }),
-  )
+  const response = try (client.execute(HttpClientRequest.post(`${origin}${SIGN_OUT_ROUTE}`))
+    |> Effect.mapError(%, () => new AuthUnreachable({ code: "unreachable" }))
+    |> Effect.timeoutOrElse(%, { duration: within, orElse: () => Effect.fail(new AuthUnreachable({ code: "timeout" })) }))
   try Effect.annotateCurrentSpan({ "http.response.status_code": response.status })
   if (response.status !== 204) throw new AuthUnreachable({ status: response.status, code: "status" })
 })
@@ -57,17 +54,15 @@ export const postHostedModel = Effect.fn("auth.hosted_model.post")(effect (
   enabled: boolean,
 ) => {
   const client = try HttpClient.HttpClient
-  return try effect {
+  return try (effect {
     const request = HttpClientRequest.bodyJsonUnsafe(HttpClientRequest.post(`${origin}${HOSTED_MODEL_ROUTE}`), { enabled })
-    const response = try client.execute(request).pipe(
-      Effect.mapError(() => new AuthUnreachable({ code: "unreachable" })),
-    )
+    const response = try (client.execute(request)
+      |> Effect.mapError(%, () => new AuthUnreachable({ code: "unreachable" })))
     try Effect.annotateCurrentSpan({ "http.response.status_code": response.status })
     if (response.status !== 200) throw new AuthUnreachable({ status: response.status, code: "status" })
-    return try HttpClientResponse.schemaBodyJson(HostedModelAnswer)(response).pipe(
-      Effect.mapError(() => new AuthUnreachable({ status: 200, code: "malformed" })),
-    )
-  }.pipe(Effect.timeoutOrElse({ duration: within, orElse: () => Effect.fail(new AuthUnreachable({ code: "timeout" })) }))
+    return try (HttpClientResponse.schemaBodyJson(HostedModelAnswer)(response)
+      |> Effect.mapError(%, () => new AuthUnreachable({ status: 200, code: "malformed" })))
+  } |> Effect.timeoutOrElse(%, { duration: within, orElse: () => Effect.fail(new AuthUnreachable({ code: "timeout" })) }))
 })
 
 export class AuthClient extends Context.Service<

@@ -60,11 +60,11 @@ export const create = effect (id: string) => {
     try sql`UPDATE compute_orders SET problem='sales_paused',next_check=NULL WHERE id=${id}::uuid AND session_id IS NULL`
     return
   }
-  const session = try provider.createCheckoutSession({
+  const session = try (provider.createCheckoutSession({
     orderId: id, personId: row.person, login: "", packId: pack.id, packLabel: pack.label, automaticTax: row.tax,
     amountCents: pack.amountCents, amountMicroUsd: pack.amountMicroUsd,
     successUrl: row.url + "?billing=success&order=" + id, cancelUrl: row.url + "?billing=canceled&order=" + id,
-  }).pipe(Effect.timeout("12 seconds"))
+  }) |> Effect.timeout(%, "12 seconds"))
   try sql.withTransaction(effect {
     const [active] = try sql`SELECT id FROM compute_orders WHERE id=${id}::uuid AND person_id IS NOT NULL
       AND session_id IS NULL FOR UPDATE`
@@ -115,7 +115,7 @@ export const apply = effect (ticket: Ticket, facts: Settlement) => {
     if (!row) return
     const review = effect (reason: string) => {
       try sql`UPDATE compute_checkout_sessions SET problem=${reason},next_check=now()+interval '1 hour' WHERE id=${id}`
-      try Effect.logError("billing.session.review").pipe(Effect.annotateLogs({ reason }))
+      try (Effect.logError("billing.session.review") |> Effect.annotateLogs(%, { reason }))
     }
     if (!person || facts.state === "review") return try review("verify_payment")
     if (facts.state !== "paid") {
@@ -187,7 +187,7 @@ export const audit = effect {
   const [cursor] = try sql<{ after: string | null; revision: string }>`
     SELECT after_id AS "after", revision::text AS revision FROM compute_audit_progress WHERE next_check<=now()`
   if (!cursor) return
-  const page = try provider.inventory(cursor.after).pipe(Effect.timeout("10 seconds"))
+  const page = try (provider.inventory(cursor.after) |> Effect.timeout(%, "10 seconds"))
   try sql.withTransaction(effect {
     const [won] = try sql`UPDATE compute_audit_progress SET revision=revision+1,after_id=${page.next},
       started_at=CASE WHEN ${page.next}::text IS NULL THEN NULL ELSE coalesce(started_at,now()) END,
@@ -229,7 +229,7 @@ export const reconcile = effect (event: string) => {
   const inspected = try Effect.forEach(targets, ({ id }) => effect {
     const ticket = try claim(id)
     if (ticket) {
-      const result = try provider.inspect(id).pipe(Effect.timeout("10 seconds"), Effect.result)
+      const result = try (provider.inspect(id) |> Effect.timeout(%, "10 seconds") |> Effect.result(%))
       if (result._tag === "Failure") {
         try sql`UPDATE compute_checkout_sessions SET problem=coalesce(problem,'provider_unavailable')
           WHERE id=${id} AND revision=${ticket.revision}::bigint`
@@ -245,16 +245,18 @@ export const reconcile = effect (event: string) => {
     const orders = try sql<{ id: string }>`UPDATE compute_orders SET next_check=now()+interval '5 minutes'
       WHERE id IN (SELECT id FROM compute_orders WHERE next_check<=now() AND session_id IS NULL
         AND person_id IS NOT NULL ORDER BY next_check LIMIT 3) RETURNING id::text`
-    const created = try Effect.forEach(orders, row => create(row.id).pipe(
-      Effect.tapError(() => Effect.logError("billing.order.retry_failed")), Effect.result,
-    ))
-    const inventory = try audit.pipe(Effect.tapError(() => Effect.logError("billing.inventory.failed")), Effect.result)
+    const created = try Effect.forEach(orders, row => create(row.id)
+      |> Effect.tapError(%, () => Effect.logError("billing.order.retry_failed"))
+      |> Effect.result(%))
+    const inventory = try (audit
+      |> Effect.tapError(%, () => Effect.logError("billing.inventory.failed"))
+      |> Effect.result(%))
     const [count] = try sql<{ n: number }>`SELECT count(*)::int AS n FROM compute_payment_review`
     if (inspected.every(Boolean) && created.every(result => result._tag === "Success") && inventory._tag === "Success") {
       try sql`UPDATE compute_audit_progress SET last_reconciled=now()`
       try Effect.logInfo("billing.reconciliation.complete")
     } else try Effect.logError("billing.reconciliation.incomplete")
-    if (count && count.n > 0) try Effect.logError("billing.reconciliation.review").pipe(Effect.annotateLogs({ cases: count.n }))
+    if (count && count.n > 0) try (Effect.logError("billing.reconciliation.review") |> Effect.annotateLogs(%, { cases: count.n }))
   }
 }
 

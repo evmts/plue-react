@@ -11,7 +11,9 @@ it.live("the last fixture maintainer cannot demote themself, and a refused grant
   try accounts.grant("5", "new")
   const refused = try Effect.result(accounts.grant(person.id, "new"))
   const current = try accounts.current()
-  const events = try Stream.runCollect(accounts.events(0).pipe(Stream.take(5), Stream.timeout("5 seconds")))
+  const events = try Stream.runCollect(accounts.events(0)
+    |> Stream.take(%, 5)
+    |> Stream.timeout(%, "5 seconds"))
   expect(refused).toMatchObject({ _tag: "Failure", failure: { _tag: "Denied", action: "roles", least: "maintainer" } })
   expect(current.role).toBe("maintainer")
   expect(try accounts.role(person.id)).toBe("maintainer")
@@ -38,11 +40,11 @@ it.live("an account follower at the current cut receives the signed-in participa
   const person = try accounts.choose("new")
   // Startup is synchronous until the stream awaits its first live event.
   const following = try Effect.forkScoped(
-    Stream.runCollect(accounts.events(4).pipe(Stream.take(1))),
+    Stream.runCollect(accounts.events(4) |> Stream.take(%, 1)),
     { startImmediately: true },
   )
   try accounts.participated()
-  const events = try Fiber.join(following).pipe(Effect.timeout("5 seconds"))
+  const events = try (Fiber.join(following) |> Effect.timeout(%, "5 seconds"))
   expect(events).toMatchObject([{ type: "RoleGranted", seq: 5, id: person.id, by: person.id, role: "community", mode: "participation" }])
   expect((try accounts.current()).role).toBe("community")
 }))

@@ -27,7 +27,7 @@ it("mock account identity, grants, participation, events and sign-out", async ({
       const selfPromotion = try Effect.result(accounts.grant("2", "maintainer"))
       try accounts.participated("2")
       const after = try accounts.members()
-      const events = Array.from(try Stream.runCollect(accounts.events(4).pipe(Stream.take(5))))
+      const events = Array.from(try Stream.runCollect(accounts.events(4) |> Stream.take(%, 5)))
       try accounts.signOut()
       const signedOut = try accounts.current()
       try Effect.try(() => {

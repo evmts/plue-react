@@ -432,11 +432,10 @@ const WorkLinkArgs = Schema.Struct({
 })
 
 const decodeArgs = <A>(schema: Schema.Decoder<A, never>, args: Record<string, unknown>): A!McpToolError =>
-  Schema.decodeUnknownEffect(schema)(args).pipe(
-    Effect.mapError((issue) =>
+  Schema.decodeUnknownEffect(schema)(args)
+    |> Effect.mapError(%, (issue) =>
       new McpToolError({ code: "invalid_params", message: `Invalid arguments: ${String(issue).slice(0, 500)}` })
-    ),
-  )
+    )
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Helpers
@@ -493,7 +492,9 @@ const json = (
 
 /** The deterministic `github_writes` id of one MCP write. */
 export const mcpWriteId = (tokenId: string, tool: string, key: string): string!! =>
-  Uuid.v5(MCP_WRITE_NAMESPACE, `${tokenId}:${tool}:${key}`).pipe(Effect.provide(WebCrypto.layer), Effect.orDie)
+  Uuid.v5(MCP_WRITE_NAMESPACE, `${tokenId}:${tool}:${key}`)
+    |> Effect.provide(%, WebCrypto.layer)
+    |> Effect.orDie(%)
 
 /** `body` with the agent's attribution line appended. */
 export const attributed = (body: string, login: string): string => {
@@ -854,13 +855,12 @@ export const makeMcpToolRegistry = effect (deps: McpToolDeps) => {
     repo: { readonly owner: string; readonly name: string },
     minimum: Role,
   ) =>
-    auth.requireWriteAccess(ctx.principal, repo.owner, repo.name, minimum).pipe(
-      Effect.tap(({ access }) =>
+    auth.requireWriteAccess(ctx.principal, repo.owner, repo.name, minimum)
+      |> Effect.tap(%, ({ access }) =>
         Effect.sync(() => {
           seen.role = access.role
         })
-      ),
-    )
+      )
 
   /**
    * A write's idempotency key: the call's own, else its JSON-RPC request id. The id is the client's text, and its
@@ -973,10 +973,9 @@ export const makeMcpToolRegistry = effect (deps: McpToolDeps) => {
       const args = try decodeArgs(TreeArgs, raw)
       const repo = try resolveRepoArgs(args, ctx.defaultRepo)
       try readAccess(seen, ctx, repo, null)
-      const file = try deps.readFile(repo.owner, repo.name, FACTORY_PATH, args.ref).pipe(
-        Effect.map(Option.some),
-        Effect.catchIf((error) => error.code === "not_found", () => Effect.succeed(Option.none<FileContent>())),
-      )
+      const file = try (deps.readFile(repo.owner, repo.name, FACTORY_PATH, args.ref)
+        |> Effect.map(%, Option.some)
+        |> Effect.catchIf(%, (error) => error.code === "not_found", () => Effect.succeed(Option.none<FileContent>())))
       if (Option.isNone(file)) return { content: json({ manifest: FACTORY_PATH, found: false, flows: [] }) }
       const manifest = parseJson(file.value.content)
       if (manifest === undefined) {
@@ -995,19 +994,17 @@ export const makeMcpToolRegistry = effect (deps: McpToolDeps) => {
       const repo = try resolveRepoArgs(args, ctx.defaultRepo)
       try readAccess(seen, ctx, repo, null)
       // The manifest may name another path (a .ts flow); fall back to the MDX convention.
-      const manifest = try deps.readFile(repo.owner, repo.name, FACTORY_PATH, args.ref).pipe(
-        Effect.map((file) => declaredFlows(parseJson(file.content))),
-        Effect.catchIf((error) => error.code === "not_found", () => Effect.succeed([] as ReadonlyArray<DeclaredFlow>)),
-      )
+      const manifest = try (deps.readFile(repo.owner, repo.name, FACTORY_PATH, args.ref)
+        |> Effect.map(%, (file) => declaredFlows(parseJson(file.content)))
+        |> Effect.catchIf(%, (error) => error.code === "not_found", () => Effect.succeed([] as ReadonlyArray<DeclaredFlow>)))
       const declared = manifest.find((flow) => flow.id === args.id)
       const path = declared?.path ?? flowPath(args.id)
-      const file = try deps.readFile(repo.owner, repo.name, path, args.ref).pipe(
-        Effect.mapError((error) =>
+      const file = try (deps.readFile(repo.owner, repo.name, path, args.ref)
+        |> Effect.mapError(%, (error) =>
           error.code === "not_found"
             ? new McpToolError({ code: "not_found", message: `No flow ${args.id} at ${path}` })
             : error
-        ),
-      )
+        ))
       const preview = previewText(file.content, MAX_FILE_PREVIEW_BYTES)
       return {
         content: json({
@@ -1231,10 +1228,9 @@ export const makeMcpToolRegistry = effect (deps: McpToolDeps) => {
   ) =>
     defaultRepo === undefined
       ? Effect.succeed(Option.none<McpRepoAccess>())
-      : auth.resolveRepoAccess(principal, defaultRepo.owner, defaultRepo.name).pipe(
-        Effect.map(Option.some),
-        Effect.orElseSucceed(() => Option.none<McpRepoAccess>()),
-      )
+      : (auth.resolveRepoAccess(principal, defaultRepo.owner, defaultRepo.name)
+        |> Effect.map(%, Option.some)
+        |> Effect.orElseSucceed(%, () => Option.none<McpRepoAccess>()))
 
   const record = (tool: string, role: Role | null, outcome: string) =>
     Metric.update(Metric.withAttributes(toolCalls, { tool, role: role ?? "none", outcome }), 1)
@@ -1265,46 +1261,41 @@ export const makeMcpToolRegistry = effect (deps: McpToolDeps) => {
     callTool: (name, args, ctx) => {
       const tool = Object.hasOwn(handlers, name) ? name : "unknown"
       if (isBlockedName(name)) {
-        return record("blocked", null, "person_only").pipe(Effect.andThen(Effect.fail(new McpToolError({
+        return record("blocked", null, "person_only") |> Effect.andThen(%, Effect.fail(new McpToolError({
           code: "person_only",
           message: `${name} is person-only and is never available to an agent. A person must do it on Smithers.`,
-        }))))
+        })))
       }
       if (deps.planTree !== undefined && PlanTreeTools.isPlanTreeTool(name)) {
         const seen: Seen = { role: null }
         return PlanTreeTools.callPlanTreeTool(name, args, ctx, deps.planTree, auth, (role) => {
           seen.role = role
-        }).pipe(
-          Effect.tap(() => record(name, seen.role, "ok")),
-          Effect.tapError((error) => record(name, seen.role, error.code)),
-        )
+        })
+          |> Effect.tap(%, () => record(name, seen.role, "ok"))
+          |> Effect.tapError(%, (error) => record(name, seen.role, error.code))
       }
       if (deps.cloudFactory !== undefined && CloudFactoryTools.isCloudFactoryTool(name)) {
-        return CloudFactoryTools.callCloudFactoryTool(name, args, ctx, deps.cloudFactory, auth).pipe(
-          Effect.tap(() => record(name, null, "ok")),
-          Effect.tapError((error) => record(name, null, error.code)),
-        )
+        return CloudFactoryTools.callCloudFactoryTool(name, args, ctx, deps.cloudFactory, auth)
+          |> Effect.tap(%, () => record(name, null, "ok"))
+          |> Effect.tapError(%, (error) => record(name, null, error.code))
       }
       if (deps.fleet !== undefined && FleetMcpTools.isFleetTool(name)) {
         const admins = deps.fleet.admins ?? DeploymentPolicy.DEFAULT_ADMINS
-        return FleetMcpTools.callFleetTool(name, args, ctx, deps.fleet.database, admins).pipe(
-          Effect.tap(() => record(name, "admin", "ok")),
-          Effect.tapError((error) => record(name, null, error.code)),
-        )
+        return FleetMcpTools.callFleetTool(name, args, ctx, deps.fleet.database, admins)
+          |> Effect.tap(%, () => record(name, "admin", "ok"))
+          |> Effect.tapError(%, (error) => record(name, null, error.code))
       }
       const handler = Object.hasOwn(handlers, name) ? handlers[name] : undefined
       if (handler === undefined) {
-        return record(tool, null, "not_found").pipe(
-          Effect.andThen(
+        return record(tool, null, "not_found")
+          |> Effect.andThen(%,
             Effect.fail(new McpToolError({ code: "not_found", message: `Unknown tool ${name.slice(0, 100)}` })),
-          ),
-        )
+          )
       }
       const seen: Seen = { role: null }
-      return handler(args, ctx, seen).pipe(
-        Effect.tap(() => record(tool, seen.role, "ok")),
-        Effect.tapError((error) => record(tool, seen.role, error.code)),
-      )
+      return handler(args, ctx, seen)
+        |> Effect.tap(%, () => record(tool, seen.role, "ok"))
+        |> Effect.tapError(%, (error) => record(tool, seen.role, error.code))
     },
   })
 }

@@ -137,19 +137,23 @@ effect function drive(input: { readonly signIn: boolean; readonly limit: number;
     return exit.value
   }
   const direct = effect (what: string, call: unknown!unknown!(RuntimeContext | Scope.Scope)) => {
-    const exit = try Effect.exit(scoped(call).pipe(Effect.provideService(RuntimeContext, runtime)))
+    const exit = try Effect.exit(scoped(call) |> Effect.provideService(%, RuntimeContext, runtime))
     if (Exit.isFailure(exit) && healthy()) throw new Finding({ report: `${what}: ${Cause.pretty(exit.cause).slice(0, 400)}` })
     return exit
   }
   const method = (kind: Kind, name: string, member: string, ...args: Array<unknown>) =>
-    Effect.flatMap(w.object(kind, name), (api) => (api[member] as (...input: Array<unknown>) => Effect.Effect<unknown, unknown, RuntimeContext | Scope.Scope>)(...args))
+    Effect.flatMap(w.object(kind, name), (api) => (api[member] as (...input: Array<unknown>) => unknown!unknown!(RuntimeContext | Scope.Scope))(...args))
   const apply = effect (step: Step) => {
     switch (step.op) {
       case "restart": {
         const rooms = [...w.objects.keys()].filter((key) => key.startsWith("conversation/")).map((key) => key.slice("conversation/".length))
-        const before = try Effect.forEach(rooms, (room) => method("conversation", room, "read", 0)).pipe(Effect.provideService(RuntimeContext, runtime), Effect.scoped)
+        const before = try (Effect.forEach(rooms, (room) => method("conversation", room, "read", 0))
+          |> Effect.provideService(%, RuntimeContext, runtime)
+          |> Effect.scoped(%))
         w.restart()
-        const after = try Effect.forEach(rooms, (room) => method("conversation", room, "read", 0)).pipe(Effect.provideService(RuntimeContext, runtime), Effect.scoped)
+        const after = try (Effect.forEach(rooms, (room) => method("conversation", room, "read", 0))
+          |> Effect.provideService(%, RuntimeContext, runtime)
+          |> Effect.scoped(%))
         if (!same(before, after)) throw new Finding({ report: "a fresh incarnation replayed another conversation" })
         return
       }
@@ -169,7 +173,7 @@ effect function drive(input: { readonly signIn: boolean; readonly limit: number;
       }
       case "orphan-alarm": {
         // A host with no default entrypoint cannot run an action: the alarm dies, naming it.
-        const exit = try Effect.exit(scoped(method("conversation", "orphan", "alarm")).pipe(Effect.provideService(RuntimeContext, runtime)))
+        const exit = try Effect.exit(scoped(method("conversation", "orphan", "alarm")) |> Effect.provideService(%, RuntimeContext, runtime))
         if (healthy() && !(Exit.isFailure(exit) && Cause.pretty(exit.cause).includes("no default entrypoint"))) throw new Finding({ report: "orphan-alarm: an action host without an entrypoint ran" })
         return
       }
@@ -192,7 +196,7 @@ effect function drive(input: { readonly signIn: boolean; readonly limit: number;
         const request = try requestOf(step, `/events?after=${["-1", "x", "01"][step.pick % 3]}`, "GET", undefined, jar)
         for (const kind of ["conversation", "history"] as const) {
           const name = kind === "history" ? "vibelang" : `room${step.room % 3}`
-          try direct("object-events", Effect.flatMap(w.object(kind, name), (api) => Effect.provideService(api.fetch as Effect.Effect<unknown, unknown, HttpServerRequest.HttpServerRequest>, HttpServerRequest.HttpServerRequest, request)))
+          try direct("object-events", Effect.flatMap(w.object(kind, name), (api) => Effect.provideService(api.fetch as unknown!unknown!HttpServerRequest.HttpServerRequest, HttpServerRequest.HttpServerRequest, request)))
         }
         return
       }
@@ -204,7 +208,9 @@ effect function drive(input: { readonly signIn: boolean; readonly limit: number;
           const role = try identity.role(principal.owner)
           return { principal, role }
         }
-        const exit = try Effect.exit(withAbsentGitHub(answer).pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, request), Effect.provideService(RuntimeContext, runtime)))
+        const exit = try Effect.exit(withAbsentGitHub(answer)
+          |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, request)
+          |> Effect.provideService(%, RuntimeContext, runtime))
         if (Exit.isFailure(exit)) {
           if (healthy()) throw new Finding({ report: `identity: ${Cause.pretty(exit.cause).slice(0, 400)}` })
           return
@@ -299,7 +305,9 @@ effect function drive(input: { readonly signIn: boolean; readonly limit: number;
           if (run?.flow !== Tour._tag) throw new Finding({ report: `cancel: ${status} for a visitor on ${run?.flow ?? "no run"}` })
         }
         if (step.op === "post" && status === 200 && healthy()) {
-          const snapshot = (try method("conversation", `room${step.room % 3}`, "read", 0).pipe(Effect.provideService(RuntimeContext, runtime), Effect.scoped)) as { readonly entries: ReadonlyArray<{ readonly clientId?: string }> }
+          const snapshot = (try (method("conversation", `room${step.room % 3}`, "read", 0)
+            |> Effect.provideService(%, RuntimeContext, runtime)
+            |> Effect.scoped(%))) as { readonly entries: ReadonlyArray<{ readonly clientId?: string }> }
           if (!snapshot.entries.some((entry) => entry.clientId === `c${step.pick}`)) throw new Finding({ report: "post: accepted but not in the conversation" })
         }
       }

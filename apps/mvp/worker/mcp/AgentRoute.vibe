@@ -11,10 +11,9 @@ export const retryReceipt = Schema.Struct({
 /** Invoke a shared app write as the authenticated agent, using only a server-chosen path and command. */
 export const post = <A>(receipt: Schema.Decoder<A, never>, route: HttpServerResponse.HttpServerResponse!!(HttpServerRequest.HttpServerRequest | Sessions),
   actor: Actor, request: HttpServerRequest.HttpServerRequest) => effect {
-  const response = try route.pipe(
-    Effect.provideService(HttpServerRequest.HttpServerRequest, request),
-    Effect.provideService(Sessions, Sessions.of({ resolve: Effect.succeed(Option.some(actor)) })),
-  )
+  const response = try (route
+    |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, request)
+    |> Effect.provideService(%, Sessions, Sessions.of({ resolve: Effect.succeed(Option.some(actor)) })))
   const result = try tryPromise({
     try: () => HttpServerResponse.toWeb(response).json() as Promise<Record<string, unknown>>,
     catch: () => new McpToolError({ code: "unavailable", message: "Admission unavailable" }),

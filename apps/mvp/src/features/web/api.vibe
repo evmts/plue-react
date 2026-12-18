@@ -35,7 +35,7 @@ export class PreviewClient extends Context.Service<
         return PreviewClient.of({
           check: Effect.fn("chat.web.preview.post")(effect (page) => {
             const request = HttpClientRequest.post(`${options.origin}${WEB_PREVIEW_ROUTE}`)
-            const response = client.execute(request.pipe(HttpClientRequest.bodyJsonUnsafe(page))) catch effect () => {
+            const response = client.execute(request |> HttpClientRequest.bodyJsonUnsafe(%, page)) catch effect () => {
               throw new PreviewRefused({})
             }
             try annotateCurrentSpan({ "http.response.status_code": response.status })

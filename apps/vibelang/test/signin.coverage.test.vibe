@@ -15,7 +15,7 @@ import { configured, live, PERSON, world } from "./support/deviceSignIn.vibe"
 const NO_WAIT: LoginInput = { wait: false }
 const WAIT: LoginInput = { wait: true }
 
-const message = <A, E, R>(program: A!E!R) => Effect.flip(program).pipe(Effect.map((error) => (error as unknown as SignInFailed).message))
+const message = <A, E, R>(program: A!E!R) => Effect.flip(program) |> Effect.map(%, (error) => (error as unknown as SignInFailed).message)
 const pendingFor = (origin: string, over: Partial<PendingDevice> = {}): PendingDevice => ({ origin, clientId: "fixture-client-id", deviceCode: "private-device-code", userCode: "OLDC-ODE1", verificationUri: origin + "/device", intervalSeconds: 1, expiresAt: Date.now() + 600_000, nextPollAt: 0, ...over })
 
 describe("device sign-in", () => {
@@ -34,7 +34,7 @@ describe("device sign-in", () => {
         const out = try signOutSurface()
         const afterwards = try readSession()
         const http = try Effect.provide(HttpClient.HttpClient, FetchHttpClient.layer)
-        const revoked = try (try http.execute(HttpClientRequest.get(origin + "/api/auth/session").pipe(HttpClientRequest.setHeader("cookie", stored?.cookie ?? "")))).json
+        const revoked = try (try http.execute(HttpClientRequest.get(origin + "/api/auth/session") |> HttpClientRequest.setHeader(%, "cookie", stored?.cookie ?? ""))).json
         const quiet = try signOutSurface()
         try Effect.try(() => {
           expect(started).toEqual({ status: "started", login: "", userCode: "ABCD-EFGH", verificationUri: origin + "/device" })
@@ -215,19 +215,25 @@ describe("mock sign-in", () => {
 })
 
 describe("the device route's refusals", () => {
-  const post = (origin: string, text: string, from = origin) => HttpClientRequest.post(origin + "/api/auth/device").pipe(HttpClientRequest.setHeader("origin", from), HttpClientRequest.bodyText(text, "application/json"))
+  const post = (origin: string, text: string, from = origin) => HttpClientRequest.post(origin + "/api/auth/device")
+    |> HttpClientRequest.setHeader(%, "origin", from)
+    |> HttpClientRequest.bodyText(%, text, "application/json")
   it.live("answers a bad body, a foreign origin and an oversized body, and refuses a device session the GitHub connection", () => scoped(effect {
     provide NodeServices.layer, NodeHttpServer.layerTest, live {
       const { origin } = try world()
-      provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+      provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
         const http = try HttpClient.HttpClient
         const notJson = try http.execute(post(origin, "not json"))
         const foreign = try http.execute(post(origin, JSON.stringify({ token: "device-token-9" }), "https://elsewhere.example"))
         const oversized = try http.execute(post(origin, JSON.stringify({ token: "x".repeat(3000) })))
         const issued = try (try http.execute(post(origin, JSON.stringify({ token: "device-token-9" })))).json
         const cookie = (issued as { readonly cookie: string }).cookie
-        const connect = try http.execute(HttpClientRequest.post(origin + "/api/auth/connect").pipe(HttpClientRequest.setHeader("origin", origin), HttpClientRequest.setHeader("cookie", cookie)))
-        const wiki = try http.execute(HttpClientRequest.post(origin + "/api/wiki").pipe(HttpClientRequest.setHeader("origin", "https://elsewhere.example"), HttpClientRequest.bodyText("{}", "application/json")))
+        const connect = try http.execute(HttpClientRequest.post(origin + "/api/auth/connect")
+          |> HttpClientRequest.setHeader(%, "origin", origin)
+          |> HttpClientRequest.setHeader(%, "cookie", cookie))
+        const wiki = try http.execute(HttpClientRequest.post(origin + "/api/wiki")
+          |> HttpClientRequest.setHeader(%, "origin", "https://elsewhere.example")
+          |> HttpClientRequest.bodyText(%, "{}", "application/json"))
         try Effect.try(() => {
           expect(notJson.status).toBe(400)
           expect(foreign.status).toBe(403)
@@ -241,7 +247,9 @@ describe("the device route's refusals", () => {
 })
 
 describe("the device token", () => {
-  const post = (origin: string, token: string) => HttpClientRequest.post(origin + "/api/auth/device").pipe(HttpClientRequest.setHeader("origin", origin), HttpClientRequest.bodyJsonUnsafe({ token }))
+  const post = (origin: string, token: string) => HttpClientRequest.post(origin + "/api/auth/device")
+    |> HttpClientRequest.setHeader(%, "origin", origin)
+    |> HttpClientRequest.bodyJsonUnsafe(%, { token })
   it.live("is revoked once the identity is read, whether or not it names a person, so it never counts toward GitHub's ten", () => scoped(effect {
     provide NodeServices.layer, NodeHttpServer.layerTest, live {
       const { origin, revoked } = try world()

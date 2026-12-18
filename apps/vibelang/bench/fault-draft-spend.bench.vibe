@@ -40,7 +40,10 @@ it.skipIf(!enabled)("fault coverage: unreachable draft charging reports one fail
       },
     }
     const scripted = try scriptedModel([{ kind: "stream", pieces: [cell(JSON.stringify({ page: "roadmap", text: "# Shorter\n" }))], prompt: 3, completion: 4 }])
-    const layer = wikiWriter.pipe(Layer.provide(wikiAgentLayer), Layer.provide(Layer.succeed(ChatModel, { model: scripted.model, unusable: "" })), Layer.provide(Layer.succeed(Spend, faulty)))
+    const layer = wikiWriter
+      |> Layer.provide(%, wikiAgentLayer)
+      |> Layer.provide(%, Layer.succeed(ChatModel, { model: scripted.model, unusable: "" }))
+      |> Layer.provide(%, Layer.succeed(Spend, faulty))
     provide logger {
       const result = try within(layer, effect {
         const writer = try WikiWriter
@@ -89,7 +92,10 @@ it.skipIf(!enabled)("fault coverage: a VIP draft whose model call cannot be char
       },
     }
     const scripted = try scriptedModel([{ kind: "stream", pieces: [cell(JSON.stringify({ title: "Tuple patterns", summary: "Match tuples.", example: "case (a, b) -> a", prior: "ML" }))], prompt: 3, completion: 4 }])
-    const layer = vipWriter.pipe(Layer.provide(vipAgentLayer), Layer.provide(Layer.succeed(ChatModel, { model: scripted.model, unusable: "" })), Layer.provide(Layer.succeed(Spend, faulty)))
+    const layer = vipWriter
+      |> Layer.provide(%, vipAgentLayer)
+      |> Layer.provide(%, Layer.succeed(ChatModel, { model: scripted.model, unusable: "" }))
+      |> Layer.provide(%, Layer.succeed(Spend, faulty))
     provide logger {
       const result = try within(layer, effect {
         const outcome = try Effect.result((try VipWriter).draft({ op: "draft", key: "d1", number: 0, parent: 0, title: "Tuple patterns", text: "Match on tuples.", example: "case (a, b) -> a", prior: "ML", assignee: "" }))

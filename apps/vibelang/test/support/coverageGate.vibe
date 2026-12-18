@@ -57,7 +57,7 @@ export effect function gate(app: string, options: Gate) {
     try fs.writeFileString(path.join(merged, "coverage-final.json"), JSON.stringify(combined) + "\n")
     try fs.writeFileString(path.join(merged, "per-file.json"), JSON.stringify(rows, null, 1) + "\n")
     try fs.writeFileString(path.join(merged, "summary.json"), JSON.stringify({ files: rows.length, workerdFiles: measuredFiles, failing: failing.length, total, covered }, null, 1) + "\n")
-    try Effect.logInfo("vibelang.coverage.gate").pipe(Effect.annotateLogs({ suite: options.suite, files: rows.length, workerdFiles: measuredFiles, failing: failing.length }))
+    try (Effect.logInfo("vibelang.coverage.gate") |> Effect.annotateLogs(%, { suite: options.suite, files: rows.length, workerdFiles: measuredFiles, failing: failing.length }))
     try Console.log(`${options.suite} coverage: ${rows.length} files, ${measuredFiles} measured inside workerd, ${failing.length} below 100%`)
     for (const kind of kinds) try Console.log(`  ${kind} ${percent(covered[kind], total[kind])}% (${covered[kind]}/${total[kind]})`)
     for (const row of failing) {

@@ -10,7 +10,7 @@ const ScratchLive = Layer.effect(Scratch, effect {
   const directory = (try Path.Path).resolve("node_modules/.cache")
   try fs.makeDirectory(directory, { recursive: true })
   return { directory: try fs.makeTempDirectoryScoped({ directory, prefix: "schema-json-" }) }
-}).pipe(Layer.provideMerge(NodeServices.layer))
+}) |> Layer.provideMerge(%, NodeServices.layer)
 
 effect function compile(name: string, source: string) {
   const { directory } = try Scratch

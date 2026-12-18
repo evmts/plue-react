@@ -18,14 +18,13 @@ export function inProcessServer(settings: string) {
         stdout: () => Sink.forEach((chunk: string | Uint8Array) => Queue.offer(output, typeof chunk === "string" ? encoder.encode(chunk) : chunk)),
         stderr: () => Sink.drain,
       })
-      const server = mcp(true, undefined).pipe(
-        Effect.provide(Layer.mergeAll(Layer.succeed(Stdio.Stdio, stdio), ConfigProvider.layer(ConfigProvider.fromUnknown({ XDG_CONFIG_HOME: settings })))),
-        Effect.provide(services),
-        Effect.ensuring(Queue.end(output)),
-      )
-      const fiber = try Effect.forkScoped(server)
+      const server = mcp(true, undefined)
+        |> Effect.provide(%, Layer.mergeAll(Layer.succeed(Stdio.Stdio, stdio), ConfigProvider.layer(ConfigProvider.fromUnknown({ XDG_CONFIG_HOME: settings }))))
+        |> Effect.provide(%, services)
+        |> Effect.ensuring(%, Queue.end(output))
+      const fiber = fork.scoped server
       const ended = try Deferred.make<void>()
-      try Effect.forkScoped(Effect.andThen(Fiber.await(fiber), Deferred.succeed(ended, undefined)))
+      fork.scoped Effect.andThen(Fiber.await(fiber), Deferred.succeed(ended, undefined))
       const exitCode = Effect.map(Fiber.await(fiber), (exit) => ChildProcessSpawner.ExitCode(Exit.isSuccess(exit) ? 0 : 1))
       return ChildProcessSpawner.makeHandle({
         pid: ChildProcessSpawner.ProcessId(0),
@@ -33,7 +32,7 @@ export function inProcessServer(settings: string) {
         isRunning: Effect.map(Deferred.isDone(ended), (done) => !done),
         kill: () => Effect.asVoid(Fiber.interrupt(fiber)),
         // The client closes stdin to end the server; the server then ends by itself, as its process does.
-        stdin: Sink.forEach((chunk: Uint8Array) => Queue.offer(input, chunk)).pipe(Sink.ensuring(Queue.end(input))),
+        stdin: Sink.forEach((chunk: Uint8Array) => Queue.offer(input, chunk)) |> Sink.ensuring(%, Queue.end(input)),
         stdout: Stream.fromQueue(output),
         stderr: Stream.empty,
         all: Stream.fromQueue(output),

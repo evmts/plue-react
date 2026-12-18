@@ -4,7 +4,7 @@ import { serveApiObjects, type Served } from "./support/workerd.vibe"
 let server: Served
 beforeAll(async () => { server = await runPromise(serveApiObjects({ VIBELANG_COMMIT: "fixture-version" })) })
 afterAll(async () => { await server?.dispose() })
-const read = (path: string) => HttpClient.get(server.origin + path).pipe(Effect.timeout("8 seconds"))
+const read = (path: string) => HttpClient.get(server.origin + path) |> Effect.timeout(%, "8 seconds")
 describe("production object health in workerd", () => {
   // Production 2026-11-10: the health read itself woke each evicted object and read its status before the initializer
   // ran a step, so every object said starting at initialize while the same objects answered their routes.
@@ -33,5 +33,5 @@ describe("production object health in workerd", () => {
     try tryPromise(() => server.reload({ VIBELANG_COMMIT: "next-version" }))
     const next = (try (try read("/api/health/objects")).json) as typeof health
     try Effect.try(() => expect(Object.values(next.objects).every(status => status.codeVersion === "next-version")).toBe(true))
-  }.pipe(Effect.provide(FetchHttpClient.layer)))
+  } |> Effect.provide(%, FetchHttpClient.layer))
 })

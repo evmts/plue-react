@@ -40,7 +40,7 @@ export const issueRegistration = Layer.unwrap(effect {
       const result = try Effect.result(host.perform(request))
       const outcome = result._tag === "Success" ? "accepted" : result.failure.reason
       try Metric.update(Metric.withAttributes(steps, { op, outcome }), 1)
-      try Effect.logInfo("vibelang.issues.step").pipe(Effect.annotateLogs({ op, outcome }))
+      try (Effect.logInfo("vibelang.issues.step") |> Effect.annotateLogs(%, { op, outcome }))
       if (result._tag === "Failure") throw result.failure
       return result.success
     }, `vibelang.issues.${op}`), { implementationVersion: "issues/v2" }),
@@ -52,7 +52,7 @@ export const authorizeIssue = (role: Role, op: IssueOperation) => withSpan(effec
   const allowed = issuePermission(role, op)
   const outcome = allowed ? "accepted" : "forbidden"
   try Metric.update(Metric.withAttributes(Metric.counter("vibelang_issue_access", { incremental: true }), { op, outcome }), 1)
-  try Effect.logInfo("vibelang.issues.access").pipe(Effect.annotateLogs({ op, outcome }))
+  try (Effect.logInfo("vibelang.issues.access") |> Effect.annotateLogs(%, { op, outcome }))
   if (!allowed) throw new IssueFailure({ reason: "forbidden" })
 }, "vibelang.issues.authorize")
 

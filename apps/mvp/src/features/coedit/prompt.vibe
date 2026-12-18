@@ -29,7 +29,7 @@ export const layer = Layer.effect(
           const live = shown === undefined || shown.conversation !== (try shownConversation) ? undefined : store.live(shown.textId)
           if (live === undefined || !store.readable(live)) return try Ref.set(pending, draft)
           try type(live.id, draft, { base, selection })
-        }.pipe(Effect.provideContext(context)),
+        } |> Effect.provideContext(%, context),
     })
   },
 )

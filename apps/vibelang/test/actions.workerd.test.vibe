@@ -5,9 +5,9 @@ import { Actions } from "../src/actions/Actions.vibe"
 import { LiveActions } from "../src/actions/LiveActions.vibe"
 import { deadline, serveApi, type Served } from "./support/workerd.vibe"
 
-function live(origin: string) { return LiveActions(origin).pipe(Layer.provide(FetchHttpClient.layer)) }
+function live(origin: string) { return LiveActions(origin) |> Layer.provide(%, FetchHttpClient.layer) }
 effect function settled(id: string) {
-  return try Stream.runLast((try Actions).follow(id).pipe(Stream.takeUntil((run) => run.state !== "queued" && run.state !== "running")))
+  return try Stream.runLast((try Actions).follow(id) |> Stream.takeUntil(%, (run) => run.state !== "queued" && run.state !== "running"))
 }
 describe("registered actions on real workerd SQLite and alarms", () => {
   let api: Served | undefined
@@ -30,7 +30,7 @@ describe("registered actions on real workerd SQLite and alarms", () => {
     provide live(api!.origin) {
       const actions = try Actions
       const id = try actions.command("/tour")
-      const result = try timeout(Stream.runLast(actions.follow(id).pipe(Stream.takeUntil(run => run.steps.length > 0 && run.state === "running"))), "10 seconds")
+      const result = try timeout(Stream.runLast(actions.follow(id) |> Stream.takeUntil(%, run => run.steps.length > 0 && run.state === "running")), "10 seconds")
       try actions.cancel(id)
       try timeout(settled(id), "10 seconds")
       const rows = try actions.runs("vibelang/Tour")
@@ -58,7 +58,7 @@ describe("actions use signed sessions and current grants at durable boundaries",
   async function request(url: string, options: { readonly method?: "GET" | "POST" | "DELETE"; readonly headers?: Record<string, string>; readonly body?: string } = {}) {
     return await runPromise(Effect.provide(effect {
       const client = try HttpClient.HttpClient
-      const base = HttpClientRequest.make(options.method ?? "GET")(url).pipe(HttpClientRequest.setHeaders(options.headers ?? {}))
+      const base = HttpClientRequest.make(options.method ?? "GET")(url) |> HttpClientRequest.setHeaders(%, options.headers ?? {})
       const response = try client.execute(options.body === undefined ? base : HttpClientRequest.bodyText(base, options.body))
       const body = response.json catch () => null
       return { status: response.status, json: async () => body }

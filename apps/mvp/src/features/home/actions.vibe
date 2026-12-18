@@ -56,7 +56,7 @@ const resolve = (repository: { readonly owner: string; readonly name: string }, 
       try recordResolve(row, row.state, (try Clock.currentTimeMillis) - startedAt, statusOf(result))
       return row
     })
-  }.pipe(Effect.withSpan("home.resolve"))
+  } |> Effect.withSpan(%, "home.resolve")
 
 /** Reads a Markdown block's file at the home's commit, unless this tab has it or is reading it. */
 const ensureFile = (repository: { readonly owner: string; readonly name: string }, home: string, sha: string, path: string) =>
@@ -71,12 +71,11 @@ const ensureFile = (repository: { readonly owner: string; readonly name: string 
     const fence = try sync(() => repos.fenceOf(id))
     try put(store.files, key, { key, repoId: id, home, path, state: "loading" as const, text: null })
     const startedAt = try Clock.currentTimeMillis
-    const result = try Effect.result((try RepoClient).blob(repository.owner, repository.name, sha, path)).pipe(
-      Effect.onInterrupt(() => effect {
+    const result = try (Effect.result((try RepoClient).blob(repository.owner, repository.name, sha, path))
+      |> Effect.onInterrupt(%, () => effect {
         try put(store.files, key, { key, repoId: id, home, path, state: "failed" as const, text: null })
         try recordFile("interrupted", (try Clock.currentTimeMillis) - startedAt, undefined)
-      }),
-    )
+      }))
     const row = try sync(() => fileRowOf(key, id, home, path, result))
     try repos.fenced(id, fence, put(store.files, key, row))
     try recordFile(row.state, (try Clock.currentTimeMillis) - startedAt, statusOf(result))
@@ -128,7 +127,7 @@ const answer = (owner: string, name: string, id: string) =>
     try repos.fenced(id, fence, put<CuratedRow>(store.curated, id, row))
     try setCurrent({ audience, answering: false, curatedDocs: curated?.docs ?? null })
     try recordAnswer(row.state, audience, row.sections.length, durationMs, undefined)
-  }.pipe(Effect.withSpan("home.answer"))
+  } |> Effect.withSpan(%, "home.answer")
 
 /** The curated row for ChatApi's answer: Smithers' curated home for the repository, or none. */
 const curatedRowOf = (
@@ -195,14 +194,13 @@ const preview = (owner: string, name: string, id: string) =>
       selected = true
     }))
     if (selected) try recordResolve(row, "preview", (try Clock.currentTimeMillis) - startedAt, undefined)
-  }.pipe(
+  }
     // `open` interrupts this read before it names another repository, so the row is still this one's here.
-    Effect.ensuring(Effect.flatMap(HomeStore, ({ current }) =>
+    |> Effect.ensuring(%, Effect.flatMap(HomeStore, ({ current }) =>
       Effect.orDie(current.update(CURRENT, (row) => {
         row.previewing = false
-      })))),
-    Effect.withSpan("home.preview"),
-  )
+      }))))
+    |> Effect.withSpan(%, "home.preview")
 
 /**
  * Reads `owner/name`'s homes into this tab without showing them: Smithers' curated one, which ChatApi answers, and,
@@ -237,12 +235,11 @@ export const warm = (owner: string, name: string) =>
       })
     }
     try Effect.all([curated, own], { concurrency: "unbounded", discard: true })
-  }.pipe(
-    (warming) => Effect.flatMap(RepoStore, (repo) => Effect.timeoutOption(warming, repo.pageWait)),
-    Effect.asVoid,
-    Effect.withSpan("home.warm"),
-    Effect.annotateLogs({ feature: "home" }),
-  )
+  }
+    |> ((warming) => Effect.flatMap(RepoStore, (repo) => Effect.timeoutOption(warming, repo.pageWait)))(%)
+    |> Effect.asVoid(%)
+    |> Effect.withSpan(%, "home.warm")
+    |> Effect.annotateLogs(%, { feature: "home" })
 
 /**
  * Opens `owner/name`'s home for the routed page: the current row names it at once, with its home's key when the
@@ -258,7 +255,7 @@ export const open = (owner: string, name: string, reuse = false) =>
     if (reuse && (try sync(() => isRepository(owner, name)))) {
       const shown = Option.getOrThrow(try store.current.get(CURRENT))
       if (shown.repoId === repoId(owner, name) && !shown.answering && shown.audience !== null) {
-        return try Effect.logInfo("home.open").pipe(Effect.annotateLogs({ outcome: "kept" }))
+        return try (Effect.logInfo("home.open") |> Effect.annotateLogs(%, { outcome: "kept" }))
       }
     }
     if (!(try sync(() => isRepository(owner, name)))) {
@@ -307,7 +304,7 @@ export const open = (owner: string, name: string, reuse = false) =>
       }),
       { startImmediately: true },
     )
-  }.pipe(Effect.annotateLogs({ feature: "home" }))
+  } |> Effect.annotateLogs(%, { feature: "home" })
 
 /** A new branch's name: the person's login, else `smithers`, and six random letters and digits. */
 const branchName = (login: string | null) =>
@@ -350,7 +347,9 @@ export const runAction = (flow: string, login: string | null) =>
     store.actions.delete(flow)
     try setCurrent({ running: now.running.filter((each) => each !== flow), failure: reason })
     return done === undefined ? undefined : (try sync(() => codeHref(owner, name, done.name)))
-  }.pipe(Effect.withSpan("home.action"), Effect.annotateLogs({ feature: "home" }))
+  }
+    |> Effect.withSpan(%, "home.action")
+    |> Effect.annotateLogs(%, { feature: "home" })
 
 /**
  * Shows the routed repository's home in the view `audience` (SCOPE-14): the person's own or a lower one that shows
@@ -366,15 +365,13 @@ export const view = (audience: Home.Audience) =>
     const page = try sync(() => homePageOf({ ...current, viewing: null }, declared, curated))
     if (page.kind !== "home" || !page.views.includes(audience)) return
     try setCurrent({ viewing: audience === page.audience ? null : audience })
-  }.pipe(Effect.annotateLogs({ feature: "home" }))
+  } |> Effect.annotateLogs(%, { feature: "home" })
 
 /** What a button on the page started, settled: a rejection is logged as `home.navigate` by its code, never its message. */
 export const watch = (what: "ask" | "action", started: Promise<unknown>) =>
-  Effect.tryPromise({ try: () => started, catch: (rejection) => rejection }).pipe(
-    Effect.catch(effect (rejection) =>
-      try Effect.logWarning("home.navigate").pipe(
-        Effect.annotateLogs({ feature: "home", what, outcome: "failed", errorCode: try sync(() => codeOf(rejection)) }),
-      )
-    ),
-    Effect.asVoid,
-  )
+  Effect.tryPromise({ try: () => started, catch: (rejection) => rejection })
+    |> Effect.catch(%, effect (rejection) =>
+      try (Effect.logWarning("home.navigate")
+        |> Effect.annotateLogs(%, { feature: "home", what, outcome: "failed", errorCode: try sync(() => codeOf(rejection)) }))
+    )
+    |> Effect.asVoid(%)

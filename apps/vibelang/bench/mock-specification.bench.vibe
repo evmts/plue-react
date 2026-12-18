@@ -13,7 +13,9 @@ it("the mock agent requests each named specification reviewer with the poster's 
         for (const [id, name, grade] of [["astra", "Codex Astra", "A"], ["sol", "Codex Sol", "A"], ["fable", "Claude Fable", "A-"], ["opus", "Claude Opus", "A-"]] as const) {
           const room = `spec-${id}`
           try factory.post(room, "one", "Bench", `${name}, review the specification.`)
-          try Stream.runDrain(factory.events(room, 0).pipe(Stream.takeUntil(event => event.type === "ReplyFinished" || event.type === "ReplyFailed"), Stream.timeout("15 seconds")))
+          try Stream.runDrain(factory.events(room, 0)
+            |> Stream.takeUntil(%, event => event.type === "ReplyFinished" || event.type === "ReplyFailed")
+            |> Stream.timeout(%, "15 seconds"))
           const snapshot = try (try ConversationRead).read(room, 0)
           const reply = snapshot.entries.find(entry => entry.author === "agent")!
           const reviewed = try factory.issues!.read()
@@ -42,7 +44,9 @@ it("the mock agent answers a viewer's specification review refusal without chang
       try factory.accounts!.choose("viewer")
       const before = try factory.issues!.read()
       try factory.post("review-refused", "one", "Guest", "Codex Astra, review the specification.")
-      try Stream.runDrain(factory.events("review-refused", 0).pipe(Stream.takeUntil(event => event.type === "ReplyFinished" || event.type === "ReplyFailed"), Stream.timeout("15 seconds")))
+      try Stream.runDrain(factory.events("review-refused", 0)
+        |> Stream.takeUntil(%, event => event.type === "ReplyFinished" || event.type === "ReplyFailed")
+        |> Stream.timeout(%, "15 seconds"))
       const after = try factory.issues!.read()
       const reply = (try (try ConversationRead).read("review-refused", 0)).entries.find(entry => entry.author === "agent")
       try Effect.try(() => {

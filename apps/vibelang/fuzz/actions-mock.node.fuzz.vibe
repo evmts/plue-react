@@ -30,12 +30,12 @@ const settled = (run: Run) => run.state !== "queued" && run.state !== "running"
 
 /** The failure code of `work`, or `ok`. */
 effect function code(work: unknown!ActionFailure) {
-  return work.pipe(Effect.as("ok")) catch (error) => error.code
+  return (work |> Effect.as(%, "ok")) catch (error) => error.code
 }
 
 /** The run's states from now until it settles, bounded; every one is this run. */
 effect function followed(actions: Actions.Shape, id: string) {
-  const runs = try timeout(Stream.runCollect(actions.follow(id).pipe(Stream.takeUntil(settled))), "20 seconds")
+  const runs = try timeout(Stream.runCollect(actions.follow(id) |> Stream.takeUntil(%, settled)), "20 seconds")
   return Array.from(runs)
 }
 
@@ -105,7 +105,7 @@ function steered(input: typeof Input.Type) {
       check(`tour is anyone's (${ending})`, tour._tag === "Success")
       if (tour._tag === "Failure") continue
       const begun = (each: Run) => each.steps.some((step) => step.name === "vibelang/tour/start" && step.state === "passed")
-      try timeout(Stream.runDrain(actions.follow(tour.success).pipe(Stream.takeUntil((each) => begun(each) || settled(each)))), "20 seconds")
+      try timeout(Stream.runDrain(actions.follow(tour.success) |> Stream.takeUntil(%, (each) => begun(each) || settled(each))), "20 seconds")
       if (ending === "cancel") try actions.cancel(tour.success)
       else try factory.endTour("home")
       const states = try followed(actions, tour.success)
@@ -124,7 +124,7 @@ function steered(input: typeof Input.Type) {
     const busy = try Effect.result(actions.command("/tour"))
     if (busy._tag === "Success") {
       const begun = (each: Run) => each.steps.some((step) => step.name === "vibelang/tour/start" && step.state === "passed")
-      const seen = Array.from(try timeout(Stream.runCollect(actions.follow(busy.success).pipe(Stream.takeUntil((each) => begun(each) || settled(each)))), "20 seconds"))
+      const seen = Array.from(try timeout(Stream.runCollect(actions.follow(busy.success) |> Stream.takeUntil(%, (each) => begun(each) || settled(each))), "20 seconds"))
       if (seen.at(-1) !== undefined && !settled(seen.at(-1)!)) try actions.cancel(busy.success)
       check("busy tour settles or begins", seen.at(-1) !== undefined && settled(try actions.read(busy.success)))
     }
@@ -152,9 +152,9 @@ function steered(input: typeof Input.Type) {
 
     // The selection proxy answers what the service it selects answers.
     const proxy = try deferredActions()
-    const pending = try Effect.forkChild(proxy.actions.list())
+    const pending = fork proxy.actions.list()
     try proxy.resolve(actions)
-    check("proxy list waits for its service", same(try Fiber.join(pending), try actions.list()))
+    check("proxy list waits for its service", same(join pending, try actions.list()))
     check("proxy commands", same(try proxy.actions.commands(), try actions.commands()))
     check("proxy runs", same(try proxy.actions.runs(""), try actions.runs("")))
     check("proxy missing", (try code(proxy.actions.read("a-missing"))) === "not-found" && (try code(proxy.actions.rerun("a-missing"))) === "not-found" && (try code(proxy.actions.cancel("a-missing"))) === "not-found")
@@ -212,7 +212,7 @@ function steered(input: typeof Input.Type) {
 
 /** Over a factory whose accounts fail, every run is refused `unavailable`; without a policy, roles alone decide. */
 it.live("actions/mock-factories", () => run("actions/mock-factories", Role, (role) => scoped(effect {
-  provide MockActions({ actor: "person" }).pipe(Layer.provide(webBackend("faulty", role))) {
+  provide (MockActions({ actor: "person" }) |> Layer.provide(%, webBackend("faulty", role))) {
     if ((try code((try Actions).start("vibelang/Tour", null, "button"))) !== "unavailable") return false
   }
   const unpoliced = overlaidLayer(mockFactoryFor(role), (factory) => Object.assign(Object.create(factory) as Factory.Shape, { policy: undefined }))
@@ -246,7 +246,7 @@ it.live("actions/prepare-history", () => run("actions/prepare-history", Text, (t
 /** A tour whose event stream closes after it starts, before it ends, fails its run; it never passes or hangs. */
 it.live("actions/mock-tour-stream", () => run("actions/mock-tour-stream", Schema.Struct({ role: Role, actor: Schema.Literals(["person", "agent"]) }), (input) => scoped(effect {
   const closing = overlaidLayer(mockFactoryFor(input.role), (factory) => Object.assign(Object.create(factory) as Factory.Shape, {
-    events: (conversation: string, from: number) => factory.events(conversation, from).pipe(Stream.takeUntil((event) => event.type === "TourStarted")),
+    events: (conversation: string, from: number) => factory.events(conversation, from) |> Stream.takeUntil(%, (event) => event.type === "TourStarted"),
   }))
   provide Layer.provideMerge(MockActions({ role: input.role, actor: input.actor, conversation: "home" }), closing) {
     const actions = try Actions
@@ -263,16 +263,16 @@ it.live("actions/mock-before-run", () => run("actions/mock-before-run", Schema.S
     const actions = try Actions
     const accounts = (try Factory).accounts
     const owner = (try accounts.current()).id
-    const outcome = try Effect.provideService(effect {
+    const outcome = try (Effect.provideService(effect {
       const id = try actions.start(input.cancel ? "vibelang/Tour" : "vibelang/history/Plan", { how: "append", epic: "", newEpic: "Fuzz", target: "", title: "Fuzz", task: "" }, "button")
       if (input.cancel) try actions.cancel(id)
       else try Effect.orDie(accounts.choose(input.then))
       return id
-    }, References.PreventSchedulerYield, true).pipe(Effect.result)
+    }, References.PreventSchedulerYield, true) |> Effect.result(%))
     if (outcome._tag === "Failure") return outcome.failure.code === "forbidden" && !allowed(input.first, registration(input.cancel ? "vibelang/Tour" : "vibelang/history/Plan"))
     const last = (try followed(actions, outcome.success)).at(-1)
     if (input.cancel) {
-      const begun = try Effect.timeoutOption(Stream.runHead((try Factory).events("home", 0).pipe(Stream.filter((event) => event.type === "TourStarted"))), "300 millis")
+      const begun = try Effect.timeoutOption(Stream.runHead((try Factory).events("home", 0) |> Stream.filter(%, (event) => event.type === "TourStarted")), "300 millis")
       return last?.state === "cancelled" && last.steps.length === 0 && Option.isNone(begun)
     }
     const other = (try accounts.current()).id !== owner
@@ -293,7 +293,9 @@ it.live("actions/mock-closed", () => run("actions/mock-closed", Role, (role) => 
 
 /** A host that runs an action's sandbox steps without the person's device refuses each one as forbidden. */
 it.live("actions/device-default", () => run("actions/device-default", Schema.Literals(["vibelang/sandbox/start", "vibelang/sandbox/stop", "vibelang/sandbox/command"]), (flow) => scoped(effect {
-  const engine = Context.get(try Layer.build(deviceRegistration.pipe(Layer.provideMerge(FlowEngine.layerMemory), Layer.provide(WebCrypto.layer))), FlowRuntime.FlowRuntime)
+  const engine = Context.get(try Layer.build(deviceRegistration
+    |> Layer.provideMerge(%, FlowEngine.layerMemory)
+    |> Layer.provide(%, WebCrypto.layer)), FlowRuntime.FlowRuntime)
   const invocation = try prepare(flow, { generation: 1, command: "ls" }, "a-device")
   const result = try Effect.result(execute(engine, invocation, "a-device"))
   return result._tag === "Failure" && JSON.stringify(result.failure).includes("forbidden")

@@ -45,7 +45,7 @@ it.live("a refused wiki draft tells the agent its reason", () => scoped(effect {
 }))
 
 it.live("a refused action, sandbox or history call tells the agent its reason", () => scoped(effect {
-  provide MockActions({ role: "contributor", actor: "agent" }).pipe(Layer.provide(MockFactory)) {
+  provide (MockActions({ role: "contributor", actor: "agent" }) |> Layer.provide(%, MockFactory)) {
     const read = try bound(actionTools(try Actions), "vibelang/actions/Read")
     const action = try read.run(call("vibelang/actions/Read", { id: "a-none" }))
     try Effect.try(() => expect(action.message).toBe("Flow vibelang/actions/Read failed: not-found"))

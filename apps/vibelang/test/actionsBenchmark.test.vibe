@@ -4,7 +4,7 @@ import { Actions } from "../src/actions/Actions.vibe"
 import { MockActions } from "../src/actions/MockActions.vibe"
 import { MockFactory } from "../src/core/MockFactory.vibe"
 it.live("benchmarks 50 real request, trace and cancel cycles", () => effect {
-  provide MockActions({ role: "viewer", actor: "person" }).pipe(Layer.provide(MockFactory)) {
+  provide (MockActions({ role: "viewer", actor: "person" }) |> Layer.provide(%, MockFactory)) {
     const actions = try Actions
     const begin = try Clock.currentTimeMillis
     for (let index = 0; index < 50; index++) {

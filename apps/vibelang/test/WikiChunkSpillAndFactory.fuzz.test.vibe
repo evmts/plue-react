@@ -33,7 +33,7 @@ type Sample = typeof Sample.Type
 type State = typeof WikiState.Type
 
 effect function check<A, E, R>(inputs: Arbitrary.Arbitrary<A>, runs: number, property: (sample: A) => boolean | (boolean!E!R)) {
-  const result = try Arbitrary.checkEffect(inputs, property, { runs }).pipe(Effect.provideService(References.MinimumLogLevel, "Warning"))
+  const result = try (Arbitrary.checkEffect(inputs, property, { runs }) |> Effect.provideService(%, References.MinimumLogLevel, "Warning"))
   try Effect.try(() => expect(Arbitrary.formatCheckFailure(result)).toBeUndefined())
 }
 
@@ -52,9 +52,10 @@ effect function database() {
 }
 
 function act(storage: Storage, request: WikiRequest, host: WikiHost.Shape) {
-  return executeWiki(hostId, storage, request).pipe(
-    Effect.provideService(WikiAuthority, authority), Effect.provideService(WikiHost, host), Effect.provide(FetchHttpClient.layer),
-  )
+  return executeWiki(hostId, storage, request)
+    |> Effect.provideService(%, WikiAuthority, authority)
+    |> Effect.provideService(%, WikiHost, host)
+    |> Effect.provide(%, FetchHttpClient.layer)
 }
 
 // SQLite length(TEXT) counts characters and stops at NUL. SqlJournal budgets the sum of both encoded columns in bytes.
@@ -170,13 +171,12 @@ it.live("returns HTTP 400 for public read payloads and 404 for fresh unknown pag
       ...(["save", "propose", "draft"] as const).map(op => [{ ...read, op, page: unknown, base: large, text: large }, 404] as const),
     ] as const
     for (const [request, status] of cases) {
-      const http = HttpClientRequest.post("https://wiki.invalid/api/wiki").pipe(HttpClientRequest.bodyJsonUnsafe(request))
+      const http = HttpClientRequest.post("https://wiki.invalid/api/wiki") |> HttpClientRequest.bodyJsonUnsafe(%, request)
       const web = try HttpClientRequest.toWeb(http)
-      const response = try serveWiki(hostId, storage).pipe(
-        Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web)),
-        Effect.provideService(WikiAuthority, { current: () => succeed(request.op === "read" ? undefined : actor) }),
-        Effect.provide(FetchHttpClient.layer),
-      )
+      const response = try (serveWiki(hostId, storage)
+        |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web))
+        |> Effect.provideService(%, WikiAuthority, { current: () => succeed(request.op === "read" ? undefined : actor) })
+        |> Effect.provide(%, FetchHttpClient.layer))
       const blobs = try promise(() => raw.list({ prefix: "wiki/blob/" }))
       try Effect.try(() => {
         expect(response.status).toBe(status)
@@ -193,9 +193,9 @@ it.live("reads retained drafts on either side of 64 KiB of JSON through a fresh 
     const repo = { owner: "o", name: "r", api: API, agent: "", root: "wiki" }
     const github = seed()
     github.files["wiki/roadmap.md"] = "on main"
-    const call = (request: WikiRequest) => executeWiki(hostId, storage, request, repo).pipe(
-      Effect.provideService(WikiAuthority, authority), Effect.provideService(HttpClient.HttpClient, fakeClient(github)),
-    )
+    const call = (request: WikiRequest) => executeWiki(hostId, storage, request, repo)
+      |> Effect.provideService(%, WikiAuthority, authority)
+      |> Effect.provideService(%, HttpClient.HttpClient, fakeClient(github))
     const prefix = boundary(s, lit + literalRef(s), "\u0001".repeat(1000))
     for (const over of [0, 1]) {
       const text = prefix + "x".repeat(64 * KiB - bytes(prefix) + over)
@@ -235,9 +235,9 @@ it.live("replays pre-marker receipts containing raw sentinel literals and refuse
     // Write the old wire format with the real engine, bypassing today's request and response encoders.
     const flow = wikiEditFlow("save")
     const executionId = try wikiExecutionId(actor.id, "save", request.key)
-    const runtime = CloudflareRuntime.layer({ hostId, executionId, flow: flow._tag }, wikiEditRegistration).pipe(
-      Layer.provide(ObjectDatabase.layer(storage)), Layer.provide(Layer.succeed(WikiHost, { perform: () => succeed(state) })),
-    )
+    const runtime = CloudflareRuntime.layer({ hostId, executionId, flow: flow._tag }, wikiEditRegistration)
+      |> Layer.provide(%, ObjectDatabase.layer(storage))
+      |> Layer.provide(%, Layer.succeed(WikiHost, { perform: () => succeed(state) }))
     try scoped(Effect.provide(effect { return try (try FlowRuntime.FlowRuntime).execute(flow, { executionId, payload: request }) }, runtime))
     const noExecution = { perform: () => die("legacy receipt executed twice") }
     const replay = try act(storage, request, noExecution)
@@ -283,7 +283,7 @@ effect function recoveredSave(base: string, text: string) {
 
 // Minimal recovery case: one submitted character, then a different body under the same retry key.
 it.live("rejects a changed one-character edit after its recovery settled", () =>
-  scoped(recoveredSave("", "a")).pipe(Effect.provideService(References.MinimumLogLevel, "Error")))
+  scoped(recoveredSave("", "a")) |> Effect.provideService(%, References.MinimumLogLevel, "Error"))
 
 it.live("compares the payload again when joining an already completed recovery", () =>
   check(samples, 5, s => scoped(recoveredSave(lit + mix(s), literalRef(s)))))
@@ -401,7 +401,7 @@ it.effect("MockFactory's public flows agree with replay, including duplicate pos
       const reader = try ConversationRead
       const room = "factory-room"
       try factory.tour(room)
-      try Stream.runDrain(factory.events(room, 0).pipe(Stream.takeUntil(event => event.type === "WalkthroughDriven")))
+      try Stream.runDrain(factory.events(room, 0) |> Stream.takeUntil(%, event => event.type === "WalkthroughDriven"))
       let step = 1
       for (const action of ["pause", ...extra, "seek", "resume", "openWiki"] as const) {
         if (action === "openWiki") try factory.openWiki(room, "roadmap")
@@ -416,7 +416,7 @@ it.effect("MockFactory's public flows agree with replay, including duplicate pos
       try factory.post(room, "client", "Ada", "message-" + step)
       const duplicate = try Effect.flip(factory.post(room, "client", "Ada", "different"))
       const snapshot = try reader.read(room, 0)
-      const events = Array.from(try Stream.runCollect(factory.events(room, 0).pipe(Stream.take(snapshot.seq))))
+      const events = Array.from(try Stream.runCollect(factory.events(room, 0) |> Stream.take(%, snapshot.seq)))
       let state = empty
       for (const event of events) {
         if (event.seq !== state.seq + 1) return false

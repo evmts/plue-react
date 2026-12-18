@@ -56,18 +56,17 @@ export class ViewsClient extends Context.Service<
         const client = try HttpClient.HttpClient
         return ViewsClient.of({
           add: Effect.fn("chat.view.post")(effect (write) => {
-            const response = try client.execute(
-              HttpClientRequest.post(`${options.origin}${VIEWS_ROUTE}`).pipe(HttpClientRequest.bodyJsonUnsafe(write)),
-            ).pipe(Effect.mapError(() => new ViewRefused({})))
+            const response = try (client.execute(
+              HttpClientRequest.post(`${options.origin}${VIEWS_ROUTE}`) |> HttpClientRequest.bodyJsonUnsafe(%, write),
+            ) |> Effect.mapError(%, () => new ViewRefused({})))
             try Effect.annotateCurrentSpan({ "http.response.status_code": response.status })
             if (response.status !== 200 && response.status !== 202) {
               const body = response.text catch () => ""
               throw refusedBy(response.status, body)
             }
-            return try response.json.pipe(
-              Effect.flatMap(decodeAdded),
-              Effect.mapError(() => new ViewRefused({ status: response.status })),
-            )
+            return try (response.json
+              |> Effect.flatMap(%, decodeAdded)
+              |> Effect.mapError(%, () => new ViewRefused({ status: response.status })))
           }, (effect) =>
             // Interrupting the request aborts its fetch, so a stalled body stops too.
             Effect.timeoutOrElse(effect, {
@@ -76,20 +75,18 @@ export class ViewsClient extends Context.Service<
             })),
           setState: Effect.fn("chat.view.state.post")(effect (viewId, write) => {
             const route = try sync(() => viewStateRoute(viewId))
-            const response = try client.execute(
-              HttpClientRequest.post(`${options.origin}${route}`).pipe(
-                HttpClientRequest.bodyJsonUnsafe(write),
-              ),
-            ).pipe(Effect.mapError(() => new ViewRefused({})))
+            const response = try (client.execute(
+              HttpClientRequest.post(`${options.origin}${route}`)
+                |> HttpClientRequest.bodyJsonUnsafe(%, write),
+            ) |> Effect.mapError(%, () => new ViewRefused({})))
             try Effect.annotateCurrentSpan({ "http.response.status_code": response.status })
             if (response.status !== 200) {
               const body = response.text catch () => ""
               throw refusedBy(response.status, body)
             }
-            const changed = try response.json.pipe(
-              Effect.flatMap(decodeChanged),
-              Effect.mapError(() => new ViewRefused({ status: response.status })),
-            )
+            const changed = try (response.json
+              |> Effect.flatMap(%, decodeChanged)
+              |> Effect.mapError(%, () => new ViewRefused({ status: response.status })))
             return changed.revision
           }, (effect) =>
             Effect.timeoutOrElse(effect, {

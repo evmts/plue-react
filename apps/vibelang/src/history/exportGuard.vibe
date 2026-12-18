@@ -20,11 +20,10 @@ export function guarded(repository: Repository.Repository, names: RefNames): Rep
     updateRefs: (transaction) => {
       const refused = transaction.updates.map((update) => update.ref).filter((ref) => !writable(names, ref))
       if (refused.length === 0) return repository.updateRefs(transaction)
-      return Effect.logWarning("vibelang.history.export.guard").pipe(
-        Effect.annotateLogs({ outcome: "refused", refs: refused.length }),
-        Effect.andThen(Metric.update(Metric.withAttributes(guardRefusals, { outcome: "refused" }), 1)),
-        Effect.andThen(Effect.fail(Repository.repositoryError("invalid", "updateRefs", "the export moves only its own three refs", refused))),
-      )
+      return Effect.logWarning("vibelang.history.export.guard")
+        |> Effect.annotateLogs(%, { outcome: "refused", refs: refused.length })
+        |> Effect.andThen(%, Metric.update(Metric.withAttributes(guardRefusals, { outcome: "refused" }), 1))
+        |> Effect.andThen(%, Effect.fail(Repository.repositoryError("invalid", "updateRefs", "the export moves only its own three refs", refused)))
     },
   }
 }

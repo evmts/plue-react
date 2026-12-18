@@ -32,7 +32,7 @@ describe("action directory", () => {
     const counter = Metric.counter("vibelang_action_start_conflicts", { incremental: true })
     const before = try Metric.value(counter)
     const w = try world()
-    const answers = try starts(w).pipe(Effect.provide(capture))
+    const answers = try (starts(w) |> Effect.provide(%, capture))
     const after = try Metric.value(counter)
     const records = (try Ref.get(lines)).filter(line => line.includes("vibelang.actions.start"))
     try Effect.try(() => {

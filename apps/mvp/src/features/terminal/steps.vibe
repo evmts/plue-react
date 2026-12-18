@@ -37,22 +37,21 @@ export const requestOpen = (request: typeof RequestOpen.payloadSchema.Type) =>
       : "unavailable"
     try Metric.update(Metric.withAttributes(opens, { outcome }), 1)
     try Effect.annotateCurrentSpan({ outcome })
-    try Effect.logWithLevel(failure === undefined ? "Info" : "Warn")("terminal.open").pipe(
-      Effect.annotateLogs({
+    try (Effect.logWithLevel(failure === undefined ? "Info" : "Warn")("terminal.open")
+      |> Effect.annotateLogs(%, {
         outcome,
         terminalId: request.terminalId,
         branchId: request.branchId,
         ...(answer._tag === "Failure" && answer.failure.status !== undefined ? { status: answer.failure.status } : {}),
         durationMs: (try Clock.currentTimeMillis) - startedAt,
         feature: "terminal",
-      }),
-    )
+      }))
     if (answer._tag === "Success") return answer.success
     throw failure!
-  }.pipe(Effect.withSpan("terminal.open"))
+  } |> Effect.withSpan(%, "terminal.open")
 
 /** Registers `terminal/open` with its step, asking through the host's `TerminalClient`. */
 export const registration = Interpreter.layerWithImplementations(TerminalOpenRequest, RequestOpen.toLayer(requestOpen))
 
 /** `terminal/open`, asking ChatApi on `origin`. Needs the host's `HttpClient`. */
-export const registrationAt = (origin: string) => registration.pipe(Layer.provide(TerminalClient.layer({ origin })))
+export const registrationAt = (origin: string) => registration |> Layer.provide(%, TerminalClient.layer({ origin }))

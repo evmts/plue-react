@@ -39,28 +39,25 @@ export const getRun = (
     if (options.afterSeq !== undefined) query.set("afterSeq", String(options.afterSeq))
     if (options.limit !== undefined) query.set("limit", String(options.limit))
     const search = query.size === 0 ? "" : `?${query}`
-    const response = try client
-      .execute(HttpClientRequest.get(`${origin}${try Effect.sync(() => remoteRunRoute(runId))}${search}`))
-      .pipe(Effect.mapError(() => new RemoteReadFailed({})))
+    const response = try (client
+      .execute(HttpClientRequest.get(`${origin}${try Effect.sync(() => remoteRunRoute(runId))}${search}`)) |> Effect.mapError(%, () => new RemoteReadFailed({})))
     try Effect.annotateCurrentSpan({ "http.response.status_code": response.status })
     if (response.status !== 200) {
-      const refused = try response.json.pipe(Effect.option, Effect.map(Option.flatMap(decodeRefusal)))
+      const refused = try (response.json |> Effect.option(%) |> Effect.map(%, Option.flatMap(decodeRefusal)))
       throw (new RemoteReadFailed({
         status: response.status,
         ...(Option.isSome(refused) ? { code: refused.value.code } : {}),
       }))
     }
-    const inspection = try response.json.pipe(
-      Effect.flatMap(decodeInspection),
-      Effect.mapError(() => new RemoteReadFailed({ status: response.status })),
-    )
+    const inspection = try (response.json
+      |> Effect.flatMap(%, decodeInspection)
+      |> Effect.mapError(%, () => new RemoteReadFailed({ status: response.status })))
     const admittedRepoId = response.headers[RUN_REPOSITORY_HEADER]
     return admittedRepoId === undefined ? inspection : { ...inspection, admittedRepoId }
-  }).pipe(
+  })
     // Interrupting the request aborts its fetch, so a stalled body stops too.
-    Effect.timeoutOrElse({ duration: within, orElse: () => Effect.fail(new RemoteReadFailed({})) }),
-    Effect.withSpan("run.read.remote"),
-  )
+    |> Effect.timeoutOrElse(%, { duration: within, orElse: () => Effect.fail(new RemoteReadFailed({})) })
+    |> Effect.withSpan(%, "run.read.remote")
 
 const decodeCloudRuns = Schema.decodeUnknownEffect(CloudRunList)
 
@@ -68,26 +65,23 @@ const decodeCloudRuns = Schema.decodeUnknownEffect(CloudRunList)
 export const getCloudRuns = (origin: string, within: Duration.Input) =>
   (effect {
     const client = try HttpClient.HttpClient
-    const response = try client
-      .execute(HttpClientRequest.get(`${origin}${CLOUD_RUNS_ROUTE}?limit=${CLOUD_RUNS_LIMIT}`))
-      .pipe(Effect.mapError(() => new RemoteReadFailed({})))
+    const response = try (client
+      .execute(HttpClientRequest.get(`${origin}${CLOUD_RUNS_ROUTE}?limit=${CLOUD_RUNS_LIMIT}`)) |> Effect.mapError(%, () => new RemoteReadFailed({})))
     try Effect.annotateCurrentSpan({ "http.response.status_code": response.status })
     if (response.status !== 200) {
-      const refused = try response.json.pipe(Effect.option, Effect.map(Option.flatMap(decodeRefusal)))
+      const refused = try (response.json |> Effect.option(%) |> Effect.map(%, Option.flatMap(decodeRefusal)))
       throw (new RemoteReadFailed({
         status: response.status,
         ...(Option.isSome(refused) ? { code: refused.value.code } : {}),
       }))
     }
-    return try response.json.pipe(
-      Effect.flatMap(decodeCloudRuns),
-      Effect.map((list) => list.runs),
-      Effect.mapError(() => new RemoteReadFailed({ status: response.status })),
-    )
-  }).pipe(
-    Effect.timeoutOrElse({ duration: within, orElse: () => Effect.fail(new RemoteReadFailed({})) }),
-    Effect.withSpan("run.list.cloud"),
-  )
+    return try (response.json
+      |> Effect.flatMap(%, decodeCloudRuns)
+      |> Effect.map(%, (list) => list.runs)
+      |> Effect.mapError(%, () => new RemoteReadFailed({ status: response.status })))
+  })
+    |> Effect.timeoutOrElse(%, { duration: within, orElse: () => Effect.fail(new RemoteReadFailed({})) })
+    |> Effect.withSpan(%, "run.list.cloud")
 
 /**
  * ChatApi didn't take a steer: no whole answer within the deadline, or no network (`status` absent), or any status but
@@ -121,30 +115,27 @@ export const postSteer = (
     const client = try HttpClient.HttpClient
     const authority = credential === undefined
       ? undefined
-      : try (renewed(origin, credential).pipe(
-        Effect.mapError(({ status }) => new SteerFailed(status === undefined ? {} : { status })),
-      ))
-    const request = HttpClientRequest.post(`${origin}${try Effect.sync(() => steersRoute(runId))}`).pipe(HttpClientRequest.bodyJsonUnsafe(steer))
+      : try (renewed(origin, credential)
+        |> Effect.mapError(%, ({ status }) => new SteerFailed(status === undefined ? {} : { status })))
+    const request = HttpClientRequest.post(`${origin}${try Effect.sync(() => steersRoute(runId))}`) |> HttpClientRequest.bodyJsonUnsafe(%, steer)
     // A 401 in the session is checked against the session first, so a queued steer can be held (writes.ts); a run's
     // 401 is about the run, and stands.
-    const response = try (authority === undefined
+    const response = try ((authority === undefined
       ? client.execute(HttpClientRequest.setHeader(request, CONFIRM_401_HEADER, "1"))
-      : withoutCookie(client.execute(withBearer(request, authority))))
-      .pipe(Effect.mapError(() => new SteerFailed({})))
+      : withoutCookie(client.execute(withBearer(request, authority)))) |> Effect.mapError(%, () => new SteerFailed({})))
     try Effect.annotateCurrentSpan({ "http.response.status_code": response.status })
     if (response.status === 200 || response.status === 202) {
       return { id: steer.id, existing: response.status === 200 } satisfies SteerTaken
     }
-    const refused = try response.json.pipe(Effect.option, Effect.map(Option.flatMap(decodeRefusal)))
+    const refused = try (response.json |> Effect.option(%) |> Effect.map(%, Option.flatMap(decodeRefusal)))
     throw (new SteerFailed({
       status: response.status,
       ...(Option.isSome(refused) ? { code: refused.value.code } : {}),
       ...sessionCheckOf(response.headers),
     }))
-  }).pipe(
-    Effect.timeoutOrElse({ duration: within, orElse: () => Effect.fail(new SteerFailed({})) }),
-    Effect.withSpan("run.steer.post"),
-  )
+  })
+    |> Effect.timeoutOrElse(%, { duration: within, orElse: () => Effect.fail(new SteerFailed({})) })
+    |> Effect.withSpan(%, "run.steer.post")
 
 /**
  * ChatApi didn't stop the run: no whole answer within the deadline, or no network (`status` absent), or any status but
@@ -161,11 +152,10 @@ const decodeStopped = Schema.decodeUnknownOption(Schema.Struct({ outcome: Schema
 export const postStop = (origin: string, runId: string, within: Duration.Input) =>
   (effect {
     const client = try HttpClient.HttpClient
-    const response = try client.execute(HttpClientRequest.post(`${origin}${try Effect.sync(() => stopRoute(runId))}`)).pipe(
-      Effect.mapError(() => new StopFailed({})),
-    )
+    const response = try (client.execute(HttpClientRequest.post(`${origin}${try Effect.sync(() => stopRoute(runId))}`))
+      |> Effect.mapError(%, () => new StopFailed({})))
     try Effect.annotateCurrentSpan({ "http.response.status_code": response.status })
-    const body = try response.json.pipe(Effect.option)
+    const body = try (response.json |> Effect.option(%))
     if (response.status === 200 || response.status === 202) {
       const stopped = Option.flatMap(body, decodeStopped)
       if (Option.isSome(stopped)) return stopped.value
@@ -176,10 +166,9 @@ export const postStop = (origin: string, runId: string, within: Duration.Input) 
       status: response.status,
       ...(Option.isSome(refused) ? { code: refused.value.code } : {}),
     }))
-  }).pipe(
-    Effect.timeoutOrElse({ duration: within, orElse: () => Effect.fail(new StopFailed({})) }),
-    Effect.withSpan("run.stop.post"),
-  )
+  })
+    |> Effect.timeoutOrElse(%, { duration: within, orElse: () => Effect.fail(new StopFailed({})) })
+    |> Effect.withSpan(%, "run.stop.post")
 
 /**
  * ChatApi didn't answer a repository's runs route: no whole answer within the deadline, or no network (`status`
@@ -213,9 +202,9 @@ const exchange = <A>(
 ) =>
   (effect {
     const client = try HttpClient.HttpClient
-    const response = try client.execute(request).pipe(Effect.mapError(() => new RepoRunsFailed({})))
+    const response = try (client.execute(request) |> Effect.mapError(%, () => new RepoRunsFailed({})))
     try Effect.annotateCurrentSpan({ "http.response.status_code": response.status })
-    const body = try response.json.pipe(Effect.option)
+    const body = try (response.json |> Effect.option(%))
     if (ok.includes(response.status)) {
       const decoded = Option.flatMap(body, Schema.decodeUnknownOption(schema))
       if (Option.isSome(decoded)) return decoded.value
@@ -226,7 +215,7 @@ const exchange = <A>(
       status: response.status,
       ...(Option.isSome(refused) ? { code: refused.value.code === "inputs" && refused.value.stage === "definition" ? "definition" : refused.value.code } : {}),
     }))
-  }).pipe(Effect.timeoutOrElse({ duration: within, orElse: () => Effect.fail(new RepoRunsFailed({})) }))
+  }) |> Effect.timeoutOrElse(%, { duration: within, orElse: () => Effect.fail(new RepoRunsFailed({})) })
 
 /** A run by hand, `{ id, flow, ref, input }`, or a run again, `{ id, retryOf, failed }`. */
 export type RepoRunStart =
@@ -243,23 +232,23 @@ export class RemoteRunsClient extends Context.Service<
     readonly inspect: (
       runId: string,
       options?: { readonly afterSeq?: number; readonly limit?: number },
-    ) => Effect.Effect<Inspection, RemoteReadFailed>
+    ) => Inspection!RemoteReadFailed
     /** Sends `steer`: as the run whose `credential` it carries, else in the person's session. */
     readonly steer: (
       runId: string,
       steer: { readonly id: string; readonly body: string },
       credential?: string,
-    ) => Effect.Effect<SteerTaken, SteerFailed>
+    ) => SteerTaken!SteerFailed
     /** Stops a repository's run on Cloudflare: `requested`, or `settled` when it had ended. */
-    readonly stop: (runId: string) => Effect.Effect<{ readonly outcome: "requested" | "settled" }, StopFailed>
+    readonly stop: (runId: string) => { readonly outcome: "requested" | "settled" }!StopFailed
     /** The runs on Cloudflare this person may read, newest first. */
-    readonly list: Effect.Effect<ReadonlyArray<CloudRun>, RemoteReadFailed>
+    readonly list: ReadonlyArray<CloudRun>!RemoteReadFailed
     /** The repository's flows a person runs by hand (docs/features/actions.md#running-a-flow-by-hand). */
-    readonly flows: (repo: RepoName) => Effect.Effect<RepoFlows, RepoRunsFailed>
+    readonly flows: (repo: RepoName) => RepoFlows!RepoRunsFailed
     /** Flow `flow`'s inputs at branch `ref`'s head. */
-    readonly inputs: (repo: RepoName, flow: string, ref: string) => Effect.Effect<FlowInputs, RepoRunsFailed>
+    readonly inputs: (repo: RepoName, flow: string, ref: string) => FlowInputs!RepoRunsFailed
     /** Starts a repository's run by hand, or a run again: the run's id. */
-    readonly start: (repo: RepoName, start: RepoRunStart) => Effect.Effect<{ readonly runId: string }, RepoRunsFailed>
+    readonly start: (repo: RepoName, start: RepoRunStart) => { readonly runId: string }!RepoRunsFailed
   }
 >()("@smthrs/mvp/runs/RemoteRunsClient") {
   /** The real client: ChatApi at `origin`, with `within` for each whole request. */
@@ -269,21 +258,22 @@ export class RemoteRunsClient extends Context.Service<
       Effect.map(HttpClient.HttpClient, (client) =>
         RemoteRunsClient.of({
           inspect: (runId, read = {}) =>
-            getRun(options.origin, runId, read, options.within).pipe(Effect.provideService(HttpClient.HttpClient, client)),
+            getRun(options.origin, runId, read, options.within) |> Effect.provideService(%, HttpClient.HttpClient, client),
           steer: (runId, steer, credential) =>
-            postSteer(options.origin, runId, steer, options.within, credential).pipe(
-              Effect.provideService(HttpClient.HttpClient, client),
-            ),
+            postSteer(options.origin, runId, steer, options.within, credential)
+              |> Effect.provideService(%, HttpClient.HttpClient, client),
           stop: (runId) =>
-            postStop(options.origin, runId, options.within).pipe(Effect.provideService(HttpClient.HttpClient, client)),
-          list: getCloudRuns(options.origin, options.within).pipe(Effect.provideService(HttpClient.HttpClient, client)),
+            postStop(options.origin, runId, options.within) |> Effect.provideService(%, HttpClient.HttpClient, client),
+          list: getCloudRuns(options.origin, options.within) |> Effect.provideService(%, HttpClient.HttpClient, client),
           flows: (repo) =>
             requestRepoFlows(repo.owner, repo.name, (path) => exchange(
               HttpClientRequest.get(`${options.origin}${path}`),
               RepoFlows,
               [200],
               options.within,
-            ).pipe(Effect.provideService(HttpClient.HttpClient, client), Effect.withSpan("repo.flows.get"))),
+            )
+              |> Effect.provideService(%, HttpClient.HttpClient, client)
+              |> Effect.withSpan(%, "repo.flows.get")),
           inputs: (repo, name, ref) =>
             requestFlowInputs(repo.owner, repo.name, name, (path) => exchange(
               HttpClientRequest.get(
@@ -292,16 +282,19 @@ export class RemoteRunsClient extends Context.Service<
               FlowInputs,
               [200],
               options.within,
-            ).pipe(Effect.provideService(HttpClient.HttpClient, client), Effect.withSpan("repo.flow.inputs.get"))),
+            )
+              |> Effect.provideService(%, HttpClient.HttpClient, client)
+              |> Effect.withSpan(%, "repo.flow.inputs.get")),
           start: (repo, start) =>
             requestRepoRuns(repo.owner, repo.name, (path) => exchange(
-              HttpClientRequest.post(`${options.origin}${path}`).pipe(
-                HttpClientRequest.bodyJsonUnsafe(start),
-              ),
+              HttpClientRequest.post(`${options.origin}${path}`)
+                |> HttpClientRequest.bodyJsonUnsafe(%, start),
               Started,
               [200, 202],
               options.within,
-            ).pipe(Effect.provideService(HttpClient.HttpClient, client), Effect.withSpan("repo.run.post"))),
+            )
+              |> Effect.provideService(%, HttpClient.HttpClient, client)
+              |> Effect.withSpan(%, "repo.run.post")),
         })),
     )
 }

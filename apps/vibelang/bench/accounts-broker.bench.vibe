@@ -11,13 +11,14 @@ import { brokerConnect, brokerSignIn } from "../test/support/brokerWorld.vibe"
 import { github, offline, post, serve, setupWith, signIn } from "../test/support/accountsWorld.vibe"
 import { artifact, workload, quick, slow } from "./artifact.vibe"
 
-const manual = FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" })))
+const manual = FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))
 schema Connections { readonly revoked: number; readonly connections: ReadonlyArray<{ readonly origin: string }> }
 
 effect function journey(origin: string) {
   const http = try HttpClient.HttpClient
-  const site = (path: string, cookie = "", body?: string) => http.execute((body === undefined ? HttpClientRequest.get(origin + path) : HttpClientRequest.post(origin + path).pipe(HttpClientRequest.bodyText(body, "application/json"))).pipe(
-    HttpClientRequest.setHeader("origin", origin), HttpClientRequest.setHeader("cookie", cookie)))
+  const site = (path: string, cookie = "", body?: string) => http.execute((body === undefined ? HttpClientRequest.get(origin + path) : (HttpClientRequest.post(origin + path) |> HttpClientRequest.bodyText(%, body, "application/json")))
+    |> HttpClientRequest.setHeader(%, "origin", origin)
+    |> HttpClientRequest.setHeader(%, "cookie", cookie))
   const connections = effect { return try Schema.decodeUnknownEffect(Connections)(try (try http.get(origin + "/__connection/state")).json) }
   const { session, accepted } = try brokerSignIn(origin)
   const cookie = "vibelang-session=" + session
@@ -56,13 +57,13 @@ effect function journey(origin: string) {
 it("a person signs in through smithers.sh, connects GitHub twice and disconnects", async ({ bench }) => {
   await runPromise(scoped(effect {
     const host = try acquireRelease(serveAuthBroker(), (host) => promise(() => host.dispose()))
-    const result = try Effect.try(() => workload(bench, "accounts-broker-connect", "async", () => runPromise(journey(host.origin).pipe(Effect.provide(manual)))))
+    const result = try Effect.try(() => workload(bench, "accounts-broker-connect", "async", () => runPromise(journey(host.origin) |> Effect.provide(%, manual))))
     try artifact("accounts-broker-connect", "Vitest built-in bench; smithers.sh's broker, the site's Accounts object and the person's connection object in local workerd on durable SQLite, one host for all samples. Each sample: a broker sign-in (site start, broker, GitHub consent stand-in, handoff, site callback), the session, the handoff page, an unknown route, a malformed callback, five Connect and Disconnect refusals, Connect GitHub with a wiki page to return to, Disconnect, Connect with an issue to resume, Disconnect. Exact statuses, return locations, the person's identity, and the connection object's revocations checked. Host startup excluded.", ["GitHub is the host's injected token service: no GitHub request or latency.", "No issue or wiki request: those read and write a GitHub repository (0017).", "Broker and site share one workerd process over loopback, not the network between smithers.sh and the site."], try tryPromise(() => result.run(slow)))
   }))
 })
 
 effect function agentAndUnbrokered() {
-  const { origin } = try serve(setupWith(github([{ id: 7, login: "ada" }]), "7")).pipe(Effect.provideService(HttpClient.HttpClient, offline))
+  const { origin } = try (serve(setupWith(github([{ id: 7, login: "ada" }]), "7")) |> Effect.provideService(%, HttpClient.HttpClient, offline))
   provide manual {
     const http = try HttpClient.HttpClient
     const device = (try (try http.execute(post(origin, "/api/auth/device", { token: "token-7" }))).json) as { readonly cookie: string }

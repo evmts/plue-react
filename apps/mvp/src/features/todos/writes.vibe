@@ -45,13 +45,13 @@ export class StackWrites extends Context.Service<
         schemaVersion: 6,
       })
       const context = try Effect.context<StackClient>()
-      const mutation: Outbox.Mutation<never> = (params) => send(requested, params).pipe(provideContext(context))
+      const mutation: Outbox.Mutation<never> = (params) => send(requested, params) |> provideContext(%, context)
       const writes = try OutboxWrites.adding({
         collections: { [SENDING]: sending },
         mutations: { [TODO_OP]: mutation },
         orderingKeys: { [TODO_OP]: (rows) => (rows as ReadonlyArray<Sending>).map((row) => `stack:${row.repo}`) },
       })
-      return Context.make(StackWrites, StackWrites.of({ sending, requested })).pipe(Context.add(OutboxWrites, writes))
+      return Context.make(StackWrites, StackWrites.of({ sending, requested })) |> Context.add(%, OutboxWrites, writes)
     },
   )
 }
@@ -71,7 +71,7 @@ export const keep = effect (
   const { v: _, ...fields } = row
   // The route's answer, taken or refused, keeps when it came; the pre-admission receipt has none (decision 0124).
   const answeredAt = status === "requested" || reason !== null ? try Clock.currentTimeMillis : undefined
-  const kept = try (Option.isNone(try requested.get(row.id))
+  const kept = try ((Option.isNone(try requested.get(row.id))
     ? requested.insert({ ...fields, status, reason, taken, ...(answeredAt === undefined ? {} : { answeredAt }) })
     : requested.update(row.id, (draft) => {
       draft.status = status
@@ -79,10 +79,10 @@ export const keep = effect (
       draft.taken = taken
       if (answeredAt === undefined) delete draft.answeredAt
       else draft.answeredAt = answeredAt
-    })).pipe(orDie)
+    })) |> orDie(%))
   // A record the device couldn't store would be gone at the next reload while the outbox let its write go: the send
   // is settled only once it is stored, and sent again otherwise (the route answers a repeated op as it did).
-  try kept.persisted.pipe(mapError(() => new Outbox.Retry({})))
+  try (kept.persisted |> mapError(%, () => new Outbox.Retry({})))
 }
 
 /** The route's body for `row`. */
@@ -146,21 +146,19 @@ const send = (requested: Collection.Collection<Requested, string>, { rows }: { r
       : "refused"
     try Metric.update(Metric.withAttributes(sends, { op: row.op, outcome }), 1)
     try annotateCurrentSpan({ outcome })
-    try logWithLevel(answer._tag === "Success" ? "Info" : "Warn")("todos.send").pipe(
-      annotateLogs({
+    try (logWithLevel(answer._tag === "Success" ? "Info" : "Warn")("todos.send")
+      |> annotateLogs(%, {
         outcome,
         ...(status === undefined ? {} : { status }),
         ...(reason === undefined ? {} : { code: reason }),
         durationMs: (try Clock.currentTimeMillis) - startedAt,
-      }),
-    )
+      }))
     if (answer._tag === "Success") return try keep(requested, row, "requested", null, answer.success.number!)
     if (holding) return try held()
     if (reason === undefined) throw new Outbox.Retry(status === undefined ? {} : { status })
     try keep(requested, row, "not_sent", reason, null)
     throw new Outbox.Refused({ status: status! })
-  }).pipe(
-    annotateLogs({ feature: "todos", opId: row.id, op: row.op }),
-    withSpan("todos.send", { attributes: { opId: row.id, op: row.op } }),
-  )
+  })
+    |> annotateLogs(%, { feature: "todos", opId: row.id, op: row.op })
+    |> withSpan(%, "todos.send", { attributes: { opId: row.id, op: row.op } })
 }

@@ -30,9 +30,9 @@ it.live("builds the wiki command's links, metadata and suite receipts determinis
     try fs.makeDirectory(path.join(wiki, "decisions"), { recursive: true })
     try fs.makeDirectory(path.join(wiki, "designs"), { recursive: true })
     try fs.makeDirectory(path.dirname(target), { recursive: true })
-    try Effect.addFinalizer(() => fs.remove(wiki, { recursive: true, force: true }).pipe(Effect.orDie))
-    try Effect.addFinalizer(() => fs.remove(target, { force: true }).pipe(Effect.orDie))
-    try Effect.addFinalizer(() => fs.remove(indexTarget, { force: true }).pipe(Effect.orDie))
+    try Effect.addFinalizer(() => fs.remove(wiki, { recursive: true, force: true }) |> Effect.orDie(%))
+    try Effect.addFinalizer(() => fs.remove(target, { force: true }) |> Effect.orDie(%))
+    try Effect.addFinalizer(() => fs.remove(indexTarget, { force: true }) |> Effect.orDie(%))
     const input: Readonly<Record<string, string>> = {
       "index.md": '# Factory\n\n[Roadmap](roadmap.md#next) [Designs](designs/) [Decisions](decisions/) [Outside](../AGENTS.md#rules) [Web](https://example.test/docs) [Anchor](#factory) [Absolute](/wiki/rulings)\n',
       "rulings.md": "# Rulings\n",

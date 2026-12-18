@@ -2,4 +2,4 @@
 import { WebCrypto } from "@smthrs/crypto"
 import { walkRegistration } from "../src/core/flows.vibe"
 
-export const tourAgentRegistration = walkRegistration.pipe(Layer.provide(WebCrypto.layer))
+export const tourAgentRegistration = walkRegistration |> Layer.provide(%, WebCrypto.layer)

@@ -64,7 +64,7 @@ export const make = effect <R>(roles: RepoRoles.RepoRoles<R>) => {
     if (Option.isNone(actor)) throw new ShapeProxy.Refused({ status: 401 })
     const repository = repositoryOf(request.url)
     if (repository === undefined) throw new ShapeProxy.Refused({ status: 403 })
-    const resolved = try roles.resolve(actor.value, repository).pipe(mapError(refusal))
+    const resolved = try (roles.resolve(actor.value, repository) |> mapError(%, refusal))
     return { actor: actor.value, role: resolved.role, repoId: repository.id }
   }
 

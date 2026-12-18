@@ -36,6 +36,6 @@ effect function alarmMeters() {
 }
 
 it("the mock's alarm meters a running sandbox after a minute", async ({ bench }) => {
-  const result = await workload(bench, "sandbox-mock-alarm", "async", () => runPromise(alarmMeters().pipe(Effect.provide(TestClock.layer())))).run(quick)
+  const result = await workload(bench, "sandbox-mock-alarm", "async", () => runPromise(alarmMeters() |> Effect.provide(%, TestClock.layer()))).run(quick)
   await runPromise(artifact("sandbox-mock-alarm", "Vitest built-in bench; makeMockSandboxes (the product mock's flows, host and in-memory machines) with TestClock time. One sample: start a sandbox, advance 60 one-second ticks, wait (live, at most 5 s) for the mock alarm's meter, stop. A meter logged after start returned is checked.", ["TestClock time: the minute is simulated, not waited; the live wait for the forked alarm fiber is included.", "In-memory store and machines; no Durable Object alarm."], result))
 })

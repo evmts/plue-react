@@ -15,7 +15,9 @@ import { artifact, workload, slow } from "./artifact.vibe"
 const enabled = runSync(Config.withDefault(Config.Boolean("BENCH_PUBLIC_GITHUB"), false))
 const issue: IssueRequest = { op: "read", number: 1, parent: 0, title: "", text: "", assignee: "", example: "", prior: "", key: "public" }
 const wiki: WikiRequest = { op: "read", page: "roadmap", base: "", text: "", key: "public" }
-const anonymous = <A, E, R>(program: A!E!R) => program.pipe(GitHub.Calls.withToken(Redacted.make(""), "https://api.github.com"), Effect.provide(FetchHttpClient.layer))
+const anonymous = <A, E, R>(program: A!E!R) => program
+  |> GitHub.Calls.withToken(Redacted.make(""), "https://api.github.com")(%)
+  |> Effect.provide(%, FetchHttpClient.layer)
 
 it.skipIf(!enabled)("public issues retain native identity, comments and ordered unique rows", { timeout: 240_000 }, async ({ bench }) => {
   await runPromise(scoped(effect {
@@ -24,13 +26,14 @@ it.skipIf(!enabled)("public issues retain native identity, comments and ordered 
     const comments = try anonymous(GitHub.Issues.listComments("smithersai", "vibelang", 1))
     try Effect.try(() => expect(comments.truncated).toBe(false))
     const kv = try Effect.try(() => objectStorage())
-    const reads = try publicReads(kv, undefined).pipe(Effect.provide(FetchHttpClient.layer))
+    const reads = try (publicReads(kv, undefined) |> Effect.provide(%, FetchHttpClient.layer))
     let seq = 0
     const sample = async () => {
-      const answer = await runPromise(Issues.executeIssues("bench-public-issues", kv as unknown as Storage, { ...issue, key: "read-" + ++seq }).pipe(
-        Effect.provideService(Issues.IssueAuthority, { current: () => succeed(undefined) }),
-        Effect.provideService(PublicReads, { client: reads }), Effect.provide(FetchHttpClient.layer), Effect.timeout("90 seconds"),
-      ))
+      const answer = await runPromise(Issues.executeIssues("bench-public-issues", kv as unknown as Storage, { ...issue, key: "read-" + ++seq })
+        |> Effect.provideService(%, Issues.IssueAuthority, { current: () => succeed(undefined) })
+        |> Effect.provideService(%, PublicReads, { client: reads })
+        |> Effect.provide(%, FetchHttpClient.layer)
+        |> Effect.timeout(%, "90 seconds"))
       expect(answer.seq).toBe(seq)
       expect(await kv.get("issues/revision")).toBe(seq)
       const selected = answer.items.find(row => row.number === 1)
@@ -58,13 +61,14 @@ it.skipIf(!enabled)("public wiki pins native source and retains the exact page a
     const ref = Option.getOrThrow(head).sha
     const native = Option.getOrThrow(try anonymous(GitHub.Contents.getText("smithersai", "smithers", "apps/vibelang/wiki/roadmap.md", { ref })))
     const kv = try Effect.try(() => objectStorage())
-    const reads = try publicReads(kv, undefined).pipe(Effect.provide(FetchHttpClient.layer))
+    const reads = try (publicReads(kv, undefined) |> Effect.provide(%, FetchHttpClient.layer))
     let sampleId = 0
     const sample = async () => {
-      const answer = await runPromise(Wiki.executeWiki("bench-public-wiki", kv as unknown as Storage, { ...wiki, key: "read-" + ++sampleId }, { ...Wiki.wikiRepository, branch: ref }).pipe(
-        Effect.provideService(Wiki.WikiAuthority, { current: () => succeed(undefined) }),
-        Effect.provideService(PublicReads, { client: reads }), Effect.provide(FetchHttpClient.layer), Effect.timeout("30 seconds"),
-      ))
+      const answer = await runPromise(Wiki.executeWiki("bench-public-wiki", kv as unknown as Storage, { ...wiki, key: "read-" + ++sampleId }, { ...Wiki.wikiRepository, branch: ref })
+        |> Effect.provideService(%, Wiki.WikiAuthority, { current: () => succeed(undefined) })
+        |> Effect.provideService(%, PublicReads, { client: reads })
+        |> Effect.provide(%, FetchHttpClient.layer)
+        |> Effect.timeout(%, "30 seconds"))
       expect(answer).toEqual({ seq: 1, role: "viewer", pages: [{ id: "roadmap", source: native.text, revision: native.sha }] })
       expect(await kv.get("wiki/revision")).toBe(1)
       expect(await kv.get("wiki/page/roadmap")).toEqual({ id: "roadmap", source: native.text, revision: native.sha })
@@ -86,14 +90,14 @@ it.skipIf(!siteEnabled)("the deployed public issue and wiki reads preserve nativ
       const observations: Array<{ path: string; status: number; ms: number }> = []
       const get = async (path: string) => {
         const start = Date.now()
-        const response = await runPromise(http.execute(HttpClientRequest.get("https://vibelang.smithers.sh" + path)).pipe(Effect.timeout("15 seconds")))
+        const response = await runPromise(http.execute(HttpClientRequest.get("https://vibelang.smithers.sh" + path)) |> Effect.timeout(%, "15 seconds"))
         const body = await runPromise(response.json)
         observations.push({ path, status: response.status, ms: Date.now() - start })
         return body as any
       }
       const health = try tryPromise(() => get("/api/health"))
       try Effect.try(() => expect(observations.at(-1)?.status).toBe(200))
-      const result = try tryPromise(() => workload(bench, "site-public-content-reads", "async", async () => {
+      const result = try (tryPromise(() => workload(bench, "site-public-content-reads", "async", async () => {
         const issues = await get("/api/issues")
         const wiki = await get("/api/wiki?page=roadmap")
         expect(observations.slice(-2).map(value => value.status)).toEqual([200, 200])
@@ -103,7 +107,7 @@ it.skipIf(!siteEnabled)("the deployed public issue and wiki reads preserve nativ
         expect(wiki.pages).toEqual([{ id: "roadmap", source: nativeWiki.text, revision: nativeWiki.sha }])
         expect(issues.stale).toBeUndefined()
         expect(wiki.stale).toBeUndefined()
-      }).run(slow)).pipe(Effect.tapError(() => artifact("site-public-content-failure", "Anonymous deployed issue/wiki reads, native untimed GitHub oracles; the same correctness checks as site-public-content-reads. Response observations include body read; health is outside timing.", ["Failed workload, no success or latency distribution claimed. No credentials, writes or model request."], { health, observations })))
+      }).run(slow)) |> Effect.tapError(%, () => artifact("site-public-content-failure", "Anonymous deployed issue/wiki reads, native untimed GitHub oracles; the same correctness checks as site-public-content-reads. Response observations include body read; health is outside timing.", ["Failed workload, no success or latency distribution claimed. No credentials, writes or model request."], { health, observations })))
       try artifact("site-public-content-reads", "Three anonymous sequential GET issue/wiki pairs against https://vibelang.smithers.sh, with 15-second deadlines per response. Untimed independent native GitHub issue/contents oracles; each sample checks viewer authority, exact native issue identity/title/body/state and wiki text/blob, and no stale result. Health before timing: " + JSON.stringify(health), ["Opt-in BENCH_SITE_READS=1, actual deployed service and WAN/cache state. GitHub main may change between oracle and sample. No credentials, mutation, model request or inference tokens. Whole read pair latency; three samples establish no tail percentile."], { result, observations })
     }
   }))
@@ -123,17 +127,17 @@ it.skipIf(!enabled)("an expired public cache cannot turn a missing upstream page
         if (try Ref.get(missing)) return HttpClientResponse.fromWeb(request, HttpServerResponse.toWeb(HttpServerResponse.empty({ status: 404 })))
         return try real.execute(request)
       })
-      const reads = try publicReads(cache, undefined).pipe(Effect.provideService(HttpClient.HttpClient, upstream))
-      const read = (key: string) => Wiki.executeWiki("cache-eviction", kv as unknown as Storage, { ...wiki, key }, { ...Wiki.wikiRepository, branch: ref }).pipe(
-        Effect.provideService(Wiki.WikiAuthority, { current: () => succeed(undefined) }),
-        Effect.provideService(PublicReads, { client: reads }), Effect.provideService(HttpClient.HttpClient, upstream),
-      )
+      const reads = try (publicReads(cache, undefined) |> Effect.provideService(%, HttpClient.HttpClient, upstream))
+      const read = (key: string) => Wiki.executeWiki("cache-eviction", kv as unknown as Storage, { ...wiki, key }, { ...Wiki.wikiRepository, branch: ref })
+        |> Effect.provideService(%, Wiki.WikiAuthority, { current: () => succeed(undefined) })
+        |> Effect.provideService(%, PublicReads, { client: reads })
+        |> Effect.provideService(%, HttpClient.HttpClient, upstream)
       const first = try read("before")
       try Effect.try(() => expect(first.pages).toEqual([{ id: "roadmap", source: native.text, revision: native.sha }]))
       // Use the actual production TTL and wall clock, then inject only unsuccessful upstream/storage services.
       try sleep("31 seconds")
       try Ref.set(missing, true)
-      const absent = try Effect.result(read("after")).pipe(Effect.timeout("15 seconds"))
+      const absent = try (Effect.result(read("after")) |> Effect.timeout(%, "15 seconds"))
       const retained = try promise(() => kv.get("wiki/page/roadmap"))
       try Effect.try(() => {
         expect(absent._tag).toBe("Failure")
@@ -163,17 +167,19 @@ it.skipIf(!enabled)("a transient upstream failure serves exact retained public c
         }
         return try real.execute(request)
       })
-      const reads = try publicReads(kv, undefined).pipe(Effect.provideService(HttpClient.HttpClient, upstream))
+      const reads = try (publicReads(kv, undefined) |> Effect.provideService(%, HttpClient.HttpClient, upstream))
       const issueKv = try Effect.try(() => objectStorage())
-      const issueReads = try publicReads(issueKv, undefined).pipe(Effect.provideService(HttpClient.HttpClient, upstream))
-      const readIssues = (key: string) => Issues.executeIssues("stale-issues", issueKv as unknown as Storage, { ...issue, key }).pipe(
-        Effect.provideService(Issues.IssueAuthority, { current: () => succeed(undefined) }),
-        Effect.provideService(PublicReads, { client: issueReads }), Effect.provideService(HttpClient.HttpClient, upstream), Effect.timeout("30 seconds"),
-      )
-      const read = (key: string) => Wiki.executeWiki("stale-copy", kv as unknown as Storage, { ...wiki, key }, { ...Wiki.wikiRepository, branch: ref }).pipe(
-        Effect.provideService(Wiki.WikiAuthority, { current: () => succeed(undefined) }),
-        Effect.provideService(PublicReads, { client: reads }), Effect.provideService(HttpClient.HttpClient, upstream), Effect.timeout("15 seconds"),
-      )
+      const issueReads = try (publicReads(issueKv, undefined) |> Effect.provideService(%, HttpClient.HttpClient, upstream))
+      const readIssues = (key: string) => Issues.executeIssues("stale-issues", issueKv as unknown as Storage, { ...issue, key })
+        |> Effect.provideService(%, Issues.IssueAuthority, { current: () => succeed(undefined) })
+        |> Effect.provideService(%, PublicReads, { client: issueReads })
+        |> Effect.provideService(%, HttpClient.HttpClient, upstream)
+        |> Effect.timeout(%, "30 seconds")
+      const read = (key: string) => Wiki.executeWiki("stale-copy", kv as unknown as Storage, { ...wiki, key }, { ...Wiki.wikiRepository, branch: ref })
+        |> Effect.provideService(%, Wiki.WikiAuthority, { current: () => succeed(undefined) })
+        |> Effect.provideService(%, PublicReads, { client: reads })
+        |> Effect.provideService(%, HttpClient.HttpClient, upstream)
+        |> Effect.timeout(%, "15 seconds")
       const began = Date.now()
       const fresh = try read("fresh")
       const freshIssues = try readIssues("fresh")

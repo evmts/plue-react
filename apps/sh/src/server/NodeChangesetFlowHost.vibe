@@ -11,5 +11,7 @@ export effect function makeNodeChangesetOperations(hostId: string, filename: str
     filename, workspaceRoot: "/", owner: { hostId }, isAlive: Ownership.singleIncarnationLiveness,
     sweep: { host: executionId, flow: "sh/ChangesetStep" },
     canExecute: (row) => Effect.succeed(row.runId === executionId),
-  }, StepBoundary.layerUnsupported, WorkspaceSandbox.layerUnsupported, registration).pipe(Layer.provide(CloudflareHost.layer), Layer.orDie), callbacks)
+  }, StepBoundary.layerUnsupported, WorkspaceSandbox.layerUnsupported, registration)
+    |> Layer.provide(%, CloudflareHost.layer)
+    |> Layer.orDie(%), callbacks)
 }

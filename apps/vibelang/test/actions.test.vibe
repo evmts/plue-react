@@ -5,11 +5,11 @@ import { Factory, Unavailable } from "../src/core/Factory.vibe"
 import { faultyFactory, trace } from "./support/FaultyFactory.vibe"
 import { MockFactory } from "../src/core/MockFactory.vibe"
 
-const world = MockActions({ role: "contributor", actor: "person" }).pipe(Layer.provide(MockFactory))
+const world = MockActions({ role: "contributor", actor: "person" }) |> Layer.provide(%, MockFactory)
 
 effect function finished(id: string) {
   const actions = try Actions
-  return try Stream.runLast(actions.follow(id).pipe(Stream.takeUntil((run) => run.state !== "running" && run.state !== "queued")))
+  return try Stream.runLast(actions.follow(id) |> Stream.takeUntil(%, (run) => run.state !== "running" && run.state !== "queued"))
 }
 
 describe("registered actions", () => {
@@ -47,7 +47,7 @@ describe("registered actions", () => {
   })
   it.effect("filters every role at the service boundary, including direct calls", () => effect {
     for (const role of ["viewer", "new", "community", "contributor", "maintainer"] as const) {
-      provide MockActions({ role, actor: "person" }).pipe(Layer.provide(MockFactory)) {
+      provide (MockActions({ role, actor: "person" }) |> Layer.provide(%, MockFactory)) {
         const actions = try Actions
         const commands = try actions.commands()
         const start = actions.start("vibelang/Post", { text: "hello" }, "button") catch (error) => error.code
@@ -61,7 +61,7 @@ describe("registered actions", () => {
   })
   it.live("keeps a failed run visible when a faulty Effect service fails; logs exclude its message", () => effect {
     const broken = faultyFactory("tour-unavailable", trace())
-    provide MockActions({ role: "contributor", actor: "person" }).pipe(Layer.provide(broken)) {
+    provide (MockActions({ role: "contributor", actor: "person" }) |> Layer.provide(%, broken)) {
       const actions = try Actions
       const id = try actions.start("vibelang/Tour", {}, "button")
       const run = try finished(id)
@@ -74,7 +74,7 @@ describe("registered actions", () => {
   })
   it.live("acknowledges an unresolved action, then cancels through the engine while other actions stay usable", () => effect {
     const hold = MockFactory
-    provide MockActions({ role: "contributor", actor: "agent" }).pipe(Layer.provide(hold)) {
+    provide (MockActions({ role: "contributor", actor: "agent" }) |> Layer.provide(%, hold)) {
       const actions = try Actions
       const id = try actions.start("vibelang/Tour", {}, "agent")
       const before = try actions.read(id)
@@ -105,7 +105,7 @@ describe("registered actions", () => {
   })
 
   it.live("the agent runs the real history flows with their schemas and returned results", () => effect {
-    provide MockActions({ role: "contributor", actor: "agent" }).pipe(Layer.provide(MockFactory)) {
+    provide (MockActions({ role: "contributor", actor: "agent" }) |> Layer.provide(%, MockFactory)) {
       const actions = try Actions
       const id = try actions.start("vibelang/history/Plan", { how: "append", epic: "", newEpic: "Actions", target: "", title: "Action flow", task: "VL-24" }, "agent")
       const result = try finished(id)
@@ -128,11 +128,11 @@ describe("registered actions", () => {
 
 describe("cancel before a run starts", () => {
   it.live("a tour cancelled before its run starts never begins", () => effect {
-    provide MockActions({ role: "viewer", actor: "person", conversation: "home" }).pipe(Layer.provideMerge(MockFactory)) {
+    provide (MockActions({ role: "viewer", actor: "person", conversation: "home" }) |> Layer.provideMerge(%, MockFactory)) {
       const actions = try Actions
       const id = try actions.start("vibelang/Tour", null, "button")
       try actions.cancel(id)
-      const begun = try Effect.timeoutOption(Stream.runHead((try Factory).events("home", 0).pipe(Stream.filter((event) => event.type === "TourStarted"))), "1 second")
+      const begun = try Effect.timeoutOption(Stream.runHead((try Factory).events("home", 0) |> Stream.filter(%, (event) => event.type === "TourStarted")), "1 second")
       const run = try actions.read(id)
       try Effect.try(() => {
         expect(run.state).toBe("cancelled")

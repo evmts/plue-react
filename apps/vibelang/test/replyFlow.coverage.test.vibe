@@ -20,18 +20,17 @@ effect function world(limit: number, configured = false) {
     { read: () => Ref.get(events), write: (event) => Ref.update(events, (events) => [...events, event]) },
     { start: () => Effect.void, tour: () => Effect.void },
   )
-  const budget = try Budget.make({ read: (key) => Ref.get(ledger).pipe(Effect.map((entries) => entries[key])), write: (entries) => Ref.update(ledger, (data) => ({ ...data, ...entries })) }, limit)
+  const budget = try Budget.make({ read: (key) => Ref.get(ledger) |> Effect.map(%, (entries) => entries[key]), write: (entries) => Ref.update(ledger, (data) => ({ ...data, ...entries })) }, limit)
   const replies = repliesOf(sequencer)
   const spend: Spend.Shape = { admit: (_day, reply, ceiling) => budget.admit(reply, ceiling), spend: (_day, reply, tokens, reported, ceiling) => budget.spend(reply, tokens, reported, ceiling) }
   const model = configured ? try faultyChatModel() : try Effect.provide(chatModel(), ConfigProvider.layer(ConfigProvider.fromUnknown({})))
-  const flows = registration.pipe(
-    Layer.provideMerge(FlowEngine.layerMemory),
-    Layer.provide(Layer.mergeAll(
+  const flows = registration
+    |> Layer.provideMerge(%, FlowEngine.layerMemory)
+    |> Layer.provide(%, Layer.mergeAll(
       Layer.succeed(Replies, replies), Layer.succeed(Tours, toursOf(sequencer, () => Effect.void)), Layer.succeed(Spend, spend), Layer.succeed(ChatModel, model),
       // These replies settle before the agent runs, so its history tools are never called: the History object is unreachable.
       Layer.succeed(HistoryTools, { history: readerOver(() => Effect.fail(new Unreachable({ what: "history" })), () => Effect.fail(new Unreachable({ what: "history" }))) }),
-    )),
-  )
+    ))
   const engine = Context.get(try Layer.build(flows), FlowRuntime.FlowRuntime)
   return { engine, sequencer, events, ledger }
 }

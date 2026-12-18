@@ -194,13 +194,12 @@ export const refusesPersonOnly = (
   actor.act === undefined ? Effect.succeed(false) : effect {
     const by = actor.act!.kind
     try Metric.update(Metric.withAttributes(personOnlyRefusals, { act, by }), 1)
-    try Effect.logWarning("auth.person_only").pipe(
-      Effect.annotateLogs({
+    try (Effect.logWarning("auth.person_only")
+      |> Effect.annotateLogs(%, {
         act,
         by,
         ...(options.runId === false ? {} : { runId: actor.act!.id }),
         depth: actor.act!.chain?.length ?? 1,
-      }),
-    )
+      }))
     return true
   }

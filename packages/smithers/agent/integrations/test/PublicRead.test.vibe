@@ -51,7 +51,7 @@ function broker(world: World, options: { down?: boolean; token?: typeof installa
     state.calls += 1
     if (state.down) return try Effect.fail(new HttpClientError.HttpClientError({ reason: new HttpClientError.TransportError({ request, description: "unreachable" }) }))
     const web = try Effect.orDie(HttpClientRequest.toWeb(request))
-    const answer = try PublicRead.route({ origin: brokerOrigin, sites, token: options.token ?? installationToken, github: github(world) }).pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web)))
+    const answer = try (PublicRead.route({ origin: brokerOrigin, sites, token: options.token ?? installationToken, github: github(world) }) |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web)))
     return HttpClientResponse.fromWeb(request, HttpServerResponse.toWeb(answer))
   })
   return { http, state }
@@ -61,9 +61,11 @@ function broker(world: World, options: { down?: boolean; token?: typeof installa
 effect function siteOver(world: World, options: { down?: boolean } = {}) {
   const network = broker(world, options)
   const store = try ReadCache.memoryStore()
-  const transport = try PublicRead.site({ origin, brokerOrigin, secret }).pipe(Effect.provideService(HttpClient.HttpClient, network.http))
+  const transport = try (PublicRead.site({ origin, brokerOrigin, secret }) |> Effect.provideService(%, HttpClient.HttpClient, network.http))
   const client = try ReadCache.make({ store, upstream: transport })
-  const readme = GitHub.Contents.getText("smithersai", "vibelang", "README.md").pipe(GitHub.Calls.withToken(Redacted.make(""), api), Effect.provideService(HttpClient.HttpClient, client))
+  const readme = GitHub.Contents.getText("smithersai", "vibelang", "README.md")
+    |> GitHub.Calls.withToken(Redacted.make(""), api)(%)
+    |> Effect.provideService(%, HttpClient.HttpClient, client)
   return { network, store, client, readme: ReadCache.observeStale(readme) }
 }
 
@@ -88,7 +90,9 @@ describe("a signed-out read through smithers.sh", () => {
       const github = try GitHub.GitHubClient.GitHubClient
       return try github.paginate("/repos/smithersai/vibelang/issues/1/comments")
     }
-    const page = try listed.pipe(GitHub.Calls.withToken(Redacted.make(""), api), Effect.provideService(HttpClient.HttpClient, site.client))
+    const page = try (listed
+      |> GitHub.Calls.withToken(Redacted.make(""), api)(%)
+      |> Effect.provideService(%, HttpClient.HttpClient, site.client))
     try Effect.try(() => {
       expect([page.items, page.truncated]).toEqual([[{ id: 1 }, { id: 2 }], false])
       expect(world.seen.map((seen) => [seen.path, seen.authorization])).toEqual([[first, "Bearer installation-11"], [next, "Bearer installation-11"]])
@@ -172,9 +176,11 @@ describe("a signed-out read through smithers.sh", () => {
     const token: PublicRead.Token = (read) => reason === undefined ? installationToken(read) : Effect.fail(new PublicRead.PublicReadRefused({ reason }))
     const network = broker(world, { token })
     const store = try ReadCache.memoryStore()
-    const transport = try PublicRead.site({ origin, brokerOrigin, secret }).pipe(Effect.provideService(HttpClient.HttpClient, network.http))
+    const transport = try (PublicRead.site({ origin, brokerOrigin, secret }) |> Effect.provideService(%, HttpClient.HttpClient, network.http))
     const client = try ReadCache.make({ store, upstream: transport })
-    const readme = ReadCache.observeStale(GitHub.Contents.getText("smithersai", "vibelang", "README.md").pipe(GitHub.Calls.withToken(Redacted.make(""), api), Effect.provideService(HttpClient.HttpClient, client)))
+    const readme = ReadCache.observeStale(GitHub.Contents.getText("smithersai", "vibelang", "README.md")
+      |> GitHub.Calls.withToken(Redacted.make(""), api)(%)
+      |> Effect.provideService(%, HttpClient.HttpClient, client))
     try readme
     try TestClock.adjust("1 minute")
     reason = "unavailable"
@@ -220,9 +226,11 @@ describe("the cache's edges", () => {
     const world: World = { seen: [], answer: () => ok(file("small")) }
     const network = broker(world)
     const store = try ReadCache.memoryStore()
-    const transport = try PublicRead.site({ origin, brokerOrigin, secret }).pipe(Effect.provideService(HttpClient.HttpClient, network.http))
+    const transport = try (PublicRead.site({ origin, brokerOrigin, secret }) |> Effect.provideService(%, HttpClient.HttpClient, network.http))
     const client = try ReadCache.make({ store, upstream: transport, maxEntry: 200, freshFor: 0 })
-    const read = GitHub.Contents.getText("smithersai", "vibelang", "README.md").pipe(GitHub.Calls.withToken(Redacted.make(""), api), Effect.provideService(HttpClient.HttpClient, client))
+    const read = GitHub.Contents.getText("smithersai", "vibelang", "README.md")
+      |> GitHub.Calls.withToken(Redacted.make(""), api)(%)
+      |> Effect.provideService(%, HttpClient.HttpClient, client)
     try read
     world.answer = () => ok(file("x".repeat(300)), "\"v2\"")
     const large = try read
@@ -236,7 +244,7 @@ describe("the cache's edges", () => {
   it.effect("a stale copy answers even when no reader observes staleness", () => effect {
     const world: World = { seen: [], answer: () => ok({ id: 11 }) }
     const network = broker(world)
-    const transport = try PublicRead.site({ origin, brokerOrigin, secret }).pipe(Effect.provideService(HttpClient.HttpClient, network.http))
+    const transport = try (PublicRead.site({ origin, brokerOrigin, secret }) |> Effect.provideService(%, HttpClient.HttpClient, network.http))
     const client = try ReadCache.make({ store: try ReadCache.memoryStore(), upstream: transport, freshFor: 0 })
     try client.execute(HttpClientRequest.get(api + "/repos/smithersai/vibelang"))
     network.state.down = true
@@ -245,7 +253,7 @@ describe("the cache's edges", () => {
   })
   it.effect("a smithers.sh that never answers fails the read at 10 seconds", () => effect {
     const silent = HttpClient.make(() => Effect.never)
-    const transport = try PublicRead.site({ origin, brokerOrigin, secret }).pipe(Effect.provideService(HttpClient.HttpClient, silent))
+    const transport = try (PublicRead.site({ origin, brokerOrigin, secret }) |> Effect.provideService(%, HttpClient.HttpClient, silent))
     const fiber = try forkChild(Effect.flip(transport.execute(HttpClientRequest.get(api + "/repos/smithersai/vibelang"))))
     // Signing awaits real WebCrypto; let it settle before each step of virtual time.
     let elapsed = 0
@@ -254,7 +262,7 @@ describe("the cache's edges", () => {
       try TestClock.adjust("1 second")
       elapsed += 1000
     }
-    const failure = try Fiber.join(fiber)
+    const failure = join fiber
     try Effect.try(() => {
       expect(failure._tag).toBe("HttpClientError")
       expect(elapsed).toBe(10_000)
@@ -294,7 +302,7 @@ describe("a reader's patience", () => {
     world.answer = (path) => ok({ path, version: 2 }, "\"v2\"")
     const fiber = try forkChild(ReadCache.observeStale(bodies(client), { patience: "2 seconds" }))
     const elapsed = try drive(fiber, 10_000)
-    const slow = try Fiber.join(fiber)
+    const slow = join fiber
     // The revalidations the reader stopped waiting for finish on their own and store GitHub's answer.
     try asked(world, 10)
     try TestClock.adjust("2 seconds")
@@ -319,7 +327,7 @@ describe("a reader's patience", () => {
     world.answer = (path) => ok({ path, version: 2 }, "\"v2\"")
     const fiber = try forkChild(ReadCache.observeStale(bodies(client)))
     const elapsed = try drive(fiber, 10_000)
-    const read = try Fiber.join(fiber)
+    const read = join fiber
     try Effect.try(() => {
       expect(elapsed).toBeGreaterThanOrEqual(4_500)
       expect(read.value.map((body) => (body as { version: number }).version)).toEqual([2, 2, 2, 2, 2])
@@ -336,7 +344,7 @@ describe("a reader's patience", () => {
     try TestClock.withLive(sleep("50 millis"))
     try Fiber.interrupt(first)
     try TestClock.adjust("1 second")
-    const received = try (try Fiber.join(second)).json
+    const received = try (join second).json
     world.down = true
     const cached = try (try client.execute(at(pages[0]!))).json
     try Effect.try(() => {
@@ -404,7 +412,7 @@ describe("the cache over GitHub directly", () => {
   it.effect("a caller's own conditional request with no copy gets GitHub's 304 as it is", () => effect {
     const world: World = { seen: [], answer: () => notModified() }
     const client = try cacheOver(world)
-    const answer = try client.execute(at("/repos/smithersai/vibelang").pipe(HttpClientRequest.setHeader("if-none-match", "\"v1\"")))
+    const answer = try client.execute(at("/repos/smithersai/vibelang") |> HttpClientRequest.setHeader(%, "if-none-match", "\"v1\""))
     try Effect.try(() => expect(answer.status).toBe(304))
   })
   it("names only its own route", () => {
@@ -422,11 +430,15 @@ describe("the site's transport", () => {
     try TestClock.adjust("1 minute")
     // The site deployed before smithers.sh: its network answers the route's URL with a 404 page of its own.
     const undeployed = HttpClient.make((request) => succeed(HttpClientResponse.fromWeb(request, HttpServerResponse.toWeb(HttpServerResponse.text("Not Found", { status: 404 })))))
-    const transport = try PublicRead.site({ origin, brokerOrigin, secret }).pipe(Effect.provideService(HttpClient.HttpClient, undeployed))
+    const transport = try (PublicRead.site({ origin, brokerOrigin, secret }) |> Effect.provideService(%, HttpClient.HttpClient, undeployed))
     const client = try ReadCache.make({ store: site.store, upstream: transport })
-    const answer = try ReadCache.observeStale(GitHub.Contents.getText("smithersai", "vibelang", "README.md").pipe(GitHub.Calls.withToken(Redacted.make(""), api), Effect.provideService(HttpClient.HttpClient, client)))
+    const answer = try ReadCache.observeStale(GitHub.Contents.getText("smithersai", "vibelang", "README.md")
+      |> GitHub.Calls.withToken(Redacted.make(""), api)(%)
+      |> Effect.provideService(%, HttpClient.HttpClient, client))
     const empty = try ReadCache.make({ store: try ReadCache.memoryStore(), upstream: transport })
-    const failure = try Effect.flip(GitHub.Contents.getText("smithersai", "vibelang", "README.md").pipe(GitHub.Calls.withToken(Redacted.make(""), api), Effect.provideService(HttpClient.HttpClient, empty)))
+    const failure = try Effect.flip(GitHub.Contents.getText("smithersai", "vibelang", "README.md")
+      |> GitHub.Calls.withToken(Redacted.make(""), api)(%)
+      |> Effect.provideService(%, HttpClient.HttpClient, empty))
     try Effect.try(() => {
       expect(Option.getOrUndefined(answer.value)?.text).toBe("hello")
       expect(answer.stale).toBe(0)
@@ -437,10 +449,10 @@ describe("the site's transport", () => {
   it.effect("sends only GitHub GETs, never another host or a write, and never the caller's headers", () => effect {
     const world: World = { seen: [], answer: () => ok({ id: 11 }) }
     const network = broker(world)
-    const transport = try PublicRead.site({ origin, brokerOrigin, secret }).pipe(Effect.provideService(HttpClient.HttpClient, network.http))
+    const transport = try (PublicRead.site({ origin, brokerOrigin, secret }) |> Effect.provideService(%, HttpClient.HttpClient, network.http))
     const post = try Effect.flip(transport.execute(HttpClientRequest.post(api + "/repos/smithersai/vibelang/issues")))
     const elsewhere = try Effect.flip(transport.execute(HttpClientRequest.get("https://example.com/repos/smithersai/vibelang")))
-    const read = try transport.execute(HttpClientRequest.get(api + "/repos/smithersai/vibelang").pipe(HttpClientRequest.setHeader("authorization", "Bearer site-token")))
+    const read = try transport.execute(HttpClientRequest.get(api + "/repos/smithersai/vibelang") |> HttpClientRequest.setHeader(%, "authorization", "Bearer site-token"))
     try Effect.try(() => {
       expect(post._tag).toBe("HttpClientError")
       expect(elsewhere._tag).toBe("HttpClientError")
@@ -453,9 +465,9 @@ describe("the site's transport", () => {
   it.effect("smithers.sh's forbidden answers as its 403, never GitHub's; any other refusal fails the read", () => effect {
     const world: World = { seen: [], answer: () => ok({ id: 11 }) }
     const network = broker(world)
-    const transport = try PublicRead.site({ origin, brokerOrigin, secret }).pipe(Effect.provideService(HttpClient.HttpClient, network.http))
+    const transport = try (PublicRead.site({ origin, brokerOrigin, secret }) |> Effect.provideService(%, HttpClient.HttpClient, network.http))
     const tokenless = broker(world, { token: () => Effect.fail(new PublicRead.PublicReadRefused({ reason: "unavailable" })) })
-    const refusing = try PublicRead.site({ origin, brokerOrigin, secret }).pipe(Effect.provideService(HttpClient.HttpClient, tokenless.http))
+    const refusing = try (PublicRead.site({ origin, brokerOrigin, secret }) |> Effect.provideService(%, HttpClient.HttpClient, tokenless.http))
     const forbidden = try transport.execute(HttpClientRequest.get(api + "/repos/smithersai/smithers"))
     const unavailable = try Effect.flip(refusing.execute(HttpClientRequest.get(api + "/repos/smithersai/vibelang")))
     const tooLarge = try Effect.flip(transport.execute(HttpClientRequest.get(api + "/repos/smithersai/vibelang/contents/" + "a".repeat(PublicRead.MAX_BODY))))
@@ -471,9 +483,9 @@ describe("the site's transport", () => {
 /** One call to smithers.sh's route; the answer's status, refusal and body. */
 effect function routed(body: string, options: { readonly method?: "POST" | "GET"; readonly length?: string; readonly token?: typeof installationToken; readonly world?: World } = {}) {
   const world = options.world ?? { seen: [], answer: () => ok({ id: 11 }) }
-  const base = options.method === "GET" ? HttpClientRequest.get(brokerOrigin + PublicRead.ROUTE) : HttpClientRequest.post(brokerOrigin + PublicRead.ROUTE).pipe(HttpClientRequest.bodyText(body, "application/json"))
+  const base = options.method === "GET" ? HttpClientRequest.get(brokerOrigin + PublicRead.ROUTE) : (HttpClientRequest.post(brokerOrigin + PublicRead.ROUTE) |> HttpClientRequest.bodyText(%, body, "application/json"))
   const request = options.length === undefined ? base : HttpClientRequest.setHeader(base, "content-length", options.length)
-  const response = try PublicRead.route({ origin: brokerOrigin, sites, token: options.token ?? installationToken, github: github(world) }).pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(try Effect.orDie(HttpClientRequest.toWeb(request)))))
+  const response = try (PublicRead.route({ origin: brokerOrigin, sites, token: options.token ?? installationToken, github: github(world) }) |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(try Effect.orDie(HttpClientRequest.toWeb(request)))))
   const web = HttpServerResponse.toWeb(response)
   return { status: web.status, refusal: web.headers.get(PublicRead.REFUSAL), etag: web.headers.get("etag"), text: try promise(() => web.text()), seen: world.seen }
 }
@@ -589,9 +601,9 @@ describe("smithers.sh's installation tokens", () => {
       installationToken: (options: Parameters<GitHub.AppAuth.AppAuth["installationToken"]>[0]) => effect {
         if (state.mintStatus !== undefined) throw new IntegrationError("delivery-failed", "no", { status: state.mintStatus })
         state.mints += 1
-        try Effect.try(() => {
+        try (Effect.try(() => {
           expect(options).toEqual({ installationId: 99, repositoryIds: [11], permissions: { contents: "read", issues: "read", pull_requests: "read", metadata: "read" } })
-        }).pipe(Effect.orDie)
+        }) |> Effect.orDie(%))
         return { token: Redacted.make("minted-" + state.mints), expiresAt: state.expiresAt }
       },
     } as never)
@@ -687,7 +699,7 @@ describe("smithers.sh's installation tokens", () => {
   it.effect("refuses a repository whose id changed or that is private, and says unavailable when GitHub fails", () => effect {
     const reason = (state: App) => effect {
       const { token } = try tokens(state)
-      return try Effect.flip(token(reads[0]!)).pipe(Effect.map((error) => error.reason))
+      return try (Effect.flip(token(reads[0]!)) |> Effect.map(%, (error) => error.reason))
     }
     const moved = try reason({ mints: 0, repository: { id: 12, private: false }, expiresAt: 3_600_000 })
     const hidden = try reason({ mints: 0, repository: { id: 11, private: true }, expiresAt: 3_600_000 })

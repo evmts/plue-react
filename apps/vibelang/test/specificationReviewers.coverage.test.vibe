@@ -23,7 +23,9 @@ effect function review(reviewer: SpecificationReviewer, config: Record<string, s
 
 /** `reviewer`'s answer to revision 3 under deployment `config`, charged to `spend`. */
 effect function reviewWith(reviewer: SpecificationReviewer, config: Record<string, string>, spend: Spend.Shape) {
-  const layer = liveSpecificationReviewers.pipe(Layer.provide(Layer.succeed(Spend, spend)), Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(config))))
+  const layer = liveSpecificationReviewers
+    |> Layer.provide(%, Layer.succeed(Spend, spend))
+    |> Layer.provide(%, ConfigProvider.layer(ConfigProvider.fromUnknown(config)))
   const answer = try within(layer, effect {
     const result = try Effect.result((try SpecificationReviewers).review(reviewer, spec(3)))
     return JSON.stringify(result._tag === "Success" ? result.success : { reason: result.failure.reason, unwritten: result.failure.unwritten ?? false })
@@ -101,7 +103,9 @@ describe("a reviewer with a model", () => {
   it.live("retries the final settlement through the engine without reissuing a model call", () => scoped(effect {
     const { log, spend } = settlementFaultOnce()
     const scripted = try boundCounting("sol", [verdict({ verdict: "Changes requested", grade: "B", review: "Name the error." })])
-    const layer = liveSpecificationReviewers.pipe(Layer.provide(Layer.succeed(Spend, spend)), Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(scripted.config))))
+    const layer = liveSpecificationReviewers
+      |> Layer.provide(%, Layer.succeed(Spend, spend))
+      |> Layer.provide(%, ConfigProvider.layer(ConfigProvider.fromUnknown(scripted.config)))
     const answer = try within(layer, effect {
       const result = try Effect.result((try SpecificationReviewers).review("sol", spec(2)))
       return result._tag === "Success" ? `${result.success.verdict}:${result.success.revision}` : result.failure.reason

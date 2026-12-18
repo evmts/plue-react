@@ -13,7 +13,7 @@ it.effect("exports VibeLang's whole history in mock mode, then again writes noth
     const first = try mythical.publish()
     const took = Date.now() - started
     const again = try mythical.publish()
-    try Effect.logInfo("mock export").pipe(Effect.annotateLogs({ took, written: first.written }))
+    try (Effect.logInfo("mock export") |> Effect.annotateLogs(%, { took, written: first.written }))
     try Effect.try(() => {
       expect(first.written).toBe(outline.epics.reduce((total, epic) => total + epic.commits, 0))
       expect(first.mythical).toMatch(/^[0-9a-f]{40}$/)

@@ -11,7 +11,7 @@ const asking = { number: 0, parent: 0, title: "A task", text: "do it", assignee:
 
 it.live("accounts, issues and the wiki all reach the selected mock", () => scoped(effect {
   const health = try heldHealth()
-  provide BrowserFactory("http://startup.test", true, "maintainer").pipe(Layer.provide(health.layer)) {
+  provide (BrowserFactory("http://startup.test", true, "maintainer") |> Layer.provide(%, health.layer)) {
     const factory = try Factory
     const mode = try (try AgentBackend).ready
     const accounts = factory.accounts
@@ -40,7 +40,7 @@ it.live("accounts, issues and the wiki all reach the selected mock", () => scope
 
 it.live("workflows reach the selected mock: list and commands", () => scoped(effect {
   const health = try heldHealth()
-  provide BrowserFactory("http://startup.test", true, "maintainer").pipe(Layer.provide(health.layer)) {
+  provide (BrowserFactory("http://startup.test", true, "maintainer") |> Layer.provide(%, health.layer)) {
     const actions = try Actions
     const registered = try actions.list()
     const commands = try actions.commands()

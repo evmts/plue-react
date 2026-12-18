@@ -37,9 +37,8 @@ const followShares = (branchId: string) =>
   effect {
     const shares = try (try SharingStore).shares(branchId)
     try Effect.ignore(shares.preload)
-    try shares.changes({ initial: true }).pipe(
-      Stream.runForEach(() => Effect.flatMap(shares.toArray, (rows) => share(rows.length > 0))),
-    )
+    try (shares.changes({ initial: true })
+      |> Stream.runForEach(%, () => Effect.flatMap(shares.toArray, (rows) => share(rows.length > 0))))
   }
 
 /** Why a branch couldn't be shown, from `branch/track`'s failure. */
@@ -55,7 +54,10 @@ const statusOf = (reason: string | undefined): Current["status"] =>
 /** The shared connection includes transport failures when navigator still reports online after an offline reload. */
 const connectionIs = (status: "offline" | "up") =>
   Effect.flatMap(ChatStore, ({ connectionState }) =>
-    connectionState.rows.pipe(Stream.filter((rows) => rows.some((row) => row.status === status)), Stream.runHead, Effect.asVoid))
+    connectionState.rows
+      |> Stream.filter(%, (rows) => rows.some((row) => row.status === status))
+      |> Stream.runHead(%)
+      |> Effect.asVoid(%))
 
 // Subscribe before reading the current flag, so an abort during installation cannot be lost. The stream owns cleanup.
 const whenAborted = (signal: AbortSignal) =>
@@ -67,7 +69,10 @@ const whenAborted = (signal: AbortSignal) =>
       return notify
     }),
     (notify) => Effect.sync(() => signal.removeEventListener("abort", notify)),
-  )).pipe(Stream.filter((aborted) => aborted), Stream.runHead, Effect.asVoid)
+  ))
+    |> Stream.filter(%, (aborted) => aborted)
+    |> Stream.runHead(%)
+    |> Effect.asVoid(%)
 
 /**
  * Opens branch `ref` of `owner/repo` in this tab: `tracking` at once, then `ready` with its conversation shown, or why
@@ -82,8 +87,8 @@ export const open = (owner: string, repo: string, ref: string, signal?: AbortSig
   effect {
     const { conversations, generation } = try BranchStore
     const request = try Ref.updateAndGet(generation, (value) => value + 1)
-    const stillCurrent = Ref.get(generation).pipe(Effect.flatMap((value) =>
-      value === request && signal?.aborted !== true ? Effect.void : Effect.fail(new Superseded())))
+    const stillCurrent = Ref.get(generation) |> Effect.flatMap(%, (value) =>
+      value === request && signal?.aborted !== true ? Effect.void : Effect.fail(new Superseded()))
     const route = `${owner.toLowerCase()}/${repo.toLowerCase()}/${ref}`
     const empty = { branchId: null, conversationId: null, mode: null, access: null }
     const owners = try ConversationOwners
@@ -98,7 +103,7 @@ export const open = (owner: string, repo: string, ref: string, signal?: AbortSig
       `${shown.value.owner.toLowerCase()}/${shown.value.repo.toLowerCase()}/${shown.value.name}` === route &&
       !(shown.value.conversationId !== null && denied(shown.value.conversationId))) {
       try Metric.update(Metric.withAttributes(opens, { outcome: "kept" }), 1)
-      try Effect.logInfo("branch.open").pipe(Effect.annotateLogs({ outcome: "kept" }))
+      try (Effect.logInfo("branch.open") |> Effect.annotateLogs(%, { outcome: "kept" }))
       return shown.value.branchId
     }
     try FiberHandle.clear((try BranchStore).follower)
@@ -117,7 +122,7 @@ export const open = (owner: string, repo: string, ref: string, signal?: AbortSig
           try stillCurrent
           const saved = try conversations.get(route)
           if (Option.isSome(saved)) {
-            const removed = try conversations.delete(route).pipe(Effect.orDie)
+            const removed = try (conversations.delete(route) |> Effect.orDie(%))
             try Effect.ignore(removed.persisted)
           }
         }
@@ -127,7 +132,7 @@ export const open = (owner: string, repo: string, ref: string, signal?: AbortSig
         return undefined
       }
     try setCurrent({ owner, repo, name: ref, status: "tracking", ...empty })
-    try Effect.logInfo("branch.open").pipe(Effect.annotateLogs({ outcome: "tracking" }))
+    try (Effect.logInfo("branch.open") |> Effect.annotateLogs(%, { outcome: "tracking" }))
     // Cancellation releases both waits; `stillCurrent` settles it as superseded.
     const released = signal === undefined
       ? connectionIs("offline")
@@ -154,7 +159,7 @@ export const open = (owner: string, repo: string, ref: string, signal?: AbortSig
       Effect.suspend(() => {
         if (typeof answer !== "string") return owners.clear(answer.conversationId, fence, named)
         return answer === "failed" ? Effect.succeed(false)
-          : Effect.promise(() => owners.refuseBranch(named.repository, named.branch)).pipe(Effect.as(false))
+          : (Effect.promise(() => owners.refuseBranch(named.repository, named.branch)) |> Effect.as(%, false))
       })
     // The run goes on in the tab's scope whether the page went offline or its navigation was cancelled.
     const tracking = try Effect.forkIn(
@@ -166,17 +171,16 @@ export const open = (owner: string, repo: string, ref: string, signal?: AbortSig
           { repo: `${owner}/${repo}`, branch: ref, openedAt: try openAt(owner, repo, ref) },
           { door: "view" },
         ),
-      ).pipe(
-        Effect.map((dispatched) => {
+      )
+        |> Effect.map(%, (dispatched) => {
           if (dispatched._tag === "Success" && dispatched.success._tag === "Done") return dispatched.success.value
           const error = dispatched._tag === "Success" && dispatched.success._tag === "Failed"
             ? dispatched.success.error
             : undefined
           return statusOf(error?._tag === "@smthrs/mvp/branch/BranchTrackRefused" ? error.reason : undefined)
-        }),
-        Effect.flatMap((answer) => heard(answer).pipe(Effect.map((accepted) =>
-          typeof answer === "string" || accepted ? answer : "failed" as const))),
-      ),
+        })
+        |> Effect.flatMap(%, (answer) => heard(answer) |> Effect.map(%, (accepted) =>
+          typeof answer === "string" || accepted ? answer : "failed" as const)),
       (try BranchStore).scope,
     )
     const answered = try Effect.raceFirst(
@@ -198,7 +202,7 @@ export const open = (owner: string, repo: string, ref: string, signal?: AbortSig
       }
       try setCurrent({ owner, repo, name: ref, status: "offline", ...empty, conversationId })
       try Metric.update(Metric.withAttributes(opens, { outcome: "offline" }), 1)
-      try Effect.logInfo("branch.open").pipe(Effect.annotateLogs({ outcome: "offline" }))
+      try (Effect.logInfo("branch.open") |> Effect.annotateLogs(%, { outcome: "offline" }))
       // Opening another branch, or leaving for home, stops the wait; so does another navigation, or leaving for any
       // other page, which abort `signal`.
       const { follower } = try BranchStore
@@ -212,26 +216,26 @@ export const open = (owner: string, repo: string, ref: string, signal?: AbortSig
             Ref.set(reopened, true),
             Effect.andThen(Metric.update(Metric.withAttributes(reopens, { outcome: "reopened" }), 1), reopen),
           )),
-        ).pipe(Effect.ensuring(Effect.flatMap(Ref.get(reopened), (didReopen) =>
+        ) |> Effect.ensuring(%, Effect.flatMap(Ref.get(reopened), (didReopen) =>
           signal?.aborted === true && !didReopen
             ? Metric.update(Metric.withAttributes(reopens, { outcome: "abandoned" }), 1)
-            : Effect.void))),
+            : Effect.void)),
       )
       return undefined
     }
     const tracked = answered.value
     if (typeof tracked !== "string") {
-      const stillAllowed = stillCurrent.pipe(Effect.andThen(Effect.suspend(() =>
-        denied(tracked.conversationId) ? Effect.fail(new GrantLost()) : Effect.void)))
+      const stillAllowed = stillCurrent |> Effect.andThen(%, Effect.suspend(() =>
+        denied(tracked.conversationId) ? Effect.fail(new GrantLost()) : Effect.void))
       return try (effect {
         try stillAllowed
         try Effect.ignore(conversations.restored)
         try stillAllowed
         const saved = try conversations.get(route)
         try stillAllowed
-        const write = try (Option.isSome(saved)
+        const write = try ((Option.isSome(saved)
           ? conversations.update(route, (row) => { row.conversationId = tracked.conversationId })
-          : conversations.insert({ id: route, conversationId: tracked.conversationId })).pipe(Effect.orDie)
+          : conversations.insert({ id: route, conversationId: tracked.conversationId })) |> Effect.orDie(%))
         try stillAllowed
         try Effect.ignore(write.persisted)
         try stillAllowed
@@ -256,17 +260,16 @@ export const open = (owner: string, repo: string, ref: string, signal?: AbortSig
         })
         try Metric.update(Metric.withAttributes(opens, { outcome: "ready" }), 1)
         return tracked.branchId
-      }.pipe(Effect.catchTag("BranchOpenGrantLost", () => refused("failed"))))
+      } |> Effect.catchTag(%, "BranchOpenGrantLost", () => refused("failed")))
     }
     return try refused(tracked)
-  }.pipe(
+  }
     // expected: a newer navigation took the page over
-    Effect.catchTag("BranchOpenSuperseded", () => signal?.aborted === true
-      ? Metric.update(Metric.withAttributes(reopens, { outcome: "abandoned" }), 1).pipe(Effect.as(undefined))
-      : Effect.succeed(undefined)),
-    Effect.withSpan("branch.open"),
-    Effect.annotateLogs({ feature: "branch" }),
-  )
+    |> Effect.catchTag(%, "BranchOpenSuperseded", () => signal?.aborted === true
+      ? (Metric.update(Metric.withAttributes(reopens, { outcome: "abandoned" }), 1) |> Effect.as(%, undefined))
+      : Effect.succeed(undefined))
+    |> Effect.withSpan(%, "branch.open")
+    |> Effect.annotateLogs(%, { feature: "branch" })
 
 
 /** Leaves the branch: this tab shows and asks in the home conversation again. */

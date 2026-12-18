@@ -460,7 +460,7 @@ export effect function callCloudFactoryTool(
             actor,
             role: access.role,
             policy: deps.policy,
-          }).pipe(Effect.provide(deps.database)),
+          }) |> Effect.provide(%, deps.database),
           (e) => new McpToolError({ code: "unavailable", message: e instanceof CloudObjectStore.ObjectStoreError ? e.message : "Object store unavailable" }),
         )
         return jsonResult({ repository: `${target.owner}/${target.name}`, objects })
@@ -484,7 +484,7 @@ export effect function callCloudFactoryTool(
               policy: deps.policy,
             },
             deps.r2,
-          ).pipe(Effect.provide(deps.database)),
+          ) |> Effect.provide(%, deps.database),
           (e) => new McpToolError({
             code: e instanceof CloudObjectStore.ObjectStoreError && e.code === "not_found" ? "not_found" : "unavailable",
             message: e instanceof CloudObjectStore.ObjectStoreError ? e.message : "Failed to read object",
@@ -496,7 +496,7 @@ export effect function callCloudFactoryTool(
       case "changeset_stack_list": {
         const stackKey = strArg(args, "stackKey")
         const changesets = try Effect.mapError(
-          RepoStateStore.listChangesets(target.owner, target.name, stackKey).pipe(Effect.provide(deps.database)),
+          RepoStateStore.listChangesets(target.owner, target.name, stackKey) |> Effect.provide(%, deps.database),
           () => new McpToolError({ code: "unavailable", message: "Failed to list changeset stacks" }),
         )
         return jsonResult({ repository: `${target.owner}/${target.name}`, changesets })
@@ -513,7 +513,7 @@ export effect function callCloudFactoryTool(
             actor,
             role: access.role,
             policy: deps.policy,
-          }).pipe(Effect.provide(deps.database)),
+          }) |> Effect.provide(%, deps.database),
           () => new McpToolError({ code: "unavailable", message: "Failed to list wiki pages" }),
         )
         return jsonResult({ repository: `${target.owner}/${target.name}`, pages })
@@ -536,7 +536,7 @@ export effect function callCloudFactoryTool(
               policy: deps.policy,
             },
             deps.r2,
-          ).pipe(Effect.provide(deps.database)),
+          ) |> Effect.provide(%, deps.database),
           (e) => new McpToolError({
             code: e instanceof CloudObjectStore.ObjectStoreError && e.code === "not_found" ? "not_found" : "unavailable",
             message: "Wiki page not found",
@@ -547,7 +547,7 @@ export effect function callCloudFactoryTool(
       case "mythical_history_list": {
         const limit = numArg(args, "limit")
         const commits = try Effect.mapError(
-          RepoStateStore.listMythicalCommits(target.owner, target.name, limit).pipe(Effect.provide(deps.database)),
+          RepoStateStore.listMythicalCommits(target.owner, target.name, limit) |> Effect.provide(%, deps.database),
           () => new McpToolError({ code: "unavailable", message: "Failed to list mythical history" }),
         )
         return jsonResult({ repository: `${target.owner}/${target.name}`, commits })
@@ -564,7 +564,7 @@ export effect function callCloudFactoryTool(
             actor,
             role: access.role,
             policy: deps.policy,
-          }).pipe(Effect.provide(deps.database)),
+          }) |> Effect.provide(%, deps.database),
           () => new McpToolError({ code: "unavailable", message: "Failed to list audit reports" }),
         )
         return jsonResult({
@@ -588,7 +588,7 @@ export effect function callCloudFactoryTool(
               policy: deps.policy,
             },
             deps.r2,
-          ).pipe(Effect.provide(deps.database)),
+          ) |> Effect.provide(%, deps.database),
           (e) => new McpToolError({
             code: e instanceof CloudObjectStore.ObjectStoreError && e.code === "not_found" ? "not_found" : "unavailable",
             message: "Audit report not found",
@@ -608,10 +608,9 @@ export effect function callCloudFactoryTool(
   const writePrincipal = try auth.requireWriteAccess(ctx.principal, target.owner, target.name, name === "pull_create" ? "member" : "guest")
   const caller = writePrincipal.principal
   const liveRole = writePrincipal.access.role
-  const sandboxAttested = try isVerifiedSandboxToken(caller.tokenId, target.owner, target.name).pipe(
-    Effect.provide(deps.database),
-    Effect.catch(() => Effect.succeed(false)),
-  )
+  const sandboxAttested = try (isVerifiedSandboxToken(caller.tokenId, target.owner, target.name)
+    |> Effect.provide(%, deps.database)
+    |> Effect.catch(%, () => Effect.succeed(false)))
   const trust = classifyExecutionTrust({
     role: liveRole,
     isDeploymentAdmin: false,
@@ -652,7 +651,7 @@ export effect function callCloudFactoryTool(
             policy: deps.policy,
           },
           deps.r2,
-        ).pipe(Effect.provide(deps.database)),
+        ) |> Effect.provide(%, deps.database),
         (e) => new McpToolError({
           code: e instanceof CloudObjectStore.ObjectStoreError && (
             e.code === "untrusted_cache_write" || e.code === "untrusted_mythical_write" || e.code === "ops_repo_forbidden"
@@ -666,7 +665,7 @@ export effect function callCloudFactoryTool(
           name: target.name,
           githubLogin: caller.login,
           kind: "artifact",
-        }).pipe(Effect.provide(deps.database)),
+        }) |> Effect.provide(%, deps.database),
       )
       return jsonResult(stored)
     }
@@ -702,7 +701,7 @@ export effect function callCloudFactoryTool(
           authorPersonId: caller.personId,
           authorLogin: caller.login,
           artifactRef: strArg(args, "artifactRef"),
-        }).pipe(Effect.provide(deps.database)),
+        }) |> Effect.provide(%, deps.database),
         () => new McpToolError({ code: "unavailable", message: "Failed to save changeset" }),
       )
       return jsonResult(entry)
@@ -735,7 +734,7 @@ export effect function callCloudFactoryTool(
             policy: deps.policy,
           },
           deps.r2,
-        ).pipe(Effect.provide(deps.database)),
+        ) |> Effect.provide(%, deps.database),
         (e) => new McpToolError({
           code: "forbidden",
           message: e instanceof CloudObjectStore.ObjectStoreError ? e.message : "Wiki write failed",
@@ -755,7 +754,7 @@ export effect function callCloudFactoryTool(
               VALUES (${feedId}, ${feedRepo}, ${feedName}, ${writePrincipal.access.isPublic ? "public" : "maintainers"}, ${feedBody}::jsonb, now())
               ON CONFLICT (repo, name) DO UPDATE SET visibility = EXCLUDED.visibility, body = EXCLUDED.body, updated_at = now()
             `
-          }).pipe(Effect.provide(deps.database)),
+          }) |> Effect.provide(%, deps.database),
         )
       }
       return jsonResult({
@@ -810,7 +809,7 @@ export effect function callCloudFactoryTool(
           prNumber: numArg(args, "prNumber"),
           notes,
           authorLogin: caller.login,
-        }).pipe(Effect.provide(deps.database)),
+        }) |> Effect.provide(%, deps.database),
         () => new McpToolError({ code: "unavailable", message: "Failed to record mythical history commit" }),
       )
       return jsonResult(saved)
@@ -868,7 +867,7 @@ export effect function callCloudFactoryTool(
             policy: deps.policy,
           },
           deps.r2,
-        ).pipe(Effect.provide(deps.database)),
+        ) |> Effect.provide(%, deps.database),
         (e) => new McpToolError({
           code: "forbidden",
           message: e instanceof CloudObjectStore.ObjectStoreError ? e.message : "Failed to publish audit report",
@@ -995,7 +994,7 @@ export effect function callCloudFactoryTool(
           scopes,
           ttlSeconds: numArg(args, "ttlSeconds"),
           label: strArg(args, "label"),
-        }).pipe(Effect.provide(deps.database)),
+        }) |> Effect.provide(%, deps.database),
         (e) => new McpToolError({
           code: "unavailable",
           message: e instanceof OneTimeAuth.OneTimeAuthError ? e.message : "Failed to mint one-time auth token",
@@ -1040,7 +1039,7 @@ export effect function callCloudFactoryTool(
           name: target.name,
           githubLogin: caller.login,
           kind: "pr",
-        }).pipe(Effect.provide(deps.database)),
+        }) |> Effect.provide(%, deps.database),
       )
       return jsonResult({
         ...receipt,

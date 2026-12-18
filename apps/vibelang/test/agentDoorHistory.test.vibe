@@ -12,7 +12,7 @@ import { MockFactory } from "../src/core/MockFactory.vibe"
 effect function ran(text: string, door: Door) {
   const actions = try Actions
   const id = try actions.command(text, door)
-  const last = try Stream.runLast(actions.follow(id).pipe(Stream.takeUntil((run) => run.state !== "queued" && run.state !== "running")))
+  const last = try Stream.runLast(actions.follow(id) |> Stream.takeUntil(%, (run) => run.state !== "queued" && run.state !== "running"))
   const run = Option.getOrThrow(last)
   try Effect.try(() => expect(run.state).toBe("passed"))
   return (try Effect.try(() => JSON.parse(run.result))) as any
@@ -28,7 +28,7 @@ effect function noted(door: Door, title: string) {
 }
 
 it.live("a note the agent requests is signed as the agent's, and a person's as theirs", () => scoped(effect {
-  provide MockActions({ role: "contributor", actor: "person" }).pipe(Layer.provide(MockFactory)) {
+  provide (MockActions({ role: "contributor", actor: "person" }) |> Layer.provide(%, MockFactory)) {
     const agent = try noted("agent", "fix(history): the agent's note")
     const person = try noted("slash", "fix(history): the person's note")
     try Effect.try(() => {

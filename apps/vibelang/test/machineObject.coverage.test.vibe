@@ -97,7 +97,7 @@ describe("the machine object", () => {
     const running = try forkChild(machine.apply("command", 1, "slow", "sleep 1; echo late"))
     try sleep("300 millis")
     expect(try machine.apply("stop", 1, "stop", "")).toMatchObject({ ok: true })
-    expect(try Fiber.join(running)).toEqual(refused("not-current"))
+    expect(join running).toEqual(refused("not-current"))
   }), 30_000)
 
   // Review R1 D4 (Fable-D4-039): the lease is read from Clock, so a test clock expires it.

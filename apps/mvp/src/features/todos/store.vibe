@@ -166,11 +166,10 @@ effect function make(config: TodosConfig) {
       const authority = Stream.zipLatest(
         Stream.zipLatest(auth.sessionState.rows, repos.rolesState.rows),
         Stream.zipLatest(SubscriptionRef.changes(stackRefused), repos.answerChanges),
-      ).pipe(
-        Stream.map(([[sessions, roles], [refusedUnder]]) =>
-          refusedUnder.get(id) === repos.answersOf(id) ? "forbidden" as const : stackAccess(sessions[0]!, roles, id)),
-        Stream.changes,
       )
+        |> Stream.map(%, ([[sessions, roles], [refusedUnder]]) =>
+          refusedUnder.get(id) === repos.answersOf(id) ? "forbidden" as const : stackAccess(sessions[0]!, roles, id))
+        |> Stream.changes(%)
       const tierSource: ShapeSource.Source = {
         cacheNamespace: source.cacheNamespace,
         request: (url, init) => tap(source.request(url, init), (response) => {
@@ -183,7 +182,7 @@ effect function make(config: TodosConfig) {
         }),
       }
       const guarded = try sync(() => repositoryShapeSource(tierSource, authority))
-      const todos = try ElectricCollection.make<Todo>({
+      const todos = try (ElectricCollection.make<Todo>({
         id: `todos:${id}`,
         schema: Todo,
         getKey: byId,
@@ -192,16 +191,16 @@ effect function make(config: TodosConfig) {
         // 4: a failure may be `base_closed` (stacked TODOs); 5: `after` and `waiting` (decision 0135); 6: a failure may
         // be `stopped` (a person stopped its external agent).
         persist: { schemaVersion: 6 },
-      }).pipe(provideService(ShapeSource.ShapeSource, guarded))
-      try observeInitialApplied(todos, "todos", id.slice("github/".length)).pipe(forkIn(scope, { startImmediately: true }))
-      const requests = try ElectricCollection.make<TodoRequest>({
+      }) |> provideService(%, ShapeSource.ShapeSource, guarded))
+      try (observeInitialApplied(todos, "todos", id.slice("github/".length)) |> forkIn(%, scope, { startImmediately: true }))
+      const requests = try (ElectricCollection.make<TodoRequest>({
         id: `todo-requests:${id}`,
         schema: TodoRequest,
         getKey: requestKey,
         shape: shape(TODO_REQUESTS_SHAPE_ROUTE, id),
         syncMode: "eager",
         persist: { schemaVersion: 1 },
-      }).pipe(provideService(ShapeSource.ShapeSource, guarded))
+      }) |> provideService(%, ShapeSource.ShapeSource, guarded))
       try sync(() => repos.track(id))
       const stack: RepoStack = { todos: try repos.gate(todos), requests: try repos.gate(requests), stored: todos.toArray }
       // The store's own followers read every synced row, shown or not: a result that arrived settles its change.
@@ -209,36 +208,32 @@ effect function make(config: TodosConfig) {
       // A refusal drops the repository's TODOs and prompts from the device. What this device queued stays in `sending`
       // and `requested` (`StackWrites`): the route answers it, and it reads Not sent with Discard.
       shapesOf.set(id, [todos, requests])
-      try evictOnRefusal(wipeAuthority(auth, authority), [todos, requests]).pipe(forkIn(scope, { startImmediately: true }))
-      try allTodos.rows.pipe(
-        Stream.runForEach(() => PubSub.publish(changedTodos, undefined)),
-        forkIn(scope, { startImmediately: true }),
-      )
+      try (evictOnRefusal(wipeAuthority(auth, authority), [todos, requests]) |> forkIn(%, scope, { startImmediately: true }))
+      try (allTodos.rows
+        |> Stream.runForEach(%, () => PubSub.publish(changedTodos, undefined))
+        |> forkIn(%, scope, { startImmediately: true }))
       // A requested change whose result arrived goes. Access follows the device session and repository role.
-      try Stream.zipLatest(allTodos.rows, requestedRows.rows).pipe(
-        Stream.runForEach(effect ([rows, mine]) => {
+      try (Stream.zipLatest(allTodos.rows, requestedRows.rows)
+        |> Stream.runForEach(%, effect ([rows, mine]) => {
           const delivered = try sync(() => deliveredOf(id, rows, mine))
           try forEach(delivered, (opId) => ignore(requested.delete(opId)), { discard: true })
-        }),
-        forkIn(scope, { startImmediately: true }),
-      )
+        })
+        |> forkIn(%, scope, { startImmediately: true }))
       // Unknown until the session and repository role answer.
       try ignore(access.insert({ id, status: "unknown" }))
-      try authority.pipe(
+      try (authority
         // Each time authority allows it, as an eviction restarts the shape from nothing.
-        Stream.switchMap((status) => status === "allowed"
+        |> Stream.switchMap(%, (status) => status === "allowed"
           ? Stream.concat(Stream.make("syncing" as const), Stream.fromEffect(Effect.as(todos.currentApplied, "allowed" as const)))
-          : Stream.make(status)),
-        Stream.runForEach((status) => ignore(access.update(id, (row) => { row.status = status }))),
-        forkIn(scope, { startImmediately: true }),
-      )
+          : Stream.make(status))
+        |> Stream.runForEach(%, (status) => ignore(access.update(id, (row) => { row.status = status })))
+        |> forkIn(%, scope, { startImmediately: true }))
       stacks.set(id, stack)
       return stack
-    }).pipe(
-      Scope.provide(scope),
-      provideService(Persistence.Persistence, persistence),
-      provideService(ShapeSource.ShapeSource, source),
-    )
+    })
+      |> Scope.provide(%, scope)
+      |> provideService(%, Persistence.Persistence, persistence)
+      |> provideService(%, ShapeSource.ShapeSource, source)
   // Opening a stack twice at once opens it once: the cache runs one lookup per repository and keeps it.
   const opening = try Cache.makeWith(open, {
     capacity: Number.MAX_SAFE_INTEGER,
@@ -267,7 +262,7 @@ effect function make(config: TodosConfig) {
       const inserted = try drafts.insert(draft)
       try inserted.persisted
       return { kept: true }
-    }).pipe(orElseSucceed(() => ({ kept: false })))
+    }) |> orElseSucceed(%, () => ({ kept: false }))
 
   /**
    * Puts `op` in the device's outbox once: a change it holds or the route took already is queued. This tab takes the
@@ -287,20 +282,18 @@ effect function make(config: TodosConfig) {
       return { kept: false }
     }
     try admissionReceipt(chat.lead, op.id, flow, "leader")
-    const admitted = try chat.outbox
+    const admitted = try (chat.outbox
       .transact(TODO_OP, { idempotencyKey: op.id, joinExisting: true }, asVoid(sending.insert(row)))
-      .pipe(
-        flatMap((taken) =>
+        |> flatMap(%, (taken) =>
           Effect.catch(admissionReceipt(taken.admitted, op.id, flow, "storage"), effect (error) => {
             try ignore(taken.settled)
             throw error
           })
-        ),
-        result,
-      )
+        )
+        |> result(%))
     const pending = try requested.get(op.id)
     if (admitted._tag === "Success" && Option.isSome(pending) && pending.value.status === "not_sent" && pending.value.reason === null) {
-      const removed = try requested.delete(op.id).pipe(orDie)
+      const removed = try (requested.delete(op.id) |> orDie(%))
       try ignore(removed.persisted)
     }
     try recordAdmission(op, admitted._tag === "Success" ? "queued" : "not_admitted")
@@ -333,5 +326,5 @@ effect function make(config: TodosConfig) {
 
 effect function recordAdmission(op: QueuedOp, outcome: "queued" | "not_admitted" | "storage_failed") {
   try Metric.update(Metric.withAttributes(admissions, { op: op.op, outcome }), 1)
-  try logInfo("todos.write.admission").pipe(annotateLogs({ opId: op.id, op: op.op, outcome }))
+  try (logInfo("todos.write.admission") |> annotateLogs(%, { opId: op.id, op: op.op, outcome }))
 }

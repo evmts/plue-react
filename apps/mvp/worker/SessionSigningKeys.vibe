@@ -10,17 +10,16 @@ export class RotationRefused extends Schema.TaggedError<RotationRefused>()("Sess
 }) {}
 
 export const rotations = Metric.counter("smithers_auth_key_rotations", { incremental: true })
-const recorded = <A, E, R>(step: string, program: A!E!R) => program.pipe(
-  Effect.tap(() => Effect.andThen(
+const recorded = <A, E, R>(step: string, program: A!E!R) => program
+  |> Effect.tap(%, () => Effect.andThen(
     Metric.update(Metric.withAttributes(rotations, { step, outcome: "completed" }), 1),
-    Effect.logInfo("auth.key_rotation").pipe(Effect.annotateLogs({ step, outcome: "completed" })),
-  )),
-  Effect.tapError(() => Effect.andThen(
+    Effect.logInfo("auth.key_rotation") |> Effect.annotateLogs(%, { step, outcome: "completed" }),
+  ))
+  |> Effect.tapError(%, () => Effect.andThen(
     Metric.update(Metric.withAttributes(rotations, { step, outcome: "failed" }), 1),
-    Effect.logWarning("auth.key_rotation").pipe(Effect.annotateLogs({ step, outcome: "failed" })),
-  )),
-  Effect.withSpan("auth.key_rotation", { attributes: { step } }),
-)
+    Effect.logWarning("auth.key_rotation") |> Effect.annotateLogs(%, { step, outcome: "failed" }),
+  ))
+  |> Effect.withSpan(%, "auth.key_rotation", { attributes: { step } })
 
 export type Secrets = Readonly<Record<string, Redacted.Redacted<string>>>
 export const fingerprint = (secret: Redacted.Redacted<string>) =>

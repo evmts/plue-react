@@ -5,10 +5,9 @@ import { Effect, Option } from "effect"
 export const sendingAdmitted = effect (outbox: Outbox.Service, name: string, id: string) => {
   const write = try outbox.admission(name, id)
   if (Option.isNone(write)) return true
-  return write.value.admitted.pipe(Effect.as(true)) catch effect (refused) => {
-    try Effect.logWarning("outbox.admission.refused").pipe(
-      Effect.annotateLogs({ name, reason: refused.reason, errorCode: "not_admitted" }),
-    )
+  return (write.value.admitted |> Effect.as(%, true)) catch effect (refused) => {
+    try (Effect.logWarning("outbox.admission.refused")
+      |> Effect.annotateLogs(%, { name, reason: refused.reason, errorCode: "not_admitted" }))
     try Effect.ignore(write.value.settled)
     return false
   }

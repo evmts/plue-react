@@ -56,7 +56,7 @@ it("persistent MCP sign-in and sign-out change the signed post author", async ({
     const settings = try (try FileSystem.FileSystem).makeTempDirectoryScoped()
     const command = ChildProcess.make(try node(), [try serverPath(), "--mock"], { env: { XDG_CONFIG_HOME: settings }, extendEnv: true })
     return McpClient.layerStdio({ name: "Identity benchmarks", version: "1", protocol: McpProtocol.v2025_11_25, timeout: "10 seconds", command })
-  }).pipe(Layer.provide(platform))
+  }) |> Layer.provide(%, platform)
   const result = await runPromise(Effect.provide(effect {
     const client = try McpClient.McpClient
     const tools = try client.listTools()

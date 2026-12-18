@@ -27,7 +27,9 @@ export effect function serveLiveSite(api: Served, site: string) {
     const headers = Object.fromEntries(Object.entries(answer.headers).filter(([name]) => !DROPPED.has(name) && name !== "content-type"))
     return HttpServerResponse.uint8Array(new Uint8Array(body), { status: answer.status, headers, contentType: answer.headers["content-type"] ?? "application/octet-stream" })
   }
-  const logged = route.pipe(Effect.catchCause((cause) => Effect.logError("vibelang.e2e.live-site-failed").pipe(Effect.annotateLogs({ cause: Cause.pretty(cause).split("\n")[0] ?? "" }), Effect.as(HttpServerResponse.empty({ status: 502 })))))
-  try forkScoped(HttpServer.serveEffect(logged).pipe(Effect.provide(context)))
+  const logged = route |> Effect.catchCause(%, (cause) => Effect.logError("vibelang.e2e.live-site-failed")
+    |> Effect.annotateLogs(%, { cause: Cause.pretty(cause).split("\n")[0] ?? "" })
+    |> Effect.as(%, HttpServerResponse.empty({ status: 502 })))
+  try forkScoped(HttpServer.serveEffect(logged) |> Effect.provide(%, context))
   return { origin }
 }

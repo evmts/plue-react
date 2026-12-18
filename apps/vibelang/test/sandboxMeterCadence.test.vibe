@@ -22,7 +22,7 @@ effect function seconds(count: number) {
 effect function awaitMeters(meters: Ref.Ref<number>, target: number) {
   try TestClock.withLive(Effect.repeat(Ref.get(meters), {
     until: (count) => count >= target, schedule: Schedule.spaced(Duration.millis(1)),
-  }).pipe(Effect.timeout("5 seconds")))
+  }) |> Effect.timeout(%, "5 seconds"))
 }
 
 /** Counts the host's meter steps by their outcome-only log line. */
@@ -85,7 +85,7 @@ it.effect("arms the next meter at the allowance's exhaustion when that comes bef
   const host = try Effect.provide(makeSandboxHost({
     read: () => Ref.get(state),
     receipt: (id) => succeed(receipts.get(id)),
-    write: (next, receipt) => sync(() => { if (receipt) receipts.set(receipt.request.operationId, receipt) }).pipe(Effect.andThen(Ref.set(state, next))),
+    write: (next, receipt) => sync(() => { if (receipt) receipts.set(receipt.request.operationId, receipt) }) |> Effect.andThen(%, Ref.set(state, next)),
     alarm: (at) => Ref.set(armed, at),
   }, memoryMachines()), mockPolicy("contributor"))
   try host.start("a", "start-a")

@@ -14,7 +14,9 @@ describe("the sandbox gateway in workerd", () => {
     provide FetchHttpClient.layer {
       const client = try HttpClient.HttpClient
       effect function post(path: string, headers: Readonly<Record<string, string>>, body: unknown) {
-        const response = try client.execute(HttpClientRequest.post(`${api!.origin}${path}`).pipe(HttpClientRequest.setHeaders(headers), HttpClientRequest.bodyJsonUnsafe(body)))
+        const response = try client.execute(HttpClientRequest.post(`${api!.origin}${path}`)
+          |> HttpClientRequest.setHeaders(%, headers)
+          |> HttpClientRequest.bodyJsonUnsafe(%, body))
         try Effect.try(() => expect(response.status).toBe(200))
         return (try response.json) as unknown
       }
@@ -45,7 +47,9 @@ describe("the sandbox gateway in workerd", () => {
     provide FetchHttpClient.layer {
       const client = try HttpClient.HttpClient
       effect function post(path: string, headers: Readonly<Record<string, string>>, body: unknown) {
-        const response = try client.execute(HttpClientRequest.post(`${api!.origin}${path}`).pipe(HttpClientRequest.setHeaders(headers), HttpClientRequest.bodyJsonUnsafe(body)))
+        const response = try client.execute(HttpClientRequest.post(`${api!.origin}${path}`)
+          |> HttpClientRequest.setHeaders(%, headers)
+          |> HttpClientRequest.bodyJsonUnsafe(%, body))
         try Effect.try(() => expect(response.status).toBe(200))
         return (try response.json) as unknown
       }

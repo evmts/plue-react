@@ -5,7 +5,9 @@ import { serveSandboxObjects } from "../test/support/workerd.vibe"
 import { artifact, workload, slow } from "./artifact.vibe"
 
 async function post(client: HttpClient.HttpClient, url: string, body: unknown, headers: Readonly<Record<string, string>> = {}) {
-  const response = await runPromise(client.execute(HttpClientRequest.post(url).pipe(HttpClientRequest.setHeaders(headers), HttpClientRequest.bodyJsonUnsafe(body))))
+  const response = await runPromise(client.execute(HttpClientRequest.post(url)
+    |> HttpClientRequest.setHeaders(%, headers)
+    |> HttpClientRequest.bodyJsonUnsafe(%, body)))
   const text = await runPromise(response.text)
   expect([response.status, text]).toEqual([200, expect.any(String)])
   return runSync(Effect.try(() => JSON.parse(text) as unknown))

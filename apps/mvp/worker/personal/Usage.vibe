@@ -90,18 +90,15 @@ export const end = <E, R>(
       try Metric.update(Metric.withAttributes(tokens, { role: call.role, type: "output" }), outputTokens)
     }
     if (ended.outcome !== "success") {
-      try Effect.logWithLevel(refusedKey(ended) ? "Warn" : "Info")("personal_model.call").pipe(
-        Effect.annotateLogs({ role: call.role, invocationId: call.invocationId, outcome: ended.outcome, ...failure }),
-      )
+      try (Effect.logWithLevel(refusedKey(ended) ? "Warn" : "Info")("personal_model.call")
+        |> Effect.annotateLogs(%, { role: call.role, invocationId: call.invocationId, outcome: ended.outcome, ...failure }))
     }
-  }.pipe(
-    Effect.provide(database),
-    Effect.catchCause(effect (cause) => {
+  }
+    |> Effect.provide(%, database)
+    |> Effect.catchCause(%, effect (cause) => {
       const errorCode = try Effect.sync(() => codeOf(Cause.squash(cause)))
       try Metric.update(Metric.withAttributes(errors, { op: "end" }), 1)
-      try Effect.logError("personal_model.usage").pipe(
-        Effect.annotateLogs({ invocationId: call.invocationId, errorCode }),
-      )
-    }),
-  )
+      try (Effect.logError("personal_model.usage")
+        |> Effect.annotateLogs(%, { invocationId: call.invocationId, errorCode }))
+    })
 }

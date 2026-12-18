@@ -31,14 +31,12 @@ schema ModelRecord {
 }
 
 /** `CHAT_MODEL`, or the default. A value that isn't a record fails the configuration. */
-export const chatModelRecord = Config.schema(Schema.fromJsonString(ModelRecord), "CHAT_MODEL").pipe(
-  Config.withDefault(DEFAULT_CHAT_MODEL),
-)
+export const chatModelRecord = Config.schema(Schema.fromJsonString(ModelRecord), "CHAT_MODEL")
+  |> Config.withDefault(%, DEFAULT_CHAT_MODEL)
 
 /** `CHAT_DAILY_TOKENS`, a positive whole number, or the default. */
-export const dailyTokens = Config.Int("CHAT_DAILY_TOKENS").pipe(
-  Config.withDefault(DEFAULT_DAILY_TOKENS),
-)
+export const dailyTokens = Config.Int("CHAT_DAILY_TOKENS")
+  |> Config.withDefault(%, DEFAULT_DAILY_TOKENS)
 
 /** The agent's model from configuration: usable, or the reason it isn't (a planner code, never a key). */
 export effect function chatModel() {

@@ -70,19 +70,19 @@ export interface Options<E, R> {
   readonly mayAct: (id: string) => boolean
   readonly roles: RepoRoles.RepoRoles<R>
   /** What GitHub's metadata, read less than 60 seconds ago, says: public, or not; none when it can't say. */
-  readonly visibility: (target: Repository) => Effect.Effect<Option.Option<boolean>>
+  readonly visibility: (target: Repository) => Option.Option<boolean>!!
   readonly database: Layer.Layer<SqlClient.SqlClient, E, R>
 }
 
 /** What a reader asks of `repositoryReadable` besides the repository and where its viewer comes from. */
 export interface Ask<A, R2> {
   /** The reader's own validation, after the deployment's checks and before the viewer's: false is `400 invalid`. */
-  readonly validate?: Effect.Effect<boolean>
+  readonly validate?: boolean!!
   /**
    * Work that runs beside the viewer stage and the reader's read, from when the viewer stage starts: a stale read's
    * Reconcile admission. It never starts for a refusal at stages 1 or 2. `settled` waits for it.
    */
-  readonly alongside?: Effect.Effect<A, never, R2>
+  readonly alongside?: A!never!R2
 }
 
 const refusedAt = (
@@ -112,10 +112,9 @@ export const make = <E, R>(options: Options<E, R>) => {
       // A runner registered on the repository reads its issues with its own token, as it reads its jobs, only while it
       // is current as a claim requires (decision 0148); any other reads as nobody.
       const request = try HttpServerRequest.HttpServerRequest
-      const runner = try WorkLinks.runnerOf(request, target.id).pipe(
-        Effect.provide(database),
-        Effect.orElseSucceed(() => Option.none<WorkLinks.RunnerAccess>()),
-      )
+      const runner = try (WorkLinks.runnerOf(request, target.id)
+        |> Effect.provide(%, database)
+        |> Effect.orElseSucceed(%, () => Option.none<WorkLinks.RunnerAccess>()))
       return Option.isSome(runner) && runner.value._tag === "Runner"
         ? { _tag: "Readable", target, viewer: { kind: "runner", runner: runner.value.name }, role: null, via: "runner" } satisfies Proof
         : decided
@@ -126,7 +125,7 @@ export const make = <E, R>(options: Options<E, R>) => {
       const sessions = try Sessions
       const resolve = source === "cookie" ? sessions.resolveCookie : sessions.resolve
       if (resolve === undefined) return refusedAt(target, "viewer", "unavailable", 503)
-      const actor = try resolve.pipe(Effect.option)
+      const actor = try (resolve |> Effect.option(%))
       if (Option.isNone(actor)) return refusedAt(target, "viewer", "unavailable", 503, { retryAfterSeconds: 5 })
       return try accessAs(target, actor.value)
     }
@@ -136,7 +135,7 @@ export const make = <E, R>(options: Options<E, R>) => {
     effect {
       const viewer: Viewer = Option.isSome(actor) ? { kind: "person", actor: actor.value } : { kind: "anonymous" }
       if (Option.isSome(actor)) {
-        const resolved = try roles.resolve(actor.value, target).pipe(Effect.result)
+        const resolved = try (roles.resolve(actor.value, target) |> Effect.result(%))
         if (resolved._tag === "Failure") {
           // Where the App can't act, nobody has a role there: the public check below decides, as for anyone. Every
           // other refusal is GitHub or Postgres not answering now.
@@ -147,7 +146,7 @@ export const make = <E, R>(options: Options<E, R>) => {
           return { _tag: "Readable", target, viewer, role: resolved.success.role, via: "role" } satisfies Proof
         }
       }
-      const isPublic = try Store.isPublic(target.id).pipe(Effect.provide(database), Effect.option)
+      const isPublic = try (Store.isPublic(target.id) |> Effect.provide(%, database) |> Effect.option(%))
       if (Option.isNone(isPublic)) return refusedAt(target, "viewer", "unavailable", 503, { viewer })
       if (Option.getOrElse(isPublic.value, () => false)) {
         const current = try visibility(target)
@@ -160,12 +159,14 @@ export const make = <E, R>(options: Options<E, R>) => {
     }
 
   /** Stages 1 and 2: the deployment's checks, then the reader's validation; `None` when both pass. */
-  const deploymentAccess = (target: Repository, validate?: Effect.Effect<boolean>) =>
+  const deploymentAccess = (target: Repository, validate?: boolean!!) =>
     effect {
       if (!mayAct(target.id)) return Option.some(refusedAt(target, "deployment", "not_found", 404))
       if (target.id !== repository.id) {
         // Postgres not answering leaves it to the viewer stage, which says unavailable.
-        const absent = try Store.appAbsent(target.id).pipe(Effect.provide(database), Effect.orElseSucceed(() => false))
+        const absent = try (Store.appAbsent(target.id)
+          |> Effect.provide(%, database)
+          |> Effect.orElseSucceed(%, () => false))
         if (absent) return Option.some(refusedAt(target, "deployment", "app_not_installed", 404))
       }
       if (validate !== undefined && !(try validate)) return Option.some(refusedAt(target, "request", "invalid", 400))
@@ -180,7 +181,7 @@ export const make = <E, R>(options: Options<E, R>) => {
     effect {
       const early = try deploymentAccess(target, ask.validate)
       if (Option.isSome(early)) return { proof: early.value, settled: Effect.void }
-      const beside = ask.alongside === undefined ? undefined : try Effect.forkChild(ask.alongside)
+      const beside = ask.alongside === undefined ? undefined : fork ask.alongside
       const proof = try viewerAccess(target, source)
       return { proof, settled: beside === undefined ? Effect.void : Effect.asVoid(Fiber.join(beside)) }
     }
@@ -192,7 +193,7 @@ export const make = <E, R>(options: Options<E, R>) => {
    */
   const readableAmong = (targets: ReadonlyArray<Repository>) =>
     effect {
-      const actor = try (try Sessions).resolve.pipe(Effect.option)
+      const actor = try ((try Sessions).resolve |> Effect.option(%))
       return try Effect.forEach(targets, (target) =>
         effect {
           const early = try deploymentAccess(target)

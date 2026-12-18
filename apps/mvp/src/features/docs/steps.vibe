@@ -79,7 +79,7 @@ export const plan = (asked: {
       viewIds: Array.from({ length: asked.pages ?? DEFAULT_SHOWN }, () => WebCryptoReference.defaultValue().randomUUID()),
       ...(asked.conversationId === undefined ? {} : { conversationId: asked.conversationId.toLowerCase() }),
     } satisfies PlannedSearch
-  }).pipe(withSearchSpan)
+  }) |> withSearchSpan(%)
 
 /** `app/docs/find`: the best pages of the repository's docs for the query, at most one per view the plan picked. */
 export const find = (search: PlannedSearch) =>
@@ -88,7 +88,7 @@ export const find = (search: PlannedSearch) =>
     if (found._tag === "Failure") return try docsFailure(found.failure)
     try Effect.annotateCurrentSpan({ "smithers.docs.results": found.success.pages.length })
     return found.success.pages.slice(0, search.viewIds.length)
-  }).pipe(withSearchSpan)
+  }) |> withSearchSpan(%)
 
 /**
  * `app/docs/show`: for each found page, ChatApi reads it and adds a `docs` view under the id the plan picked, so a
@@ -140,7 +140,7 @@ export const show = ({ search, found }: FoundPages) =>
       pages: shown,
       ...(texts.length === 0 ? {} : { text: texts.join("\n\n---\n\n") }),
     } satisfies DocsShown
-  }).pipe(withSearchSpan)
+  }) |> withSearchSpan(%)
 
 /** Registers `app/docs/search` with its steps, over the host's `DocsClient` and `ViewsClient`. */
 export const registration = Interpreter.layerWithImplementations(

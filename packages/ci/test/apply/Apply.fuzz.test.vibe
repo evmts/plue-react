@@ -57,9 +57,9 @@ const inspect = (
     readFile: (path) => Effect.succeed(new TextEncoder().encode(read(path))),
     ...overrides
   })
-  return Effect.runSync(Effect.result(check(root, files)).pipe(
-    Effect.provideService(FileSystem.FileSystem, fs), Effect.provide(Path.layer)
-  ))
+  return Effect.runSync(Effect.result(check(root, files))
+    |> Effect.provideService(%, FileSystem.FileSystem, fs)
+    |> Effect.provide(%, Path.layer))
 }
 
 describe("apply diagnostics and read-only preflight", () => {

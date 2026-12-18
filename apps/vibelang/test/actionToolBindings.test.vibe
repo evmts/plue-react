@@ -7,7 +7,7 @@ import { actionTools } from "../src/actions/tools.vibe"
 import { MockFactory } from "../src/core/MockFactory.vibe"
 
 it.live("lists, starts, announces, reads and cancels through real agent cells", () => scoped(effect {
-  provide MockActions({ role: "contributor", actor: "agent" }).pipe(Layer.provide(MockFactory)) {
+  provide (MockActions({ role: "contributor", actor: "agent" }) |> Layer.provide(%, MockFactory)) {
     const actions = try Actions
     const announced = try Ref.make<ReadonlyArray<Run>>([])
     const catalog = try FlowBinding.catalog([actionTools(actions, run => Ref.update(announced, before => [...before, run]))])
@@ -22,12 +22,12 @@ it.live("lists, starts, announces, reads and cancels through real agent cells", 
     const listed = try call("vibelang/actions/List", {}, 0)
     const started = try call("vibelang/actions/Start", { flow: "vibelang/Post", input: { text: "How do service layers compose?" } }, 1)
     const { id } = try Schema.decodeUnknownEffect(Schema.Struct({ id: Schema.String }))(started.value)
-    try Stream.runLast(actions.follow(id).pipe(Stream.takeUntil(run => run.state === "passed")))
+    try Stream.runLast(actions.follow(id) |> Stream.takeUntil(%, run => run.state === "passed"))
     const read = try call("vibelang/actions/Read", { id }, 2)
     const tour = try call("vibelang/actions/Start", { flow: "vibelang/Tour", input: {} }, 3)
     const selected = try Schema.decodeUnknownEffect(Schema.Struct({ id: Schema.String }))(tour.value)
     const cancelled = try call("vibelang/actions/Cancel", { id: selected.id }, 4)
-    const terminal = try Stream.runLast(actions.follow(selected.id).pipe(Stream.takeUntil(run => run.state === "cancelled")))
+    const terminal = try Stream.runLast(actions.follow(selected.id) |> Stream.takeUntil(%, run => run.state === "cancelled"))
     const notices = try Ref.get(announced)
     try Effect.try(() => {
       for (const result of [listed, started, read, tour, cancelled]) expect(result.outcome).toBe("success")

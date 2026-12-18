@@ -38,11 +38,11 @@ export class PullsClient extends Context.Service<
   PullsClient,
   {
     /** `POST .../writes` with `op: "pr/merge"`, in the person's session: `202` took it, `200` had it already. */
-    readonly merge: (owner: string, name: string, merge: MergeRequest) => Effect.Effect<WriteTaken, PullsRequestFailed>
+    readonly merge: (owner: string, name: string, merge: MergeRequest) => WriteTaken!PullsRequestFailed
     /** `GET .../compare/<base>...<head>`: the files two commits differ by. */
-    readonly compare: (owner: string, name: string, base: string, head: string) => Effect.Effect<Compared, PullsRequestFailed>
+    readonly compare: (owner: string, name: string, base: string, head: string) => Compared!PullsRequestFailed
     /** `POST .../pulls/<number>/review { headSha? }`: ask Smithers to review the head; `202` took it. */
-    readonly review: (request: ReviewRequest) => Effect.Effect<ReviewTaken, PullsRequestFailed>
+    readonly review: (request: ReviewRequest) => ReviewTaken!PullsRequestFailed
   }
 >()("@smthrs/mvp/pulls/PullsClient") {
   /** The real client: ChatApi at `origin`, with `within` for each whole request. */
@@ -51,53 +51,49 @@ export class PullsClient extends Context.Service<
       PullsClient,
       effect {
         const client = try HttpClient.HttpClient
-        const send = <A>(request: HttpClientRequest.HttpClientRequest, decode: (body: unknown) => Effect.Effect<A, unknown>, ok: ReadonlyArray<number>) =>
+        const send = <A>(request: HttpClientRequest.HttpClientRequest, decode: (body: unknown) => A!unknown, ok: ReadonlyArray<number>) =>
           effect {
-            const response = try client.execute(request).pipe(Effect.mapError(() => new PullsRequestFailed({})))
+            const response = try (client.execute(request) |> Effect.mapError(%, () => new PullsRequestFailed({})))
             if (!ok.includes(response.status)) {
-              const refusal = try response.json.pipe(Effect.flatMap(decodeRefusal), Effect.option)
+              const refusal = try (response.json |> Effect.flatMap(%, decodeRefusal) |> Effect.option(%))
               throw new PullsRequestFailed({
                 status: response.status,
                 ...(refusal._tag === "Some" ? { code: refusal.value.code } : {}),
               })
             }
-            return try response.json.pipe(
-              Effect.flatMap(decode),
-              Effect.mapError(() => new PullsRequestFailed({ status: response.status })),
-            )
-          }.pipe(Effect.timeoutOrElse({ duration: options.within, orElse: () => Effect.fail(new PullsRequestFailed({})) }))
+            return try (response.json
+              |> Effect.flatMap(%, decode)
+              |> Effect.mapError(%, () => new PullsRequestFailed({ status: response.status })))
+          } |> Effect.timeoutOrElse(%, { duration: options.within, orElse: () => Effect.fail(new PullsRequestFailed({})) })
         return PullsClient.of({
           merge: (owner, name, merge) =>
             effect {
               const route = try sync(() => writesRoute(owner, name))
-              return try send(
-                HttpClientRequest.post(`${options.origin}${route}`).pipe(
-                  HttpClientRequest.bodyJsonUnsafe({ ...merge, op: "pr/merge" }),
-                ),
+              return try (send(
+                HttpClientRequest.post(`${options.origin}${route}`)
+                  |> HttpClientRequest.bodyJsonUnsafe(%, { ...merge, op: "pr/merge" }),
                 decodeTaken,
                 [200, 202],
-              ).pipe(Effect.withSpan("pulls.merge.post"))
+              ) |> Effect.withSpan(%, "pulls.merge.post"))
             },
           compare: (owner, name, base, head) =>
             effect {
               const init = try Effect.serviceOption(FetchHttpClient.RequestInit)
               const route = try sync(() => compareRoute(owner, name, base, head))
-              return try send(HttpClientRequest.get(`${options.origin}${route}`), decodeCompared, [200]).pipe(
+              return try (send(HttpClientRequest.get(`${options.origin}${route}`), decodeCompared, [200])
                 // Bypass comparisons cached by older releases, even after access or the signed-in account changes.
-                Effect.provideService(FetchHttpClient.RequestInit, { ...Option.getOrElse(init, () => ({})), cache: "no-store" }),
-              )
-            }.pipe(Effect.withSpan("pulls.compare.get")),
+                |> Effect.provideService(%, FetchHttpClient.RequestInit, { ...Option.getOrElse(init, () => ({})), cache: "no-store" }))
+            } |> Effect.withSpan(%, "pulls.compare.get"),
           review: ({ repo, number, headSha }) =>
             effect {
               const [owner = "", name = ""] = repo.split("/")
               const route = try sync(() => reviewRoute(owner, name, number))
-              return try send(
-                HttpClientRequest.post(`${options.origin}${route}`).pipe(
-                  HttpClientRequest.bodyJsonUnsafe(headSha === undefined ? {} : { headSha }),
-                ),
+              return try (send(
+                HttpClientRequest.post(`${options.origin}${route}`)
+                  |> HttpClientRequest.bodyJsonUnsafe(%, headSha === undefined ? {} : { headSha }),
                 decodeReviewTaken,
                 [202],
-              ).pipe(Effect.withSpan("pulls.review.post"))
+              ) |> Effect.withSpan(%, "pulls.review.post"))
             },
         })
       },

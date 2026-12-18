@@ -218,7 +218,7 @@ export const make = effect <E, R>(
             throw new ShapeProxy.Refused({ status: 403 })
           }
         }
-        const resolved = try roles.resolve(actor.value, repository).pipe(mapError(shapeRefusal))
+        const resolved = try (roles.resolve(actor.value, repository) |> mapError(%, shapeRefusal))
         if (!mayRead(Option.some<Actor>({ ...actor.value, role: resolved.role }))) {
           throw new ShapeProxy.Refused({ status: 403 })
         }
@@ -236,12 +236,12 @@ export const make = effect <E, R>(
       const request = try HttpServerRequest.HttpServerRequest
       const startedAt = try Clock.currentTimeMillis
       const fields: Record<string, string | number | null> = {}
-      const response = try effect {
+      const response = try (effect {
         if (request.method !== "GET") {
           fields.outcome = "method"
           return HttpServerResponse.empty({ status: 405, headers: { allow: "GET", ...noStore } })
         }
-        const actor = try (try Sessions).resolve.pipe(option)
+        const actor = try ((try Sessions).resolve |> option(%))
         if (Option.isNone(actor)) return refusal(503, "unavailable")
         if (Option.isNone(actor.value)) return refusal(401, "authentication")
         const who = actor.value.value
@@ -254,14 +254,14 @@ export const make = effect <E, R>(
           return refusal(REFUSAL_STATUS[code], code, retryAfterSeconds)
         }
         if (!mayRead(Option.some<Actor>({ ...who, role: resolved.success.role }))) return refusal(403, "forbidden")
-        const row = try effect {
+        const row = try (effect {
           const sql = try SqlClient.SqlClient
           const [found] = try sql<Omit<TodoStatusRead, "kind">>`
               SELECT number, state, step, attempt, branch, pr_number AS "prNumber", failure, note,
                 run_id AS "runId", updated_at::text AS "updatedAt"
               FROM todos WHERE repo_id = ${repository.id} AND number = ${target.number}`
           return found
-        }.pipe(Effect.provide(database))
+        } |> Effect.provide(%, database))
         if (row === undefined) {
           fields.outcome = TODO_STATUS_NOT_FOUND
           return HttpServerResponse.jsonUnsafe({ code: TODO_STATUS_NOT_FOUND }, {
@@ -271,7 +271,7 @@ export const make = effect <E, R>(
         return HttpServerResponse.jsonUnsafe({ kind: "found", ...row } satisfies TodoStatusRead, {
           status: 200, headers: noStore,
         })
-      }.pipe(catchCause(effect (cause) => {
+      } |> catchCause(%, effect (cause) => {
         const error = Cause.squash(cause)
         // A defect's arbitrary _tag can contain user text; only the SQL library's finite reason is safe here.
         fields.errorCode = SqlError.isSqlError(error) ? try sync(() => codeOf(error)) : "unexpected"
@@ -286,9 +286,9 @@ export const make = effect <E, R>(
       fields.durationMs = (try Clock.currentTimeMillis) - startedAt
       try Metric.update(Metric.withAttributes(statusReads, { outcome }), 1)
       try annotateCurrentSpan({ "http.response.status_code": response.status, outcome })
-      try logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
+      try (logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
         "stack.status",
-      ).pipe(annotateLogs(fields))
+      ) |> annotateLogs(%, fields))
       return response
     }, "stack.status", { kind: "server" })
 
@@ -303,18 +303,17 @@ export const make = effect <E, R>(
         fields.outcome = code
         return refusal(REFUSAL_STATUS[code], code)
       }
-      const response = try effect {
+      const response = try (effect {
         if (request.method !== "POST") {
           fields.outcome = "method"
           return HttpServerResponse.empty({ status: 405, headers: { allow: "POST" } })
         }
-        const actor = try (try Sessions).resolve.pipe(option)
+        const actor = try ((try Sessions).resolve |> option(%))
         if (Option.isNone(actor)) return refused("unavailable")
         if (Option.isNone(actor.value)) return refused("authentication")
         const who = actor.value.value
-        const text = try readBounded(request, MAX_STACK_BODY_BYTES, (bytes) => (fields.bytes = bytes)).pipe(
-          result,
-        )
+        const text = try (readBounded(request, MAX_STACK_BODY_BYTES, (bytes) => (fields.bytes = bytes))
+          |> result(%))
         if (text._tag === "Failure") return refused(text.failure.reason === "too_large" ? "too_large" : "invalid")
         const body = decodeBody(text.success)
         if (Option.isNone(body)) return refused("invalid")
@@ -354,31 +353,30 @@ export const make = effect <E, R>(
             ? mayConfigure(actor)
             : mayChange(actor)
         if (!allows(scopedActor)) return refused("forbidden")
-        if (!(try ComputeAccess.canRunMachine(who).pipe(Effect.provide(database)))) return refused("forbidden")
+        if (!(try (ComputeAccess.canRunMachine(who) |> Effect.provide(%, database)))) return refused("forbidden")
         const held = resolved.success.held
         // An attach checks its issue live (decision 0153): a new op whose row is missing or older than
         // `ISSUE_FRESH_MINUTES` reads GitHub first, so the writer decides on what GitHub says now. A replay reads nothing.
         if (admitted.op === "attach" && options.refreshIssue !== undefined) {
-          const stale = try effect {
+          const stale = try (effect {
             const sql = try SqlClient.SqlClient
             const [row] = try sql<{ readonly stale: boolean }>`
                 SELECT NOT EXISTS (SELECT 1 FROM stack_ops WHERE id = ${admitted.opId.toLowerCase()}::uuid)
                   AND NOT EXISTS (SELECT 1 FROM items WHERE repo_id = ${repository.id}
                     AND number = ${admitted.issue} AND fetched_at > now() - make_interval(mins => ${ISSUE_FRESH_MINUTES})) AS stale`
             return row!.stale
-          }.pipe(Effect.provide(database))
+          } |> Effect.provide(%, database))
           if (stale) {
-            const read = try options.refreshIssue(repository, admitted.issue).pipe(
-              Effect.provide(database),
-              result,
-            )
+            const read = try (options.refreshIssue(repository, admitted.issue)
+              |> Effect.provide(%, database)
+              |> result(%))
             if (read._tag === "Failure") return refused("github_unavailable")
           }
         }
         const mcpRetry = admitted.op === "retry" && who.act?.kind === "agent" && who.act.id.startsWith("mcp:")
         let stoppedAttemptId: string | undefined
         if (admitted.op === "retry" && !mcpRetry && Option.isSome(runs) && runs.value.isStopped !== undefined) {
-          const candidate = try WriteAuthority.wait("retry_candidate", Stack.retryCandidate(repository.id, admitted.number).pipe(Effect.provide(database)))
+          const candidate = try WriteAuthority.wait("retry_candidate", Stack.retryCandidate(repository.id, admitted.number) |> Effect.provide(%, database))
           if (candidate !== undefined && (try WriteAuthority.wait("run_status", runs.value.isStopped(candidate)))) stoppedAttemptId = candidate
         }
         const apply = effect (actor: typeof scopedActor, held: Option.Option<RepoRoles.Held>) => {
@@ -424,17 +422,16 @@ export const make = effect <E, R>(
               ...(stoppedAttemptId === undefined ? {} : { stoppedAttemptId }),
             },
           )
-          return try WriteAuthority.wait("commit", change.pipe(
-            Effect.provide(database),
-            Effect.catchIf((error) => error instanceof Stack.RetryForbidden, () => succeed({ kind: "forbidden" as const })),
-          ))
+          return try WriteAuthority.wait("commit", change
+            |> Effect.provide(%, database)
+            |> Effect.catchIf(%, (error) => error instanceof Stack.RetryForbidden, () => succeed({ kind: "forbidden" as const })))
         }
         let applied = try apply(scopedActor, held)
         // The row the request read expired, or changed, while the change waited: GitHub decides again, once, as for
         // an issue write (decision 0079 §6), and the change is admitted only under that answer.
         if (applied.kind === "stale" && Option.isSome(held) && roles.refresh !== undefined) {
           fields.refreshed = 1
-          const again = try WriteAuthority.wait("role_refresh", roles.refresh(who, repository, held.value)).pipe(result)
+          const again = try (WriteAuthority.wait("role_refresh", roles.refresh(who, repository, held.value)) |> result(%))
           if (again._tag === "Failure") {
             const failure = again.failure
             const { code, retryAfterSeconds } = failure
@@ -466,10 +463,9 @@ export const make = effect <E, R>(
         // A repeated op starts and stops the same runs again, which changes nothing, so a start an earlier answer
         // never made gets made now.
         if (Option.isSome(runs)) {
-          const handed = try (receipt.stopped === undefined ? Effect.void : runs.value.stop(receipt.stopped)).pipe(
-            andThen(forEach(receipt.starts, (start) => runs.value.start(start), { discard: true })),
-            result,
-          )
+          const handed = try ((receipt.stopped === undefined ? Effect.void : runs.value.stop(receipt.stopped))
+            |> andThen(%, forEach(receipt.starts, (start) => runs.value.start(start), { discard: true }))
+            |> result(%))
           if (handed._tag === "Failure") {
             fields.errorCode = handed.failure.errorCode
             return refused("unavailable")
@@ -488,22 +484,21 @@ export const make = effect <E, R>(
           },
           { status: applied.kind === "applied" ? 202 : 200, headers: noStore },
         )
-      }.pipe(
-        catchCause((cause) =>
+      }
+        |> catchCause(%, (cause) =>
           sync(() => {
             fields.errorCode = codeOf(Cause.squash(cause))
             return refused("unavailable")
           })
-        ),
-      )
+        ))
       const outcome = String(fields.outcome)
       fields.status = response.status
       fields.durationMs = (try Clock.currentTimeMillis) - startedAt
       try Metric.update(Metric.withAttributes(requests, { op: String(fields.op ?? "unknown"), outcome }), 1)
       try annotateCurrentSpan({ "http.response.status_code": response.status, outcome })
-      try logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
+      try (logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
         "stack.request",
-      ).pipe(annotateLogs({ ...fields, outcome }))
+      ) |> annotateLogs(%, { ...fields, outcome }))
       return response
     }, "stack.request", { kind: "server" })
 

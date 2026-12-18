@@ -12,10 +12,12 @@ it.live("the engine observes real step identity and outcome without payloads", (
       try Action.make({ name: "trace/read", execute: sleep("10 millis") })
       return null
     })
-  }).pipe(Layer.provideMerge(FlowEngine.layerMemory), Layer.provide(WebCrypto.layer))
+  })
+    |> Layer.provideMerge(%, FlowEngine.layerMemory)
+    |> Layer.provide(%, WebCrypto.layer)
   provide registration {
     const engine = try FlowRuntime.FlowRuntime
-    try engine.execute(Work, { payload: {}, executionId: "one" }).pipe(Effect.provideService(StepTrace.Sink, { emit: (event) => Ref.update(events, (all) => [...all, event]) }))
+    try (engine.execute(Work, { payload: {}, executionId: "one" }) |> Effect.provideService(%, StepTrace.Sink, { emit: (event) => Ref.update(events, (all) => [...all, event]) }))
   }
   const recorded = try Ref.get(events)
   try Effect.try(() => {

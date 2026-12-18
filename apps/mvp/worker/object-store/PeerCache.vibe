@@ -40,11 +40,10 @@ export const serve = (bucket: Bucket | undefined, limiter: Limiter) => effect {
     const web = try orDie(HttpServerRequest.toWeb(request))
     const reply = try promise(() => transfer(bucket, web, `${principal.personId}/${id}`, path))
     return HttpServerResponse.fromWeb(reply)
-  }.pipe(
-    Effect.catch((error) => succeed(refused(error.code === "unavailable" ? 503 : 403))),
-    catchCause(() => succeed(refused(503))),
-    withSpan("peer_cache.transfer"),
-  ))
+  }
+    |> Effect.catch(%, (error) => succeed(refused(error.code === "unavailable" ? 503 : 403)))
+    |> catchCause(%, () => succeed(refused(503)))
+    |> withSpan(%, "peer_cache.transfer"))
   const status = response.status
   const operation = path?.key === "findMissing" ? "probe" : request.method === "GET" ? "read" : "write"
   const tier = path?.tier ?? "unknown"

@@ -102,11 +102,10 @@ export const serve = <E, R, PE, PR>(
         && !isAdmin)) return "restricted" as const
       // A roster can name a private or as-yet unverified project. Keep the role resolver's outcome metrics
       // while suppressing its normal repository-keyed diagnostics and outbound GitHub URL spans for this read.
-      const resolved = try result(roles.resolve(actor, repositoryOf(project)).pipe(
-        Effect.provideService(References.MinimumLogLevel, "None"),
-        Effect.withTracerEnabled(false),
-        Effect.timeout("5 seconds"),
-      ))
+      const resolved = try result(roles.resolve(actor, repositoryOf(project))
+        |> Effect.provideService(%, References.MinimumLogLevel, "None")
+        |> Effect.withTracerEnabled(%, false)
+        |> Effect.timeout(%, "5 seconds"))
       if (resolved._tag === "Failure") {
         // Missing and inaccessible repositories produce the same answer. Outages stay unknown.
         const failure = resolved.failure
@@ -216,7 +215,6 @@ export const serve = <E, R, PE, PR>(
   const status = response.status
   try Metric.update(Metric.withAttributes(requests, { operation, status: String(status) }), 1)
   try annotateCurrentSpan({ operation, "http.response.status_code": status })
-  try logWithLevel(status >= 500 ? "Error" : status >= 400 ? "Warn" : "Info")("projects.request")
-    .pipe(Effect.annotateLogs({ operation, status }))
+  try (logWithLevel(status >= 500 ? "Error" : status >= 400 ? "Warn" : "Info")("projects.request") |> Effect.annotateLogs(%, { operation, status }))
   return response
 }, "projects.request")

@@ -20,7 +20,7 @@ export function machineFault(fault: string): MachineFault | undefined {
  * A device maker for `mockFactoryFor`: each owner's machines, failing once at the step `fault` names. `exhaust` moves the
  * meter's clock past the allowance (FaultyFactory owns that clock).
  */
-export function faultyMachines(fault: MachineFault, exhaust: Effect.Effect<void> = Effect.void): () => Machines {
+export function faultyMachines(fault: MachineFault, exhaust: void!! = Effect.void): () => Machines {
   return () => {
     const real = memoryMachines()
     let failed = false

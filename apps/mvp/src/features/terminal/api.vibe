@@ -38,11 +38,10 @@ export class TerminalClient extends Context.Service<
         const client = try HttpClient.HttpClient
         return TerminalClient.of({
           open: Effect.fn("terminal.open.post")(effect (request) => {
-            const response = try client.execute(
-              HttpClientRequest.post(`${options.origin}${TERMINALS_ROUTE}`).pipe(
-                HttpClientRequest.bodyJsonUnsafe(request),
-              ),
-            ).pipe(mapError(() => new OpenRefused({})))
+            const response = try (client.execute(
+              HttpClientRequest.post(`${options.origin}${TERMINALS_ROUTE}`)
+                |> HttpClientRequest.bodyJsonUnsafe(%, request),
+            ) |> mapError(%, () => new OpenRefused({})))
             try annotateCurrentSpan({ "http.response.status_code": response.status })
             if (response.status !== 200 && response.status !== 202) {
               const text = response.text catch () => ""
@@ -52,10 +51,9 @@ export class TerminalClient extends Context.Service<
                 ...(Option.isSome(body) ? { code: body.value.code } : {}),
               })
             }
-            return try response.json.pipe(
-              flatMap(decodeOpened),
-              mapError(() => new OpenRefused({ status: response.status })),
-            )
+            return try (response.json
+              |> flatMap(%, decodeOpened)
+              |> mapError(%, () => new OpenRefused({ status: response.status })))
           }, (request) =>
             timeoutOrElse(request, {
               duration: options.within ?? OPEN_WITHIN,

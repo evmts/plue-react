@@ -11,7 +11,7 @@ import { issuesWorld, journey, journeyResult } from "../test/support/issuesWorld
 import { artifact, workload, slow } from "./artifact.vibe"
 
 it("issues: every maintainer write through smithers.sh's delegation", async ({ bench }) => {
-  const label = (await runPromise(HttpRecording.load(await runPromise(recordingPath("issues"))).pipe(Effect.provide(NodeServices.layer)))).label ?? "issues"
+  const label = (await runPromise(HttpRecording.load(await runPromise(recordingPath("issues"))) |> Effect.provide(%, NodeServices.layer))).label ?? "issues"
   const seen: Array<unknown> = []
   const result = await workload(bench, "issues-delegated-writes", "async", async () => {
     seen.push(await runPromise(scoped(effect { return try journey(try issuesWorld("issues", "replay")) })))

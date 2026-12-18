@@ -145,10 +145,9 @@ export const guarded = <E, R>(
       handedOff = true
       return nothing()
     }), suspend(() => handedOff ? Effect.void : stop))
-  }).pipe(
-    catchCause((cause) => sync(() => {
+  })
+    |> catchCause(%, (cause) => sync(() => {
       fields.outcome = "error"
       fields.errorCode = codeOf(Cause.squash(cause))
       return nothing()
-    })),
-  )
+    }))

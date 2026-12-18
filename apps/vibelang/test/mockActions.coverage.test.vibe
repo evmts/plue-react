@@ -19,13 +19,13 @@ const maintainer: Principal = { role: "maintainer", actor: "person" }
 
 /** The run once it settles. */
 effect function finished(id: string) {
-  const last = try Stream.runLast((try Actions).follow(id).pipe(Stream.takeUntil((run) => run.state !== "running" && run.state !== "queued")))
+  const last = try Stream.runLast((try Actions).follow(id) |> Stream.takeUntil(%, (run) => run.state !== "running" && run.state !== "queued"))
   return Option.getOrThrow(last)
 }
 
 /** MockActions for `principal` over the real MockFactory with `over` replacing chosen members. */
 function world(principal: Principal, over: (base: Factory.Shape) => Overrides = () => ({})) {
-  return MockActions(principal).pipe(Layer.provideMerge(overlaidLayer(MockFactory, (base) => overlaid(base, over(base)))))
+  return MockActions(principal) |> Layer.provideMerge(%, overlaidLayer(MockFactory, (base) => overlaid(base, over(base))))
 }
 
 /** The real accounts with `current` replaced, and no policy: the host authorizes, as a live Factory's does. */
@@ -55,7 +55,9 @@ describe("mock-mode actions", () => {
   }))
 
   it.effect("a host that supplies no device refuses every sandbox operation", () => scoped(effect {
-    const context = try Layer.build(deviceRegistration.pipe(Layer.provideMerge(FlowEngine.layerMemory), Layer.provide(WebCrypto.layer)))
+    const context = try Layer.build(deviceRegistration
+      |> Layer.provideMerge(%, FlowEngine.layerMemory)
+      |> Layer.provide(%, WebCrypto.layer))
     const engine = Context.get(context, FlowRuntime.FlowRuntime)
     const results = [
       try Effect.flip(engine.execute(SandboxStart, { executionId: "d1", payload: { conversation: "home", operationId: "d1" } })),
@@ -120,7 +122,7 @@ describe("mock-mode actions", () => {
     provide world(maintainer) {
       const actions = try Actions
       const tour = try actions.start("vibelang/Tour", {}, "button")
-      try Stream.runDrain(actions.follow(tour).pipe(Stream.takeUntil((run) => run.steps.length > 0)))
+      try Stream.runDrain(actions.follow(tour) |> Stream.takeUntil(%, (run) => run.steps.length > 0))
       try actions.cancel(tour)
       const cancelled = try finished(tour)
       const post = try finished(try actions.start("vibelang/Post", { text: "done" }, "button"))
@@ -201,7 +203,7 @@ describe("mock-mode actions", () => {
       try actions.cancel(id)
       // A control run started after it is followed to its end: a run the cancel failed to stop would have run by then.
       const control = try actions.start("vibelang/Post", { text: "control" }, "button")
-      const settled = try Stream.runLast(actions.follow(control).pipe(Stream.takeUntil((run) => run.state === "passed" || run.state === "failed")))
+      const settled = try Stream.runLast(actions.follow(control) |> Stream.takeUntil(%, (run) => run.state === "passed" || run.state === "failed"))
       try Effect.try(() => expect(Option.map(settled, (run) => run.state)).toEqual(Option.some("passed")))
       const run = try actions.read(id)
       const snapshot = try (try ConversationRead).read(`action-${id}`, 0)

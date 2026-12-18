@@ -18,7 +18,7 @@ import { fetchOver } from "./fetchOver.ts"
 
 /** The most model calls one recording run makes, across every case of the process. */
 export const MODEL_CALLS = 40
-export const configured: HttpRecording.Mode = runSync(Config.schema(HttpRecording.Mode, "VIBE_MODEL").pipe(Config.withDefault("replay" as const)))
+export const configured: HttpRecording.Mode = runSync(Config.schema(HttpRecording.Mode, "VIBE_MODEL") |> Config.withDefault(%, "replay" as const))
 const key = runSync(Config.option(Config.Redacted("CEREBRAS_API_KEY")))
 /** The model calls one process's recording runs have made, all cases together. */
 const run = { calls: 0, limit: MODEL_CALLS }
@@ -41,7 +41,7 @@ export function capped(live: HttpClient.HttpClient, count: { calls: number; read
   return HttpClient.make((request) => effect {
     count.calls += 1
     if (count.calls > count.limit) return try Effect.die(new Error(`a model recording run stops after ${count.limit} calls`))
-    try Effect.logInfo("model call").pipe(Effect.annotateLogs({ call: count.calls, limit: count.limit }))
+    try (Effect.logInfo("model call") |> Effect.annotateLogs(%, { call: count.calls, limit: count.limit }))
     return try live.execute(request)
   })
 }
@@ -70,7 +70,7 @@ export effect function recordedClient(name: string, options: Options = {}) {
   const values = options.values ?? { CEREBRAS_API_KEY: Option.isSome(key) ? Redacted.value(key.value) : "replay-sends-no-key" }
   const live = capped(try Effect.provide(HttpClient.HttpClient, FetchHttpClient.layer))
   const secrets = [...(Option.isSome(key) ? [key.value] : []), ...(options.values === undefined ? [] : Object.values(options.values).filter((value) => !value.startsWith("http")))]
-  const client = try HttpRecording.make({ mode, path, live, label: name, secrets, normalize }).pipe(Effect.provide(NodeServices.layer))
+  const client = try (HttpRecording.make({ mode, path, live, label: name, secrets, normalize }) |> Effect.provide(%, NodeServices.layer))
   return { client, mode, record, values }
 }
 
@@ -87,7 +87,7 @@ export effect function recordedModel(name: string, options: Options = {}) {
     return try client.execute(request)
   })
   const fetch = try Effect.try(() => fetchOver(counted))
-  const model = try HostModel.make(record, { fetch }).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(values))))
-  try Effect.logInfo("model test client").pipe(Effect.annotateLogs({ mode, recording: name }))
+  const model = try (HostModel.make(record, { fetch }) |> Effect.provide(%, ConfigProvider.layer(ConfigProvider.fromUnknown(values))))
+  try (Effect.logInfo("model test client") |> Effect.annotateLogs(%, { mode, recording: name }))
   return { model, fetch, record, values, requests }
 }

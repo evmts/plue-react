@@ -13,16 +13,16 @@ function counting() {
     seen.requests += 1
     return succeed(HttpClientResponse.fromWeb(request, HttpServerResponse.toWeb(HttpServerResponse.jsonUnsafe({}, { status: 500 }))))
   })
-  return { layer: LiveMythical("https://history.test").pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, client))), seen }
+  return { layer: LiveMythical("https://history.test") |> Layer.provide(%, Layer.succeed(HttpClient.HttpClient, client)), seen }
 }
 const reasonOf = <R>(program: void!(Unavailable | Refused)!R) =>
-  Effect.flip(program).pipe(Effect.map((error) => error._tag === "Unavailable" ? `Unavailable: ${error.reason}` : `Refused: ${error.refusal}`))
+  Effect.flip(program) |> Effect.map(%, (error) => error._tag === "Unavailable" ? `Unavailable: ${error.reason}` : `Refused: ${error.refusal}`)
 
 describe("what public HTTP cannot carry", () => {
   it.effect.each([
-    ["plan", (client: Mythical["Service"]) => client.plan({ how: "append", epic: "e1", newEpic: "", target: "", title: "t", task: "" }, "replay-1").pipe(Effect.asVoid)],
-    ["start", (client: Mythical["Service"]) => client.start("m1", "lane", "replay-2").pipe(Effect.asVoid)],
-    ["note", (client: Mythical["Service"]) => client.note("m1", "evidence", "text", "replay-3").pipe(Effect.asVoid)],
+    ["plan", (client: Mythical["Service"]) => client.plan({ how: "append", epic: "e1", newEpic: "", target: "", title: "t", task: "" }, "replay-1") |> Effect.asVoid(%)],
+    ["start", (client: Mythical["Service"]) => client.start("m1", "lane", "replay-2") |> Effect.asVoid(%)],
+    ["note", (client: Mythical["Service"]) => client.note("m1", "evidence", "text", "replay-3") |> Effect.asVoid(%)],
   ] as const)("a %s carrying a replay operation is refused without a request", ([_name, call]) => effect {
     const { layer, seen } = counting()
     provide layer {
@@ -35,9 +35,9 @@ describe("what public HTTP cannot carry", () => {
   })
 
   it.effect.each([
-    ["an epic", (client: Mythical["Service"]) => client.epic("\uD800", 0).pipe(Effect.asVoid)],
-    ["a commit", (client: Mythical["Service"]) => client.commit("m\uDFFF").pipe(Effect.asVoid)],
-    ["a search", (client: Mythical["Service"]) => client.search("x\uD800").pipe(Effect.asVoid)],
+    ["an epic", (client: Mythical["Service"]) => client.epic("\uD800", 0) |> Effect.asVoid(%)],
+    ["a commit", (client: Mythical["Service"]) => client.commit("m\uDFFF") |> Effect.asVoid(%)],
+    ["a search", (client: Mythical["Service"]) => client.search("x\uD800") |> Effect.asVoid(%)],
   ] as const)("%s named by a lone surrogate has no path and sends nothing", ([_name, call]) => effect {
     const { layer, seen } = counting()
     provide layer {

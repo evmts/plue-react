@@ -4,10 +4,9 @@ import { AuthStore } from "../auth/store.vibe"
 export const identityReady = effect {
   const auth = try serviceOption(AuthStore)
   if (Option.isSome(auth)) {
-    try auth.value.sessionState.rows.pipe(
-      Stream.filter((rows) => rows.some((row) => row.status !== "loading")),
-      Stream.runHead,
-      asVoid,
-    )
+    try (auth.value.sessionState.rows
+      |> Stream.filter(%, (rows) => rows.some((row) => row.status !== "loading"))
+      |> Stream.runHead(%)
+      |> asVoid(%))
   }
 }

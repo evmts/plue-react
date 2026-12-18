@@ -94,7 +94,7 @@ const refusable = <A extends object>(
   auth: Option.Option<AuthStore["Service"]>,
   repos: RepoStore["Service"],
   id: string,
-  make: Effect.Effect<ElectricCollection.ElectricCollection<A>, never, Scope.Scope>,
+  make: ElectricCollection.ElectricCollection<A>!never!Scope.Scope,
 ) =>
   effect {
     const source = try ShapeSource.ShapeSource
@@ -102,7 +102,7 @@ const refusable = <A extends object>(
     // Sync starts on a read, after the collection is assigned.
     let collection!: ElectricCollection.ElectricCollection<A>
     const stop = Effect.andThen(running.close, Effect.suspend(() => collection.evict))
-    collection = try make.pipe(Effect.provideService(ShapeSource.ShapeSource, {
+    collection = try (make |> Effect.provideService(%, ShapeSource.ShapeSource, {
       cacheNamespace: source.cacheNamespace,
       request: (url, init) => Effect.andThen(running.await, Effect.tap(source.request(url, init), (response) => {
         if (response.status === 401) return Effect.andThen(running.close, Option.isSome(auth) ? auth.value.askCheck : Effect.void)
@@ -121,29 +121,26 @@ const refusable = <A extends object>(
       try collection.reconnect
     }
     if (Option.isSome(auth)) {
-      try auth.value.sessionState.rows.pipe(
+      try (auth.value.sessionState.rows
         // Signed out: the rows go. What shows while the session can't be verified is the plugin host's gate (`gateLive`).
-        Stream.runForEach((sessions) => sessions[0]?.status === "signed_out" ? stop : Effect.void),
-        Effect.forkIn(scope, { startImmediately: true }),
-      )
-      try auth.value.confirmations.pipe(
-        Stream.mapEffect(() => Effect.map(auth.value.session.get(SESSION), (row) => Option.isSome(row) && row.value.status === "signed_in")),
-        Stream.filter((signedIn) => signedIn),
-        Stream.runForEach(() => again),
-        Effect.forkIn(scope, { startImmediately: true }),
-      )
+        |> Stream.runForEach(%, (sessions) => sessions[0]?.status === "signed_out" ? stop : Effect.void)
+        |> Effect.forkIn(%, scope, { startImmediately: true }))
+      try (auth.value.confirmations
+        |> Stream.mapEffect(%, () => Effect.map(auth.value.session.get(SESSION), (row) => Option.isSome(row) && row.value.status === "signed_in"))
+        |> Stream.filter(%, (signedIn) => signedIn)
+        |> Stream.runForEach(%, () => again)
+        |> Effect.forkIn(%, scope, { startImmediately: true }))
     }
-    try repos.rolesState.rows.pipe(
-      Stream.map((rows) => rows.find((row) => row.id === id)),
+    try (repos.rolesState.rows
+      |> Stream.map(%, (rows) => rows.find((row) => row.id === id))
       // Each answer that grants something, by what it grants: Member to Maintainer starts machines again.
-      Stream.map((row) => row === undefined || row.refused !== undefined || row.failure !== undefined
+      |> Stream.map(%, (row) => row === undefined || row.refused !== undefined || row.failure !== undefined
         ? undefined
-        : `${row.role}|${row.own}|${row.workspaceRole ?? ""}|${row.readable ?? ""}|${row.public ?? ""}`),
-      Stream.changes,
-      Stream.filter((granted) => granted !== undefined),
-      Stream.runForEach(() => again),
-      Effect.forkIn(scope, { startImmediately: true }),
-    )
+        : `${row.role}|${row.own}|${row.workspaceRole ?? ""}|${row.readable ?? ""}|${row.public ?? ""}`)
+      |> Stream.changes(%)
+      |> Stream.filter(%, (granted) => granted !== undefined)
+      |> Stream.runForEach(%, () => again)
+      |> Effect.forkIn(%, scope, { startImmediately: true }))
     return { collection, stop }
   }
 
@@ -151,15 +148,15 @@ export class FleetStore extends Context.Service<
   FleetStore,
   {
     /** Repository `repo`'s (`owner/name`, lowercased) runs, newest first, opened once and synced while the store lives. */
-    readonly runs: (repo: string) => Effect.Effect<Runs>
+    readonly runs: (repo: string) => Runs!!
     /** Repository `repo`'s machines, by name, opened once and synced while the store lives. */
-    readonly machines: (repo: string) => Effect.Effect<Machines>
+    readonly machines: (repo: string) => Machines!!
     /** Deployment-wide host nodes synced over ElectricSQL (Admin only). */
-    readonly globalNodes: Effect.Effect<GlobalNodes>
+    readonly globalNodes: GlobalNodes!!
     /** Deployment-wide observed & managed agent sessions synced over ElectricSQL (Admin only). */
-    readonly globalSessions: Effect.Effect<GlobalSessions>
+    readonly globalSessions: GlobalSessions!!
     /** Deployment-wide provider accounts synced over ElectricSQL (Admin only). */
-    readonly globalAccounts: Effect.Effect<GlobalAccounts>
+    readonly globalAccounts: GlobalAccounts!!
     /** Whether each deployment-wide shape's rows may show now, and whether its first snapshot arrived. */
     readonly global: GlobalAccess
   }
@@ -173,8 +170,8 @@ export class FleetStore extends Context.Service<
         const auth = try Effect.serviceOption(AuthStore)
         const repos = try RepoStore
         // Each shape opened, by repository id: a repository's refusal stops it and drops its rows until authority returns.
-        const stops = new Map<string, Array<Effect.Effect<void>>>()
-        const registered = <A extends object>(repo: string, make: Effect.Effect<ElectricCollection.ElectricCollection<A>, never, Scope.Scope>) =>
+        const stops = new Map<string, Array<void!!>>()
+        const registered = <A extends object>(repo: string, make: ElectricCollection.ElectricCollection<A>!never!Scope.Scope) =>
           effect {
             const [owner, name] = repo.split("/") as [string, string]
             const id = repoId(owner, name)
@@ -201,7 +198,9 @@ export class FleetStore extends Context.Service<
                 shape: shapeOf(config.origin, AGENT_RUNS_SHAPE_ROUTE, repo),
               }))
               return try runsQuery(try shown(collection))
-            }.pipe(Scope.provide(scope), Effect.orDie),
+            }
+              |> Scope.provide(%, scope)
+              |> Effect.orDie(%),
           capacity: Number.MAX_SAFE_INTEGER,
         })
         const machines = try Cache.make({
@@ -215,7 +214,9 @@ export class FleetStore extends Context.Service<
                 shape: shapeOf(config.origin, MACHINES_SHAPE_ROUTE, repo),
               }))
               return try machinesQuery(try shown(collection))
-            }.pipe(Scope.provide(scope), Effect.orDie),
+            }
+              |> Scope.provide(%, scope)
+              |> Effect.orDie(%),
           capacity: Number.MAX_SAFE_INTEGER,
         })
         // Deployment-wide authority, per shape (Astra-D4-003): what a shape synced shows only while nothing put its
@@ -271,12 +272,12 @@ export class FleetStore extends Context.Service<
                 Effect.andThen(reject, Effect.sync(() => { gate.synced = false; caughtUp = false })),
                 Effect.andThen(running.close, collection.evict),
               )
-            ).pipe(Effect.orDie)
+            ) |> Effect.orDie(%)
             const start = Effect.suspend(() =>
               Effect.andThen(running.open, collection.reconnect)
             )
             const source = try ShapeSource.ShapeSource
-            collection = try ElectricCollection.make<A>({
+            collection = try (ElectricCollection.make<A>({
               id,
               schema,
               getKey,
@@ -286,8 +287,8 @@ export class FleetStore extends Context.Service<
                 columnMapper: try sync(() => ElectricCollection.snakeCamelMapper()),
                 parser,
               },
-            }).pipe(
-              Effect.provideService(ShapeSource.ShapeSource, {
+            })
+              |> Effect.provideService(%, ShapeSource.ShapeSource, {
                 cacheNamespace: source.cacheNamespace,
                 request: (url, init) =>
                   Effect.andThen(
@@ -309,11 +310,10 @@ export class FleetStore extends Context.Service<
                       })
                     }),
                   ),
-              })
-            )
+              }))
             const synced = collection
-            try synced.sync.pipe(
-              Stream.runForEach((event) => {
+            try (synced.sync
+              |> Stream.runForEach(%, (event) => {
                 // A shape Electric gave up on delivers nothing more: its rows are no evidence of the fleet now.
                 if (event._tag === "Stopped") return gate.rejected ? Effect.void : reject
                 if (event._tag !== "Succeeded" || !caughtUp || gate.synced) return Effect.void
@@ -324,12 +324,11 @@ export class FleetStore extends Context.Service<
                   gate.synced = true
                   tell()
                 }))
-              }),
-              Effect.forkIn(scope, { startImmediately: true }),
-            )
+              })
+              |> Effect.forkIn(%, scope, { startImmediately: true }))
             if (Option.isSome(auth)) {
-              try auth.value.sessionState.rows.pipe(
-                Stream.runForEach((sessions) => Effect.suspend(() => {
+              try (auth.value.sessionState.rows
+                |> Stream.runForEach(%, (sessions) => Effect.suspend(() => {
                   const session = sessions[0]
                   if (session?.status === "signed_out") {
                     gate.owner = undefined
@@ -343,17 +342,15 @@ export class FleetStore extends Context.Service<
                   // Another person on this tab: the rows the last one read go before anything is asked for them.
                   gate.owner = session.login
                   return Effect.andThen(stop, start)
-                })),
-                Effect.forkIn(scope, { startImmediately: true }),
-              )
-              try auth.value.confirmations.pipe(
-                Stream.mapEffect(() =>
+                }))
+                |> Effect.forkIn(%, scope, { startImmediately: true }))
+              try (auth.value.confirmations
+                |> Stream.mapEffect(%, () =>
                   Effect.map(auth.value.session.get(SESSION), (row) => Option.isSome(row) && row.value.status === "signed_in")
-                ),
-                Stream.filter((signedIn) => signedIn),
-                Stream.runForEach(() => start),
-                Effect.forkIn(scope, { startImmediately: true }),
-              )
+                )
+                |> Stream.filter(%, (signedIn) => signedIn)
+                |> Stream.runForEach(%, () => start)
+                |> Effect.forkIn(%, scope, { startImmediately: true }))
             }
             return collection
           }
@@ -362,7 +359,9 @@ export class FleetStore extends Context.Service<
             effect {
               const c = try adminShape<HostNode>("nodes", "fleet-global-nodes", HostNode, (r) => r.nodeId, FLEET_NODES_SHAPE_ROUTE)
               return try globalNodesQuery(c)
-            }.pipe(Scope.provide(scope), Effect.orDie),
+            }
+              |> Scope.provide(%, scope)
+              |> Effect.orDie(%),
           capacity: 1,
         })
         const sessionsCache = try Cache.make({
@@ -370,7 +369,9 @@ export class FleetStore extends Context.Service<
             effect {
               const c = try adminShape<ObservedSession>("sessions", "fleet-global-sessions", ObservedSession, (r) => r.sessionKey, FLEET_SESSIONS_SHAPE_ROUTE)
               return try globalSessionsQuery(c)
-            }.pipe(Scope.provide(scope), Effect.orDie),
+            }
+              |> Scope.provide(%, scope)
+              |> Effect.orDie(%),
           capacity: 1,
         })
         const accountsCache = try Cache.make({
@@ -378,7 +379,9 @@ export class FleetStore extends Context.Service<
             effect {
               const c = try adminShape<ProviderAccount>("accounts", "fleet-global-accounts", ProviderAccount, (r) => r.accountKey, FLEET_ACCOUNTS_SHAPE_ROUTE)
               return try globalAccountsQuery(c)
-            }.pipe(Scope.provide(scope), Effect.orDie),
+            }
+              |> Scope.provide(%, scope)
+              |> Effect.orDie(%),
           capacity: 1,
         })
         return FleetStore.of({

@@ -6,7 +6,7 @@ import { meter, monthOf, nextMonth } from "../src/core/sandboxMeter.vibe"
 
 const at = Date.UTC(2026, 10, 10)
 const ledger = { ...emptySandboxLedger("u", "contributor", 36000, monthOf(at), at), sandboxes: [{ id: "a", conversation: "a", running: true }] }
-const reasonOf = (program: ReturnType<typeof meter>) => Effect.flip(program).pipe(Effect.map((error) => error.reason))
+const reasonOf = (program: ReturnType<typeof meter>) => Effect.flip(program) |> Effect.map(%, (error) => error.reason)
 
 describe("a clock the meter cannot count from", () => {
   it.effect.each([

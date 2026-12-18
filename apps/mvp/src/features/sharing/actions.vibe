@@ -46,7 +46,7 @@ export const openDialog = (branchId: string) =>
         try mirror(try shares.toArray)
       }),
     )
-  }.pipe(annotateLogs({ feature: "sharing" }))
+  } |> annotateLogs(%, { feature: "sharing" })
 
 /** Closes the share dialog. */
 export const closeDialog = effect {
@@ -92,7 +92,9 @@ export const change = (change: Change) =>
       const reason = error?._tag === "@smthrs/mvp/sharing/BranchShareRefused" ? error.reason : undefined
       now.error = errorOf(reason)
     }))
-  }.pipe(withSpan("branch.share.press"), annotateLogs({ feature: "sharing" }))
+  }
+    |> withSpan(%, "branch.share.press")
+    |> annotateLogs(%, { feature: "sharing" })
 
 /** Shares the dialog's branch with the person `login`, to `access`. */
 export const add = (login: string, access: ShareAccess) => change({ login: login.trim(), access })

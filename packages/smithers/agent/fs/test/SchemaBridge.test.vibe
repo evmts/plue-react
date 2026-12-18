@@ -569,15 +569,14 @@ describe("SchemaBridge", () => {
   })
 
   it.effect("converts missing schema services into typed refusals", effect () => {
-    const ServiceSchema = Schema.String.pipe(
-      Schema.decodeTo(
+    const ServiceSchema = Schema.String
+      |> Schema.decodeTo(
         Schema.String,
         SchemaTransformation.transformEffect({
           decode: effect (value) => `${try Prefix}${value}`,
           encode: effect (value) => value.slice((try Prefix).length)
         })
-      )
-    )
+      )(%)
 
     expect((try failureOf(SchemaBridge.decodeInput(ServiceSchema, "value"))).code).toBe("decode_failed")
     expect((try failureOf(SchemaBridge.encodeOutput(ServiceSchema, "prefix:value"))).code).toBe("encode_failed")

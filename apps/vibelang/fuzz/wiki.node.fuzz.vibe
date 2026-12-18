@@ -68,13 +68,12 @@ const hostOperations = (ops: typeof Input.Type) => effect {
     const writesBefore = fake.writes
     const pullsBefore = fake.pulls.length
     const identity = `${op.signedOut ? "out" : "7"}/${request.op}/${request.key}/${request.page}/${request.base}/${request.text}`
-    const result = try Effect.result(executeWiki("wiki-fuzz", storage, request, repo).pipe(
-      Effect.provideService(WikiAuthority, authority),
-      Effect.provideService(HttpClient.HttpClient, client),
-      Effect.provideService(GitHubDelegate, site.delegate),
-      Effect.provideService(WikiWriter, writer(true)),
-      Effect.provide(WebCrypto.layer),
-    ))
+    const result = try Effect.result(executeWiki("wiki-fuzz", storage, request, repo)
+      |> Effect.provideService(%, WikiAuthority, authority)
+      |> Effect.provideService(%, HttpClient.HttpClient, client)
+      |> Effect.provideService(%, GitHubDelegate, site.delegate)
+      |> Effect.provideService(%, WikiWriter, writer(true))
+      |> Effect.provide(%, WebCrypto.layer))
     const permitted = wikiPermission(op.signedOut ? "viewer" : op.role, request.op)
     if (result._tag === "Failure") {
       const failure = result.failure
@@ -130,12 +129,11 @@ const httpSurface = (input: typeof Http.Type) => effect {
   }
   const site = try delegated(fakeClient(seeded()), surface)
   const authority: WikiAuthority.Shape = { current: () => succeed(input.signedOut ? undefined : { id: "7", login: "fuzz", role: input.role, connection: site.connection }) }
-  const response = try Effect.provideService(serveWiki("wiki-http", storage, repo).pipe(
-    Effect.provideService(WikiAuthority, authority),
-    Effect.provideService(HttpClient.HttpClient, site.http),
-    Effect.provideService(GitHubDelegate, site.delegate),
-    Effect.provide(WebCrypto.layer),
-  ), HttpServerRequest.HttpServerRequest, server)
+  const response = try Effect.provideService(serveWiki("wiki-http", storage, repo)
+    |> Effect.provideService(%, WikiAuthority, authority)
+    |> Effect.provideService(%, HttpClient.HttpClient, site.http)
+    |> Effect.provideService(%, GitHubDelegate, site.delegate)
+    |> Effect.provide(%, WebCrypto.layer), HttpServerRequest.HttpServerRequest, server)
   if (![200, 400, 401, 403, 404, 405, 409, 413, 503].includes(response.status)) return false
   // A wiki request past the body limit is refused before its body is read, whoever sends it.
   if (input.body === "oversized" && input.path.startsWith("/api/wiki") && response.status !== 405 && response.status !== 413) return false
@@ -152,10 +150,12 @@ it.live("wiki: a connected read of a page missing from the repository answers mi
   const fake = seed()
   const site = try delegated(fakeClient(fake), reach())
   const authority: WikiAuthority.Shape = { current: () => succeed({ id: "7", login: "fuzz", role: "maintainer" as const, connection: site.connection }) }
-  const read = try Effect.result(executeWiki("wiki-missing", storage, { op: "read", page, base: "", text: "", key: "read-1" }, repo).pipe(
-    Effect.provideService(WikiAuthority, authority), Effect.provideService(HttpClient.HttpClient, site.http), Effect.provideService(GitHubDelegate, site.delegate),
-    Effect.provide(WebCrypto.layer), Effect.timeout("10 seconds"),
-  ))
+  const read = try Effect.result(executeWiki("wiki-missing", storage, { op: "read", page, base: "", text: "", key: "read-1" }, repo)
+    |> Effect.provideService(%, WikiAuthority, authority)
+    |> Effect.provideService(%, HttpClient.HttpClient, site.http)
+    |> Effect.provideService(%, GitHubDelegate, site.delegate)
+    |> Effect.provide(%, WebCrypto.layer)
+    |> Effect.timeout(%, "10 seconds"))
   if (read._tag !== "Failure" || read.failure._tag !== "WikiFailure" || read.failure.reason !== "missing") throw new Error("a missing page did not answer missing")
 }))
 

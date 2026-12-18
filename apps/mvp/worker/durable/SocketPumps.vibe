@@ -16,11 +16,11 @@ import { randomTicket, upgradeResponse } from "./SocketPumpsWeb.ts"
  * renewal that dies is handed to `died` and the next one still runs.
  */
 export const lapsedRenewals = effect <R, RD>(
-  renewDue: Effect.Effect<void, never, R>,
+  renewDue: void!never!R,
   scope: Scope.Scope,
-  died: (cause: Cause.Cause<never>) => Effect.Effect<void, never, RD>,
+  died: (cause: Cause.Cause<never>) => void!never!RD,
 ) => {
-  const asked = try Queue.unbounded<Effect.Effect<void, never, R>>()
+  const asked = try Queue.unbounded<void!never!R>()
   fork.in(scope) Effect.forever(Effect.flatMap(Queue.take(asked), (renewal) => Effect.catchCause(renewal, died)))
   return try sync(() => coalesced<R>(renewDue, (renewal) => Queue.offerUnsafe(asked, renewal)))
 }
@@ -32,7 +32,7 @@ export const lapsedRenewals = effect <R, RD>(
  * the other; the pump itself stays interruptible.
  */
 export const attachRegistered = <A, E, R>(
-  run: (registered: Effect.Effect<void>) => Effect.Effect<A, E, R>,
+  run: (registered: void!!) => A!E!R,
   register: (fiber: Fiber.Fiber<A, E>) => void,
   scope: Scope.Scope,
 ) =>

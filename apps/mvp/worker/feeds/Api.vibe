@@ -163,9 +163,8 @@ export const answersAfter = (repo: string, after: number) =>
     sql<{ readonly seq: string } & Omit<FeedAnswer, "seq">>`
       SELECT seq::text AS seq, id::text AS id, item, choice, text, login,
         to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at
-      FROM feed_answers WHERE repo = ${repo} AND feed_answers.seq > ${after} ORDER BY feed_answers.seq LIMIT ${ANSWERS_MAX}`.pipe(
-      map((rows) => rows.map((row): FeedAnswer => ({ ...row, seq: Number(row.seq) }))),
-    ))
+      FROM feed_answers WHERE repo = ${repo} AND feed_answers.seq > ${after} ORDER BY feed_answers.seq LIMIT ${ANSWERS_MAX}`
+      |> map(%, (rows) => rows.map((row): FeedAnswer => ({ ...row, seq: Number(row.seq) }))))
 
 /**
  * Records `answer` on `repo` as `actor`'s, against the `SqlClient` in context, unless its id is taken. Answers its
@@ -231,10 +230,9 @@ export const make = <E, R, X>(
 
     /** Whether `actor` is a Maintainer or Admin of `repo` in person; any role `roles` can't give now is no. */
     const maintains = (actor: Actor, repo: string) =>
-      actor.act !== undefined ? succeed(false) : roles.resolve(actor, repositoryOf(repo)).pipe(
-        map((resolved) => mayMaintain(actor, resolved.role)),
-        orElseSucceed(() => false),
-      )
+      actor.act !== undefined ? succeed(false) : (roles.resolve(actor, repositoryOf(repo))
+        |> map(%, (resolved) => mayMaintain(actor, resolved.role))
+        |> orElseSucceed(%, () => false))
 
     /** `GET /api/shapes/feeds?repo=<owner>/<name>[&name=<document>]`. */
     const shape = ShapeProxy.make({

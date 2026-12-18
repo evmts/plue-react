@@ -25,9 +25,8 @@ export effect function placeOnMachine(root: string) {
 }
 
 /** A lifecycle-backed Node host whose process ledger lives in memory. */
-export const host = NodeHost.layerContained().pipe(
-  Layer.provide(ProcessLedger.layerMemory({ hostId: "directory-quickstart", ownerPid: 4102 }))
-)
+export const host = NodeHost.layerContained()
+  |> Layer.provide(%, ProcessLedger.layerMemory({ hostId: "directory-quickstart", ownerPid: 4102 }))
 
 /** Runs the body on the host, rooted in a temporary directory removed afterwards. */
 export effect function quickstart() {

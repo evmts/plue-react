@@ -16,12 +16,11 @@ export schema Instance = "lite" | "basic" | "standard-1" | "standard-2" | "stand
  * `GATE_IMAGE`: the gate machine's prebuilt image, a registry reference by digest
  * (`registry.cloudflare.com/<account>/smithers-gate@sha256:…`). Unset or empty, the deployment has no gate machine.
  */
-export const gateImage = Config.option(Config.String("GATE_IMAGE")).pipe(
-  Config.map(Option.filter((image) => image.trim() !== "")),
-)
+export const gateImage = Config.option(Config.String("GATE_IMAGE"))
+  |> Config.map(%, Option.filter((image) => image.trim() !== ""))
 
 /** `GATE_INSTANCE`: the instance type the gate machine starts on, `standard-4` unless set (4 vCPU, 12 GiB, 20 GB). */
-export const gateInstance = Config.schema(Instance, "GATE_INSTANCE").pipe(Config.withDefault("standard-4" as const))
+export const gateInstance = Config.schema(Instance, "GATE_INSTANCE") |> Config.withDefault(%, "standard-4" as const)
 
 /**
  * The job machines this deployment declared, by name: `["gate"]` with GATE_IMAGE, else `[]`. A plan that names any

@@ -45,7 +45,7 @@ export class Presence extends Context.Service<
 
   /** Binds the store's queries and actions for frontends, with the services this layer was built with. */
   static readonly layer = (config: PresenceConfig) =>
-    Layer.effect(Presence, Presence.make).pipe(Layer.provideMerge(PresenceStore.layer(config)))
+    Layer.effect(Presence, Presence.make) |> Layer.provideMerge(%, PresenceStore.layer(config))
 }
 
 /** The presence layer's value: what frontends get. */

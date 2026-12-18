@@ -89,12 +89,12 @@ export const ordered = <E, R, E2, R2>(database: Layer.Layer<SqlClient.SqlClient,
     const request = try HttpServerRequest.HttpServerRequest
     const route = try Effect.sync(() => parseAdminRoute(request.url.split("?")[0]!))
     const retained = try Effect.serviceOption(Expected)
-    if (Option.isSome(retained)) return try handler.pipe(Effect.provideService(Expected, retained.value))
+    if (Option.isSome(retained)) return try (handler |> Effect.provideService(%, Expected, retained.value))
     if (route === undefined || (request.method !== "PUT" && request.method !== "DELETE")) {
-      return try handler.pipe(Effect.provideService(Expected, { generation: -1 }))
+      return try (handler |> Effect.provideService(%, Expected, { generation: -1 }))
     }
     const repo = try Effect.sync(() => repoId(route.owner, route.name))
-    const expected = try effect {
+    const expected = try (effect {
       const resource = try Effect.sync(() => Store.resourceKey(
         route.kind === "agents" ? "agents" : "runners", repo, route.kind === "overflow" ? Overflow.RUNNER : route.item,
       ))
@@ -103,12 +103,14 @@ export const ordered = <E, R, E2, R2>(database: Layer.Layer<SqlClient.SqlClient,
         ? { coding: try Store.generationOf(try Effect.sync(() => Store.codingKey(repo))) }
         : {}
       return { generation, ...coding }
-    }.pipe(Effect.provide(database), Effect.catchCause((cause) => effect {
-      try Effect.logWarning("runner.admin_order").pipe(Effect.annotateLogs({ outcome: "unavailable", errorCode: try Effect.sync(() => codeOf(Cause.squash(cause))) }))
+    }
+      |> Effect.provide(%, database)
+      |> Effect.catchCause(%, (cause) => effect {
+      try (Effect.logWarning("runner.admin_order") |> Effect.annotateLogs(%, { outcome: "unavailable", errorCode: try Effect.sync(() => codeOf(Cause.squash(cause))) }))
       return undefined
     }))
     if (expected === undefined) return HttpServerResponse.jsonUnsafe({ code: "unavailable" }, { status: 503, headers: noStore })
-    return try handler.pipe(Effect.provideService(Expected, expected))
+    return try (handler |> Effect.provideService(%, Expected, expected))
   }
 
 type Fields = Record<string, string | number | boolean>
@@ -127,9 +129,9 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) => 
       if (Option.isNone(actor)) return noStoreJson({ code: "authentication" }, 401)
       // The person who started the action, acting directly: never an agent, flow or sandbox acting for them.
       if (actor.value.act !== undefined) return noStoreJson({ code: "forbidden" }, 403)
-      const found = try Fence.receiptOf(try Effect.orDie(Effect.try({ try: () => decodeURIComponent(execution), catch: (error) => error })), actor.value.subject.id).pipe(Effect.provide(database))
+      const found = try (Fence.receiptOf(try Effect.orDie(Effect.try({ try: () => decodeURIComponent(execution), catch: (error) => error })), actor.value.subject.id) |> Effect.provide(%, database))
       return found === undefined ? noStoreJson({ code: "not_found" }, 404) : noStoreJson(found)
-    }.pipe(Effect.catchCause(() => Effect.succeed(HttpServerResponse.jsonUnsafe({ code: "unavailable" }, { status: 503, headers: noStore }))))
+    } |> Effect.catchCause(%, () => Effect.succeed(HttpServerResponse.jsonUnsafe({ code: "unavailable" }, { status: 503, headers: noStore })))
 
   const fetch = effect {
     const request = try HttpServerRequest.HttpServerRequest
@@ -147,14 +149,14 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) => 
       fields.code = code
       return HttpServerResponse.jsonUnsafe({ code }, { status, headers: noStore })
     }
-    const response = try effect {
+    const response = try (effect {
       const readable = route.kind === "agents"
       if (request.method !== "PUT" && request.method !== "DELETE" && !(op === "get" && readable)) {
         return HttpServerResponse.empty({ status: 405, headers: { allow: readable ? "GET, PUT, DELETE" : "PUT, DELETE" } })
       }
       // A write's body is read whole before who is asking and their role are: a body that arrives slowly can't carry
       // an authority read before it past a change to that authority (decision 0148).
-      const body = op === "put" ? try readBounded(request, MAX_ADMIN_BODY_BYTES).pipe(Effect.result) : undefined
+      const body = op === "put" ? try (readBounded(request, MAX_ADMIN_BODY_BYTES) |> Effect.result(%)) : undefined
       const actor = try sessions.resolve
       if (Option.isNone(actor)) return refuse(401, "authentication")
       if (try refusesPersonOnly(actor.value, route.kind === "agents" ? "agent" : "runner")) {
@@ -166,9 +168,9 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) => 
       // (decision 0148). Retiring a runner or agent takes that role where the installation is recorded, else the role
       // the person works with; reading an agent, the role the person works with. A write carries the authority it was
       // admitted by in its fence (worker/runners/Fence.ts), which its own transaction checks again.
-      const installed = try installedOn(repo).pipe(Effect.provide(database))
+      const installed = try (installedOn(repo) |> Effect.provide(%, database))
       const resolved = op === "put" || (op === "delete" && installed)
-        ? try repoRoleOn(actor.value, repo).pipe(Effect.provide(database))
+        ? try (repoRoleOn(actor.value, repo) |> Effect.provide(%, database))
         : { role: try roleOn(actor.value, repo, installed), held: Option.none<RepoRoles.Held>() }
       if (resolved.role !== "admin") return refuse(403, "forbidden")
       if (!isName(route.item)) return refuse(400, "invalid")
@@ -176,7 +178,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) => 
       fields.repoId = repo
       fields.name = route.item
       if (op === "get") {
-        const agent = try Store.agent(repo, route.item).pipe(Effect.provide(database))
+        const agent = try (Store.agent(repo, route.item) |> Effect.provide(%, database))
         if (Option.isNone(agent)) return refuse(404, "not_found")
         fields.outcome = "read"
         return HttpServerResponse.jsonUnsafe(agent.value, { headers: noStore })
@@ -200,7 +202,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) => 
         authority,
       }
       const start = (flow: (typeof AdminFlows.flows)[number], payload: unknown) =>
-        starter.start(flow, { executionId, payload }).pipe(Effect.result)
+        starter.start(flow, { executionId, payload }) |> Effect.result(%)
       /** The answer to an action started: its name and the execution whose receipt says how it ended. */
       const started = (outcome: string) => {
         fields.outcome = outcome
@@ -222,13 +224,13 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) => 
         return body?._tag === "Failure" && body.failure.reason === "too_large" ? refuse(413, "too_large") : refuse(400, "invalid")
       }
       if (route.kind === "overflow") {
-        const wanted = try decodeOverflow(body.success).pipe(Effect.option)
+        const wanted = try (decodeOverflow(body.success) |> Effect.option(%))
         if (Option.isNone(wanted)) return refuse(400, "invalid")
         // SECRETS_KEY seals the token; a host that provides none (or has it off) can't turn overflow on.
         const keys = Option.flatten(try Effect.serviceOption(SecretKeys))
         if (Option.isNone(keys)) return refuse(503, "unavailable")
         // The key that pays is the Admin's own, active, on a model wire.
-        const connection = try Overflow.connectionOf(actorId, wanted.value.connectionId).pipe(Effect.provide(database))
+        const connection = try (Overflow.connectionOf(actorId, wanted.value.connectionId) |> Effect.provide(%, database))
         if (Option.isNone(connection)) return refuse(400, "invalid")
         const origin = new URL(request.originalUrl).origin
         const token = try mintToken
@@ -252,43 +254,42 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) => 
         }
         if ((try start(AdminFlows.SetOverflow, payload))._tag === "Failure") return refuse(503, "unavailable")
       } else if (route.kind === "runners") {
-        const runner = try decodeRunner(body.success).pipe(Effect.option)
+        const runner = try (decodeRunner(body.success) |> Effect.option(%))
         if (Option.isNone(runner)) return refuse(400, "invalid")
         // Admitted above by the Admin role GitHub gives on the repository (decision 0148).
         const payload = { repoId: repo, name: route.item, ...runner.value, actorId, repoAuthorized: true, fence }
         if ((try start(AdminFlows.AddRunner, payload))._tag === "Failure") return refuse(503, "unavailable")
       } else {
-        const settings = try decodeAgentBody(body.success).pipe(Effect.option)
+        const settings = try (decodeAgentBody(body.success) |> Effect.option(%))
         if (Option.isNone(settings)) return refuse(400, "invalid")
-        const agent = try decodeAgent({
+        const agent = try (decodeAgent({
           name: route.item,
           labels: settings.value.labels,
           profile: settings.value.profile,
           maxHours: settings.value.maxHours ?? 4,
           restarts: settings.value.restarts ?? 1,
-        }).pipe(Effect.option)
+        }) |> Effect.option(%))
         if (Option.isNone(agent) || route.item === "smithers") return refuse(400, "invalid")
         const payload = { repoId: repo, agent: agent.value, coding: settings.value.coding ?? false, actorId, fence }
         if ((try start(AdminFlows.SetAgent, payload))._tag === "Failure") return refuse(503, "unavailable")
       }
       return started("setting")
-    }.pipe(
-      Effect.catchCause((cause) =>
+    }
+      |> Effect.catchCause(%, (cause) =>
         Effect.sync(() => {
           fields.errorCode = codeOf(Cause.squash(cause))
           return refuse(503, "unavailable")
         })
-      ),
-    )
+      ))
     fields.status = response.status
     fields.durationMs = (try Clock.currentTimeMillis) - startedAt
     const outcome = String(fields.outcome ?? fields.code ?? "refused")
     try Metric.update(Metric.withAttributes(requests, { kind: route.kind, op, outcome }), 1)
     try Effect.annotateCurrentSpan({ "http.response.status_code": response.status, outcome })
-    try Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
+    try (Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
       "runner.admin_request",
-    ).pipe(Effect.annotateLogs({ ...fields, outcome }))
+    ) |> Effect.annotateLogs(%, { ...fields, outcome }))
     return response
-  }.pipe(Effect.withSpan("runner.admin_request", { kind: "server" }))
+  } |> Effect.withSpan(%, "runner.admin_request", { kind: "server" })
   return { fetch: ordered(database, fetch), admit: <E2, R2>(handler: HttpServerResponse.HttpServerResponse!E2!R2) => ordered(database, handler) }
 }

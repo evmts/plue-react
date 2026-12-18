@@ -38,7 +38,7 @@ const AccountsLive = ProjectAccounts.make(effect {
   const { Accounts, accountsObject, chatModel, specificationModels } = try runtime
   const model = try Effect.orDie(chatModel())
   try Effect.orDie(specificationModels())
-  const setup = try Effect.orDie(Accounts.configured().pipe(Effect.provide(FetchHttpClient.layer)))
+  const setup = try Effect.orDie(Accounts.configured() |> Effect.provide(%, FetchHttpClient.layer))
   return accountsObject(state, budgets, model, setup, try Effect.provide(HttpClient.HttpClient, FetchHttpClient.layer))
 })
 
@@ -101,7 +101,7 @@ const AuthenticatedSandboxes = Layer.unwrap(effect {
     const namespace = (try ProjectAccounts) as Namespace<AccountsShape>
     return sandboxIdentityOf(namespace, executionProps)
   })
-  return gatewayWithIdentity.pipe(Layer.provide(identity))
+  return gatewayWithIdentity |> Layer.provide(%, identity)
 })
 
 const program = effect {
@@ -122,6 +122,13 @@ const program = effect {
 export default class Api extends Cloudflare.Worker<Api>()(
   "VibelangApi",
   props,
-  program.pipe(Effect.provide(ActionIndexLive), Effect.provide(ConversationLive), Effect.provide(AuthenticatedSandboxes), Effect.provide(AccountsLive), Effect.provide(BudgetLive), Effect.provide(HistoryLive), Effect.provide(authTelemetry)),
+  program
+    |> Effect.provide(%, ActionIndexLive)
+    |> Effect.provide(%, ConversationLive)
+    |> Effect.provide(%, AuthenticatedSandboxes)
+    |> Effect.provide(%, AccountsLive)
+    |> Effect.provide(%, BudgetLive)
+    |> Effect.provide(%, HistoryLive)
+    |> Effect.provide(%, authTelemetry),
 ) {}
 

@@ -38,10 +38,9 @@ const unprepared: Prepare = () => Effect.void
 
 /** The probe's client: every request carries the token and this run's owner. */
 export function probeClient(client: HttpClient.HttpClient, token: string, owner: string) {
-  return HttpClient.mapRequest(client, (request) => request.pipe(
-    HttpClientRequest.setHeader("authorization", `Bearer ${token}`),
-    HttpClientRequest.setHeader(OWNER_HEADER, owner),
-  ))
+  return HttpClient.mapRequest(client, (request) => request
+    |> HttpClientRequest.setHeader(%, "authorization", `Bearer ${token}`)
+    |> HttpClientRequest.setHeader(%, OWNER_HEADER, owner))
 }
 
 /** Asks the probe to stop what `owner` left running; answers whether its container still runs. */
@@ -63,7 +62,7 @@ export effect function lifecycle(origin: string, token: string, window = PROBE_W
   try prepare(owner)
   const client = probeClient(try HttpClient.HttpClient, token, owner)
   try Effect.addFinalizer((exit) => exit._tag === "Success" ? Effect.void : Effect.asVoid(Effect.exit(sweep(client, origin))))
-  provide LiveFactory(origin).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, client))) {
+  provide (LiveFactory(origin) |> Layer.provide(%, Layer.succeed(HttpClient.HttpClient, client))) {
     const factory = try Factory
     const first = try factory.startSandbox(PROBE_CONVERSATION, "start-1")
     const written = try factory.sandboxCommand(PROBE_CONVERSATION, "write", "printf saved > keep.txt && cat keep.txt", first.generation)
@@ -109,7 +108,7 @@ const refused = (reason: string) => ({ ok: false, output: "", reason })
 
 /** One step on the owner's direct machine. */
 export effect function directStep(client: HttpClient.HttpClient, origin: string, step: readonly [string, string, string]) {
-  const response = try client.execute(HttpClientRequest.post(`${origin}/api/probe/machine`).pipe(HttpClientRequest.bodyJsonUnsafe(step)))
+  const response = try client.execute(HttpClientRequest.post(`${origin}/api/probe/machine`) |> HttpClientRequest.bodyJsonUnsafe(%, step))
   return { status: response.status, body: (try response.json) as Answer }
 }
 
@@ -137,7 +136,7 @@ export effect function sweepBefore(origin: string, token: string, prepare = unpr
   try prepare(owner)
   const client = probeClient(try HttpClient.HttpClient, token, owner)
   try Effect.addFinalizer((exit) => exit._tag === "Success" ? Effect.void : Effect.asVoid(Effect.exit(sweep(client, origin))))
-  provide LiveFactory(origin).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, client))) {
+  provide (LiveFactory(origin) |> Layer.provide(%, Layer.succeed(HttpClient.HttpClient, client))) {
     const started = try (try Factory).startSandbox(PROBE_CONVERSATION, "left-1")
     return { owner, started, swept: try sweep(client, origin) }
   }
@@ -153,7 +152,7 @@ export effect function deadline(origin: string, token: string, window: number, p
   try prepare(owner)
   const client = probeClient(try HttpClient.HttpClient, token, owner)
   try Effect.addFinalizer((exit) => exit._tag === "Success" ? Effect.void : Effect.asVoid(Effect.exit(sweep(client, origin))))
-  provide LiveFactory(origin).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, client))) {
+  provide (LiveFactory(origin) |> Layer.provide(%, Layer.succeed(HttpClient.HttpClient, client))) {
     const started = try (try Factory).startSandbox(PROBE_CONVERSATION, "start-1")
     try Effect.sleep(Duration.millis(Math.max(0, end - (try Clock.currentTimeMillis) + 100)))
     return { owner, started, swept: try sweep(client, origin) }

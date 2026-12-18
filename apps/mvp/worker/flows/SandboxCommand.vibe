@@ -71,7 +71,7 @@ export const operationsOn = (machines: Machines["Service"]) =>
 /** The job's steps over the host's `Machines` (`operationsOn`). */
 export const registration = Layer.unwrap(
   Effect.map(Machines, (machines) => Command.toLayer(operationsOn(machines))),
-).pipe(Layer.provideMerge(Action.layerImplementations))
+) |> Layer.provideMerge(%, Action.layerImplementations)
 
 /**
  * How long past a command's own timeout the step that asks for it waits on it (`Command.run`): the command's stop (TERM,
@@ -89,7 +89,7 @@ export const STOP_MARGIN_MS = 15_000
 export const stepWaitSeconds: Config.Config<number> = Config.schema(
   Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: COMMAND_LIMIT_SECONDS })),
   "SANDBOX_COMMAND_STEP_WAIT_SECONDS",
-).pipe(Config.withDefault(COMMAND_LIMIT_SECONDS))
+) |> Config.withDefault(%, COMMAND_LIMIT_SECONDS)
 
 /**
  * How long the step that asks for `call` waits on it in the step itself: as long as the command may run and stop, at
@@ -128,5 +128,7 @@ export const run = effect (
     operations: operationsOn(machines),
     wait,
   })
-  return try ran.pipe(Effect.provideService(FlowRuntime.FlowRuntime, runtime.value), Effect.provide(WebCrypto.layer))
+  return try (ran
+    |> Effect.provideService(%, FlowRuntime.FlowRuntime, runtime.value)
+    |> Effect.provide(%, WebCrypto.layer))
 }

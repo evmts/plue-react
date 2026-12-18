@@ -148,9 +148,9 @@ export const admit = effect (slot: Slot) => {
  * person's id.
  */
 export const observedAdmit = <E, R>(slot: Slot, database: Layer.Layer<SqlClient.SqlClient, E, R>) =>
-  withSpan(admit(slot).pipe(
-    Effect.provide(database),
-    Effect.tap((admission) =>
+  withSpan(admit(slot)
+    |> Effect.provide(%, database)
+    |> Effect.tap(%, (admission) =>
       Effect.all([
         Metric.update(awakeGauge, admission.awake),
         Metric.update(
@@ -161,26 +161,23 @@ export const observedAdmit = <E, R>(slot: Slot, database: Layer.Layer<SqlClient.
           }),
           1,
         ),
-        Effect.logWithLevel(admission._tag === "Admitted" ? "Info" : "Warn")("sandbox.budget").pipe(
-          Effect.annotateLogs({
+        Effect.logWithLevel(admission._tag === "Admitted" ? "Info" : "Warn")("sandbox.budget")
+          |> Effect.annotateLogs(%, {
             branchId: slot.branchId,
             kind: slot.kind,
             outcome: admission._tag === "Admitted" ? "admitted" : "waiting",
             awake: admission.awake,
             ...(admission._tag === "Waiting" ? { scope: admission.scope, limit: admission.limit } : {}),
           }),
-        ),
       ])
-    ),
-    Effect.tapError((error) =>
+    )
+    |> Effect.tapError(%, (error) =>
       Effect.andThen(
         Metric.update(Metric.withAttributes(admissions, { outcome: "failed", scope: "none", kind: slot.kind }), 1),
-        Effect.logWarning("sandbox.budget").pipe(
-          Effect.annotateLogs({ branchId: slot.branchId, kind: slot.kind, outcome: "failed", errorCode: codeOf(error) }),
-        ),
+        Effect.logWarning("sandbox.budget")
+          |> Effect.annotateLogs(%, { branchId: slot.branchId, kind: slot.kind, outcome: "failed", errorCode: codeOf(error) }),
       )
-    ),
-  ), "sandbox.budget.admit", {
+    ), "sandbox.budget.admit", {
     attributes: { "smithers.branch.id": slot.branchId, "smithers.sandbox.kind": slot.kind },
   })
 

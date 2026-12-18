@@ -22,16 +22,15 @@ import { answer, type Endpoint } from "./tabPort.vibe"
  * Warn or above is counted (`LogFailures`).
  */
 export const engineTelemetry = (origin: string) =>
-  LogFailures.layer({ records: BROWSER_TELEMETRY.records, codes: FAILURE_CODES }).pipe(
-    Layer.provideMerge(
+  LogFailures.layer({ records: BROWSER_TELEMETRY.records, codes: FAILURE_CODES })
+    |> Layer.provideMerge(%,
       engineOtlp({
         baseUrl: `${origin}${TELEMETRY_ROUTE}`,
         serviceName: ENGINE_SERVICE,
         spans: EXPORTED_SPANS,
         ...TELEMETRY_LIMITS,
       }),
-    ),
-  )
+    )
 
 /**
  * The engine worker's requests to the app's own /api/ on `origin`, the agent's model calls included, recorded by their
@@ -65,9 +64,8 @@ export const tabEngine = (worker: () => BrowserEngine.WorkerLike & Endpoint, nam
           return running
         },
       })
-      return Layer.merge(ClientEngine.layerBrowser, Layer.effect(TabWorker, Deferred.await(started))).pipe(
-        Layer.provideMerge(engine),
-      )
+      return Layer.merge(ClientEngine.layerBrowser, Layer.effect(TabWorker, Deferred.await(started)))
+        |> Layer.provideMerge(%, engine)
     },
   )
 

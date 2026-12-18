@@ -84,14 +84,14 @@ const mapGitHubStatus = (status: number, what: string): McpToolError => {
 }
 
 interface PublicGitHubReader {
-  readonly listRefs: (owner: string, name: string) => Effect.Effect<RefListing, McpToolError>
-  readonly readTree: (owner: string, name: string, ref?: string) => Effect.Effect<TreeListing, McpToolError>
-  readonly readFile: (owner: string, name: string, path: string, ref?: string) => Effect.Effect<FileContent, McpToolError>
-  readonly listIssues: (owner: string, name: string, query: IssueQuery) => Effect.Effect<IssuePage, McpToolError>
-  readonly getIssue: (owner: string, name: string, number: number) => Effect.Effect<IssueDetail, McpToolError>
-  readonly listPulls: (owner: string, name: string, state: "open" | "closed" | "all") => Effect.Effect<ReadonlyArray<PullSummary>, McpToolError>
-  readonly getPull: (owner: string, name: string, number: number) => Effect.Effect<PullDetail & { readonly headSha?: string | undefined }, McpToolError>
-  readonly getPullFiles: (owner: string, name: string, number: number) => Effect.Effect<PullFilesListing, McpToolError>
+  readonly listRefs: (owner: string, name: string) => RefListing!McpToolError
+  readonly readTree: (owner: string, name: string, ref?: string) => TreeListing!McpToolError
+  readonly readFile: (owner: string, name: string, path: string, ref?: string) => FileContent!McpToolError
+  readonly listIssues: (owner: string, name: string, query: IssueQuery) => IssuePage!McpToolError
+  readonly getIssue: (owner: string, name: string, number: number) => IssueDetail!McpToolError
+  readonly listPulls: (owner: string, name: string, state: "open" | "closed" | "all") => ReadonlyArray<PullSummary>!McpToolError
+  readonly getPull: (owner: string, name: string, number: number) => (PullDetail & { readonly headSha?: string | undefined })!McpToolError
+  readonly getPullFiles: (owner: string, name: string, number: number) => PullFilesListing!McpToolError
 }
 
 /**
@@ -108,17 +108,15 @@ const makePublicGitHubReader = (
   const base = baseUrl.replace(/\/+$/, "")
 
   const sendGitHub = (pathAndQuery: string, accept: string, what: string, authToken?: string) => {
-    const baseReq = HttpClientRequest.get(`${base}${pathAndQuery}`).pipe(
-      HttpClientRequest.setHeader("user-agent", "smithers-mcp"),
-      HttpClientRequest.setHeader("accept", accept),
-    )
+    const baseReq = HttpClientRequest.get(`${base}${pathAndQuery}`)
+      |> HttpClientRequest.setHeader(%, "user-agent", "smithers-mcp")
+      |> HttpClientRequest.setHeader(%, "accept", accept)
     const request = authToken === undefined
       ? baseReq
       : HttpClientRequest.setHeader(baseReq, "authorization", `Bearer ${authToken}`)
-    return client.execute(request).pipe(
-      Effect.timeout(GITHUB_TIMEOUT),
-      Effect.mapError(() => new McpToolError({ code: "unavailable", message: `GitHub request timed out for ${what}` })),
-    )
+    return client.execute(request)
+      |> Effect.timeout(%, GITHUB_TIMEOUT)
+      |> Effect.mapError(%, () => new McpToolError({ code: "unavailable", message: `GitHub request timed out for ${what}` }))
   }
 
   const executeGitHub = (pathAndQuery: string, accept: string, what: string) =>
@@ -138,15 +136,14 @@ const makePublicGitHubReader = (
       if (response.status < 200 || response.status >= 300) {
         return try mapGitHubStatus(response.status, what)
       }
-      const data: unknown = try response.json.pipe(
-        Effect.mapError(() => new McpToolError({ code: "unavailable", message: `Malformed GitHub JSON for ${what}` })),
-      )
+      const data: unknown = try (response.json
+        |> Effect.mapError(%, () => new McpToolError({ code: "unavailable", message: `Malformed GitHub JSON for ${what}` })))
       return { data, hasNext: /;\s*rel="next"/i.test(response.headers["link"] ?? "") }
     }
 
   const getJson = (path: string, what: string) => Effect.map(getPage(path, what), page => page.data)
 
-  const getRawBytes = (pathAndQuery: string, what: string): Effect.Effect<Uint8Array, McpToolError> =>
+  const getRawBytes = (pathAndQuery: string, what: string): Uint8Array!McpToolError =>
     effect {
       const response = try executeGitHub(pathAndQuery, "application/vnd.github.raw+json", what)
       if (response.status < 200 || response.status >= 300) {
@@ -158,17 +155,16 @@ const makePublicGitHubReader = (
       }
       const chunks: Uint8Array[] = []
       let size = 0
-      try response.stream.pipe(
-        Stream.mapError(() => new McpToolError({ code: "unavailable", message: `Could not read GitHub body for ${what}` })),
-        Stream.runForEach(chunk => {
+      try (response.stream
+        |> Stream.mapError(%, () => new McpToolError({ code: "unavailable", message: `Could not read GitHub body for ${what}` }))
+        |> Stream.runForEach(%, chunk => {
           size += chunk.byteLength
           if (size > MAX_FILE_PREVIEW_BYTES * 4) {
             return Effect.fail(new McpToolError({ code: "invalid_params", message: "File exceeds maximum preview size" }))
           }
           chunks.push(chunk)
           return Effect.void
-        }),
-      )
+        }))
       const bytes = new Uint8Array(size)
       let offset = 0
       for (const chunk of chunks) {
@@ -191,7 +187,7 @@ const makePublicGitHubReader = (
       return branch
     }
 
-  const listRefs = (owner: string, name: string): Effect.Effect<RefListing, McpToolError> =>
+  const listRefs = (owner: string, name: string): RefListing!McpToolError =>
     effect {
       const rp = repoPath(owner, name)
       const defaultBranch = try defaultBranchOf(owner, name)
@@ -211,7 +207,7 @@ const makePublicGitHubReader = (
       return { defaultBranch, head, branches, tags }
     }
 
-  const readTree = (owner: string, name: string, ref?: string): Effect.Effect<TreeListing, McpToolError> =>
+  const readTree = (owner: string, name: string, ref?: string): TreeListing!McpToolError =>
     effect {
       const targetRef = ref ?? (try defaultBranchOf(owner, name))
       const data = try getJson(
@@ -234,7 +230,7 @@ const makePublicGitHubReader = (
       }
     }
 
-  const readFile = (owner: string, name: string, filePath: string, ref?: string): Effect.Effect<FileContent, McpToolError> =>
+  const readFile = (owner: string, name: string, filePath: string, ref?: string): FileContent!McpToolError =>
     effect {
       const targetRef = ref ?? (try defaultBranchOf(owner, name))
       const bytes = try getRawBytes(
@@ -246,9 +242,9 @@ const makePublicGitHubReader = (
       return { path: filePath, ref: targetRef, content }
     }
 
-  const listIssues = (owner: string, name: string, query: IssueQuery): Effect.Effect<IssuePage, McpToolError> =>
+  const listIssues = (owner: string, name: string, query: IssueQuery): IssuePage!McpToolError =>
     effect {
-      const fingerprint = try Effect.try(() => digestSync(JSON.stringify([repoId(owner, name), query.state, query.q]))).pipe(Effect.orDie)
+      const fingerprint = try (Effect.try(() => digestSync(JSON.stringify([repoId(owner, name), query.state, query.q]))) |> Effect.orDie(%))
       const cursor = (page: number, offset: number) => `gh_${fingerprint}_${page}_${offset}`
       let page = 1
       let offset = 0
@@ -289,7 +285,7 @@ const makePublicGitHubReader = (
       return { issues, nextCursor: cursor(page, 0) }
     }
 
-  const getIssue = (owner: string, name: string, number: number): Effect.Effect<IssueDetail, McpToolError> =>
+  const getIssue = (owner: string, name: string, number: number): IssueDetail!McpToolError =>
     effect {
       const rp = repoPath(owner, name)
       const raw = try getJson(`${rp}/issues/${number}`, `issue #${number}`)
@@ -331,7 +327,7 @@ const makePublicGitHubReader = (
     owner: string,
     name: string,
     state: "open" | "closed" | "all",
-  ): Effect.Effect<ReadonlyArray<PullSummary>, McpToolError> =>
+  ): ReadonlyArray<PullSummary>!McpToolError =>
     effect {
       const raw = try getJson(
         `${repoPath(owner, name)}/pulls?state=${encodeURIComponent(state)}&per_page=50`,
@@ -356,7 +352,7 @@ const makePublicGitHubReader = (
       })
     }
 
-  const getPull = (owner: string, name: string, number: number): Effect.Effect<PullDetail & { readonly headSha?: string | undefined }, McpToolError> =>
+  const getPull = (owner: string, name: string, number: number): (PullDetail & { readonly headSha?: string | undefined })!McpToolError =>
     effect {
       const rp = repoPath(owner, name)
       const raw = try getJson(`${rp}/pulls/${number}`, `pull request #${number}`)
@@ -394,7 +390,7 @@ const makePublicGitHubReader = (
       }
     }
 
-  const getPullFiles = (owner: string, name: string, number: number): Effect.Effect<PullFilesListing, McpToolError> =>
+  const getPullFiles = (owner: string, name: string, number: number): PullFilesListing!McpToolError =>
     effect {
       const rp = repoPath(owner, name)
       const raw = try getJson(`${rp}/pulls/${number}/files?per_page=100`, `files for pull request #${number}`)
@@ -437,39 +433,41 @@ export interface LiveDepsOptions<R = never> {
  * (`items`, `comments`, `pulls`, `reviews`, `runs`, `todos`), durable `github/Write` admission, `WorkLinks.write`,
  * and an unauthenticated read-only GitHub fallback for public repos not yet cloned/synced.
  */
-export const makeLiveDeps = <R = never>(options: LiveDepsOptions<R>): Effect.Effect<McpToolDeps, never, R> =>
+export const makeLiveDeps = <R = never>(options: LiveDepsOptions<R>): McpToolDeps!never!R =>
   effect {
     const context = try Effect.context<R>()
-    const database = options.database.pipe(Layer.provide(Layer.succeedContext(context)))
+    const database = options.database |> Layer.provide(%, Layer.succeedContext(context))
     const { reads, repoCache, starter } = options
-    const withCtx = <A, E>(eff: Effect.Effect<A, E, R>): Effect.Effect<A, E> => eff.pipe(Effect.provide(context))
+    const withCtx = <A, E>(eff: A!E!R): A!E => eff |> Effect.provide(%, context)
     const fallbackClient = options.githubFallbackClient ?? Option.getOrUndefined(try Effect.serviceOption(HttpClient.HttpClient))
     const publicGitHub = fallbackClient === undefined
       ? undefined
       : makePublicGitHubReader(fallbackClient, options.githubApiBaseUrl, options.githubReadToken)
 
-    const hasSyncedIssues = (owner: string, name: string): Effect.Effect<boolean, McpToolError> =>
+    const hasSyncedIssues = (owner: string, name: string): boolean!McpToolError =>
       effect {
         const sql = try SqlClient.SqlClient
         const rows = try sql<{ readonly ok: number }>`
           SELECT 1 AS ok FROM github_sync WHERE repo_id = ${try sync(() => repoId(owner, name))} LIMIT 1`
         return rows.length > 0
-      }.pipe(Effect.provide(database), Effect.mapError(mapSqlError("github_sync")))
+      }
+        |> Effect.provide(%, database)
+        |> Effect.mapError(%, mapSqlError("github_sync"))
 
     type Mirror = ReturnType<typeof RepoReads.make<unknown, R>>
-    const mirrored = <A>(local: (mirror: Mirror) => Effect.Effect<A, RepoReads.ReadRefused | McpToolError>,
-      upstream: (reader: PublicGitHubReader) => Effect.Effect<A, McpToolError>) => {
+    const mirrored = <A>(local: (mirror: Mirror) => A!(RepoReads.ReadRefused | McpToolError),
+      upstream: (reader: PublicGitHubReader) => A!McpToolError) => {
       if (Option.isNone(reads)) return publicGitHub === undefined
         ? Effect.fail(new McpToolError({ code: "unavailable", message: "Code storage is not configured" }))
         : upstream(publicGitHub)
-      return local(reads.value).pipe(Effect.catchTag("ReadRefused", error =>
-        error.code === "not_imported" && publicGitHub !== undefined ? upstream(publicGitHub) : Effect.fail(mapReadError(error))))
+      return local(reads.value) |> Effect.catchTag(%, "ReadRefused", error =>
+        error.code === "not_imported" && publicGitHub !== undefined ? upstream(publicGitHub) : Effect.fail(mapReadError(error)))
     }
 
     const resolveSha = (mirror: Mirror, owner: string, name: string, ref?: string) =>
       effect {
         if (ref !== undefined && SHA_RE.test(ref)) return ref.toLowerCase()
-        const listing = try withCtx(mirror.refs(owner, name).pipe(Effect.provide(repoCache)))
+        const listing = try withCtx(mirror.refs(owner, name) |> Effect.provide(%, repoCache))
         if (ref === undefined || ref === listing.defaultBranch) return listing.head
         const branch = listing.branches.find((b) => b.name === ref)
         if (branch !== undefined) return branch.sha
@@ -484,12 +482,12 @@ export const makeLiveDeps = <R = never>(options: LiveDepsOptions<R>): Effect.Eff
       writeId: string,
       personId: string,
       payload: { readonly op: "issue/create"; readonly title: string; readonly body: string } | { readonly op: "issue/comment"; readonly number: number; readonly body: string },
-    ): Effect.Effect<WriteReceipt, McpToolError> =>
+    ): WriteReceipt!McpToolError =>
       effect {
         const id = try sync(() => repoId(owner, name))
         const via = "agent" as const
-        const payloadHash = try Effect.try(() => digestSync(JSON.stringify({ via, ...payload }))).pipe(Effect.orDie)
-        const inserted = try Store.insertWrite({
+        const payloadHash = try (Effect.try(() => digestSync(JSON.stringify({ via, ...payload }))) |> Effect.orDie(%))
+        const inserted = try (Store.insertWrite({
           id: writeId,
           repoId: id,
           actorId: personId,
@@ -497,7 +495,9 @@ export const makeLiveDeps = <R = never>(options: LiveDepsOptions<R>): Effect.Eff
           via,
           payload,
           payloadHash,
-        }).pipe(Effect.provide(database), Effect.mapError(mapSqlError(payload.op)))
+        })
+          |> Effect.provide(%, database)
+          |> Effect.mapError(%, mapSqlError(payload.op)))
 
         if (inserted.kind === "stale") {
           throw new McpToolError({ code: "forbidden", message: "Repository permission no longer holds" })
@@ -506,12 +506,11 @@ export const makeLiveDeps = <R = never>(options: LiveDepsOptions<R>): Effect.Eff
           throw new McpToolError({ code: "conflict", message: "Idempotency key already used for a different write" })
         }
         if (inserted.kind === "inserted" || inserted.status === "pending") {
-          try starter.start(Write, {
+          try (starter.start(Write, {
             executionId: try sync(() => writeExecutionId(writeId)),
             payload: { writeId },
-          }).pipe(
-            Effect.mapError(() => new McpToolError({ code: "unavailable", message: "Could not start durable GitHub write" })),
-          )
+          })
+            |> Effect.mapError(%, () => new McpToolError({ code: "unavailable", message: "Could not start durable GitHub write" })))
         }
         return {
           writeId,
@@ -522,21 +521,20 @@ export const makeLiveDeps = <R = never>(options: LiveDepsOptions<R>): Effect.Eff
     return try sync(() => makeLiveToolDeps({
       readTree: (owner, name, ref) => mirrored(mirror => effect {
         const sha = try resolveSha(mirror, owner, name, ref)
-        const bytes = try withCtx(mirror.tree(owner, name, sha).pipe(Effect.provide(repoCache)))
-        const parsed = try decodeTree(decoder.decode(bytes)).pipe(
-          Effect.mapError(() => new McpToolError({ code: "unavailable", message: "Malformed tree listing" })),
-        )
+        const bytes = try withCtx(mirror.tree(owner, name, sha) |> Effect.provide(%, repoCache))
+        const parsed = try (decodeTree(decoder.decode(bytes))
+          |> Effect.mapError(%, () => new McpToolError({ code: "unavailable", message: "Malformed tree listing" })))
         return { ref: sha, paths: parsed.paths, truncated: parsed.truncated }
       }, reader => reader.readTree(owner, name, ref)),
 
       readFile: (owner, name, path, ref) => mirrored(mirror => effect {
         const sha = try resolveSha(mirror, owner, name, ref)
-        const entry = try withCtx(mirror.blob(owner, name, sha, path).pipe(Effect.provide(repoCache)))
+        const entry = try withCtx(mirror.blob(owner, name, sha, path) |> Effect.provide(%, repoCache))
         return { path, ref: sha, content: (try sync(() => textOf(entry.bytes))) ?? "\u0000" }
       }, reader => reader.readFile(owner, name, path, ref)),
 
       listRefs: (owner, name) => mirrored<RefListing>(mirror => effect {
-        const listing = try withCtx(mirror.refs(owner, name).pipe(Effect.provide(repoCache)))
+        const listing = try withCtx(mirror.refs(owner, name) |> Effect.provide(%, repoCache))
         return {
           defaultBranch: listing.defaultBranch, head: listing.head,
           branches: listing.branches.map(b => b.name), tags: listing.tags.map(t => t.name),
@@ -551,13 +549,15 @@ export const makeLiveDeps = <R = never>(options: LiveDepsOptions<R>): Effect.Eff
           if (query.cursor !== undefined && cursor === undefined) {
             throw new McpToolError({ code: "invalid_params", message: "Invalid pagination cursor" })
           }
-          const found = try IssueList.page(try sync(() => repoId(owner, name)), {
+          const found = try (IssueList.page(try sync(() => repoId(owner, name)), {
             state: query.state,
             q: query.q,
             limit: query.limit,
             cursor,
             work: undefined,
-          }).pipe(Effect.provide(database), Effect.mapError(mapSqlError("issues_list")))
+          })
+            |> Effect.provide(%, database)
+            |> Effect.mapError(%, mapSqlError("issues_list")))
           if (found.issues.length === 0 && query.cursor === undefined && publicGitHub !== undefined) {
             if (!(try hasSyncedIssues(owner, name))) {
               return try publicGitHub.listIssues(owner, name, query)
@@ -631,10 +631,9 @@ export const makeLiveDeps = <R = never>(options: LiveDepsOptions<R>): Effect.Eff
             updatedAt: item.updated_at,
             comments: comments.map((c) => ({ author: c.author_login, body: c.body, createdAt: c.created_at })),
           }
-        }.pipe(
-          Effect.provide(database),
-          Effect.mapError((error) => (error instanceof McpToolError ? error : mapSqlError("issue_get")())),
-        ),
+        }
+          |> Effect.provide(%, database)
+          |> Effect.mapError(%, (error) => (error instanceof McpToolError ? error : mapSqlError("issue_get")())),
 
       listPulls: (owner, name, state = "open") =>
         effect {
@@ -671,10 +670,9 @@ export const makeLiveDeps = <R = never>(options: LiveDepsOptions<R>): Effect.Eff
             draft: row.draft,
             updatedAt: row.updated_at,
           }))
-        }.pipe(
-          Effect.provide(database),
-          Effect.mapError((error) => (error instanceof McpToolError ? error : mapSqlError("pulls_list")())),
-        ),
+        }
+          |> Effect.provide(%, database)
+          |> Effect.mapError(%, (error) => (error instanceof McpToolError ? error : mapSqlError("pulls_list")())),
 
       getPull: (owner, name, number) =>
         effect {
@@ -707,15 +705,14 @@ export const makeLiveDeps = <R = never>(options: LiveDepsOptions<R>): Effect.Eff
                   FROM runs
                   WHERE repo_id = ${id} AND sha = ${headSha}
                   ORDER BY created_at DESC
-                  LIMIT 50`.pipe(
-                  Effect.map((rows) =>
+                  LIMIT 50`
+                  |> Effect.map(%, (rows) =>
                     rows.map((r) => ({
                       name: r.flow,
                       status: r.status,
                       conclusion: r.status === "completed" ? "success" : r.status === "failed" ? "failure" : null,
                     })),
-                  ),
-                )
+                  )
           if (pull === undefined) {
             if (publicGitHub !== undefined && !(try hasSyncedIssues(owner, name))) {
               const { headSha, ...detail } = try publicGitHub.getPull(owner, name, number)
@@ -747,10 +744,9 @@ export const makeLiveDeps = <R = never>(options: LiveDepsOptions<R>): Effect.Eff
             reviews: reviews.map((r) => ({ author: r.author_login, state: r.state, body: r.body })),
             checks,
           }
-        }.pipe(
-          Effect.provide(database),
-          Effect.mapError((error) => (error instanceof McpToolError ? error : mapSqlError("pull_get")())),
-        ),
+        }
+          |> Effect.provide(%, database)
+          |> Effect.mapError(%, (error) => (error instanceof McpToolError ? error : mapSqlError("pull_get")())),
 
       getPullFiles: (owner, name, number) =>
         publicGitHub === undefined
@@ -841,12 +837,14 @@ export const makeLiveDeps = <R = never>(options: LiveDepsOptions<R>): Effect.Eff
             position: row.position ?? row.number,
             lane: null,
           }))
-        }.pipe(Effect.provide(database), Effect.mapError(mapSqlError("todo_list"))),
+        }
+          |> Effect.provide(%, database)
+          |> Effect.mapError(%, mapSqlError("todo_list")),
 
       postWorkLink: (params) =>
         effect {
           const now = try Clock.currentTimeMillis
-          const written = try WorkLinks.write(
+          const written = try (WorkLinks.write(
             try sync(() => repoId(params.owner, params.name)),
             params.number,
             {
@@ -862,7 +860,9 @@ export const makeLiveDeps = <R = never>(options: LiveDepsOptions<R>): Effect.Eff
             },
             params.source,
             now,
-          ).pipe(Effect.provide(database), Effect.mapError(mapSqlError("work_link_post")))
+          )
+            |> Effect.provide(%, database)
+            |> Effect.mapError(%, mapSqlError("work_link_post")))
           return { recorded: Option.isSome(written) && written.value.changed > 0 }
         },
     }))

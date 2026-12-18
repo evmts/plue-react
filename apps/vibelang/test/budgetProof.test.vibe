@@ -6,7 +6,7 @@ import { admitOutcome, callCeilingUsable, reserveAdmissible, settleAdmissible, u
 effect function ledger() {
   const values = try Ref.make<Readonly<Record<string, number>>>({})
   const storage: Ledger = {
-    read: (key) => Ref.get(values).pipe(map((entries) => entries[key])),
+    read: (key) => Ref.get(values) |> map(%, (entries) => entries[key]),
     write: (entries) => Ref.update(values, (current) => ({ ...current, ...entries })),
   }
   return { storage, values }

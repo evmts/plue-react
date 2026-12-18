@@ -10,7 +10,7 @@ import { sandboxCounters } from "../bench/sandbox-counters.ts"
 import { observed } from "../src/core/sandboxHost.vibe"
 import { benchmarkAnswer, benchmarkPath } from "./sandboxWorkerDecision.vibe"
 
-export function benchmarkFetch(fetch: Effect.Effect<HttpServerResponse.HttpServerResponse, never, HttpServerRequest.HttpServerRequest | RuntimeContext>, accounts: { getByName(name: string): AccountBindingShape }, machines: { getByName(name: string): MachineBindingShape }, identity: SandboxIdentity.Shape) {
+export function benchmarkFetch(fetch: HttpServerResponse.HttpServerResponse!never!(HttpServerRequest.HttpServerRequest | RuntimeContext), accounts: { getByName(name: string): AccountBindingShape }, machines: { getByName(name: string): MachineBindingShape }, identity: SandboxIdentity.Shape) {
   return observed("benchmark-coverage", effect {
     const request = try HttpServerRequest.HttpServerRequest
     if (!benchmarkPath(new URL(request.url, "https://probe.invalid").pathname)) return try fetch

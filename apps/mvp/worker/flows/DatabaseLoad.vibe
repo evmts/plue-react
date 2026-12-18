@@ -121,18 +121,16 @@ export const observedPool = (pool: HyperdrivePool.Reader) =>
     const read = try Effect.result(pool(new Date(now - Duration.toMillis(HyperdrivePool.LOOKBACK)), new Date(now)))
     if (read._tag === "Failure") {
       try Metric.update(Metric.withAttributes(hyperdriveReads, { outcome: "failed" }), 1)
-      try (Effect.logWarning("database.hyperdrive").pipe(
-        Effect.annotateLogs({ outcome: "failed", errorCode: read.failure.code }),
-      ))
+      try (Effect.logWarning("database.hyperdrive")
+        |> Effect.annotateLogs(%, { outcome: "failed", errorCode: read.failure.code }))
       return false
     }
     const { peak, saturated, sustainedMinutes } = read.success
     const outcome = saturated ? "saturated" : "calm"
     try Metric.update(hyperdriveWaiting, peak)
     try Metric.update(Metric.withAttributes(hyperdriveReads, { outcome }), 1)
-    try (Effect.logWithLevel(saturated ? "Warn" : "Info")("database.hyperdrive").pipe(
-      Effect.annotateLogs({ outcome, peakWaiting: peak, sustainedMinutes }),
-    ))
+    try (Effect.logWithLevel(saturated ? "Warn" : "Info")("database.hyperdrive")
+      |> Effect.annotateLogs(%, { outcome, peakWaiting: peak, sustainedMinutes }))
     return saturated
   }
 
@@ -141,30 +139,27 @@ const postgresSample = <E, R>(
   percent: number,
   database: Layer.Layer<SqlClient.SqlClient, E, R>,
 ) =>
-  sample(percent).pipe(
-    Effect.provide(database),
-    Effect.tapError((error) =>
+  sample(percent)
+    |> Effect.provide(%, database)
+    |> Effect.tapError(%, (error) =>
       Effect.andThen(
         Metric.update(Metric.withAttributes(samples, { outcome: "failed" }), 1),
-        Effect.logWarning("database.connections").pipe(
-          Effect.annotateLogs({ outcome: "failed", errorCode: codeOf(error) }),
-        ),
+        Effect.logWarning("database.connections")
+          |> Effect.annotateLogs(%, { outcome: "failed", errorCode: codeOf(error) }),
       )
-    ),
-    Effect.mapError(() => new SampleFailed({ reason: "database" })),
-    Effect.tap((sampled) => {
+    )
+    |> Effect.mapError(%, () => new SampleFailed({ reason: "database" }))
+    |> Effect.tap(%, (sampled) => {
       const outcome = sampled.over ? "over" : "under"
       return Effect.all([
         Metric.update(connections, sampled.used),
         Metric.update(maxConnections, sampled.max),
         Metric.update(Metric.withAttributes(samples, { outcome }), 1),
-        Effect.logWithLevel(sampled.over ? "Warn" : "Info")("database.connections").pipe(
-          Effect.annotateLogs({ outcome, used: sampled.used, max: sampled.max, ratio: sampled.used / sampled.max }),
-        ),
+        Effect.logWithLevel(sampled.over ? "Warn" : "Info")("database.connections")
+          |> Effect.annotateLogs(%, { outcome, used: sampled.used, max: sampled.max, ratio: sampled.used / sampled.max }),
       ])
-    }),
-    Effect.withSpan("database.connections", { attributes: { "smithers.database_load.id": executionId(window) } }),
-  )
+    })
+    |> Effect.withSpan(%, "database.connections", { attributes: { "smithers.database_load.id": executionId(window) } })
 
 /**
  * What a shared channel says (decision 0149): `Database connections high`, and the link to the app. The counts stay in
@@ -214,7 +209,9 @@ export const registration = <E, R>(
       DatabaseLoadV2,
       Layer.merge(SampleV2.toLayer((window) => observedSample(window, percent, database, options.pool)), deliver),
     ),
-  ).pipe(Layer.provide(channels), Layer.provideMerge(Action.layerImplementations))
+  )
+    |> Layer.provide(%, channels)
+    |> Layer.provideMerge(%, Action.layerImplementations)
 }
 
 /**
@@ -229,6 +226,6 @@ export const sampler = Flows.startEachWindow(
   (errorCode) =>
     Effect.andThen(
       Metric.update(Metric.withAttributes(samples, { outcome: "not_started" }), 1),
-      Effect.logError("database.connections").pipe(Effect.annotateLogs({ outcome: "not_started", errorCode })),
+      Effect.logError("database.connections") |> Effect.annotateLogs(%, { outcome: "not_started", errorCode }),
     ),
 )

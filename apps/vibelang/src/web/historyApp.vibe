@@ -544,11 +544,10 @@ export function subscriptions(window: Window) {
             const disconnected = Stream.fromEffect(Effect.as(Effect.logWarning("history event connection closed"), ended))
             const followed: Stream.Stream<HistoryMessage> = Stream.concat(
               Stream.make(loaded),
-              mythical.events(outline.seq).pipe(
-                Stream.map((event) => HistoryMessage.ReceivedEvent({ event })),
-                Stream.concat(disconnected),
-                Stream.catchTag("Unavailable", () => disconnected),
-              ),
+              mythical.events(outline.seq)
+                |> Stream.map(%, (event) => HistoryMessage.ReceivedEvent({ event }))
+                |> Stream.concat(%, disconnected)
+                |> Stream.catchTag(%, "Unavailable", () => disconnected),
             )
             return followed
           }),

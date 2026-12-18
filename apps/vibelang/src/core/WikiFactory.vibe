@@ -78,22 +78,24 @@ export effect function fixtureWikiHost(identity: FixtureIdentity, store: WikiFix
 export effect function makeWikiFactory(identity: FixtureIdentity = "maintainer", shared?: WikiFixtureStore, engine: Layer.Layer<FlowRuntime.FlowRuntime> = FlowEngine.layerMemory): WikiApi!!Scope.Scope {
   const store = shared ?? (try makeWikiStore())
   const host = try fixtureWikiHost(identity, store)
-  const context = try Layer.build(wikiEditRegistration.pipe(Layer.provideMerge(engine), Layer.provide(Layer.succeed(WikiHost, host)), Layer.provide(WebCrypto.layer)))
+  const context = try Layer.build(wikiEditRegistration
+    |> Layer.provideMerge(%, engine)
+    |> Layer.provide(%, Layer.succeed(WikiHost, host))
+    |> Layer.provide(%, WebCrypto.layer))
   const runtime = Context.get(context, FlowRuntime.FlowRuntime)
   const act = effect (input: WikiRequest) => {
-    const request = try Schema.decodeUnknownEffect(WikiRequest)(input).pipe(Effect.mapError(() => new WikiFailure({ reason: "invalid", unwritten: true })))
+    const request = try (Schema.decodeUnknownEffect(WikiRequest)(input) |> Effect.mapError(%, () => new WikiFailure({ reason: "invalid", unwritten: true })))
     const person = try personOf(identity)
     const flow = wikiEditFlow(request.op)
     try authorizeWiki(person.role, request.op, person.kind ?? "person")
     const { recovery: _recovery, ...payload } = request
     const executionId = try wikiExecutionId(person.id || "public", request.op, request.key)
-    const result = try runtime.execute(flow, { executionId, payload }).pipe(
-      Effect.catchCause((cause): Effect.Effect<never, WikiFailure | FlowRuntime.ExecutionIdentityConflict | FlowRuntime.FlowCycleDetected | FlowRuntime.StoreUnavailable> => {
+    const result = try (runtime.execute(flow, { executionId, payload })
+      |> Effect.catchCause(%, (cause): never!(WikiFailure | FlowRuntime.ExecutionIdentityConflict | FlowRuntime.FlowCycleDetected | FlowRuntime.StoreUnavailable) => {
         const reason = cause.reasons.length === 1 ? cause.reasons.find(Cause.isDieReason) : undefined
         return reason?.defect instanceof FlowRuntime.ExecutionIdentityConflict ? Effect.fail(reason.defect) : Effect.failCause(cause)
-      }),
-      Effect.mapError((error) => error._tag === "WikiFailure" ? error : new WikiFailure({ reason: error._tag === "@smthrs/flow/StoreUnavailable" ? "unavailable" : error._tag.endsWith("ExecutionIdentityConflict") ? "conflict" : "failed", unwritten: error._tag !== "@smthrs/flow/StoreUnavailable" })),
-    )
+      })
+      |> Effect.mapError(%, (error) => error._tag === "WikiFailure" ? error : new WikiFailure({ reason: error._tag === "@smthrs/flow/StoreUnavailable" ? "unavailable" : error._tag.endsWith("ExecutionIdentityConflict") ? "conflict" : "failed", unwritten: error._tag !== "@smthrs/flow/StoreUnavailable" })))
     return { ...result, role: person.role }
   }
   let reads = 0

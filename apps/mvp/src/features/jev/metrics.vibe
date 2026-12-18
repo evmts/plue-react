@@ -35,8 +35,8 @@ export const recordJudgment = (judgment: Judgment) =>
       if (count(verdict) > 0) try Metric.update(Metric.withAttributes(verdicts, { flow, verdict }), count(verdict))
     }
     try Effect.annotateCurrentSpan({ "smithers.jev.outcome": outcome })
-    try Effect.logWithLevel(outcome === "judged" ? "Info" : "Warn")("jev.judge").pipe(
-      Effect.annotateLogs({
+    try (Effect.logWithLevel(outcome === "judged" ? "Info" : "Warn")("jev.judge")
+      |> Effect.annotateLogs(%, {
         feature: "jev",
         flow,
         items,
@@ -46,10 +46,9 @@ export const recordJudgment = (judgment: Judgment) =>
         labeled: count("label"),
         unsure: count("unsure"),
         durationMs,
-      }),
-    )
+      }))
   }
 
 /** Runs `effect` inside the span `jev.judge`, with its flow and how many items it judges. */
-export const withJudgeSpan = (flow: JevFlow, items: number) => <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+export const withJudgeSpan = (flow: JevFlow, items: number) => <A, E, R>(effect: A!E!R) =>
   Effect.withSpan(effect, "jev.judge", { attributes: { "smithers.jev.flow": flow, "smithers.jev.items": items } })

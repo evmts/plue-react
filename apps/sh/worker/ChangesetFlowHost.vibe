@@ -60,10 +60,10 @@ export effect function makeChangesetFlowHost(journal: ChangesetJournal, runtime:
         })
       })
     })
-    const encoded = try scoped(Effect.orDie(Effect.provide(effect {
+    const encoded = try (scoped(Effect.orDie(Effect.provide(effect {
       return try (try FlowRuntime.FlowRuntime).execute(Step, { executionId, payload: { identity, stage: name } })
-    }, runtime(executionId, registration)))).pipe(Effect.onExit((outcome) =>
-      outcome._tag === "Failure" ? journal.compareAndSwap(counterKey, counter, String(attempt + 1)).pipe(Effect.asVoid) : Effect.void,
+    }, runtime(executionId, registration)))) |> Effect.onExit(%, (outcome) =>
+      outcome._tag === "Failure" ? (journal.compareAndSwap(counterKey, counter, String(attempt + 1)) |> Effect.asVoid(%)) : Effect.void,
     ))
     const result = try Effect.orDie(Schema.decodeUnknownEffect(Schema.fromJsonString(Outcome))(encoded))
     if (result.answer !== undefined) return result.answer

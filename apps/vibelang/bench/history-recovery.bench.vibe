@@ -39,7 +39,7 @@ it("history amendment, insertion, duplicate and store recovery", async ({ bench 
       const restored = try recovered.read()
       const refusedBootstrap = try recovered.bootstrap(H.empty)
       const events = try store.since(seed.seq)
-      const followed = Array.from(try Stream.runCollect(recovered.follow(seed.seq).pipe(Stream.take(events.length))))
+      const followed = Array.from(try Stream.runCollect(recovered.follow(seed.seq) |> Stream.take(%, events.length)))
       try Effect.try(() => {
         expect([loaded, repeated, refusedBootstrap]).toEqual([true, false, false])
         expect([amended, inserted, empty, long, unknown, folded, duplicate]).toEqual([

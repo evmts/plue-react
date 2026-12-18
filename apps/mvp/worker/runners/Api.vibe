@@ -136,10 +136,9 @@ const isUuid = Schema.is(Schema.String.check(Schema.isUUID()))
 export const EVENTS_AFTER_SETTLE_SECONDS = 15 * 60
 
 /** A fresh claim id. */
-const newClaim = SecureRandom.SecureRandom.use((random) => random.uuidV4()).pipe(
-  Effect.provide(WebCrypto.layer),
-  orDie,
-)
+const newClaim = SecureRandom.SecureRandom.use((random) => random.uuidV4())
+  |> Effect.provide(%, WebCrypto.layer)
+  |> orDie(%)
 
 /**
  * The messages people send a job's agent, as the host keeps them: `pending` reads those the agent hasn't read yet,
@@ -247,11 +246,11 @@ export const make = <E, R>(
       const outcome = String(fields.outcome ?? fields.code)
       try Metric.update(Metric.withAttributes(requests, { route, outcome }), 1)
       try annotateCurrentSpan({ "http.response.status_code": response.status, outcome })
-      try logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
+      try (logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
         `runner.${route}`,
-      ).pipe(annotateLogs({ ...fields, outcome }))
+      ) |> annotateLogs(%, { ...fields, outcome }))
       return response
-    }.pipe(withSpan(`runner.${route}`, { kind: "server" }))
+    } |> withSpan(%, `runner.${route}`, { kind: "server" })
 
   const refuse = (fields: Fields, status: number, code: string) => {
     fields.code = code
@@ -350,7 +349,7 @@ export const make = <E, R>(
       sql.withTransaction(effect {
         if (!(try lockCurrent(runner))) return undefined
         try expireOverdue(runner)
-        return try sql<Claimed>`
+        return try (sql<Claimed>`
         UPDATE agent_jobs SET lease_until = now() + ${leaseSeconds}::int * interval '1 second', updated_at = now(),
           claimed_token_sha256 = ${runner.tokenSha256}
         WHERE key = (
@@ -361,7 +360,7 @@ export const make = <E, R>(
             AND j.runner_id = r.id AND j.status = 'claimed'
             AND j.key <> ALL(ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(running)}::jsonb)))
           ORDER BY j.claimed_at, j.key FOR UPDATE OF j SKIP LOCKED LIMIT 1)
-        RETURNING ${sql.literal(claimed)}`.pipe(map((rows) => rows[0]))
+        RETURNING ${sql.literal(claimed)}` |> map(%, (rows) => rows[0]))
       }))
 
   /**
@@ -376,7 +375,7 @@ export const make = <E, R>(
       sql.withTransaction(effect {
         if (!(try lockCurrent(runner, "write"))) return undefined
         try expireOverdue(runner)
-        return try sql<Claimed>`
+        return try (sql<Claimed>`
         UPDATE agent_jobs SET status = 'claimed', claim = ${claim}::uuid, runner_id = ${runner.id}::uuid,
           claimed_token_sha256 = ${runner.tokenSha256},
           lease_until = now() + ${leaseSeconds}::int * interval '1 second', claimed_at = now(), updated_at = now()
@@ -394,7 +393,7 @@ export const make = <E, R>(
               <= now() - ${minQueuedSeconds}::int * interval '1 second'
             AND (SELECT count(*) FROM agent_jobs h WHERE h.runner_id = r.id AND h.status = 'claimed') < r.capacity
           ORDER BY j.created_at, j.key FOR UPDATE OF j SKIP LOCKED LIMIT 1)
-        RETURNING ${sql.literal(claimed)}`.pipe(map((rows) => rows[0]))
+        RETURNING ${sql.literal(claimed)}` |> map(%, (rows) => rows[0]))
       }))
 
   /** `POST /api/runners/claim`. */
@@ -404,15 +403,14 @@ export const make = <E, R>(
     // No registration through the repository's Admin role authorized it: it needs registering again (decision 0148).
     if (!runner.authorized) return refuse(fields, 403, "not_authorized")
     const job = effect (row: Claimed, reclaimed: boolean) => {
-      const task = try decodeTask(row.task).pipe(orDie)
+      const task = try (decodeTask(row.task) |> orDie(%))
       fields.key = row.key
       fields.generation = row.generation
       fields.agent = task.agent.name
       // The run reads Working at once; a failure here leaves that to the job's next probe, never refuses the claim.
-      try Fleet.claimed(row.key, runner.name).pipe(
-        Effect.provide(database),
-        catchCause((cause) => sync(() => void (fields.fleet = codeOf(Cause.squash(cause))))),
-      )
+      try (Fleet.claimed(row.key, runner.name)
+        |> Effect.provide(%, database)
+        |> catchCause(%, (cause) => sync(() => void (fields.fleet = codeOf(Cause.squash(cause))))))
       const job: AgentRunner.Job = {
         key: row.key,
         claim: row.claim,
@@ -427,14 +425,14 @@ export const make = <E, R>(
           sync(() => {
             fields.onClaimed = codeOf(error)
           })
-        try options.onClaimed(task).pipe(Effect.catch(failed), catchDefect(failed))
+        try (options.onClaimed(task) |> Effect.catch(%, failed) |> catchDefect(%, failed))
       }
       return answer(fields, reclaimed ? "reclaimed" : "claimed", { job })
     }
     const machine = wants.value.machine
     // A runner no longer current, its repository's installation forgotten included, hears why rather than an empty
     // answer, and records nothing: the check and its machine facts are one transaction, holding it current.
-    const current = try flatMap(SqlClient.SqlClient, (sql) =>
+    const current = try (flatMap(SqlClient.SqlClient, (sql) =>
       sql.withTransaction(effect {
         if (!(try lockCurrent(runner, machine === undefined ? "share" : "write"))) return false
         if (machine === undefined) return true
@@ -448,23 +446,21 @@ export const make = <E, R>(
               AND (version, load1, disk_free_gb, held) IS DISTINCT FROM
                 (${machine.version ?? null}::text, ${load1}::float8, ${disk}::float8, ${machine.held ?? null}::text)`
         return true
-      })).pipe(Effect.provide(database))
+      })) |> Effect.provide(%, database))
     if (!current) return refuse(fields, 403, "not_authorized")
-    const held = try reclaim(runner, wants.value.running).pipe(Effect.provide(database))
+    const held = try (reclaim(runner, wants.value.running) |> Effect.provide(%, database))
     if (held !== undefined) return try job(held, true)
     const deadline = (try Clock.currentTimeMillis) + wants.value.waitSeconds * 1000
     while (wants.value.free > 0) {
-      const row = try claimOnce(runner, try newClaim, wants.value.profiles, wants.value.minQueuedSeconds ?? 0)
-        .pipe(Effect.provide(database))
+      const row = try (claimOnce(runner, try newClaim, wants.value.profiles, wants.value.minQueuedSeconds ?? 0) |> Effect.provide(%, database))
       if (row !== undefined) return try job(row, false)
       const left = deadline - (try Clock.currentTimeMillis)
       if (left <= 0) break
       try sleep(Math.min(pollMillis, left))
     }
     // Its authorization may have ended while it waited: a claim that found nothing says so, never an empty answer.
-    const still = try flatMap(SqlClient.SqlClient, (sql) => sql.withTransaction(lockCurrent(runner))).pipe(
-      Effect.provide(database),
-    )
+    const still = try (flatMap(SqlClient.SqlClient, (sql) => sql.withTransaction(lockCurrent(runner)))
+      |> Effect.provide(%, database))
     if (!still) return refuse(fields, 403, "not_authorized")
     return answer(fields, "empty", { job: null })
   }
@@ -530,7 +526,7 @@ export const make = <E, R>(
           ...(steers.length === 0 ? {} : { steers }),
         })
       })
-    }.pipe(Effect.provide(database))
+    } |> Effect.provide(%, database)
 
   /**
    * Records the steers the runner says its agent read, then reads those it hasn't. A failure is logged by code and
@@ -544,7 +540,7 @@ export const make = <E, R>(
     fields: Fields,
   ) =>
     effect {
-      const task = try decodeTask(stored).pipe(orDie)
+      const task = try (decodeTask(stored) |> orDie(%))
       if (delivered.length > 0) {
         try steering.delivered(task, key, delivered)
         fields.delivered = delivered.length
@@ -552,14 +548,13 @@ export const make = <E, R>(
       const pending = try steering.pending(task)
       if (pending.length > 0) fields.steers = pending.length
       return pending
-    }.pipe(
-      catchCause((cause) =>
+    }
+      |> catchCause(%, (cause) =>
         sync(() => {
           fields.steering = codeOf(Cause.squash(cause))
           return [] as ReadonlyArray<AgentRunner.Steer>
         })
-      ),
-    )
+      )
 
   /** `POST /api/runners/settle`. */
   const settle = (request: HttpServerRequest.HttpServerRequest, runner: Runner, fields: Fields) =>
@@ -578,7 +573,7 @@ export const make = <E, R>(
           WHERE key = ${key} AND claim = ${claim}::uuid AND runner_id = ${runner.id}::uuid AND status = 'claimed'
           FOR UPDATE`
         if (row === undefined) return answer(fields, "not_held", { recorded: false })
-        const task = try decodeTask(row.task).pipe(orDie)
+        const task = try (decodeTask(row.task) |> orDie(%))
         let outcome = settled.value.outcome
         if (outcome._tag === "Done" && !fits(outcome.changes, task.limits)) {
           outcome = { _tag: "Failed", reason: "too_large" }
@@ -597,14 +592,13 @@ export const make = <E, R>(
         const delivered = settled.value.delivered ?? []
         if (delivered.length > 0 && options.steering !== undefined) {
           // Recorded with the settlement's claim still checked; a failure is logged and never refuses the settlement.
-          try options.steering.delivered(task, key, delivered).pipe(
-            tap(() => sync(() => (fields.delivered = delivered.length))),
-            catchCause((cause) => sync(() => (fields.steering = codeOf(Cause.squash(cause))))),
-          )
+          try (options.steering.delivered(task, key, delivered)
+            |> tap(%, () => sync(() => (fields.delivered = delivered.length)))
+            |> catchCause(%, (cause) => sync(() => (fields.steering = codeOf(Cause.squash(cause))))))
         }
         return answer(fields, "recorded", { recorded: true })
       })
-    }.pipe(Effect.provide(database))
+    } |> Effect.provide(%, database)
 
   /** `POST /api/runners/events`. */
   const events = (request: HttpServerRequest.HttpServerRequest, runner: Runner, fields: Fields) =>
@@ -631,7 +625,7 @@ export const make = <E, R>(
               AND settled_claim = ${claim}::uuid
               AND settled_at > now() - ${EVENTS_AFTER_SETTLE_SECONDS}::int * interval '1 second'))`
         if (row === undefined) return refuse(fields, 409, "not_held")
-        const task = try decodeTask(row.task).pipe(orDie)
+        const task = try (decodeTask(row.task) |> orDie(%))
         const runId = options.runOf(task)
         if (runId === undefined) return refuse(fields, 409, "no_transcript")
         // Scrubbed again (OBS-5). An event the runner should have dropped or split is refused, not kept.
@@ -657,7 +651,7 @@ export const make = <E, R>(
         fields.next = appended.next
         return answer(fields, "stored", { next: appended.next })
       })
-    }.pipe(Effect.provide(database))
+    } |> Effect.provide(%, database)
 
   /**
    * `POST /api/runners/git-credential { key, claim }` (decision 0148): for a job this runner holds now, a read-only
@@ -718,7 +712,7 @@ export const make = <E, R>(
             AND j.deadline_at > now() AND r.removed_at IS NULL
           FOR UPDATE OF j`
         if (row === undefined || row.tokenSha256 !== runner.tokenSha256) return { _tag: "NotHeld" } as const
-        const task = try decodeTask(row.task).pipe(option)
+        const task = try (decodeTask(row.task) |> option(%))
         // A runner reads only the repository it is registered on, whatever a task names.
         if (Option.isNone(task) || task.value.repository !== runner.repoId) return { _tag: "OtherRepository" } as const
         // Asked before the installation is recorded, minting would discover and record it: never here.
@@ -835,7 +829,7 @@ export const make = <E, R>(
         password: Redacted.value(credential.password),
         expiresAt: credential.expiresAt,
       })
-    }.pipe(Effect.provide(database))
+    } |> Effect.provide(%, database)
 
   /**
    * A heartbeat whose token names no runner now, but claimed the job it names (`claimed_token_sha256`): its token was
@@ -876,7 +870,7 @@ export const make = <E, R>(
       fields.code = "authentication"
       fields.outcome = "cancelled"
       return HttpServerResponse.jsonUnsafe({ code: "authentication", cancel: true }, { status: 401, headers: noStore })
-    }.pipe(Effect.provide(database))
+    } |> Effect.provide(%, database)
 
   const fetch = effect {
     const request = try HttpServerRequest.HttpServerRequest
@@ -887,7 +881,7 @@ export const make = <E, R>(
           fields.code = "method"
           return HttpServerResponse.empty({ status: 405, headers: { allow: "POST" } })
         }
-        const runner = try runnerOf(request).pipe(Effect.provide(database))
+        const runner = try (runnerOf(request) |> Effect.provide(%, database))
         if (Option.isNone(runner)) {
           // A token rotated or retired since it claimed a job still hears a Stop on that job's heartbeat, and nothing
           // else (decision 0148).
@@ -904,14 +898,13 @@ export const make = <E, R>(
           : route === "gitCredential"
           ? gitCredential(request, runner.value, fields)
           : events(request, runner.value, fields))
-      }.pipe(
-        Effect.catch((error) =>
+      }
+        |> Effect.catch(%, (error) =>
           sync(() => {
             fields.errorCode = codeOf(error)
             return refuse(fields, 503, "unavailable")
           })
-        ),
-      ))
+        ))
   }
 
   return { fetch }

@@ -26,7 +26,7 @@ effect function run<A, E, R>(make: () => { readonly effect: A!E!R }) {
 }
 
 const person = { actor: "person" as const }
-const withActions = MockActions(person).pipe(Layer.provideMerge(MockFactory))
+const withActions = MockActions(person) |> Layer.provideMerge(%, MockFactory)
 
 function faultyActions(code: string): Actions.Shape {
   const fail = () => Effect.fail(new ActionFailure({ code }))

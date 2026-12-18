@@ -45,10 +45,9 @@ export function githubMain(repository: string, client: HttpClient.HttpClient): M
       const fetched: Array<GitHubCommit> = []
       let page = 1
       while (true) {
-        const request = HttpClientRequest.get(`https://api.github.com/repos/${repository}/commits?sha=main&per_page=${PER_PAGE}&page=${page}`).pipe(
-          HttpClientRequest.setHeader("accept", "application/vnd.github+json"),
-          HttpClientRequest.setHeader("user-agent", "vibelang-factory"),
-        )
+        const request = HttpClientRequest.get(`https://api.github.com/repos/${repository}/commits?sha=main&per_page=${PER_PAGE}&page=${page}`)
+          |> HttpClientRequest.setHeader(%, "accept", "application/vnd.github+json")
+          |> HttpClientRequest.setHeader(%, "user-agent", "vibelang-factory")
         const response = try Effect.mapError(client.execute(request), () => new MainUnavailable({ reason: "GitHub unreachable" }))
         if (!pageAccepted(response.status)) throw new MainUnavailable({ reason: `GitHub answered ${response.status}` })
         const body = try Effect.mapError(response.json, () => new MainUnavailable({ reason: "GitHub's answer is not JSON" }))

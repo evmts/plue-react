@@ -342,18 +342,19 @@ export const readAnswer = (status: number, headers: Headers, body: unknown, nowM
 /** One call to GitHub with `token`, answering its status, headers and JSON: never retried, nothing capped. */
 const call = <E, R>(services: Services<E, R>, http: HttpClient.HttpClient, token: Redacted.Redacted<string>, method: "GET" | "POST" | "PATCH", path: string, body?: unknown) =>
   effect {
-    const base = HttpClientRequest.make(method)(`${services.apiBaseUrl}${path}`).pipe(
-      HttpClientRequest.setHeaders({
+    const base = HttpClientRequest.make(method)(`${services.apiBaseUrl}${path}`)
+      |> HttpClientRequest.setHeaders(%, {
         authorization: `Bearer ${Redacted.value(token)}`,
         accept: "application/vnd.github+json",
         "x-github-api-version": "2022-11-28",
-      }),
-    )
+      })
     const request = body === undefined ? base : HttpClientRequest.bodyJsonUnsafe(base, body)
     const response = try HttpClient.execute(request)
-    const json: unknown = try response.json.pipe(Effect.orElseSucceed(() => undefined))
+    const json: unknown = try (response.json |> Effect.orElseSucceed(%, () => undefined))
     return { status: response.status, headers: try sync(() => responseHeaders(response.headers)), json }
-  }.pipe(withUserAgent, Effect.provideService(HttpClient.HttpClient, http))
+  }
+    |> withUserAgent(%)
+    |> Effect.provideService(%, HttpClient.HttpClient, http)
 
 // ── The flow ────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -400,14 +401,13 @@ export const MachineDispatch: DispatchFlow = Flow.make("github/MachineDispatch",
   success: Stopped,
   error: DispatchError,
   body: Node.capture({ tick: Tick.name, implementationVersion }, (cursor: typeof Cursor.Type) =>
-    Sleep.action.call({ millis: cursor.waitMs }).pipe(
-      Node.andThen(Tick.call(cursor)),
-      Node.branch({
+    Sleep.action.call({ millis: cursor.waitMs })
+      |> Node.andThen(%, Tick.call(cursor))
+      |> Node.branch(%, {
         if: Node.capture({ implementationVersion }, (outcome: typeof Outcome.Type) => outcome.stop),
         then: Node.capture({ implementationVersion }, () => Flow.done({ rounds: cursor.round + 1 })),
         else: Node.capture({ implementationVersion }, (outcome) => MachineDispatch.to({ ...cursor, round: cursor.round + 1, waitMs: outcome.waitMs })),
-      }),
-    )),
+      })),
 })
 
 interface Row {
@@ -455,11 +455,10 @@ export const steps = <E, R>(services: Services<E, R>) => {
     Effect.flatMap(SqlClient.SqlClient, (sql) => sql<{ readonly writeId: string; readonly op: string; readonly number: number | null; readonly agent: string; readonly lane: string }>`
       UPDATE machine_writes SET status = ${status}, failure = ${failure}, cause = ${cause}, github_status = ${githubStatus}, item_number = COALESCE(${number}, item_number), settled_at = now()
       WHERE id = ${id}::uuid AND status = 'pending'
-      RETURNING id::text AS "writeId", op, item_number AS number, agent, lane`.pipe(
-      Effect.tap((rows) => status === "done" && rows[0] !== undefined
-        ? Effect.logInfo("github.machine_write.done").pipe(Effect.annotateLogs(rows[0]))
-        : Effect.void),
-    ))
+      RETURNING id::text AS "writeId", op, item_number AS number, agent, lane`
+      |> Effect.tap(%, (rows) => status === "done" && rows[0] !== undefined
+        ? (Effect.logInfo("github.machine_write.done") |> Effect.annotateLogs(%, rows[0]))
+        : Effect.void))
 
   /** A settled refusal names the check, with no GitHub message, payload or credentials. */
   const refuse = (
@@ -467,27 +466,27 @@ export const steps = <E, R>(services: Services<E, R>) => {
     failure: string,
     cause: "allow_list" | "installation" | `github_status:${number}` | "lane" | "revoked" | "invalid" | "has_parent" | "superseded",
     githubStatus: number | null = null,
-  ) => settle(id, "refused", failure, null, cause, githubStatus).pipe(
-    Effect.andThen(Effect.logWarning("github.machine_write.refused").pipe(
-      Effect.annotateLogs({ writeId: id, outcome: "refused", failure, cause, githubStatus }),
-    )),
-  )
+  ) => settle(id, "refused", failure, null, cause, githubStatus)
+    |> Effect.andThen(%, Effect.logWarning("github.machine_write.refused")
+      |> Effect.annotateLogs(%, { writeId: id, outcome: "refused", failure, cause, githubStatus }))
 
   /**
    * The one write this tick handles. Every GitHub answer passes `observed`, so a limit on any call is heard. `turnHeld`
    * fails once this tick's hold on the owner's turn is gone.
    */
-  const work = effect (write: Row, owner: string, turnHeld: Effect.Effect<unknown, unknown>) => {
+  const work = effect (write: Row, owner: string, turnHeld: unknown!unknown) => {
     const sql = try SqlClient.SqlClient
     let limit: { readonly hintMs: number | null } | undefined
     const observed = HttpClient.tap(services.http, effect (response) => {
-      const body: unknown = response.status === 403 || response.status === 429 ? try response.json.pipe(Effect.orElseSucceed(() => undefined)) : undefined
+      const body: unknown = response.status === 403 || response.status === 429 ? try (response.json |> Effect.orElseSucceed(%, () => undefined)) : undefined
       const answer = readAnswer(response.status, try sync(() => responseHeaders(response.headers)), body, Date.now())
       if (answer.kind === "limited") limit = { hintMs: answer.hintMs }
     })
     const repository = repositoryOf(write.repoId.replace(/^github\//, ""))
-    const onGitHub = <A, EE, RR>(effect: Effect.Effect<A, EE, RR>) =>
-      effect.pipe(withToken(token, services.apiBaseUrl), Effect.provideService(HttpClient.HttpClient, observed))
+    const onGitHub = <A, EE, RR>(effect: A!EE!RR) =>
+      effect
+        |> withToken(token, services.apiBaseUrl)(%)
+        |> Effect.provideService(%, HttpClient.HttpClient, observed)
 
     /** A rate limit, wherever it was heard: every call waits, and this write's try isn't spent. */
     const limited = (hintMs: number | null) =>
@@ -509,7 +508,7 @@ export const steps = <E, R>(services: Services<E, R>) => {
         : failure.retryAfterMillis !== undefined
         ? noteLimited(owner, failure.retryAfterMillis)
         : holdFor(owner, READ_RETRY_MS)
-    const minted = try services.tokens.forInstallation(repository, "write").pipe(Effect.result)
+    const minted = try (services.tokens.forInstallation(repository, "write") |> Effect.result(%))
     if (minted._tag === "Failure") return try notMinted(minted.failure)
     const token = minted.success
     const path = `/repos/${repository.owner}/${repository.name}`
@@ -528,14 +527,14 @@ export const steps = <E, R>(services: Services<E, R>) => {
       method: "POST" | "PATCH",
       url: string,
       body: unknown,
-      onOk: (json: unknown) => Effect.Effect<A, unknown, SqlClient.SqlClient>,
+      onOk: (json: unknown) => A!unknown!SqlClient.SqlClient,
       as = token,
       accepts?: (status: number, json: unknown) => boolean,
     ) => {
       try holdFor(owner, SPACING_MS)
       // The fence: a tick whose turn was lost, with its connection, sends nothing; another may hold the turn by now.
       try turnHeld
-      const sent = try call(services, observed, as, method, url, body).pipe(Effect.result)
+      const sent = try (call(services, observed, as, method, url, body) |> Effect.result(%))
       try holdFor(owner, SPACING_MS)
       // The answer was lost, so GitHub may have done it: the next tick looks first.
       if (sent._tag === "Failure") return try noteLimited(owner, null)
@@ -553,7 +552,7 @@ export const steps = <E, R>(services: Services<E, R>) => {
      */
     const once = (name: string, keyed: Action.Keyed<Sent, unknown, SqlClient.SqlClient>) =>
       Action.once(`machine-${name}`, keyed, { key: write.recoveryId })
-    const made = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    const made = <A, E, R>(effect: A!E!R) =>
       Effect.map(effect, (result): Sent =>
         typeof result === "object" && result !== null && "made" in result ? (result as Sent) : { made: false })
     const refresh = effect (number: number) => {
@@ -580,9 +579,9 @@ export const steps = <E, R>(services: Services<E, R>) => {
         if (child.status !== 200 || typeof id !== "number") return try notNow
         // A parent in another repository: GitHub reads `sub_issue_id` with the parent's token, so that token must reach
         // the child's repository too. One token covers both, with Issues: write only. The same repository is one name.
-        const parentToken = try (target.id === repository.id
+        const parentToken = try ((target.id === repository.id
           ? services.tokens.forInstallation(target, "write")
-          : services.tokens.forInstallation(target, "write", [repository])).pipe(Effect.result)
+          : services.tokens.forInstallation(target, "write", [repository])) |> Effect.result(%))
         if (parentToken._tag === "Failure") return try notMinted(parentToken.failure)
         return try send("POST", `/repos/${target.owner}/${target.name}/issues/${parent.number}/sub_issues`, { sub_issue_id: id }, () =>
           settle(write.id, "done", null, number), parentToken.success)
@@ -636,8 +635,8 @@ export const steps = <E, R>(services: Services<E, R>) => {
         return try send("PATCH", `${path}/issues/${number}`, fields, effect () => {
           // Done the moment GitHub says so: a read-back that fails can't send the PATCH again over a newer update.
           try settle(write.id, "done", null, number)
-          try refresh(number).pipe(Effect.catch((error) => integrationFailure(error)
-            ? Effect.logWarning("github.machine_write").pipe(Effect.annotateLogs({ writeId: write.id, outcome: "refresh_failed" }))
+          try (refresh(number) |> Effect.catch(%, (error) => integrationFailure(error)
+            ? (Effect.logWarning("github.machine_write") |> Effect.annotateLogs(%, { writeId: write.id, outcome: "refresh_failed" }))
             : Effect.fail(error)))
         })
       }
@@ -660,9 +659,8 @@ export const steps = <E, R>(services: Services<E, R>) => {
           const metadata: Exclude<Label, string> = typeof label === "string" ? { name } : label
           try send("POST", `${path}/labels`, { name, color: metadata.color ?? "ededed", description: metadata.description ?? "" }, () =>
             // Provisioning progress is not a failed issue attempt: all twenty requested labels must fit.
-            sql`UPDATE machine_writes SET tries = GREATEST(tries - 1, 0) WHERE id = ${write.id}::uuid`.pipe(
-              Effect.andThen(Effect.logInfo("github.machine_write").pipe(Effect.annotateLogs({ writeId: write.id, outcome: "label_ready" }))),
-            ), token, labelAlreadyExists)
+            sql`UPDATE machine_writes SET tries = GREATEST(tries - 1, 0) WHERE id = ${write.id}::uuid`
+              |> Effect.andThen(%, Effect.logInfo("github.machine_write") |> Effect.annotateLogs(%, { writeId: write.id, outcome: "label_ready" })), token, labelAlreadyExists)
           return false
         }
         return true
@@ -705,16 +703,15 @@ export const steps = <E, R>(services: Services<E, R>) => {
       if (missing.length > 0) try send("POST", `${path}/issues/${number}/labels`, { labels: missing }, () => Effect.void)
     }
 
-    const done = try finish.pipe(
+    const done = try (finish
       // GitHub's client failing a read is no verdict on the write; Postgres failing goes up, to retry the tick.
-      Effect.catch((error) => integrationFailure(error) ? notNow : Effect.fail(error)),
-    )
+      |> Effect.catch(%, (error) => integrationFailure(error) ? notNow : Effect.fail(error)))
     if (limit !== undefined) try limited(limit.hintMs)
     return done
   }
 
   /** One tick's work, by the dispatcher that holds the owner's turn. */
-  const turn = effect ({ owner, epoch }: typeof Tick.payloadSchema.Type, turnHeld: Effect.Effect<unknown, unknown>) => {
+  const turn = effect ({ owner, epoch }: typeof Tick.payloadSchema.Type, turnHeld: unknown!unknown) => {
     const sql = try SqlClient.SqlClient
     const remaining = Effect.map(sql<{ readonly ms: string }>`
         SELECT GREATEST(0, ceil(extract(epoch FROM next_at - clock_timestamp()) * 1000))::bigint::text AS ms
@@ -757,17 +754,15 @@ export const steps = <E, R>(services: Services<E, R>) => {
       try refuse(write.id, "not_allowed", "allow_list")
       return try wake(0)
     }
-    try work(write, owner, turnHeld).pipe(
+    try (work(write, owner, turnHeld)
       // A defect is this write's, not the queue's: it settles `failed`, and the dispatcher goes on.
-      Effect.catchCause((cause) =>
+      |> Effect.catchCause(%, (cause) =>
         Cause.hasDies(cause) && !Cause.hasInterrupts(cause)
-          ? Effect.logWarning("github.machine_write").pipe(
-            Effect.annotateLogs({ writeId: write.id, outcome: "defect" }),
-            Effect.andThen(settle(write.id, "failed", "defect", null)),
-          )
+          ? (Effect.logWarning("github.machine_write")
+            |> Effect.annotateLogs(%, { writeId: write.id, outcome: "defect" })
+            |> Effect.andThen(%, settle(write.id, "failed", "defect", null)))
           : Effect.failCause(cause)
-      ),
-    )
+      ))
     return try wake((try remaining) ?? 0)
   }
 
@@ -779,26 +774,24 @@ export const steps = <E, R>(services: Services<E, R>) => {
    * dropped the turn with its connection. The turn's own statements run on another connection: they commit as they go.
    */
   const tick = (cursor: typeof Tick.payloadSchema.Type) =>
-    effect {
+    (effect {
       const lock = try SqlClient.SqlClient
       const taken = try lock.withTransaction(effect {
         // The schema is in the key because a lock is the database's, and the queue is the schema's.
         const [row] = try lock<{ readonly held: boolean }>`
           SELECT pg_try_advisory_xact_lock(hashtextextended(current_schema() || ${turnKey(cursor.owner)}, 0)) AS held`
         if (!row!.held) return Option.none<typeof Outcome.Type>()
-        return Option.some(try turn(cursor, lock`SELECT 1`).pipe(Effect.provide(services.database)))
+        return Option.some(try (turn(cursor, lock`SELECT 1`) |> Effect.provide(%, services.database)))
       })
       // Another dispatcher is mid-tick: this one looks again after a send's spacing, its lease kept.
       return Option.isSome(taken) ? taken.value : try lease(cursor.owner, cursor.epoch, SPACING_MS)
-    }.pipe(
-      Effect.provide(Layer.fresh(services.database)),
-      Effect.catch((error) =>
-        Effect.logWarning("github.machine_write").pipe(
-          Effect.annotateLogs({ owner: cursor.owner, outcome: "failed", errorCode: codeOf(error) }),
-          Effect.andThen(Effect.fail(new MachineUnavailable())),
-        )),
-      Effect.withSpan("github.machine_dispatch", { attributes: { "smithers.github.owner": cursor.owner } }),
-    ) as Effect.Effect<typeof Outcome.Type, MachineUnavailable>
+    }
+      |> Effect.provide(%, Layer.fresh(services.database))
+      |> Effect.catch(%, (error) =>
+        Effect.logWarning("github.machine_write")
+          |> Effect.annotateLogs(%, { owner: cursor.owner, outcome: "failed", errorCode: codeOf(error) })
+          |> Effect.andThen(%, Effect.fail(new MachineUnavailable())))
+      |> Effect.withSpan(%, "github.machine_dispatch", { attributes: { "smithers.github.owner": cursor.owner } })) as (typeof Outcome.Type)!MachineUnavailable
 
   return { tick }
 }
@@ -808,4 +801,4 @@ export const registration = <E, R>(services: Services<E, R>) =>
   Interpreter.layerWithImplementations(
     MachineDispatch,
     Tick.toLayer(steps(services).tick, { implementationVersion }),
-  ).pipe(Layer.provideMerge(Action.layerImplementations))
+  ) |> Layer.provideMerge(%, Action.layerImplementations)

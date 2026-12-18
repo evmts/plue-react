@@ -40,7 +40,7 @@ export effect function traced<A, E, R>(sequencer: Sequencer, request: RunRequest
     const observer: StepTrace.Sink.Shape = { emit: (event) => Effect.asVoid(Queue.offer(queue, event)) }
     return try ensuring(Effect.provideService(program, StepTrace.Sink, observer), effect {
       try Queue.offer(queue, null)
-      try Fiber.join(consumer)
+      join consumer
       try Queue.shutdown(queue)
     })
   })
@@ -167,7 +167,7 @@ export effect function cancel(hostId: string, storage: Objects.Storage, sequence
     try Objects.endTour(hostId, storage, sequencer)
     return null
   } else {
-    const refusal = historyHost.cancel().pipe(Effect.as(null)) catch () => "cancel-failed"
+    const refusal = (historyHost.cancel() |> Effect.as(%, null)) catch () => "cancel-failed"
     if (refusal !== null) return refusal
   }
   try sequencer.action({ type: "SettleAction", id, state: "cancelled", result: "Cancelled", at: try Clock.currentTimeMillis })

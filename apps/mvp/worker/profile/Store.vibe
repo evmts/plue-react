@@ -35,21 +35,21 @@ export class StoreUnavailable extends Data.TaggedError("ProfileStoreUnavailable"
 
 /** The profile read's cache store; `R` is what its effects need. */
 export interface ProfileStore<R = never> {
-  readonly get: (owner: string) => Effect.Effect<Option.Option<Kept>, StoreUnavailable, R>
+  readonly get: (owner: string) => Option.Option<Kept>!StoreUnavailable!R
   readonly claim: (
     owner: string,
     nowMs: number,
     untilMs: number,
     recoverAnonymous?: boolean,
-  ) => Effect.Effect<string | false, StoreUnavailable, R>
-  readonly keep: (owner: string, answer: KeptAnswer, generation: string) => Effect.Effect<boolean, StoreUnavailable, R>
+  ) => (string | false)!StoreUnavailable!R
+  readonly keep: (owner: string, answer: KeptAnswer, generation: string) => boolean!StoreUnavailable!R
   readonly refuse: (
     owner: string,
     refusal: KeptRefusal,
     nextReadAtMs: number,
     via: Via | undefined,
     generation: string,
-  ) => Effect.Effect<boolean, StoreUnavailable, R>
+  ) => boolean!StoreUnavailable!R
 }
 
 const iso = (ms: number) => new Date(ms).toISOString()
@@ -75,15 +75,14 @@ const keptOf = (row: Row): Kept => ({
 
 /** Postgres-backed profile cache store. */
 export const postgres = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>): ProfileStore<R> => {
-  const run = <A>(op: StoreUnavailable["op"], query: (sql: SqlClient.SqlClient) => Effect.Effect<A, unknown>) =>
+  const run = <A>(op: StoreUnavailable["op"], query: (sql: SqlClient.SqlClient) => A!unknown) =>
     (effect {
       const sql = try SqlClient.SqlClient
       return try query(sql)
-    }).pipe(
-      Effect.provide(database),
-      Effect.mapError(() => new StoreUnavailable({ op })),
-      Effect.withSpan(`profile.store.${op}`),
-    )
+    })
+      |> Effect.provide(%, database)
+      |> Effect.mapError(%, () => new StoreUnavailable({ op }))
+      |> Effect.withSpan(%, `profile.store.${op}`)
   return {
     get: (owner) =>
       run("get", (sql) =>

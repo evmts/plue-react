@@ -432,7 +432,7 @@ export function makeRoutes<E, R>(options: {
     if (pathname === ONE_TIME_AUTH_REDEEM_ROUTE) {
       const token = typeof body.token === "string" ? body.token.trim() : ""
       const redeemed = try Effect.result(
-        redeemOneTimeToken({ origin, token }).pipe(Effect.provide(options.database)),
+        redeemOneTimeToken({ origin, token }) |> Effect.provide(%, options.database),
       )
       if (redeemed._tag === "Failure") {
         const err = redeemed.failure
@@ -507,7 +507,7 @@ export function makeRoutes<E, R>(options: {
         scopes,
         ttlSeconds,
         label,
-      }).pipe(Effect.provide(options.database)),
+      }) |> Effect.provide(%, options.database),
     )
     if (minted._tag === "Failure") {
       const err = minted.failure

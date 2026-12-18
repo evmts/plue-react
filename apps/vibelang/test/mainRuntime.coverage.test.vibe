@@ -161,8 +161,8 @@ describe("page listeners", () => {
     const ended: Array<string> = []
     const watched = Layer.effect(Actions, map(Actions, (base) => ({
       list: base.list, commands: base.commands, runs: base.runs, read: base.read, start: base.start, command: base.command, rerun: base.rerun, cancel: base.cancel,
-      follow: (id: string) => base.follow(id).pipe(Stream.ensuring(sync(() => { ended.push(id) }))),
-    }))).pipe(Layer.provide(MockActions({ actor: "person" })))
+      follow: (id: string) => base.follow(id) |> Stream.ensuring(%, sync(() => { ended.push(id) })),
+    }))) |> Layer.provide(%, MockActions({ actor: "person" }))
     const seen = try started(quiet({ actions: { ...initialActions, runs: [run] } }), watched)
     try settled(() => { expect(ended).toContain("gone"); expect(seen.model.actions?.disconnected).toEqual(["gone"]) })
     const answered = try witnessed(seen)
@@ -203,7 +203,7 @@ describe("a backend that fails", () => {
 
 
 it.live("a run cancelled by another client settles in the page after its first follow is lost", () => scoped(effect {
-  const services = MockActions({ role: "contributor", actor: "person" }).pipe(Layer.provideMerge(MockFactory))
+  const services = MockActions({ role: "contributor", actor: "person" }) |> Layer.provideMerge(%, MockFactory)
   provide services {
     const factory = try FactoryService
     const actions = try Actions
@@ -225,7 +225,7 @@ it.live("a run cancelled by another client settles in the page after its first f
 }))
 
 it.live("a follow that closes without a settlement reports disconnection", () => scoped(effect {
-  const services = MockActions({ role: "contributor", actor: "person" }).pipe(Layer.provideMerge(MockFactory))
+  const services = MockActions({ role: "contributor", actor: "person" }) |> Layer.provideMerge(%, MockFactory)
   provide services {
     const factory = try FactoryService
     const actions = try Actions
@@ -239,7 +239,7 @@ it.live("a follow that closes without a settlement reports disconnection", () =>
 }))
 
 it.live("another run settling does not restart a lost follow", () => scoped(effect {
-  const services = MockActions({ role: "contributor", actor: "person" }).pipe(Layer.provideMerge(MockFactory))
+  const services = MockActions({ role: "contributor", actor: "person" }) |> Layer.provideMerge(%, MockFactory)
   provide services {
     const factory = try FactoryService
     const actions = try Actions

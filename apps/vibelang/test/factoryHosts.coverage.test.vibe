@@ -16,12 +16,18 @@ const blank = { number: 0, parent: 0, title: "", text: "", assignee: "", example
 
 /** The issue flows on a memory engine over `host`, as a worker hosts them, with the execution id the caller picks. */
 effect function issueEngine(host: IssueHost.Shape) {
-  const context = try Layer.build(issueRegistration.pipe(Layer.provideMerge(FlowEngine.layerMemory), Layer.provide(Layer.succeed(IssueHost, host)), Layer.provide(WebCrypto.layer)))
+  const context = try Layer.build(issueRegistration
+    |> Layer.provideMerge(%, FlowEngine.layerMemory)
+    |> Layer.provide(%, Layer.succeed(IssueHost, host))
+    |> Layer.provide(%, WebCrypto.layer))
   const engine = Context.get(context, FlowRuntime.FlowRuntime)
   return (executionId: string, payload: IssueRequest) => engine.execute(issueFlows.find((flow) => flow._tag === `vibelang/issues/${payload.op}`)!, { executionId, payload })
 }
 effect function wikiEngine(host: WikiHost.Shape) {
-  const context = try Layer.build(wikiEditRegistration.pipe(Layer.provideMerge(FlowEngine.layerMemory), Layer.provide(Layer.succeed(WikiHost, host)), Layer.provide(WebCrypto.layer)))
+  const context = try Layer.build(wikiEditRegistration
+    |> Layer.provideMerge(%, FlowEngine.layerMemory)
+    |> Layer.provide(%, Layer.succeed(WikiHost, host))
+    |> Layer.provide(%, WebCrypto.layer))
   const engine = Context.get(context, FlowRuntime.FlowRuntime)
   return (executionId: string, payload: { op: "read" | "save" | "propose" | "draft"; page: string; base: string; text: string; key: string }) =>
     engine.execute(wikiEditFlows.find((flow) => flow._tag === `vibelang/wiki/${payload.op}`)!, { executionId, payload })

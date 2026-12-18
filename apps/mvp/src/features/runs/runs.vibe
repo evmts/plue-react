@@ -119,7 +119,7 @@ export class Runs extends Context.Service<Runs, { readonly queries: RunsQueries;
       const steerSent = try sentQuery(writes)
       const context = try Effect.context<RunsStore | FlowDispatch | RunsNavigation | BrowserEngine.BrowserEngine | RunSteers | SteerWrites>()
       const { runPromise: promise, runFork } = runners(context, "runs")
-      const dispatch = (effect: Effect.Effect<void, never, RunsStore | FlowDispatch | RunsNavigation | BrowserEngine.BrowserEngine>) =>
+      const dispatch = (effect: void!never!(RunsStore | FlowDispatch | RunsNavigation | BrowserEngine.BrowserEngine)) =>
         void runFork(effect)
       return Runs.of({
         queries: {

@@ -17,7 +17,7 @@ const optionsOf = (element: Readonly<Record<string, unknown>>): ReadonlyArray<st
  * answer id is the UUID v5 of the repository, the document and the element itself: the same element always has the same
  * id, so a second press, or a press retried after a lost reply, records one answer; a changed element is a new item.
  */
-export const itemsOf = (repo: string, document: string, body: unknown): Effect.Effect<ReadonlyArray<FeedItem>> =>
+export const itemsOf = (repo: string, document: string, body: unknown): ReadonlyArray<FeedItem>!! =>
   (effect {
     if (!Array.isArray(body)) return []
     const [owner = "", name = ""] = repo.split("/")
@@ -47,4 +47,6 @@ export const itemsOf = (repo: string, document: string, body: unknown): Effect.E
       })
     }
     return items
-  }).pipe(Effect.provide(WebCrypto.layer), Effect.orDie)
+  })
+    |> Effect.provide(%, WebCrypto.layer)
+    |> Effect.orDie(%)

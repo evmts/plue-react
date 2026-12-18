@@ -30,7 +30,7 @@ export const RequestAction = Flow.make("vibelang/actions/Request", {
   description: "Records a registered action request and dispatches its durable run.",
   modelInvocable: false,
   error: Unreachable, payload: { request: RunRequest }, success: Schema.NullOr(Schema.String),
-  body: Node.capture({}, (payload) => IndexRequest.call(payload).pipe(Node.andThen(StartRequest.call(payload)))),
+  body: Node.capture({}, (payload) => IndexRequest.call(payload) |> Node.andThen(%, StartRequest.call(payload))),
 })
 export const CancelAction = Flow.make("vibelang/actions/Cancel", {
   description: "Cancels a registered action through its run's durable engine.",
@@ -41,10 +41,9 @@ export const CancelAction = Flow.make("vibelang/actions/Cancel", {
 
 /** Logs and counts a start refused because its id's journal holds a different request; fixed names only. */
 function identityConflict() {
-  return Effect.logWarning("vibelang.actions.start").pipe(
-    Effect.annotateLogs({ outcome: "conflict" }),
-    Effect.andThen(Metric.update(Metric.counter("vibelang_action_start_conflicts", { incremental: true }), 1)),
-  )
+  return Effect.logWarning("vibelang.actions.start")
+    |> Effect.annotateLogs(%, { outcome: "conflict" })
+    |> Effect.andThen(%, Metric.update(Metric.counter("vibelang_action_start_conflicts", { incremental: true }), 1))
 }
 
 const routeKey = (id: string) => `action-root/${id}`
@@ -91,16 +90,15 @@ export function directory(hostId: string, storage: Storage, runs: Runs, authorit
         ...(postFlow(request.flow) ? { [routeKey(replyChildId(request.id))]: request.id } : {}),
       })), null)),
       StartRequest.toLayer(() => runs.start(request, currentRole)),
-    ))).pipe(Layer.provide(ObjectDatabase.layer(storage)))
+    ))) |> Layer.provide(%, ObjectDatabase.layer(storage))
     return try Effect.orDie(Effect.provide(effect {
-      return try (try FlowRuntime.FlowRuntime).execute(RequestAction, { executionId: `request/${request.id}`, payload: { request } }).pipe(
+      return try ((try FlowRuntime.FlowRuntime).execute(RequestAction, { executionId: `request/${request.id}`, payload: { request } })
         // A start refused before its run object stored the request (`input`, `forbidden`) leaves only this journal's
         // record of it, so a different request under that id is refused here, as the check above refuses a stored one.
-        Effect.catchCause((cause) => {
+        |> Effect.catchCause(%, (cause) => {
           const reason = cause.reasons.length === 1 ? cause.reasons.find(Cause.isDieReason) : undefined
           return reason?.defect instanceof FlowRuntime.ExecutionIdentityConflict ? Effect.as(identityConflict(), "conflict") : Effect.failCause(cause)
-        }),
-      )
+        }))
     }, runtime))
   }
   const start = (request: RunRequest, role: Role) => Semaphore.withPermits(starts, 1)(submit(request, role))
@@ -113,7 +111,7 @@ export function directory(hostId: string, storage: Storage, runs: Runs, authorit
     if (!allowed(currentRole, registration(parent))) return "forbidden"
     const runtime = CloudflareRuntime.layer({ hostId, executionId: `cancel/${id}`, flow: CancelAction._tag }, Interpreter.layerWithImplementations(CancelAction,
       CancelRun.toLayer((p) => runs.cancel(p.id, currentRole, owner)),
-    )).pipe(Layer.provide(ObjectDatabase.layer(storage)))
+    )) |> Layer.provide(%, ObjectDatabase.layer(storage))
     return try Effect.orDie(Effect.provide(effect {
       return try (try FlowRuntime.FlowRuntime).execute(CancelAction, { executionId: `cancel/${id}`, payload: { id } })
     }, runtime))

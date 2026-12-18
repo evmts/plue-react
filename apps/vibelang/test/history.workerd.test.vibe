@@ -18,7 +18,7 @@ effect function at(origin: string, path: string, body?: string) {
   const client = try HttpClient.HttpClient
   return try client.execute(body === undefined
     ? HttpClientRequest.get(origin + path)
-    : HttpClientRequest.post(origin + path).pipe(HttpClientRequest.bodyText(body, "application/json")))
+    : (HttpClientRequest.post(origin + path) |> HttpClientRequest.bodyText(%, body, "application/json")))
 }
 
 describe("the History object in local workerd", () => {

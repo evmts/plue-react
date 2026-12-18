@@ -38,7 +38,7 @@ export class BranchClient extends Context.Service<
       readonly request?: string
       /** When the person opened the branch, in milliseconds since the epoch. */
       readonly openedAt?: number
-    }) => Effect.Effect<Tracked, TrackRefused>
+    }) => Tracked!TrackRefused
   }
 >()("@smthrs/mvp/branch/BranchClient") {
   /** The client over the host's `HttpClient`: `200` or `201` with the branch; anything else is refused. */
@@ -50,9 +50,9 @@ export class BranchClient extends Context.Service<
         return BranchClient.of({
           track: Effect.fn("branch.track.post")(function* (branch) {
             return yield* effect {
-              const response = try client.execute(
-                HttpClientRequest.post(`${options.origin}${BRANCHES_ROUTE}${branch.create === true ? "" : "?optional=true"}`).pipe(HttpClientRequest.bodyJsonUnsafe(branch)),
-              ).pipe(Effect.mapError(() => new TrackRefused({})))
+              const response = try (client.execute(
+                HttpClientRequest.post(`${options.origin}${BRANCHES_ROUTE}${branch.create === true ? "" : "?optional=true"}`) |> HttpClientRequest.bodyJsonUnsafe(%, branch),
+              ) |> Effect.mapError(%, () => new TrackRefused({})))
               try Effect.annotateCurrentSpan({ "http.response.status_code": response.status })
               const state = response.headers["x-branch-state"]
               if (response.status === 204 && (state === "forbidden" || state === "not_found")) {
@@ -65,10 +65,9 @@ export class BranchClient extends Context.Service<
                   ...Option.match(body, { onNone: () => ({}), onSome: ({ code }) => ({ code }) }),
                 })
               }
-              return try response.json.pipe(
-                Effect.flatMap(decodeTracked),
-                Effect.mapError(() => new TrackRefused({ status: response.status })),
-              )
+              return try (response.json
+                |> Effect.flatMap(%, decodeTracked)
+                |> Effect.mapError(%, () => new TrackRefused({ status: response.status })))
             }
           }, (effect) =>
             // Interrupting the request aborts its fetch, so a stalled body stops too.
@@ -92,7 +91,7 @@ export class BranchWrites extends Context.Service<
   BranchWrites,
   {
     /** `POST .../writes`: `202` took the write, `200` had it already; anything else is refused with its status and code. */
-    readonly send: (owner: string, name: string, write: BranchWrite) => Effect.Effect<void, TrackRefused>
+    readonly send: (owner: string, name: string, write: BranchWrite) => void!TrackRefused
   }
 >()("@smthrs/mvp/branch/BranchWrites") {
   /** The client over the host's `HttpClient`. */
@@ -104,9 +103,9 @@ export class BranchWrites extends Context.Service<
         return BranchWrites.of({
           send: Effect.fn("branch.write.post")(function* (owner, name, write) {
             return yield* effect {
-              const response = try client.execute(
-                HttpClientRequest.post(`${options.origin}${(try Effect.sync(() => writesRoute(owner, name)))}`).pipe(HttpClientRequest.bodyJsonUnsafe(write)),
-              ).pipe(Effect.mapError(() => new TrackRefused({})))
+              const response = try (client.execute(
+                HttpClientRequest.post(`${options.origin}${(try Effect.sync(() => writesRoute(owner, name)))}`) |> HttpClientRequest.bodyJsonUnsafe(%, write),
+              ) |> Effect.mapError(%, () => new TrackRefused({})))
               try Effect.annotateCurrentSpan({ "http.response.status_code": response.status, op: write.op })
               if (response.status === 200 || response.status === 202) return
               // A body that can't be read, or isn't a refusal, names no code.

@@ -24,7 +24,7 @@ it.live("accounts/random-role-sequences", () => run("accounts/random-role-sequen
   const accounts = try MockAccounts.make()
   // The oracle's own ledger: the seed grants plus every grant the mock actually records. A grant that matches the
   // target's current role is a recorded nothing, and participation never overrides an explicit grant.
-  const grants = new Map((try Stream.runCollect(accounts.events(-1).pipe(Stream.take(4)))).reduce(apply, empty).roles.map((grant) => [grant.id, grant.role]))
+  const grants = new Map((try Stream.runCollect(accounts.events(-1) |> Stream.take(%, 4))).reduce(apply, empty).roles.map((grant) => [grant.id, grant.role]))
   const people = ["1", "2", "3", "4", "5"]
   const modelRole = (id: string) => grants.get(id) ?? "new"
   for (const step of steps) {
@@ -50,7 +50,7 @@ it.live("accounts/random-role-sequences", () => run("accounts/random-role-sequen
       if (modelRole(target) !== step.grant) grants.set(target, step.grant)
     }
   }
-  const events = try Stream.runCollect(accounts.events(-1).pipe(Stream.take(4)))
+  const events = try Stream.runCollect(accounts.events(-1) |> Stream.take(%, 4))
   if (events.length !== 4 || events.some((event, at) => event.seq !== at + 1)) return false
   const ledger = events.reduce(apply, empty)
   return roleOf(ledger.roles, "1") === "maintainer" && roleOf(ledger.roles, "4") === "contributor"
@@ -93,7 +93,7 @@ it.live("accounts/live-events", () => run("accounts/live-events", Schema.Struct(
   const signedIn = try accounts.choose("maintainer")
   if (!("ledger" in signedIn)) return false
   const last = signedIn.ledger.seq
-  const follower = fork Stream.runCollect(accounts.events(last).pipe(Stream.take(1)))
+  const follower = fork Stream.runCollect(accounts.events(last) |> Stream.take(%, 1))
   // Let the follower subscribe before the grant is published.
   try sleep("20 millis")
   // A person the fixture never had: any role but `new` is a change, and `new` is refused as no change.
@@ -101,11 +101,11 @@ it.live("accounts/live-events", () => run("accounts/live-events", Schema.Struct(
   const refused = try exit(accounts.grant(person, role))
   if (role === "new") {
     try Fiber.interrupt(follower)
-    return refused._tag === "Failure" || (try Stream.runCollect(accounts.events(-1).pipe(Stream.take(last)))).length === last
+    return refused._tag === "Failure" || (try Stream.runCollect(accounts.events(-1) |> Stream.take(%, last))).length === last
   }
   if (refused._tag === "Failure") return false
   const seen = Array.from(try join follower)
-  const replayed = Array.from(try Stream.runCollect(accounts.events(-1).pipe(Stream.take(last + 1))))
+  const replayed = Array.from(try Stream.runCollect(accounts.events(-1) |> Stream.take(%, last + 1)))
   return seen.length === 1 && seen[0]!.seq === last + 1 && same(seen[0], replayed.at(-1))
 }))
 

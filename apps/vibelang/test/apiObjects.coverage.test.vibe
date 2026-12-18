@@ -68,8 +68,9 @@ effect function serverRequest(path: string, headers: Record<string, string> = {}
 
 /** `member` of the `kind` object `name`, called as its namespace's stub would. */
 function call(w: World, kind: Kind, name: string, member: string, ...args: Array<unknown>) {
-  return Effect.flatMap(w.object(kind, name), (api) => (api[member] as (...input: Array<unknown>) => Effect.Effect<unknown, unknown, RuntimeContext | Scope.Scope>)(...args))
-    .pipe(Effect.provideService(RuntimeContext, runtime), Effect.scoped)
+  return Effect.flatMap(w.object(kind, name), (api) => (api[member] as (...input: Array<unknown>) => unknown!unknown!(RuntimeContext | Scope.Scope))(...args))
+    |> Effect.provideService(%, RuntimeContext, runtime)
+    |> Effect.scoped(%)
 }
 
 const POST = { clientId: "c1", name: "Guest", text: "Hello" }
@@ -151,7 +152,7 @@ describe("signed in", () => {
     const request = try serverRequest("/events?after=x")
     for (const [kind, name] of [["conversation", "room0"], ["history", "vibelang"]] as const) {
       const api = try w.object(kind, name)
-      const response = HttpServerResponse.toWeb((try Effect.provideService(api.fetch as Effect.Effect<HttpServerResponse.HttpServerResponse>, HttpServerRequest.HttpServerRequest, request)) as never)
+      const response = HttpServerResponse.toWeb((try Effect.provideService(api.fetch as HttpServerResponse.HttpServerResponse!!, HttpServerRequest.HttpServerRequest, request)) as never)
       expect(response.headers.get("content-type")).toBe("text/event-stream")
       try promise(() => response.body!.cancel())
     }
@@ -275,9 +276,11 @@ describe("signed in", () => {
     const identityOf = effect (props: Record<string, unknown>, cookie: string) => {
       const request = try serverRequest("/api/sandboxes/room0", cookie === "" ? {} : { cookie, origin: ORIGIN })
       const identity = sandboxIdentityOf(w.namespaces.accounts, succeed(props))
-      return try withAbsentGitHub(effect {
+      return try (withAbsentGitHub(effect {
         return { principal: try identity.request(), maintainer: try identity.role("1"), stranger: try identity.role("2") }
-      }).pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, request), Effect.provideService(RuntimeContext, runtime))
+      })
+        |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, request)
+        |> Effect.provideService(%, RuntimeContext, runtime))
     }
     expect(try identityOf({ actionOwner: "1" }, "")).toEqual({ principal: { owner: "1", role: "maintainer" }, maintainer: "maintainer", stranger: "viewer" })
     expect(try identityOf({ actionOwner: "2" }, "")).toEqual({ principal: { owner: "2", role: "viewer" }, maintainer: "maintainer", stranger: "viewer" })
@@ -345,7 +348,7 @@ it.effect("the health route waits for the actual instance while a cold initializ
   try TestClock.adjust("299 millis")
   const before = pending.pollUnsafe()
   try TestClock.adjust("1 millis")
-  const response = HttpServerResponse.toWeb(try Fiber.join(pending))
+  const response = HttpServerResponse.toWeb(join pending)
   const body = try promise(() => response.json()) as { objects: Record<string, { startup: string; objectId: string }> }
   try Effect.try(() => {
     expect(before).toBeUndefined()
@@ -375,7 +378,9 @@ describe("the public object health route", () => {
     const w = try world(false, 1000000, "unusable")
     // One fetch handler, as the deployed Worker builds once: `w.fetchOf` builds a new one per request.
     const handler = apiFetch({ conversations: w.namespaces.conversation, accounts: w.namespaces.accounts, actions: w.namespaces.actions, histories: w.namespaces.history, budgets: w.namespaces.budget }, signedOutGateway as never, "fuzz-commit", succeed({}))
-    const request = () => handler.pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromClientRequest(HttpClientRequest.get(`${ORIGIN}/api/health/objects`))), Effect.provideService(RuntimeContext, runtime))
+    const request = () => handler
+      |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromClientRequest(HttpClientRequest.get(`${ORIGIN}/api/health/objects`)))
+      |> Effect.provideService(%, RuntimeContext, runtime)
     const answers = try all(Array.from({ length: 8 }, request), { concurrency: "unbounded" })
     const bodies = try all(answers.map((answer) => promise(() => HttpServerResponse.toWeb(answer).json())))
     expect(answers.map((answer) => answer.status)).toEqual(Array.from({ length: 8 }, () => 200))
@@ -394,9 +399,10 @@ describe("a visitor's daily allowance of posts", () => {
     let sent = 0
     const post = effect (address: string) => {
       const text = JSON.stringify({ clientId: `c${++sent}`, name: "Guest", text: "Hello" })
-      const request = HttpClientRequest.post(`${ORIGIN}/api/conversations/visit${sent}/posts`).pipe(
-        HttpClientRequest.setHeader("cf-connecting-ip", address), HttpClientRequest.bodyText(text, "application/json"), HttpClientRequest.setHeader("content-length", String(text.length)),
-      )
+      const request = HttpClientRequest.post(`${ORIGIN}/api/conversations/visit${sent}/posts`)
+        |> HttpClientRequest.setHeader(%, "cf-connecting-ip", address)
+        |> HttpClientRequest.bodyText(%, text, "application/json")
+        |> HttpClientRequest.setHeader(%, "content-length", String(text.length))
       const response = HttpServerResponse.toWeb(try w.fetchOf(HttpServerRequest.fromWeb(try HttpClientRequest.toWeb(request)), {}))
       return [response.status, try promise(() => response.json())] as const
     }

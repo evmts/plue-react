@@ -100,7 +100,7 @@ function recordingEngine(executed: Array<string>, fault?: Refused | Unavailable 
       return fault === undefined ? real.execute(flow, options as never) : Effect.fail(fault)
     }) as unknown as typeof real.execute
     return { ...real, execute }
-  }).pipe(Layer.provide(FlowEngine.layerMemory))
+  }) |> Layer.provide(%, FlowEngine.layerMemory)
 }
 
 /** Advances the virtual clock `seconds` seconds, one at a time, letting the engine's real promises settle between. */

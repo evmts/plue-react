@@ -41,7 +41,7 @@ export const liveSpecificationReviewers = Layer.effect(SpecificationReviewers, e
       const instance = try FlowRuntime.FlowInstance
       const admission = try Action.make({ name: "vibelang/specification/admit", success: Schema.Struct({ day: Schema.String, admitted: Schema.Boolean }), error: IssueFailure, execute: effect {
         const day = dayOf(try Clock.currentTimeMillis)
-        return { day, admitted: try spend.admit(day, `specification/${instance.executionId}`, REVIEW_CEILING).pipe(Effect.mapError(() => new IssueFailure({ reason: "budget" }))) }
+        return { day, admitted: try (spend.admit(day, `specification/${instance.executionId}`, REVIEW_CEILING) |> Effect.mapError(%, () => new IssueFailure({ reason: "budget" }))) }
       } })
       if (!admission.admitted) throw new IssueFailure({ reason: "budget", unwritten: true })
       // An empty policy is valid, so making the meter cannot fail.
@@ -53,10 +53,10 @@ export const liveSpecificationReviewers = Layer.effect(SpecificationReviewers, e
         }
       })
       const usage = meter.usageOf(instance.executionId) catch effect () => {
-        try Effect.logWarning("vibelang.budget.usage").pipe(Effect.annotateLogs({ outcome: "unavailable" }))
+        try (Effect.logWarning("vibelang.budget.usage") |> Effect.annotateLogs(%, { outcome: "unavailable" }))
         return { tokens: 0, calls: 0, unreported: 1 }
       }
-      try Effect.tapError(effect { try Action.make({ name: "vibelang/specification/spend", error: IssueFailure, retryPolicy: draftSpend, execute: spend.spend(admission.day, `specification/${instance.executionId}`, usage.tokens, usageReported(usage.calls, usage.unreported), REVIEW_CEILING).pipe(Effect.mapError(() => new IssueFailure({ reason: "budget" }))) }) }, () => draftSpendFailed("specification"))
+      try Effect.tapError(effect { try Action.make({ name: "vibelang/specification/spend", error: IssueFailure, retryPolicy: draftSpend, execute: spend.spend(admission.day, `specification/${instance.executionId}`, usage.tokens, usageReported(usage.calls, usage.unreported), REVIEW_CEILING) |> Effect.mapError(%, () => new IssueFailure({ reason: "budget" })) }) }, () => draftSpendFailed("specification"))
       if (result._tag === "Failure") {
         // The ledger could not record a model call (its answer is sealed, so a retry pays the ledger, not the
         // provider): the budget's failure, logged and counted like a failed settlement.

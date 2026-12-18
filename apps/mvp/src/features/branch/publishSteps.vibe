@@ -57,9 +57,8 @@ export const writeFailure = (refused: TrackRefused) =>
 
 /** The selection for the request's operation; one the route answered for another operation is refused. */
 export const select = (origin: string) => (request: OperationRequest) =>
-  selection(origin, { owner: request.owner, name: request.name, operation: request.operation }).pipe(
-    Effect.filterOrFail((selection) => selection.operation === request.operation, invalid),
-  )
+  selection(origin, { owner: request.owner, name: request.name, operation: request.operation })
+    |> Effect.filterOrFail(%, (selection) => selection.operation === request.operation, invalid)
 
 const PublishCall = Schema.Struct({ title: Title, body: Body })
 const UpdateCall = Schema.Struct({ method: Schema.Literals(["merge", "rebase"]) })
@@ -71,27 +70,27 @@ export const evaluate = (state: typeof EvaluateOperation.payloadSchema.Type) =>
     if (selection.runtime !== RealmFlow.version || (try Effect.orDie(Effect.try({ try: () => digestSync(selection.source), catch: (error) => error }))) !== selection.digest || state.receipts.length > 1) {
       throw invalid()
     }
-    const result = try RealmFlow.step({
+    const result = try (RealmFlow.step({
       source: selection.source,
       expectedTag: selection.tag,
       payload: request.operation === "publish" ? { title: request.title ?? "", body: request.body ?? "" } : {},
       allowedActions: selection.allowed,
       receipts: state.receipts,
-    }).pipe(Effect.mapError(invalid))
+    }) |> Effect.mapError(%, invalid))
     try Metric.update(Metric.withAttributes(steps, { operation: request.operation, outcome: result._tag }), 1)
-    try Effect.logInfo("branch.operation.evaluate").pipe(Effect.annotateLogs({ operation: request.operation, outcome: result._tag }))
+    try (Effect.logInfo("branch.operation.evaluate") |> Effect.annotateLogs(%, { operation: request.operation, outcome: result._tag }))
     if (result._tag === "Action") {
       if (state.receipts.length !== 0) throw invalid()
       return result
     }
     const receipt = state.receipts[0]
     if (receipt?.outcome._tag !== "Success") throw invalid()
-    const recorded = try Schema.decodeUnknownEffect(Submitted)(receipt.outcome.value).pipe(Effect.mapError(invalid))
+    const recorded = try (Schema.decodeUnknownEffect(Submitted)(receipt.outcome.value) |> Effect.mapError(%, invalid))
     if (recorded.writeId !== request.request || recorded.branchId !== request.branchId) throw invalid()
-    const value = try Schema.decodeUnknownEffect(Submitted)(result.value).pipe(Effect.mapError(invalid))
+    const value = try (Schema.decodeUnknownEffect(Submitted)(result.value) |> Effect.mapError(%, invalid))
     if (value.writeId !== recorded.writeId || value.branchId !== recorded.branchId) throw invalid()
     return { _tag: "Complete" as const, value }
-  }).pipe(Effect.withSpan("branch.operation.evaluate"))
+  }) |> Effect.withSpan(%, "branch.operation.evaluate")
 
 /** The flow supplies the title and body, or the method; the host fixes the branch, the write's id and the session. */
 export const call = ({ state, call }: typeof CallOperation.payloadSchema.Type) =>
@@ -101,39 +100,35 @@ export const call = ({ state, call }: typeof CallOperation.payloadSchema.Type) =
       throw invalid()
     }
     const write: BranchWrite = request.operation === "publish"
-      ? try Schema.decodeUnknownEffect(PublishCall)(call.payload).pipe(
-        Effect.mapError(invalid),
-        Effect.map((asked) => ({ writeId: request.request, op: "branch/publish" as const, branchId: request.branchId, title: asked.title, body: asked.body })),
-      )
-      : try Schema.decodeUnknownEffect(UpdateCall)(call.payload).pipe(
-        Effect.mapError(invalid),
-        Effect.map((asked) => ({ writeId: request.request, op: "branch/update" as const, branchId: request.branchId, method: asked.method })),
-      )
+      ? try (Schema.decodeUnknownEffect(PublishCall)(call.payload)
+        |> Effect.mapError(%, invalid)
+        |> Effect.map(%, (asked) => ({ writeId: request.request, op: "branch/publish" as const, branchId: request.branchId, title: asked.title, body: asked.body })))
+      : try (Schema.decodeUnknownEffect(UpdateCall)(call.payload)
+        |> Effect.mapError(%, invalid)
+        |> Effect.map(%, (asked) => ({ writeId: request.request, op: "branch/update" as const, branchId: request.branchId, method: asked.method })))
     const sent = try Effect.result((try BranchWrites).send(request.owner, request.name, write))
     const outcome = sent._tag === "Success" ? "sent" : (() => {
       const failure = writeFailure(sent.failure)
       return failure._tag === "@smthrs/mvp/branch/BranchTrackRefused" ? failure.reason : "unavailable"
     })()
     try Metric.update(Metric.withAttributes(steps, { operation: request.operation, outcome }), 1)
-    try Effect.logWithLevel(sent._tag === "Success" ? "Info" : "Warn")("branch.operation.call").pipe(
-      Effect.annotateLogs({ operation: request.operation, outcome }),
-    )
+    try (Effect.logWithLevel(sent._tag === "Success" ? "Info" : "Warn")("branch.operation.call")
+      |> Effect.annotateLogs(%, { operation: request.operation, outcome }))
     if (sent._tag === "Failure") throw writeFailure(sent.failure)
     return { ...call, outcome: { _tag: "Success" as const, value: { writeId: request.request, branchId: request.branchId } } }
-  }).pipe(Effect.withSpan("branch.operation.call"))
+  }) |> Effect.withSpan(%, "branch.operation.call")
 
 /** Runs the operation as a child of the caller's durable step, under an identity every retry of the step shares. */
 export const run = (request: OperationRequest) =>
   effect {
-    return try (try FlowRuntime.FlowRuntime).execute(OperationStart, {
+    return try ((try FlowRuntime.FlowRuntime).execute(OperationStart, {
       executionId: `branch-operation:${request.request}`,
       payload: request,
-    }).pipe(
-      Effect.catchDefect(() => Effect.fail(new BranchTrackUnavailable())),
-      Effect.mapError((error) =>
+    })
+      |> Effect.catchDefect(%, () => Effect.fail(new BranchTrackUnavailable()))
+      |> Effect.mapError(%, (error) =>
         error instanceof BranchTrackRefused || error instanceof BranchTrackUnavailable ? error : new BranchTrackUnavailable()
-      ),
-    )
+      ))
   }
 
 /**
@@ -158,7 +153,7 @@ const operate = (
       ...(request.body === undefined ? {} : { body: request.body }),
       request: writeId,
     })
-  }).pipe(Effect.withSpan(`branch.${operation}`))
+  }) |> Effect.withSpan(%, `branch.${operation}`)
 
 /** `branch/publish/request`. */
 export const requestPublish = (request: typeof PublishRequest.payloadSchema.Type) =>
@@ -174,7 +169,7 @@ export const requestUpdate = (request: typeof UpdateRequest.payloadSchema.Type) 
 export const requestResync = (request: typeof ResyncRequest.payloadSchema.Type) =>
   (effect {
     const { executionId } = try FlowRuntime.FlowInstance
-    const writeId = try Uuid.v5(CONVERSATION_NAMESPACE, `resync:${executionId}`).pipe(Effect.orDie)
+    const writeId = try (Uuid.v5(CONVERSATION_NAMESPACE, `resync:${executionId}`) |> Effect.orDie(%))
     const tracked = try requestTrack({ repo: request.repo, branch: request.branch })
     const [owner, name] = try Effect.sync(() => parts(request.repo))
     const sent = try Effect.result(
@@ -185,12 +180,11 @@ export const requestResync = (request: typeof ResyncRequest.payloadSchema.Type) 
       return failure._tag === "@smthrs/mvp/branch/BranchTrackRefused" ? failure.reason : "unavailable"
     })()
     try Metric.update(Metric.withAttributes(steps, { operation: "resync", outcome }), 1)
-    try Effect.logWithLevel(sent._tag === "Success" ? "Info" : "Warn")("branch.operation.call").pipe(
-      Effect.annotateLogs({ operation: "resync", outcome }),
-    )
+    try (Effect.logWithLevel(sent._tag === "Success" ? "Info" : "Warn")("branch.operation.call")
+      |> Effect.annotateLogs(%, { operation: "resync", outcome }))
     if (sent._tag === "Failure") throw writeFailure(sent.failure)
     return { writeId, branchId: tracked.branchId }
-  }).pipe(Effect.withSpan("branch.resync"))
+  }) |> Effect.withSpan(%, "branch.resync")
 
 /**
  * Registers `branch/publish`, `branch/update`, `branch/resync` and the selection lineage the first two run, asking
@@ -204,13 +198,15 @@ export const registrationAt = (origin: string) =>
     Layer.unwrap(Effect.map(HttpClient.HttpClient, (client) =>
       Interpreter.layerWithImplementations(
         OperationStart,
-        SelectOperation.toLayer((request) => select(origin)(request).pipe(Effect.provideService(HttpClient.HttpClient, client))),
+        SelectOperation.toLayer((request) => select(origin)(request) |> Effect.provideService(%, HttpClient.HttpClient, client)),
       ))),
     Interpreter.layerWithImplementations(
       OperationProgram,
       Layer.mergeAll(
-        EvaluateOperation.toLayer(evaluate).pipe(Layer.provide(RealmFlow.layerDefaultVariant)),
+        EvaluateOperation.toLayer(evaluate) |> Layer.provide(%, RealmFlow.layerDefaultVariant),
         CallOperation.toLayer(call),
       ),
     ),
-  ).pipe(Layer.provide(BranchClient.layer({ origin })), Layer.provide(BranchWrites.layer({ origin })))
+  )
+    |> Layer.provide(%, BranchClient.layer({ origin }))
+    |> Layer.provide(%, BranchWrites.layer({ origin }))

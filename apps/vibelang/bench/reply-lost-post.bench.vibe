@@ -28,15 +28,14 @@ effect function lostPost() {
   const logger = Logger.make((entry) => {
     if (entry.message === "vibelang.reply" || Array.isArray(entry.message) && entry.message.includes("vibelang.reply")) outcomes.push(entry.fiber.getRef(References.CurrentLogAnnotations).outcome)
   })
-  const flows = registration.pipe(
-    Layer.provideMerge(FlowEngine.layerMemory),
-    Layer.provide(Layer.mergeAll(
+  const flows = registration
+    |> Layer.provideMerge(%, FlowEngine.layerMemory)
+    |> Layer.provide(%, Layer.mergeAll(
       Layer.succeed(Replies, repliesOf(sequencer)), Layer.succeed(Tours, toursOf(sequencer, () => Effect.void)), Layer.succeed(Spend, spend), Layer.succeed(ChatModel, model),
       Layer.succeed(HistoryTools, { history: readerOver(() => unreachable("history"), () => unreachable("history")) }),
-    )),
-  )
+    ))
   const engine = Context.get(try Layer.build(flows), FlowRuntime.FlowRuntime)
-  const answer = try engine.execute(Reply, { executionId: "reply/m1", payload: { post: "m1" } }).pipe(Effect.provideService(Logger.CurrentLoggers, new Set([logger])))
+  const answer = try (engine.execute(Reply, { executionId: "reply/m1", payload: { post: "m1" } }) |> Effect.provideService(%, Logger.CurrentLoggers, new Set([logger])))
   return { answer, writes: (try Ref.get(writes)).length, asked, outcomes, entries: (try sequencer.read(0)).entries.length }
 }
 

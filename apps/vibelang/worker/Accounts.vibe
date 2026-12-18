@@ -75,17 +75,18 @@ const CheckedToken = Schema.Struct({ app: Schema.Struct({ client_id: Schema.Stri
  */
 export function appTokenCheck(http: HttpClient.HttpClient, options: { readonly apiBaseUrl: string; readonly clientId: string; readonly clientSecret: Redacted.Redacted<string> }) {
   return (token: Redacted.Redacted<string>): boolean!! => withSpan(effect {
-    const request = HttpClientRequest.post(`${options.apiBaseUrl}/applications/${encodeURIComponent(options.clientId)}/token`).pipe(
-      HttpClientRequest.basicAuth(options.clientId, Redacted.value(options.clientSecret)),
-      HttpClientRequest.setHeaders({ accept: "application/vnd.github+json", "user-agent": "vibelang-factory", "x-github-api-version": "2022-11-28" }),
-      HttpClientRequest.bodyJsonUnsafe({ access_token: Redacted.value(token) }),
-    )
+    const request = HttpClientRequest.post(`${options.apiBaseUrl}/applications/${encodeURIComponent(options.clientId)}/token`)
+      |> HttpClientRequest.basicAuth(%, options.clientId, Redacted.value(options.clientSecret))
+      |> HttpClientRequest.setHeaders(%, { accept: "application/vnd.github+json", "user-agent": "vibelang-factory", "x-github-api-version": "2022-11-28" })
+      |> HttpClientRequest.bodyJsonUnsafe(%, { access_token: Redacted.value(token) })
     const checked = effect {
       const response = try http.execute(request)
       if (response.status !== 200) return false
       const answer = try Schema.decodeUnknownEffect(CheckedToken)(try response.json)
       return answer.app.client_id === options.clientId
-    }.pipe(Effect.provideService(HttpClient.TracerPropagationEnabled, false), Effect.timeout("10 seconds"))
+    }
+      |> Effect.provideService(%, HttpClient.TracerPropagationEnabled, false)
+      |> Effect.timeout(%, "10 seconds")
     const issued = checked catch () => false
     try Metric.update(Metric.withAttributes(Metric.counter("vibelang_account_device_tokens", { incremental: true }), { outcome: issued ? "issued-here" : "foreign" }), 1)
     return issued
@@ -140,7 +141,7 @@ effect function readSetup() {
 }
 
 export function configured() {
-  return readSetup().pipe(Effect.catchCause(() => Effect.succeed(undefined)))
+  return readSetup() |> Effect.catchCause(%, () => Effect.succeed(undefined))
 }
 
 /** One project ledger and session store, owned by the Accounts Durable Object. */
@@ -212,7 +213,7 @@ export effect function make(hostId: string, storage: Storage, setup: Setup) {
     const live = try session(signed)
     const outcome = live === undefined ? "viewer" : "signed-in"
     try Metric.update(Metric.withAttributes(Metric.counter("vibelang_account_resolutions", { incremental: true }), { outcome }), 1)
-    try Effect.logInfo("vibelang.account.resolve").pipe(Effect.annotateLogs({ outcome }))
+    try (Effect.logInfo("vibelang.account.resolve") |> Effect.annotateLogs(%, { outcome }))
     if (live === undefined) return viewer
     const ledger = try sequencer.snapshot()
     return { id: live.value.id, login: live.value.login, role: roleOf(ledger.roles, live.value.id), ...(live.value.agent === true ? { agent: true } : {}), ledger } satisfies Identity
@@ -222,7 +223,7 @@ export effect function make(hostId: string, storage: Storage, setup: Setup) {
   const connectionKey = (id: string) => "delegation/" + id
   /** Device sign-ins hold no delegation path: an agent acting for a connected person stays unconnected. */
   const connections = {
-    forget: (id: string) => remove(connectionKey(id)).pipe(Effect.asVoid),
+    forget: (id: string) => remove(connectionKey(id)) |> Effect.asVoid(%),
     current: effect (signed: string | undefined) => {
       const live = try session(signed)
       if (live === undefined) return undefined
@@ -244,10 +245,10 @@ export effect function make(hostId: string, storage: Storage, setup: Setup) {
       const status = result !== null && typeof result === "object" && "status" in result ? Number(result.status) : 200
       const outcome = stepOutcome(status)
       try Metric.update(Metric.withAttributes(Metric.counter("vibelang_account_steps", { incremental: true }), { step, outcome }), 1)
-      try Effect.logInfo("vibelang.account").pipe(Effect.annotateLogs({ step, outcome }))
+      try (Effect.logInfo("vibelang.account") |> Effect.annotateLogs(%, { step, outcome }))
       return null
     }, "vibelang.account." + step)))
-    const runtime = CloudflareRuntime.layer({ hostId, executionId, flow: Mutation._tag, retention: EXECUTION_RETENTION }, registration).pipe(Layer.provide(ObjectDatabase.layer(storage)))
+    const runtime = CloudflareRuntime.layer({ hostId, executionId, flow: Mutation._tag, retention: EXECUTION_RETENTION }, registration) |> Layer.provide(%, ObjectDatabase.layer(storage))
     provide runtime {
       try Effect.orDie((try FlowRuntime.FlowRuntime).execute(Mutation, { executionId, payload: { step } }))
     }
@@ -255,15 +256,14 @@ export effect function make(hostId: string, storage: Storage, setup: Setup) {
   }
 
   // The flow owns read/retry deadlines. This boundary also bounds time queued behind an unrelated write.
-  const readResponse = <E, R>(work: HttpServerResponse.HttpServerResponse!E!R, method: string, budget: Duration.Input = "6 seconds") => method !== "GET" ? work : work.pipe(
-    Effect.timeout(budget),
-    Effect.catchTag("TimeoutError", () => effect {
+  const readResponse = <E, R>(work: HttpServerResponse.HttpServerResponse!E!R, method: string, budget: Duration.Input = "6 seconds") => method !== "GET" ? work : (work
+    |> Effect.timeout(%, budget)
+    |> Effect.catchTag(%, "TimeoutError", () => effect {
       try Metric.update(Metric.counter("vibelang_read_queue_deadline", { incremental: true }), 1)
       try Effect.logWarning("vibelang.read.queue.deadline")
       return json({ reason: "unavailable" }, 503)
-    }),
-    Effect.withSpan("vibelang.account.read"),
-  )
+    })
+    |> Effect.withSpan(%, "vibelang.account.read"))
 
   /**
    * A sign-in nobody finished leaves its row; the next start deletes every expired one, as the broker's own store
@@ -279,7 +279,7 @@ export effect function make(hostId: string, storage: Storage, setup: Setup) {
         if (pruned(typeof expires === "number" ? expires : undefined, now)) { try remove(key); count += 1 }
       }
     }
-    try Effect.logInfo("vibelang.account.prune").pipe(Effect.annotateLogs({ pruned: count }))
+    try (Effect.logInfo("vibelang.account.prune") |> Effect.annotateLogs(%, { pruned: count }))
   }
 
   effect function handle(bodyText: string) {
@@ -315,7 +315,7 @@ export effect function make(hostId: string, storage: Storage, setup: Setup) {
       const person = setup.github.user(token) catch () => null
       // The revocation is a durable action, so it runs as its own journaled step, also outside the lock.
       try mutation("revoke", GitHub.Auth.Broker.discard(setup.github, token))
-      try Effect.logInfo("vibelang.account.device").pipe(Effect.annotateLogs({ outcome: person === null ? "refused" : "issued" }))
+      try (Effect.logInfo("vibelang.account.device") |> Effect.annotateLogs(%, { outcome: person === null ? "refused" : "issued" }))
       if (person === null || !personId(Number.isSafeInteger(person.id), person.id)) return json({ error: "sign-in" }, 401)
       return try locked(mutation("device", effect {
         const id = String(person.id)
@@ -389,7 +389,7 @@ export effect function make(hostId: string, storage: Storage, setup: Setup) {
         const verifier = Redacted.value(try Effect.orDie(cipher.open(pending.verifier, contextOf(body.state, "pkce"))))
         return { broker, pending, signed: try broker.redemption({ claims: pending.claims, verifier }, body.code) }
       })
-      const person = "refusal" in claimed ? undefined : try Effect.orDie(claimed.broker.exchange(claimed.signed).pipe(Effect.provideService(HttpClient.HttpClient, http)))
+      const person = "refusal" in claimed ? undefined : try Effect.orDie(claimed.broker.exchange(claimed.signed) |> Effect.provideService(%, HttpClient.HttpClient, http))
       return try locked(mutation("callback", effect {
         if ("refusal" in claimed || person === undefined) return "refusal" in claimed ? claimed.refusal : json({ error: "sign-in" }, 400)
         const pending = claimed.pending
@@ -438,7 +438,7 @@ export effect function make(hostId: string, storage: Storage, setup: Setup) {
       return cookie(HttpServerResponse.empty({ status: 204, headers: noStore }), SESSION, "", 0)
     }))
     if (route === "role-events") {
-      const permitted = policy.authorize((try current(presented(request))).id, "people").pipe(Effect.as(true)) catch () => false
+      const permitted = (policy.authorize((try current(presented(request))).id, "people") |> Effect.as(%, true)) catch () => false
       if (!permitted) return json({ refusal: "forbidden" }, 403)
       const after = afterOf(url)
       return after === undefined ? json({ error: "after" }, 400) : eventStream(sequencer.follow(after))
@@ -452,7 +452,7 @@ export effect function make(hostId: string, storage: Storage, setup: Setup) {
       const body = decodeGrant(bodyText) catch () => undefined
       if (body === undefined) return json({ error: "body" }, 400)
       if (grantNeedsAuthority(actor.id, body.id)) {
-        const permitted = policy.authorize(actor.id, "roles").pipe(Effect.as(true)) catch () => false
+        const permitted = (policy.authorize(actor.id, "roles") |> Effect.as(%, true)) catch () => false
         if (!permitted) return json({ refusal: "forbidden" }, 403)
       }
       if (grantUnchanged(try sequencer.role(body.id), body.role)) return json({})
@@ -461,7 +461,7 @@ export effect function make(hostId: string, storage: Storage, setup: Setup) {
     }))
     if (route === "members") {
       const actor = try current(presented(request))
-      const permitted = policy.authorize(actor.id, "people").pipe(Effect.as(true)) catch () => false
+      const permitted = (policy.authorize(actor.id, "people") |> Effect.as(%, true)) catch () => false
       if (!permitted) return json({ refusal: "forbidden" }, 403)
       // One page of at most MEMBERS_PAGE people in id-key order; `after` is the last id of the page before, and
       // `x-vibelang-next` names this page's last id while more remain.
@@ -494,12 +494,16 @@ export effect function make(hostId: string, storage: Storage, setup: Setup) {
     draftWiki: effect (owner: string, page: string, ask: string, key: string) => {
       const authority: WikiAuthority.Shape = {
         current: effect () => ({ id: owner, login: "", role: try sequencer.role(owner) }),
-        authorize: (op) => policy.authorize(owner, wikiPolicyAction(op)).pipe(Effect.mapError(() => new WikiFailure({ reason: "forbidden" }))),
+        authorize: (op) => policy.authorize(owner, wikiPolicyAction(op)) |> Effect.mapError(%, () => new WikiFailure({ reason: "forbidden" })),
       }
-      const result = try Effect.result(Semaphore.withPermits(issueLock, 1)(executeWiki(hostId, storage, { op: "draft", page, base: "", text: ask, key }).pipe(Effect.provideService(WikiAuthority, authority), Effect.provideService(HttpClient.HttpClient, http))))
+      const result = try Effect.result(Semaphore.withPermits(issueLock, 1)(executeWiki(hostId, storage, { op: "draft", page, base: "", text: ask, key })
+        |> Effect.provideService(%, WikiAuthority, authority)
+        |> Effect.provideService(%, HttpClient.HttpClient, http)))
       return result._tag === "Failure" ? result.failure._tag === "WikiFailure" ? result.failure.reason : "unavailable" : null
     },
-    allowed: (actor: string, action: PolicyAction) => policy.authorize(actor, action).pipe(Effect.as(true), Effect.catch(() => succeed(false))),
+    allowed: (actor: string, action: PolicyAction) => policy.authorize(actor, action)
+      |> Effect.as(%, true)
+      |> Effect.catch(%, () => succeed(false)),
     fetch: effect {
       const request = try HttpServerRequest.HttpServerRequest
       const url = new URL(request.url, setup.origin)
@@ -523,11 +527,14 @@ export effect function make(hostId: string, storage: Storage, setup: Setup) {
             if (openOperation(op)) return
             const actor = try connections.current(presented(request))
             if (actor === undefined) throw new IssueFailure({ reason: "sign-in" })
-            try policy.authorize(actor.id, issuePolicyAction(op)).pipe(Effect.mapError(() => new IssueFailure({ reason: "forbidden" })))
+            try (policy.authorize(actor.id, issuePolicyAction(op)) |> Effect.mapError(%, () => new IssueFailure({ reason: "forbidden" })))
           },
         }
         const agent = try Config.option(Config.String("VIBELANG_AGENT_ASSIGNEE"))
-        return try readResponse(Semaphore.withPermits(issueLock, 1)(serveIssues(hostId, storage, { ...repository, agent: Option.getOrElse(agent, () => "") }, (person) => Effect.orDie(Semaphore.withPermits(lock, 1)(mutation("participation", effect { try sequencer.grant(person.id, person.id, "community", "participation") })))).pipe(Effect.provideService(IssueAuthority, authority), Effect.provideService(HttpClient.HttpClient, http), delegated)), request.method, "13 seconds")
+        return try readResponse(Semaphore.withPermits(issueLock, 1)(serveIssues(hostId, storage, { ...repository, agent: Option.getOrElse(agent, () => "") }, (person) => Effect.orDie(Semaphore.withPermits(lock, 1)(mutation("participation", effect { try sequencer.grant(person.id, person.id, "community", "participation") }))))
+          |> Effect.provideService(%, IssueAuthority, authority)
+          |> Effect.provideService(%, HttpClient.HttpClient, http)
+          |> delegated(%)), request.method, "13 seconds")
       }
       if (url.pathname === "/api/wiki") {
         if (!sameSiteRequest(url.origin, setup.origin, request.method, request.headers.origin)) return json({ error: "origin" }, 403)
@@ -546,15 +553,20 @@ export effect function make(hostId: string, storage: Storage, setup: Setup) {
             if (openOperation(op)) return
             const actor = try connections.current(presented(request))
             if (actor === undefined) throw new WikiFailure({ reason: "sign-in" })
-            try policy.authorize(actor.id, wikiPolicyAction(op)).pipe(Effect.mapError(() => new WikiFailure({ reason: "forbidden" })))
+            try (policy.authorize(actor.id, wikiPolicyAction(op)) |> Effect.mapError(%, () => new WikiFailure({ reason: "forbidden" })))
           },
         }
-        return try readResponse(Semaphore.withPermits(issueLock, 1)(serveWiki(hostId, storage).pipe(Effect.provideService(WikiAuthority, wikiAuthority), Effect.provideService(HttpClient.HttpClient, http), delegated)), request.method)
+        return try readResponse(Semaphore.withPermits(issueLock, 1)(serveWiki(hostId, storage)
+          |> Effect.provideService(%, WikiAuthority, wikiAuthority)
+          |> Effect.provideService(%, HttpClient.HttpClient, http)
+          |> delegated(%)), request.method)
       }
       if ((url.pathname === "/api/auth/device" || url.pathname === CALLBACK) && request.method === "POST") {
         if (!ownOrigin(url.origin, setup.origin) || !writeOriginAdmitted(request.method, request.headers.origin, setup.origin, url.pathname, request.headers["sec-fetch-site"])) return json({ error: "origin" }, 403)
         if (!withinBodyLimit(Number(request.headers["content-length"]), bodyLimit("account"))) return json({ error: "body size" }, 413)
-        const bounded = request.text.pipe(Effect.provideService(HttpServerRequest.MaxBodySize, ByteSize.bytes(bodyLimit("account"))), Effect.timeoutOption("3 seconds"))
+        const bounded = request.text
+          |> Effect.provideService(%, HttpServerRequest.MaxBodySize, ByteSize.bytes(bodyLimit("account")))
+          |> Effect.timeoutOption(%, "3 seconds")
         const read = bounded catch () => undefined
         if (read === undefined) return json({ error: "body size" }, 413)
         if (Option.isNone(read)) return json({ error: "body timeout" }, 408)
@@ -566,15 +578,17 @@ export effect function make(hostId: string, storage: Storage, setup: Setup) {
         // Refused before a byte of the body is read: a visitor, and a person's agent (a device session).
         if (!signedIn(actor.id) || grantActor(actor.agent === true) === "agent") return json({ refusal: "forbidden" }, 403)
         if (!withinBodyLimit(Number(request.headers["content-length"]), bodyLimit("account"))) return json({ error: "body size" }, 413)
-        const bounded = request.text.pipe(Effect.provideService(HttpServerRequest.MaxBodySize, ByteSize.bytes(bodyLimit("account"))), Effect.timeoutOption("3 seconds"))
+        const bounded = request.text
+          |> Effect.provideService(%, HttpServerRequest.MaxBodySize, ByteSize.bytes(bodyLimit("account")))
+          |> Effect.timeoutOption(%, "3 seconds")
         const read = bounded catch () => undefined
         if (read === undefined) return json({ error: "body size" }, 413)
         if (Option.isNone(read)) return json({ error: "body timeout" }, 408)
         body = read.value
       }
-      return try handle(body ?? "").pipe(Effect.catchCause(() => effect {
+      return try (handle(body ?? "") |> Effect.catchCause(%, () => effect {
         try Metric.update(Metric.withAttributes(Metric.counter("vibelang_account_steps", { incremental: true }), { step: "request", outcome: "failed" }), 1)
-        try Effect.logWarning("vibelang.account").pipe(Effect.annotateLogs({ outcome: "failed" }))
+        try (Effect.logWarning("vibelang.account") |> Effect.annotateLogs(%, { outcome: "failed" }))
         const answer = failureAnswer(url.pathname, request.method)
         if (answer === "callback-post") return cookie(json({ error: "sign-in" }, 503), STATE, "", 0)
         return answer === "redirect"

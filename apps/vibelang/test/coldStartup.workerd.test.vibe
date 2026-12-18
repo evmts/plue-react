@@ -21,12 +21,14 @@ effect function alchemyDev(stage: string) {
   const origin = try Deferred.make<string>()
   let seen = ""
   // One reader drains the output for the process's whole life, so a full pipe never stalls it.
-  try Effect.forkScoped(process.all.pipe(Stream.decodeText(), Stream.runForEach((chunk) => effect {
+  fork.scoped (process.all
+    |> Stream.decodeText()(%)
+    |> Stream.runForEach(%, (chunk) => effect {
     seen = (seen + chunk).slice(-4000)
     const port = /VibelangApi\] ready at http:\/\/localhost:(\d+)/.exec(seen)?.[1]
     if (port !== undefined) try Deferred.succeed(origin, `http://localhost:${port}`)
-  })))
-  return try Deferred.await(origin).pipe(Effect.timeout("300 seconds"))
+  }))
+  return try (Deferred.await(origin) |> Effect.timeout(%, "300 seconds"))
 }
 
 describe("cold Durable Object start-up under Alchemy's bridge", () => {

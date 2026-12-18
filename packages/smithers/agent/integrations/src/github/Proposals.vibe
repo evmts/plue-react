@@ -32,7 +32,7 @@ effect function readDocumentReview(owner: string, repo: string, number: number) 
     if (pull.user === null) return Option.none<typeof DocumentReview.Type>()
     const listed = try client.paginate(`/repos/${repository}/pulls/${number}/files`, { maxPages: 30 })
     if (listed.truncated || listed.items.length !== pull.changed_files) throw new IntegrationError("poll-failed", "Proposal file listing is incomplete.", { incomplete: true, retryable: false })
-    const files = try Schema.decodeUnknownEffect(Schema.Array(ReviewFile))(listed.items).pipe(Effect.mapError(() => new IntegrationError("decode-failed", "Proposal files were not the protocol.", { retryable: false })))
+    const files = try (Schema.decodeUnknownEffect(Schema.Array(ReviewFile))(listed.items) |> Effect.mapError(%, () => new IntegrationError("decode-failed", "Proposal files were not the protocol.", { retryable: false })))
     const latest = try getPull(owner, repo, number)
     if (latest.user === null) return Option.none<typeof DocumentReview.Type>()
     if (latest.head.sha !== pull.head.sha || latest.changed_files !== files.length || latest.user.id !== pull.user.id) throw new IntegrationError("poll-failed", "Proposal changed while being read.", { incomplete: true, retryable: false })
@@ -48,7 +48,7 @@ export const documentReview = (owner: string, repo: string, number: number) => w
   const result = try Effect.result(readDocumentReview(owner, repo, number))
   const outcome = result._tag === "Failure" ? result.failure.details?.incomplete ? "partial" : "failed" : Option.isSome(result.success) ? "observed" : "missing"
   try Metric.update(Metric.withAttributes(Metric.counter("github_proposal_document_reads", { incremental: true }), { outcome }), 1)
-  try Effect.logInfo("github.proposal.document").pipe(Effect.annotateLogs({ outcome }))
+  try (Effect.logInfo("github.proposal.document") |> Effect.annotateLogs(%, { outcome }))
   if (result._tag === "Failure") throw result.failure
   return result.success
 }, "GitHub.Proposals.documentReview")

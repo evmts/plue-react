@@ -52,13 +52,12 @@ export effect function callTool(
     method: "tools/call",
     params: { name, arguments: args },
   }
-  const req = HttpClientRequest.post(url).pipe(
-    HttpClientRequest.setHeader("content-type", "application/json"),
-    HttpClientRequest.setHeader("accept", "application/json, text/event-stream"),
-    HttpClientRequest.setHeader("authorization", `Bearer ${config.token}`),
-    HttpClientRequest.setHeader("user-agent", "smthrs-fleet/1.0"),
-    HttpClientRequest.bodyJsonUnsafe(payload)
-  )
+  const req = HttpClientRequest.post(url)
+    |> HttpClientRequest.setHeader(%, "content-type", "application/json")
+    |> HttpClientRequest.setHeader(%, "accept", "application/json, text/event-stream")
+    |> HttpClientRequest.setHeader(%, "authorization", `Bearer ${config.token}`)
+    |> HttpClientRequest.setHeader(%, "user-agent", "smthrs-fleet/1.0")
+    |> HttpClientRequest.bodyJsonUnsafe(%, payload)
   const res = client.execute(req) catch effect (err) => {
     const rec = err as { readonly reason?: { readonly cause?: unknown }; readonly cause?: unknown }
     const inner = rec?.reason?.cause ?? rec?.cause

@@ -5,7 +5,7 @@ let server: Served
 beforeAll(async () => { server = await runPromise(serveConnectfixHost()) })
 afterAll(async () => { await server?.dispose() })
 let object = "direct"
-const get = (path: string, budget: Duration.Input = "8 seconds") => HttpClient.get(server.origin + path + (path.includes("?") ? "&" : "?") + "object=" + object).pipe(Effect.timeout(budget))
+const get = (path: string, budget: Duration.Input = "8 seconds") => HttpClient.get(server.origin + path + (path.includes("?") ? "&" : "?") + "object=" + object) |> Effect.timeout(%, budget)
 effect function state() { return (try (try get("/__state")).json) as Record<string, unknown> }
 describe("production-shaped account cutover", () => {
   it.live.each(["direct", "rollback"])("rolls forward over interrupted migration via %s and bounds both reads", (mode) => effect {
@@ -56,5 +56,5 @@ describe("production-shaped account cutover", () => {
       expect(reads[0]!.elapsed).toBeLessThan(15_000)
       expect(reads[1]!.elapsed).toBeLessThan(8_000)
     })
-  }.pipe(Effect.provide(FetchHttpClient.layer)))
+  } |> Effect.provide(%, FetchHttpClient.layer))
 })

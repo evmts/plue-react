@@ -31,7 +31,10 @@ const hostWrites = (steps: typeof Steps.Type) => effect {
   const actor = try Ref.make<Principal | undefined>(undefined)
   const authority: IssueAuthority.Shape = { current: () => Ref.get(actor) }
   const client = site.http
-  const host = try githubHost(repo).pipe(Effect.provideService(IssueAuthority, authority), Effect.provideService(HttpClient.HttpClient, client), Effect.provideService(GitHubDelegate, site.delegate))
+  const host = try (githubHost(repo)
+    |> Effect.provideService(%, IssueAuthority, authority)
+    |> Effect.provideService(%, HttpClient.HttpClient, client)
+    |> Effect.provideService(%, GitHubDelegate, site.delegate))
   const call = host.perform as (request: IssueRequest) => typeof IssuesState.Type!IssueFailure
   for (const [index, step] of steps.entries()) {
     fake.dropAssignees = step.dropAssignees && step.op === "commit"
@@ -40,7 +43,10 @@ const hostWrites = (steps: typeof Steps.Type) => effect {
     const request: IssueRequest = { op: step.op, number: step.number, parent: step.parent, title: "", text: "", example: "", prior: "", assignee: step.assignee, key: `w${index}` }
     const before = fake.issues.find((issue) => issue.number === step.number)
     const wasVip = before !== undefined && /vibelang:vip/.test(before.body ?? "")
-    const result = try Effect.result(call(request).pipe(Effect.provideService(IssueAuthority, authority), Effect.provideService(HttpClient.HttpClient, client), Effect.provide(WebCrypto.layer)))
+    const result = try Effect.result(call(request)
+      |> Effect.provideService(%, IssueAuthority, authority)
+      |> Effect.provideService(%, HttpClient.HttpClient, client)
+      |> Effect.provide(%, WebCrypto.layer))
     const permitted = issuePermission(step.role, step.op) && !(step.agent && (step.op === "accept" || step.op === "decline"))
     if (result._tag === "Failure") {
       const failure = result.failure

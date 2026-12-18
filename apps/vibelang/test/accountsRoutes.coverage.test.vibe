@@ -33,18 +33,16 @@ effect function world(setup: Partial<Accounts.Setup> = {}, delegated = true) {
   const site = try connectionHost(fakeClient(fake), reach())
   /** Runs before each request the site sends: a test's concurrent event, such as a sign-out in another tab. */
   const hooks: { beforeSend: void!! ; sent: Array<string> } = { beforeSend: Effect.void, sent: [] }
-  const network = site.http.pipe(HttpClient.tapRequest((request) => Effect.suspend(() => { hooks.sent.push(new URL(request.url).origin); return hooks.beforeSend })))
+  const network = site.http |> HttpClient.tapRequest(%, (request) => Effect.suspend(() => { hooks.sent.push(new URL(request.url).origin); return hooks.beforeSend }))
   /** The object as workerd starts it over this storage, as after an eviction. */
-  const start = () => Accounts.make("accounts-routes", store.storage, { ...setupWith(github([{ id: 1, login: "will" }, { id: 7, login: "ada" }])), ...(delegated ? { delegate: site.delegate } : {}), ...setup })
-    .pipe(Effect.provideService(HttpClient.HttpClient, network))
+  const start = () => Accounts.make("accounts-routes", store.storage, { ...setupWith(github([{ id: 1, login: "will" }, { id: 7, login: "ada" }])), ...(delegated ? { delegate: site.delegate } : {}), ...setup }) |> Effect.provideService(%, HttpClient.HttpClient, network)
   const accounts = try start()
   /** One browser request from the site's own origin. */
   const call = (method: string, path: string, cookie = "", body?: unknown) => effect {
-    const request = try HttpClientRequest.toWeb(HttpClientRequest.make(method as "GET" | "POST")(ORIGIN + path).pipe(
-      HttpClientRequest.setHeaders({ origin: ORIGIN, cookie }),
-      body === undefined ? identity : HttpClientRequest.bodyJsonUnsafe(body),
-    ))
-    const response = try accounts.fetch.pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request)))
+    const request = try HttpClientRequest.toWeb(HttpClientRequest.make(method as "GET" | "POST")(ORIGIN + path)
+      |> HttpClientRequest.setHeaders(%, { origin: ORIGIN, cookie })
+      |> (body === undefined ? identity : HttpClientRequest.bodyJsonUnsafe(body))(%))
+    const response = try (accounts.fetch |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request)))
     return HttpServerResponse.toWeb(response)
   }
   /** The browser sign-in: the start, then GitHub's return with the person's code. */
@@ -246,15 +244,15 @@ describe("the accounts lock", () => {
     const release = try Deferred.make<void>()
     const w = try world({ issuedHere: () => effect { try Deferred.succeed(asked, undefined); try Deferred.await(release); return true } })
     const ada = try w.signIn(7)
-    const signing = try Effect.forkScoped(w.call("POST", "/api/auth/device", "", { token: "token-1" }))
+    const signing = fork.scoped w.call("POST", "/api/auth/device", "", { token: "token-1" })
     try Deferred.await(asked)
     // GitHub has not answered: a read and another person's write both finish.
-    const read = try w.call("GET", "/api/auth/session", ada).pipe(Effect.timeout("2 seconds"))
+    const read = try (w.call("GET", "/api/auth/session", ada) |> Effect.timeout(%, "2 seconds"))
     expect([read.status, try body(read)]).toMatchObject([200, { id: "7" }])
-    const signedOut = try w.call("POST", "/api/auth/sign-out", ada).pipe(Effect.timeout("2 seconds"))
+    const signedOut = try (w.call("POST", "/api/auth/sign-out", ada) |> Effect.timeout(%, "2 seconds"))
     expect(signedOut.status).toBe(204)
     try Deferred.succeed(release, undefined)
-    expect((try Fiber.join(signing)).status).toBe(200)
+    expect((join signing).status).toBe(200)
   }))
 })
 

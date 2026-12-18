@@ -40,7 +40,7 @@ export effect function seeded() {
   return try withSpan(effect {
     const { HISTORY_JSON } = try promise(() => import("../src/history/seed/vibelang.vibe"))
     try Metric.update(Metric.counter("vibelang_history_seed_loads", { incremental: true }), 1)
-    try Effect.logInfo("vibelang.history.seed").pipe(Effect.annotateLogs({ bytes: HISTORY_JSON.length, outcome: "loaded" }))
+    try (Effect.logInfo("vibelang.history.seed") |> Effect.annotateLogs(%, { bytes: HISTORY_JSON.length, outcome: "loaded" }))
     return try decodeStoredHistory(HISTORY_JSON)
   }, "vibelang.history.seed")
 }
@@ -130,16 +130,15 @@ export function history(storage: Storage) {
 
 /** The engine for one execution of `flow`, its steps reaching `sequencer` as `principal`, an export `exporter`. */
 function runtime(hostId: string, executionId: string, flow: string, storage: Storage, sequencer: Sequencer, principal: Principal, main: MainLog.Shape, exporter: Exporter = off) {
-  return CloudflareRuntime.layer({ hostId, executionId, flow, retention: EXECUTION_RETENTION }, Layer.mergeAll(historyRegistration, exportRegistration)).pipe(
-    Layer.provide(ObjectDatabase.layer(storage)),
-    Layer.provide(Layer.mergeAll(
+  return CloudflareRuntime.layer({ hostId, executionId, flow, retention: EXECUTION_RETENTION }, Layer.mergeAll(historyRegistration, exportRegistration))
+    |> Layer.provide(%, ObjectDatabase.layer(storage))
+    |> Layer.provide(%, Layer.mergeAll(
       Layer.succeed(Stack, stackOf(sequencer, seeded)),
       Layer.succeed(MainLog, main),
       Layer.succeed(Caller, { principal }),
       Layer.succeed(Repository.Repository, exporter.repository),
       Layer.succeed(ExportTarget, { names: exporter.names, pace: exporter.pace }),
-    )),
-  )
+    ))
 }
 
 /** The publisher's lineage, one per History object: its first round's execution id. */
@@ -168,10 +167,9 @@ export function publisher(hostId: string, storage: Storage, sequencer: Sequencer
   )
   const host = ExecutionObject.make(executionStorage(storage), {
     flows: [Publish],
-    runtime: (intent) => CloudflareRuntime.layer({ hostId, executionId: intent.executionId, flow: intent.flow, retention: EXECUTION_RETENTION }, publishRegistration).pipe(
-      Layer.provide(ObjectDatabase.layer(storage)),
-      Layer.provide(services),
-    ),
+    runtime: (intent) => CloudflareRuntime.layer({ hostId, executionId: intent.executionId, flow: intent.flow, retention: EXECUTION_RETENTION }, publishRegistration)
+      |> Layer.provide(%, ObjectDatabase.layer(storage))
+      |> Layer.provide(%, services),
     router: unrouted,
     settledRetentionMs: 0,
     continueHere: (intent) => intent.flow === Publish._tag,
@@ -181,7 +179,7 @@ export function publisher(hostId: string, storage: Storage, sequencer: Sequencer
       const intent = try Effect.orDie(ExecutionObject.intent(Publish, { executionId: PUBLISHER, payload: {} }))
       const outcome = try Effect.match(host.start(intent), { onFailure: () => "running", onSuccess: () => "started" })
       try Metric.update(Metric.withAttributes(publisherStarts, { outcome }), 1)
-      try Effect.logInfo("vibelang.history.publisher").pipe(Effect.annotateLogs({ outcome }))
+      try (Effect.logInfo("vibelang.history.publisher") |> Effect.annotateLogs(%, { outcome }))
       return outcome
     }, "vibelang.history.publisher.start"),
     alarm: host.alarm,

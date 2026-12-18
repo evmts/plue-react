@@ -26,7 +26,7 @@ await runPromise(scoped(effect {
     if (pathname === "/fixture") return HttpServerResponse.text("SDK native fixture")
     if (pathname === "/window") { loaded++; return HttpServerResponse.text("Native SDK integration") }
     if (pathname === "/shutdown") { try Deferred.succeed(stopped, undefined); return HttpServerResponse.empty() }
-    const input = try request.json.pipe(Effect.orDie)
+    const input = try (request.json |> Effect.orDie(%))
     const data = input as { id: number; options: ConstructorParameters<typeof Native.BrowserWindow>[0]; rules: Array<string>; url: string; dialogOptions: Parameters<typeof Native.Utils.openFileDialog>[0] }
     if (pathname === "/create") {
       const window = try orDie(Effect.try(() => new Native.BrowserWindow(data.options)))
@@ -34,7 +34,7 @@ await runPromise(scoped(effect {
       windows.set(id, window)
       return HttpServerResponse.jsonUnsafe({ id })
     }
-    if (pathname === "/choose") return HttpServerResponse.jsonUnsafe(try tryPromise(() => Native.Utils.openFileDialog(data.dialogOptions)).pipe(Effect.tapError((error) => Console.error(error))))
+    if (pathname === "/choose") return HttpServerResponse.jsonUnsafe(try (tryPromise(() => Native.Utils.openFileDialog(data.dialogOptions)) |> Effect.tapError(%, (error) => Console.error(error))))
     if (pathname === "/external") return HttpServerResponse.jsonUnsafe(try orDie(Effect.try(() => Native.Utils.openExternal(data.url))))
     const window = windows.get(data.id)
     if (window === undefined) return HttpServerResponse.empty({ status: 404 })
@@ -47,4 +47,4 @@ await runPromise(scoped(effect {
   try Console.log(`SDK_NATIVE_READY ${origin}`)
   try Deferred.await(stopped)
   for (const window of windows.values()) try Effect.sync(() => window.close())
-}).pipe(Effect.provide(Layer.merge(BunServer.layer(port), ExperimentalBunServices.layer))))
+}) |> Effect.provide(%, Layer.merge(BunServer.layer(port), ExperimentalBunServices.layer)))

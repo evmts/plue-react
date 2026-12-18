@@ -8,7 +8,7 @@ afterAll(async () => { await server?.dispose() })
 
 describe("account boundary in local workerd", () => {
   it.live("keeps the public app usable when GitHub sign-in is not configured", () => effect {
-    provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+    provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
       const response = try HttpClient.get(server.origin + "/api/auth/session")
       const session = try response.json
       const signIn = try HttpClient.get(server.origin + "/api/auth/sign-in")
@@ -22,12 +22,11 @@ describe("account boundary in local workerd", () => {
     }
   })
   it.live("never accepts caller-supplied roles or anonymous grant requests", () => effect {
-    provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+    provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
       const client = try HttpClient.HttpClient
-      const grant = try client.execute(HttpClientRequest.post(server.origin + "/api/roles").pipe(
-        HttpClientRequest.setHeader("x-vibelang-role", "maintainer"),
-        HttpClientRequest.bodyJsonUnsafe({ id: "42", role: "maintainer", by: "1", mode: "bootstrap" }),
-      ))
+      const grant = try client.execute(HttpClientRequest.post(server.origin + "/api/roles")
+        |> HttpClientRequest.setHeader(%, "x-vibelang-role", "maintainer")
+        |> HttpClientRequest.bodyJsonUnsafe(%, { id: "42", role: "maintainer", by: "1", mode: "bootstrap" }))
       try Effect.try(() => expect(grant.status).toBe(503))
     }
   })
@@ -45,8 +44,10 @@ describe("configured sessions and grants in real workerd storage", () => {
   afterAll(async () => { await api?.dispose() })
   effect function request(path: string, cookie = "", body?: unknown) {
     const client = try HttpClient.HttpClient
-    const req = body === undefined ? HttpClientRequest.get(api.origin + path) : HttpClientRequest.post(api.origin + path).pipe(HttpClientRequest.bodyJsonUnsafe(body))
-    return try client.execute(req.pipe(HttpClientRequest.setHeader("cookie", cookie), HttpClientRequest.setHeader("origin", origin)))
+    const req = body === undefined ? HttpClientRequest.get(api.origin + path) : (HttpClientRequest.post(api.origin + path) |> HttpClientRequest.bodyJsonUnsafe(%, body))
+    return try client.execute(req
+      |> HttpClientRequest.setHeader(%, "cookie", cookie)
+      |> HttpClientRequest.setHeader(%, "origin", origin))
   }
   effect function issue(id: string, login: string, expired = false) {
     const response = try request("/__fixture/issue?id=" + id + "&login=" + login + (expired ? "&expired=1" : ""))
@@ -61,8 +62,14 @@ describe("configured sessions and grants in real workerd storage", () => {
       try request("/api/roles", maintainer, { id: "7", role: "contributor" })
       const promoted = try (try request("/__fixture/sandbox-principal", person)).json
       const client = try HttpClient.HttpClient
-      const writable = try (try client.execute(HttpClientRequest.post(api.origin + "/__fixture/sandbox-principal").pipe(HttpClientRequest.setHeader("cookie", person), HttpClientRequest.setHeader("origin", api.origin), HttpClientRequest.bodyJsonUnsafe({})))).json
-      const cross = try client.execute(HttpClientRequest.post(api.origin + "/__fixture/sandbox-principal").pipe(HttpClientRequest.setHeader("cookie", person), HttpClientRequest.setHeader("origin", "https://other.example"), HttpClientRequest.bodyJsonUnsafe({ owner: "1", role: "maintainer" })))
+      const writable = try (try client.execute(HttpClientRequest.post(api.origin + "/__fixture/sandbox-principal")
+        |> HttpClientRequest.setHeader(%, "cookie", person)
+        |> HttpClientRequest.setHeader(%, "origin", api.origin)
+        |> HttpClientRequest.bodyJsonUnsafe(%, {}))).json
+      const cross = try client.execute(HttpClientRequest.post(api.origin + "/__fixture/sandbox-principal")
+        |> HttpClientRequest.setHeader(%, "cookie", person)
+        |> HttpClientRequest.setHeader(%, "origin", "https://other.example")
+        |> HttpClientRequest.bodyJsonUnsafe(%, { owner: "1", role: "maintainer" }))
       const rejected = try cross.json
       try request("/api/roles", maintainer, { id: "7", role: "new" })
       const demoted = try (try request("/__fixture/sandbox-principal", person)).json
@@ -76,7 +83,7 @@ describe("configured sessions and grants in real workerd storage", () => {
     }
   })
   it.live("verifies cookie signatures, rejects expired/tampered sessions, and durably signs out", () => effect {
-    provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+    provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
       const cookie = try issue("2", "ada")
       const current = try (try request("/api/auth/session", cookie)).json
       const tampered = try (try request("/api/auth/session", cookie + "0")).json
@@ -93,7 +100,7 @@ describe("configured sessions and grants in real workerd storage", () => {
     }
   })
   it.live("checks every grant against current roles and makes demotion effective for an existing session", () => effect {
-    provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+    provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
       const maintainer = try issue("1", "will")
       const person = try issue("4", "rira")
       const denied = try request("/api/roles", person, { id: "4", role: "maintainer" })
@@ -114,16 +121,16 @@ describe("configured sessions and grants in real workerd storage", () => {
     provide FetchHttpClient.layer {
       const cookie = try issue("6", "joss")
       const client = try HttpClient.HttpClient
-      const posted = try client.execute(HttpClientRequest.post(api.origin + "/api/conversations/attribution/posts").pipe(
-        HttpClientRequest.setHeader("origin", origin), HttpClientRequest.setHeader("cookie", cookie),
-        HttpClientRequest.bodyJsonUnsafe({ clientId: "named", name: "will", text: "hello" }),
-      ))
+      const posted = try client.execute(HttpClientRequest.post(api.origin + "/api/conversations/attribution/posts")
+        |> HttpClientRequest.setHeader(%, "origin", origin)
+        |> HttpClientRequest.setHeader(%, "cookie", cookie)
+        |> HttpClientRequest.bodyJsonUnsafe(%, { clientId: "named", name: "will", text: "hello" }))
       const snapshot = try (try request("/api/conversations/attribution")).json
       const identity = try (try request("/api/auth/session", cookie)).json
-      const forged = try client.execute(HttpClientRequest.post(api.origin + "/api/conversations/attribution/posts").pipe(
-        HttpClientRequest.setHeader("origin", "https://elsewhere.example"), HttpClientRequest.setHeader("cookie", cookie),
-        HttpClientRequest.bodyJsonUnsafe({ clientId: "forged", name: "will", text: "forged" }),
-      ))
+      const forged = try client.execute(HttpClientRequest.post(api.origin + "/api/conversations/attribution/posts")
+        |> HttpClientRequest.setHeader(%, "origin", "https://elsewhere.example")
+        |> HttpClientRequest.setHeader(%, "cookie", cookie)
+        |> HttpClientRequest.bodyJsonUnsafe(%, { clientId: "forged", name: "will", text: "forged" }))
       try Effect.try(() => {
         expect(posted.status).toBe(200)
         expect(snapshot).toMatchObject({ entries: expect.arrayContaining([expect.objectContaining({ author: "person", name: "joss", text: "hello" })]) })
@@ -133,14 +140,13 @@ describe("configured sessions and grants in real workerd storage", () => {
     }
   })
   it.live("rejects cross-origin grants and oversized bodies before a mutation", () => effect {
-    provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+    provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
       const cookie = try issue("1", "will")
       const client = try HttpClient.HttpClient
-      const wrongOrigin = try client.execute(HttpClientRequest.post(api.origin + "/api/roles").pipe(
-        HttpClientRequest.setHeader("origin", "https://elsewhere.example"),
-        HttpClientRequest.setHeader("cookie", cookie),
-        HttpClientRequest.bodyJsonUnsafe({ id: "2", role: "contributor" }),
-      ))
+      const wrongOrigin = try client.execute(HttpClientRequest.post(api.origin + "/api/roles")
+        |> HttpClientRequest.setHeader(%, "origin", "https://elsewhere.example")
+        |> HttpClientRequest.setHeader(%, "cookie", cookie)
+        |> HttpClientRequest.bodyJsonUnsafe(%, { id: "2", role: "contributor" }))
       const huge = try request("/api/roles", cookie, { id: "2", role: "contributor", padding: "x".repeat(4096) })
       const stillUsable = try request("/api/auth/session", cookie)
       try Effect.try(() => {
@@ -151,7 +157,7 @@ describe("configured sessions and grants in real workerd storage", () => {
     }
   })
   it.live("requires a bound GitHub connection and fresh role before issue writes", () => effect {
-    provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+    provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
       const person = try issue("20", "issue-new")
       const maintainer = try issue("1", "will")
       const body = { op: "commit", key: "denied", number: 42, parent: 0, title: "", text: "", assignee: "will", example: "", prior: "", role: "maintainer", actor: "1" }
@@ -161,7 +167,10 @@ describe("configured sessions and grants in real workerd storage", () => {
       const connectAnonymous = try request("/api/auth/connect", "", {})
       const noBroker = try request("/api/auth/connect", person, {})
       const client = try HttpClient.HttpClient
-      const crossOrigin = try client.execute(HttpClientRequest.post(api.origin + "/api/issues").pipe(HttpClientRequest.setHeader("cookie", maintainer), HttpClientRequest.setHeader("origin", "https://elsewhere.example"), HttpClientRequest.bodyJsonUnsafe(body)))
+      const crossOrigin = try client.execute(HttpClientRequest.post(api.origin + "/api/issues")
+        |> HttpClientRequest.setHeader(%, "cookie", maintainer)
+        |> HttpClientRequest.setHeader(%, "origin", "https://elsewhere.example")
+        |> HttpClientRequest.bodyJsonUnsafe(%, body))
       const huge = try request("/api/issues", maintainer, { ...body, padding: "x".repeat(33_000) })
       try Effect.try(() => {
         expect([denied.status, unsigned.status, disconnected.status, connectAnonymous.status, noBroker.status, crossOrigin.status, huge.status]).toEqual([403, 401, 401, 401, 503, 403, 413])
@@ -183,9 +192,8 @@ describe("invalid authentication cannot take down public chat", () => {
       const identity = try HttpClient.get(invalid.origin + "/api/auth/session")
       const session = try identity.json
       const client = try HttpClient.HttpClient
-      const posted = try client.execute(HttpClientRequest.post(invalid.origin + "/api/conversations/public/posts").pipe(
-        HttpClientRequest.bodyJsonUnsafe({ clientId: "invalid-auth", name: "Guest", text: "hello" }),
-      ))
+      const posted = try client.execute(HttpClientRequest.post(invalid.origin + "/api/conversations/public/posts")
+        |> HttpClientRequest.bodyJsonUnsafe(%, { clientId: "invalid-auth", name: "Guest", text: "hello" }))
       try Effect.try(() => {
         expect(session).toMatchObject({ role: "viewer", available: false })
         expect(posted.status).toBe(200)
@@ -206,8 +214,10 @@ describe("the CLI and MCP device sign-in in real workerd storage", () => {
   afterAll(async () => { await device?.dispose() })
   effect function call(path: string, cookie = "", body?: unknown) {
     const client = try HttpClient.HttpClient
-    const req = body === undefined ? HttpClientRequest.get(device.origin + path) : HttpClientRequest.post(device.origin + path).pipe(HttpClientRequest.bodyJsonUnsafe(body))
-    return try client.execute(req.pipe(HttpClientRequest.setHeader("cookie", cookie), HttpClientRequest.setHeader("origin", deviceOrigin)))
+    const req = body === undefined ? HttpClientRequest.get(device.origin + path) : (HttpClientRequest.post(device.origin + path) |> HttpClientRequest.bodyJsonUnsafe(%, body))
+    return try client.execute(req
+      |> HttpClientRequest.setHeader(%, "cookie", cookie)
+      |> HttpClientRequest.setHeader(%, "origin", deviceOrigin))
   }
   effect function deviceSession(token: string) {
     const response = try call("/api/auth/device", "", { token })
@@ -220,7 +230,9 @@ describe("the CLI and MCP device sign-in in real workerd storage", () => {
       const session = issued.body === undefined ? undefined : try (try call("/api/auth/session", issued.body.cookie)).json
       const refused = try deviceSession("not-a-token")
       const client = try HttpClient.HttpClient
-      const crossOrigin = try client.execute(HttpClientRequest.post(device.origin + "/api/auth/device").pipe(HttpClientRequest.setHeader("origin", "https://elsewhere.example"), HttpClientRequest.bodyJsonUnsafe({ token: "device-token-7" })))
+      const crossOrigin = try client.execute(HttpClientRequest.post(device.origin + "/api/auth/device")
+        |> HttpClientRequest.setHeader(%, "origin", "https://elsewhere.example")
+        |> HttpClientRequest.bodyJsonUnsafe(%, { token: "device-token-7" }))
       try Effect.try(() => {
         expect(route).toEqual({ clientId: "Iv1.fixture" })
         expect(issued.status).toBe(200)
@@ -236,19 +248,19 @@ describe("the CLI and MCP device sign-in in real workerd storage", () => {
       const person = ((try (try call("/__fixture/issue?id=1&login=will")).json) as { readonly cookie: string }).cookie
       const conversation = try room("agent-posts")
       const client = try HttpClient.HttpClient
-      const posted = try client.execute(HttpClientRequest.post(device.origin + "/api/conversations/" + conversation + "/posts").pipe(
-        HttpClientRequest.setHeader("origin", deviceOrigin), HttpClientRequest.setHeader("cookie", agent),
-        HttpClientRequest.bodyJsonUnsafe({ clientId: "agent-post", name: "forged-name", text: "by the agent" }),
-      ))
+      const posted = try client.execute(HttpClientRequest.post(device.origin + "/api/conversations/" + conversation + "/posts")
+        |> HttpClientRequest.setHeader(%, "origin", deviceOrigin)
+        |> HttpClientRequest.setHeader(%, "cookie", agent)
+        |> HttpClientRequest.bodyJsonUnsafe(%, { clientId: "agent-post", name: "forged-name", text: "by the agent" }))
       const snapshot = try (try call("/api/conversations/" + conversation)).json
       const plan = { how: "append", epic: "e1", newEpic: "", target: "", title: "fix(auth): the device lane's plan", task: "t" }
       const plannedByAgent = try (try call("/api/history/plan", agent, plan)).json
       const approveByAgent = try (try call("/api/history/approve", agent, { id: (plannedByAgent as { readonly id: string }).id })).json
       const approveByPerson = try (try call("/api/history/approve", person, { id: (plannedByAgent as { readonly id: string }).id })).json
-      const crossPost = try client.execute(HttpClientRequest.post(device.origin + "/api/conversations/" + conversation + "/posts").pipe(
-        HttpClientRequest.setHeader("origin", "https://elsewhere.example"), HttpClientRequest.setHeader("cookie", agent),
-        HttpClientRequest.bodyJsonUnsafe({ clientId: "agent-cross", name: "forged-name", text: "cross" }),
-      ))
+      const crossPost = try client.execute(HttpClientRequest.post(device.origin + "/api/conversations/" + conversation + "/posts")
+        |> HttpClientRequest.setHeader(%, "origin", "https://elsewhere.example")
+        |> HttpClientRequest.setHeader(%, "cookie", agent)
+        |> HttpClientRequest.bodyJsonUnsafe(%, { clientId: "agent-cross", name: "forged-name", text: "cross" }))
       try Effect.try(() => {
         expect(posted.status).toBe(200)
         expect(snapshot).toMatchObject({ entries: expect.arrayContaining([expect.objectContaining({ author: "person", name: "fixture-person-1 (agent)", text: "by the agent" })]) })
@@ -288,8 +300,10 @@ describe("the CLI and MCP device sign-in in real workerd storage", () => {
   })
 
   effect function tryHttp(path: string, cookie: string, body?: unknown) {
-    const request = body === undefined ? HttpClientRequest.get(device.origin + path) : HttpClientRequest.post(device.origin + path).pipe(HttpClientRequest.bodyJsonUnsafe(body))
-    return try (try HttpClient.HttpClient).execute(request.pipe(HttpClientRequest.setHeader("cookie", cookie), HttpClientRequest.setHeader("origin", device.origin)))
+    const request = body === undefined ? HttpClientRequest.get(device.origin + path) : (HttpClientRequest.post(device.origin + path) |> HttpClientRequest.bodyJsonUnsafe(%, body))
+    return try (try HttpClient.HttpClient).execute(request
+      |> HttpClientRequest.setHeader(%, "cookie", cookie)
+      |> HttpClientRequest.setHeader(%, "origin", device.origin))
   }
   it.live("registered posts and reruns keep the session's agent identity even when a caller claims the button door", () => effect {
     provide FetchHttpClient.layer {

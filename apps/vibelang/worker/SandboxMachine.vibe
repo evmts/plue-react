@@ -15,7 +15,7 @@ export class SandboxMachine extends Cloudflare.DurableObject<SandboxMachine, Mac
  * The probe supplies its existing recording body and `bind`s its counter export around it; production supplies
  * machineObject and binds it unchanged, so no benchmark code reaches a production object (review R1 D4, Fable-D4-038).
  */
-export const machineWithBody = (body: Effect.Effect<typeof machineObject>, bind: (object: MachineShape) => MachineShape = unchanged) => SandboxMachine.make(effect {
+export const machineWithBody = (body: (typeof machineObject)!!, bind: (object: MachineShape) => MachineShape = unchanged) => SandboxMachine.make(effect {
   const box = try SandboxImage
   const state = try Cloudflare.DurableObjectState
   const open = try body

@@ -11,5 +11,7 @@ export const press = (step: ShownStep) =>
   effect {
     try Metric.update(Metric.withAttributes(presses, { step }), 1)
     try Effect.annotateCurrentSpan({ step })
-    try Effect.logInfo("first_run.press").pipe(Effect.annotateLogs({ step }))
-  }.pipe(Effect.withSpan("first_run.press"), Effect.annotateLogs({ feature: "first-run" }))
+    try (Effect.logInfo("first_run.press") |> Effect.annotateLogs(%, { step }))
+  }
+    |> Effect.withSpan(%, "first_run.press")
+    |> Effect.annotateLogs(%, { feature: "first-run" })

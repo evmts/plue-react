@@ -15,7 +15,7 @@ const factoryOver = (state: State) => effect {
   const api = try makeIssueFactory("maintainer", undefined, store)
   return { api, store }
 }
-const failureOf = <A, R>(program: A!IssueFailure!R) => Effect.flip(program).pipe(Effect.map((error) => error.reason))
+const failureOf = <A, R>(program: A!IssueFailure!R) => Effect.flip(program) |> Effect.map(%, (error) => error.reason)
 
 describe("a project with no specification yet", () => {
   it.effect("the first revision starts it at revision 1 with one history entry", () => scoped(effect {
@@ -101,7 +101,7 @@ describe("a host reviewer that answers incompletely", () => {
     const { api } = try factoryOver({ ...emptyIssues, specification: { ...emptySpecification, revision: 1, text: "# Spec" } })
     const before = try api.read()
     const provider: SpecificationReviewers.Shape = { review: () => succeed({ revision: 1, grade: "A", ...answer }) }
-    const { reason } = try Effect.flip(api.act(request("spec-review", "partial", { revision: 1, reviewer: "sol" })).pipe(Effect.provideService(SpecificationReviewers, provider)))
+    const { reason } = try Effect.flip(api.act(request("spec-review", "partial", { revision: 1, reviewer: "sol" })) |> Effect.provideService(%, SpecificationReviewers, provider))
     const after = try api.read()
     try Effect.try(() => {
       expect(reason).toBe("review")

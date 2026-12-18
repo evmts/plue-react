@@ -43,13 +43,14 @@ const reasons = ["forbidden", "sign-in", "connect", "fork", "install", "missing"
 const writerLayer = (drafts: boolean, budget: boolean) => {
   const agent: DraftAgent.Shape = { available: drafts, run: (request) => succeed({ title: request.title, summary: request.text, example: request.example, prior: request.prior }) }
   const spending: Spend.Shape = { admit: () => succeed(budget), spend: () => Effect.void }
-  return writer.pipe(Layer.provide(Layer.succeed(DraftAgent, agent)), Layer.provide(Layer.succeed(Spend, spending)))
+  return writer
+    |> Layer.provide(%, Layer.succeed(DraftAgent, agent))
+    |> Layer.provide(%, Layer.succeed(Spend, spending))
 }
-const noModelWriter = writer.pipe(
-  Layer.provide(agentLayer),
-  Layer.provide(Layer.succeed(Spend, { admit: () => succeed(true), spend: () => Effect.void })),
-  Layer.provide(Layer.succeed(ChatModel, { model: undefined, unusable: "unset" })),
-)
+const noModelWriter = writer
+  |> Layer.provide(%, agentLayer)
+  |> Layer.provide(%, Layer.succeed(Spend, { admit: () => succeed(true), spend: () => Effect.void }))
+  |> Layer.provide(%, Layer.succeed(ChatModel, { model: undefined, unusable: "unset" }))
 
 /** The durable issues flow over a stateful in-memory GitHub: typed outcomes, idempotent replays, no write without authority. */
 const operations = reach()
@@ -100,11 +101,10 @@ const hostOperations = (ops: typeof Input.Type) => effect {
       : { ...base, ...(badKey ? { key: "bad key!" } : {}) }
     const issuesBefore = fake.issues.length
     const writesBefore = fake.writes
-    const program = executeIssues("issues-fuzz", storage, request, repo).pipe(
-      Effect.provideService(IssueAuthority, authority),
-      Effect.provideService(HttpClient.HttpClient, client),
-      Effect.provideService(GitHubDelegate, site.delegate),
-    )
+    const program = executeIssues("issues-fuzz", storage, request, repo)
+      |> Effect.provideService(%, IssueAuthority, authority)
+      |> Effect.provideService(%, HttpClient.HttpClient, client)
+      |> Effect.provideService(%, GitHubDelegate, site.delegate)
     const result = try Effect.result(op.salt % 8 === 3 ? program : Effect.provide(program, op.salt % 8 === 1 ? noModelWriter : writerLayer(op.salt % 4 !== 2, op.salt % 4 !== 1)))
     const permitted = issuePermission(op.signedOut ? "viewer" : op.role, request.op)
     const identity = `${actor?.id ?? "out"}/${request.op}/${request.key}`
@@ -167,16 +167,15 @@ const performBoundary = (input: typeof Direct.Type) => effect {
   const calls = try Ref.make(0)
   const authority: IssueAuthority.Shape = {
     current: () => Effect.flatMap(Ref.updateAndGet(calls, (n) => n + 1), (n) =>
-      Ref.get(authorizeFails).pipe(Effect.as(
+      Ref.get(authorizeFails) |> Effect.as(%,
         input.signedOut ? undefined : { id: "7", login: "fuzz", role: (input.demote && n > 1 ? "viewer" : input.role) as typeof Role.Type, ...(input.noToken ? {} : { connection: site.connection }), ...(input.agent === true ? { kind: "agent" as const } : {}) },
-      ))),
+      )),
     authorize: () => Effect.flatMap(Ref.get(authorizeFails), (forbid) => forbid ? Effect.fail(new IssueFailure({ reason: "forbidden" })) : Effect.void),
   }
-  const host = try githubHost(repo).pipe(
-    Effect.provideService(IssueAuthority, authority),
-    Effect.provideService(HttpClient.HttpClient, site.http),
-    Effect.provideService(GitHubDelegate, site.delegate),
-  )
+  const host = try (githubHost(repo)
+    |> Effect.provideService(%, IssueAuthority, authority)
+    |> Effect.provideService(%, HttpClient.HttpClient, site.http)
+    |> Effect.provideService(%, GitHubDelegate, site.delegate))
   const journaled = ["new", "comment", "split", "propose"].includes(input.op)
   // A signed-out caller acts with the viewer role (worker/Issues.vibe: `actor?.role ?? "viewer"`).
   // A device sign-in never accepts or declines a VIP, whatever its role.
@@ -191,10 +190,9 @@ const performBoundary = (input: typeof Direct.Type) => effect {
   }
   // The journaled creation paths are excluded above, so the engine services perform declares are never read.
   const call = host.perform as (request: IssueRequest) => typeof IssuesState.Type!IssueFailure
-  const performed = call(request).pipe(
-    Effect.provideService(IssueAuthority, authority),
-    Effect.provideService(HttpClient.HttpClient, site.http),
-  )
+  const performed = call(request)
+    |> Effect.provideService(%, IssueAuthority, authority)
+    |> Effect.provideService(%, HttpClient.HttpClient, site.http)
   // The Worker's host provides these at worker/Objects.vibe; a role demoted mid-call reaches the write key first.
   const hosted = Effect.provide(performed, WebCrypto.layer)
   const writesBefore = fake.writes
@@ -231,10 +229,9 @@ const directChosen: ReadonlyArray<typeof Direct.Type> = [
 const specificationWitnesses = Effect.forEach(["spec-revise", "spec-review"] as const, (op) => effect {
   if (!(try scoped(performBoundary({ ...directWitness, op })))) throw new Finding({ report: `issues/host-perform-boundary: the ${op} witness failed` })
 })
-it.live("issues/host-perform-boundary", () => run("issues/host-perform-boundary", Direct, performBoundary, undefined, { chosen: directChosen }).pipe(
-  Effect.andThen(reached("issues/host-perform-boundary", boundary, performBoundary, directWitness)),
-  Effect.andThen(specificationWitnesses),
-))
+it.live("issues/host-perform-boundary", () => run("issues/host-perform-boundary", Direct, performBoundary, undefined, { chosen: directChosen })
+  |> Effect.andThen(%, reached("issues/host-perform-boundary", boundary, performBoundary, directWitness))
+  |> Effect.andThen(%, specificationWitnesses))
 
 const BODIES = ["empty", "garbage", "valid", "bad-key", "oversized", "recovery"] as const
 const HttpOp = Schema.Struct({
@@ -274,12 +271,11 @@ const httpOne = (input: typeof HttpOp.Type) => effect {
     if (publicResponse.status !== 404) return false
   }
   const counted = try Ref.make(0)
-  const response = try Effect.provideService(serveIssues("issues-http", storage, repo, (person) => Ref.update(counted, (n) => n + 1).pipe(Effect.asVoid)).pipe(
-    Effect.provideService(IssueAuthority, authority),
-    Effect.provideService(HttpClient.HttpClient, site.http),
-    Effect.provideService(GitHubDelegate, site.delegate),
-    Effect.provide(writerLayer(true, true)),
-  ), HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web))
+  const response = try Effect.provideService(serveIssues("issues-http", storage, repo, (person) => Ref.update(counted, (n) => n + 1) |> Effect.asVoid(%))
+    |> Effect.provideService(%, IssueAuthority, authority)
+    |> Effect.provideService(%, HttpClient.HttpClient, site.http)
+    |> Effect.provideService(%, GitHubDelegate, site.delegate)
+    |> Effect.provide(%, writerLayer(true, true)), HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web))
 
   const text = try promise(() => HttpServerResponse.toWeb(response).text())
   if (![200, 400, 401, 403, 404, 405, 409, 413, 503].includes(response.status)) return false
@@ -324,7 +320,7 @@ it.live("issues/vip-evidence-and-failure-mapping", () => run("issues/vip-evidenc
     : input.body === "foreign-review" ? marker("docs/design/vips/proposal-seed.md", "https://github.com/evil/r/pull/500")
     : input.body === "bad-number" ? marker("docs/design/vips/proposal-seed.md", "https://github.com/o/r/pull/0")
     : `${marker("docs/design/vips/proposal-seed.md", "https://github.com/o/r/pull/500")} ${marker("docs/design/vips/proposal-seed.md", "https://github.com/o/r/pull/501")}`
-  const observed = try GitHub.Calls.withToken(Redacted.make("t"), repo.api)(verifiedVip(repo, body, input.author)).pipe(Effect.provideService(HttpClient.HttpClient, fakeClient(fake)))
+  const observed = try (GitHub.Calls.withToken(Redacted.make("t"), repo.api)(verifiedVip(repo, body, input.author)) |> Effect.provideService(%, HttpClient.HttpClient, fakeClient(fake)))
   if (observed !== undefined) {
     if (!observed.review.startsWith("https://github.com/o/r/pull/")) return false
     if (input.author !== 7 || input.pullMissing || input.filesShifted || (input.body !== "marked" && input.body !== "two-markers")) return false
@@ -374,10 +370,11 @@ const steeredIssuesScenario = (scenario: typeof ISSUE_SCENARIOS[number], pick: n
     count += 1
     try Ref.set(principal, [...as])
     const issues = executeIssues("issues-steered", storage, { ...base, key: `s${pick}-${count}`, ...patch } as IssueRequest, repo)
-    const program = (host === undefined ? issues : Effect.provideService(issues, IssueHost, host)).pipe(
-      Effect.provideService(IssueAuthority, authority), Effect.provideService(HttpClient.HttpClient, fakeClient(fake)), Effect.provide(WebCrypto.layer),
-      Effect.mapError((error) => error._tag === "IssueFailure" ? error : new IssueFailure({ reason: error._tag })),
-    )
+    const program = (host === undefined ? issues : Effect.provideService(issues, IssueHost, host))
+      |> Effect.provideService(%, IssueAuthority, authority)
+      |> Effect.provideService(%, HttpClient.HttpClient, fakeClient(fake))
+      |> Effect.provide(%, WebCrypto.layer)
+      |> Effect.mapError(%, (error) => error._tag === "IssueFailure" ? error : new IssueFailure({ reason: error._tag }))
     return try Effect.result(drafts ? Effect.provide(program, writerLayer(true, true)) : program)
   }
   const reasonOf = (result: Result.Result<unknown, IssueFailure>) => result._tag === "Failure" ? result.failure.reason : "ok"
@@ -562,10 +559,11 @@ const steeredIssuesScenario = (scenario: typeof ISSUE_SCENARIOS[number], pick: n
         const body = JSON.stringify({ ...base, op: pick % 4 < 2 ? "new" : "comment", number: 1, key: `served-${outcome}-${index}-${pick}` })
         const web = try HttpClientRequest.toWeb(HttpClientRequest.bodyText(HttpClientRequest.post("https://fuzz.invalid/api/issues"), body))
         try Ref.set(principal, [maintainer])
-        const response = try Effect.provideService(serveIssues("issues-served", storage, repo, () => Ref.update(accepted, (n) => n + 1)).pipe(
-          Effect.provideService(IssueAuthority, authority), Effect.provideService(IssueHost, host),
-          Effect.provideService(HttpClient.HttpClient, fakeClient(fake)), Effect.provide(WebCrypto.layer),
-        ), HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web))
+        const response = try Effect.provideService(serveIssues("issues-served", storage, repo, () => Ref.update(accepted, (n) => n + 1))
+          |> Effect.provideService(%, IssueAuthority, authority)
+          |> Effect.provideService(%, IssueHost, host)
+          |> Effect.provideService(%, HttpClient.HttpClient, fakeClient(fake))
+          |> Effect.provide(%, WebCrypto.layer), HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web))
         const text = try promise(() => HttpServerResponse.toWeb(response).text())
         const answer = try Effect.try(() => JSON.parse(text) as { reason?: string; unwritten?: boolean })
         if (outcome === "failure" && (response.status !== SERVED[reason] || answer.reason !== reason || (answer.unwritten === true) !== unwritten)) throw new Finding({ report: `${reason} was served as ${response.status}` })
@@ -596,9 +594,10 @@ const steeredIssuesScenario = (scenario: typeof ISSUE_SCENARIOS[number], pick: n
       if (broken._tag !== "Failure" || reasons.includes(broken.failure.reason)) throw new Finding({ report: `a store that cannot open answered ${reasonOf(broken)}` })
       const web = try HttpClientRequest.toWeb(HttpClientRequest.bodyText(HttpClientRequest.post("https://fuzz.invalid/api/issues"), JSON.stringify({ ...base, key: `store-${pick}` })))
       try Ref.set(principal, [maintainer])
-      const response = try Effect.provideService(serveIssues("issues-steered", storage, repo).pipe(
-        Effect.provideService(IssueAuthority, authority), Effect.provideService(HttpClient.HttpClient, fakeClient(fake)), Effect.provide(WebCrypto.layer),
-      ), HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web))
+      const response = try Effect.provideService(serveIssues("issues-steered", storage, repo)
+        |> Effect.provideService(%, IssueAuthority, authority)
+        |> Effect.provideService(%, HttpClient.HttpClient, fakeClient(fake))
+        |> Effect.provide(%, WebCrypto.layer), HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web))
       const served = try promise(() => HttpServerResponse.toWeb(response).text())
       if (response.status !== 503 || served !== JSON.stringify({ reason: "unavailable" })) throw new Finding({ report: `a store that cannot open was served as ${response.status}` })
       // A request opens the engine twice: to poll its key, then to run. Counted on a healthy request, the second open
@@ -647,16 +646,18 @@ const steeredIssuesScenario = (scenario: typeof ISSUE_SCENARIOS[number], pick: n
       const release = try Deferred.make<void>()
       const created = { seq: 1, items: [], selected: 7 }
       const host: IssueHost.Shape = {
-        perform: (request) => request.op !== "new" ? succeed({ seq: 1, items: [] }) : Deferred.succeed(entered, undefined).pipe(Effect.andThen(Deferred.await(release)), Effect.as(created)),
+        perform: (request) => request.op !== "new" ? succeed({ seq: 1, items: [] }) : (Deferred.succeed(entered, undefined)
+          |> Effect.andThen(%, Deferred.await(release))
+          |> Effect.as(%, created)),
       }
       const key = `r${pick}`
-      const writing = try Effect.forkScoped(expect("a held new issue", "ok", { op: "new", key }, [maintainer], host))
+      const writing = fork.scoped expect("a held new issue", "ok", { op: "new", key }, [maintainer], host)
       try Deferred.await(entered)
       const resume = { op: "read" as const, resumeOp: "new", resumeKey: key }
       const during = try expect("resuming a held write", "ok", resume, [maintainer], host)
       if (during._tag !== "Success" || during.success.saved?.status !== "running" || during.success.saved.request.key !== key) throw new Finding({ report: `a held write resumed as ${during._tag === "Success" ? during.success.saved?.status : reasonOf(during)}` })
       try Deferred.succeed(release, undefined)
-      try Fiber.join(writing)
+      join writing
       const after = try expect("resuming the released write", "ok", resume, [maintainer], host)
       if (after._tag !== "Success" || after.success.saved?.status !== "completed" || after.success.saved.selected !== 7) throw new Finding({ report: `the released write resumed as ${after._tag === "Success" ? after.success.saved?.status : reasonOf(after)}` })
       break
@@ -669,10 +670,12 @@ const steeredIssuesScenario = (scenario: typeof ISSUE_SCENARIOS[number], pick: n
       const via = effect (label: string, wanted: string, patch: Partial<IssueRequest>) => {
         count += 1
         try Ref.set(principal, [connected])
-        const result = try Effect.result(executeIssues("issues-steered", storage, { ...base, key: `d${pick}-${count}`, ...patch } as IssueRequest, repo).pipe(
-          Effect.provideService(IssueAuthority, authority), Effect.provideService(HttpClient.HttpClient, site.http), Effect.provideService(GitHubDelegate, site.delegate),
-          Effect.provide(WebCrypto.layer), Effect.mapError((error) => error._tag === "IssueFailure" ? error : new IssueFailure({ reason: error._tag })),
-        ))
+        const result = try Effect.result(executeIssues("issues-steered", storage, { ...base, key: `d${pick}-${count}`, ...patch } as IssueRequest, repo)
+          |> Effect.provideService(%, IssueAuthority, authority)
+          |> Effect.provideService(%, HttpClient.HttpClient, site.http)
+          |> Effect.provideService(%, GitHubDelegate, site.delegate)
+          |> Effect.provide(%, WebCrypto.layer)
+          |> Effect.mapError(%, (error) => error._tag === "IssueFailure" ? error : new IssueFailure({ reason: error._tag })))
         if (reasonOf(result) !== wanted) throw new Finding({ report: `${label} answered ${reasonOf(result)}, not ${wanted}` })
         return result
       }
@@ -713,11 +716,12 @@ const steeredIssuesScenario = (scenario: typeof ISSUE_SCENARIOS[number], pick: n
       // marked with when GitHub confirmed it.
       const cache = try GitHub.ReadCache.make({ store: try GitHub.ReadCache.memoryStore(), upstream: fakeClient(fake), freshFor: 0 })
       const visitor: IssueAuthority.Shape = { current: () => succeed(undefined) }
-      const readAs = (key: string) => Effect.result(executeIssues("issues-visitor", storage, { ...base, key }, repo).pipe(
-        Effect.provideService(IssueAuthority, visitor), Effect.provideService(PublicReads, { client: cache }),
-        Effect.provideService(HttpClient.HttpClient, fakeClient(fake)), Effect.provide(WebCrypto.layer),
-        Effect.mapError((error) => error._tag === "IssueFailure" ? error : new IssueFailure({ reason: error._tag })),
-      ))
+      const readAs = (key: string) => Effect.result(executeIssues("issues-visitor", storage, { ...base, key }, repo)
+        |> Effect.provideService(%, IssueAuthority, visitor)
+        |> Effect.provideService(%, PublicReads, { client: cache })
+        |> Effect.provideService(%, HttpClient.HttpClient, fakeClient(fake))
+        |> Effect.provide(%, WebCrypto.layer)
+        |> Effect.mapError(%, (error) => error._tag === "IssueFailure" ? error : new IssueFailure({ reason: error._tag })))
       const first = try readAs(`fresh-${pick}`)
       // publicIssues serves the product's own repository, so its first read fills the cache for that address.
       const servedFresh = try serveGet(publicIssues("issues-public", storage, cache), "GET", undefined)
@@ -731,7 +735,7 @@ const steeredIssuesScenario = (scenario: typeof ISSUE_SCENARIOS[number], pick: n
       if (servedKept.status !== 200 || (try Effect.try(() => JSON.parse(servedKept.text) as { stale?: number })).stale === undefined) throw new Finding({ report: `a served read while GitHub was down answered ${servedKept.status}` })
       // Without the site's client the public tracker still serves; a request whose key is not a key is invalid.
       const quiet: IssueHost.Shape = { perform: () => succeed({ seq: 1, items: [] }) }
-      const direct = publicIssues("issues-public-direct", storage).pipe(Effect.provideService(IssueHost, quiet))
+      const direct = publicIssues("issues-public-direct", storage) |> Effect.provideService(%, IssueHost, quiet)
       const plain = try serveGet(direct, "GET", undefined)
       if (plain.status !== 200) throw new Finding({ report: `a public read without the site's client answered ${plain.status}` })
       const malformed = try serveGet(direct, "POST", JSON.stringify({ ...base, key: "not a key" }))

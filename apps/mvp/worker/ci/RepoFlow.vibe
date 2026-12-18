@@ -171,15 +171,14 @@ export const Jobs = Flow.make("repo/Jobs", {
     ({ plan, request }: { readonly request: RunRequest; readonly plan: PlanResult }) => {
       if (plan._tag === "refused") return Report.call({ request, names: [], results: {}, refused: plan.reason })
       const names = plan.jobs.map((job) => job.name)
-      return Pending.call({ request }).pipe(
-        Node.andThen(CiJob.Graph.child({ target: targetOf(request), jobs: plan.jobs })),
-        Node.bindPlanned(Node.capture(
+      return Pending.call({ request })
+        |> Node.andThen(%, CiJob.Graph.child({ target: targetOf(request), jobs: plan.jobs }))
+        |> Node.bindPlanned(%, Node.capture(
           { report: Report.name, request, names },
           function(this: { readonly request: RunRequest; readonly names: ReadonlyArray<string> }, results) {
             return Report.call({ request: this.request, names: this.names, results: results as never, refused: null })
           },
-        )),
-      )
+        ))
     },
   ),
 })
@@ -194,18 +193,17 @@ export const Run = Flow.make("repo/Run", {
   success: Reported,
   error: RepoFlowUnavailable,
   body: Node.capture({ plan: Plan.name, jobs: Jobs.name }, (request: RunRequest) =>
-    Plan.call({ request }).pipe(
+    Plan.call({ request })
       // A plan that never could be read still reports, so a required check never waits on a status that won't come.
-      Node.catch({
+      |> Node.catch(%, {
         onFailure: Node.capture({}, () => Node.succeed({ _tag: "refused" as const, reason: "unavailable" as const })),
-      }),
-      Node.bindPlanned(Node.capture(
+      })
+      |> Node.bindPlanned(%, Node.capture(
         { jobs: Jobs.name, request },
         function(this: { readonly request: RunRequest }, plan) {
           return Jobs.child({ request: this.request, plan })
         },
-      )),
-    )),
+      ))),
 })
 
 /** Repository flows planned, by `outcome`: `planned` or the refusal's reason. */
@@ -257,7 +255,9 @@ export const steps = <E, R>(services: Services<E, R>) => {
       state,
       context,
       description,
-    }).pipe(withToken(token, services.apiBaseUrl), provideService(HttpClient.HttpClient, services.http)))
+    })
+      |> withToken(token, services.apiBaseUrl)(%)
+      |> provideService(%, HttpClient.HttpClient, services.http))
   }
 
   const statusRecorded = (request: RunRequest, state: string, outcome: string, error?: unknown) =>
@@ -298,11 +298,10 @@ export const steps = <E, R>(services: Services<E, R>) => {
       )) return { _tag: "refused", reason: "invalid_plan" } as const
       const token = try tokenFor(request, "contents")
       if (token._tag === "Failure") return { _tag: "refused", reason: "unreadable" } as const
-      const source = try (readWorkflow(repository, request.flow, request.sha).pipe(
-        withToken(token.success, services.apiBaseUrl),
-        Effect.provideService(HttpClient.HttpClient, services.http),
-        Effect.result,
-      ))
+      const source = try (readWorkflow(repository, request.flow, request.sha)
+        |> withToken(token.success, services.apiBaseUrl)(%)
+        |> Effect.provideService(%, HttpClient.HttpClient, services.http)
+        |> Effect.result(%))
       if (source._tag === "Failure") {
         if (isUnreadable(source.failure)) return { _tag: "refused", reason: "unreadable" } as const
         throw new RepoFlowUnavailable()
@@ -338,24 +337,23 @@ export const steps = <E, R>(services: Services<E, R>) => {
           job.needs === undefined ? job : { ...job, needs: job.needs.filter((need) => only.includes(need)) }
         ),
       }
-    }.pipe(
-      Effect.tap((planned) =>
+    }
+      |> Effect.tap(%, (planned) =>
         Effect.andThen(
           Metric.update(Metric.withAttributes(plans, { outcome: planned._tag === "planned" ? "planned" : planned.reason }), 1),
-          Effect.logInfo("ci.repo_flow.plan").pipe(Effect.annotateLogs({
+          Effect.logInfo("ci.repo_flow.plan") |> Effect.annotateLogs(%, {
             run: request.run,
             repo: request.repo,
             flow: request.flow,
             sha: request.sha,
             outcome: planned._tag === "planned" ? "planned" : planned.reason,
             ...(planned._tag === "planned" ? { jobs: planned.jobs.length } : {}),
-          })),
+          }),
         )
-      ),
-      Effect.provide(services.database),
-      Effect.mapError(() => new RepoFlowUnavailable()),
-      withSpan("ci.repo_flow.plan", { attributes: { "smithers.ci.flow": request.flow } }),
-    )
+      )
+      |> Effect.provide(%, services.database)
+      |> Effect.mapError(%, () => new RepoFlowUnavailable())
+      |> withSpan(%, "ci.repo_flow.plan", { attributes: { "smithers.ci.flow": request.flow } })
 
   /** `pending` as the jobs start, best effort: `repo/Report` sends the result durably. */
   const pending = ({ request }: typeof Pending.payloadSchema.Type) =>
@@ -391,11 +389,10 @@ export const steps = <E, R>(services: Services<E, R>) => {
       }
       if (outcome === "sent") try statusRecorded(request, state, "sent")
       return { state, outcome, jobs } satisfies Reported
-    }.pipe(
-      Effect.provide(services.database),
-      Effect.mapError(() => new RepoFlowUnavailable()),
-      withSpan("ci.repo_flow.report", { attributes: { "smithers.ci.flow": request.flow } }),
-    )
+    }
+      |> Effect.provide(%, services.database)
+      |> Effect.mapError(%, () => new RepoFlowUnavailable())
+      |> withSpan(%, "ci.repo_flow.report", { attributes: { "smithers.ci.flow": request.flow } })
 
   return { plan, pending, report }
 }
@@ -412,10 +409,9 @@ export const registration = <E, R, VE, VR>(services: Services<E, R>, variant: La
     Plan.toLayer((payload) => implementation.plan(payload)),
     Pending.toLayer(implementation.pending),
     Report.toLayer(implementation.report),
-  ).pipe(
-    Layer.provide(variant),
-    Layer.provideMerge(Action.layerImplementations),
   )
+    |> Layer.provide(%, variant)
+    |> Layer.provideMerge(%, Action.layerImplementations)
 }
 
 const decodeReported = Schema.decodeUnknownOption(Schema.fromJsonString(Reported))
@@ -425,13 +421,12 @@ const decodeReported = Schema.decodeUnknownOption(Schema.fromJsonString(Reported
  * `repo/Run` never fails, so the engine says `completed` either way; its result says which.
  */
 export const reportedFailure = <E, R>(execution: string, engine: Layer.Layer<SqlClient.SqlClient, E, R>) =>
-  Effect.flatMap(EngineStore.RunInspection.RunInspection, (reads) => reads.inspect(execution, { limit: 1 })).pipe(
-    Effect.map((read) =>
+  Effect.flatMap(EngineStore.RunInspection.RunInspection, (reads) => reads.inspect(execution, { limit: 1 }))
+    |> Effect.map(%, (read) =>
       Option.exists(
         Option.flatMap(Option.fromNullishOr(read.run.result), (result) => decodeReported(result.text)),
         (reported) => reported.state === "failure",
       )
-    ),
-    Effect.provide(EngineStore.RunInspection.layerWith({ flows: [Run] })),
-    Effect.provide(engine),
-  )
+    )
+    |> Effect.provide(%, EngineStore.RunInspection.layerWith({ flows: [Run] }))
+    |> Effect.provide(%, engine)

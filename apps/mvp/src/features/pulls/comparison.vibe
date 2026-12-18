@@ -39,15 +39,15 @@ export const readComparison = (
     if (Option.isSome(held) && held.value.status !== "failed" && held.value.repoId === repoId) return
     if (Option.isSome(held)) try rows.delete(id)
     try rows.insert({ id, repoId, requestId, status: "loading", files: [], truncated: false, commits: [], commitsTruncated: false })
-    const current = (write: Effect.Effect<unknown>) => {
+    const current = (write: unknown!!) => {
       const owned = Effect.flatMap(rows.get(id), (held) =>
         Option.isSome(held) && held.value.repoId === repoId && held.value.requestId === requestId
-          ? Effect.asVoid(write) : Effect.void).pipe(Effect.orDie)
+          ? Effect.asVoid(write) : Effect.void) |> Effect.orDie(%)
       return Option.isSome(repos) ? repos.value.fenced(repoId, fence, owned) : owned
     }
     const client = try PullsClient
-    fork.in(scope) client.compare(owner, name, base, head).pipe(
-      Effect.matchEffect({
+    fork.in(scope) (client.compare(owner, name, base, head)
+      |> Effect.matchEffect(%, {
         // A refusal that dropped the row meanwhile wins: the answer writes nothing back.
         onSuccess: (compared) => current(rows.update(id, (row) => {
             row.status = "ready"
@@ -55,18 +55,17 @@ export const readComparison = (
             row.truncated = compared.truncated
             row.commits = [...compared.commits]
             row.commitsTruncated = compared.commitsTruncated
-          }).pipe(Effect.orDie)),
+          }) |> Effect.orDie(%)),
         // The comparison couldn't be read: the Files tab shows it failed, logged by its code and ChatApi's status.
         onFailure: effect (failure) => {
           const errorCode = try sync(() => codeOf(failure))
-          try Effect.logWarning("pulls.files.load").pipe(Effect.annotateLogs({
+          try (Effect.logWarning("pulls.files.load") |> Effect.annotateLogs(%, {
             feature: "pulls",
             outcome: "failed",
             errorCode,
             ...(failure.status === undefined ? {} : { status: failure.status }),
           }))
-          try current(rows.update(id, (row) => void (row.status = "failed")).pipe(Effect.orDie))
+          try current(rows.update(id, (row) => void (row.status = "failed")) |> Effect.orDie(%))
         },
-      }),
-    )
-  }.pipe(Effect.orDie)
+      }))
+  } |> Effect.orDie(%)

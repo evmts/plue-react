@@ -119,7 +119,7 @@ export const failures = Metric.counter("durable_object_handler_failures", {
  * Success and interruption record nothing.
  */
 export const recorded = (object: string, handler: string) =>
-<A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> => effect {
+<A, E, R>(effect: A!E!R): A!E!R => effect {
   const startedAt = try Clock.currentTimeMillis
   // Uninterruptible and run on every exit, an interruption from outside included: a handler interrupted while its
   // cleanup died is recorded too. Interruption alone records nothing.

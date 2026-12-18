@@ -33,10 +33,9 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) =>
         const named = new URL(request.url, "http://localhost").searchParams.get("branch")
         const actor = try ShapeAccess.actor
         const found = named !== null && isUuid(named)
-          ? try branchAccess(actor, named.toLowerCase()).pipe(
-            Effect.provide(database),
-            Effect.mapError(() => ShapeAccess.unavailable),
-          )
+          ? try (branchAccess(actor, named.toLowerCase())
+            |> Effect.provide(%, database)
+            |> Effect.mapError(%, () => ShapeAccess.unavailable))
           : undefined
         const branch = found !== undefined && canView(found.access) ? found.branchId : NO_BRANCH
         return { table: PUBLICATIONS_TABLE, where: "branch_id = $1", params: { "1": branch }, columns: PUBLICATION_COLUMNS }

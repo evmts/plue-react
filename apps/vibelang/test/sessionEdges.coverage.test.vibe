@@ -6,7 +6,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import { activeSession, readSession, removeSession, settingsDir, writeSession, SessionFailed } from "../src/surfaces/session.vibe"
 
 const configured = (values: Record<string, string>) => ConfigProvider.layer(ConfigProvider.fromUnknown(values))
-const reason = <A, E, R>(program: A!E!R) => Effect.flip(program).pipe(Effect.map((error) => (error as unknown as SessionFailed).reason))
+const reason = <A, E, R>(program: A!E!R) => Effect.flip(program) |> Effect.map(%, (error) => (error as unknown as SessionFailed).reason)
 const STORED = { origin: "https://factory.example", cookie: "__Host-vibelang-session=stored", login: "ada" }
 
 it.live.each([

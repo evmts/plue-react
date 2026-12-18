@@ -12,7 +12,7 @@ const ceiling = 32_768 + 32
 effect function world(limit: number) {
   const data = try Ref.make<Readonly<Record<string, number>>>({})
   const daily = try Daily.make({
-    read: key => Ref.get(data).pipe(Effect.map(entries => entries[key])),
+    read: key => Ref.get(data) |> Effect.map(%, entries => entries[key]),
     write: entries => Ref.update(data, previous => ({ ...previous, ...entries })),
   }, limit)
   const ledger = { admit: (_day: string, key: string, cap: number) => daily.admit(key, cap), spend: (_day: string, key: string, used: number, reported: boolean, cap: number) => daily.spend(key, used, reported, cap) }
@@ -36,7 +36,7 @@ describe("physical model call budgets", () => {
   it.effect("settles yesterday's receipt on yesterday's ledger and reserves today's call on today's ledger", () => effect {
     const data = try Ref.make<Readonly<Record<string, number>>>({})
     const make = (day: string) => Daily.make({
-      read: key => Ref.get(data).pipe(Effect.map(entries => entries[`${day}/${key}`])),
+      read: key => Ref.get(data) |> Effect.map(%, entries => entries[`${day}/${key}`]),
       write: entries => Ref.update(data, previous => ({ ...previous, ...Object.fromEntries(Object.entries(entries).map(([key, value]) => [`${day}/${key}`, value])) })),
     }, 3 * ceiling)
     const yesterday = try make("yesterday")
@@ -97,7 +97,7 @@ describe("physical model call budgets", () => {
   it.effect("releases a charged reply's retained hold without rewriting its receipt", () => effect {
     const data = try Ref.make<Readonly<Record<string, number>>>({ spent: 3, reserved: 2, over: 0, "hold/retained": 2, "reply/retained": 3 })
     const daily = try Daily.make({
-      read: key => Ref.get(data).pipe(Effect.map(entries => entries[key])),
+      read: key => Ref.get(data) |> Effect.map(%, entries => entries[key]),
       write: entries => Ref.update(data, previous => ({ ...previous, ...entries })),
     }, 10)
     try daily.spend("retained", 999, true, 2)
@@ -135,7 +135,7 @@ for (const phase of ["release", "admit", "record"] as const) {
     const unavailable = effect () => { attempts += 1; throw new Budget.AccountingUnavailable({ phase: "record", runId: "test", message: "faulty ledger" }) }
     const ledger = {
       admit: () => phase === "admit" ? unavailable() : succeed(true),
-      spend: (_day: string, key: string) => (phase === "release" ? key === "run" : phase === "record" && key.startsWith("model/")) ? unavailable().pipe(Effect.asVoid) : Effect.void,
+      spend: (_day: string, key: string) => (phase === "release" ? key === "run" : phase === "record" && key.startsWith("model/")) ? (unavailable() |> Effect.asVoid(%)) : Effect.void,
     }
     const meter = callBudget(try Effect.orDie(Budget.make({})), ledger, "run", "2026-11-11", ceiling)
     const outcome = try Effect.result(effect {

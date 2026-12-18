@@ -249,25 +249,25 @@ export interface RepoRoles<R = never> {
   /** The permission receipt window this resolver actually uses. */
   readonly freshSeconds?: number
   /** `actor`'s role on `repository`, or why there is none to give. */
-  readonly resolve: (actor: Actor, repository: Repository) => Effect.Effect<Resolved, RoleRefused, R>
+  readonly resolve: (actor: Actor, repository: Repository) => Resolved!RoleRefused!R
   /**
    * What a write does once its transaction found the row it `read` expired or changed: the row a newer read recorded,
    * when one is fresh, else GitHub asked again. One refresh per person and repository at a time: the others wait for
    * it and take its row. Absent: the write is refused, as before.
    */
-  readonly refresh?: (actor: Actor, repository: Repository, read: Held) => Effect.Effect<Resolved, RoleRefused, R>
+  readonly refresh?: (actor: Actor, repository: Repository, read: Held) => Resolved!RoleRefused!R
   /**
    * `actor`'s role on a repository Smithers recorded no App installation on, asking no one: the session's, as before
    * decision 0079, or local development's own (`localRoles`). Absent, the session's.
    */
   readonly uninstalled?: (actor: Actor, repository: Repository) => Role | null
   /** Work without an installation requires a recorded public repository; local development may supply its own role. */
-  readonly workUninstalled?: (actor: Actor, repository: Repository) => Effect.Effect<Role | null, RoleRefused, R>
+  readonly workUninstalled?: (actor: Actor, repository: Repository) => (Role | null)!RoleRefused!R
   /**
    * Whether GitHub shows `repository` to everyone: the shared visibility receipt, read again once it is 60 seconds old.
    * Absent, every copy reads as public.
    */
-  readonly publicCopy?: (repository: Repository) => Effect.Effect<boolean, RoleRefused, R>
+  readonly publicCopy?: (repository: Repository) => boolean!RoleRefused!R
 }
 
 /** What `make` reads from the deployment's configuration: the read token's settings and the visibility API's origin. */
@@ -280,27 +280,27 @@ export interface ConfigReads {
 export const configuredReads = effect (app: Option.Option<GitHubApp>) => {
   const token = try ReadToken.settings
   const visibilityApi = Option.isSome(app) ? app.value.apiBaseUrl :
-    try (Config.String("GITHUB_API_URL").pipe(Config.withDefault(DEFAULT_API_URL)))
+    try (Config.String("GITHUB_API_URL") |> Config.withDefault(%, DEFAULT_API_URL))
   return { token, visibilityApi } satisfies ConfigReads
 }
 
 /** `RepoRoles` over `database`: `resolve` opens a Postgres client for each read. */
 export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, options: Options) =>
-  Effect.flatMap(configuredReads(options.app).pipe(Effect.orDie), (captured) => makeWith(database, options, captured))
+  Effect.flatMap(configuredReads(options.app) |> Effect.orDie(%), (captured) => makeWith(database, options, captured))
 
 /** `make` over `captured`, the configuration a host read while building: it reads none itself. */
 export const makeWith = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, options: Options, captured: ConfigReads) => {
   const allowedIds = options.allowed ?? Option.none()
   const freshSeconds = Math.min(FRESH_SECONDS, Math.max(0.001, options.freshSeconds ?? FRESH_SECONDS))
   const http = options.http
-  const client = <A, X, Y>(effect: Effect.Effect<A, X, Y>): Effect.Effect<A, X, Exclude<Y, HttpClient.HttpClient>> =>
+  const client = <A, X, Y>(effect: A!X!Y): A!X!Exclude<Y, HttpClient.HttpClient> =>
     http === undefined
       ? Effect.provide(effect, FetchHttpClient.layer)
       : Effect.provideService(effect, HttpClient.HttpClient, http)
   // Build the signer in each request; never share its in-flight key import.
   const app: Option.Option<{
     readonly config: GitHubApp
-    readonly auth: Effect.Effect<GitHub.AppAuth.AppAuth, unknown>
+    readonly auth: GitHub.AppAuth.AppAuth!unknown
   }> = Option.isSome(options.app)
     ? Option.some({
       config: options.app.value,
@@ -308,11 +308,11 @@ export const makeWith = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient,
         appId: options.app.value.appId,
         privateKey: options.app.value.privateKey,
         apiBaseUrl: options.app.value.apiBaseUrl,
-      }).pipe(client),
+      }) |> client(%),
     })
     : Option.none()
 
-  const readToken = try (ReadToken.fromSettings(captured.token).pipe(client))
+  const readToken = try (ReadToken.fromSettings(captured.token) |> client(%))
   const visibilityApi = captured.visibilityApi
 
   /** The role where there is no App to ask: local development's own, else the session's. */
@@ -324,37 +324,35 @@ export const makeWith = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient,
   /** The person's permission on `repository`, read with the App; `None` when GitHub knows no such person there. */
   const fromGitHub = (configured: NonNullable<Option.Option.Value<typeof app>>, repository: Repository, login: string, stages: Stages) =>
     effect {
-      const auth = try timed(stages, "authMs", configured.auth.pipe(Effect.mapError((error) => refusedFor(error, "app_auth"))))
+      const auth = try timed(stages, "authMs", configured.auth |> Effect.mapError(%, (error) => refusedFor(error, "app_auth")))
       const tokens = Tokens.make({
         app: { ...auth, installationToken: (request) => timed(stages, "mintMs", auth.installationToken(request)) },
         // Installation tokens only: no session's token to refresh.
         keys: Option.none(),
         refresh: Function.constant(Effect.void),
       })
-      const token = try (timed(stages, "tokenMs", tokens.forInstallation(repository, "metadata")).pipe(
-        Effect.catch((error) => error.reason === "app_not_installed"
-          ? Effect.andThen(rememberAbsence(repository.id).pipe(Effect.mapError(() => new RoleRefused({ code: "unavailable", stage: "role_record" }))),
+      const token = try (timed(stages, "tokenMs", tokens.forInstallation(repository, "metadata"))
+        |> Effect.catch(%, (error) => error.reason === "app_not_installed"
+          ? Effect.andThen(rememberAbsence(repository.id) |> Effect.mapError(%, () => new RoleRefused({ code: "unavailable", stage: "role_record" })),
             Effect.fail(new RoleRefused({ code: "app_not_installed", stage: "installation_token", upstreamStatus: error.upstreamStatus })))
           : Effect.fail(new RoleRefused({ code: error.rateLimited === true ? "rate_limited" : "github_unavailable",
-            stage: "installation_token", upstreamStatus: error.upstreamStatus, ...waitOf(error.retryAfterMillis) }))),
-      ))
-      return try timed(stages, "permissionMs", GitHub.Collaborators.permission(repository.owner, repository.name, login).pipe(
-        withToken(token, configured.config.apiBaseUrl),
-        Effect.mapError((error) => refusedFor(error, "permission")),
-      ))
-    }.pipe(client)
+            stage: "installation_token", upstreamStatus: error.upstreamStatus, ...waitOf(error.retryAfterMillis) }))))
+      return try timed(stages, "permissionMs", GitHub.Collaborators.permission(repository.owner, repository.name, login)
+        |> withToken(token, configured.config.apiBaseUrl)(%)
+        |> Effect.mapError(%, (error) => refusedFor(error, "permission")))
+    } |> client(%)
 
   /** A query of `fromRow`'s: Postgres failing is `unavailable`. */
-  const inDatabase = <A, X>(effect: Effect.Effect<A, X, SqlClient.SqlClient>, stage: NonNullable<RoleRefused["stage"]> = "database") =>
+  const inDatabase = <A, X>(effect: A!X!SqlClient.SqlClient, stage: NonNullable<RoleRefused["stage"]> = "database") =>
     Effect.mapError(effect, () => new RoleRefused({ code: "unavailable", stage }))
 
   /** The role and where it came from (`session`, `cached`, `github`, `refresh`, `reused`). */
   const decide = effect (actor: Actor, repository: Repository, read?: Held) => {
     // The deployment's role is a confirmed session receipt, with the same freshness bound as sign-in.
     if (repository.id === options.repository.id) {
-      const role = try (SessionStore.freshRole(actor).pipe(
-        Effect.provide(database), Effect.mapError(() => new RoleRefused({ code: "unavailable", retryAfterSeconds: 5 })),
-      ))
+      const role = try (SessionStore.freshRole(actor)
+        |> Effect.provide(%, database)
+        |> Effect.mapError(%, () => new RoleRefused({ code: "unavailable", retryAfterSeconds: 5 })))
       return { source: "session", resolved: { role, held: Option.none<Held>() } }
     }
     if (Option.isNone(app)) {
@@ -368,10 +366,9 @@ export const makeWith = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient,
     // `unavailable`.
     return try ((read === undefined
       ? fromRow(actor, repository, app.value)
-      : Effect.flatMap(deadlineFromNow, (endsAt) => readExpired(actor, repository, app.value, read.checkedAt, "refresh", endsAt))).pipe(
-      Effect.provide(database),
-      Effect.mapError((error) => (error instanceof RoleRefused ? error : new RoleRefused({ code: "unavailable" }))),
-    ))
+      : Effect.flatMap(deadlineFromNow, (endsAt) => readExpired(actor, repository, app.value, read.checkedAt, "refresh", endsAt)))
+      |> Effect.provide(%, database)
+      |> Effect.mapError(%, (error) => (error instanceof RoleRefused ? error : new RoleRefused({ code: "unavailable" }))))
   }
 
   /** The role on another repository: the fresh row, else GitHub's answer, recorded. */
@@ -400,14 +397,14 @@ export const makeWith = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient,
    * failure, and the next is refused with that wait (`503 unavailable`, `Retry-After`). An absent App cools nothing; rate limits retain their own wait. A request waits `READ_DEADLINE` in all.
    */
   const coordinatedRead = effect <A>(operations: {
-    readonly state: Effect.Effect<{
+    readonly state: {
       readonly fresh: Option.Option<A>
       readonly claim: { readonly failed: boolean; readonly refusal: "unavailable" | "rate_limited"; readonly remainingSeconds: number } | undefined
-    }, unknown, SqlClient.SqlClient>
-    readonly claim: (leaseMillis: number) => Effect.Effect<Option.Option<string>, unknown, SqlClient.SqlClient>
-    readonly read: Effect.Effect<A, RoleRefused, SqlClient.SqlClient>
-    readonly release: (lease: string) => Effect.Effect<unknown, unknown, SqlClient.SqlClient>
-    readonly cool: (lease: string, millis: number, refusal: "unavailable" | "rate_limited") => Effect.Effect<Option.Option<number>, unknown, SqlClient.SqlClient>
+    }!unknown!SqlClient.SqlClient
+    readonly claim: (leaseMillis: number) => Option.Option<string>!unknown!SqlClient.SqlClient
+    readonly read: A!RoleRefused!SqlClient.SqlClient
+    readonly release: (lease: string) => unknown!unknown!SqlClient.SqlClient
+    readonly cool: (lease: string, millis: number, refusal: "unavailable" | "rate_limited") => Option.Option<number>!unknown!SqlClient.SqlClient
     readonly clampWait?: (millis: number) => number
   }, source: "github" | "refresh", endsAt: number) => {
     const deadline = Duration.toMillis(options.refreshDeadline ?? READ_DEADLINE)
@@ -433,13 +430,12 @@ export const makeWith = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient,
         const claimed = try within(endsAt, inDatabase(operations.claim(remaining + 2_000), "claim"))
         if (Option.isSome(claimed)) {
           const lease = claimed.value
-          const read = try (operations.read.pipe(
-            Effect.timeoutOrElse({
+          const read = try (operations.read
+            |> Effect.timeoutOrElse(%, {
               duration: Duration.millis(Math.max(0, (try left) - cleanup)),
               orElse: () => Effect.fail(new RoleRefused({ code: "unavailable", stage: "deadline" })),
-            }),
-            Effect.result,
-          ))
+            })
+            |> Effect.result(%))
           // When GitHub refused or the read overran: the hold runs from then, not from when its cleanup gets the row.
           // Monotonic, so the Worker's wall clock (which may be off from the database's) never enters the hold.
           const failedAt = (try Clock.Clock).monotonicTimeNanosUnsafe()
@@ -461,11 +457,10 @@ export const makeWith = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient,
             (operations.clampWait ?? clampHold)(coolSeconds * 1000 - Number(clock.monotonicTimeNanosUnsafe() - failedAt) / 1e6))
           const held = try ((cools
             ? Effect.flatMap(remainingMillis, (millis) => operations.cool(lease, millis, refusal!))
-            : Effect.as(operations.release(lease), Option.none<number>())).pipe(
-              inDatabase,
-              Effect.timeoutOrElse({ duration: Duration.millis(Math.max(100, try left)), orElse: () => Effect.succeed(Option.none<number>()) }),
-              Effect.orElseSucceed(() => Option.none<number>()),
-            ))
+            : Effect.as(operations.release(lease), Option.none<number>()))
+              |> inDatabase(%)
+              |> Effect.timeoutOrElse(%, { duration: Duration.millis(Math.max(100, try left)), orElse: () => Effect.succeed(Option.none<number>()) })
+              |> Effect.orElseSucceed(%, () => Option.none<number>()))
           if (read._tag === "Failure") {
             // The next request for this person and repository is refused for the cooldown: say so.
             if (!cools) throw read.failure
@@ -519,9 +514,8 @@ export const makeWith = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient,
       const sameAccount = Option.isSome(account) && Option.isSome(answer) &&
         answer.value.userId === account.value.githubId
       if (Option.isSome(answer) && !sameAccount) {
-        try (Effect.logWarning("github.repo_role.account").pipe(
-          Effect.annotateLogs({ repoId: repository.id, outcome: "another_account" }),
-        ))
+        try (Effect.logWarning("github.repo_role.account")
+          |> Effect.annotateLogs(%, { repoId: repository.id, outcome: "another_account" }))
       }
       // What decides is the row as it stands after this read: a later read's, when one already landed.
       const kept = try timed(stages, "recordMs", inDatabase(
@@ -532,10 +526,10 @@ export const makeWith = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient,
       // from when the read began.
       if (!kept.fresh) throw new RoleRefused({ code: "unavailable", stage: "role_record" })
       return heldBy(repository, actor, kept, freshSeconds)
-    }.pipe(Effect.onExit(() =>
+    } |> Effect.onExit(%, () =>
       Effect.flatMap(requestRay, (ray) =>
-        Effect.logInfo("github.repo_role.stages").pipe(Effect.annotateLogs({ repoId: repository.id, ray: ray ?? "none", ...stages })))
-    ))
+        Effect.logInfo("github.repo_role.stages") |> Effect.annotateLogs(%, { repoId: repository.id, ray: ray ?? "none", ...stages }))
+    )
   }
 
   /** The shared claimant alone asks GitHub; the receipt always dates when its observation began. */
@@ -543,7 +537,7 @@ export const makeWith = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient,
     const sql = try SqlClient.SqlClient
     const observedAt = try VisibilityReceipt.repositoryObservation
     const answer = try (Effect.flatMap(HttpClient.HttpClient, (transport) =>
-      Visibility.readDetailed(repository, visibilityApi, readToken, transport)).pipe(client))
+      Visibility.readDetailed(repository, visibilityApi, readToken, transport)) |> client(%))
     const visible = answer.visible
     if (Option.isNone(visible)) throw new RoleRefused({
       code: answer.rateLimited ? "rate_limited" : "unavailable", retryAfterSeconds: answer.retryAfterSeconds ?? 5,
@@ -559,7 +553,7 @@ export const makeWith = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient,
       FROM github_repositories WHERE repo_id = ${repository.id}`)[0]
     if (winning?.fresh !== true) throw new RoleRefused({ code: "unavailable", retryAfterSeconds: 1, stage: "visibility_record" })
     return winning.public
-  }.pipe(Effect.mapError((error) => error instanceof RoleRefused ? error : new RoleRefused({ code: "unavailable" })))
+  } |> Effect.mapError(%, (error) => error instanceof RoleRefused ? error : new RoleRefused({ code: "unavailable" }))
 
   const visibility = effect (repository: Repository) => {
     const result = try coordinatedRead({
@@ -575,27 +569,26 @@ export const makeWith = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient,
   }
 
   /** `decide`, logged (`github.repo_role`: source, outcome, duration; never a login) and counted. */
-  const resolve = (actor: Actor, repository: Repository, read?: Held): Effect.Effect<Resolved, RoleRefused, R> =>
+  const resolve = (actor: Actor, repository: Repository, read?: Held): Resolved!RoleRefused!R =>
     effect {
       const startedAt = try Clock.currentTimeMillis
-      const decided = try (decide(actor, repository, read).pipe(Effect.result))
+      const decided = try (decide(actor, repository, read) |> Effect.result(%))
       const source = decided._tag === "Success" ? decided.success.source : "refused"
       const outcome = decided._tag === "Success" ? decided.success.resolved.role ?? "none" : decided.failure.code
       try Metric.update(Metric.withAttributes(reads, { source, outcome }), 1)
       const ray = try requestRay
-      try (Effect.logWithLevel(decided._tag === "Success" ? "Info" : "Warn")("github.repo_role").pipe(
-        Effect.annotateLogs({
+      try (Effect.logWithLevel(decided._tag === "Success" ? "Info" : "Warn")("github.repo_role")
+        |> Effect.annotateLogs(%, {
           repoId: repository.id,
           ray: ray ?? "none",
           ...(decided._tag === "Failure" ? refusalFields(decided.failure) : {}),
           source,
           outcome,
           durationMs: (try Clock.currentTimeMillis) - startedAt,
-        }),
-      ))
+        }))
       if (decided._tag === "Failure") throw decided.failure
       return decided.success.resolved
-    }.pipe(Effect.withSpan("github.repo_role"))
+    } |> Effect.withSpan(%, "github.repo_role")
 
   return {
     repository: options.repository,
@@ -615,18 +608,19 @@ export const makeWith = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient,
       ? Effect.map(resolve(actor, repository), (resolved) => resolved.role)
       : options.local === true
       ? Effect.succeed(uninstalled(actor, repository))
-      : effect {
+      : (effect {
         const publicNow = try visibility(repository)
         if (!publicNow) return null
         return try SessionStore.freshRole(actor)
-      }.pipe(Effect.provide(database), Effect.mapError((error) => error instanceof RoleRefused ? error : new RoleRefused({ code: "unavailable" }))),
+      }
+        |> Effect.provide(%, database)
+        |> Effect.mapError(%, (error) => error instanceof RoleRefused ? error : new RoleRefused({ code: "unavailable" }))),
     // Explicit local development reads every copy; elsewhere GitHub not answering is the refusal (decision 0012).
     publicCopy: (repository) => options.local === true
       ? Effect.succeed(true)
-      : visibility(repository).pipe(
-        Effect.provide(database),
-        Effect.mapError((error) => error instanceof RoleRefused ? error : new RoleRefused({ code: "unavailable" })),
-      ),
+      : (visibility(repository)
+        |> Effect.provide(%, database)
+        |> Effect.mapError(%, (error) => error instanceof RoleRefused ? error : new RoleRefused({ code: "unavailable" }))),
   } satisfies RepoRoles<R>
 }
 
@@ -638,14 +632,13 @@ export const makeWith = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient,
  * is cloned and worked on as Smithers' copy by the deployment's own Members (GH-4, GH-5), and by nobody else (ruling
  * AUTH-8). GitHub or Postgres not answering passes on as the refusal, never a guess.
  */
-export const workRole = <R>(roles: RepoRoles<R>, actor: Actor, repository: Repository): Effect.Effect<Role | null, RoleRefused, R> =>
-  roles.resolve(actor, repository).pipe(
-    Effect.map((resolved) => resolved.role),
-    Effect.catch((refused) => CANT_ACT.has(refused.code) ? workUninstalled(roles, actor, repository) : Effect.fail(refused)),
-  )
+export const workRole = <R>(roles: RepoRoles<R>, actor: Actor, repository: Repository): (Role | null)!RoleRefused!R =>
+  roles.resolve(actor, repository)
+    |> Effect.map(%, (resolved) => resolved.role)
+    |> Effect.catch(%, (refused) => CANT_ACT.has(refused.code) ? workUninstalled(roles, actor, repository) : Effect.fail(refused))
 
 /** A missing installation grants work only when its provider confirms a public copy (or explicit local development). */
-export const workUninstalled = <R>(roles: RepoRoles<R>, actor: Actor, repository: Repository): Effect.Effect<Role | null, RoleRefused, R> =>
+export const workUninstalled = <R>(roles: RepoRoles<R>, actor: Actor, repository: Repository): (Role | null)!RoleRefused!R =>
   roles.workUninstalled === undefined ? Effect.succeed(null) : roles.workUninstalled(actor, repository)
 
 /** `roles.uninstalled`, else the session's role: the role on a repository the App isn't on (decision 0079). */
@@ -659,13 +652,13 @@ export const uninstalledRole = <R>(roles: RepoRoles<R>, actor: Actor, repository
 type Stages = Partial<Record<"accountMs" | "authMs" | "tokenMs" | "mintMs" | "permissionMs" | "recordMs", number>>
 
 /** `effect`, with its time in `stages`, however it ends. */
-const timed = <A, E, R>(stages: Stages, stage: keyof Stages, effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+const timed = <A, E, R>(stages: Stages, stage: keyof Stages, effect: A!E!R): A!E!R =>
   Effect.flatMap(Clock.currentTimeMillis, (startedAt) =>
-    effect.pipe(Effect.onExit(() =>
+    effect |> Effect.onExit(%, () =>
       Effect.map(Clock.currentTimeMillis, (now) => {
         stages[stage] = now - startedAt
       })
-    )))
+    ))
 
 /** `millis` as a `retryAfterSeconds` field, when GitHub said a wait. */
 const waitOf = (millis: number | undefined) =>
@@ -688,19 +681,19 @@ const heldBy = (repository: Repository, actor: Actor, row: { readonly role: Role
 })
 
 /** `effect` by `endsAt` (epoch milliseconds), its waits on Postgres included; past it, `unavailable` with a 1 s wait. */
-const within = <A, R>(endsAt: number, effect: Effect.Effect<A, RoleRefused, R>) =>
+const within = <A, R>(endsAt: number, effect: A!RoleRefused!R) =>
   Effect.flatMap(Clock.currentTimeMillis, (now) =>
-    effect.pipe(Effect.timeoutOrElse({
+    effect |> Effect.timeoutOrElse(%, {
       duration: Duration.millis(Math.max(0, endsAt - now)),
       orElse: () => Effect.fail(new RoleRefused({ code: "unavailable", retryAfterSeconds: 1, stage: "deadline" })),
-    })))
+    }))
 
 /**
  * Runs `statement` in its own short transaction whose statements Postgres itself ends past `lockMillis` waiting for a
  * lock and `statementMillis` in all, whatever the client's cancellation does: no request waits long on a role row, or
  * holds a connection while it waits. The defaults bound a claim; a read passes what is left of its deadline.
  */
-const bounded = <A, E, R>(statement: Effect.Effect<A, E, R>, lockMillis = 1_000, statementMillis = 2_000) =>
+const bounded = <A, E, R>(statement: A!E!R, lockMillis = 1_000, statementMillis = 2_000) =>
   Effect.flatMap(SqlClient.SqlClient, (sql) =>
     sql.withTransaction(effect {
       try sql`SELECT set_config('lock_timeout', ${`${Math.max(1, Math.round(lockMillis))}ms`}, true),
@@ -912,7 +905,7 @@ const prune = effect (
           WHEN (${denied} AND notification_repository_access.readable) OR ${deleted.length > 0} THEN 1 ELSE 0 END`
     if (deleted.length === 0) return
     try Metric.update(Metric.withAttributes(pruned, { scope }), deleted.length)
-    try (Effect.logInfo("github.repo_role.pruned").pipe(Effect.annotateLogs({ repoId, scope, rows: deleted.length })))
+    try (Effect.logInfo("github.repo_role.pruned") |> Effect.annotateLogs(%, { repoId, scope, rows: deleted.length }))
   }
 
 /**

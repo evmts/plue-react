@@ -48,7 +48,7 @@ it("emitted CLI commands", async ({ bench }) => {
 it("stdio MCP handshake and calls", async ({ bench }) => {
   const clientLayer = Layer.unwrap(effect {
     return McpClient.layerStdio({ name: "Factory benchmarks", version: "1", protocol: McpProtocol.v2025_11_25, timeout: "10 seconds", command: ChildProcess.make(try node(), [try serverPath(), "--mock"]) })
-  }).pipe(Layer.provide(platform))
+  }) |> Layer.provide(%, platform)
   const results = []
   for (const command of ["read", "ask"] as const) {
     results.push(await workload(bench, `mcp-${command}`, "async", async () => {
@@ -95,7 +95,7 @@ it("CLI and MCP failures at the process boundary", async ({ bench }) => {
 it("persistent MCP command latency", async ({ bench }) => {
   const clientLayer = Layer.unwrap(effect {
     return McpClient.layerStdio({ name: "Factory warm benchmarks", version: "1", protocol: McpProtocol.v2025_11_25, timeout: "10 seconds", command: ChildProcess.make(try node(), [try serverPath(), "--mock"]) })
-  }).pipe(Layer.provide(platform))
+  }) |> Layer.provide(%, platform)
   const result = await runPromise(Effect.provide(effect {
     const client = try McpClient.McpClient
     const tools = try client.listTools()
@@ -134,7 +134,7 @@ it("history CLI and persistent MCP actions", async ({ bench }) => {
   }
   const clientLayer = Layer.unwrap(effect {
     return McpClient.layerStdio({ name: "History benchmarks", version: "1", protocol: McpProtocol.v2025_11_25, timeout: "10 seconds", command: ChildProcess.make(try node(), [try serverPath(), "--mock"]) })
-  }).pipe(Layer.provide(platform))
+  }) |> Layer.provide(%, platform)
   const mcpResult = await runPromise(Effect.provide(effect {
     const client = try McpClient.McpClient
     const tools = try client.listTools()
@@ -171,7 +171,7 @@ it("sandbox CLI and persistent MCP lifecycle latency", async ({ bench }) => {
   }
   const clientLayer = Layer.unwrap(effect {
     return McpClient.layerStdio({ name: "Sandbox benchmarks", version: "1", protocol: McpProtocol.v2025_11_25, timeout: "10 seconds", command: ChildProcess.make(try node(), [try serverPath(), "--mock"]) })
-  }).pipe(Layer.provide(platform))
+  }) |> Layer.provide(%, platform)
   const lifecycle = await runPromise(Effect.provide(effect {
     const client = try McpClient.McpClient
     const tools = try client.listTools()

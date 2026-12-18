@@ -24,7 +24,7 @@ const decodeRefusal = Schema.decodeUnknownOption(Schema.fromJsonString(DocsRefus
 const get = <A, I>(url: string, schema: Schema.Codec<A, I>, within: Duration.Input) =>
   effect {
     const client = try HttpClient.HttpClient
-    const response = try client.execute(HttpClientRequest.get(url)).pipe(Effect.mapError(() => new DocsRefused({})))
+    const response = try (client.execute(HttpClientRequest.get(url)) |> Effect.mapError(%, () => new DocsRefused({})))
     try Effect.annotateCurrentSpan({ "http.response.status_code": response.status })
     if (response.status !== 200) {
       const text = response.text catch () => ""
@@ -34,14 +34,12 @@ const get = <A, I>(url: string, schema: Schema.Codec<A, I>, within: Duration.Inp
         ...Option.match(body, { onNone: () => ({}), onSome: (refusal) => refusal }),
       })
     }
-    return try response.json.pipe(
-      Effect.flatMap(Schema.decodeUnknownEffect(schema)),
-      Effect.mapError(() => new DocsRefused({ status: response.status })),
-    )
-  }.pipe(
+    return try (response.json
+      |> Effect.flatMap(%, Schema.decodeUnknownEffect(schema))
+      |> Effect.mapError(%, () => new DocsRefused({ status: response.status })))
+  }
     // Interrupting the request aborts its fetch, so a stalled body stops too.
-    Effect.timeoutOrElse({ duration: within, orElse: effect () => { throw new DocsRefused({}) } }),
-  )
+    |> Effect.timeoutOrElse(%, { duration: within, orElse: effect () => { throw new DocsRefused({}) } })
 
 /**
  * A repository's docs through ChatApi on `origin`: `search` its index (every page, in order, for an empty query) and
@@ -50,8 +48,8 @@ const get = <A, I>(url: string, schema: Schema.Codec<A, I>, within: Duration.Inp
 export class DocsClient extends Context.Service<
   DocsClient,
   {
-    readonly search: (owner: string, name: string, query: string) => Effect.Effect<DocsListing, DocsRefused>
-    readonly page: (owner: string, name: string, path: string) => Effect.Effect<DocsPage, DocsRefused>
+    readonly search: (owner: string, name: string, query: string) => DocsListing!DocsRefused
+    readonly page: (owner: string, name: string, path: string) => DocsPage!DocsRefused
   }
 >()("@smthrs/mvp/docs/DocsClient") {
   /** The real client: ChatApi at `origin`, with `within` for each whole request (`DOCS_WITHIN` unless set). */
@@ -64,15 +62,13 @@ export class DocsClient extends Context.Service<
         return DocsClient.of({
           search: Effect.fn("docs.search.get")(effect (owner, name, query) => {
             const route = try sync(() => docsRoute(owner, name, query))
-            return try get(`${options.origin}${route}`, DocsListing, within).pipe(
-              Effect.provideService(HttpClient.HttpClient, client),
-            )
+            return try (get(`${options.origin}${route}`, DocsListing, within)
+              |> Effect.provideService(%, HttpClient.HttpClient, client))
           }),
           page: Effect.fn("docs.page.get")(effect (owner, name, path) => {
             const route = try sync(() => docsPageRoute(owner, name, path))
-            return try get(`${options.origin}${route}`, DocsPage, within).pipe(
-              Effect.provideService(HttpClient.HttpClient, client),
-            )
+            return try (get(`${options.origin}${route}`, DocsPage, within)
+              |> Effect.provideService(%, HttpClient.HttpClient, client))
           }),
         })
       },

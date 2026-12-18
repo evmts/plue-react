@@ -186,11 +186,10 @@ export const room = <S extends PresenceRoom.RoomSocket<R>, R, RS, RC>(ports: Por
     effect {
       const now = try Clock.currentTimeMillis
       try renew((try members).filter((member) => SocketAccess.due(member.admission, member.leaseUntil, now)))
-    }.pipe(
-      Effect.catchCause((cause) =>
-        Effect.logWarning("room.renew").pipe(Effect.annotateLogs({ errorCode: codeOf(cause) }))
+    }
+      |> Effect.catchCause(%, (cause) =>
+        Effect.logWarning("room.renew") |> Effect.annotateLogs(%, { errorCode: codeOf(cause) })
       )
-    )
   )
 
   /**
@@ -245,7 +244,7 @@ export const live = <E, R>(
         // The socket handlers run outside a request, with this incarnation's runtime.
         const runtime = try RuntimeContext
         const rooms = room({
-          sockets: state.getWebSockets().pipe(Effect.provideService(RuntimeContext, runtime)),
+          sockets: state.getWebSockets() |> Effect.provideService(%, RuntimeContext, runtime),
           storage: state.storage,
           check: checks.check,
           within: checks.within
@@ -305,13 +304,12 @@ export const live = <E, R>(
               else if (now !== member.kept.access) ending.push([member.socket, "changed"])
             }
             try rooms.end(ending)
-            try Effect.logInfo("room.enforce").pipe(Effect.annotateLogs({ closed: ending.length }))
-          }.pipe(
-            Effect.catchCause((cause) =>
-              Effect.logWarning("room.enforce").pipe(Effect.annotateLogs({ errorCode: codeOf(cause) }))
-            ),
-            Effect.withSpan("room.object.enforce")
-          )
+            try (Effect.logInfo("room.enforce") |> Effect.annotateLogs(%, { closed: ending.length }))
+          }
+            |> Effect.catchCause(%, (cause) =>
+              Effect.logWarning("room.enforce") |> Effect.annotateLogs(%, { errorCode: codeOf(cause) })
+            )
+            |> Effect.withSpan(%, "room.object.enforce")
 
         return {
           enforce,
@@ -344,16 +342,14 @@ export const roomsOver = effect (objects: Objects) => {
           [ACCESS_HEADER]: member.access
         }))
         const object = try sync(() => objects.getByName(branchId))
-        return try object.fetch(forwarded).pipe(
-          Effect.provideService(RuntimeContext, runtime)
-        )
-      }.pipe(Effect.orElseSucceed(() => HttpServerResponse.empty({ status: 503 }))),
+        return try (object.fetch(forwarded)
+          |> Effect.provideService(%, RuntimeContext, runtime))
+      } |> Effect.orElseSucceed(%, () => HttpServerResponse.empty({ status: 503 })),
     enforce: effect (branchId, policy) => {
       const object = try sync(() => objects.getByName(branchId))
-      return try object.enforce(policy).pipe(
-        Effect.provideService(RuntimeContext, runtime),
-        Effect.mapError(() => new RoomUnavailable())
-      )
+      return try (object.enforce(policy)
+        |> Effect.provideService(%, RuntimeContext, runtime)
+        |> Effect.mapError(%, () => new RoomUnavailable()))
     }
   })
 }

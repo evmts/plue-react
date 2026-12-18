@@ -65,7 +65,7 @@ const make = (config: PersonalModelConfig) =>
     const source = try ShapeSource.ShapeSource
     const signedIn = try sync(() => signedInShapeSource(source, auth))
     const columnMapper = try sync(ElectricCollection.snakeCamelMapper)
-    const rows = try ElectricCollection.make<PersonalModelRow>({
+    const rows = try (ElectricCollection.make<PersonalModelRow>({
       id: "personal-model",
       schema: PersonalModelRow,
       // One row per connection.
@@ -78,7 +78,7 @@ const make = (config: PersonalModelConfig) =>
       },
       syncMode: "eager",
       persist: { schemaVersion: 3 },
-    }).pipe(Effect.provideService(ShapeSource.ShapeSource, signedIn))
+    }) |> Effect.provideService(%, ShapeSource.ShapeSource, signedIn))
     const form = try Collection.local<Form, string>({ id: "personal-model-form", schema: Form, getKey: (row) => row.id })
     const tests = try Collection.local<TestRow, string>({
       id: "personal-model-test",
@@ -110,13 +110,12 @@ const make = (config: PersonalModelConfig) =>
         if (write.adding) try add.update(ADD, (draft) => void (draft.view = "closed"))
         // The form's row is there (the follower read it) and nothing deletes it: a refusal is a bug.
       })
-    try Stream.zipLatest(saved.rows, formState.rows).pipe(
-      Stream.runForEach(effect ([synced, [write]]) => {
+    try (Stream.zipLatest(saved.rows, formState.rows)
+      |> Stream.runForEach(%, effect ([synced, [write]]) => {
         if (write !== undefined && try sync(() => awaiting(write) && landed(write, synced))) try settle(write)
-      }),
-      (follower) => recordUnhandled(follower, "personal-model", "fork"),
-      Effect.forkIn(scope, { startImmediately: true }),
-    )
+      })
+      |> recordUnhandled(%, "personal-model", "fork")
+      |> Effect.forkIn(%, scope, { startImmediately: true }))
 
     /** The link the rows show landed: `done`, and its dialog closes. */
     const settleLink = orDie(effect {
@@ -125,13 +124,12 @@ const make = (config: PersonalModelConfig) =>
       try add.update(ADD, (draft) => void (draft.view = "closed"))
       // Both rows are there (the follower read one, `initialData` made the other): a refusal is a bug.
     })
-    try Stream.zipLatest(saved.rows, linkState.rows).pipe(
-      Stream.runForEach(effect ([synced, [waiting]]) => {
+    try (Stream.zipLatest(saved.rows, linkState.rows)
+      |> Stream.runForEach(%, effect ([synced, [waiting]]) => {
         if (waiting !== undefined && try sync(() => linked(waiting, synced))) try settleLink
-      }),
-      (follower) => recordUnhandled(follower, "personal-model", "fork"),
-      Effect.forkIn(scope, { startImmediately: true }),
-    )
+      })
+      |> recordUnhandled(%, "personal-model", "fork")
+      |> Effect.forkIn(%, scope, { startImmediately: true }))
 
     return PersonalModelStore.of({
       rows,

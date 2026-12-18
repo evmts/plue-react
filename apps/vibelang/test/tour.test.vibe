@@ -119,11 +119,10 @@ effect function world() {
     { read: () => Ref.get(log), write: (event) => Ref.update(log, (events) => [...events, event]) },
     { start: () => Effect.void, tour: (tour) => Ref.update(dispatched, (all) => [...all, tour]) },
   )
-  const flows = tourRegistration.pipe(
-    Layer.provideMerge(FlowEngine.layerMemory),
-    Layer.provide(Layer.succeed(Tours, toursOf(sequencer, () => Effect.void))),
-    Layer.provide(WebCrypto.layer),
-  )
+  const flows = tourRegistration
+    |> Layer.provideMerge(%, FlowEngine.layerMemory)
+    |> Layer.provide(%, Layer.succeed(Tours, toursOf(sequencer, () => Effect.void)))
+    |> Layer.provide(%, WebCrypto.layer)
   const context = try Layer.build(flows)
   const world: World = { engine: Context.get(context, FlowRuntime.FlowRuntime), sequencer, log, dispatched, lines }
   return world
@@ -131,7 +130,9 @@ effect function world() {
 
 /** Registers a flow's implementation layer on the world's engine, with the Web Crypto the engine digests with. */
 function onEngine(w: World) {
-  return <A, E, R>(layer: Layer.Layer<A, E, R>) => layer.pipe(Layer.provide(Layer.succeed(FlowRuntime.FlowRuntime, w.engine)), Layer.provide(WebCrypto.layer))
+  return <A, E, R>(layer: Layer.Layer<A, E, R>) => layer
+    |> Layer.provide(%, Layer.succeed(FlowRuntime.FlowRuntime, w.engine))
+    |> Layer.provide(%, WebCrypto.layer)
 }
 
 /** Every log line, message and annotations, as one string each. */
@@ -161,7 +162,7 @@ describe("the tour's flows over the live sequencer", () => {
       const turns = try Action.make({ name: "vibelang/reply/history", success: Schema.Array(Turn), execute: w.sequencer.history(post) })
       try Ref.set(observed, turns)
       return null
-    })).pipe(onEngine(w)))
+    })) |> onEngine(w)(%))
     try w.engine.execute(Reply, { executionId: "reply/history", payload: { post: post.id } })
     const turns = try Ref.get(observed)
     try Effect.try(() => expect(turns).toEqual([{ author: "person", text: "What are layers?" }]))
@@ -170,7 +171,9 @@ describe("the tour's flows over the live sequencer", () => {
   it.effect("the actual walkthrough holds its first step to the exact table deadline", () => scoped(effect {
     const w = try world()
     try w.sequencer.startTour()
-    try Layer.build(walkRegistration.pipe(Layer.provide(Layer.succeed(Tours, toursOf(w.sequencer, () => Effect.void))), onEngine(w)))
+    try Layer.build(walkRegistration
+      |> Layer.provide(%, Layer.succeed(Tours, toursOf(w.sequencer, () => Effect.void)))
+      |> onEngine(w)(%))
     const running = fork w.engine.execute(Tour, { executionId: "tour/pacing", payload: { tour: "t1" } })
     try until2(w, event => event.type === "ReplyDelta")
     try TestClock.adjust("6 seconds")

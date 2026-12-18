@@ -54,7 +54,7 @@ export const handles = (url: string) => new URL(url, "https://broker.invalid").p
 /** Fixed vocabulary only: never a path, repository, body or token. */
 effect function record(outcome: Outcome) {
   try Metric.update(Metric.withAttributes(Metric.counter("smithers_github_public_reads", { incremental: true }), { outcome }), 1)
-  try Effect.logInfo("github.public_read").pipe(Effect.annotateLogs({ outcome }))
+  try (Effect.logInfo("github.public_read") |> Effect.annotateLogs(%, { outcome }))
 }
 
 /**
@@ -75,10 +75,9 @@ export effect function site(options: { readonly origin: string; readonly brokerO
     const payload = JSON.stringify({ path: url.pathname + url.search, ...(etag === undefined ? {} : { etag }) })
     const claim = { audience: options.brokerOrigin, route: ROUTE, origin: options.origin, digest: try Effect.orDie(digestOf(payload)), expires: (try Clock.currentTimeMillis) + CALL_TTL }
     const body = { origin: options.origin, request: try keys.sign(PURPOSE, JSON.stringify(claim)), payload }
-    const response = try broker.execute(HttpClientRequest.post(options.brokerOrigin + ROUTE).pipe(HttpClientRequest.bodyJsonUnsafe(body))).pipe(
-      Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
-      Effect.timeoutOrElse({ duration: "10 seconds", orElse: () => Effect.fail(refuse("smithers.sh did not answer in time")) }),
-    )
+    const response = try (broker.execute(HttpClientRequest.post(options.brokerOrigin + ROUTE) |> HttpClientRequest.bodyJsonUnsafe(%, body))
+      |> Effect.provideService(%, HttpClient.TracerDisabledWhen, () => true)
+      |> Effect.timeoutOrElse(%, { duration: "10 seconds", orElse: () => Effect.fail(refuse("smithers.sh did not answer in time")) }))
     const refusal = response.headers[REFUSAL]
     if (refusal === "forbidden" && response.status === 403) return response
     if (refusal !== undefined) throw refuse("smithers.sh refused the read")
@@ -116,7 +115,9 @@ const refusal = (reason: Reason, status = reason === "forbidden" ? 403 : 503) =>
 export effect function route(options: { readonly origin: string; readonly sites: ReadonlyArray<Site>; readonly token: Token; readonly github: HttpClient.HttpClient; readonly api?: string }) {
   const request = try HttpServerRequest.HttpServerRequest
   if (request.method !== "POST") return HttpServerResponse.empty({ status: 405, headers: NO_STORE })
-  const text = request.text.pipe(Effect.provideService(HttpServerRequest.MaxBodySize, ByteSize.bytes(MAX_BODY)), Effect.timeout("3 seconds")) catch () => undefined
+  const text = (request.text
+    |> Effect.provideService(%, HttpServerRequest.MaxBodySize, ByteSize.bytes(MAX_BODY))
+    |> Effect.timeout(%, "3 seconds")) catch () => undefined
   if (text === undefined) return refusal("forbidden", 413)
   return try withSpan(effect {
     const admitted = try Effect.result(admit(options, text))
@@ -131,14 +132,13 @@ export effect function route(options: { readonly origin: string; readonly sites:
       return refusal(token.failure.reason)
     }
     const github = try Effect.orDie(Effect.try(() => forCredentials(options.github)))
-    const sent = HttpClientRequest.get((options.api ?? GITHUB_API) + payload.path).pipe(HttpClientRequest.setHeaders({
+    const sent = HttpClientRequest.get((options.api ?? GITHUB_API) + payload.path) |> HttpClientRequest.setHeaders(%, {
       accept: "application/vnd.github+json", "user-agent": "smithers-public-read", "x-github-api-version": "2022-11-28",
       authorization: `Bearer ${Redacted.value(token.success)}`, ...(payload.etag === undefined ? {} : { "if-none-match": payload.etag }),
-    }))
-    const answered = try Effect.result(Effect.flatMap(github.execute(sent), (response) => Effect.map(response.text, (body) => ({ response, body }))).pipe(
-      Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
-      Effect.timeout("10 seconds"),
-    ))
+    })
+    const answered = try Effect.result(Effect.flatMap(github.execute(sent), (response) => Effect.map(response.text, (body) => ({ response, body })))
+      |> Effect.provideService(%, HttpClient.TracerDisabledWhen, () => true)
+      |> Effect.timeout(%, "10 seconds"))
     if (answered._tag === "Failure") {
       try record("unavailable")
       return refusal("unavailable")
@@ -177,9 +177,8 @@ export function installations(app: AppAuth.AppAuth, github: HttpClient.HttpClien
       const installation = try Effect.mapError(app.installation(owner, name), (error) => refused(statusOf(error) === 404 ? "forbidden" : "unavailable"))
       return try Effect.mapError(app.installationToken({ installationId: installation.id, repositoryIds: [read.repositoryId], permissions: READ_PERMISSIONS }), (error) => refused(statusOf(error) === 404 || statusOf(error) === 422 ? "forbidden" : "unavailable"))
     }
-    const recheck = (token: Redacted.Redacted<string>) => Effect.result(Effect.flatMap(GitHubClient.make({ token: Redacted.value(token), apiBaseUrl: api }, {}), (client) => client.request("GET", `/repos/${read.repository}`, undefined, { schema: Repository })).pipe(
-      Effect.provideService(HttpClient.HttpClient, github),
-    ))
+    const recheck = (token: Redacted.Redacted<string>) => Effect.result(Effect.flatMap(GitHubClient.make({ token: Redacted.value(token), apiBaseUrl: api }, {}), (client) => client.request("GET", `/repos/${read.repository}`, undefined, { schema: Repository }))
+      |> Effect.provideService(%, HttpClient.HttpClient, github))
     let minted = live === undefined ? try mint() : live.minted
     let checked = try recheck(minted.token)
     // GitHub no longer takes the held token (the App was suspended or reinstalled): a fresh one is tried once, in this read.

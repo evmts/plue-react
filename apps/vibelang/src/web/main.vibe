@@ -1096,19 +1096,18 @@ export function subscriptions(keys: EventTarget, page?: Document) {
   return Subscription.make<Model, Message, Factory | Actions>()((entry) => ({
     actionTime: entry({ active: Schema.Boolean }, {
       modelToDependencies: (model: Model) => ({ active: actionsOf(model).runs.some((run) => Facts.ticks(run.state, actionsOf(model).disconnected.includes(run.id))) }),
-      dependenciesToStream: ({ active }) => active ? Stream.tick("1 second").pipe(Stream.mapEffect(effect () => { const at = try Clock.currentTimeMillis; return try message(() => Message.TickedActions({ at })) })) : Stream.empty,
+      dependenciesToStream: ({ active }) => active ? (Stream.tick("1 second") |> Stream.mapEffect(%, effect () => { const at = try Clock.currentTimeMillis; return try message(() => Message.TickedActions({ at })) })) : Stream.empty,
     }),
     actionRuns: entry({ ids: Schema.Array(Schema.String), epoch: Schema.Number, generation: Schema.Number }, {
       modelToDependencies: (model: Model) => ({ ids: ActionFollow.watching(actionsOf(model).runs, actionsOf(model).stoppedFollows), epoch: actionsOf(model).epoch, generation: actionsOf(model).followGeneration }),
       dependenciesToStream: ({ ids, epoch, generation }) => ids.length === 0 ? Stream.empty : Stream.unwrap(effect {
         const actions = try Actions
-        return Stream.mergeAll(ids.map((id) => actions.follow(id).pipe(
-          Stream.map((run) => Message.FollowedAction({ run, epoch, generation, ids })),
+        return Stream.mergeAll(ids.map((id) => actions.follow(id)
+          |> Stream.map(%, (run) => Message.FollowedAction({ run, epoch, generation, ids }))
           // A clean close before settlement is just as uncertain as a transport failure.
-          Stream.concat(Stream.fromEffect(message(() => Message.FailedActionFollow({ id, epoch, generation, ids })))),
-          Stream.catch(() => Stream.fromEffect(message(() => Message.FailedActionFollow({ id, epoch, generation, ids })))),
-          Stream.tap((answer) => answer._tag === "FailedActionFollow" ? Effect.logWarning("Action follow ended", { runId: id, epoch, generation }) : Effect.void),
-        )), { concurrency: "unbounded" })
+          |> Stream.concat(%, Stream.fromEffect(message(() => Message.FailedActionFollow({ id, epoch, generation, ids }))))
+          |> Stream.catch(%, () => Stream.fromEffect(message(() => Message.FailedActionFollow({ id, epoch, generation, ids }))))
+          |> Stream.tap(%, (answer) => answer._tag === "FailedActionFollow" ? Effect.logWarning("Action follow ended", { runId: id, epoch, generation }) : Effect.void)), { concurrency: "unbounded" })
       }),
     }),
     wikiLinks: Subscription.persistentEntry(Dom.streamFromEventFilterMapPreventDefault({
@@ -1230,7 +1229,7 @@ export function subscriptions(keys: EventTarget, page?: Document) {
               return try message(() => Message.LoadedSandbox({ conversation, request, snapshot, polled: true }))
             } catch effect (e) => { return try message(() => Message.FailedSandbox({ conversation, request, reason: e._tag === "Refused" ? e.refusal : e.reason, polled: true })) }
           })
-          return Stream.when(live ? read.pipe(Stream.repeat(Schedule.spaced("1 second"))) : read, sync(() => active))
+          return Stream.when(live ? (read |> Stream.repeat(%, Schedule.spaced("1 second"))) : read, sync(() => active))
         },
       },
     ),
@@ -1251,11 +1250,10 @@ export function subscriptions(keys: EventTarget, page?: Document) {
         modelToDependencies: (model: Model) => ({ person: accountOf(model).identity.id, epoch: accountOf(model).epoch, from: accountOf(model).from }),
         dependenciesToStream: ({ person, from }) => person === "" ? Stream.empty : Stream.unwrap(effect {
           const factory = try Factory
-          return factory.accounts.events(from).pipe(
-            Stream.map(event => Message.ReceivedRole({ event })),
-            Stream.concat(Stream.fromEffect(message(() => Message.FailedRoles()))),
-            Stream.catch(() => Stream.fromEffect(message(() => Message.FailedRoles()))),
-          )
+          return factory.accounts.events(from)
+            |> Stream.map(%, event => Message.ReceivedRole({ event }))
+            |> Stream.concat(%, Stream.fromEffect(message(() => Message.FailedRoles())))
+            |> Stream.catch(%, () => Stream.fromEffect(message(() => Message.FailedRoles())))
         }),
       },
     ),
@@ -1268,11 +1266,11 @@ export function subscriptions(keys: EventTarget, page?: Document) {
       dependenciesToStream: ({ active, session }) => !active ? Stream.empty : Stream.unwrap(effect {
         const factory = try Factory
         // A lost stream follows again 2 seconds later from the start; events the tour already has change nothing.
-        const follow = (): Stream.Stream<Machine.Event> => factory.events(tourConversation(session), 0).pipe(Stream.catch(() => Stream.concat(
-          Stream.fromEffect(Effect.andThen(Effect.logWarning("tour events lost; following again"), Effect.sleep("2 seconds"))).pipe(Stream.drain),
+        const follow = (): Stream.Stream<Machine.Event> => factory.events(tourConversation(session), 0) |> Stream.catch(%, () => Stream.concat(
+          Stream.fromEffect(Effect.andThen(Effect.logWarning("tour events lost; following again"), Effect.sleep("2 seconds"))) |> Stream.drain(%),
           Stream.suspend(follow),
-        )))
-        return follow().pipe(Stream.map(event => Message.ReceivedTourEvent({ event })))
+        ))
+        return follow() |> Stream.map(%, event => Message.ReceivedTourEvent({ event }))
       }),
     }),
     theatreKeys: entry({ active: Schema.Boolean }, {
@@ -1302,11 +1300,10 @@ export function subscriptions(keys: EventTarget, page?: Document) {
             Stream.unwrap(effect {
               const factory = try Factory
               const ended = try message(() => Message.FailedEvents({ reason: "ended" }))
-              return factory.events(conversation, from).pipe(
-                Stream.map((event) => Message.ReceivedEvent({ event })),
-                Stream.concat(Stream.make(ended)),
-                Stream.catchTag("Unavailable", (error) => Stream.fromEffect(message(() => Message.FailedEvents({ reason: error.reason })))),
-              )
+              return factory.events(conversation, from)
+                |> Stream.map(%, (event) => Message.ReceivedEvent({ event }))
+                |> Stream.concat(%, Stream.make(ended))
+                |> Stream.catchTag(%, "Unavailable", (error) => Stream.fromEffect(message(() => Message.FailedEvents({ reason: error.reason }))))
             }),
             sync(() => open),
           ),
@@ -1395,7 +1392,7 @@ export const SignInAccount = Command.define("SignInAccount", {
 })
 export const SignOutAccount = Command.define("SignOutAccount", { args: {}, messages: [Message.AccountLoaded, Message.AccountFailed], execute: effect () => {
   const factory = try Factory
-  const failed = factory.accounts.signOut().pipe(Effect.as(false)) catch () => true
+  const failed = (factory.accounts.signOut() |> Effect.as(%, false)) catch () => true
   if (failed) return try message(() => Message.AccountFailed())
   return try message(() => Message.AccountLoaded({ identity: viewer }))
 } })
@@ -1408,7 +1405,7 @@ export const GrantRole = Command.define("GrantRole", {
   args: { id: Schema.String, role: Schema.Literals(["new", "community", "contributor", "maintainer"]) },
   messages: [Message.GrantedRole, Message.AccountFailed], execute: effect ({ id, role }) => {
     const factory = try Factory
-    const failed = factory.accounts.grant(id, role).pipe(Effect.as(false)) catch () => true
+    const failed = (factory.accounts.grant(id, role) |> Effect.as(%, false)) catch () => true
     return try message(() => failed ? Message.AccountFailed() : Message.GrantedRole())
   },
 })
@@ -1479,7 +1476,7 @@ export const FocusIssueControl = Command.define("FocusIssueControl", {
   args: { id: Schema.String }, messages: [Message.IssueDialogFocused],
   execute: effect ({ id }) => {
     try Render.afterCommit
-    try Dom.focus("#" + id).pipe(Effect.ignore)
+    try (Dom.focus("#" + id) |> Effect.ignore(%))
     return try message(() => Message.IssueDialogFocused())
   },
 })

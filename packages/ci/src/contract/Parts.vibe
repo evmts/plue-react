@@ -60,7 +60,7 @@ export type ReadInventory<R = never> = (
   root: string,
   /** A machine reader narrows the matrix before looking for the versions it asks for. */
   selectVariant?: (inventory: Inventory) => Inventory
-) => Effect.Effect<Inventory, Failure, R>
+) => Inventory!Failure!R
 
 /**
  * One generated file, by path relative to the repository root. `written` is
@@ -124,7 +124,7 @@ export interface GenerateOptions {
 export type GenerateFiles<R = never> = (
   inventory: Ci,
   options?: GenerateOptions
-) => Effect.Effect<ReadonlyArray<GeneratedFile>, Failure, R>
+) => ReadonlyArray<GeneratedFile>!Failure!R
 
 /**
  * What to replay. `settings` are fast mode's two settings;
@@ -215,7 +215,7 @@ export type BuildRows<R = never> = (
   root: string,
   record: RunRecord,
   plan?: Plan
-) => Effect.Effect<ReadonlyArray<Row>, Failure, R>
+) => ReadonlyArray<Row>!Failure!R
 
 /**
  * Asks the model about entries: for each, the chance its target fails on its
@@ -224,7 +224,7 @@ export type BuildRows<R = never> = (
  * @category parts
  * @since 0.1.0
  */
-export type ScoreRows<R = never> = (rows: ReadonlyArray<Row>) => Effect.Effect<ReadonlyArray<Score>, Failure, R>
+export type ScoreRows<R = never> = (rows: ReadonlyArray<Row>) => ReadonlyArray<Score>!Failure!R
 
 /**
  * How many questions the model has answered so far in this run of the
@@ -233,7 +233,7 @@ export type ScoreRows<R = never> = (rows: ReadonlyArray<Row>) => Effect.Effect<R
  * @category parts
  * @since 0.1.0
  */
-export type AskedQuestions<R = never> = Effect.Effect<number, never, R>
+export type AskedQuestions<R = never> = number!never!R
 
 /**
  * Splits coarse CI steps into finer ones that name what they read, so a
@@ -246,7 +246,7 @@ export type AskedQuestions<R = never> = Effect.Effect<number, never, R>
  * @category parts
  * @since 0.1.0
  */
-export type Decompose<R = never> = (root: string, inventory: Ci) => Effect.Effect<Ci, Failure, R>
+export type Decompose<R = never> = (root: string, inventory: Ci) => Ci!Failure!R
 
 /**
  * The parts a replay calls. The command-line program passes them, so the
@@ -297,7 +297,7 @@ export interface ReplayParts<R = never> {
 export type RunReplay<R = never> = (
   request: ReplayRequest,
   parts: ReplayParts<R>
-) => Effect.Effect<ReplayReport, Failure, R>
+) => ReplayReport!Failure!R
 
 /**
  * One language's strategy for contract 9: the closure of each entry, in the
@@ -310,4 +310,4 @@ export type RunReplay<R = never> = (
 export type CloseEntries<R = never> = (
   root: string,
   entries: ReadonlyArray<string>
-) => Effect.Effect<ReadonlyArray<Closure>, Failure, R>
+) => ReadonlyArray<Closure>!Failure!R

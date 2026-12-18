@@ -36,13 +36,13 @@ export class TextWrites extends Context.Service<TextWrites, { readonly sending: 
     effect {
       const sending = try Collection.local<SendingRow, string>({ id: SENDING, schema: Sending, getKey: (row) => row.id })
       const context = try Effect.context<TextsClient>()
-      const mutation: Outbox.Mutation<never> = (params) => send(params).pipe(Effect.provideContext(context))
+      const mutation: Outbox.Mutation<never> = (params) => send(params) |> Effect.provideContext(%, context)
       const writes = try OutboxWrites.adding({
         collections: { [SENDING]: sending },
         mutations: { [TEXT_UPDATE]: mutation },
         orderingKeys: { [TEXT_UPDATE]: (rows) => (rows as ReadonlyArray<SendingRow>).map((row) => `text:${row.textId}`) },
       })
-      return Context.make(TextWrites, TextWrites.of({ sending })).pipe(Context.add(OutboxWrites, writes))
+      return Context.make(TextWrites, TextWrites.of({ sending })) |> Context.add(%, OutboxWrites, writes)
     },
   )
 }
@@ -76,19 +76,17 @@ const send = ({ rows }: { readonly rows: ReadonlyArray<unknown> }) => {
       : "retry"
     try Metric.update(Metric.withAttributes(sends, { outcome }), 1)
     try Effect.annotateCurrentSpan({ outcome })
-    try Effect.logWithLevel(outcome === "stored" || outcome === "existing" ? "Info" : "Warn")("coedit.send").pipe(
-      Effect.annotateLogs({
+    try (Effect.logWithLevel(outcome === "stored" || outcome === "existing" ? "Info" : "Warn")("coedit.send")
+      |> Effect.annotateLogs(%, {
         outcome,
         bytes: row.data.length,
         ...(status === undefined ? {} : { status }),
         durationMs: (try Clock.currentTimeMillis) - startedAt,
-      }),
-    )
+      }))
     if (outcome === "held") return try held()
     if (outcome === "refused") throw new Outbox.Refused({ status: status! })
     if (outcome === "retry") throw new Outbox.Retry(status === undefined ? {} : { status })
-  }.pipe(
-    Effect.annotateLogs({ feature: "coedit", textId: row.textId }),
-    Effect.withSpan("coedit.send", { attributes: { textId: row.textId } }),
-  )
+  }
+    |> Effect.annotateLogs(%, { feature: "coedit", textId: row.textId })
+    |> Effect.withSpan(%, "coedit.send", { attributes: { textId: row.textId } })
 }

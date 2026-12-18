@@ -27,9 +27,8 @@ export const StageSigningKey = Flow.make("auth/StageSigningKey", {
 export const RotateSigningKey = Flow.make("auth/RotateSigningKey", {
   ...options, description: "Promote a configured signing key, then record cessation after its commit.", payload,
   success: Schema.Void, error: RotationFailed,
-  body: Node.capture({}, request => Promote.call(request).pipe(
-    Node.bindPlanned(Node.capture({}, keyIds => Cease.call({ keyIds }))),
-  )),
+  body: Node.capture({}, request => Promote.call(request)
+    |> Node.bindPlanned(%, Node.capture({}, keyIds => Cease.call({ keyIds })))),
 })
 export const RetireSigningKey = Flow.make("auth/RetireSigningKey", {
   ...options, description: "Retire a signing key only after its database-time retention bound.", payload,
@@ -44,20 +43,18 @@ export const ResetSealKey = Flow.make("auth/ResetSealKey", {
 export const EmergencyDropSigningKey = Flow.make("auth/EmergencyDropSigningKey", {
   ...emergencyOptions, description: "Promote a replacement, record cessation, then fence and end a compromised key's sessions.",
   payload: emergencyPayload, success: Schema.Void, error: RotationFailed,
-  body: Node.capture({}, request => PrepareEmergency.call(request).pipe(
-    Node.bindPlanned(Node.capture({}, keyIds => Cease.call({ keyIds }))),
-    Node.andThen(Compromise.call({ keyId: request.keyId })),
-  )),
+  body: Node.capture({}, request => PrepareEmergency.call(request)
+    |> Node.bindPlanned(%, Node.capture({}, keyIds => Cease.call({ keyIds })))
+    |> Node.andThen(%, Compromise.call({ keyId: request.keyId }))),
 })
 
 /** The operator's database credential is the authority; these flows are not registered on the app's public host. */
 export const registration = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, secrets: Keys.Secrets) => {
-  const run = <A, E2>(operation: A!E2!SqlClient.SqlClient) => operation.pipe(
-    Effect.provide(database),
-    Effect.mapError((error) => new RotationFailed({
+  const run = <A, E2>(operation: A!E2!SqlClient.SqlClient) => operation
+    |> Effect.provide(%, database)
+    |> Effect.mapError(%, (error) => new RotationFailed({
       reason: error instanceof Keys.RotationRefused ? error.reason : "database",
-    })),
-  )
+    }))
   const configured = effect (keyId: string) => {
     if (!Object.hasOwn(secrets, keyId)) throw new RotationFailed({ reason: "unknown_key" })
   }
@@ -85,5 +82,5 @@ export const registration = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E,
     Interpreter.layerWithImplementations(ResetSealKey, implementations),
     Interpreter.layerWithImplementations(RotateSigningKey, implementations),
     Interpreter.layerWithImplementations(RetireSigningKey, implementations),
-  ).pipe(Layer.provideMerge(Action.layerImplementations))
+  ) |> Layer.provideMerge(%, Action.layerImplementations)
 }

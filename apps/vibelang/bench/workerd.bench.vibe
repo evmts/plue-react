@@ -17,7 +17,7 @@ import { modelService } from "./fixtures.vibe"
 import { artifact, workload, slow } from "./artifact.vibe"
 
 effect function settled(factory: Factory.Shape, conversation: string) {
-  return Array.from(try Stream.runCollect(factory.events(conversation, 0).pipe(Stream.takeUntil((event) => event.type === "ReplyFinished" || event.type === "ReplyFailed" || event.type === "TourEnded"))))
+  return Array.from(try Stream.runCollect(factory.events(conversation, 0) |> Stream.takeUntil(%, (event) => event.type === "ReplyFinished" || event.type === "ReplyFailed" || event.type === "TourEnded")))
 }
 
 effect function historyRefusals(mythical: Mythical.Shape) {
@@ -39,7 +39,7 @@ effect function historyProtocol(client: HttpClient.HttpClient, origin: string) {
     ["/events?after=-1", ""], ["/plan", "x".repeat(40000)],
   ] as const) {
     const url = `${origin}/api/history${path}`
-    const request = body === "" ? HttpClientRequest.get(url) : HttpClientRequest.post(url).pipe(HttpClientRequest.bodyText(body, "application/json"))
+    const request = body === "" ? HttpClientRequest.get(url) : (HttpClientRequest.post(url) |> HttpClientRequest.bodyText(%, body, "application/json"))
     statuses.push((try client.execute(request)).status)
   }
   return statuses
@@ -54,7 +54,7 @@ it("workerd sequencer, post, reply and tour flows", { timeout: WALKTHROUGH.reduc
         CHAT_MODEL: JSON.stringify({ protocol: "openai-chat", baseUrl: model, modelId: "deterministic", credential: "BENCH" }),
         SMITHERS_MODEL_KEY_BENCH: "benchmark-only", SMITHERS_MODEL_KEY_BENCH_ORIGIN: model,
       }), (api) => promise(api.dispose))
-      provide LiveMythical(api.origin).pipe(Layer.provideMerge(FetchHttpClient.layer)) {
+      provide (LiveMythical(api.origin) |> Layer.provideMerge(%, FetchHttpClient.layer)) {
         const mythical = try Mythical
         const client = try HttpClient.HttpClient
         const seed = try seeded()
@@ -93,7 +93,7 @@ it("workerd sequencer, post, reply and tour flows", { timeout: WALKTHROUGH.reduc
           const before = await runPromise(mythical.outline())
           const current = ordinal
           ordinal += 2
-          const request = (call: number) => HttpClientRequest.post(`${api.origin}/history-tool/bench-keyed`).pipe(HttpClientRequest.bodyJsonUnsafe({ tool: "bound", input: { how: "append", epic: "e1", newEpic: "", target: "", title, task: "Bench task" }, ordinal: call }))
+          const request = (call: number) => HttpClientRequest.post(`${api.origin}/history-tool/bench-keyed`) |> HttpClientRequest.bodyJsonUnsafe(%, { tool: "bound", input: { how: "append", epic: "e1", newEpic: "", target: "", title, task: "Bench task" }, ordinal: call })
           const first = await runPromise(client.execute(request(current)))
           expect(first.status).toBe(200)
           const answerSchema = Schema.Struct({ outcome: Schema.Literals(["success"]), value: Schema.Struct({ id: Schema.String, refusal: Schema.Null }) })
@@ -124,7 +124,7 @@ it("workerd sequencer, post, reply and tour flows", { timeout: WALKTHROUGH.reduc
         historyResults.push(try tryPromise(() => replay.run(slow)))
         try artifact("history-workerd", "Vitest built-in bench; actual History Durable Object with full committed bootstrap, real SQLite durable flows and LiveMythical HTTP. First read measured once on a fresh object; warm outlines, first/second epic pages, commit detail, bounded search, five viewer refusals plus unchanged outline, and protocol errors measured three times. A keyed Plan binding runs twice with the same real cell identity and once with a new ordinal; exact cached response, one/two matching commits and cursor increments asserted across real SQLite flows. Server/bundler startup excluded; schema/assertions included.", ["Local workerd, no production network or model. First read is object bootstrap, not a forced cold isolate. Anonymous callers are viewers on this revision, so public writes remain forbidden; the separate keyed replay uses the test host’s trusted maintainer agent and actual production reader/binding/SQLite write path. No sign-in or GitHub write is claimed."], historyResults)
       }
-      provide Layer.merge(LiveFactory(api.origin), LiveRead(api.origin)).pipe(Layer.provide(FetchHttpClient.layer)) {
+      provide (Layer.merge(LiveFactory(api.origin), LiveRead(api.origin)) |> Layer.provide(%, FetchHttpClient.layer)) {
         const factory = try Factory
         const reader = try ConversationRead
         const results = []

@@ -22,7 +22,9 @@ export const tabClipboard = (host: { readonly name: string }) =>
         answer: ({ text }) =>
           text === undefined
             ? Effect.succeed({ copied: false })
-            : clipboard.write(text).pipe(Effect.as({ copied: true }), Effect.orElseSucceed(() => ({ copied: false }))),
+            : (clipboard.write(text)
+              |> Effect.as(%, { copied: true })
+              |> Effect.orElseSucceed(%, () => ({ copied: false }))),
       })
     },
   )

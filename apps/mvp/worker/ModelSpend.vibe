@@ -91,4 +91,4 @@ export const alerter = (alerting: AlertSettings, budget: number) =>
       try annotateLogs(logError("model.spend.alert"), { outcome: "not_started", errorCode })
     },
   )
-  |> map(%, (start): Effect.Effect<void, never, Flows.FlowStarter> => (alerting.on ? start : Effect.void))
+  |> map(%, (start): void!never!Flows.FlowStarter => (alerting.on ? start : Effect.void))

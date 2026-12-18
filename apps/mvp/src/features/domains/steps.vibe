@@ -45,15 +45,14 @@ const request = (op: "add" | "remove", payload: DomainRequest) =>
     const failure = answer._tag === "Failure" ? failureOf(answer.failure) : undefined
     const outcome = failure === undefined ? "sent" : failure._tag === "@smthrs/mvp/domains/DomainRefused" ? "refused" : "unsent"
     try Metric.update(Metric.withAttributes(requests, { op, outcome }), 1)
-    try Effect.logWithLevel(failure === undefined ? "Info" : "Warn")("domain.request").pipe(
-      Effect.annotateLogs({
+    try (Effect.logWithLevel(failure === undefined ? "Info" : "Warn")("domain.request")
+      |> Effect.annotateLogs(%, {
         op,
         outcome,
         ...(answer._tag === "Failure" && answer.failure.status !== undefined ? { status: answer.failure.status } : {}),
         ...(answer._tag === "Failure" && answer.failure.code !== undefined ? { code: answer.failure.code } : {}),
         feature: "domains",
-      }),
-    )
+      }))
     if (answer._tag === "Success") return answer.success
     throw failure!
   }
@@ -71,4 +70,4 @@ export const registration = Layer.merge(
 )
 
 /** The flows, asking ChatApi on `origin`. Needs the host's `HttpClient`. */
-export const registrationAt = (origin: string) => registration.pipe(Layer.provide(DomainsClient.layer({ origin })))
+export const registrationAt = (origin: string) => registration |> Layer.provide(%, DomainsClient.layer({ origin }))

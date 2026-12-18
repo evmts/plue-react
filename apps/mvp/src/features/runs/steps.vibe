@@ -66,7 +66,7 @@ const recordAct = (act: Act, runId: string, outcome: string, host: "local" | "re
     Metric.update(Metric.withAttributes(acts, { act, host, outcome }), 1),
     Effect.logWithLevel(outcome === "requested" || outcome === "retried" || outcome === "resumed" || outcome === "settled"
       ? "Info"
-      : "Warn")("run.act").pipe(Effect.annotateLogs({ feature: "runs", act, runId, outcome, host })),
+      : "Warn")("run.act") |> Effect.annotateLogs(%, { feature: "runs", act, runId, outcome, host }),
   )
 
 /** Refuses `act` on `runId` with `code`, recorded. */
@@ -77,13 +77,12 @@ const refuse = (act: Act, runId: string, code: RunActRefused["code"]) =>
 const summaryOf = (act: Act | undefined, runId: string) =>
   effect {
     const inspection = try EngineStore.RunInspection.RunInspection
-    const read = try inspection.inspect(runId, { limit: 1 }).pipe(
-      Effect.map(Option.some),
+    const read = try (inspection.inspect(runId, { limit: 1 })
+      |> Effect.map(%, Option.some)
       // expected: a run the engine never held answers not_found, which the act refuses and records below
-      Effect.catchTag("@smthrs/engine-store/RunNotFound", () => Effect.succeed(Option.none())),
+      |> Effect.catchTag(%, "@smthrs/engine-store/RunNotFound", () => Effect.succeed(Option.none()))
       // A store that can't be read fails the act's step: the person's page says the engine couldn't be reached.
-      Effect.orDie,
-    )
+      |> Effect.orDie(%))
     if (Option.isSome(read)) return read.value
     return try (act === undefined ? Effect.fail(new RunActRefused({ code: "not_found" })) : refuse(act, runId, "not_found"))
   }
@@ -179,18 +178,16 @@ const ranRevision = (runId: string, children: ReadonlyArray<{ readonly runId: st
     const child = children.find((each) => PINNED_CHILDREN.includes(each.flowName))
     if (child === undefined) return undefined
     const unpinned = (outcome: "unread" | "malformed", errorCode?: string) =>
-      Effect.logWarning("run.retry.revision").pipe(
-        Effect.annotateLogs({ feature: "runs", outcome, ...(errorCode === undefined ? {} : { errorCode }) }),
-      )
+      Effect.logWarning("run.retry.revision")
+        |> Effect.annotateLogs(%, { feature: "runs", outcome, ...(errorCode === undefined ? {} : { errorCode }) })
     // The child was listed a moment ago: a store that can't read its payload now is a defect, not an answer. The step
     // fails, and the person's page says the engine couldn't be reached.
-    const read = try (try EngineStore.RunInspection.RunInspection).payload(child.runId).pipe(
-      Effect.tapError((error) => effect {
+    const read = try ((try EngineStore.RunInspection.RunInspection).payload(child.runId)
+      |> Effect.tapError(%, (error) => effect {
         const code = try Effect.sync(() => codeOf(error))
         try unpinned("unread", code)
-      }),
-      Effect.orDie,
-    )
+      })
+      |> Effect.orDie(%))
     const { flowId, revision } = read.payload as { readonly flowId?: unknown; readonly revision?: unknown }
     if (typeof flowId === "string" && typeof revision === "number") return { flowId, revision }
     // A pinned child whose payload names no revision is history this engine can't run again as it was.
@@ -199,7 +196,7 @@ const ranRevision = (runId: string, children: ReadonlyArray<{ readonly runId: st
   }
 
 /** The run id a repository's run started by step `executionId` gets: the same for a step run again. */
-const startIdOf = (executionId: string) => Uuid.v5(REPO_RUN_ID_NAMESPACE, executionId).pipe(Effect.orDie)
+const startIdOf = (executionId: string) => Uuid.v5(REPO_RUN_ID_NAMESPACE, executionId) |> Effect.orDie(%)
 
 /** `owner/name` as a repository. */
 const repoOf = (path: string): RepoName => {
@@ -259,16 +256,15 @@ export const startRepoRun = (payload: {
     }))
     const outcome = answer._tag === "Success" ? "started" : answer.failure.code ?? "unavailable"
     try Metric.update(Metric.withAttributes(repoRunStarts, { outcome }), 1)
-    try Effect.logWithLevel(answer._tag === "Success" ? "Info" : "Warn")("repo.run.start").pipe(
-      Effect.annotateLogs({ feature: "runs", flow: payload.flow, outcome }),
-    )
+    try (Effect.logWithLevel(answer._tag === "Success" ? "Info" : "Warn")("repo.run.start")
+      |> Effect.annotateLogs(%, { feature: "runs", flow: payload.flow, outcome }))
     if (answer._tag === "Success") return answer.success
     const code = answer.failure.code
     const known = code !== undefined && (RUNS_REFUSALS as ReadonlyArray<string>).includes(code)
     // A refusal is the run's answer; no answer at all fails the step.
     if (!known || code === "unavailable") return try Effect.die(answer.failure)
     return try (new RepoRunRefused({ code: code as RepoRunRefused["code"] }))
-  }.pipe(Effect.withSpan("repo.run.start"))
+  } |> Effect.withSpan(%, "repo.run.start")
 
 /**
  * `run/retry/start`: Retry. A settled run of a retryable flow, again, as a new run of its own. A repository's run on
@@ -297,9 +293,8 @@ export const retry = ({ failed, host, repo, runId, version }: {
     const original = ran === undefined ? stored.payload : { ...(stored.payload as object), ...ran }
     // The engine stored the payload encoded by the flow's own schema; a registered flow's schema needs no service.
     const codec = Schema.toCodecJson(flow.payloadSchema) as unknown as Schema.Codec<unknown, unknown>
-    const payload = try Schema.decodeUnknownEffect(codec)(versioned(run.flowName, original, version)).pipe(
-      Effect.catch(() => refuse("retry", runId, "not_retryable")),
-    )
+    const payload = try (Schema.decodeUnknownEffect(codec)(versioned(run.flowName, original, version))
+      |> Effect.catch(%, () => refuse("retry", runId, "not_retryable")))
     const instance = try FlowRuntime.FlowInstance
     const retried = try Effect.sync(() => retriedRunId(instance.executionId))
     try startRoot(flow, retried, payload)
@@ -333,10 +328,9 @@ export const retryFrom = ({ runId, step }: { readonly runId: string; readonly st
     const instance = try FlowRuntime.FlowInstance
     const retried = try Effect.sync(() => retriedRunId(instance.executionId))
     // A retryable flow is a registered one, so this engine runs it.
-    try runtime.retryFrom((try Effect.sync(() => declared(run.flowName as FlowName))), { source: runId, step, executionId: retried }).pipe(
-      Effect.catchTag("@smthrs/flow/FlowRuntime/RetryFromRefused", (refused) =>
-        refuse("retry_from", runId, retryFromRefusals[refused.code])),
-    )
+    try (runtime.retryFrom((try Effect.sync(() => declared(run.flowName as FlowName))), { source: runId, step, executionId: retried })
+      |> Effect.catchTag(%, "@smthrs/flow/FlowRuntime/RetryFromRefused", (refused) =>
+        refuse("retry_from", runId, retryFromRefusals[refused.code])))
     try recordAct("retry_from", runId, "retried")
     return { runId: retried }
   }
@@ -384,9 +378,7 @@ export class TabRuns extends Context.Service<
   TabRuns,
   {
     /** Asks the tab that started `requester` to queue `call`'s message; none when no tab answered within the wait. */
-    readonly ask: (call: { readonly requester: string; readonly call: RunsCall }) => Effect.Effect<
-      Option.Option<{ readonly door: Door; readonly kept: boolean }>
-    >
+    readonly ask: (call: { readonly requester: string; readonly call: RunsCall }) => Option.Option<{ readonly door: Door; readonly kept: boolean }>!!
   }
 >()("@smthrs/mvp/runs/TabRuns") {
   /** Over the runs channel of engine `name` (`TabChannel`), waiting `within` (`STEER_QUEUE_WITHIN` unless set). */
@@ -401,7 +393,7 @@ export class TabRuns extends Context.Service<
         })
         return TabRuns.of({
           ask: ({ requester, call }) =>
-            ask(requester, call).pipe(Effect.map(Option.map(({ door, output }) => ({ door, kept: output.kept })))),
+            ask(requester, call) |> Effect.map(%, Option.map(({ door, output }) => ({ door, kept: output.kept }))),
         })
       },
     )
@@ -421,7 +413,7 @@ export const queueSteer = (payload: { readonly runId: string; readonly body: str
     const { executionId } = try FlowRuntime.FlowInstance
     const requester = requesterOf(executionId)
     const via = executionId !== requester ? "agent" : "person"
-    const steerId = try Uuid.v5(STEER_ID_NAMESPACE, executionId).pipe(Effect.orDie)
+    const steerId = try (Uuid.v5(STEER_ID_NAMESPACE, executionId) |> Effect.orDie(%))
     const credential = try Effect.result((try RunCredentials).bearer)
     // A run that has no credential to send queues nothing: its message never goes in the person's session.
     const reply = credential._tag === "Failure" ? Option.none() : try (try TabRuns).ask({
@@ -448,8 +440,8 @@ export const queueSteer = (payload: { readonly runId: string; readonly body: str
       : "not_kept" as const
     try Metric.update(Metric.withAttributes(steersQueued, { door, outcome }), 1)
     try Effect.annotateCurrentSpan({ steerId, runId: payload.runId, via, door, outcome })
-    try Effect.logWithLevel(outcome === "kept" ? "Info" : "Warn")("runs.steer.queue").pipe(
-      Effect.annotateLogs({
+    try (Effect.logWithLevel(outcome === "kept" ? "Info" : "Warn")("runs.steer.queue")
+      |> Effect.annotateLogs(%, {
         steerId,
         runId: payload.runId,
         via,
@@ -457,11 +449,10 @@ export const queueSteer = (payload: { readonly runId: string; readonly body: str
         outcome,
         durationMs: (try Clock.currentTimeMillis) - startedAt,
         feature: "runs",
-      }),
-    )
+      }))
     if (outcome !== "kept") return try (new SteerStepRefused({ reason: outcome }))
     return { steerId, status: "requested" as const }
-  }.pipe(Effect.withSpan("runs.steer.queue"))
+  } |> Effect.withSpan(%, "runs.steer.queue")
 
 /**
  * The acts and reads, registered with their steps, and `run/steer` asking through the host's `TabRuns`. Needs the

@@ -90,7 +90,7 @@ it.live("web/subscriptions", () => run("web/subscriptions", Input, ({ model, bac
     const dependencies = entry.modelToDependencies(model)
     const bucket: Array<Message> = []
     seen.set(name, bucket)
-    const stream = entry.dependenciesToStream(dependencies, () => dependencies).pipe(Stream.interruptWhen(Deferred.await(done)))
+    const stream = entry.dependenciesToStream(dependencies, () => dependencies) |> Stream.interruptWhen(%, Deferred.await(done))
     return { name, fiber: fork Stream.runForEach(stream, (message) => sync(() => { bucket.push(message) })) }
   }
   const running = try Effect.forEach(Object.entries(all).filter(([name]) => name !== "keyboard"), ([name, entry]) => collect(name, entry))

@@ -20,12 +20,17 @@ const inaccessible: Spend.Shape = {
 /** The fixture source adapter calls the production writer from an actual vibelang/wiki/draft execution. */
 effect function attempt(writer: WikiWriter.Shape) {
   const host: WikiHost.Shape = { perform: effect (request) => ({ seq: 0, pages: [], draft: try writer.draft({ page: request.page, source, ask: request.text }) }) }
-  const context = try Layer.build(wikiEditRegistration.pipe(Layer.provideMerge(FlowEngine.layerMemory), Layer.provide(Layer.succeed(WikiHost, host)), Layer.provide(WebCrypto.layer)))
+  const context = try Layer.build(wikiEditRegistration
+    |> Layer.provideMerge(%, FlowEngine.layerMemory)
+    |> Layer.provide(%, Layer.succeed(WikiHost, host))
+    |> Layer.provide(%, WebCrypto.layer))
   return try Effect.result(Context.get(context, FlowRuntime.FlowRuntime).execute(wikiEditFlows.find(flow => flow._tag === "vibelang/wiki/draft")!, { executionId: "wiki/person/draft/writer-fault", payload: { op: "draft", page: "roadmap", base: "", text: "private-draft-ask", key: "writer-fault" } }))
 }
 
 it.live("an absent model fails before budget admission or any agent execution", () => scoped(effect {
-  const context = try Layer.build(wikiWriter.pipe(Layer.provide(wikiAgentLayer.pipe(Layer.provide(Layer.succeed(ChatModel, { model: undefined, unusable: "unconfigured" })))), Layer.provide(Layer.succeed(Spend, inaccessible))))
+  const context = try Layer.build(wikiWriter
+    |> Layer.provide(%, wikiAgentLayer |> Layer.provide(%, Layer.succeed(ChatModel, { model: undefined, unusable: "unconfigured" })))
+    |> Layer.provide(%, Layer.succeed(Spend, inaccessible)))
   const result = try attempt(Context.get(context, WikiWriter))
   try Effect.try(() => expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "no-model" } }))
 }))
@@ -33,7 +38,9 @@ it.live("an absent model fails before budget admission or any agent execution", 
 it.live("a faulty budget prevents the draft agent and returns a content-free budget refusal", () => scoped(effect {
   const calls = try Ref.make(0)
   const faulty: WikiDraftAgent.Shape = { available: true, run: effect () => { try Ref.update(calls, count => count + 1); throw new WikiFailure({ reason: "draft" }) } }
-  const context = try Layer.build(wikiWriter.pipe(Layer.provide(Layer.succeed(WikiDraftAgent, faulty)), Layer.provide(Layer.succeed(Spend, inaccessible))))
+  const context = try Layer.build(wikiWriter
+    |> Layer.provide(%, Layer.succeed(WikiDraftAgent, faulty))
+    |> Layer.provide(%, Layer.succeed(Spend, inaccessible)))
   const result = try attempt(Context.get(context, WikiWriter))
   const ran = try Ref.get(calls)
   try Effect.try(() => {
@@ -51,10 +58,12 @@ it.live("charges the ceiling when malformed wiki usage makes the SDK meter unava
     spend: (_day, _reply, _tokens, reported, ceiling) => sync(() => { charges.push({ reported, ceiling }) }),
   }
   const faulty: WikiDraftAgent.Shape = { available: true, run: effect (_request, meter) => {
-    try meter.record("invalid", { inputTokens: Number.NaN, outputTokens: 2 }).pipe(Effect.mapError(() => new WikiFailure({ reason: "budget" })))
+    try (meter.record("invalid", { inputTokens: Number.NaN, outputTokens: 2 }) |> Effect.mapError(%, () => new WikiFailure({ reason: "budget" })))
     throw new WikiFailure({ reason: "draft" })
   } }
-  const context = try Layer.build(wikiWriter.pipe(Layer.provide(Layer.succeed(WikiDraftAgent, faulty)), Layer.provide(Layer.succeed(Spend, spend))))
+  const context = try Layer.build(wikiWriter
+    |> Layer.provide(%, Layer.succeed(WikiDraftAgent, faulty))
+    |> Layer.provide(%, Layer.succeed(Spend, spend)))
   const result = try attempt(Context.get(context, WikiWriter))
   try Effect.try(() => {
     expect(result).toMatchObject({ _tag: "Failure", failure: { reason: "budget" } })

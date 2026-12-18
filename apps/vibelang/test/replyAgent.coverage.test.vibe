@@ -114,7 +114,7 @@ describe("a reply the agent answers", () => {
         return "answered"
       }
     }
-    const outcome = try within(Layer.empty, asked.pipe(Effect.catchCause((cause) => succeed(tagOf(Cause.squash(cause))))))
+    const outcome = try within(Layer.empty, asked |> Effect.catchCause(%, (cause) => succeed(tagOf(Cause.squash(cause)))))
     expect(outcome).toBe("@smthrs/agent/Seat/SeatUnresolved")
     expect(try scripted.calls).toBe(0)
   }))

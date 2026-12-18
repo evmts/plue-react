@@ -43,7 +43,7 @@ export interface Services<R = never> {
 export const sandboxSessionTimeoutSeconds = Config.schema(
   Schema.Int.check(Schema.isGreaterThan(0)),
   "SANDBOX_SESSION_TIMEOUT_SECONDS",
-).pipe(Config.withDefault(60))
+) |> Config.withDefault(%, 60)
 
 /**
  * What a log line says about a failure: its code (`codeOf`, of the failure itself, not its cause) and, for an error with
@@ -105,24 +105,23 @@ export const sessionOn = <R>(options: Services<R> & { readonly timeoutMs: number
         const { env, user } = try asUser(name)
         try options.ensureSession({ name: terminalId, user, cwd: WORKSPACE, env })
       })
-      try logInfo("sandbox.session").pipe(annotateLogs({ outcome: "started", ...took }))
+      try (logInfo("sandbox.session") |> annotateLogs(%, { outcome: "started", ...took }))
       return true
-    }.pipe(
-      timeout(options.timeoutMs),
-      catchCause((cause) =>
+    }
+      |> timeout(%, options.timeoutMs)
+      |> catchCause(%, (cause) =>
         as(
-          logWarning("sandbox.session").pipe(annotateLogs({
+          logWarning("sandbox.session") |> annotateLogs(%, {
             stage,
             outcome: Cause.isTimeoutError(Cause.squash(cause)) ? "timeout" : "failed",
             ...took,
             ...failureFields(cause),
-          })),
+          }),
           false,
         )
-      ),
-    )
+      )
   })
 
 /** Capture configuration once when the object initializes, before any session request runs. */
-export const configuredSessionOn = map(sandboxSessionTimeoutSeconds.pipe(orDie), (seconds) =>
+export const configuredSessionOn = map(sandboxSessionTimeoutSeconds |> orDie(%), (seconds) =>
   <R>(options: Services<R>) => sessionOn({ ...options, timeoutMs: seconds * 1000 }))

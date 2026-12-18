@@ -24,22 +24,20 @@ function journal(retained: Record<string, ReadonlyArray<Event>>) {
 
 /** Every event of `room` until the reply to the post sent as `clientId` settles. */
 effect function settled(factory: Factory.Shape, room: string, post: string) {
-  return try Stream.runCollect(factory.events(room, 0).pipe(
-    Stream.takeUntil((event) => (event.type === "ReplyFinished" || event.type === "ReplyFailed") && event.id === replyIdOf(post)),
-    Stream.timeout("10 seconds"),
-  ))
+  return try Stream.runCollect(factory.events(room, 0)
+    |> Stream.takeUntil(%, (event) => (event.type === "ReplyFinished" || event.type === "ReplyFailed") && event.id === replyIdOf(post))
+    |> Stream.timeout(%, "10 seconds"))
 }
 
 /** The reply to the post sent as `clientId`, as the room's events build it once it settles; the page has no read. */
 effect function answered(factory: Factory.Shape, room: string, clientId: string) {
   let post = ""
-  const events = try Stream.runCollect(factory.events(room, 0).pipe(
-    Stream.takeUntil((event) => {
+  const events = try Stream.runCollect(factory.events(room, 0)
+    |> Stream.takeUntil(%, (event) => {
       if (post === "" && event.type === "Posted" && event.clientId === clientId) post = event.id
       return (event.type === "ReplyFinished" || event.type === "ReplyFailed") && post !== "" && event.id === replyIdOf(post)
-    }),
-    Stream.timeout("10 seconds"),
-  ))
+    })
+    |> Stream.timeout(%, "10 seconds"))
   return Array.from(events).reduce(apply, empty).entries.find((entry) => entry.inReplyTo === post)!.text
 }
 
@@ -50,7 +48,7 @@ describe("the product mock", () => {
       { type: "ReplyStarted", seq: 2, id: replyIdOf("m1"), inReplyTo: "m1" },
       { type: "ReplyDelta", seq: 3, id: replyIdOf("m1"), text: "Half" },
     ] })
-    provide mockFactoryFor().pipe(Layer.provide(page.layer)) {
+    provide (mockFactoryFor() |> Layer.provide(%, page.layer)) {
       const factory = try Factory
       try factory.post("tour-reload", "b", "Ada", "install")
       const next = (try (try ConversationRead).read("tour-reload", 0)).entries.find((entry) => entry.clientId === "b")!
@@ -66,9 +64,9 @@ describe("the product mock", () => {
 
   it.live("runs a tour its journal retained mid-walk again, failing nothing", () => scoped(effect {
     const page = journal({ "tour-walk": [{ type: "TourStarted", seq: 1, id: "t1" }] })
-    provide mockFactoryFor().pipe(Layer.provide(page.layer)) {
+    provide (mockFactoryFor() |> Layer.provide(%, page.layer)) {
       const factory = try Factory
-      const walked = try Stream.runCollect(factory.events("tour-walk", 0).pipe(Stream.takeUntil((event) => event.type === "WalkthroughDriven")))
+      const walked = try Stream.runCollect(factory.events("tour-walk", 0) |> Stream.takeUntil(%, (event) => event.type === "WalkthroughDriven"))
       try factory.endTour("tour-walk")
       try Effect.try(() => expect(Array.from(walked).map((event) => event.type)).toEqual(["TourStarted", "WalkthroughDriven"]))
     }
@@ -79,7 +77,9 @@ describe("the product mock", () => {
       "demo-restored": [{ type: "Posted", seq: 1, id: "m1", clientId: "a", name: "Ada", text: "run /tour" }],
       "demo-sandbox": [{ type: "Posted", seq: 1, id: "m1", clientId: "a", name: "Ada", text: "start a sandbox" }],
     })
-    provide BrowserFactory("http://startup.test", true, "maintainer", undefined).pipe(Layer.provide((try heldHealth()).layer), Layer.provide(page.layer)) {
+    provide (BrowserFactory("http://startup.test", true, "maintainer", undefined)
+      |> Layer.provide(%, (try heldHealth()).layer)
+      |> Layer.provide(%, page.layer)) {
       const factory = try Factory
       // The page has no read: the conversation is what its events build.
       const reply = Array.from(try settled(factory, "demo-restored", "m1")).reduce(apply, empty).entries.find((entry) => entry.inReplyTo === "m1")
@@ -92,7 +92,7 @@ describe("the product mock", () => {
   }), 30_000)
 
   it.live("the agent requests an action its poster may run, and names one it can't", () => scoped(effect {
-    provide BrowserFactory("http://startup.test", true, "maintainer").pipe(Layer.provide((try heldHealth()).layer)) {
+    provide (BrowserFactory("http://startup.test", true, "maintainer") |> Layer.provide(%, (try heldHealth()).layer)) {
       const factory = try Factory
       const ask = effect (room: string, text: string) => {
         try factory.post(room, "a", "Ada", text)

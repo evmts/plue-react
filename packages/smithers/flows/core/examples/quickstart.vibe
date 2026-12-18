@@ -18,9 +18,8 @@ export const Report = Flow.make("report", {
 export const plan = Node.all({
   api: Review.call({ path: "src/api.ts" }),
   cli: Review.call({ path: "src/cli.ts" })
-}).pipe(
-  Node.bindPlanned((reviews) => Report.call({ notes: reviews.api.notes }))
-)
+})
+  |> Node.bindPlanned(%, (reviews) => Report.call({ notes: reviews.api.notes }))
 
 /** Planning walks the declaration once; nothing executes. */
 export const graph = Graph.build(plan)

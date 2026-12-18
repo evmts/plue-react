@@ -51,7 +51,7 @@ export const Show = Flow.make("vibelang/history/show", {
   modelInvocable: true,
   payload: showFields,
   success: ShowPage,
-  body: Node.capture({}, (payload) => AuthorizeShow.call({}).pipe(Node.andThen(ReadShow.call(payload)))),
+  body: Node.capture({}, (payload) => AuthorizeShow.call({}) |> Node.andThen(%, ReadShow.call(payload))),
 })
 
 /** What the agent asked `vibelang/history/show` for. */
@@ -81,7 +81,7 @@ export const historyToolCalls = Metric.counter("vibelang_history_tool_calls", {
 /** Logs and counts one tool call by its outcome only: never what was asked, a title, a note or a name. */
 effect function counted(tool: string, outcome: string) {
   try Metric.update(Metric.withAttributes(historyToolCalls, { tool, outcome }), 1)
-  try Effect.logInfo(`vibelang.history.tool.${tool}`).pipe(Effect.annotateLogs({ outcome }))
+  try (Effect.logInfo(`vibelang.history.tool.${tool}`) |> Effect.annotateLogs(%, { outcome }))
 }
 
 /** `vibelang/history/show`'s body: the page asked for; `unavailable` fails the call. */

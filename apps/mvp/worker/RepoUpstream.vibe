@@ -43,13 +43,12 @@ export class RepoUpstream extends Context.Service<
         const http = try (Effect.context<HttpClient.HttpClient>() |> withUserAgent(%))
         // An explicit, empty environment: no ambient GITHUB_TOKEN chooses the account.
         const github = Effect.flatMap(options.token, (token) =>
-          GitHub.GitHubClient.make(Option.isSome(token) ? { token: Redacted.value(token.value) } : {}, {}).pipe(
-            Effect.orDie,
-            Effect.provideContext(http),
-          ))
+          GitHub.GitHubClient.make(Option.isSome(token) ? { token: Redacted.value(token.value) } : {}, {})
+            |> Effect.orDie(%)
+            |> Effect.provideContext(%, http))
         return RepoUpstream.of({
           head: (owner, name) =>
-            GitRemote.head(`https://github.com/${owner}/${name}.git`).pipe(Effect.provideContext(http)),
+            GitRemote.head(`https://github.com/${owner}/${name}.git`) |> Effect.provideContext(%, http),
           size: effect (owner, name): Sized!UpstreamUnavailable => {
             const client = try github
             const path = try Effect.sync(() => GitHub.Repository.repositoryPath(owner, name))

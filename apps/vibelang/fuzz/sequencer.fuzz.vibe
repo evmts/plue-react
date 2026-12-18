@@ -104,7 +104,7 @@ it.live("sequencer/commands", () => run("sequencer/commands", Steps, (steps) => 
 
 it.live("sequencer/two-clients-converge", () => run("sequencer/two-clients-converge", Schema.Tuple([Int, Int]), ([a, b]) => effect {
   const { service, events } = try sequencer()
-  const follower = fork Stream.runCollect(service.follow(0).pipe(Stream.take(2)))
+  const follower = fork Stream.runCollect(service.follow(0) |> Stream.take(%, 2))
   const results = try.all [service.post(`left-${a}`, "Left", `left ${a}`), service.post(`right-${b}`, "Right", `right ${b}`)]
   if (results.some((result) => result !== null)) return false
   const followed = Array.from(join follower)

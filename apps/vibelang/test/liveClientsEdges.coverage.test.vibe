@@ -38,7 +38,7 @@ describe("LiveAccounts", () => {
   it.effect("a session reply naming a person without the ledger their role came from is refused, as is a blank id with a login; a viewer needs none", () => effect {
     const ledger = { seq: 4, entries: [], agent: "idle", replying: "", pane: "", roles: [{ id: "7", role: "contributor", blocked: false }] }
     const answering = (body: unknown) => faulty({ "GET /api/auth/session": { status: 200, body: JSON.stringify(body), type: "application/json" } }).client
-    const current = (body: unknown) => Effect.flatMap(LiveAccounts.make("https://a.test"), (accounts) => Effect.result(accounts.current())).pipe(Effect.provideService(HttpClient.HttpClient, answering(body)))
+    const current = (body: unknown) => Effect.flatMap(LiveAccounts.make("https://a.test"), (accounts) => Effect.result(accounts.current())) |> Effect.provideService(%, HttpClient.HttpClient, answering(body))
     const person = { id: "7", login: "ada", role: "contributor" }
     const bare = try current(person)
     const signed = try current({ ...person, ledger, available: true })
@@ -76,7 +76,7 @@ describe("liveIssues", () => {
 })
 
 describe("LiveActions", () => {
-  const live = (client: HttpClient.HttpClient) => LiveActions("https://a.test").pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, client)))
+  const live = (client: HttpClient.HttpClient) => LiveActions("https://a.test") |> Layer.provide(%, Layer.succeed(HttpClient.HttpClient, client))
 
   it.effect("a refusal whose body is JSON but not the protocol is unavailable", () => effect {
     const { client } = faulty({ "GET /api/actions": { status: 409, body: JSON.stringify({ error: "nope" }) } })

@@ -149,7 +149,7 @@ function historyBody(state: ObjectState, reads: ReadSetup | undefined, client: H
   return effect {
     const hostId = try Effect.orDie(Effect.try(() => state.id.toString()))
     const sequencer = try ObjectStartup.step("sequencer", HistoryObject.history(state.raw.storage))
-    const main = githubMain("smithersai/vibelang", try publicReads(state.raw.storage, reads).pipe(Effect.provideService(HttpClient.HttpClient, client)))
+    const main = githubMain("smithersai/vibelang", try (publicReads(state.raw.storage, reads) |> Effect.provideService(%, HttpClient.HttpClient, client)))
     try ObjectStartup.step("bootstrap", effect {
       if (bootstrapsHistory((try sequencer.read()).seq)) try HistoryObject.bootstrap(hostId, state.raw.storage, sequencer, main)
     })
@@ -180,7 +180,7 @@ function accountsBody(state: ObjectState, budgets: Namespace<BudgetShape>, model
   return effect {
     const hostId = try Effect.orDie(Effect.try(() => state.id.toString()))
     // Sign-in unconfigured: the public wiki and issues still read through smithers.sh when the site holds its key (0031).
-    const reads = setup === undefined ? try publicReads(state.raw.storage, try Effect.orDie(readSetup())).pipe(Effect.provideService(HttpClient.HttpClient, client)) : undefined
+    const reads = setup === undefined ? try (publicReads(state.raw.storage, try Effect.orDie(readSetup())) |> Effect.provideService(%, HttpClient.HttpClient, client)) : undefined
     if (setup === undefined) return {
       draftWiki: () => succeed("forbidden"),
       current: () => Effect.succeed({ id: "", login: "", role: "viewer" as const }), role: () => succeed("viewer" as const), allowed: () => succeed(false), participation: () => Effect.void,
@@ -192,18 +192,22 @@ function accountsBody(state: ObjectState, budgets: Namespace<BudgetShape>, model
         return try Accounts.disabled()
       },
     }
-    const accounts = try ObjectStartup.step("accounts", Effect.orDie(Accounts.make(hostId, state.raw.storage, setup).pipe(Effect.provideService(HttpClient.HttpClient, client))))
+    const accounts = try ObjectStartup.step("accounts", Effect.orDie(Accounts.make(hostId, state.raw.storage, setup) |> Effect.provideService(%, HttpClient.HttpClient, client)))
     return {
       ...accounts,
       draftWiki: (owner: string, page: string, ask: string, key: string) => effect {
         const runtime = try RuntimeContext
         const spend = spendOf(runtime, budgets, hostId)
-        return try Effect.orDie(accounts.draftWiki(owner, page, ask, key).pipe(Effect.provide(wikiWriterLayer.pipe(Layer.provide(Layer.succeed(ChatModel, model)), Layer.provide(Layer.succeed(IssueSpend, spend))))))
+        return try Effect.orDie(accounts.draftWiki(owner, page, ask, key) |> Effect.provide(%, wikiWriterLayer
+          |> Layer.provide(%, Layer.succeed(ChatModel, model))
+          |> Layer.provide(%, Layer.succeed(IssueSpend, spend))))
       },
       fetch: effect {
         const runtime = try RuntimeContext
         const spend = spendOf(runtime, budgets, hostId)
-        return try accounts.fetch.pipe(Effect.provide(Layer.mergeAll(writerLayer, liveSpecificationReviewers, wikiWriterLayer).pipe(Layer.provide(Layer.succeed(ChatModel, model)), Layer.provide(Layer.succeed(IssueSpend, spend)))))
+        return try (accounts.fetch |> Effect.provide(%, Layer.mergeAll(writerLayer, liveSpecificationReviewers, wikiWriterLayer)
+          |> Layer.provide(%, Layer.succeed(ChatModel, model))
+          |> Layer.provide(%, Layer.succeed(IssueSpend, spend))))
       },
     }
   }
@@ -251,7 +255,7 @@ function conversationBody(state: ObjectState, budgets: Namespace<BudgetShape>, h
         if (entrypoint === undefined) return try Effect.die(new Error("The action host has no default entrypoint"))
         const self = try Effect.orDie(entrypoint({ props: { actionOwner: owner, actionName: name } }))
         const transport = Layer.succeed(HttpClient.HttpClient, try Effect.orDie(Effect.try(() => clientOf(self))))
-        const actionContext = try Layer.buildWithScope(Layer.merge(LiveActions("https://actions.internal"), LiveFactory("https://actions.internal")).pipe(Layer.provide(transport)), try Scope.Scope)
+        const actionContext = try Layer.buildWithScope(Layer.merge(LiveActions("https://actions.internal"), LiveFactory("https://actions.internal")) |> Layer.provide(%, transport), try Scope.Scope)
         const tools = {
           actions: Context.get(actionContext, Actions),
           announce: effect (run: Run) => { try sequencer.action({ type: "RequestAction", id: run.id, flow: run.flow, door: "agent", actor: "agent", at: run.started }) },
@@ -271,11 +275,11 @@ function conversationBody(state: ObjectState, budgets: Namespace<BudgetShape>, h
         )
         const wikiDrafting: WikiDrafting.Shape = { draft: effect (page, ask, key) => {
           if (draftForbidden(owner)) throw new WikiFailure({ reason: "forbidden" })
-          const account = try objectOf(accounts, "project", "accounts").pipe(Effect.mapError(() => new WikiFailure({ reason: "unavailable" })))
-          const refusal = try reached(runtime, "accounts", account.draftWiki(owner, page, ask, key)).pipe(Effect.mapError(() => new WikiFailure({ reason: "unavailable" })))
+          const account = try (objectOf(accounts, "project", "accounts") |> Effect.mapError(%, () => new WikiFailure({ reason: "unavailable" })))
+          const refusal = try (reached(runtime, "accounts", account.draftWiki(owner, page, ask, key)) |> Effect.mapError(%, () => new WikiFailure({ reason: "unavailable" })))
           if (refusal !== null) throw new WikiFailure({ reason: refusal })
         } }
-        try Effect.provideService(Effect.provideService(actionRuns.alarm(spend, model, history), WikiDrafting, wikiDrafting), AgentActions, tools).pipe(Effect.provideService(ActionDevice, Context.get(actionContext, importFactory)))
+        try (Effect.provideService(Effect.provideService(actionRuns.alarm(spend, model, history), WikiDrafting, wikiDrafting), AgentActions, tools) |> Effect.provideService(%, ActionDevice, Context.get(actionContext, importFactory)))
       }),
     }
   }
@@ -384,10 +388,10 @@ export function apiFetch(namespaces: { readonly conversations: Namespace<Convers
           // A health read often wakes an evicted object: it waits 2 seconds for that start-up to settle, and reaching a
           // cold object took over 2 seconds in production (2026-11-10), so the budget holds both.
           return try reached(runtime, objectClass, object.health(HEALTH_PATIENCE))
-        }.pipe(Effect.timeout(HEALTH_BUDGET)))
+        } |> Effect.timeout(%, HEALTH_BUDGET))
         const outcome = result._tag === "Success" ? "observed" : "unreachable"
         try Metric.update(Metric.withAttributes(Metric.counter("vibelang_object_health_reads", { incremental: true }), { objectClass, outcome }), 1)
-        try Effect.logInfo("vibelang.object.health").pipe(Effect.annotateLogs({ objectClass, outcome }))
+        try (Effect.logInfo("vibelang.object.health") |> Effect.annotateLogs(%, { objectClass, outcome }))
         const status: ObjectHealth = result._tag === "Success" ? result.value : { objectClass, objectId: null, codeVersion: null, startup: "unreachable" }
         return status
       }, "vibelang.object.health")
@@ -531,7 +535,7 @@ export function apiFetch(namespaces: { readonly conversations: Namespace<Convers
         return try reached(runtime, "action", object.fetch(request))
       },
     }
-    return try handle(api, history, gateway, actionApi, commit).pipe(Effect.provideService(ActionIdentity, actionIdentity(accounts, runtime, trustedOf(try executionProps))))
+    return try (handle(api, history, gateway, actionApi, commit) |> Effect.provideService(%, ActionIdentity, actionIdentity(accounts, runtime, trustedOf(try executionProps))))
   }
 }
 

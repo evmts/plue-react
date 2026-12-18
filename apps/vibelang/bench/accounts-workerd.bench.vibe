@@ -11,12 +11,14 @@ const setup = {
   SESSION_SECRET: "fixture-only-signing-secret-32-chars", SESSION_ENCRYPTION_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
 }
 function request(client: HttpClient.HttpClient, origin: string, path: string, cookie = "", body?: unknown, source = configuredOrigin) {
-  const req = body === undefined ? HttpClientRequest.get(origin + path) : HttpClientRequest.post(origin + path).pipe(HttpClientRequest.bodyJsonUnsafe(body))
+  const req = body === undefined ? HttpClientRequest.get(origin + path) : (HttpClientRequest.post(origin + path) |> HttpClientRequest.bodyJsonUnsafe(%, body))
   return effect {
     const trace = try Config.withDefault(Config.Boolean("BENCH_TRACE_ACCOUNTS"), false)
     const route = path.split("?")[0]
     if (trace) try Console.error("vibelang.bench.accounts-request", { route, phase: "start" })
-    const response = try client.execute(req.pipe(HttpClientRequest.setHeader("cookie", cookie), HttpClientRequest.setHeader("origin", source))).pipe(Effect.timeout("15 seconds"))
+    const response = try (client.execute(req
+      |> HttpClientRequest.setHeader(%, "cookie", cookie)
+      |> HttpClientRequest.setHeader(%, "origin", source)) |> Effect.timeout(%, "15 seconds"))
     if (trace) try Console.error("vibelang.bench.accounts-request", { route, phase: "end", status: response.status })
     return response
   }
@@ -25,7 +27,7 @@ function request(client: HttpClient.HttpClient, origin: string, path: string, co
 it("workerd signed sessions and current project-role authorization", { timeout: 240_000 }, async ({ bench }) => {
   await runPromise(scoped(effect {
     const api = try acquireRelease(serveApi(setup), (api) => promise(api.dispose))
-    provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+    provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
       const client = try HttpClient.HttpClient
       let identity = 1000
       const result = try Effect.try(() => workload(bench, "workerd-account-session-grants", "async", async () => {
@@ -74,7 +76,7 @@ it("workerd disabled sign-in, missing broker and injected OAuth exchange failure
     const disabled = try acquireRelease(serveApi(), (api) => promise(api.dispose))
     const missingBroker = try acquireRelease(serveApi(setup), (api) => promise(api.dispose))
     const faulty = try acquireRelease(serveApi({ ...setup, ACCOUNT_FAULT: "exchange" }), (api) => promise(api.dispose))
-    provide FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
+    provide (FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "manual" }))) {
       const client = try HttpClient.HttpClient
       const disabledCase = try Effect.try(() => workload(bench, "workerd-account-disabled", "async", async () => {
         expect(await runPromise((await runPromise(request(client, disabled.origin, "/api/auth/session"))).json)).toEqual({ id: "", login: "", role: "viewer", available: false })

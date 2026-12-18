@@ -13,8 +13,10 @@ afterAll(async () => { await api?.dispose() })
 
 effect function request(path: string, cookie = "", body?: unknown, incoming = origin) {
   const client = try HttpClient.HttpClient
-  const req = body === undefined ? HttpClientRequest.get(api.origin + path) : HttpClientRequest.post(api.origin + path).pipe(HttpClientRequest.bodyJsonUnsafe(body))
-  return try client.execute(req.pipe(HttpClientRequest.setHeader("cookie", cookie), HttpClientRequest.setHeader("origin", incoming)))
+  const req = body === undefined ? HttpClientRequest.get(api.origin + path) : (HttpClientRequest.post(api.origin + path) |> HttpClientRequest.bodyJsonUnsafe(%, body))
+  return try client.execute(req
+    |> HttpClientRequest.setHeader(%, "cookie", cookie)
+    |> HttpClientRequest.setHeader(%, "origin", incoming))
 }
 
 effect function issue(id: string, expired = false) {

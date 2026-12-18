@@ -50,14 +50,20 @@ effect function vip(scripts: ReadonlyArray<Scripted>, spend: Spend.Shape) {
 effect function vipCalls(scripts: ReadonlyArray<Scripted>, spend: Spend.Shape) {
   const scripted = try scriptedModel(scripts)
   const model = { model: scripted.model, unusable: "" }
-  const layer = writer.pipe(Layer.provide(agentLayer), Layer.provide(Layer.succeed(ChatModel, model)), Layer.provide(Layer.succeed(Spend, spend)))
+  const layer = writer
+    |> Layer.provide(%, agentLayer)
+    |> Layer.provide(%, Layer.succeed(ChatModel, model))
+    |> Layer.provide(%, Layer.succeed(Spend, spend))
   const answer = try within(layer, outcome(effect { return try (try VipWriter).draft(VIP) }))
   return { answer, requests: try scripted.calls }
 }
 
 effect function wiki(scripts: ReadonlyArray<Scripted>, spend: Spend.Shape) {
   const model = { model: (try scriptedModel(scripts)).model, unusable: "" }
-  const layer = wikiWriter.pipe(Layer.provide(wikiAgentLayer), Layer.provide(Layer.succeed(ChatModel, model)), Layer.provide(Layer.succeed(Spend, spend)))
+  const layer = wikiWriter
+    |> Layer.provide(%, wikiAgentLayer)
+    |> Layer.provide(%, Layer.succeed(ChatModel, model))
+    |> Layer.provide(%, Layer.succeed(Spend, spend))
   return try within(layer, outcome(effect { return try (try WikiWriter).draft(PAGE) }))
 }
 
@@ -99,8 +105,8 @@ it.live("both writers retry their final settlement through the engine without re
 it.live("an agent seam without a model refuses no-model when asked directly", () => scoped(effect {
   const unset = Layer.succeed(ChatModel, { model: undefined, unusable: "unset" })
   const meter = try Effect.orDie(Budget.make({}))
-  const vipAgent = try Effect.provide(effect { return try DraftAgent }, agentLayer.pipe(Layer.provide(unset)))
-  const wikiAgent = try Effect.provide(effect { return try WikiDraftAgent }, wikiAgentLayer.pipe(Layer.provide(unset)))
+  const vipAgent = try Effect.provide(effect { return try DraftAgent }, agentLayer |> Layer.provide(%, unset))
+  const wikiAgent = try Effect.provide(effect { return try WikiDraftAgent }, wikiAgentLayer |> Layer.provide(%, unset))
   expect([vipAgent.available, wikiAgent.available]).toEqual([false, false])
   expect(try within(Layer.empty, outcome(vipAgent.run(VIP, meter)))).toBe("no-model")
   expect(try within(Layer.empty, outcome(wikiAgent.run(PAGE, meter)))).toBe("no-model")

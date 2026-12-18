@@ -84,7 +84,7 @@ describe("leaving the page", () => {
     try Effect.try(() => setLocation("/"))
   })
   it.live("live sign-in goes to the sign-in address", () => effect {
-    const answer = try run(() => SignInAccount({ mock: false })).pipe(Effect.provide(MockFactory))
+    const answer = try (run(() => SignInAccount({ mock: false })) |> Effect.provide(%, MockFactory))
     try Effect.try(() => { expect(answer).toEqual({ _tag: "FocusedPrompt" }); expect(fullLocation()).toContain("/api/auth/sign-in") })
     try Effect.try(() => setLocation("/"))
   })

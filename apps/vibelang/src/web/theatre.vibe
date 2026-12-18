@@ -54,7 +54,7 @@ export const presentationFromHost = Layer.effect(TourPresentation, effect {
       })
       const outcome = theatreOutcome(state.active, state.paused, state.sound)
       try Metric.update(Metric.withAttributes(Metric.counter("vibelang_theatre_presentations"), { outcome }), 1)
-      try Effect.logInfo("vibelang.theatre.present").pipe(Effect.annotateLogs({ step: state.step, outcome }))
+      try (Effect.logInfo("vibelang.theatre.present") |> Effect.annotateLogs(%, { step: state.step, outcome }))
     }, "vibelang.theatre.present"),
     focus: backward => sync(() => {
       const controls = Array.from(document.querySelectorAll<HTMLButtonElement>(".vl-theatre-controls button:not(:disabled)"))
@@ -71,4 +71,4 @@ export const presentationFromHost = Layer.effect(TourPresentation, effect {
 })
 
 /** Native default; tests supply faulty browser services to the same implementation. */
-export const presentation = presentationFromHost.pipe(Layer.provide(Layer.merge(ExperimentalBrowserWindow.layer, ExperimentalBrowserDocument.layer)))
+export const presentation = presentationFromHost |> Layer.provide(%, Layer.merge(ExperimentalBrowserWindow.layer, ExperimentalBrowserDocument.layer))

@@ -5,7 +5,7 @@ import { MockActions } from "../src/actions/MockActions.vibe"
 import { MockFactory } from "../src/core/MockFactory.vibe"
 import { actionTools } from "../src/actions/tools.vibe"
 it.live("the agent's bindings use the same real catalog, admission, run and cancellation", () => effect {
-  provide MockActions({ role: "viewer", actor: "agent" }).pipe(Layer.provide(MockFactory)) {
+  provide (MockActions({ role: "viewer", actor: "agent" }) |> Layer.provide(%, MockFactory)) {
     const actions = try Actions
     const source = actionTools(actions)
     const catalog = try FlowBinding.catalog([source])

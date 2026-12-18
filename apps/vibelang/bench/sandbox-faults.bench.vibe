@@ -68,7 +68,7 @@ effect function heldCommand() {
   const { held, entered, release, control } = try holding(w.machines)
   const host = try makeSandboxHost(w.store, held)
   const started = try host.start("home", "start-home")
-  const running = try Effect.forkChild(host.command("home", "slow", "echo late", started.generation))
+  const running = fork host.command("home", "slow", "echo late", started.generation)
   try Deferred.await(entered)
   // Another operation commits while the command is held, so the second host finds the command's own record.
   try host.start("away", "start-away")
@@ -76,12 +76,12 @@ effect function heldCommand() {
   const other = try makeSandboxHost(w.store, held)
   const answer = try other.command("home", "slow", "echo late", started.generation)
   try Deferred.succeed(release, undefined)
-  const output = try Fiber.join(running)
+  const output = join running
   try Effect.try(() => expect([output, answer]).toEqual(["late", "late"]))
 }
 
 const run = <A, E>(program: A!E!(TestClock.TestClock | import("../src/core/sandboxPolicy.vibe").SandboxPolicy)) =>
-  runPromise(program.pipe(Effect.provide(mockPolicy("contributor")), Effect.provide(TestClock.layer())))
+  runPromise(program |> Effect.provide(%, mockPolicy("contributor")) |> Effect.provide(%, TestClock.layer()))
 
 it("the sandbox writer fails closed on each machine and clock fault", async ({ bench }) => {
   const result = await workload(bench, "sandbox-faults", "async", () => run(faults())).run(quick)

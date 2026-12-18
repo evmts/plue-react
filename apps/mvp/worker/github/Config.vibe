@@ -44,13 +44,12 @@ export const repositoryOf = (full: string): Repository => {
 }
 
 /** `GITHUB_REPOSITORY`: the repository G0 syncs, the one sign-in reads roles on. */
-export const repository = Config.schema(repositoryName, "GITHUB_REPOSITORY").pipe(
-  Config.withDefault(DEFAULT_REPOSITORY),
-  Config.map(repositoryOf),
-)
+export const repository = Config.schema(repositoryName, "GITHUB_REPOSITORY")
+  |> Config.withDefault(%, DEFAULT_REPOSITORY)
+  |> Config.map(%, repositoryOf)
 
 /** The same API origin for metadata reads, including when the App is no longer configured. */
-export const apiUrl = Config.schema(httpUrl, "GITHUB_API_URL").pipe(Config.withDefault(DEFAULT_API_URL))
+export const apiUrl = Config.schema(httpUrl, "GITHUB_API_URL") |> Config.withDefault(%, DEFAULT_API_URL)
 
 /**
  * Reads `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET`, `GITHUB_REPOSITORY` and `GITHUB_API_URL`.

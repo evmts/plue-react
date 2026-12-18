@@ -121,7 +121,7 @@ export const admissionStages = Metric.counter("smithers_write_admission_stages",
 export const recordAdmission = effect (commandId: string, flow: string, stage: string, outcome: string, startedAt: number) => {
   const atMs = try Clock.currentTimeMillis
   try Metric.update(Metric.withAttributes(admissionStages, { flow, stage, outcome }), 1)
-  try Effect.logInfo("write.admission").pipe(Effect.annotateLogs({ commandId, flow, stage, outcome, atMs, durationMs: atMs - startedAt }))
+  try (Effect.logInfo("write.admission") |> Effect.annotateLogs(%, { commandId, flow, stage, outcome, atMs, durationMs: atMs - startedAt }))
 }
 
 /** Compare the fields JSON storage retains; property order and omitted optional fields are immaterial. */
@@ -145,9 +145,10 @@ export const beginAdmission = effect (flow: string, payload: Readonly<Record<str
 
 export const executionOf = (intent: WriteIntent) => (intent.identity === undefined
   ? Effect.succeed(intent.commandId)
-  : Uuid.v5(intent.identity.namespace, intent.identity.value).pipe(Effect.provide(WebCrypto.layer), Effect.orDie)).pipe(
-    Effect.tap(executionId => Effect.logInfo("write.identity").pipe(Effect.annotateLogs({ commandId: intent.commandId, executionId }))),
-  )
+  : (Uuid.v5(intent.identity.namespace, intent.identity.value)
+    |> Effect.provide(%, WebCrypto.layer)
+    |> Effect.orDie(%)))
+    |> Effect.tap(%, executionId => Effect.logInfo("write.identity") |> Effect.annotateLogs(%, { commandId: intent.commandId, executionId }))
 
 /** Correlates a command with its execution and, for an outbox write, its write id. An engine operation has none. */
 export const identifyAdmission = effect (intent: WriteIntent, executionId: string, writeId?: string) => {
@@ -156,7 +157,7 @@ export const identifyAdmission = effect (intent: WriteIntent, executionId: strin
     if (writeId !== undefined) store.value.byWrite.set(writeId, intent.commandId)
     store.value.update(intent.commandId, writeId === undefined ? { executionId } : { executionId, writeId })
   }
-  try Effect.logInfo("write.identity").pipe(Effect.annotateLogs({ commandId: intent.commandId, executionId, ...(writeId === undefined ? {} : { writeId }) }))
+  try (Effect.logInfo("write.identity") |> Effect.annotateLogs(%, { commandId: intent.commandId, executionId, ...(writeId === undefined ? {} : { writeId }) }))
 }
 
 /**
@@ -240,7 +241,7 @@ export const finishRetainedAdmission = effect (writeId: string, admitted: boolea
 }
 
 /** Includes legacy recovery rows that have no input snapshot. Finalization also releases cancellation/failure. */
-export const whileAdmitting = effect <A, E, R>(writeId: string, effect: Effect.Effect<A, E, R>) => {
+export const whileAdmitting = effect <A, E, R>(writeId: string, effect: A!E!R) => {
   const store = try Effect.serviceOption(WriteIntents)
   if (Option.isNone(store)) return try effect
   return try Effect.acquireUseRelease(
@@ -286,9 +287,11 @@ export const forgetDraftAdmissions = effect (draftId: string) => {
 }
 
 /** Start plus receipt records identify an interrupted or unresolved storage/engine boundary. */
-export const admissionReceipt = effect <A, E, R>(effect: Effect.Effect<A, E, R>, commandId: string, flow: string, stage: string) => {
+export const admissionReceipt = effect <A, E, R>(effect: A!E!R, commandId: string, flow: string, stage: string) => {
   const startedAt = try Clock.currentTimeMillis
   try recordAdmission(commandId, flow, stage, "pending", startedAt)
-  return try effect.pipe(Effect.annotateLogs({ commandId, flow, stage }), Effect.onExit(exit => recordAdmission(commandId, flow, stage,
+  return try (effect
+    |> Effect.annotateLogs(%, { commandId, flow, stage })
+    |> Effect.onExit(%, exit => recordAdmission(commandId, flow, stage,
     Exit.isSuccess(exit) ? "confirmed" : Cause.hasInterruptsOnly(exit.cause) ? "interrupted" : "failed", startedAt)))
 }

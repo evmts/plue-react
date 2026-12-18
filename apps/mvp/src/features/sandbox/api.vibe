@@ -30,9 +30,9 @@ export class SandboxClient extends Context.Service<
     /** Starts call `callId`, or reads how it stands when it started before: `202` running, `200` as it stands. */
     readonly start: (
       request: { readonly callId: string; readonly call: SandboxTools.Call; readonly save?: boolean } & Target,
-    ) => Effect.Effect<Standing, CallRefused>
+    ) => Standing!CallRefused
     /** How call `callId` stands. */
-    readonly result: (callId: string) => Effect.Effect<Standing, CallRefused>
+    readonly result: (callId: string) => Standing!CallRefused
   }
 >()("@smthrs/mvp/sandbox/SandboxClient") {
   /** The client over the host's `HttpClient`. */
@@ -43,7 +43,7 @@ export class SandboxClient extends Context.Service<
         const client = try HttpClient.HttpClient
         const exchange = (request: HttpClientRequest.HttpClientRequest) =>
           (effect {
-            const response = try client.execute(request).pipe(Effect.mapError(() => new CallRefused({})))
+            const response = try (client.execute(request) |> Effect.mapError(%, () => new CallRefused({})))
             try Effect.annotateCurrentSpan({ "http.response.status_code": response.status })
             if (response.status !== 200 && response.status !== 202) {
               const text = response.text catch () => ""
@@ -53,22 +53,19 @@ export class SandboxClient extends Context.Service<
                 ...Option.match(body, { onNone: () => ({}), onSome: (refused) => refused }),
               })
             }
-            return try response.json.pipe(
-              Effect.flatMap(decodeStanding),
-              Effect.mapError(() => new CallRefused({ status: response.status })),
-            )
-          }).pipe((effect) =>
-            Effect.timeoutOrElse(effect, {
+            return try (response.json
+              |> Effect.flatMap(%, decodeStanding)
+              |> Effect.mapError(%, () => new CallRefused({ status: response.status })))
+          })
+            |> Effect.timeoutOrElse(%, {
               duration: options.within ?? REQUEST_WITHIN,
               orElse: () => Effect.fail(new CallRefused({})),
             })
-          )
         return SandboxClient.of({
           start: Effect.fn("sandbox.call.post")(effect (request) => {
             return try exchange(
-              HttpClientRequest.post(`${options.origin}${SANDBOX_CALLS_ROUTE}`).pipe(
-                HttpClientRequest.bodyJsonUnsafe(request),
-              ),
+              HttpClientRequest.post(`${options.origin}${SANDBOX_CALLS_ROUTE}`)
+                |> HttpClientRequest.bodyJsonUnsafe(%, request),
             )
           }),
           result: Effect.fn("sandbox.call.result")(effect (callId) => {

@@ -85,7 +85,7 @@ effect function world(fault: "none" | "invalid" | "limited" | "main" | "off" = "
     const snapshots: Array<ReadonlyArray<string | null>> = []
     for (let alarm = 0; alarm < 100; alarm++) {
       if (kv.alarmAt !== undefined && kv.alarmAt > (try Clock.currentTimeMillis)) try TestClock.setTime(kv.alarmAt)
-      const running = try Effect.forkChild(publishing.alarm())
+      const running = fork publishing.alarm()
       if (tick) {
         for (let poll = 0; poll < 1000 && running.pollUnsafe() === undefined; poll++) try TestClock.adjust("10 seconds")
         if (running.pollUnsafe() === undefined) return try die("publisher retry exceeded 1000 clock advances")
@@ -104,8 +104,8 @@ it("publishes in bounded batches, keeps publication atomic and follows the next 
     const w = try world()
     try told(w.sequencer, STORY)
     const history = try w.sequencer.read()
-    const readLimited = try prepare(history, REF_NAMES, { ...PACE, reads: 0 }).pipe(Effect.provideService(Repository.Repository, w.repository))
-    const writeLimited = try prepare(history, REF_NAMES, { ...PACE, reads: 10, writes: 0 }).pipe(Effect.provideService(Repository.Repository, w.repository))
+    const readLimited = try (prepare(history, REF_NAMES, { ...PACE, reads: 0 }) |> Effect.provideService(%, Repository.Repository, w.repository))
+    const writeLimited = try (prepare(history, REF_NAMES, { ...PACE, reads: 10, writes: 0 }) |> Effect.provideService(%, Repository.Repository, w.repository))
     const first = try w.publishing.start()
     const repeated = try w.publishing.start()
     const snapshots = try w.drive()
@@ -133,7 +133,7 @@ it("publishes in bounded batches, keeps publication atomic and follows the next 
       for (let i = 1; i < batches.length; i++) expect(batches[i]! - batches[i - 1]!).toBeGreaterThanOrEqual(PACE.pauseMs)
     })
   }
-  const result = await workload(bench, "history-publisher-paced", "async", () => runPromise(scoped(program).pipe(Effect.provide(TestClock.layer())))).run(quick)
+  const result = await workload(bench, "history-publisher-paced", "async", () => runPromise(scoped(program) |> Effect.provide(%, TestClock.layer()))).run(quick)
   await runPromise(artifact("history-publisher-paced", "Vitest built-in bench; actual History publisher, durable execution host and SQLite storage over the product mock repository. Two folded commits, one-tree/two-object batches, atomic publication, a quiet round and a new main commit. Exact refs, unchanged quiet writes, folded SHA and batch bounds checked. TestClock advances durable alarms.", ["In-memory repository and SQLite host adapter; no GitHub, Cloudflare scheduling or wall-clock pacing claim. Simulated pauses; setup and correctness checks included."], result))
 })
 
@@ -159,7 +159,7 @@ it("fault coverage: publisher refuses safely, retries a limited batch and contin
       })
       passed.push(fault)
     }
-    await runPromise(scoped(program).pipe(Effect.provide(TestClock.layer())))
+    await runPromise(scoped(program) |> Effect.provide(%, TestClock.layer()))
   }
   await runPromise(artifact("fault-coverage-history-publisher", "Counts only; actual publisher and durable host over faulty Repository/MainLog Effect services. Invalid write leaves refs unchanged then recovers next round; a limited write waits its retry-after through the engine; unavailable main still exports; disabled repository and empty history publish nothing.", ["TestClock and product memory repository; no live provider, intercepted request or timing observation."], { passed }))
 })
@@ -192,6 +192,6 @@ it("fault coverage: the object starts and drives publishing only when enabled", 
     }
     return results
   }
-  const passed = await runPromise(scoped(program).pipe(Effect.provide(TestClock.layer())))
+  const passed = await runPromise(scoped(program) |> Effect.provide(%, TestClock.layer()))
   await runPromise(artifact("fault-coverage-history-publisher-startup", "Counts only; actual History object startup and public alarm member over SQLite, the product mock repository and a faulty HTTP service. Publishing off stores no intent; enabled startup installs Publish and its alarm parks at the next paced batch despite unavailable main.", ["Node object adapter and TestClock; no GitHub write, Cloudflare scheduling or timing observation."], { passed }))
 })

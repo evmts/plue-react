@@ -26,7 +26,7 @@ effect function serving(w: Effect.Success<ReturnType<typeof world>>) {
     return try Effect.provideService(handle(api, new URL(request.originalUrl, `http://${request.headers.host ?? "local"}`)), ActionIdentity, w.authority)
   })
 }
-effect function code(work: unknown!ActionFailure) { return work.pipe(Effect.as("ok")) catch error => error.code }
+effect function code(work: unknown!ActionFailure) { return (work |> Effect.as(%, "ok")) catch error => error.code }
 
 describe("LiveActions over real HTTP", () => {
   it.live("lists, starts, follows real steps, reads, filters and reruns a history action", () => scoped(effect {
@@ -41,7 +41,7 @@ describe("LiveActions over real HTTP", () => {
         const id = try client.start("vibelang/history/show", {}, "button")
         const object = try w.object(id)
         try object.host.alarm(w.spend, w.model, product)
-        const events = try Stream.runCollect(client.follow(id).pipe(Stream.takeUntil(run => run.state === "passed")))
+        const events = try Stream.runCollect(client.follow(id) |> Stream.takeUntil(%, run => run.state === "passed"))
         const found = try client.read(id)
         const runs = try client.runs("vibelang/history/show")
         const unicode = try client.runs("unknown/😀?filter#part")

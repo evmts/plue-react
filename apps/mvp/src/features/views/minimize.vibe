@@ -48,9 +48,8 @@ const record = (
 ) =>
   Effect.andThen(
     Metric.update(Metric.withAttributes(minimized, { returned, outcome }), 1),
-    Effect.logWithLevel(outcome === "failed" ? "Warn" : "Info")("views.minimize").pipe(
-      Effect.annotateLogs({ returned, outcome, template, feature: "views", ...(reason === undefined ? {} : { reason }) }),
-    ),
+    Effect.logWithLevel(outcome === "failed" ? "Warn" : "Info")("views.minimize")
+      |> Effect.annotateLogs(%, { returned, outcome, template, feature: "views", ...(reason === undefined ? {} : { reason }) }),
   )
 
 /**
@@ -64,10 +63,9 @@ export const opened = (viewId: string, template: AppTemplate, repo: string, retu
       row.template = template
       row.repo = repo.toLowerCase()
       row.returnTo = returnTo
-    })).pipe(
+    }))
       // A local collection refuses only a row its own schema rejects, which these never are: a bug, not a state.
-      Effect.orDie,
-    )
+      |> Effect.orDie(%)
 
 /** Adds `target` to the home conversation unless it shows it already, once its views are on the device or the wait ends. */
 const leave = (target: Minimized) =>
@@ -76,9 +74,8 @@ const leave = (target: Minimized) =>
     // A slow first sync is waited on only so long; one that fails leaves the device's views as if they were all.
     const loaded = try Effect.result(Effect.timeoutOption(views.preload, HOME_VIEWS_WITHIN))
     if (loaded._tag === "Failure") {
-      try Effect.logWarning("views.home.load").pipe(
-        Effect.annotateLogs({ feature: "views", outcome: "failed", errorCode: try sync(() => codeOf(loaded.failure)) }),
-      )
+      try (Effect.logWarning("views.home.load")
+        |> Effect.annotateLogs(%, { feature: "views", outcome: "failed", errorCode: try sync(() => codeOf(loaded.failure)) }))
     }
     const rows = try views.toArray
     if (rows.some((row) => row.template === target.template && sameTarget(target.template, row.props, target.props))) {
@@ -114,4 +111,4 @@ export const minimize = (target: Minimized) =>
     }
     try Effect.forkIn(leave(target), store.scope, { startImmediately: true })
     return CHAT_PATH
-  }.pipe(Effect.withSpan("views.minimize"))
+  } |> Effect.withSpan(%, "views.minimize")

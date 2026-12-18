@@ -18,7 +18,7 @@ it.live("http/requests-and-faults", () => run("http/requests-and-faults", Schema
       read: (room, after) => fault ? Effect.fail(failed) : Effect.orDie(reader.read(room, after)),
       tour: (room) => fault ? Effect.fail(failed) : Effect.match(factory.tour(room), { onSuccess: () => null, onFailure: (error) => error._tag === "Refused" ? error.refusal : "unavailable" }),
       endTour: (room) => fault ? Effect.fail(failed) : Effect.match(factory.endTour(room), { onSuccess: () => null, onFailure: (error) => error._tag === "Refused" ? error.refusal : "unavailable" }),
-      events: (room) => fault ? Effect.fail(failed) : succeed(eventStream(factory.events(room, 0).pipe(Stream.orDie))),
+      events: (room) => fault ? Effect.fail(failed) : succeed(eventStream(factory.events(room, 0) |> Stream.orDie(%))),
     }
     const histories: Histories = { page: () => Effect.fail(new Unreachable({ what: "history" })), write: () => Effect.fail(new Unreachable({ what: "history" })), events: () => Effect.fail(new Unreachable({ what: "history" })) }
     let route = `/api/conversations/http-${id}`

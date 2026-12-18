@@ -45,9 +45,8 @@ export const readTodoStatus = (origin: string, owner: string, name: string, numb
   timeoutOrElse(effect {
     const client = try HttpClient.HttpClient
     const route = try sync(() => todoStatusRoute(owner, name, number))
-    const response = try client.execute(HttpClientRequest.get(`${origin}${route}`)).pipe(
-      mapError(() => new TodoStatusUnavailable({ reason: "unavailable" })),
-    )
+    const response = try (client.execute(HttpClientRequest.get(`${origin}${route}`))
+      |> mapError(%, () => new TodoStatusUnavailable({ reason: "unavailable" })))
     try annotateCurrentSpan({ "http.response.status_code": response.status })
     if (response.status !== 200) {
       const body = response.json catch () => undefined
@@ -60,10 +59,9 @@ export const readTodoStatus = (origin: string, owner: string, name: string, numb
         response.status === 403 && code === "forbidden" ? "forbidden" : "unavailable",
       })
     }
-    return try response.json.pipe(
-      flatMap(decodeStatus),
-      mapError(() => new TodoStatusUnavailable({ reason: "unavailable" })),
-    )
+    return try (response.json
+      |> flatMap(%, decodeStatus)
+      |> mapError(%, () => new TodoStatusUnavailable({ reason: "unavailable" })))
   }, { duration: within, orElse: effect () => { throw new TodoStatusUnavailable({ reason: "unavailable" }) } })
 
 /** `POST /api/repos/<owner>/<name>/stack`: `202` took a new change, `200` had it already. */
@@ -76,28 +74,25 @@ export const postChange = (
   timeoutOrElse(effect {
     const client = try HttpClient.HttpClient
     const route = try sync(() => stackRoute(repository.owner, repository.name))
-    const response = try client
+    const response = try (client
       .execute(
-        HttpClientRequest.post(`${origin}${route}`).pipe(
-          HttpClientRequest.bodyJsonUnsafe(change),
+        HttpClientRequest.post(`${origin}${route}`)
+          |> HttpClientRequest.bodyJsonUnsafe(%, change)
           // A 401 is checked against the session first: a change is queued, so it can be held (writes.ts).
-          HttpClientRequest.setHeader(CONFIRM_401_HEADER, "1"),
-        ),
-      )
-      .pipe(mapError(() => new ChangeNotTaken({})))
+          |> HttpClientRequest.setHeader(%, CONFIRM_401_HEADER, "1"),
+      ) |> mapError(%, () => new ChangeNotTaken({})))
     try annotateCurrentSpan({ "http.response.status_code": response.status })
     if (response.status !== 200 && response.status !== 202) {
-      const refused = try response.json.pipe(option, map(Option.flatMap(decodeRefusal)))
+      const refused = try (response.json |> option(%) |> map(%, Option.flatMap(decodeRefusal)))
       throw new ChangeNotTaken({
         status: response.status,
         ...(Option.isSome(refused) ? { code: refused.value.code } : {}),
         ...sessionCheckOf(response.headers),
       })
     }
-    return try response.json.pipe(
-      flatMap(decodeTaken),
-      mapError(() => new ChangeNotTaken({ status: response.status })),
-    )
+    return try (response.json
+      |> flatMap(%, decodeTaken)
+      |> mapError(%, () => new ChangeNotTaken({ status: response.status })))
   }, {
     // Interrupting the request aborts its fetch, so a stalled body stops too.
     duration: within,

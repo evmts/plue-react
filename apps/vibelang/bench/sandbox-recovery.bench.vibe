@@ -74,7 +74,7 @@ effect function revokedStart() {
   try host.stop("home", "stop-home", home.generation)
   stopped.length = 0
   try change(w, state => ({ ...state, pending: pendingOf("start", "pending-away", "away") }))
-  const recovered = try makeSandboxHost(w.store, machines).pipe(Effect.provide(mockPolicy("viewer")))
+  const recovered = try (makeSandboxHost(w.store, machines) |> Effect.provide(%, mockPolicy("viewer")))
   try recovered.tick()
   const saved = (try Ref.get(w.state))!
   try Effect.try(() => {
@@ -94,11 +94,11 @@ effect function uncertainCommand() {
   const storage = (try Effect.orDie(Effect.try(() => objectStorage()))) as unknown as Sandboxes.SandboxStorage
   const evicted = try Sandboxes.open(storage, held)
   const home = try evicted.start("home", "home")
-  const running = try Effect.forkScoped(Effect.result(evicted.command("home", "held", "echo late", home.generation)))
+  const running = fork.scoped Effect.result(evicted.command("home", "held", "echo late", home.generation))
   try Deferred.await(entered)
   const next = try Sandboxes.open(storage, machines)
   try ensuring(next.tick(), Deferred.succeed(release, undefined))
-  const answered = try Fiber.join(running)
+  const answered = join running
   const repeated = try Effect.result(next.command("home", "held", "echo late", home.generation))
   try Effect.try(() => {
     expect(failureOf(answered)).toMatchObject({ reason: "command-uncertain" })
@@ -115,7 +115,9 @@ it("sandbox recovery persists actual stops and never repeats an uncertain comman
       try failedStop()
       try revokedStart()
       try uncertainCommand()
-    }).pipe(Effect.provide(mockPolicy("contributor")), Effect.provide(TestClock.layer())))
+    })
+      |> Effect.provide(%, mockPolicy("contributor"))
+      |> Effect.provide(%, TestClock.layer()))
   }).run(slow)
   await runPromise(artifact("sandbox-host-recovery", "Vitest built-in bench; the production sandbox writer with its retained memory store, real product memoryMachines and explicit faulty Machines services. Five fresh worlds per callback: two running sandboxes exhaust their allowance and get Stop receipts; a lost lease is stopped; an invalid clock and failed emergency stop keep the operation pending until a healthy host recovers it; a recovered start loses permission; a held command becomes uncertain when the Worker's SQLite store (node:sqlite) is opened by its next incarnation, and its exact replay never calls the machine again. Check ledger states, precise stop receipts, pending operations, refusals and one actual command execution. Three samples, setup and assertions included.", ["TestClock time and in-memory host/machines; no real Container, disk persistence, eviction, scheduler delay or billing duration. Two host instances in one process represent recovery, and two Worker store openings over one node:sqlite database represent an eviction; the held command is an injected faulty Effect service, not request interception."], result))
 }, 120_000)

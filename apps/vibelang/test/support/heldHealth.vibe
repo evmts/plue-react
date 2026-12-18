@@ -10,7 +10,7 @@ export effect function heldHealth() {
   let cancelled = false
   const client = HttpClient.make(effect (request) => {
     calls++
-    const agent = try Deferred.await(answer).pipe(Effect.onInterrupt(() => sync(() => { cancelled = true })))
+    const agent = try (Deferred.await(answer) |> Effect.onInterrupt(%, () => sync(() => { cancelled = true })))
     settled = true
     return HttpClientResponse.fromWeb(request, try orDie(Effect.try(() => healthResponse(agent))))
   })

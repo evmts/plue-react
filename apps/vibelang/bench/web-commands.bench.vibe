@@ -72,7 +72,7 @@ it("⌘K's /mock command loads the page in mock mode and asks for the prompt", a
 })
 
 it("browser action and sandbox commands keep run identities and retained terminal bytes", async ({ bench }) => {
-  const layer = MockActions({ actor: "person" }).pipe(Layer.provideMerge(MockFactory))
+  const layer = MockActions({ actor: "person" }) |> Layer.provideMerge(%, MockFactory)
   const result = await workload(bench, "web-execution-commands", "async", () => runPromise(scoped(effect {
     provide layer {
       const factory = try Factory

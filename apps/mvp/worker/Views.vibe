@@ -112,12 +112,10 @@ const render = (realm: PresentationRealm.Realm, code: string, props: unknown, st
     if (jsonBytes(state) > MAX_VIEW_JSON_BYTES) {
       throw new NotRendered({ reason: "state", detail: `The state is over ${MAX_VIEW_JSON_BYTES} bytes as JSON.` })
     }
-    const module = try ViewCode.check(code, { components: realm.components }).pipe(
-      mapError((error) => new NotRendered({ reason: error.reason, detail: Redacted.value(error.detail) })),
-    )
-    const html = try realm.render({ module, props, state }).pipe(
-      mapError((error) => new NotRendered({ reason: error.limit ?? error.reason, detail: Redacted.value(error.detail) })),
-    )
+    const module = try (ViewCode.check(code, { components: realm.components })
+      |> mapError(%, (error) => new NotRendered({ reason: error.reason, detail: Redacted.value(error.detail) })))
+    const html = try (realm.render({ module, props, state })
+      |> mapError(%, (error) => new NotRendered({ reason: error.limit ?? error.reason, detail: Redacted.value(error.detail) })))
     if (new TextEncoder().encode(html).length > MAX_VIEW_HTML_BYTES) {
       throw new NotRendered({ reason: "html", detail: `The view renders more than ${MAX_VIEW_HTML_BYTES} bytes of HTML.` })
     }
@@ -129,7 +127,7 @@ const render = (realm: PresentationRealm.Realm, code: string, props: unknown, st
  * `alchemy dev` passes as `true`: a deployment keeps `https:` pages alone.
  */
 export const localHttpConfig = (localHttp: boolean) =>
-  Config.Boolean("WEB_PAGES_LOCAL_HTTP").pipe(Config.withDefault(localHttp))
+  Config.Boolean("WEB_PAGES_LOCAL_HTTP") |> Config.withDefault(%, localHttp)
 
 /** The policy for `request`: the app is the origin it came to (its absolute URL, as Workers and `fetch` get it). */
 export const policyFor = (request: HttpServerRequest.HttpServerRequest, localHttp: boolean) => ({
@@ -284,7 +282,7 @@ export interface Options {
    * The presentation realm generated views render in, loaded on the first that needs it (worker/ViewRealm.ts): `load`
    * on Cloudflare, `loadNode` in the tests.
    */
-  readonly realm: Effect.Effect<PresentationRealm.Realm, PresentationRealm.RealmError>
+  readonly realm: PresentationRealm.Realm!PresentationRealm.RealmError
 }
 
 /** The id in `/api/views/<id>/state`, or `undefined` for any other path. */
@@ -316,16 +314,17 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
         const conversation = named !== null && isUuid(named)
           ? named.toLowerCase()
           : named === null
-          ? try Conversations.home.pipe(Effect.provide(database), mapError(() => ShapeAccess.unavailable))
+          ? try (Conversations.home
+            |> Effect.provide(%, database)
+            |> mapError(%, () => ShapeAccess.unavailable))
           : undefined
         const actor = try ShapeAccess.actor
         // Only someone who may view the conversation's branch gets its views (worker/branch/Access.ts).
         const found = conversation === undefined
           ? undefined
-          : try branchAccess(actor, conversation, "conversation").pipe(
-            Effect.provide(database),
-            mapError(() => ShapeAccess.unavailable),
-          )
+          : try (branchAccess(actor, conversation, "conversation")
+            |> Effect.provide(%, database)
+            |> mapError(%, () => ShapeAccess.unavailable))
         return {
           table: VIEWS_TABLE,
           columns: SYNCED_VIEW_COLUMNS,
@@ -353,19 +352,18 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
       const request = try HttpServerRequest.HttpServerRequest
       const startedAt = try Clock.currentTimeMillis
       const fields: Fields = {}
-      const response = try effect {
+      const response = try (effect {
         if (request.method !== "POST") {
           return HttpServerResponse.empty({ status: 405, headers: { allow: "POST" } })
         }
         const actor = try (try Sessions).resolve
         if (Option.isNone(actor)) return refusal(401, "authentication")
-        const body = try readBounded(request, MAX_GENERATED_BODY_BYTES, (bytes) => (fields.bytes = bytes)).pipe(
-          result,
-        )
+        const body = try (readBounded(request, MAX_GENERATED_BODY_BYTES, (bytes) => (fields.bytes = bytes))
+          |> result(%))
         if (body._tag === "Failure") {
           return body.failure.reason === "too_large" ? refusal(413, "too_large") : refusal(400, "invalid")
         }
-        const decoded = try decodeWrite(body.success).pipe(option)
+        const decoded = try (decodeWrite(body.success) |> option(%))
         if (Option.isNone(decoded)) return refusal(400, "invalid")
         // Lowercase, as Postgres prints a uuid: one view has one id in rows, logs and the browser.
         const write = { ...decoded.value, id: decoded.value.id.toLowerCase() }
@@ -392,23 +390,22 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
         // answer's conversation, only for the person who asked it; a person's names its conversation, which must
         // exist; neither means the home conversation.
         const named = write.answerId !== undefined
-          ? try answerConversation(write.answerId.toLowerCase(), actor.value.subject.id).pipe(Effect.provide(database))
+          ? try (answerConversation(write.answerId.toLowerCase(), actor.value.subject.id) |> Effect.provide(%, database))
           : write.conversationId === undefined
-          ? try Conversations.home.pipe(Effect.provide(database))
+          ? try (Conversations.home |> Effect.provide(%, database))
           : write.conversationId.toLowerCase()
         // Only a Member or above on the conversation's repository who may edit its branch adds to it (ruling AUTH-8),
         // decided before a docs page is read from its site, and again under the conversation's lock below.
-        const asking = named === undefined ? undefined : try branchAccess(actor, named, "conversation").pipe(
-          map((found) => (found === undefined ? undefined : askingOf(found))),
-          Effect.provide(database),
-        )
+        const asking = named === undefined ? undefined : try (branchAccess(actor, named, "conversation")
+          |> map(%, (found) => (found === undefined ? undefined : askingOf(found)))
+          |> Effect.provide(%, database))
         if (asking !== undefined && asking !== "ask") {
           fields.reason = asking
           return refusal(403, "forbidden")
         }
         // What the row keeps, decided before the conversation's lock is taken: a docs page is read from its site.
         let docsStored: Stored | undefined
-        if (docs !== undefined && (try addedDocs(write.id, docs).pipe(Effect.provide(database)))) {
+        if (docs !== undefined && (try (addedDocs(write.id, docs) |> Effect.provide(%, database)))) {
           // The same page under the same id, added before: a resend whose answer was lost. The site isn't asked again,
           // so it lands as before even once the site dropped the page; the conversation is still checked below.
           docsStored = {
@@ -447,7 +444,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
             },
           }
         }
-        return try effect {
+        return try (effect {
           const sql = try SqlClient.SqlClient
           return try sql.withTransaction(effect {
             // Shares.write holds this same row lock. Read policy only after acquiring it, and keep it through insert.
@@ -480,7 +477,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
                 return HttpServerResponse.jsonUnsafe({ txid: null, interactions: kept }, { status: 200, headers: noStore })
               }
               // The module runs here, never on a device: the HTML kept is the realm's own.
-              const rendered = try render(try realm, write.code, write.props, write.state).pipe(result)
+              const rendered = try (render(try realm, write.code, write.props, write.state) |> result(%))
               try Metric.update(
                 Metric.withAttributes(renders, {
                   outcome: rendered._tag === "Success" ? "rendered" : "not_rendered",
@@ -523,24 +520,23 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
             }
             return refusal(409, "id_taken")
           })
-        }.pipe(Effect.provide(database))
-      }.pipe(
-        catchCause((cause) =>
+        } |> Effect.provide(%, database))
+      }
+        |> catchCause(%, (cause) =>
           sync(() => {
             fields.errorCode = codeOf(Cause.squash(cause))
             return refusal(503, "unavailable")
           })
-        ),
-      )
+        ))
       fields.status = response.status
       fields.durationMs = (try Clock.currentTimeMillis) - startedAt
       try Metric.update(Metric.withAttributes(requests, { status: String(response.status) }), 1)
       try annotateCurrentSpan({ "http.response.status_code": response.status })
-      try logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
+      try (logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
         "chat.view.add",
-      ).pipe(annotateLogs(fields))
+      ) |> annotateLogs(%, fields))
       return response
-    }.pipe(withSpan("chat.view.request", { kind: "server" }))
+    } |> withSpan(%, "chat.view.request", { kind: "server" })
 
     /**
      * `POST /api/views/<viewId>/state { revision, event }`: one move in a generated view. Only someone who may edit the
@@ -554,19 +550,18 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
         const request = try HttpServerRequest.HttpServerRequest
         const startedAt = try Clock.currentTimeMillis
         const fields: Fields = { viewId }
-        const response = try effect {
+        const response = try (effect {
           if (request.method !== "POST") return HttpServerResponse.empty({ status: 405, headers: { allow: "POST" } })
           const actor = try (try Sessions).resolve
           if (Option.isNone(actor)) return refusal(401, "authentication")
-          const body = try readBounded(request, MAX_VIEW_BODY_BYTES, (bytes) => (fields.bytes = bytes)).pipe(
-            result,
-          )
+          const body = try (readBounded(request, MAX_VIEW_BODY_BYTES, (bytes) => (fields.bytes = bytes))
+            |> result(%))
           if (body._tag === "Failure") {
             return body.failure.reason === "too_large" ? refusal(413, "too_large") : refusal(400, "invalid")
           }
-          const move = try decodeState(body.success).pipe(option)
+          const move = try (decodeState(body.success) |> option(%))
           if (Option.isNone(move)) return refusal(400, "invalid")
-          return try effect {
+          return try (effect {
                 const sql = try SqlClient.SqlClient
                 return try sql.withTransaction(effect {
                   // Shares.write holds this same row lock. Take it before the view's, as an add does, so a move reads
@@ -610,13 +605,15 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
                     )
                   }
                   const loaded = try realm
-                  const checked = try ViewCode.check(view.code, { components: loaded.components }).pipe(option)
-                  const moved = Option.isNone(checked) ? undefined : try loaded.interact({
+                  const checked = try (ViewCode.check(view.code, { components: loaded.components }) |> option(%))
+                  const moved = Option.isNone(checked) ? undefined : try (loaded.interact({
                     module: checked.value,
                     props: view.props,
                     state: view.state,
                     event: move.value.event,
-                  }).pipe(option, map(Option.getOrUndefined))
+                  })
+                    |> option(%)
+                    |> map(%, Option.getOrUndefined))
                   const kept = moved !== undefined && jsonBytes(moved.state) <= MAX_VIEW_JSON_BYTES &&
                     new TextEncoder().encode(moved.html).length <= MAX_VIEW_HTML_BYTES
                   try Metric.update(
@@ -639,24 +636,23 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
                     { status: 200, headers: noStore },
                   )
                 })
-              }.pipe(Effect.provide(database))
-        }.pipe(
-          catchCause((cause) =>
+              } |> Effect.provide(%, database))
+        }
+          |> catchCause(%, (cause) =>
             sync(() => {
               fields.errorCode = codeOf(Cause.squash(cause))
               return refusal(503, "unavailable")
             })
-          ),
-        )
+          ))
         fields.status = response.status
         fields.durationMs = (try Clock.currentTimeMillis) - startedAt
         try Metric.update(Metric.withAttributes(states, { status: String(response.status) }), 1)
         try annotateCurrentSpan({ "http.response.status_code": response.status })
-        try logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
+        try (logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
           "chat.view.state",
-        ).pipe(annotateLogs(fields))
+        ) |> annotateLogs(%, fields))
         return response
-      }.pipe(withSpan("chat.view.state.request", { kind: "server" }))
+      } |> withSpan(%, "chat.view.state.request", { kind: "server" })
 
     return { add, state, shape }
   }

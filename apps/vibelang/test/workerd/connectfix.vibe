@@ -40,7 +40,7 @@ export class ProjectAccounts {
       await runPromise(scoped(effect {
         const engine = try FlowRuntime.FlowRuntime
         try engine.execute(rollback, { executionId: "account/existing", payload: { step: "grant" } })
-      }).pipe(Effect.provide(CloudflareRuntime.layer({ hostId: state.id.toString(), executionId: "account/existing", flow: rollback._tag }, Interpreter.layer(rollback).pipe(Layer.provide(Action.layerImplementations))).pipe(Layer.provide(ObjectDatabase.layer(state.storage))))))
+      }) |> Effect.provide(%, CloudflareRuntime.layer({ hostId: state.id.toString(), executionId: "account/existing", flow: rollback._tag }, Interpreter.layer(rollback) |> Layer.provide(%, Action.layerImplementations)) |> Layer.provide(%, ObjectDatabase.layer(state.storage))))
       return json({ seeded: true })
     }
     if (path === "/__state") return json({
@@ -74,12 +74,12 @@ export class ProjectAccounts {
           try sleep("20 millis")
         }
         return "decode deadline exceeded"
-      }).pipe(Effect.provide(CloudflareRuntime.layer({ hostId: state.id.toString(), executionId: id, flow: rollback._tag, codeVersion: "rollback-build" }, Interpreter.layer(rollback).pipe(Layer.provide(Action.layerImplementations))).pipe(Layer.provide(ObjectDatabase.layer(state.storage))))))
+      }) |> Effect.provide(%, CloudflareRuntime.layer({ hostId: state.id.toString(), executionId: id, flow: rollback._tag, codeVersion: "rollback-build" }, Interpreter.layer(rollback) |> Layer.provide(%, Action.layerImplementations)) |> Layer.provide(%, ObjectDatabase.layer(state.storage))))
       return json({ refusal })
     }
     if (this.env.PHASE === "rollback") {
-      const run = <A, Registered, E, R>(executionId: string, flow: Flow.Any, registration: Layer.Layer<Registered, E, R>, program: A!unknown!FlowRuntime.FlowRuntime) => scoped(Effect.provide(program, CloudflareRuntime.layer({ hostId: state.id.toString(), executionId, flow: flow._tag }, registration).pipe(Layer.provide(ObjectDatabase.layer(state.storage)))))
-      await runPromise(run("account/rollback", rollback, Interpreter.layer(rollback).pipe(Layer.provide(Action.layerImplementations)), effect {
+      const run = <A, Registered, E, R>(executionId: string, flow: Flow.Any, registration: Layer.Layer<Registered, E, R>, program: A!unknown!FlowRuntime.FlowRuntime) => scoped(Effect.provide(program, CloudflareRuntime.layer({ hostId: state.id.toString(), executionId, flow: flow._tag }, registration) |> Layer.provide(%, ObjectDatabase.layer(state.storage))))
+      await runPromise(run("account/rollback", rollback, Interpreter.layer(rollback) |> Layer.provide(%, Action.layerImplementations), effect {
         return try (try FlowRuntime.FlowRuntime).execute(rollback, { executionId: "account/rollback", payload: { step: "grant" } })
       }))
       if (path === "/api/auth/session") return json({ id: "", login: "", role: "viewer", available: true })
@@ -94,20 +94,19 @@ export class ProjectAccounts {
         const setup = try Accounts.configured()
         if (setup === undefined) return try Effect.die("fixture setup missing")
         return try Accounts.make(state.id.toString(), storage, setup)
-      }).pipe(
-        Effect.provide(FetchHttpClient.layer),
-        Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({
+      })
+        |> Effect.provide(%, FetchHttpClient.layer)
+        |> Effect.provide(%, ConfigProvider.layer(ConfigProvider.fromUnknown({
           GITHUB_CLIENT_ID: "fixture", GITHUB_CLIENT_SECRET: "fixture", SESSION_SECRET: "s".repeat(32), SESSION_ENCRYPTION_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
           VIBELANG_ORIGIN: "https://fixture.test", VIBELANG_INITIAL_MAINTAINER_ID: "1",
-        }))),
-      ))
+        }))))
     }
     const service = await this.service
     const incoming = HttpServerRequest.fromWeb(request).modify({ url: "https://fixture.test" + path + new URL(request.url).search })
-    return HttpServerResponse.toWeb(await runPromise(service.fetch.pipe(
-      Effect.provideService(HttpServerRequest.HttpServerRequest, incoming),
-      Effect.provideService(IssueHost, failingIssues), Effect.provideService(WikiHost, failingWiki),
-    )))
+    return HttpServerResponse.toWeb(await runPromise(service.fetch
+      |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, incoming)
+      |> Effect.provideService(%, IssueHost, failingIssues)
+      |> Effect.provideService(%, WikiHost, failingWiki)))
   }
 }
 export default { fetch: (request: Request, env: Env) => env.ACCOUNTS.get(env.ACCOUNTS.idFromName(new URL(request.url).searchParams.get("object") ?? "project")).fetch(request) }

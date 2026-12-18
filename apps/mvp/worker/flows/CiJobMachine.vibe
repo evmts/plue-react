@@ -58,9 +58,8 @@ const unavailable = (error: ToolError): error is Extract<ToolError, { _tag: "@sm
 const counted = (call: string, outcome: string, target: CiJob.Target, job: CiJob.JobRef) =>
   Effect.andThen(
     Metric.update(Metric.withAttributes(calls, { call, outcome }), 1),
-    Effect.logInfo("ci.job.call").pipe(
-      Effect.annotateLogs({ run: target.run, repo: target.repo, job: job.name, call, outcome }),
-    ),
+    Effect.logInfo("ci.job.call")
+      |> Effect.annotateLogs(%, { run: target.run, repo: target.repo, job: job.name, call, outcome }),
   )
 
 /** `CiJob.Machine` over the host's `Machines`. */
@@ -70,23 +69,23 @@ export const layer = Layer.effect(
     const machines = try Machines
     const tool = effect (target: CiJob.Target, job: CiJob.JobRef, name: string, call: SandboxTools.Call) => {
       const callId = try (Uuid.v5(CI_JOB_NAMESPACE, `${target.run}:${job.name}:${name}`)
-        .pipe(Effect.provide(WebCrypto.layer), Effect.orDie))
+        |> Effect.provide(%, WebCrypto.layer)
+        |> Effect.orDie(%))
       const machine = try Effect.sync(() => machineOf(target, job))
       const operation = name.startsWith("step:") ? "step" : name
       const start = try Clock.currentTimeMillis
-      return try machines.tool(machine, CI_OWNER, callId, call).pipe(
-        onExit(effect (result) => {
+      return try (machines.tool(machine, CI_OWNER, callId, call)
+        |> onExit(%, effect (result) => {
           const outcome = Exit.isSuccess(result) ? "answered" : "unavailable"
           const elapsed = Math.max(0, (try Clock.currentTimeMillis) - start)
           try Metric.update(Metric.withAttributes(machineMs, { operation, outcome }), elapsed)
           try annotateCurrentSpan({ "ci.machine.outcome": outcome, "ci.machine.ms": elapsed })
-        }),
-        withSpan("ci.machine.request", { attributes: {
+        })
+        |> withSpan(%, "ci.machine.request", { attributes: {
           "ci.machine.operation": operation,
           "ci.machine.id": machine.branchId,
           "ci.machine.call": callId,
-        } }),
-      )
+        } }))
     }
     return CiJob.Machine.of({
       // The machine's wake fetched exactly the commit; this reads it back, so a job never runs on another.
@@ -95,8 +94,8 @@ export const layer = Layer.effect(
           tool: "run",
           command: `test "$(git rev-parse HEAD)" = ${target.sha}`,
           timeoutSeconds: 60,
-        }).pipe(
-          (checkout) => effect {
+        })
+          |> ((checkout) => effect {
             const ran = checkout catch effect (error) => {
               if (unavailable(error)) throw new CiJob.MachineUnavailable()
               if (error._tag === "@smthrs/mvp/branch/CheckoutFailed") {
@@ -119,68 +118,64 @@ export const layer = Layer.effect(
             if (result.timedOut) throw new CiJob.CheckoutRefused({ checkoutFailure: "timed_out", exitCode: null })
             if (result.exitCode !== 0) throw new CiJob.CheckoutRefused({ checkoutFailure: "verify", exitCode: result.exitCode })
             return true
-          },
-          Effect.tap(() => counted("checkout", "exact", target, job)),
-          Effect.tapErrorTag("@smthrs/sandbox/CiJob/CheckoutRefused", effect (refusal) => {
+          })(%)
+          |> Effect.tap(%, () => counted("checkout", "exact", target, job))
+          |> Effect.tapErrorTag(%, "@smthrs/sandbox/CiJob/CheckoutRefused", effect (refusal) => {
             const stage = try sync(() => pinnedCheckoutStage(refusal.checkoutFailure, refusal.exitCode))
             const httpStatus = refusal.checkoutTransportCause === "http_status" ? refusal.checkoutHttpStatus : undefined
             const forgeLogs = refusal.checkoutForge === undefined ? {} : try sync(() => checkoutForgeLogFields(refusal.checkoutForge!))
             const forgeSpans = refusal.checkoutForge === undefined ? {} : try sync(() => checkoutForgeSpanAttributes(refusal.checkoutForge!))
-            try counted("checkout", "refused", target, job).pipe(
-              Effect.annotateLogs({
+            try (counted("checkout", "refused", target, job)
+              |> Effect.annotateLogs(%, {
                 checkoutFailure: refusal.checkoutFailure,
                 exitCode: refusal.exitCode,
                 ...(stage === undefined ? {} : { checkoutStage: stage }),
                 ...(refusal.checkoutTransportCause === undefined ? {} : { checkoutTransportCause: refusal.checkoutTransportCause }),
                 ...(httpStatus === undefined ? {} : { checkoutHttpStatus: httpStatus }),
                 ...forgeLogs,
-              }),
-              Effect.andThen(Effect.annotateCurrentSpan({
+              })
+              |> Effect.andThen(%, Effect.annotateCurrentSpan({
                 "ci.checkout.failure": refusal.checkoutFailure,
                 ...(stage === undefined ? {} : { "ci.checkout.stage": stage }),
                 ...(refusal.exitCode === null ? {} : { "ci.checkout.exit_code": refusal.exitCode }),
                 ...(refusal.checkoutTransportCause === undefined ? {} : { "ci.checkout.transport_cause": refusal.checkoutTransportCause }),
                 ...(httpStatus === undefined ? {} : { "ci.checkout.http_status": httpStatus }),
                 ...forgeSpans,
-              })),
-            )
-          }),
-          Effect.withSpan("ci.job.checkout"),
-        ),
+              })))
+          })
+          |> Effect.withSpan(%, "ci.job.checkout"),
       run: (target, job, index, step) =>
         tool(target, job, `step:${index}`, {
           tool: "run",
           command: step.run,
           timeoutSeconds: step.timeoutSeconds ?? CiJob.limits.defaultTimeoutSeconds,
-        }).pipe(
-          Effect.map((ran) => {
+        })
+          |> Effect.map(%, (ran) => {
             const result = ran.result as typeof SandboxTools.RunResult.Type
             return { exitCode: result.exitCode, timedOut: result.timedOut,
               ...(result.stdout === "" && result.stderr === "" && !result.truncated ? {} : {
                 output: { stdout: result.stdout, stderr: result.stderr, truncated: result.truncated },
               }),
             }
-          }),
+          })
           // A command the machine lost or refused isn't run again: it runs at most once per call.
-          (run) => effect {
+          |> ((run) => effect {
             return run catch effect (error) => {
               if (unavailable(error)) throw new CiJob.MachineUnavailable()
               return { exitCode: LOST_EXIT_CODE, timedOut: false }
             }
-          },
-          Effect.tap((ran) => counted("step", ran.exitCode === 0 && !ran.timedOut ? "passed" : "failed", target, job)),
-        ),
+          })(%)
+          |> Effect.tap(%, (ran) => counted("step", ran.exitCode === 0 && !ran.timedOut ? "passed" : "failed", target, job)),
       // Done with the job: whatever its steps left running is stopped, and its machine sleeps now rather than idling
       // until its keep-alive gives up. Best effort.
       release: (target, job) =>
-        tool(target, job, "release", { tool: "run", command: STOP_LEFTOVERS, timeoutSeconds: 30 }).pipe(
-          Effect.flatMap(effect (ran) => {
+        tool(target, job, "release", { tool: "run", command: STOP_LEFTOVERS, timeoutSeconds: 30 })
+          |> Effect.flatMap(%, effect (ran) => {
             const machine = try Effect.sync(() => machineOf(target, job))
             return try machines.sleepIfIdle(machine.branchId, ran.generation, 0, machine.machine)
-          }),
-          Effect.tap((outcome) => counted("release", outcome, target, job)),
-          Effect.ignore,
-        ),
+          })
+          |> Effect.tap(%, (outcome) => counted("release", outcome, target, job))
+          |> Effect.ignore(%),
     })
   },
 )
@@ -190,8 +185,7 @@ export const registration = <E, R>(
   machines: Layer.Layer<Machines, E, R>,
   compute?: Layer.Layer<CiJob.Machine, never, CiJob.Machine | R>,
 ) =>
-  Layer.merge(Interpreter.layerWithImplementations(CiJob.CiJob, CiJob.layer), Interpreter.layer(CiJob.Graph)).pipe(
-    Layer.provideMerge(Action.layerImplementations),
-    Layer.provide(compute === undefined ? layer : compute.pipe(Layer.provide(layer))),
-    Layer.provide(machines),
-  )
+  Layer.merge(Interpreter.layerWithImplementations(CiJob.CiJob, CiJob.layer), Interpreter.layer(CiJob.Graph))
+    |> Layer.provideMerge(%, Action.layerImplementations)
+    |> Layer.provide(%, compute === undefined ? layer : (compute |> Layer.provide(%, layer)))
+    |> Layer.provide(%, machines)

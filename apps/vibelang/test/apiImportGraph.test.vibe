@@ -37,4 +37,4 @@ it.live("the API Worker's import graph reaches no benchmark code; the probe's do
     expect(api.filter((file) => file.startsWith("bench/") || file === "worker/benchmarkCounters.vibe")).toEqual([])
     expect(probe).toEqual(expect.arrayContaining(["worker/benchmarkCounters.vibe", "bench/sandbox-counters.ts"]))
   })
-}.pipe(Effect.provide(NodeServices.layer)))
+} |> Effect.provide(%, NodeServices.layer))

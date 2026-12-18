@@ -104,7 +104,7 @@ export class Repo extends Context.Service<
       const store = try RepoStore
       const context = try Effect.context<RepoStore | RepoClient | FlowDispatch>()
       const { runSync: run, runPromise: promise } = runners(context, "repo")
-      const now = <A>(read: Effect.Effect<Option.Option<A>>) => Option.getOrUndefined(run(read))
+      const now = <A>(read: Option.Option<A>!!) => Option.getOrUndefined(run(read))
       const device = reads(store)
       return Repo.of({
         queries: {
@@ -127,17 +127,17 @@ export class Repo extends Context.Service<
         actions: {
           fileAtTree: (params) => promise(effect {
             const startedAt = try Clock.currentTimeMillis
-            const checked = try fileAtTree(targetOf("tree", params, {})).pipe(Effect.timeoutOption(store.pageWait))
+            const checked = try (fileAtTree(targetOf("tree", params, {})) |> Effect.timeoutOption(%, store.pageWait))
             const outcome = Option.isNone(checked) ? "timed_out" : checked.value ? "file" : "unconfirmed"
             const durationMs = (try Clock.currentTimeMillis) - startedAt
             try Metric.update(Metric.withAttributes(aliasChecks, { outcome }), 1)
-            try Effect.logInfo("repo.alias.check").pipe(Effect.annotateLogs({ outcome, durationMs, feature: "repo" }))
+            try (Effect.logInfo("repo.alias.check") |> Effect.annotateLogs(%, { outcome, durationMs, feature: "repo" }))
             return Option.getOrElse(checked, () => false)
-          }.pipe(Effect.withSpan("repo.alias.check"))),
+          } |> Effect.withSpan(%, "repo.alias.check")),
           canonicalName: (owner, name) => promise(Effect.map(aboutOf(owner, name), (row) => row.about?.name)),
           knownName: (owner, name) => run(knownName(owner, name)),
           clone: (owner, name) => run(clone(owner, name)),
-          retrySync: () => promise(store.repositories.reconnect.pipe(Effect.andThen(store.firstSync))),
+          retrySync: () => promise(store.repositories.reconnect |> Effect.andThen(%, store.firstSync)),
           retryClone: (owner, name) => run(retryClone(owner, name)),
           retryAbout: (owner, name) => run(retryAbout(owner, name)),
           refresh: (target) => run(refresh(target)),

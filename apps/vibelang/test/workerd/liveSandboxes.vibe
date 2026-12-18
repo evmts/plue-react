@@ -20,7 +20,7 @@ interface State { readonly id: { toString(): string }; readonly storage: unknown
 export const noRuntime = Layer.succeed(RuntimeContext, {} as never)
 const json = (body: unknown) => HttpServerResponse.toWeb(HttpServerResponse.jsonUnsafe(body))
 const accounts = (env: SandboxEnv) => env.ACCOUNTS.get(env.ACCOUNTS.idFromName("project"))
-const asked = <A>(work: () => Promise<A>) => Effect.tryPromise({ try: work, catch: () => new Unavailable({ reason: "accounts" }) }).pipe(Effect.orDie)
+const asked = <A>(work: () => Promise<A>) => Effect.tryPromise({ try: work, catch: () => new Unavailable({ reason: "accounts" }) }) |> Effect.orDie(%)
 const post = (env: SandboxEnv, path: string, body: unknown) =>
   asked(() => accounts(env).fetch(`https://object/__fixture/${path}`, { method: "POST", body: JSON.stringify(body) }).then((response) => response.json()))
 
@@ -54,7 +54,7 @@ export class SandboxMachineHost {
   readonly memory = memoryContainer()
   readonly api: Promise<{ apply(kind: string, generation: number, operationId: string, command: string): unknown }>
   constructor(readonly state: State) {
-    this.api = runPromise(machineObject(this.memory.container as never, { raw: this.state } as never).pipe(Effect.provide(noRuntime))) as never
+    this.api = runPromise(machineObject(this.memory.container as never, { raw: this.state } as never) |> Effect.provide(%, noRuntime)) as never
   }
   async fetch(request: Request): Promise<Response> {
     if (new URL(request.url).pathname === "/fault") {
@@ -63,7 +63,7 @@ export class SandboxMachineHost {
     }
     const body = await request.json() as { readonly kind: string; readonly generation: number; readonly operationId: string; readonly command: string }
     const api = await this.api
-    return json(await runPromise(Effect.provide(api.apply(body.kind, body.generation, body.operationId, body.command) as Effect.Effect<unknown, never, RuntimeContext>, noRuntime)))
+    return json(await runPromise(Effect.provide(api.apply(body.kind, body.generation, body.operationId, body.command) as unknown!never!RuntimeContext, noRuntime)))
   }
 }
 
@@ -85,7 +85,7 @@ export class SandboxAccountHost {
   readonly api: Promise<{ run(...args: Array<unknown>): unknown }>
   fault: AccountFault = { fail: "", revoked: false }
   constructor(readonly state: State, readonly env: SandboxEnv) {
-    this.api = runPromise(accountObject({ id: state.id, raw: state } as never, machines(env) as never, identity(env, () => this.fault.revoked)).pipe(Effect.provide(noRuntime))) as never
+    this.api = runPromise(accountObject({ id: state.id, raw: state } as never, machines(env) as never, identity(env, () => this.fault.revoked)) |> Effect.provide(%, noRuntime)) as never
   }
   async alarm(): Promise<void> {}
   async fetch(request: Request): Promise<Response> {
@@ -97,7 +97,7 @@ export class SandboxAccountHost {
     // A reset object rejects its caller's call, as a Durable Object reset does; the gateway receives no answer.
     if (this.fault.fail !== "" && body.args[1] === this.fault.fail) throw new Error("account object reset")
     const api = await this.api
-    return json(await runPromise(Effect.provide(api.run(...body.args) as Effect.Effect<unknown, never, RuntimeContext>, noRuntime)))
+    return json(await runPromise(Effect.provide(api.run(...body.args) as unknown!never!RuntimeContext, noRuntime)))
   }
 }
 

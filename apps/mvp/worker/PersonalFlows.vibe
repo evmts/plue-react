@@ -227,9 +227,8 @@ const save = effect (actorId: string, request: SaveRequest) => {
     let revision: number
     const placement = try sync(() => placementOf(request.source))
     if (draft.flowId === null) {
-      flowId = try SecureRandom.SecureRandom.use((random) => random.uuidV4()).pipe(
-        Effect.provide(SecureRandom.layerWebCrypto),
-      )
+      flowId = try (SecureRandom.SecureRandom.use((random) => random.uuidV4())
+        |> Effect.provide(%, SecureRandom.layerWebCrypto))
       revision = 1
       try sql`
           INSERT INTO flows (id, owner_id, name, revision, description, placement)
@@ -432,25 +431,22 @@ const body = <A>(
   request: HttpServerRequest.HttpServerRequest,
   fields: Fields,
   decode: (text: string) => A!unknown,
-): Effect.Effect<
-  { readonly ok: true; readonly value: A } | {
+): ({ readonly ok: true; readonly value: A } | {
     readonly ok: false
     readonly response: HttpServerResponse.HttpServerResponse
-  }
-> =>
-  readBounded(request, MAX_FLOWS_BODY_BYTES, (bytes) => (fields.bytes = bytes)).pipe(
-    flatMap((text) => option(decode(text))),
-    map((decoded) =>
+  })!! =>
+  readBounded(request, MAX_FLOWS_BODY_BYTES, (bytes) => (fields.bytes = bytes))
+    |> flatMap(%, (text) => option(decode(text)))
+    |> map(%, (decoded) =>
       Option.isSome(decoded)
         ? { ok: true as const, value: decoded.value }
         : { ok: false as const, response: refusal(400, "invalid") }
-    ),
-    catchTag("BodyRefused", (refused) =>
+    )
+    |> catchTag(%, "BodyRefused", (refused) =>
       succeed({
         ok: false as const,
         response: refused.reason === "too_large" ? refusal(413, "too_large") : refusal(400, "invalid"),
-      })),
-  )
+      }))
 
 /**
  * Reads Electric's connection (`ShapeProxy.config`) and returns the flows routes: `flows(rest)` for `/api/flows` and
@@ -473,29 +469,28 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
       const request = try HttpServerRequest.HttpServerRequest
       const startedAt = try Clock.currentTimeMillis
       const fields: Fields = { route }
-      const response = try effect {
+      const response = try (effect {
         const actor = try (try Sessions).resolve
         // Anyone signed in: a person's own flows are theirs and ask their own model (ruling AUTH-8); none runs on a
         // machine yet (docs/features/flows.md#your-own-flows).
         if (Option.isNone(actor)) return refusal(401, "authentication")
-        return try handle(request, actor.value, fields).pipe(Effect.provide(database))
-      }.pipe(
-        catchCause((cause) =>
+        return try (handle(request, actor.value, fields) |> Effect.provide(%, database))
+      }
+        |> catchCause(%, (cause) =>
           sync(() => {
             fields.errorCode = codeOf(Cause.squash(cause))
             return refusal(503, "unavailable")
           })
-        ),
-      )
+        ))
       fields.status = response.status
       fields.durationMs = (try Clock.currentTimeMillis) - startedAt
       try Metric.update(Metric.withAttributes(requests, { route, status: String(response.status) }), 1)
       try annotateCurrentSpan({ "http.response.status_code": response.status })
-      try logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
+      try (logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
         "flow.route",
-      ).pipe(annotateLogs(fields))
+      ) |> annotateLogs(%, fields))
       return response
-    }.pipe(withSpan("flow.route", { kind: "server", attributes: { "smithers.flow.route": route } }))
+    } |> withSpan(%, "flow.route", { kind: "server", attributes: { "smithers.flow.route": route } })
 
   const methodNot = (allow: string) => HttpServerResponse.empty({ status: 405, headers: { allow } })
 
@@ -542,9 +537,8 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
       fields.code = refused
       return refusal(refused === "too_large" ? 413 : 409, refused)
     }
-    const saved = try save(actor.subject.id, { ...saving, draftId: saving.draftId.toLowerCase() }).pipe(
-      catchIf(nameTaken, () => succeed({ _tag: "Taken" as const })),
-    )
+    const saved = try (save(actor.subject.id, { ...saving, draftId: saving.draftId.toLowerCase() })
+      |> catchIf(%, nameTaken, () => succeed({ _tag: "Taken" as const })))
     if (saved._tag === "Taken") {
       fields.code = "name_taken"
       return refusal(409, "name_taken")

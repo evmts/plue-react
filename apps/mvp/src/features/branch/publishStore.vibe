@@ -160,7 +160,7 @@ export class PublishStore extends Context.Service<
         const opening = try Semaphore.make(1)
         const open = (branchId: string) => effect {
           const columnMapper = try Effect.sync(() => ElectricCollection.snakeCamelMapper())
-          return try ElectricCollection.make<PublicationRow>({
+          return try (ElectricCollection.make<PublicationRow>({
             id: `publications:${branchId}`,
             schema: PublicationRow,
             getKey: (row) => row.branchId,
@@ -169,10 +169,9 @@ export class PublishStore extends Context.Service<
               url: `${config.origin}${PUBLICATIONS_SHAPE_ROUTE}?branch=${encodeURIComponent(branchId)}`,
               columnMapper,
             },
-          }).pipe(
-            Scope.provide(scope),
-            Effect.tap((collection) => Effect.sync(() => opened.set(branchId, collection))),
-          )
+          })
+            |> Scope.provide(%, scope)
+            |> Effect.tap(%, (collection) => Effect.sync(() => opened.set(branchId, collection))))
         }
         // One at a time, so two callers asking for one branch at once open it once.
         const publications = (branchId: string) =>

@@ -197,7 +197,7 @@ export effect function exec(
     // A planner needs a complete document, including buffered output after exit. Bound a pipe its child kept open.
     if (typeof limit !== "number") {
       if (Option.isNone(try timeoutOption(Fiber.join(reader), limit.eofLimit))) throw new Error("planner output did not close")
-    } else if (limit === Number.POSITIVE_INFINITY) try Fiber.join(reader)
+    } else if (limit === Number.POSITIVE_INFINITY) join reader
     else try timeoutOption(Fiber.await(reader), "1 second")
     return { exitCode: exitCode === undefined ? timedOut : Number(exitCode), text: kept.text() } satisfies Output
   }) catch effect (cause) => {

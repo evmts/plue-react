@@ -50,7 +50,7 @@ effect function serving(w: Effect.Success<ReturnType<typeof world>>) {
 
 /** The failure code of `work`, or `ok`; a defect is not caught, so it fails the property. */
 effect function code(work: unknown!ActionFailure) {
-  return work.pipe(Effect.as("ok")) catch (error) => error.code
+  return (work |> Effect.as(%, "ok")) catch (error) => error.code
 }
 
 it.live("actions/live-client", () => run("actions/live-client", Live, (input) => scoped(effect {
@@ -72,7 +72,7 @@ it.live("actions/live-client", () => run("actions/live-client", Live, (input) =>
       ids.push(posted)
       // The planned run, alarmed, is followed over the event stream until it passes.
       try (try w.object(planned)).host.alarm(w.spend, w.model, product)
-      const states = Array.from(try timeout(Stream.runCollect(client.follow(planned).pipe(Stream.takeUntil((each) => each.state === "passed" || each.state === "failed"))), "20 seconds"))
+      const states = Array.from(try timeout(Stream.runCollect(client.follow(planned) |> Stream.takeUntil(%, (each) => each.state === "passed" || each.state === "failed")), "20 seconds"))
       if (states.at(-1)?.state !== "passed" || states.some((each) => each.id !== planned)) return false
       try Effect.orDie(w.accounts.choose(input.role))
       const pick = (n: number) => ids.length === 0 ? "a-missing" : ids[n % ids.length]!
@@ -135,7 +135,9 @@ it.live("actions/live-client", () => run("actions/live-client", Live, (input) =>
             const host = (try w.object(id)).host
             timeout(host.alarm(w.spend, w.model, product), "10 seconds") catch () => undefined
             // A followed run either settles or its stream ends; every element is this run.
-            const followed = Stream.runCollect(client.follow(id).pipe(Stream.takeUntil((each) => each.state !== "queued" && each.state !== "running"), Stream.take(64)))
+            const followed = Stream.runCollect(client.follow(id)
+              |> Stream.takeUntil(%, (each) => each.state !== "queued" && each.state !== "running")
+              |> Stream.take(%, 64))
             const seen = timeout(followed, "10 seconds") catch () => []
             if (Array.from(seen).some((each) => each.id !== id)) return false
             break
@@ -186,7 +188,7 @@ it.live("actions/live-faults", () => run("actions/live-faults", Fault, (input) =
         : input.call === "rerun" ? actions.rerun(input.id)
         : input.call === "command" ? actions.command("/show")
         : input.call === "cancel" ? actions.cancel(input.id)
-        : Stream.runCollect(actions.follow(input.id).pipe(Stream.take(4)))
+        : Stream.runCollect(actions.follow(input.id) |> Stream.take(%, 4))
       const answer = try code(work)
       const usesId = ["runs", "read", "rerun", "cancel", "follow"].includes(input.call)
       // A malformed id is refused as input before any transport.

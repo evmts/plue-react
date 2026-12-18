@@ -31,10 +31,9 @@ export class LiveIssuesObject {
     }
     if (url.pathname === "/api/auth/session") {
       if (await storage.get(SESSION) !== "unavailable") return HttpServerResponse.toWeb(HttpServerResponse.jsonUnsafe(signedIn))
-      return HttpServerResponse.toWeb(await runPromise(Accounts.disabled().pipe(
-        Effect.tap(() => Effect.logWarning("vibelang.e2e.session-fault")),
-        Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request)),
-      )))
+      return HttpServerResponse.toWeb(await runPromise(Accounts.disabled()
+        |> Effect.tap(%, () => Effect.logWarning("vibelang.e2e.session-fault"))
+        |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request))))
     }
     const input = request.method === "POST" ? Schema.decodeUnknownSync(IssueRequest)(await request.clone().json()) : undefined
     const phase = await storage.get(PHASE)
@@ -47,14 +46,14 @@ export class LiveIssuesObject {
       const failing = input !== undefined && input.op !== "read" && typeof pending === "number" && pending > 0
       const faulty: IssueHost.Shape = { perform: effect payload => {
         try promise(() => storage.put(FAULTS, Number(pending) - 1))
-        try Effect.logWarning("vibelang.e2e.issue-fault").pipe(Effect.annotateLogs({ op: payload.op }))
+        try (Effect.logWarning("vibelang.e2e.issue-fault") |> Effect.annotateLogs(%, { op: payload.op }))
         throw new IssueFailure({ reason: "unavailable" })
       } }
-      const served = serveIssues(this.state.id.toString(), storage, REPOSITORY).pipe(
-        Effect.provideService(IssueAuthority, authority),
-        Effect.provideService(HttpClient.HttpClient, site.http), Effect.provideService(GitHubDelegate, site.delegate),
-        Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request)),
-      )
+      const served = serveIssues(this.state.id.toString(), storage, REPOSITORY)
+        |> Effect.provideService(%, IssueAuthority, authority)
+        |> Effect.provideService(%, HttpClient.HttpClient, site.http)
+        |> Effect.provideService(%, GitHubDelegate, site.delegate)
+        |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request))
       // Successful calls leave executeIssues to build its production host, including fresh/unwritten and revision rules.
       const response = try (failing ? Effect.provideService(served, IssueHost, faulty) : served)
       if (response.status === 200 && input !== undefined && input.op !== "read") try promise(() => storage.put(PHASE, input.op))

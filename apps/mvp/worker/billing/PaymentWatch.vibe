@@ -33,16 +33,15 @@ export const Watch = Flow.make("billing/Watch", {
   modelInvocable: false, payload, capabilities: [...reads, ...sends],
   success: Schema.Struct({ email: Delivery.Delivered, telegram: Delivery.Delivered }),
   error: Schema.Union([Channels.DeliveryFailed, Delivery.DeliverUnavailable]),
-  body: Node.capture({}, (input) => Sample.call(input).pipe(
-    Node.branch({
+  body: Node.capture({}, (input) => Sample.call(input)
+    |> Node.branch(%, {
       if: Node.capture({}, (sample: Sampled) => sample.alertId !== ""),
       then: Node.capture({}, (sample) => Node.all({
         email: Notify.call({ alertId: sample.alertId, kind: sample.kind, channel: "email" }),
         telegram: Notify.call({ alertId: sample.alertId, kind: sample.kind, channel: "telegram" }),
       })),
       else: Node.capture({}, () => Node.all({ email: Node.succeed(none), telegram: Node.succeed(none) })),
-    }),
-  )),
+    })),
 })
 
 // Only a random incident reference and a fixed category enter the journal.
@@ -78,9 +77,9 @@ export const registration = <E, R>(
   database: Layer.Layer<SqlClient.SqlClient, E, R>,
   channels: Layer.Layer<Channels.Channels> = Delivery.noChannels,
 ) => Interpreter.layerWithImplementations(Watch, Layer.merge(
-  Sample.toLayer(input => sample(input.kind).pipe(
-    Effect.provide(database), Effect.mapError(() => new Delivery.DeliverUnavailable({ reason: "database" })),
-  )),
+  Sample.toLayer(input => sample(input.kind)
+    |> Effect.provide(%, database)
+    |> Effect.mapError(%, () => new Delivery.DeliverUnavailable({ reason: "database" }))),
   Notify.toLayer(target => Delivery.observed(
     { name: "billing.alert.delivery", deliveries, idAttribute: "smithers.payment_incident.id" },
     target,
@@ -95,4 +94,6 @@ export const registration = <E, R>(
     }),
     database,
   )),
-)).pipe(Layer.provide(channels), Layer.provideMerge(Action.layerImplementations))
+))
+  |> Layer.provide(%, channels)
+  |> Layer.provideMerge(%, Action.layerImplementations)

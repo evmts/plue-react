@@ -41,7 +41,7 @@ export const wikiEditRegistration = Layer.unwrap(effect {
       const result = try Effect.result(host.perform(request))
       const outcome = result._tag === "Success" ? "accepted" : result.failure.reason
       try Metric.update(Metric.withAttributes(steps, { op, outcome }), 1)
-      try Effect.logInfo("vibelang.wiki.edit.step").pipe(Effect.annotateLogs({ op, outcome }))
+      try (Effect.logInfo("vibelang.wiki.edit.step") |> Effect.annotateLogs(%, { op, outcome }))
       if (result._tag === "Failure") throw result.failure
       return result.success
     }, `vibelang.wiki.${op}`), { implementationVersion: "wiki-edit/v1" }),
@@ -53,7 +53,7 @@ export const authorizeWiki = (role: Role, op: WikiOperation, kind: "person" | "a
   const allowed = wikiPermission(role, op) && wikiSubmissionAllowed(op, kind)
   const outcome = allowed ? "accepted" : "forbidden"
   try Metric.update(Metric.withAttributes(Metric.counter("vibelang_wiki_access", { incremental: true }), { op, outcome }), 1)
-  try Effect.logInfo("vibelang.wiki.access").pipe(Effect.annotateLogs({ op, outcome }))
+  try (Effect.logInfo("vibelang.wiki.access") |> Effect.annotateLogs(%, { op, outcome }))
   if (!allowed) throw new WikiFailure({ reason: "forbidden" })
 }, "vibelang.wiki.authorize")
 

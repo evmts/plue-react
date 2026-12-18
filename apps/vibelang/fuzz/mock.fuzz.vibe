@@ -16,10 +16,10 @@ it.live("mock/agent-and-machine", () => run("mock/agent-and-machine", Schema.Str
     const texts = prompts.map((prompt) => `${prompt.topic} ${prompt.suffix}`.trim())
     for concurrent (const [index, text] of texts.entries()) try factory.post(conversation, `c${index}`, "Guest", text)
     let finished = 0
-    const events = Array.from(try Stream.runCollect(factory.events(conversation, 0).pipe(Stream.takeUntil((event) => {
+    const events = Array.from(try Stream.runCollect(factory.events(conversation, 0) |> Stream.takeUntil(%, (event) => {
       if (event.type === "ReplyFinished") finished++
       return finished === texts.length
-    }))))
+    })))
     const state = events.reduce(apply, empty)
     const posts = state.entries.filter((entry) => entry.author === "person")
     const replies = state.entries.filter((entry) => entry.author === "agent")
@@ -42,7 +42,7 @@ it.live("mock/agent-and-machine", () => run("mock/agent-and-machine", Schema.Str
 it.live("mock/room-isolation", () => run("mock/room-isolation", Schema.Tuple([Topic, Topic]), ([a, b]) => effect {
   provide MockFactory {
     const factory = try Factory
-    const follow = (room: string) => Stream.runCollect(factory.events(room, 0).pipe(Stream.takeUntil((event) => event.type === "ReplyFinished")))
+    const follow = (room: string) => Stream.runCollect(factory.events(room, 0) |> Stream.takeUntil(%, (event) => event.type === "ReplyFinished"))
     const left = fork follow("left")
     const right = fork follow("right")
     try.all [factory.post("left", "a", "Left", a), factory.post("right", "b", "Right", b)]
@@ -58,18 +58,18 @@ it.live("mock/tour-lifecycle", () => run("mock/tour-lifecycle", Schema.Struct({ 
   provide MockFactory {
     const factory = try Factory
     const room = `tour-${id}`
-    const followed = fork Stream.runCollect(factory.events(room, 0).pipe(Stream.takeUntil((event) => end ? event.type === "TourEnded" : event.type === "ReplyFinished")))
+    const followed = fork Stream.runCollect(factory.events(room, 0) |> Stream.takeUntil(%, (event) => end ? event.type === "TourEnded" : event.type === "ReplyFinished"))
     try factory.tour(room)
     const again = try exit(factory.tour(room))
     if (again._tag !== "Failure" || Cause.hasDies(again.cause)) return false
     if (end) {
-      try Stream.runDrain(factory.events(room, 0).pipe(Stream.takeUntil(event => event.type === "ReplyDelta")))
+      try Stream.runDrain(factory.events(room, 0) |> Stream.takeUntil(%, event => event.type === "ReplyDelta"))
       try factory.endTour(room)
     } else {
       // Seek through the actual durable controls: lifecycle fuzzing remains bounded independently of reading pace.
       // The full holds are exercised by the unit clock and the full, real-time muted browser playback.
       for (let step = 1; step <= WALKTHROUGH.length; step++) {
-        try Stream.runDrain(factory.events(room, 0).pipe(Stream.takeUntil(event => event.type === "ReplyDelta" && event.text.endsWith(WALKTHROUGH[step - 1]!.subtitle))))
+        try Stream.runDrain(factory.events(room, 0) |> Stream.takeUntil(%, event => event.type === "ReplyDelta" && event.text.endsWith(WALKTHROUGH[step - 1]!.subtitle)))
         try factory.controlTour!(room, "seek", step + 1)
       }
     }

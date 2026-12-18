@@ -144,11 +144,11 @@ export class WorkbenchClient extends Context.Service<
     readonly fetchPlan: (
       owner: string,
       repo: string,
-    ) => Effect.Effect<FetchedPlan, PlanSnapshotFailed>
+    ) => FetchedPlan!PlanSnapshotFailed
     readonly joinWaitlist: (input: {
       readonly repoUrl: string
       readonly workflowNote?: string
-    }) => Effect.Effect<{ readonly position: number }, string>
+    }) => { readonly position: number }!string
   }
 >()("@smthrs/mvp/workbench/WorkbenchClient") {
   static readonly layer = (options: { readonly origin: string; readonly within?: Duration.Input }) =>
@@ -173,9 +173,8 @@ export class WorkbenchClient extends Context.Service<
                   if (requestCount > MAX_PLAN_PULL_REQUESTS) {
                     throw new PlanSnapshotFailed({ code: "unavailable" })
                   }
-                  const response = try http.execute(HttpClientRequest.get(url)).pipe(
-                    Effect.mapError(() => new PlanSnapshotFailed({ code: "unavailable" })),
-                  )
+                  const response = try (http.execute(HttpClientRequest.get(url))
+                    |> Effect.mapError(%, () => new PlanSnapshotFailed({ code: "unavailable" })))
                   if (response.status === 401) {
                     throw new PlanSnapshotFailed({ status: 401, code: "sign_in_required" })
                   }
@@ -188,12 +187,10 @@ export class WorkbenchClient extends Context.Service<
                   if (response.status !== 200) {
                     throw new PlanSnapshotFailed({ status: response.status, code: "unavailable" })
                   }
-                  const raw = try response.json.pipe(
-                    Effect.mapError(() => new PlanSnapshotFailed({ status: 200, code: "invalid_snapshot" })),
-                  )
-                  const decoded = try decode(raw).pipe(
-                    Effect.mapError(() => new PlanSnapshotFailed({ status: 200, code: "invalid_snapshot" })),
-                  )
+                  const raw = try (response.json
+                    |> Effect.mapError(%, () => new PlanSnapshotFailed({ status: 200, code: "invalid_snapshot" })))
+                  const decoded = try (decode(raw)
+                    |> Effect.mapError(%, () => new PlanSnapshotFailed({ status: 200, code: "invalid_snapshot" })))
                   return Option.some(decoded)
                 }
 
@@ -236,27 +233,24 @@ export class WorkbenchClient extends Context.Service<
                 }
                 const through: ShardProtocol.ShardPosition = { shard, epoch: reply.epoch, seq: reply.through }
                 if (reply.entries.length > 0) {
-                  tree = try applyPlanDeliveryEffect(tree, { _tag: "Entries", entries: reply.entries, through }).pipe(
-                    Effect.mapError(() => new PlanSnapshotFailed({ status: 200, code: "invalid_snapshot" })),
-                  )
+                  tree = try (applyPlanDeliveryEffect(tree, { _tag: "Entries", entries: reply.entries, through })
+                    |> Effect.mapError(%, () => new PlanSnapshotFailed({ status: 200, code: "invalid_snapshot" })))
                   hasState = true
                 }
                 position = through
                 if (reply.done) break
               }
               return { position, tree: hasState ? tree : null }
-            }, "workbench.plan.fetch").pipe(
-              Effect.timeoutOrElse({
+            }, "workbench.plan.fetch")
+              |> Effect.timeoutOrElse(%, {
                 duration: within,
                 orElse: () => Effect.fail(new PlanSnapshotFailed({ code: "timeout" })),
               }),
-            ),
           joinWaitlist: (input) =>
-            submitWaitlistRequest({ origin: options.origin, ...input }).pipe(
-              Effect.provideService(HttpClient.HttpClient, http),
-              Effect.map((res) => ({ position: res.position })),
-              Effect.mapError((err) => waitlistErrorMessage(err)),
-            ),
+            submitWaitlistRequest({ origin: options.origin, ...input })
+              |> Effect.provideService(%, HttpClient.HttpClient, http)
+              |> Effect.map(%, (res) => ({ position: res.position }))
+              |> Effect.mapError(%, (err) => waitlistErrorMessage(err)),
         })
       },
     )
@@ -310,9 +304,8 @@ export class WorkbenchStore extends Context.Service<
               (row) =>
                 Effect.sync(() => {
                   nextPlanGeneration()
-                }).pipe(
-                  Effect.andThen(Effect.ignore(plan.update(row.id, (draft) => void Object.assign(draft, EMPTY_PLAN)))),
-                ),
+                })
+                  |> Effect.andThen(%, Effect.ignore(plan.update(row.id, (draft) => void Object.assign(draft, EMPTY_PLAN)))),
               { discard: true },
             )))
       }
@@ -368,7 +361,7 @@ export const loadPlan = (owner: string, repo: string) =>
       error: null,
     })
     const client = try WorkbenchClient
-    const outcome = try client.fetchPlan(owner, repo).pipe(Effect.result)
+    const outcome = try (client.fetchPlan(owner, repo) |> Effect.result(%))
     if (!store.isCurrentPlanGeneration(generation)) {
       try Metric.update(Metric.withAttributes(workbenchPlanLoads, { outcome: "stale" }), 1)
       return
@@ -414,7 +407,7 @@ export const loadPlan = (owner: string, repo: string) =>
       totalFrames: Math.max(1, position.seq + 1),
       error: null,
     })
-  }, "workbench.plan.load").pipe(Effect.annotateLogs({ feature: "workbench" }))
+  }, "workbench.plan.load") |> Effect.annotateLogs(%, { feature: "workbench" })
 
 export const submitWaitlistDraft = (effect {
   const store = try WorkbenchStore
@@ -423,18 +416,17 @@ export const submitWaitlistDraft = (effect {
   )
   try setWaitlist({ status: "submitting", errorMessage: null })
   const client = try WorkbenchClient
-  const outcome = try client
+  const outcome = try (client
     .joinWaitlist({
       repoUrl,
       ...(workflowNote.trim().length > 0 ? { workflowNote } : {}),
-    })
-    .pipe(Effect.result)
+    }) |> Effect.result(%))
   if (outcome._tag === "Failure") {
     try setWaitlist({ status: "error", errorMessage: outcome.failure })
     return
   }
   try setWaitlist({ status: "submitted", position: outcome.success.position, errorMessage: null })
-}).pipe(Effect.annotateLogs({ feature: "workbench" }))
+}) |> Effect.annotateLogs(%, { feature: "workbench" })
 
 type Store = WorkbenchStore["Service"]
 
@@ -492,10 +484,10 @@ export class Workbench extends Context.Service<
         },
       })
     },
-  ).pipe(Layer.provideMerge(WorkbenchStore.layer))
+  ) |> Layer.provideMerge(%, WorkbenchStore.layer)
 
   static readonly live = (options: { readonly origin: string; readonly within?: Duration.Input }) =>
-    Workbench.layer.pipe(Layer.provide(WorkbenchClient.layer(options)))
+    Workbench.layer |> Layer.provide(%, WorkbenchClient.layer(options))
 }
 
 export type WorkbenchView = Workbench["Service"]

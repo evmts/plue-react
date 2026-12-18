@@ -81,10 +81,10 @@ export const linkGeneration = (personId: string) => Effect.flatMap(SqlClient.Sql
  * elsewhere now. A connection that was deactivated first, so a save that swaps which of two subscriptions is active
  * never holds both.
  */
-export const put = (write: Put): Effect.Effect<Change, unknown, SqlClient.SqlClient> =>
+export const put = (write: Put): Change!unknown!SqlClient.SqlClient =>
   effect {
     const sql = try SqlClient.SqlClient
-    return try sql.withTransaction(effect {
+    return try (sql.withTransaction(effect {
       try WriteAuthority.bound
       try holdConnections(write.personId)
       if (try repeated(write.invocationKey)) return "repeat" as const
@@ -142,7 +142,7 @@ export const put = (write: Put): Effect.Effect<Change, unknown, SqlClient.SqlCli
         VALUES (${write.personId}, ${change}, ${write.invocationKey})`
       try WriteAuthority.requireAtCommit(write.authority ?? undefined)
       return change
-    }).pipe(Effect.catchTag("WriteAuthorityExpired", () => Effect.succeed("stale" as const)))
+    }) |> Effect.catchTag(%, "WriteAuthorityExpired", () => Effect.succeed("stale" as const)))
   }
 
 /** A Codex subscription a device link finished: added at the end of the person's list, or replacing the one they have. */
@@ -161,10 +161,10 @@ export interface Linked {
  * credential and keeps its place and activity, as Amp's reconnect does. A deletion after admission cancels it
  * (`stale`); the per-person transaction lock serializes the generation check with deletes of even an empty list.
  */
-export const link = (write: Linked): Effect.Effect<"set" | "replace" | "repeat" | "stale", unknown, SqlClient.SqlClient> =>
+export const link = (write: Linked): ("set" | "replace" | "repeat" | "stale")!unknown!SqlClient.SqlClient =>
   effect {
     const sql = try SqlClient.SqlClient
-    return try sql.withTransaction(effect {
+    return try (sql.withTransaction(effect {
       try WriteAuthority.bound
       try holdConnections(write.personId)
       if (try repeated(write.invocationKey)) return "repeat" as const
@@ -189,11 +189,11 @@ export const link = (write: Linked): Effect.Effect<"set" | "replace" | "repeat" 
         VALUES (${write.personId}, ${change}, ${write.invocationKey})`
       try WriteAuthority.requireAtCommit(write.authority ?? undefined)
       return replaced.length === 0 ? "set" as const : "replace" as const
-    }).pipe(Effect.catchTag("WriteAuthorityExpired", () => Effect.succeed("stale" as const)))
+    }) |> Effect.catchTag(%, "WriteAuthorityExpired", () => Effect.succeed("stale" as const)))
   }
 
 /** Holds `personId`'s Codex rows, or just `connectionId`, for the transaction, so a token refreshes once at a time. */
-export const holdCodex = (personId: string, connectionId?: string): Effect.Effect<void, unknown, SqlClient.SqlClient> =>
+export const holdCodex = (personId: string, connectionId?: string): void!unknown!SqlClient.SqlClient =>
   Effect.flatMap(SqlClient.SqlClient, (sql) =>
     Effect.asVoid(sql`
       SELECT id FROM personal_models WHERE person_id = ${personId} AND kind = 'codex_subscription'
@@ -208,7 +208,7 @@ export const refreshed = (write: {
   readonly id: string
   readonly from: string
   readonly sealed: Sealed
-}): Effect.Effect<boolean, unknown, SqlClient.SqlClient> =>
+}): boolean!unknown!SqlClient.SqlClient =>
   Effect.flatMap(SqlClient.SqlClient, (sql) =>
     Effect.map(
       sql`
@@ -223,10 +223,10 @@ export const remove = (write: {
   readonly personId: string
   readonly authority?: WriteAuthority.Session | null
   readonly invocationKey: string
-}): Effect.Effect<"deleted" | "missing" | "repeat" | "stale", unknown, SqlClient.SqlClient> =>
+}): ("deleted" | "missing" | "repeat" | "stale")!unknown!SqlClient.SqlClient =>
   effect {
     const sql = try SqlClient.SqlClient
-    return try sql.withTransaction(effect {
+    return try (sql.withTransaction(effect {
       try WriteAuthority.bound
       try holdConnections(write.personId)
       if (try repeated(write.invocationKey)) return "repeat" as const
@@ -237,16 +237,16 @@ export const remove = (write: {
         VALUES (${write.personId}, 'delete', ${write.invocationKey})`
       try WriteAuthority.requireAtCommit(write.authority ?? undefined)
       return deleted.length > 0 ? "deleted" as const : "missing" as const
-    }).pipe(Effect.catchTag("WriteAuthorityExpired", () => Effect.succeed("stale" as const)))
+    }) |> Effect.catchTag(%, "WriteAuthorityExpired", () => Effect.succeed("stale" as const)))
   }
 
 /** Whether a person saved a model of their own: a flow that runs on it, such as triage's judge, can answer them. */
-export const hasModel = (personId: string): Effect.Effect<boolean, unknown, SqlClient.SqlClient> =>
+export const hasModel = (personId: string): boolean!unknown!SqlClient.SqlClient =>
   Effect.flatMap(SqlClient.SqlClient, (sql) =>
     Effect.map(sql`SELECT 1 FROM personal_models WHERE person_id = ${personId} LIMIT 1`, (rows) => rows.length > 0))
 
 /** A person's connections, with their tiers' models and sealed credentials, in their order; none when they saved none. */
-export const saved = (personId: string): Effect.Effect<ReadonlyArray<Saved>, unknown, SqlClient.SqlClient> =>
+export const saved = (personId: string): ReadonlyArray<Saved>!unknown!SqlClient.SqlClient =>
   Effect.flatMap(SqlClient.SqlClient, (sql) =>
     sql<Saved>`
       SELECT id, kind, active, protocol, base_url AS "baseUrl", fast_model AS "fastModel",
@@ -271,7 +271,7 @@ export interface Call {
 }
 
 /** Writes the call's ledger row, unsettled. */
-export const begin = (call: Call): Effect.Effect<void, unknown, SqlClient.SqlClient> =>
+export const begin = (call: Call): void!unknown!SqlClient.SqlClient =>
   Effect.flatMap(SqlClient.SqlClient, (sql) =>
     Effect.asVoid(sql`
       INSERT INTO personal_model_usage (invocation_id, request_id, person_id, role, model_id, connection_id, credential_nonce, protocol, tier)
@@ -294,7 +294,7 @@ export interface Ended {
  * person whose model answered it when this call is theirs and unsettled; none for any other call, a deployment's
  * included, or one settled already.
  */
-export const settle = (ended: Ended): Effect.Effect<Option.Option<string>, unknown, SqlClient.SqlClient> =>
+export const settle = (ended: Ended): Option.Option<string>!unknown!SqlClient.SqlClient =>
   Effect.flatMap(SqlClient.SqlClient, (sql) =>
     Effect.map(
       sql<{ readonly personId: string }>`
@@ -312,7 +312,7 @@ export const settle = (ended: Ended): Effect.Effect<Option.Option<string>, unkno
  * a call made with the row's current key marks it: a slow call on a key the person has since replaced says nothing of
  * the new one. A run of successful calls writes nothing.
  */
-export const mark = (invocationId: string, status: number | undefined): Effect.Effect<void, unknown, SqlClient.SqlClient> =>
+export const mark = (invocationId: string, status: number | undefined): void!unknown!SqlClient.SqlClient =>
   Effect.flatMap(SqlClient.SqlClient, (sql) =>
     Effect.asVoid(
       status === undefined
@@ -336,7 +336,7 @@ export const markConnection = (
   personId: string,
   connectionId: string,
   status: number | undefined,
-): Effect.Effect<void, unknown, SqlClient.SqlClient> =>
+): void!unknown!SqlClient.SqlClient =>
   Effect.flatMap(SqlClient.SqlClient, (sql) =>
     Effect.asVoid(
       status === undefined

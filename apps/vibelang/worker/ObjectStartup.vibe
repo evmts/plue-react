@@ -51,7 +51,7 @@ export effect function make<A extends object, E, R>(objectClass: string, state: 
   const note = effect (step: Step, outcome: Outcome) => {
     const fields = { objectClass, objectId, codeVersion, step, outcome }
     try Metric.update(Metric.withAttributes(starts, { objectClass, step, outcome }), 1)
-    try Effect.logInfo("vibelang.object.startup").pipe(Effect.annotateLogs(fields))
+    try (Effect.logInfo("vibelang.object.startup") |> Effect.annotateLogs(%, fields))
     try Effect.annotateCurrentSpan(fields)
   }
   const steps: Steps.Shape = {
@@ -67,40 +67,42 @@ export effect function make<A extends object, E, R>(objectClass: string, state: 
     try note("initialize", "started")
     const initializer = try Effect.forkIn(withSpan(effect {
       try steps.record("begin", "started")
-      const result = try exit(program.pipe(Effect.timeout("5 seconds"), Effect.provideService(JournalDecode.Identity, { objectId, codeVersion }), Effect.provideService(Steps, steps)))
+      const result = try exit(program
+        |> Effect.timeout(%, "5 seconds")
+        |> Effect.provideService(%, JournalDecode.Identity, { objectId, codeVersion })
+        |> Effect.provideService(%, Steps, steps))
       const startup = startupAfter(result._tag === "Success")
       status = { ...status, startup }
       try note("initialize", startup)
-      if (result._tag === "Failure") try Effect.logError("vibelang.object.startup.failed").pipe(Effect.annotateLogs({ objectClass, objectId, codeVersion, step: status.step, errorType: startupErrorType(Cause.hasDies(result.cause)) }))
+      if (result._tag === "Failure") try (Effect.logError("vibelang.object.startup.failed") |> Effect.annotateLogs(%, { objectClass, objectId, codeVersion, step: status.step, errorType: startupErrorType(Cause.hasDies(result.cause)) }))
       if (result._tag === "Success") try Deferred.succeed(pending, result.value)
       else try Deferred.fail(pending, new ObjectStartupFailed({ objectClass, objectId, codeVersion }))
-    }, "vibelang.object.startup").pipe(Effect.provideContext(context)), scope)
+    }, "vibelang.object.startup") |> Effect.provideContext(%, context), scope)
     // An initializer interrupted from outside, such as by a closed host scope, never reaches its own outcome: settle
     // it here so health says failed, waiting calls are refused at once and the next call retries.
     initializer.addObserver((result) => {
       if (result._tag === "Success" || !Deferred.doneUnsafe(pending, fail(new ObjectStartupFailed({ objectClass, objectId, codeVersion })))) return
       status = { ...status, startup: "failed" }
-      runFork(note(status.step, "interrupted").pipe(Effect.provideContext(context)))
+      runFork(note(status.step, "interrupted") |> Effect.provideContext(%, context))
     })
   }
   try start
   // A new call after failure is the person's explicit retry, never a timer or background retry loop.
   const joined = effect {
     try Semaphore.withPermits(lock, 1)(effect { if (retriesStartup(status.startup)) try start })
-    return try Deferred.await(ready).pipe(
-      Effect.timeout("5 seconds"),
-      Effect.catchTag("TimeoutError", () => effect {
+    return try (Deferred.await(ready)
+      |> Effect.timeout(%, "5 seconds")
+      |> Effect.catchTag(%, "TimeoutError", () => effect {
         try Metric.update(Metric.withAttributes(Metric.counter("vibelang_object_startup_wait_deadlines", { incremental: true }), { objectClass }), 1)
-        try Effect.logWarning("vibelang.object.startup.wait.deadline").pipe(Effect.annotateLogs({ objectClass, objectId, codeVersion }))
+        try (Effect.logWarning("vibelang.object.startup.wait.deadline") |> Effect.annotateLogs(%, { objectClass, objectId, codeVersion }))
         throw new ObjectStartupFailed({ objectClass, objectId, codeVersion })
-      }),
-      Effect.orDie,
-      Effect.withSpan("vibelang.object.startup.wait"),
-    )
+      })
+      |> Effect.orDie(%)
+      |> Effect.withSpan(%, "vibelang.object.startup.wait"))
   }
   // Waiting never starts or retries a start-up: a failed or still-running one is reported as it stands.
   const health = (patience?: Duration.Input) => effect {
-    if (patience !== undefined) Deferred.await(ready).pipe(Effect.timeout(patience)) catch () => undefined
+    if (patience !== undefined) (Deferred.await(ready) |> Effect.timeout(%, patience)) catch () => undefined
     return status
   }
   const known = new Set<string>(["health", ...Object.keys(members)])
@@ -109,13 +111,14 @@ export effect function make<A extends object, E, R>(objectClass: string, state: 
       const member = memberOf(typeof property === "string", typeof property === "string" ? property : "", typeof property === "string" && known.has(property))
       if (member === "none" || typeof property !== "string") return undefined
       if (member === "health") return health
-      if (member === "fetch") return joined.pipe(
-        Effect.flatMap((service) => (service as { readonly fetch: HttpServerResponse.HttpServerResponse!! }).fetch),
-        Effect.provideService(JournalDecode.Identity, { objectId, codeVersion }),
-        Effect.catchCause(() => succeed(HttpServerResponse.jsonUnsafe({ reason: "unavailable" }, { status: 503, headers: { "cache-control": "no-store" } }))),
-      )
-      return (...args: Array<unknown>) => joined.pipe(Effect.flatMap((service) =>
-        (service as Record<string, (...input: Array<unknown>) => unknown!!>)[property]!(...args)), Effect.provideService(JournalDecode.Identity, { objectId, codeVersion }))
+      if (member === "fetch") return joined
+        |> Effect.flatMap(%, (service) => (service as { readonly fetch: HttpServerResponse.HttpServerResponse!! }).fetch)
+        |> Effect.provideService(%, JournalDecode.Identity, { objectId, codeVersion })
+        |> Effect.catchCause(%, () => succeed(HttpServerResponse.jsonUnsafe({ reason: "unavailable" }, { status: 503, headers: { "cache-control": "no-store" } })))
+      return (...args: Array<unknown>) => joined
+        |> Effect.flatMap(%, (service) =>
+        (service as Record<string, (...input: Array<unknown>) => unknown!!>)[property]!(...args))
+        |> Effect.provideService(%, JournalDecode.Identity, { objectId, codeVersion })
     },
   })
   return api as unknown as A & Health

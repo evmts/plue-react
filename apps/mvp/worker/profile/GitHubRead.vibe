@@ -172,9 +172,8 @@ export const rest = (client: GitHub.GitHubClient.GitHubClient, owner: string): R
   withSpan(effect {
     if (!isProfileOwner(owner)) throw new ProfileRefused({ code: "not_found", stage: "owner" })
     const encoded = encodeURIComponent(owner)
-    const user = try client.request("GET", `/users/${encoded}`, undefined, { schema: RestOwnerJson }).pipe(
-      Effect.mapError((error) => refusalOf(error, "owner")),
-    )
+    const user = try (client.request("GET", `/users/${encoded}`, undefined, { schema: RestOwnerJson })
+      |> Effect.mapError(%, (error) => refusalOf(error, "owner")))
     const kind: Profile["kind"] = user.type === "Organization" ? "Organization" : "User"
     const loginEncoded = encodeURIComponent(user.login)
     const reposPath = kind === "Organization" ? `/orgs/${loginEncoded}/repos` : `/users/${loginEncoded}/repos`
@@ -529,9 +528,8 @@ const pickReadme = (owner: typeof GraphOwner.Type): ProfileReadme | null => {
 export const graphql = (client: GitHub.GitHubClient.GitHubClient, owner: string): Read!ProfileRefused =>
   withSpan(effect {
     if (!isProfileOwner(owner)) throw new ProfileRefused({ code: "not_found", stage: "graphql" })
-    const answer = try client
-      .request("POST", "/graphql", { query: QUERY, variables: { login: owner } }, { schema: GraphAnswer })
-      .pipe(mapError((error) => refusalOf(error, "graphql")))
+    const answer = try (client
+      .request("POST", "/graphql", { query: QUERY, variables: { login: owner } }, { schema: GraphAnswer }) |> mapError(%, (error) => refusalOf(error, "graphql")))
 
     const errorTypes = new Set((answer.errors ?? []).flatMap((error) => (error.type === undefined ? [] : [error.type])))
     if (errorTypes.has("RATE_LIMITED")) {

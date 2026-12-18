@@ -58,7 +58,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) => 
       // The deployment-wide audit requires current, confirmed authority even if the actor was resolved earlier.
       const role = try Effect.provide(SessionStore.freshRole(actor.value), database)
       if (role !== "admin") return refuse(403, "forbidden")
-      const rows = try Effect.flatMap(SqlClient.SqlClient, (sql) => sql<{
+      const rows = try (Effect.flatMap(SqlClient.SqlClient, (sql) => sql<{
         readonly repoId: string
         readonly name: string
         readonly addedBy: string
@@ -79,7 +79,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) => 
         LEFT JOIN github_repositories g ON g.repo_id = r.repo_id
         LEFT JOIN people p ON p.id::text = r.added_by
         WHERE r.removed_at IS NULL
-        ORDER BY r.repo_id, r.name`).pipe(Effect.provide(database))
+        ORDER BY r.repo_id, r.name`) |> Effect.provide(%, database))
       const runners: Array<Row> = rows.map((row) => ({
         repoId: row.repoId,
         name: row.name,
@@ -99,7 +99,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) => 
       fields.flagged = runners.filter((runner) => runner.flags.length > 0).length
       fields.outcome = "listed"
       // What the runner cutover marked (ops/runner-cutover/cutover.ts): it doesn't run until an Admin writes it again.
-      const reconfirm = try Effect.flatMap(SqlClient.SqlClient, (sql) =>
+      const reconfirm = try (Effect.flatMap(SqlClient.SqlClient, (sql) =>
         Effect.all({
           agents: sql`
             SELECT repo_id AS "repoId", name, coding, updated_by AS "updatedBy", to_json(reconfirm_at)#>>'{}' AS "markedAt"
@@ -107,7 +107,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) => 
           overflow: sql`
             SELECT repo_id AS "repoId", updated_by AS "updatedBy", to_json(reconfirm_at)#>>'{}' AS "markedAt"
             FROM repo_overflow WHERE reconfirm_at IS NOT NULL ORDER BY repo_id`,
-        })).pipe(Effect.provide(database))
+        })) |> Effect.provide(%, database))
       return HttpServerResponse.jsonUnsafe({ runners, reconfirm }, { headers: noStore })
     }, (cause) => sync(() => {
       fields.errorCode = codeOf(Cause.squash(cause))
@@ -115,9 +115,9 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) => 
     }))
     fields.status = response.status
     fields.durationMs = (try Clock.currentTimeMillis) - startedAt
-    try Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
+    try (Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
       "runner.audit",
-    ).pipe(Effect.annotateLogs({ ...fields, outcome: String(fields.outcome ?? fields.code ?? "refused") }))
+    ) |> Effect.annotateLogs(%, { ...fields, outcome: String(fields.outcome ?? fields.code ?? "refused") }))
     return response
   }, "runner.audit", { kind: "server" })
   return { fetch }

@@ -8,7 +8,7 @@ import { causeReport } from "./processDecision.vibe"
 
 export const toolkit = Toolkit.make(...commands.map((command) => command.tool))
 type Handlers = { [C in (typeof commands)[number] as C["name"]]: (input: unknown) => C["output"]["Type"]!CommandError }
-export const registrations = McpServer.toolkit(toolkit).pipe(Layer.provide(toolkit.toLayer(effect {
+export const registrations = McpServer.toolkit(toolkit) |> Layer.provide(%, toolkit.toLayer(effect {
   // Capture the backend once when the host builds the registrations, rather than marking it a per-request dependency.
   const factory = try Factory
   const mythical = try Mythical
@@ -20,7 +20,7 @@ export const registrations = McpServer.toolkit(toolkit).pipe(Layer.provide(toolk
       return try command.run(input)
     }
   }])) as Handlers
-})))
+}))
 
 effect function serve(mock: boolean, environment: string | undefined) {
   provide backend(mock, environment) {

@@ -35,10 +35,10 @@ export const UNREACHABLE_SECONDS = 45
 
 /** The settings from the environment; each bound is checked, and an out-of-bounds value fails the deploy's start. */
 export const settings = effect {
-  const stallMinutes = try Config.Int("AGENT_STALL_MINUTES").pipe(Config.withDefault(DEFAULTS.stallMinutes))
-  const waitMinutes = try Config.Int("AGENT_WAIT_MINUTES").pipe(Config.withDefault(DEFAULTS.waitMinutes))
-  const offlineSeconds = try Config.Int("RUNNER_OFFLINE_SECONDS").pipe(Config.withDefault(DEFAULTS.offlineSeconds))
-  const maxRunUsd = try Config.Number("MAX_RUN_USD").pipe(Config.option)
+  const stallMinutes = try (Config.Int("AGENT_STALL_MINUTES") |> Config.withDefault(%, DEFAULTS.stallMinutes))
+  const waitMinutes = try (Config.Int("AGENT_WAIT_MINUTES") |> Config.withDefault(%, DEFAULTS.waitMinutes))
+  const offlineSeconds = try (Config.Int("RUNNER_OFFLINE_SECONDS") |> Config.withDefault(%, DEFAULTS.offlineSeconds))
+  const maxRunUsd = try (Config.Number("MAX_RUN_USD") |> Config.option(%))
   if (stallMinutes < 1 || stallMinutes > 720) throw new Error("AGENT_STALL_MINUTES must be 1 to 720")
   if (waitMinutes < 1 || waitMinutes > 720) throw new Error("AGENT_WAIT_MINUTES must be 1 to 720")
   if (offlineSeconds < UNREACHABLE_SECONDS || offlineSeconds > 3600) {
@@ -424,22 +424,20 @@ export const raiseAll = <E, R, DE, DR>(
   mark: (effect: unknown!unknown!SqlClient.SqlClient) => unknown!DE!DR,
 ) =>
   forEach(due, (alert) =>
-    raise(alert).pipe(
-      andThen(mark(alertedOn(key, alert.alertId))),
-      andThen(Metric.update(Metric.withAttributes(raised, { kind: alert.kind, outcome: "started" }), 1)),
-      andThen(
-        logWarning("fleet.alert").pipe(
-          annotateLogs({ alertId: alert.alertId, kind: alert.kind, repoId: alert.repoId, outcome: "started" }),
-        ),
-      ),
-      catchCause(effect (cause) => {
+    raise(alert)
+      |> andThen(%, mark(alertedOn(key, alert.alertId)))
+      |> andThen(%, Metric.update(Metric.withAttributes(raised, { kind: alert.kind, outcome: "started" }), 1))
+      |> andThen(%,
+        logWarning("fleet.alert")
+          |> annotateLogs(%, { alertId: alert.alertId, kind: alert.kind, repoId: alert.repoId, outcome: "started" }),
+      )
+      |> catchCause(%, effect (cause) => {
         const errorCode = try sync(() => codeOf(Cause.squash(cause)))
         try Metric.update(Metric.withAttributes(raised, { kind: alert.kind, outcome: "not_started" }), 1)
-        try logError("fleet.alert").pipe(annotateLogs({
+        try (logError("fleet.alert") |> annotateLogs(%, {
           alertId: alert.alertId,
           kind: alert.kind,
           outcome: "not_started",
           errorCode,
         }))
-      }),
-    ), { discard: true })
+      }), { discard: true })

@@ -226,7 +226,7 @@ export effect function runDaemon(
     while (true) {
       const res = syncHostOnce(options.mcp) catch (e) => ({ error: e.message })
       if ("error" in res) {
-        try Effect.logWarning("node.sync.host_failed").pipe(Effect.annotateLogs({ reason: res.error }))
+        try (Effect.logWarning("node.sync.host_failed") |> Effect.annotateLogs(%, { reason: res.error }))
       }
       try sleep(Duration.millis(options.intervalMs))
     }
@@ -235,7 +235,7 @@ export effect function runDaemon(
     while (true) {
       const res = syncAccountsAndCfboxOnce(options.mcp, options.collectAccounts, options.collectCfbox) catch (e) => ({ error: e.message })
       if ("error" in res) {
-        try Effect.logWarning("node.sync.extras_failed").pipe(Effect.annotateLogs({ reason: res.error }))
+        try (Effect.logWarning("node.sync.extras_failed") |> Effect.annotateLogs(%, { reason: res.error }))
       }
       try sleep(Duration.millis(options.accountIntervalMs))
     }

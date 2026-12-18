@@ -13,7 +13,7 @@ export interface Setup {
 }
 
 /** Fixed vocabulary only. */
-const disabled = (outcome: "no_registry" | "invalid_read" | "no_app") => Effect.logWarning("github.public_read.config").pipe(Effect.annotateLogs({ outcome }))
+const disabled = (outcome: "no_registry" | "invalid_read" | "no_app") => Effect.logWarning("github.public_read.config") |> Effect.annotateLogs(%, { outcome })
 
 /**
  * `HOSTED_AUTH_SITES` with each site's `reads`, the broker's origin, and the App (`GITHUB_APP_ID`,

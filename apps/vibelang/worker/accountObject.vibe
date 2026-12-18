@@ -45,9 +45,8 @@ export function accountObject(state: ObjectState, namespace: Named<MachineShape>
   return effect {
     const runtime = try RuntimeContext
     const call = effect (id: string, kind: "start" | "stop" | "command" | "lease", generation: number, operationId = "", command = "") => {
-      const answer = try Effect.mapError(Effect.try(() => namespace.getByName(id)), () => new Unavailable({ reason: "container-binding" })).pipe(
-        Effect.flatMap((stub) => Effect.provideService(stub.apply(kind, generation, operationId, command), RuntimeContext, runtime)),
-      )
+      const answer = try (Effect.mapError(Effect.try(() => namespace.getByName(id)), () => new Unavailable({ reason: "container-binding" }))
+        |> Effect.flatMap(%, (stub) => Effect.provideService(stub.apply(kind, generation, operationId, command), RuntimeContext, runtime)))
       if (!answer.ok) throw new Unavailable({ reason: `container-${kind}:${answer.reason}` })
       return answer.output
     }
@@ -79,7 +78,7 @@ export function accountObject(state: ObjectState, namespace: Named<MachineShape>
       const retryAt = (try Clock.currentTimeMillis) + delayMs
       try promise(() => state.raw.storage.setAlarm(retryAt))
       try Metric.update(meterFailures, 1)
-      try Effect.logWarning("vibelang.sandbox.meter.failed").pipe(Effect.annotateLogs({ failures, delayMs, reason: failureReason(Cause.squash(round.cause)) }))
+      try (Effect.logWarning("vibelang.sandbox.meter.failed") |> Effect.annotateLogs(%, { failures, delayMs, reason: failureReason(Cause.squash(round.cause)) }))
     }
     return {
       run: effect (owner: string, kind: "read" | "start" | "stop" | "command", conversation: string, operationId: string, generation: number, command: string) => {
@@ -132,11 +131,11 @@ export function identityFromPolicy(
   return Layer.succeed(SandboxIdentity, {
     request: effect () => {
       const principal = try current()
-      const admitted = policy.authorize(principal.owner, "sandbox").pipe(Effect.as(true)) catch () => false
+      const admitted = (policy.authorize(principal.owner, "sandbox") |> Effect.as(%, true)) catch () => false
       return admitted ? principal : { owner: principal.owner, role: "viewer" as const }
     },
     role: effect (owner: string) => {
-      const admitted = policy.authorize(owner, "sandbox").pipe(Effect.as(true)) catch () => false
+      const admitted = (policy.authorize(owner, "sandbox") |> Effect.as(%, true)) catch () => false
       return admitted ? try roleOf(owner) : "viewer" as const
     },
   })

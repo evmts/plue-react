@@ -64,7 +64,7 @@ export effect function attribute(app: string, list = "verify/browser-unreachable
       const passed = passedLines(results)
       index[entry.test] = { status: finished.status, passed, coverage: `${out}/coverage-final.json` }
       const seconds = Math.round((Date.now() - started) / 1000)
-      try Effect.logInfo("vibelang.coverage.attribution").pipe(Effect.annotateLogs({ named: entry.lines.length, passed: passed.length, sources: entry.sources.length, status: finished.status, seconds }))
+      try (Effect.logInfo("vibelang.coverage.attribution") |> Effect.annotateLogs(%, { named: entry.lines.length, passed: passed.length, sources: entry.sources.length, status: finished.status, seconds }))
       try Console.log(`${entry.test}: ${passed.length}/${entry.lines.length} named tests passed, exit ${finished.status}, ${seconds} s`)
     }, { concurrency, discard: true })
     try fs.writeFileString(path.join(root, "index.json"), JSON.stringify(index, null, 1) + "\n")

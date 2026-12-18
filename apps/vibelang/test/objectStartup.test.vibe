@@ -8,10 +8,10 @@ const state = { id: { toString: () => "fixture-object" } } as never
 describe("inspectable object startup", () => {
   it.effect("answers health while startup waits, then exposes the actual code and completed service", () => scoped(effect {
     const gate = try Deferred.make<void>()
-    const api = try Startup.make("ProjectAccounts", state, effect {
+    const api = try (Startup.make("ProjectAccounts", state, effect {
       try Deferred.await(gate)
       return { ping: () => succeed("pong") }
-    }, { ping: true }).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ VIBELANG_COMMIT: "fixture-code" }))))
+    }, { ping: true }) |> Effect.provide(%, ConfigProvider.layer(ConfigProvider.fromUnknown({ VIBELANG_COMMIT: "fixture-code" }))))
     const starting = try api.health()
     const waiting = try forkChild(api.ping())
     try Effect.try(() => {
@@ -22,7 +22,7 @@ describe("inspectable object startup", () => {
       expect("then" in api).toBe(false)
     })
     try Deferred.succeed(gate, undefined)
-    const answer = try Fiber.join(waiting)
+    const answer = join waiting
     const ready = try api.health()
     try Effect.try(() => { expect(answer).toBe("pong"); expect(ready.startup).toBe("ready") })
   }))
@@ -33,13 +33,13 @@ describe("inspectable object startup", () => {
     }, { ping: true })
     const woken = try forkChild(api.health("1500 millis"))
     try TestClock.adjust("300 millis")
-    const settled = try Fiber.join(woken)
+    const settled = join woken
     const stuck = try Startup.make("Budget", state, Effect.never as { ping: () => string!! }!!, { ping: true })
     const waiting = try forkChild(stuck.health("1500 millis"))
     try TestClock.adjust("1499 millis")
     const early = waiting.pollUnsafe()
     try TestClock.adjust("1 millis")
-    const bounded = try Fiber.join(waiting)
+    const bounded = join waiting
     try Effect.try(() => {
       expect(settled).toMatchObject({ objectClass: "History", startup: "ready" })
       expect(early).toBeUndefined()
@@ -52,7 +52,7 @@ describe("inspectable object startup", () => {
     const status = try api.health()
     const pending = try forkChild(exit(api.ping()))
     try TestClock.adjust("6 seconds")
-    const refused = try Fiber.join(pending)
+    const refused = join pending
     try Effect.try(() => { expect(status.startup).toBe("failed"); expect(refused._tag).toBe("Failure") })
   }))
   it.effect("reports failed initialization without exposing the service error", () => scoped(effect {
@@ -86,7 +86,7 @@ it.effect("a new call retries a failed startup and health alone never restarts i
 
 // Returned methods run later, outside the initializer's provided service context.
 it.effect("carries object identity into calls made after initialization", () => scoped(effect {
-  const api = try Startup.make("ProjectAccounts", state, succeed({ identity: () => JournalDecode.Identity }), { identity: true }).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ VIBELANG_COMMIT: "live-code" }))))
+  const api = try (Startup.make("ProjectAccounts", state, succeed({ identity: () => JournalDecode.Identity }), { identity: true }) |> Effect.provide(%, ConfigProvider.layer(ConfigProvider.fromUnknown({ VIBELANG_COMMIT: "live-code" }))))
   const identity = try api.identity()
   try Effect.try(() => expect(identity).toEqual({ objectId: "fixture-object", codeVersion: "live-code" }))
 }))
@@ -120,7 +120,7 @@ it.effect("bounds calls while startup finishes an uninterruptible storage operat
 it.effect("reports an initializer interrupted before it ran as failed and refuses calls at once", () => effect {
   const closed = try Scope.make()
   try Scope.close(closed, Exit.void)
-  const api = try Startup.make("Budget", state, succeed({ ping: () => succeed("pong") }), { ping: true }).pipe(Effect.provideService(Scope.Scope, closed))
+  const api = try (Startup.make("Budget", state, succeed({ ping: () => succeed("pong") }), { ping: true }) |> Effect.provideService(%, Scope.Scope, closed))
   const pending = try forkChild(exit(api.ping()))
   for (let turn = 0; turn < 20; turn += 1) try Effect.yieldNow
   const refused = pending.pollUnsafe()

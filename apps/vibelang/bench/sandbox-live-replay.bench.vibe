@@ -11,7 +11,7 @@ import { artifact, workload, slow } from "./artifact.vibe"
 import { sandboxWorkload } from "./sandbox-workload.vibe"
 
 it("a recorded Container lifecycle replays through the product's sandbox client", { timeout: 120_000 }, async ({ bench }) => {
-  const recording = await runPromise(HttpRecording.load(RECORDING).pipe(Effect.provide(NodeServices.layer)))
+  const recording = await runPromise(HttpRecording.load(RECORDING) |> Effect.provide(%, NodeServices.layer))
   const remaining: Array<number> = []
   const result = await workload(bench, "sandbox-live-replay", "async", async () => {
     const client = HttpRecording.replay(recording, { normalize })

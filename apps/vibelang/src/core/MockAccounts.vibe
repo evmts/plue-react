@@ -46,7 +46,7 @@ export effect function make() {
     const decision = decide(current, { type: "GrantRole", ...payload })
     const outcome = decision.ok ? "accepted" : decision.refusal
     try Metric.update(Metric.withAttributes(Metric.counter("vibelang_role_grants", { incremental: true }), { outcome }), 1)
-    try Effect.logInfo("vibelang.role").pipe(Effect.annotateLogs({ outcome }))
+    try (Effect.logInfo("vibelang.role") |> Effect.annotateLogs(%, { outcome }))
     if (!decision.ok) return decision.refusal
     try Ref.set(state, apply(current, decision.event))
     try Ref.update(log, events => [...events, decision.event])
@@ -55,7 +55,9 @@ export effect function make() {
   }), "vibelang.role")))
   const digest = try Effect.provide(Digest.Digest, WebCrypto.layer)
   const engine = try Effect.cached(effect {
-    const context = try Layer.buildWithScope(registration.pipe(Layer.provideMerge(FlowEngine.layerMemory), Layer.provide(Layer.succeed(Digest.Digest, digest))), scope)
+    const context = try Layer.buildWithScope(registration
+      |> Layer.provideMerge(%, FlowEngine.layerMemory)
+      |> Layer.provide(%, Layer.succeed(Digest.Digest, digest)), scope)
     return Context.get(context, FlowRuntime.FlowRuntime)
   })
   effect function change(id: string, by: string, role: Role, mode: GrantMode) {
@@ -78,7 +80,7 @@ export effect function make() {
   }
   const accounts: Accounts.Shape & { readonly policy: Policy.Shape; readonly role: (id: string) => Role!! } = {
     policy,
-    role: (id) => Ref.get(state).pipe(Effect.map(ledger => roleOf(ledger.roles, id))),
+    role: (id) => Ref.get(state) |> Effect.map(%, ledger => roleOf(ledger.roles, id)),
     current,
     members: effect () => {
       try policy.authorize((try current()).id, "people")
@@ -127,7 +129,7 @@ export effect function make() {
       const live = try PubSub.subscribe(published)
       const events = (try Ref.get(log)).filter(event => afterCursor(event.seq, after))
       const last = replayedTo(after, events.length, events.at(-1)?.seq ?? after)
-      return Stream.concat(Stream.fromIterable(events), Stream.fromSubscription(live).pipe(Stream.filter(event => liveEvent(true, event.seq, last))))
+      return Stream.concat(Stream.fromIterable(events), Stream.fromSubscription(live) |> Stream.filter(%, event => liveEvent(true, event.seq, last)))
     }),
   }
   return accounts

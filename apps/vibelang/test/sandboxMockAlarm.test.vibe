@@ -32,7 +32,7 @@ it.effect("meters only while a sandbox runs", () => effect {
       // A running sandbox is metered once a minute (test/sandboxMeterCadence.test.vibe).
       try seconds(60)
       // Observe a post-start alarm with the same bounded live wait as the host regression.
-      try TestClock.withLive(Deferred.await(nextMeter).pipe(Effect.timeout("5 seconds")))
+      try TestClock.withLive(Deferred.await(nextMeter) |> Effect.timeout(%, "5 seconds"))
       try Effect.try(() => expect(Effect.runSync(Ref.get(meters)) - started).toBeGreaterThan(0))
       try sandboxes.stopSandbox("home", "stop-1", box.generation)
       const stopped = try Ref.get(meters)

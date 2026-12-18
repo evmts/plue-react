@@ -42,12 +42,12 @@ export effect function exporterOf(
 ) {
   const target = TARGET.exec(setting ?? "off")
   if (target === null || token === undefined) {
-    try Effect.logInfo("vibelang.history.export.setting").pipe(Effect.annotateLogs({ outcome: "off" }))
+    try (Effect.logInfo("vibelang.history.export.setting") |> Effect.annotateLogs(%, { outcome: "off" }))
     return off
   }
   const github = try Effect.orDie(Effect.provideService(GitHub.GitHubClient.make({ token: Redacted.value(token), ...(api === undefined ? {} : { apiBaseUrl: api }) }, {}), HttpClient.HttpClient, client))
   const repository = try Effect.orDie(Effect.provideService(GitHub.GitDatabase.make(target[1]!, target[2]!), GitHub.GitHubClient.GitHubClient, github))
-  try Effect.logInfo("vibelang.history.export.setting").pipe(Effect.annotateLogs({ outcome: "github" }))
+  try (Effect.logInfo("vibelang.history.export.setting") |> Effect.annotateLogs(%, { outcome: "github" }))
   // Never main: whatever names it is given, the exporter moves only its own three refs, and never main or `vibe`.
   const exporter: Exporter = { repository: guarded(repository, names), names, pace }
   return exporter

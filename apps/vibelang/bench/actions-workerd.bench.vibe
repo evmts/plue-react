@@ -43,11 +43,11 @@ effect function modelService() {
 
 function call(client: HttpClient.HttpClient, api: Served, method: "GET" | "POST" | "DELETE", path: string, cookie = "", body?: unknown, originHeader = origin) {
   const base = method === "GET" ? HttpClientRequest.get(api.origin + path) : method === "POST" ? HttpClientRequest.post(api.origin + path) : HttpClientRequest.delete(api.origin + path)
-  const withBody = body === undefined ? base : base.pipe(HttpClientRequest.bodyJsonUnsafe(body))
+  const withBody = body === undefined ? base : (base |> HttpClientRequest.bodyJsonUnsafe(%, body))
   // The actions boundary checks Origin only when a browser sends one; the local loopback origin never matches
   // the configured public origin, so API calls here omit it exactly as LiveActions does.
-  const withOrigin = originHeader === "" ? withBody : withBody.pipe(HttpClientRequest.setHeader("origin", originHeader))
-  return client.execute(withOrigin.pipe(HttpClientRequest.setHeader("cookie", cookie)))
+  const withOrigin = originHeader === "" ? withBody : (withBody |> HttpClientRequest.setHeader(%, "origin", originHeader))
+  return client.execute(withOrigin |> HttpClientRequest.setHeader(%, "cookie", cookie))
 }
 
 effect function untilSettled<T extends { readonly state: string }>(read: () => Promise<T>, _id: string) {
@@ -71,7 +71,7 @@ it("workerd actions API over LiveActions and signed sessions", async ({ bench })
         CHAT_MODEL: JSON.stringify({ protocol: "openai-chat", baseUrl: model, modelId: "deterministic", credential: "BENCH" }),
         SMITHERS_MODEL_KEY_BENCH: "benchmark-only", SMITHERS_MODEL_KEY_BENCH_ORIGIN: model,
       }), (served) => promise(served.dispose))
-      provide LiveActions(api.origin).pipe(Layer.provide(FetchHttpClient.layer)), LiveMythical(api.origin).pipe(Layer.provide(FetchHttpClient.layer)), FetchHttpClient.layer {
+      provide (LiveActions(api.origin) |> Layer.provide(%, FetchHttpClient.layer)), (LiveMythical(api.origin) |> Layer.provide(%, FetchHttpClient.layer)), FetchHttpClient.layer {
         const actions = try Actions
         const mythical = try Mythical
         const client = try HttpClient.HttpClient
@@ -90,7 +90,7 @@ it("workerd actions API over LiveActions and signed sessions", async ({ bench })
           await runPromise(actions.cancel(tourId))
           const tour = await runPromise(untilSettled(() => runPromise(actions.read(tourId)), tourId))
           expect(["cancelled", "passed"]).toContain(tour.state)
-          const followed = await runPromise(Stream.runLast(actions.follow(tourId).pipe(Stream.takeUntil((run) => run.state !== "queued" && run.state !== "running"))))
+          const followed = await runPromise(Stream.runLast(actions.follow(tourId) |> Stream.takeUntil(%, (run) => run.state !== "queued" && run.state !== "running")))
           expect(Option.isSome(followed) && followed.value.state).toBe(tour.state)
           const tours = await runPromise(actions.runs("vibelang/Tour"))
           expect(tours.some((run) => run.id === tourId)).toBe(true)

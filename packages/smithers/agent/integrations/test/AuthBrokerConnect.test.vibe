@@ -100,7 +100,7 @@ it.effect("an expired consent is refused and its token is not installed", () => 
 })
 it.effect("the handoff page's CSP hash matches its script", () => effect {
   const script = Broker.HANDOFF_PAGE.slice(Broker.HANDOFF_PAGE.indexOf("<script>") + 8, Broker.HANDOFF_PAGE.indexOf("</script>"))
-  const hex = try effect { return try (try Digest.Digest).digestHex(Digest.sha256, new TextEncoder().encode(script)) }.pipe(Effect.provide(Digest.layerWebCrypto))
+  const hex = try (effect { return try (try Digest.Digest).digestHex(Digest.sha256, new TextEncoder().encode(script)) } |> Effect.provide(%, Digest.layerWebCrypto))
   const hash = Base64.encode(Uint8Array.from(hex.match(/../g)!.map((pair) => parseInt(pair, 16))))
   try Effect.try(() => expect(Broker.HANDOFF_CSP).toContain(`'sha256-${hash}'`))
 })
@@ -126,9 +126,11 @@ it.effect("the consent page escapes the site, login, and consent id", () => effe
   })
 })
 const route = effect (broker: ReturnType<typeof durable>, path: string, init: { readonly method?: "GET" | "POST"; readonly headers?: Record<string, string>; readonly body?: string }) => {
-  const request = HttpClientRequest.make(init.method ?? "GET")("https://smithers.sh" + path).pipe(HttpClientRequest.setHeaders(init.headers ?? {}), (value) => init.body === undefined ? value : HttpClientRequest.bodyText(value, init.body, "application/x-www-form-urlencoded"))
+  const request = HttpClientRequest.make(init.method ?? "GET")("https://smithers.sh" + path)
+    |> HttpClientRequest.setHeaders(%, init.headers ?? {})
+    |> ((value) => init.body === undefined ? value : HttpClientRequest.bodyText(value, init.body, "application/x-www-form-urlencoded"))(%)
   const web = try HttpClientRequest.toWeb(request)
-  return try Broker.serve(broker, "https://smithers.sh").pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web)))
+  return try (Broker.serve(broker, "https://smithers.sh") |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web)))
 }
 it.effect("escapes the consent page's fields and refuses a route with no consent id", () => effect {
   const f = try atConsent()

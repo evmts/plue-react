@@ -16,10 +16,10 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http"
  * which Amp's legacy flow uses too. Sign in with ChatGPT needs its own partner client (decision 0132, follow-up).
  */
 export const config = (effect {
-  const origin = try Config.String("CODEX_AUTH_ORIGIN").pipe(Config.withDefault("https://auth.openai.com"))
-  const clientId = try Config.String("CODEX_OAUTH_CLIENT_ID").pipe(Config.withDefault("app_EMoamEEZ73f0CkXaXp7hrann"))
+  const origin = try (Config.String("CODEX_AUTH_ORIGIN") |> Config.withDefault(%, "https://auth.openai.com"))
+  const clientId = try (Config.String("CODEX_OAUTH_CLIENT_ID") |> Config.withDefault(%, "app_EMoamEEZ73f0CkXaXp7hrann"))
   return { origin, clientId }
-}).pipe(Effect.orDie)
+}) |> Effect.orDie(%)
 
 /**
  * `config`, read where a program builds: a request or a step reading it would bind nothing (tests/worker-config.test.ts).
@@ -82,7 +82,7 @@ const decodeCredential = Schema.decodeUnknownEffect(Schema.fromJsonString(Creden
 
 /** The sealed credential's text as a {@link Credential}. */
 export const readCredential = (text: Redacted.Redacted<string>) =>
-  decodeCredential(Redacted.value(text)).pipe(Effect.mapError(() => new CodexAuthFailed({ reason: "refused", status: null })))
+  decodeCredential(Redacted.value(text)) |> Effect.mapError(%, () => new CodexAuthFailed({ reason: "refused", status: null }))
 
 /** The claims of an unsigned read of `idToken`: what plan and which ChatGPT workspace it is for. */
 export const claimsOf = (idToken: string): { readonly accountId: string; readonly planType: string } => {
@@ -96,22 +96,20 @@ export const claimsOf = (idToken: string): { readonly accountId: string; readonl
   }
 }
 
-const decoded = <A, I>(schema: Schema.Codec<A, I>, json: Effect.Effect<unknown, unknown>) =>
-  json.pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(schema)),
-    Effect.mapError(() => new CodexAuthFailed({ reason: "refused", status: 200 })),
-  )
+const decoded = <A, I>(schema: Schema.Codec<A, I>, json: unknown!unknown) =>
+  json
+    |> Effect.flatMap(%, Schema.decodeUnknownEffect(schema))
+    |> Effect.mapError(%, () => new CodexAuthFailed({ reason: "refused", status: 200 }))
 
 /** The client these calls go out on: the one `CodexAuth` names, else Effect's fetch client. */
 const hostClient = Effect.flatMap(CodexAuth, ({ http }) =>
-  http === undefined ? HttpClient.HttpClient.pipe(Effect.provide(FetchHttpClient.layer)) : Effect.succeed(http))
+  http === undefined ? (HttpClient.HttpClient |> Effect.provide(%, FetchHttpClient.layer)) : Effect.succeed(http))
 
 const post = <A, I>(body: HttpClientRequest.HttpClientRequest, schema: Schema.Codec<A, I>, pending = false) =>
   (effect {
     const client = try hostClient
-    const answer = try client.execute(body).pipe(
-      Effect.mapError(() => new CodexAuthFailed({ reason: "unreachable", status: null })),
-    )
+    const answer = try (client.execute(body)
+      |> Effect.mapError(%, () => new CodexAuthFailed({ reason: "unreachable", status: null })))
     if (answer.status !== 200) {
       throw new CodexAuthFailed({
         reason: pending && (answer.status === 403 || answer.status === 404) ? "pending" : "refused",
@@ -119,11 +117,10 @@ const post = <A, I>(body: HttpClientRequest.HttpClientRequest, schema: Schema.Co
       })
     }
     return try decoded(schema, answer.json)
-  }).pipe(
+  })
     // Keep the body and decoding inside the deadline: a refresh holds a database row until this finishes.
-    Effect.timeout(REQUEST_TIMEOUT),
-    Effect.catchTag("TimeoutError", () => Effect.fail(new CodexAuthFailed({ reason: "unreachable", status: null }))),
-  )
+    |> Effect.timeout(%, REQUEST_TIMEOUT)
+    |> Effect.catchTag(%, "TimeoutError", () => Effect.fail(new CodexAuthFailed({ reason: "unreachable", status: null })))
 
 const jsonTo = <A, I>(url: string, value: unknown, schema: Schema.Codec<A, I>, pending = false) =>
   post(HttpClientRequest.bodyJsonUnsafe(HttpClientRequest.post(url), value), schema, pending)

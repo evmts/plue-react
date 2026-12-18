@@ -10,7 +10,7 @@ const planned = { how: "append" as const, epic: "", newEpic: "Coverage boundary"
 
 it.effect("one history backend choice gates callers; cancelling one leaves selection and ordered writes intact", () => effect {
   const health = try heldHealth()
-  provide BrowserMythical("http://startup.test", false, principal).pipe(Layer.provide(health.layer)) {
+  provide (BrowserMythical("http://startup.test", false, principal) |> Layer.provide(%, health.layer)) {
     const client = try Mythical
     const backend = try HistoryBackend
     const cancelled = fork client.outline()
@@ -26,7 +26,7 @@ it.effect("one history backend choice gates callers; cancelling one leaves selec
     const mode = try backend.ready
     const id = join accepted
     const before = try client.outline()
-    const followed = fork Stream.runCollect(client.events(before.seq).pipe(Stream.take(1)))
+    const followed = fork Stream.runCollect(client.events(before.seq) |> Stream.take(%, 1))
     try client.start(id, "coverage")
     const events = join followed
     try client.note(id, "evidence", "The browser backend preserves the public lifecycle.")
@@ -53,7 +53,7 @@ it.effect("one history backend choice gates callers; cancelling one leaves selec
 
 it.effect("the exact health deadline chooses mock, cancels health and ignores a later live answer", () => effect {
   const health = try heldHealth()
-  provide BrowserMythical("http://startup.test", false, principal).pipe(Layer.provide(health.layer)) {
+  provide (BrowserMythical("http://startup.test", false, principal) |> Layer.provide(%, health.layer)) {
     const client = try Mythical
     const backend = try HistoryBackend
     const selected = fork backend.ready
@@ -74,7 +74,7 @@ it.effect("the exact health deadline chooses mock, cancels health and ignores a 
 
 it.effect("forced mock never probes health; disposing an unresolved selection cancels its request", () => effect {
   const health = try heldHealth()
-  provide BrowserMythical("http://startup.test", true, principal).pipe(Layer.provide(health.layer)) {
+  provide (BrowserMythical("http://startup.test", true, principal) |> Layer.provide(%, health.layer)) {
     const mode = try (try HistoryBackend).ready
     try Effect.try(() => {
       expect(mode).toBe("mock")
@@ -82,7 +82,7 @@ it.effect("forced mock never probes health; disposing an unresolved selection ca
     })
   }
   try scoped(effect {
-    const context = try Layer.build(BrowserMythical("http://startup.test", false, principal).pipe(Layer.provide(health.layer)))
+    const context = try Layer.build(BrowserMythical("http://startup.test", false, principal) |> Layer.provide(%, health.layer))
     try TestClock.adjust("0 millis")
     try Effect.try(() => expect(Context.get(context, Mythical).mode).toBe("pending"))
   })
@@ -93,7 +93,7 @@ it.effect("forced mock never probes health; disposing an unresolved selection ca
 
 it.effect("live selection forwards reads and preserves its choice after a protocol failure", () => effect {
   const health = try heldHealth()
-  provide BrowserMythical("http://startup.test", false, principal).pipe(Layer.provide(health.layer)) {
+  provide (BrowserMythical("http://startup.test", false, principal) |> Layer.provide(%, health.layer)) {
     const client = try Mythical
     try health.release("live")
     const mode = try (try HistoryBackend).ready

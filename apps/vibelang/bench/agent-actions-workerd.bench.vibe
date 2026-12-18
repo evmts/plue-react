@@ -21,17 +21,17 @@ it("a guest's agent starts, announces, reads and cancels the same public action"
     ].join("\n")
     const scripted = try scriptedModel([{ kind: "stream", pieces: [code], prompt: 3, completion: 4 }])
     const api = try acquireRelease(serveApiObjects({ CHAT_MODEL: JSON.stringify(scripted.record), ...scripted.values }), api => promise(api.dispose))
-    provide FetchHttpClient.layer, Layer.merge(LiveFactory(api.origin), LiveRead(api.origin)).pipe(Layer.provide(FetchHttpClient.layer)) {
+    provide FetchHttpClient.layer, (Layer.merge(LiveFactory(api.origin), LiveRead(api.origin)) |> Layer.provide(%, FetchHttpClient.layer)) {
       const factory = try Factory
       const reader = try ConversationRead
       const http = try HttpClient.HttpClient
       let sample = 0
       const result = try tryPromise(() => workload(bench, "workerd-agent-action-lifecycle", "async", async () => {
         const room = "bench-agent-actions-" + ++sample
-        await runPromise(factory.post(room, "one", "Bench", "Use the action catalog.").pipe(Effect.timeout("15 seconds")))
-        const events = Array.from(await runPromise(Stream.runCollect(factory.events(room, 0).pipe(
-          Stream.takeUntil(event => event.type === "ReplyFinished" || event.type === "ReplyFailed"), Stream.timeout("30 seconds"),
-        ))))
+        await runPromise(factory.post(room, "one", "Bench", "Use the action catalog.") |> Effect.timeout(%, "15 seconds"))
+        const events = Array.from(await runPromise(Stream.runCollect(factory.events(room, 0)
+          |> Stream.takeUntil(%, event => event.type === "ReplyFinished" || event.type === "ReplyFailed")
+          |> Stream.timeout(%, "30 seconds"))))
         const snapshot = await runPromise(reader.read(room, 0))
         const reply = snapshot.entries.find(entry => entry.author === "agent")!
         expect(reply).toMatchObject({ done: true, error: "" })
@@ -40,7 +40,7 @@ it("a guest's agent starts, announces, reads and cancels the same public action"
         expect(answer.started.id).toMatch(/^a/)
         expect(answer.read).toEqual({ id: answer.started.id, flow: "vibelang/Tour", actor: "agent", door: "agent" })
         expect(answer.cancelled).toEqual(answer.started)
-        const child = await runPromise(http.get(api.origin + "/api/actions/runs/" + answer.started.id).pipe(Effect.timeout("15 seconds")))
+        const child = await runPromise(http.get(api.origin + "/api/actions/runs/" + answer.started.id) |> Effect.timeout(%, "15 seconds"))
         expect(child.status).toBe(200)
         expect(await runPromise(child.json)).toMatchObject({ id: answer.started.id, flow: "vibelang/Tour", state: "cancelled", actor: "agent", door: "agent" })
         expect(events.filter(event => event.type === "ActionRequested" && event.id === answer.started.id)).toMatchObject([{ flow: "vibelang/Tour", actor: "agent", door: "agent" }])

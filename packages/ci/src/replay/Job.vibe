@@ -45,7 +45,7 @@ export effect function keeperIn(
   place: Confined,
   writable: ReadonlyArray<string>,
   parent: string,
-  say: (line: string) => Effect.Effect<void>
+  say: (line: string) => void!!
 ) {
   if (place.jail === undefined) return undefined
   const fs = try FileSystem.FileSystem

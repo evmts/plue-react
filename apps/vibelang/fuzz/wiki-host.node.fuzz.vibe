@@ -64,18 +64,22 @@ const hostCalls = (input: typeof Call.Type) => effect {
     ...(input.authorize === "absent" ? {} : { authorize: () => input.authorize === "refuses" ? Effect.fail(new WikiFailure({ reason: "forbidden" })) : Effect.void }),
   }
   const client = site.http
-  const host = try githubWikiHost(repo, input.stored ? storage : undefined, () => input.fresh).pipe(
-    Effect.provideService(WikiAuthority, authority), Effect.provideService(HttpClient.HttpClient, client), Effect.provideService(GitHubDelegate, site.delegate),
-    Effect.provide(input.writer ? Layer.succeed(WikiWriter, { draft: (request) => succeed({ page: request.page, text: `${request.source}\n${request.ask}` }) }) : Layer.empty),
-  )
+  const host = try (githubWikiHost(repo, input.stored ? storage : undefined, () => input.fresh)
+    |> Effect.provideService(%, WikiAuthority, authority)
+    |> Effect.provideService(%, HttpClient.HttpClient, client)
+    |> Effect.provideService(%, GitHubDelegate, site.delegate)
+    |> Effect.provide(%, input.writer ? Layer.succeed(WikiWriter, { draft: (request) => succeed({ page: request.page, text: `${request.source}\n${request.ask}` }) }) : Layer.empty))
   const request: WikiRequest = { op: input.op, page, base: input.base === "current" ? SOURCE : "Stale.", text: input.text, key: input.caller === "blank-key" ? "" : "k1" }
   // A write runs this host on the durable engine; a GitHub 5xx stays off it, whose retries wait on the real clock.
   const write = ["save", "propose"].includes(input.op) && request.key !== "" && input.main !== "error"
   const performed = write
-    ? executeWiki("host-calls", storage, request, repo).pipe(Effect.provideService(WikiHost, host), Effect.provideService(WikiAuthority, authority), Effect.provideService(HttpClient.HttpClient, client))
+    ? (executeWiki("host-calls", storage, request, repo)
+      |> Effect.provideService(%, WikiHost, host)
+      |> Effect.provideService(%, WikiAuthority, authority)
+      |> Effect.provideService(%, HttpClient.HttpClient, client))
     : host.perform(request)
   const pullsBefore = fake.pulls.length
-  const result = try exit(performed.pipe(Effect.provide(WebCrypto.layer)) as typeof WikiState.Type!WikiFailure)
+  const result = try exit((performed |> Effect.provide(%, WebCrypto.layer)) as typeof WikiState.Type!WikiFailure)
   const signedIn = input.caller !== "signed-out"
   const allowed = wikiPermission(signedIn ? input.role : "viewer", input.op) && wikiSubmissionAllowed(input.op, input.caller === "agent" ? "agent" : "person") && input.authorize !== "refuses"
   if (result._tag === "Failure") {
@@ -130,10 +134,11 @@ it.live("wiki/served-failures", () => run("wiki/served-failures", Served, (input
   const body = { op: input.op, page, base: SOURCE, text: "Edited.", key: "served-1", ...(input.recovery === "none" ? {} : { recovery: input.recovery }) }
   const serve = effect {
     const web = try HttpClientRequest.toWeb(HttpClientRequest.bodyText(HttpClientRequest.post("https://fuzz.invalid/api/wiki"), JSON.stringify(body)))
-    const response = try Effect.provideService(serveWiki("served", storage, repo).pipe(
-      Effect.provideService(WikiAuthority, authority), Effect.provideService(WikiHost, failing),
-      Effect.provideService(HttpClient.HttpClient, fakeClient(seed())), Effect.provide(WebCrypto.layer),
-    ), HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web))
+    const response = try Effect.provideService(serveWiki("served", storage, repo)
+      |> Effect.provideService(%, WikiAuthority, authority)
+      |> Effect.provideService(%, WikiHost, failing)
+      |> Effect.provideService(%, HttpClient.HttpClient, fakeClient(seed()))
+      |> Effect.provide(%, WebCrypto.layer), HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web))
     const text = try promise(() => HttpServerResponse.toWeb(response).text())
     return { status: response.status, parsed: try Effect.try(() => JSON.parse(text)) }
   }
@@ -181,11 +186,12 @@ const steeredScenario = (scenario: typeof WIKI_SCENARIOS[number], pick: number, 
   fake.files[`wiki/${page}.md`] = SOURCE
   const lost = try Ref.make(0)
   const authority: WikiAuthority.Shape = { current: () => succeed({ id: "7", login: "fuzz", role: "maintainer" as const }), lost: () => Ref.update(lost, (n) => n + 1) }
-  const execute = (request: WikiRequest) => Effect.result(executeWiki("wiki-steered", storage, request, repo).pipe(
-    Effect.provideService(WikiAuthority, authority), Effect.provideService(HttpClient.HttpClient, fakeClient(fake)), Effect.provide(WebCrypto.layer),
+  const execute = (request: WikiRequest) => Effect.result(executeWiki("wiki-steered", storage, request, repo)
+    |> Effect.provideService(%, WikiAuthority, authority)
+    |> Effect.provideService(%, HttpClient.HttpClient, fakeClient(fake))
+    |> Effect.provide(%, WebCrypto.layer)
     // A storage error is no typed answer; its tag fails every expectation below.
-    Effect.mapError((error) => error._tag === "WikiFailure" ? error : new WikiFailure({ reason: error._tag })),
-  ))
+    |> Effect.mapError(%, (error) => error._tag === "WikiFailure" ? error : new WikiFailure({ reason: error._tag })))
   const reasonOf = (result: Result.Result<unknown, WikiFailure>) => result._tag === "Failure" ? result.failure.reason : "ok"
   const proposal: WikiRequest = { op: "propose", page, base: SOURCE, text, key: `steered-${pick}` }
   switch (scenario) {
@@ -223,29 +229,37 @@ const steeredScenario = (scenario: typeof WIKI_SCENARIOS[number], pick: number, 
     }
     case "default-host": {
       // The production repository and the default freshness: refusals that precede every GitHub call.
-      const host = try githubWikiHost().pipe(Effect.provideService(WikiAuthority, authority), Effect.provideService(HttpClient.HttpClient, fakeClient(fake)))
-      const drafted = try Effect.result(host.perform({ op: "draft", page, base: SOURCE, text: " ", key: "k1" }).pipe(Effect.provide(WebCrypto.layer)) as typeof WikiState.Type!WikiFailure)
+      const host = try (githubWikiHost()
+        |> Effect.provideService(%, WikiAuthority, authority)
+        |> Effect.provideService(%, HttpClient.HttpClient, fakeClient(fake)))
+      const drafted = try Effect.result((host.perform({ op: "draft", page, base: SOURCE, text: " ", key: "k1" }) |> Effect.provide(%, WebCrypto.layer)) as typeof WikiState.Type!WikiFailure)
       if (reasonOf(drafted) !== "empty") throw new Finding({ report: `a blank draft answered ${reasonOf(drafted)}` })
-      const stored = try githubWikiHost(repo, storage).pipe(Effect.provideService(WikiAuthority, authority), Effect.provideService(HttpClient.HttpClient, fakeClient(fake)))
-      const unknown = try Effect.result(stored.perform({ op: "read", page: "no-such-page", base: "", text: "", key: "k1" }).pipe(Effect.provide(WebCrypto.layer)) as typeof WikiState.Type!WikiFailure)
+      const stored = try (githubWikiHost(repo, storage)
+        |> Effect.provideService(%, WikiAuthority, authority)
+        |> Effect.provideService(%, HttpClient.HttpClient, fakeClient(fake)))
+      const unknown = try Effect.result((stored.perform({ op: "read", page: "no-such-page", base: "", text: "", key: "k1" }) |> Effect.provide(%, WebCrypto.layer)) as typeof WikiState.Type!WikiFailure)
       if (unknown._tag !== "Failure" || unknown.failure.reason !== "missing" || unknown.failure.unwritten === true) throw new Finding({ report: `an unknown page answered ${reasonOf(unknown)}` })
       // One host that reads a page twice holds one copy of it: a read replaces the page it observed before.
       for (const turn of [1, 2]) {
-        const read = try Effect.result(stored.perform({ op: "read", page, base: "", text: "", key: "k1" }).pipe(Effect.provide(WebCrypto.layer)) as typeof WikiState.Type!WikiFailure)
+        const read = try Effect.result((stored.perform({ op: "read", page, base: "", text: "", key: "k1" }) |> Effect.provide(%, WebCrypto.layer)) as typeof WikiState.Type!WikiFailure)
         const copies = read._tag === "Success" ? read.success.pages.filter((entry) => entry.id === page).length : 0
         if (copies !== 1 || (read._tag === "Success" && read.success.seq !== turn)) throw new Finding({ report: `read ${turn} of one host holds ${copies} copies of its page` })
       }
       // A connected person on a host with no storage: nothing to keep the text in, and still no write.
       const connected: WikiAuthority.Shape = { current: () => succeed({ id: "7", login: "fuzz", role: "maintainer" as const, connection: { person: 1, delegation: "fixture-delegation" } }) }
-      const bare = try githubWikiHost(repo).pipe(Effect.provideService(WikiAuthority, connected), Effect.provideService(HttpClient.HttpClient, fakeClient(fake)))
-      const proposed = try Effect.result(bare.perform(proposal).pipe(Effect.provide(WebCrypto.layer)) as typeof WikiState.Type!WikiFailure)
+      const bare = try (githubWikiHost(repo)
+        |> Effect.provideService(%, WikiAuthority, connected)
+        |> Effect.provideService(%, HttpClient.HttpClient, fakeClient(fake)))
+      const proposed = try Effect.result((bare.perform(proposal) |> Effect.provide(%, WebCrypto.layer)) as typeof WikiState.Type!WikiFailure)
       if (reasonOf(proposed) !== "connect") throw new Finding({ report: `a connected proposal with no storage answered ${reasonOf(proposed)}` })
       // A write without a key cannot be journaled: the host asks the person to sign in before it reads anything.
-      const keyless = try Effect.result(bare.perform({ ...proposal, key: "" }).pipe(Effect.provide(WebCrypto.layer)) as typeof WikiState.Type!WikiFailure)
+      const keyless = try Effect.result((bare.perform({ ...proposal, key: "" }) |> Effect.provide(%, WebCrypto.layer)) as typeof WikiState.Type!WikiFailure)
       if (reasonOf(keyless) !== "sign-in") throw new Finding({ report: `a keyless proposal answered ${reasonOf(keyless)}` })
       // An unconnected person on a host with no storage: nothing keeps the text, and the host asks to connect.
-      const unconnected = try githubWikiHost(repo).pipe(Effect.provideService(WikiAuthority, authority), Effect.provideService(HttpClient.HttpClient, fakeClient(fake)))
-      const asked = try Effect.result(unconnected.perform(proposal).pipe(Effect.provide(WebCrypto.layer)) as typeof WikiState.Type!WikiFailure)
+      const unconnected = try (githubWikiHost(repo)
+        |> Effect.provideService(%, WikiAuthority, authority)
+        |> Effect.provideService(%, HttpClient.HttpClient, fakeClient(fake)))
+      const asked = try Effect.result((unconnected.perform(proposal) |> Effect.provide(%, WebCrypto.layer)) as typeof WikiState.Type!WikiFailure)
       if (reasonOf(asked) !== "connect") throw new Finding({ report: `an unconnected proposal with no storage answered ${reasonOf(asked)}` })
       break
     }
@@ -253,10 +267,11 @@ const steeredScenario = (scenario: typeof WIKI_SCENARIOS[number], pick: number, 
       for (const [reason, status] of [["fork", 400], ["install", 400], ["sign-in", 401], ["connect", 401]] as const) {
         const failing: WikiHost.Shape = { perform: () => fail(new WikiFailure({ reason })) }
         const web = try HttpClientRequest.toWeb(HttpClientRequest.bodyText(HttpClientRequest.post("https://fuzz.invalid/api/wiki"), JSON.stringify({ ...proposal, key: `${reason}-${pick}` })))
-        const response = try Effect.provideService(serveWiki("served", storage, repo).pipe(
-          Effect.provideService(WikiAuthority, authority), Effect.provideService(WikiHost, failing),
-          Effect.provideService(HttpClient.HttpClient, fakeClient(fake)), Effect.provide(WebCrypto.layer),
-        ), HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web))
+        const response = try Effect.provideService(serveWiki("served", storage, repo)
+          |> Effect.provideService(%, WikiAuthority, authority)
+          |> Effect.provideService(%, WikiHost, failing)
+          |> Effect.provideService(%, HttpClient.HttpClient, fakeClient(fake))
+          |> Effect.provide(%, WebCrypto.layer), HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web))
         const text = try promise(() => HttpServerResponse.toWeb(response).text())
         const body = try Effect.try(() => JSON.parse(text) as { reason?: string })
         if (response.status !== status || body.reason !== reason) throw new Finding({ report: `${reason} answered ${response.status}` })
@@ -279,10 +294,11 @@ const steeredScenario = (scenario: typeof WIKI_SCENARIOS[number], pick: number, 
       const scripted: WikiAuthority.Shape = { current: () => Ref.modify(queue, (all) => all.length > 1 ? [all[0], all.slice(1)] : [all[0], all]) }
       const as = (people: ReadonlyArray<typeof connected | { id: string; login: string; role: "viewer" }>, request: WikiRequest) => effect {
         try Ref.set(queue, [...people])
-        return try Effect.result(executeWiki("wiki-connected", storage, request, repo).pipe(
-          Effect.provideService(WikiAuthority, scripted), Effect.provideService(HttpClient.HttpClient, fakeClient(fake)), Effect.provide(WebCrypto.layer),
-          Effect.mapError((error) => error._tag === "WikiFailure" ? error : new WikiFailure({ reason: error._tag })),
-        ))
+        return try Effect.result(executeWiki("wiki-connected", storage, request, repo)
+          |> Effect.provideService(%, WikiAuthority, scripted)
+          |> Effect.provideService(%, HttpClient.HttpClient, fakeClient(fake))
+          |> Effect.provide(%, WebCrypto.layer)
+          |> Effect.mapError(%, (error) => error._tag === "WikiFailure" ? error : new WikiFailure({ reason: error._tag })))
       }
       // A connected read with no delegate falls back to the public page.
       const public_ = try as([connected], { op: "read", page, base: "", text: "", key: `public-${pick}` })
@@ -306,10 +322,12 @@ const steeredScenario = (scenario: typeof WIKI_SCENARIOS[number], pick: number, 
       const person = { id: "7", login: "fuzz", role: "maintainer" as const, connection: site.connection }
       const authorized = try Ref.make(0)
       const scripted: WikiAuthority.Shape = { current: () => succeed(person), authorize: () => Ref.update(authorized, (n) => n + 1), lost: () => Ref.update(lost, (n) => n + 1) }
-      const via = (request: WikiRequest) => Effect.result(executeWiki("wiki-delegated", storage, request, repo).pipe(
-        Effect.provideService(WikiAuthority, scripted), Effect.provideService(HttpClient.HttpClient, site.http), Effect.provideService(GitHubDelegate, site.delegate),
-        Effect.provide(WebCrypto.layer), Effect.mapError((error) => error._tag === "WikiFailure" ? error : new WikiFailure({ reason: error._tag })),
-      ))
+      const via = (request: WikiRequest) => Effect.result(executeWiki("wiki-delegated", storage, request, repo)
+        |> Effect.provideService(%, WikiAuthority, scripted)
+        |> Effect.provideService(%, HttpClient.HttpClient, site.http)
+        |> Effect.provideService(%, GitHubDelegate, site.delegate)
+        |> Effect.provide(%, WebCrypto.layer)
+        |> Effect.mapError(%, (error) => error._tag === "WikiFailure" ? error : new WikiFailure({ reason: error._tag })))
       // Each refusal comes before any write: a stale base, an unchanged text, and main advanced past the base.
       const pullsBefore = fake.pulls.length
       const refusals: ReadonlyArray<readonly [string, WikiRequest]> = [
@@ -348,10 +366,12 @@ const steeredScenario = (scenario: typeof WIKI_SCENARIOS[number], pick: number, 
       // GitHub reports the review under another person: no evidence of this person's proposal. The flow retries until
       // its window closes, in virtual time, and the person gets unavailable.
       const stranger: WikiAuthority.Shape = { current: () => succeed({ ...person, id: "99" }) }
-      const foreign = try stepped(Effect.result(executeWiki("wiki-delegated", storage, { ...proposal, key: `foreign-${pick}` }, repo).pipe(
-        Effect.provideService(WikiAuthority, stranger), Effect.provideService(HttpClient.HttpClient, site.http), Effect.provideService(GitHubDelegate, site.delegate),
-        Effect.provide(WebCrypto.layer), Effect.mapError((error) => error._tag === "WikiFailure" ? error : new WikiFailure({ reason: error._tag })),
-      )), 150)
+      const foreign = try stepped(Effect.result(executeWiki("wiki-delegated", storage, { ...proposal, key: `foreign-${pick}` }, repo)
+        |> Effect.provideService(%, WikiAuthority, stranger)
+        |> Effect.provideService(%, HttpClient.HttpClient, site.http)
+        |> Effect.provideService(%, GitHubDelegate, site.delegate)
+        |> Effect.provide(%, WebCrypto.layer)
+        |> Effect.mapError(%, (error) => error._tag === "WikiFailure" ? error : new WikiFailure({ reason: error._tag }))), 150)
       if (reasonOf(foreign) !== "unavailable") throw new Finding({ report: `a review under another author answered ${reasonOf(foreign)}` })
       // GitHub reports the review with no files: no evidence it changes this page, so the person gets unavailable.
       fake.hideFiles = true
@@ -370,9 +390,10 @@ const steeredScenario = (scenario: typeof WIKI_SCENARIOS[number], pick: number, 
       // A read served whole: the page, the person's role, no caching.
       const serve = effect (body: unknown) => {
         const web = try HttpClientRequest.toWeb(HttpClientRequest.bodyText(HttpClientRequest.post("https://fuzz.invalid/api/wiki"), JSON.stringify(body)))
-        const response = try Effect.provideService(serveWiki("wiki-steered", storage, repo).pipe(
-          Effect.provideService(WikiAuthority, authority), Effect.provideService(HttpClient.HttpClient, fakeClient(fake)), Effect.provide(WebCrypto.layer),
-        ), HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web))
+        const response = try Effect.provideService(serveWiki("wiki-steered", storage, repo)
+          |> Effect.provideService(%, WikiAuthority, authority)
+          |> Effect.provideService(%, HttpClient.HttpClient, fakeClient(fake))
+          |> Effect.provide(%, WebCrypto.layer), HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web))
         return { status: response.status, text: try promise(() => HttpServerResponse.toWeb(response).text()) }
       }
       const read: WikiRequest = { op: "read", page, base: "", text: "", key: `store-${pick}` }
@@ -424,13 +445,13 @@ const steeredScenario = (scenario: typeof WIKI_SCENARIOS[number], pick: number, 
       // marked with when GitHub confirmed it; through HTTP the visitor is a viewer, and a proposal is forbidden.
       const cache = try GitHub.ReadCache.make({ store: try GitHub.ReadCache.memoryStore(), upstream: fakeClient(fake), freshFor: 0 })
       const visitor: WikiAuthority.Shape = { current: () => succeed(undefined) }
-      const visiting = <A, E, R>(program: A!E!R) => program.pipe(
-        Effect.provideService(WikiAuthority, visitor), Effect.provideService(PublicReads, { client: cache }),
-        Effect.provideService(HttpClient.HttpClient, fakeClient(fake)), Effect.provide(WebCrypto.layer),
-      )
-      const readAs = (key: string) => Effect.result(visiting(executeWiki("wiki-visitor", storage, { op: "read", page, base: "", text: "", key }, repo)).pipe(
-        Effect.mapError((error) => error._tag === "WikiFailure" ? error : new WikiFailure({ reason: error._tag })),
-      ))
+      const visiting = <A, E, R>(program: A!E!R) => program
+        |> Effect.provideService(%, WikiAuthority, visitor)
+        |> Effect.provideService(%, PublicReads, { client: cache })
+        |> Effect.provideService(%, HttpClient.HttpClient, fakeClient(fake))
+        |> Effect.provide(%, WebCrypto.layer)
+      const readAs = (key: string) => Effect.result(visiting(executeWiki("wiki-visitor", storage, { op: "read", page, base: "", text: "", key }, repo))
+        |> Effect.mapError(%, (error) => error._tag === "WikiFailure" ? error : new WikiFailure({ reason: error._tag })))
       const fresh = try readAs(`fresh-${pick}`)
       if (fresh._tag !== "Success" || fresh.success.stale !== undefined || fresh.success.role !== "viewer") throw new Finding({ report: `a visitor's read answered ${reasonOf(fresh)}` })
       fake.contentStatus = 503
@@ -451,10 +472,12 @@ const steeredScenario = (scenario: typeof WIKI_SCENARIOS[number], pick: number, 
     case "deadline": {
       // GitHub never answers a read: the read flow's engine deadline settles it, and the person gets unavailable.
       const silent: WikiHost.Shape = { perform: () => Effect.never }
-      const deadline = try stepped(Effect.result(executeWiki("wiki-deadline", storage, { op: "read", page, base: "", text: "", key: `deadline-${pick}` }, repo).pipe(
-        Effect.provideService(WikiAuthority, authority), Effect.provideService(WikiHost, silent), Effect.provideService(HttpClient.HttpClient, fakeClient(fake)), Effect.provide(WebCrypto.layer),
-        Effect.mapError((error) => error._tag === "WikiFailure" ? error : new WikiFailure({ reason: error._tag })),
-      )), 30)
+      const deadline = try stepped(Effect.result(executeWiki("wiki-deadline", storage, { op: "read", page, base: "", text: "", key: `deadline-${pick}` }, repo)
+        |> Effect.provideService(%, WikiAuthority, authority)
+        |> Effect.provideService(%, WikiHost, silent)
+        |> Effect.provideService(%, HttpClient.HttpClient, fakeClient(fake))
+        |> Effect.provide(%, WebCrypto.layer)
+        |> Effect.mapError(%, (error) => error._tag === "WikiFailure" ? error : new WikiFailure({ reason: error._tag }))), 30)
       if (reasonOf(deadline) !== "unavailable") throw new Finding({ report: `a read past its deadline answered ${reasonOf(deadline)}` })
       break
     }

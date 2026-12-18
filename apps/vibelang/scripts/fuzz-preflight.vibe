@@ -24,7 +24,7 @@ export effect function preflight(root: string) {
   for (const name of needed) {
     if (!(try fs.exists(path.join(root, ".smithers/flows/node_modules", name, "package.json")))) missing.push(name)
   }
-  try logInfo("vibelang.fuzz.preflight").pipe(Effect.annotateLogs({ missing: missing.length }))
+  try (logInfo("vibelang.fuzz.preflight") |> Effect.annotateLogs(%, { missing: missing.length }))
   if (preflightFails(missing.length)) throw new FlowNotInstalled({ missing })
 }
 

@@ -48,14 +48,13 @@ export const requestClone = ({ repo }: { readonly repo: string }) =>
         const status = refused?.status
         try Metric.update(Metric.withAttributes(clones, { outcome }), 1)
         try Effect.annotateCurrentSpan({ outcome })
-        try Effect.logWithLevel(refused === undefined ? "Info" : "Warn")("repo.clone").pipe(
-          Effect.annotateLogs({
+        try (Effect.logWithLevel(refused === undefined ? "Info" : "Warn")("repo.clone")
+          |> Effect.annotateLogs(%, {
             outcome,
             ...(status === undefined ? {} : { status }),
             durationMs: (try Clock.currentTimeMillis) - startedAt,
             feature: "repo",
-          }),
-        )
+          }))
       }
     if (answer._tag === "Success") {
       try record(answer.success.txid === null ? "existing" : "started")
@@ -64,7 +63,7 @@ export const requestClone = ({ repo }: { readonly repo: string }) =>
     const failure = cloneFailure(answer.failure)
     try record(failure._tag === "@smthrs/mvp/repo/RepoCloneRefused" ? failure.reason : "unavailable", answer.failure)
     throw failure
-  }.pipe(Effect.withSpan("repo.clone"))
+  } |> Effect.withSpan(%, "repo.clone")
 
 /**
  * What `repo/clone/launch` does: one `POST /api/repos/launch` for the attempt `cloneId`, which starts its remote
@@ -77,21 +76,21 @@ export const launchClone = ({ repo, cloneId }: { readonly repo: string; readonly
     const [owner, name] = try sync(() => parts(repo))
     const answer = try Effect.result((try RepoClient).launch(owner, name, cloneId))
     if (answer._tag === "Success") {
-      try Effect.logInfo("repo.clone.launch").pipe(
-        Effect.annotateLogs({ outcome: answer.success.launched ? "launched" : "settled", feature: "repo" }),
-      )
+      try (Effect.logInfo("repo.clone.launch")
+        |> Effect.annotateLogs(%, { outcome: answer.success.launched ? "launched" : "settled", feature: "repo" }))
       return answer.success
     }
     const failure = cloneFailure(answer.failure)
-    try Effect.logWarning("repo.clone.launch").pipe(
-      Effect.annotateLogs({
+    try (Effect.logWarning("repo.clone.launch")
+      |> Effect.annotateLogs(%, {
         outcome: failure._tag === "@smthrs/mvp/repo/RepoCloneRefused" ? failure.reason : "unavailable",
         ...(answer.failure.status === undefined ? {} : { status: answer.failure.status }),
         feature: "repo",
-      }),
-    )
+      }))
     throw failure
-  }.pipe(Effect.annotateLogs({ cloneId }), Effect.withSpan("repo.clone.launch", { attributes: { cloneId } }))
+  }
+    |> Effect.annotateLogs(%, { cloneId })
+    |> Effect.withSpan(%, "repo.clone.launch", { attributes: { cloneId } })
 
 /** Registers `repo/clone` with its steps, asking through the host's `RepoClient`. */
 export const registration = Interpreter.layerWithImplementations(

@@ -32,9 +32,9 @@ export class ShareClient extends Context.Service<
         return ShareClient.of({
           change: fn("branch.share.post")(effect (branchId, change) => {
             const route = try sync(() => sharesRoute(branchId))
-            const response = try client.execute(
-              HttpClientRequest.post(`${options.origin}${route}`).pipe(HttpClientRequest.bodyJsonUnsafe(change)),
-            ).pipe(mapError(() => new ShareRefused({})))
+            const response = try (client.execute(
+              HttpClientRequest.post(`${options.origin}${route}`) |> HttpClientRequest.bodyJsonUnsafe(%, change),
+            ) |> mapError(%, () => new ShareRefused({})))
             try annotateCurrentSpan({ "http.response.status_code": response.status })
             if (response.status !== 200) {
               const text = response.text catch () => ""
@@ -44,10 +44,9 @@ export class ShareClient extends Context.Service<
                 ...(Option.isSome(body) ? { code: body.value.code } : {}),
               })
             }
-            return try response.json.pipe(
-              flatMap(decodeShared),
-              mapError(() => new ShareRefused({ status: response.status })),
-            )
+            return try (response.json
+              |> flatMap(%, decodeShared)
+              |> mapError(%, () => new ShareRefused({ status: response.status })))
           }, (effect) =>
             timeoutOrElse(effect, {
               duration: options.within ?? SHARE_WITHIN,

@@ -42,7 +42,7 @@ export const put = <A extends object>(collection: Collection.Collection<A, strin
   effect {
     if (Option.isNone(try collection.get(key))) try collection.insert(row)
     else try collection.update(key, (draft) => void Object.assign(draft, row))
-  }.pipe(Effect.orDie)
+  } |> Effect.orDie(%)
 
 /** Changes the view row. */
 const changeView = (fields: Partial<Omit<ViewRow, "id">>) =>
@@ -90,12 +90,11 @@ const send = (row: CloneRow) =>
     const delivered = store.repositories.awaitRow((repository) => repository.id === accepted.id, store.confirmWithin)
     if ((try Effect.result(delivered))._tag === "Failure") {
       try put<CloneRow>(store.clones, row.id, { ...row, status: "failed" })
-      return try Effect.logWarning("repo.clone.unconfirmed").pipe(
-        Effect.annotateLogs({ outcome: "unconfirmed", reason: "not_delivered", cloneId: accepted.cloneId }),
-      )
+      return try (Effect.logWarning("repo.clone.unconfirmed")
+        |> Effect.annotateLogs(%, { outcome: "unconfirmed", reason: "not_delivered", cloneId: accepted.cloneId }))
     }
     try Effect.orDie(store.clones.delete(row.id))
-  }.pipe(Effect.annotateLogs({ feature: "repo" }))
+  } |> Effect.annotateLogs(%, { feature: "repo" })
 
 /**
  * Clone pressed (`kind` `clone`), or Try again (`retry`): shows `cloning` at once and runs `repo/clone`, once at a time
@@ -114,10 +113,9 @@ export const clone = (owner: string, name: string, kind: "clone" | "retry" = "cl
       : mayAsk(authority.value.role) ? undefined : "forbidden"
     if (refusal !== undefined) {
       if (refusal === "forbidden") try put<CloneRow>(store.clones, id, { id, owner, name, status: "forbidden" })
-      try Effect.logInfo("repo.clone.admission").pipe(
-        Effect.annotateLogs({ outcome: refusal, role: refusal === "unavailable" ? "unknown" : Option.getOrThrow(authority).role ?? "none", feature: "repo" }),
-        Effect.withSpan("repo.clone.admission"),
-      )
+      try (Effect.logInfo("repo.clone.admission")
+        |> Effect.annotateLogs(%, { outcome: refusal, role: refusal === "unavailable" ? "unknown" : Option.getOrThrow(authority).role ?? "none", feature: "repo" })
+        |> Effect.withSpan(%, "repo.clone.admission"))
       return false
     }
     const pending = try store.clones.get(id)
@@ -248,8 +246,8 @@ const ensureAbout = (owner: string, name: string, id: string, door: "view" | "bu
       try store.fenced(id, fence, put(store.abouts, id, row))
       const durationMs = (try Clock.currentTimeMillis) - startedAt
       try Metric.update(Metric.withAttributes(aboutLoadMs, { outcome: row.state }), durationMs)
-      try Effect.logWithLevel(row.state === "failed" ? "Warn" : "Info")("repo.about.load").pipe(
-        Effect.annotateLogs({
+      try (Effect.logWithLevel(row.state === "failed" ? "Warn" : "Info")("repo.about.load")
+        |> Effect.annotateLogs(%, {
           outcome: row.state,
           durationMs,
           feature: "repo",
@@ -258,8 +256,7 @@ const ensureAbout = (owner: string, name: string, id: string, door: "view" | "bu
             : dispatched.success._tag === "Failed"
             ? { error: dispatched.success.error._tag }
             : {}),
-        }),
-      )
+        }))
     }
     try Effect.forkIn(load, store.scope, { startImmediately: true })
   }
@@ -291,7 +288,7 @@ export const role = (owner: string, name: string, reuse = false) =>
       // read again on the next route.
       if (Option.isSome(held) && held.value.failure === undefined && held.value.refused === undefined && !store.isStale(id)) {
         try Metric.update(Metric.withAttributes(roleAnswers, { outcome: "kept", role: held.value.role ?? "none" }), 1)
-        return try Effect.logInfo("repo.role").pipe(Effect.annotateLogs({ outcome: "kept", role: held.value.role ?? "none" }))
+        return try (Effect.logInfo("repo.role") |> Effect.annotateLogs(%, { outcome: "kept", role: held.value.role ?? "none" }))
       }
     }
     // A read already on its way answers this ask too: a cold repository page asked once as it warmed the page and again
@@ -300,14 +297,13 @@ export const role = (owner: string, name: string, reuse = false) =>
     if (inFlight !== undefined) {
       try Deferred.await(inFlight)
       try Metric.update(Metric.withAttributes(roleAnswers, { outcome: "joined", role: "unknown" }), 1)
-      return try Effect.logInfo("repo.role").pipe(Effect.annotateLogs({ outcome: "joined" }))
+      return try (Effect.logInfo("repo.role") |> Effect.annotateLogs(%, { outcome: "joined" }))
     }
     const read = try Deferred.make<void>()
     store.roleReads.set(id, read)
-    try readRole(owner, name, id).pipe(
-      Effect.ensuring(Effect.andThen(Effect.sync(() => store.roleReads.delete(id)), Deferred.succeed(read, undefined))),
-    )
-  }.pipe(Effect.withSpan("repo.role"))
+    try (readRole(owner, name, id)
+      |> Effect.ensuring(%, Effect.andThen(Effect.sync(() => store.roleReads.delete(id)), Deferred.succeed(read, undefined))))
+  } |> Effect.withSpan(%, "repo.role")
 
 /** Asks ChatApi who the person is on `owner/name` and keeps the answer, or the refusal, in the tab's `roles` row. */
 const readRole = (owner: string, name: string, id: string) =>
@@ -321,13 +317,13 @@ const readRole = (owner: string, name: string, id: string) =>
     // Sent before a refusal, so it says nothing after it: the next route asks again.
     if (store.fenceOf(id) !== fence) {
       try Metric.update(Metric.withAttributes(roleAnswers, { outcome: "fenced", role: "unknown" }), 1)
-      return try Effect.logInfo("repo.role").pipe(Effect.annotateLogs({ outcome: "fenced", durationMs }))
+      return try (Effect.logInfo("repo.role") |> Effect.annotateLogs(%, { outcome: "fenced", durationMs }))
     }
     if (result._tag === "Failure") {
       const status = result.failure.status
       // A 403 is a refusal of this person here. A 401 wipes nothing on its own: the session check decides (`wipeStatusOf`).
       // Anything else (a 5xx, a 429, the network) is ChatApi not answering now, and doesn't undo a refusal.
-      if (status === 401) try Effect.serviceOption(AuthStore).pipe(Effect.flatMap(Option.match({ onNone: () => Effect.void, onSome: (auth) => auth.askCheck })))
+      if (status === 401) try (Effect.serviceOption(AuthStore) |> Effect.flatMap(%, Option.match({ onNone: () => Effect.void, onSome: (auth) => auth.askCheck })))
       if (status === 403) try store.refuse(id)
       else if (!store.isRefused(id)) {
         // A network or server failure says nothing new: a role this tab already has an answer for stands, so a stack read
@@ -341,9 +337,8 @@ const readRole = (owner: string, name: string, id: string) =>
         }
       }
       try Metric.update(Metric.withAttributes(roleAnswers, { outcome: "refused", role: "unknown" }), 1)
-      return try Effect.logWarning("repo.role").pipe(
-        Effect.annotateLogs({ outcome: "refused", status: result.failure.status ?? 0, durationMs }),
-      )
+      return try (Effect.logWarning("repo.role")
+        |> Effect.annotateLogs(%, { outcome: "refused", status: result.failure.status ?? 0, durationMs }))
     }
     const { role: held, workspaceRole, own, readable, synced } = result.success
     const browsable = result.success.public
@@ -359,7 +354,7 @@ const readRole = (owner: string, name: string, id: string) =>
     }
     else if (store.isRefused(id)) {
       try replaceRole(store, { id, role: null, own: false, refused: "forbidden" })
-      return try Effect.logInfo("repo.role").pipe(Effect.annotateLogs({ outcome: "still_refused", durationMs }))
+      return try (Effect.logInfo("repo.role") |> Effect.annotateLogs(%, { outcome: "still_refused", durationMs }))
     }
     try replaceRole(store, {
       id,
@@ -371,9 +366,8 @@ const readRole = (owner: string, name: string, id: string) =>
       ...(synced === undefined ? {} : { synced }),
     })
     try Metric.update(Metric.withAttributes(roleAnswers, { outcome: "answered", role: held ?? "none" }), 1)
-    try Effect.logInfo("repo.role").pipe(
-      Effect.annotateLogs({ outcome: "answered", role: held ?? "none", own, durationMs }),
-    )
+    try (Effect.logInfo("repo.role")
+      |> Effect.annotateLogs(%, { outcome: "answered", role: held ?? "none", own, durationMs }))
   }
 
 /**
@@ -455,9 +449,8 @@ const observeLoad = (
     const durationMs = (try Clock.currentTimeMillis) - startedAt
     try Metric.update(Metric.withAttributes(histogram, { outcome }), durationMs)
     const status = result._tag === "Failure" ? result.failure.status : undefined
-    try Effect.logWithLevel(outcome === "failed" ? "Warn" : "Info")(message).pipe(
-      Effect.annotateLogs({ outcome, durationMs, ...(status === undefined ? {} : { status }), feature: "repo" }),
-    )
+    try (Effect.logWithLevel(outcome === "failed" ? "Warn" : "Info")(message)
+      |> Effect.annotateLogs(%, { outcome, durationMs, ...(status === undefined ? {} : { status }), feature: "repo" }))
   }
 
 /** Whether a repository's row is ready, with its head: Settle writes a ready row's head with its status. */
@@ -472,11 +465,10 @@ export const ready = (id: string) =>
     const now = try store.repositories.get(id)
     if (isReady(now)) return now.value
     // With the rows the device has as the first batch, so a row that arrived since the read above isn't missed.
-    const next = try store.repositories.changes({ initial: true }).pipe(
-      Stream.mapEffect(() => store.repositories.get(id)),
-      Stream.filter(isReady),
-      Stream.runHead,
-    )
+    const next = try (store.repositories.changes({ initial: true })
+      |> Stream.mapEffect(%, () => store.repositories.get(id))
+      |> Stream.filter(%, isReady)
+      |> Stream.runHead(%))
     // The changes stream never ends, so a head is always found.
     return Option.getOrThrow(next).value
   }
@@ -487,11 +479,10 @@ export const until = <A extends object>(collection: Collection.Collection<A, str
     const matches = (row: Option.Option<A>): row is Option.Some<A> => Option.isSome(row) && done(row.value)
     const now = try collection.get(key)
     if (matches(now)) return now.value
-    const next = try collection.changes({ initial: true }).pipe(
-      Stream.mapEffect(() => collection.get(key)),
-      Stream.filter(matches),
-      Stream.runHead,
-    )
+    const next = try (collection.changes({ initial: true })
+      |> Stream.mapEffect(%, () => collection.get(key))
+      |> Stream.filter(%, matches)
+      |> Stream.runHead(%))
     // The changes stream never ends, so a head is always found.
     return Option.getOrThrow(next).value
   }
@@ -603,10 +594,9 @@ export const shown = (repository: Named) =>
     const now = try store.repositories.get(repository.id)
     if (Option.isSome(now)) return isReady(now) ? Option.some(fromRow(now.value)) : Option.none()
     try ensureHead(repository, true)
-    const synced = store.firstSync.pipe(
-      Effect.andThen(store.repositories.get(repository.id)),
-      Effect.map((row) => (isReady(row) ? Option.some(fromRow(row.value)) : Option.none())),
-    )
+    const synced = store.firstSync
+      |> Effect.andThen(%, store.repositories.get(repository.id))
+      |> Effect.map(%, (row) => (isReady(row) ? Option.some(fromRow(row.value)) : Option.none()))
     const fromRefs = Effect.flatMap(answeredHead(repository), (head) =>
       head.state === "ready"
         ? Effect.succeedSome(fromHead(repository, head))
@@ -679,7 +669,7 @@ const load = (target: Target, id: string) =>
     const durationMs = (try Clock.currentTimeMillis) - startedAt
     const outcome = location._tag === "Located" ? "located" : location._tag === "Missing" ? "missing" : "failed"
     try Metric.update(Metric.withAttributes(locateMs, { source: repository.source, outcome }), durationMs)
-    try Effect.logInfo("repo.locate").pipe(Effect.annotateLogs({ source: repository.source, outcome, durationMs }))
+    try (Effect.logInfo("repo.locate") |> Effect.annotateLogs(%, { source: repository.source, outcome, durationMs }))
     if (location._tag === "Failed") return try changeView({ failure: location.message })
     if (location._tag === "Missing") return try changeView({ missing: true })
     const { revision, sha, path } = location
@@ -746,12 +736,11 @@ export const warm = (target: Target) =>
     if (readme === undefined) return
     try ensureBlob(repository.value, sha, readme, true)
     try until(store.blobs, blobKey(id, sha, readme), loaded)
-  }.pipe(
-    (warming) => Effect.flatMap(RepoStore, (store) => Effect.timeoutOption(warming, store.pageWait)),
-    Effect.asVoid,
-    Effect.withSpan("repo.warm", { attributes: { "smithers.repo.kind": target.kind } }),
-    Effect.annotateLogs({ feature: "repo" }),
-  )
+  }
+    |> ((warming) => Effect.flatMap(RepoStore, (store) => Effect.timeoutOption(warming, store.pageWait)))(%)
+    |> Effect.asVoid(%)
+    |> Effect.withSpan(%, "repo.warm", { attributes: { "smithers.repo.kind": target.kind } })
+    |> Effect.annotateLogs(%, { feature: "repo" })
 
 /**
  * Opens `target` in the routed view: the view row says where at once, and the tab loads what it needs in its scope,
@@ -787,15 +776,14 @@ export const open = (target: Target, again = false) =>
       manifestKey: null,
     })
     try Metric.update(Metric.withAttributes(opens, { kind: target.kind }), 1)
-    try Effect.logInfo("repo.open").pipe(Effect.annotateLogs({ kind: target.kind }))
+    try (Effect.logInfo("repo.open") |> Effect.annotateLogs(%, { kind: target.kind }))
     if (id === null) return try FiberHandle.clear(store.loader)
     // What GitHub says loads at once, cloned or not: the page is never empty while the clone isn't ready.
     try ensureAbout(target.owner, target.name, id)
-    try FiberHandle.run(store.loader, again ? warm(target).pipe(Effect.andThen(load(target, id))) : load(target, id), { startImmediately: true })
-  }.pipe(
-    Effect.withSpan("repo.open", { attributes: { "smithers.repo.kind": target.kind } }),
-    Effect.annotateLogs({ feature: "repo" }),
-  )
+    try FiberHandle.run(store.loader, again ? (warm(target) |> Effect.andThen(%, load(target, id))) : load(target, id), { startImmediately: true })
+  }
+    |> Effect.withSpan(%, "repo.open", { attributes: { "smithers.repo.kind": target.kind } })
+    |> Effect.annotateLogs(%, { feature: "repo" })
 
 /**
  * A Copy button: dispatches `repo/copy` for what the view shows (`copyPayloadOf`), door `button`, which puts it on
@@ -837,17 +825,14 @@ export const rawHref = (target: Target) =>
       view.owner === target.owner && view.name === target.name && view.kind === target.kind && view.ref === target.ref &&
       view.splat === target.path
     // The view's load found the clone ready, by the row or the refs, and the ref resolved or didn't (`load`).
-    const located = until(store.view, VIEW, (view) => !shows(view) || view.missing || view.failure !== null || view.sha !== null).pipe(
-      Effect.map((view) => (shows(view) && view.sha !== null ? rawRoute(view.owner, view.name, view.sha, view.path) : undefined)),
-    )
+    const located = until(store.view, VIEW, (view) => !shows(view) || view.missing || view.failure !== null || view.sha !== null)
+      |> Effect.map(%, (view) => (shows(view) && view.sha !== null ? rawRoute(view.owner, view.name, view.sha, view.path) : undefined))
     // A missing or failed shape cannot rule out a ready head from RepoApi. Without a ready row, wait for that
     // independent answer too; a ready head leaves the redirect to the view's resolution.
-    const notReady = store.firstSync.pipe(
-      Effect.andThen(store.repositories.get(id)),
-      Effect.flatMap((row) => isReady(row) ? Effect.never : until(store.heads, id, loaded).pipe(
-        Effect.flatMap((head) => head.state === "ready" ? Effect.never : Effect.succeed(undefined)),
-      )),
-    )
+    const notReady = store.firstSync
+      |> Effect.andThen(%, store.repositories.get(id))
+      |> Effect.flatMap(%, (row) => isReady(row) ? Effect.never : (until(store.heads, id, loaded)
+        |> Effect.flatMap(%, (head) => head.state === "ready" ? Effect.never : Effect.succeed(undefined))))
     // Electric and RepoApi get `confirmWithin` to answer; the page then shows what the device has.
     return Option.getOrUndefined(try Effect.timeoutOption(Effect.raceFirst(located, notReady), store.confirmWithin))
   }

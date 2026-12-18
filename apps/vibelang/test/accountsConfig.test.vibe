@@ -19,14 +19,14 @@ describe("authentication configuration fails closed", () => {
       { ...valid, SESSION_SECRET: "short" },
       { ...valid, SESSION_ENCRYPTION_KEY: "invalid" },
     ]) {
-      const setup = try scoped(configured().pipe(
-        Effect.provide(FetchHttpClient.layer), Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(values))),
-      ))
+      const setup = try scoped(configured()
+        |> Effect.provide(%, FetchHttpClient.layer)
+        |> Effect.provide(%, ConfigProvider.layer(ConfigProvider.fromUnknown(values))))
       try Effect.try(() => expect(setup).toBeUndefined())
     }
-    const setup = try scoped(configured().pipe(
-      Effect.provide(FetchHttpClient.layer), Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(valid))),
-    ))
+    const setup = try scoped(configured()
+      |> Effect.provide(%, FetchHttpClient.layer)
+      |> Effect.provide(%, ConfigProvider.layer(ConfigProvider.fromUnknown(valid))))
     try Effect.try(() => {
       expect(setup?.origin).toBe(valid.VIBELANG_ORIGIN)
       expect(setup?.initialMaintainer).toBe("1")
@@ -35,20 +35,18 @@ describe("authentication configuration fails closed", () => {
   })
 
   it.effect("names the GitHub App to install when its slug is set", () => effect {
-    const setup = try scoped(configured().pipe(
-      Effect.provide(FetchHttpClient.layer),
-      Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ ...valid, GITHUB_APP_SLUG: "vibelang-factory", GITHUB_API_URL: "http://127.0.0.1:1" }))),
-    ))
+    const setup = try scoped(configured()
+      |> Effect.provide(%, FetchHttpClient.layer)
+      |> Effect.provide(%, ConfigProvider.layer(ConfigProvider.fromUnknown({ ...valid, GITHUB_APP_SLUG: "vibelang-factory", GITHUB_API_URL: "http://127.0.0.1:1" }))))
     try Effect.try(() => expect(setup?.appSlug).toBe("vibelang-factory"))
   })
 
   // 0029: HTTP reaches the broker only through an injected loopback host. Configuration cannot inject one, so a loopback
   // origin with a broker secret keeps device flow and reports browser sign-in unavailable.
   it.effect("a loopback origin keeps device flow, and configuration cannot opt the broker into HTTP", () => effect {
-    const setup = try scoped(configured().pipe(
-      Effect.provide(FetchHttpClient.layer),
-      Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ ...valid, VIBELANG_ORIGIN: "http://127.0.0.1:8787", AUTH_BROKER_SITE_SECRET: "fixture-only-broker-site-secret-32", AUTH_BROKER_LOCAL_DEVELOPMENT: "true" }))),
-    ))
+    const setup = try scoped(configured()
+      |> Effect.provide(%, FetchHttpClient.layer)
+      |> Effect.provide(%, ConfigProvider.layer(ConfigProvider.fromUnknown({ ...valid, VIBELANG_ORIGIN: "http://127.0.0.1:8787", AUTH_BROKER_SITE_SECRET: "fixture-only-broker-site-secret-32", AUTH_BROKER_LOCAL_DEVELOPMENT: "true" }))))
     try Effect.try(() => {
       expect(setup?.origin).toBe("http://127.0.0.1:8787")
       expect(setup?.broker?.origin).toBe("https://smithers.sh")

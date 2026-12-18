@@ -201,7 +201,7 @@ export effect function gate(app: string, options: Gate = gateFiles) {
     const result = verdict(browser, list, attribution, options.scope)
     const written = path.join(app, path.dirname(options.browser), "verdict.json")
     try fs.writeFileString(written, JSON.stringify({ scope: options.scope, ...result }, null, 1) + "\n")
-    try Effect.logInfo("vibelang.coverage.browser-verdict").pipe(Effect.annotateLogs({ files: result.files, open: result.open, listed: result.listed, refused: result.refused.length }))
+    try (Effect.logInfo("vibelang.coverage.browser-verdict") |> Effect.annotateLogs(%, { files: result.files, open: result.open, listed: result.listed, refused: result.refused.length }))
     const where = options.scope.length === 0 ? "every file" : options.scope.join(", ")
     try Console.log(`Browser gate (${where}): ${result.files} files, ${result.open} counters open, ${result.listed} listed, ${result.refused.length} refused.`)
     for (const line of result.refused) try Console.log(line)

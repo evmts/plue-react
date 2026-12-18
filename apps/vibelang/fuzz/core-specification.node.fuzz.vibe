@@ -49,7 +49,7 @@ it.live("issues/specification-transitions", () => run("issues/specification-tran
     review: (reviewer) => input.provider === "fails" ? fail(new IssueFailure({ reason: "no-model", unwritten: true }))
       : succeed({ verdict: "LGTM" as const, grade: "A", revision: answered, link: input.provider === "unlinked" ? "" : `#review-${reviewer}`, ...(input.provider === "bare" ? {} : { review: "Reviewed" }) }),
   })
-  const performed = performSpecification(before, request, input.scripted) as unknown as Effect.Effect<typeof before, IssueFailure>
+  const performed = performSpecification(before, request, input.scripted) as unknown as (typeof before)!IssueFailure
   const result = try Effect.result(input.provider === "absent" ? performed : Effect.provide(performed, reviewers))
   // The refusal contract, before any work.
   const refusal = input.key === "" || requested !== current ? "review"

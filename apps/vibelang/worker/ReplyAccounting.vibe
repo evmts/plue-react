@@ -69,7 +69,7 @@ function cleanupStorage(storage: Storage): ExecutionObject.Storage {
     delete: key => promise(() => storage.delete(CLEANUP + key)),
     setAlarm: at => promise(() => storage.setAlarm(at)),
     // Forgetting cleanup must leave a wake for the parent even if the isolate stops before its next drive.
-    deleteAlarm: () => Clock.currentTimeMillis.pipe(Effect.flatMap(at => promise(() => storage.setAlarm(at)))),
+    deleteAlarm: () => Clock.currentTimeMillis |> Effect.flatMap(%, at => promise(() => storage.setAlarm(at))),
   }
 }
 
@@ -82,10 +82,10 @@ function runtime(hostId: string, storage: Storage, intent: ExecutionObject.Inten
       try spend.spend(receipt.day, receipt.reply, receipt.tokens, settledReported(receipt.reported, receipt.admitted === null), receipt.ceiling)
       try promise(() => storage.delete(receiptKey(payload.execution, receipt.day, receipt.reply)))
     }
-    try Effect.logInfo("vibelang.reply.accounting").pipe(Effect.annotateLogs({ outcome: "settled", receipts: payload.receipts.length }))
+    try (Effect.logInfo("vibelang.reply.accounting") |> Effect.annotateLogs(%, { outcome: "settled", receipts: payload.receipts.length }))
     return null
   }, { implementationVersion: "1" }))
-  return CloudflareRuntime.layer({ hostId, executionId: intent.executionId, flow: intent.flow }, layer).pipe(Layer.provide(ObjectDatabase.layer(storage)))
+  return CloudflareRuntime.layer({ hostId, executionId: intent.executionId, flow: intent.flow }, layer) |> Layer.provide(%, ObjectDatabase.layer(storage))
 }
 
 /** Finish cleanup before the terminal intent can be forgotten or another reply dispatched. */

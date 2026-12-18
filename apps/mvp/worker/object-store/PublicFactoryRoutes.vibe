@@ -76,7 +76,7 @@ export function makeRoutes<E, R>(options: {
     }
     if (parsed.kind === "mythical") {
       const commits = try Effect.result(
-        RepoStateStore.listMythicalCommits(parsed.owner, parsed.name).pipe(Effect.provide(options.database)),
+        RepoStateStore.listMythicalCommits(parsed.owner, parsed.name) |> Effect.provide(%, options.database),
       )
       if (commits._tag === "Failure") {
         return HttpServerResponse.jsonUnsafe({ error: "unavailable" }, { status: 503, headers: NO_STORE })
@@ -85,7 +85,7 @@ export function makeRoutes<E, R>(options: {
     }
     const stackKey = url.searchParams.get("stack") ?? undefined
     const changesets = try Effect.result(
-      RepoStateStore.listChangesets(parsed.owner, parsed.name, stackKey).pipe(Effect.provide(options.database)),
+      RepoStateStore.listChangesets(parsed.owner, parsed.name, stackKey) |> Effect.provide(%, options.database),
     )
     if (changesets._tag === "Failure") {
       return HttpServerResponse.jsonUnsafe({ error: "unavailable" }, { status: 503, headers: NO_STORE })

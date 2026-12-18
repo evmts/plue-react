@@ -43,10 +43,9 @@ const pathsOf = (route: Route) =>
  */
 export const shownWhileRouted = <A>(conversations: Stream.Stream<A>, route?: Route): Stream.Stream<Option.Option<A>> =>
   route === undefined
-    ? conversations.pipe(Stream.map(Option.some))
-    : Stream.zipLatest(conversations, pathsOf(route).pipe(Stream.map(showsConversation), Stream.changes)).pipe(
-      Stream.map(([conversation, showing]) => showing ? Option.some(conversation) : Option.none()),
-    )
+    ? (conversations |> Stream.map(%, Option.some))
+    : (Stream.zipLatest(conversations, pathsOf(route) |> Stream.map(%, showsConversation) |> Stream.changes(%))
+      |> Stream.map(%, ([conversation, showing]) => showing ? Option.some(conversation) : Option.none()))
 
 /**
  * Loads what each repository's view of the conversation this tab shows renders, as they arrive. With `route`, only
@@ -57,18 +56,17 @@ export effect function followEmbeds(route?: Route) {
   const chat = try ChatStore
   const views = try ViewsStore
   const issues = try IssuesStore
-  const conversations = chat.place.changes({ initial: true }).pipe(
-    Stream.flatMap((changes) => Stream.fromIterable(changes)),
-    Stream.map((change) => change.value.conversationId),
-    Stream.changes,
-  )
-  try shownWhileRouted(conversations, route).pipe(
+  const conversations = chat.place.changes({ initial: true })
+    |> Stream.flatMap(%, (changes) => Stream.fromIterable(changes))
+    |> Stream.map(%, (change) => change.value.conversationId)
+    |> Stream.changes(%)
+  try (shownWhileRouted(conversations, route)
     // The home conversation's views, or a branch's, which chat opened before it showed it (src/features/chat/store.ts).
-    Stream.switchMap(Option.match({
+    |> Stream.switchMap(%, Option.match({
       onNone: () => Stream.empty,
       onSome: (conversationId) => Stream.unwrap(sync(() => views.rowsIn(conversationId ?? undefined).rows)),
-    })),
-    Stream.runForEach((rows) =>
+    }))
+    |> Stream.runForEach(%, (rows) =>
       Effect.forEach(rows, effect (row) => {
         const repo = try sync(() => repoOf(row))
         if (repo !== undefined) {
@@ -78,9 +76,8 @@ export effect function followEmbeds(route?: Route) {
         const shown = try sync(() => issuesOf(row))
         if (shown !== undefined) fork.in(views.scope) issues.forRepo(repoIdOf(shown.repo))
       }, { discard: true })
-    ),
-    Effect.forkIn(views.scope),
-  )
+    )
+    |> Effect.forkIn(%, views.scope))
 }
 
 /** The follower, for as long as the views' store lives; with `route`, only while the routed page may show a conversation. */

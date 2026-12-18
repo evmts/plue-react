@@ -245,11 +245,10 @@ const jsonResult = (value: unknown): PlanTreeToolResult => ({
 })
 
 const decodeArgs = <A>(schema: Schema.Decoder<A, never>, raw: Record<string, unknown>): A!McpToolError =>
-  Schema.decodeUnknownEffect(schema)(raw).pipe(
-    Effect.mapError((issue) =>
+  Schema.decodeUnknownEffect(schema)(raw)
+    |> Effect.mapError(%, (issue) =>
       new McpToolError({ code: "invalid_params", message: `Invalid arguments: ${String(issue).slice(0, 500)}` }),
-    ),
-  )
+    )
 
 const resolveTarget = (
   args: {
@@ -343,10 +342,9 @@ const deriveIdempotencyKey = (
     }))
   }
   const rawKey = explicit ?? `rpc:${requestId}`
-  return Uuid.v5(MCP_PLAN_IDEMPOTENCY_NAMESPACE, `${principal.tokenId}:${shard}:plan_tree_update:${rawKey}`).pipe(
-    Effect.provide(WebCrypto.layer),
-    Effect.orDie,
-  )
+  return Uuid.v5(MCP_PLAN_IDEMPOTENCY_NAMESPACE, `${principal.tokenId}:${shard}:plan_tree_update:${rawKey}`)
+    |> Effect.provide(%, WebCrypto.layer)
+    |> Effect.orDie(%)
 }
 
 const mapShardError = (content: {
@@ -442,19 +440,16 @@ const callShardTool = (
     if (response.status !== 200) {
       throw new McpToolError({ code: "unavailable", message: "Plan tree shard returned an unexpected status." })
     }
-    const text = try readServerResponseText(response).pipe(
-      Effect.mapError(() => new McpToolError({ code: "unavailable", message: "Failed to read plan tree shard reply." })),
-    )
-    const envelope = try decodePlanTreeMcpEnvelopeJson(text).pipe(
-      Effect.mapError(() => new McpToolError({ code: "unavailable", message: "Malformed plan tree shard reply." })),
-    )
+    const text = try (readServerResponseText(response)
+      |> Effect.mapError(%, () => new McpToolError({ code: "unavailable", message: "Failed to read plan tree shard reply." })))
+    const envelope = try (decodePlanTreeMcpEnvelopeJson(text)
+      |> Effect.mapError(%, () => new McpToolError({ code: "unavailable", message: "Malformed plan tree shard reply." })))
     if (envelope.error !== undefined || envelope.result === undefined) {
       throw new McpToolError({ code: "unavailable", message: "Plan tree shard rejected the internal protocol request." })
     }
     if (envelope.result.isError === true) {
-      const parsedErr = try decodePlanTreeMcpErrorContent(envelope.result.structuredContent).pipe(
-        Effect.mapError(() => new McpToolError({ code: "unavailable", message: "Plan tree operation failed." })),
-      )
+      const parsedErr = try (decodePlanTreeMcpErrorContent(envelope.result.structuredContent)
+        |> Effect.mapError(%, () => new McpToolError({ code: "unavailable", message: "Plan tree operation failed." })))
       throw mapShardError(parsedErr)
     }
     return envelope.result.structuredContent
@@ -499,9 +494,8 @@ export const callPlanTreeTool = (
         }
         const shard = try sync(() => planShardId(repo.owner, repo.name))
         const raw = try callShardTool(deps, shard, principal, false, PLAN_READ_TAG, {})
-        const page = try decodePlanTreeReadMcpResult(raw).pipe(
-          Effect.mapError(() => new McpToolError({ code: "unavailable", message: "Malformed plan tree read response." })),
-        )
+        const page = try (decodePlanTreeReadMcpResult(raw)
+          |> Effect.mapError(%, () => new McpToolError({ code: "unavailable", message: "Malformed plan tree read response." })))
         const tree = page.rows[0] ?? emptyPlanTree
         return jsonResult({
           repository: fullName,
@@ -538,9 +532,8 @@ export const callPlanTreeTool = (
         command: args.command,
         idempotencyKey,
       })
-      const updated = try decodePlanTreeUpdateMcpResult(raw).pipe(
-        Effect.mapError(() => new McpToolError({ code: "unavailable", message: "Malformed plan tree update response." })),
-      )
+      const updated = try (decodePlanTreeUpdateMcpResult(raw)
+        |> Effect.mapError(%, () => new McpToolError({ code: "unavailable", message: "Malformed plan tree update response." })))
       return jsonResult({
         repository: fullName,
         shard,

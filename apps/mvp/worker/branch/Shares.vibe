@@ -188,15 +188,15 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         if (Option.isNone(actor)) return refuse(fields, 401, "authentication")
         // Sharing is the owner's own act; the agent never grants access (decision 0017 slice 0).
         if (try refusesPersonOnly(actor.value, "branch/share")) return refuse(fields, 403, "person_only")
-        const body = try readBounded(request, MAX_SHARE_BODY_BYTES).pipe(result)
+        const body = try (readBounded(request, MAX_SHARE_BODY_BYTES) |> result(%))
         if (body._tag === "Failure") return refuse(fields, body.failure.reason === "too_large" ? 413 : 400, "invalid")
-        const decoded = try decodeChange(body.success).pipe(option)
+        const decoded = try (decodeChange(body.success) |> option(%))
         if (Option.isNone(decoded)) return refuse(fields, 400, "invalid")
         fields.change = kindOf(decoded.value)
         if (!isUuid(branchId)) return refuse(fields, 404, "not_found")
         const id = branchId.toLowerCase()
         fields.branchId = id
-        const branch = try branchAccess(actor, id).pipe(Effect.provide(database))
+        const branch = try (branchAccess(actor, id) |> Effect.provide(%, database))
         if (branch === undefined) return refuse(fields, 404, "not_found")
         // The owner changes anyone's access; anyone else may only remove their own (decision 0013, decision 8).
         const leaving = "grantee" in decoded.value && decoded.value.grantee === actor.value.subject.id &&
@@ -206,21 +206,20 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
           ? try (try Directory).find(decoded.value.login)
           : Option.none()
         if ("login" in decoded.value && Option.isNone(person)) return refuse(fields, 404, "no_person")
-        const written = try write(id, branch.repoId, actor.value, decoded.value, Option.getOrUndefined(person)).pipe(
-          Effect.provide(database),
-          result,
-        )
+        const written = try (write(id, branch.repoId, actor.value, decoded.value, Option.getOrUndefined(person))
+          |> Effect.provide(%, database)
+          |> result(%))
         if (written._tag === "Failure") {
           if (written.failure instanceof Refused) return refuse(fields, written.failure.status, written.failure.code)
           throw written.failure
         }
         // Everyone already on the branch is held to the list as it now stands, before the answer.
-        const policy = try policyOf(id).pipe(Effect.provide(database))
-        const revoked = try revokedUnder(id, policy).pipe(Effect.provide(database))
+        const policy = try (policyOf(id) |> Effect.provide(%, database))
+        const revoked = try (revokedUnder(id, policy) |> Effect.provide(%, database))
         try (try TerminalSockets).enforce(id, policy, revoked)
         try (try Rooms).enforce(id, policy)
-        try enforceRooms(id, policy).pipe(Effect.provide(database))
-        const ended = try endRevoked(revoked).pipe(Effect.provide(database))
+        try (enforceRooms(id, policy) |> Effect.provide(%, database))
+        const ended = try (endRevoked(revoked) |> Effect.provide(%, database))
         if (ended > 0) try Metric.update(revocations, ended)
         fields.outcome = written.success === null ? "unchanged" : "changed"
         fields.revoked = ended
@@ -238,9 +237,9 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         1,
       )
       try annotateCurrentSpan({ "http.response.status_code": response.status, outcome })
-      try logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
+      try (logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
         "branch.share",
-      ).pipe(annotateLogs({ ...fields, outcome }))
+      ) |> annotateLogs(%, { ...fields, outcome }))
       return response
     }, "branch.share", { kind: "server" })
 
@@ -252,10 +251,9 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
       const named = new URL(request.url, "http://localhost").searchParams.get("branch")
       const actor = try ShapeAccess.actor
       const found = named !== null && isUuid(named)
-        ? try branchAccess(actor, named.toLowerCase()).pipe(
-          Effect.provide(database),
-          mapError(() => ShapeAccess.unavailable),
-        )
+        ? try (branchAccess(actor, named.toLowerCase())
+          |> Effect.provide(%, database)
+          |> mapError(%, () => ShapeAccess.unavailable))
         : undefined
       const branch = found?.access === "owner" ? found.branchId : NO_BRANCH
       return { table: SHARES_TABLE, where: "branch_id = $1", params: { "1": branch } }

@@ -135,7 +135,7 @@ effect function reply(input: Input) {
     return succeed(HttpClientResponse.fromWeb(request, HttpServerResponse.toWeb(HttpServerResponse.text(text, { status: input.status, contentType: stream ? "text/event-stream" : "application/json" }))))
   })
   const transport = Layer.succeed(HttpClient.HttpClient, client)
-  const result = try exit(Effect.provide(call(input), Layer.mergeAll(LiveFactory("http://fault.invalid").pipe(Layer.provide(transport)), LiveRead("http://fault.invalid").pipe(Layer.provide(transport)), transport)))
+  const result = try exit(Effect.provide(call(input), Layer.mergeAll(LiveFactory("http://fault.invalid") |> Layer.provide(%, transport), LiveRead("http://fault.invalid") |> Layer.provide(%, transport), transport)))
   if (result._tag === "Failure" && (Cause.hasDies(result.cause) || Cause.hasInterrupts(result.cause))) return false
   const failure = result._tag === "Failure" ? Cause.squash(result.cause) as { readonly _tag: string; readonly refusal?: string; readonly reason?: string } : undefined
   const ok = !input.transport

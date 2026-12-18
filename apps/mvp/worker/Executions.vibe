@@ -106,10 +106,10 @@ export const starter = effect (objects: Objects) => {
   return Flows.FlowStarter.of({
     // The caller built `payload` as this flow's own schema types it; `Flow.Any` can't say so in its type.
     start: (flow, { executionId, payload }) =>
-      ExecutionHost.intent(flow, { executionId, payload: payload as never }).pipe(
-        Effect.flatMap((intent) => objects.getByName(executionId).start(intent)),
-        Effect.provideService(RuntimeContext, runtime),
-        Effect.catchCause((cause) => {
+      ExecutionHost.intent(flow, { executionId, payload: payload as never })
+        |> Effect.flatMap(%, (intent) => objects.getByName(executionId).start(intent))
+        |> Effect.provideService(%, RuntimeContext, runtime)
+        |> Effect.catchCause(%, (cause) => {
           const error = Cause.squash(cause)
           return Effect.fail(
             Predicate.isTagged(error, "@smthrs/platform-cloudflare/IntentConflict")
@@ -117,7 +117,6 @@ export const starter = effect (objects: Objects) => {
               : new Flows.StartUnavailable({ errorCode: codeOf(error) })
           )
         })
-      )
   })
 }
 
@@ -136,10 +135,9 @@ export const answerer = effect (objects: Answerers) => {
   const runtime = try RuntimeContext
   return Flows.TaskAnswers.of({
     answer: (executionId, task, value) =>
-      objects.getByName(executionId).answer(task, value).pipe(
-        Effect.provideService(RuntimeContext, runtime),
-        Effect.catchCause((cause) => Effect.fail(new Flows.AnswerUnavailable({ errorCode: codeOf(Cause.squash(cause)) })))
-      )
+      objects.getByName(executionId).answer(task, value)
+        |> Effect.provideService(%, RuntimeContext, runtime)
+        |> Effect.catchCause(%, (cause) => Effect.fail(new Flows.AnswerUnavailable({ errorCode: codeOf(Cause.squash(cause)) })))
   })
 }
 
@@ -197,7 +195,7 @@ const object = <E, R>(
       // the deployment places them (`FLOW_EXECUTION_LOCATION`, worker/Placement.ts).
       const executions = Placement.placed(
         (try Cloudflare.DurableObject) as Cloudflare.DurableObject<FlowExecutionShape>,
-        try Placement.location.pipe(Effect.orDie)
+        try (Placement.location |> Effect.orDie(%))
       )
       const hyperdrive = try Cloudflare.Hyperdrive.Connect(connection)
       const database = Layer.unwrap(
@@ -208,10 +206,10 @@ const object = <E, R>(
       )
       // Sign-in's role checks (`auth/RecheckRole`) run here too when sign-in is configured. They write the app's own
       // tables, so they reach Postgres through the app's client, not the engine's schema.
-      const signIn = try SignIn.configured().pipe(Effect.provide(FetchHttpClient.layer), Effect.orDie)
-      const roleFreshMs = try SessionStore.roleFreshMs.pipe(Effect.orDie)
+      const signIn = try (SignIn.configured() |> Effect.provide(%, FetchHttpClient.layer) |> Effect.orDie(%))
+      const roleFreshMs = try (SessionStore.roleFreshMs |> Effect.orDie(%))
       const appDatabase = Database.layer(hyperdrive.connectionString)
-      const compute = try CiCompute.settings.pipe(Effect.provide(FetchHttpClient.layer), Effect.orDie)
+      const compute = try (CiCompute.settings |> Effect.provide(%, FetchHttpClient.layer) |> Effect.orDie(%))
       const ledger = CiCompute.budget(appDatabase)
       const handles: Store<RuntimeContext> = {
         get: (key) => state.storage.get(key),
@@ -226,77 +224,82 @@ const object = <E, R>(
       )))
       // How long one alarm's drive keeps starting steps, under Cloudflare's 15-minute alarm limit
       // (docs/features/remote-flows.md#how-an-execution-runs).
-      const driveBudgetMs = try ExecutionHost.driveBudget.pipe(Effect.orDie)
+      const driveBudgetMs = try (ExecutionHost.driveBudget |> Effect.orDie(%))
       // The fleet's thresholds: stalls, waits, offline runners and run cost (docs/features/fleet.md#settings).
-      const fleet = try Fleet.settings.pipe(Effect.orDie)
+      const fleet = try (Fleet.settings |> Effect.orDie(%))
       // The longest command the TODO agent's run tool takes (docs/features/sandbox-tools.md#configuration).
-      const commandSeconds = try commandMaxSeconds.pipe(Effect.orDie)
+      const commandSeconds = try (commandMaxSeconds |> Effect.orDie(%))
       // How long a step waits on its command itself before the command goes on as its job (docs/features/sandbox-tools.md).
-      const stepWaitSeconds = try SandboxCommand.stepWaitSeconds.pipe(Effect.orDie)
+      const stepWaitSeconds = try (SandboxCommand.stepWaitSeconds |> Effect.orDie(%))
       // `repo/Clone` runs here when this deployment has a Code Storage organization (docs/features/repo.md#the-clone).
       // Its Index reads the file list into the same immutable cache RepoApi reads from.
-      const repoClone = try RepoConfig.cloneServices(
+      const repoClone = try (RepoConfig.cloneServices(
         appDatabase,
-        EdgeCache.layer({ name: "repo" }).pipe(Layer.orDie)
-      ).pipe(
-        Effect.provide(FetchHttpClient.layer),
-        Effect.orDie
+        EdgeCache.layer({ name: "repo" }) |> Layer.orDie(%)
       )
+        |> Effect.provide(%, FetchHttpClient.layer)
+        |> Effect.orDie(%))
       // Resync moves a published branch's Smithers branch on the deployment's forge (docs/features/branch-publish.md#resync).
       const forge = Layer.succeed(
         Forge,
-        try Effect.service(Forge).pipe(Effect.provide(Forge.layerConfig), Effect.provide(FetchHttpClient.layer))
+        try (Effect.service(Forge)
+          |> Effect.provide(%, Forge.layerConfig)
+          |> Effect.provide(%, FetchHttpClient.layer))
       )
       // The git loop's flows (`github/Apply`, `github/Reconcile`, `github/Write`, `triage/Run`) run here when the GitHub
       // App is configured (docs/features/issues.md#remote-flows). Triage decides with the `judge` model role, admitted
       // and metered in process as the model endpoint's calls are (docs/features/issues.md#triage).
       const repositories = options.repositories
-      const idleMs = (try SandboxKeep.idleSeconds.pipe(Effect.orDie)) * 1000
-      const creationSettings = try GitHubCreation.settings.pipe(Effect.orDie)
-      const github = try GitHubHost.ready(appDatabase).pipe(Effect.provide(FetchHttpClient.layer), Effect.orDie)
+      const idleMs = (try (SandboxKeep.idleSeconds |> Effect.orDie(%))) * 1000
+      const creationSettings = try (GitHubCreation.settings |> Effect.orDie(%))
+      const github = try (GitHubHost.ready(appDatabase)
+        |> Effect.provide(%, FetchHttpClient.layer)
+        |> Effect.orDie(%))
       // Each admitted call of a server seat starts its window's spend alert, as the endpoint's calls do: `spendAlerts`,
       // which only `alchemy dev` sets, to `false`, is `MODEL_SPEND_ALERTS`' default (docs/features/spend-alerts.md).
       // A person's own model answers their `todo` runs, its key opened under SECRETS_KEY for each call
       // (docs/features/personal-model.md#todo-runs).
       // What steps holding a person's credentials read: Config, here, as a step can't.
-      const credentials = try ModelFlows.captureCredentials.pipe(Effect.orDie)
-      const seats = try ModelSeats.local(appDatabase, {
+      const credentials = try (ModelFlows.captureCredentials |> Effect.orDie(%))
+      const seats = try (ModelSeats.local(appDatabase, {
         ...(options.spendAlerts === undefined ? {} : { alerts: options.spendAlerts }),
         ...(options.hostedModel === undefined ? {} : { hosted: options.hostedModel })
-      }).pipe(
-        Effect.provide(PersonalModels.layer(appDatabase).pipe(Layer.provide(SecretKeys.layerConfig))),
-        Effect.orDie
-      )
+      })
+        |> Effect.provide(%, PersonalModels.layer(appDatabase) |> Layer.provide(%, SecretKeys.layerConfig))
+        |> Effect.orDie(%))
       // A run's person, and whether the deployment pays for the calls their own model doesn't answer: only its own
       // Members' (ruling AUTH-8).
       const modelOwner = (personId: string) =>
         Effect.map(SessionStore.deploymentMember(personId), (deploymentPays) => ({ personId, deploymentPays }))
-      const ownedBy = (personId: string) => modelOwner(personId).pipe(Effect.map(Option.some))
+      const ownedBy = (personId: string) => modelOwner(personId) |> Effect.map(%, Option.some)
       // A `todo` run's committer.
       const todoOwner = (executionId: string) =>
-        TodoMachine.ownerOf(executionId).pipe(
-          Effect.flatMap(Option.match({ onNone: () => Effect.succeedNone, onSome: ownedBy })),
-          Effect.provide(appDatabase)
-        )
+        TodoMachine.ownerOf(executionId)
+          |> Effect.flatMap(%, Option.match({ onNone: () => Effect.succeedNone, onSome: ownedBy }))
+          |> Effect.provide(%, appDatabase)
       // `ops/SpendAlert` sends by email and Telegram through the deployment's providers, from its secrets
       // (docs/features/spend-alerts.md#channels).
-      const alertChannels = try AlertChannels.channelsConfig(options).pipe(Effect.orDie)
+      const alertChannels = try (AlertChannels.channelsConfig(options) |> Effect.orDie(%))
       // `ops/DatabaseLoad` reads Hyperdrive's pools too when the deployment has an analytics token (decision 0150).
-      const sales = try Sales.read.pipe(Effect.orDie)
-      const billing = StripeProvider.fromOption(try StripeProvider.configFromEnv.pipe(Effect.orDie))
-      const poolOptions = try HyperdrivePool.fromConfig.pipe(Effect.orDie)
+      const sales = try (Sales.read |> Effect.orDie(%))
+      const billing = StripeProvider.fromOption(try (StripeProvider.configFromEnv |> Effect.orDie(%)))
+      const poolOptions = try (HyperdrivePool.fromConfig |> Effect.orDie(%))
       const pool = Option.isSome(poolOptions)
-        ? try HyperdrivePool.make(poolOptions.value).pipe(Effect.provide(FetchHttpClient.layer), Effect.orDie)
+        ? try (HyperdrivePool.make(poolOptions.value)
+          |> Effect.provide(%, FetchHttpClient.layer)
+          |> Effect.orDie(%))
         : undefined
       // `domain/Verify` and `domain/Remove` reach the deployment's domain provider (docs/features/domains.md).
-      const domains = try DomainsConfig.provider(options).pipe(Effect.provide(FetchHttpClient.layer), Effect.orDie)
+      const domains = try (DomainsConfig.provider(options)
+        |> Effect.provide(%, FetchHttpClient.layer)
+        |> Effect.orDie(%))
       // `terminal/Open` wakes a branch's machine, its `SandboxObject` (docs/features/branch-workspace.md#opening-a-terminal).
       const sandboxObjects = (try BranchSandboxes.SandboxObject) as Cloudflare.DurableObject<
         BranchSandboxes.SandboxObjectShape
       >
       // A `ci/job` naming a job machine runs on that machine's objects (docs/features/ci.md#machines): the gate's,
       // when the deployment declares it.
-      const declaredMachines = try JobMachines.declared.pipe(Effect.orDie)
+      const declaredMachines = try (JobMachines.declared |> Effect.orDie(%))
       const machineObjects = BranchSandboxes.namespaces(
         sandboxObjects,
         declaredMachines.includes(JobMachines.GATE)
@@ -319,14 +322,15 @@ const object = <E, R>(
             flows: {
               ...flows,
               registration: Layer.unwrap(Effect.map(flowStarter, (started) =>
-                flows.registration.pipe(
-                  Layer.provide(Layer.succeed(Flows.FlowStarter, started)),
-                  Layer.provide(Layer.succeed(GitHubCreation.Settings, creationSettings)),
-                  Layer.provide(Layer.succeed(Conversations.homeRepositoryNames, options.homeRepository))
-                )))
+                flows.registration
+                  |> Layer.provide(%, Layer.succeed(Flows.FlowStarter, started))
+                  |> Layer.provide(%, Layer.succeed(GitHubCreation.Settings, creationSettings))
+                  |> Layer.provide(%, Layer.succeed(Conversations.homeRepositoryNames, options.homeRepository))))
             },
             driveBudgetMs,
-            canStart: (intent) => TodoRuns.canStart(intent).pipe(Effect.provide(appDatabase), Effect.orDie),
+            canStart: (intent) => TodoRuns.canStart(intent)
+              |> Effect.provide(%, appDatabase)
+              |> Effect.orDie(%),
             router: {
               // Record each feed redaction round's execution and cursor on the barrier.
               start: RedactFeed.recordingHandoffs(
@@ -337,72 +341,65 @@ const object = <E, R>(
             },
             // The schedules' tick needs `triggers/Tick` registered: only a host with the GitHub App has it.
             afterAlarm: Effect.flatMap(flowStarter, (started) =>
-              Effect.andThen(sampleLoad, Option.isSome(github) ? tick : Effect.void).pipe(
-                Effect.provideService(Flows.FlowStarter, started)
-              )),
+              Effect.andThen(sampleLoad, Option.isSome(github) ? tick : Effect.void)
+                |> Effect.provideService(%, Flows.FlowStarter, started)),
             // A repository's run settles its row from the engine's status and its reported result (docs/features/actions.md), and a `todo` run
             // that ended in a defect fails its TODO `crashed` and starts the TODOs that frees (docs/features/todos.md).
             // A failure of either fails the settlement, so the object retries both with backoff and keeps the run until
             // both succeed; both run on every attempt.
             settled: (executionId) =>
               Effect.all([
-                Effect.exit(RepoRuns.settle(executionId, database, RepoFlow.reportedFailure(executionId, database)).pipe(
-                  Effect.tap((settled) => Option.isSome(settled) && settled.value !== "stopped"
+                Effect.exit(RepoRuns.settle(executionId, database, RepoFlow.reportedFailure(executionId, database))
+                  |> Effect.tap(%, (settled) => Option.isSome(settled) && settled.value !== "stopped"
                     ? Effect.flatMap(flowStarter, (started) => CiPerformance.inspect(executionId, started, database))
-                    : Effect.void),
-                  Effect.provide(appDatabase),
-                  Effect.asVoid,
-                  Effect.tapCause((cause) =>
-                    Effect.logWarning("repo.run.settle").pipe(
-                      Effect.annotateLogs({
+                    : Effect.void)
+                  |> Effect.provide(%, appDatabase)
+                  |> Effect.asVoid(%)
+                  |> Effect.tapCause(%, (cause) =>
+                    Effect.logWarning("repo.run.settle")
+                      |> Effect.annotateLogs(%, {
                         runId: executionId,
                         outcome: "failed",
                         errorCode: codeOf(Cause.squash(cause))
                       })
-                    )
-                  )
-                )),
+                  )),
                 Effect.flatMap(
                   flowStarter,
                   (started) => TodoRuns.settleCrashed(executionId, database, FleetAlert.startWith(started))
-                ).pipe(
-                  Effect.provide(appDatabase),
-                  Effect.flatMap((starts) =>
+                )
+                  |> Effect.provide(%, appDatabase)
+                  |> Effect.flatMap(%, (starts) =>
                     Effect.flatMap(flowStarter, (started) =>
                       Effect.forEach(starts, (start) =>
                         started.start(Todo.Todo, { executionId: todoExecutionId(start.attemptId), payload: start })
-                          .pipe(
-                            Effect.catchTag("@smthrs/mvp/flows/StartConflict", () =>
-                              Effect.void)
-                          ), { discard: true }))
-                  ),
+                            |> Effect.catchTag(%, "@smthrs/mvp/flows/StartConflict", () =>
+                              Effect.void), { discard: true }))
+                  )
                   // A retry reports again: the writer answers the same report with the same starts (`repeated`), and
                   // starting one again changes nothing.
-                  Effect.tapCause((cause) =>
-                    Effect.logWarning("todo.crashed").pipe(
-                      Effect.annotateLogs({
+                  |> Effect.tapCause(%, (cause) =>
+                    Effect.logWarning("todo.crashed")
+                      |> Effect.annotateLogs(%, {
                         runId: executionId,
                         outcome: "failed",
                         errorCode: codeOf(Cause.squash(cause))
                       })
-                    )
                   )
-                )
-              ]).pipe(Effect.flatMap(([repo]) => repo), Effect.andThen(CiCompute.settle(handles, ledger, compute)))
+              ])
+                |> Effect.flatMap(%, ([repo]) => repo)
+                |> Effect.andThen(%, CiCompute.settle(handles, ledger, compute))
           })
         // Each wake of a branch's machine starts that generation's `sandbox/Keep` on its own object, once
         // (docs/features/sandbox-tools.md#sleep-and-wake); a job machine's keep names it, so it asks that machine.
         const keep: BranchSandboxes.Keep = (branchId, generation, machine) => {
           const executionId = keepExecutionId(branchId, generation)
           const payload = machine === undefined ? { branchId, generation } : { branchId, generation, machine }
-          return ExecutionHost.intent(SandboxKeep.Keep, { executionId, payload }).pipe(
-            Effect.flatMap((intent) => executions.getByName(executionId).start(intent)),
-            Effect.catchCause((cause) =>
-              Effect.logWarning("sandbox.keep.start").pipe(
-                Effect.annotateLogs({ branchId, generation, errorCode: codeOf(Cause.squash(cause)) })
-              )
+          return ExecutionHost.intent(SandboxKeep.Keep, { executionId, payload })
+            |> Effect.flatMap(%, (intent) => executions.getByName(executionId).start(intent))
+            |> Effect.catchCause(%, (cause) =>
+              Effect.logWarning("sandbox.keep.start")
+                |> Effect.annotateLogs(%, { branchId, generation, errorCode: codeOf(Cause.squash(cause)) })
             )
-          )
         }
         // `secret/Put` and `secret/Delete` write an Admin's sealed secrets (docs/features/secrets.md#writing), and
         // `model/Put` and `model/Delete` a person's own model (docs/features/personal-model.md#saving). The
@@ -467,20 +464,18 @@ const object = <E, R>(
             const runtime = try RuntimeContext
             const started = try flowStarter
             const judge = (enabledBy: string) =>
-              seats("judge", started, () => ownedBy(enabledBy).pipe(Effect.provide(appDatabase)))
+              seats("judge", started, () => ownedBy(enabledBy) |> Effect.provide(%, appDatabase))
             const services = GitHubHost.services(ready, {
               keys: Option.map(signIn, (configured) => configured.keys),
               refresh: (sessionId, generation) => {
                 const executionId = recheckExecutionId(sessionId, generation)
-                return ExecutionHost.intent(RecheckRole, { executionId, payload: { sessionId } }).pipe(
-                  Effect.flatMap((intent) => executions.getByName(executionId).start(intent)),
-                  Effect.provideService(RuntimeContext, runtime),
-                  Effect.catchCause((cause) =>
-                    Effect.logWarning("auth.role_check").pipe(
-                      Effect.annotateLogs({ sessionId, outcome: "not_started", errorCode: codeOf(Cause.squash(cause)) })
-                    )
+                return ExecutionHost.intent(RecheckRole, { executionId, payload: { sessionId } })
+                  |> Effect.flatMap(%, (intent) => executions.getByName(executionId).start(intent))
+                  |> Effect.provideService(%, RuntimeContext, runtime)
+                  |> Effect.catchCause(%, (cause) =>
+                    Effect.logWarning("auth.role_check")
+                      |> Effect.annotateLogs(%, { sessionId, outcome: "not_started", errorCode: codeOf(Cause.squash(cause)) })
                   )
-                )
               }
             }, judge)
             return {
@@ -488,32 +483,29 @@ const object = <E, R>(
               // A head's review is its TODO owner's, on the `review` role (`hard` tier, decision 0107): their own model
               // reviews it when they saved one (decision 0099).
               reviewerFor: (ownerId: string) =>
-                seats("review", started, () => ownedBy(ownerId).pipe(Effect.provide(appDatabase))),
+                seats("review", started, () => ownedBy(ownerId) |> Effect.provide(%, appDatabase)),
               // The review flow's agents evaluate their cells in the QuickJS build this Worker bundles.
               reviewAgent: AgentSandbox.defaults,
               invalidateTodo: (stop: typeof TodoBaseClosed.Request.Type) =>
                 ExecutionHost.intent(TodoBaseClosed.Invalidate, {
                   executionId: `todo-closed:${stop.attemptId}`,
                   payload: stop
-                }).pipe(
-                  Effect.flatMap((intent) => executions.getByName(intent.executionId).start(intent)),
-                  Effect.provideService(RuntimeContext, runtime)
-                ),
+                })
+                  |> Effect.flatMap(%, (intent) => executions.getByName(intent.executionId).start(intent))
+                  |> Effect.provideService(%, RuntimeContext, runtime),
               startApply: (request: Parameters<NonNullable<GitHubApply.Services["startApply"]>>[0]) => {
                 const executionId = applyExecutionId(request.deliveryId)
-                return ExecutionHost.intent(GitHubApply.Apply, { executionId, payload: request }).pipe(
-                  Effect.flatMap((intent) => executions.getByName(executionId).start(intent)),
-                  Effect.provideService(RuntimeContext, runtime)
-                )
+                return ExecutionHost.intent(GitHubApply.Apply, { executionId, payload: request })
+                  |> Effect.flatMap(%, (intent) => executions.getByName(executionId).start(intent))
+                  |> Effect.provideService(%, RuntimeContext, runtime)
               },
               signalTodo: (executionId: string, number: number) =>
-                executions.getByName(executionId).signal(pullClosed(number).name).pipe(
-                  Effect.provideService(RuntimeContext, runtime)
-                ),
+                executions.getByName(executionId).signal(pullClosed(number).name)
+                  |> Effect.provideService(%, RuntimeContext, runtime),
               onMerged: (merged: { readonly repository: { readonly id: string; readonly owner: string; readonly name: string }; readonly mergeSha: string; readonly pullNumber: number }) =>
-                Effect.gen(function* () {
-                  const sql = yield* SqlClient.SqlClient
-                  const rows = yield* sql<{ readonly base_ref: string; readonly author_login: string | null }>`
+                effect {
+                  const sql = try SqlClient.SqlClient
+                  const rows = try sql<{ readonly base_ref: string; readonly author_login: string | null }>`
                     SELECT p.base_ref, i.author_login
                     FROM pulls p
                     LEFT JOIN items i ON i.id = p.item_id
@@ -523,7 +515,7 @@ const object = <E, R>(
                   const baseRef = rows[0]?.base_ref ?? "main"
                   const authorLogin = rows[0]?.author_login ?? null
                   if (authorLogin !== null && authorLogin.length > 0) {
-                    yield* Effect.ignore(
+                    try Effect.ignore(
                       RepoStateStore.recordContribution({
                         owner: merged.repository.owner,
                         name: merged.repository.name,
@@ -533,13 +525,13 @@ const object = <E, R>(
                     )
                   }
                   // Verify the PR base matches the repository's configured default branch before dispatching trusted post-merge flows.
-                  const repoRows = yield* sql<{ readonly default_branch: string }>`
+                  const repoRows = try sql<{ readonly default_branch: string }>`
                     SELECT default_branch FROM repositories WHERE id = ${merged.repository.id} LIMIT 1
                   `
                   const defaultBranch = repoRows[0]?.default_branch ?? "main"
                   if (baseRef !== defaultBranch) return
                   const delivery = `post-merge-${merged.mergeSha}`
-                  const intent = yield* ExecutionHost.intent(CiDispatch.Dispatch, {
+                  const intent = try ExecutionHost.intent(CiDispatch.Dispatch, {
                     executionId: delivery,
                     payload: {
                       delivery,
@@ -554,24 +546,21 @@ const object = <E, R>(
                       trusted: true,
                     },
                   })
-                  yield* executions.getByName(delivery).start(intent)
-                  yield* Effect.logInfo("github.merge.post_merge_dispatched").pipe(
-                    Effect.annotateLogs({
+                  try executions.getByName(delivery).start(intent)
+                  try (Effect.logInfo("github.merge.post_merge_dispatched")
+                    |> Effect.annotateLogs(%, {
                       repo: `${merged.repository.owner}/${merged.repository.name}`,
                       pullNumber: merged.pullNumber,
                       mergeSha: merged.mergeSha,
                       baseRef,
-                    }),
+                    }))
+                }
+                  |> Effect.provide(%, appDatabase)
+                  |> Effect.provideService(%, RuntimeContext, runtime)
+                  |> Effect.catch(%, (cause) =>
+                    Effect.logWarning("github.merge.post_merge_failed")
+                      |> Effect.annotateLogs(%, { errorCode: codeOf(cause), mergeSha: merged.mergeSha }),
                   )
-                }).pipe(
-                  Effect.provide(appDatabase),
-                  Effect.provideService(RuntimeContext, runtime),
-                  Effect.catch((cause) =>
-                    Effect.logWarning("github.merge.post_merge_failed").pipe(
-                      Effect.annotateLogs({ errorCode: codeOf(cause), mergeSha: merged.mergeSha }),
-                    ),
-                  ),
-                )
             }
           }
         // The coding factory's `todo` run and a head's checks (docs/features/todos.md#the-run) need the App: they make
@@ -590,35 +579,31 @@ const object = <E, R>(
               ...built,
               credentials,
               requireCodingSeat: (personId: string) =>
-                modelOwner(personId).pipe(
-                  Effect.provide(appDatabase),
-                  Effect.flatMap(seats("coding").requireSeat),
-                  Effect.provideService(RuntimeContext, runtime)
-                ),
+                modelOwner(personId)
+                  |> Effect.provide(%, appDatabase)
+                  |> Effect.flatMap(%, seats("coding").requireSeat)
+                  |> Effect.provideService(%, RuntimeContext, runtime),
               fleet: { settings: fleet, raise },
               overflow: (due: Overflow.Due) => Effect.asVoid(sandboxes.wake(Overflow.boxBranch(due.repoId))),
               cancel: (executionId: string) =>
-                executions.getByName(executionId).cancel().pipe(Effect.provideService(RuntimeContext, runtime)),
+                executions.getByName(executionId).cancel() |> Effect.provideService(%, RuntimeContext, runtime),
               // cancel persists the receiver's permanent tombstone before
               // returning. With the admission gate closed, an absent engine
               // row can safely settle as stopped. Active runs settle on alarm.
               cancelHosted: (executionId: string) =>
-                executions.getByName(executionId).cancel().pipe(
-                  Effect.andThen(RepoRuns.settle(executionId, database, RepoFlow.reportedFailure(executionId, database))),
-                  Effect.asVoid,
-                  Effect.provideService(RuntimeContext, runtime)
-                ),
+                executions.getByName(executionId).cancel()
+                  |> Effect.andThen(%, RepoRuns.settle(executionId, database, RepoFlow.reportedFailure(executionId, database)))
+                  |> Effect.asVoid(%)
+                  |> Effect.provideService(%, RuntimeContext, runtime),
               runEnded: (executionId: string) =>
                 TodoDrop.runEnded(Layer.unwrap(Effect.map(
                   hyperdrive.connectionString,
                   (url) => ExecutionHost.readDatabase(Redacted.value(url), ExecutionHost.ENGINE_SCHEMA)
-                )))(executionId).pipe(Effect.provideService(RuntimeContext, runtime)),
+                )))(executionId) |> Effect.provideService(%, RuntimeContext, runtime),
               start: Todo.admission((flow, options) =>
                 ExecutionHost.intent(flow, { executionId: options.executionId, payload: options.payload as never })
-                  .pipe(
-                    Effect.flatMap((intent) => executions.getByName(options.executionId).start(intent)),
-                    Effect.provideService(RuntimeContext, runtime)
-                  )
+                    |> Effect.flatMap(%, (intent) => executions.getByName(options.executionId).start(intent))
+                    |> Effect.provideService(%, RuntimeContext, runtime)
               )
             }
           }
@@ -631,9 +616,9 @@ const object = <E, R>(
             } }
             : {}
         const dispatchServices = <GE, GR>(ready: GitHubHost.Ready<GE, GR>) =>
-          todoServices(ready).pipe(Effect.map((services) => ({ ...services, repositories, ...hostedPolicy(ready) })))
+          todoServices(ready) |> Effect.map(%, (services) => ({ ...services, repositories, ...hostedPolicy(ready) }))
         const scheduleServices = <GE, GR>(ready: GitHubHost.Ready<GE, GR>) =>
-          dispatchServices(ready).pipe(Effect.map((services) => ({ ...services, store: triggerStore })))
+          dispatchServices(ready) |> Effect.map(%, (services) => ({ ...services, store: triggerStore }))
         const withGitHub = <ROut, FE, FR>(flows: ExecutionHost.Flows<ROut, FE, FR>) =>
           Option.isSome(github)
             ? hostFor(
@@ -659,12 +644,11 @@ const object = <E, R>(
                             keys: Option.map(signIn, (configured) => configured.keys),
                             refresh: (sessionId: string, generation: number) => {
                               const executionId = recheckExecutionId(sessionId, generation)
-                              return ExecutionHost.intent(RecheckRole, { executionId, payload: { sessionId } }).pipe(
-                                Effect.flatMap((intent) => executions.getByName(executionId).start(intent)),
-                                Effect.asVoid,
-                                Effect.catchCause(() => Effect.void),
-                                Effect.provideService(RuntimeContext, execRuntime),
-                              )
+                              return ExecutionHost.intent(RecheckRole, { executionId, payload: { sessionId } })
+                                |> Effect.flatMap(%, (intent) => executions.getByName(executionId).start(intent))
+                                |> Effect.asVoid(%)
+                                |> Effect.catchCause(%, () => Effect.void)
+                                |> Effect.provideService(%, RuntimeContext, execRuntime)
                             },
                           }
                         },
@@ -698,16 +682,24 @@ const object = <E, R>(
           ? withGitHub(ExecutionHost.withRepoClone(base, repoClone.value))
           : withGitHub(base)
         return {
-          start: (intent: ExecutionObject.Intent) => host.start(intent).pipe(Effect.provide(logs)),
-          signal: (deferredName: string) => host.signal(deferredName).pipe(Effect.provide(logs)),
-          answer: (task: string, value: typeof Schema.Json.Type) => host.answer(task, value).pipe(Effect.provide(logs)),
-          wake: () => host.wake().pipe(Effect.provide(logs)),
-          repositoryRun: () => host.repositoryRun.pipe(Effect.map(Option.getOrNull), Effect.provide(logs)),
-          cancel: () => host.cancel().pipe(Effect.provide(logs)),
+          start: (intent: ExecutionObject.Intent) => host.start(intent) |> Effect.provide(%, logs),
+          signal: (deferredName: string) => host.signal(deferredName) |> Effect.provide(%, logs),
+          answer: (task: string, value: typeof Schema.Json.Type) => host.answer(task, value) |> Effect.provide(%, logs),
+          wake: () => host.wake() |> Effect.provide(%, logs),
+          repositoryRun: () => host.repositoryRun
+            |> Effect.map(%, Option.getOrNull)
+            |> Effect.provide(%, logs),
+          cancel: () => host.cancel() |> Effect.provide(%, logs),
           // A failure still throws, so Cloudflare retries the alarm, and is recorded by its flags and category first
           // (worker/DurableObjectFailure.vibe): an instance Cloudflare replaced mid-alarm fails its I/O.
-          advance: () => host.alarm().pipe(Effect.asVoid, recorded("FlowExecution", "advance"), Effect.provide(logs)),
-          alarm: () => host.alarm().pipe(Effect.asVoid, recorded("FlowExecution", "alarm"), Effect.provide(logs))
+          advance: () => host.alarm()
+            |> Effect.asVoid(%)
+            |> recorded("FlowExecution", "advance")(%)
+            |> Effect.provide(%, logs),
+          alarm: () => host.alarm()
+            |> Effect.asVoid(%)
+            |> recorded("FlowExecution", "alarm")(%)
+            |> Effect.provide(%, logs)
         }
       })
     }

@@ -11,10 +11,9 @@ export const saveAt = (origin: string) => ({ project, personId }: typeof SavePro
   withSpan(effect {
     const http = try HttpClient.HttpClient
     const saved = try result(timeout(effect {
-      const request = HttpClientRequest.post(origin + PROJECTS_ROUTE).pipe(
-        HttpClientRequest.setHeader(PROJECT_PERSON_HEADER, personId),
-        HttpClientRequest.bodyJsonUnsafe({ project }),
-      )
+      const request = HttpClientRequest.post(origin + PROJECTS_ROUTE)
+        |> HttpClientRequest.setHeader(%, PROJECT_PERSON_HEADER, personId)
+        |> HttpClientRequest.bodyJsonUnsafe(%, { project })
       const response = try http.execute(request)
       try annotateCurrentSpan({ "http.response.status_code": response.status })
       if (response.status === 401) throw new ProjectAddFailed({ code: "sign_in" })
@@ -28,13 +27,13 @@ export const saveAt = (origin: string) => ({ project, personId }: typeof SavePro
     }, "5 seconds"))
     if (saved._tag === "Success") {
       try Metric.update(Metric.withAttributes(writes, { outcome: "saved" }), 1)
-      try logInfo("projects.add").pipe(annotateLogs({ outcome: "saved" }))
+      try (logInfo("projects.add") |> annotateLogs(%, { outcome: "saved" }))
       return saved.success
     }
     const failure = saved.failure instanceof ProjectAddFailed ? saved.failure : new ProjectAddUnavailable()
     const outcome = failure instanceof ProjectAddFailed ? failure.code : "unavailable"
     try Metric.update(Metric.withAttributes(writes, { outcome }), 1)
-    try logWarning("projects.add").pipe(annotateLogs({ outcome }))
+    try (logWarning("projects.add") |> annotateLogs(%, { outcome }))
     throw failure
   }, "projects.add")
 

@@ -51,19 +51,19 @@ export interface Lane {
   readonly stopped: Deferred.Deferred<void>
   /** Preventing causes, including entry-local failures, replayed for the notification follower. */
   readonly failures: Stream.Stream<string>
-  readonly report: (code: string) => Effect.Effect<void>
+  readonly report: (code: string) => void!!
   /**
    * Stops every follower on the lane for the failure `code` ({@link STOPPING_FAILURES}), recorded once however many
    * summaries fail that way: `timeline.summary.stopped` and {@link summaryStops}. Uninterruptible: stopping ends the
    * window's stream, whose scope holds the fiber that stops it.
    */
-  readonly stop: (code: string) => Effect.Effect<void>
+  readonly stop: (code: string) => void!!
   /** Why it stopped, once it has: what the rail and the toast say (src/features/timeline/notice.ts). */
   readonly stoppedFor: () => string | undefined
 }
 
 /** A tab's lane: made once, shared by its home and branch conversations. */
-export const makeLane: Effect.Effect<Lane> = effect {
+export const makeLane: Lane!! = effect {
   const stopped = (try Deferred.make<void>())
   const failures = (try SubscriptionRef.make<ReadonlyArray<string>>([]))
   const report = (code: string) => code === "taken" ? Effect.void : SubscriptionRef.update(failures, codes => codes.includes(code) ? codes : [...codes, code])
@@ -74,10 +74,10 @@ export const makeLane: Effect.Effect<Lane> = effect {
       // Before the stop is seen: a follower reads why as soon as it wakes.
       if (cause === undefined) cause = code
       if (!(try Deferred.succeed(stopped, undefined))) return
-      try (Effect.logWarning("timeline.summary.stopped").pipe(Effect.annotateLogs({ code })))
+      try (Effect.logWarning("timeline.summary.stopped") |> Effect.annotateLogs(%, { code }))
       try Metric.update(summaryStops, 1)
     })
-  return { permits: (try Semaphore.make(SUMMARIES_AT_ONCE)), pending: new Set<string>(), settled: new Set<string>(), failures: SubscriptionRef.changes(failures).pipe(Stream.flattenIterable), report, stopped, stop, stoppedFor: () => cause }
+  return { permits: (try Semaphore.make(SUMMARIES_AT_ONCE)), pending: new Set<string>(), settled: new Set<string>(), failures: SubscriptionRef.changes(failures) |> Stream.flattenIterable(%), report, stopped, stop, stoppedFor: () => cause }
 }
 
 /** A row of the conversation's window, as far as a summary reads it: chat's `latest` query gives these. */
@@ -95,7 +95,7 @@ export interface Shown {
 export interface Window {
   readonly changes: (options?: { readonly initial?: boolean }) => Stream.Stream<ReadonlyArray<Collection.Change<Shown>>>
   /** Everything in it, oldest first: what comes before a question. */
-  readonly toArray?: Effect.Effect<ReadonlyArray<Shown>>
+  readonly toArray?: ReadonlyArray<Shown>!!
 }
 
 /**
@@ -138,12 +138,12 @@ export const followSummaries = (
       // Once per lane: the first failure stops it; a turn that was already running may fail the same way after.
       try lane.stop(result.error.code)
     })
-  try Effect.scoped(window.changes({ initial: true }).pipe(
-    Stream.map(changes => [...changes].reverse()),
-    Stream.flattenIterable,
-    Stream.filter(change => change.type !== "delete" && (change.value.role === "assistant" || change.value.role === "user") && change.value.status === "done" && change.value.text.trim() !== ""),
-    Stream.interruptWhen(Deferred.await(stopped)),
-    Stream.runForEachWhile(change => effect {
+  try Effect.scoped(window.changes({ initial: true })
+    |> Stream.map(%, changes => [...changes].reverse())
+    |> Stream.flattenIterable(%)
+    |> Stream.filter(%, change => change.type !== "delete" && (change.value.role === "assistant" || change.value.role === "user") && change.value.status === "done" && change.value.text.trim() !== "")
+    |> Stream.interruptWhen(%, Deferred.await(stopped))
+    |> Stream.runForEachWhile(%, change => effect {
       if ((try Deferred.isDone(stopped))) return false
       try (effect {
         const row = change.value
@@ -152,33 +152,29 @@ export const followSummaries = (
         if (lane.pending.has(revision) || lane.settled.has(revision)) return
         lane.pending.add(revision)
         try Effect.ensuring(summarize(row, revision), Effect.sync(() => lane.pending.delete(revision)))
-      }.pipe(
-        Effect.catch(effect (error) => {
-          try (Effect.logWarning("timeline.summary.unavailable").pipe(
-            Effect.annotateLogs({
+      }
+        |> Effect.catch(%, effect (error) => {
+          try (Effect.logWarning("timeline.summary.unavailable")
+            |> Effect.annotateLogs(%, {
               feature: "timeline",
               errorCode: (try sync(() => codeOf(error))),
               reason: error.reason,
-            }),
-            Effect.andThen(lane.report(`dispatch:${error.reason}`)),
-          ))
-        }),
-        Effect.catchDefect(effect (defect) => {
-          try (Effect.logWarning("timeline.summary.defect").pipe(
-            Effect.annotateLogs({ feature: "timeline", errorCode: (try sync(() => codeOf(defect))) }),
-            Effect.andThen(lane.report("defect")),
-          ))
-        }),
-        Effect.forkScoped({ startImmediately: true }),
-      ))
+            })
+            |> Effect.andThen(%, lane.report(`dispatch:${error.reason}`)))
+        })
+        |> Effect.catchDefect(%, effect (defect) => {
+          try (Effect.logWarning("timeline.summary.defect")
+            |> Effect.annotateLogs(%, { feature: "timeline", errorCode: (try sync(() => codeOf(defect))) })
+            |> Effect.andThen(%, lane.report("defect")))
+        })
+        |> Effect.forkScoped(%, { startImmediately: true }))
       return true
-    }),
-  ))
+    }))
 }
 
 /** The whole conversation, as phases read it: chat's `everything` query gives these. */
 export interface Everything {
-  readonly toArray: Effect.Effect<ReadonlyArray<PhaseRow & { readonly arc?: string | null | undefined }>>
+  readonly toArray: ReadonlyArray<PhaseRow & { readonly arc?: string | null | undefined }>!!
   readonly changes: Window["changes"]
 }
 
@@ -191,11 +187,11 @@ export const PHASES_SETTLE = Duration.seconds(3)
  * tab, the server's claim makes it one call for everyone, and a closed span is never read again.
  */
 export const followPhases = (everything: Everything, dispatch: FlowDispatch["Service"], lane: Lane) =>
-  Effect.scoped(everything.changes({ initial: true }).pipe(
-    Stream.filter(changes => changes.some(change => change.value.status === "done" || change.value.status === "failed")),
-    Stream.debounce(PHASES_SETTLE),
-    Stream.interruptWhen(Deferred.await(lane.stopped)),
-    Stream.runForEach(() => effect {
+  Effect.scoped(everything.changes({ initial: true })
+    |> Stream.filter(%, changes => changes.some(change => change.value.status === "done" || change.value.status === "failed"))
+    |> Stream.debounce(%, PHASES_SETTLE)
+    |> Stream.interruptWhen(%, Deferred.await(lane.stopped))
+    |> Stream.runForEach(%, () => effect {
       const rows = (try everything.toArray)
       const plans = try sync(() => [planOf(exchangeUnits(rows), 1), planOf(phaseUnits(rows), 2)])
       for (const plan of plans) {
@@ -207,16 +203,14 @@ export const followPhases = (everything: Everything, dispatch: FlowDispatch["Ser
         if (!STOPPING_FAILURES.includes(result.error.code)) continue
         try lane.stop(result.error.code)
       }
-    }.pipe(
-      Effect.catch(effect (error) => {
-        try (Effect.logWarning("timeline.summary.unavailable").pipe(
-          Effect.annotateLogs({ feature: "timeline", errorCode: (try sync(() => codeOf(error))), reason: error.reason }), Effect.andThen(lane.report(`dispatch:${error.reason}`)),
-        ))
-      }),
-      Effect.catchDefect(effect (defect) => {
-        try (Effect.logWarning("timeline.summary.defect").pipe(
-          Effect.annotateLogs({ feature: "timeline", errorCode: (try sync(() => codeOf(defect))) }), Effect.andThen(lane.report("defect")),
-        ))
-      }),
-    )),
-  ))
+    }
+      |> Effect.catch(%, effect (error) => {
+        try (Effect.logWarning("timeline.summary.unavailable")
+          |> Effect.annotateLogs(%, { feature: "timeline", errorCode: (try sync(() => codeOf(error))), reason: error.reason })
+          |> Effect.andThen(%, lane.report(`dispatch:${error.reason}`)))
+      })
+      |> Effect.catchDefect(%, effect (defect) => {
+        try (Effect.logWarning("timeline.summary.defect")
+          |> Effect.annotateLogs(%, { feature: "timeline", errorCode: (try sync(() => codeOf(defect))) })
+          |> Effect.andThen(%, lane.report("defect")))
+      })))

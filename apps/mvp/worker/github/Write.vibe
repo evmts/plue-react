@@ -115,7 +115,7 @@ export const Write = Flow.make("github/Write", {
   success: Written,
   error: WriteUnavailable,
   body: Node.capture({ send: Send.name, giveUp: GiveUp.name }, (request) =>
-    Send.call(request).pipe(Node.catch({ onFailure: () => GiveUp.call(request) }))),
+    Send.call(request) |> Node.catch(%, { onFailure: () => GiveUp.call(request) })),
 })
 
 /** The wait GitHub asked for, when a failure says so. */
@@ -174,14 +174,13 @@ export const steps = <E, R>(services: Services<E, R>) => {
       try Metric.update(Metric.withAttributes(Metrics.writes, { op: write.op, outcome: settlement.status, token }), 1)
       try Metric.update(Metric.withAttributes(Metrics.writeMs, { op: write.op }), (try Clock.currentTimeMillis) - write.createdAt)
     }
-    try logWithLevel(settlement.status === "done" ? "Info" : "Warn")("github.write").pipe(
-      annotateLogs({
+    try (logWithLevel(settlement.status === "done" ? "Info" : "Warn")("github.write")
+      |> annotateLogs(%, {
         ...fields,
         outcome: settlement.status,
         settled: settledNow,
         ...(settlement.status === "done" ? { number: settlement.itemNumber } : { failure: settlement.failure }),
-      }),
-    )
+      }))
     return {
       status: settlement.status,
       itemNumber: settlement.status === "done" ? settlement.itemNumber : null,
@@ -192,7 +191,7 @@ export const steps = <E, R>(services: Services<E, R>) => {
     (effect {
       const found = try Store.writeOf(writeId)
       if (Option.isNone(found)) {
-        try logWarning("github.write").pipe(annotateLogs({ writeId, outcome: "missing" }))
+        try (logWarning("github.write") |> annotateLogs(%, { writeId, outcome: "missing" }))
         return { status: "missing", itemNumber: null } satisfies Written
       }
       const write = found.value
@@ -211,9 +210,9 @@ export const steps = <E, R>(services: Services<E, R>) => {
             unavailable = true
           } else {
             // Resolve from a fresh row or ask GitHub, with no write transaction/row locks held during the network read.
-            const current = try services.roles.resolve({ subject: { kind: "person", id: authority.personId },
+            const current = try (services.roles.resolve({ subject: { kind: "person", id: authority.personId },
               role: held.role, session: authority.sessionId, ...(authority.alias === undefined ? {} : { alias: authority.alias }) },
-              repositoryOf(held.repoId.replace(/^github\//, ""))).pipe(result)
+              repositoryOf(held.repoId.replace(/^github\//, ""))) |> result(%))
             if (current._tag === "Failure") {
               // An installation/configuration refusal supplies no locked, fresh role observation.
               if (CANT_ACT.has(current.failure.code)) unavailable = true
@@ -236,7 +235,7 @@ export const steps = <E, R>(services: Services<E, R>) => {
           if (JSON.stringify(locked.value.payload) !== JSON.stringify(payload)) {
             try Metric.update(Metric.withAttributes(Metrics.writeAuthority, { op: write.op, outcome: "superseded" }), 1)
             try annotateCurrentSpan({ "github.write.authority": "superseded" })
-            try logInfo("github.write.authority").pipe(annotateLogs({ outcome: "superseded" }))
+            try (logInfo("github.write.authority") |> annotateLogs(%, { outcome: "superseded" }))
             throw new WriteUnavailable({})
           }
           if (unavailable) throw new WriteUnavailable({})
@@ -263,14 +262,13 @@ export const steps = <E, R>(services: Services<E, R>) => {
       // A person's triage writes after every flow label or comment that passed its pin check before this write was
       // admitted.
       if (payload.op === "issue/triage" && (try TriageStore.flowWriteInFlight(write.repoId, payload.number))) {
-        try logInfo("github.write").pipe(
-          annotateLogs({ writeId, op: write.op, tokenKind: kind, outcome: "waiting", waitingFor: "flow_write" }),
-        )
+        try (logInfo("github.write")
+          |> annotateLogs(%, { writeId, op: write.op, tokenKind: kind, outcome: "waiting", waitingFor: "flow_write" }))
         throw new WriteUnavailable({ retryAfterMillis: LABEL_WAIT_MS })
       }
-      const token = try (write.via === "person"
+      const token = try ((write.via === "person"
         ? services.tokens.forSession(write.sessionId!)
-        : services.tokens.forInstallation(repository, "write")).pipe(result)
+        : services.tokens.forInstallation(repository, "write")) |> result(%))
       if (token._tag === "Failure") {
         const failure = tokenFailure(token.failure)
         if (failure !== undefined) return try settled(write, kind, { status: "refused", failure })
@@ -357,8 +355,8 @@ export const steps = <E, R>(services: Services<E, R>) => {
           )
           if (payload.reason === null) return { number: payload.number, githubId: null }
           return try comment(payload.number, payload.reason)
-        }).pipe(withToken(accessToken, services.apiBaseUrl))
-      const made = try onGitHub(token.success).pipe(result)
+        }) |> withToken(accessToken, services.apiBaseUrl)(%)
+      const made = try (onGitHub(token.success) |> result(%))
       if (made._tag === "Failure") {
         const classified = classify(made.failure)
         if (classified.kind === "refused") {
@@ -367,16 +365,15 @@ export const steps = <E, R>(services: Services<E, R>) => {
         if (classified.kind === "unknown") {
           try Metric.update(Metric.withAttributes(Metrics.writeUnknown, { op: write.op }), 1)
         }
-        try logWarning("github.write").pipe(
-          annotateLogs({ writeId, op: write.op, tokenKind: kind, outcome: classified.kind, errorCode: codeOf(made.failure) }),
-        )
+        try (logWarning("github.write")
+          |> annotateLogs(%, { writeId, op: write.op, tokenKind: kind, outcome: classified.kind, errorCode: codeOf(made.failure) }))
         throw new WriteUnavailable(retryAfter(made.failure))
       }
       // GitHub took it: read the issue back, then settle the write with its rows in one transaction. A read-back that
       // fails is tried again; the next attempt finds the write by its marker.
       const response = made.success
       if ("refused" in response && response.refused) return try settled(write, kind, { status: "refused", failure: "not_allowed" })
-      const fetched = try fetchIssue(repository, response.number).pipe(withToken(token.success, services.apiBaseUrl))
+      const fetched = try (fetchIssue(repository, response.number) |> withToken(token.success, services.apiBaseUrl)(%))
       const projected = project(repository, response.number, fetched)
       const written = try settled(
         write,
@@ -414,16 +411,15 @@ export const steps = <E, R>(services: Services<E, R>) => {
         try Metric.update(Metric.withAttributes(Metrics.triageOverrides, { from: before, to: payload.decision }), 1)
       }
       return written
-    }).pipe(
-      provideService(HttpClient.HttpClient, services.http),
-      Effect.provide(services.database),
-      Effect.catch(effect (error) => {
+    })
+      |> provideService(%, HttpClient.HttpClient, services.http)
+      |> Effect.provide(%, services.database)
+      |> Effect.catch(%, effect (error) => {
         if (error instanceof WriteUnavailable) throw error
         try annotateLogs(logWarning("github.write"), { writeId, outcome: "failed", errorCode: codeOf(error) })
         throw new WriteUnavailable(retryAfter(error))
-      }),
-      withSpan("github.write", { attributes: { "smithers.github.write": writeId } }),
-    )
+      })
+      |> withSpan(%, "github.write", { attributes: { "smithers.github.write": writeId } })
 
   const giveUp = ({ writeId }: typeof GiveUp.payloadSchema.Type) =>
     (effect {
@@ -435,11 +431,10 @@ export const steps = <E, R>(services: Services<E, R>) => {
       // retains unavailable authority, then executes the same guarded transaction after explicit reauthorization.
       if (found.value.payload.op === "triage/enable" || found.value.payload.op === "triage/pause") return try send({ writeId })
       return try settled(found.value, tokenKindOf(found.value), { status: "failed", failure: "unavailable" })
-    }).pipe(
-      Effect.provide(services.database),
-      mapError(() => new WriteUnavailable({})),
-      withSpan("github.write.give_up", { attributes: { "smithers.github.write": writeId } }),
-    )
+    })
+      |> Effect.provide(%, services.database)
+      |> mapError(%, () => new WriteUnavailable({}))
+      |> withSpan(%, "github.write.give_up", { attributes: { "smithers.github.write": writeId } })
 
   return { send, giveUp }
 }
@@ -453,5 +448,5 @@ export const registration = <E, R>(services: Services<E, R>) => {
       Send.toLayer(implementation.send, { implementationVersion: SEND_VERSION }),
       GiveUp.toLayer(implementation.giveUp),
     ),
-  ).pipe(Layer.provideMerge(Action.layerImplementations))
+  ) |> Layer.provideMerge(%, Action.layerImplementations)
 }

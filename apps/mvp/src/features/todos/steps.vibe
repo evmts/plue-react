@@ -75,9 +75,8 @@ export class TabTodos extends Context.Service<
         })
         return TabTodos.of({
           ask: ({ requester, call }) =>
-            ask(requester, call).pipe(
-              map(Option.map(({ door, output }) => ({ door, kept: output.kept, missing: output.issue === "missing" }))),
-            ),
+            ask(requester, call)
+              |> map(%, Option.map(({ door, output }) => ({ door, kept: output.kept, missing: output.issue === "missing" }))),
         })
       },
     )
@@ -127,7 +126,7 @@ export const keepDraft = (payload: {
   withSpan(effect {
     const startedAt = try Clock.currentTimeMillis
     const { executionId, requester, via } = try runOf
-    const draftId = try Uuid.v5(DRAFT_ID_NAMESPACE, executionId).pipe(orDie)
+    const draftId = try (Uuid.v5(DRAFT_ID_NAMESPACE, executionId) |> orDie(%))
     const [owner, name] = payload.repo.split("/") as [string, string]
     const { prompt } = payload
     const { door, outcome } = try askTab(requester, via, {
@@ -146,8 +145,8 @@ export const keepDraft = (payload: {
     })
     try Metric.update(Metric.withAttributes(drafts, { door, outcome }), 1)
     try annotateCurrentSpan({ draftId, via, door, outcome, fromIssue: payload.issue !== undefined })
-    try logWithLevel(outcome === "kept" ? "Info" : "Warn")("todos.draft").pipe(
-      annotateLogs({
+    try (logWithLevel(outcome === "kept" ? "Info" : "Warn")("todos.draft")
+      |> annotateLogs(%, {
         draftId,
         via,
         door,
@@ -155,8 +154,7 @@ export const keepDraft = (payload: {
         fromIssue: payload.issue !== undefined,
         durationMs: (try Clock.currentTimeMillis) - startedAt,
         feature: "todos",
-      }),
-    )
+      }))
     if (outcome !== "kept") throw new TodoStepRefused({ reason: outcome })
     return { draftId, status: "drafted", path: try sync(() => stackPath(owner, name)) } satisfies Drafted
   }, "todos.draft")
@@ -186,7 +184,7 @@ export const queueChange = (fields: Fields) =>
   withSpan(effect {
     const startedAt = try Clock.currentTimeMillis
     const { executionId, requester, via } = try runOf
-    const opId = try Uuid.v5(OP_ID_NAMESPACE, executionId).pipe(orDie)
+    const opId = try (Uuid.v5(OP_ID_NAMESPACE, executionId) |> orDie(%))
     const op: QueuedOp = fields.op === "commit"
       ? {
         id: opId,
@@ -207,8 +205,8 @@ export const queueChange = (fields: Fields) =>
       : try askTab(requester, via, { kind: "queue", op })
     try Metric.update(Metric.withAttributes(queued, { op: fields.op, door, outcome }), 1)
     try annotateCurrentSpan({ opId, op: fields.op, via, door, outcome })
-    try logWithLevel(outcome === "kept" ? "Info" : "Warn")("todos.queue").pipe(
-      annotateLogs({
+    try (logWithLevel(outcome === "kept" ? "Info" : "Warn")("todos.queue")
+      |> annotateLogs(%, {
         opId,
         op: fields.op,
         via,
@@ -216,8 +214,7 @@ export const queueChange = (fields: Fields) =>
         outcome,
         durationMs: (try Clock.currentTimeMillis) - startedAt,
         feature: "todos",
-      }),
-    )
+      }))
     if (outcome !== "kept") throw new TodoStepRefused({ reason: outcome })
     return { opId, status: "requested" } satisfies ChangeRequested
   }, "todos.queue")
@@ -244,9 +241,8 @@ export const inspectStatus = (origin: string, payload: { readonly repo: string; 
     const outcome = read._tag === "Success" ? read.success.kind : read.failure.reason
     try Metric.update(Metric.withAttributes(statusReads, { outcome }), 1)
     try annotateCurrentSpan({ outcome })
-    try logWithLevel(read._tag === "Success" ? "Info" : "Warn")("todos.inspect").pipe(
-      annotateLogs({ outcome, durationMs: (try Clock.currentTimeMillis) - startedAt, feature: "todos" }),
-    )
+    try (logWithLevel(read._tag === "Success" ? "Info" : "Warn")("todos.inspect")
+      |> annotateLogs(%, { outcome, durationMs: (try Clock.currentTimeMillis) - startedAt, feature: "todos" }))
     if (read._tag === "Failure") throw read.failure
     return read.success
   }, "todos.inspect")

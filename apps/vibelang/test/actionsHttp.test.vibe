@@ -10,7 +10,7 @@ import { TestClock } from "effect/testing"
 import { boundedBody, handle, type ActionsApi } from "../worker/ActionsHttp.vibe"
 import { Unreachable } from "../worker/Unreachable.vibe"
 
-const product = MockActions({ role: "viewer", actor: "person" }).pipe(Layer.provide(MockFactory))
+const product = MockActions({ role: "viewer", actor: "person" }) |> Layer.provide(%, MockFactory)
 effect function serve() {
   const actions = try Actions
   const api: ActionsApi = {
@@ -32,10 +32,12 @@ it.live("accepts a bounded chunked body, rejects overflow and foreign origins on
   provide NodeHttpServer.layerTest, product {
     try serve()
     const http = try HttpClient.HttpClient
-    const accepted = try http.execute(HttpClientRequest.post("/api/actions/runs").pipe(HttpClientRequest.bodyStream(Stream.make(encoded(valid)))))
-    const overflow = try http.execute(HttpClientRequest.post("/api/actions/runs").pipe(HttpClientRequest.bodyStream(Stream.make(encoded("x".repeat(32001))))))
-    const rerun = try http.execute(HttpClientRequest.post("/api/actions/runs/achunked/rerun").pipe(HttpClientRequest.bodyStream(Stream.make(encoded("x".repeat(32001))))))
-    const origin = try http.execute(HttpClientRequest.post("/api/actions/runs").pipe(HttpClientRequest.bodyText(valid), HttpClientRequest.setHeader("origin", "https://foreign.invalid")))
+    const accepted = try http.execute(HttpClientRequest.post("/api/actions/runs") |> HttpClientRequest.bodyStream(%, Stream.make(encoded(valid))))
+    const overflow = try http.execute(HttpClientRequest.post("/api/actions/runs") |> HttpClientRequest.bodyStream(%, Stream.make(encoded("x".repeat(32001)))))
+    const rerun = try http.execute(HttpClientRequest.post("/api/actions/runs/achunked/rerun") |> HttpClientRequest.bodyStream(%, Stream.make(encoded("x".repeat(32001)))))
+    const origin = try http.execute(HttpClientRequest.post("/api/actions/runs")
+      |> HttpClientRequest.bodyText(%, valid)
+      |> HttpClientRequest.setHeader(%, "origin", "https://foreign.invalid"))
     try Effect.try(() => {
       expect(accepted.status).toBe(202)
       expect(overflow.status).toBe(413)
@@ -45,12 +47,12 @@ it.live("accepts a bounded chunked body, rejects overflow and foreign origins on
   }
 }))
 it.effect("bounds an unresolved Effect request body at exactly three seconds", () => effect {
-  const request = HttpServerRequest.fromClientRequest(HttpClientRequest.post("/api/actions/runs").pipe(HttpClientRequest.bodyStream(Stream.never)))
+  const request = HttpServerRequest.fromClientRequest(HttpClientRequest.post("/api/actions/runs") |> HttpClientRequest.bodyStream(%, Stream.never))
   const read = try forkChild(Effect.provideService(boundedBody(), HttpServerRequest.HttpServerRequest, request))
   try TestClock.adjust("2999 millis")
   const before = try sync(() => read.pollUnsafe())
   try TestClock.adjust("1 millis")
-  const after = try Fiber.join(read)
+  const after = join read
   try Effect.try(() => {
     expect(before).toBeUndefined()
     expect(after.status).toBe(408)

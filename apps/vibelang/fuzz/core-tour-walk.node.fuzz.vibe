@@ -49,7 +49,10 @@ effect function heldOut() {
     finish: () => sync(() => { calls.push("finish") }),
     ended: () => Effect.never,
   }
-  const context = try Layer.build(walkRegistration.pipe(Layer.provideMerge(FlowEngine.layerMemory), Layer.provide(WebCrypto.layer), Layer.provide(Layer.succeed(Tours, tours))))
+  const context = try Layer.build(walkRegistration
+    |> Layer.provideMerge(%, FlowEngine.layerMemory)
+    |> Layer.provide(%, WebCrypto.layer)
+    |> Layer.provide(%, Layer.succeed(Tours, tours)))
   try Context.get(context, FlowRuntime.FlowRuntime).execute(Tour, { executionId: "tour/held", payload: { tour: "t1" }, discard: true })
   return (try eventually(() => calls.length > 0)) && calls[0] === "drive 2"
 }
@@ -87,7 +90,10 @@ it.live("tours/walk-restore", () => run("tours/walk-restore", Input, (input) => 
     finish: () => sync(() => { calls.push("finish") }),
     ended: () => Effect.never,
   }
-  const context = try Layer.build(walkRegistration.pipe(Layer.provideMerge(FlowEngine.layerMemory), Layer.provide(WebCrypto.layer), Layer.provide(Layer.succeed(Tours, tours))))
+  const context = try Layer.build(walkRegistration
+    |> Layer.provideMerge(%, FlowEngine.layerMemory)
+    |> Layer.provide(%, WebCrypto.layer)
+    |> Layer.provide(%, Layer.succeed(Tours, tours)))
   const engine = Context.get(context, FlowRuntime.FlowRuntime)
   try engine.execute(Tour, { executionId: "tour/t1", payload: { tour: "t1" }, discard: true })
 

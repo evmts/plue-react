@@ -86,8 +86,8 @@ export const Reconcile: Flow.Flow<
   success: Reconciled,
   error: ReconcileUnavailable,
   body: Node.capture({ walk: Walk.name }, (request) =>
-    Walk.call(request).pipe(
-      Node.branch({
+    Walk.call(request)
+      |> Node.branch(%, {
         if: Node.capture({}, (result) => result.reviewsPending === true),
         then: Node.capture({ reconcile: "github/Reconcile", request }, (result) => Reconcile.to({
           ...request, previousPages: result.pages, previousIssues: result.issues,
@@ -96,9 +96,8 @@ export const Reconcile: Flow.Flow<
         else: Node.capture({}, (result) => Node.map(Node.succeed(result), Node.capture({},
           ({ outcome, pages, issues, comments, skipped }) => ({ outcome, pages, issues, comments, skipped }),
         ))),
-      }),
-      Node.catch({ onFailure: Node.capture({ reconciled: "unavailable" }, () => Node.succeed(UNAVAILABLE)) }),
-    )),
+      })
+      |> Node.catch(%, { onFailure: Node.capture({ reconciled: "unavailable" }, () => Node.succeed(UNAVAILABLE)) })),
 })
 
 const ISSUE_OF = /\/issues\/(\d+)$/
@@ -124,7 +123,7 @@ export const walk = <E, R>(services: Services<E, R>, pagesPerWalk: number = PAGE
     const now = try Clock.currentTimeMillis
     if (request.requestedAtMs === undefined || now - request.requestedAtMs >= 2 * SYNC_STALE_MS) {
       try Metric.update(Metric.withAttributes(Metrics.reconciles, { outcome: SUPERSEDED.outcome }), 1)
-      try (Effect.logInfo("github.reconcile").pipe(Effect.annotateLogs({ repoId: repository.id, ...SUPERSEDED })))
+      try (Effect.logInfo("github.reconcile") |> Effect.annotateLogs(%, { repoId: repository.id, ...SUPERSEDED }))
       return SUPERSEDED
     }
     const finished = effect (reconciled: Reconciled, failure: string | null) => {
@@ -132,10 +131,10 @@ export const walk = <E, R>(services: Services<E, R>, pagesPerWalk: number = PAGE
       try Metric.update(Metric.withAttributes(Metrics.reconciles, { outcome: reconciled.outcome }), 1)
       try (Effect.logWithLevel(reconciled.outcome === "complete" || reconciled.outcome === "partial" ? "Info" : "Warn")(
         "github.reconcile",
-      ).pipe(Effect.annotateLogs({ repoId: repository.id, ...reconciled, ...(failure === null ? {} : { failure }) })))
+      ) |> Effect.annotateLogs(%, { repoId: repository.id, ...reconciled, ...(failure === null ? {} : { failure }) }))
       return reconciled
     }
-    const token = try (services.tokens.forInstallation(repository, "pulls").pipe(Effect.result))
+    const token = try (services.tokens.forInstallation(repository, "pulls") |> Effect.result(%))
     if (token._tag === "Failure") {
       if (token.failure.reason === "app_not_installed" || token.failure.reason === "not_allowed") {
         return try finished({ outcome: "not_installed", pages: 0, issues: 0, comments: 0, skipped: 0 }, token.failure.reason)
@@ -202,7 +201,9 @@ export const walk = <E, R>(services: Services<E, R>, pagesPerWalk: number = PAGE
         if (page.done) return "complete" as const
       }
       return "partial" as const
-    }.pipe(withToken(token.success, services.apiBaseUrl), Effect.result))
+    }
+      |> withToken(token.success, services.apiBaseUrl)(%)
+      |> Effect.result(%))
     // After the first walk, a row a reconcile had to change is one a webhook should have delivered.
     if (before.syncedAt !== null) {
       try Metric.update(Metric.withAttributes(Metrics.reconcileChanged, { kind: "issue" }), counts.issues - (request.previousIssues ?? 0))
@@ -216,23 +217,20 @@ export const walk = <E, R>(services: Services<E, R>, pagesPerWalk: number = PAGE
     if (classified.kind === "refused") {
       return try finished({ outcome: "refused", ...counts }, `github_${classified.status}`)
     }
-    try (Effect.logWarning("github.reconcile").pipe(
-      Effect.annotateLogs({ repoId: repository.id, outcome: "failed", errorCode: codeOf(walked.failure), ...counts }),
-    ))
+    try (Effect.logWarning("github.reconcile")
+      |> Effect.annotateLogs(%, { repoId: repository.id, outcome: "failed", errorCode: codeOf(walked.failure), ...counts }))
     throw new ReconcileUnavailable(
       classified.kind === "retry" && classified.retryAfterMillis !== undefined
         ? { retryAfterMillis: classified.retryAfterMillis }
         : {},
     )
-  }.pipe(
-    Effect.provideService(HttpClient.HttpClient, services.http),
-    Effect.provide(services.database),
-    Effect.mapError((error) => (error instanceof ReconcileUnavailable ? error : new ReconcileUnavailable({}))),
-    Effect.withSpan("github.reconcile", { attributes: { "smithers.github.repo": request.repo } }),
-  )
+  }
+    |> Effect.provideService(%, HttpClient.HttpClient, services.http)
+    |> Effect.provide(%, services.database)
+    |> Effect.mapError(%, (error) => (error instanceof ReconcileUnavailable ? error : new ReconcileUnavailable({})))
+    |> Effect.withSpan(%, "github.reconcile", { attributes: { "smithers.github.repo": request.repo } })
 
 /** Registers `github/Reconcile` with its step over `services`. */
 export const registration = <E, R>(services: Services<E, R>, pagesPerWalk?: number) =>
-  Interpreter.layerWithImplementations(Reconcile, Walk.toLayer(walk(services, pagesPerWalk))).pipe(
-    Layer.provideMerge(Action.layerImplementations),
-  )
+  Interpreter.layerWithImplementations(Reconcile, Walk.toLayer(walk(services, pagesPerWalk)))
+    |> Layer.provideMerge(%, Action.layerImplementations)

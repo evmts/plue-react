@@ -51,7 +51,7 @@ export interface Attributed {
 /** The rows of `rows` whose repository may show now: what a store exposes, never `rows` itself. */
 export interface Gated<A extends object> {
   readonly tanstack: TanStackCollection<A, string | number, LiveQueryCollectionUtils> & NonSingleResult
-  readonly toArray: Effect.Effect<ReadonlyArray<A>>
+  readonly toArray: ReadonlyArray<A>!!
   readonly preload: LiveQuery.LiveQuery<LiveQuery.AnyQuery>["preload"]
   readonly rows: Stream.Stream<ReadonlyArray<A>>
   readonly changes: LiveQuery.LiveQuery<LiveQuery.AnyQuery>["changes"]
@@ -65,7 +65,7 @@ export interface Gated<A extends object> {
 export const makeVisibility = (
   roles: Source<RepoRole>,
   session: Source<Session>,
-  known?: Effect.Effect<void>,
+  known?: void!!,
 ) =>
   effect {
     const visible = try Collection.local<Visible, string>({ id: "repo-visible", schema: Visible, getKey: (row) => row.id })
@@ -94,13 +94,12 @@ export const makeVisibility = (
         (subscription) => Effect.sync(() => subscription.unsubscribe()),
       )
     if (known !== undefined) {
-      try known.pipe(
-        Effect.andThen(Effect.sync(() => {
+      try (known
+        |> Effect.andThen(%, Effect.sync(() => {
           open = true
           decide([...visible.tanstack.keys()].filter((key): key is string => typeof key === "string"))
-        })),
-        Effect.forkScoped({ startImmediately: true }),
-      )
+        }))
+        |> Effect.forkScoped(%, { startImmediately: true }))
     }
     // A role row's own repository; any session change, every repository.
     try follow(roles, (keys) => keys.filter((key): key is string => typeof key === "string" && visible.tanstack.has(key)))
@@ -159,6 +158,6 @@ export const makeVisibility = (
           { getKey: (row) => rows.tanstack.getKeyFromItem(row as A) },
         )
         return query as unknown as Gated<A>
-      }.pipe(Effect.orDie)
+      } |> Effect.orDie(%)
     return { visible, track, observe, gate }
-  }.pipe(Effect.orDie)
+  } |> Effect.orDie(%)

@@ -64,9 +64,9 @@ describe("Effect HTTP NDJSON recovery", () => {
       "stream",
       { value: Stream.fromArray(chunks) },
     )))
-    const protocol = try RpcClient.makeProtocolHttp(
+    const protocol = try (RpcClient.makeProtocolHttp(
       HttpClient.mapRequest(faulty, HttpClientRequest.prependUrl("http://faulty.invalid")),
-    ).pipe(Effect.provideService(RpcSerialization.RpcSerialization, serialization))
+    ) |> Effect.provideService(%, RpcSerialization.RpcSerialization, serialization))
     const result = try Effect.result(protocol.send(0, { _tag: "Request", id: "1", tag: "ping", payload: null, headers: [] }))
     try Effect.try(() => {
       expect(result._tag).toBe("Failure")
@@ -113,7 +113,7 @@ describe("Effect stdio recovery", () => {
       written.push(text)
       if (written.join("").includes('"result":"ok"')) try Deferred.succeed(ready, undefined)
     })
-    const server = try Effect.forkScoped(protocol(input, output))
+    const server = fork.scoped protocol(input, output)
     const answered = try Effect.timeoutOption(Deferred.await(ready), "2 seconds")
     try Fiber.interrupt(server)
     try Effect.try(() => {
@@ -145,7 +145,7 @@ describe("Effect stdio recovery", () => {
       return fault === "stdout-defect" ? Effect.die("stdout defect") : Effect.fail(failed)
     }))
     provide Logger.layer([Logger.make((entry) => { logs.push(entry.message) })]) {
-      const server = try Effect.forkScoped(protocol(input, output))
+      const server = fork.scoped protocol(input, output)
       const ended = try Effect.timeoutOption(Fiber.await(server), "2 seconds")
       try Effect.try(() => {
         expect(Option.isSome(ended)).toBe(true)

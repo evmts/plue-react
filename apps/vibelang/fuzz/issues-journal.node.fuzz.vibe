@@ -33,7 +33,10 @@ const journaledWrites = (input: typeof Write.Type) => effect {
   const signedIn = try Ref.make(true)
   const authority: IssueAuthority.Shape = { current: () => Effect.map(Ref.get(signedIn), (on) => on ? { id: "7", login: "fuzz", role: "maintainer" as const, connection: site.connection, kind: input.agent ? "agent" as const : "person" as const } : undefined) }
   const client = site.http
-  const execute = (request: IssueRequest) => Effect.result(executeIssues("journal", storage, request, repo).pipe(Effect.provideService(IssueAuthority, authority), Effect.provideService(HttpClient.HttpClient, client), Effect.provideService(GitHubDelegate, site.delegate)))
+  const execute = (request: IssueRequest) => Effect.result(executeIssues("journal", storage, request, repo)
+    |> Effect.provideService(%, IssueAuthority, authority)
+    |> Effect.provideService(%, HttpClient.HttpClient, client)
+    |> Effect.provideService(%, GitHubDelegate, site.delegate))
   /** The engine's store failures stay untyped by reason; a refusal is an IssueFailure's reason. */
   const reasonOf = (result: Effect.Success<ReturnType<typeof execute>>) => result._tag === "Success" ? "ok" : result.failure._tag === "IssueFailure" ? result.failure.reason : result.failure._tag
   fake.forbiddenNext = input.forbidden
@@ -85,7 +88,10 @@ const journaledWrites = (input: typeof Write.Type) => effect {
     default: {
       // The same request over HTTP: a refusal's status names its reason, and a success answers the state.
       const web = try HttpClientRequest.toWeb(HttpClientRequest.bodyText(HttpClientRequest.post("https://fuzz.invalid/api/issues"), JSON.stringify({ ...request, key: "journal-http" })))
-      const response = try Effect.provideService(serveIssues("journal", storage, repo, () => Effect.void).pipe(Effect.provideService(IssueAuthority, authority), Effect.provideService(HttpClient.HttpClient, client), Effect.provideService(GitHubDelegate, site.delegate)), HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web))
+      const response = try Effect.provideService(serveIssues("journal", storage, repo, () => Effect.void)
+        |> Effect.provideService(%, IssueAuthority, authority)
+        |> Effect.provideService(%, HttpClient.HttpClient, client)
+        |> Effect.provideService(%, GitHubDelegate, site.delegate), HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web))
       const text = try promise(() => HttpServerResponse.toWeb(response).text())
       const parsed = try Effect.try(() => JSON.parse(text))
       const expected: Record<string, number> = { forbidden: 403, "sign-in": 401, connect: 401, missing: 404, unknown: 409, title: 400, incomplete: 400, assignee: 400, empty: 400, tree: 400, invalid: 400, review: 400, closed: 400, fork: 400, install: 400 }

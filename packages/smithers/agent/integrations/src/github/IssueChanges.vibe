@@ -4,7 +4,7 @@ import { GitHubClient } from "./GitHubClient.ts"
 import { Issue, IssueUser } from "./Issues.ts"
 import { IssueNumber, requireRepositoryPath } from "./Repository.ts"
 
-const WithAssignees = Schema.Struct({ ...Issue.fields, assignees: Schema.Array(IssueUser).pipe(Schema.withDecodingDefault(Effect.succeed([]))) })
+const WithAssignees = Schema.Struct({ ...Issue.fields, assignees: Schema.Array(IssueUser) |> Schema.withDecodingDefault(Effect.succeed([]))(%) })
 export { WithAssignees }
 export effect function issuePath(owner: string, repo: string, number: number) {
   const repository = try requireRepositoryPath(owner, repo)
@@ -42,7 +42,7 @@ export effect function assignees(owner: string, repo: string) {
   const repository = try requireRepositoryPath(owner, repo)
   const listed = try client.paginate(`/repos/${repository}/assignees`, { maxPages: 10 })
   if (listed.truncated) throw new IntegrationError("poll-failed", "Assignable accounts listing is incomplete.", { incomplete: true, retryable: false })
-  return try Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Number, login: Schema.String })))(listed.items).pipe(Effect.mapError(() => new IntegrationError("decode-failed", "Assignable accounts were not the protocol.", { retryable: false })))
+  return try (Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.Number, login: Schema.String })))(listed.items) |> Effect.mapError(%, () => new IntegrationError("decode-failed", "Assignable accounts were not the protocol.", { retryable: false })))
 }
 
 /** A native issue timeline event, including its actual actor. Unknown event kinds remain readable. */
@@ -56,5 +56,5 @@ export effect function timeline(owner: string, repo: string, number: number) {
   const path = try issuePath(owner, repo, number)
   const page = try client.paginate(`${path}/timeline`, { maxPages: 20 })
   if (page.truncated) throw new IntegrationError("poll-failed", "Issue timeline is incomplete.", { incomplete: true, retryable: false })
-  return try Schema.decodeUnknownEffect(Schema.Array(TimelineEvent))(page.items).pipe(Effect.mapError(() => new IntegrationError("decode-failed", "Issue timeline was not the protocol.", { retryable: false })))
+  return try (Schema.decodeUnknownEffect(Schema.Array(TimelineEvent))(page.items) |> Effect.mapError(%, () => new IntegrationError("decode-failed", "Issue timeline was not the protocol.", { retryable: false })))
 }

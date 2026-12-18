@@ -143,7 +143,7 @@ it("action invocation preparation admits valid input and refuses the rest", asyn
 })
 
 it("mock actions run real product flows and share live steps", async ({ bench }) => {
-  const world = MockActions({ role: "contributor", actor: "person" }).pipe(Layer.provide(MockFactory))
+  const world = MockActions({ role: "contributor", actor: "person" }) |> Layer.provide(%, MockFactory)
   const result = await workload(bench, "mock-actions", "async", async () => {
     await runPromise(scoped(effect {
       provide world {
@@ -151,13 +151,13 @@ it("mock actions run real product flows and share live steps", async ({ bench })
         const all = try actions.list()
         const commands = try actions.commands()
         const id = try actions.start("vibelang/Post", { text: "What is Effect?" }, "button")
-        const settled = try Stream.runLast(actions.follow(id).pipe(Stream.takeUntil((run) => run.state !== "running" && run.state !== "queued")))
+        const settled = try Stream.runLast(actions.follow(id) |> Stream.takeUntil(%, (run) => run.state !== "running" && run.state !== "queued"))
         const slash = try actions.command("/post How do I install it?")
-        const second = try Stream.runLast(actions.follow(slash).pipe(Stream.takeUntil((run) => run.state !== "running" && run.state !== "queued")))
+        const second = try Stream.runLast(actions.follow(slash) |> Stream.takeUntil(%, (run) => run.state !== "running" && run.state !== "queued"))
         const refusedId = try actions.start("vibelang/history/Start", { id: "m999999", lane: "bench" }, "button")
-        const refusedRun = try Stream.runLast(actions.follow(refusedId).pipe(Stream.takeUntil(run => run.state !== "running" && run.state !== "queued")))
+        const refusedRun = try Stream.runLast(actions.follow(refusedId) |> Stream.takeUntil(%, run => run.state !== "running" && run.state !== "queued"))
         const acceptedId = try actions.start("vibelang/history/Plan", { how: "append", epic: "", newEpic: "Benchmark acceptance", target: "", title: "Retained history", task: "Measured" }, "button")
-        const acceptedRun = try Stream.runLast(actions.follow(acceptedId).pipe(Stream.takeUntil(run => run.state !== "running" && run.state !== "queued")))
+        const acceptedRun = try Stream.runLast(actions.follow(acceptedId) |> Stream.takeUntil(%, run => run.state !== "running" && run.state !== "queued"))
         const runs = try actions.runs("vibelang/Post")
         const read = try actions.read(id)
         const unknownCommand = try Effect.flip(actions.command("/nope"))
@@ -165,9 +165,9 @@ it("mock actions run real product flows and share live steps", async ({ bench })
         const missing = try Effect.flip(actions.read("a-nope"))
         const touring = try actions.start("vibelang/Tour", {}, "slash")
         try actions.cancel(touring)
-        const afterCancel = try Stream.runLast(actions.follow(touring).pipe(Stream.takeUntil((run) => run.state !== "running" && run.state !== "queued")))
+        const afterCancel = try Stream.runLast(actions.follow(touring) |> Stream.takeUntil(%, (run) => run.state !== "running" && run.state !== "queued"))
         const rerun = try actions.rerun(id)
-        const third = try Stream.runLast(actions.follow(rerun).pipe(Stream.takeUntil((run) => run.state !== "running" && run.state !== "queued")))
+        const third = try Stream.runLast(actions.follow(rerun) |> Stream.takeUntil(%, (run) => run.state !== "running" && run.state !== "queued"))
         try Effect.try(() => {
           expect(Option.isSome(refusedRun) && refusedRun.value.state).toBe("failed")
           expect(Option.isSome(refusedRun) && JSON.parse(refusedRun.value.result).refusal).toBe("unknown")
@@ -196,7 +196,7 @@ it("mock actions run real product flows and share live steps", async ({ bench })
 it("action agent bindings through the real harness boundary", async ({ bench }) => {
   const result = await workload(bench, "action-tools", "async", async () => {
     await runPromise(scoped(effect {
-      provide MockActions({ role: "contributor", actor: "agent" }).pipe(Layer.provide(MockFactory)) {
+      provide (MockActions({ role: "contributor", actor: "agent" }) |> Layer.provide(%, MockFactory)) {
         const actions = try Actions
         const announced: Array<string> = []
         const source = actionTools(actions, (run) => sync(() => { announced.push(`${run.id}:${run.state}`) }))

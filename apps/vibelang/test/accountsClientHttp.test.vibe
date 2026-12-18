@@ -41,7 +41,7 @@ it.live("reads a real signed session, grants and follows a role, then signs out 
       const people = try Effect.try(() => Web.update(Web.init({ session: "test", name: "Guest", mode: "live" }).model, Web.Message.LoadedPeople({ members: [...before] })).model)
       try Effect.try(() => expect(new Set(Web.accountOf(people).members.map(person => person.id))).toEqual(new Set(["1", "7", ...Array.from({ length: 99 }, (_, i) => String(100 + i))])))
       try client.grant("7", "contributor")
-      const events = try Stream.runCollect(client.events("ledger" in me ? me.ledger.seq : 0).pipe(Stream.take(1)))
+      const events = try Stream.runCollect(client.events("ledger" in me ? me.ledger.seq : 0) |> Stream.take(%, 1))
       const after = try client.members()
       try client.participated()
       const refusedChoice = try Effect.flip(client.choose("new"))

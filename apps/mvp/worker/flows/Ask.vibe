@@ -97,25 +97,22 @@ export const Ask = Flow.make(ASK_FLOW, {
   success: AskOutcome,
   error: AskUnavailable,
   body: Node.capture({ open: Open.name, task: ASK_TASK, settle: Settle.name }, (request: AskRequest) =>
-    Open.call(request).pipe(
-      Node.andThen(
-        HumanTask.action.call({ name: ASK_TASK, kind: "ask", prompt: request.prompt, maxAttempts: MAX_ATTEMPTS }).pipe(
+    Open.call(request)
+      |> Node.andThen(%,
+        HumanTask.action.call({ name: ASK_TASK, kind: "ask", prompt: request.prompt, maxAttempts: MAX_ATTEMPTS })
           // An `ask` task takes words only, so its answer is a string.
-          Node.map(Node.capture({ answer: "words" }, (answer: typeof Schema.Json.Type) => String(answer))),
+          |> Node.map(%, Node.capture({ answer: "words" }, (answer: typeof Schema.Json.Type) => String(answer)))
           // The task failed: the question ends without an answer.
-          Node.catch({ onFailure: Node.capture({ answer: null }, () => Node.succeed<string | null>(null)) }),
-        ),
-      ),
-      Node.bindPlanned(Node.capture({ settle: Settle.name }, (answer) => Settle.call({ answer }))),
-    )),
+          |> Node.catch(%, { onFailure: Node.capture({ answer: null }, () => Node.succeed<string | null>(null)) }),
+      )
+      |> Node.bindPlanned(%, Node.capture({ settle: Settle.name }, (answer) => Settle.call({ answer })))),
 })
 
 /** Counts and logs one write, with the execution id and its outcome only. */
 const recorded = effect (op: "open" | "settle", runId: string, outcome: string, errorCode?: string) => {
   try Metric.update(Metric.withAttributes(writes, { op, outcome }), 1)
-  try (Effect.logWithLevel(outcome === "unavailable" ? "Warn" : "Info")(`queue.ask.${op}`).pipe(
-    Effect.annotateLogs({ runId, outcome, ...(errorCode === undefined ? {} : { errorCode }) }),
-  ))
+  try (Effect.logWithLevel(outcome === "unavailable" ? "Warn" : "Info")(`queue.ask.${op}`)
+    |> Effect.annotateLogs(%, { runId, outcome, ...(errorCode === undefined ? {} : { errorCode }) }))
 }
 
 /** Runs `write` for the step's execution over `database`; any failure is `AskUnavailable`, logged with its code. */
@@ -129,14 +126,13 @@ const step = effect <A, E, R, DE, DR>(
     const rowId = try rowIdOf(executionId)
     return try write(executionId, rowId)
   }
-  return try (operation.pipe(
-    Effect.provide(database),
-    Effect.catchCause(effect (cause) => {
+  return try (operation
+    |> Effect.provide(%, database)
+    |> Effect.catchCause(%, effect (cause) => {
       try recorded(op, executionId, "unavailable", codeOf(Cause.squash(cause)))
       throw new AskUnavailable()
-    }),
-    Effect.withSpan(`queue.ask.${op}`, { attributes: { "smithers.run.id": executionId } }),
-  ))
+    })
+    |> Effect.withSpan(%, `queue.ask.${op}`, { attributes: { "smithers.run.id": executionId } }))
 }
 
 /** `queue/ask/open`: the row, needing `request.to`, written once; a replay finds it and writes nothing. */
@@ -181,4 +177,4 @@ export const registration = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E,
   Interpreter.layerWithImplementations(
     Ask,
     Layer.mergeAll(Open.toLayer(open(database)), Settle.toLayer(settle(database)), HumanTask.layer),
-  ).pipe(Layer.provideMerge(Action.layerImplementations))
+  ) |> Layer.provideMerge(%, Action.layerImplementations)

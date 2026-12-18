@@ -27,7 +27,7 @@ describe("the product's offline accounts", () => {
         const people = try accounts.members()
         try Effect.try(() => expect(people.find(person => person.id === "4")?.role).toBe(role))
       }
-      const all = try Stream.runCollect(accounts.events(0).pipe(Stream.take(8)))
+      const all = try Stream.runCollect(accounts.events(0) |> Stream.take(%, 8))
       try Effect.try(() => expect(all.map(event => event.seq)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]))
     }
   })

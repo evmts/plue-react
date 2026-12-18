@@ -128,7 +128,7 @@ it.live("issues/identity-changes", () => run("issues/identity-changes", Schema.S
 const faultyEngine = (cause: Cause.Cause<FlowRuntime.StoreUnavailable>) => Layer.effect(FlowRuntime.FlowRuntime)(effect {
   const real = try FlowRuntime.FlowRuntime
   return { ...real, execute: () => Effect.failCause(cause) }
-}).pipe(Layer.provide(FlowEngine.layerMemory))
+}) |> Layer.provide(%, FlowEngine.layerMemory)
 const held = new FlowRuntime.ExecutionIdentityConflict({ executionId: "issues/a", field: "payload", expected: "a", actual: "b", message: "held identity" })
 const FAULTS = ["conflict", "conflict-and-defect", "defect", "unavailable"] as const
 

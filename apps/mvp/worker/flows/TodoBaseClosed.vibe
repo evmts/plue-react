@@ -54,14 +54,16 @@ export const stop = <E, R>(services: Todo.Services<E, R>) => ({ descendants }: t
       const reported = try Stack.report(request, { kind: "finished", state: "failed", failure: "base_closed" }, { runs: true })
       for (const start of reported.starts) try services.start(Todo.Todo, { executionId: todoExecutionId(start.attemptId), payload: start })
       try Metric.update(Metric.withAttributes(cancellations, { outcome: reported.outcome }), 1)
-      try Effect.logInfo("todo.base_closed").pipe(Effect.annotateLogs({ attemptId: request.attemptId, outcome: reported.outcome }))
-    }.pipe(
+      try (Effect.logInfo("todo.base_closed") |> Effect.annotateLogs(%, { attemptId: request.attemptId, outcome: reported.outcome }))
+    }
       // A failed handoff must not prevent the other attempts from learning about their closed base.
-      Effect.catchCause((cause) => Cause.hasInterrupts(cause) ? Effect.interrupt : Effect.fail(new Todo.TodoUnavailable({ step: "settle" }))),
-      Effect.result,
-    ), { concurrency: "unbounded" })
+      |> Effect.catchCause(%, (cause) => Cause.hasInterrupts(cause) ? Effect.interrupt : Effect.fail(new Todo.TodoUnavailable({ step: "settle" })))
+      |> Effect.result(%), { concurrency: "unbounded" })
     if (results.some((result) => result._tag === "Failure")) throw new Todo.TodoUnavailable({ step: "settle" })
-  }.pipe(Effect.provide(services.database), Effect.mapError(() => new Todo.TodoUnavailable({ step: "settle" })), Effect.withSpan("todo.base_closed"))
+  }
+    |> Effect.provide(%, services.database)
+    |> Effect.mapError(%, () => new Todo.TodoUnavailable({ step: "settle" }))
+    |> Effect.withSpan(%, "todo.base_closed")
 
 export const close = <E, R>(services: Todo.Services<E, R>) => ({ descendants }: typeof Close.payloadSchema.Type) =>
   effect {
@@ -72,27 +74,25 @@ export const close = <E, R>(services: Todo.Services<E, R>) => ({ descendants }: 
       const repository = try Effect.sync(() => repositoryOf(request.repoId.replace(/^github\//, "")))
       const record = (outcome: "closed" | "refused" | "retry") => effect {
         try Metric.update(Metric.withAttributes(closes, { outcome }), 1)
-        try Effect.logWithLevel(outcome === "closed" ? "Info" : "Warn")("todo.base_closed.pull").pipe(
-          Effect.annotateLogs({ attemptId: request.attemptId, prNumber, outcome }),
-        )
+        try (Effect.logWithLevel(outcome === "closed" ? "Info" : "Warn")("todo.base_closed.pull")
+          |> Effect.annotateLogs(%, { attemptId: request.attemptId, prNumber, outcome }))
       }
-      try effect {
+      try (effect {
         const token = try services.tokens.forInstallation(repository, "publish")
-        try GitHub.Pulls.closePull(repository.owner, repository.name, prNumber).pipe(withToken(token, services.apiBaseUrl))
+        try (GitHub.Pulls.closePull(repository.owner, repository.name, prNumber) |> withToken(token, services.apiBaseUrl)(%))
         try record("closed")
-      }.pipe(Effect.catch((error) => {
+      } |> Effect.catch(%, (error) => {
         const tokenRefused = "reason" in error && (error.reason === "not_allowed" || error.reason === "app_not_installed")
         if (tokenRefused || classify(error).kind === "refused") return record("refused")
-        return record("retry").pipe(Effect.andThen(Effect.fail(new Todo.TodoUnavailable({ step: "await" }))))
+        return record("retry") |> Effect.andThen(%, Effect.fail(new Todo.TodoUnavailable({ step: "await" })))
       }))
-    }.pipe(Effect.result))
+    } |> Effect.result(%))
     if (results.some((result) => result._tag === "Failure")) throw new Todo.TodoUnavailable({ step: "await" })
-  }.pipe(
-    Effect.provideService(HttpClient.HttpClient, services.http),
-    Effect.provide(services.database),
-    Effect.mapError(() => new Todo.TodoUnavailable({ step: "await" })),
-    Effect.withSpan("todo.base_closed.pull"),
-  )
+  }
+    |> Effect.provideService(%, HttpClient.HttpClient, services.http)
+    |> Effect.provide(%, services.database)
+    |> Effect.mapError(%, () => new Todo.TodoUnavailable({ step: "await" }))
+    |> Effect.withSpan(%, "todo.base_closed.pull")
 
 /** Independent from todo/Drop, whose persisted single-close plans remain unchanged. */
 export const Invalidate = Flow.make("todo/InvalidateBase", {
@@ -102,18 +102,17 @@ export const Invalidate = Flow.make("todo/InvalidateBase", {
   payload: Request,
   success: Schema.Void,
   error: Todo.TodoUnavailable,
-  body: Node.capture({ discover: Discover.name, stop: Stop.name, close: Close.name }, (request) => Discover.call(request).pipe(
-    Node.bindPlanned(Node.capture({ stop: Stop.name, close: Close.name }, (descendants: Planned.Planned<typeof Discover.successSchema.Type>) =>
-      Stop.call({ descendants }).pipe(Node.andThen(Close.call({ descendants }))))),
-  )),
+  body: Node.capture({ discover: Discover.name, stop: Stop.name, close: Close.name }, (request) => Discover.call(request)
+    |> Node.bindPlanned(%, Node.capture({ stop: Stop.name, close: Close.name }, (descendants: Planned.Planned<typeof Discover.successSchema.Type>) =>
+      Stop.call({ descendants }) |> Node.andThen(%, Close.call({ descendants }))))),
 })
 
 export const registration = <E, R>(services: Todo.Services<E, R>) => Interpreter.layerWithImplementations(Invalidate,
   Layer.mergeAll(
-    Discover.toLayer((request) => Stack.descendants(request).pipe(
-      Effect.provide(services.database), Effect.mapError(() => new Todo.TodoUnavailable({ step: "settle" })),
-    )),
+    Discover.toLayer((request) => Stack.descendants(request)
+      |> Effect.provide(%, services.database)
+      |> Effect.mapError(%, () => new Todo.TodoUnavailable({ step: "settle" }))),
     Stop.toLayer(stop(services), { implementationVersion: "todo/stop-closed-base/v1" }),
     Close.toLayer(close(services), { implementationVersion: "todo/close-closed-base/v1" }),
   ),
-).pipe(Layer.provideMerge(Action.layerImplementations))
+) |> Layer.provideMerge(%, Action.layerImplementations)

@@ -202,99 +202,83 @@ const helpOf = (flag: keyof typeof Surface.flags): string => {
   return fallback === "" || fallback === "false" ? help : `${help} Default: ${fallback}.`
 }
 
-const commits = Flag.Int("commits").pipe(
-  Flag.filter((value) => value >= 1, atLeastOne),
-  Flag.withDefault(Number(Surface.flags.commits.default)),
-  Flag.withDescription(helpOf("commits"))
-)
+const commits = Flag.Int("commits")
+  |> Flag.filter(%, (value) => value >= 1, atLeastOne)
+  |> Flag.withDefault(%, Number(Surface.flags.commits.default))
+  |> Flag.withDescription(%, helpOf("commits"))
 
-const mode = Flag.Literals("mode", ["normal", "fast", "both"]).pipe(
-  Flag.withDefault(Surface.flags.mode.default),
-  Flag.withDescription(helpOf("mode"))
-)
+const mode = Flag.Literals("mode", ["normal", "fast", "both"])
+  |> Flag.withDefault(%, Surface.flags.mode.default)
+  |> Flag.withDescription(%, helpOf("mode"))
 
-const jobs = Flag.Int("jobs").pipe(
-  Flag.filter((value) => value >= 1, atLeastOne),
-  Flag.optional,
-  Flag.withDescription(helpOf("jobs"))
-)
+const jobs = Flag.Int("jobs")
+  |> Flag.filter(%, (value) => value >= 1, atLeastOne)
+  |> Flag.optional(%)
+  |> Flag.withDescription(%, helpOf("jobs"))
 
-const cache = Flag.String("cache").pipe(
-  Flag.filter((value) => cacheUrlOf(value) !== undefined, () => "an http or https URL"),
-  Flag.filter(
+const cache = Flag.String("cache")
+  |> Flag.filter(%, (value) => cacheUrlOf(value) !== undefined, () => "an http or https URL")
+  |> Flag.filter(%,
     (value) => !hasCredential(value),
     () => "a URL with no user name or password; the cache's token is read from SMITHERS_CACHE_TOKEN"
-  ),
-  Flag.optional,
-  Flag.withDescription(helpOf("cache"))
-)
+  )
+  |> Flag.optional(%)
+  |> Flag.withDescription(%, helpOf("cache"))
 
-const job = Flag.String("job").pipe(
-  Flag.atLeast(0),
-  Flag.withDescription(helpOf("job"))
-)
+const job = Flag.String("job")
+  |> Flag.atLeast(%, 0)
+  |> Flag.withDescription(%, helpOf("job"))
 
-const variant = Flag.String("variant").pipe(
-  Flag.filter((value) => value.indexOf("=") > 0, () => "a matrix axis as key=value"),
-  Flag.map((value) => [value.slice(0, value.indexOf("=")), value.slice(value.indexOf("=") + 1)] as const),
-  Flag.atLeast(0),
-  Flag.withDescription(helpOf("variant"))
-)
+const variant = Flag.String("variant")
+  |> Flag.filter(%, (value) => value.indexOf("=") > 0, () => "a matrix axis as key=value")
+  |> Flag.map(%, (value) => [value.slice(0, value.indexOf("=")), value.slice(value.indexOf("=") + 1)] as const)
+  |> Flag.atLeast(%, 0)
+  |> Flag.withDescription(%, helpOf("variant"))
 
-const targets = Flag.String("targets").pipe(
-  Flag.map((value) => value.split(",").map((pattern) => pattern.trim()).filter((pattern) => pattern !== "")),
-  Flag.filter((patterns) => patterns.length > 0, () => "one or more Smithers build patterns, such as //packages/ci/..."),
-  Flag.optional,
-  Flag.withDescription(helpOf("targets"))
-)
+const targets = Flag.String("targets")
+  |> Flag.map(%, (value) => value.split(",").map((pattern) => pattern.trim()).filter((pattern) => pattern !== ""))
+  |> Flag.filter(%, (patterns) => patterns.length > 0, () => "one or more Smithers build patterns, such as //packages/ci/...")
+  |> Flag.optional(%)
+  |> Flag.withDescription(%, helpOf("targets"))
 
-const out = Flag.String("out").pipe(
-  Flag.filter((value) => value.length > 0, () => "a file path"),
-  Flag.optional,
-  Flag.withDescription(helpOf("out"))
-)
+const out = Flag.String("out")
+  |> Flag.filter(%, (value) => value.length > 0, () => "a file path")
+  |> Flag.optional(%)
+  |> Flag.withDescription(%, helpOf("out"))
 
-const json = Flag.Boolean("json").pipe(
-  Flag.withDefault(false),
-  Flag.withDescription(helpOf("json"))
-)
+const json = Flag.Boolean("json")
+  |> Flag.withDefault(%, false)
+  |> Flag.withDescription(%, helpOf("json"))
 
-const allowRoot = Flag.Boolean("allow-root").pipe(
-  Flag.withDefault(false),
-  Flag.withDescription(helpOf("allow-root"))
-)
+const allowRoot = Flag.Boolean("allow-root")
+  |> Flag.withDefault(%, false)
+  |> Flag.withDescription(%, helpOf("allow-root"))
 
-const allowDocker = Flag.Boolean("allow-docker").pipe(
-  Flag.withDefault(false),
-  Flag.withDescription(helpOf("allow-docker"))
-)
+const allowDocker = Flag.Boolean("allow-docker")
+  |> Flag.withDefault(%, false)
+  |> Flag.withDescription(%, helpOf("allow-docker"))
 
-const noTrial = Flag.Boolean("no-trial").pipe(
-  Flag.withDefault(false),
-  Flag.withDescription(helpOf("no-trial"))
-)
+const noTrial = Flag.Boolean("no-trial")
+  |> Flag.withDefault(%, false)
+  |> Flag.withDescription(%, helpOf("no-trial"))
 
-const noApplyCheck = Flag.Boolean("no-apply-check").pipe(
-  Flag.withDefault(false),
-  Flag.withDescription(helpOf("no-apply-check"))
-)
+const noApplyCheck = Flag.Boolean("no-apply-check")
+  |> Flag.withDefault(%, false)
+  |> Flag.withDescription(%, helpOf("no-apply-check"))
 
-const cold = Flag.Boolean("cold").pipe(
-  Flag.withDefault(false),
-  Flag.withDescription(helpOf("cold"))
-)
+const cold = Flag.Boolean("cold")
+  |> Flag.withDefault(%, false)
+  |> Flag.withDescription(%, helpOf("cold"))
 
-const reruns = Flag.Int("reruns").pipe(
-  Flag.filter((value) => value >= 0, () => "0 or more"),
-  Flag.withDefault(Number(Surface.flags.reruns.default)),
-  Flag.withDescription(helpOf("reruns"))
-)
+const reruns = Flag.Int("reruns")
+  |> Flag.filter(%, (value) => value >= 0, () => "0 or more")
+  |> Flag.withDefault(%, Number(Surface.flags.reruns.default))
+  |> Flag.withDescription(%, helpOf("reruns"))
 
-const stallMinutes = Flag.Finite("stall-minutes").pipe(
-  Flag.filter((value) => value > 0, () => "a number of minutes above 0"),
-  Flag.withDefault(Number(Surface.flags["stall-minutes"].default)),
-  Flag.withDescription(helpOf("stall-minutes"))
-)
+const stallMinutes = Flag.Finite("stall-minutes")
+  |> Flag.filter(%, (value) => value > 0, () => "a number of minutes above 0")
+  |> Flag.withDefault(%, Number(Surface.flags["stall-minutes"].default))
+  |> Flag.withDescription(%, helpOf("stall-minutes"))
 
 const replayFlags = {
   commits,
@@ -315,10 +299,9 @@ const replayFlags = {
   allowDocker
 }
 
-const checkOnly = Flag.Boolean("check").pipe(
-  Flag.withDefault(false),
-  Flag.withDescription(helpOf("check"))
-)
+const checkOnly = Flag.Boolean("check")
+  |> Flag.withDefault(%, false)
+  |> Flag.withDescription(%, helpOf("check"))
 
 /** What `apply --check` prints for one file `apply` would change. */
 const changeLine = (change: Change): string => {
@@ -770,7 +753,7 @@ function commandOf<R>(root: string, directory: string, parts: Parts<R>, status: 
       try Console.log(`removed ${former}`)
     }
     try Console.log(`${Surface.name}: wrote ${files.length} files`)
-  }).pipe(Command.withDescription(Surface.commands.apply))
+  }) |> Command.withDescription(%, Surface.commands.apply)
 
   /**
    * The inventory with why each step that runs a script of several commands stays one step (`Step.whole`), as the
@@ -797,14 +780,14 @@ function commandOf<R>(root: string, directory: string, parts: Parts<R>, status: 
     const read = try withWholeScripts(found)
     const listing = withStaticExclusions(read)
     try Console.log(input.json ? try documentOf(Inventory, listing, "inventory") : inventoryText(listing))
-  }).pipe(Command.withDescription(Surface.commands.inventory))
+  }) |> Command.withDescription(%, Surface.commands.inventory)
 
   const replay = Command.make("replay", replayFlags, effect (input) => {
     if (try refusesRoot(input)) return
     const read = allowed(try parts.read(root), input.allowDocker)
     if (try refusesJobs(input, read)) return
     try replayAndPrint(input, read, () => "")
-  }).pipe(Command.withDescription(Surface.commands.replay))
+  }) |> Command.withDescription(%, Surface.commands.replay)
 
   return Command.make(Surface.name, replayFlags, effect (input) => {
     if (try refusesRoot(input)) return
@@ -836,10 +819,9 @@ function commandOf<R>(root: string, directory: string, parts: Parts<R>, status: 
       report.targets === undefined
         ? `\n\n${wouldApply} ${wroteLine(written)}`
         : `\n\n${Native.footer(undefined, wroteLine(written))}`)
-  }).pipe(
-    Command.withDescription(Surface.commands[""]),
-    Command.withSubcommands([apply, inventory, replay])
-  )
+  })
+    |> Command.withDescription(%, Surface.commands[""])
+    |> Command.withSubcommands(%, [apply, inventory, replay])
 }
 
 const reasonsOf = (errors: ReadonlyArray<{ readonly message: string }>): string =>

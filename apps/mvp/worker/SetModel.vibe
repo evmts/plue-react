@@ -90,4 +90,4 @@ export const registration = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E,
         return try die(error)
       }
     }),
-  ).pipe(Layer.provideMerge(Action.layerImplementations))
+  ) |> Layer.provideMerge(%, Action.layerImplementations)

@@ -57,7 +57,7 @@ it.live("actions/run-hosts", () => run("actions/run-hosts", Steps, (steps) => ef
       // A history host that cannot encode a fresh run's intent (a faulty Effect service, chosen): the start answers
       // input and the run is recorded as failed (0015).
       const broken = try w.object("broken")
-      const failing = { ...HistoryActions.make("broken", broken.storage), start: () => Schema.decodeUnknownEffect(Schema.String)(0).pipe(Effect.as(null)) }
+      const failing = { ...HistoryActions.make("broken", broken.storage), start: () => Schema.decodeUnknownEffect(Schema.String)(0) |> Effect.as(%, null) }
       const refused = try Runs.start("broken", broken.storage, broken.sequencer, request("broken", "vibelang/history/show", {}, w.person.id), "maintainer", failing, w.authority)
       if (refused !== "input" || (try Runs.read(broken.sequencer)).find((row) => row.id === "broken")?.state !== "failed") throw new Finding({ report: `a history host that cannot start answered ${refused}` })
       const sent = new Map<string, ReturnType<typeof request>>()
@@ -169,7 +169,7 @@ it.live("actions/run-hosts", () => run("actions/run-hosts", Steps, (steps) => ef
           }
           case "failingHost": {
             // The durable host cannot encode the run's intent: the run answers input and is recorded as failed.
-            const failing = { ...real, start: () => Schema.decodeUnknownEffect(Schema.String)(0).pipe(Effect.as(null)) }
+            const failing = { ...real, start: () => Schema.decodeUnknownEffect(Schema.String)(0) |> Effect.as(%, null) }
             const answer = try Runs.start(id, object.storage, object.sequencer, body, step.role, failing, w.authority)
             try conflicts(body, answer)
             if (!STARTS.includes(answer)) throw new Finding({ report: "a failing host's start answered outside its refusals" })

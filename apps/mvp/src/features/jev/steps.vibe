@@ -53,7 +53,7 @@ export class JudgeSeat extends Context.Service<
      * The person's own Jev (decision 0132): the judgment, or none when they have no Jev connection, and the seat answers.
      * Omitted, the seat always does.
      */
-    readonly ownJev?: (request: Evaluator.Request) => Effect.Effect<Option.Option<Evaluator.Response>, Evaluator.EvaluatorError>
+    readonly ownJev?: (request: Evaluator.Request) => Option.Option<Evaluator.Response>!Evaluator.EvaluatorError
   }
 >()("@smthrs/mvp/jev/JudgeSeat") {
   /**
@@ -83,7 +83,7 @@ export class JudgeSeat extends Context.Service<
 const ownJev = (url: string, client: HttpClient.HttpClient, within: Duration.Input) => (request: Evaluator.Request) =>
   effect {
     const body = { state: request.state, questions: request.questions }
-    const sent = try client.execute(HttpClientRequest.bodyJsonUnsafe(HttpClientRequest.post(url), body)).pipe(Effect.option)
+    const sent = try (client.execute(HttpClientRequest.bodyJsonUnsafe(HttpClientRequest.post(url), body)) |> Effect.option(%))
     if (Option.isNone(sent) || sent.value.status === 404) return Option.none<Evaluator.Response>()
     const answer = sent.value
     const json = try answer.json
@@ -92,15 +92,14 @@ const ownJev = (url: string, client: HttpClient.HttpClient, within: Duration.Inp
       throw new Evaluator.EvaluatorError({ code, message: "Your Jev connection refused the judgment." })
     }
     return Option.some(json as unknown as Evaluator.Response)
-  }.pipe(
+  }
     // Interrupting the request aborts its fetch, so a stalled body stops too.
-    Effect.timeoutOrElse({ duration: within, orElse: () => Effect.succeed(Option.none<Evaluator.Response>()) }),
-    Effect.catch((failure) =>
+    |> Effect.timeoutOrElse(%, { duration: within, orElse: () => Effect.succeed(Option.none<Evaluator.Response>()) })
+    |> Effect.catch(%, (failure) =>
       failure instanceof Evaluator.EvaluatorError
         ? Effect.fail(failure)
         : Effect.fail(new Evaluator.EvaluatorError({ code: "unreachable", message: "Jev couldn't be reached." }))
-    ),
-  )
+    )
 
 const decodeJevFailure = Schema.decodeUnknownEffect(Schema.Struct({ code: Evaluator.EvaluatorErrorCode }))
 
@@ -130,14 +129,13 @@ const ownStep = (name: string, own: NonNullable<JudgeSeat["Service"]["ownJev"]>,
     success: OwnJudgment,
     tier: "sealed",
     idempotencyKey: { step: name, sent: try sent(request) },
-    execute: own(request).pipe(
-      Effect.map(Option.match({
+    execute: own(request)
+      |> Effect.map(%, Option.match({
         onNone: (): OwnJudgment => ({ _tag: "none" }),
         onSome: (response): OwnJudgment => ({ _tag: "judged", response: response as unknown as typeof Schema.Json.Type }),
-      })),
+      }))
       // expected: their Jev's failure is the step's recorded value, and `judgeOn` fails the judgment with it.
-      Effect.catch((failure) => Effect.succeed<OwnJudgment>({ _tag: "failed", failure })),
-    ),
+      |> Effect.catch(%, (failure) => Effect.succeed<OwnJudgment>({ _tag: "failed", failure })),
   })
 }
 
@@ -149,7 +147,7 @@ export const judgeOn = (
   name: string,
   seat: JudgeSeat["Service"],
   model: Model.Model,
-): Effect.Effect<Layer.Layer<Evaluator.Evaluator>, never, ModelStep.Requirements> =>
+): Layer.Layer<Evaluator.Evaluator>!never!ModelStep.Requirements =>
   Effect.map(Effect.context<ModelStep.Requirements>(), (context) => {
     const onSeat = seat.unconfigured
       ? Layer.succeed(Evaluator.Evaluator, Evaluator.Evaluator.of({
@@ -170,7 +168,7 @@ export const judgeOn = (
                 ? Effect.fail(settled.failure)
                 : Effect.succeed(settled.response as unknown as Evaluator.Response)),
         })),
-    ).pipe(Layer.provide(onSeat))
+    ) |> Layer.provide(%, onSeat)
   })
 
 /** One verdict and the code the records count it by. */
@@ -212,10 +210,9 @@ const judge = <A>(
     const seat = try JudgeSeat
     const model = try ModelStep.model({ name: `${flow}/model`, ...seat })
     const classifier = try sync(() => Classifier.make(flow, { description: "One question per item, about the items.", state: Schema.Json, questions }))
-    const answered = try classifier.evaluate(state).pipe(
-      Effect.provide(try judgeOn(`${flow}/own`, seat, model)),
-      Effect.result,
-    )
+    const answered = try (classifier.evaluate(state)
+      |> Effect.provide(%, try judgeOn(`${flow}/own`, seat, model))
+      |> Effect.result(%))
     const durationMs = (try Clock.currentTimeMillis) - started
     if (answered._tag === "Failure") {
       const { code } = answered.failure
@@ -225,7 +222,7 @@ const judge = <A>(
     const reads = ids.map((id) => read(answered.success[id] as A))
     try recordJudgment({ flow, items: ids.length, outcome: "judged", codes: reads.map(([, code]) => code), durationMs })
     return { verdicts: reads.map(([verdict]) => verdict) } satisfies Verdicts
-  }.pipe(withJudgeSpan(flow, ids.length))
+  } |> withJudgeSpan(flow, ids.length)(%)
 
 /** `app/jev/classify/judge`: the question about each item, yes or no, or one of the labels when there are labels. */
 export const classify = ({ question, items, labels }: ClassifyPayload) => {

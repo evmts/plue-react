@@ -29,7 +29,7 @@ export class OutboxWrites extends Context.Service<
      * What shows a parked write of each mutation, one an older build stored that this build can't send as it meant
      * (decision 0021 §4): the feature's own Not sent row. `true` when it took the write.
      */
-    readonly parked?: Readonly<Record<string, (write: Outbox.Parked) => Effect.Effect<boolean>>>
+    readonly parked?: Readonly<Record<string, (write: Outbox.Parked) => boolean!!>>
   }
 >()("@smthrs/mvp/OutboxWrites") {
   /**

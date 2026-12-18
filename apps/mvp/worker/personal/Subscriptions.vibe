@@ -42,9 +42,9 @@ export const of = (personId: string, keys: Keys) =>
     const row = saved.find((connection) => connection.id === connectionId)!
     const common = { personId, connectionId: row.id, agent, baseUrl: row.baseUrl, hosts: hostsOf(agent, row.baseUrl) }
     if (agent === "claude-code") return Option.some<Subscription>(common)
-    const opened = try keys.cipher.open(row, sealContext(personId, row.keyVersion)).pipe(Effect.option)
+    const opened = try (keys.cipher.open(row, sealContext(personId, row.keyVersion)) |> Effect.option(%))
     if (Option.isNone(opened)) return Option.none<Subscription>()
-    const credential = try Codex.readCredential(opened.value).pipe(Effect.option)
+    const credential = try (Codex.readCredential(opened.value) |> Effect.option(%))
     if (Option.isNone(credential)) return Option.none<Subscription>()
     const { accountId, planType } = credential.value
     return Option.some<Subscription>({ ...common, account: { accountId, planType } })
@@ -55,9 +55,9 @@ export const reveal = (personId: string, connectionId: string, keys: Keys) =>
   effect {
     const row = (try Store.saved(personId)).find((connection) => connection.id === connectionId && connection.active)
     if (row === undefined) return Option.none<Redacted.Redacted<string>>()
-    const opened = try keys.cipher.open(row, sealContext(personId, row.keyVersion)).pipe(Effect.option)
+    const opened = try (keys.cipher.open(row, sealContext(personId, row.keyVersion)) |> Effect.option(%))
     if (row.kind !== "codex_subscription" || Option.isNone(opened)) return opened
-    const credential = try Codex.readCredential(opened.value).pipe(Effect.option)
+    const credential = try (Codex.readCredential(opened.value) |> Effect.option(%))
     return Option.map(credential, ({ accessToken }) => Redacted.make(accessToken))
   }
 
@@ -81,16 +81,15 @@ export const fresh = (personId: string, keys: Keys, force = false, selectedId?: 
         )
         if (row === undefined) return
         connectionId = row.id
-        const opened = try keys.cipher.open(row, sealContext(personId, row.keyVersion)).pipe(
-          Effect.mapError(() => new Codex.CodexAuthFailed({ reason: "refused", status: null })),
-        )
+        const opened = try (keys.cipher.open(row, sealContext(personId, row.keyVersion))
+          |> Effect.mapError(%, () => new Codex.CodexAuthFailed({ reason: "refused", status: null })))
         const credential = try Codex.readCredential(opened)
         const now = try Clock.currentTimeMillis
         if (!force && credential.expiresAt - now > Codex.FRESH_FOR_MS) return
         const next = try Codex.refresh(credential, now)
         const sealed = try keys.cipher.seal(Redacted.make(JSON.stringify(next)), sealContext(personId, keys.version))
         try Store.refreshed({ personId, id: row.id, from: row.ciphertext, sealed: { ...sealed, keyVersion: keys.version } })
-      }.pipe(Effect.result),
+      } |> Effect.result(%),
     )
     if (outcome._tag === "Success") return
     const failure = outcome.failure
@@ -99,7 +98,7 @@ export const fresh = (personId: string, keys: Keys, force = false, selectedId?: 
       connectionId !== undefined && failure instanceof Codex.CodexAuthFailed && failure.reason === "refused" &&
       failure.status !== null
     ) {
-      try Store.markConnection(personId, connectionId, failure.status).pipe(Effect.ignore)
+      try (Store.markConnection(personId, connectionId, failure.status) |> Effect.ignore(%))
     }
     throw failure
   }

@@ -5,7 +5,7 @@ import { serveApi, type Served } from "../test/support/workerd.vibe"
 import { artifact, workload, slow } from "./artifact.vibe"
 
 effect function ledger(client: HttpClient.HttpClient, api: Served, kind: string, operationId: string, generation = 0, command = "", conversation = "home") {
-  const response = try client.execute(HttpClientRequest.post(`${api.origin}/sandbox-ledger/run`).pipe(HttpClientRequest.bodyJsonUnsafe({ kind, operationId, generation, command, conversation })))
+  const response = try client.execute(HttpClientRequest.post(`${api.origin}/sandbox-ledger/run`) |> HttpClientRequest.bodyJsonUnsafe(%, { kind, operationId, generation, command, conversation }))
   return try response.json
 }
 
@@ -53,13 +53,15 @@ it("workerd sandbox ledger lifecycle, metering and the public boundary", async (
         const read = await runPromise(client.get(api.origin + "/api/sandboxes/home"))
         expect(read.status).toBe(200)
         expect(await runPromise(read.json)).toMatchObject({ role: "viewer", remaining: 0, status: "stopped" })
-        const forged = await runPromise(client.execute(HttpClientRequest.post(api.origin + "/api/sandboxes/home/start").pipe(HttpClientRequest.setHeader("x-role", "maintainer"), HttpClientRequest.bodyJsonUnsafe({ operationId: "forged", role: "maintainer" }))))
+        const forged = await runPromise(client.execute(HttpClientRequest.post(api.origin + "/api/sandboxes/home/start")
+          |> HttpClientRequest.setHeader(%, "x-role", "maintainer")
+          |> HttpClientRequest.bodyJsonUnsafe(%, { operationId: "forged", role: "maintainer" })))
         expect(forged.status).toBe(403)
         const missing = await runPromise(client.get(api.origin + "/api/sandboxes/"))
         expect(missing.status).toBe(404)
-        const oversized = await runPromise(client.execute(HttpClientRequest.post(api.origin + "/api/sandboxes/home/start").pipe(HttpClientRequest.bodyText("x".repeat(21_000)))))
+        const oversized = await runPromise(client.execute(HttpClientRequest.post(api.origin + "/api/sandboxes/home/start") |> HttpClientRequest.bodyText(%, "x".repeat(21_000))))
         expect(oversized.status).toBe(413)
-        const badBody = await runPromise(client.execute(HttpClientRequest.post(api.origin + "/api/sandboxes/home/command").pipe(HttpClientRequest.bodyText("{"))))
+        const badBody = await runPromise(client.execute(HttpClientRequest.post(api.origin + "/api/sandboxes/home/command") |> HttpClientRequest.bodyText(%, "{")))
         expect(badBody.status).toBe(400)
       }))
       try artifact("workerd-sandboxes", "Vitest built-in bench; the per-person sandbox ledger object in real workerd SQLite with the product in-memory machines: start/write/stop/restart with generation fencing, stale and replayed receipts, retained bytes, metering and pruning, plus the public HTTP boundary's signed-out snapshot, forged-role refusal, routing and body admission.", ["In-memory machines stand in for the opt-in Cloudflare Container; container latency is not measured. Three samples per journey on one served object."], [try tryPromise(() => result.run(slow)), try tryPromise(() => metering.run(slow)), try tryPromise(() => boundary.run(slow))])

@@ -15,7 +15,7 @@ it("an unreachable budget ends a completed wiki draft visibly without generating
   const result = await workload(bench, "wiki-draft-budget-deadline", "async", () => runPromise(scoped(effect {
     const scripted = try scriptedModel([{ kind: "stream", pieces: [cell(JSON.stringify({ page: "roadmap", text: "# Retained draft\n" }))], prompt: 3, completion: 4 }])
     const values = try Ref.make<Readonly<Record<string, number>>>({})
-    const budget = try Budget.make({ read: key => Ref.get(values).pipe(Effect.map(data => data[key])), write: entries => Ref.update(values, data => ({ ...data, ...entries })) }, WIKI_CEILING * 2)
+    const budget = try Budget.make({ read: key => Ref.get(values) |> Effect.map(%, data => data[key]), write: entries => Ref.update(values, data => ({ ...data, ...entries })) }, WIKI_CEILING * 2)
     let charges = 0
     const faulty: Spend.Shape = {
       admit: (_day, reply, ceiling) => budget.admit(reply, ceiling),
@@ -25,11 +25,13 @@ it("an unreachable budget ends a completed wiki draft visibly without generating
     }
     const counter = Metric.withAttributes(Metric.counter("vibelang_draft_spend_failures", { incremental: true }), { draft: "wiki" })
     const before = (try Metric.value(counter)).count
-    const layer = wikiWriterLayer.pipe(Layer.provide(Layer.succeed(ChatModel, { model: scripted.model, unusable: "" })), Layer.provide(Layer.succeed(Spend, faulty)))
-    const answer = try within(layer, effect {
+    const layer = wikiWriterLayer
+      |> Layer.provide(%, Layer.succeed(ChatModel, { model: scripted.model, unusable: "" }))
+      |> Layer.provide(%, Layer.succeed(Spend, faulty))
+    const answer = try (within(layer, effect {
       const result = try Effect.result((try WikiWriter).draft({ page: "roadmap", source: "# Original", ask: "Retain the draft." }))
       return result._tag === "Failure" ? result.failure.reason : "answered"
-    }).pipe(Effect.timeout("3 minutes"))
+    }) |> Effect.timeout(%, "3 minutes"))
     const counted = (try Metric.value(counter)).count - before
     const calls = try scripted.calls
     const ledger = try Ref.get(values)

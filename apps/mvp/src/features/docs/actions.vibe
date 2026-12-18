@@ -32,7 +32,7 @@ const load = <A, Row extends { readonly key: string; readonly state: string }>(
   rows: (store: DocsStore["Service"]) => import("@smthrs/effect-tanstack-db").Collection.Collection<Row, string>,
   key: string,
   loading: Row,
-  read: Effect.Effect<A, DocsRefused, DocsClient>,
+  read: A!DocsRefused!DocsClient,
   done: (answer: A) => { readonly row: Row; readonly results?: number },
   refused: (code: string) => Row,
 ) =>
@@ -46,7 +46,7 @@ const load = <A, Row extends { readonly key: string; readonly state: string }>(
     const id = `github/${key.split(/[:?]/, 1)[0]}`
     if ((try sync(() => repos?.isRefused(id))) === true) return
     const fence = (try sync(() => repos?.fenceOf(id))) ?? 0
-    const fenced = (write: Effect.Effect<void>) => repos === undefined ? write : repos.fenced(id, fence, write)
+    const fenced = (write: void!!) => repos === undefined ? write : repos.fenced(id, fence, write)
     try put(collection, key, loading)
     const startedAt = try Clock.currentTimeMillis
     const result = try Effect.result(read)
@@ -59,12 +59,11 @@ const load = <A, Row extends { readonly key: string; readonly state: string }>(
     const answered = done(result.success)
     try fenced(put(collection, key, answered.row))
     try recordLoad(kind, "ok", durationMs, { results: answered.results })
-  }).pipe(
-    Effect.onInterrupt(() =>
+  })
+    |> Effect.onInterrupt(%, () =>
       Effect.flatMap(DocsStore, (store) => Effect.ignore(rows(store).delete(key)))
-    ),
-    Effect.withSpan("docs.tab"),
-  )
+    )
+    |> Effect.withSpan(%, "docs.tab")
 
 /** `owner/name`'s docs index. */
 const loadIndex = (owner: string, name: string) =>

@@ -23,14 +23,14 @@ export effect function main() {
   }
   directory = path.relative(app, path.resolve(app, directory))
   const status = try withSpan(scoped(effect {
-    try Effect.logInfo("vibelang.workerd.suite").pipe(Effect.annotateLogs({ measured, outcome: "started" }))
+    try (Effect.logInfo("vibelang.workerd.suite") |> Effect.annotateLogs(%, { measured, outcome: "started" }))
     const child = try ChildProcess.make("pnpm", ["exec", "vitest", "run", "--mode", "workerd", ...args], {
       cwd: app, stdout: "inherit", stderr: "inherit", extendEnv: true,
       env: measured ? { WORKERD_COVERAGE: "1", WORKERD_COVERAGE_DIR: path.join(directory, "workerd-raw") } : {},
     })
     const status = Number(try child.exitCode)
     try Metric.update(Metric.counter("vibelang_workerd_suites", { incremental: true }), 1)
-    try Effect.logInfo("vibelang.workerd.suite").pipe(Effect.annotateLogs({ measured, status, outcome: status === 0 ? "passed" : "failed" }))
+    try (Effect.logInfo("vibelang.workerd.suite") |> Effect.annotateLogs(%, { measured, status, outcome: status === 0 ? "passed" : "failed" }))
     return status
   }), "vibelang.workerd.suite")
   // Collection and tests have independent outcomes. Always write the merged report before failing either gate.

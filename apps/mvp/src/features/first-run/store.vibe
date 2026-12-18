@@ -67,15 +67,15 @@ export class FirstRunStore extends Context.Service<
         try write(next)
         if (next.show !== "steps") return
         const fields = { step: next.at!, steps: next.steps.length }
-        try effect {
+        try (effect {
           try Metric.update(Metric.withAttributes(steps, { step: fields.step }), 1)
           try Effect.annotateCurrentSpan(fields)
-          try Effect.logInfo("first_run.step").pipe(Effect.annotateLogs(fields))
-        }.pipe(Effect.withSpan("first_run.step"))
+          try (Effect.logInfo("first_run.step") |> Effect.annotateLogs(%, fields))
+        } |> Effect.withSpan(%, "first_run.step"))
       }
 
       const changed = <A>(stream: Stream.Stream<A>) => Stream.map(stream, () => undefined)
-      try Stream.mergeAll(
+      try (Stream.mergeAll(
         [
           changed(auth.session.changes({ initial: true })),
           changed(auth.confirmed.changes({ initial: true })),
@@ -85,15 +85,14 @@ export class FirstRunStore extends Context.Service<
           changed(chat.messages.changes({ initial: true })),
         ],
         { concurrency: "unbounded" },
-      ).pipe(
-        Stream.runForEach(() => work),
-        (follower) => recordUnhandled(follower, "first-run", "fork"),
-        // recorded: app.unhandled, by recordUnhandled just above; the gate then shows as without a first run.
-        Effect.catchCause(() => Effect.ignore(write(HIDDEN))),
-        Effect.forkIn(scope, { startImmediately: true }),
       )
+        |> Stream.runForEach(%, () => work)
+        |> recordUnhandled(%, "first-run", "fork")
+        // recorded: app.unhandled, by recordUnhandled just above; the gate then shows as without a first run.
+        |> Effect.catchCause(%, () => Effect.ignore(write(HIDDEN)))
+        |> Effect.forkIn(%, scope, { startImmediately: true }))
 
       return FirstRunStore.of({ row, state: try firstRunQuery(row), scope })
-    }.pipe(Effect.annotateLogs({ feature: "first-run" })),
+    } |> Effect.annotateLogs(%, { feature: "first-run" }),
   )
 }

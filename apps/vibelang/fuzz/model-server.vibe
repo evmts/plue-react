@@ -59,6 +59,6 @@ export effect function scriptedModel(scripts: ReadonlyArray<Scripted>, routes: R
   const origin = HttpServer.formatAddress(server.address).replace("0.0.0.0", "127.0.0.1").replace("[::]", "127.0.0.1")
   const record = { protocol: "openai-chat", baseUrl: origin, modelId: "scripted", credential: "FUZZ" }
   const values = { SMITHERS_MODEL_KEY_FUZZ: "fuzz-local-value", SMITHERS_MODEL_KEY_FUZZ_ORIGIN: origin }
-  const model = try HostModel.make(record).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(values))))
+  const model = try (HostModel.make(record) |> Effect.provide(%, ConfigProvider.layer(ConfigProvider.fromUnknown(values))))
   return { model, record, values, origin, calls: Ref.get(calls) }
 }

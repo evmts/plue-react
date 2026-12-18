@@ -74,7 +74,7 @@ it.live("scripts/agent-context", () => scoped(effect {
     const script = path.join(root, "scripts/agent-context.js")
     const target = path.join(root, "worker/agentContext.vibe")
     try fs.makeDirectory(path.join(root, "worker"), { recursive: true })
-    try Effect.addFinalizer(() => fs.remove(target, { force: true }).pipe(Effect.orDie))
+    try Effect.addFinalizer(() => fs.remove(target, { force: true }) |> Effect.orDie(%))
     try run("scripts/agent-context", Schema.Struct({ before: Before, at: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1_000_000 })) }), ({ before, at }) => effect {
       provide NodeServices.layer, ExperimentalNodeServices.layer {
         // A missing file is always stale, whatever state the generated one is in next.
@@ -129,8 +129,8 @@ it.live("scripts/wiki", () => scoped(effect {
     const wiki = path.join(root, "wiki")
     const target = path.join(root, "src/assets/wiki.generated.vibe")
     try fs.makeDirectory(path.dirname(target), { recursive: true })
-    try Effect.addFinalizer(() => fs.remove(wiki, { recursive: true, force: true }).pipe(Effect.orDie))
-    try Effect.addFinalizer(() => fs.remove(target, { force: true }).pipe(Effect.orDie))
+    try Effect.addFinalizer(() => fs.remove(wiki, { recursive: true, force: true }) |> Effect.orDie(%))
+    try Effect.addFinalizer(() => fs.remove(target, { force: true }) |> Effect.orDie(%))
     let builds = 0
     try run("scripts/wiki", Tree, (tree) => effect {
       provide NodeServices.layer, ExperimentalNodeServices.layer {
@@ -265,7 +265,7 @@ it.live("scripts/mythical-seed", () => scoped(effect {
     const root = try path.fromFileUrl(EMITTED)
     const cliTarget = path.join(root, "src/history/seed/vibelang.vibe")
     try fs.makeDirectory(path.dirname(cliTarget), { recursive: true })
-    try Effect.addFinalizer(() => fs.remove(cliTarget, { force: true }).pipe(Effect.orDie))
+    try Effect.addFinalizer(() => fs.remove(cliTarget, { force: true }) |> Effect.orDie(%))
     // jj repositories are the slow part; one per generated main, each attempt in a new directory.
     const repositories = new Map<string, { remote: string; repository: string; ids: ReadonlyArray<string> }>()
     let runs = 0
@@ -308,7 +308,7 @@ it.live("scripts/mythical-seed", () => scoped(effect {
           }) }
         })
         const program = Effect.provide(seedMain(try path.toFileUrl(destination)), ConfigProvider.layer(ConfigProvider.fromUnknown(env)))
-        const result = try (collide ? program.pipe(Effect.provideService(ChildProcessSpawner, colliding)) : program).pipe(Effect.result)
+        const result = try ((collide ? (program |> Effect.provideService(%, ChildProcessSpawner, colliding)) : program) |> Effect.result(%))
         const source = try fs.readFileString(destination)
         const failing = input.fault === "repository" || input.fault === "queue" || collide
         if (failing) {
@@ -324,7 +324,7 @@ it.live("scripts/mythical-seed", () => scoped(effect {
           if (JSON.stringify(history.real.map((real) => real.sha)) !== JSON.stringify(short) || history.main !== short.at(-1)) return false
           if (history.real.some((real, index) => real.title !== titles[index] || !folded.has(real.mythical))) return false
           if (history.commits.length < 1 || history.commits.length > ids.length || history.commits.some((commit) => commit.title === "")) return false
-          try seedMain(try path.toFileUrl(destination)).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(env))))
+          try (seedMain(try path.toFileUrl(destination)) |> Effect.provide(%, ConfigProvider.layer(ConfigProvider.fromUnknown(env))))
           if ((try fs.readFileString(destination)) !== source) return false
         }
         // The CLI takes the real host's jj, so a reported collision has no CLI counterpart.

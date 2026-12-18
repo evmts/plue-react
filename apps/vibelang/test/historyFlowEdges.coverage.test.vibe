@@ -31,15 +31,14 @@ effect function digestOf() {
 effect function world(main: MainLog.Shape) {
   const sequencer = try make(try memoryStore())
   const digest = try digestOf()
-  const flows = historyRegistration.pipe(
-    Layer.provideMerge(FlowEngine.layerMemory),
-    Layer.provide(Layer.mergeAll(
+  const flows = historyRegistration
+    |> Layer.provideMerge(%, FlowEngine.layerMemory)
+    |> Layer.provide(%, Layer.mergeAll(
       Layer.succeed(Stack, stackOf(sequencer, () => Effect.succeed(small()))),
       Layer.succeed(MainLog, main),
       Layer.succeed(Caller, { principal: maintainer }),
-    )),
-    Layer.provide(Layer.succeed(Digest.Digest, digest)),
-  )
+    ))
+    |> Layer.provide(%, Layer.succeed(Digest.Digest, digest))
   return { sequencer, engine: Context.get(try Layer.build(flows), FlowRuntime.FlowRuntime) }
 }
 

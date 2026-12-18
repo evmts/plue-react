@@ -41,28 +41,25 @@ export class DomainsClient extends Context.Service<
         const client = try HttpClient.HttpClient
         const send = (op: "add" | "remove", request: HttpClientRequest.HttpClientRequest) =>
           (effect {
-            const response = try client.execute(request).pipe(Effect.mapError(() => new DomainNotTaken({})))
+            const response = try (client.execute(request) |> Effect.mapError(%, () => new DomainNotTaken({})))
             try Effect.annotateCurrentSpan({ "http.response.status_code": response.status })
             if (response.status !== 202) {
-              const refusal = try response.json.pipe(Effect.flatMap(decodeRefusal), Effect.option)
+              const refusal = try (response.json |> Effect.flatMap(%, decodeRefusal) |> Effect.option(%))
               throw new DomainNotTaken({
                 status: response.status,
                 ...Option.match(refusal, { onNone: () => ({}), onSome: ({ code }) => ({ code }) }),
               })
             }
-            return try response.json.pipe(
-              Effect.flatMap(decodeTaken),
-              Effect.mapError(() => new DomainNotTaken({ status: response.status })),
-            )
-          }).pipe(
-            (effect) =>
-              // Interrupting the request aborts its fetch, so a stalled body stops too.
-              Effect.timeoutOrElse(effect, {
-                duration: options.within ?? DOMAIN_WITHIN,
-                orElse: () => Effect.fail(new DomainNotTaken({})),
-              }),
-            Effect.withSpan(op === "add" ? "domain.add.send" : "domain.remove.send", { kind: "client" }),
-          )
+            return try (response.json
+              |> Effect.flatMap(%, decodeTaken)
+              |> Effect.mapError(%, () => new DomainNotTaken({ status: response.status })))
+          })
+            // Interrupting the request aborts its fetch, so a stalled body stops too.
+            |> Effect.timeoutOrElse(%, {
+              duration: options.within ?? DOMAIN_WITHIN,
+              orElse: () => Effect.fail(new DomainNotTaken({})),
+            })
+            |> Effect.withSpan(%, op === "add" ? "domain.add.send" : "domain.remove.send", { kind: "client" })
         const methods = try Effect.sync(() => domainRequests(options, send))
         return DomainsClient.of(methods)
       },

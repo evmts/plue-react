@@ -25,7 +25,7 @@ import { containerCalls, containerRecording, deadline, direct, expectDirect, exp
 const settings = effect {
   const origin = (try Config.String("VIBELANG_SANDBOX_PROBE_URL")).replace(/\/$/, "")
   const token = Redacted.value(try Config.Redacted("VIBELANG_SANDBOX_PROBE_TOKEN"))
-  const mode = try Config.Literals(["passthrough", "record"] as const, "VIBELANG_SANDBOX_MODE").pipe(Config.withDefault("passthrough" as const))
+  const mode = try (Config.Literals(["passthrough", "record"] as const, "VIBELANG_SANDBOX_MODE") |> Config.withDefault(%, "passthrough" as const))
   return { origin, token, mode }
 }
 
@@ -41,16 +41,16 @@ effect function keep(script: Script, owner: string) {
     try fs.makeDirectory(containerRecording(script).replace(/\/[^/]+$/, ""), { recursive: true })
     try fs.writeFileString(containerRecording(script), text)
   }
-  try Effect.logInfo("vibelang.sandbox.container_recording").pipe(Effect.annotateLogs({ script, calls: calls.length }))
+  try (Effect.logInfo("vibelang.sandbox.container_recording") |> Effect.annotateLogs(%, { script, calls: calls.length }))
 }
 
 describe("real Containers", () => {
   it.live("a real Container starts, runs a command, checkpoints, restores, meters its minutes and is torn down", () => scoped(effect {
     const { origin, token, mode } = try settings
     const live = try Effect.provide(HttpClient.HttpClient, FetchHttpClient.layer)
-    const client = try HttpRecording.make({ mode, path: RECORDING, live, secrets: [token], normalize }).pipe(Effect.provide(NodeServices.layer))
+    const client = try (HttpRecording.make({ mode, path: RECORDING, live, secrets: [token], normalize }) |> Effect.provide(%, NodeServices.layer))
     const run = try Effect.provideService(lifecycle(origin, token), HttpClient.HttpClient, client)
-    try Effect.logInfo("vibelang.sandbox.live").pipe(Effect.annotateLogs({ mode, elapsedMs: run.elapsed, usedMinutes: run.ended.used }))
+    try (Effect.logInfo("vibelang.sandbox.live") |> Effect.annotateLogs(%, { mode, elapsedMs: run.elapsed, usedMinutes: run.ended.used }))
     try Effect.try(() => expectLifecycle(run, true))
     provide FetchHttpClient.layer { try keep("lifecycle", run.owner) }
   }), 9 * 60_000)

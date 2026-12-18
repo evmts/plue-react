@@ -53,10 +53,9 @@ const Overrides = Schema.Struct({
 export const roleTiers: Config.Config<Readonly<Record<ModelRole, RoleTier>>> = Config.schema(
   Schema.fromJsonString(Overrides),
   "MODEL_ROLE_TIERS",
-).pipe(
-  Config.map((overrides): Readonly<Record<ModelRole, RoleTier>> => ({ ...ROLE_TIERS, ...overrides })),
-  Config.withDefault(ROLE_TIERS),
 )
+  |> Config.map(%, (overrides): Readonly<Record<ModelRole, RoleTier>> => ({ ...ROLE_TIERS, ...overrides }))
+  |> Config.withDefault(%, ROLE_TIERS)
 
 /**
  * Whether a call is a heavy turn: since the person's last message, the agent has used a tool, so it is working through
@@ -116,7 +115,7 @@ export const effortFor = (
   request: ModelRequest.ModelRequest,
   modelId: string,
   record?: ModelRequest.ReasoningEffort,
-): Effect.Effect<ModelRequest.ReasoningEffort | undefined> => {
+): (ModelRequest.ReasoningEffort | undefined)!! => {
   const effort = effortOf(route, request, modelId, record)
   if (record !== undefined || hintOf(route, request) === undefined) return succeed(effort)
   const outcome = acceptsEffort(modelId) ? "sent" : "dropped"

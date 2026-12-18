@@ -32,10 +32,9 @@ for (const period of [6, 7, 11, 17]) {
               throw error
             }
           }
-          try Stream.runCollect(factory.events(room, 0).pipe(
-            Stream.takeUntil((event) => event.type === "ReplyFinished"),
-            Stream.timeout("5 seconds"),
-          ))
+          try Stream.runCollect(factory.events(room, 0)
+            |> Stream.takeUntil(%, (event) => event.type === "ReplyFinished")
+            |> Stream.timeout(%, "5 seconds"))
           const snapshot = try (try ConversationRead).read(room, 0)
           const person = snapshot.entries.find((entry) => entry.author === "person")
           const reply = snapshot.entries.find((entry) => entry.inReplyTo === person?.id)
@@ -68,10 +67,9 @@ it.live("finishes a concurrently accepted tour before answering the waiting post
         try.all [factory.post(room, "a", "Ada", "install"), start]
         const accepted = try (try ConversationRead).read(room, 0)
         const person = accepted.entries.find((entry) => entry.author === "person")!
-        try Stream.runCollect(factory.events(room, 0).pipe(
-          Stream.takeUntil((event) => event.type === "ReplyFinished" && event.id === replyIdOf(person.id)),
-          Stream.timeout(naturalTourBudget),
-        ))
+        try Stream.runCollect(factory.events(room, 0)
+          |> Stream.takeUntil(%, (event) => event.type === "ReplyFinished" && event.id === replyIdOf(person.id))
+          |> Stream.timeout(%, naturalTourBudget))
         const snapshot = try (try ConversationRead).read(room, 0)
         const reply = snapshot.entries.find((entry) => entry.inReplyTo === person.id)
         try Effect.try(() => {

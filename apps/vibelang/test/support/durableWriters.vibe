@@ -69,7 +69,10 @@ effect function execution<S>(layer: Layer.Layer<S>, program: Effect<string, neve
     const services = try Effect.context<S | Digest.Digest | SecureRandom.SecureRandom>()
     try engine.register(Outcome, () => Effect.provide(program, services) as never)
   })
-  const context = try Layer.build(registration.pipe(Layer.provide(layer), Layer.provideMerge(FlowEngine.layerMemory), Layer.provide(WebCrypto.layer)))
+  const context = try Layer.build(registration
+    |> Layer.provide(%, layer)
+    |> Layer.provideMerge(%, FlowEngine.layerMemory)
+    |> Layer.provide(%, WebCrypto.layer))
   return try Context.get(context, FlowRuntime.FlowRuntime).execute(Outcome, { executionId: "test/model-writers/fuzz", payload: {} })
 }
 

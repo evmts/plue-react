@@ -65,9 +65,9 @@ const decodePost = Schema.decodeUnknownEffect(Schema.fromJsonString(PostBody))
 
 /** `events` as Server-Sent Events: `id` is each event's seq and `data` the event as JSON, with keep-alive comments. */
 export function eventStream(events: Stream.Stream<Event | HistoryEvent>) {
-  const messages = events.pipe(Stream.map((event) =>
+  const messages = events |> Stream.map(%, (event) =>
     Sse.encoder.write({ _tag: "Event", event: "message", id: String(event.seq), data: JSON.stringify(event) })
-  ))
+  )
   const body = Stream.merge(messages, Stream.map(Stream.tick(KEEPALIVE), () => ": keep-alive\n\n"))
   return HttpServerResponse.stream(Stream.map(body, (text) => encoder.encode(text)), {
     contentType: "text/event-stream",
@@ -172,7 +172,7 @@ export effect function handle<R = never>(conversations: Conversations, histories
     if (actions === undefined) return json({ code: "unavailable" }, 503)
     const answered = try withSpan(effect { return ActionsHttp.handle(actions, url) catch () => json({ code: "unavailable" }, 503) }, "vibelang.api.actions")
     try Metric.update(Metric.withAttributes(requests, { route: "actions", status: String(answered.status) }), 1)
-    try Effect.logInfo("vibelang.api").pipe(Effect.annotateLogs({ route: "actions", status: answered.status }))
+    try (Effect.logInfo("vibelang.api") |> Effect.annotateLogs(%, { route: "actions", status: answered.status }))
     return answered
   }
   if (url.pathname === HEALTH_PATH) return json({ ok: true, agent: "live", ...(commit === undefined ? {} : { commit }) })
@@ -182,7 +182,7 @@ export effect function handle<R = never>(conversations: Conversations, histories
       return answerHistory(history, url, histories) catch (error) => json({ error: error.what }, 503)
     }, `vibelang.api.${history.kind}`)
     try Metric.update(Metric.withAttributes(requests, { route: history.kind, status: String(answered.status) }), 1)
-    try Effect.logInfo("vibelang.api").pipe(Effect.annotateLogs({ route: history.kind, status: answered.status }))
+    try (Effect.logInfo("vibelang.api") |> Effect.annotateLogs(%, { route: history.kind, status: answered.status }))
     return answered
   }
   return try handleConversations(conversations)
@@ -199,6 +199,6 @@ export effect function handleConversations(conversations: Conversations) {
     return answer(route, url, conversations) catch (error) => json({ error: error.what }, 503)
   }, `vibelang.api.${route.kind}`)
   try Metric.update(Metric.withAttributes(requests, { route: route.kind, status: String(answered.status) }), 1)
-  try Effect.logInfo("vibelang.api").pipe(Effect.annotateLogs({ route: route.kind, status: answered.status }))
+  try (Effect.logInfo("vibelang.api") |> Effect.annotateLogs(%, { route: route.kind, status: answered.status }))
   return answered
 }

@@ -8,11 +8,10 @@ import { Context, Effect } from "effect"
 // is a defect: the step's own input made it, so running the step again can't mend it.
 
 /** Starts `flow` with `payload` as the root run `executionId`, without waiting for it. */
-export const startRoot = (flow: Flow.Any, executionId: string, payload: unknown): Effect.Effect<void> =>
-  (effect {
+export const startRoot = (flow: Flow.Any, executionId: string, payload: unknown): void!! =>
+  ((effect {
     const runtime = try FlowRuntime.FlowRuntime
     try runtime.execute(flow as never, { executionId, payload: payload as never, discard: true })
-  }).pipe(
-    Effect.updateContext(Context.omit(FlowRuntime.FlowInstance)),
-    Effect.orDie,
-  ) as Effect.Effect<void>
+  })
+    |> Effect.updateContext(%, Context.omit(FlowRuntime.FlowInstance))
+    |> Effect.orDie(%)) as void!!

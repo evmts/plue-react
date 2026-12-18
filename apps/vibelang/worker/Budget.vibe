@@ -69,7 +69,7 @@ export effect function make(ledger: Ledger, limit: number) {
       const outcome = own >= each ? "visitor-spent" : all >= everyone ? "day-spent" : "admitted"
       if (outcome === "admitted") try ledger.write({ [visitorKey(visitor)]: own + 1, [VISITS]: all + 1 })
       try Metric.update(Metric.withAttributes(visits, { outcome }), 1)
-      try Effect.logInfo("vibelang.budget.visit").pipe(Effect.annotateLogs({ outcome, visits: all }))
+      try (Effect.logInfo("vibelang.budget.visit") |> Effect.annotateLogs(%, { outcome, visits: all }))
       return outcome === "admitted"
     }),
     /** Reserves `ceiling` tokens for `reply` when the day's charges and open reservations leave room for it. */
@@ -85,7 +85,7 @@ export effect function make(ledger: Ledger, limit: number) {
         if (writesReservation(result.admitted, held)) try ledger.write({ [RESERVED]: result.reserved, [holdKey(reply)]: result.held })
         const outcome = admitOutcome(result.admitted, held, recorded)
         try Metric.update(Metric.withAttributes(admissions, { outcome }), 1)
-        try Effect.logInfo("vibelang.budget.admit").pipe(Effect.annotateLogs({ outcome, spent, reserved: result.reserved, ceiling, limit }))
+        try (Effect.logInfo("vibelang.budget.admit") |> Effect.annotateLogs(%, { outcome, spent, reserved: result.reserved, ceiling, limit }))
         return result.admitted
       })
     },
@@ -109,13 +109,13 @@ export effect function make(ledger: Ledger, limit: number) {
         // A charged reply that still holds a reservation only releases it: its receipt and the day's charges stand.
         if (recorded) {
           try ledger.write({ [RESERVED]: result.reserved, [holdKey(reply)]: 0 })
-          try Effect.logInfo("vibelang.budget.release").pipe(Effect.annotateLogs({ released: held, reserved: result.reserved, limit }))
+          try (Effect.logInfo("vibelang.budget.release") |> Effect.annotateLogs(%, { released: held, reserved: result.reserved, limit }))
           return
         }
         try ledger.write({ [SPENT]: result.spent, [RESERVED]: result.reserved, [OVER]: result.over, [holdKey(reply)]: 0, [replyKey(reply)]: result.added })
         try Metric.update(tokens, result.added)
         if (result.over > over) try Metric.update(overshoot, result.over - over)
-        try Effect.logInfo("vibelang.budget.spend").pipe(Effect.annotateLogs({ tokens: result.added, usable, spent: result.spent, reserved: result.reserved, over: result.over, limit }))
+        try (Effect.logInfo("vibelang.budget.spend") |> Effect.annotateLogs(%, { tokens: result.added, usable, spent: result.spent, reserved: result.reserved, over: result.over, limit }))
       })
     },
   }

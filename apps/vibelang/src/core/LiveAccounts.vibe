@@ -19,16 +19,17 @@ export effect function make(origin: string) {
     return { value, next: response.headers["x-vibelang-next"] }
   }
   effect function post(path: string, body: unknown) {
-    const response = try Effect.mapError(client.execute(HttpClientRequest.post(origin + path).pipe(
-      HttpClientRequest.setHeader("origin", origin),
-      HttpClientRequest.bodyJsonUnsafe(body),
-    )), failed)
+    const response = try Effect.mapError(client.execute(HttpClientRequest.post(origin + path)
+      |> HttpClientRequest.setHeader(%, "origin", origin)
+      |> HttpClientRequest.bodyJsonUnsafe(%, body)), failed)
     const answer = accountWrite(response.status)
     if (answer === "denied") throw new Denied({ action: "roles", least: "maintainer" })
     if (answer === "unavailable") throw failed()
   }
   const accounts: Accounts.Shape = {
-    current: () => get("/api/auth/session", decodeSession).pipe(Effect.map(page => page.value), Effect.mapError(failed)),
+    current: () => get("/api/auth/session", decodeSession)
+      |> Effect.map(%, page => page.value)
+      |> Effect.mapError(%, failed),
     effect members() {
       const members: Array<Identity> = []
       const cursors = new Set<string>()
@@ -44,18 +45,18 @@ export effect function make(origin: string) {
       throw failed()
     },
     grant: (id, role) => post("/api/roles", { id, role }),
-    signOut: () => post("/api/auth/sign-out", {}).pipe(Effect.mapError(failed)),
+    signOut: () => post("/api/auth/sign-out", {}) |> Effect.mapError(%, failed),
     choose: () => Effect.fail(failed()),
     signInAgent: () => Effect.fail(failed()),
     participated: () => Effect.void,
     events: (after) => Stream.unwrap(effect {
       const response = try Effect.mapError(client.get(origin + "/api/roles/events?after=" + after), failed)
       if (!exactOk(response.status)) throw failed()
-      return response.stream.pipe(
-        Stream.decodeText(), Stream.pipeThroughChannel(Sse.decode()),
-        Stream.mapEffect(event => Effect.mapError(decodeEvent(event.data), failed)),
-        Stream.mapError(failed),
-      )
+      return response.stream
+        |> Stream.decodeText()(%)
+        |> Stream.pipeThroughChannel(%, Sse.decode())
+        |> Stream.mapEffect(%, event => Effect.mapError(decodeEvent(event.data), failed))
+        |> Stream.mapError(%, failed)
     }),
   }
   return accounts

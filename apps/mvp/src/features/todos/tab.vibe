@@ -23,9 +23,8 @@ export const issuesSynced = effect (preload: void!Collection.LoadFailed) => {
   const loaded = try result(timeoutOption(preload, ISSUES_WITHIN))
   if (loaded._tag === "Failure") {
     const errorCode = try sync(() => codeOf(loaded.failure))
-    try logWarning("todos.issue.load").pipe(
-      annotateLogs({ feature: "todos", outcome: "failed", errorCode }),
-    )
+    try (logWarning("todos.issue.load")
+      |> annotateLogs(%, { feature: "todos", outcome: "failed", errorCode }))
   }
 }
 

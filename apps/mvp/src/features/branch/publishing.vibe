@@ -68,7 +68,7 @@ export class Publishing extends Context.Service<
           },
         })
       },
-    ).pipe(Layer.provideMerge(PublishStore.layer(config)))
+    ) |> Layer.provideMerge(%, PublishStore.layer(config))
 }
 
 /** The publishing layer's value: what frontends get. */

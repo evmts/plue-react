@@ -25,21 +25,20 @@ const EXECUTION = "test/writer-accounting/run"
 const ENTRY_READ = /SELECT run_id, seq, event_id[\s\S]*FROM flows_journal_events[\s\S]*ORDER BY seq ASC/
 
 /** One actual durable execution, registering the writer's program with its real services. */
-effect function execution<S>(storage: Storage, layer: Layer.Layer<S>, program: Effect.Effect<string, never, S | FlowRuntime.FlowRuntime | FlowRuntime.FlowInstance | Digest.Digest | SecureRandom.SecureRandom>) {
+effect function execution<S>(storage: Storage, layer: Layer.Layer<S>, program: string!never!(S | FlowRuntime.FlowRuntime | FlowRuntime.FlowInstance | Digest.Digest | SecureRandom.SecureRandom)) {
   const registration = Layer.effectDiscard(effect {
     const engine = try FlowRuntime.FlowRuntime
     const services = try Effect.context<S | Digest.Digest | SecureRandom.SecureRandom>()
     try engine.register(Outcome, () => Effect.provide(program, services) as never)
   })
-  const runtime = CloudflareRuntime.layer({ hostId: "writer-accounting", executionId: EXECUTION, flow: Outcome._tag }, registration.pipe(Layer.provide(layer))).pipe(
-    Layer.provide(ObjectDatabase.layer(storage)),
-    Layer.provide(WebCrypto.layer),
-  )
+  const runtime = CloudflareRuntime.layer({ hostId: "writer-accounting", executionId: EXECUTION, flow: Outcome._tag }, registration |> Layer.provide(%, layer))
+    |> Layer.provide(%, ObjectDatabase.layer(storage))
+    |> Layer.provide(%, WebCrypto.layer)
   const context = try Layer.build(runtime)
   return try Context.get(context, FlowRuntime.FlowRuntime).execute(Outcome, { executionId: EXECUTION, payload: {} })
 }
-const within = <S>(storage: Storage, layer: Layer.Layer<S>, program: Effect.Effect<string, never, S | FlowRuntime.FlowRuntime | FlowRuntime.FlowInstance | Digest.Digest | SecureRandom.SecureRandom>) =>
-  execution(storage, layer, program) as unknown as Effect.Effect<string, unknown, Scope.Scope>
+const within = <S>(storage: Storage, layer: Layer.Layer<S>, program: string!never!(S | FlowRuntime.FlowRuntime | FlowRuntime.FlowInstance | Digest.Digest | SecureRandom.SecureRandom)) =>
+  execution(storage, layer, program) as unknown as string!unknown!Scope.Scope
 
 effect function reasonOf<A, R>(program: A!{ readonly reason: string }!R) {
   const result = try Effect.result(program)
@@ -54,10 +53,10 @@ for (const kind of ["wiki", "vip", "specification"] as const) {
       // Keep the read outage through the writer's answer, then heal it so the engine
       // can persist that answer. This tests accounting recovery, not an unavailable outcome journal.
       const concluded = <A, R>(program: A!{ readonly reason: string }!R) =>
-        reasonOf(program).pipe(Effect.ensuring(sync(() => store.fail())))
+        reasonOf(program) |> Effect.ensuring(%, sync(() => store.fail()))
       const day = try budget(store.storage, 1_000_000)
       const spend: Spend.Shape = {
-        admit: (_day, reply, ceiling) => day.admit(reply, ceiling).pipe(Effect.tap(() => down ? sync(() => store.fail(ENTRY_READ)) : Effect.void)),
+        admit: (_day, reply, ceiling) => day.admit(reply, ceiling) |> Effect.tap(%, () => down ? sync(() => store.fail(ENTRY_READ)) : Effect.void),
         spend: (_day, reply, tokens, reported, ceiling) => day.spend(reply, tokens, reported, ceiling),
       }
       const output = kind === "wiki" ? { page: "roadmap", text: "# Shorter\n" }
@@ -68,16 +67,24 @@ for (const kind of ["wiki", "vip", "specification"] as const) {
       const chat = Layer.succeed(ChatModel, { model: scripted.model, unusable: "" })
       const program = match (kind) {
         when "wiki": effect {
-          const layer = wikiWriter.pipe(Layer.provide(wikiAgentLayer), Layer.provide(chat), Layer.provide(spending))
+          const layer = wikiWriter
+            |> Layer.provide(%, wikiAgentLayer)
+            |> Layer.provide(%, chat)
+            |> Layer.provide(%, spending)
           return try within(store.storage, layer, concluded(effect { return try (try WikiWriter).draft({ page: "roadmap", source: "# Roadmap", ask: "Shorter." }) }))
         };
         when "vip": effect {
-          const layer = writer.pipe(Layer.provide(agentLayer), Layer.provide(chat), Layer.provide(spending))
+          const layer = writer
+            |> Layer.provide(%, agentLayer)
+            |> Layer.provide(%, chat)
+            |> Layer.provide(%, spending)
           return try within(store.storage, layer, concluded(effect { return try (try VipWriter).draft({ op: "draft", key: "accounting", number: 0, parent: 0, title: "T", text: "S", example: "E", prior: "P", assignee: "" }) }))
         };
         when "specification": effect {
           const config = { ...scripted.values, SPEC_REVIEW_SOL: JSON.stringify(scripted.record) }
-          const layer = liveSpecificationReviewers.pipe(Layer.provide(spending), Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(config))))
+          const layer = liveSpecificationReviewers
+            |> Layer.provide(%, spending)
+            |> Layer.provide(%, ConfigProvider.layer(ConfigProvider.fromUnknown(config)))
           return try within(store.storage, layer, concluded(effect {
             return try (try SpecificationReviewers).review("sol", { revision: 1, text: "# Spec", astra: unansweredSpecificationReview(), sol: unansweredSpecificationReview(), fable: unansweredSpecificationReview(), opus: unansweredSpecificationReview() })
           }))

@@ -177,14 +177,12 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
           executionId,
           payload: { id, owner: clone.owner, name: clone.name, cloneId: clone.cloneId, requestedAt: clone.requestedAt },
         })
-      }).pipe(
-          Effect.as(true),
-          Effect.catchTag("@smthrs/mvp/flows/StartConflict", () =>
-            Repos.settle({ id, cloneId: clone.cloneId }, { status: "failed", failure: "unavailable" }, budgets).pipe(
-              Effect.provide(database),
-              Effect.as(false),
-            )),
-        )
+      })
+          |> Effect.as(%, true)
+          |> Effect.catchTag(%, "@smthrs/mvp/flows/StartConflict", () =>
+            Repos.settle({ id, cloneId: clone.cloneId }, { status: "failed", failure: "unavailable" }, budgets)
+              |> Effect.provide(%, database)
+              |> Effect.as(%, false))
 
     const clone = effect {
       const request = try HttpServerRequest.HttpServerRequest
@@ -200,10 +198,10 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
           fields.outcome = "method"
           return HttpServerResponse.empty({ status: 405, headers: { allow: "POST" } })
         }
-        const actor = try ((try Sessions).resolve.pipe(Effect.option))
+        const actor = try ((try Sessions).resolve |> Effect.option(%))
         if (Option.isNone(actor)) return refused(503, "unavailable")
         if (Option.isNone(actor.value)) return refused(401, "authentication")
-        const text = try (readBounded(request, MAX_REQUEST_BYTES).pipe(Effect.result))
+        const text = try (readBounded(request, MAX_REQUEST_BYTES) |> Effect.result(%))
         if (text._tag === "Failure") {
           return text.failure.reason === "too_large" ? refused(413, "too_large") : refused(400, "invalid")
         }
@@ -214,9 +212,8 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
         try Effect.annotateCurrentSpan({ "smithers.repo.id": id })
         if (!(try clonesHere(actor.value.value, id, fields))) return refused(403, "forbidden")
         if (Option.isNone(options.codeStorage)) return refused(503, "not_configured")
-        const requested = try (Repos.request({ id, ...body.value }, budgets, actor.value.value.subject.id).pipe(
-          Effect.provide(database),
-        ))
+        const requested = try (Repos.request({ id, ...body.value }, budgets, actor.value.value.subject.id)
+          |> Effect.provide(%, database))
         if (requested.kind === "limit") {
           fields.scope = requested.scope
           fields.used = requested.used
@@ -242,30 +239,28 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
           { txid: requested.txid, id, attempt: requested.attempt, cloneId: requested.cloneId },
           { status: 202, headers: noStore },
         )
-      }.pipe(
+      }
         // Postgres couldn't be reached: nothing was persisted, and the asker asks again.
-        Effect.catchCause((cause) =>
+        |> Effect.catchCause(%, (cause) =>
           Effect.sync(() => {
             fields.errorCode = codeOf(Cause.squash(cause))
             return refused(503, "unavailable")
           })
-        ),
-      ))
+        ))
       const outcome = String(fields.outcome)
       try Metric.update(Metric.withAttributes(RepoMetrics.cloneRequests, { outcome }), 1)
       try Effect.annotateCurrentSpan({ "http.response.status_code": response.status })
       try (Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
         "repo.clone.request",
-      ).pipe(
-        Effect.annotateLogs({
+      )
+        |> Effect.annotateLogs(%, {
           ...fields,
           outcome,
           status: response.status,
           durationMs: (try Clock.currentTimeMillis) - startedAt,
-        }),
-      ))
+        }))
       return response
-    }.pipe(Effect.withSpan("repo.clone.request", { kind: "server" }))
+    } |> Effect.withSpan(%, "repo.clone.request", { kind: "server" })
 
     /**
      * `POST /api/repos/launch` `{ owner, name, cloneId }`: starts the durable remote `repo/Clone` for the attempt a
@@ -289,10 +284,10 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
           fields.outcome = "method"
           return HttpServerResponse.empty({ status: 405, headers: { allow: "POST" } })
         }
-        const actor = try ((try Sessions).resolve.pipe(Effect.option))
+        const actor = try ((try Sessions).resolve |> Effect.option(%))
         if (Option.isNone(actor)) return refused(503, "unavailable")
         if (Option.isNone(actor.value)) return refused(401, "authentication")
-        const text = try (readBounded(request, MAX_REQUEST_BYTES).pipe(Effect.result))
+        const text = try (readBounded(request, MAX_REQUEST_BYTES) |> Effect.result(%))
         if (text._tag === "Failure") {
           return text.failure.reason === "too_large" ? refused(413, "too_large") : refused(400, "invalid")
         }
@@ -302,7 +297,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
         fields.id = id
         fields.cloneId = body.value.cloneId
         if (!(try clonesHere(actor.value.value, id, fields))) return refused(403, "forbidden")
-        const row = try (Repos.current(id).pipe(Effect.provide(database)))
+        const row = try (Repos.current(id) |> Effect.provide(%, database))
         if (Option.isNone(row)) {
           return Option.isNone(options.codeStorage) ? refused(503, "not_configured") : refused(404, "not_found")
         }
@@ -315,9 +310,8 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
         // A persisted request must settle when launch is refused permanently. The browser's launch step
         // does not retry not_configured, so no execution will ever reach repo/Settle for this attempt.
         if (Option.isNone(options.codeStorage)) {
-          try (Repos.settle({ id, cloneId: row.value.cloneId }, { status: "failed", failure: "unavailable" }, budgets).pipe(
-            Effect.provide(database),
-          ))
+          try (Repos.settle({ id, cloneId: row.value.cloneId }, { status: "failed", failure: "unavailable" }, budgets)
+            |> Effect.provide(%, database))
           return refused(503, "not_configured")
         }
         if (!(try start(id, row.value))) {
@@ -327,25 +321,23 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
         }
         fields.outcome = "launched"
         return HttpServerResponse.jsonUnsafe({ launched: true }, { status: 202, headers: noStore })
-      }.pipe(
+      }
         // Postgres or the Durable Object couldn't be reached: the row still says `cloning`, and the step tries again.
-        Effect.catchCause((cause) =>
+        |> Effect.catchCause(%, (cause) =>
           Effect.sync(() => {
             fields.errorCode = codeOf(Cause.squash(cause))
             return refused(503, "unavailable")
           })
-        ),
-      ))
+        ))
       const outcome = String(fields.outcome)
       try Metric.update(Metric.withAttributes(RepoMetrics.cloneLaunches, { outcome }), 1)
       try Effect.annotateCurrentSpan({ "http.response.status_code": response.status })
       try (Effect.logWithLevel(
         response.status >= 500 || outcome === "conflict" ? "Error" : response.status >= 400 ? "Warn" : "Info",
-      )("repo.clone.launch").pipe(
-        Effect.annotateLogs({ ...fields, outcome, status: response.status, durationMs: (try Clock.currentTimeMillis) - startedAt }),
-      ))
+      )("repo.clone.launch")
+        |> Effect.annotateLogs(%, { ...fields, outcome, status: response.status, durationMs: (try Clock.currentTimeMillis) - startedAt }))
       return response
-    }.pipe(Effect.withSpan("repo.clone.launch", { kind: "server" }))
+    } |> Effect.withSpan(%, "repo.clone.launch", { kind: "server" })
 
     /**
      * A tree, file or refs read: validated, answered from the cache or Code Storage, and recorded. The refs answer
@@ -373,57 +365,54 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
           if (Option.isNone(reads)) return refuse(503, "not_configured")
           const attachment = target.kind === "raw" && new URL(request.url, "http://localhost").searchParams.get("download") === "1"
           // Who reads the copy, before any cached answer: the refs read decides its own (`RefReads.visible`).
-          const reader = target.kind === "refs" ? Effect.succeed("public" as const) : effect {
+          const reader = target.kind === "refs" ? Effect.succeed("public" as const) : (effect {
             const actor = try (try Sessions).resolve
             const id = repoId(target.owner, target.name)
-            return try readsCopy(actor, id, installedOn(id).pipe(Effect.provide(database)))
-          }.pipe(Effect.mapError((error) => readRefusalOf(error, fields)))
+            return try readsCopy(actor, id, installedOn(id) |> Effect.provide(%, database))
+          } |> Effect.mapError(%, (error) => readRefusalOf(error, fields)))
           let cache: Record<string, string> = noStore
           const answered = Effect.flatMap(reader, (shown) => {
             if (target.kind !== "refs") fields.reader = shown
             if (shown === "none") return Effect.fail(new RepoReads.ReadRefused({ code: "not_found" }))
             cache = kept[shown]
             return attachment
-              ? reads.value.download(target.owner, target.name, target.sha, target.file).pipe(
-                Effect.map((file) => HttpServerResponse.stream(file.stream, {
+              ? (reads.value.download(target.owner, target.name, target.sha, target.file)
+                |> Effect.map(%, (file) => HttpServerResponse.stream(file.stream, {
                   headers: { ...rawHeaders, "cache-control": "private, no-store",
                     "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(target.file.split("/").at(-1)!)}` },
                   contentType: "application/octet-stream",
-                })),
-              )
+                })))
               : target.kind === "refs"
-              ? effect {
+              ? (effect {
                 const names = try (effect {
                   const actor = try (try Sessions).resolve
-                  return try (RefReads.visible(repoId(target.owner, target.name), actor).pipe(Effect.provide(database)))
-                }.pipe(Effect.mapError((error) => readRefusalOf(error, fields))))
+                  return try (RefReads.visible(repoId(target.owner, target.name), actor) |> Effect.provide(%, database))
+                } |> Effect.mapError(%, (error) => readRefusalOf(error, fields)))
                 const refs = try reads.value.refs(target.owner, target.name, names)
-                try (MirrorRefresh.request(target.owner, target.name).pipe(Effect.catch(() => Effect.void)))
+                try (MirrorRefresh.request(target.owner, target.name) |> Effect.catch(%, () => Effect.void))
                 return refs
-              }.pipe(
-                Effect.map((refs) => {
+              }
+                |> Effect.map(%, (refs) => {
                   const bytes = encoder.encode(JSON.stringify(refs))
                   fields.bytes = bytes.length
                   return HttpServerResponse.uint8Array(bytes, {
                     headers: { "cache-control": "private, no-store" },
                     contentType: "application/json",
                   })
-                }),
-              )
+                }))
               : target.kind === "tree"
-              ? reads.value.tree(target.owner, target.name, target.sha).pipe(
-                Effect.map((bytes) => {
+              ? (reads.value.tree(target.owner, target.name, target.sha)
+                |> Effect.map(%, (bytes) => {
                   fields.bytes = bytes.length
                   return HttpServerResponse.uint8Array(bytes, { headers: cache, contentType: "application/json" })
-                }),
-              )
-              : reads.value.blob(target.owner, target.name, target.sha, target.file).pipe(
-                Effect.catchTag("ReadRefused", (error) =>
+                }))
+              : (reads.value.blob(target.owner, target.name, target.sha, target.file)
+                |> Effect.catchTag(%, "ReadRefused", (error) =>
                   target.kind === "blob" && new URL(request.url, "http://localhost").searchParams.get("optional") === "true" && error.code === "not_found"
                     // A missing repository or unreadable commit remains an error. Only a file's absence is normal.
-                    ? reads.value.tree(target.owner, target.name, target.sha).pipe(Effect.as(null))
-                    : Effect.fail(error)),
-                Effect.map((file) => {
+                    ? (reads.value.tree(target.owner, target.name, target.sha) |> Effect.as(%, null))
+                    : Effect.fail(error))
+                |> Effect.map(%, (file) => {
                   if (file === null) return HttpServerResponse.empty({ status: 204, headers: cache })
                   const { bytes, metadata } = file
                   fields.bytes = bytes.length
@@ -435,18 +424,16 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
                     },
                     contentType: target.kind === "raw" ? rawType(bytes) : "application/octet-stream",
                   })
-                }),
-              )
+                }))
           })
-          return try (answered.pipe(
-            Effect.catchTag("ReadRefused", (refused): Effect.Effect<HttpServerResponse.HttpServerResponse, never, FlowStarter | R | HttpClient.HttpClient | Sessions | HttpServerRequest.HttpServerRequest> => {
+          return try (answered
+            |> Effect.catchTag(%, "ReadRefused", (refused): HttpServerResponse.HttpServerResponse!never!(FlowStarter | R | HttpClient.HttpClient | Sessions | HttpServerRequest.HttpServerRequest) => {
               fields.errorCode = refused.code
               switch (refused.code) {
                 case "not_synced":
-                  return MirrorRefresh.request(target.owner, target.name).pipe(
-                    Effect.as(refuse(503, "not_synced", {}, { "retry-after": "2" })),
-                    Effect.catch(() => Effect.succeed(refuse(503, "not_synced", {}, { "retry-after": "2" }))),
-                  )
+                  return MirrorRefresh.request(target.owner, target.name)
+                    |> Effect.as(%, refuse(503, "not_synced", {}, { "retry-after": "2" }))
+                    |> Effect.catch(%, () => Effect.succeed(refuse(503, "not_synced", {}, { "retry-after": "2" })))
                 case "not_imported":
                   return effect {
                     // No local copy proves neither existence nor absence. Use the same shared, bounded metadata
@@ -455,7 +442,9 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
                     const member = effect {
                       const actor = try (try Sessions).resolve
                       return Option.isSome(actor) && canClone(actor.value)
-                    }.pipe(Effect.orElseSucceed(() => false), Effect.provideContext(sessions))
+                    }
+                      |> Effect.orElseSucceed(%, () => false)
+                      |> Effect.provideContext(%, sessions)
                     const outcome = try aboutSource.answer(target.owner, target.name, member)
                     Object.assign(fields, RepoAbout.fieldsOf(outcome))
                     if (outcome._tag === "Refused") {
@@ -492,30 +481,27 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
                     ),
                   )
               }
-            }),
-          ))
-        }.pipe(
-          Effect.catchDefect((defect) =>
+            }))
+        }
+          |> Effect.catchDefect(%, (defect) =>
             Effect.sync(() => {
               fields.errorCode = codeOf(defect)
               return refuse(503, "unavailable")
             })
-          ),
-        ))
+          ))
         const bytes = Number(fields.bytes ?? 0)
         try RepoReads.counted(kind, response.status, bytes)
         try Effect.annotateCurrentSpan({ "http.response.status_code": response.status, "smithers.repo.bytes": bytes })
         try (Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
           `repo.${kind}`,
-        ).pipe(
-          Effect.annotateLogs({
+        )
+          |> Effect.annotateLogs(%, {
             ...fields,
             status: response.status,
             durationMs: (try Clock.currentTimeMillis) - startedAt,
-          }),
-        ))
+          }))
         return response
-      }.pipe(Effect.withSpan(`repo.${parseRead(path)?.kind ?? "tree"}`, { kind: "server" }))
+      } |> Effect.withSpan(%, `repo.${parseRead(path)?.kind ?? "tree"}`, { kind: "server" })
 
     /**
      * `GET /api/repos/<owner>/<name>/about`: what GitHub says of a repository, cloned or not, through the about read
@@ -538,9 +524,9 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
           // when a read must choose the deployment's token, whose quota is the deployment's (ruling AUTH-8).
           const sessions = try Effect.context<Sessions | HttpServerRequest.HttpServerRequest>()
           const member = effect {
-            const actor = try ((try Sessions).resolve.pipe(Effect.option))
+            const actor = try ((try Sessions).resolve |> Effect.option(%))
             return Option.isSome(actor) && Option.isSome(actor.value) && canClone(actor.value.value)
-          }.pipe(Effect.provideContext(sessions))
+          } |> Effect.provideContext(%, sessions)
           const outcome = try aboutSource.answer(target.owner, target.name, member)
           Object.assign(fields, RepoAbout.fieldsOf(outcome))
           try Metric.update(Metric.withAttributes(RepoMetrics.aboutAnswers, { cache: outcome.cache }), 1)
@@ -559,35 +545,29 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, opt
             ? {}
             : { "retry-after": String(Math.max(1, Math.ceil(outcome.retryAfterMillis / 1000))) }
           return outcome.code === "not_found" ? refuse(404, "not_found") : refuse(503, outcome.code, {}, wait)
-        }.pipe(
-          Effect.catchDefect((defect) =>
+        }
+          |> Effect.catchDefect(%, (defect) =>
             Effect.sync(() => {
               fields.errorCode = codeOf(defect)
               return refuse(503, "unavailable")
             })
-          ),
-        ))
+          ))
         try RepoReads.counted("about", response.status, Number(fields.bytes ?? 0))
         try Effect.annotateCurrentSpan({ "http.response.status_code": response.status })
         try (Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
           "repo.about",
-        ).pipe(
-          Effect.annotateLogs({ ...fields, status: response.status, durationMs: (try Clock.currentTimeMillis) - startedAt }),
-        ))
+        )
+          |> Effect.annotateLogs(%, { ...fields, status: response.status, durationMs: (try Clock.currentTimeMillis) - startedAt }))
         return response
-      }.pipe(Effect.withSpan("repo.about", { kind: "server" }))
+      } |> Effect.withSpan(%, "repo.about", { kind: "server" })
 
-    const fetch: Effect.Effect<
-      HttpServerResponse.HttpServerResponse,
-      never,
-      | HttpServerRequest.HttpServerRequest
+    const fetch: HttpServerResponse.HttpServerResponse!never!(| HttpServerRequest.HttpServerRequest
       | HttpClient.HttpClient
       | Sessions
       | FlowStarter
       | ImmutableCache.ImmutableCache
       | BranchRoles
-      | R
-    > = effect {
+      | R) = effect {
       const request = try HttpServerRequest.HttpServerRequest
       const path = request.url.split("?")[0]!
       if (path === REPOSITORIES_SHAPE_ROUTE) return try shape

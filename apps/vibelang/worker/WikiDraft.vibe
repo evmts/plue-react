@@ -56,17 +56,17 @@ export const wikiWriter = Layer.effect(WikiWriter, effect {
       const instance = try FlowRuntime.FlowInstance
       const admission = try Action.make({ name: "vibelang/wiki/admit", success: Schema.Struct({ day: Schema.String, admitted: Schema.Boolean }), error: WikiFailure, execute: effect {
         const day = dayOf(try Clock.currentTimeMillis)
-        return { day, admitted: try spend.admit(day, `wiki-draft/${instance.executionId}`, WIKI_CEILING).pipe(Effect.mapError(() => new WikiFailure({ reason: "budget" }))) }
+        return { day, admitted: try (spend.admit(day, `wiki-draft/${instance.executionId}`, WIKI_CEILING) |> Effect.mapError(%, () => new WikiFailure({ reason: "budget" }))) }
       } })
       if (!admission.admitted) throw new WikiFailure({ reason: "budget" })
       // An empty policy is valid, so making the meter cannot fail.
       const meter = callBudget(try Effect.orDie(Budget.make({})), spend, `wiki-draft/${instance.executionId}`, admission.day, WIKI_CEILING)
       const result = try Effect.result(agent.run(request, meter))
       const usage = meter.usageOf(instance.executionId) catch effect () => {
-        try Effect.logWarning("vibelang.budget.usage").pipe(Effect.annotateLogs({ outcome: "unavailable" }))
+        try (Effect.logWarning("vibelang.budget.usage") |> Effect.annotateLogs(%, { outcome: "unavailable" }))
         return { tokens: 0, calls: 0, unreported: 1 }
       }
-      try Effect.tapError(effect { try Action.make({ name: "vibelang/wiki/draft-spend", error: WikiFailure, retryPolicy: draftSpend, execute: spend.spend(admission.day, `wiki-draft/${instance.executionId}`, usage.tokens, usageReported(usage.calls, usage.unreported), WIKI_CEILING).pipe(Effect.mapError(() => new WikiFailure({ reason: "budget" }))) }) }, () => draftSpendFailed("wiki"))
+      try Effect.tapError(effect { try Action.make({ name: "vibelang/wiki/draft-spend", error: WikiFailure, retryPolicy: draftSpend, execute: spend.spend(admission.day, `wiki-draft/${instance.executionId}`, usage.tokens, usageReported(usage.calls, usage.unreported), WIKI_CEILING) |> Effect.mapError(%, () => new WikiFailure({ reason: "budget" })) }) }, () => draftSpendFailed("wiki"))
       if (result._tag === "Failure") {
         // The run failed because the ledger could not record a model call (its answer is sealed, so a retry pays
         // the ledger, not the provider): the budget's failure, logged and counted like a failed settlement.
@@ -80,4 +80,4 @@ export const wikiWriter = Layer.effect(WikiWriter, effect {
     },
   }
 })
-export const wikiWriterLayer = wikiWriter.pipe(Layer.provide(wikiAgentLayer))
+export const wikiWriterLayer = wikiWriter |> Layer.provide(%, wikiAgentLayer)

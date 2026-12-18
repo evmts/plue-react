@@ -17,15 +17,19 @@ const Reply = Schema.Struct({ type: Schema.String, id: Schema.optional(Schema.St
 
 /** One owned Post run: its start, its settled read, and the reply the agent's tools wrote. */
 effect function ownedRun(origin: string, id: string) {
-  const started = try http.execute(HttpClientRequest.post(`${origin}/api/actions/runs`).pipe(HttpClientRequest.setHeaders(props), HttpClientRequest.bodyText(JSON.stringify({ id, flow: "vibelang/Post", input: { text: "Bench tools." }, door: "button" }), "application/json")))
-  const events = try http.execute(HttpClientRequest.get(`${origin}/api/actions/runs/${id}/events`).pipe(HttpClientRequest.setHeaders(props)))
-  const replies = try events.stream.pipe(
-    Stream.decodeText(), Stream.pipeThroughChannel(Sse.decode()),
-    Stream.mapEffect((event) => Schema.decodeUnknownEffect(Schema.fromJsonString(Reply))(event.data)),
-    Stream.filter((event) => event.type.startsWith("Reply")), Stream.takeUntil((event) => event.type === "ReplyFinished" || event.type === "ReplyFailed"),
-    Stream.runCollect, Effect.timeout("60 seconds"),
-  )
-  const read = try http.execute(HttpClientRequest.get(`${origin}/api/actions/runs/${id}`).pipe(HttpClientRequest.setHeaders(props)))
+  const started = try http.execute(HttpClientRequest.post(`${origin}/api/actions/runs`)
+    |> HttpClientRequest.setHeaders(%, props)
+    |> HttpClientRequest.bodyText(%, JSON.stringify({ id, flow: "vibelang/Post", input: { text: "Bench tools." }, door: "button" }), "application/json"))
+  const events = try http.execute(HttpClientRequest.get(`${origin}/api/actions/runs/${id}/events`) |> HttpClientRequest.setHeaders(%, props))
+  const replies = try (events.stream
+    |> Stream.decodeText()(%)
+    |> Stream.pipeThroughChannel(%, Sse.decode())
+    |> Stream.mapEffect(%, (event) => Schema.decodeUnknownEffect(Schema.fromJsonString(Reply))(event.data))
+    |> Stream.filter(%, (event) => event.type.startsWith("Reply"))
+    |> Stream.takeUntil(%, (event) => event.type === "ReplyFinished" || event.type === "ReplyFailed")
+    |> Stream.runCollect(%)
+    |> Effect.timeout(%, "60 seconds"))
+  const read = try http.execute(HttpClientRequest.get(`${origin}/api/actions/runs/${id}`) |> HttpClientRequest.setHeaders(%, props))
   const run = (try read.json) as { readonly state: string; readonly actor: string }
   const list = Array.from(replies)
   const text = list.filter((event) => event.type === "ReplyDelta").map((event) => event.text ?? "").join("")

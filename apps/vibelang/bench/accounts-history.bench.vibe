@@ -15,7 +15,7 @@ it("one account step after 10 and 150 earlier steps", async ({ bench }) => {
   for (const length of lengths) {
     await runPromise(scoped(effect {
       provide NodeHttpServer.layerTest {
-        const { origin, storage } = try serve(setupWith(github([{ id: 7, login: "ada" }]), "7")).pipe(Effect.provideService(HttpClient.HttpClient, offline))
+        const { origin, storage } = try (serve(setupWith(github([{ id: 7, login: "ada" }]), "7")) |> Effect.provideService(%, HttpClient.HttpClient, offline))
         const runs = () => storage.sql.exec("SELECT run_id FROM flows_runs").toArray().length
         provide FetchHttpClient.layer {
           const http = try HttpClient.HttpClient

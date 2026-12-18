@@ -56,13 +56,15 @@ export effect function runCloudflareStop(hostId: string, storage: ObjectDatabase
       })
     })
   })
-  const encoded = try scoped(Effect.orDie(Effect.provide(effect {
+  const encoded = try (scoped(Effect.orDie(Effect.provide(effect {
     return try (try FlowRuntime.FlowRuntime).execute(Stop, { executionId, payload: { operationId } })
-  }, CloudflareRuntime.layer({ hostId, executionId, flow: "sh/StopSandbox" }, registration).pipe(Layer.provide(ObjectDatabase.layer(storage)), Layer.orDie)))).pipe(Effect.onExit(exit =>
+  }, CloudflareRuntime.layer({ hostId, executionId, flow: "sh/StopSandbox" }, registration)
+    |> Layer.provide(%, ObjectDatabase.layer(storage))
+    |> Layer.orDie(%)))) |> Effect.onExit(%, exit =>
     exit._tag === "Failure" ? journal.put(counterKey, String(attempt + 1)) : Effect.void,
   ))
-  const outcome = try Schema.decodeUnknownEffect(Schema.fromJsonString(Outcome))(encoded).pipe(Effect.mapError(() => new HubTransportError({ code: "stop_receipt_invalid", status: 503, message: "Stop receipt is unavailable. Retry Stop." })))
-  if (outcome.answer !== undefined) return try Schema.decodeUnknownEffect(Schema.fromJsonString(StopOutcome))(outcome.answer).pipe(Effect.mapError(() => new HubTransportError({ code: "stop_receipt_invalid", status: 503, message: "Stop receipt is unavailable. Retry Stop." })))
+  const outcome = try (Schema.decodeUnknownEffect(Schema.fromJsonString(Outcome))(encoded) |> Effect.mapError(%, () => new HubTransportError({ code: "stop_receipt_invalid", status: 503, message: "Stop receipt is unavailable. Retry Stop." })))
+  if (outcome.answer !== undefined) return try (Schema.decodeUnknownEffect(Schema.fromJsonString(StopOutcome))(outcome.answer) |> Effect.mapError(%, () => new HubTransportError({ code: "stop_receipt_invalid", status: 503, message: "Stop receipt is unavailable. Retry Stop." })))
   try journal.put(counterKey, String(attempt + 1))
   throw new HubTransportError({ ...(outcome.error?.code === undefined ? {} : { code: outcome.error.code }), status: outcome.error?.status ?? 503, message: outcome.error?.message ?? "Stop is not confirmed. Retry Stop." })
 }

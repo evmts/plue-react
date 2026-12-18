@@ -93,19 +93,17 @@ export class ClientEngine extends Context.Service<
             : "refused",
         })
       return ClientEngine.of({
-        start: (flow, run) => engine.start(flow, run as never).pipe(mapError(failed(flow))),
-        result: (flow, run) => engine.result(flow, run.executionId).pipe(mapError(failed(flow))),
-        known: (flow, executionId) => engine.inspect(executionId, { limit: 1 }).pipe(
-          as(true),
+        start: (flow, run) => engine.start(flow, run as never) |> mapError(%, failed(flow)),
+        result: (flow, run) => engine.result(flow, run.executionId) |> mapError(%, failed(flow)),
+        known: (flow, executionId) => engine.inspect(executionId, { limit: 1 })
+          |> as(%, true)
           // expected: a run this engine never held
-          catchTag("@smthrs/platform-browser/RequestRefused", (refused) =>
-            refused.error === RUN_NOT_FOUND ? succeed(false) : Effect.fail(refused)),
-          mapError(failed(flow)),
-        ),
-        retry: (flow, { executionId, source, action }) => engine.inspect(source).pipe(
-          flatMap((inspection) => engine.retry(flow, { executionId, source, step: stepOf(inspection.steps, action) })),
-          mapError(failed(flow)),
-        ),
+          |> catchTag(%, "@smthrs/platform-browser/RequestRefused", (refused) =>
+            refused.error === RUN_NOT_FOUND ? succeed(false) : Effect.fail(refused))
+          |> mapError(%, failed(flow)),
+        retry: (flow, { executionId, source, action }) => engine.inspect(source)
+          |> flatMap(%, (inspection) => engine.retry(flow, { executionId, source, step: stepOf(inspection.steps, action) }))
+          |> mapError(%, failed(flow)),
       })
     },
   )
@@ -135,34 +133,31 @@ export class ClientEngine extends Context.Service<
         // A host with no run history holds nothing to rejoin or retry.
         const inspection = try serviceOption(EngineStore.RunInspection.RunInspection)
         return ClientEngine.of({
-          known: (flow, executionId) => Option.isNone(inspection) ? succeed(false) : inspection.value.inspect(executionId, { limit: 1 }).pipe(
-            as(true),
+          known: (flow, executionId) => Option.isNone(inspection) ? succeed(false) : (inspection.value.inspect(executionId, { limit: 1 })
+            |> as(%, true)
             // expected: a run this engine never held
-            catchTag("@smthrs/engine-store/RunNotFound", () => succeed(false)),
-            mapError((error) => refused(flow, error)),
-          ),
+            |> catchTag(%, "@smthrs/engine-store/RunNotFound", () => succeed(false))
+            |> mapError(%, (error) => refused(flow, error))),
           retry: effect (flow, { executionId, source, action }) => {
             const declaration = try declarationOf(flow)
             if (Option.isNone(inspection) || runtime.retryFrom === undefined) {
               throw new DispatchFailed({ flow: flow._tag, reason: "refused" })
             }
             const retryFrom = runtime.retryFrom
-            try inspection.value.inspect(source).pipe(
-              flatMap(({ steps }) => retryFrom(declaration, { source, step: stepOf(steps, action), executionId })),
-              mapError((error) => refused(flow, error)),
-            )
+            try (inspection.value.inspect(source)
+              |> flatMap(%, ({ steps }) => retryFrom(declaration, { source, step: stepOf(steps, action), executionId }))
+              |> mapError(%, (error) => refused(flow, error)))
           },
           start: effect (flow, run) => {
             const declaration = try declarationOf(flow)
-            try (runtime.execute(declaration as never, { ...run, discard: true } as never) as (unknown!unknown)).pipe(
-              asVoid,
-              mapError((error) => refused(flow, error)),
-              catchDefect(effect (defect) => {
+            try ((runtime.execute(declaration as never, { ...run, discard: true } as never) as (unknown!unknown))
+              |> asVoid(%)
+              |> mapError(%, (error) => refused(flow, error))
+              |> catchDefect(%, effect (defect) => {
                 throw codeOf(defect).refusal === undefined
                   ? new DispatchFailed({ flow: flow._tag, reason: "defect" })
                   : refused(flow, defect)
-              }),
-            )
+              }))
           },
           // The same execution again joins the run its start admitted.
           result: effect (flow, run) => {
@@ -287,10 +282,9 @@ export const makeDispatch = effect <Entries extends Readonly<Record<string, Entr
       const dispatched = personOnly && !PERSON_DOORS.includes(options.door)
         ? Result.fail(new DispatchFailed({ flow: name, reason: "refused", refusal: "person_only" }))
         : (try result(
-          started.pipe(
-            andThen(engine.result(entry.flow, run)),
-            flatMap((exit) => settled(name, exit)),
-          ),
+          started
+            |> andThen(%, engine.result(entry.flow, run))
+            |> flatMap(%, (exit) => settled(name, exit)),
         ))
       const outcome: DispatchOutcome = dispatched._tag === "Failure"
         ? "error"
@@ -324,20 +318,19 @@ export const makeDispatch = effect <Entries extends Readonly<Record<string, Entr
         1,
       )
       try annotateCurrentSpan({ "smithers.flow.outcome": outcome })
-      try logWithLevel(outcome === "error" ? "Error" : outcome === "failed" ? "Warn" : "Info")(
+      try (logWithLevel(outcome === "error" ? "Error" : outcome === "failed" ? "Warn" : "Info")(
         "flow.dispatch",
-      ).pipe(annotateLogs({ ...fields, outcome }))
+      ) |> annotateLogs(%, { ...fields, outcome }))
       if (dispatched._tag === "Failure") throw dispatched.failure
       return dispatched.success
-    }).pipe(
-      onExit(admit),
-      withSpan("flow.dispatch", {
+    })
+      |> onExit(%, admit)
+      |> withSpan(%, "flow.dispatch", {
         attributes: {
           "smithers.flow.name": name,
           "smithers.flow.door": options.door,
         },
-      }),
-    )
+      })
   }
 }
 
@@ -385,5 +378,5 @@ export class FlowDispatch extends Context.Service<
       const dispatch = try makeDispatch(registered.entries)
       return FlowDispatch.of({ dispatch: dispatch as never })
     },
-  ).pipe(Layer.provideMerge(Layer.merge(TabRequests.layer(), TabHistory.layer())))
+  ) |> Layer.provideMerge(%, Layer.merge(TabRequests.layer(), TabHistory.layer()))
 }

@@ -8,10 +8,12 @@ export const stamp = (within: Duration.Input = "15 seconds") => (p: typeof PinSt
   if (p.at !== undefined) return { ...p, at: p.at }
   const { executionId } = try FlowRuntime.FlowInstance
   const requester = try sync(() => requesterOf(executionId))
-  const response = try (try PinClient).post({ ...p, ...(requester === executionId ? {} : { answerId: requester }) }, true).pipe(mapError(() => new PinUnavailable()))
+  const response = try ((try PinClient).post({ ...p, ...(requester === executionId ? {} : { answerId: requester }) }, true) |> mapError(%, () => new PinUnavailable()))
   if (response.status >= 400 && response.status < 500 && response.status !== 408 && response.status !== 425 && response.status !== 429) throw new PinRefused({ status: response.status })
   if (response.status !== 200) throw new PinUnavailable()
-  return try response.json.pipe(flatMap(Schema.decodeUnknownEffect(PinStamp.successSchema)), mapError(() => new PinUnavailable()))
+  return try (response.json
+    |> flatMap(%, Schema.decodeUnknownEffect(PinStamp.successSchema))
+    |> mapError(%, () => new PinUnavailable()))
 }, { duration: within, orElse: effect () => { throw new PinUnavailable() } })
 
 /** A request, under one deadline; the flow engine owns retry and resumption. */
@@ -30,10 +32,12 @@ export const writePin = (unpin: boolean, within: Duration.Input = "15 seconds") 
     try annotateLogs(logInfo("chat.pin"), { outcome, status: response.status, feature: "pins" })
     if (response.status >= 400 && response.status < 500 && response.status !== 408 && response.status !== 425 && response.status !== 429) throw new PinRefused({ status: response.status })
     if (response.status !== 200) throw new PinUnavailable()
-    return try response.json.pipe(flatMap(Schema.decodeUnknownEffect(Pinned)), mapError(() => new PinUnavailable()))
+    return try (response.json
+      |> flatMap(%, Schema.decodeUnknownEffect(Pinned))
+      |> mapError(%, () => new PinUnavailable()))
   }, { duration: within, orElse: effect () => { throw new PinUnavailable() } }), "chat.pin.post")
 
 export const registrationAt = (origin: string) => Layer.mergeAll(
   Interpreter.layerWithImplementations(ChatPin, Layer.merge(PinStamp.toLayer(stamp()), PinWrite.toLayer(writePin(false)))),
   Interpreter.layerWithImplementations(ChatUnpin, Layer.merge(PinStamp.toLayer(stamp()), UnpinWrite.toLayer(writePin(true)))),
-).pipe(Layer.provide(PinClient.layer(origin)))
+) |> Layer.provide(%, PinClient.layer(origin))

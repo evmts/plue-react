@@ -173,31 +173,29 @@ export const CodexLink = Flow.make("model/CodexLink", {
   success: Keep.successSchema,
   error: Schema.Union([LinkPending, LinkRefused, StoreUnavailable]),
   body: Node.capture({ poll: Poll.name, keep: Keep.name }, (write) =>
-    Poll.call(write).pipe(
-      Node.bindPlanned(Node.capture({ keep: Keep.name }, (sealed: Planned.Planned<typeof SealedCredential.Type>) =>
-        Keep.call({ authority: write.authority, personId: write.personId, id: write.id, generation: write.generation, sealed }))),
-    )),
+    Poll.call(write)
+      |> Node.bindPlanned(%, Node.capture({ keep: Keep.name }, (sealed: Planned.Planned<typeof SealedCredential.Type>) =>
+        Keep.call({ authority: write.authority, personId: write.personId, id: write.id, generation: write.generation, sealed })))),
 })
 
 /** Every outcome as one record: a count, a log line and a span, carrying the op and the change, never the person's model. */
 const recorded = <A extends { readonly change: string }, E, R>(
   op: "put" | "delete" | "link",
-  effect: Effect.Effect<A, E, R>,
+  effect: A!E!R,
 ) =>
-  effect.pipe(
-    Effect.tap(({ change }) =>
+  effect
+    |> Effect.tap(%, ({ change }) =>
       Effect.andThen(
         Metric.update(Metric.withAttributes(writes, { op, change }), 1),
-        Effect.logInfo("personal_model.write").pipe(Effect.annotateLogs({ op, change })),
+        Effect.logInfo("personal_model.write") |> Effect.annotateLogs(%, { op, change }),
       )
-    ),
-    Effect.withSpan("personal_model.write", { attributes: { "smithers.personal_model.op": op } }),
-  )
+    )
+    |> Effect.withSpan(%, "personal_model.write", { attributes: { "smithers.personal_model.op": op } })
 
 /** A database failure as the step's retried failure, recorded by its code. */
 const unavailable = effect (error: unknown) => {
   const errorCode = try Effect.orDie(Effect.try(() => codeOf(error)))
-  try Effect.logWarning("personal_model.write").pipe(Effect.annotateLogs({ outcome: "unavailable", errorCode }))
+  try (Effect.logWarning("personal_model.write") |> Effect.annotateLogs(%, { outcome: "unavailable", errorCode }))
   throw new StoreUnavailable()
 }
 
@@ -213,26 +211,27 @@ export const steps = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) =>
     (effect {
       const key = try invocationKey
       if (write.authority === undefined) return { change: "stale" as const }
-      const change = try Store.put({
+      const change = try (Store.put({
         authority: write.authority,
         personId: write.personId,
         connections: write.connections,
         known: write.known,
         invocationKey: key,
-      }).pipe(Effect.provide(database), Effect.catch(unavailable))
+      })
+        |> Effect.provide(%, database)
+        |> Effect.catch(%, unavailable))
       return { change }
-    }).pipe((effect) => recorded("put", effect))
+    }) |> recorded("put", %)
 
   const erase = (write: typeof Erase.payloadSchema.Type) =>
     (effect {
       const key = try invocationKey
       if (write.authority === undefined) return { change: "stale" as const }
-      const change = try Store.remove({ authority: write.authority, personId: write.personId, invocationKey: key }).pipe(
-        Effect.provide(database),
-        Effect.catch(unavailable),
-      )
+      const change = try (Store.remove({ authority: write.authority, personId: write.personId, invocationKey: key })
+        |> Effect.provide(%, database)
+        |> Effect.catch(%, unavailable))
       return { change }
-    }).pipe((effect) => recorded("delete", effect))
+    }) |> recorded("delete", %)
 
   return { store, erase }
 }
@@ -243,21 +242,20 @@ export const pollStep = (write: typeof Poll.payloadSchema.Type) =>
       const keys = try SecretKeys
       if (Option.isNone(keys)) throw new LinkRefused({ status: null })
       const { cipher, version } = keys.value
-      const opened = try cipher.open(
+      const opened = try (cipher.open(
         { ciphertext: write.ciphertext, nonce: write.nonce },
         { id: `person:${write.personId}`, name: "model-link", version: write.keyVersion },
-      ).pipe(Effect.mapError(() => new LinkRefused({ status: null })))
-      const device = try decodeDevice(Redacted.value(opened)).pipe(Effect.mapError(() => new LinkRefused({ status: null })))
+      ) |> Effect.mapError(%, () => new LinkRefused({ status: null })))
+      const device = try (decodeDevice(Redacted.value(opened)) |> Effect.mapError(%, () => new LinkRefused({ status: null })))
       const now = try Clock.currentTimeMillis
-      const credential = try Codex.poll(device.deviceAuthId, device.userCode, now).pipe(
-        Effect.mapError((failure) =>
+      const credential = try (Codex.poll(device.deviceAuthId, device.userCode, now)
+        |> Effect.mapError(%, (failure) =>
           failure.reason === "refused" ? new LinkRefused({ status: failure.status }) : new LinkPending()
-        ),
-      )
-      const sealed = try cipher.seal(
+        ))
+      const sealed = try (cipher.seal(
         Redacted.make(JSON.stringify(credential)),
         { id: `person:${write.personId}`, name: "model", version },
-      ).pipe(Effect.orDie)
+      ) |> Effect.orDie(%))
       return { ...sealed, keyVersion: version, keyLast4: credential.accountId.slice(-4).padStart(4, "*") }
     }
 
@@ -267,16 +265,18 @@ export const keepStep = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>)
     (effect {
       const key = try invocationKey
       if (write.authority === undefined) return { change: "stale" as const }
-      const change = try Store.link({
+      const change = try (Store.link({
         authority: write.authority,
         personId: write.personId,
         id: write.id,
         generation: write.generation,
         sealed: write.sealed,
         invocationKey: key,
-      }).pipe(Effect.provide(database), Effect.catch(unavailable))
+      })
+        |> Effect.provide(%, database)
+        |> Effect.catch(%, unavailable))
       return { change }
-    }).pipe((effect) => recorded("link", effect))
+    }) |> recorded("link", %)
 
 /** What steps holding credentials read: `SecretKeys` and `Codex.CodexAuth`. */
 export type Credentials = Layer.Layer<SecretKeys | Codex.CodexAuth>
@@ -285,8 +285,8 @@ export type Credentials = Layer.Layer<SecretKeys | Codex.CodexAuth>
  * `Credentials` from configuration, read now: run it where a program builds, as a step can't read Config
  * (tests/worker-config.test.ts).
  */
-export const captureCredentials: Effect.Effect<Credentials, Config.ConfigError> = effect {
-  const keys = try Effect.service(SecretKeys).pipe(Effect.provide(SecretKeys.layerConfig))
+export const captureCredentials: Credentials!Config.ConfigError = effect {
+  const keys = try (Effect.service(SecretKeys) |> Effect.provide(%, SecretKeys.layerConfig))
   const codex = try Codex.config
   return Layer.merge(Layer.succeed(SecretKeys, keys), Layer.succeed(Codex.CodexAuth, codex))
 }
@@ -298,5 +298,7 @@ export const registration = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E,
     Interpreter.layerWithImplementations(Put, Store_.toLayer(implementation.store)),
     Interpreter.layerWithImplementations(Delete, Erase.toLayer(implementation.erase)),
     Interpreter.layerWithImplementations(CodexLink, Layer.merge(Poll.toLayer(pollStep), Keep.toLayer(keepStep(database)))),
-  ).pipe(Layer.provide(credentials), Layer.provideMerge(Action.layerImplementations))
+  )
+    |> Layer.provide(%, credentials)
+    |> Layer.provideMerge(%, Action.layerImplementations)
 }

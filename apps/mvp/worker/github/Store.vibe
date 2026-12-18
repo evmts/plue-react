@@ -79,7 +79,7 @@ const observeRelation = effect (owner: string, issue: Issue, at: string) => {
   const parent = statedParent(owner, issue)
   if (parent === undefined) {
     try Metric.update(Metrics.relationsUnreadable, 1)
-    try Effect.logWarning("github.relation.unreadable").pipe(Effect.annotateLogs({ repoId: owner, number: issue.number }))
+    try (Effect.logWarning("github.relation.unreadable") |> Effect.annotateLogs(%, { repoId: owner, number: issue.number }))
     return
   }
   if (parent === null) {

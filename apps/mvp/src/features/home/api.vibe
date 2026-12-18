@@ -20,15 +20,13 @@ export const getHome = Effect.fn("home.answer.get")(effect (
   const client = try HttpClient.HttpClient
   return try (effect {
     const url = try sync(() => `${origin}${homeRoute(repository.owner, repository.name)}`)
-    const response = try client.execute(HttpClientRequest.get(url))
-      .pipe(Effect.mapError(() => new HomeRefused({})))
+    const response = try (client.execute(HttpClientRequest.get(url)) |> Effect.mapError(%, () => new HomeRefused({})))
     try Effect.annotateCurrentSpan({ "http.response.status_code": response.status })
     if (response.status !== 200) throw new HomeRefused({ status: response.status })
-    return try response.json.pipe(
-      Effect.flatMap(Schema.decodeUnknownEffect(HomeAnswer)),
-      Effect.mapError(() => new HomeRefused({ status: response.status })),
-    )
-  }.pipe(Effect.timeoutOrElse({ duration: within, orElse: () => Effect.fail(new HomeRefused({})) })))
+    return try (response.json
+      |> Effect.flatMap(%, Schema.decodeUnknownEffect(HomeAnswer))
+      |> Effect.mapError(%, () => new HomeRefused({ status: response.status })))
+  } |> Effect.timeoutOrElse(%, { duration: within, orElse: () => Effect.fail(new HomeRefused({})) }))
 })
 
 /**
@@ -46,9 +44,8 @@ export class HomeClient extends Context.Service<
       Effect.map(HttpClient.HttpClient, (client) =>
         HomeClient.of({
           answer: (owner, name) =>
-            getHome(options.origin, { owner, name }, options.within).pipe(
-              Effect.provideService(HttpClient.HttpClient, client),
-            ),
+            getHome(options.origin, { owner, name }, options.within)
+              |> Effect.provideService(%, HttpClient.HttpClient, client),
         })),
     )
 }

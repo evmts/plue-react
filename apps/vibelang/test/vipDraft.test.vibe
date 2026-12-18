@@ -33,8 +33,8 @@ function drafted(storage: Storage, layer: Layer.Layer<VipWriter>, executionId: s
       const result = try Effect.result(draft.draft(request))
       return JSON.stringify(result._tag === "Success" ? { draft: result.success } : { reason: result.failure.reason })
     })
-  }).pipe(Layer.provide(layer))
-  const runtime = CloudflareRuntime.layer({ hostId: "h", executionId, flow: outcome._tag }, registration).pipe(Layer.provide(ObjectDatabase.layer(storage)))
+  }) |> Layer.provide(%, layer)
+  const runtime = CloudflareRuntime.layer({ hostId: "h", executionId, flow: outcome._tag }, registration) |> Layer.provide(%, ObjectDatabase.layer(storage))
   return scoped(Effect.provide(effect {
     const text = try (try FlowRuntime.FlowRuntime).execute(outcome, { executionId, payload: {} })
     return try Effect.try(() => JSON.parse(text)) as { readonly reason?: string; readonly draft?: { readonly title: string; readonly summary: string; readonly example: string; readonly prior: string } }
@@ -42,13 +42,15 @@ function drafted(storage: Storage, layer: Layer.Layer<VipWriter>, executionId: s
 }
 
 const newStorage = () => objectStorage() as unknown as Storage
-const withAgent = (agent: DraftAgent.Shape, spend: Spend.Shape) => writer.pipe(Layer.provide(Layer.succeed(DraftAgent, agent)), Layer.provide(Layer.succeed(Spend, spend)))
+const withAgent = (agent: DraftAgent.Shape, spend: Spend.Shape) => writer
+  |> Layer.provide(%, Layer.succeed(DraftAgent, agent))
+  |> Layer.provide(%, Layer.succeed(Spend, spend))
 
 describe("drafting a VIP", () => {
   it.live("settles the reserved ceiling when malformed usage makes the SDK meter unavailable", () => effect {
     const { charges, spend } = ledger()
     const agent: DraftAgent.Shape = { available: true, run: effect (_request, meter) => {
-      try meter.record("invalid", { inputTokens: Number.NaN, outputTokens: 2 }).pipe(Effect.mapError(() => new IssueFailure({ reason: "budget" })))
+      try (meter.record("invalid", { inputTokens: Number.NaN, outputTokens: 2 }) |> Effect.mapError(%, () => new IssueFailure({ reason: "budget" })))
       throw new IssueFailure({ reason: "draft" })
     } }
     const answer = try drafted(newStorage(), withAgent(agent, spend), "invalid-usage")
@@ -61,7 +63,9 @@ describe("drafting a VIP", () => {
 
   it.live("says there is no model, before admitting or spending anything", () => effect {
     const { charges, spend } = ledger(() => die("admitted without a model"))
-    const answer = try drafted(newStorage(), writerLayer.pipe(Layer.provide(Layer.succeed(ChatModel, { model: undefined, unusable: "credential_missing" })), Layer.provide(Layer.succeed(Spend, spend))), "no-model")
+    const answer = try drafted(newStorage(), writerLayer
+      |> Layer.provide(%, Layer.succeed(ChatModel, { model: undefined, unusable: "credential_missing" }))
+      |> Layer.provide(%, Layer.succeed(Spend, spend)), "no-model")
     try Effect.try(() => {
       expect(answer).toEqual({ reason: "no-model" })
       expect(charges).toEqual([])
@@ -69,7 +73,7 @@ describe("drafting a VIP", () => {
   }, 60_000)
 
   it.live("the agent itself also refuses to run with no model", () => effect {
-    const layer = agentLayer.pipe(Layer.provide(Layer.succeed(ChatModel, { model: undefined, unusable: "credential_missing" })))
+    const layer = agentLayer |> Layer.provide(%, Layer.succeed(ChatModel, { model: undefined, unusable: "credential_missing" }))
     const agent = try Effect.provide(DraftAgent, layer)
     const run = agent.run as unknown as (request: IssueRequest, meter: unknown) => unknown!IssueFailure
     const failure = try Effect.flip(run(request, undefined))
@@ -97,7 +101,7 @@ describe("drafting a VIP", () => {
     let runs = 0
     const agent: DraftAgent.Shape = { available: true, run: effect (_request, meter) => {
       runs += 1
-      try meter.record("paid-before-failure", { inputTokens: 11, outputTokens: 7 }).pipe(Effect.mapError(() => new IssueFailure({ reason: "budget" })))
+      try (meter.record("paid-before-failure", { inputTokens: 11, outputTokens: 7 }) |> Effect.mapError(%, () => new IssueFailure({ reason: "budget" })))
       throw new IssueFailure({ reason: "draft" })
     } }
     const storage = newStorage()
@@ -118,7 +122,9 @@ describe("drafting with the real model", () => {
   it.live.skipIf(Option.isNone(configured))(Option.isNone(configured) ? "SKIP: CEREBRAS_API_KEY is absent; the real model was not asked" : "returns one reviewable draft of the person's feature and charges it", () => effect {
     const { charges, spend } = ledger()
     const model = try chatModel()
-    const answer = try drafted(newStorage(), writerLayer.pipe(Layer.provide(Layer.succeed(ChatModel, model)), Layer.provide(Layer.succeed(Spend, spend))), "real-model")
+    const answer = try drafted(newStorage(), writerLayer
+      |> Layer.provide(%, Layer.succeed(ChatModel, model))
+      |> Layer.provide(%, Layer.succeed(Spend, spend)), "real-model")
     try Effect.try(() => {
       expect(answer.reason).toBeUndefined()
       for (const part of [answer.draft?.title, answer.draft?.summary, answer.draft?.example, answer.draft?.prior]) expect(part?.trim()).not.toBe("")

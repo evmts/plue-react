@@ -54,7 +54,10 @@ describe(`the real model's answers (record with CEREBRAS_API_KEY: pnpm record:mo
   whenRecorded("vip-draft")("the VIP agent drafts every field of the proposal, charged once", () => scoped(effect {
     const recorded = try recordedModel("vip-draft")
     const { log, spend } = ledger("admit")
-    const layer = writer.pipe(Layer.provide(agentLayer), Layer.provide(Layer.succeed(ChatModel, { model: recorded.model, unusable: "" })), Layer.provide(Layer.succeed(Spend, spend)))
+    const layer = writer
+      |> Layer.provide(%, agentLayer)
+      |> Layer.provide(%, Layer.succeed(ChatModel, { model: recorded.model, unusable: "" }))
+      |> Layer.provide(%, Layer.succeed(Spend, spend))
     const draft = try parsed(try within(layer, Effect.orDie(effect { return JSON.stringify(try (try VipWriter).draft(VIP)) })))
     expect(draft).toEqual({ title: nonEmpty, summary: nonEmpty, example: nonEmpty, prior: nonEmpty })
     chargedOnce(log, recorded.requests.count)
@@ -63,7 +66,10 @@ describe(`the real model's answers (record with CEREBRAS_API_KEY: pnpm record:mo
   whenRecorded("wiki-draft")("the wiki agent drafts the asked page with text, charged once", () => scoped(effect {
     const recorded = try recordedModel("wiki-draft")
     const { log, spend } = ledger("admit")
-    const layer = wikiWriter.pipe(Layer.provide(wikiAgentLayer), Layer.provide(Layer.succeed(ChatModel, { model: recorded.model, unusable: "" })), Layer.provide(Layer.succeed(Spend, spend)))
+    const layer = wikiWriter
+      |> Layer.provide(%, wikiAgentLayer)
+      |> Layer.provide(%, Layer.succeed(ChatModel, { model: recorded.model, unusable: "" }))
+      |> Layer.provide(%, Layer.succeed(Spend, spend))
     const draft = try parsed(try within(layer, Effect.orDie(effect { return JSON.stringify(try (try WikiWriter).draft(PAGE)) })))
     expect(draft).toEqual({ page: "roadmap", text: nonEmpty })
     chargedOnce(log, recorded.requests.count)
@@ -74,12 +80,14 @@ describe(`the real model's answers (record with CEREBRAS_API_KEY: pnpm record:mo
     const { log, spend } = ledger("admit")
     // The reviewer builds its model from the deployment's record; its provider calls go through the recorded fetch.
     const config = { ...recorded.values, SPEC_REVIEW_SOL: JSON.stringify(recorded.record) }
-    const layer = liveSpecificationReviewers.pipe(Layer.provide(Layer.succeed(Spend, spend)), Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(config))))
+    const layer = liveSpecificationReviewers
+      |> Layer.provide(%, Layer.succeed(Spend, spend))
+      |> Layer.provide(%, ConfigProvider.layer(ConfigProvider.fromUnknown(config)))
     const spec = { revision: 3, text: "# VIP: tuple patterns\n\nA case expression matches a tuple by position: `case (a, b) -> a`. Every arm binds the same names.\n", astra: unansweredSpecificationReview(), sol: unansweredSpecificationReview(), fable: unansweredSpecificationReview(), opus: unansweredSpecificationReview() }
-    const answer = try parsed(try within(layer, effect {
+    const answer = try parsed(try (within(layer, effect {
       const result = try Effect.result((try SpecificationReviewers).review("sol", spec))
       return JSON.stringify(result._tag === "Success" ? result.success : { reason: result.failure.reason })
-    }).pipe(Effect.provideService(FetchHttpClient.Fetch, recorded.fetch)))
+    }) |> Effect.provideService(%, FetchHttpClient.Fetch, recorded.fetch)))
     expect(answer).toMatchObject({ verdict: nonEmpty, grade: expect.stringMatching(/^[A-F][+-]?$/), revision: 3, link: "#review" })
     chargedOnce(log, recorded.requests.count)
   }), 120_000)

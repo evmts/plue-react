@@ -145,16 +145,15 @@ const noStore = { "cache-control": "no-store" }
  * `unavailable`, never a guess.
  */
 const admission = <R>(roles: RepoRoles.RepoRoles<R>, actor: Actor, repository: Repository) =>
-  roles.resolve(actor, repository).pipe(
-    Effect.map((resolved): RepoRoles.Resolved | RunsRefusal =>
+  roles.resolve(actor, repository)
+    |> Effect.map(%, (resolved): RepoRoles.Resolved | RunsRefusal =>
       mayRead(Option.some({ ...actor, role: resolved.role })) ? resolved : "forbidden"
-    ),
-    Effect.catch((error) =>
+    )
+    |> Effect.catch(%, (error) =>
       Effect.succeed<RunsRefusal>(
         RepoRoles.CANT_ACT.has(error.code) ? "not_found" : error.code === "rate_limited" ? "rate_limited" : "unavailable",
       )
-    ),
-  )
+    )
 
 /** Authority changed while reading the body or GitHub: roll back the ownership row before answering. */
 class AdmissionRefused extends Schema.TaggedError<AdmissionRefused>()("@smthrs/mvp/ci/RunAdmissionRefused", {
@@ -196,30 +195,28 @@ export const make = <E, R, EE, ER>(database: Layer.Layer<SqlClient.SqlClient, E,
           }))
           const token: Redacted.Redacted<string> = try tokens.forInstallation(repository, "contents")
           return try withToken(token, app.apiBaseUrl)(program)
-        }.pipe(
-          options.http === undefined
+        }
+          |> (options.http === undefined
             ? Effect.provide(FetchHttpClient.layer)
-            : Effect.provideService(HttpClient.HttpClient, options.http),
-          Effect.provide(database),
-          Effect.mapError(() => new Unavailable()),
-        )
+            : Effect.provideService(HttpClient.HttpClient, options.http))(%)
+          |> Effect.provide(%, database)
+          |> Effect.mapError(%, () => new Unavailable())
 
       /** The repository's default branch, as GitHub says. */
       const defaultBranch = asApp(
         Effect.flatMap(GitHub.GitHubClient.GitHubClient, (client) =>
           client.request("GET", `/repos/${repository.owner}/${repository.name}`, undefined, { schema: DefaultBranch })),
-      ).pipe(Effect.map((answer) => answer.default_branch))
+      ) |> Effect.map(%, (answer) => answer.default_branch)
 
       /** The flows the default branch's manifest lets a person run by hand: what a person merged, never a branch's say. */
       const manualFlows = Effect.flatMap(defaultBranch, (branch) =>
         asApp(
-          GitHub.Contents.getText(repository.owner, repository.name, Triggers.MANIFEST_PATH, { ref: branch }).pipe(
-            Effect.map(Option.match({
+          GitHub.Contents.getText(repository.owner, repository.name, Triggers.MANIFEST_PATH, { ref: branch })
+            |> Effect.map(%, Option.match({
               onNone: () => [],
               onSome: (file) => Triggers.manualFlows(Triggers.triggersOf(file.text)),
             })),
-          ),
-        ).pipe(Effect.map((flows) => ({ flows, defaultBranch: branch }))))
+        ) |> Effect.map(%, (flows) => ({ flows, defaultBranch: branch })))
 
       /**
        * Flow `flow` at branch `ref`'s head, or at commit `at` for a run recorded before: its commit and its inputs, or
@@ -291,12 +288,11 @@ export const make = <E, R, EE, ER>(database: Layer.Layer<SqlClient.SqlClient, E,
           : Option.getOrThrow(try RepoRuns.recordedSha(request.run))
         try (try FlowStarter).start(RepoFlow.Run, { executionId: request.run, payload: { ...request, sha } })
         return fresh ? "started" as const : "existing" as const
-      })).pipe(
+      }))
         // A conflicting intent or stale authority must roll ownership back before the refusal becomes a success value.
-        Effect.catchTag("@smthrs/mvp/flows/StartConflict", () => Effect.succeed("conflict" as const)),
-        Effect.catchTag("@smthrs/mvp/ci/RunAdmissionRefused", (refusal) => Effect.succeed(refusal.code)),
-        Effect.provide(database),
-      )
+        |> Effect.catchTag(%, "@smthrs/mvp/flows/StartConflict", () => Effect.succeed("conflict" as const))
+        |> Effect.catchTag(%, "@smthrs/mvp/ci/RunAdmissionRefused", (refusal) => Effect.succeed(refusal.code))
+        |> Effect.provide(%, database)
 
     /** A run Retry starts again: the run's own request, or why not. */
     const retried = (repository: Repository, retryOf: string, failed: boolean) =>
@@ -325,7 +321,9 @@ export const make = <E, R, EE, ER>(database: Layer.Layer<SqlClient.SqlClient, E,
         })
         if (names.length === 0) return { _tag: "refused", code: "nothing_failed" } as const
         return { _tag: "found", request: { ...request, only: names } } as const
-      }.pipe(Effect.provide(inspection), Effect.provide(options.engine))
+      }
+        |> Effect.provide(%, inspection)
+        |> Effect.provide(%, options.engine)
 
     const answer = (defaultBranchOnly: boolean) => effect {
       const request = try HttpServerRequest.HttpServerRequest
@@ -467,7 +465,7 @@ export const make = <E, R, EE, ER>(database: Layer.Layer<SqlClient.SqlClient, E,
         { ...fields, outcome },
       )
       return response
-    }.pipe(withSpan("repo.runs", { kind: "server" }))
+    } |> withSpan(%, "repo.runs", { kind: "server" })
 
     return { fetch: answer(false), startDefaultBranch: answer(true) }
   })

@@ -32,7 +32,7 @@ describe("issue changes through the shared GitHub client", () => {
   it.effect("classifies an ambiguous sub-issue write once, with exactly the person's token", () => effect {
     const transport = try fault()
     provide transport.layer {
-      const result = try Effect.result(GitHub.IssueChanges.link("owner", "repo", 1, 2).pipe(GitHub.Calls.withToken(Redacted.make("person-only"), "https://api.github.com")))
+      const result = try Effect.result(GitHub.IssueChanges.link("owner", "repo", 1, 2) |> GitHub.Calls.withToken(Redacted.make("person-only"), "https://api.github.com")(%))
       try Effect.try(() => {
         expect(result._tag).toBe("Failure")
         if (result._tag === "Failure") expect(result.failure.details?.outcomeUnknown).toBe(true)
@@ -78,9 +78,8 @@ describe("issue changes over a real socket", () => {
       if (request.method === "GET" && request.url === "/repos/o/r/issues/5") return json(response, 200, wireIssue)
       json(response, 404, { message: "Not Found" })
     }))
-    provide GitHub.GitHubClient.layer({ token: "person-only", apiBaseUrl: fixture.origin }, {}).pipe(
-      Layer.provide(FetchHttpClient.layer),
-    ) {
+    provide (GitHub.GitHubClient.layer({ token: "person-only", apiBaseUrl: fixture.origin }, {})
+      |> Layer.provide(%, FetchHttpClient.layer)) {
       const updated = try GitHub.IssueChanges.update("o", "r", 5, { state: "closed" })
       const read = try GitHub.IssueChanges.get("o", "r", 5)
       try Effect.try(() => {
@@ -98,9 +97,8 @@ describe("issue changes over a real socket", () => {
       if (request.method === "POST" && request.url === "/repos/o/r/issues/5/sub_issues") return json(response, 201, wireIssue)
       json(response, 404, { message: "Not Found" })
     }))
-    provide GitHub.GitHubClient.layer({ token: "person-only", apiBaseUrl: fixture.origin }, {}).pipe(
-      Layer.provide(FetchHttpClient.layer),
-    ) {
+    provide (GitHub.GitHubClient.layer({ token: "person-only", apiBaseUrl: fixture.origin }, {})
+      |> Layer.provide(%, FetchHttpClient.layer)) {
       try GitHub.IssueChanges.link("o", "r", 5, 77)
       try GitHub.IssueChanges.link("o", "r", 5, 78, { replaceParent: true })
       try Effect.try(() => {
@@ -133,9 +131,8 @@ describe("issue changes over a real socket", () => {
         : undefined
       json(response, answer.status === 209 ? 200 : answer.status, answer.body, headers)
     }))
-    provide GitHub.GitHubClient.layer({ token: "person-only", apiBaseUrl: fixture.origin }, {}).pipe(
-      Layer.provide(FetchHttpClient.layer),
-    ) {
+    provide (GitHub.GitHubClient.layer({ token: "person-only", apiBaseUrl: fixture.origin }, {})
+      |> Layer.provide(%, FetchHttpClient.layer)) {
       const listed = try GitHub.IssueChanges.assignees("o", "r")
       answer = { status: 209, body: [{ id: 1, login: "octocat" }] }
       const truncated = try Effect.flip(GitHub.IssueChanges.assignees("o", "r"))
@@ -153,9 +150,8 @@ describe("issue changes over a real socket", () => {
   it.effect("reads a native timeline, refusing one that is not the protocol", () => effect {
     let body: unknown = [{ event: "closed", actor: { id: 42, login: "person" }, created_at: "2026-11-08T10:00:00Z" }]
     const fixture = try promise(() => startFixture((_request, response) => json(response, 200, body)))
-    provide GitHub.GitHubClient.layer({ token: "person-only", apiBaseUrl: fixture.origin }, {}).pipe(
-      Layer.provide(FetchHttpClient.layer),
-    ) {
+    provide (GitHub.GitHubClient.layer({ token: "person-only", apiBaseUrl: fixture.origin }, {})
+      |> Layer.provide(%, FetchHttpClient.layer)) {
       const events = try GitHub.IssueChanges.timeline("o", "r", 42)
       body = [{ bogus: true }]
       const unreadable = try Effect.flip(GitHub.IssueChanges.timeline("o", "r", 42))

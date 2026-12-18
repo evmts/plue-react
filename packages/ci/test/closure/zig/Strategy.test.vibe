@@ -192,7 +192,7 @@ layer(shared, { timeout: limit, excludeTestServices: true })("the closure of a Z
         ? fail(systemError({ _tag: "PermissionDenied", module: "FileSystem", method: "makeTempDirectoryScoped", pathOrDescriptor: source }))
         : tap(fs.makeTempDirectoryScoped(options), (probe) => sync(() => { probes.push(probe) }))
     } satisfies FileSystem.FileSystem
-    try acquireRelease(fs.chmod(source, 0o555), () => fs.chmod(source, 0o755).pipe(orDie))
+    try acquireRelease(fs.chmod(source, 0o555), () => fs.chmod(source, 0o755) |> orDie(%))
     provide FileSystem.FileSystem = readOnly {
       const custom = { ...project, cache: "../caches/zig" }
       const [beta] = try Zig.ofSteps(custom, ["test-beta"])

@@ -59,7 +59,7 @@ it.live("the chat agent starts the same metered sandbox through its Factory flow
   provide mockFactoryFor("contributor") {
     const factory = try Factory
     try factory.post("agent", "ask-sandbox", "Ada", "start a sandbox")
-    try Stream.runDrain(factory.events("agent", 0).pipe(Stream.takeUntil((event) => event.type === "ReplyFinished")))
+    try Stream.runDrain(factory.events("agent", 0) |> Stream.takeUntil(%, (event) => event.type === "ReplyFinished"))
     const sandbox = try factory.sandbox("agent")
     const chat = try (try ConversationRead).read("agent", 0)
     try Effect.try(() => { expect(sandbox.status).toBe("running"); expect(chat.entries.at(-1)!.text).toBe(`Started ${sandbox.id}.`) })
@@ -85,7 +85,7 @@ it.live("a queued Viewer prompt cannot borrow a subsequently selected Contributo
     try factory.post("queued-viewer", "viewer-sandbox", "Guest", "start a sandbox")
     try factory.accounts.choose("contributor")
     try factory.endTour("queued-viewer")
-    try Stream.runDrain(factory.events("queued-viewer", 0).pipe(Stream.takeUntil((event) => event.type === "ReplyFinished")))
+    try Stream.runDrain(factory.events("queued-viewer", 0) |> Stream.takeUntil(%, (event) => event.type === "ReplyFinished"))
     const sandbox = try factory.sandbox("queued-viewer")
     const chat = try (try ConversationRead).read("queued-viewer", 0)
     try Effect.try(() => {
@@ -102,7 +102,7 @@ it.live("a queued Contributor prompt starts only its originating owner's sandbox
     try factory.post("queued-contributor", "contributor-sandbox", "rira", "start a sandbox")
     try factory.accounts.choose("maintainer")
     try factory.endTour("queued-contributor")
-    try Stream.runDrain(factory.events("queued-contributor", 0).pipe(Stream.takeUntil((event) => event.type === "ReplyFinished")))
+    try Stream.runDrain(factory.events("queued-contributor", 0) |> Stream.takeUntil(%, (event) => event.type === "ReplyFinished"))
     const other = try factory.sandbox("queued-contributor")
     try factory.accounts.choose("contributor")
     const own = try factory.sandbox("queued-contributor")

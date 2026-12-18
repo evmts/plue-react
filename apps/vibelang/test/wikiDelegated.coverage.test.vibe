@@ -66,11 +66,11 @@ effect function world(options: Options = {}) {
     authorize: () => Effect.void,
     lost: () => Ref.update(lost, (n) => n + 1),
   }
-  const provided = <A, E, R>(program: A!E!R) => program.pipe(
-    Effect.provideService(WikiAuthority, authority), Effect.provideService(HttpClient.HttpClient, site.http),
-    Effect.provide(options.delegate === false ? Layer.empty : Layer.succeed(GitHubDelegate, delegate)),
-    Effect.provide(WebCrypto.layer),
-  )
+  const provided = <A, E, R>(program: A!E!R) => program
+    |> Effect.provideService(%, WikiAuthority, authority)
+    |> Effect.provideService(%, HttpClient.HttpClient, site.http)
+    |> Effect.provide(%, options.delegate === false ? Layer.empty : Layer.succeed(GitHubDelegate, delegate))
+    |> Effect.provide(%, WebCrypto.layer)
   let keys = 0
   /** The durable flow, as HTTP, the CLI and the agent's tool run it. */
   const act = (op: Op, extra: Partial<WikiRequest> = {}) => {
@@ -238,7 +238,7 @@ describe("the wiki through smithers.sh's delegation", () => {
     const w = try world()
     w.store.fail(/^\s*CREATE TABLE IF NOT EXISTS "flows_migrations"/)
     const web = try HttpClientRequest.toWeb(HttpClientRequest.get(`https://wiki.invalid/api/wiki?page=${PAGE}`))
-    const response = try w.provided(serveWiki("wiki-http", w.store.storage, repo)).pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web)))
+    const response = try (w.provided(serveWiki("wiki-http", w.store.storage, repo)) |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web)))
     expect(response.status).toBe(503)
     expect(try promise(() => HttpServerResponse.toWeb(response).text())).toBe(JSON.stringify({ reason: "unavailable" }))
 
@@ -267,7 +267,7 @@ describe("the wiki through smithers.sh's delegation", () => {
   it.live("a host defect other than the read deadline stays a defect, never an answer", () => scoped(effect {
     const w = try world()
     const dying: WikiHost.Shape = { perform: () => Effect.die(new Error("host defect")) }
-    const died = try Effect.exit(w.provided(executeWiki("wiki-dying", w.store.storage, { ...blank, key: "dies" }, repo)).pipe(Effect.provideService(WikiHost, dying)))
+    const died = try Effect.exit(w.provided(executeWiki("wiki-dying", w.store.storage, { ...blank, key: "dies" }, repo)) |> Effect.provideService(%, WikiHost, dying))
     expect(died._tag === "Failure" && Cause.hasDies(died.cause)).toBe(true)
   }))
 })

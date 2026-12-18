@@ -63,10 +63,9 @@ function capture(lines: Ref.Ref<ReadonlyArray<Line>>) {
 /** The room's events up to the reply to `post` finishing, and the outcomes logged as `message`. */
 effect function answered(post: string, lines: Ref.Ref<ReadonlyArray<Line>>, message: string) {
   const factory = try Factory
-  const events: ReadonlyArray<Event> = Array.from(try Stream.runCollect(factory.events("race", 0).pipe(
-    Stream.takeUntil((event) => event.type === "ReplyFinished" && event.id === replyIdOf(post)),
-    Stream.timeout("10 seconds"),
-  )))
+  const events: ReadonlyArray<Event> = Array.from(try Stream.runCollect(factory.events("race", 0)
+    |> Stream.takeUntil(%, (event) => event.type === "ReplyFinished" && event.id === replyIdOf(post))
+    |> Stream.timeout(%, "10 seconds")))
   const outcomes = (try Ref.get(lines)).filter((line) => line.message.includes(message)).map((line) => line.outcome)
   return { events, outcomes }
 }
@@ -94,15 +93,17 @@ function expectAnsweredAfterTour(events: ReadonlyArray<Event>) {
 it.live("a tour accepted before the reply starts runs on the tour's own sequencer; ending it finishes the run and the reply answers", () => effect {
   const reply = try latch("vibelang/reply/answer")
   const lines = try Ref.make<ReadonlyArray<Line>>([])
-  const world = Layer.merge(MockFactory.pipe(Layer.provide(Layer.succeed(Digest.Digest, try holding([reply])))), capture(lines))
+  const world = Layer.merge(MockFactory |> Layer.provide(%, Layer.succeed(Digest.Digest, try holding([reply]))), capture(lines))
   return try Effect.provide(effect {
     const factory = try Factory
     try factory.post("race", "a", "Ada", "install")
     const post = (try (try ConversationRead).read("race", 0)).entries[0]!.id
-    try Deferred.await(reply.held).pipe(Effect.timeout("5 seconds"))
+    try (Deferred.await(reply.held) |> Effect.timeout(%, "5 seconds"))
     try factory.tour("race")
     try Deferred.succeed(reply.release, undefined)
-    try Stream.runDrain(factory.events("race", 0).pipe(Stream.takeUntil((event) => event.type === "ReplyDelta"), Stream.timeout("5 seconds")))
+    try Stream.runDrain(factory.events("race", 0)
+      |> Stream.takeUntil(%, (event) => event.type === "ReplyDelta")
+      |> Stream.timeout(%, "5 seconds"))
     try factory.endTour("race")
     const { events, outcomes } = try answered(post, lines, "vibelang.reply.start")
     const runs = try tourRuns(lines)
@@ -120,15 +121,15 @@ it.live("a tour ended before its handed-over run starts: the run returns at once
   const reply = try latch("vibelang/reply/answer")
   const tour = try latch("vibelang/tour/start")
   const lines = try Ref.make<ReadonlyArray<Line>>([])
-  const world = Layer.merge(MockFactory.pipe(Layer.provide(Layer.succeed(Digest.Digest, try holding([reply, tour])))), capture(lines))
+  const world = Layer.merge(MockFactory |> Layer.provide(%, Layer.succeed(Digest.Digest, try holding([reply, tour]))), capture(lines))
   return try Effect.provide(effect {
     const factory = try Factory
     try factory.post("race", "a", "Ada", "install")
     const post = (try (try ConversationRead).read("race", 0)).entries[0]!.id
-    try Deferred.await(reply.held).pipe(Effect.timeout("5 seconds"))
+    try (Deferred.await(reply.held) |> Effect.timeout(%, "5 seconds"))
     try factory.tour("race")
     try Deferred.succeed(reply.release, undefined)
-    try Deferred.await(tour.held).pipe(Effect.timeout("5 seconds"))
+    try (Deferred.await(tour.held) |> Effect.timeout(%, "5 seconds"))
     try factory.endTour("race")
     try Deferred.succeed(tour.release, undefined)
     const { events, outcomes } = try answered(post, lines, "vibelang.reply.start")

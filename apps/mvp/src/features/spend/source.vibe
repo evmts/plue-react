@@ -8,11 +8,10 @@ export const adminShapeSource = (
   auth: AuthStore["Service"],
   deniedAt: Map<string, number>,
 ): ShapeSource.Source => {
-  const allowed = auth.sessionState.rows.pipe(
-    Stream.filter((rows) => rows.some((row) => row.status === "signed_in" && row.role === "admin")),
-    Stream.take(1),
-    Stream.runDrain,
-  )
+  const allowed = auth.sessionState.rows
+    |> Stream.filter(%, (rows) => rows.some((row) => row.status === "signed_in" && row.role === "admin"))
+    |> Stream.take(%, 1)
+    |> Stream.runDrain(%)
   return ShapeSource.ShapeSource.of({
     cacheNamespace: source.cacheNamespace,
     request: effect (url, init) => {

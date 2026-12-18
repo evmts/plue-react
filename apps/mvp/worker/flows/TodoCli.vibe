@@ -102,7 +102,7 @@ export const registration = <E, R>(
         }
         if (agent === "smithers" && requireCodingSeat !== undefined) try requireCodingSeat(ownerId)
         return { agent }
-      }.pipe(Effect.mapError((error) => error instanceof NoSeat ? error : new RouteUnavailable()))
+      } |> Effect.mapError(%, (error) => error instanceof NoSeat ? error : new RouteUnavailable())
     ),
     Layer.unwrap(effect {
       const machines = try Machines
@@ -110,31 +110,28 @@ export const registration = <E, R>(
       const codexAuth = try Codex.CodexAuth
       const databaseContext = try context<R>()
       const inDatabase = <A, E2>(operation: A!E2!SqlClient.SqlClient) =>
-        operation.pipe(Effect.provide(database), Effect.provideContext(databaseContext))
+        operation |> Effect.provide(%, database) |> Effect.provideContext(%, databaseContext)
       const seconds = Math.min(AGENT_SECONDS, commandSeconds)
       return ImplementCli.toLayer(({ agent, ...payload }) =>
         effect {
           const instance = try FlowRuntime.FlowInstance
-          const machine = try (inDatabase(Machine.ofExecution(instance.executionId)).pipe(
-            Effect.mapError(() => new RouteUnavailable()),
-          ))
+          const machine = try (inDatabase(Machine.ofExecution(instance.executionId))
+            |> Effect.mapError(%, () => new RouteUnavailable()))
           if (Option.isNone(machine)) throw new AgentCliFailed({ reason: "no_machine" })
           if (Option.isNone(keys)) throw new AgentCliFailed({ reason: "no_credential" })
           const { branch, ownerId } = machine.value
           // Only Codex's token: a Claude run doesn't depend on a Codex connection further down the list.
           if (agent === "codex") {
-            try (inDatabase(Subscriptions.fresh(ownerId, keys.value).pipe(Effect.provideService(Codex.CodexAuth, codexAuth))).pipe(
-              Effect.mapError((failure): AgentCliFailed | RouteUnavailable =>
+            try (inDatabase(Subscriptions.fresh(ownerId, keys.value) |> Effect.provideService(%, Codex.CodexAuth, codexAuth))
+              |> Effect.mapError(%, (failure): AgentCliFailed | RouteUnavailable =>
                 failure instanceof Codex.CodexAuthFailed && failure.reason === "refused"
                   ? new AgentCliFailed({ reason: "no_credential" })
                   : new RouteUnavailable()
-              ),
-            ))
+              ))
           }
-          const callId = try (Uuid.v5(TOOL_CALL_NAMESPACE, `${payload.attemptId}:${agent}`).pipe(
-            Effect.provide(WebCrypto.layer),
-            Effect.orDie,
-          ))
+          const callId = try (Uuid.v5(TOOL_CALL_NAMESPACE, `${payload.attemptId}:${agent}`)
+            |> Effect.provide(%, WebCrypto.layer)
+            |> Effect.orDie(%))
           const command = try sync(() => Agents.commandOf(agent, promptFor(payload), undefined))
           const call = {
             tool: "run" as const,
@@ -148,34 +145,32 @@ export const registration = <E, R>(
             callId,
             call,
             Duration.seconds(Math.min(seconds + 15, stepWaitSeconds)),
-          ).pipe(Effect.mapError(() => new AgentCliFailed({ reason: "lost" }))))
+          ) |> Effect.mapError(%, () => new AgentCliFailed({ reason: "lost" })))
           const durationMs = (try Clock.currentTimeMillis) - startedAt
           const failed = ran.timedOut ? "timeout" : ran.exitCode === 0 ? undefined : "exit"
           const report = try sync(() => Agents.reportOf(agent, ran.stdout))
-          try (logWithLevel(failed === undefined ? "Info" : "Warn")("todo.agent_cli").pipe(
-            Effect.annotateLogs({
+          try (logWithLevel(failed === undefined ? "Info" : "Warn")("todo.agent_cli")
+            |> Effect.annotateLogs(%, {
               agent,
               outcome: failed ?? "done",
               exitCode: ran.exitCode,
               durationMs,
               inputTokens: report.inputTokens ?? 0,
               outputTokens: report.outputTokens ?? 0,
-            }),
-          ))
+            }))
           if (failed !== undefined) throw new AgentCliFailed({ reason: failed })
           return { summary: report.summary }
-        }.pipe(
+        }
           // What didn't reach the box: `no_machine`, `no_credential`, `lost`. Its code only.
-          Effect.tapError((failure) =>
+          |> Effect.tapError(%, (failure) =>
             failure instanceof AgentCliFailed && (failure.reason === "exit" || failure.reason === "timeout")
               ? Effect.void
-              : Effect.logWarning("todo.agent_cli").pipe(Effect.annotateLogs({
+              : (Effect.logWarning("todo.agent_cli") |> Effect.annotateLogs(%, {
                 agent,
                 outcome: failure instanceof AgentCliFailed ? failure.reason : "unavailable",
               }))
-          ),
-          Effect.withSpan("todo.agent_cli", { attributes: { "smithers.agent": agent } }),
-        )
+          )
+          |> Effect.withSpan(%, "todo.agent_cli", { attributes: { "smithers.agent": agent } })
       )
     }),
-  ).pipe(Layer.provide(credentials))
+  ) |> Layer.provide(%, credentials)

@@ -201,9 +201,9 @@ const recorded = <R>(
     const outcome = String(fields.outcome ?? fields.code ?? "method")
     try Metric.update(Metric.withAttributes(counter, { outcome }), 1)
     try annotateCurrentSpan({ "http.response.status_code": response.status, outcome })
-    try logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
+    try (logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
       `text.${route}`,
-    ).pipe(annotateLogs({ ...fields, outcome }))
+    ) |> annotateLogs(%, { ...fields, outcome }))
     return response
   }, `text.${route}`, { kind: "server" })
 
@@ -235,11 +235,11 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         if (Option.isNone(actor)) return refuse(fields, 401, "authentication")
         if (!isUuid(textId)) return refuse(fields, 404, "not_found")
         fields.textId = textId.toLowerCase()
-        const body = try readBounded(request, MAX_TEXT_BODY_BYTES).pipe(result)
+        const body = try (readBounded(request, MAX_TEXT_BODY_BYTES) |> result(%))
         if (body._tag === "Failure") return refuse(fields, body.failure.reason === "too_large" ? 413 : 400, "invalid")
-        const decoded = try decodeWrite(body.success).pipe(option)
+        const decoded = try (decodeWrite(body.success) |> option(%))
         if (Option.isNone(decoded)) return refuse(fields, 400, "invalid")
-        const scoped = try scopeAccess(actor, decoded.value.scope).pipe(Effect.provide(database))
+        const scoped = try (scopeAccess(actor, decoded.value.scope) |> Effect.provide(%, database))
         if (scoped === undefined) return refuse(fields, 404, "not_found")
         fields.scope = scoped.kind
         if (!canView(scoped.access)) return refuse(fields, 403, "forbidden")
@@ -248,11 +248,10 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         if (Result.isFailure(bytes)) return refuse(fields, 400, "invalid")
         fields.bytes = bytes.success.byteLength
         fields.seed = decoded.value.seed === true
-        const valid = try SharedText.validate(bytes.success, { seed: decoded.value.seed === true }).pipe(result)
+        const valid = try (SharedText.validate(bytes.success, { seed: decoded.value.seed === true }) |> result(%))
         if (Result.isFailure(valid)) return refuse(fields, 400, "invalid")
-        const txid = try insert(scoped.key, textId.toLowerCase(), decoded.value, actor.value).pipe(
-          Effect.provide(database),
-        )
+        const txid = try (insert(scoped.key, textId.toLowerCase(), decoded.value, actor.value)
+          |> Effect.provide(%, database))
         fields.outcome = txid === null ? "existing" : "stored"
         return HttpServerResponse.jsonUnsafe({ txid }, { headers: noStore })
       }, unavailable(fields)))
@@ -270,7 +269,7 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         fields.textId = textId.toLowerCase()
         const actor = try (try Sessions).resolve
         if (Option.isNone(actor)) return refuse(fields, 401, "authentication")
-        const scoped = try scopeAccess(actor, scope).pipe(Effect.provide(database))
+        const scoped = try (scopeAccess(actor, scope) |> Effect.provide(%, database))
         if (scoped === undefined) return refuse(fields, 404, "not_found")
         fields.scope = scoped.kind
         if (!canView(scoped.access)) return refuse(fields, 403, "forbidden")
@@ -279,7 +278,7 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
         const basis: SocketAccess.Basis = "run" in scope
           ? { kind: "text", run: scope.run.toLowerCase() }
           : { kind: "branch", branchId: scoped.key.slice("branch:".length) }
-        const admission = try SocketAccess.admit(actor.value, basis, scoped.access).pipe(Effect.provide(database))
+        const admission = try (SocketAccess.admit(actor.value, basis, scoped.access) |> Effect.provide(%, database))
         if (admission._tag === "ended") return refuse(fields, 401, "authentication")
         if (admission._tag === "stale") return refuse(fields, 503, "unavailable")
         const joined = try (try Rooms).join(roomOf(scoped.key, textId), {
@@ -303,7 +302,9 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
       const actor = try ShapeAccess.actor
       const scoped = scope === undefined
         ? undefined
-        : try scopeAccess(actor, scope).pipe(Effect.provide(database), mapError(() => ShapeAccess.unavailable))
+        : try (scopeAccess(actor, scope)
+          |> Effect.provide(%, database)
+          |> mapError(%, () => ShapeAccess.unavailable))
       // Losing the text while synced swaps the `where` under the device's handle: Electric answers it `409
       // must-refetch`, and the device's copy empties.
       const key = named !== null && isUuid(named) && scoped !== undefined && canView(scoped.access)

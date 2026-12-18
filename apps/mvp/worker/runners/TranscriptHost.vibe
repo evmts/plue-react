@@ -120,7 +120,7 @@ export const make = <R, RC>(ports: Ports<R, RC>) => {
     due.forEach((watcher, index) => {
       const { verdict, until, admission } = verdicts[index]!
       // A socket dropped while its check ran stays dropped.
-      if (!decodeKept(watcher.socket.deserializeAttachment<unknown>()).pipe(Option.exists((kept) => "admission" in kept))) {
+      if (!(decodeKept(watcher.socket.deserializeAttachment<unknown>()) |> Option.exists(%, (kept) => "admission" in kept))) {
         return
       }
       if (verdict === "keep") {
@@ -138,12 +138,11 @@ export const make = <R, RC>(ports: Ports<R, RC>) => {
   const renewDue = flight(effect {
     const now = try Clock.currentTimeMillis
     try renew((try watchers).filter((watcher) => SocketAccess.due(watcher.admission, watcher.leaseUntil, now)))
-  }.pipe(
-    Effect.catchCause(effect (cause) => {
+  }
+    |> Effect.catchCause(%, effect (cause) => {
       const errorCode = try sync(() => codeOf(cause))
-      try logWarning("run_content.renew").pipe(Effect.annotateLogs({ errorCode }))
-    }),
-  ))
+      try (logWarning("run_content.renew") |> Effect.annotateLogs(%, { errorCode }))
+    }))
 
   /**
    * When the transcript is forgotten. An object from before `RETAIN_KEY` kept it only as its alarm, which a renewal

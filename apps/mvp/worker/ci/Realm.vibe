@@ -290,7 +290,7 @@ export const plan = (name: string, source: string, payload: Payload): Plan!never
     if (decoded._tag === "None") return refused("invalid_plan")
     if (decoded.value.tag !== name) return refused("tag")
     return { _tag: "planned", tag: decoded.value.tag, jobs: decoded.value.jobs } satisfies Planned
-  }.pipe(withSpan("ci.realm.plan", { attributes: { "smithers.ci.flow": name } }))
+  } |> withSpan(%, "ci.realm.plan", { attributes: { "smithers.ci.flow": name } })
 
 const decodeDescribed = Schema.decodeUnknownOption(Schema.Struct({ tag: Schema.String, inputs: Inputs }))
 
@@ -311,4 +311,4 @@ export const describe = (
     }
     if (decoded.value.tag !== name) return refused("tag")
     return { _tag: "described", tag: decoded.value.tag, inputs: decoded.value.inputs } satisfies Described
-  }.pipe(withSpan("ci.realm.describe", { attributes: { "smithers.ci.flow": name } }))
+  } |> withSpan(%, "ci.realm.describe", { attributes: { "smithers.ci.flow": name } })

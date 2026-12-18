@@ -23,7 +23,7 @@ import { submissionBase } from "../worker/SubmissionBase.vibe"
 error ObservationUnavailable
 
 it("a submission keeps its observed base across recovery and never binds a failed observation", async ({ bench }) => {
-  const recording = await runPromise(HttpRecording.load(await runPromise(recordingPath("wiki"))).pipe(Effect.provide(NodeServices.layer)))
+  const recording = await runPromise(HttpRecording.load(await runPromise(recordingPath("wiki"))) |> Effect.provide(%, NodeServices.layer))
   const head = await runPromise(Schema.decodeUnknownEffect(Schema.Struct({ object: Schema.Struct({ sha: Schema.String }) }))(recording.exchanges[0]!.response.body))
   const base = { repository: "codeplanesmithers/smithers-vibelang-e2e", branch: "main", sha: head.object.sha }
   const result = await workload(bench, "submission-base-recovery", "async", () => runPromise(effect {
@@ -71,7 +71,7 @@ it("fault coverage: an unexpected History HTTP status becomes unavailable", asyn
       try HttpServer.serveEffect(succeed(HttpServerResponse.empty({ status: 500 })))
       const address = (try HttpServer.HttpServer).address
       const origin = address._tag === "UnixPathAddress" ? "" : `http://127.0.0.1:${address.port}`
-      provide LiveMythical(origin).pipe(Layer.provide(FetchHttpClient.layer)) {
+      provide (LiveMythical(origin) |> Layer.provide(%, FetchHttpClient.layer)) {
         const error = try Effect.flip((try Mythical).publish())
         try Effect.try(() => expect(error).toMatchObject({ _tag: "Unavailable", reason: "export answered 500" }))
         return error._tag
@@ -104,7 +104,7 @@ it("History object refuses a disabled export and an unreadable main through its 
 })
 
 it("fault coverage: an unaccounted first commit page and a lost next page refuse the fold", async () => {
-  const recording = await runPromise(HttpRecording.load(await runPromise(recordingPath("main-log"))).pipe(Effect.provide(NodeServices.layer)))
+  const recording = await runPromise(HttpRecording.load(await runPromise(recordingPath("main-log"))) |> Effect.provide(%, NodeServices.layer))
   const counts = await runPromise(effect {
     const pages: Array<string> = []
     const recorded = try Effect.try(() => HttpRecording.replay(recording))
@@ -126,9 +126,12 @@ it("fault coverage: an unaccounted first commit page and a lost next page refuse
 
 it("fault coverage: malformed wiki JSON is rejected before provider access", async () => {
   const status = await runPromise(effect {
-    const request = HttpServerRequest.fromWeb(try HttpClientRequest.toWeb(HttpClientRequest.post("http://wiki.invalid/api/wiki").pipe(HttpClientRequest.bodyText("{", "application/json"))))
+    const request = HttpServerRequest.fromWeb(try HttpClientRequest.toWeb(HttpClientRequest.post("http://wiki.invalid/api/wiki") |> HttpClientRequest.bodyText(%, "{", "application/json")))
     const storage = (try Effect.try(() => objectStorage())) as unknown as Storage
-    const answer = try serveWiki("body-refusal", storage).pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, request), Effect.provideService(WikiAuthority, { current: () => succeed(undefined) }), Effect.provide(FetchHttpClient.layer))
+    const answer = try (serveWiki("body-refusal", storage)
+      |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, request)
+      |> Effect.provideService(%, WikiAuthority, { current: () => succeed(undefined) })
+      |> Effect.provide(%, FetchHttpClient.layer))
     try Effect.try(() => expect(answer.status).toBe(400))
     return answer.status
   })

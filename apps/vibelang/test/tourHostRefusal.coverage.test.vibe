@@ -14,9 +14,9 @@ it.live("a walk whose tour ends before narration stops without another reading h
   // This host loses the tour just before committing its narration. Its refusal and final state stay real.
   const refused: Tours.Shape = {
     ...actual,
-    say: (tour, text) => actual.end().pipe(Effect.andThen(actual.say(tour, text))),
+    say: (tour, text) => actual.end() |> Effect.andThen(%, actual.say(tour, text)),
   }
-  const answer = try within(Layer.succeed(Tours, refused), Effect.as(walk("t1"), "ended")).pipe(Effect.timeout("5 seconds"))
+  const answer = try (within(Layer.succeed(Tours, refused), Effect.as(walk("t1"), "ended")) |> Effect.timeout(%, "5 seconds"))
   const snapshot = try sequencer.read(0)
   expect(answer).toBe("ended")
   expect(snapshot.seq).toBe(3)

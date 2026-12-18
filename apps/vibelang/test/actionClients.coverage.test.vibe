@@ -24,7 +24,7 @@ function faulty(routes: Record<string, FaultAnswer>) {
 
 /** The ActionFailure code a call fails with, or `ok`. */
 effect function codeOf(work: unknown!ActionFailure) {
-  return work.pipe(Effect.map(() => "ok")) catch (error) => error.code
+  return (work |> Effect.map(%, () => "ok")) catch (error) => error.code
 }
 
 describe("LiveActions faulty services", () => {
@@ -89,8 +89,8 @@ describe("LiveActions follows one run", () => {
 describe("prepare", () => {
   it.effect("prepares a history run and refuses a post or a tour as no history run", () => effect {
     const note = try prepareHistory("vibelang/history/Note", { id: "m1", section: "tried", text: "it" }, "h-1")
-    const post = prepareHistory("vibelang/Post", { text: "hi" }, "h-2").pipe(Effect.as("prepared")) catch (error) => error.code
-    const tour = prepareHistory("vibelang/Tour", null, "h-3").pipe(Effect.as("prepared")) catch (error) => error.code
+    const post = (prepareHistory("vibelang/Post", { text: "hi" }, "h-2") |> Effect.as(%, "prepared")) catch (error) => error.code
+    const tour = (prepareHistory("vibelang/Tour", null, "h-3") |> Effect.as(%, "prepared")) catch (error) => error.code
     try Effect.try(() => expect([note.kind, post, tour]).toEqual(["note", "not-found", "not-found"]))
   })
 

@@ -61,17 +61,17 @@ export function LiveActions(origin: string) {
       follow: (id) => Stream.unwrap(effect {
         const response = try Effect.mapError(client.get(`${origin}${ACTIONS_PATH}/runs/${try segmentOf(id)}/events`), failed)
         if (!exactOk(response.status)) throw new ActionFailure({ code: "unavailable" })
-        return response.stream.pipe(
-          Stream.decodeText(), Stream.pipeThroughChannel(Sse.decode()),
-          Stream.mapEffect((message) => decodeEvent(message.data)),
-          Stream.mapAccum(() => empty, (conversation, event) => {
+        return response.stream
+          |> Stream.decodeText()(%)
+          |> Stream.pipeThroughChannel(%, Sse.decode())
+          |> Stream.mapEffect(%, (message) => decodeEvent(message.data))
+          |> Stream.mapAccum(%, () => empty, (conversation, event) => {
             const next = apply(conversation, event)
             const run = next.runs?.find((run) => sameRun(run.id, id))
             return [next, run === undefined ? [] : [run]] as const
-          }),
-          Stream.mapEffect((run) => Schema.decodeUnknownEffect(Run)(run)),
-          Stream.mapError(failed),
-        )
+          })
+          |> Stream.mapEffect(%, (run) => Schema.decodeUnknownEffect(Run)(run))
+          |> Stream.mapError(%, failed)
       }),
     }
     return service

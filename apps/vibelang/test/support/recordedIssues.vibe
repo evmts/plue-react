@@ -40,13 +40,15 @@ export function recordedClient(recording: HttpRecording.Recording, operation: st
 export effect function recordedConnection(storage: Storage, github: HttpClient.HttpClient) {
   const unused = () => Effect.die("unused GitHub authorization operation")
   const auth = GitHub.Auth.GitHubAuth.of({ authorizeUrl: () => "", exchange: unused, user: unused, permission: unused, deviceCode: unused, deviceToken: unused, refresh: unused, revoke: () => Effect.void })
-  const act: GitHub.Delegation.Act = token => program => program.pipe(GitHub.Calls.withToken(token, REPOSITORY.api), Effect.provideService(HttpClient.HttpClient, github)) as never
+  const act: GitHub.Delegation.Act = token => program => (program
+    |> GitHub.Calls.withToken(token, REPOSITORY.api)(%)
+    |> Effect.provideService(%, HttpClient.HttpClient, github)) as never
   const host = try Connection.make(7, "recorded-browser-connection", storage as never, { origin: BROKER, sites, keyring }, auth, act)
   const installed = try host.install({ origin: SITE, login: REPOSITORY.owner, tokens: { accessToken: Redacted.make("replay-sends-no-token"), refreshToken: null, expiresAt: null } })
   const delegate = try GitHub.Delegation.site({ origin: SITE, brokerOrigin: BROKER, secret })
   const http = HttpClient.make((request, url) => url.origin !== BROKER ? github.execute(request) : effect {
     const web = try Effect.orDie(HttpClientRequest.toWeb(request))
-    const response = try GitHub.Delegation.route({ origin: BROKER, sites }, (_, inner) => Effect.provideService(host.fetch, HttpServerRequest.HttpServerRequest, inner)).pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web)))
+    const response = try (GitHub.Delegation.route({ origin: BROKER, sites }, (_, inner) => Effect.provideService(host.fetch, HttpServerRequest.HttpServerRequest, inner)) |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(web)))
     return HttpClientResponse.fromWeb(request, HttpServerResponse.toWeb(response))
   })
   return { http, delegate, connection: { person: 7, delegation: installed.delegation } }

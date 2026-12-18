@@ -115,7 +115,7 @@ it.live("sequencer/tour-and-settle", () => run("sequencer/tour-and-settle", Tour
     if (Option.isNone(try Effect.timeoutOption(service.ended(entry.id), "2 seconds"))) return false
   }
   const log = try Ref.get(events)
-  const followed = Array.from(try Stream.runCollect(service.follow(0).pipe(Stream.take(log.length))))
+  const followed = Array.from(try Stream.runCollect(service.follow(0) |> Stream.take(%, log.length)))
   return same(followed, log)
 }))
 

@@ -197,17 +197,15 @@ export const step = <
       : run(payload, { actorId: payload.actorId, invocationKey, fenced: { ...action, fence: payload.fence } })
     const change = Effect.provide(write, database) catch effect (error) => {
       const errorCode = try Effect.sync(() => codeOf(error))
-      try Effect.logWarning("runner.admin").pipe(
-        Effect.annotateLogs({ flow: flowName, outcome: "unavailable", errorCode }),
-      )
+      try (Effect.logWarning("runner.admin")
+        |> Effect.annotateLogs(%, { flow: flowName, outcome: "unavailable", errorCode }))
       throw new StoreUnavailable()
     }
     try Metric.update(Metric.withAttributes(writes, { flow: flowName, change }), 1)
-    try Effect.logInfo("runner.admin").pipe(
-      Effect.annotateLogs({ flow: flowName, change, repoId: payload.repoId, name: name(payload) }),
-    )
+    try (Effect.logInfo("runner.admin")
+      |> Effect.annotateLogs(%, { flow: flowName, change, repoId: payload.repoId, name: name(payload) }))
     return { change }
-  }.pipe(Effect.withSpan("runner.admin", { attributes: { "smithers.flow": flowName, "smithers.repo.id": payload.repoId } }))
+  } |> Effect.withSpan(%, "runner.admin", { attributes: { "smithers.flow": flowName, "smithers.repo.id": payload.repoId } })
 
 /** Registers the flows with their steps over `database`. */
 export const registration = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) =>
@@ -238,4 +236,4 @@ export const registration = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E,
       RemoveOverflow,
       EraseOverflow.toLayer(step(RemoveOverflow._tag, database, () => Overflow.RUNNER, { kind: "overflow", op: "delete" }, (p, by) => Overflow.remove(p, by))),
     ),
-  ).pipe(Layer.provideMerge(Action.layerImplementations))
+  ) |> Layer.provideMerge(%, Action.layerImplementations)

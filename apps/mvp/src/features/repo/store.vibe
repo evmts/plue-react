@@ -36,23 +36,21 @@ const signedInOf = (session: { readonly status: string }): boolean | null =>
   session.status === "signed_in" ? true : session.status === "signed_out" ? false : null
 
 /** Share the first installed snapshot. A failed wait can be retried; a successful wait stays complete offline. */
-export const firstSyncOf = (preload: Effect.Effect<void, Collection.LoadFailed>) =>
+export const firstSyncOf = (preload: void!Collection.LoadFailed) =>
   effect {
     const done = try SynchronizedRef.make(false)
     const logged = try Ref.make(false)
     return SynchronizedRef.updateEffect(done, (installed) =>
-      installed ? Effect.succeed(true) : preload.pipe(Effect.as(true))
-    ).pipe(
-      Effect.catch((failure) =>
+      installed ? Effect.succeed(true) : (preload |> Effect.as(%, true))
+    )
+      |> Effect.catch(%, (failure) =>
         Effect.flatMap(Ref.getAndSet(logged, true), (already) => effect {
           if (already) return
           const errorCode = try sync(() => codeOf(failure))
-          try Effect.logWarning("repo.repositories.load").pipe(
-            Effect.annotateLogs({ feature: "repo", outcome: "failed", errorCode }),
-          )
+          try (Effect.logWarning("repo.repositories.load")
+            |> Effect.annotateLogs(%, { feature: "repo", outcome: "failed", errorCode }))
         })
-      ),
-    )
+      )
   }
 
 /**
@@ -67,7 +65,7 @@ export const replaceRole = (store: { readonly roles: Collection.Collection<RepoR
       for (const key of Object.keys(fields)) if (key !== "id") delete fields[key]
       Object.assign(fields, row)
     })
-  }.pipe(Effect.orDie)
+  } |> Effect.orDie(%)
 
 const make = (config: RepoConfig) => effect {
   const roles = try Collection.local<RepoRole, string>({ id: "repo-roles", schema: RepoRole, getKey: (row) => row.id })
@@ -77,7 +75,7 @@ const make = (config: RepoConfig) => effect {
   const refusalRows = try LiveQuery.make((q) => q.from({ refusal: refusals.tanstack }))
   const scope = try Effect.scope
   const fences = new Map<string, number>()
-  const caches = new Map<string, (id: string) => Effect.Effect<void, unknown>>()
+  const caches = new Map<string, (id: string) => void!unknown>()
   const marked = new Set<string>()
   // A pending or failed event protects its repository even when the optimistic storage row rolls back.
   const protectedMarks = new Map<string, Set<string>>()
@@ -100,17 +98,16 @@ const make = (config: RepoConfig) => effect {
   const startedAt = try Clock.currentTimeMillis
   // Each repository's wipes still running: what `wiped` waits for.
   const wiping = new Map<string, Set<Fiber.Fiber<void>>>()
-  const wipeCache = (id: string, family: string, wipe: (id: string) => Effect.Effect<void, unknown>) =>
-    wipe(id).pipe(
-      Effect.interruptible,
-      Effect.catchCause(() => Effect.logError("repo.refusal.wipe_failed").pipe(Effect.annotateLogs({ feature: "repo", family }))),
-      Effect.forkIn(scope, { startImmediately: true }),
-      Effect.tap((fiber) => Effect.sync(() => {
+  const wipeCache = (id: string, family: string, wipe: (id: string) => void!unknown) =>
+    wipe(id)
+      |> Effect.interruptible(%)
+      |> Effect.catchCause(%, () => Effect.logError("repo.refusal.wipe_failed") |> Effect.annotateLogs(%, { feature: "repo", family }))
+      |> Effect.forkIn(%, scope, { startImmediately: true })
+      |> Effect.tap(%, (fiber) => Effect.sync(() => {
         const running = wiping.get(id) ?? new Set()
         wiping.set(id, running.add(fiber))
         fiber.addObserver(() => running.delete(fiber))
-      })),
-    )
+      }))
   /** The repository refuses this person: no role this tab holds stands, no read already sent counts, and each cache goes. */
   const applyRefusal = (id: string) => effect {
     marked.add(id)
@@ -118,8 +115,8 @@ const make = (config: RepoConfig) => effect {
     try replaceRole({ roles }, { id, role: null, own: false, refused: "forbidden" })
     try Effect.forEach(caches, ([family, wipe]) => wipeCache(id, family, wipe), { discard: true })
   }
-  try refusals.restored.pipe(
-    Effect.andThen(refusalRows.rows.pipe(Stream.runForEach((rows) => effect {
+  try (refusals.restored
+    |> Effect.andThen(%, refusalRows.rows |> Stream.runForEach(%, (rows) => effect {
       const now = new Set(rows.map((row) => row.repoId))
       // A mark this tab couldn't store stands in memory: the device store's rows don't take it away.
       for (const id of marked) if (!now.has(id) && !protectedMarks.has(id)) marked.delete(id)
@@ -129,14 +126,13 @@ const make = (config: RepoConfig) => effect {
       try Effect.forEach(new Set(fresh.map((row) => row.repoId)), applyRefusal, { discard: true })
       // Once: how long the gate stayed closed on this load, from the store's start (`repo.refusals.known`).
       if (try Deferred.succeed(refusalsKnown, undefined)) {
-        try Effect.logInfo("repo.refusals.known").pipe(Effect.annotateLogs({
+        try (Effect.logInfo("repo.refusals.known") |> Effect.annotateLogs(%, {
           feature: "repo", marks: now.size, durationMs: (try Clock.currentTimeMillis) - startedAt,
         }))
       }
-    }))),
-    Effect.catch(() => Effect.logError("repo.refusals.unavailable").pipe(Effect.annotateLogs({ feature: "repo" }))),
-    Effect.forkScoped({ startImmediately: true }),
-  )
+    }))
+    |> Effect.catch(%, () => Effect.logError("repo.refusals.unavailable") |> Effect.annotateLogs(%, { feature: "repo" }))
+    |> Effect.forkScoped(%, { startImmediately: true }))
   // Start authority restoration before repository metadata. Only the data gate waits for it: store construction
   // remains synchronous with memory persistence and never blocks the app on an unavailable restore.
   const repositories = try ElectricCollection.make<Repository>({
@@ -170,20 +166,18 @@ const make = (config: RepoConfig) => effect {
   // A shape may deliver several historical pages before it catches up. Only the eager collection's readiness
   // confirms absence. Earlier HTTP responses and failures cannot authorize an offer to clone a missing row.
   const syncFailed = Effect.orDie(view.update(VIEW, (row) => void (row.syncFailed = !row.answered)))
-  const firstSync = try firstSyncOf(repositories.preload.pipe(
-    Effect.andThen(repositories.currentApplied),
-    Effect.andThen(Effect.orDie(view.update(VIEW, (row) => {
+  const firstSync = try firstSyncOf(repositories.preload
+    |> Effect.andThen(%, repositories.currentApplied)
+    |> Effect.andThen(%, Effect.orDie(view.update(VIEW, (row) => {
       row.answered = true
       row.syncFailed = false
-    }))),
-    Effect.tapError(() => syncFailed),
-  ))
-  try Effect.forkScoped(firstSync)
-  try repositories.sync.pipe(
-    Stream.filter((event) => event._tag === "Stopped"),
-    Stream.runForEach(() => syncFailed),
-    Effect.forkScoped,
-  )
+    })))
+    |> Effect.tapError(%, () => syncFailed))
+  fork.scoped firstSync
+  try (repositories.sync
+    |> Stream.filter(%, (event) => event._tag === "Stopped")
+    |> Stream.runForEach(%, () => syncFailed)
+    |> Effect.forkScoped(%))
 
   // Who is signed in, from sign-in's own row when the app has sign-in: Clone gives way to the sign-in link.
   const auth = try Effect.serviceOption(AuthStore)
@@ -210,23 +204,21 @@ const make = (config: RepoConfig) => effect {
   }
   const viewState = try viewQuery(view, shown.repositories, clones, shown.abouts)
   // A delivered ready row settles this tab's transport failure. A later eviction must not resurrect its retry.
-  try viewState.rows.pipe(
-    Stream.runForEach((rows) => effect {
+  try (viewState.rows
+    |> Stream.runForEach(%, (rows) => effect {
       const current = rows[0]
       if (current?.repository?.status !== "ready" || current.clone?.status !== "failed") return
       const latest = try clones.get(current.clone.id)
       if (Option.isSome(latest) && latest.value.status === "failed") try Effect.orDie(clones.delete(current.clone.id))
-    }),
-    Effect.forkScoped,
-  )
+    })
+    |> Effect.forkScoped(%))
   if (Option.isSome(auth)) {
-    try auth.value.sessionState.rows.pipe(
-      Stream.runForEach((rows) =>
+    try (auth.value.sessionState.rows
+      |> Stream.runForEach(%, (rows) =>
         // Sign-in's store always holds its one row.
         Effect.orDie(view.update(VIEW, (row) => void (row.signedIn = signedInOf(rows[0]!))))
-      ),
-      Effect.forkScoped,
-    )
+      )
+      |> Effect.forkScoped(%))
   }
 
   // What this tab loaded of a repository through RepoApi, memory only: file lists, files, refs, what GitHub says of it,
@@ -297,24 +289,22 @@ const make = (config: RepoConfig) => effect {
         protect(id, mark)
         // Every refusal has its own durable key. A grant may remove only the keys it saw before its request.
         observedMarks.add(mark)
-        try refusals.insert({ id: mark, repoId: id, at: try Clock.currentTimeMillis }).pipe(
-          Effect.flatMap((written) => written.persisted),
-          Effect.exit,
-          Effect.flatMap((exit) => Deferred.done(stored, exit)),
-          Effect.forkIn(scope, { startImmediately: true }),
-        )
+        try (refusals.insert({ id: mark, repoId: id, at: try Clock.currentTimeMillis })
+          |> Effect.flatMap(%, (written) => written.persisted)
+          |> Effect.exit(%)
+          |> Effect.flatMap(%, (exit) => Deferred.done(stored, exit))
+          |> Effect.forkIn(%, scope, { startImmediately: true }))
         try applyRefusal(id)
         return { pending: stored, mark }
       })
       // A store that stopped answering holds neither the caller nor the tab's shutdown. One that fails, takes too long or
       // is interrupted leaves the mark in this tab's memory (fail closed), and is reported.
-      const outcome = try Deferred.await(pending).pipe(
-        Effect.timeout("5 seconds"),
-        Effect.result,
-        Effect.onInterrupt(() => Effect.logError("repo.refusal.unstored").pipe(Effect.annotateLogs({ feature: "repo", reason: "interrupted" }))),
-      )
+      const outcome = try (Deferred.await(pending)
+        |> Effect.timeout(%, "5 seconds")
+        |> Effect.result(%)
+        |> Effect.onInterrupt(%, () => Effect.logError("repo.refusal.unstored") |> Effect.annotateLogs(%, { feature: "repo", reason: "interrupted" })))
       if (outcome._tag === "Failure") {
-        try Effect.logError("repo.refusal.unstored").pipe(Effect.annotateLogs({ feature: "repo" }))
+        try (Effect.logError("repo.refusal.unstored") |> Effect.annotateLogs(%, { feature: "repo" }))
       } else {
         unprotect(id, mark)
       }
@@ -350,7 +340,7 @@ const make = (config: RepoConfig) => effect {
      * `write`, unless repository `id` refused this person since `fence` (`fenceOf`) was taken: a read that was on its way
      * when the refusal came writes nothing after it, so no wipe is undone.
      */
-    fenced: (id: string, fence: number, write: Effect.Effect<void>) =>
+    fenced: (id: string, fence: number, write: void!!) =>
       Effect.suspend(() => (fences.get(id) ?? 0) === fence && !marked.has(id) ? write : Effect.void),
     /** Moves with each refusal: a role read that started before one can't answer past it (`readRole`). */
     fenceOf: (id: string) => fences.get(id) ?? 0,
@@ -358,7 +348,7 @@ const make = (config: RepoConfig) => effect {
      * Every cache of a repository registers its `families` here, or the test in src/device/repoStores.test.ts fails.
      * `wipe` drops what it holds of a repository, whether or not a page opened it, and runs on each load the mark stands.
      */
-    registerCache: (families: ReadonlyArray<string>, wipe: (id: string) => Effect.Effect<void, unknown>) => effect {
+    registerCache: (families: ReadonlyArray<string>, wipe: (id: string) => void!unknown) => effect {
       const family = families.join(",")
       caches.set(family, wipe)
       try Effect.forEach(marked, (id) => wipeCache(id, family, wipe), { discard: true })

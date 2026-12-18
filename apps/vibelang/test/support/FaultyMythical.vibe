@@ -88,6 +88,6 @@ export function faultyMythical<E>(faults: ReadonlyArray<HistoryFault>, layer: La
         return try real.publish()
       },
     }
-    return Context.make(Mythical, mythical).pipe(Context.add(HistoryBackend, backend))
-  }).pipe(Layer.provide(layer))
+    return Context.make(Mythical, mythical) |> Context.add(%, HistoryBackend, backend)
+  }) |> Layer.provide(%, layer)
 }

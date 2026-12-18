@@ -11,19 +11,19 @@ import { pages } from "../src/core/wiki.vibe"
 const faultyEngine = (cause: Cause.Cause<FlowRuntime.FlowCycleDetected | FlowRuntime.StoreUnavailable>) => Layer.effect(FlowRuntime.FlowRuntime)(effect {
   const real = try FlowRuntime.FlowRuntime
   return { ...real, execute: () => Effect.failCause(cause) }
-}).pipe(Layer.provide(FlowEngine.layerMemory))
+}) |> Layer.provide(%, FlowEngine.layerMemory)
 
 /** The real memory engine loses one receipt after the flow has committed. */
 const lostReceipt = (lost: Ref.Ref<boolean>) => Layer.effect(FlowRuntime.FlowRuntime)(effect {
   const real = try FlowRuntime.FlowRuntime
   const faulty: typeof real = {
     ...real,
-    execute: (flow, options) => real.execute(flow, options).pipe(Effect.tap(effect {
+    execute: (flow, options) => real.execute(flow, options) |> Effect.tap(%, effect {
       if (try Ref.getAndSet(lost, false)) throw new FlowRuntime.StoreUnavailable({ executionId: options.executionId })
-    })),
+    }),
   }
   return faulty
-}).pipe(Layer.provide(FlowEngine.layerMemory))
+}) |> Layer.provide(%, FlowEngine.layerMemory)
 
 const unavailable = Cause.fail(new FlowRuntime.StoreUnavailable({ executionId: "write" }))
 const cycle = Cause.fail(new FlowRuntime.FlowCycleDetected({ path: ["issues/a", "issues/a"] }))

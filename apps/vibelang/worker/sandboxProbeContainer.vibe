@@ -44,7 +44,7 @@ export effect function probeBox(box: MachineBox, state: ObjectState, mode: Probe
     normalize: normalizeCall,
     onCall: (call, index) => {
       const slot = recordSlot(stored, index, max)
-      const log = Effect.logInfo("vibelang.sandbox.container_recorded").pipe(Effect.annotateLogs({ operation: call.operation, index: slot.at, kept: slot.kept }))
+      const log = Effect.logInfo("vibelang.sandbox.container_recorded") |> Effect.annotateLogs(%, { operation: call.operation, index: slot.at, kept: slot.kept })
       return slot.kept ? Effect.andThen(promise(() => state.raw.storage.put(key(slot.at), call)), log) : log
     },
   }).container

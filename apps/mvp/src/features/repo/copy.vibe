@@ -30,7 +30,7 @@ export class TabClipboard extends Context.Service<
      * Asks the tab that started `requester` to put `text` on its clipboard, or, without `text`, only for its door.
      * Answers with its reply, or none when no tab answered within the wait: the tab that asked is gone.
      */
-    readonly write: (call: { readonly requester: string; readonly text?: string }) => Effect.Effect<Option.Option<Reply>>
+    readonly write: (call: { readonly requester: string; readonly text?: string }) => Option.Option<Reply>!!
   }
 >()("@smthrs/mvp/repo/TabClipboard") {
   /**
@@ -53,9 +53,8 @@ export class TabClipboard extends Context.Service<
         return TabClipboard.of({
           origin: options.origin,
           write: ({ requester, text }) =>
-            ask(requester, text === undefined ? {} : { text }).pipe(
-              Effect.map(Option.map(({ door, output }) => ({ door, copied: output.copied }))),
-            ),
+            ask(requester, text === undefined ? {} : { text })
+              |> Effect.map(%, Option.map(({ door, output }) => ({ door, copied: output.copied }))),
         })
       },
     )
@@ -130,11 +129,10 @@ export const copy = (payload: CopyPayload) =>
     try Metric.update(Metric.withAttributes(copies, { what: payload.what, door, outcome }), 1)
     try Effect.annotateCurrentSpan({ "smithers.repo.copy": payload.what, outcome, door })
     const durationMs = (try Clock.currentTimeMillis) - startedAt
-    try Effect.logWithLevel(outcome === "copied" ? "Info" : outcome === "refused" ? "Warn" : "Error")("repo.copy")
-      .pipe(Effect.annotateLogs({ what: payload.what, door, outcome, executionId, durationMs, feature: "repo" }))
+    try (Effect.logWithLevel(outcome === "copied" ? "Info" : outcome === "refused" ? "Warn" : "Error")("repo.copy") |> Effect.annotateLogs(%, { what: payload.what, door, outcome, executionId, durationMs, feature: "repo" }))
     if (text._tag === "Failure") throw text.failure
     return { copied: outcome === "copied" }
-  }.pipe(Effect.withSpan("repo.copy"))
+  } |> Effect.withSpan(%, "repo.copy")
 
 /** Registers `repo/copy` with its step, reading through the host's `RepoReader` and writing through `TabClipboard`. */
 export const registration = Interpreter.layerWithImplementations(RepoCopy, CopyText.toLayer(copy))

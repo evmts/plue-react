@@ -38,7 +38,7 @@ export class Transcript extends Context.Service<
 
   /** The panel's store, query and actions for frontends, with the services this layer was built with. */
   static readonly layer = (config: TranscriptConfig) =>
-    Layer.effect(Transcript, Transcript.make).pipe(Layer.provideMerge(TranscriptStore.layer(config)))
+    Layer.effect(Transcript, Transcript.make) |> Layer.provideMerge(%, TranscriptStore.layer(config))
 }
 
 /** The transcript layer's value: what frontends get. */

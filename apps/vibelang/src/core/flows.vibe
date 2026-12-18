@@ -46,11 +46,11 @@ export const Post = Flow.make("vibelang/Post", {
   modelInvocable: false,
   payload: postPayload,
   success: PostAnswer,
-  body: Node.capture({}, (payload) => RecordPost.call(payload).pipe(Node.branch({
+  body: Node.capture({}, (payload) => RecordPost.call(payload) |> Node.branch(%, {
     if: Node.capture({}, (answer) => answer === null),
     then: () => DispatchPost.call({}),
     else: (answer) => Node.succeed(answer),
-  }))),
+  })),
 })
 
 /**
@@ -95,14 +95,14 @@ export effect function recordPost(payload: { readonly clientId: string; readonly
   const outcome = answer ?? "accepted"
   try Metric.update(Metric.withAttributes(posts, { outcome }), 1)
   // The outcome only: never the post's text, its client id or its author's name.
-  try Effect.logInfo("vibelang.post").pipe(Effect.annotateLogs({ outcome }))
+  try (Effect.logInfo("vibelang.post") |> Effect.annotateLogs(%, { outcome }))
   return answer
 }
 
 /** A Post's dispatch step, run only after an accepted record. */
 export effect function dispatchPost() {
   try (try Posts).dispatch()
-  try Effect.logInfo("vibelang.post.dispatch").pipe(Effect.annotateLogs({ outcome: "requested" }))
+  try (Effect.logInfo("vibelang.post.dispatch") |> Effect.annotateLogs(%, { outcome: "requested" }))
   return null
 }
 
@@ -167,11 +167,11 @@ export const StartTour = Flow.make("vibelang/StartTour", {
   modelInvocable: false,
   payload: {},
   success: PostAnswer,
-  body: Node.capture({}, () => RecordTour.call({}).pipe(Node.branch({
+  body: Node.capture({}, () => RecordTour.call({}) |> Node.branch(%, {
     if: Node.capture({}, (answer) => answer === null),
     then: () => DispatchTour.call({}),
     else: (answer) => Node.succeed(answer),
-  }))),
+  })),
 })
 
 /** Admits a tour run: the id of the tour it guides, `""` once that tour no longer runs. */
@@ -187,11 +187,11 @@ export const Tour = Flow.make("vibelang/Tour", {
   modelInvocable: false,
   payload: { tour: Schema.String },
   success: Schema.Null,
-  body: Node.capture({}, (payload) => BeginTour.call(payload).pipe(Node.branch({
+  body: Node.capture({}, (payload) => BeginTour.call(payload) |> Node.branch(%, {
     if: Node.capture({}, (tour) => tour !== ""),
     then: (tour) => GuideTour.call({ tour }),
     else: () => Node.succeed(null),
-  }))),
+  })),
 })
 
 /** Ends the running tour: `null` once recorded, else the refusal (`not-replying` when none runs). */
@@ -203,11 +203,11 @@ export const EndTour = Flow.make("vibelang/EndTour", {
   modelInvocable: false,
   payload: {},
   success: PostAnswer,
-  body: Node.capture({}, () => RecordEndTour.call({}).pipe(Node.branch({
+  body: Node.capture({}, () => RecordEndTour.call({}) |> Node.branch(%, {
     if: Node.capture({}, (answer) => answer === null),
     then: () => WakeTour.call({}),
     else: (answer) => Node.succeed(answer),
-  }))),
+  })),
 })
 
 /** Tour steps, by step (`start`, `dispatch`, `end`, `wake`, `open`, `say`, `hold`, `run`) and outcome. */
@@ -219,7 +219,7 @@ export const tourSteps = Metric.counter("vibelang_tour_steps", {
 /** Logs and counts one tour step by its outcome only: never what the agent said or a person's words. */
 export effect function counted(step: string, outcome: string) {
   try Metric.update(Metric.withAttributes(tourSteps, { step, outcome }), 1)
-  try Effect.logInfo(`vibelang.tour.${step}`).pipe(Effect.annotateLogs({ outcome }))
+  try (Effect.logInfo(`vibelang.tour.${step}`) |> Effect.annotateLogs(%, { outcome }))
 }
 
 /** StartTour's record step: the sequencer's answer, counted by outcome. */
@@ -278,12 +278,12 @@ export const RecordSeek = Action.make("vibelang/tour/request/seek", { payload: {
 
 /** A control's body after its record step: signal the parked run when the control changed the walkthrough. */
 function signalled<E, R>(control: Node.Node<typeof TourControlled.Type, E, R>) {
-  return control.pipe(Node.branch({
+  return control |> Node.branch(%, {
     if: Node.capture({}, (result) => result.state !== null && result.refusal === null),
     // The branch admits only a non-null state; the payload schema checks it again when the step runs.
     then: (result) => SignalTour.call({ tour: result.tour, previous: result.previous, state: result.state as Planned.Planned<Walkthrough> }),
     else: (result) => Node.succeed(result.refusal),
-  }))
+  })
 }
 export const PauseTour = Flow.make("vibelang/tour/pause", {
   description: "Pauses the walkthrough's current reading hold.", modelInvocable: false,
@@ -485,7 +485,7 @@ export effect function openWiki(actor: string, page: string) {
     const opened = path === undefined ? false : try tours.open(actor, path)
     const outcome = path === undefined ? "unknown-page" : opened ? "opened" : "ended"
     try Metric.update(Metric.withAttributes(wikiSteps, { outcome }), 1)
-    try Effect.logInfo("vibelang.wiki.open").pipe(Effect.annotateLogs({ outcome }))
+    try (Effect.logInfo("vibelang.wiki.open") |> Effect.annotateLogs(%, { outcome }))
     return opened
   }, "vibelang.wiki.open")
 }

@@ -48,7 +48,7 @@ effect function pendingIn(storage: Sandboxes.SandboxStorage) {
 
 /** `tag:detail` of the Refused or Unavailable an execute fails with, or `ok`. */
 effect function failed(work: Effect<unknown, unknown>) {
-  return work.pipe(Effect.map(() => "ok")) catch (error) => {
+  return (work |> Effect.map(%, () => "ok")) catch (error) => {
     const tagged = error as { readonly _tag: string; readonly refusal?: string; readonly reason?: string }
     return tagged._tag + ":" + (tagged._tag === "Refused" ? tagged.refusal : tagged.reason)
   }
@@ -135,14 +135,14 @@ describe("the sandbox object", () => {
     const storage = (try Effect.try(() => objectStorage())) as unknown as Sandboxes.SandboxStorage
     const evicted = try Effect.provide(Sandboxes.open(storage, held), mockPolicy("maintainer"))
     const started = (try Sandboxes.execute("h", storage, evicted, "start", "c-1", "op-1", 0, "")) as SandboxSnapshot
-    const running = try Effect.forkChild(Effect.result(evicted.command("c-1", "op-2", "make", started.generation)).pipe(Effect.provide(mockPolicy("maintainer"))))
+    const running = fork (Effect.result(evicted.command("c-1", "op-2", "make", started.generation)) |> Effect.provide(%, mockPolicy("maintainer")))
     try Deferred.await(entered)
     const before = try pendingIn(storage)
     const next = try Effect.provide(Sandboxes.open(storage, machines), mockPolicy("maintainer"))
     try Effect.provide(next.tick(), mockPolicy("maintainer"))
     const after = try pendingIn(storage)
     try Deferred.succeed(release, undefined)
-    const answered = try Fiber.join(running)
+    const answered = join running
     const replayed = try failed(Sandboxes.execute("h", storage, next, "command", "c-1", "op-2", started.generation, "make"))
     try Effect.try(() => {
       expect(before?.operationId).toBe("op-2")
@@ -158,7 +158,7 @@ describe("the sandbox object", () => {
     const { held, entered } = try holding(machines)
     const { storage, host } = try openAs("maintainer", held)
     const started = (try Sandboxes.execute("h", storage, host, "start", "c-1", "op-1", 0, "")) as SandboxSnapshot
-    const running = try Effect.forkChild(host.command("c-1", "op-2", "make", started.generation).pipe(Effect.provide(mockPolicy("maintainer"))))
+    const running = fork (host.command("c-1", "op-2", "make", started.generation) |> Effect.provide(%, mockPolicy("maintainer")))
     try Deferred.await(entered)
     try Fiber.interrupt(running)
     try Effect.provide(host.tick(), mockPolicy("maintainer"))
@@ -176,13 +176,13 @@ describe("the sandbox object", () => {
     const { held, entered, release } = try holding(machines)
     const { storage, host } = try openAs("maintainer", held)
     const started = (try Sandboxes.execute("h", storage, host, "start", "c-1", "op-1", 0, "")) as SandboxSnapshot
-    const running = try Effect.forkChild(host.command("c-1", "op-2", "make", started.generation).pipe(Effect.provide(mockPolicy("maintainer"))))
+    const running = fork (host.command("c-1", "op-2", "make", started.generation) |> Effect.provide(%, mockPolicy("maintainer")))
     try Deferred.await(entered)
     const copy = try failed(Effect.provide(host.command("c-1", "op-2", "make", started.generation), mockPolicy("maintainer")))
     try Effect.provide(host.tick(), mockPolicy("maintainer"))
     const during = try pendingIn(storage)
     try Deferred.succeed(release, undefined)
-    const output = try Fiber.join(running)
+    const output = join running
     const end = try pendingIn(storage)
     try Effect.try(() => {
       expect(copy).toBe("Refused:busy")

@@ -151,16 +151,15 @@ const TICKET_HEADER = "x-smithers-ticket"
  * docs/features/secrets.md#the-egress), and the box gets its placeholders. Off unless set: it stays off until an e2e
  * proves a box gets a bound host's answer and never sees a value.
  */
-export const sandboxSecrets = Config.Boolean("SANDBOX_SECRETS").pipe(Config.withDefault(false))
+export const sandboxSecrets = Config.Boolean("SANDBOX_SECRETS") |> Config.withDefault(%, false)
 
 /**
  * `SANDBOX_INSTANCE`: the instance type a branch's machine starts on (decision 0013 §9), `standard-1` unless set: 1/2
  * vCPU, 4 GiB of memory and 8 GB of disk. Cloudflare's own default, `lite`, has 256 MiB, too little for a real
  * repository's clone and tests.
  */
-export const sandboxInstance = Config.schema(JobMachines.Instance, "SANDBOX_INSTANCE").pipe(
-  Config.withDefault("standard-1" as const)
-)
+export const sandboxInstance = Config.schema(JobMachines.Instance, "SANDBOX_INSTANCE")
+  |> Config.withDefault(%, "standard-1" as const)
 
 /**
  * `SANDBOX_START_TIMEOUT_SECONDS`: the longest a stopped machine's container may take to start before its wake fails
@@ -170,7 +169,7 @@ export const sandboxInstance = Config.schema(JobMachines.Instance, "SANDBOX_INST
 export const sandboxStartTimeoutSeconds = Config.schema(
   Schema.Int.check(Schema.isGreaterThan(0)),
   "SANDBOX_START_TIMEOUT_SECONDS"
-).pipe(Config.withDefault(150))
+) |> Config.withDefault(%, 150)
 
 /**
  * `OVERFLOW_INSTANCE`: the instance type a repository's overflow box starts on (decision 0144), `standard-4` unless set:
@@ -179,7 +178,7 @@ export const sandboxStartTimeoutSeconds = Config.schema(
 export const overflowInstance = Config.schema(
   Schema.Literals(["lite", "basic", "standard-1", "standard-2", "standard-3", "standard-4"]),
   "OVERFLOW_INSTANCE"
-).pipe(Config.withDefault("standard-4" as const))
+) |> Config.withDefault(%, "standard-4" as const)
 
 /** Whether a wake failed because the container didn't finish starting in time (`SANDBOX_START_TIMEOUT_SECONDS`). */
 const startTimedOut = (cause: Cause.Cause<unknown>) => Cause.squash(cause) instanceof SandboxHost.StartTimedOut
@@ -300,7 +299,7 @@ interface MachineSpec<CR, BR> {
   readonly container: Cloudflare.Container!!CR
   readonly instance: Config.Config<JobMachines.Instance>
   /** Binds the bucket in construction; answers the effect that reads its handle in a request. */
-  readonly artifacts: Effect.Effect<Effect.Effect<Artifacts.Bucket, never, RuntimeContext>, never, BR> | undefined
+  readonly artifacts: ((Artifacts.Bucket!never!RuntimeContext)!never!BR) | undefined
 }
 
 /**
@@ -338,14 +337,14 @@ export const gateLive = <E, R, CE, CR>(
   checkConnection: Cloudflare.Hyperdrive.Connection!CE!CR,
   http: ObjectHttp = FetchHttpClient.layer
 ) =>
-  Layer.unwrap(Effect.map(JobMachines.declared.pipe(Effect.orDie), (machines) => {
+  Layer.unwrap(Effect.map(JobMachines.declared |> Effect.orDie(%), (machines) => {
     const layer = GateObject.make(implementation(connection, checks, checkConnection, {
       machine: JobMachines.GATE,
       container: GateMachine,
       instance: JobMachines.gateInstance,
       artifacts: Effect.map(
         Cloudflare.R2.ReadWriteBucket(CiArtifacts),
-        (bucket) => bucket.raw as unknown as Effect.Effect<Artifacts.Bucket, never, RuntimeContext>
+        (bucket) => bucket.raw as unknown as Artifacts.Bucket!never!RuntimeContext
       )
     }, http))
     // Undeclared, the namespace is never bound: the program yields `GateObject` only for a declared gate.
@@ -369,22 +368,23 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
         Effect.succeed({ exitCode: SandboxHost.run(box, argv, options) })
     }
     const state = try Cloudflare.DurableObjectState
-    const http = Layer.succeed(HttpClient.HttpClient, try HttpClient.HttpClient.pipe(Effect.provide(objectHttp)))
-    const forge = try Effect.service(Forge).pipe(
-      Effect.provide(Forge.layerConfig),
-      Effect.provide(http)
-    )
-    const secretsOn = try sandboxSecrets.pipe(Effect.orDie)
-    const egressAllowHosts = try SandboxEgress.allowHosts.pipe(Effect.orDie)
+    const http = Layer.succeed(HttpClient.HttpClient, try (HttpClient.HttpClient |> Effect.provide(%, objectHttp)))
+    const forge = try (Effect.service(Forge)
+      |> Effect.provide(%, Forge.layerConfig)
+      |> Effect.provide(%, http))
+    const secretsOn = try (sandboxSecrets |> Effect.orDie(%))
+    const egressAllowHosts = try (SandboxEgress.allowHosts |> Effect.orDie(%))
     // The machine's own instance type (its spec), except an overflow box's, which starts on OVERFLOW_INSTANCE.
-    const branchInstance = try spec.instance.pipe(Effect.orDie)
-    const boxInstance = try overflowInstance.pipe(Effect.orDie)
+    const branchInstance = try (spec.instance |> Effect.orDie(%))
+    const boxInstance = try (overflowInstance |> Effect.orDie(%))
     /** The instance type `branch`'s machine starts on: an overflow box's, or its machine's. */
     const instanceOf = (branch: SandboxBranch | undefined) =>
       branch !== undefined && Overflow.isBox(branch.branchId) ? boxInstance : branchInstance
-    const startTimeoutMs = (try sandboxStartTimeoutSeconds.pipe(Effect.orDie)) * 1000
+    const startTimeoutMs = (try (sandboxStartTimeoutSeconds |> Effect.orDie(%))) * 1000
     const sessionOn = try configuredSessionOn
-    const secretKeys = try Effect.service(SecretKeys).pipe(Effect.provide(SecretKeys.layerConfig), Effect.orDie)
+    const secretKeys = try (Effect.service(SecretKeys)
+      |> Effect.provide(%, SecretKeys.layerConfig)
+      |> Effect.orDie(%))
     const hyperdrive = try Cloudflare.Hyperdrive.Connect(connection)
     const database = Database.layer(hyperdrive.connectionString)
     const checks = try SocketChecks.checker(checkConnection, checkOptions)
@@ -443,9 +443,8 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
       const notifyCheckoutTrackers = (notify: (tracker: CheckoutForgeTracker) => void) => {
         for (const tracker of checkoutTrackers) notify(tracker)
       }
-      const branchOf = state.storage.get<SandboxBranch>("branch").pipe(
-        Effect.map((value) => (value !== undefined && isBranch(value) ? value : undefined))
-      )
+      const branchOf = state.storage.get<SandboxBranch>("branch")
+        |> Effect.map(%, (value) => (value !== undefined && isBranch(value) ? value : undefined))
 
       /** The object's storage, as the machine and the ledger's mark use it (worker/branch/Machine.ts). */
       const storage: Machine.Store<RuntimeContext> = {
@@ -482,7 +481,7 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
           kind: Budget.kindOf(branch),
           generation,
           instance: instanceOf(branch)
-        }).pipe(Effect.provide(database))
+        }) |> Effect.provide(%, database)
 
       /** `start`, for `ownerId`, with the running generation's slot in the ledger (`recorded`). */
       const startFor = (ownerId: string | undefined) =>
@@ -536,9 +535,8 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
             if (Overflow.isBox(branch.branchId)) {
               stage = "placeholders"
               try timed(overflow(branch, generation))
-              try Effect.logInfo("sandbox.wake").pipe(
-                Effect.annotateLogs({ branchId: branch.branchId, outcome: "woken", generation, ...took })
-              )
+              try (Effect.logInfo("sandbox.wake")
+                |> Effect.annotateLogs(%, { branchId: branch.branchId, outcome: "woken", generation, ...took }))
               return { _tag: "Woken", generation } as const
             }
             stage = "checkout"
@@ -573,8 +571,8 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
                 ...transport,
                 checkoutForge
               } as const
-              try Effect.logWarning("sandbox.checkout").pipe(
-                Effect.annotateLogs({
+              try (Effect.logWarning("sandbox.checkout")
+                |> Effect.annotateLogs(%, {
                   branchId: branch.branchId,
                   generation,
                   namespace: branch.namespace ?? "default",
@@ -585,8 +583,7 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
                   ...(diagnostics.checkoutHttpStatus === undefined ? {} : { httpStatus: diagnostics.checkoutHttpStatus }),
                   ...forgeLogs,
                   ...took
-                })
-              )
+                }))
               return { _tag: "CheckoutFailed", ...diagnostics } as const
             }
             // A fresh generation gets the working copy the last one saved (worker/branch/Machine.ts); once. A machine
@@ -598,21 +595,19 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
             else try timed(trustEgress)
             stage = "agent"
             if (isTodoBox(branch) && ownerId !== undefined) try timed(agent(branch, ownerId, generation))
-            try Effect.logInfo("sandbox.wake").pipe(
-              Effect.annotateLogs({ branchId: branch.branchId, outcome: "woken", generation, ...took })
-            )
+            try (Effect.logInfo("sandbox.wake")
+              |> Effect.annotateLogs(%, { branchId: branch.branchId, outcome: "woken", generation, ...took }))
             return { _tag: "Woken", generation } as const
-          }.pipe(
-            Effect.catchCause((cause) =>
+          }
+            |> Effect.catchCause(%, (cause) =>
               Effect.as(
                 Effect.andThen(
-                  Effect.logWarning("sandbox.wake").pipe(
-                    Effect.annotateLogs({ branchId: branch.branchId, stage, ...took, ...failureFields(cause) })
-                  ),
+                  Effect.logWarning("sandbox.wake")
+                    |> Effect.annotateLogs(%, { branchId: branch.branchId, stage, ...took, ...failureFields(cause) }),
                   // A machine that never started gives its slot back; one that did keeps it until it sleeps, one whose
                   // ledger write was refused included.
                   stage === "start"
-                    ? Budget.release(branch.branchId).pipe(Effect.provide(database), Effect.ignore)
+                    ? (Budget.release(branch.branchId) |> Effect.provide(%, database) |> Effect.ignore(%))
                     : Effect.void
                 ),
                 startTimedOut(cause)
@@ -620,8 +615,7 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
                   : { _tag: "Unavailable" } as const
               )
             )
-          )
-        }).pipe(Effect.withSpan("sandbox.object.wake", { attributes: { "smithers.branch.id": branch.branchId } }))
+        }) |> Effect.withSpan(%, "sandbox.object.wake", { attributes: { "smithers.branch.id": branch.branchId } })
 
       /**
        * With the egress on, every wake writes the generation's placeholders to /run/smithers/env and trusts the
@@ -629,10 +623,9 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
        */
       const placeholders = (branch: SandboxBranch, generation: number) =>
         effect {
-          const environment = try SandboxEgress.environment(SandboxEgress.guestOf(branch, generation)).pipe(
-            Effect.provideService(SecretKeys, secretKeys),
-            Effect.provide(database)
-          )
+          const environment = try (SandboxEgress.environment(SandboxEgress.guestOf(branch, generation))
+            |> Effect.provideService(%, SecretKeys, secretKeys)
+            |> Effect.provide(%, database))
           try state.storage.put("environment", { generation, environment })
           const root = try ContainerSession.make(box, {
             id: try sync(() => state.id.toString()),
@@ -643,14 +636,13 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
             root.spawn(SandboxEgress.SETUP, { stdin: new TextEncoder().encode(environment) }),
             (process) => process.exitCode
           ))
-          if (code !== 0) try Effect.logWarning("sandbox.egress.setup").pipe(Effect.annotateLogs({ exitCode: code }))
-        }.pipe(
+          if (code !== 0) try (Effect.logWarning("sandbox.egress.setup") |> Effect.annotateLogs(%, { exitCode: code }))
+        }
           // The box stays usable without its placeholders: its requests that need one are refused at the egress.
-          Effect.catchCause((cause) =>
-            Effect.logWarning("sandbox.egress.setup").pipe(Effect.annotateLogs(failureFields(cause)))
-          ),
-          Effect.withSpan("sandbox.egress.setup", { attributes: { "smithers.branch.id": branch.branchId } })
-        )
+          |> Effect.catchCause(%, (cause) =>
+            Effect.logWarning("sandbox.egress.setup") |> Effect.annotateLogs(%, failureFields(cause))
+          )
+          |> Effect.withSpan(%, "sandbox.egress.setup", { attributes: { "smithers.branch.id": branch.branchId } })
 
       /**
        * A TODO's box whose committer's list puts a subscription first: what the box's egress and the agent's commands
@@ -661,7 +653,7 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
         effect {
           if (Option.isNone(secretKeys)) return try state.storage.delete("subscription")
           const keys = secretKeys.value
-          const found = try Subscriptions.of(ownerId, keys).pipe(Effect.provide(database))
+          const found = try (Subscriptions.of(ownerId, keys) |> Effect.provide(%, database))
           if (Option.isNone(found)) return try state.storage.delete("subscription")
           const guest = SandboxEgress.guestOf(branch, generation)
           const placeholder = try SandboxEgress.subscriptionPlaceholder(guest, keys, found.value)
@@ -679,16 +671,15 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
               user: try sync(() => userOf(ownerId))
             } satisfies BoxSubscription
           )
-        }.pipe(
+        }
           // A box that can't read the person's list has no subscription, and its agent's first request is refused.
-          Effect.catchCause((cause) =>
+          |> Effect.catchCause(%, (cause) =>
             Effect.andThen(
               state.storage.delete("subscription"),
-              Effect.logWarning("sandbox.agent").pipe(Effect.annotateLogs(failureFields(cause)))
+              Effect.logWarning("sandbox.agent") |> Effect.annotateLogs(%, failureFields(cause))
             )
-          ),
-          Effect.withSpan("sandbox.agent", { attributes: { "smithers.branch.id": branch.branchId } })
-        )
+          )
+          |> Effect.withSpan(%, "sandbox.agent", { attributes: { "smithers.branch.id": branch.branchId } })
 
       const subscriptionOf = state.storage.get<BoxSubscription>("subscription")
 
@@ -698,14 +689,13 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
           const branch = try branchOf
           const generation = try state.storage.get<number>("generation")
           if (branch === undefined || generation === undefined) return HttpServerResponse.empty({ status: 403 })
-          return try SandboxEgress.forwardSubscription(
+          return try (SandboxEgress.forwardSubscription(
             SandboxEgress.guestOf(branch, generation),
             held.subscription,
             egressAllowHosts
-          ).pipe(
-            Effect.provideService(SecretKeys, secretKeys),
-            Effect.provide(Layer.merge(database, http))
           )
+            |> Effect.provideService(%, SecretKeys, secretKeys)
+            |> Effect.provide(%, Layer.merge(database, http)))
         }
 
       /**
@@ -722,13 +712,12 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
         const code = try Effect.scoped(
           Effect.flatMap(root.spawn(SandboxEgress.TRUST, { stdin: new Uint8Array() }), (process) => process.exitCode)
         )
-        if (code !== 0) try Effect.logWarning("sandbox.egress.setup").pipe(Effect.annotateLogs({ exitCode: code }))
-      }.pipe(
-        Effect.catchCause((cause) =>
-          Effect.logWarning("sandbox.egress.setup").pipe(Effect.annotateLogs(failureFields(cause)))
-        ),
-        Effect.withSpan("sandbox.egress.trust")
-      )
+        if (code !== 0) try (Effect.logWarning("sandbox.egress.setup") |> Effect.annotateLogs(%, { exitCode: code }))
+      }
+        |> Effect.catchCause(%, (cause) =>
+          Effect.logWarning("sandbox.egress.setup") |> Effect.annotateLogs(%, failureFields(cause))
+        )
+        |> Effect.withSpan(%, "sandbox.egress.trust")
 
       /**
        * A repository's overflow box (decision 0144, worker/runners/Overflow.ts): its two placeholders in the box's
@@ -741,18 +730,17 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
         effect {
           try state.storage.delete("overflow")
           if (Option.isNone(secretKeys)) {
-            return try Effect.logWarning("sandbox.overflow").pipe(Effect.annotateLogs({ outcome: "off" }))
+            return try (Effect.logWarning("sandbox.overflow") |> Effect.annotateLogs(%, { outcome: "off" }))
           }
           const repo = SandboxEgress.guestOf(branch, generation).repoId
-          const found = try Overflow.read(repo).pipe(Effect.provide(database))
+          const found = try (Overflow.read(repo) |> Effect.provide(%, database))
           if (Option.isNone(found)) {
-            return try Effect.logWarning("sandbox.overflow").pipe(Effect.annotateLogs({ outcome: "off" }))
+            return try (Effect.logWarning("sandbox.overflow") |> Effect.annotateLogs(%, { outcome: "off" }))
           }
-          const model = try Overflow.connectionOf(found.value.personId, found.value.connectionId).pipe(
-            Effect.provide(database)
-          )
+          const model = try (Overflow.connectionOf(found.value.personId, found.value.connectionId)
+            |> Effect.provide(%, database))
           if (Option.isNone(model)) {
-            return try Effect.logWarning("sandbox.overflow").pipe(Effect.annotateLogs({ outcome: "connection" }))
+            return try (Effect.logWarning("sandbox.overflow") |> Effect.annotateLogs(%, { outcome: "connection" }))
           }
           const guest = SandboxEgress.guestOf(branch, generation)
           const placeholders = try SandboxEgress.overflowPlaceholders(guest, secretKeys.value, found.value)
@@ -790,22 +778,20 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
             try spawned(SANDBOX_USER, `exec >/dev/null 2>&1; umask 077; cat >${runner}/runner-token`, plan.token),
             try spawned(SANDBOX_USER, "exec >/dev/null 2>&1; exec bash -l -s", plan.script)
           ]
-          try Effect.logInfo("sandbox.overflow").pipe(
-            Effect.annotateLogs({
+          try (Effect.logInfo("sandbox.overflow")
+            |> Effect.annotateLogs(%, {
               branchId: branch.branchId,
               generation,
               outcome: codes[3] === 3 ? "no_runner" : codes.every((code) => code === 0)
                 ? "started"
                 : "failed",
               exitCodes: codes.join(",")
-            })
+            }))
+        }
+          |> Effect.catchCause(%, (cause) =>
+            Effect.logWarning("sandbox.overflow") |> Effect.annotateLogs(%, failureFields(cause))
           )
-        }.pipe(
-          Effect.catchCause((cause) =>
-            Effect.logWarning("sandbox.overflow").pipe(Effect.annotateLogs(failureFields(cause)))
-          ),
-          Effect.withSpan("sandbox.overflow", { attributes: { "smithers.branch.id": branch.branchId } })
-        )
+          |> Effect.withSpan(%, "sandbox.overflow", { attributes: { "smithers.branch.id": branch.branchId } })
 
       /** A request from an overflow box: through its own two credentials' egress, for the generation running now. */
       const egressOverflow = (credentials: SandboxEgress.OverflowCredentials) =>
@@ -813,14 +799,13 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
           const branch = try branchOf
           const generation = try state.storage.get<number>("generation")
           if (branch === undefined || generation === undefined) return HttpServerResponse.empty({ status: 403 })
-          return try SandboxEgress.forwardOverflow(
+          return try (SandboxEgress.forwardOverflow(
             SandboxEgress.guestOf(branch, generation),
             credentials,
             egressAllowHosts
-          ).pipe(
-            Effect.provideService(SecretKeys, secretKeys),
-            Effect.provide(Layer.merge(database, http))
           )
+            |> Effect.provideService(%, SecretKeys, secretKeys)
+            |> Effect.provide(%, Layer.merge(database, http)))
         }
 
       /**
@@ -867,7 +852,7 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
       // A socket that closed leaves a save due for the next ask (`Machine.sleepIfIdle`, within a minute) rather than
       // saving here: run from the closed socket's own request, the checkpoint was killed (exit 137) every time in
       // production, while the same save from an ask or a tool call succeeds.
-      const saveNow = Machine.saveLater(machine).pipe(Effect.ignore)
+      const saveNow = Machine.saveLater(machine) |> Effect.ignore(%)
 
       /** Runs one sandbox tool on the branch's machine, waking it first (worker/branch/Machine.ts). */
       const tool = (branch: SandboxBranch, ownerId: string, callId: string, call: SandboxTools.Call) =>
@@ -892,26 +877,24 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
           try rearm
           const generation = (try box.running) ? try state.storage.get<number>("generation") : undefined
           return try Machine.command(machine, { ownerId, request, generation })
-        }.pipe(
-          Effect.catchCause((cause) =>
+        }
+          |> Effect.catchCause(%, (cause) =>
             Effect.as(
-              Effect.logWarning("sandbox.object.command").pipe(Effect.annotateLogs(failureFields(cause))),
+              Effect.logWarning("sandbox.object.command") |> Effect.annotateLogs(%, failureFields(cause)),
               { _tag: "Unavailable" } as const
             )
           )
-        )
 
       // Each ask re-arms the inactivity timeout first, so a box this object restarted under (a deploy) keeps its backstop
       // while `sandbox/Keep` decides.
       const sleepIfIdle = (generation: number, idleMs: number) =>
-        Effect.andThen(rearm, Machine.sleepIfIdle(machine, generation, idleMs)).pipe(
-          Effect.catchCause((cause) =>
+        Effect.andThen(rearm, Machine.sleepIfIdle(machine, generation, idleMs))
+          |> Effect.catchCause(%, (cause) =>
             Effect.as(
-              Effect.logWarning("sandbox.object.sleep").pipe(Effect.annotateLogs(failureFields(cause))),
+              Effect.logWarning("sandbox.object.sleep") |> Effect.annotateLogs(%, failureFields(cause)),
               "unavailable" as const
             )
           )
-        )
 
       // Each person's shell runs as their own user, made on first use (worker/branch/Users.ts). Opening one is use, which
       // a sleep never stops under; one that comes while a sleep stops the machine isn't opened, and its terminal asks again.
@@ -933,7 +916,7 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
           if (!(try sync(() => ContainerTerminal.isSessionName(terminalId))) || !(try box.running)) return false
           const name = try sync(() => userOf(ownerId))
           return (try run(["tmux", "has-session", "-t", `=${terminalId}`], name)) === 0
-        }.pipe(Effect.catchCause(() => Effect.succeed(false)))
+        } |> Effect.catchCause(%, () => Effect.succeed(false))
 
       /** A socket ChatApi admitted: attached to the terminal's session for as long as it is open. */
       const attach = (request: HttpServerRequest.HttpServerRequest) =>
@@ -972,10 +955,9 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
               Effect.andThen(
                 registered,
                 ContainerTerminal.attach(box, leased, { name: terminalId, user, access, cols: 80, rows: 24, env })
-              ).pipe(
-                Effect.ensuring(Effect.sync(() => attached.delete(server))),
-                Effect.ensuring(saveNow)
-              ),
+              )
+                |> Effect.ensuring(%, Effect.sync(() => attached.delete(server)))
+                |> Effect.ensuring(%, saveNow),
             (fiber) =>
               void attached.set(server, {
                 principal,
@@ -1000,10 +982,9 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
         const branch = try branchOf
         const generation = try state.storage.get<number>("generation")
         if (branch === undefined || generation === undefined) return HttpServerResponse.empty({ status: 403 })
-        return try SandboxEgress.forward(SandboxEgress.guestOf(branch, generation), egressAllowHosts).pipe(
-          Effect.provideService(SecretKeys, secretKeys),
-          Effect.provide(Layer.merge(database, http))
-        )
+        return try (SandboxEgress.forward(SandboxEgress.guestOf(branch, generation), egressAllowHosts)
+          |> Effect.provideService(%, SecretKeys, secretKeys)
+          |> Effect.provide(%, Layer.merge(database, http)))
       }
 
       /**
@@ -1015,29 +996,27 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
           const branch = try branchOf
           if (branch === undefined) {
             try sync(() => notifyCheckoutTrackers((tracker) => tracker.onNoBranch()))
-            try Effect.logWarning("sandbox.forge").pipe(Effect.annotateLogs({ status: 403, outcome: "no_branch" }))
+            try (Effect.logWarning("sandbox.forge") |> Effect.annotateLogs(%, { status: 403, outcome: "no_branch" }))
             return HttpServerResponse.empty({ status: 403 })
           }
-          const response = try proxy(request, forge, branch, {
+          const response = try (proxy(request, forge, branch, {
             onResponse: (event) =>
               notifyCheckoutTrackers((tracker) =>
                 event.kind === "unscoped"
                   ? tracker.onUnscoped(event.status)
                   : tracker.onResponse(event.upstream, event)
               )
-          }).pipe(Effect.provide(http))
-          try Effect.logInfo("sandbox.forge").pipe(
-            Effect.annotateLogs({ branchId: branch.branchId, status: response.status, outcome: "answered" })
-          )
+          }) |> Effect.provide(%, http))
+          try (Effect.logInfo("sandbox.forge")
+            |> Effect.annotateLogs(%, { branchId: branch.branchId, status: response.status, outcome: "answered" }))
           return response
-        }.pipe(
-          Effect.tapCause((cause) =>
+        }
+          |> Effect.tapCause(%, (cause) =>
             Effect.andThen(
               sync(() => notifyCheckoutTrackers((tracker) => tracker.onFailed())),
-              Effect.logWarning("sandbox.forge").pipe(Effect.annotateLogs({ outcome: "failed", ...failureFields(cause) }))
+              Effect.logWarning("sandbox.forge") |> Effect.annotateLogs(%, { outcome: "failed", ...failureFields(cause) })
             )
           )
-        )
 
       /**
        * Renews the leases of `sockets` by the rules ChatApi admitted them with (worker/SocketAccess.ts). Every socket that
@@ -1059,12 +1038,11 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
             try SocketAccess.safely(Effect.sync(() => socket.close(close.code, close.reason)))
             fork.in(pumps) Fiber.interrupt(viewer.fiber)
           }
-        }.pipe(
-          Effect.catchCause((cause) =>
-            Effect.logWarning("sandbox.renew").pipe(Effect.annotateLogs(failureFields(cause)))
-          ),
-          logged
-        )
+        }
+          |> Effect.catchCause(%, (cause) =>
+            Effect.logWarning("sandbox.renew") |> Effect.annotateLogs(%, failureFields(cause))
+          )
+          |> logged(%)
 
       /** Renews every lease due now (`SocketAccess.due`), one renewal at a time. */
       const renewDue: void!!RuntimeContext = flight(
@@ -1094,7 +1072,7 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
       const lapsed = try SocketPumps.lapsedRenewals(
         renewDue,
         pumps,
-        (cause) => logged(Effect.logWarning("sandbox.renew").pipe(Effect.annotateLogs(failureFields(cause))))
+        (cause) => logged(Effect.logWarning("sandbox.renew") |> Effect.annotateLogs(%, failureFields(cause)))
       )
 
       /**
@@ -1121,20 +1099,17 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
             for (const terminal of revoked) {
               if (!(try sync(() => ContainerTerminal.isSessionName(terminal.terminalId)))) continue
               const name = try sync(() => userOf(terminal.ownerId))
-              try run(["tmux", "kill-session", "-t", `=${terminal.terminalId}`], name).pipe(
-                Effect.ignore
-              )
+              try (run(["tmux", "kill-session", "-t", `=${terminal.terminalId}`], name)
+                |> Effect.ignore(%))
             }
           }
-          try Effect.logInfo("sandbox.enforce").pipe(
-            Effect.annotateLogs({ detached, revoked: revoked.length, attached: attached.size })
+          try (Effect.logInfo("sandbox.enforce")
+            |> Effect.annotateLogs(%, { detached, revoked: revoked.length, attached: attached.size }))
+        }
+          |> Effect.catchCause(%, (cause) =>
+            Effect.logWarning("sandbox.enforce") |> Effect.annotateLogs(%, failureFields(cause))
           )
-        }.pipe(
-          Effect.catchCause((cause) =>
-            Effect.logWarning("sandbox.enforce").pipe(Effect.annotateLogs(failureFields(cause)))
-          ),
-          Effect.withSpan("sandbox.object.enforce")
-        )
+          |> Effect.withSpan(%, "sandbox.object.enforce")
 
       // Every method logs as JSON (`logs`).
       return {
@@ -1148,9 +1123,8 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
           logged(command(branch, ownerId, request)),
         sleepIfIdle: effect (generation: number, idleMs: number) => {
           const sandboxObjectId = try sync(() => state.id.toString())
-          return try logged(sleepIfIdle(generation, idleMs)).pipe(
-            Effect.annotateLogs({ sandboxObjectId, attachedSockets: attached.size })
-          )
+          return try (logged(sleepIfIdle(generation, idleMs))
+            |> Effect.annotateLogs(%, { sandboxObjectId, attachedSockets: attached.size }))
         },
         ticket: effect () => {
           const ticket = try SocketPumps.newTerminalTicket
@@ -1164,9 +1138,8 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
           // The run's artifacts, under the scope this object's own branch names, never the request.
           if (host === Artifacts.ARTIFACTS_HOST && artifactsBucket !== undefined) {
             const bucket = try artifactsBucket
-            return try Artifacts.answer(request, (try branchOf)?.artifacts).pipe(
-              Effect.provide(Artifacts.layerR2(bucket, (bytes) => new FixedLengthStream(bytes)))
-            )
+            return try (Artifacts.answer(request, (try branchOf)?.artifacts)
+              |> Effect.provide(%, Artifacts.layerR2(bucket, (bytes) => new FixedLengthStream(bytes))))
           }
           // Only ChatApi holds a ticket: a socket it hands over is attached, once per ticket.
           if (tickets.delete(request.headers[TICKET_HEADER] ?? "")) return try attach(request)
@@ -1183,7 +1156,7 @@ const implementation = <E, R, CE, CCR, CR, BR = never>(
             return try egressSubscription(held)
           }
           if (RegistryEgress.secretsEgress(try branchOf, secretsOn)) return try egressOut
-          return try RegistryEgress.forward(request).pipe(Effect.provide(http))
+          return try (RegistryEgress.forward(request) |> Effect.provide(%, http))
         })
       }
     }
@@ -1225,22 +1198,20 @@ export const sandboxesOver = (objects: Objects, keep: Keep = noKeep) =>
       wake: (branch, ownerId) =>
         effect {
           const object = try sync(() => objects.getByName(branch.branchId))
-          const woken: Woken = try object.wake(branch, ownerId).pipe(
-            Effect.provideService(RuntimeContext, runtime),
-            Effect.orElseSucceed((): Woken => ({ _tag: "Unavailable" }))
-          )
+          const woken: Woken = try (object.wake(branch, ownerId)
+            |> Effect.provideService(%, RuntimeContext, runtime)
+            |> Effect.orElseSucceed(%, (): Woken => ({ _tag: "Unavailable" })))
           if (woken._tag === "CheckoutFailed") throw new CheckoutFailed(checkoutDetails(woken))
           if (woken._tag === "Waiting") throw new SandboxUnavailable({ reason: "waiting" })
           if (woken._tag === "Unavailable") throw new SandboxUnavailable({ reason: "start" })
-          try keep(branch.branchId, woken.generation).pipe(Effect.provideService(RuntimeContext, runtime))
+          try (keep(branch.branchId, woken.generation) |> Effect.provideService(%, RuntimeContext, runtime))
           return { generation: woken.generation }
         },
       session: effect (branchId, terminalId, ownerId) => {
         const object = try sync(() => objects.getByName(branchId))
-        const started = try object.session(terminalId, ownerId).pipe(
-          Effect.provideService(RuntimeContext, runtime),
-          Effect.orElseSucceed(() => false)
-        )
+        const started = try (object.session(terminalId, ownerId)
+          |> Effect.provideService(%, RuntimeContext, runtime)
+          |> Effect.orElseSucceed(%, () => false))
         if (!started) throw new SandboxUnavailable({ reason: "exec" })
       }
     })
@@ -1256,9 +1227,8 @@ export const terminalSocketsOver = (objects: Objects) =>
           const request = try HttpServerRequest.HttpServerRequest
           // Only these headers say who attaches; any `x-smithers-*` the browser sent is dropped first.
           const ticketObject = try sync(() => objects.getByName(branchId))
-          const ticket = try ticketObject.ticket().pipe(
-            Effect.provideService(RuntimeContext, runtime)
-          )
+          const ticket = try (ticketObject.ticket()
+            |> Effect.provideService(%, RuntimeContext, runtime))
           const forwarded = try sync(() => SocketAccess.forward(request, attachment.admission, {
             [TICKET_HEADER]: ticket,
             [TERMINAL_HEADER]: attachment.terminalId,
@@ -1268,23 +1238,20 @@ export const terminalSocketsOver = (objects: Objects) =>
             [ROLE_HEADER]: attachment.role ?? ""
           }))
           const object = try sync(() => objects.getByName(branchId))
-          return try object.fetch(forwarded).pipe(
-            Effect.provideService(RuntimeContext, runtime)
-          )
-        }.pipe(Effect.orElseSucceed(() => HttpServerResponse.empty({ status: 503 }))),
+          return try (object.fetch(forwarded)
+            |> Effect.provideService(%, RuntimeContext, runtime))
+        } |> Effect.orElseSucceed(%, () => HttpServerResponse.empty({ status: 503 })),
       alive: effect (branchId, terminalId, ownerId) => {
         const object = try sync(() => objects.getByName(branchId))
-        return try object.alive(terminalId, ownerId).pipe(
-          Effect.provideService(RuntimeContext, runtime),
-          Effect.orElseSucceed(() => false)
-        )
+        return try (object.alive(terminalId, ownerId)
+          |> Effect.provideService(%, RuntimeContext, runtime)
+          |> Effect.orElseSucceed(%, () => false))
       },
       enforce: effect (branchId, policy, revoked) => {
         const object = try sync(() => objects.getByName(branchId))
-        return try object.enforce(policy, revoked).pipe(
-          Effect.provideService(RuntimeContext, runtime),
-          Effect.mapError(() => new SandboxUnavailable({ reason: "exec" }))
-        )
+        return try (object.enforce(policy, revoked)
+          |> Effect.provideService(%, RuntimeContext, runtime)
+          |> Effect.mapError(%, () => new SandboxUnavailable({ reason: "exec" })))
       }
     })
   }
@@ -1301,17 +1268,15 @@ export const answerBox = (objectsFor: Namespaces, box: { readonly id: string; re
     const objects = objectsFor(box.machine)
     if (objects === undefined) return try Effect.die(new Error("undeclared machine"))
     const object = try sync(() => objects.get(objects.idFromString(box.id)))
-    return try object.fetch(request).pipe(
-      Effect.provideService(RuntimeContext, runtime)
-    )
-  }.pipe(
-    Effect.catchCause((cause) =>
+    return try (object.fetch(request)
+      |> Effect.provideService(%, RuntimeContext, runtime))
+  }
+    |> Effect.catchCause(%, (cause) =>
       Effect.as(
-        Effect.logWarning("sandbox.box_request").pipe(Effect.annotateLogs(failureFields(cause))),
+        Effect.logWarning("sandbox.box_request") |> Effect.annotateLogs(%, failureFields(cause)),
         HttpServerResponse.empty({ status: 502 })
       )
     )
-  )
 
 /**
  * ChatApi's sandbox loopback boundary: routes valid box `props` through `answerBox`, fails closed with 502 when a
@@ -1325,9 +1290,8 @@ export const routeBox = (objectsFor: Namespaces, props: unknown) =>
     const request = try HttpServerRequest.HttpServerRequest
     const internalHost = internalHostOf(request.originalUrl)
     if (internalHost === undefined) return Option.none<HttpServerResponse.HttpServerResponse>()
-    try Effect.logWarning("sandbox.box_request").pipe(
-      Effect.annotateLogs({ outcome: "missing_box_props", internalHost })
-    )
+    try (Effect.logWarning("sandbox.box_request")
+      |> Effect.annotateLogs(%, { outcome: "missing_box_props", internalHost }))
     return Option.some(HttpServerResponse.empty({ status: 502 }))
   }
 
@@ -1350,26 +1314,23 @@ export const machinesOver = (objectsFor: Namespaces, keep: Keep = noKeep) =>
       const object = () => objects.getByName(branchId)
       return {
         tool: (branch, ownerId, callId, call) =>
-          object().tool(branch, ownerId, callId, call).pipe(
-            Effect.provideService(RuntimeContext, runtime),
-            Effect.orElseSucceed((): ToolOutcome => ({ _tag: "Unavailable" }))
-          ),
+          object().tool(branch, ownerId, callId, call)
+            |> Effect.provideService(%, RuntimeContext, runtime)
+            |> Effect.orElseSucceed(%, (): ToolOutcome => ({ _tag: "Unavailable" })),
         command: (branch, ownerId, request) =>
-          object().command(branch, ownerId, request).pipe(
-            Effect.provideService(RuntimeContext, runtime),
-            Effect.orElseSucceed((): CommandOutcome => ({ _tag: "Unavailable" }))
-          ),
+          object().command(branch, ownerId, request)
+            |> Effect.provideService(%, RuntimeContext, runtime)
+            |> Effect.orElseSucceed(%, (): CommandOutcome => ({ _tag: "Unavailable" })),
         sleepIfIdle: (generation, idleMs) =>
-          object().sleepIfIdle(generation, idleMs).pipe(
-            Effect.provideService(RuntimeContext, runtime),
-            Effect.orElseSucceed(() => "unavailable" as const)
-          )
+          object().sleepIfIdle(generation, idleMs)
+            |> Effect.provideService(%, RuntimeContext, runtime)
+            |> Effect.orElseSucceed(%, () => "unavailable" as const)
       }
     }
     return Machines.of(routed(
       objectOf,
       (branchId, generation, machine) =>
-        keep(branchId, generation, machine).pipe(Effect.provideService(RuntimeContext, runtime))
+        keep(branchId, generation, machine) |> Effect.provideService(%, RuntimeContext, runtime)
     ))
   }
 

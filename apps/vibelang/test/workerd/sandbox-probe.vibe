@@ -107,7 +107,7 @@ export class MachineHost {
       held.set(state.id.toString(), this.held)
       this.choose({ mode: "memory" })
     }
-    void runPromise(Effect.logInfo("vibelang.probe-host.machine").pipe(Effect.annotateLogs({ outcome: kept === undefined ? "new" : "restored", mode: this.held.choice.mode })))
+    void runPromise(Effect.logInfo("vibelang.probe-host.machine") |> Effect.annotateLogs(%, { outcome: kept === undefined ? "new" : "restored", mode: this.held.choice.mode }))
     this.api = this.build()
   }
   /** The Container for `choice`: a replay of its calls, or memory (recorded by `probeMachine` in `record` mode). */
@@ -175,10 +175,9 @@ export default {
     const fault = request.headers.get("x-host-fault")
     const named = accounts(env, fault === "account-binding")
     const { gateway } = gatewayOf(named as never, identity)
-    const response = await runPromise(probeFetch(PROBE_TOKEN, gateway, named as never, machines(env, fault === "machine-binding") as never).pipe(
-      Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request)),
-      Effect.provide(runtime),
-    ))
+    const response = await runPromise(probeFetch(PROBE_TOKEN, gateway, named as never, machines(env, fault === "machine-binding") as never)
+      |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request))
+      |> Effect.provide(%, runtime))
     return HttpServerResponse.toWeb(response)
   },
 }

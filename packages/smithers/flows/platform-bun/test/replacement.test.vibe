@@ -22,7 +22,9 @@ it.effect("atomically replaces existing content, preserves mode and accepts a co
   try BunFileSystem.replaceFileString(fs, longName, "long-before", "long-after")
   const longContent = try fs.readFileString(longName)
   try Effect.try(() => { expect(longContent).toBe("long-after"); expect(content).toBe("after"); expect(stat.mode & 0o777).toBe(windows ? originalMode : 0o640); expect(entries).toEqual(["file"]) })
-}).pipe(Effect.provide(BunHost.layer), Effect.scoped))
+})
+  |> Effect.provide(%, BunHost.layer)
+  |> Effect.scoped(%))
 
 it.effect("a partial temporary write cannot truncate the original; a concurrent edit is preserved", () => (effect {
   const host = try FileSystem.FileSystem
@@ -38,7 +40,9 @@ it.effect("a partial temporary write cannot truncate the original; a concurrent 
   const changed = try fs.readFileString("file")
   const entries = try fs.readDirectory(".")
   try Effect.try(() => { expect(Exit.isFailure(failure)).toBe(true); expect(original).toBe("before"); expect(Exit.isFailure(conflict)).toBe(true); expect(changed).toBe("person's edit"); expect(entries).toEqual(["file"]) })
-}).pipe(Effect.provide(BunHost.layer), Effect.scoped))
+})
+  |> Effect.provide(%, BunHost.layer)
+  |> Effect.scoped(%))
 
 it.effect("refuses a stale original before creating a temporary file", () => (effect {
   const host = try FileSystem.FileSystem
@@ -50,7 +54,9 @@ it.effect("refuses a stale original before creating a temporary file", () => (ef
   const current = try fs.readFileString("file")
   const entries = try fs.readDirectory(".")
   try Effect.try(() => { expect(Exit.isFailure(result)).toBe(true); expect(current).toBe("person's edit"); expect(entries).toEqual(["file"]) })
-}).pipe(Effect.provide(BunHost.layer), Effect.scoped))
+})
+  |> Effect.provide(%, BunHost.layer)
+  |> Effect.scoped(%))
 
 // The raw Windows adapter refuses fsync on a read-only handle. A replacement must fail
 // before rename, and a replay must not claim durability just because the bytes match.
@@ -79,7 +85,9 @@ for (const mode of [0o640, 0o444]) {
     }
     const entries = try fs.readDirectory(root)
     try Effect.try(() => expect(entries.sort()).toEqual(["after", "before"]))
-  }).pipe(Effect.provide(Layer.merge(BunHost.layer, NodeFileSystem.layer)), Effect.scoped))
+  })
+    |> Effect.provide(%, Layer.merge(BunHost.layer, NodeFileSystem.layer))
+    |> Effect.scoped(%))
 }
 
 it.effect.skipIf(windows)("flushes a raw filesystem replacement and its completed replay without changing permissions", () => (effect {
@@ -98,7 +106,9 @@ it.effect.skipIf(windows)("flushes a raw filesystem replacement and its complete
     expect(stat.mode & 0o777).toBe(0o640)
     expect(entries).toEqual(["file"])
   })
-}).pipe(Effect.provide(Layer.merge(BunHost.layer, NodeFileSystem.layer)), Effect.scoped))
+})
+  |> Effect.provide(%, Layer.merge(BunHost.layer, NodeFileSystem.layer))
+  |> Effect.scoped(%))
 
 for (const stage of ["file", "directory"] as const) {
   // A failed file barrier never reaches the directory barrier.
@@ -111,8 +121,8 @@ for (const stage of ["file", "directory"] as const) {
     const failure = PlatformError.systemError({ _tag: "Unknown", module: "FileSystem", method: "sync" })
     const faulty: FileSystem.FileSystem = {
       ...fs,
-      open: (target, options) => fs.open(target, options).pipe(Effect.map((file) =>
-        (target === root) === (stage === "directory") ? { ...file, sync: Effect.fail(failure) } : file)),
+      open: (target, options) => fs.open(target, options) |> Effect.map(%, (file) =>
+        (target === root) === (stage === "directory") ? { ...file, sync: Effect.fail(failure) } : file),
     }
     for (const attempt of [0, 1]) {
       const result = try exit(BunFileSystem.replaceFileString(faulty, name, "before", "after"))
@@ -139,7 +149,9 @@ for (const stage of ["file", "directory"] as const) {
       expect(Exit.isFailure(replay)).toBe(true)
       if (Exit.isFailure(replay)) expect(Cause.squash(replay.cause)).toBe(failure)
     })
-  }).pipe(Effect.provide(Layer.merge(BunHost.layer, NodeFileSystem.layer)), Effect.scoped))
+  })
+    |> Effect.provide(%, Layer.merge(BunHost.layer, NodeFileSystem.layer))
+    |> Effect.scoped(%))
 }
 
 
@@ -157,4 +169,6 @@ it.effect.skipIf(windows)("replaces and replays a read-only raw file without req
     expect(current).toBe("after")
     expect(stat.mode & 0o777).toBe(0o444)
   })
-}).pipe(Effect.provide(Layer.merge(BunHost.layer, NodeFileSystem.layer)), Effect.scoped))
+})
+  |> Effect.provide(%, Layer.merge(BunHost.layer, NodeFileSystem.layer))
+  |> Effect.scoped(%))

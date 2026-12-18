@@ -104,7 +104,7 @@ export const isBlockedMcpAct = (act: string): boolean => {
 }
 
 /** Fails with `McpToolError("person_only")` if `act` is in `MCP_BLOCKED_ACTS`. */
-export const assertNotBlockedAct = (act: string): Effect.Effect<void, McpToolError> =>
+export const assertNotBlockedAct = (act: string): void!McpToolError =>
   isBlockedMcpAct(act)
     ? Effect.fail(
         new McpToolError({
@@ -168,11 +168,11 @@ export interface McpAuthDeps<E = unknown, R = never, R2 = never> {
   readonly resolveRole?: (
     actor: Actor,
     repository: Repository,
-  ) => Effect.Effect<Role | null, RepoRoles.RoleRefused, R2>
+  ) => (Role | null)!RepoRoles.RoleRefused!R2
   /** Optional direct repository visibility check override (takes precedence over `roles.publicCopy` / `GitHubStore.isPublic`). */
   readonly isRepoPublic?: (
     repository: Repository,
-  ) => Effect.Effect<boolean, RepoRoles.RoleRefused, R2>
+  ) => boolean!RepoRoles.RoleRefused!R2
   /** Optional explicit `Sessions` service (defaults to `Sessions` in Effect context, or signed-out). */
   readonly sessions?: Sessions["Service"]
 }
@@ -183,7 +183,7 @@ export interface McpAuthDeps<E = unknown, R = never, R2 = never> {
  */
 export const makeMcpAuthService = <E, R, R2>(
   deps: McpAuthDeps<E, R, R2>,
-): Effect.Effect<McpAuthService["Service"], never, R | R2> =>
+): McpAuthService["Service"]!never!(R | R2) =>
   effect {
     const context = try Effect.context<R | R2>()
     const resolvedSessions =
@@ -192,22 +192,22 @@ export const makeMcpAuthService = <E, R, R2>(
         Sessions.of({ resolve: Effect.succeedNone }),
       )
 
-    const withDb = <A, E2>(effect: Effect.Effect<A, E2, SqlClient.SqlClient>) =>
-      effect.pipe(Effect.provide(deps.database), Effect.provide(context))
+    const withDb = <A, E2>(effect: A!E2!SqlClient.SqlClient) =>
+      effect |> Effect.provide(%, deps.database) |> Effect.provide(%, context)
 
     const recordCheck = (kind: "auth" | "repo" | "write", outcome: string, extra: Record<string, string | number> = {}) =>
       Effect.andThen(
         Metric.update(Metric.withAttributes(authChecks, { kind, outcome }), 1),
         Effect.logWithLevel(outcome === "unavailable" ? "Error" : outcome === "authenticated" || outcome === "anonymous" || outcome === "allowed" ? "Info" : "Warn")(
           `mcp.${kind}`,
-        ).pipe(Effect.annotateLogs({ outcome, ...extra })),
+        ) |> Effect.annotateLogs(%, { outcome, ...extra }),
       )
 
     /** Resolves an optional `Authorization: Bearer sma_...` header to `Anonymous`, `Authenticated`, or `Rejected`. */
     const authenticate = (
       request: HttpServerRequest.HttpServerRequest,
       targetRepoId?: string,
-    ): Effect.Effect<McpAuthResult> =>
+    ): McpAuthResult!! =>
       effect {
         const parsed = parseMcpBearer(request)
         if (parsed._tag === "Absent") {
@@ -219,9 +219,9 @@ export const makeMcpAuthService = <E, R, R2>(
           return { _tag: "Rejected", status: 401, code: "invalid_token" } satisfies McpAuthResult
         }
 
-        const tokenSha256 = try Effect.try(() => digestSync(parsed.token)).pipe(Effect.orDie)
+        const tokenSha256 = try (Effect.try(() => digestSync(parsed.token)) |> Effect.orDie(%))
 
-        const lookup = try withDb(
+        const lookup = try (withDb(
           effect {
             const sql = try SqlClient.SqlClient
             const rows = try sql<TokenLookupRow>`
@@ -241,7 +241,7 @@ export const makeMcpAuthService = <E, R, R2>(
               WHERE t.token_sha256 = ${tokenSha256}`
             return Option.fromNullishOr(rows[0])
           },
-        ).pipe(Effect.result)
+        ) |> Effect.result(%))
 
         if (lookup._tag === "Failure") {
           try recordCheck("auth", "unavailable", { errorCode: try sync(() => codeOf(lookup.failure)) })
@@ -277,7 +277,7 @@ export const makeMcpAuthService = <E, R, R2>(
         const scopes = MCP_SCOPES.filter((scope) => row.scopes.includes(scope))
 
         // Throttled (>= 60s), non-fatal `last_used_at` update so busy agents do not amplify write traffic.
-        try withDb(
+        try (withDb(
           effect {
             const sql = try SqlClient.SqlClient
             try sql`
@@ -287,7 +287,7 @@ export const makeMcpAuthService = <E, R, R2>(
                 AND revoked_at IS NULL
                 AND (last_used_at IS NULL OR last_used_at < clock_timestamp() - interval '60 seconds')`
           },
-        ).pipe(Effect.catchCause(() => Effect.void))
+        ) |> Effect.catchCause(%, () => Effect.void))
 
         const principal: McpPrincipal = {
           tokenId: row.id,
@@ -302,33 +302,31 @@ export const makeMcpAuthService = <E, R, R2>(
 
         try recordCheck("auth", "authenticated", { scopeCount: scopes.length })
         return { _tag: "Authenticated", principal } satisfies McpAuthResult
-      }.pipe(
-        Effect.catchCause((cause) =>
+      }
+        |> Effect.catchCause(%, (cause) =>
           Effect.as(
             effect { try recordCheck("auth", "unavailable", { errorCode: try sync(() => codeOf(Cause.squash(cause))) }) },
             { _tag: "Rejected", status: 503, code: "unavailable" } as McpAuthResult,
           ),
-        ),
-        Effect.withSpan("mcp.authenticate"),
-      )
+        )
+        |> Effect.withSpan(%, "mcp.authenticate")
 
     /**
      * Reads the person's newest confirmed deployment-repository role receipt when an MCP agent (which has no
      * browser session cookie) accesses the deployment's own repository (`RepoRoles` uses `SessionStore.freshRole`
      * on `roles.repository.id`, which would otherwise read `actor.role === null`).
      */
-    const readFreshDeploymentRole = (personId: string): Effect.Effect<Role | null, RepoRoles.RoleRefused> =>
-      withDb(SessionStore.freshDeploymentRole(personId)).pipe(
-        Effect.mapError(() => new RepoRoles.RoleRefused({ code: "unavailable", stage: "database" })),
-      )
+    const readFreshDeploymentRole = (personId: string): (Role | null)!RepoRoles.RoleRefused =>
+      withDb(SessionStore.freshDeploymentRole(personId))
+        |> Effect.mapError(%, () => new RepoRoles.RoleRefused({ code: "unavailable", stage: "database" }))
 
     /** Resolves `actor`'s live role on `repository`, never trusting any cached/frozen role on an agent credential. */
     const resolveRoleFor = (
       actor: Actor,
       repository: Repository,
-    ): Effect.Effect<Role | null, RepoRoles.RoleRefused> => {
+    ): (Role | null)!RepoRoles.RoleRefused => {
       if (deps.resolveRole !== undefined) {
-        return deps.resolveRole(actor, repository).pipe(Effect.provide(context))
+        return deps.resolveRole(actor, repository) |> Effect.provide(%, context)
       }
       if (deps.roles === undefined) {
         return Effect.fail(new RepoRoles.RoleRefused({ code: "not_configured", stage: "configuration" }))
@@ -342,35 +340,32 @@ export const makeMcpAuthService = <E, R, R2>(
           (try sync(() => roles.workBasis?.(repository, true))) !== "local"
             ? { ...actor, role: try readFreshDeploymentRole(actor.subject.id) }
             : actor
-        const resolved = try roles.resolve(subject, repository).pipe(Effect.provide(context))
+        const resolved = try (roles.resolve(subject, repository) |> Effect.provide(%, context))
         return resolved.role
       }
     }
 
     /** Resolves live repository visibility. Unknown visibility fails closed (`false`). */
-    const checkIsPublic = (repository: Repository): Effect.Effect<boolean, McpToolError> => {
+    const checkIsPublic = (repository: Repository): boolean!McpToolError => {
       if (deps.isRepoPublic !== undefined) {
-        return deps.isRepoPublic(repository).pipe(
-          Effect.provide(context),
-          Effect.mapError(mapRoleRefusalToToolError),
-        )
+        return deps.isRepoPublic(repository)
+          |> Effect.provide(%, context)
+          |> Effect.mapError(%, mapRoleRefusalToToolError)
       }
       if (deps.roles?.publicCopy !== undefined) {
-        return deps.roles.publicCopy(repository).pipe(
-          Effect.provide(context),
-          Effect.mapError(mapRoleRefusalToToolError),
-        )
+        return deps.roles.publicCopy(repository)
+          |> Effect.provide(%, context)
+          |> Effect.mapError(%, mapRoleRefusalToToolError)
       }
-      return withDb(GitHubStore.isPublic(repository.id)).pipe(
-        Effect.mapError(
+      return withDb(GitHubStore.isPublic(repository.id))
+        |> Effect.mapError(%,
           () =>
             new McpToolError({
               code: "unavailable",
               message: "Unable to verify repository visibility right now.",
             }),
-        ),
-        Effect.map(Option.getOrElse(() => false)),
-      )
+        )
+        |> Effect.map(%, Option.getOrElse(() => false))
     }
 
     /**
@@ -383,7 +378,7 @@ export const makeMcpAuthService = <E, R, R2>(
       principal: Option.Option<McpPrincipal>,
       owner: string,
       name: string,
-    ): Effect.Effect<McpRepoAccess, McpToolError> =>
+    ): McpRepoAccess!McpToolError =>
       effect {
         if (!(try sync(() => isRepository(owner, name)))) {
           throw new McpToolError({
@@ -425,13 +420,13 @@ export const makeMcpAuthService = <E, R, R2>(
 
         // Always strip any role carried in on the actor; authority comes exclusively from live resolution.
         const freshActor = agentActor(principal.value.tokenId, principal.value.personId, principal.value.login, null)
-        const roleResult = try resolveRoleFor(freshActor, repository).pipe(Effect.result)
+        const roleResult = try (resolveRoleFor(freshActor, repository) |> Effect.result(%))
 
         if (roleResult._tag === "Success") {
           const liveRole = roleResult.success
           const isPublic =
             liveRole !== null
-              ? try checkIsPublic(repository).pipe(Effect.orElseSucceed(() => false))
+              ? try (checkIsPublic(repository) |> Effect.orElseSucceed(%, () => false))
               : try checkIsPublic(repository)
           return {
             owner,
@@ -455,11 +450,10 @@ export const makeMcpAuthService = <E, R, R2>(
         }
 
         return try mapRoleRefusalToToolError(refused)
-      }.pipe(
-        Effect.tap((access) => recordCheck("repo", access.role ?? (access.isPublic ? "public" : "private_none"))),
-        Effect.tapError((error) => recordCheck("repo", error.code)),
-        Effect.withSpan("mcp.repo_access"),
-      )
+      }
+        |> Effect.tap(%, (access) => recordCheck("repo", access.role ?? (access.isPublic ? "public" : "private_none")))
+        |> Effect.tapError(%, (error) => recordCheck("repo", error.code))
+        |> Effect.withSpan(%, "mcp.repo_access")
 
     /**
      * Enforces write authorization:
@@ -474,7 +468,7 @@ export const makeMcpAuthService = <E, R, R2>(
       owner: string,
       name: string,
       minimum: Role,
-    ): Effect.Effect<{ readonly principal: McpPrincipal; readonly access: McpRepoAccess }, McpToolError> =>
+    ): { readonly principal: McpPrincipal; readonly access: McpRepoAccess }!McpToolError =>
       effect {
         if (Option.isNone(principal)) {
           throw new McpToolError({
@@ -511,11 +505,10 @@ export const makeMcpAuthService = <E, R, R2>(
           actor: agentActor(current.tokenId, current.personId, current.login, access.role),
         }
         return { principal: hydrated, access }
-      }.pipe(
-        Effect.tap(() => recordCheck("write", "allowed")),
-        Effect.tapError((error) => recordCheck("write", error.code)),
-        Effect.withSpan("mcp.write_access"),
-      )
+      }
+        |> Effect.tap(%, () => recordCheck("write", "allowed"))
+        |> Effect.tapError(%, (error) => recordCheck("write", error.code))
+        |> Effect.withSpan(%, "mcp.write_access")
 
     const oauth = try makeOAuthHandlers({
       database: deps.database,

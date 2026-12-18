@@ -26,7 +26,7 @@ export function BrowserMythical(origin: string, forceMock: boolean, principal: P
       const layer = mode === "live"
         ? LiveMythical(origin)
         : (try promise(() => import("../history/MockMythical.vibe"))).MockMythical(principal)
-      const context = try Layer.buildWithScope(layer.pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, client))), scope)
+      const context = try Layer.buildWithScope(layer |> Layer.provide(%, Layer.succeed(HttpClient.HttpClient, client)), scope)
       current = mode
       return { mode, mythical: Context.get(context, Mythical) }
     }), scope)
@@ -45,6 +45,6 @@ export function BrowserMythical(origin: string, forceMock: boolean, principal: P
       fold: effect () => (try (try ready).mythical.fold()),
       publish: effect () => (try (try ready).mythical.publish()),
     }
-    return Context.make(Mythical, mythical).pipe(Context.add(HistoryBackend, { ready: map(ready, (choice) => choice.mode) }))
+    return Context.make(Mythical, mythical) |> Context.add(%, HistoryBackend, { ready: map(ready, (choice) => choice.mode) })
   })
 }

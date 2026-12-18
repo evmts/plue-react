@@ -42,7 +42,10 @@ describe("the wiki tool", () => {
   }))
   it.live("reuses a completed opening execution without recording a second pane event", () => scoped(effect {
     const w = try world()
-    const layer = wikiRegistration.pipe(Layer.provideMerge(FlowEngine.layerMemory), Layer.provide(WebCrypto.layer), Layer.provide(Layer.succeed(Tours, toursOf(w.sequencer, () => Effect.void))))
+    const layer = wikiRegistration
+      |> Layer.provideMerge(%, FlowEngine.layerMemory)
+      |> Layer.provide(%, WebCrypto.layer)
+      |> Layer.provide(%, Layer.succeed(Tours, toursOf(w.sequencer, () => Effect.void)))
     provide layer {
       const engine = try FlowRuntime.FlowRuntime
       const first = try engine.execute(OpenWiki, { executionId: "wiki/once", payload: { page: "roadmap" } })

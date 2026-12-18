@@ -68,7 +68,7 @@ const drive = (input: typeof Input.Type) => effect {
       if (!settled && !input.cancel) return true
       const receipt = try host.receipt(body, prepared)
       // The SDK also settles an intent refused before admission, for which no execution row or receipt exists.
-      try requireSettledReceipt(settled, receipt, input.admit).pipe(Effect.mapError((error) =>
+      try (requireSettledReceipt(settled, receipt, input.admit) |> Effect.mapError(%, (error) =>
         new Finding({ report: input.flow + " (" + (input.admit ? "admitted" : "refused") + "): " + error.report })))
       return true
     }

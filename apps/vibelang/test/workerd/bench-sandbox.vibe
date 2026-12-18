@@ -23,7 +23,7 @@ export class MachineHost {
   readonly api: ReturnType<typeof this.build>
   constructor(readonly state: State) { this.api = this.build() }
   build() {
-    return runPromise(machineObject(this.memory.container as never, { raw: this.state } as never).pipe(Effect.provide(noRuntime)))
+    return runPromise(machineObject(this.memory.container as never, { raw: this.state } as never) |> Effect.provide(%, noRuntime))
   }
   async fetch(request: Request): Promise<Response> {
     const path = new URL(request.url).pathname
@@ -71,17 +71,17 @@ export class AccountHost {
     this.api = this.build(identityShape) as never
   }
   build(shape: typeof identityShape) {
-    return runPromise(accountObject({ id: this.state.id, raw: this.state } as never, machines(this.env) as never, shape).pipe(Effect.provide(noRuntime)))
+    return runPromise(accountObject({ id: this.state.id, raw: this.state } as never, machines(this.env) as never, shape) |> Effect.provide(%, noRuntime))
   }
   async fetch(request: Request): Promise<Response> {
     if (new URL(request.url).pathname === "/run-anonymous") this.anonymous ??= this.build(anonymousShape) as never
     const api = new URL(request.url).pathname === "/run-anonymous" ? await this.anonymous! : await this.api
     if (new URL(request.url).pathname === "/alarm") {
-      await runPromise(Effect.provide(api.alarm() as Effect.Effect<void, never, RuntimeContext>, noRuntime))
+      await runPromise(Effect.provide(api.alarm() as void!never!RuntimeContext, noRuntime))
       return json({ armed: await (this.state.storage as { getAlarm(): Promise<number | null> }).getAlarm() })
     }
     const body = await request.json() as { readonly args: ReadonlyArray<unknown> }
-    return json(await runPromise(Effect.provide(api.run(...body.args) as Effect.Effect<unknown, never, RuntimeContext>, noRuntime)))
+    return json(await runPromise(Effect.provide(api.run(...body.args) as unknown!never!RuntimeContext, noRuntime)))
   }
 }
 
@@ -107,7 +107,9 @@ export default {
     const { gateway } = gatewayOf(accounts(env) as never, request.headers.get("x-identity") === "none" ? anonymousShape : identityShape)
     const body = await request.json() as { readonly kind: string; readonly conversation: string; readonly operationId: string; readonly generation: number; readonly command: string }
     const answer = <A>(operation: A!unknown!(HttpServerRequest.HttpServerRequest | RuntimeContext)) =>
-      outcome(operation.pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request)), Effect.provide(noRuntime))).then(json)
+      outcome(operation
+        |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request))
+        |> Effect.provide(%, noRuntime)).then(json)
     if (body.kind === "read") return answer(gateway.sandbox(body.conversation))
     if (body.kind === "start") return answer(gateway.startSandbox(body.conversation, body.operationId))
     if (body.kind === "stop") return answer(gateway.stopSandbox(body.conversation, body.operationId, body.generation))

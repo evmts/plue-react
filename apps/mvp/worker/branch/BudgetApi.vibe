@@ -57,39 +57,37 @@ export const make = effect <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, 
     const request = try HttpServerRequest.HttpServerRequest
     const startedAt = try Clock.currentTimeMillis
     const fields: Fields = {}
-    const response = try effect {
+    const response = try (effect {
       if (request.method !== "POST") return HttpServerResponse.empty({ status: 405, headers: { allow: "POST" } })
       const actor = try (try Sessions).resolve
       if (Option.isNone(actor)) return refusal(401, "authentication")
       // What machines may cost is the Admin's own choice: an agent, flow or sandbox acting for them is refused.
       if (try refusesPersonOnly(actor.value, "sandbox/limits")) return refusal(403, "person_only")
       if (actor.value.role !== "admin") return refusal(403, "forbidden")
-      const body = try readBounded(request, MAX_SANDBOX_LIMITS_BODY_BYTES, (bytes) => (fields.bytes = bytes)).pipe(
-        Effect.result,
-      )
+      const body = try (readBounded(request, MAX_SANDBOX_LIMITS_BODY_BYTES, (bytes) => (fields.bytes = bytes))
+        |> Effect.result(%))
       if (body._tag === "Failure") {
         return body.failure.reason === "too_large" ? refusal(413, "too_large") : refusal(400, "invalid")
       }
-      const limits = try decode(body.success).pipe(Effect.option)
+      const limits = try (decode(body.success) |> Effect.option(%))
       if (Option.isNone(limits)) return refusal(400, "invalid")
       Object.assign(fields, limits.value)
-      const txid = try Budget.setLimits(limits.value, actor.value.subject.id).pipe(Effect.provide(database))
+      const txid = try (Budget.setLimits(limits.value, actor.value.subject.id) |> Effect.provide(%, database))
       return HttpServerResponse.jsonUnsafe({ txid }, { headers: noStore })
-    }.pipe(
-      Effect.catchCause((cause) =>
+    }
+      |> Effect.catchCause(%, (cause) =>
         Effect.sync(() => {
           fields.errorCode = codeOf(Cause.squash(cause))
           return refusal(503, "unavailable")
         })
-      ),
-    )
+      ))
     fields.status = response.status
     fields.durationMs = (try Clock.currentTimeMillis) - startedAt
     try Metric.update(Metric.withAttributes(requests, { status: String(response.status) }), 1)
     try Effect.annotateCurrentSpan({ "http.response.status_code": response.status })
-    try Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
+    try (Effect.logWithLevel(response.status >= 500 ? "Error" : response.status >= 400 ? "Warn" : "Info")(
       "sandbox.limits",
-    ).pipe(Effect.annotateLogs(fields))
+    ) |> Effect.annotateLogs(%, fields))
     return response
   }, "sandbox.limits.request", { kind: "server" })
 

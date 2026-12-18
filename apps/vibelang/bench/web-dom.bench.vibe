@@ -27,7 +27,7 @@ const REVIEW_LINK = ".sui-chat-bubble a[href='#wiki-draft-roadmap']"
 const drafted = `${(pages.find(entry => entry.id === "roadmap")?.source ?? "").trimEnd()}\n\n${ROADMAP_DRAFT}\n`
 
 /** The real app embedded in a fresh container; `latest` is the model as update leaves it, `send` the test channel. */
-effect function app(actions: Layer.Layer<Actions, never, Factory | ConversationRead> = MockActions({ actor: "person" }), factory: Layer.Layer<Factory | ConversationRead> = MockFactory, resources: Layer.Layer<Actions | Factory> = actions.pipe(Layer.provideMerge(factory))) {
+effect function app(actions: Layer.Layer<Actions, never, Factory | ConversationRead> = MockActions({ actor: "person" }), factory: Layer.Layer<Factory | ConversationRead> = MockFactory, resources: Layer.Layer<Actions | Factory> = actions |> Layer.provideMerge(%, factory)) {
   const node = try acquireRelease(sync(container), (node) => sync(() => remove(node)))
   const input = try Effect.try(() => steps<Message>())
   let latest: Model = init(flags).model
@@ -264,10 +264,10 @@ it("a lost action follow reconnects and delivers the current run and its cancell
         cancel: (id: string) => real.cancel(id),
         follow: (id: string) => {
           counts.follows += 1
-          return counts.follows === 1 ? Stream.fail(followLost) : real.follow(id).pipe(Stream.tap(() => sync(() => { counts.emissions += 1 })))
+          return counts.follows === 1 ? Stream.fail(followLost) : (real.follow(id) |> Stream.tap(%, () => sync(() => { counts.emissions += 1 })))
         },
       }
-    }).pipe(Layer.provide(MockActions({ actor: "person" })))
+    }) |> Layer.provide(%, MockActions({ actor: "person" }))
     const { page, latest: current, send } = try app(faulty)
     try send(() => Message.ChoseIdentity({ role: "maintainer" }))
     try wait(() => expect(accountOf(current()).identity.role).toBe("maintainer"))
@@ -313,7 +313,7 @@ it("the agent's blank Start and Note read Needs a lane and Needs text, and an un
       ['Run /start {"id":"m-none","lane":"lane-a"}', "vibelang/history/Start", "No such epic or commit.", "unknown"],
     ] as const) try scoped(effect {
       // The mock page's backend: BrowserFactory gives the mock agent the page's own Actions as its door.
-      const { page, latest: current, send } = try app(undefined, undefined, BrowserFactory("http://benchmark.invalid", true, "maintainer").pipe(Layer.provide(FetchHttpClient.layer)))
+      const { page, latest: current, send } = try app(undefined, undefined, BrowserFactory("http://benchmark.invalid", true, "maintainer") |> Layer.provide(%, FetchHttpClient.layer))
       try send(() => Message.ChoseIdentity({ role: "maintainer" }))
       try wait(() => expect(accountOf(current()).identity.role).toBe("maintainer"))
       try send(() => Message.ClickedAsk())

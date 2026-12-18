@@ -172,18 +172,16 @@ export class FlowsUiStore extends Context.Service<
         const persistence = try Persistence.Persistence
         const storageAvailable = Option.isSome(persistence.persistence)
         const editorPersistence = config.editorTabPersistent ? persistence : { ...persistence, persistence: Option.none() }
-        if (!storageAvailable) try Effect.logWarning("flows.editor.storage").pipe(
-          Effect.annotateLogs({ collection: "device", outcome: "unavailable" }),
-        )
+        if (!storageAvailable) try (Effect.logWarning("flows.editor.storage")
+          |> Effect.annotateLogs(%, { collection: "device", outcome: "unavailable" }))
         // An unretained tab uses session-only editors; record why without user content.
-        if (!config.editorTabPersistent) try Effect.logWarning("flows.editor.storage").pipe(
-          Effect.annotateLogs({
+        if (!config.editorTabPersistent) try (Effect.logWarning("flows.editor.storage")
+          |> Effect.annotateLogs(%, {
             feature: "flows",
             collection: "editor-tab",
             outcome: "unavailable",
             ...(config.editorTabRefusal === undefined ? {} : { reason: config.editorTabRefusal }),
-          }),
-        )
+          }))
         const editorTabId = config.editorTabId
         const formId = `${FORM}:${editorTabId}`
         const codeId = `${CODE}:${editorTabId}`
@@ -199,7 +197,7 @@ export class FlowsUiStore extends Context.Service<
         const source = try ShapeSource.ShapeSource
         const auth = try AuthStore
         const personal = try sync(() => signedInShapeSource(source, auth))
-        const flows = try ElectricCollection.make<FlowRow>({
+        const flows = try (ElectricCollection.make<FlowRow>({
           id: "flows",
           schema: FlowRow,
           getKey: (row) => row.id,
@@ -207,37 +205,37 @@ export class FlowsUiStore extends Context.Service<
           // 2: rows carry where the flow runs (`placement`).
           persist: { schemaVersion: 2 },
           shape: shape(FLOWS_SHAPE_ROUTE),
-        }).pipe(Effect.provideService(ShapeSource.ShapeSource, personal))
-        const drafts = try ElectricCollection.make<Draft>({
+        }) |> Effect.provideService(%, ShapeSource.ShapeSource, personal))
+        const drafts = try (ElectricCollection.make<Draft>({
           id: "flow-drafts",
           schema: Draft,
           getKey: (row) => row.id,
           syncMode: "eager",
           persist: { schemaVersion: 1 },
           shape: shape(FLOW_DRAFTS_SHAPE_ROUTE),
-        }).pipe(Effect.provideService(ShapeSource.ShapeSource, personal))
+        }) |> Effect.provideService(%, ShapeSource.ShapeSource, personal))
         const formSeed = (): Form => ({ id: formId, name: "", request: "", draftId: WebCrypto.defaultValue().randomUUID(), seeded: false })
-        const form = try Collection.persisted<Form, string>({
+        const form = try (Collection.persisted<Form, string>({
           id: "flow-form",
           schema: Form,
           getKey: (row) => row.id,
           schemaVersion: 1,
-        }).pipe(Effect.provideService(Persistence.Persistence, editorPersistence))
-        const answers = try Collection.persisted<AnswerRow, string>({
+        }) |> Effect.provideService(%, Persistence.Persistence, editorPersistence))
+        const answers = try (Collection.persisted<AnswerRow, string>({
           id: "flow-answers",
           schema: AnswerRow,
           getKey: answerKey,
           schemaVersion: 1,
-        }).pipe(Effect.provideService(Persistence.Persistence, editorPersistence))
+        }) |> Effect.provideService(%, Persistence.Persistence, editorPersistence))
         const codeSeed = (): Code => ({
           id: codeId, name: "", state: "loading", revision: 0, source: "", text: "", busy: false, refusal: null,
         })
-        const code = try Collection.persisted<Code, string>({
+        const code = try (Collection.persisted<Code, string>({
           id: "flow-code",
           schema: Code,
           getKey: (row) => row.id,
           schemaVersion: 1,
-        }).pipe(Effect.provideService(Persistence.Persistence, editorPersistence))
+        }) |> Effect.provideService(%, Persistence.Persistence, editorPersistence))
         // The editors' rows restore in the background, each with its own deadline, so the app renders without waiting
         // for them; the editors write only once all three are back.
         const retained = config.editorTabPersistent && storageAvailable
@@ -318,23 +316,22 @@ export class FlowsUiStore extends Context.Service<
             Effect.asVoid(round.update(ROUND, (row) => {
               row.runId = runId
               row.status = status
-            })).pipe(Effect.orDie),
+            })) |> Effect.orDie(%),
         })
 
         const nextRound = (draftId: string, after: number) => Following.nextRound(statusOf, draftId, after)
 
         // Every batch of the engine's events for the shown draft, and every change of the drafts, reads the round again.
         const follow = Stream.merge(
-          engine.events.pipe(Stream.map((event) => event.executionId)),
-          drafts.changes().pipe(Stream.as("")),
-        ).pipe(
-          Stream.groupedWithin(Number.MAX_SAFE_INTEGER, FOLLOW_EVERY),
-          Stream.runForEach(effect (ids) => {
+          engine.events |> Stream.map(%, (event) => event.executionId),
+          drafts.changes() |> Stream.as(%, ""),
+        )
+          |> Stream.groupedWithin(%, Number.MAX_SAFE_INTEGER, FOLLOW_EVERY)
+          |> Stream.runForEach(%, effect (ids) => {
             const { draftId } = Option.getOrThrow(try shown.get(SHOWN))
             if (draftId === null) return
             if (ids.some((id) => id === "" || id.startsWith(`${draftId}:`))) try readRound
-          }),
-        )
+          })
         fork.scoped follow
 
         return FlowsUiStore.of({

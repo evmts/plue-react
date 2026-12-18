@@ -62,9 +62,9 @@ it("a chunked history body over the byte limit is refused before the writer, and
       const http = try HttpClient.HttpClient
       const bytes = new TextEncoder().encode("x".repeat(MAX_WRITE_BYTES + 1))
       const chunks = Stream.fromIterable([bytes.subarray(0, 1024), bytes.subarray(1024)])
-      const overflow = try http.execute(HttpClientRequest.post(origin + "/api/history/plan").pipe(HttpClientRequest.bodyStream(chunks, { contentType: "application/json" }))).pipe(Effect.timeout("15 seconds"))
+      const overflow = try (http.execute(HttpClientRequest.post(origin + "/api/history/plan") |> HttpClientRequest.bodyStream(%, chunks, { contentType: "application/json" })) |> Effect.timeout(%, "15 seconds"))
       const body = try overflow.json
-      const posted = try http.execute(HttpClientRequest.post(origin + "/api/conversations/bench/posts").pipe(HttpClientRequest.bodyJsonUnsafe({ clientId: "one", name: "Bench", text: "Still usable" }))).pipe(Effect.timeout("15 seconds"))
+      const posted = try (http.execute(HttpClientRequest.post(origin + "/api/conversations/bench/posts") |> HttpClientRequest.bodyJsonUnsafe(%, { clientId: "one", name: "Bench", text: "Still usable" })) |> Effect.timeout(%, "15 seconds"))
       const snapshot = try seq.read(0)
       const attempted = try Ref.get(writes)
       const contentLength = try Ref.get(framing)

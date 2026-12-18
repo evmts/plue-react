@@ -24,7 +24,7 @@ it("a signed-out person reads a viewer's sandbox, and every sandbox write is for
       const origin = address._tag === "UnixPathAddress" ? "http://localhost" : `http://127.0.0.1:${address.port}`
       provide FetchHttpClient.layer {
         const http = try HttpClient.HttpClient
-        const post = (route: string, body: unknown) => answerOf(http, HttpClientRequest.post(`${origin}/api/sandboxes/c-1/${route}`).pipe(HttpClientRequest.bodyText(JSON.stringify(body))))
+        const post = (route: string, body: unknown) => answerOf(http, HttpClientRequest.post(`${origin}/api/sandboxes/c-1/${route}`) |> HttpClientRequest.bodyText(%, JSON.stringify(body)))
         const read = try answerOf(http, HttpClientRequest.get(`${origin}/api/sandboxes/c-1`))
         const writes = [
           try post("start", { operationId: "op-1" }),

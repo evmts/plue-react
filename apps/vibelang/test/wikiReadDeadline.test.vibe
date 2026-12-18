@@ -30,12 +30,11 @@ effect function read(host: WikiHost.Shape) {
   const storage = try Effect.try(() => objectStorage()) as unknown as Storage
   const authority: WikiAuthority.Shape = { current: () => Effect.succeed(undefined) }
   const request = HttpServerRequest.fromClientRequest(HttpClientRequest.get("/api/wiki?page=roadmap"))
-  return try forkChild(serveWiki("wiki-read-deadline", storage).pipe(
-    Effect.provideService(HttpServerRequest.HttpServerRequest, request),
-    Effect.provideService(WikiAuthority, authority),
-    Effect.provideService(WikiHost, host),
-    Effect.provide(FetchHttpClient.layer),
-  ))
+  return try forkChild(serveWiki("wiki-read-deadline", storage)
+    |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, request)
+    |> Effect.provideService(%, WikiAuthority, authority)
+    |> Effect.provideService(%, WikiHost, host)
+    |> Effect.provide(%, FetchHttpClient.layer))
 }
 
 describe("a wiki read while GitHub fails", () => {

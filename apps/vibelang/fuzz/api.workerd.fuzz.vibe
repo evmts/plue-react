@@ -12,7 +12,7 @@ beforeAll(async () => {
   api = await runPromise(serveApi({ CHAT_DAILY_TOKENS: "0" }))
   await runPromise(Effect.provide(effect {
     const client = try HttpClient.HttpClient
-    try client.execute(HttpClientRequest.post(api!.origin + "/api/conversations/fuzz-stream/posts").pipe(HttpClientRequest.bodyText(JSON.stringify({ clientId: "seed", name: "Guest", text: "hello" }))))
+    try client.execute(HttpClientRequest.post(api!.origin + "/api/conversations/fuzz-stream/posts") |> HttpClientRequest.bodyText(%, JSON.stringify({ clientId: "seed", name: "Guest", text: "hello" })))
   }, FetchHttpClient.layer))
   deployed = await runPromise(serveAlchemyApi({ CHAT_DAILY_TOKENS: "0" }))
 }, deadline(600_000))
@@ -63,7 +63,7 @@ it.live("workerd/event-stream", () => run("workerd/event-stream", Int, (cursor) 
   provide FetchHttpClient.layer {
     const client = try HttpClient.HttpClient
     const response = try client.get(api!.origin + "/api/conversations/fuzz-stream/events?after=0")
-    const first = try Stream.runHead(response.stream.pipe(Stream.decodeText()))
+    const first = try Stream.runHead(response.stream |> Stream.decodeText()(%))
     if (response.status !== 200 || !response.headers["content-type"]?.includes("text/event-stream") || Option.isNone(first)) return false
     const data = first.value.split("\n").find((line) => line.startsWith("data: "))
     if (data === undefined) return false
@@ -78,7 +78,7 @@ import { Mythical } from "../src/history/MythicalHistory.vibe"
 import { Outline as HistorySchema } from "../src/history/schemas.vibe"
 
 it.live("workerd/history-reader-and-policy", () => run("workerd/history-reader-and-policy", Schema.Struct({ id: Int, text: TextOrBoundary }), ({ id, text }) => effect {
-  provide LiveMythical(api!.origin).pipe(Layer.provide(FetchHttpClient.layer)) {
+  provide (LiveMythical(api!.origin) |> Layer.provide(%, FetchHttpClient.layer)) {
     const history = try Mythical
     const snapshot = try history.outline()
     if (!Schema.is(HistorySchema)(snapshot) || snapshot.epics.length === 0) return false
@@ -97,7 +97,7 @@ it.live("workerd/history-reader-and-policy", () => run("workerd/history-reader-a
 
 it.live("workerd/refuses-malformed-unicode", () => run("workerd/refuses-malformed-unicode", Schema.Struct({ field: Schema.Literals(["clientId", "name", "text"]), text: Schema.Literals(["\ud800", "\udfff"]) }), ({ field, text }) => effect {
   provide FetchHttpClient.layer {
-    const response = try (try HttpClient.HttpClient).execute(HttpClientRequest.post(api!.origin + "/api/conversations/unicode/posts").pipe(HttpClientRequest.bodyText(JSON.stringify({ clientId: "c", name: "Guest", text: "question", [field]: text }))))
+    const response = try (try HttpClient.HttpClient).execute(HttpClientRequest.post(api!.origin + "/api/conversations/unicode/posts") |> HttpClientRequest.bodyText(%, JSON.stringify({ clientId: "c", name: "Guest", text: "question", [field]: text })))
     return response.status === 400
   }
 }))
@@ -112,7 +112,7 @@ it.live("workerd/refuses-malformed-history", () => run("workerd/refuses-malforme
   ]
   const selected = cases[op % cases.length]!
   provide FetchHttpClient.layer {
-    const response = try (try HttpClient.HttpClient).execute(HttpClientRequest.post(api!.origin + "/api/history/" + selected.action).pipe(HttpClientRequest.bodyText(JSON.stringify(selected.body))))
+    const response = try (try HttpClient.HttpClient).execute(HttpClientRequest.post(api!.origin + "/api/history/" + selected.action) |> HttpClientRequest.bodyText(%, JSON.stringify(selected.body)))
     return response.status === 400
   }
 }))

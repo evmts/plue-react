@@ -132,7 +132,7 @@ it.effect("host-produced grades govern the current panel while keep retains the 
   for (const reviewer of ["astra", "sol", "fable", "opus"] as const) {
     for (const grade of ["B+", "A-"]) {
       const provider: SpecificationReviewers.Shape = { review: () => succeed({ revision: 2, verdict: "LGTM", grade, link: "#host-review" }) }
-      const result = try api.act({ ...request("spec-review", `${reviewer}-${grade}`), revision: 2, reviewer }).pipe(Effect.provideService(SpecificationReviewers, provider))
+      const result = try (api.act({ ...request("spec-review", `${reviewer}-${grade}`), revision: 2, reviewer }) |> Effect.provideService(%, SpecificationReviewers, provider))
       try Effect.try(() => {
         expect(result.specification![reviewer].grade).toBe(grade)
         expect(specificationAcceptedUnder(result.specification!, "reset")).toBe(grade === "A-")
@@ -146,7 +146,7 @@ it.effect("a faulty reviewer cannot record a stale result or change the gate aft
   const before = try api.read()
   for (const stale of [true, false]) {
     const faulty: SpecificationReviewers.Shape = { review: () => stale ? succeed({ revision: 1, verdict: "LGTM", grade: "A", link: "#stale" }) : fail(new IssueFailure({ reason: "unavailable" })) }
-    const result = try Effect.result(api.act({ ...request("spec-review", stale ? "stale-model" : "failed-model"), revision: 2, reviewer: "astra" }).pipe(Effect.provideService(SpecificationReviewers, faulty)))
+    const result = try Effect.result(api.act({ ...request("spec-review", stale ? "stale-model" : "failed-model"), revision: 2, reviewer: "astra" }) |> Effect.provideService(%, SpecificationReviewers, faulty))
     try Effect.try(() => expect(result._tag).toBe("Failure"))
     const after = try api.read()
     try Effect.try(() => expect(after).toEqual(before))
@@ -158,7 +158,7 @@ it.live("the in-chat scripted agent requests the same named-review flow", () => 
     try factory.accounts.choose("maintainer")
     try factory.issues.act({ ...request("spec-revise", "chat-revision"), revision: 2, text: "Chat review revision" })
     try factory.post("gates-chat", "request-review", "Will", "Review the specification with Codex Astra")
-    try Stream.runDrain(factory.events("gates-chat", 0).pipe(Stream.takeUntil(event => event.type === "ReplyFinished")))
+    try Stream.runDrain(factory.events("gates-chat", 0) |> Stream.takeUntil(%, event => event.type === "ReplyFinished"))
     const state = try factory.issues.read()
     try Effect.try(() => expect(state.specification!.astra).toMatchObject({ verdict: "LGTM", grade: "A", revision: 3 }))
   }

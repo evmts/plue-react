@@ -31,7 +31,9 @@ export class DraftsObject {
       const model = try chatModel()
       const budget = try DailyBudget.make(ledgerOver(state.storage), 10_000_000)
       const spend: Spend.Shape = { admit: (_day, key, ceiling) => budget.admit(key, ceiling), spend: (_day, key, tokens, reported, ceiling) => budget.spend(key, tokens, reported, ceiling) }
-      const services = Layer.mergeAll(writerLayer, wikiWriterLayer, liveSpecificationReviewers).pipe(Layer.provide(Layer.succeed(ChatModel, model)), Layer.provide(Layer.succeed(Spend, spend)))
+      const services = Layer.mergeAll(writerLayer, wikiWriterLayer, liveSpecificationReviewers)
+        |> Layer.provide(%, Layer.succeed(ChatModel, model))
+        |> Layer.provide(%, Layer.succeed(Spend, spend))
       const registration = Layer.effectDiscard(effect {
         const engine = try FlowRuntime.FlowRuntime
         const vip = try VipWriter
@@ -41,11 +43,17 @@ export class DraftsObject {
         try engine.register(Vip, () => vip.draft(issue))
         try engine.register(Wiki, () => wiki.draft({ page: "roadmap", source: "# Original", ask: "A measured edit" }))
         try engine.register(Review, () => reviewers.review("astra", { ...emptySpecification, revision: 1, text: "# Measured specification" }))
-      }).pipe(Layer.provide(services))
+      }) |> Layer.provide(%, services)
       // Production hosts give each command its own flow instance and usage ledger; preserve that boundary here.
-      const vipRuntime = CloudflareRuntime.layer({ hostId: state.id.toString(), executionId: "vip", flow: Vip._tag }, registration).pipe(Layer.provide(ObjectDatabase.layer(state.storage)), Layer.provide(FetchHttpClient.layer))
-      const wikiRuntime = CloudflareRuntime.layer({ hostId: state.id.toString(), executionId: "wiki", flow: Wiki._tag }, registration).pipe(Layer.provide(ObjectDatabase.layer(state.storage)), Layer.provide(FetchHttpClient.layer))
-      const reviewRuntime = CloudflareRuntime.layer({ hostId: state.id.toString(), executionId: "review", flow: Review._tag }, registration).pipe(Layer.provide(ObjectDatabase.layer(state.storage)), Layer.provide(FetchHttpClient.layer))
+      const vipRuntime = CloudflareRuntime.layer({ hostId: state.id.toString(), executionId: "vip", flow: Vip._tag }, registration)
+        |> Layer.provide(%, ObjectDatabase.layer(state.storage))
+        |> Layer.provide(%, FetchHttpClient.layer)
+      const wikiRuntime = CloudflareRuntime.layer({ hostId: state.id.toString(), executionId: "wiki", flow: Wiki._tag }, registration)
+        |> Layer.provide(%, ObjectDatabase.layer(state.storage))
+        |> Layer.provide(%, FetchHttpClient.layer)
+      const reviewRuntime = CloudflareRuntime.layer({ hostId: state.id.toString(), executionId: "review", flow: Review._tag }, registration)
+        |> Layer.provide(%, ObjectDatabase.layer(state.storage))
+        |> Layer.provide(%, FetchHttpClient.layer)
       const vip = try scoped(Effect.provide(Vip.execute({}, { executionId: "vip" }), vipRuntime))
       const wiki = try scoped(Effect.provide(Wiki.execute({}, { executionId: "wiki" }), wikiRuntime))
       const review = try scoped(Effect.provide(Review.execute({}, { executionId: "review" }), reviewRuntime))

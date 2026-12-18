@@ -33,11 +33,10 @@ effect function world() {
     record: (clientId, name, text) => Effect.andThen(Ref.update(records, (count) => count + 1), live.record(clientId, name, text)),
     dispatch: live.dispatch,
   }
-  const flows = postRegistration.pipe(
-    Layer.provideMerge(FlowEngine.layerMemory),
-    Layer.provide(Layer.succeed(Posts, posts)),
-    Layer.provide(WebCrypto.layer),
-  )
+  const flows = postRegistration
+    |> Layer.provideMerge(%, FlowEngine.layerMemory)
+    |> Layer.provide(%, Layer.succeed(Posts, posts))
+    |> Layer.provide(%, WebCrypto.layer)
   const context = try Layer.build(flows)
   const world: World = { engine: Context.get(context, FlowRuntime.FlowRuntime), log, dispatches, records, lines }
   return world

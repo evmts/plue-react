@@ -3,7 +3,7 @@ import { expect, it } from "@effect/vitest"
 import { HttpClientRequest } from "effect/http"
 import { API, fakeClient, forked, seed } from "../fuzz/issues-node-fake.vibe"
 
-const openPull = (head: string) => HttpClientRequest.post(`${API}/repos/o/r/pulls`).pipe(HttpClientRequest.bodyText(JSON.stringify({ head, base: "main", title: "t", body: "b" }), "application/json"))
+const openPull = (head: string) => HttpClientRequest.post(`${API}/repos/o/r/pulls`) |> HttpClientRequest.bodyText(%, JSON.stringify({ head, base: "main", title: "t", body: "b" }), "application/json")
 
 it.effect("a pull request from a head branch that does not exist is refused with 422, and nothing is written", () => effect {
   const fake = seed()

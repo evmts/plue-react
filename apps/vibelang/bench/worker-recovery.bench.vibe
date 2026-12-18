@@ -45,8 +45,8 @@ it("a request on an expired host is refused, then a fresh host reads the same st
     // The object received an already closed host scope: the Alchemy bridge's historical failure mode (0030).
     const expired = try Scope.make()
     try Scope.close(expired, Exit.void)
-    const old = try Startup.make("History", { id: { toString: () => "bench-history" } } as never, program, { read: true }).pipe(Effect.provideService(Scope.Scope, expired))
-    const refused = try exit(old.read()).pipe(Effect.timeout("2 seconds"))
+    const old = try (Startup.make("History", { id: { toString: () => "bench-history" } } as never, program, { read: true }) |> Effect.provideService(%, Scope.Scope, expired))
+    const refused = try (exit(old.read()) |> Effect.timeout(%, "2 seconds"))
     const failed = try old.health()
     const fresh = try Startup.make("History", { id: { toString: () => "bench-history" } } as never, program, { read: true })
     const restored = try fresh.read()
@@ -79,10 +79,10 @@ it("a request deadline stays bounded while startup waits for critical storage", 
       return { read: () => seq.read() }
     }, { read: true })
     // Release even on a failed assertion/outer deadline, so the host scope can always close.
-    const observed = try ensuring(effect {
+    const observed = try (ensuring(effect {
       const refused = try exit(api.read())
       return { refused, health: try api.health() }
-    }, Deferred.succeed(gate, undefined)).pipe(Effect.timeout("8 seconds"))
+    }, Deferred.succeed(gate, undefined)) |> Effect.timeout(%, "8 seconds"))
     const after = (try Metric.value(counter)).count
     const fresh = try Startup.make("History", state, effect {
       const seq = try history(History.storeOver(kv))
@@ -118,9 +118,9 @@ it("failed storage answers a safe HTTP refusal and the person's next call retrie
         try loaded.read()
         return loaded
       })
-      return { read: () => seq.read(), fetch: seq.read().pipe(Effect.map(snapshot => HttpServerResponse.jsonUnsafe(snapshot))) }
+      return { read: () => seq.read(), fetch: seq.read() |> Effect.map(%, snapshot => HttpServerResponse.jsonUnsafe(snapshot)) }
     }, { read: true, fetch: true })
-    const response = try api.fetch.pipe(Effect.timeout("2 seconds"))
+    const response = try (api.fetch |> Effect.timeout(%, "2 seconds"))
     const body = try promise(() => HttpServerResponse.toWeb(response).json())
     const failed = try api.health()
     try api.health()
@@ -131,7 +131,7 @@ it("failed storage answers a safe HTTP refusal and the person's next call retrie
       expect(starts).toBe(1)
       expect(JSON.stringify(failed)).not.toContain("private")
     })
-    const recovered = try api.read().pipe(Effect.timeout("2 seconds"))
+    const recovered = try (api.read() |> Effect.timeout(%, "2 seconds"))
     const ready = try api.health()
     try Effect.try(() => {
       expect(recovered).toEqual(seed)

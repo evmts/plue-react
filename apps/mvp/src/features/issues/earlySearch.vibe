@@ -73,7 +73,7 @@ export const earlySearch = (search: IssuesClient["Service"]["search"], host: Ear
     held = entry
     try SubscriptionRef.set(pending, {
       owner, name, q: asked, current: () => generation === current && !entry.revoked, revoke: () => { entry.revoked = true },
-      answer: effect { return try fromResult(try Fiber.join(fiber)) },
+      answer: effect { return try fromResult(join fiber) },
     })
     try forkIn(andThen(sleep("15 seconds"), suspend(() => generation === current ? forget : Effect.void)), scope)
   }
@@ -92,7 +92,7 @@ export const earlySearch = (search: IssuesClient["Service"]["search"], host: Ear
     held = undefined
     return effect {
       try annotateLogs(logInfo("issues.search.early"), { phase: "consumed" })
-      const answer = try Fiber.join(entry.fiber)
+      const answer = join entry.fiber
       // The gate can revoke an answer after this consumer claimed it but before its HTTP body finished.
       return try (entry.generation !== generation || entry.revoked
         ? search(owner, name, q)

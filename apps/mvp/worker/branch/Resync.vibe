@@ -91,10 +91,9 @@ const textsOf = (branchId: string, paths: ReadonlyArray<string>) =>
     const pathOf = new Map<string, string>()
     for (const { id } of conversations) {
       for (const path of paths) {
-        const textId = try Uuid.v5(TEXT_NAMESPACE, (try Effect.sync(() => textName({ kind: "file", conversation: id, path })))).pipe(
-          Effect.provide(WebCrypto.layer),
-          Effect.orDie,
-        )
+        const textId = try (Uuid.v5(TEXT_NAMESPACE, (try Effect.sync(() => textName({ kind: "file", conversation: id, path }))))
+          |> Effect.provide(%, WebCrypto.layer)
+          |> Effect.orDie(%))
         pathOf.set(textId, path)
       }
     }
@@ -141,7 +140,7 @@ const updatesTo = (found: Found, next: string) =>
     return [edit, mark].filter((update): update is Uint8Array => update !== undefined)
   })
 
-const digestOf = (content: string) => Effect.try(() => digestSync(content)).pipe(Effect.orDie)
+const digestOf = (content: string) => Effect.try(() => digestSync(content)) |> Effect.orDie(%)
 
 /** Brings branch `input.branch`'s Smithers branch and working copy to GitHub's head, as the module comment says. */
 export const resync = (input: Resyncing) =>
@@ -158,30 +157,28 @@ export const resync = (input: Resyncing) =>
       namespace: "ephemeral",
     }
     const idOf = (name: string) =>
-      Uuid.v5(RESYNC_NAMESPACE, `${key}:${name}`).pipe(Effect.provide(WebCrypto.layer), Effect.orDie)
+      Uuid.v5(RESYNC_NAMESPACE, `${key}:${name}`) |> Effect.provide(%, WebCrypto.layer) |> Effect.orDie(%)
     // Each attempt's calls are its own: every one can run again, and a call an earlier attempt lost stays lost.
     const attempt = try Clock.currentTimeMillis
     const call = (name: string, request: SandboxTools.Call) =>
-      Effect.flatMap(idOf(`${onto}:${attempt}:${name}`), (callId) => machines.tool(machine, actorId, callId, request)).pipe(
-        Effect.map((ran) => ran.result),
-      )
+      Effect.flatMap(idOf(`${onto}:${attempt}:${name}`), (callId) => machines.tool(machine, actorId, callId, request))
+        |> Effect.map(%, (ran) => ran.result)
     /** A machine that refused the call or couldn't check the branch out refuses the resync; one that didn't answer, retried. */
     const failureOf = (error: { readonly _tag: string }) =>
       error._tag === "@smthrs/mvp/branch/CheckoutFailed" || error._tag === "@smthrs/sandbox/SandboxTools/ToolRefused"
         ? new ResyncRefused({ failure: "invalid" })
         : new ResyncUnavailable({})
-    const tool = (name: string, request: SandboxTools.Call) => call(name, request).pipe(Effect.mapError(failureOf))
+    const tool = (name: string, request: SandboxTools.Call) => call(name, request) |> Effect.mapError(%, failureOf)
     const rebase = effect (name: string, options: SandboxTools.RebaseOptions) => {
       const request = try Effect.sync(() => SandboxTools.rebaseCall(options))
       const result = try tool(name, request)
-      return try SandboxTools.rebased(result as typeof SandboxTools.RunResult.Type).pipe(
+      return try (SandboxTools.rebased(result as typeof SandboxTools.RunResult.Type)
         // `not_found`: the ref's move hasn't reached the machine's fetch yet. Tried again, as an outage is.
-        Effect.mapError((error) =>
+        |> Effect.mapError(%, (error) =>
           error._tag === "@smthrs/sandbox/SandboxTools/ToolRefused" && error.reason === "not_a_repository"
             ? new ResyncRefused({ failure: "invalid" })
             : new ResyncUnavailable({})
-        ),
-      )
+        ))
     }
     const listed = effect (name: string, count: number) => {
       if (count === 0) return [] as ReadonlyArray<string>
@@ -195,17 +192,16 @@ export const resync = (input: Resyncing) =>
      * reads it only in part, which is no text's contents.
      */
     const fileOf = (name: string, path: string) =>
-      call(name, { tool: "read", path }).pipe(
-        Effect.map((result) => {
+      call(name, { tool: "read", path })
+        |> Effect.map(%, (result) => {
           const read = result as typeof SandboxTools.ReadResult.Type
           return read.truncated ? Option.none<string>() : Option.some(read.content)
-        }),
-        Effect.catchIf(
+        })
+        |> Effect.catchIf(%,
           (error) => error._tag === "@smthrs/sandbox/SandboxTools/ToolRefused" && error.reason === "not_found",
           () => Effect.succeed(Option.some("")),
-        ),
-        Effect.mapError(failureOf),
-      )
+        )
+        |> Effect.mapError(%, failureOf)
     const conflicted = (paths: ReadonlyArray<string>) =>
       effect {
         try sql`
@@ -216,19 +212,16 @@ export const resync = (input: Resyncing) =>
       }
 
     // 1. The Smithers branch to GitHub's head, where the machine's scoped fetch finds it.
-    try forge.move(repository, branch.name, onto).pipe(
-      Effect.catchTag("CreateRefused", (refused) =>
+    try (forge.move(repository, branch.name, onto)
+      |> Effect.catchTag(%, "CreateRefused", (refused) =>
         refused.code === "not_found"
           // The mirror hasn't synced GitHub's head yet: ask it to, then try again shortly.
-          ? forge.pull(repository).pipe(
-            Effect.catchTag("CreateRefused", (pulled) =>
-              Effect.logWarning("branch.resync").pipe(
-                Effect.annotateLogs({ writeId: key, outcome: "mirror_pull_failed", errorCode: pulled.code }),
-              )),
-            Effect.andThen(Effect.fail(new ResyncUnavailable({ retryAfterMillis: MIRROR_WAIT_MS }))),
-          )
-          : Effect.fail(refused.code === "unavailable" ? new ResyncUnavailable({}) : new ResyncRefused({ failure: "invalid" }))),
-    )
+          ? (forge.pull(repository)
+            |> Effect.catchTag(%, "CreateRefused", (pulled) =>
+              Effect.logWarning("branch.resync")
+                |> Effect.annotateLogs(%, { writeId: key, outcome: "mirror_pull_failed", errorCode: pulled.code }))
+            |> Effect.andThen(%, Effect.fail(new ResyncUnavailable({ retryAfterMillis: MIRROR_WAIT_MS }))))
+          : Effect.fail(refused.code === "unavailable" ? new ResyncUnavailable({}) : new ResyncRefused({ failure: "invalid" }))))
 
     // 2. The plan, which changes nothing. Texts an earlier attempt recorded still come along.
     const plan = try rebase("plan", { branch: branch.name, onto })
@@ -294,27 +287,25 @@ export const resync = (input: Resyncing) =>
         WHERE branch_id = ${branch.branchId}::uuid`
     })
     return (typed.length > 0 ? { state: "conflict", paths: typed } : { state: "synced", sha: onto }) satisfies Resynced
-  }.pipe(
+  }
     // Postgres didn't answer: tried again, as the machine's outage is.
-    Effect.mapError((error) => SqlError.isSqlError(error) ? new ResyncUnavailable({}) : error),
-    Effect.tap((resynced) =>
+    |> Effect.mapError(%, (error) => SqlError.isSqlError(error) ? new ResyncUnavailable({}) : error)
+    |> Effect.tap(%, (resynced) =>
       effect {
         try Metric.update(Metric.withAttributes(resyncs, { outcome: resynced.state }), 1)
-        try Effect.logWithLevel(resynced.state === "synced" ? "Info" : "Warn")("branch.resync").pipe(
-          Effect.annotateLogs({
+        try (Effect.logWithLevel(resynced.state === "synced" ? "Info" : "Warn")("branch.resync")
+          |> Effect.annotateLogs(%, {
             writeId: input.key,
             outcome: resynced.state,
             ...(resynced.state === "conflict" ? { files: resynced.paths.length } : {}),
-          }),
-        )
+          }))
       }
-    ),
-    Effect.tapError((error) =>
+    )
+    |> Effect.tapError(%, (error) =>
       effect {
         const outcome = error._tag === "@smthrs/mvp/branch/ResyncRefused" ? error.failure : "unavailable"
         try Metric.update(Metric.withAttributes(resyncs, { outcome }), 1)
-        try Effect.logWarning("branch.resync").pipe(Effect.annotateLogs({ writeId: input.key, outcome, errorCode: codeOf(error) }))
+        try (Effect.logWarning("branch.resync") |> Effect.annotateLogs(%, { writeId: input.key, outcome, errorCode: codeOf(error) }))
       }
-    ),
-    Effect.withSpan("branch.resync", { attributes: { "smithers.github.write": input.key } }),
-  )
+    )
+    |> Effect.withSpan(%, "branch.resync", { attributes: { "smithers.github.write": input.key } })

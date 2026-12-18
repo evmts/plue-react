@@ -7,7 +7,7 @@ import { run, Int } from "./run.vibe"
 
 // An invalid id must be refused before this deliberately faulty service can run.
 const unreachable = HttpClient.make(() => Effect.die("invalid-id network escape"))
-const live = Layer.merge(LiveFactory("https://api.invalid"), LiveRead("https://api.invalid")).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, unreachable)))
+const live = Layer.merge(LiveFactory("https://api.invalid"), LiveRead("https://api.invalid")) |> Layer.provide(%, Layer.succeed(HttpClient.HttpClient, unreachable))
 
 it.live("protocol/invalid-id-never-reaches-network", () => run("protocol/invalid-id-never-reaches-network", Schema.Struct({ id: Schema.Literals(["", "\ud800", "\udfff", "x".repeat(129)]), operation: Int }), ({ id, operation }) => effect {
   provide live {

@@ -149,13 +149,11 @@ export const RecheckRole = Flow.make("auth/RecheckRole", {
   success: Checked,
   error: RoleCheckFailed,
   body: Node.capture({}, (request) =>
-    RedeemRefresh.call(request).pipe(
-      Node.bindPlanned(Node.capture({}, (redemption) =>
-        StoreTokens.call({ sessionId: request.sessionId, redemption }).pipe(
-          Node.andThen(CheckRole.call({ sessionId: request.sessionId, redemption })),
-        ))),
-      Node.catch({ onFailure: () => KeepRole.call(request) }),
-    )),
+    RedeemRefresh.call(request)
+      |> Node.bindPlanned(%, Node.capture({}, (redemption) =>
+        StoreTokens.call({ sessionId: request.sessionId, redemption })
+          |> Node.andThen(%, CheckRole.call({ sessionId: request.sessionId, redemption }))))
+      |> Node.catch(%, { onFailure: () => KeepRole.call(request) })),
 })
 
 /** What the check needs besides Postgres: the session keys, GitHub, and the repository roles are read on. */
@@ -200,10 +198,9 @@ export const redeem = effect (sessionId: string, services: Services) => {
   if (Option.isNone(refreshToken) || held.refreshDigest === null) {
     return { kind: "unusable", gen: held.tokenGen, presented: held.refreshDigest } satisfies Redemption
   }
-  const tokens = try github.refresh(refreshToken.value).pipe(
-    Effect.map(Option.some),
-    Effect.catchIf(isRejected, () => Effect.succeedNone),
-  )
+  const tokens = try (github.refresh(refreshToken.value)
+    |> Effect.map(%, Option.some)
+    |> Effect.catchIf(%, isRejected, () => Effect.succeedNone))
   if (Option.isNone(tokens)) return { kind: "refused", gen: held.tokenGen, presented: held.refreshDigest } satisfies Redemption
   const next = tokens.value
   return {
@@ -234,7 +231,7 @@ export const store = effect (sessionId: string, redemption: Redemption, services
   if (pairDigest === undefined) throw new RoleCheckFailed({ reason: "database" })
   const result = try SessionStore.replaceTokens(sessionId, redemption.presented, { ...redemption.tokens, pairDigest }, redemption.gen ?? 0)
   try Metric.update(Metric.withAttributes(tokenStores, { outcome: result.outcome }), 1)
-  try Effect.logInfo("auth.token_store").pipe(Effect.annotateLogs({ outcome: result.outcome }))
+  try (Effect.logInfo("auth.token_store") |> Effect.annotateLogs(%, { outcome: result.outcome }))
   if (result.outcome === "abandoned_enqueued") {
     const sql = try SqlClient.SqlClient
     const [row] = try sql<{ id: string }>`SELECT id FROM github_token_cleanups WHERE pair_digest = ${pairDigest} AND finished_at IS NULL`
@@ -268,10 +265,9 @@ export const check = effect (sessionId: string, redemption: Redemption, services
   const access = try Effect.option(keys.open(held.access, sealContext(sessionId, "github_access")))
   if (Option.isNone(access)) return try end("unreadable")
   const generation = try SessionStore.roleObservation
-  const permission = try github.permission(access.value, repository).pipe(
-    Effect.map(Option.some),
-    Effect.catchIf(isRejected, () => Effect.succeedNone),
-  )
+  const permission = try (github.permission(access.value, repository)
+    |> Effect.map(%, Option.some)
+    |> Effect.catchIf(%, isRejected, () => Effect.succeedNone))
   if (Option.isNone(permission)) return try end("github_refused")
   const observed = try Effect.sync(() => roleOf(permission.value))
   const role = try SessionStore.setRole(sessionId, observed, generation, held.tokenGen)
@@ -298,29 +294,27 @@ const recorded = <A extends { readonly outcome: string } | { readonly kind: stri
   effect: A!unknown!SqlClient.SqlClient,
   database: Layer.Layer<SqlClient.SqlClient, E, R>,
 ) =>
-  effect.pipe(
-    Effect.provide(database),
-    Effect.tapError((error) =>
+  effect
+    |> Effect.provide(%, database)
+    |> Effect.tapError(%, (error) =>
       Effect.andThen(
         Metric.update(Metric.withAttributes(roleChecks, { step, outcome: "failed" }), 1),
-        Effect.logWarning("auth.role_check").pipe(
-          Effect.annotateLogs({ sessionId, step, outcome: "failed", errorCode: codeOf(error) }),
-        ),
+        Effect.logWarning("auth.role_check")
+          |> Effect.annotateLogs(%, { sessionId, step, outcome: "failed", errorCode: codeOf(error) }),
       )
-    ),
-    Effect.mapError(failed),
-    Effect.tap((result) => {
+    )
+    |> Effect.mapError(%, failed)
+    |> Effect.tap(%, (result) => {
       const outcome = "kind" in result ? result.kind : result.outcome
       const role = "role" in result ? { role: (result.role as string | null) ?? "none" } : {}
       return Effect.andThen(
         Metric.update(Metric.withAttributes(roleChecks, { step, outcome }), 1),
-        Effect.logInfo("auth.role_check").pipe(Effect.annotateLogs({ sessionId, step, outcome, ...role })),
+        Effect.logInfo("auth.role_check") |> Effect.annotateLogs(%, { sessionId, step, outcome, ...role }),
       )
-    }),
-    withSpan("auth.role_check", {
+    })
+    |> withSpan(%, "auth.role_check", {
       attributes: { "smithers.auth.session_id": sessionId, "smithers.auth.step": step },
-    }),
-  )
+    })
 
 /** The steps over `database` and `services`, each with its records. */
 export const steps = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, services: Services) => ({
@@ -348,5 +342,5 @@ export const registration = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E,
       CheckRole.toLayer(({ sessionId, redemption }) => implemented.check(sessionId, redemption)),
       KeepRole.toLayer(({ sessionId }) => implemented.keep(sessionId)),
     ),
-  ).pipe(Layer.provideMerge(Action.layerImplementations))
+  ) |> Layer.provideMerge(%, Action.layerImplementations)
 }

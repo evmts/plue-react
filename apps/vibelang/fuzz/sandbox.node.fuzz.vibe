@@ -182,7 +182,7 @@ it.live("sandbox/evicted-command", () => run("sandbox/evicted-command", Evicted,
   const storage = (try Effect.try(() => objectStorage())) as unknown as Sandboxes.SandboxStorage
   const evicted = try Effect.provide(Sandboxes.open(storage, held), mockPolicy(role))
   const started = (try Sandboxes.execute("h", storage, evicted, "start", "c-1", "op-1", 0, "")) as SandboxSnapshot
-  const running = try Effect.forkChild(Effect.result(evicted.command("c-1", "op-2", command, started.generation)).pipe(Effect.provide(mockPolicy(role))))
+  const running = fork (Effect.result(evicted.command("c-1", "op-2", command, started.generation)) |> Effect.provide(%, mockPolicy(role)))
   try Deferred.await(entered)
   const next = try Effect.provide(Sandboxes.open(storage, machines), mockPolicy(role))
   try Effect.provide(next.tick(), mockPolicy(role))
@@ -191,7 +191,7 @@ it.live("sandbox/evicted-command", () => run("sandbox/evicted-command", Evicted,
     return rows[0] !== undefined && (JSON.parse(rows[0].body) as { readonly pending: unknown }).pending === null
   })
   try Deferred.succeed(release, undefined)
-  const answered = try Fiber.join(running)
+  const answered = join running
   const replayed = try Effect.result(Sandboxes.execute("h", storage, next, "command", "c-1", "op-2", started.generation, command))
   const uncertain = (result: typeof answered | typeof replayed) => result._tag === "Failure" && result.failure._tag === "Unavailable" && result.failure.reason === "command-uncertain"
   return settled && uncertain(answered) && uncertain(replayed) && JSON.stringify(ran) === JSON.stringify(["op-2"])

@@ -22,23 +22,22 @@ export effect function makeMockSandboxes(role: Role, policy: Layer.Layer<Sandbox
   // The host arms an alarm only while a sandbox runs or an operation is pending (sandboxHost.vibe `arm`).
   const armed = try Ref.make<number | null>(null)
   const receipts = new Map<string, Receipt>()
-  const host = try Effect.provide(makeSandboxHost({ read: () => Ref.get(state), receipt: (id) => succeed(receipts.get(id)), write: (next, receipt) => sync(() => { if (receipt) receipts.set(receipt.request.operationId, receipt) }).pipe(Effect.andThen(Ref.set(state, next))), alarm: (at) => Ref.set(armed, at) }, machines), policy)
-  const registered = sandboxRegistration.pipe(
-    Layer.provideMerge(engine),
-    Layer.provide(Layer.succeed(SandboxHost, host)),
-    Layer.provide(WebCrypto.layer),
-  )
+  const host = try Effect.provide(makeSandboxHost({ read: () => Ref.get(state), receipt: (id) => succeed(receipts.get(id)), write: (next, receipt) => sync(() => { if (receipt) receipts.set(receipt.request.operationId, receipt) }) |> Effect.andThen(%, Ref.set(state, next)), alarm: (at) => Ref.set(armed, at) }, machines), policy)
+  const registered = sandboxRegistration
+    |> Layer.provideMerge(%, engine)
+    |> Layer.provide(%, Layer.succeed(SandboxHost, host))
+    |> Layer.provide(%, WebCrypto.layer)
   const context = try Layer.build(registered)
   const runtime = Context.get(context, FlowRuntime.FlowRuntime)
   // The real clock's alarm is a scoped fiber in product mock mode, never a backend or model. It meters only when the
   // host's alarm is due, as the live object's storage alarm does, so an idle page runs no flow.
   let ticks = 0
-  try Effect.forkScoped(Effect.forever(effect {
+  fork.scoped Effect.forever(effect {
     try sleep("1 second")
     const at = try Ref.get(armed)
     if (at === null || at > (try Clock.currentTimeMillis)) return
     try Effect.ignore(runtime.execute(SandboxMeter, { executionId: `meter/${++ticks}`, payload: {} }))
-  }))
+  })
 
   const service: Pick<Factory.Shape, "sandbox" | "startSandbox" | "stopSandbox" | "sandboxCommand"> = {
     sandbox: effect (conversation) => {

@@ -137,20 +137,19 @@ export const TerminalOpen = Flow.make("terminal/Open", {
   body: Node.capture(
     { admit: Admit.name, wake: Wake.name, session: Session.name, failed: Failed.name, record: Record.name },
     ({ terminalId, ownerId, branch }) =>
-      Admit.call({ terminalId, ownerId, branch }).pipe(
-        Node.bindPlanned(Node.capture({ wake: Wake.name }, () => Wake.call({ branch, ownerId }))),
-        Node.bindPlanned(Node.capture({ session: Session.name }, (woken: Planned.Planned<{ readonly generation: number }>) =>
-          Session.call({ branchId: branch.branchId, terminalId, ownerId, generation: woken.generation }))),
-        Node.catch({
+      Admit.call({ terminalId, ownerId, branch })
+        |> Node.bindPlanned(%, Node.capture({ wake: Wake.name }, () => Wake.call({ branch, ownerId })))
+        |> Node.bindPlanned(%, Node.capture({ session: Session.name }, (woken: Planned.Planned<{ readonly generation: number }>) =>
+          Session.call({ branchId: branch.branchId, terminalId, ownerId, generation: woken.generation })))
+        |> Node.catch(%, {
           onFailure: Node.capture(
             { failed: Failed.name },
             (error: Planned.Planned<SandboxUnavailable | CheckoutFailed | NoSandboxFree | AdmitUnavailable>) =>
               Failed.call({ error }),
           ),
-        }),
-        Node.bindPlanned(Node.capture({ record: Record.name }, (outcome: Planned.Planned<Outcome>) =>
+        })
+        |> Node.bindPlanned(%, Node.capture({ record: Record.name }, (outcome: Planned.Planned<Outcome>) =>
           Record.call({ terminalId, outcome }))),
-      ),
   ),
 })
 
@@ -199,34 +198,30 @@ export const steps = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) =>
     effect {
       const slot = try Effect.sync(() => ({ branchId: branch.branchId, personId: Budget.personOf(ownerId), kind: Budget.kindOf(branch) }))
       const admission = try Budget.observedAdmit(slot, database)
-      try markAdmission(terminalId, admission._tag === "Waiting").pipe(Effect.provide(database))
+      try (markAdmission(terminalId, admission._tag === "Waiting") |> Effect.provide(%, database))
       return admission
-    }.pipe(
-      Effect.mapError(() => new AdmitUnavailable()),
-      Effect.flatMap((admission) =>
+    }
+      |> Effect.mapError(%, () => new AdmitUnavailable())
+      |> Effect.flatMap(%, (admission) =>
         admission._tag === "Waiting" ? Effect.fail(new NoSandboxFree()) : Effect.succeed({ awake: admission.awake })
-      ),
-      Effect.withSpan("terminal.admit", { attributes: { "smithers.terminal.id": terminalId } }),
-    )
+      )
+      |> Effect.withSpan(%, "terminal.admit", { attributes: { "smithers.terminal.id": terminalId } })
 
   const wake = ({ branch, ownerId }: typeof Wake.payloadSchema.Type) =>
-    Effect.flatMap(Sandboxes, (sandboxes) => sandboxes.wake(branch, ownerId)).pipe(
-      Effect.tap(({ generation }) =>
-        Effect.logInfo("terminal.open.wake").pipe(Effect.annotateLogs({ branchId: branch.branchId, generation }))
-      ),
-      Effect.tapError((error) =>
-        Effect.logWarning("terminal.open.wake").pipe(
-          Effect.annotateLogs({ branchId: branch.branchId, errorCode: codeOf(error) }),
-        )
-      ),
-      Effect.withSpan("sandbox.wake", { attributes: { "smithers.branch.id": branch.branchId } }),
-    )
+    Effect.flatMap(Sandboxes, (sandboxes) => sandboxes.wake(branch, ownerId))
+      |> Effect.tap(%, ({ generation }) =>
+        Effect.logInfo("terminal.open.wake") |> Effect.annotateLogs(%, { branchId: branch.branchId, generation })
+      )
+      |> Effect.tapError(%, (error) =>
+        Effect.logWarning("terminal.open.wake")
+          |> Effect.annotateLogs(%, { branchId: branch.branchId, errorCode: codeOf(error) })
+      )
+      |> Effect.withSpan(%, "sandbox.wake", { attributes: { "smithers.branch.id": branch.branchId } })
 
   const session = ({ branchId, terminalId, ownerId, generation }: typeof Session.payloadSchema.Type) =>
-    Effect.flatMap(Sandboxes, (sandboxes) => sandboxes.session(branchId, terminalId, ownerId)).pipe(
-      Effect.as<Outcome>({ status: "open", generation }),
-      Effect.withSpan("terminal.session", { attributes: { "smithers.terminal.id": terminalId } }),
-    )
+    Effect.flatMap(Sandboxes, (sandboxes) => sandboxes.session(branchId, terminalId, ownerId))
+      |> Effect.as<Outcome>({ status: "open", generation })(%)
+      |> Effect.withSpan(%, "terminal.session", { attributes: { "smithers.terminal.id": terminalId } })
 
   const failed = ({ error }: typeof Failed.payloadSchema.Type) =>
     Effect.succeed<Outcome>({
@@ -235,10 +230,10 @@ export const steps = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) =>
     })
 
   const settle = ({ terminalId, outcome }: typeof Record.payloadSchema.Type) =>
-    record(terminalId, outcome).pipe(
-      Effect.provide(database),
-      Effect.mapError(() => new RecordUnavailable()),
-      Effect.tap(({ recorded }) =>
+    record(terminalId, outcome)
+      |> Effect.provide(%, database)
+      |> Effect.mapError(%, () => new RecordUnavailable())
+      |> Effect.tap(%, ({ recorded }) =>
         Effect.andThen(
           recorded
             ? Metric.update(
@@ -246,17 +241,15 @@ export const steps = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) =>
               1,
             )
             : Effect.void,
-          Effect.logWithLevel(outcome.status === "open" ? "Info" : "Warn")("terminal.open").pipe(
-            Effect.annotateLogs({
+          Effect.logWithLevel(outcome.status === "open" ? "Info" : "Warn")("terminal.open")
+            |> Effect.annotateLogs(%, {
               terminalId,
               outcome: outcome.status === "open" ? "open" : outcome.failure,
               recorded,
             }),
-          ),
         )
-      ),
-      Effect.withSpan("terminal.open", { attributes: { "smithers.terminal.id": terminalId } }),
-    )
+      )
+      |> Effect.withSpan(%, "terminal.open", { attributes: { "smithers.terminal.id": terminalId } })
 
   return { admit, wake, session, failed, settle }
 }
@@ -273,5 +266,5 @@ export const registration = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E,
       Failed.toLayer(implementation.failed),
       Record.toLayer(implementation.settle),
     ),
-  ).pipe(Layer.provideMerge(Action.layerImplementations))
+  ) |> Layer.provideMerge(%, Action.layerImplementations)
 }

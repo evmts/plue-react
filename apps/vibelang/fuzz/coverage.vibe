@@ -29,7 +29,7 @@ export effect function main() {
   const path = try Path.Path
   const root = try path.fromFileUrl(new URL("../", import.meta.url))
   // `pnpm fuzz:affected` skips the browser phase when it reaches no changed source, and reports only those sources.
-  const browser = try Config.Boolean("FUZZ_BROWSER").pipe(Config.withDefault(true))
+  const browser = try (Config.Boolean("FUZZ_BROWSER") |> Config.withDefault(%, true))
   const reportFiles = try Config.option(Config.String("FUZZ_REPORT_FILES"))
   const scope = Option.map(reportFiles, (text) => new Set(text.split(/\s+/).filter((word) => word !== "").map((file) => path.join(root, file))))
   // The changed sources' entries only, before merging: merging every source cost 49 s on a box (0015).
@@ -52,7 +52,7 @@ export effect function main() {
   const context = try Effect.try(() => createContext({ dir: directory, coverageMap: coverage }))
   for (const format of ["text", "json-summary", "html", "lcovonly"]) try Effect.try(() => reports.create(format as "text").execute(context))
   // One shard of `pnpm fuzz:affected --boxes` (FUZZ_SHARD) gates nothing: the coordinator gates the shards' sum.
-  const shard = try Config.Boolean("FUZZ_SHARD").pipe(Config.withDefault(false))
+  const shard = try (Config.Boolean("FUZZ_SHARD") |> Config.withDefault(%, false))
   if (shard) return
   let missed = 0
   for (const file of coverage.files()) {

@@ -29,11 +29,13 @@ let execution = 0
 
 /** The host as production runs it: one step of the durable wiki flow. */
 effect function throughFlow(host: WikiHost.Shape, request: WikiRequest) {
-  const context = try Layer.build(wikiEditRegistration.pipe(Layer.provideMerge(FlowEngine.layerMemory), Layer.provide(Layer.succeed(WikiHost, host))))
+  const context = try Layer.build(wikiEditRegistration
+    |> Layer.provideMerge(%, FlowEngine.layerMemory)
+    |> Layer.provide(%, Layer.succeed(WikiHost, host)))
   const engine = Context.get(context, FlowRuntime.FlowRuntime)
   execution += 1
   const flow = wikiEditFlows.find(entry => entry._tag === `vibelang/wiki/${request.op}`)!
-  return try Effect.result(engine.execute(flow, { executionId: `wiki/boundary/${execution}`, payload: request }).pipe(Effect.provide(WebCrypto.layer)))
+  return try Effect.result(engine.execute(flow, { executionId: `wiki/boundary/${execution}`, payload: request }) |> Effect.provide(%, WebCrypto.layer))
 }
 
 /** The host against a real loopback origin that refuses every request with `status`. */
@@ -44,7 +46,7 @@ effect function hostOutcome(request: WikiRequest, authority: WikiAuthority.Shape
       try HttpServer.serveEffect(succeed(HttpServerResponse.jsonUnsafe({ message: "refused" }, { status })))
       const address = server.address
       const api = address._tag === "UnixPathAddress" ? "http://localhost" : `http://127.0.0.1:${address.port}`
-      const host = try githubWikiHost({ ...noRepo, api }, storage, () => fresh).pipe(Effect.provideService(WikiAuthority, authority))
+      const host = try (githubWikiHost({ ...noRepo, api }, storage, () => fresh) |> Effect.provideService(%, WikiAuthority, authority))
       return try throughFlow(host, request)
     }
   })
@@ -133,7 +135,9 @@ describe("the GitHub host refuses before it writes", () => {
         try HttpServer.serveEffect(succeed(HttpServerResponse.jsonUnsafe({ message: "refused" }, { status: 403 })))
         const address = server.address
         const api = address._tag === "UnixPathAddress" ? "http://localhost" : `http://127.0.0.1:${address.port}`
-        const host = try githubWikiHost({ ...noRepo, api }).pipe(Effect.provideService(WikiAuthority, authority), Effect.provideService(WikiWriter, writer))
+        const host = try (githubWikiHost({ ...noRepo, api })
+          |> Effect.provideService(%, WikiAuthority, authority)
+          |> Effect.provideService(%, WikiWriter, writer))
         return try throughFlow(host, edit({ op: "draft", text: "Add a section" }))
       }
     })
@@ -195,11 +199,10 @@ effect function served(host: WikiHost.Shape, principal: Principal | undefined = 
   const storage = try Effect.try(() => objectStorage()) as unknown as Storage
   const server = try HttpServer.HttpServer
   try HttpServer.serveEffect(effect {
-    return try serveWiki("wiki-boundary", storage).pipe(
-      Effect.provideService(WikiAuthority, authorityOf(principal)),
-      Effect.provideService(WikiHost, host),
-      Effect.provide(FetchHttpClient.layer),
-    )
+    return try (serveWiki("wiki-boundary", storage)
+      |> Effect.provideService(%, WikiAuthority, authorityOf(principal))
+      |> Effect.provideService(%, WikiHost, host)
+      |> Effect.provide(%, FetchHttpClient.layer))
   })
   const address = server.address
   return address._tag === "UnixPathAddress" ? "http://localhost" : `http://127.0.0.1:${address.port}`
@@ -208,7 +211,7 @@ effect function served(host: WikiHost.Shape, principal: Principal | undefined = 
 effect function send(origin: string, method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: string) {
   const client = try HttpClient.HttpClient
   const base = method === "GET" ? HttpClientRequest.get(origin + path) : method === "PUT" ? HttpClientRequest.put(origin + path) : method === "DELETE" ? HttpClientRequest.delete(origin + path) : HttpClientRequest.post(origin + path)
-  const response = try client.execute(body === undefined ? base : base.pipe(HttpClientRequest.bodyText(body, "application/json")))
+  const response = try client.execute(body === undefined ? base : (base |> HttpClientRequest.bodyText(%, body, "application/json")))
   const json = (response.json catch () => undefined) as { readonly reason?: string; readonly unwritten?: boolean; readonly role?: string } | undefined
   return { status: response.status, json, cache: response.headers["cache-control"] }
 }
@@ -266,9 +269,10 @@ describe("the wiki HTTP boundary refuses malformed requests", () => {
 
 describe("recovery of a failed execution", () => {
   const authority = authorityOf(will)
-  const running = (storage: Storage, hostFor: WikiHost.Shape, request: WikiRequest) => Effect.result(executeWiki("wiki-recovery", storage, request).pipe(
-    Effect.provideService(WikiAuthority, authority), Effect.provideService(WikiHost, hostFor), Effect.provide(FetchHttpClient.layer),
-  ))
+  const running = (storage: Storage, hostFor: WikiHost.Shape, request: WikiRequest) => Effect.result(executeWiki("wiki-recovery", storage, request)
+    |> Effect.provideService(%, WikiAuthority, authority)
+    |> Effect.provideService(%, WikiHost, hostFor)
+    |> Effect.provide(%, FetchHttpClient.layer))
   it.live("an explicit recovery retries a failed write once; a replay of it joins the receipt", () => scoped(effect {
     const storage = try Effect.try(() => objectStorage()) as unknown as Storage
     let attempts = 0
@@ -296,9 +300,10 @@ describe("recovery of a failed execution", () => {
     const storage = try Effect.try(() => objectStorage()) as unknown as Storage
     const badRecovery = try running(storage, failingHost("x"), edit({ key: "recover-3", recovery: "bad token!" }))
     const badKey = try running(storage, failingHost("x"), edit({ key: "bad key!" }))
-    const authorizing = try Effect.result(executeWiki("wiki-recovery", storage, edit({ key: "recover-4" })).pipe(
-      Effect.provideService(WikiAuthority, authorityOf(will, () => Effect.fail(new WikiFailure({ reason: "rate-limited" })))), Effect.provideService(WikiHost, failingHost("x")), Effect.provide(FetchHttpClient.layer),
-    ))
+    const authorizing = try Effect.result(executeWiki("wiki-recovery", storage, edit({ key: "recover-4" }))
+      |> Effect.provideService(%, WikiAuthority, authorityOf(will, () => Effect.fail(new WikiFailure({ reason: "rate-limited" }))))
+      |> Effect.provideService(%, WikiHost, failingHost("x"))
+      |> Effect.provide(%, FetchHttpClient.layer))
     try Effect.try(() => {
       expect(badRecovery).toMatchObject({ _tag: "Failure", failure: { reason: "invalid" } })
       expect(badKey).toMatchObject({ _tag: "Failure", failure: { reason: "invalid" } })

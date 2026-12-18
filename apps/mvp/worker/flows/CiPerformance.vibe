@@ -63,10 +63,9 @@ export const recommend = (seat?: Seat) => effect ({ measurements }: typeof Recom
     const model = try ModelStep.model({ name: "ops/RecommendCiChange/model", ...seat })
     // Only numbers and a closed signal enum. No repository name, source, logs,
     // branch names, user identifiers, revision or runner environment.
-    const result = try reviewer.read(measurements).pipe(
-      Effect.provide(Evaluator.layerFromSeat({ modelId: JUDGE_ROLE, model })),
-      Effect.result,
-    )
+    const result = try (reviewer.read(measurements)
+      |> Effect.provide(%, Evaluator.layerFromSeat({ modelId: JUDGE_ROLE, model }))
+      |> Effect.result(%))
     if (result._tag === "Success") {
       const choice = try sync(() => Classifier.confident(result.success.answers.experiment, 0.8))
       if (Option.isSome(choice) && choice.value !== "reproduce") {
@@ -81,9 +80,8 @@ export const recommend = (seat?: Seat) => effect ({ measurements }: typeof Recom
 }
 
 export const registration = (seat?: Seat) =>
-  Interpreter.layerWithImplementations(Review, Recommend.toLayer(recommend(seat))).pipe(
-    Layer.provideMerge(Action.layerImplementations),
-  )
+  Interpreter.layerWithImplementations(Review, Recommend.toLayer(recommend(seat)))
+    |> Layer.provideMerge(%, Action.layerImplementations)
 
 // One durable review per repository, flow and day. A repeat delivery or
 // concurrent settlement can neither spend twice nor fan out more executions.
@@ -91,10 +89,9 @@ export const reviewId = (repo: string, flow: string, day: number) =>
   Effect.try(() => "ci-review:" + digestSync(JSON.stringify([repo, flow, day])))
 
 export const launch = (starter: Flows.FlowStarter["Service"], executionId: string, runId: string, measurements: Trend) =>
-  starter.start(Review, { executionId, payload: { runId, measurements } }).pipe(
-    Effect.andThen(observe("started")),
-    Effect.catchTag("@smthrs/mvp/flows/StartConflict", () => observe("duplicate")),
-  )
+  starter.start(Review, { executionId, payload: { runId, measurements } })
+    |> Effect.andThen(%, observe("started"))
+    |> Effect.catchTag(%, "@smthrs/mvp/flows/StartConflict", () => observe("duplicate"))
 
 // Projected rows may settle hours after the work finished. Only the durable
 // engine clock measures execution. Missing or expired history stays quiet.
@@ -133,7 +130,7 @@ export const inspect = <E, R>(
       ORDER BY (r.id = c.id) DESC, r.created_at DESC, r.id LIMIT ${sampleSize}`
     const key = rows[0]
     if (!comparable(rows) || key?.execution !== execution) return try observe("quiet")
-    const times = try elapsed(rows.map(row => row.execution)).pipe(Effect.provide(engine))
+    const times = try (elapsed(rows.map(row => row.execution)) |> Effect.provide(%, engine))
     const current = times.get(execution)
     if (!current || times.size !== sampleSize) return try observe("missing")
     const signal = trend(rows.map(row => ({ failed: row.failed, seconds: times.get(row.execution)?.seconds ?? -1 })))
@@ -141,8 +138,7 @@ export const inspect = <E, R>(
       try observe(signal.signal)
       try launch(starter, try reviewId(key.repo, key.flow, current.day), key.id, signal)
     } else try observe("quiet")
-  }.pipe(
-    Effect.timeout("2 seconds"),
-    Effect.withSpan("ci.performance.inspect"),
-    Effect.catchCause(() => Effect.andThen(observe("failed"), Effect.logWarning("ci.performance.unavailable"))),
-  )
+  }
+    |> Effect.timeout(%, "2 seconds")
+    |> Effect.withSpan(%, "ci.performance.inspect")
+    |> Effect.catchCause(%, () => Effect.andThen(observe("failed"), Effect.logWarning("ci.performance.unavailable")))

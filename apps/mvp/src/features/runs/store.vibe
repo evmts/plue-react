@@ -37,7 +37,7 @@ import { codeOf } from "../../errorCode"
 type Reader = (
   runId: string,
   read: { readonly afterSeq?: number; readonly limit: number },
-) => Effect.Effect<Inspection, RemoteReadFailed | BrowserEngine.RequestRefused | BrowserEngine.EngineUnavailable>
+) => Inspection!(RemoteReadFailed | BrowserEngine.RequestRefused | BrowserEngine.EngineUnavailable)
 
 /** Where a run on Cloudflare is followed from: ChatApi's origin. */
 export interface RunsConfig {
@@ -164,7 +164,7 @@ export const readCode = (failure: unknown): string =>
  */
 const logRead = (act: Read | FollowingRead, outcome: string, startedAt: number, events?: number, failure?: unknown) =>
   effect {
-    try (outcome === "unavailable" ? Effect.logWarning : Effect.logDebug)("run.read").pipe(Effect.annotateLogs({
+    try ((outcome === "unavailable" ? Effect.logWarning : Effect.logDebug)("run.read") |> Effect.annotateLogs(%, {
       feature: "runs",
       act,
       outcome,
@@ -192,20 +192,18 @@ const recordFollowing = (act: FollowingRead, failure: unknown, startedAt: number
  * `runs.repo_runs.load`.
  */
 export const repoRunsSynced = (rows: {
-  readonly restored: Effect.Effect<void, Collection.LoadFailed>
-  readonly preload: Effect.Effect<void, Collection.LoadFailed>
+  readonly restored: void!Collection.LoadFailed
+  readonly preload: void!Collection.LoadFailed
 }) =>
   effect {
     // expected: restore failures are logged by Collection
     try Effect.ignore(rows.restored)
-    try rows.preload.pipe(
-      Effect.catch((failure) => effect {
+    try (rows.preload
+      |> Effect.catch(%, (failure) => effect {
         const errorCode = try Effect.sync(() => codeOf(failure))
-        try Effect.logWarning("runs.repo_runs.load").pipe(
-          Effect.annotateLogs({ feature: "runs", outcome: "failed", errorCode }),
-        )
-      }),
-    )
+        try (Effect.logWarning("runs.repo_runs.load")
+          |> Effect.annotateLogs(%, { feature: "runs", outcome: "failed", errorCode }))
+      }))
   }
 
 /**
@@ -234,9 +232,9 @@ export class RunsStore extends Context.Service<
     readonly cloudRuns: Collection.Collection<CloudRun, string>
     readonly cloudList: Effect.Success<ReturnType<typeof cloudRunsQuery>>
     /** Reads the runs on Cloudflare again; a read that fails keeps what the list showed. */
-    readonly readCloud: Effect.Effect<void>
+    readonly readCloud: void!!
     /** Starts `readCloud` in the store's scope and returns at once: the list's route never waits for ChatApi. */
-    readonly loadCloud: Effect.Effect<void>
+    readonly loadCloud: void!!
     /**
      * The repositories' runs on Cloudflare (docs/features/actions.md), as the device holds them: empty until a list
      * opens (`openRepoRuns`), then synced by Electric and kept on the device.
@@ -245,33 +243,33 @@ export class RunsStore extends Context.Service<
     /** The repositories whose runs have loaded: until then a list of none says nothing (`repoRunsLoaded`). */
     readonly repoRunsLoaded: Effect.Success<ReturnType<typeof repoRunsLoadedQuery>>
     /** Starts syncing this repository's runs, once per repository. */
-    readonly openRepoRuns: (owner: string, name: string) => Effect.Effect<void>
+    readonly openRepoRuns: (owner: string, name: string) => void!!
     /** The runs page's Run form (docs/features/actions.md#running-a-flow-by-hand). */
     readonly form: Collection.Collection<RepoRunForm, string>
     readonly formRow: Effect.Success<ReturnType<typeof formQuery>>
     /** Reads `repo`'s flows a person runs by hand into the form, choosing none. */
-    readonly loadRepoFlows: (repo: RepoName) => Effect.Effect<void>
+    readonly loadRepoFlows: (repo: RepoName) => void!!
     /** Chooses `flow` and reads its form at the form's branch's head. */
-    readonly chooseRepoFlow: (flow: string, token?: string) => Effect.Effect<void>
+    readonly chooseRepoFlow: (flow: string, token?: string) => void!!
     /** Sets the branch a run starts at; `chooseRepoFlow` reads the form there. */
-    readonly setRunRef: (ref: string) => Effect.Effect<void>
+    readonly setRunRef: (ref: string) => void!!
     /** The page left: a Run still in flight no longer moves this tab. */
-    readonly closeRepoRuns: Effect.Effect<void>
-    readonly loadRun: (runId: string, repo: RepoName | null) => Effect.Effect<void>
-    readonly beginRoute: (runId: string) => Effect.Effect<void>
-    readonly rendered: (runId: string) => Effect.Effect<void>
-    readonly readRun: (runId: string) => Effect.Effect<void>
-    readonly readList: Effect.Effect<void>
-    readonly warmList: Effect.Effect<void>
-    readonly readMore: (runId: string) => Effect.Effect<void>
+    readonly closeRepoRuns: void!!
+    readonly loadRun: (runId: string, repo: RepoName | null) => void!!
+    readonly beginRoute: (runId: string) => void!!
+    readonly rendered: (runId: string) => void!!
+    readonly readRun: (runId: string) => void!!
+    readonly readList: void!!
+    readonly warmList: void!!
+    readonly readMore: (runId: string) => void!!
     /**
      * Follows a run on Cloudflare (`isRemoteRun`, or one `cloud` marked) for as long as the store lives: each change of
      * its row in the engine's change feed reads it again while the page shows it, and, for a repository's run, each run
      * it started too. Once per run; a local run needs none.
      */
-    readonly follow: (runId: string) => Effect.Effect<void>
+    readonly follow: (runId: string) => void!!
     /** Marks `runId` a repository's run, read and followed on Cloudflare (docs/features/actions.md). */
-    readonly cloud: (runId: string) => Effect.Effect<void>
+    readonly cloud: (runId: string) => void!!
   }
 >()("@smthrs/mvp/runs/RunsStore") {
   /**
@@ -315,7 +313,7 @@ export class RunsStore extends Context.Service<
       })
 
       const generations = new Map<string, number>()
-      const readRun = (runId: string, changed?: ReadonlySet<string>): Effect.Effect<void> =>
+      const readRun = (runId: string, changed?: ReadonlySet<string>): void!! =>
         effect {
           const held = Option.getOrThrow(try view.get(VIEW))
           if (held.runId === runId && held.at != null) return
@@ -432,7 +430,7 @@ export class RunsStore extends Context.Service<
             // Cloudflare may name its repository. One read of it at a time for each such run.
             if (owner.repoId === undefined && owner.personal === undefined && owner.system !== true && !placing.has(runId)) {
               placing.add(runId)
-              try Effect.forkIn(readCloud.pipe(Effect.ensuring(Effect.sync(() => placing.delete(runId)))), scope, { startImmediately: true })
+              try Effect.forkIn(readCloud |> Effect.ensuring(%, Effect.sync(() => placing.delete(runId))), scope, { startImmediately: true })
             }
             // A run on Cloudflare is never one of this device's runs.
             if (!onCloud(runId)) try put(runs, rowOf(inspection.run))
@@ -469,7 +467,7 @@ export class RunsStore extends Context.Service<
             try put(pages, { ...shown.value, childReads: "unavailable" })
           }
           try recordRead("run", state, startedAt, undefined, failure)
-        }.pipe(Effect.orDie)
+        } |> Effect.orDie(%)
 
       const readMore = (runId: string) =>
         effect {
@@ -499,7 +497,7 @@ export class RunsStore extends Context.Service<
             more: [...more.values()].sort((a, b) => a.seq - b.seq),
             hasMore: latestEnd >= read.success.journal.nextSeq ? latest.value.hasMore : read.success.journal.hasMore,
           })
-        }.pipe(Effect.orDie)
+        } |> Effect.orDie(%)
 
       const readList = effect {
         const startedAt = try Clock.currentTimeMillis
@@ -534,7 +532,7 @@ export class RunsStore extends Context.Service<
           .filter((row) => !outcomeRead.has(`${row.id}@${row.seq}`))
         for (const row of unknown) outcomeRead.add(`${row.id}@${row.seq}`)
         if (unknown.length > 0) try Effect.forkIn(Effect.forEach(unknown, readOutcome, { discard: true }), scope)
-      }.pipe(Effect.orDie)
+      } |> Effect.orDie(%)
 
       /** Runs whose result one read already established or tried, by id and journal version. */
       const outcomeRead = new Set<string>()
@@ -551,7 +549,7 @@ export class RunsStore extends Context.Service<
           if (outcome === undefined) return
           try put(runs, { ...current.value, outcome })
           try recordRead("outcome", "read", startedAt)
-        }.pipe(Effect.orDie)
+        } |> Effect.orDie(%)
 
       // A hover reads the engine without opening the page. Its click reuses that snapshot; concurrent hovers share
       // the read, and engine events below invalidate it even while the list is hidden.
@@ -562,24 +560,24 @@ export class RunsStore extends Context.Service<
       })
 
       // Presentation clock only: no engine polling, dispatch, retry or background job.
-      try Stream.tick(Duration.seconds(1)).pipe(
-        Stream.runForEach(() => effect {
+      try (Stream.tick(Duration.seconds(1))
+        |> Stream.runForEach(%, () => effect {
           const current = Option.getOrThrow(try view.get(VIEW))
           if (current.runId === null || current.at != null) return
           const now = try Clock.currentTimeMillis
-          try view.update(VIEW, (draft) => { draft.now = now }).pipe(Effect.orDie)
-        }), Effect.forkScoped,
-      )
+          try (view.update(VIEW, (draft) => { draft.now = now }) |> Effect.orDie(%))
+        })
+        |> Effect.forkScoped(%))
 
       // Every event the engine commits reads the open run, and the list while it shows, again.
-      try engine.events.pipe(
-        Stream.groupedWithin(Number.MAX_SAFE_INTEGER, FOLLOW_EVERY),
-        Stream.runForEach((events) =>
+      try (engine.events
+        |> Stream.groupedWithin(%, Number.MAX_SAFE_INTEGER, FOLLOW_EVERY)
+        |> Stream.runForEach(%, (events) =>
           effect {
-            try view.update(VIEW, (row) => {
+            try (view.update(VIEW, (row) => {
               row.listRevision = (row.listRevision ?? 0) + 1
               row.listReady = false
-            }).pipe(Effect.orDie)
+            }) |> Effect.orDie(%))
             const current = Option.getOrThrow(try view.get(VIEW))
             const executions = new Set(events.map((event) => event.executionId))
             if (current.runId !== null) try readRun(current.runId, executions)
@@ -589,16 +587,15 @@ export class RunsStore extends Context.Service<
               if (current.expanded != null && current.expanded !== current.runId) try readRun(current.expanded, executions)
             }
           }
-        ),
-        Effect.forkScoped,
-      )
+        )
+        |> Effect.forkScoped(%))
 
       // Each run on Cloudflare this tab opened, followed once: its row of the engine's change feed through Electric.
       const followed = new Set<string>()
       const following = try Semaphore.make(1)
       /** The pages each followed run's change reads again: its own, and those of the runs that started it. */
       const readers = new Map<string, Set<string>>()
-      const follow = (runId: string, rootId: string = runId): Effect.Effect<void> =>
+      const follow = (runId: string, rootId: string = runId): void!! =>
         Semaphore.withPermits(following, 1)(effect {
           if (!onCloud(rootId)) return
           const pagesOf = readers.get(runId) ?? new Set<string>()
@@ -610,7 +607,7 @@ export class RunsStore extends Context.Service<
           }
           followed.add(runId)
           try (attempt?.record("changes", "start") ?? Effect.void)
-          const changes = try ElectricCollection.make<RunChange>({
+          const changes = try (ElectricCollection.make<RunChange>({
             id: `remote-run:${runId}`,
             schema: RunChange,
             getKey: (row) => row.runId,
@@ -619,19 +616,19 @@ export class RunsStore extends Context.Service<
               url: `${config.origin}${REMOTE_RUN_SHAPE_ROUTE}?run=${encodeURIComponent(runId)}`,
               columnMapper: try Effect.sync(() => ElectricCollection.snakeCamelMapper()),
             },
-          }).pipe(Scope.provide(scope))
+          }) |> Scope.provide(%, scope))
           try (attempt?.record("changes", "ready") ?? Effect.void)
           let firstRows = true
           // The run moved on Cloudflare: read it again while the page shows it.
-          try changes.changes({ initial: true }).pipe(
-            Stream.tap((batch) => effect {
+          try (changes.changes({ initial: true })
+            |> Stream.tap(%, (batch) => effect {
               if (!firstRows || batch.length === 0) return
               firstRows = false
               try (attempt?.record("changes", "rows", batch.length) ?? Effect.void)
-            }),
-            Stream.filter((batch) => batch.length > 0),
-            Stream.groupedWithin(Number.MAX_SAFE_INTEGER, FOLLOW_EVERY),
-            Stream.runForEach(() =>
+            })
+            |> Stream.filter(%, (batch) => batch.length > 0)
+            |> Stream.groupedWithin(%, Number.MAX_SAFE_INTEGER, FOLLOW_EVERY)
+            |> Stream.runForEach(%, () =>
               effect {
                 const current = Option.getOrThrow(try view.get(VIEW))
                 const pagesOf = readers.get(runId)!
@@ -650,9 +647,8 @@ export class RunsStore extends Context.Service<
                 // A run the list shows moved: the list of runs on Cloudflare is read again.
                 if (listed) try readCloud
               }
-            ),
-            Effect.forkIn(scope, { startImmediately: true }),
-          )
+            )
+            |> Effect.forkIn(%, scope, { startImmediately: true }))
         })
 
       // The runs on Cloudflare this person may read, beside this device's own (ruling FLOW-13).
@@ -660,7 +656,7 @@ export class RunsStore extends Context.Service<
       /** The runs the list of runs on Cloudflare last showed: a change of one reads the list again. */
       const cloudListed = new Set<string>()
       const cloudReading = try Semaphore.make(1)
-      const readCloud: Effect.Effect<void> = Semaphore.withPermits(cloudReading, 1)(effect {
+      const readCloud: void!! = Semaphore.withPermits(cloudReading, 1)(effect {
         const startedAt = try Clock.currentTimeMillis
         const read = try Effect.result(cloudRunList(remote.list, auth))
         try view.update(VIEW, (row) => { row.cloudLoaded = true })
@@ -683,7 +679,7 @@ export class RunsStore extends Context.Service<
         const live = read.success.filter((run) => !settled(run.status)).slice(0, CLOUD_FOLLOWS)
         for (const run of live) try Effect.forkIn(follow(run.runId), scope, { startImmediately: true })
         try recordRead("cloud", "read", startedAt)
-      }.pipe(Effect.orDie))
+      } |> Effect.orDie(%))
 
       // A repository's runs sync only once a tab opens a repository's list: Electric's rows, kept on the device, shown
       // through a collection of this tab's that follows them.
@@ -740,11 +736,13 @@ export class RunsStore extends Context.Service<
           // Only the attribution: a read on its way meanwhile keeps what it wrote.
           if (owner.repoId !== page.repoId || owner.system !== page.system) try Effect.ignore(pages.update(page.id, (draft) => { draft.repoId = owner.repoId; draft.system = owner.system }))
         }
-      }.pipe(Effect.orDie)
-      try Stream.mergeAll(
+      } |> Effect.orDie(%)
+      try (Stream.mergeAll(
         [Stream.map(cloudRuns.changes(), () => undefined), Stream.map(shownRepoRuns.changes(), () => undefined)],
         { concurrency: "unbounded" },
-      ).pipe(Stream.runForEach(() => placeAgain), Effect.forkScoped({ startImmediately: true }))
+      )
+        |> Stream.runForEach(%, () => placeAgain)
+        |> Effect.forkScoped(%, { startImmediately: true }))
       /** `rows` as the repository authority allows them to show. */
       const gated = <A extends object & { readonly repoId?: string | null | undefined }>(
         rows: Source<A>,
@@ -788,7 +786,7 @@ export class RunsStore extends Context.Service<
         }],
       })
       const setForm = (fields: Partial<Omit<RepoRunForm, "id">>) =>
-        form.update(FORM, (draft) => void Object.assign(draft, fields)).pipe(Effect.asVoid, Effect.orDie)
+        form.update(FORM, (draft) => void Object.assign(draft, fields)) |> Effect.asVoid(%) |> Effect.orDie(%)
       // The latest read wins: a slower answer for an earlier choice changes nothing.
       const formGeneration = try Ref.make(0)
       const nextGeneration = Ref.updateAndGet(formGeneration, (n) => n + 1)
@@ -820,7 +818,7 @@ export class RunsStore extends Context.Service<
 
       const opening = try Semaphore.make(1)
       const opened = new Set<string>()
-      const repoRuns = new Map<string, { readonly evict: Effect.Effect<void> }>()
+      const repoRuns = new Map<string, { readonly evict: void!! }>()
       const openRepoRuns = (owner: string, name: string, route?: RouteTiming) => Semaphore.withPermits(opening, 1)(effect {
         try repos.refusalsKnown
         const repo = `${owner}/${name}`.toLowerCase()
@@ -831,46 +829,46 @@ export class RunsStore extends Context.Service<
         const source = Option.isSome(auth)
           ? try Effect.sync(() => revokingSource(shapeSource, auth.value, repos, repoId(owner, name)))
           : shapeSource
-        const rows = try ElectricCollection.make<RepoRunRow>({
+        const rows = try (ElectricCollection.make<RepoRunRow>({
           id: `repo-runs:${repo}`,
           schema: RepoRunRow,
           getKey: (row) => row.id,
           syncMode: "eager",
           persist: { schemaVersion: 1 },
           shape: { url: `${config.origin}${ACTIONS_SHAPE_ROUTE}?repo=${encodeURIComponent(repo)}`, columnMapper: try Effect.sync(() => ElectricCollection.snakeCamelMapper()) },
-        }).pipe(
-          Effect.provideService(ShapeSource.ShapeSource, memberRunSource(source, auth, Option.some(repos), repoId(owner, name))),
-          Scope.provide(scope), Effect.provideService(Persistence.Persistence, persistence), Effect.orDie)
+        })
+          |> Effect.provideService(%, ShapeSource.ShapeSource, memberRunSource(source, auth, Option.some(repos), repoId(owner, name)))
+          |> Scope.provide(%, scope)
+          |> Effect.provideService(%, Persistence.Persistence, persistence)
+          |> Effect.orDie(%))
         try attempt.record("repo-runs", "ready")
         repoRuns.set(repoId(owner, name), rows)
         if (Option.isSome(auth)) {
           // A refusal drops the repository's runs from the device, and from what this tab shows of them.
-          try evictOnRefusal(wipeAuthority(auth.value, repositoryAccessChanges(auth.value, repos, repoId(owner, name))), [rows]).pipe(
-            Effect.forkIn(scope, { startImmediately: true }),
-          )
+          try (evictOnRefusal(wipeAuthority(auth.value, repositoryAccessChanges(auth.value, repos, repoId(owner, name))), [rows])
+            |> Effect.forkIn(%, scope, { startImmediately: true }))
         }
         let firstRows = true
         opened.add(repo)
-        try rows.changes({ initial: true }).pipe(
-          Stream.tap((batch) => effect {
+        try (rows.changes({ initial: true })
+          |> Stream.tap(%, (batch) => effect {
             if (!firstRows || batch.length === 0) return
             firstRows = false
             try attempt.record("repo-runs", "rows", batch.length)
-          }),
-          Stream.runForEach((batch) =>
+          })
+          |> Stream.runForEach(%, (batch) =>
             Effect.forEach(batch, (change) =>
               change.type === "delete" ? Effect.asVoid(shownRepoRuns.delete(String(change.key))) : put(shownRepoRuns, change.value))
-          ),
-          Effect.orDie,
-          Effect.forkIn(scope, { startImmediately: true }),
-        )
+          )
+          |> Effect.orDie(%)
+          |> Effect.forkIn(%, scope, { startImmediately: true }))
         // Loaded: the device's rows restored and the first sync answered, or failed. A slow shape leaves the list saying
         // nothing rather than that the repository has no runs.
-        try effect {
+        try (effect {
           try repoRunsSynced(rows)
           try Effect.orDie(loadedRepoRuns.insert({ id: repoId(owner, name) }))
           try attempt.record("repo-runs", "loaded", (try rows.toArray).length)
-        }.pipe(Effect.forkIn(scope, { startImmediately: true }))
+        } |> Effect.forkIn(%, scope, { startImmediately: true }))
       })
 
       try repos.registerCache(["repo-runs", "repo-runs-shown"], (id) => {
@@ -918,7 +916,7 @@ export class RunsStore extends Context.Service<
           }
           try Effect.forkIn(readRun(runId), scope, { startImmediately: true })
           try Effect.forkIn(follow(runId), scope, { startImmediately: true })
-        }.pipe(Effect.orDie),
+        } |> Effect.orDie(%),
         beginRoute: (runId) => effect {
           attempts.set(runId, try timing.begin)
           try attempts.get(runId)!.record("page", "ready", (try pages.toArray).length)

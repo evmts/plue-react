@@ -54,7 +54,7 @@ const PUMP_WINDOW = "20 millis"
 /** What the event subscriptions would deliver: anything the conversation and tour streams hold right now. */
 export effect function pump(session: ReturnType<typeof tab>) {
   const factory = try Factory
-  const collect = (conversation: string, after: number) => Effect.result(Stream.runCollect(factory.events(conversation, after).pipe(Stream.interruptWhen(Effect.sleep(PUMP_WINDOW)))))
+  const collect = (conversation: string, after: number) => Effect.result(Stream.runCollect(factory.events(conversation, after) |> Stream.interruptWhen(%, Effect.sleep(PUMP_WINDOW))))
   const before = session.model()
   const events = try collect(before.conversation, before.client.conversation.seq)
   if (events._tag === "Failure") try session.send(try Effect.try(() => Message.FailedEvents({ reason: events.failure.reason })))

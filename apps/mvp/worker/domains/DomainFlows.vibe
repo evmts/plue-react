@@ -132,21 +132,19 @@ export const Verify = Poll.make("domain/Verify", {
     { claim: Claim.name, check: Check.name, cleanup: Cleanup.name, implementationVersion: "domain/verify-check/v3" },
     (round) => {
       const { attempt, ...input } = round
-      const check = Check.call({ ...input, attempt }).pipe(
-        Node.branch({
+      const check = Check.call({ ...input, attempt })
+        |> Node.branch(%, {
           if: Node.capture({}, (result: typeof Check.successSchema.Type) => result.cleanupId !== undefined),
           then: Node.capture({ input, cleanup: Cleanup.name }, (result) =>
             Cleanup.call({
               repoId: input.repoId, hostname: input.hostname, pollId: input.pollId,
               providerId: result.cleanupId as Planned.Planned<string>,
-            }).pipe(Node.andThen(Node.succeed({ satisfied: true, output: result.output })))),
+            }) |> Node.andThen(%, Node.succeed({ satisfied: true, output: result.output }))),
           else: Node.capture({}, (result) => Node.succeed(result)),
-        }),
-      )
+        })
       // A step that ran out of retries is one more unsatisfied attempt: the poll goes on.
-      return (attempt === 1 ? Claim.call(input).pipe(Node.andThen(check)) : check).pipe(
-        Node.catch({ onFailure: () => Node.succeed({ satisfied: false, output: "unavailable" }) }),
-      )
+      return (attempt === 1 ? (Claim.call(input) |> Node.andThen(%, check)) : check)
+        |> Node.catch(%, { onFailure: () => Node.succeed({ satisfied: false, output: "unavailable" }) })
     },
   ),
 })
@@ -167,22 +165,21 @@ const recorded = <A, E, R>(
   op: "claim" | "check" | "cleanup" | "release",
   repoId: string,
   outcome: (a: A) => string,
-  effect: Effect.Effect<A, E, R>,
+  effect: A!E!R,
 ) =>
-  effect.pipe(
-    Effect.tap((a) =>
+  effect
+    |> Effect.tap(%, (a) =>
       Effect.andThen(
         Metric.update(Metric.withAttributes(steps_, { op, outcome: outcome(a) }), 1),
-        Effect.logInfo("domain.step").pipe(Effect.annotateLogs({ op, repoId, outcome: outcome(a) })),
+        Effect.logInfo("domain.step") |> Effect.annotateLogs(%, { op, repoId, outcome: outcome(a) }),
       )
-    ),
-    Effect.withSpan("domain.step", { attributes: { "smithers.domain.op": op, "smithers.repo.id": repoId } }),
-  )
+    )
+    |> Effect.withSpan(%, "domain.step", { attributes: { "smithers.domain.op": op, "smithers.repo.id": repoId } })
 
 /** A database failure as the step's retried failure, recorded by its code. */
 const unavailable = effect (error: unknown) => {
   const errorCode = try Effect.sync(() => codeOf(error))
-  try Effect.logWarning("domain.step").pipe(Effect.annotateLogs({ outcome: "unavailable", errorCode }))
+  try (Effect.logWarning("domain.step") |> Effect.annotateLogs(%, { outcome: "unavailable", errorCode }))
   throw new StoreUnavailable()
 }
 
@@ -203,15 +200,15 @@ const invocationKey = effect {
 
 /** The steps over `database`, reaching the provider through `DomainProvider`. */
 export const steps = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) => {
-  const store = <A>(effect: Effect.Effect<A, unknown, SqlClient.SqlClient>) =>
-    effect.pipe(Effect.provide(database), Effect.catch(unavailable))
+  const store = <A>(effect: A!unknown!SqlClient.SqlClient) =>
+    effect |> Effect.provide(%, database) |> Effect.catch(%, unavailable)
 
   const claim = (input: typeof Claim.payloadSchema.Type) =>
     effect {
       const key = try invocationKey
       const change = try store(Store.claim({ ...input, invocationKey: key }))
       return { change }
-    }.pipe((effect) => recorded("claim", input.repoId, ({ change }) => change, effect))
+    } |> recorded("claim", input.repoId, ({ change }) => change, %)
 
   const check = (input: typeof Check.payloadSchema.Type) =>
     effect {
@@ -261,9 +258,8 @@ export const steps = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) =>
         const failure = looked.failure
         if (failure._tag === "@smthrs/mvp/domains/HostnameTaken") return try write({ state: "failed", problem: "taken" })
         if (failure._tag === "@smthrs/mvp/domains/HostnameRejected") return try write({ state: "failed", problem: failure.reason })
-        try Effect.logWarning("domain.step").pipe(
-          Effect.annotateLogs({ op: "check", repoId: input.repoId, outcome: "unreachable", errorCode: failure.code }),
-        )
+        try (Effect.logWarning("domain.step")
+          |> Effect.annotateLogs(%, { op: "check", repoId: input.repoId, outcome: "unreachable", errorCode: failure.code }))
         return try write(last ? { state: "failed", problem: "timed_out" } : { state: "pending", problem: "unreachable" })
       }
       const registration = looked.success
@@ -276,7 +272,7 @@ export const steps = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) =>
         records: registration.records,
         problem: state === "pending" && last ? "timed_out" : registration.problem ?? null,
       })
-    }.pipe((effect) => recorded("check", input.repoId, ({ output }) => output, effect))
+    } |> recorded("check", input.repoId, ({ output }) => output, %)
 
   const cleanup = (input: typeof Cleanup.payloadSchema.Type) =>
     effect {
@@ -284,21 +280,19 @@ export const steps = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) =>
       const forget = Option.isNone(provider)
         ? Effect.fail(new ProviderUnavailable({ code: "off" }))
         : provider.value.remove(input.providerId)
-      const outcome = try Store.cleanup(input, forget).pipe(Effect.provide(database))
+      const outcome = try (Store.cleanup(input, forget) |> Effect.provide(%, database))
       if (outcome === "pending") throw new ProviderUnavailable({ code: "ownership_pending" })
       return outcome
-    }.pipe(
-      Effect.catch(effect (error) => {
+    }
+      |> Effect.catch(%, effect (error) => {
         try Metric.update(Metric.withAttributes(steps_, { op: "cleanup", outcome: "unavailable" }), 1)
         const errorCode = try Effect.sync(() => codeOf(error))
-        try Effect.logWarning("domain.step").pipe(
-          Effect.annotateLogs({ op: "cleanup", repoId: input.repoId, outcome: "unavailable", errorCode }),
-        )
+        try (Effect.logWarning("domain.step")
+          |> Effect.annotateLogs(%, { op: "cleanup", repoId: input.repoId, outcome: "unavailable", errorCode }))
         throw new ReleaseUnavailable()
-      }),
-      (effect) => recorded("cleanup", input.repoId, (outcome) => outcome, effect),
-      Effect.as({ satisfied: true, output: "superseded" }),
-    )
+      })
+      |> recorded("cleanup", input.repoId, (outcome) => outcome, %)
+      |> Effect.as(%, { satisfied: true, output: "superseded" })
 
   const release = (input: typeof Release.payloadSchema.Type) =>
     effect {
@@ -311,20 +305,18 @@ export const steps = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) =>
       if (withdrawn.value.providerId !== null) {
         // With the provider off, its registration can't be forgotten: the step waits for it rather than orphan it.
         if (Option.isNone(provider)) throw new ReleaseUnavailable()
-        try provider.value.remove(withdrawn.value.providerId).pipe(
-          Effect.catch((error) =>
+        try (provider.value.remove(withdrawn.value.providerId)
+          |> Effect.catch(%, (error) =>
             Effect.andThen(
-              Effect.logWarning("domain.step").pipe(
-                Effect.annotateLogs({ op: "release", outcome: "unavailable", errorCode: error.code }),
-              ),
+              Effect.logWarning("domain.step")
+                |> Effect.annotateLogs(%, { op: "release", outcome: "unavailable", errorCode: error.code }),
               Effect.fail(new ReleaseUnavailable()),
             )
-          ),
-        )
+          ))
       }
       const erased = try store(Store.erase({ hostname: input.hostname, ...withdrawn.value }, input.authority))
       return { change: erased === "erased" ? "released" as const : erased }
-    }.pipe((effect) => recorded("release", input.repoId, ({ change }) => change, effect))
+    } |> recorded("release", input.repoId, ({ change }) => change, %)
 
   return { claim, check, cleanup, release }
 }
@@ -341,5 +333,7 @@ export const registration = <E, R>(
       Layer.mergeAll(Claim.toLayer(implementation.claim), Check.toLayer(implementation.check), Cleanup.toLayer(implementation.cleanup), Poll.layer),
     ),
     Interpreter.layerWithImplementations(Remove, Release.toLayer(implementation.release)),
-  ).pipe(Layer.provide(provider), Layer.provideMerge(Action.layerImplementations))
+  )
+    |> Layer.provide(%, provider)
+    |> Layer.provideMerge(%, Action.layerImplementations)
 }

@@ -47,25 +47,25 @@ export const followNotice = (lane: Lane, state: Collection.Collection<TimelineNo
   // The rail's global unavailable state belongs to the stopped lane; later local refusals must not replace its cause.
   const markRail = (code: string) => effect {
     const notice = { id: "notice", code, text: noticeText(code) }
-    if (Option.isSome((try state.get("notice")))) try (state.update("notice", draft => { Object.assign(draft, notice) }).pipe(Effect.orDie))
-    else try (state.insert(notice).pipe(Effect.orDie))
+    if (Option.isSome((try state.get("notice")))) try (state.update("notice", draft => { Object.assign(draft, notice) }) |> Effect.orDie(%))
+    else try (state.insert(notice) |> Effect.orDie(%))
   }
   const raise = (code: string) => effect {
     // The lane replays causes for a late follower; the stack's stable subject also deduplicates follower restarts.
     const row = noticeRow(code, new Date((try Clock.currentTimeMillis)).toISOString())
     if (Option.isSome((try launches.get(row.subject)))) return
-    try (launches.insert(row).pipe(Effect.orDie))
-    try (Effect.logWarning("timeline.summary.notice").pipe(Effect.annotateLogs({ code })))
+    try (launches.insert(row) |> Effect.orDie(%))
+    try (Effect.logWarning("timeline.summary.notice") |> Effect.annotateLogs(%, { code }))
   }
-  const failures = lane.failures.pipe(Stream.runForEach(code => effect {
+  const failures = lane.failures |> Stream.runForEach(%, code => effect {
     // An entry-local failure only prevents that entry's summary; one that stops the lane marks the whole rail.
     if (STOPPING_FAILURES.includes(code) || lane.stoppedFor() === code) try markRail(lane.stoppedFor() ?? code)
     try raise(code)
-  }))
+  })
   // A stopped lane always says why, even when it stopped without a named cause: never nothing (ruling FE-19).
-  const stopped = Deferred.await(lane.stopped).pipe(Effect.andThen(Effect.suspend(() => {
+  const stopped = Deferred.await(lane.stopped) |> Effect.andThen(%, Effect.suspend(() => {
     const code = lane.stoppedFor() ?? "unavailable"
     return Effect.andThen(markRail(code), raise(code))
-  })))
+  }))
   return Effect.all([failures, stopped], { concurrency: 2, discard: true })
 }

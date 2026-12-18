@@ -12,7 +12,7 @@ const settled = (state: string) => state !== "queued" && state !== "running"
 
 it.live("accounts, the wiki, a tour and a sandbox reach the selected mock", () => scoped(effect {
   const health = try heldHealth()
-  provide BrowserFactory("http://startup.test", true, "maintainer").pipe(Layer.provide(health.layer)) {
+  provide (BrowserFactory("http://startup.test", true, "maintainer") |> Layer.provide(%, health.layer)) {
     const factory = try Factory
     const accounts = factory.accounts
     try accounts.grant("4", "contributor")
@@ -21,14 +21,14 @@ it.live("accounts, the wiki, a tour and a sandbox reach the selected mock", () =
     try accounts.participated(joined.id)
     const promoted = try accounts.current()
     try accounts.choose("maintainer")
-    const events = try Stream.runCollect(accounts.events(0).pipe(Stream.take(2)))
+    const events = try Stream.runCollect(accounts.events(0) |> Stream.take(%, 2))
     const drafted = try factory.wiki.act({ op: "draft", page: "index", base: "", text: "Add a heading", key: "forward-draft" })
     try factory.openWiki("forward", "rulings")
     try factory.tour("forward")
-    try Stream.runDrain(factory.events("forward", 0).pipe(Stream.takeUntil((event) => event.type === "WalkthroughDriven")))
+    try Stream.runDrain(factory.events("forward", 0) |> Stream.takeUntil(%, (event) => event.type === "WalkthroughDriven"))
     try factory.controlTour!("forward", "pause", 0)
     try factory.endTour("forward")
-    const recorded = try Stream.runCollect(factory.events("forward", 0).pipe(Stream.takeUntil((event) => event.type === "TourEnded")))
+    const recorded = try Stream.runCollect(factory.events("forward", 0) |> Stream.takeUntil(%, (event) => event.type === "TourEnded"))
     const started = try factory.startSandbox("forward", "start")
     const output = try factory.sandboxCommand("forward", "echo", "echo forwarded", started.generation)
     const stopped = try factory.stopSandbox("forward", "stop", started.generation)
@@ -50,10 +50,10 @@ it.live("accounts, the wiki, a tour and a sandbox reach the selected mock", () =
 
 it.live("every workflow call reaches the selected mock: start, follow, read, runs, rerun, slash and cancel", () => scoped(effect {
   const health = try heldHealth()
-  provide BrowserFactory("http://startup.test", true, "maintainer").pipe(Layer.provide(health.layer)) {
+  provide (BrowserFactory("http://startup.test", true, "maintainer") |> Layer.provide(%, health.layer)) {
     const actions = try Actions
     const id = try actions.start("vibelang/Post", { text: "What is Effect?" }, "button")
-    const last = try Stream.runLast(actions.follow(id).pipe(Stream.takeUntil((run) => settled(run.state))))
+    const last = try Stream.runLast(actions.follow(id) |> Stream.takeUntil(%, (run) => settled(run.state)))
     const read = try actions.read(id)
     const again = try actions.rerun(id)
     const slash = try actions.command("/post How do I install it?", "slash")
@@ -78,13 +78,13 @@ it.live("a forced mock restores and retains its conversations through the page's
     read: (conversation: string) => sync(() => kept.get(conversation) ?? []),
     write: (conversation: string, events: ReadonlyArray<Event>) => sync(() => { kept.set(conversation, events) }),
   }
-  const world = () => BrowserFactory("http://startup.test", true, "maintainer", journal).pipe(Layer.provide(health.layer))
+  const world = () => BrowserFactory("http://startup.test", true, "maintainer", journal) |> Layer.provide(%, health.layer)
   try scoped(effect {
     provide world() { try (try Factory).openWiki("kept", "rulings") }
   })
   try scoped(effect {
     provide world() {
-      const restored = try Stream.runCollect((try Factory).events("kept", 0).pipe(Stream.take(1)))
+      const restored = try Stream.runCollect((try Factory).events("kept", 0) |> Stream.take(%, 1))
       try Effect.try(() => {
         expect(kept.get("kept")).toMatchObject([{ type: "PaneOpened", url: "/wiki/rulings" }])
         expect(Array.from(restored)).toMatchObject([{ type: "PaneOpened", seq: 1, url: "/wiki/rulings" }])

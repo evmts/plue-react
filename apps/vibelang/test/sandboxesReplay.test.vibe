@@ -14,7 +14,7 @@ const text = recordingText(RECORDING)
 
 describe.skipIf(text === undefined)(`a real Container run replayed (no ${RECORDING} yet: VIBELANG_SANDBOX_MODE=record pnpm test:sandboxes-live)`, () => {
   it.live("replays start, command, checkpoint, restore, metering and sweep, claiming every recorded exchange", () => scoped(effect {
-    const recording = try HttpRecording.load(RECORDING).pipe(Effect.provide(NodeServices.layer))
+    const recording = try (HttpRecording.load(RECORDING) |> Effect.provide(%, NodeServices.layer))
     const client = try Effect.try(() => HttpRecording.replay(recording, { normalize }))
     const run = try Effect.provideService(lifecycle(REPLAY_ORIGIN, "replayed"), HttpClient.HttpClient, client)
     try Effect.try(() => {

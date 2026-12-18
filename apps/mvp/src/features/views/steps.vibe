@@ -96,9 +96,9 @@ const record = (counter: typeof shown, attributes: Record<string, string>, line:
   effect {
     try Metric.update(Metric.withAttributes(counter, attributes), 1)
     if (failure === undefined) {
-      try Effect.logInfo(line).pipe(Effect.annotateLogs({ ...attributes, feature: "views" }))
+      try (Effect.logInfo(line) |> Effect.annotateLogs(%, { ...attributes, feature: "views" }))
     } else {
-      try Effect.logWarning(line).pipe(Effect.annotateLogs({
+      try (Effect.logWarning(line) |> Effect.annotateLogs(%, {
         ...attributes,
         feature: "views",
         errorCode: try sync(() => codeOf(failure)),
@@ -121,17 +121,17 @@ export const checkForm = (form: { readonly title: string; readonly schema: Reado
       schema: form.schema,
       submitLabel: form.submitLabel ?? "Send",
     } satisfies CheckedForm
-  }.pipe(Effect.withSpan("views.form.check"))
+  } |> Effect.withSpan(%, "views.form.check")
 
 /** `ui/form/show`: adds the form through ChatApi. */
 export const showForm = (form: CheckedForm) =>
   effect {
-    const added = try (try ViewsClient).add({
+    const added = try ((try ViewsClient).add({
       id: form.viewId,
       template: "form",
       props: { title: form.title, schema: form.schema, submitLabel: form.submitLabel },
       ...(try placeOf),
-    }).pipe(Effect.result)
+    }) |> Effect.result(%))
     if (added._tag === "Failure") {
       if (added.failure.status === 400) {
         try record(shown, { template: "form", outcome: "refused" }, "views.form")
@@ -143,7 +143,7 @@ export const showForm = (form: CheckedForm) =>
     }
     try record(shown, { template: "form", outcome: "shown" }, "views.form")
     return { viewId: form.viewId, shown: "form" as const }
-  }.pipe(Effect.withSpan("views.form.show"))
+  } |> Effect.withSpan(%, "views.form.show")
 
 /** `ui/render/plan`: a fresh id for the view, and where it shows first (`inline` unless asked). */
 export const planView = (task: { readonly description: string; readonly size?: "inline" | "full" | undefined; readonly data?: Readonly<Record<string, unknown>> | undefined }) =>
@@ -172,7 +172,7 @@ export const writeView = (planned: PlannedView) =>
     const place = try placeOf
     const messages: Array<ModelRequest.Message> = [try sync(() => ModelRequest.Message.user(rendererTask(planned)))]
     for (let attempt = 0; attempt <= MAX_CORRECTIONS; attempt++) {
-      const result = try ModelStep.run({
+      const result = try (ModelStep.run({
         name: `ui/render/model/${attempt}`,
         ...seat,
         request: try sync(() => ModelRequest.ModelRequest.make({
@@ -183,7 +183,7 @@ export const writeView = (planned: PlannedView) =>
           system: [{ type: "text", text: RENDERER_SYSTEM }],
           messages: [...messages],
         })),
-      }).pipe(Effect.mapError(modelFailure))
+      }) |> Effect.mapError(%, modelFailure))
       if (result.error) throw modelFailure(result.error)
       const reply = try sync(() => ModelEvent.settledMessage(result.events).message.content
         .filter((part) => part.type === "text").map((part) => part.text).join(""))
@@ -193,7 +193,7 @@ export const writeView = (planned: PlannedView) =>
       let problem: string
       if (typeof written === "string") problem = written
       else {
-        const added = try client.add({
+        const added = try (client.add({
           id: planned.viewId,
           template: "generated",
           title: written.title,
@@ -202,18 +202,17 @@ export const writeView = (planned: PlannedView) =>
           props: planned.data ?? {},
           state: written.state,
           ...place,
-        }).pipe(
-          Effect.map((view) => ({ _tag: "Added" as const, interactions: view.interactions ?? {} })),
+        })
+          |> Effect.map(%, (view) => ({ _tag: "Added" as const, interactions: view.interactions ?? {} }))
           // expected: a module ChatApi refuses (422) goes back to the renderer; anything else is recorded and fails
-          Effect.catch((error) =>
+          |> Effect.catch(%, (error) =>
             error.status === 422 && error.detail !== undefined
               ? Effect.succeed({ _tag: "NotRendered" as const, detail: error.detail })
               : Effect.flatMap(
                 record(shown, { template: "generated", outcome: failureOf(error).outcome }, "views.render", error),
                 () => Effect.fail(failureOf(error).error),
               )
-          ),
-        )
+          ))
         if (added._tag === "Added") {
           try record(shown, { template: "generated", outcome: "shown", corrections: String(attempt) }, "views.render")
           return {
@@ -233,7 +232,7 @@ export const writeView = (planned: PlannedView) =>
     }
     try record(shown, { template: "generated", outcome: "not_rendered" }, "views.render")
     throw new ViewNotRendered({ reason: "invalid" })
-  }.pipe(Effect.withSpan("views.render.write", { attributes: { "smithers.view.size": planned.size } }))
+  } |> Effect.withSpan(%, "views.render.write", { attributes: { "smithers.view.size": planned.size } })
 
 /** `view/set-state/send`: ChatApi makes the move; the view's new revision. */
 export const sendState = (move: {
@@ -244,11 +243,11 @@ export const sendState = (move: {
   effect {
     // The move's id is its execution's, so every retry of it, after a crash too, is the same move to ChatApi.
     const { executionId } = try FlowRuntime.FlowInstance
-    const changed = try (try ViewsClient).setState(move.viewId.toLowerCase(), {
+    const changed = try ((try ViewsClient).setState(move.viewId.toLowerCase(), {
       moveId: executionId,
       revision: move.revision,
       event: move.event,
-    }).pipe(Effect.result)
+    }) |> Effect.result(%))
     if (changed._tag === "Success") {
       try record(moves, { outcome: "moved" }, "views.move")
       return { viewId: move.viewId, revision: changed.success }
@@ -265,7 +264,7 @@ export const sendState = (move: {
     const failed = failureOf(error)
     try record(moves, { outcome: failed.outcome }, "views.move", error)
     throw failed.error
-  }.pipe(Effect.withSpan("views.move"))
+  } |> Effect.withSpan(%, "views.move")
 
 /** `ui/repo/plan` and `ui/issues/plan`: a fresh id for the view. */
 export const planTemplate = <A extends object>(input: A) => Effect.sync(() => ({ viewId: WebCryptoReference.defaultValue().randomUUID(), ...input }))
@@ -281,9 +280,8 @@ const showTemplate = (
 ) =>
   effect {
     const { id: viewId, template } = write
-    const added = try (try ViewsClient).add({ ...write, ...(try viewConversation(conversationId)) }).pipe(
-      Effect.result,
-    )
+    const added = try ((try ViewsClient).add({ ...write, ...(try viewConversation(conversationId)) })
+      |> Effect.result(%))
     if (added._tag === "Failure") {
       if (added.failure.status === 400 || added.failure.status === 404 || added.failure.status === 409) {
         try record(shown, { template, outcome: "refused" }, "views.template")
@@ -295,7 +293,7 @@ const showTemplate = (
     }
     try record(shown, { template, outcome: "shown" }, "views.template")
     return { viewId, shown: template }
-  }.pipe(Effect.withSpan("views.template.show", { attributes: { template: write.template } }))
+  } |> Effect.withSpan(%, "views.template.show", { attributes: { template: write.template } })
 
 /** `ui/repo/show`: the repository's view, with what it opens. */
 export const showRepo = ({ viewId, conversationId, ...props }: PlannedRepo) =>

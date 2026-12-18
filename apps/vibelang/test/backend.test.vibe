@@ -7,12 +7,12 @@ import { heldHealth } from "./support/heldHealth.vibe"
 
 it.effect("one health choice gates post and events; cancelling a caller does not cancel selection", () => effect {
   const health = try heldHealth()
-  provide BrowserFactory("http://startup.test", false).pipe(Layer.provide(health.layer)) {
+  provide (BrowserFactory("http://startup.test", false) |> Layer.provide(%, health.layer)) {
     const factory = try Factory
     const backend = try AgentBackend
     const cancelled = fork factory.post("home", "cancelled", "Guest", "cancelled")
     const posted = fork factory.post("home", "first", "Guest", "install")
-    const event = fork Stream.runCollect(factory.events("home", 0).pipe(Stream.take(1)))
+    const event = fork Stream.runCollect(factory.events("home", 0) |> Stream.take(%, 1))
     try TestClock.adjust("0 millis")
     try Effect.try(() => {
       expect(factory.mode).toBe("pending")
@@ -36,7 +36,7 @@ it.effect("one health choice gates post and events; cancelling a caller does not
 
 it.effect("health timeout chooses the working mock and never switches after a late live answer", () => effect {
   const health = try heldHealth()
-  provide BrowserFactory("http://startup.test", false).pipe(Layer.provide(health.layer)) {
+  provide (BrowserFactory("http://startup.test", false) |> Layer.provide(%, health.layer)) {
     const backend = try AgentBackend
     const factory = try Factory
     const selected = fork backend.ready
@@ -59,7 +59,7 @@ it.effect("health timeout chooses the working mock and never switches after a la
 
 it.effect("forcing mock skips health and scope disposal interrupts an unresolved selection", () => effect {
   const health = try heldHealth()
-  provide BrowserFactory("http://startup.test", true).pipe(Layer.provide(health.layer)) {
+  provide (BrowserFactory("http://startup.test", true) |> Layer.provide(%, health.layer)) {
     const backend = try AgentBackend
     const factory = try Factory
     try backend.ready
@@ -67,7 +67,7 @@ it.effect("forcing mock skips health and scope disposal interrupts an unresolved
     try Effect.try(() => expect(health.snapshot().calls).toBe(0))
   }
   try scoped(effect {
-    const context = try Layer.build(BrowserFactory("http://startup.test", false).pipe(Layer.provide(health.layer)))
+    const context = try Layer.build(BrowserFactory("http://startup.test", false) |> Layer.provide(%, health.layer))
     const factory = Context.get(context, Factory)
     try TestClock.adjust("0 millis")
     try Effect.try(() => expect(factory.mode).toBe("pending"))
@@ -79,12 +79,12 @@ it.effect("forcing mock skips health and scope disposal interrupts an unresolved
 
 it.effect("the selected mock accepts a tour and its cancellation through the shared browser Factory", () => effect {
   const health = try heldHealth()
-  provide BrowserFactory("http://startup.test", true).pipe(Layer.provide(health.layer)) {
+  provide (BrowserFactory("http://startup.test", true) |> Layer.provide(%, health.layer)) {
     const factory = try Factory
     try factory.tour("tour-browser")
     const started = try Stream.runHead(factory.events("tour-browser", 0))
     try factory.endTour("tour-browser")
-    const ended = try Stream.runCollect(factory.events("tour-browser", 0).pipe(Stream.takeUntil((event) => event.type === "TourEnded")))
+    const ended = try Stream.runCollect(factory.events("tour-browser", 0) |> Stream.takeUntil(%, (event) => event.type === "TourEnded"))
     try Effect.try(() => {
       expect(Option.getOrThrow(started)).toMatchObject({ type: "TourStarted" })
       expect(Array.from(ended).at(-1)).toMatchObject({ type: "TourEnded", id: Option.getOrThrow(started).id })
@@ -95,7 +95,7 @@ it.effect("the selected mock accepts a tour and its cancellation through the sha
 
 it.effect("selects live once when health says live; an invalid later protocol answer never switches the backend", () => effect {
   const health = try heldHealth()
-  provide BrowserFactory("http://startup.test", false).pipe(Layer.provide(health.layer)) {
+  provide (BrowserFactory("http://startup.test", false) |> Layer.provide(%, health.layer)) {
     const backend = try AgentBackend
     const factory = try Factory
     try health.release("live")

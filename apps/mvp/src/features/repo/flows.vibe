@@ -70,16 +70,16 @@ export type FileRead = typeof FileRead.Type
 export class RepoReader extends Context.Service<
   RepoReader,
   {
-    readonly tree: (owner: string, name: string, sha: string) => Effect.Effect<TreeListing, ReadFailure>
-    readonly read: (owner: string, name: string, sha: string, path: string) => Effect.Effect<FileRead, ReadFailure>
-    readonly refs: (owner: string, name: string) => Effect.Effect<Refs, ReadFailure>
+    readonly tree: (owner: string, name: string, sha: string) => TreeListing!ReadFailure
+    readonly read: (owner: string, name: string, sha: string, path: string) => FileRead!ReadFailure
+    readonly refs: (owner: string, name: string) => Refs!ReadFailure
   }
 >()("@smthrs/mvp/repo/RepoReader") {}
 
 /** Where `repo/about` reads what GitHub says of a repository: on the device, RepoApi's about route. */
 export class AboutReader extends Context.Service<
   AboutReader,
-  { readonly about: (owner: string, name: string) => Effect.Effect<About, ReadFailure> }
+  { readonly about: (owner: string, name: string) => About!ReadFailure }
 >()("@smthrs/mvp/repo/AboutReader") {}
 
 /** How long a read keeps trying while Code Storage is busy: 1 s doubling to 15 s, for at most 2 minutes. */
@@ -300,11 +300,10 @@ export const RepoCloneRequest = Flow.make("repo/clone", {
   success: CloneAccepted,
   error: CloneFailure,
   body: Node.capture({ request: RequestClone.name, launch: LaunchClone.name }, (payload) =>
-    RequestClone.call(payload).pipe(
+    RequestClone.call(payload)
       // The request's answer is the flow's: the launch only starts what it persisted.
-      Node.bindPlanned(Node.capture({ launch: LaunchClone.name }, (accepted) =>
-        LaunchClone.call({ repo: payload.repo, cloneId: accepted.cloneId }).pipe(Node.andThen(Node.succeed(accepted))))),
-    )),
+      |> Node.bindPlanned(%, Node.capture({ launch: LaunchClone.name }, (accepted) =>
+        LaunchClone.call({ repo: payload.repo, cloneId: accepted.cloneId }) |> Node.andThen(%, Node.succeed(accepted))))),
 }).annotate(Flow.Placement, Placement.client())
 
 /** `owner/name` as its two parts; `RepoName` has checked it. */

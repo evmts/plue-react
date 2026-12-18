@@ -28,7 +28,7 @@ export schema error LiveBackendNotDeployed { readonly message: string }
 export const DEFAULT_FACTORY_URL = "https://vibelang.smithers.sh"
 
 /** `VIBELANG_FACTORY_URL`: the live Factory's origin. */
-export const factoryUrl = Config.String("VIBELANG_FACTORY_URL").pipe(Config.withDefault(DEFAULT_FACTORY_URL))
+export const factoryUrl = Config.String("VIBELANG_FACTORY_URL") |> Config.withDefault(%, DEFAULT_FACTORY_URL)
 
 export function notDeployed(origin: string): string {
   return `The live Factory backend is not deployed at ${origin}. Use --mock or VIBELANG_FACTORY=mock.`
@@ -46,8 +46,10 @@ export effect function personClient(origin: string, session?: Redacted.Redacted<
   const decoded = Schema.decodeUnknownOption(Schema.Struct({ origin: Schema.String, cookie: Schema.String }))(parsed)
   if (Option.isNone(decoded) || decoded.value.origin !== origin || !validSessionCookie(origin, decoded.value.cookie)) throw new LiveBackendNotDeployed({ message: "Invalid VIBELANG_SESSION." })
   const credential = decoded.value
-  return client.pipe(HttpClient.mapRequest((request) => sameOriginRequest(request.url, origin)
-    ? request.pipe(HttpClientRequest.setHeader("cookie", credential.cookie), HttpClientRequest.setHeader("origin", origin)) : request))
+  return client |> HttpClient.mapRequest(%, (request) => sameOriginRequest(request.url, origin)
+    ? (request
+      |> HttpClientRequest.setHeader(%, "cookie", credential.cookie)
+      |> HttpClientRequest.setHeader(%, "origin", origin)) : request)
 }
 
 /**
@@ -59,7 +61,9 @@ export effect function withStoredSession(request: HttpClientRequest.HttpClientRe
   if (!sameOriginRequest(request.url, origin)) return request
   const stored = readSession() catch () => undefined
   const cookie = stored === undefined ? "" : sessionCookie(stored.origin, origin, validSessionCookie(origin, stored.cookie), stored.cookie)
-  return request.pipe(HttpClientRequest.setHeader("origin", origin), HttpClientRequest.setHeader("cookie", cookie))
+  return request
+    |> HttpClientRequest.setHeader(%, "origin", origin)
+    |> HttpClientRequest.setHeader(%, "cookie", cookie)
 }
 
 /** The live Factory, once its origin's health says it runs the live agent. */
@@ -74,13 +78,13 @@ return Layer.unwrap(effect {
   const client = Option.isSome(explicit) ? native
     : HttpClient.mapRequestEffect(native, request => Effect.provide(withStoredSession(request, origin), captured))
   if (probe) {
-    const answer = health(origin).pipe(Effect.provideService(HttpClient.HttpClient, client)) catch effect () => {
+    const answer = (health(origin) |> Effect.provideService(%, HttpClient.HttpClient, client)) catch effect () => {
       throw new LiveBackendNotDeployed({ message: unreachable(origin) })
     }
     if (!liveHealth(answer.agent)) throw new LiveBackendNotDeployed({ message: notDeployed(origin) })
   }
-  return Layer.mergeAll(LiveFactory(origin), LiveRead(origin), LiveMythical(origin), LiveActions(origin)).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, client)))
-}).pipe(Layer.provide(FetchHttpClient.layer.pipe(Layer.provide(Layer.succeed(FetchHttpClient.RequestInit, { redirect: "error" })))))
+  return Layer.mergeAll(LiveFactory(origin), LiveRead(origin), LiveMythical(origin), LiveActions(origin)) |> Layer.provide(%, Layer.succeed(HttpClient.HttpClient, client))
+}) |> Layer.provide(%, FetchHttpClient.layer |> Layer.provide(%, Layer.succeed(FetchHttpClient.RequestInit, { redirect: "error" })))
 }
 const live = liveBackend()
 
@@ -94,7 +98,7 @@ const surfaceMock = Layer.effectContext(effect {
   const factory = Context.get(context, Factory)
   if (stored?.origin === "mock") try Effect.orDie(factory.accounts.signInAgent())
   else try Effect.orDie(factory.accounts.choose("maintainer"))
-  return Context.make(Factory, factory).pipe(Context.add(ConversationRead, Context.get(context, ConversationRead)))
+  return Context.make(Factory, factory) |> Context.add(%, ConversationRead, Context.get(context, ConversationRead))
 })
 const surfaceHistory = Layer.unwrap(effect {
   const factory = try Factory
@@ -102,9 +106,9 @@ const surfaceHistory = Layer.unwrap(effect {
     const identity = try Effect.orDie(factory.accounts.current())
     return { role: identity.role, name: !("ledger" in identity) ? "Guest" : identity.agent === true ? identity.login : SURFACE_PRINCIPAL.name, agent: true }
   })
-}).pipe(Layer.provide(surfaceMock))
-const mockBase = Layer.mergeAll(surfaceMock, surfaceHistory, MockActions({ actor: "agent" }).pipe(Layer.provide(surfaceMock)))
-const mock = Layer.effect(AgentActions, effect { return { actions: try Actions } }).pipe(Layer.provideMerge(mockBase))
+}) |> Layer.provide(%, surfaceMock)
+const mockBase = Layer.mergeAll(surfaceMock, surfaceHistory, MockActions({ actor: "agent" }) |> Layer.provide(%, surfaceMock))
+const mock = Layer.effect(AgentActions, effect { return { actions: try Actions } }) |> Layer.provideMerge(%, mockBase)
 
 /** Backend choice belongs to the host: `--mock` or `VIBELANG_FACTORY=mock` for the mock, else the live Factory. */
 export function backend(useMock: boolean, environment: string | undefined, probe = true) {

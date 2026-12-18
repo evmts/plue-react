@@ -44,16 +44,15 @@ export const select = (
   operation: BranchOperation = "create",
   builtins: Partial<typeof BRANCH_FLOWS> = BRANCH_FLOWS,
 ): CreationSelection!CreationRefused => effect {
-  const read = (path: string) => client!.readFile(repoId(repository.owner, repository.name), { path, ref: revision, maxBytes: 65_536 }).pipe(
-    Effect.flatMap(({ bytes }) => Effect.try({ try: () => new TextDecoder("utf-8", { fatal: true }).decode(bytes), catch: invalid })),
-    Effect.catchTag("@smthrs/effect-code-storage/CodeStorageError", (error) =>
-      error.code === "not_found" ? Effect.succeed(undefined) : Effect.fail(new CreationRefused({ code: "unavailable" }))),
-  )
+  const read = (path: string) => client!.readFile(repoId(repository.owner, repository.name), { path, ref: revision, maxBytes: 65_536 })
+    |> Effect.flatMap(%, ({ bytes }) => Effect.try({ try: () => new TextDecoder("utf-8", { fatal: true }).decode(bytes), catch: invalid }))
+    |> Effect.catchTag(%, "@smthrs/effect-code-storage/CodeStorageError", (error) =>
+      error.code === "not_found" ? Effect.succeed(undefined) : Effect.fail(new CreationRefused({ code: "unavailable" })))
   const configText = client === undefined ? undefined : try read(".smithers/branch.json")
   let manifest: unknown
   let source: string
   let tag: string
-  const config = configText === undefined ? undefined : try decodeConfig(configText).pipe(Effect.mapError(invalid))
+  const config = configText === undefined ? undefined : try (decodeConfig(configText) |> Effect.mapError(%, invalid))
   const flow = config === undefined ? undefined : operation === "create" ? config.flow : config[operation]
   if (config !== undefined && flow !== undefined) {
     tag = `${config.plugin}/${flow}`
@@ -62,7 +61,7 @@ export const select = (
     if (manifestText === undefined || flowSource === undefined) throw invalid()
     manifest = try Effect.try({ try: () => JSON.parse(manifestText) as unknown, catch: invalid })
     source = flowSource
-    const checked = try Manifest.decode(manifest).pipe(Effect.mapError(invalid))
+    const checked = try (Manifest.decode(manifest) |> Effect.mapError(%, invalid))
     if (checked.id !== config.plugin || !checked.owns?.includes(flow)) throw invalid()
   } else {
     const builtin = builtins[operation]
@@ -71,7 +70,7 @@ export const select = (
     source = builtin.source
     tag = builtin.tag
   }
-  const checked = try Manifest.decode(manifest).pipe(Effect.mapError(invalid))
+  const checked = try (Manifest.decode(manifest) |> Effect.mapError(%, invalid))
   const metadata = try sync(() => readSource(source, tag))
   if (metadata.tag !== tag || metadata.warnings.length > 0) throw invalid()
   const loaded = try Load.load({
@@ -120,10 +119,9 @@ export const route = <E, R>(client: Option.Option<CodeStorage.Client>, database:
     if (!(try sync(() => isRepository(owner, name))) || query.has("owner") !== query.has("name")) return HttpServerResponse.empty({ status: 400 })
     // A Member or above on the repository itself (decision 0079).
     stage = "role"
-    const member = try isMemberOn(actor, repoId(owner, name)).pipe(
-      Effect.provide(database),
-      Effect.mapError(() => new CreationRefused({ code: "unavailable" })),
-    )
+    const member = try (isMemberOn(actor, repoId(owner, name))
+      |> Effect.provide(%, database)
+      |> Effect.mapError(%, () => new CreationRefused({ code: "unavailable" })))
     if (!member) return HttpServerResponse.empty({ status: 403 })
     // Without Code Storage there is no installed repository code; the ordinary default still refuses its write.
     stage = "head"
@@ -131,17 +129,16 @@ export const route = <E, R>(client: Option.Option<CodeStorage.Client>, database:
     stage = "installation"
     const selected = try select(Option.getOrUndefined(client), { owner, name }, head?.sha ?? "builtin", operation as BranchOperation)
     return HttpServerResponse.jsonUnsafe(selected, { headers: { "cache-control": "no-store" } })
-  }.pipe(
-    Effect.catchTags({
+  }
+    |> Effect.catchTags(%, {
       CreationRefused: (error) => refused(error, error.code === "invalid" ? 400 : 503),
       "@smthrs/effect-code-storage/GitRemoteError": (error) => refused(error,
         error.code === "not_found" || error.code === "empty" ? 404 : 503),
-    }),
+    })
     // Defects and unexpected failures remain unavailable; never log their message or raw cause.
-    Effect.catchCause(() => refused({ _tag: "unexpected", code: "unexpected" }, 503)),
-  ))
+    |> Effect.catchCause(%, () => refused({ _tag: "unexpected", code: "unexpected" }, 503)))
   try Metric.update(Metric.withAttributes(selections, { status: String(answer.status) }), 1)
-  try Effect.logInfo("branch.creation.select").pipe(Effect.annotateLogs({ status: answer.status, ...failure }))
+  try (Effect.logInfo("branch.creation.select") |> Effect.annotateLogs(%, { status: answer.status, ...failure }))
   try Effect.annotateCurrentSpan({ "http.response.status_code": answer.status, ...failure })
   return answer
-}).pipe(Effect.withSpan("branch.creation.select", { kind: "server" }))
+}) |> Effect.withSpan(%, "branch.creation.select", { kind: "server" })

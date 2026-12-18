@@ -14,7 +14,7 @@ import { sendingAdmitted } from "../../outboxAdmission.vibe"
 /** Steers this tab queues: `queue` puts a message in the device's outbox once. */
 export class RunSteers extends Context.Service<
   RunSteers,
-  { readonly queue: (steer: QueuedSteer) => Effect.Effect<{ readonly kept: boolean }> }
+  { readonly queue: (steer: QueuedSteer) => { readonly kept: boolean }!! }
 >()("@smthrs/mvp/runs/RunSteers") {
   /**
    * Over chat's store, which leads the outbox, and the steers' collections. This tab takes the outbox's lead first, as a
@@ -35,12 +35,13 @@ export class RunSteers extends Context.Service<
           const recovery = try Effect.result(keep(sent, row, "not_sent", null))
           if (recovery._tag === "Failure") return { kept: false }
           try chat.lead
-          const admitted = try chat.outbox
+          const admitted = try (chat.outbox
             .transact(RUN_STEER, { idempotencyKey: steer.id, joinExisting: true }, Effect.asVoid(sending.insert(row)))
-            .pipe(Effect.flatMap((taken) => taken.admitted.pipe(Effect.catch((error) => Effect.andThen(Effect.ignore(taken.settled), Effect.fail(error))))), Effect.result)
+            |> Effect.flatMap(%, (taken) => taken.admitted |> Effect.catch(%, (error) => Effect.andThen(Effect.ignore(taken.settled), Effect.fail(error))))
+            |> Effect.result(%))
           const pending = try sent.get(steer.id)
           if (admitted._tag === "Success" && Option.isSome(pending) && pending.value.status === "not_sent" && pending.value.reason === null) {
-            const removed = try sent.delete(steer.id).pipe(Effect.orDie)
+            const removed = try (sent.delete(steer.id) |> Effect.orDie(%))
             try Effect.ignore(removed.persisted)
           }
           return { kept: admitted._tag === "Success" }

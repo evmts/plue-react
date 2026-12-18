@@ -77,10 +77,9 @@ export const Relations = Flow.make("github/Relations", {
   success: Verified,
   error: RelationsUnavailable,
   body: Node.capture({ walk: Walk.name, verify: Verify.name }, (request) =>
-    Walk.call(request).pipe(
-      Node.andThen(Verify.call(request)),
-      Node.catch({ onFailure: Node.capture({ relations: "unavailable" }, () => Node.succeed(NOTHING)) }),
-    )),
+    Walk.call(request)
+      |> Node.andThen(%, Verify.call(request))
+      |> Node.catch(%, { onFailure: Node.capture({ relations: "unavailable" }, () => Node.succeed(NOTHING)) })),
 })
 
 const decodeIssue = Schema.decodeUnknownOption(GitHub.Issues.Issue)
@@ -95,14 +94,14 @@ export const walk = <E, R>(services: Services<E, R>, pagesPerWalk: number = PAGE
     const now = try Clock.currentTimeMillis
     const finished = effect (walked: Walked, failure: string | null) => {
       try Metric.update(Metric.withAttributes(Metrics.relationWalks, { outcome: walked.outcome }), 1)
-      try (Effect.logInfo("github.relations").pipe(Effect.annotateLogs({ repoId: repository.id, ...walked })))
+      try (Effect.logInfo("github.relations") |> Effect.annotateLogs(%, { repoId: repository.id, ...walked }))
       if (walked.outcome !== "superseded") {
         try Store.finishSync(repository.id, RELATIONS_STREAM, { complete: walked.outcome === "complete", failure })
       }
       return walked
     }
     if (now - request.requestedAtMs >= 2 * SYNC_STALE_MS) return try finished({ outcome: "superseded", pages: 0, skipped: 0 }, null)
-    const token = try (services.tokens.forInstallation(repository, "read").pipe(Effect.result))
+    const token = try (services.tokens.forInstallation(repository, "read") |> Effect.result(%))
     if (token._tag === "Failure") {
       if (token.failure.reason === "app_not_installed" || token.failure.reason === "not_allowed") {
         return try finished({ outcome: "not_installed", pages: 0, skipped: 0 }, token.failure.reason)
@@ -141,7 +140,9 @@ export const walk = <E, R>(services: Services<E, R>, pagesPerWalk: number = PAGE
         if (cursor === null) return "complete" as const
       }
       return "partial" as const
-    }.pipe(withToken(token.success, services.apiBaseUrl), Effect.result))
+    }
+      |> withToken(token.success, services.apiBaseUrl)(%)
+      |> Effect.result(%))
     if (walked._tag === "Success") return try finished({ outcome: walked.success, ...counts }, null)
     const classified = classify(walked.failure)
     if (classified.kind === "refused") {
@@ -149,20 +150,18 @@ export const walk = <E, R>(services: Services<E, R>, pagesPerWalk: number = PAGE
       try Store.commitCursor(repository.id, RELATIONS_STREAM, null)
       return try finished({ outcome: "refused", ...counts }, `github_${classified.status}`)
     }
-    try (Effect.logWarning("github.relations").pipe(
-      Effect.annotateLogs({ repoId: repository.id, outcome: "failed", errorCode: codeOf(walked.failure), ...counts }),
-    ))
+    try (Effect.logWarning("github.relations")
+      |> Effect.annotateLogs(%, { repoId: repository.id, outcome: "failed", errorCode: codeOf(walked.failure), ...counts }))
     throw new RelationsUnavailable(
       classified.kind === "retry" && classified.retryAfterMillis !== undefined
         ? { retryAfterMillis: classified.retryAfterMillis }
         : {},
     )
-  }.pipe(
-    Effect.provideService(HttpClient.HttpClient, services.http),
-    Effect.provide(services.database),
-    Effect.mapError((error) => (error instanceof RelationsUnavailable ? error : new RelationsUnavailable({}))),
-    Effect.withSpan("github.relations.walk", { attributes: { "smithers.github.repo": request.repo } }),
-  )
+  }
+    |> Effect.provideService(%, HttpClient.HttpClient, services.http)
+    |> Effect.provide(%, services.database)
+    |> Effect.mapError(%, (error) => (error instanceof RelationsUnavailable ? error : new RelationsUnavailable({})))
+    |> Effect.withSpan(%, "github.relations.walk", { attributes: { "smithers.github.repo": request.repo } })
 
 /** `https://…/repos/<owner>/<name>` as a repository the deployment acts on; undefined for any other. */
 const childRepositoryOf = <E, R>(services: Services<E, R>, url: string | undefined, fallback: Repository): Repository | undefined => {
@@ -184,7 +183,7 @@ const verificationReads = <E, R>(services: Services<E, R>, repository: Repositor
       if (id === repository.id || !services.mayAct(id)) continue
       const peer = repositoryOf(id.replace(/^github\//, ""))
       // Validate selection before grouping, so a remembered but removed repository cannot poison every group.
-      const permitted = try (services.tokens.forInstallation(peer, "read").pipe(Effect.result))
+      const permitted = try (services.tokens.forInstallation(peer, "read") |> Effect.result(%))
       if (permitted._tag === "Failure") {
         if ((permitted.failure.reason === "app_not_installed" || permitted.failure.reason === "not_allowed") &&
           permitted.failure.rateLimited !== true && permitted.failure.headerLimited !== true) continue
@@ -203,11 +202,10 @@ const verificationReads = <E, R>(services: Services<E, R>, repository: Repositor
       for (const peer of selected) byRepository.set(peer.id, token)
     }
     if (groups.length === 0) groups.push(root)
-    try (Effect.logInfo("github.relations.read_scope").pipe(
-      Effect.annotateLogs({ repoId: repository.id, repositories: byRepository.size, groups: groups.length }),
-    ))
+    try (Effect.logInfo("github.relations.read_scope")
+      |> Effect.annotateLogs(%, { repoId: repository.id, repositories: byRepository.size, groups: groups.length }))
     return { root, groups, byRepository }
-  }.pipe(Effect.withSpan("github.relations.read_scope"))
+  } |> Effect.withSpan(%, "github.relations.read_scope")
 
 /** What `verify` does: after a complete walk only, and it can't undo the walk's `complete`. */
 export const verify = <E, R>(services: Services<E, R>, parentsPerVerify: number = PARENTS_PER_VERIFY) =>
@@ -233,9 +231,9 @@ export const verify = <E, R>(services: Services<E, R>, parentsPerVerify: number 
         const childNumber = Number(childId.slice(childId.lastIndexOf("#") + 1))
         const childRepository = repositoryOf(childRepoId.replace(/^github\//, ""))
         const at = try Clock.currentTimeMillis
-        const read = try (GitHub.Issues.getIssue(childRepository.owner, childRepository.name, childNumber).pipe(
-          withToken(childToken, services.apiBaseUrl), Effect.result,
-        ))
+        const read = try (GitHub.Issues.getIssue(childRepository.owner, childRepository.name, childNumber)
+          |> withToken(childToken, services.apiBaseUrl)(%)
+          |> Effect.result(%))
         if (read._tag === "Success") try Store.upsertRelation(childRepoId, read.success, at)
         else if (statusOf(read.failure) === 404 || statusOf(read.failure) === 410) try Store.tombstoneIssue(childRepoId, childNumber, at)
         else throw read.failure
@@ -249,7 +247,7 @@ export const verify = <E, R>(services: Services<E, R>, parentsPerVerify: number 
       const checked = try (effect {
         const seen = new Set<string>()
         const listed = (try Effect.forEach(reads.groups, (token) =>
-          GitHub.Issues.listSubIssues(repository.owner, repository.name, number).pipe(withToken(token, services.apiBaseUrl))))
+          GitHub.Issues.listSubIssues(repository.owner, repository.name, number) |> withToken(token, services.apiBaseUrl)(%)))
           .flat()
         for (const raw of listed) {
           const issue = decodeIssue(raw)
@@ -265,22 +263,20 @@ export const verify = <E, R>(services: Services<E, R>, parentsPerVerify: number 
         }
         try refreshChildren(parentId, seen)
         try Store.markVerified(parentId)
-      }.pipe(
-        Effect.result,
-        Effect.tap((result) => Effect.annotateCurrentSpan({ "smithers.github.outcome": result._tag === "Success" ? "verified" : "failed" })),
-        Effect.withSpan("github.relations.verify.parent", { attributes: { "smithers.github.repo": repository.id, "smithers.github.number": number } }),
-      ))
+      }
+        |> Effect.result(%)
+        |> Effect.tap(%, (result) => Effect.annotateCurrentSpan({ "smithers.github.outcome": result._tag === "Success" ? "verified" : "failed" }))
+        |> Effect.withSpan(%, "github.relations.verify.parent", { attributes: { "smithers.github.repo": repository.id, "smithers.github.number": number } }))
       const status = checked._tag === "Failure" ? statusOf(checked.failure) : undefined
       const absent = status === 404 || status === 410
       const outcome = checked._tag === "Success" ? "verified" : absent ? "missing" : "failed"
       try Metric.update(Metric.withAttributes(Metrics.relationParentChecks, { outcome }), 1)
       if (checked._tag === "Success") return
-      try (Effect.logWarning("github.relations.verify.parent").pipe(
-        Effect.annotateLogs({ repoId: repository.id, number, outcome, errorCode: codeOf(checked.failure), ...(status === undefined ? {} : { status }) }),
-      ))
+      try (Effect.logWarning("github.relations.verify.parent")
+        |> Effect.annotateLogs(%, { repoId: repository.id, number, outcome, errorCode: codeOf(checked.failure), ...(status === undefined ? {} : { status }) }))
       if (absent) {
         // Keep its verification work while incoming children are unknown or cannot be revalidated.
-        const refreshed = try (refreshChildren(parentId, new Set()).pipe(Effect.result))
+        const refreshed = try (refreshChildren(parentId, new Set()) |> Effect.result(%))
         try Store.tombstoneIssue(repository.id, number, fetchedAt)
         if (refreshed._tag === "Failure") throw refreshed.failure
         missing += 1
@@ -291,17 +287,16 @@ export const verify = <E, R>(services: Services<E, R>, parentsPerVerify: number 
       if (classified.kind === "retry") retryAfterMillis = Math.max(retryAfterMillis, classified.retryAfterMillis ?? 0)
       // A provider-wide rate limit stops requests now; the durable retry honors its Retry-After.
       if (isRateLimited(checked.failure)) throw checked.failure
-    }, { discard: true }).pipe(withToken(token, services.apiBaseUrl)))
-    try (Effect.logInfo("github.relations.verify").pipe(
-      Effect.annotateLogs({ repoId: repository.id, compared: parents.length, skipped, missing, failed }),
-    ))
+    }, { discard: true }) |> withToken(token, services.apiBaseUrl)(%))
+    try (Effect.logInfo("github.relations.verify")
+      |> Effect.annotateLogs(%, { repoId: repository.id, compared: parents.length, skipped, missing, failed }))
     // Retain progress on other parents before asking the engine to retry recoverable failures.
     if (failed > 0) throw new RelationsUnavailable(retryAfterMillis === 0 ? {} : { retryAfterMillis })
     return { compared: parents.length, skipped }
-  }.pipe(
-    Effect.provideService(HttpClient.HttpClient, services.http),
-    Effect.provide(services.database),
-    Effect.mapError((error) => {
+  }
+    |> Effect.provideService(%, HttpClient.HttpClient, services.http)
+    |> Effect.provide(%, services.database)
+    |> Effect.mapError(%, (error) => {
       if (error instanceof RelationsUnavailable) return error
       if (error instanceof TokenUnavailable) {
         const wait = error.retryAfterMillis ?? (error.headerLimited === true ? Math.min(error.fullWaitMillis ?? 0, 60_000) : 0)
@@ -311,13 +306,12 @@ export const verify = <E, R>(services: Services<E, R>, parentsPerVerify: number 
       return new RelationsUnavailable(
         classified.kind === "retry" && classified.retryAfterMillis !== undefined ? { retryAfterMillis: classified.retryAfterMillis } : {},
       )
-    }),
-    Effect.withSpan("github.relations.verify", { attributes: { "smithers.github.repo": request.repo } }),
-  )
+    })
+    |> Effect.withSpan(%, "github.relations.verify", { attributes: { "smithers.github.repo": request.repo } })
 
 /** Registers `github/Relations` with its steps over `services`. */
 export const registration = <E, R>(services: Services<E, R>, pagesPerWalk?: number, parentsPerVerify?: number) =>
   Interpreter.layerWithImplementations(
     Relations,
     Layer.mergeAll(Walk.toLayer(walk(services, pagesPerWalk)), Verify.toLayer(verify(services, parentsPerVerify))),
-  ).pipe(Layer.provideMerge(Action.layerImplementations))
+  ) |> Layer.provideMerge(%, Action.layerImplementations)

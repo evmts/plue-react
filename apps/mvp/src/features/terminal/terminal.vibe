@@ -45,9 +45,9 @@ export class Terminal extends Context.Service<
     const context = try Effect.context<TerminalStore | AuthStore | FlowDispatch>()
     const { runSync: run, runPromise: runAsync } = runners(context, "terminal")
     // A route cancels a show with its signal.
-    const showAsync = <A, E>(effect: Effect.Effect<A, E, TerminalStore | AuthStore | FlowDispatch>, signal: AbortSignal | undefined) =>
+    const showAsync = <A, E>(effect: A!E!(TerminalStore | AuthStore | FlowDispatch), signal: AbortSignal | undefined) =>
       runAsync(effect, { signal })
-    const showing = try FiberHandle.make<void, never>().pipe(Scope.provide(store.scope))
+    const showing = try (FiberHandle.make<void, never>() |> Scope.provide(%, store.scope))
     const runShowing = try FiberHandle.runtime(showing)<TerminalStore | AuthStore | FlowDispatch>()
     return Terminal.of({
       queries: { panel: store.panelState.tanstack, tabs: store.tabsState.tanstack },
@@ -56,15 +56,13 @@ export class Terminal extends Context.Service<
         showInBackground: (branchId, watching, shown, signal) => {
           if (signal?.aborted) return
           runShowing(
-            show(branchId, watching).pipe(
-              Effect.flatMap((terminalId) => Effect.tryPromise(() => shown(terminalId))),
-              Effect.catchCause(effect (cause) => {
+            show(branchId, watching)
+              |> Effect.flatMap(%, (terminalId) => Effect.tryPromise(() => shown(terminalId)))
+              |> Effect.catchCause(%, effect (cause) => {
                 const errorCode = try sync(() => codeOf(Cause.squash(cause)))
-                try Effect.logError("terminal.show.failed").pipe(
-                  Effect.annotateLogs({ feature: "terminal", errorCode }),
-                )
+                try (Effect.logError("terminal.show.failed")
+                  |> Effect.annotateLogs(%, { feature: "terminal", errorCode }))
               }),
-            ),
             { signal },
           )
         },
@@ -83,7 +81,7 @@ export class Terminal extends Context.Service<
   static readonly layer = (
     config: { readonly origin: string },
   ): Layer.Layer<Terminal | TerminalStore, Collection.LoadFailed, AuthStore | FlowDispatch> =>
-    Layer.effect(Terminal, Terminal.make).pipe(Layer.provideMerge(TerminalStore.layer(config)))
+    Layer.effect(Terminal, Terminal.make) |> Layer.provideMerge(%, TerminalStore.layer(config))
 }
 
 /** The terminal layer's value: what frontends get. */

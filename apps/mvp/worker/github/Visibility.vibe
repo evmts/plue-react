@@ -33,9 +33,11 @@ export const readDetailed = (target: Repository, apiBaseUrl: string, readToken: 
         (remaining === "0" || response.headers["retry-after"] !== undefined)
     })))
     const token = try readToken
-    const client = try GitHub.GitHubClient.make({ apiBaseUrl,
+    const client = try (GitHub.GitHubClient.make({ apiBaseUrl,
       token: Option.isSome(token) ? Redacted.value(token.value) : undefined,
-    }, {}).pipe(provideService(HttpClient.HttpClient, observed), orDie)
+    }, {})
+      |> provideService(%, HttpClient.HttpClient, observed)
+      |> orDie(%))
     const path = try sync(() => GitHub.Repository.repositoryPath(target.owner, target.name))
     const answer = try result(client.request("GET", `/repos/${path}`,
       undefined, { schema: Schema.Struct({ private: Schema.Boolean }) }))

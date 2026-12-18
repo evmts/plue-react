@@ -54,13 +54,12 @@ export const asker = effect <I, S extends Schema.Constraint>(options: {
       const id = try sync(() => WebCrypto.defaultValue().randomUUID())
       const replies = try port.subscribe
       try port.post({ kind: "smithers/asking-tab", id, requester, input } satisfies typeof Call.Type)
-      const reply = try Stream.fromQueue(replies).pipe(
-        Stream.filter((message) => isReply(message) && message.id === id && isOutput(message.output)),
-        Stream.runHead,
+      const reply = try (Stream.fromQueue(replies)
+        |> Stream.filter(%, (message) => isReply(message) && message.id === id && isOutput(message.output))
+        |> Stream.runHead(%)
         // Fallen the channel's capacity behind, this step hears no answer: as when the tab is gone. The channel logs it.
-        orElseSucceed(Option.none),
-        timeoutOption(options.within),
-      )
+        |> orElseSucceed(%, Option.none)
+        |> timeoutOption(%, options.within))
       return Option.map(Option.flatten(reply), (answered) => {
         const { door, output } = answered as typeof Reply.Type
         return { door, output: output as S["Type"] }
@@ -85,9 +84,9 @@ export const answerAskingTab = effect <S extends Schema.Constraint, O, R>(option
   const isInput = Schema.is(options.input)
   // Fallen the channel's capacity behind, this tab stops answering, and steps that ask it find it gone; the channel
   // logs and counts it.
-  fork.scoped Stream.fromQueue(calls).pipe(
-    Stream.filter(isCall),
-    Stream.runForEach(effect (call: typeof Call.Type) => {
+  fork.scoped (Stream.fromQueue(calls)
+    |> Stream.filter(%, isCall)
+    |> Stream.runForEach(%, effect (call: typeof Call.Type) => {
       if (!isInput(call.input)) return
       const door = try requests.doorOf(call.requester)
       if (Option.isNone(door)) return
@@ -95,6 +94,5 @@ export const answerAskingTab = effect <S extends Schema.Constraint, O, R>(option
       try port.post(
         { kind: "smithers/asking-tab-reply", id: call.id, door: door.value, output } satisfies typeof Reply.Type,
       )
-    }),
-  )
+    }))
 }

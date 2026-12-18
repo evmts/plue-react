@@ -24,7 +24,7 @@ effect function memoryStore() {
   const receipts = try Ref.make<ReadonlyMap<string, Receipt>>(new Map())
   return {
     read: () => Ref.get(state),
-    receipt: (id: string) => Ref.get(receipts).pipe(Effect.map((all) => all.get(id))),
+    receipt: (id: string) => Ref.get(receipts) |> Effect.map(%, (all) => all.get(id)),
     write: (next: SandboxState, receipt?: Receipt) => Effect.andThen(Ref.set(state, next), receipt === undefined ? Effect.void : Ref.update(receipts, (all) => new Map(all).set(receipt.request.operationId, receipt))),
     alarm: () => Effect.void,
   }

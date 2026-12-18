@@ -28,7 +28,7 @@ export class HostedConnection {
   client(token: Redacted.Redacted<string>, brokerOrigin: string): GitHub.GitHubClient.GitHubClient {
     const live = promise(() => (this.env.BROKER.getByName("auth") as unknown as { fetch(url: string, init: { method: string; body: string }): Promise<Response> }).fetch(brokerOrigin + "/__live", { method: "POST", body: Redacted.value(token) }).then((response) => response.json() as Promise<boolean>))
     const unauthorized = Effect.fail({ details: { status: 401 } })
-    const answer = effect (method: string, path: string, body?: { readonly title?: string; readonly body?: string }): Effect.Effect<any, any> => {
+    const answer = effect (method: string, path: string, body?: { readonly title?: string; readonly body?: string }): any!any => {
       if (path === "/repos/smithersai/vibelang") return { id: 11, name: "vibelang", owner: { login: "smithersai" }, default_branch: "main" }
       // GitHub's state outlives this connection object's idle eviction, as the real provider's state does.
       const issues = ((try promise(() => this.state.storage.get("fixture/issues"))) as Array<Record<string, unknown>> | undefined) ?? []
@@ -42,8 +42,10 @@ export class HostedConnection {
       }
       return try missing()
     }
-    const request = (method: string, path: string, body?: { readonly title?: string; readonly body?: string }): Effect.Effect<any, any> => Effect.flatMap(live, (held) => held ? answer(method, path, body) : unauthorized)
-    return { request: request as GitHub.GitHubClient.GitHubClient["request"], paginate: (path) => Effect.flatMap(live, (held) => held ? answer("GET", path).pipe(Effect.map((items) => ({ items, truncated: false, next: null })), Effect.catch(() => succeed({ items: [], truncated: false, next: null }))) : unauthorized) as never, count: () => Effect.die("unused") }
+    const request = (method: string, path: string, body?: { readonly title?: string; readonly body?: string }): any!any => Effect.flatMap(live, (held) => held ? answer(method, path, body) : unauthorized)
+    return { request: request as GitHub.GitHubClient.GitHubClient["request"], paginate: (path) => Effect.flatMap(live, (held) => held ? (answer("GET", path)
+      |> Effect.map(%, (items) => ({ items, truncated: false, next: null }))
+      |> Effect.catch(%, () => succeed({ items: [], truncated: false, next: null }))) : unauthorized) as never, count: () => Effect.die("unused") }
   }
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url)
@@ -69,7 +71,7 @@ export class HostedConnection {
     }
     if (url.pathname === "/__connection/state") return answer({ issues: await this.state.storage.get("fixture/issues") ?? [], revoked: await this.state.storage.get("fixture/revoked") ?? 0, connections: await runPromise(service.connections()), journal: this.state.storage.sql.exec("SELECT * FROM flows_runs").toArray(), rows: this.state.storage.sql.exec("SELECT key, value FROM github_connection").toArray() })
     if (url.pathname === "/__connection/end") { await runPromise(service.revokedAtGitHub()); return answer({}) }
-    return HttpServerResponse.toWeb(await runPromise(service.fetch.pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request)))))
+    return HttpServerResponse.toWeb(await runPromise(service.fetch |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request))))
   }
 }
 export class HostedBroker {
@@ -168,10 +170,9 @@ export class HostedBroker {
       this.lines.push(String(line))
       sink[method](line)
     }
-    return HttpServerResponse.toWeb(await runPromise(service.fetch.pipe(
-      Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request)),
-      Effect.provideService(Console.Console, { ...sink, log: capture("log"), warn: capture("warn"), error: capture("error"), info: capture("info"), debug: capture("debug") }),
-    )))
+    return HttpServerResponse.toWeb(await runPromise(service.fetch
+      |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request))
+      |> Effect.provideService(%, Console.Console, { ...sink, log: capture("log"), warn: capture("warn"), error: capture("error"), info: capture("info"), debug: capture("debug") })))
   }
 }
 export class HostedSite {
@@ -181,16 +182,16 @@ export class HostedSite {
     const origin = origins(request)
     this.service ??= runPromise(Accounts.make(this.state.id.toString(), this.state.storage, {
       origin: origin.site, initialMaintainer: "1", signingSecret: Redacted.make("hosted-site-private-cookie-key-32chars"), encryptionKey, clientId: "fixture", issuedHere: () => succeed(true),
-      github: await runPromise(scoped(GitHub.Auth.GitHubAuth.pipe(Effect.provide(GitHub.Auth.layer({ clientId: "fixture", clientSecret: Redacted.make("unused") }).pipe(Layer.provide(FetchHttpClient.layer)))))),
+      github: await runPromise(scoped(GitHub.Auth.GitHubAuth |> Effect.provide(%, GitHub.Auth.layer({ clientId: "fixture", clientSecret: Redacted.make("unused") }) |> Layer.provide(%, FetchHttpClient.layer)))),
       broker: { origin: origin.broker, secret, localDevelopment: true },
-    }).pipe(Effect.provide(FetchHttpClient.layer)))
+    }) |> Effect.provide(%, FetchHttpClient.layer))
     const service = await this.service
     if (new URL(request.url).pathname === "/") {
       const incoming = HttpServerRequest.fromWeb(request)
       const current = await runPromise(service.current(incoming.cookies["vibelang-session"]))
       return HttpServerResponse.toWeb(HttpServerResponse.text('<!doctype html><title>Hosted site</title>' + (current.id === "" ? '<a href="/api/auth/sign-in">Sign in</a>' : '<p>' + current.login + '</p><form method="post" action="/api/auth/connect"><button>Connect GitHub</button></form>'), { contentType: "text/html" }))
     }
-    return HttpServerResponse.toWeb(await runPromise(service.fetch.pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request)))))
+    return HttpServerResponse.toWeb(await runPromise(service.fetch |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request))))
   }
 }
 interface Env {
@@ -208,7 +209,7 @@ export default { async fetch(request: Request, env: Env): Promise<Response> {
     return HttpServerResponse.toWeb(await runPromise(GitHub.Delegation.route({ origin: origins(request).broker, sites }, (person, inner) => effect {
       const web = try HttpServerRequest.toWeb(inner)
       return HttpServerResponse.fromWeb(try promise(() => env.CONNECTION.getByName("person:" + person).fetch(web)))
-    }).pipe(Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request)))))
+    }) |> Effect.provideService(%, HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request))))
   }
   return await (url.hostname === "localhost" ? env.BROKER : env.SITE).getByName("auth").fetch(request)
 } }

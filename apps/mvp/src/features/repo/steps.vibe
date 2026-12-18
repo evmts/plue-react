@@ -12,6 +12,5 @@ import { aboutLayer, readerLayer } from "./reader.vibe"
  * The repository flows, reading through RepoApi's GET routes (src/features/repo/reader.ts). Needs the host's
  * `RepoClient`, which reaches RepoApi, and `TabClipboard`, where a copy goes.
  */
-export const registration = Layer.mergeAll(Reads.registration, Clone.registration, Copy.registration).pipe(
-  Layer.provide(Layer.merge(readerLayer, aboutLayer)),
-)
+export const registration = Layer.mergeAll(Reads.registration, Clone.registration, Copy.registration)
+  |> Layer.provide(%, Layer.merge(readerLayer, aboutLayer))

@@ -71,7 +71,7 @@ it.live("actions/http-surface", () => run("actions/http-surface", Input, (input)
   const delivered = HttpServerRequest.fromWeb(web)
   const server = delivered.modify({ headers: { ...delivered.headers, ...(input.foreign ? { origin: "https://evil.invalid" } : {}), ...(input.body === "bad-length" ? { "content-length": "not-a-number" } : {}) } })
   const handled = Effect.provideService(
-    ActionsHttp.handle(api, new URL(path, ORIGIN)).pipe(Effect.provideService(ActionIdentity.ActionIdentity, identity)),
+    ActionsHttp.handle(api, new URL(path, ORIGIN)) |> Effect.provideService(%, ActionIdentity.ActionIdentity, identity),
     HttpServerRequest.HttpServerRequest,
     server,
   )

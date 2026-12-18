@@ -42,7 +42,7 @@ export effect function configured() {
   const decodedKeys = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)))(Redacted.value(keys.value)) catch () => undefined
   // A grant one keystroke from opening every branch, path or label disables connections (DelegationPolicy.validGrant).
   const validGrants = decodedSites !== undefined && decodedSites.every((site) => (site.grants ?? []).every(GitHub.DelegationPolicy.validGrant))
-  if (decodedSites !== undefined && !validGrants) try Effect.logWarning("github.connection.config").pipe(Effect.annotateLogs({ outcome: "invalid_grant" }))
+  if (decodedSites !== undefined && !validGrants) try (Effect.logWarning("github.connection.config") |> Effect.annotateLogs(%, { outcome: "invalid_grant" }))
   if (decodedSites === undefined || !validGrants || decodedKeys === undefined || decodedKeys[active.value] === undefined || !GitHub.Auth.Broker.canonicalOrigin(home)) return undefined
   const setup: Setup = {
     origin: home,
@@ -85,7 +85,7 @@ export const live = GitHubConnection.make(effect {
         install: () => succeed(unavailable), revoke: () => succeed(unavailable), connections: () => succeed(unavailable), revokedAtGitHub: () => succeed(unavailable),
       }
     }
-    const github = try GitHub.Auth.GitHubAuth.pipe(Effect.provide(GitHub.Auth.layer({ clientId: clientId.value, clientSecret: clientSecret.value }).pipe(Layer.provide(FetchHttpClient.layer))))
+    const github = try (GitHub.Auth.GitHubAuth |> Effect.provide(%, GitHub.Auth.layer({ clientId: clientId.value, clientSecret: clientSecret.value }) |> Layer.provide(%, FetchHttpClient.layer)))
     const hostId = try Effect.orDie(Effect.try(() => state.id.toString()))
     /** The router names this object by its person; the host refuses any other (GitHubConnectionHost.make). */
     const host = try hostsOf((person: number) => make(person, hostId, state.raw.storage, setup, github))
@@ -114,9 +114,8 @@ export function route(objects: Effect.Success<typeof GitHubConnection>, setup: S
   if (setup === undefined) return succeed(HttpServerResponse.empty({ status: 503, headers: GitHub.Auth.Broker.HEADERS }))
   return Delegation.route({ origin: setup.origin, sites: setup.sites }, (person, request) => effect {
     const object = try Effect.orDie(Effect.try(() => objects.getByName(nameOf(person))))
-    return try object.fetch(request).pipe(
-      Effect.catchCause(() => succeed(HttpServerResponse.jsonUnsafe(unavailable, { status: 503, headers: GitHub.Auth.Broker.HEADERS }))),
-    )
+    return try (object.fetch(request)
+      |> Effect.catchCause(%, () => succeed(HttpServerResponse.jsonUnsafe(unavailable, { status: 503, headers: GitHub.Auth.Broker.HEADERS }))))
   })
 }
 
@@ -125,7 +124,9 @@ export function connectionsOf(objects: Effect.Success<typeof GitHubConnection>, 
   return {
     install: (input) => effect {
       const object = try Effect.orDie(Effect.try(() => objects.getByName(nameOf(input.person))))
-      const answer = try object.install({ person: input.person, origin: input.origin, login: input.login, access: Redacted.value(input.tokens.accessToken), refresh: input.tokens.refreshToken === null ? null : Redacted.value(input.tokens.refreshToken), expires: input.tokens.expiresAt }).pipe(Effect.provideContext(runtime), Effect.mapError(() => new GitHub.Auth.Broker.BrokerRefused()))
+      const answer = try (object.install({ person: input.person, origin: input.origin, login: input.login, access: Redacted.value(input.tokens.accessToken), refresh: input.tokens.refreshToken === null ? null : Redacted.value(input.tokens.refreshToken), expires: input.tokens.expiresAt })
+        |> Effect.provideContext(%, runtime)
+        |> Effect.mapError(%, () => new GitHub.Auth.Broker.BrokerRefused()))
       if ("reason" in answer) throw new GitHub.Auth.Broker.BrokerRefused()
       return answer.ok
     },

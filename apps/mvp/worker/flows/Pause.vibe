@@ -23,10 +23,9 @@ export const Pause = Flow.make("probe/Pause", {
   success: Schema.String,
   error: Sleep.SleepRequestInvalid,
   body: Node.capture({}, ({ label, pauseMs }) =>
-    Mark.call({ label: `${label}:before` }).pipe(
-      Node.andThen(Sleep.action.call({ millis: pauseMs })),
-      Node.andThen(Mark.call({ label: `${label}:after` })),
-    )),
+    Mark.call({ label: `${label}:before` })
+      |> Node.andThen(%, Sleep.action.call({ millis: pauseMs }))
+      |> Node.andThen(%, Mark.call({ label: `${label}:after` }))),
 })
 
 /**
@@ -34,12 +33,11 @@ export const Pause = Flow.make("probe/Pause", {
  * rebuilds the plan the previous one recorded.
  */
 export const registration = <R>(mark: (label: string) => string!never!R) =>
-  Interpreter.layerWithImplementations(Pause, Mark.toLayer(({ label }) => mark(label))).pipe(
-    Layer.provideMerge(Action.layerImplementations),
-  )
+  Interpreter.layerWithImplementations(Pause, Mark.toLayer(({ label }) => mark(label)))
+    |> Layer.provideMerge(%, Action.layerImplementations)
 
 /** The step a deployed host runs: one `probe.mark` log line carrying the label, which names a step, never content. */
 export const logged = effect (label: string) => {
-  try (Effect.logInfo("probe.mark").pipe(Effect.annotateLogs({ label })))
+  try (Effect.logInfo("probe.mark") |> Effect.annotateLogs(%, { label }))
   return label
 }
