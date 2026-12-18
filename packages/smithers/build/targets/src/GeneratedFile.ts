@@ -508,7 +508,8 @@ export const checkGeneratedSymlink = (
       catch: (cause) => new DriftError({ path: payload.path, reason: "unreadable", message: failureMessage(cause) })
     }),
     (actual) =>
-      actual === payload.target
+      // Node stores relative Windows link targets with native separators. Preserve all other link text.
+      actual === payload.target.replaceAll("/", NodePath.sep)
         ? Effect.void
         : Effect.fail(
           new DriftError({

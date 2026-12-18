@@ -1,5 +1,6 @@
 import { Flow, FlowRuntime } from "@smthrs/flow"
 import { Model, ModelEvent } from "@smthrs/model"
+import * as ScopedProcess from "@smthrs/platform-node/ScopedProcess"
 import { Effect, Exit, Latch, Layer, PlatformError, Stream } from "effect"
 import * as Fs from "node:fs/promises"
 import * as Http from "node:http"
@@ -258,20 +259,15 @@ describe("@smthrs/targets Wave-9C: SecretProxy, SecretProxyResponse, Exec, ExecS
         const binDir = NodePath.join(outer, "bin")
         await Fs.mkdir(root, { recursive: true })
         await Fs.mkdir(binDir, { recursive: true })
-        const fakeDockerOk = NodePath.join(binDir, "docker-ok")
-        const fakeDockerNoSuch = NodePath.join(binDir, "docker-nosuch")
-        const fakeDockerFailRm = NodePath.join(binDir, "docker-failrm")
-        const makeScript = async (p: string, body: string) => {
-          await Fs.writeFile(p, `#!/bin/sh\n${body}\n`, { mode: 0o755 })
-        }
-        await makeScript(fakeDockerOk, "if [ \"$1\" = \"rm\" ]; then exit 0; fi; echo \"docker-run-ok\"; exit 0")
-        await makeScript(
-          fakeDockerNoSuch,
-          "if [ \"$1\" = \"rm\" ]; then echo \"Error response from daemon: No such container: $3\" >&2; exit 1; fi; echo \"ok\"; exit 0"
-        )
-        await makeScript(
-          fakeDockerFailRm,
-          "if [ \"$1\" = \"rm\" ]; then echo \"daemon busy\" >&2; exit 1; fi; echo \"ok\"; exit 0"
+        const fakeDocker = NodePath.join(binDir, "docker.mjs")
+        await Fs.writeFile(
+          fakeDocker,
+          `const [, , mode, command, , name] = process.argv
+if (command === "run") console.log("docker-run-ok")
+else if (command === "rm" && mode !== "ok") {
+  console.error(mode === "absent" ? "Error response from daemon: No such container: " + name : "daemon busy")
+  process.exitCode = 1
+}`
         )
 
         const baseExec = {
@@ -283,7 +279,8 @@ describe("@smthrs/targets Wave-9C: SecretProxy, SecretProxyResponse, Exec, ExecS
         }
 
         // 1. Docker confinement cleanup: exit 0, "No such container", and 3-attempt failure warning (lines 1863-1866, 1914-1949)
-        for (const exe of [fakeDockerOk, fakeDockerNoSuch, fakeDockerFailRm]) {
+        for (const mode of ["ok", "absent", "busy"]) {
+          let removals = 0
           const res = await Effect.runPromise(
             Exec.run(
               {
@@ -297,9 +294,23 @@ describe("@smthrs/targets Wave-9C: SecretProxy, SecretProxyResponse, Exec, ExecS
                 }
               },
               { ...baseExec, argv: ["echo", "hello"] }
-            ).pipe(Effect.provideService(SandboxHost.SandboxHost, makeHost("linux", { docker: exe })))
+            ).pipe(
+              Effect.provideService(SandboxHost.SandboxHost, makeHost("linux", { docker: fakeDocker })),
+              Effect.provideService(ProcessRef.Process, {
+                spawn: (options) => {
+                  if (options.args?.[0] === "rm") removals++
+                  return ScopedProcess.spawn({
+                    ...options,
+                    command: process.execPath,
+                    args: [options.command, mode, ...options.args ?? []]
+                  })
+                },
+                status: ScopedProcess.status
+              })
+            )
           )
           expect(res.exitCode).toBe(0)
+          expect(removals).toBe(mode === "busy" ? 3 : 1)
         }
 
         // 2. Docker + secrets refusal (lines 1735-1736)
@@ -317,7 +328,7 @@ describe("@smthrs/targets Wave-9C: SecretProxy, SecretProxyResponse, Exec, ExecS
               }
             },
             { ...baseExec, argv: ["echo", "hi"], secrets: [httpSec] }
-          ).pipe(Effect.provideService(SandboxHost.SandboxHost, makeHost("linux", { docker: fakeDockerOk })))
+          ).pipe(Effect.provideService(SandboxHost.SandboxHost, makeHost("linux", { docker: fakeDocker })))
         )
         expect(Exit.isFailure(dockerSecExit)).toBe(true)
 
@@ -364,7 +375,10 @@ describe("@smthrs/targets Wave-9C: SecretProxy, SecretProxyResponse, Exec, ExecS
 
         // 5. Subprocess terminated by signal (line 1466)
         const sigExit = await Effect.runPromiseExit(
-          Exec.run({ workspaceRoot: root }, { ...baseExec, argv: ["/bin/sh", "-c", "kill -TERM $$"] })
+          Exec.run({ workspaceRoot: root }, {
+            ...baseExec,
+            argv: [process.execPath, "-e", "process.kill(process.pid, 'SIGTERM')"]
+          })
         )
         expect(Exit.isFailure(sigExit)).toBe(true)
 
@@ -661,11 +675,17 @@ describe("@smthrs/targets Wave-9C: SecretProxy, SecretProxyResponse, Exec, ExecS
         // 10. Real subprocess fake CLI: ByteCapture growth (>64KB stdout), EPIPE on stdin, timeout (ETIMEDOUT)
         const binDir = NodePath.join(root, "fake-cli")
         await Fs.mkdir(binDir, { recursive: true })
-        const bigStdoutCli = NodePath.join(binDir, "big-claude")
-        await Fs.writeFile(
-          bigStdoutCli,
-          `#!/bin/sh\nnode -e 'const findings = Array.from({ length: 10 }, (_, i) => ({ file: "src/a.ts", line: 1, severity: "info", message: "m".repeat(7000) + i })); console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: JSON.stringify(findings) }))'\n`,
-          { mode: 0o755 }
+        const cli = async (name: string, body: string) => {
+          const executable = NodePath.join(binDir, `${name}.mjs`)
+          await Fs.writeFile(executable, `#!/usr/bin/env node\n${body}\n`, { mode: 0o755 })
+          return executable
+        }
+        const bigStdoutCli = await cli(
+          "big-claude",
+          `const findings = Array.from({ length: 10 }, (_, i) => ({
+  file: "src/a.ts", line: 1, severity: "info", message: "m".repeat(7000) + i
+}))
+console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: JSON.stringify(findings) }))`
         )
         const bigOutReport = await Effect.runPromise(
           LlmLint.review(
@@ -680,11 +700,9 @@ describe("@smthrs/targets Wave-9C: SecretProxy, SecretProxyResponse, Exec, ExecS
         expect(bigOutReport.findings.length).toBe(10)
 
         // EPIPE on stdin (cli exits immediately without reading large stdin)
-        const epipeCli = NodePath.join(binDir, "epipe-claude")
-        await Fs.writeFile(
-          epipeCli,
-          "#!/bin/sh\necho \"{\\\"type\\\":\\\"result\\\",\\\"subtype\\\":\\\"success\\\",\\\"is_error\\\":false,\\\"result\\\":\\\"[]\\\"}\"\nexit 0\n",
-          { mode: 0o755 }
+        const epipeCli = await cli(
+          "epipe-claude",
+          `console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "[]" }))`
         )
         const epipeReport = await Effect.runPromise(
           LlmLint.review(
@@ -699,8 +717,7 @@ describe("@smthrs/targets Wave-9C: SecretProxy, SecretProxyResponse, Exec, ExecS
         expect(epipeReport.findings).toEqual([])
 
         // Subprocess timeout (ETIMEDOUT, line 1411)
-        const slowCli = NodePath.join(binDir, "slow-claude")
-        await Fs.writeFile(slowCli, "#!/bin/sh\nsleep 5\n", { mode: 0o755 })
+        const slowCli = await cli("slow-claude", "setTimeout(() => {}, 5000)")
         const timeoutExit = await Effect.runPromiseExit(
           LlmLint.review(
             {

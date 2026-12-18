@@ -558,8 +558,11 @@ describe("@smthrs/targets workflow, CI generation, docs, factory, home & manifes
 
               if (symlink) {
                 const linkPath = `links/${fileSlug}.link`
-                yield* GeneratedFile.writeGeneratedSymlink(tmpRoot, { path: linkPath, target: `../${genPath}` })
-                yield* GeneratedFile.checkGeneratedSymlink(tmpRoot, { path: linkPath, target: `../${genPath}` })
+                const target = NodePath.posix.relative(NodePath.posix.dirname(linkPath), genPath)
+                yield* GeneratedFile.writeGeneratedSymlink(tmpRoot, { path: linkPath, target })
+                yield* GeneratedFile.checkGeneratedSymlink(tmpRoot, { path: linkPath, target })
+                const linked = yield* Effect.promise(() => Fs.readFile(NodePath.join(tmpRoot, linkPath), "utf8"))
+                if (linked !== content) return false
                 const badLinkExit = yield* Effect.exit(
                   GeneratedFile.checkGeneratedSymlink(tmpRoot, { path: linkPath, target: "../other.txt" })
                 )
