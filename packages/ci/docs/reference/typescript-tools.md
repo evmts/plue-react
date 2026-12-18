@@ -148,6 +148,17 @@ version. See [workspace declarations](https://smithers.sh/docs/reference/api/che
 Pass your tool configuration to `S.Mise` and use `S.Mise.bin` to refer
 to an executable that mise manages.
 
+## Nix
+
+Declare the flake and lockfile once with
+`const files = { flake: S.file("//flake.nix"), lock: S.file("//flake.lock") }`.
+Use `S.Nix.DevShell` in your workspace with `toolchains: [S.Nix.DevShell(files)]`.
+
+For a CI job that runs in `nix develop .#ci`, select the shell with
+`S.Nix.Environment` by declaring `const environment = S.Nix.Environment({ ...files, attr: "ci" })`.
+Pass that environment to `S.CiToolchain.Nix` in the job's toolchain requirements
+with `S.CiToolchain.Needs({ nix: S.CiToolchain.Nix({ environment }) })`.
+
 ## CI and releases
 
 ### GitHub Actions

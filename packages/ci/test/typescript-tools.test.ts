@@ -23,8 +23,9 @@ const tool = (name: string, snippets: string[], check: () => void) => {
   })
 }
 
-it("covers exactly the linked tools and the guide's sections", () => {
-  const ecosystem = read(homepage).match(/<section [^>]*aria-labelledby="tool-heading"[^>]*>([\s\S]*?)<\/section>/)?.[1]
+it("covers exactly the linked tools and the guide's code review agents", () => {
+  const page = read(homepage)
+  const ecosystem = page.match(/<section [^>]*aria-labelledby="tool-heading"[^>]*>([\s\S]*?)<\/section>/)?.[1]
   const names = [...(ecosystem ?? "").matchAll(/<a [^>]+>/g)].map(([tag]) => {
     const name = tag.match(/aria-label="([^"]+)"/)?.[1]
     if (name === undefined) throw new Error("Missing tool name in " + tag)
@@ -32,7 +33,10 @@ it("covers exactly the linked tools and the guide's sections", () => {
     expect(tag).toContain("href=\"/docs/reference/typescript-tools#" + anchor + "\"")
     return name
   })
-  expect(names.sort()).toEqual([...covered].sort())
+  const agents = [...page.matchAll(/<span class="agent-chip" title="([^"]+)">/g)]
+    .map((match) => match[1]!).filter((name) => covered.includes(name))
+  expect(agents.sort()).toEqual(["Claude Code", "Codex"])
+  expect([...names, ...agents].sort()).toEqual([...covered].sort())
   expect(sections.map((section) => section.name).sort()).toEqual([...covered].sort())
 })
 
@@ -284,11 +288,18 @@ tool("Docker", ["S.Docker.Serve"], () => {
   expect(metadata(S.Docker.Serve(service))).toMatchObject({ kinds: ["run"], attrs: service })
 })
 
-tool("Nix", ["S.Nix.Environment", "S.Nix.DevShell", "S.CiToolchain.Nix"], () => {
+it("Nix", () => {
+  // The guide links Nix from its own table of contents, outside the homepage's tool grid.
+  const section = guide.split(/^## Nix$/m)[1]?.split(/^## /m)[0]
+  for (const api of ["S.Nix.Environment", "S.Nix.DevShell", "S.CiToolchain.Nix"]) {
+    expect(section).toContain("`" + api + "`")
+  }
   const files = { flake: S.file("//flake.nix"), lock: S.file("//flake.lock") }
   const shell = S.Nix.DevShell(files)
   expect(S.Workspace("tools", { ...workspace, toolchains: [shell] }).toolchains).toContain(shell)
-  const job = S.CiToolchain.Nix({ environment: S.Nix.Environment({ ...files, attr: "ci" }) })
+  const environment = S.Nix.Environment({ ...files, attr: "ci" })
+  const job = S.CiToolchain.Nix({ environment })
+  expect(S.CiToolchain.Needs({ nix: job }).nix).toEqual(job)
   expect(S.Nix.environmentInputs(job.environment)).toEqual([files.flake, files.lock])
   expect(S.Nix.developArguments(job.environment)).toEqual([".#ci"])
 })
