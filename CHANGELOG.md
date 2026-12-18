@@ -14,11 +14,13 @@ store. The 1.0 database refuses to open a 0.x `smithers.db`.
 
 Since RC.28, Studio can turn a description into an editable workflow, and CI
 replay keeps failure reasons visible above the test summary. On Node 26,
-use 26.15.1 or later.
+use 26.15.1 or later. In `@smthrs/targets`, change an exact
+`CiToolchain.Node` release of `"26.4.0"` to `"26.15.1"`. Existing
+`Runtime.Node` declarations using `">=26.4.0"` remain valid.
 
 <!-- commits:1.0.0 -->
 
-110 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+111 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -39,6 +41,7 @@ use 26.15.1 or later.
 
 ### 📦 Other changes
 
+- Preserve assignee and command schema types through native pipelines ([3962fa2499](https://github.com/smithersai/smithers/commit/3962fa2499204e97878cd948d13cc306e47ef060))
 - Regenerate the target index for the Patterns catalog and MCP link checks ([b5af819d2e](https://github.com/smithersai/smithers/commit/b5af819d2eb7479ceedcf0db8e08cf776575f7e9))
 - **test:** accept npm 12 pack reports in docs and CI file checks ([95c534db07](https://github.com/smithersai/smithers/commit/95c534db07cd2f854a734d3d1e911e43e327dae7))
 - Isolate concurrent sandbox process checks and verify BSD batch refusal and cleanup ([27541d7de5](https://github.com/smithersai/smithers/commit/27541d7de5a4bfde832b27904b28e4a4a383243d))
