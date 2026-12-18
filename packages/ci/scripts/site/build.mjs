@@ -231,54 +231,14 @@ function tryNowSection(h, promptText) {
 }
 
 function cloudSection(h) {
-  const plans = [
-    { name: "Free", price: "$0", unit: "forever", note: "Local & self-hosted CI", cta: "Read docs", href: "/docs", featured: false },
-    { name: "Starter", price: "$20", unit: "/ mo", note: "Solo devs & coding agents", cta: "Get started", href: "https://smithers.sh/cloud", featured: false },
-    { name: "Pro", price: "$200", unit: "/ mo", note: "Heavy CI & high-volume agents", cta: "Get started", href: "https://smithers.sh/cloud", featured: true },
-    { name: "Enterprise", price: "Custom", unit: "", note: "Teams, security & dedicated infra", cta: "Work with us", href: "/contact", featured: false }
-  ]
-  const rows = [
-    ["Skip unchanged tests & TypeScript CI", true, true, true, true],
-    ["Run likely failures first", "Bring your own", true, true, true],
-    ["Built-in decision models (PR gates)", "Bring your own", "Generous", "Very generous", "Custom"],
-    ["Shared cloud cache & parallel dedupe", "Self-hosted", true, true, "Dedicated"],
-    ["Hosted cloud forks & GitHub integration", false, "Standard", "High limits", "Dedicated"],
-    ["Forward-deployed CI engineering", false, false, false, true]
-  ]
-  const cell = (value, featured) => {
-    const cls = featured ? "featured" : ""
-    if (value === true) return h.td.class(cls).children(h.span.class("check").attr("aria-label", "Included").children("✓"))
-    if (value === false) return h.td.class(cls).children(h.span.class("dash").attr("aria-label", "Not included").children("—"))
-    return h.td.class(cls).children(h.span.class("tier-val").children(value))
-  }
   return h.section.class("cloud-section").attr("id", "cloud").attr("aria-labelledby", "cloud-heading").children(
     h.div.class("cloud-header").children(
-      h.p.class("cloud-eyebrow").children("Alpha"),
+      h.p.class("cloud-eyebrow").children("Invite-only private alpha"),
       h.h2.attr("id", "cloud-heading").children("Smithers Cloud"),
-      h.p.class("lead").children(
-        "Free locally and in your own CI. Add Cloud to share cache and runners across agents and machines. ",
-        h.a.class("cloud-docs-link").attr("href", "/docs/cloud").children("Read Cloud docs →")
-      )
-    ),
-    h.div.class("pricing-wrap").children(
-      h.table.class("pricing-table").children(
-        h.thead.children(
-          h.tr.children(
-            h.th.attr("scope", "col").class("feature-col").children("Features"),
-            ...plans.map(plan => h.th.attr("scope", "col").class("plan-col" + (plan.featured ? " featured" : "")).children(
-              h.span.class("plan-name").children(plan.name),
-              h.span.class("plan-price").children(plan.price, plan.unit ? h.small.children(" " + plan.unit) : ""),
-              h.span.class("plan-note").children(plan.note),
-              h.a.class(plan.featured ? "plan-cta primary" : "plan-cta").attr("href", plan.href).children(plan.cta)
-            ))
-          )
-        ),
-        h.tbody.children(
-          ...rows.map(([label, ...values]) => h.tr.children(
-            h.th.attr("scope", "row").children(label),
-            ...values.map((v, i) => cell(v, plans[i].featured))
-          ))
-        )
+      h.p.class("lead").children("Run the local benchmark without signup. Ask us to try hosted CI across coding agents and GitHub on one approved repository. Compute credit purchases are separate and do not unlock hosted CI."),
+      h.div.class("try-actions").children(
+        h.a.class("cloud-docs-link").attr("href", "/invite").children("Request an invite →"),
+        h.a.class("preview-link").attr("href", "/docs/cloud").children("Read Cloud docs")
       )
     )
   )

@@ -51,8 +51,9 @@
    - Only with my explicit approval, `POST` it to `https://bugs.smithers.sh/api/bugs` (`Content-Type: application/json`) and confirm HTTP `201` with the receipt ID.
    - Payload format & details: `https://ci.smithers.sh/docs/getting-started/quickstart#report-a-smithers-ci-bug`
 
-## 4. Walk Me Through Next Steps & Tiers
+## 4. Walk Me Through Next Steps
 
-After sharing the benchmark results, explain my options clearly:
+Explain which options apply to my repository.
+
 - **Free (Open-source / Self-hosted):** Use `smithers-ci` locally and in my own CI at `$0` (affected check reuse, local sandboxing, TypeScript CI as code, self-hosted remote cache, and bring-your-own classifier).
-- **Smithers Cloud — Alpha (`https://ci.smithers.sh/#cloud`):** Upgrade when ready (Starter `$20/mo`, Pro `$200/mo`, or Enterprise) for automatic failure-first ordering, generous built-in decision models for PR/workflow gates, shared cloud cache across machines, no duplicate runs across parallel agents, hosted cloud forks & GitHub integration, and safe PR caching.
+- **Smithers Cloud** is an invite-only private alpha for approved repositories. Request an invitation at https://ci.smithers.sh/invite. A request does not activate access. Sponsored trials end without a charge. Buying compute credits does not grant hosted CI access.

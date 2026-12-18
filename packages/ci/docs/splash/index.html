@@ -599,54 +599,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
 .cloud-header .lead { margin-top: 12px; font-size: 16px }
 .home .cloud-docs-link { color: var(--green); font-weight: 540; text-underline-offset: 4px; white-space: nowrap }
 .home .cloud-docs-link:hover { text-decoration: underline }
-.pricing-wrap {
-  overflow-x: auto; -webkit-overflow-scrolling: touch;
-  border: 1px solid var(--line); border-radius: var(--r-3); background: var(--surface)
-}
-.pricing-table {
-  width: 100%; min-width: 720px; border-collapse: collapse; table-layout: fixed;
-  font-size: 14px; text-align: left
-}
-.pricing-table th, .pricing-table td {
-  padding: 14px 16px; border-bottom: 1px solid var(--line); vertical-align: middle
-}
-.pricing-table thead th {
-  vertical-align: top; padding: 22px 16px 20px; background: var(--wash); border-bottom: 1px solid var(--line)
-}
-.pricing-table .feature-col { width: 32%; font: 550 12px/1.2 var(--mono); text-transform: uppercase; letter-spacing: .04em; color: var(--muted); vertical-align: bottom }
-.pricing-table .plan-col { width: 17%; text-align: center }
-.pricing-table .featured { background: color-mix(in srgb, var(--soft) 55%, var(--surface)) }
-.pricing-table thead .featured {
-  background: color-mix(in srgb, var(--soft) 80%, var(--wash));
-  box-shadow: inset 0 2px 0 var(--green)
-}
-.plan-name { display: block; font-size: 15px; font-weight: 600; color: var(--ink) }
-.plan-price {
-  display: block; margin-top: 8px; font: 600 28px/1.1 Geist, sans-serif;
-  letter-spacing: -.04em; color: var(--ink)
-}
-.plan-price small { font: 450 13px/1 Geist, sans-serif; letter-spacing: 0; color: var(--muted) }
-.plan-note { display: block; margin-top: 6px; font-size: 12px; line-height: 1.4; font-weight: 450; color: var(--muted); min-height: 34px }
-.home .plan-cta {
-  margin-top: 14px; width: 100%; height: 36px; padding: 0 12px; border-radius: 9px;
-  border: 1px solid var(--rule); background: var(--surface); color: var(--ink);
-  font: 540 13px/1 Geist, sans-serif; display: inline-flex; align-items: center; justify-content: center;
-  white-space: nowrap
-}
-.home .plan-cta:hover { background: var(--wash); border-color: var(--muted) }
-.home .plan-cta.primary { background: var(--ink); color: var(--paper); border-color: var(--ink) }
-.home .plan-cta.primary:hover { background: color-mix(in srgb, var(--ink) 86%, var(--paper)) }
-.pricing-table tbody tr:last-child :is(th, td) { border-bottom: 0 }
-.pricing-table tbody tr:hover :is(th, td) { background: color-mix(in srgb, var(--wash) 80%, transparent) }
-.pricing-table tbody tr:hover td.featured { background: color-mix(in srgb, var(--soft) 75%, var(--surface)) }
-.pricing-table tbody th { font-weight: 480; color: var(--ink) }
-.pricing-table tbody td { text-align: center }
-.pricing-table .check {
-  display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
-  background: var(--soft); color: var(--green); font-size: 13px; font-weight: 700
-}
-.pricing-table .dash { color: var(--rule); font-size: 15px }
-.pricing-table .tier-val { font: 520 12.5px/1.2 var(--mono); color: var(--lead) }
 .summary p { color: var(--lead); font-size: 15px; text-wrap: pretty }
 .summary strong { display: block; font-size: 18px; font-weight: 550; margin-bottom: 8px }
 .summary .metric { margin: 12px 0; font: 510 clamp(36px,4vw,52px)/1.2 Geist,sans-serif; letter-spacing: -.045em; color: var(--ink) }
@@ -937,11 +889,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
    - Only with my explicit approval, `POST` it to `https://bugs.smithers.sh/api/bugs` (`Content-Type: application/json`) and confirm HTTP `201` with the receipt ID.
    - Payload format &amp; details: `https://ci.smithers.sh/docs/getting-started/quickstart#report-a-smithers-ci-bug`
 
-## 4. Walk Me Through Next Steps &amp; Tiers
+## 4. Walk Me Through Next Steps
 
-After sharing the benchmark results, explain my options clearly:
+Explain which options apply to my repository.
+
 - **Free (Open-source / Self-hosted):** Use `smithers-ci` locally and in my own CI at `$0` (affected check reuse, local sandboxing, TypeScript CI as code, self-hosted remote cache, and bring-your-own classifier).
-- **Smithers Cloud — Alpha (`https://ci.smithers.sh/#cloud`):** Upgrade when ready (Starter `$20/mo`, Pro `$200/mo`, or Enterprise) for automatic failure-first ordering, generous built-in decision models for PR/workflow gates, shared cloud cache across machines, no duplicate runs across parallel agents, hosted cloud forks &amp; GitHub integration, and safe PR caching.
+- **Smithers Cloud** is an invite-only private alpha for approved repositories. Request an invitation at https://ci.smithers.sh/invite. A request does not activate access. Sponsored trials end without a charge. Buying compute credits does not grant hosted CI access.
 
 ## Complete Documentation
 
@@ -1337,11 +1290,12 @@ After sharing the benchmark results, explain my options clearly:
    - Only with my explicit approval, `POST` it to `https://bugs.smithers.sh/api/bugs` (`Content-Type: application/json`) and confirm HTTP `201` with the receipt ID.
    - Payload format &amp; details: `https://ci.smithers.sh/docs/getting-started/quickstart#report-a-smithers-ci-bug`
 
-## 4. Walk Me Through Next Steps &amp; Tiers
+## 4. Walk Me Through Next Steps
 
-After sharing the benchmark results, explain my options clearly:
+Explain which options apply to my repository.
+
 - **Free (Open-source / Self-hosted):** Use `smithers-ci` locally and in my own CI at `$0` (affected check reuse, local sandboxing, TypeScript CI as code, self-hosted remote cache, and bring-your-own classifier).
-- **Smithers Cloud — Alpha (`https://ci.smithers.sh/#cloud`):** Upgrade when ready (Starter `$20/mo`, Pro `$200/mo`, or Enterprise) for automatic failure-first ordering, generous built-in decision models for PR/workflow gates, shared cloud cache across machines, no duplicate runs across parallel agents, hosted cloud forks &amp; GitHub integration, and safe PR caching.
+- **Smithers Cloud** is an invite-only private alpha for approved repositories. Request an invitation at https://ci.smithers.sh/invite. A request does not activate access. Sponsored trials end without a charge. Buying compute credits does not grant hosted CI access.
 
 ## Complete Documentation
 
@@ -1407,7 +1361,7 @@ After sharing the benchmark results, explain my options clearly:
       <text x="14" y="39" font-family="Geist, Arial, sans-serif" font-size="12" fill="var(--lead)">+ 2 small unblock diffs suggested · Free vs. Cloud options</text>
     </g>
   </g>
-</svg></div></section><section class="cloud-section" id="cloud" aria-labelledby="cloud-heading"><div class="cloud-header"><p class="cloud-eyebrow">Alpha</p><h2 id="cloud-heading">Smithers Cloud</h2><p class="lead">Free locally and in your own CI. Add Cloud to share cache and runners across agents and machines. <a class="cloud-docs-link" href="/docs/cloud">Read Cloud docs →</a></p></div><div class="pricing-wrap"><table class="pricing-table"><thead><tr><th scope="col" class="feature-col">Features</th><th scope="col" class="plan-col"><span class="plan-name">Free</span><span class="plan-price">$0<small> forever</small></span><span class="plan-note">Local &amp; self-hosted CI</span><a class="plan-cta" href="/docs">Read docs</a></th><th scope="col" class="plan-col"><span class="plan-name">Starter</span><span class="plan-price">$20<small> / mo</small></span><span class="plan-note">Solo devs &amp; coding agents</span><a class="plan-cta" href="https://smithers.sh/cloud">Get started</a></th><th scope="col" class="plan-col featured"><span class="plan-name">Pro</span><span class="plan-price">$200<small> / mo</small></span><span class="plan-note">Heavy CI &amp; high-volume agents</span><a class="plan-cta primary" href="https://smithers.sh/cloud">Get started</a></th><th scope="col" class="plan-col"><span class="plan-name">Enterprise</span><span class="plan-price">Custom</span><span class="plan-note">Teams, security &amp; dedicated infra</span><a class="plan-cta" href="/contact">Work with us</a></th></tr></thead><tbody><tr><th scope="row">Skip unchanged tests &amp; TypeScript CI</th><td><span class="check" aria-label="Included">✓</span></td><td><span class="check" aria-label="Included">✓</span></td><td class="featured"><span class="check" aria-label="Included">✓</span></td><td><span class="check" aria-label="Included">✓</span></td></tr><tr><th scope="row">Run likely failures first</th><td><span class="tier-val">Bring your own</span></td><td><span class="check" aria-label="Included">✓</span></td><td class="featured"><span class="check" aria-label="Included">✓</span></td><td><span class="check" aria-label="Included">✓</span></td></tr><tr><th scope="row">Built-in decision models (PR gates)</th><td><span class="tier-val">Bring your own</span></td><td><span class="tier-val">Generous</span></td><td class="featured"><span class="tier-val">Very generous</span></td><td><span class="tier-val">Custom</span></td></tr><tr><th scope="row">Shared cloud cache &amp; parallel dedupe</th><td><span class="tier-val">Self-hosted</span></td><td><span class="check" aria-label="Included">✓</span></td><td class="featured"><span class="check" aria-label="Included">✓</span></td><td><span class="tier-val">Dedicated</span></td></tr><tr><th scope="row">Hosted cloud forks &amp; GitHub integration</th><td><span class="dash" aria-label="Not included">—</span></td><td><span class="tier-val">Standard</span></td><td class="featured"><span class="tier-val">High limits</span></td><td><span class="tier-val">Dedicated</span></td></tr><tr><th scope="row">Forward-deployed CI engineering</th><td><span class="dash" aria-label="Not included">—</span></td><td><span class="dash" aria-label="Not included">—</span></td><td class="featured"><span class="dash" aria-label="Not included">—</span></td><td><span class="check" aria-label="Included">✓</span></td></tr></tbody></table></div></section></main><footer class="home-footer"><a href="#top">Back to top ↑</a></footer></div><!--]/SmithersCI-->
+</svg></div></section><section class="cloud-section" id="cloud" aria-labelledby="cloud-heading"><div class="cloud-header"><p class="cloud-eyebrow">Invite-only private alpha</p><h2 id="cloud-heading">Smithers Cloud</h2><p class="lead">Run the local benchmark without signup. Ask us to try hosted CI across coding agents and GitHub on one approved repository. Compute credit purchases are separate and do not unlock hosted CI.</p><div class="try-actions"><a class="cloud-docs-link" href="/invite">Request an invite →</a><a class="preview-link" href="/docs/cloud">Read Cloud docs</a></div></div></section></main><footer class="home-footer"><a href="#top">Back to top ↑</a></footer></div><!--]/SmithersCI-->
 <script>
 if (location.hash === "#contact") location.replace("/contact")
 document.addEventListener("click",e=>{const a=e.target.closest('a[href="#cloud"],a[href="#top"]');if(!a)return;const t=document.querySelector(a.getAttribute("href"));if(!t)return;e.preventDefault();const y=a.getAttribute("href")==="#top"?0:Math.max(0,t.getBoundingClientRect().top+scrollY-24);if(matchMedia("(prefers-reduced-motion:reduce)").matches){scrollTo(0,y);return}const s=scrollY,d=y-s,t0=performance.now(),dur=220;const f=now=>{const p=Math.min(1,(now-t0)/dur),k=1-Math.pow(1-p,3);scrollTo(0,s+d*k);if(p<1)requestAnimationFrame(f)};requestAnimationFrame(f)})

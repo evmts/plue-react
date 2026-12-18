@@ -251,54 +251,6 @@
 .cloud-header .lead { margin-top: 12px; font-size: 16px }
 .home .cloud-docs-link { color: var(--green); font-weight: 540; text-underline-offset: 4px; white-space: nowrap }
 .home .cloud-docs-link:hover { text-decoration: underline }
-.pricing-wrap {
-  overflow-x: auto; -webkit-overflow-scrolling: touch;
-  border: 1px solid var(--line); border-radius: var(--r-3); background: var(--surface)
-}
-.pricing-table {
-  width: 100%; min-width: 720px; border-collapse: collapse; table-layout: fixed;
-  font-size: 14px; text-align: left
-}
-.pricing-table th, .pricing-table td {
-  padding: 14px 16px; border-bottom: 1px solid var(--line); vertical-align: middle
-}
-.pricing-table thead th {
-  vertical-align: top; padding: 22px 16px 20px; background: var(--wash); border-bottom: 1px solid var(--line)
-}
-.pricing-table .feature-col { width: 32%; font: 550 12px/1.2 var(--mono); text-transform: uppercase; letter-spacing: .04em; color: var(--muted); vertical-align: bottom }
-.pricing-table .plan-col { width: 17%; text-align: center }
-.pricing-table .featured { background: color-mix(in srgb, var(--soft) 55%, var(--surface)) }
-.pricing-table thead .featured {
-  background: color-mix(in srgb, var(--soft) 80%, var(--wash));
-  box-shadow: inset 0 2px 0 var(--green)
-}
-.plan-name { display: block; font-size: 15px; font-weight: 600; color: var(--ink) }
-.plan-price {
-  display: block; margin-top: 8px; font: 600 28px/1.1 Geist, sans-serif;
-  letter-spacing: -.04em; color: var(--ink)
-}
-.plan-price small { font: 450 13px/1 Geist, sans-serif; letter-spacing: 0; color: var(--muted) }
-.plan-note { display: block; margin-top: 6px; font-size: 12px; line-height: 1.4; font-weight: 450; color: var(--muted); min-height: 34px }
-.home .plan-cta {
-  margin-top: 14px; width: 100%; height: 36px; padding: 0 12px; border-radius: 9px;
-  border: 1px solid var(--rule); background: var(--surface); color: var(--ink);
-  font: 540 13px/1 Geist, sans-serif; display: inline-flex; align-items: center; justify-content: center;
-  white-space: nowrap
-}
-.home .plan-cta:hover { background: var(--wash); border-color: var(--muted) }
-.home .plan-cta.primary { background: var(--ink); color: var(--paper); border-color: var(--ink) }
-.home .plan-cta.primary:hover { background: color-mix(in srgb, var(--ink) 86%, var(--paper)) }
-.pricing-table tbody tr:last-child :is(th, td) { border-bottom: 0 }
-.pricing-table tbody tr:hover :is(th, td) { background: color-mix(in srgb, var(--wash) 80%, transparent) }
-.pricing-table tbody tr:hover td.featured { background: color-mix(in srgb, var(--soft) 75%, var(--surface)) }
-.pricing-table tbody th { font-weight: 480; color: var(--ink) }
-.pricing-table tbody td { text-align: center }
-.pricing-table .check {
-  display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
-  background: var(--soft); color: var(--green); font-size: 13px; font-weight: 700
-}
-.pricing-table .dash { color: var(--rule); font-size: 15px }
-.pricing-table .tier-val { font: 520 12.5px/1.2 var(--mono); color: var(--lead) }
 .summary p { color: var(--lead); font-size: 15px; text-wrap: pretty }
 .summary strong { display: block; font-size: 18px; font-weight: 550; margin-bottom: 8px }
 .summary .metric { margin: 12px 0; font: 510 clamp(36px,4vw,52px)/1.2 Geist,sans-serif; letter-spacing: -.045em; color: var(--ink) }

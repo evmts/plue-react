@@ -69,18 +69,9 @@ See [Connect your coding agent](docs/getting-started/agents.md).
 
 ## Free vs. Smithers Cloud (Alpha)
 
-Free locally and in your own CI. Add [Smithers Cloud](https://ci.smithers.sh/#cloud) to share cache and runners across agents and machines.
+Run locally or on your own CI for free. Hosted CI is an invite-only private alpha for approved repositories. Sponsored trials end without a charge. Buying prepaid compute credits does not grant team CI access.
 
-| Feature | Free (`$0`) | Starter (`$20/mo`) | Pro (`$200/mo`) | Enterprise (`Custom`) |
-| --- | :---: | :---: | :---: | :---: |
-| Skip unchanged tests & TypeScript CI | ✓ | ✓ | ✓ | ✓ |
-| Run likely failures first | Bring your own | ✓ | ✓ | ✓ |
-| Built-in decision models (PR gates) | Bring your own | Generous | Very generous | Custom |
-| Shared cloud cache & parallel dedupe | Self-hosted | ✓ | ✓ | Dedicated |
-| Hosted cloud forks & GitHub integration | — | Standard | High limits | Dedicated |
-| Forward-deployed CI engineering | — | — | — | ✓ |
-
-[Smithers Cloud docs](docs/cloud.md) · [Get started](https://smithers.sh/cloud) · [Work with us](https://ci.smithers.sh/contact)
+[Smithers Cloud docs](docs/cloud.md) · [Request an invite](https://ci.smithers.sh/invite) · [Work with us](https://ci.smithers.sh/contact)
 
 ---
 

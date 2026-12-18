@@ -32,7 +32,7 @@ Every capability on the homepage maps directly to a guide below:
 | **Start drafting while CI runs** | [Read the early signal](predictive-ci.md#read-the-early-signal) | Move agents to the next task once CI is likely green. |
 | **Bring your own agent** | [Connect your coding agent](getting-started/agents.md) | MCP server, `$smithers-ci` skill, and hosted onboarding prompt. |
 | **Configure your CI as code** | [CI as code](ci-as-code.md) · [TypeScript tools](reference/typescript-tools.md) | Type-safe `PACKAGE.ts` & `WORKSPACE.ts` targets—no YAML. |
-| **Smithers Cloud** | [Smithers Cloud](cloud.md) | Plans (Free / Starter / Pro / Enterprise), cloud cache, hosted runners, and setup. |
+| **Smithers Cloud** | [Smithers Cloud](cloud.md) | Private alpha access, cloud cache, hosted runners, and setup. |
 
 ## Core concepts & reference
 

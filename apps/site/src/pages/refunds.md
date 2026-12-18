@@ -11,7 +11,13 @@ updated: December 16, 2026
 
 Stopping a cloud fork early returns unused reserved credit to your Smithers balance once the session settles. A failed start returns the full reservation. For a missing payment or incorrect charge, contact [support@smithers.sh](mailto:support@smithers.sh) with your account name and payment date. Please omit card details.
 
-## Pro subscriptions
+Returning unused reserved credit restores your balance. A card refund is a separate transaction. For a duplicate payment, unusable credit or an account closure with an outstanding balance, contact support before buying again. Include your receipt reference if available. Applicable statutory rights remain in effect.
+
+## Sponsored CI trials
+
+No card is required and the trial ends without a charge. Buying compute credit does not subscribe you to CI.
+
+## Existing model Pro subscriptions
 
 If you ask within 7 days of your first Pro charge, we refund that charge in full.
 

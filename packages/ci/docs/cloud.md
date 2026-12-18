@@ -3,23 +3,15 @@ title: "Smithers Cloud"
 description: "How to use Smithers Cloud (Alpha): shared cloud cache, deduplicated agent runs, hosted runners, safe PR caching, and automatic failure ordering."
 ---
 
-**Alpha.** Free locally and in your own CI. Smithers Cloud adds hosted infrastructure so coding agents, laptops, and GitHub Actions share verified work instead of repeating it.
+**Invite-only private alpha.** Local and self-hosted CI are free. [Request an invite](/invite) for a guided trial on an approved repository. We confirm the scope and limits before activation. A request alone does not activate access.
 
 {{cloud-arch}}
 
-- [Get started on Smithers Cloud](https://smithers.sh/cloud) (Starter & Pro)
-- [Work with us](/contact) (Enterprise teams, dedicated infra, or CI engineering)
+## Access and billing
 
-## Plans
+Sponsored trials require no card and end without a charge. Continuing on a paid plan requires an explicit purchase. Local checks remain available after expiry.
 
-| Feature | Free (`$0`) | Starter (`$20/mo`) | Pro (`$200/mo`) | Enterprise (`Custom`) |
-| --- | :---: | :---: | :---: | :---: |
-| Skip unchanged tests & TypeScript CI | ✓ | ✓ | ✓ | ✓ |
-| Run likely failures first | Bring your own | ✓ | ✓ | ✓ |
-| Built-in decision models (PR gates) | Bring your own | Generous | Very generous | Custom |
-| Shared cloud cache & parallel dedupe | Self-hosted | ✓ | ✓ | Dedicated |
-| Hosted cloud forks & GitHub integration | — | Standard | High limits | Dedicated |
-| Forward-deployed CI engineering | — | — | — | ✓ |
+Prepaid Cloud credit pays for compute on an enabled account. A top-up does not activate team CI, enable GitHub checks or renew a trial. Check your invitation for the repositories and services included. [Contact us](/contact) about a deployment for your team.
 
 ## How to use Smithers Cloud features
 
@@ -71,20 +63,15 @@ Generate hosted workflow configuration and connect the Smithers GitHub App:
 smithers-ci setup --hosted
 ```
 
-This creates `.smithers/workflows/ci.ts` and `.smithers/factory.json` to run checks on warm, persistent Smithers machines with native GitHub PR checks.
+This prepares the configuration. Hosted runs require installation, repository approval and capacity on the deployment.
 
 ### 5. Managed predictive ordering classifier
 
-Starter, Pro, and Enterprise automatically train and refresh your repository's failure classifier from CI history so high-risk checks run first.
+Use [Predictive CI](predictive-ci.md) to evaluate ordering on your own history. Keep required checks enabled.
 
-- Predictions **never** skip required checks.
-- **No lock-in:** If you downgrade to Free/self-hosted, the CLI keeps running any existing classifier file already in your local store.
+### 6. Model usage
 
-See [Predictive CI](predictive-ci.md) for `--predict`, `--shadow`, and the early pass signal.
-
-### 6. Built-in decision models (PR & workflow gates)
-
-Starter and Pro include a generous monthly decision-model allowance (powered by Cloudflare Clef with zero data retention) so workflows can inspect a diff and test results to return typed yes/no gates, trigger human reviews, or route triage—without needing a separate decision-model subscription.
+Compute packs do not include model credits. Check your provider’s pricing before enabling model calls.
 
 ### 7. Remote MCP for coding agents
 

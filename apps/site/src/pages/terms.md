@@ -25,9 +25,15 @@ A cloud fork costs $0.36 per hour, including build caching. Starting a fork rese
 
 Time runs from terminal readiness until confirmed stop or the selected time limit, whichever comes first. Idle time counts. Closing a tab leaves the session running. We round elapsed time up to a whole second and the charge up to a millionth of a dollar. We return unused credit to your balance after settlement. If startup fails, we return the entire reservation.
 
-### Model credit plans
+Prepaid credit is for the purchasing account. It does not activate hosted team CI, renew a trial or purchase model credit. See our [Refund Policy](/refunds/) for billing issues.
 
-The following terms apply to accounts enrolled in these plans.
+### Hosted CI private alpha
+
+Access requires an invitation and approval for the repository. A sponsored trial ends without a charge. Continuing with a paid service requires an explicit purchase. Running checks on your own infrastructure remains available.
+
+### Existing model credit plans
+
+Only accounts already enrolled in these separate model plans are covered by this section. For help with cancellation or a missing portal, email [support@smithers.sh](mailto:support@smithers.sh).
 
 | Plan | Price | Model credit |
 | --- | --- | --- |
