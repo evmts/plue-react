@@ -1828,7 +1828,102 @@ jobs:
     expect(features(jobs[4]!)).toContain("shell")
     expect(features(jobs[5]!)).toContain("shell")
     expect(features(jobs[6]!)).toContain("shell")
-    expect(features(jobs[7]!)).toContain("shell")
+    expect(jobs[7]?.unsupported.map((entry) => entry.feature)).toContain("shell")
     expect(jobs[8]?.unsupported.filter((entry) => entry.feature === "shell")).toHaveLength(2)
+  })
+
+  it("conservatively evaluates dorny/paths-filter and inert-diff gates in if conditions while keeping run/env fail-closed", () => {
+    const parsed = readWorkflow(
+      file,
+      `
+on: pull_request
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      lang: \${{ steps.filter.outputs.lang }}
+      inert: \${{ steps.detect.outputs.inert }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            lang:
+              - 'packages/lang/**'
+      - id: detect
+        run: echo "inert=false" >> "$GITHUB_OUTPUT"
+  test-lang:
+    needs: changes
+    if: needs.changes.outputs.lang == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pnpm test:lang
+  fixtures:
+    needs: changes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - if: needs.changes.outputs.inert != 'true'
+        run: pnpm fixtures:check
+  leaks-output:
+    needs: changes
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo \${{ needs.changes.outputs.lang }}
+`,
+      { repository: "acme/repo", defaultBranch: "main" }
+    )
+    const byId = new Map(parsed.jobs.map((job) => [job.id, job]))
+    const testLang = byId.get("ci.yml:test-lang")!
+    const fixtures = byId.get("ci.yml:fixtures")!
+    const leaks = byId.get("ci.yml:leaks-output")!
+    expect(testLang.unsupported.every((entry) => entry.feature === "host-action" || entry.feature === "trigger-filter"))
+      .toBe(true)
+    expect(testLang.steps.map((step) => step.command)).toEqual(["pnpm test:lang"])
+    expect(fixtures.unsupported.every((entry) => entry.feature === "host-action" || entry.feature === "trigger-filter"))
+      .toBe(true)
+    expect(fixtures.steps.map((step) => step.command)).toEqual(["pnpm fixtures:check"])
+    // Reading needs.changes.outputs.* inside a run command still fails closed.
+    expect(leaks.unsupported.some((entry) => entry.feature === "expression")).toBe(true)
+  })
+
+  it("decouples downstream jobs from external and Windows-only reusable workflow prerequisites", () => {
+    const parsed = readWorkflow(
+      file,
+      `
+on: push
+jobs:
+  quality-check:
+    uses: org/workflows/.github/workflows/nested-quality.yml@v1
+  coverage-win:
+    needs: quality-check
+    uses: ./.github/workflows/coverage-win.yml
+  coverage-nix:
+    needs: quality-check
+    uses: ./.github/workflows/coverage-nix.yml
+  test-unit:
+    needs: [quality-check, coverage-nix, coverage-win]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm test
+`,
+      {
+        repository: "acme/repo",
+        defaultBranch: "main",
+        read: (path) =>
+          path === ".github/workflows/coverage-win.yml"
+            ? "on: workflow_call\njobs:\n  win:\n    runs-on: windows-latest\n    steps:\n      - run: npm test\n"
+            : path === ".github/workflows/coverage-nix.yml"
+            ? "on: workflow_call\njobs:\n  nix:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm test\n"
+            : undefined
+      }
+    )
+    const byId = new Map(parsed.jobs.map((job) => [job.id, job]))
+    expect(byId.get("ci.yml:quality-check")?.unsupported.some((entry) => entry.feature === "uses")).toBe(true)
+    expect(byId.get("ci.yml:coverage-nix/nix")?.needs).toEqual([])
+    expect(byId.get("ci.yml:test-unit")?.needs).toEqual(["ci.yml:coverage-nix"])
   })
 })

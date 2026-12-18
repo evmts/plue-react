@@ -987,6 +987,44 @@ describe("contract changes, fourth round: what is CI, and splitting a step", () 
     expect(Inventory.ci(inventory([server])).jobs).toEqual([])
   })
 
+  it("falls back to root turbo/package CI entries when triggered GHA jobs have zero reproducible targets", () => {
+    const blockedGha: Inventory.Job = {
+      ...job("ci.yml:windows", ".github/workflows/ci.yml", "github-actions", ["push"]),
+      runsOn: "windows-latest",
+      unsupported: [
+        { feature: Inventory.writePermission, detail: "may write id-token" },
+        { feature: "shell", detail: "runs in PowerShell on Windows" }
+      ]
+    }
+    const turboBuild = {
+      ...job("turbo.json:build", "turbo.json", "turbo", [], [], ["pnpm exec turbo run build"]),
+      name: "build"
+    }
+    const turboCi = { ...job("turbo.json:ci", "turbo.json", "turbo", [], ["turbo.json:build"], []), name: "ci" }
+    const withTurboCi = inventory([blockedGha, turboBuild, turboCi])
+    expect(Inventory.ciJobs(withTurboCi).map((entry) => entry.id)).toEqual(["turbo.json:build", "turbo.json:ci"])
+    expect(Inventory.ci(withTurboCi).jobs.map((entry) => entry.id)).toEqual(["turbo.json:build"])
+
+    // Without a `ci` entry, falls back to standard root package.json verification scripts (excluding deploy/dev).
+    const pkgBuild = {
+      ...job("package.json:build", "package.json", "package-json", [], [], ["pnpm run build"]),
+      name: "build"
+    }
+    const pkgLint = {
+      ...job("package.json:lint", "package.json", "package-json", [], [], ["pnpm run lint"]),
+      name: "lint"
+    }
+    const pkgDeploy = {
+      ...job("package.json:deploy", "package.json", "package-json", [], [], ["pnpm run deploy"]),
+      name: "deploy"
+    }
+    const withPkgFallback = inventory([blockedGha, pkgBuild, pkgLint, pkgDeploy])
+    expect(Inventory.ciJobs(withPkgFallback).map((entry) => entry.id)).toEqual([
+      "package.json:build",
+      "package.json:lint"
+    ])
+  })
+
   it("hands a replay a splitter, or none", async () => {
     const empty: Inventory.Inventory = inventory([])
     const split: Parts.Decompose = (_root, given) => Effect.succeed({ ...given, commit: "split" })

@@ -163,6 +163,8 @@ interface Shape {
   readonly textKeys: ReadonlySet<string>
   /** Matrix keys that are absent or null in at least one variant. */
   readonly nullableKeys: ReadonlySet<string>
+  /** Conservative `needs.<job>.outputs.<name>` values for diff/path-filter gate jobs, read only in `if:` conditions. */
+  readonly gateNeeds?: ReadonlyMap<string, ReadonlyMap<string, string>> | undefined
 }
 
 /** One job while its steps are read. */
@@ -338,9 +340,32 @@ const envContext = (state: JobState, env: Env): Context =>
 const expressions = (
   state: Shape,
   inputs: Context,
-  step?: { readonly state: JobState; readonly scope: StepScope; readonly env: Env }
+  step?: { readonly state: JobState; readonly scope: StepScope; readonly env: Env },
+  onGateUse?: (jobKey: string, output: string, conservative: string) => void
 ): Expressions => {
   const place = { job: state.key, workflow: state.workflow, actionPath: step?.scope.actionPath }
+  const needsContext = (): Context => {
+    const gates = onGateUse === undefined ? undefined : state.gateNeeds
+    if (gates === undefined || gates.size === 0) {
+      return unknown("what another job gave is known only while the run goes")
+    }
+    return fields((jobKey) => {
+      const outputs = gates.get(jobKey)
+      if (outputs === undefined) return unknown("what another job gave is known only while the run goes")
+      return fields((field) =>
+        field === "outputs"
+          ? fields((output) => {
+            const conservative = outputs.get(output)
+            if (conservative !== undefined) {
+              onGateUse?.(jobKey, output, conservative)
+              return value(conservative)
+            }
+            return unknown("what another job gave is known only while the run goes")
+          })
+          : unknown("what another job gave is known only while the run goes")
+      )
+    })
+  }
   const contexts = new Map<string, () => Context>([
     ["github", () => github(state.event, state.facts, place)],
     ["vars", () =>
@@ -355,7 +380,7 @@ const expressions = (
           ? value(0)
           : unknown(`strategy.${name} is known only while the run goes`)
       )],
-    ["needs", () => unknown("what another job gave is known only while the run goes")],
+    ["needs", needsContext],
     ["secrets", () => fields((name) => ({ kind: "secret", name }), true)]
   ])
   if (step !== undefined) {
@@ -1043,6 +1068,163 @@ const rustCacheProblem = (inputs: unknown): string | undefined => {
 const isRetryAction = (uses: string): boolean =>
   (unwrapVendoredAction(uses).split("@")[0] as string).toLowerCase() === "nick-fields/retry"
 
+/** Extracts declared filter keys from a `dorny/paths-filter` step's `with` mapping. */
+const pathsFilterKeys = (inputs: unknown): ReadonlyArray<string> | undefined => {
+  const filters = actionInputs(inputs)["filters"]
+  if (isRecord(filters)) {
+    const keys = Object.keys(filters).map((key) => key.toLowerCase())
+    return keys.length > 0 ? keys : undefined
+  }
+  if (typeof filters !== "string") return undefined
+  const parsed = parseYaml(filters)
+  if ("problem" in parsed || !isRecord(parsed.value)) return undefined
+  const keys = Object.keys(parsed.value).map((key) => key.toLowerCase())
+  return keys.length > 0 ? keys : undefined
+}
+
+const inertGateOutputs: ReadonlySet<string> = new Set([
+  "inert",
+  "is_inert",
+  "is-inert",
+  "docs_only",
+  "docs-only",
+  "skip",
+  "skip_ci",
+  "skip-ci"
+])
+
+const gateJobHint = /(?:change|diff|inert|filter|detect|paths|skip)/i
+
+const looksLikeGateJob = (jobKey: string, rawJob: Record<string, unknown>): boolean => {
+  if (gateJobHint.test(jobKey) || (typeof rawJob["name"] === "string" && gateJobHint.test(rawJob["name"]))) {
+    return true
+  }
+  const steps = rawJob["steps"]
+  if (!Array.isArray(steps)) return false
+  return steps.some((step) =>
+    isRecord(step) && (
+      (typeof step["uses"] === "string" && gateJobHint.test(step["uses"])) ||
+      (typeof step["name"] === "string" && gateJobHint.test(step["name"])) ||
+      (typeof step["id"] === "string" && gateJobHint.test(step["id"]))
+    )
+  )
+}
+
+/**
+ * Finds diff/path-filter gate jobs in a workflow whose outputs can be evaluated
+ * conservatively in downstream `if:` conditions (`true` for positive path filters,
+ * `false` for negative inert/docs-only skip gates) so Smithers runs the suite
+ * instead of dropping it.
+ */
+const collectGateNeeds = (
+  rawJobs: Readonly<Record<string, unknown>>
+): ReadonlyMap<string, ReadonlyMap<string, string>> => {
+  const result = new Map<string, ReadonlyMap<string, string>>()
+  for (const [jobKey, rawJob] of Object.entries(rawJobs)) {
+    if (!isRecord(rawJob) || !isRecord(rawJob["outputs"]) || !Array.isArray(rawJob["steps"])) continue
+    const filterSteps = new Map<string, ReadonlySet<string>>()
+    for (const step of rawJob["steps"]) {
+      if (!isRecord(step) || typeof step["uses"] !== "string" || typeof step["id"] !== "string") continue
+      const action = (unwrapVendoredAction(step["uses"]).split("@")[0] as string).toLowerCase()
+      if (action !== "dorny/paths-filter") continue
+      const keys = pathsFilterKeys(step["with"])
+      if (keys !== undefined) filterSteps.set(step["id"].toLowerCase(), new Set(keys))
+    }
+    const isGate = looksLikeGateJob(jobKey, rawJob)
+    const outputs = new Map<string, string>()
+    for (const [outName, rawExpr] of Object.entries(rawJob["outputs"])) {
+      const lowerOut = outName.toLowerCase()
+      const scalar = asScalar(rawExpr)
+      if (scalar !== undefined && filterSteps.size > 0) {
+        const expr = whole(scalar, true)
+        const match = expr === undefined
+          ? null
+          : /^steps\.([A-Za-z_][\w-]*)\.outputs(?:\.([\w-]+)|\[\s*'([^']+)'\s*\])$/i.exec(expr.trim())
+        if (match !== null) {
+          const stepId = (match[1] as string).toLowerCase()
+          const filterKey = (match[2] ?? match[3] ?? "").toLowerCase()
+          if (filterSteps.get(stepId)?.has(filterKey) === true) {
+            outputs.set(lowerOut, "true")
+            continue
+          }
+        }
+      }
+      if (isGate && inertGateOutputs.has(lowerOut)) {
+        outputs.set(lowerOut, "false")
+      }
+    }
+    if (outputs.size > 0) result.set(jobKey.toLowerCase(), outputs)
+  }
+  return result
+}
+
+const isWindowsOnlyJob = (job: Pick<Draft, "runsOn" | "runners" | "matrix">): boolean => {
+  const names = job.runsOn === undefined
+    ? undefined
+    : job.matrix.length === 0
+    ? [job.runsOn]
+    : job.matrix.map((variant, index) => job.runners?.[index] ?? expand(job.runsOn!, variant))
+  return names !== undefined && names.length > 0 && names.every((name) => hostOf(name) === "win32")
+}
+
+/**
+ * Decouples downstream jobs in the same workflow from unreplayable external
+ * reusable-workflow calls, Windows-only reusable-workflow calls, or blocked
+ * change-gate jobs when the downstream job consumes none of their outputs or
+ * artifacts. The unreplayable prerequisite remains in the inventory so it stays
+ * documented in `NOT-REPRODUCED.txt` and on GitHub Actions.
+ */
+const decoupleNeeds = (
+  jobs: ReadonlyArray<Draft>,
+  rawJobs: Readonly<Record<string, unknown>>,
+  prefix: string,
+  gateNeeds: ReadonlyMap<string, ReadonlyMap<string, string>>
+): ReadonlyArray<Draft> => {
+  const decoupleable = new Set<string>()
+  const byId = new Map(jobs.map((job) => [job.id, job]))
+  for (const [key, rawJob] of Object.entries(rawJobs)) {
+    if (!isRecord(rawJob)) continue
+    const id = `${prefix}${key}`
+    const uses = rawJob["uses"]
+    if (typeof uses === "string") {
+      if (!uses.startsWith("./") && !uses.startsWith("$/")) {
+        decoupleable.add(id)
+        continue
+      }
+      const called = jobs.filter((job) => job.id.startsWith(`${id}/`))
+      if (called.length > 0 && called.every((job) => isWindowsOnlyJob(job))) {
+        decoupleable.add(id)
+        continue
+      }
+    }
+    if (gateNeeds.has(key.toLowerCase())) {
+      const gateJob = byId.get(id)
+      if (gateJob !== undefined && gateJob.unsupported.some((entry) =>
+        entry.feature !== hostAction && entry.feature !== triggerFilter &&
+        entry.feature !== conditionFalse && entry.feature !== unkeptResult
+      )) {
+        decoupleable.add(id)
+      }
+    }
+  }
+  if (decoupleable.size === 0) return jobs
+  return jobs.map((job) => {
+    const removed = job.needs.filter((need) =>
+      decoupleable.has(need) && job.id !== need && !job.id.startsWith(`${need}/`)
+    )
+    if (removed.length === 0) return job
+    const updated: Draft = {
+      ...job,
+      needs: job.needs.filter((need) => !removed.includes(need)),
+      unsupported: [...job.unsupported]
+    }
+    for (const need of removed) {
+      note(updated, triggerFilter, `${job.name} decoupled from unreplayable prerequisite ${need}`)
+    }
+    return updated
+  })
+}
+
 const resolveStaticInput = (text: string, reads: Expressions): string | undefined => {
   if (!text.includes("${{")) return text
   const filled = fill(text, reads)
@@ -1141,6 +1323,19 @@ const readUses = (context: StepContext, raw: Record<string, unknown>, uses: stri
     || action === "swatinem/rust-cache"
   ) {
     state.checkedOut = false
+  }
+  if (action === "dorny/paths-filter") {
+    const received = secretsIn(raw["with"], reads)
+    if (received.length > 0) note(job, receivesSecret, `${where}: ${uses} receives ${received.join(", ")}`)
+    const keys = pathsFilterKeys(raw["with"])
+    if (keys === undefined) {
+      note(job, "uses", `${uses} has no readable filters (${where})`)
+      return recordOf({ kind: "problem", why: "" }, notRun, undefined)
+    }
+    const keySet = new Set(keys)
+    note(job, hostAction, `${uses} has no command to run`)
+    note(job, triggerFilter, `${where}: ${uses} is evaluated conservatively as changed`)
+    return recordOf(ran, fields((name) => keySet.has(name) ? value("true") : noOutput), undefined)
   }
   if (action === "swatinem/rust-cache") {
     const received = secretsIn(raw["with"], reads)
@@ -1413,7 +1608,13 @@ const readStep = (state: JobState, scope: StepScope, raw: unknown, index: number
     if (isOidcResultAction(uses)) state.oidcConsumers += 1
     return record(keepStep(state, raw, uses, where))
   }
-  const ran = within(scope.condition, readCondition(raw["if"], own))
+  const gateConditionScope = expressions(state, scope.inputs, { state, scope, env }, (jobKey, output, conservative) => {
+    const detail = `${job.file}: ${where} evaluates needs.${jobKey}.outputs.${output} conservatively as '${conservative}'`
+    if (!job.unsupported.some((entry) => entry.feature === triggerFilter && entry.detail === detail)) {
+      note(job, triggerFilter, `${where} evaluates needs.${jobKey}.outputs.${output} conservatively as '${conservative}'`)
+    }
+  })
+  const ran = within(scope.condition, readCondition(raw["if"], gateConditionScope))
   if (ran.kind === "never") {
     note(
       job,
@@ -1574,6 +1775,7 @@ interface WorkflowContext {
   readonly needs: ReadonlyArray<string>
   readonly called: ReadonlyArray<readonly [feature: string, reason: string]>
   readonly depth: number
+  readonly gateNeeds: ReadonlyMap<string, ReadonlyMap<string, string>>
 }
 
 /**
@@ -1743,7 +1945,8 @@ const readJob = (workflow: WorkflowContext, key: string, raw: unknown): Readonly
     workflow: workflow.name,
     matrix,
     textKeys: textKeysOf(matrix),
-    nullableKeys: nullableKeysOf(matrix)
+    nullableKeys: nullableKeysOf(matrix),
+    gateNeeds: workflow.gateNeeds
   }
   const before = expressions(shape, workflow.inputs)
   const job = draft({
@@ -1770,7 +1973,13 @@ const readJob = (workflow: WorkflowContext, key: string, raw: unknown): Readonly
   if (strategy !== undefined && !isRecord(strategy)) {
     note(job, "matrix", `${name}: its strategy is computed when the workflow runs`)
   }
-  const runs = readCondition(raw["if"], before)
+  const beforeCondition = expressions(shape, workflow.inputs, undefined, (jobKey, output, conservative) => {
+    const detail = `${job.file}: ${name} evaluates needs.${jobKey}.outputs.${output} conservatively as '${conservative}'`
+    if (!job.unsupported.some((entry) => entry.feature === triggerFilter && entry.detail === detail)) {
+      note(job, triggerFilter, `${name} evaluates needs.${jobKey}.outputs.${output} conservatively as '${conservative}'`)
+    }
+  })
+  const runs = readCondition(raw["if"], beforeCondition)
   const event = eventName(workflow.event, workflow.facts)
   if (runs.kind === "never") note(job, "condition", `${name} is left out: ${shown(raw["if"])} is false for ${event}`)
   else if (runs.kind !== "always") {
@@ -1961,9 +2170,16 @@ const readCalled = (
     // What keeps the calling job out keeps every job it calls out.
     called: job.unsupported.filter((entry) => entry.feature === "condition" || entry.feature === "malformed-job")
       .map((entry) => [entry.feature, entry.detail.slice(entry.detail.indexOf(": ") + 2)] as const),
-    depth: workflow.depth + 1
+    depth: workflow.depth + 1,
+    gateNeeds: collectGateNeeds(called["jobs"] as Record<string, unknown>)
   }
-  const jobs = Object.entries(called["jobs"]).flatMap(([key, entry]) => inherit(readJob(context, key, entry), holder))
+  const rawCalledJobs = called["jobs"] as Record<string, unknown>
+  const jobs = decoupleNeeds(
+    Object.entries(rawCalledJobs).flatMap(([key, entry]) => inherit(readJob(context, key, entry), holder)),
+    rawCalledJobs,
+    context.prefix,
+    context.gateNeeds
+  )
   return [{ ...job, needs: jobs.map((entry) => entry.id) }, ...jobs]
 }
 
@@ -2059,9 +2275,15 @@ export const readWorkflow = (file: string, text: string, facts: Facts = {}): Par
     toolchains,
     needs: [],
     called: [],
-    depth: 0
+    depth: 0,
+    gateNeeds: collectGateNeeds(workflow["jobs"])
   }
-  const jobs = Object.entries(workflow["jobs"]).flatMap(([key, job]) => inherit(readJob(context, key, job), holder))
+  const jobs = decoupleNeeds(
+    Object.entries(workflow["jobs"]).flatMap(([key, job]) => inherit(readJob(context, key, job), holder)),
+    workflow["jobs"],
+    context.prefix,
+    context.gateNeeds
+  )
   const handWritten = file === generatedWorkflow && !/^# Generated by smithers-ci\. Do not edit\.\r?(?:\n|$)/.test(text)
   return { jobs: handWritten ? jobs.map((job) => ({ ...job, generated: false })) : jobs, toolchains, unsupported: [] }
 }

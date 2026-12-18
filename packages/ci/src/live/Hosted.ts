@@ -84,6 +84,14 @@ const installation = (manager: Manager, files: ReadonlySet<string>, declared: un
       const flag = files.has("yarn.lock") ? (classic ? " --frozen-lockfile" : " --immutable") : ""
       return { manager: yarn, install: `${yarn} install${flag}` }
     }
+    case "nub":
+      return {
+        manager,
+        install: files.has("nub.lock") || files.has("pnpm-lock.yaml") || files.has("package-lock.json") ||
+            files.has("bun.lock")
+          ? "nub install --frozen-lockfile"
+          : "nub install"
+      }
   }
 }
 

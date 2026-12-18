@@ -45,7 +45,7 @@ ${
   }        run: '${cli} github ${phase}'
 `
 
-type Manager = "pnpm" | "npm" | "bun" | "yarn"
+type Manager = "pnpm" | "npm" | "bun" | "yarn" | "nub"
 
 const corepack = `      - name: Prepare package manager
         working-directory: \${{ runner.temp }}
@@ -76,6 +76,10 @@ const dependencies: Record<Manager, string> = {
   bun: `      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
       - run: |
           if test -f bun.lock || test -f bun.lockb; then bun install --frozen-lockfile; else bun install --no-save; fi
+`,
+  nub: `      - uses: nubjs/setup-nub@47e5e7393d50f4e9544ddaf756aa277972afba2d
+      - run: |
+          if test -f nub.lock || test -f pnpm-lock.yaml || test -f package-lock.json || test -f bun.lock; then nub install --frozen-lockfile; else nub install; fi
 `
 }
 

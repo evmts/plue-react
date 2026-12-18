@@ -155,6 +155,22 @@ interface UnwrappedScript {
   readonly words: ReadonlyArray<string>
 }
 
+const nubRunOf = (
+  words: ReadonlyArray<string>
+): { readonly manager: Manager; readonly script: string; readonly rest: ReadonlyArray<string> } | undefined => {
+  const [first, second, third, ...tail] = words
+  if (first !== "nub" || second === undefined) return undefined
+  if ((second === "run" || second === "run-script") && third !== undefined && !third.startsWith("-")) {
+    return { manager: "nub", script: third, rest: tail }
+  }
+  return undefined
+}
+
+const scriptRunOf = (
+  words: ReadonlyArray<string>
+): { readonly manager: Manager; readonly script: string; readonly rest: ReadonlyArray<string> } | undefined =>
+  runOf(words) ?? nubRunOf(words)
+
 const unwrapScript = (
   step: Pick<Step, "command" | "env">,
   scripts: Readonly<Record<string, string>>
@@ -171,7 +187,7 @@ const unwrapScript = (
     only.assignments.length === 0 &&
     only.words.every((word) => word.literal)
   if (!plain) return undefined
-  const initial = runOf(only.words.map((word) => word.text))
+  const initial = scriptRunOf(only.words.map((word) => word.text))
   if (initial === undefined || !Object.hasOwn(scripts, initial.script)) return undefined
 
   let currentName = initial.script
@@ -194,7 +210,7 @@ const unwrapScript = (
       innerCmd.words.some((word) => !word.literal)
     ) return undefined
     const innerWords = [...innerCmd.words.map((word) => word.text), ...extra]
-    const nested = runOf(innerWords)
+    const nested = scriptRunOf(innerWords)
     if (nested !== undefined && nested.manager === initial.manager && Object.hasOwn(scripts, nested.script)) {
       currentName = nested.script
       extra = nested.rest[0] === "--" ? nested.rest.slice(1) : nested.rest

@@ -26,6 +26,7 @@ export interface Runner {
 
 const runners: Readonly<Record<string, Runner>> = {
   bun: { run: "bun run", exec: "bunx" },
+  nub: { run: "nub run", exec: "nub exec" },
   pnpm: { run: "pnpm run", exec: "pnpm exec" },
   yarn: { run: "yarn run", exec: "yarn" },
   npm: { run: "npm run", exec: "npx" }
@@ -34,6 +35,7 @@ const runners: Readonly<Record<string, Runner>> = {
 const lockfiles: ReadonlyArray<readonly [file: string, manager: string]> = [
   ["bun.lock", "bun"],
   ["bun.lockb", "bun"],
+  ["nub.lock", "nub"],
   ["pnpm-lock.yaml", "pnpm"],
   ["yarn.lock", "yarn"],
   ["package-lock.json", "npm"]

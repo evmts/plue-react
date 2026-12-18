@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest"
 import type { Job, Step } from "../../src/contract/Inventory.vibe"
 import {
   checkPostInstall,
+  hasMatchingLockfile,
   inspectInstallStep,
   isBenignPrefixStep,
+  isCacheSaveStep,
   isLockfileVerifiedInstall,
   isReadOnlyTask,
   isSafeAutoPostInstallPrior,
@@ -255,6 +257,34 @@ describe("priorStepsOf and checkPostInstall", () => {
     expect(isSafeAutoPostInstallPrior(inspectEnv)).toBe(true)
     expect(isSafeAutoPostInstallPrior(install)).toBe(true)
     expect(isSafeAutoPostInstallPrior(step("i", "pnpm install"))).toBe(false)
+
+    // With a matching root lockfile, bare installs unlock automatic post-install splitting unless --no-frozen-lockfile is passed.
+    const pnpmFiles = new Set(["pnpm-lock.yaml", "package.json"])
+    expect(hasMatchingLockfile(step("i", "pnpm install"), pnpmFiles)).toBe(true)
+    expect(hasMatchingLockfile(step("i", "pnpm install --no-frozen-lockfile"), pnpmFiles)).toBe(false)
+    expect(hasMatchingLockfile(step("i", "pnpm install"), new Set(["package.json"]))).toBe(false)
+    expect(isSafeAutoPostInstallPrior(step("i", "pnpm install"), pnpmFiles)).toBe(true)
+    expect(isSafeAutoPostInstallPrior(step("i", "nub install --frozen-lockfile"))).toBe(true)
+    expect(isSafeAutoPostInstallPrior(step("i", "nub install"), pnpmFiles)).toBe(true)
+
+    // Benign $GITHUB_OUTPUT / $GITHUB_ENV setup exports, git --global config, and setup-node cache restores.
+    expect(isBenignPrefixStep(step("gh1", "echo \"pnpm_cache_dir=$(pnpm store path)\" >> $GITHUB_OUTPUT"))).toBe(true)
+    expect(
+      isBenignPrefixStep(
+        step("gh2", "echo \"TURBO_CACHE_DIR=${{ github.workspace }}/.turbo/cache\" >> \"$GITHUB_ENV\"")
+      )
+    ).toBe(true)
+    expect(isBenignPrefixStep(step("gh3", "git config --global core.autocrlf false"))).toBe(true)
+    expect(
+      isBenignPrefixStep(
+        step(
+          "setupCache",
+          "export SMITHERS_CI_CACHE_PATH=$(pnpm store path)\n__store=$SMITHERS_CI_CACHE_STORE\necho \"Cache restored from key: k\""
+        )
+      )
+    ).toBe(true)
+    expect(isCacheSaveStep(cacheSave)).toBe(true)
+    expect(isCacheSaveStep(cacheRestore)).toBe(false)
   })
 
   it("classifies read-only verification tasks vs potentially mutating tasks", () => {

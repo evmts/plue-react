@@ -1251,6 +1251,63 @@ export const ciEntry = "ci"
  */
 export const generatedWorkflow = ".github/workflows/smithers-ci.yml"
 
+/** Standard root verification tasks/scripts eligible for non-GHA fallback onboarding. */
+const fallbackVerificationNames: ReadonlySet<string> = new Set([
+  "build",
+  "typecheck",
+  "type-check",
+  "test:types",
+  "check:types",
+  "lint",
+  "check",
+  "format:check",
+  "test",
+  "test:unit"
+])
+
+/** True when a job subset has at least one job with steps that can run without blockers or unmet needs. */
+const hasAnyRunnable = (subset: ReadonlyArray<Job>): boolean => {
+  if (subset.length === 0) return false
+  const byId = new Map(subset.map((job) => [job.id, job]))
+  const trees = treeOrder(subset)
+  const prerequisites = new Map(subset.map((job) => [job.id, new Set(job.needs)]))
+  for (const ids of trees.values()) {
+    for (let i = 1; i < ids.length; i++) {
+      const earlier = ids[i - 1]!
+      const earlierOwn = byId.get(earlier)!.unsupported
+      if (earlierOwn.length > 0 && earlierOwn.every((reason) => reason.feature === failsHere)) continue
+      prerequisites.get(ids[i]!)!.add(earlier)
+    }
+  }
+  const dependents = new Map<string, Array<Job>>()
+  const pending = new Map<string, number>()
+  const ready: Array<Job> = []
+  const seen = new Set<string>()
+  for (const job of subset) {
+    if (seen.has(job.id) || blockers(job).length > 0) {
+      seen.add(job.id)
+      continue
+    }
+    seen.add(job.id)
+    const needs = prerequisites.get(job.id)!
+    pending.set(job.id, needs.size)
+    if (needs.size === 0) ready.push(job)
+    for (const id of needs) {
+      const next = dependents.get(id)
+      if (next === undefined) dependents.set(id, [job])
+      else next.push(job)
+    }
+  }
+  for (const job of ready) {
+    for (const next of dependents.get(job.id) ?? []) {
+      const count = pending.get(next.id)! - 1
+      pending.set(next.id, count)
+      if (count === 0) ready.push(next)
+    }
+  }
+  return ready.some((job) => job.steps.length > 0)
+}
+
 /**
  * The jobs that are the repository's CI, each with every job it needs.
  * A job of `generatedWorkflow` is never one.
@@ -1259,11 +1316,16 @@ export const generatedWorkflow = ".github/workflows/smithers-ci.yml"
  * cleaners and dev servers among it. Only these jobs are ever run or turned
  * into targets:
  *
- * 1. every job a change triggers (`changeTriggers`); or, when there is none,
- * 2. the recipe or script named `ci` in a file at the repository root.
+ * 1. every job a change triggers (`changeTriggers`), when at least one can run;
+ * 2. the recipe, script, or Turborepo `ci` entry at the repository root (including
+ *    `turbo.json` tasks tagged `"ci"`), when no triggered workflow job can run; or
+ * 3. when a repository has triggered workflows with zero reproducible jobs (and
+ *    is not merely blocked by another OS or missing host tool), standard root
+ *    `turbo.json` or `package.json` verification tasks (`build`, `typecheck`,
+ *    `test:types`, `lint`, `check`, `format:check`, `test`).
  *
- * The answer is empty when the repository has neither, and the program then
- * exits `unsupported` instead of guessing.
+ * The answer is empty when the repository has none of these, and the program
+ * then exits `unsupported` instead of guessing.
  *
  * @category accessors
  * @since 0.1.0
@@ -1271,21 +1333,55 @@ export const generatedWorkflow = ".github/workflows/smithers-ci.yml"
 export const ciJobs = (inventory: Inventory): ReadonlyArray<Job> => {
   const jobs = inventory.jobs.filter((job) => job.file !== generatedWorkflow || job.generated === false)
   const byId = new Map(jobs.map((job) => [job.id, job]))
+  const expandNeeds = (seeds: ReadonlyArray<Job>): ReadonlyArray<Job> => {
+    const kept = new Set<string>()
+    const pending = [...seeds]
+    for (const job of pending) {
+      if (kept.has(job.id)) continue
+      kept.add(job.id)
+      for (const id of job.needs) {
+        const needed = byId.get(id)
+        if (needed !== undefined) pending.push(needed)
+      }
+    }
+    return jobs.filter((job) => kept.has(job.id))
+  }
   const triggered = jobs.filter((job) => job.triggers.some((trigger) => changeTriggers.includes(trigger)))
   const entries = jobs.filter((job) =>
     job.triggers.length === 0 && !job.file.includes("/") && job.id.slice(job.id.indexOf(":") + 1) === ciEntry
   )
-  const kept = new Set<string>()
-  const pending = [...(triggered.length > 0 ? triggered : entries)]
-  for (const job of pending) {
-    if (kept.has(job.id)) continue
-    kept.add(job.id)
-    for (const id of job.needs) {
-      const needed = byId.get(id)
-      if (needed !== undefined) pending.push(needed)
+  if (triggered.length === 0) return expandNeeds(entries)
+  const triggeredSet = expandNeeds(triggered)
+  if (hasAnyRunnable(triggeredSet)) return triggeredSet
+  // Non-GHA CI fallback: when triggered workflows have 0 reproducible jobs,
+  // onboard from a root `ci` entry (such as `turbo.json` tasks tagged `"ci"`).
+  if (entries.length > 0) {
+    const entrySet = expandNeeds(entries)
+    if (hasAnyRunnable(entrySet)) return entrySet
+  }
+  // When triggered workflows are blocked by CI-platform features (not merely another OS or missing tool),
+  // fall back to standard root `turbo.json` or `package.json` verification tasks if present.
+  const onlyMachineBlocked = triggeredSet.every((job) => {
+    const own = blockers(job)
+    return own.length > 0 && own.every((entry) =>
+      entry.feature === otherSystem || entry.feature === missingTool || entry.feature === failsHere
+    )
+  })
+  if (!onlyMachineBlocked) {
+    for (const fallbackSource of ["turbo", "package-json"] as const) {
+      const candidates = jobs.filter((job) =>
+        job.source === fallbackSource &&
+        job.triggers.length === 0 &&
+        !job.file.includes("/") &&
+        fallbackVerificationNames.has(job.name)
+      )
+      if (candidates.length > 0) {
+        const candidateSet = expandNeeds(candidates)
+        if (hasAnyRunnable(candidateSet)) return candidateSet
+      }
     }
   }
-  return jobs.filter((job) => kept.has(job.id))
+  return triggeredSet
 }
 
 /**

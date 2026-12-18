@@ -192,6 +192,16 @@ export const extractTscInvocation = (
     const bin = matchBinary(third)
     return bin === undefined ? undefined : { compiler: bin, args: words.slice(3) }
   }
+  if (first === "nub" && second === "exec") {
+    const skip = third === "--node" ? 3 : 2
+    const target = words[skip]
+    const bin = target === undefined ? undefined : matchBinary(target)
+    if (bin !== undefined) return { compiler: bin, args: words.slice(skip + 1) }
+  }
+  if (first === "nub" && second === "x" && third !== undefined) {
+    const bin = matchBinary(third)
+    return bin === undefined ? undefined : { compiler: bin, args: words.slice(3) }
+  }
   if (first === "pnpm" && second !== undefined) {
     const bin = matchBinary(second)
     if (bin !== undefined && packageScripts?.has(second) !== true) return { compiler: bin, args: words.slice(2) }

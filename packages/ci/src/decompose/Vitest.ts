@@ -190,6 +190,12 @@ export const extractVitestInvocation = (
   if ((first === "pnpm" || first === "yarn") && second === "exec" && third !== undefined && isVitestBinary(third)) {
     return words.slice(3)
   }
+  if (first === "nub" && second === "exec") {
+    const skip = third === "--node" ? 3 : 2
+    const target = words[skip]
+    if (target !== undefined && isVitestBinary(target)) return words.slice(skip + 1)
+  }
+  if (first === "nub" && second === "x" && third !== undefined && isVitestBinary(third)) return words.slice(3)
   if (first === "pnpm" && second !== undefined && isVitestBinary(second) && packageScripts?.has(second) !== true) {
     return words.slice(2)
   }

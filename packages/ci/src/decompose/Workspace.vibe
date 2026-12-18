@@ -16,7 +16,7 @@ import { parse as parseYaml } from "yaml"
  * @category models
  * @since 0.1.0
  */
-export type Manager = "pnpm" | "bun" | "npm" | "yarn"
+export type Manager = "pnpm" | "bun" | "npm" | "yarn" | "nub"
 
 /**
  * One workspace package. `dependencies` are the workspace packages it
@@ -101,6 +101,7 @@ export const readObject = (text: string): Record<string, unknown> | undefined =>
 const lockfiles: ReadonlyArray<readonly [file: string, manager: Manager]> = [
   ["bun.lock", "bun"],
   ["bun.lockb", "bun"],
+  ["nub.lock", "nub"],
   ["pnpm-lock.yaml", "pnpm"],
   ["yarn.lock", "yarn"],
   ["package-lock.json", "npm"],
@@ -110,7 +111,7 @@ const lockfiles: ReadonlyArray<readonly [file: string, manager: Manager]> = [
 /** Identifies package-manager inventories by their exact repository-root paths. */
 export const isRootLockfile = (file: string): boolean => lockfiles.some(([name]) => file === name)
 
-const managers: ReadonlySet<string> = new Set(["pnpm", "bun", "npm", "yarn"])
+const managers: ReadonlySet<string> = new Set(["pnpm", "bun", "npm", "yarn", "nub"])
 
 /**
  * The package manager of a repository: the `packageManager` field names it,

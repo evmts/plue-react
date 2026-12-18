@@ -11,7 +11,7 @@ import {
 import { repositoryName } from "../../src/inventory/Repository.vibe"
 import { hasSecretValue, isLiteralSecret, scrub } from "../../src/inventory/Secrets.vibe"
 import { readToolFile, toolFiles } from "../../src/inventory/Toolchains.vibe"
-import { readTurbo } from "../../src/inventory/Turbo.vibe"
+import { isPackageTurboOverride, readTurbo } from "../../src/inventory/Turbo.vibe"
 import {
   asScalar,
   asStrings,
@@ -207,6 +207,31 @@ describe("readTurbo", () => {
 
   it("reads the older pipeline key", () => {
     expect(readTurbo("turbo.json", `{"pipeline":{"lint":{}}}`, bun).jobs[0]?.name).toBe("lint")
+  })
+
+  it("synthesizes a ci grouping job for ci-tagged tasks and merges package turbo.json overrides", () => {
+    expect(isPackageTurboOverride(`{ "extends": ["//"], "tasks": { "build": {} } }`)).toBe(true)
+    expect(isPackageTurboOverride(`{}`)).toBe(false)
+    expect(isPackageTurboOverride(`{ broken`)).toBe(false)
+    const { jobs } = readTurbo(
+      "turbo.json",
+      `{
+        "tasks": {
+          "build": { "dependsOn": ["^build"], "tags": ["ci", "ci:cpus:4"] },
+          "type-check": { "dependsOn": ["^build"], "tags": ["ci"] },
+          "test:windows": { "tags": ["ci", "ci:os:windows"] },
+          "dev": { "persistent": true, "tags": ["ci"] }
+        }
+      }`,
+      chooseRunner(`{"packageManager":"nub@0.8.3"}`, []),
+      [[
+        "packages/a/turbo.json",
+        `{ "extends": ["//"], "tasks": { "type-check": { "tags": ["$TURBO_EXTENDS$", "ci:cpus:8"] } } }`
+      ]]
+    )
+    const ciJob = jobs.find((job) => job.id === "turbo.json:ci")
+    expect(ciJob?.needs).toEqual(["turbo.json:build", "turbo.json:type-check"])
+    expect(jobs.find((job) => job.id === "turbo.json:build")?.steps[0]?.command).toBe("nub exec turbo run build")
   })
 
   it.each([

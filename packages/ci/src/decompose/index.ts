@@ -13,10 +13,12 @@ import { splitWith } from "./Split.vibe"
 export { type NxCommand, type NxConfig, type NxTargetDefault, parseNx, readNxConfig, renderNx } from "./Nx.vibe"
 export {
   checkPostInstall,
+  hasMatchingLockfile,
   inspectInstallStep,
   type InstallCheck,
   type InstallFailureReason,
   isBenignPrefixStep,
+  isCacheSaveStep,
   isLockfileVerifiedInstall,
   isReadOnlyTask,
   isSafeAutoPostInstallPrior,

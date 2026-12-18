@@ -5,38 +5,109 @@
  */
 
 import { parse, type ParseError } from "jsonc-parser"
-import { longRunning } from "../contract/Inventory.vibe"
+import { ciEntry, longRunning } from "../contract/Inventory.vibe"
 import { addStep, draft, fileProblem, note, type Parsed } from "./Draft.vibe"
 import type { Runner } from "./PackageJson.vibe"
 import { asStrings, isRecord, shellQuote } from "./Values.vibe"
 
+const parseJsoncObject = (text: string): Record<string, unknown> | undefined => {
+  const errors: Array<ParseError> = []
+  const value: unknown = parse(text, errors, { allowTrailingComma: true })
+  return errors.length === 0 && isRecord(value) ? value : undefined
+}
+
 /**
- * Reads the root Turborepo file, which may hold comments. `needs` lists the
- * tasks this file defines. `turbo run` itself runs the rest of `dependsOn`:
+ * True when a package-level `turbo.json` / `turbo.jsonc` is a valid Turborepo
+ * package configuration extending the root (`"extends": ["//"]`).
+ *
+ * @category readers
+ * @since 1.0.0
+ */
+export const isPackageTurboOverride = (text: string): boolean => {
+  const parsed = parseJsoncObject(text)
+  if (parsed === undefined) return false
+  const extendsList = asStrings(parsed["extends"])
+  return extendsList !== undefined && extendsList.includes("//")
+}
+
+const tagsOf = (raw: unknown): ReadonlyArray<string> =>
+  isRecord(raw) ? asStrings(raw["tags"]) ?? [] : []
+
+/**
+ * Reads the root Turborepo file, which may hold comments, along with any valid
+ * package-level `turbo.json` overrides (`"extends": ["//"]`). `needs` lists
+ * the tasks this file defines. `turbo run` itself runs the rest of `dependsOn`:
  * `^task`, and tasks a package defines.
+ *
+ * When one or more non-persistent tasks are tagged `"ci"` (such as Vercel CI's
+ * `turbo.json` convention) and no task is already named `ci`, a grouping
+ * `ci` job is emitted so repositories without reproducible GitHub Actions
+ * workflows can onboard directly from `turbo.json`.
  *
  * @category readers
  * @since 0.1.0
  */
-export const readTurbo = (file: string, text: string, runner: Runner): Parsed => {
-  const errors: Array<ParseError> = []
-  const config: unknown = parse(text, errors, { allowTrailingComma: true })
-  if (errors.length > 0 || !isRecord(config)) return fileProblem(file, "malformed-file", "it is not a JSON object")
-  const tasks = config["tasks"] ?? config["pipeline"]
-  if (!isRecord(tasks)) return fileProblem(file, "malformed-file", "it has no tasks")
-  const jobs = Object.entries(tasks).map(([name, raw]) => {
-    const task = isRecord(raw) ? raw : {}
+export const readTurbo = (
+  file: string,
+  text: string,
+  runner: Runner,
+  packageOverrides: ReadonlyArray<readonly [file: string, text: string]> = []
+): Parsed => {
+  const config = parseJsoncObject(text)
+  if (config === undefined) return fileProblem(file, "malformed-file", "it is not a JSON object")
+  const rootTasks = config["tasks"] ?? config["pipeline"]
+  if (!isRecord(rootTasks)) return fileProblem(file, "malformed-file", "it has no tasks")
+  const mergedTasks: Record<string, Record<string, unknown>> = {}
+  for (const [name, raw] of Object.entries(rootTasks)) {
+    mergedTasks[name] = isRecord(raw) ? { ...raw } : {}
+  }
+  for (const [, overrideText] of packageOverrides) {
+    const parsed = parseJsoncObject(overrideText)
+    const tasks = parsed === undefined ? undefined : parsed["tasks"] ?? parsed["pipeline"]
+    if (!isRecord(tasks)) continue
+    for (const [name, raw] of Object.entries(tasks)) {
+      if (!isRecord(raw)) continue
+      const existing = mergedTasks[name]
+      if (existing === undefined) continue
+      const rawTags = asStrings(raw["tags"])
+      if (rawTags !== undefined) {
+        const inherited = rawTags.includes("$TURBO_EXTENDS$") ? tagsOf(existing) : []
+        const combined = [...new Set([...inherited, ...rawTags.filter((tag) => tag !== "$TURBO_EXTENDS$")])]
+        existing["tags"] = combined
+      }
+      if (raw["persistent"] === true) existing["persistent"] = true
+    }
+  }
+  const ciTaggedIds: Array<string> = []
+  const jobs = Object.entries(mergedTasks).map(([name, task]) => {
     const dependsOn = asStrings(task["dependsOn"] ?? []) ?? []
+    const id = `${file}:${name}`
     const job = draft({
-      id: `${file}:${name}`,
+      id,
       source: "turbo",
       file,
       name,
-      needs: dependsOn.filter((need) => Object.hasOwn(tasks, need)).map((need) => `${file}:${need}`)
+      needs: dependsOn.filter((need) => Object.hasOwn(mergedTasks, need)).map((need) => `${file}:${need}`)
     })
-    if (task["persistent"] === true) note(job, longRunning, `task ${name} keeps running until it is stopped`)
+    if (task["persistent"] === true) {
+      note(job, longRunning, `task ${name} keeps running until it is stopped`)
+    } else {
+      const tags = tagsOf(task)
+      const windowsOnly = tags.some((tag) => tag === "ci:os:windows") &&
+        !tags.some((tag) => tag === "ci:os:ubuntu" || tag === "ci:os:linux" || tag === "ci:os:macos")
+      if (tags.includes(ciEntry) && !windowsOnly) ciTaggedIds.push(id)
+    }
     addStep(job, { where: `task ${name}`, command: `${runner.exec} turbo run ${shellQuote(name)}` })
     return job
   })
+  if (ciTaggedIds.length > 0 && !Object.hasOwn(mergedTasks, ciEntry)) {
+    jobs.push(draft({
+      id: `${file}:${ciEntry}`,
+      source: "turbo",
+      file,
+      name: ciEntry,
+      needs: ciTaggedIds
+    }))
+  }
   return { jobs, toolchains: [{ name: "turbo", source: file }], unsupported: [] }
 }

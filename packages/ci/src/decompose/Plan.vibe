@@ -302,7 +302,7 @@ const matching = (pattern: Pattern, matchDirectory: ReturnType<typeof boundedDir
 // told to run in other packages, a command substitution, or a variable that
 // holds a directory.
 const broadTool = /(?:^|[\s;&|()'"=])(?:turbo|nx|lerna|wsrun|git)(?=$|[\s;&|()'"])|\$\(|\x60|\$\{?(?:INIT_CWD|PWD|OLDPWD|HOME)\b|~\//
-const manager = /(?:^|[\s()'"=])(?:pnpm|npm|yarn|bun)\s/
+const manager = /(?:^|[\s()'"=])(?:pnpm|npm|yarn|bun|nub)\s/
 const recursiveOption = /(?:--filter|-F|-r|--recursive|--workspaces?|-ws|-w|workspaces?)(?=$|[\s='"])/
 const wide = (body: string): boolean => broadTool.test(body) || body.split(/[;&|]/).some((segment) => {
   const start = manager.exec(segment)
@@ -349,23 +349,37 @@ const selected = (workspace: Workspace, graph: Graph<unknown>, invocation: Invoc
     const owner = graph.ownerOf(selection.directory)
     return owner?.directory === selection.directory ? [owner] : undefined
   }
+  const includePatterns = selection.patterns.filter((entry) => entry.exclude !== true)
+  const excludePatterns = selection.patterns.filter((entry) => entry.exclude === true)
   const found = new Set<Package>()
   const matchDirectory = boundedDirectoryMatcher()
-  for (const pattern of selection.patterns) {
-    const matches = matching(pattern, matchDirectory)
-    let matched = false
-    for (const candidate of workspace.packages) {
-      // npm accepts a literal package name, its directory, or the parent of that directory.
-      const match = invocation.runner === "npm"
-        ? candidate.name === pattern.name || npmDirectories(candidate.directory).includes(pattern.directory!)
-        : matches(candidate.name, candidate.directory)
-      if (match === undefined) return undefined
-      if (!match) continue
-      matched = true
-      found.add(candidate)
+  if (includePatterns.length === 0) {
+    for (const candidate of workspace.packages) found.add(candidate)
+  } else {
+    for (const pattern of includePatterns) {
+      const matches = matching(pattern, matchDirectory)
+      let matched = false
+      for (const candidate of workspace.packages) {
+        // npm accepts a literal package name, its directory, or the parent of that directory.
+        const match = invocation.runner === "npm"
+          ? candidate.name === pattern.name || npmDirectories(candidate.directory).includes(pattern.directory!)
+          : matches(candidate.name, candidate.directory)
+        if (match === undefined) return undefined
+        if (!match) continue
+        matched = true
+        found.add(candidate)
+      }
+      // A selector that matches nothing may mean something this reader does not model.
+      if (!matched) return undefined
     }
-    // A selector that matches nothing may mean something this reader does not model.
-    if (!matched) return undefined
+  }
+  for (const pattern of excludePatterns) {
+    const matches = matching(pattern, matchDirectory)
+    for (const candidate of [...found]) {
+      const match = matches(candidate.name, candidate.directory)
+      if (match === undefined) return undefined
+      if (match) found.delete(candidate)
+    }
   }
   return workspace.packages.filter((candidate) => found.has(candidate))
 }
@@ -426,13 +440,14 @@ const entriesOf = (facts: Facts<unknown>, invocation: Invocation): ReadonlyArray
   const having = declaredHaving.length > 0 || !invocation.implicitTask ? declaredHaving : chosen
   if (invocation.strict && having.length !== chosen.length) return undefined
   const single = invocation.selection.kind === "directory"
-  // Bun and pnpm also run the root package's script when a selector matches its name.
+  // Bun, pnpm, and nub also run the root package's script when a selector matches its name.
   if (
-    !single && (invocation.runner === "pnpm" || invocation.runner === "bun") && Object.hasOwn(workspace.rootScripts, script) &&
+    !single && (invocation.runner === "pnpm" || invocation.runner === "bun" || invocation.runner === "nub") &&
+    Object.hasOwn(workspace.rootScripts, script) &&
     (invocation.selection.kind === "all"
       ? invocation.runner === "bun"
       : invocation.selection.patterns.some((pattern) =>
-        matching(pattern, matchesDirectory)(workspace.rootName ?? "", "")
+        pattern.exclude !== true && matching(pattern, matchesDirectory)(workspace.rootName ?? "", "")
       ))
   ) return undefined
   const runnable = new Set(having.map((candidate) => candidate.name))

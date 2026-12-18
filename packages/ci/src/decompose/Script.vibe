@@ -42,7 +42,7 @@
 import type { Step, Unsupported } from "../contract/Inventory.vibe"
 import { pnpmCommands, yarnCommands } from "./Runners.vibe"
 import { commands, quote } from "./Shell.vibe"
-import { join, type Manager as WorkspaceManager, readObject } from "./Workspace.vibe"
+import { join, readObject } from "./Workspace.vibe"
 
 /**
  * A package manager whose script runs are read.
@@ -50,7 +50,7 @@ import { join, type Manager as WorkspaceManager, readObject } from "./Workspace.
  * @category models
  * @since 0.1.0
  */
-export type Manager = WorkspaceManager
+export type Manager = "pnpm" | "bun" | "npm" | "yarn"
 
 /**
  * One run of a package script: `npm run build`. `rest` holds the words after

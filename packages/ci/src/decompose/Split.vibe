@@ -426,6 +426,19 @@ export const splitWith = <R = never>(
     const tree = try loadTree(root)
     const workspace = try readWorkspace(tree)
     const relied = followed(inventory.jobs)
+    // Trailing generated `Post` cache-save steps only archive cache directories and do not rely on
+    // workspace files produced by preceding steps, so they should not block post-install splitting.
+    const postInstallRelied = new Set<Step>(relied)
+    for (const job of inventory.jobs) {
+      if (job.source !== "github-actions") continue
+      for (let index = job.steps.length - 1; index >= 0; index -= 1) {
+        const step = job.steps[index]!
+        const later = job.steps.slice(index + 1)
+        if (later.length > 0 && later.every((next) => PostInstall.isCacheSaveStep(next))) {
+          postInstallRelied.delete(step)
+        }
+      }
+    }
     const priors = PostInstall.priorStepsOf(inventory.jobs)
     const postInstallSteps = new Set<Step>()
     const understood = new Map(steps.map((step) => {
@@ -435,14 +448,15 @@ export const splitWith = <R = never>(
         // A step a later step relies on always runs: it keeps its command.
         return [step, known !== undefined && relied.has(step) ? keepCommand(known) : known]
       }
-      // A multi-package step following verified installs (lockfile-verified or --ignore-scripts) and benign
-      // read-only/setup prefixes may split without declared inputs, running observed so node_modules and generated
-      // postinstall files are counted.
+      // A multi-package step following verified installs (lockfile-verified, --ignore-scripts, or
+      // lockfile-backed root install) and benign read-only/setup prefixes may split without declared
+      // inputs, running observed so node_modules and generated postinstall files are counted.
       if (
         options.postInstall !== false &&
-        (options.postInstall === true || prior.every((earlier) => PostInstall.isSafeAutoPostInstallPrior(earlier))) &&
+        (options.postInstall === true ||
+          prior.every((earlier) => PostInstall.isSafeAutoPostInstallPrior(earlier, tree.files))) &&
         known !== undefined &&
-        PostInstall.checkPostInstall(step, prior, relied.has(step)).eligible
+        PostInstall.checkPostInstall(step, prior, postInstallRelied.has(step)).eligible
       ) {
         postInstallSteps.add(step)
         return [step, known]

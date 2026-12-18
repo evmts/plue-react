@@ -34,7 +34,7 @@ import {
 import { repositoryName } from "./Repository.vibe"
 import { projectNodePin } from "./Setup.vibe"
 import { readToolFile, toolFiles } from "./Toolchains.vibe"
-import { readTurbo } from "./Turbo.vibe"
+import { isPackageTurboOverride, readTurbo } from "./Turbo.vibe"
 import { isRecord, localUses } from "./Values.vibe"
 import { gitArguments } from "../replay/Git.vibe"
 
@@ -301,6 +301,7 @@ effect function readPackages(tree: Tree, rootPackage: Loaded, runner: Runner) {
   const pnpm = try optional(tree, "pnpm-workspace.yaml")
   const globs = readGlobs(readWorkspacePatterns(rootText, pnpm))
   const parts: Array<Parsed> = []
+  const packageTurbos: Array<readonly [file: string, text: string]> = []
   if (pnpm !== undefined && "problem" in parseYaml(pnpm)) {
     parts.push(fileProblem("pnpm-workspace.yaml", "malformed-file", "its workspace YAML could not be read"))
   }
@@ -321,11 +322,16 @@ effect function readPackages(tree: Tree, rootPackage: Loaded, runner: Runner) {
     for (const name of ["turbo.json", "turbo.jsonc"]) {
       const turbo = `${directory}/${name}`
       if (try resolve(tree, turbo) !== undefined) {
-        parts.push(fileProblem(turbo, "package-turbo", "its changes to the root tasks were not read"))
+        const loaded = try load(tree, turbo)
+        if (loaded.kind === "text" && isPackageTurboOverride(loaded.text)) {
+          packageTurbos.push([turbo, loaded.text])
+        } else {
+          parts.push(fileProblem(turbo, "package-turbo", "its changes to the root tasks were not read"))
+        }
       }
     }
   }
-  return parts
+  return { parts, packageTurbos }
 }
 
 /**
@@ -398,9 +404,10 @@ export const read: ReadInventory<FileSystem.FileSystem | Path.Path | ChildProces
   }
 
   const runner = chooseRunner(manifest, rootFiles)
-  parts.push(...try readPackages(tree, rootPackage, runner))
+  const packages = try readPackages(tree, rootPackage, runner)
+  parts.push(...packages.parts)
   for (const name of ["turbo.json", "turbo.jsonc"]) {
-    parts.push(try readWith(tree, name, (text) => readTurbo(name, text, runner)))
+    parts.push(try readWith(tree, name, (text) => readTurbo(name, text, runner, packages.packageTurbos)))
   }
   for (const [name, text] of pins) parts.push({ ...nothing, toolchains: readToolFile(name, text) })
   const inventory = assemble(repository, commit, [...parts, ...tree.problems.values(), ...toolTree.problems.values()])

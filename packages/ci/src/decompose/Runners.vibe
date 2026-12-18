@@ -39,6 +39,8 @@ export type Selection =
 export interface Pattern {
   readonly name: string | undefined
   readonly directory: string | undefined
+  /** True when the selector negates matching packages (e.g. `--filter='!./examples/**'`). */
+  readonly exclude?: boolean | undefined
 }
 
 /**
@@ -54,7 +56,7 @@ export interface Pattern {
  * @since 0.1.0
  */
 export interface Invocation {
-  readonly runner: "turbo" | "pnpm" | "bun" | "npm" | "yarn" | "vp" | "nx"
+  readonly runner: "turbo" | "pnpm" | "bun" | "npm" | "yarn" | "nub" | "vp" | "nx"
   readonly tasks: ReadonlyArray<string>
   readonly selection: Selection
   readonly strict: boolean
@@ -103,11 +105,15 @@ const pattern = /^[A-Za-z0-9_@.~*/-]+$/
 // for a selector that follows the dependency graph or the git history.
 const readFilters = (filters: ReadonlyArray<string>): Selection | undefined => {
   const patterns: Array<Pattern> = []
-  for (const filter of filters) {
-    if (!pattern.test(filter) || filter.includes("...") || leaves(filter)) return undefined
-    if (filter.startsWith("./")) patterns.push({ name: undefined, directory: filter.slice(2).replace(/\/$/, "") })
-    else if (filter.startsWith(".")) return undefined
-    else patterns.push({ name: filter, directory: undefined })
+  for (const rawFilter of filters) {
+    const exclude = rawFilter.startsWith("!")
+    const filter = exclude ? rawFilter.slice(1) : rawFilter
+    if (filter === "" || !pattern.test(filter) || filter.includes("...") || leaves(filter)) return undefined
+    const entry = exclude ? { exclude: true as const } : {}
+    if (filter.startsWith("./")) {
+      patterns.push({ name: undefined, directory: filter.slice(2).replace(/\/$/, ""), ...entry })
+    } else if (filter.startsWith(".")) return undefined
+    else patterns.push({ name: filter, directory: undefined, ...entry })
   }
   return { kind: "patterns", patterns }
 }
@@ -709,10 +715,84 @@ export const nx = (launch: ReadonlyArray<string>, words: ReadonlyArray<string>):
   }
 }
 
+const nubOptions: Options = {
+  flags: new Set([
+    "-r",
+    "--recursive",
+    "--if-present",
+    "--parallel",
+    "--silent",
+    "-s",
+    "--color",
+    "--no-color",
+    "--node"
+  ]),
+  valued: new Set(["--filter", "-F", "-C", "--dir", "--cwd", "--conditions"])
+}
+
+const nubCommands: ReadonlySet<string> = new Set(
+  "add audit bin cache ci config create dedupe dlx exec fetch init install i link list ls outdated pack prune publish remove rm uninstall update upgrade why help".split(" ")
+)
+
+/**
+ * Reads `nub [run] [-r] [--filter <selector>]… <script> [args]`.
+ *
+ * @category recognizing
+ * @since 1.0.0
+ */
+export const nub = (words: ReadonlyArray<string>, cwd: string): Invocation | undefined => {
+  if (words[0] !== "nub") return undefined
+  const kept: Array<string> = []
+  const filters: Array<string> = []
+  let recursive = false
+  let directory: string | undefined
+  let ran = false
+  let at = 1
+  for (; at < words.length;) {
+    const word = words[at] as string
+    const option = optionAt(words, at, nubOptions)
+    if (option !== undefined) {
+      if (option.name === "-r" || option.name === "--recursive") recursive = true
+      else if (option.name === "--filter" || option.name === "-F") filters.push(option.value as string)
+      else if (option.name === "-C" || option.name === "--dir" || option.name === "--cwd") directory = option.value
+      else kept.push(...option.words)
+      at += option.words.length
+    } else if (!ran && (word === "run" || word === "run-script")) {
+      ran = true
+      at += 1
+    } else {
+      break
+    }
+  }
+  const script = words[at]
+  const args = words.slice(at + 1)
+  if (script === undefined || script.startsWith("-") || args.some(leaves)) return undefined
+  if (!ran && nubCommands.has(script)) return undefined
+  const multiple = recursive || filters.length > 0
+  if (multiple && directory !== undefined) return undefined
+  const selection: Selection | undefined = filters.length > 0
+    ? readFilters(filters)
+    : recursive
+    ? { kind: "all" }
+    : under(cwd, directory)
+  if (selection === undefined) return undefined
+  return {
+    runner: "nub",
+    tasks: [script],
+    selection,
+    strict: false,
+    args,
+    render: (names) => ["nub", "run", ...names.flatMap((name) => ["--filter", name]), ...kept, script, ...args]
+  }
+}
+
 // The words that run a package's program through each package manager.
 const executors: ReadonlyArray<ReadonlyArray<string>> = [
   ["pnpm", "exec"],
   ["yarn", "exec"],
+  ["nub", "exec", "--node"],
+  ["nub", "exec"],
+  ["nub", "x"],
   ["bun", "x"],
   ["npx"],
   ["bunx"],
@@ -720,7 +800,7 @@ const executors: ReadonlyArray<ReadonlyArray<string>> = [
 ]
 
 // Package managers that run a program when no script has its name.
-const shorthand = new Set(["pnpm", "bun", "yarn"])
+const shorthand = new Set(["pnpm", "bun", "yarn", "nub"])
 
 // Programs that run a script file given as their first argument.
 const runtimes = new Set(["bun", "node", "tsx"])
@@ -781,7 +861,7 @@ export const recognize = (
     const read = cwd === "" ? turbo(words.slice(0, at + 1), words.slice(at + 1)) : undefined
     return read === undefined ? undefined : { ...read, program }
   }
-  return pnpm(words, cwd) ?? bun(words, cwd) ?? npm(words, cwd) ?? yarn(words, cwd)
+  return pnpm(words, cwd) ?? bun(words, cwd) ?? npm(words, cwd) ?? yarn(words, cwd) ?? nub(words, cwd)
 }
 
 /**
@@ -791,9 +871,10 @@ export const recognize = (
  * @category constants
  * @since 0.1.0
  */
-export const executorOf: Readonly<Record<"pnpm" | "bun" | "npm" | "yarn", ReadonlyArray<string>>> = {
+export const executorOf: Readonly<Record<"pnpm" | "bun" | "npm" | "yarn" | "nub", ReadonlyArray<string>>> = {
   pnpm: ["pnpm", "exec"],
   bun: ["bunx"],
   npm: ["npx"],
-  yarn: ["yarn", "exec"]
+  yarn: ["yarn", "exec"],
+  nub: ["nub", "exec"]
 }

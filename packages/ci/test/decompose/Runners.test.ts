@@ -98,7 +98,8 @@ describe("turbo", () => {
       "turbo run build --filter=...web",
       "turbo run build --filter=web...",
       "turbo run build --filter=[HEAD^1]",
-      "turbo run build --filter=!web",
+      "turbo run build --filter=!",
+      "turbo run build --filter=!web...",
       "turbo run build --filter=.",
       "turbo run build --filter=../x",
       "turbo run build --filter",
@@ -106,6 +107,10 @@ describe("turbo", () => {
       "turbo run build -- /etc/passwd"
     ]
     for (const command of refused) expect(at(command), command).toBeUndefined()
+    expect(at("turbo run build --filter=!./examples/**")?.selection).toEqual({
+      kind: "patterns",
+      patterns: [{ name: undefined, directory: "examples/**", exclude: true }]
+    })
   })
 
   it("is not read inside a package, where it runs that package only", () => {
@@ -488,6 +493,20 @@ describe("recognize", () => {
   })
 
   it("names the words that run a package's program for each package manager", () => {
-    expect(executorOf).toEqual({ pnpm: ["pnpm", "exec"], bun: ["bunx"], npm: ["npx"], yarn: ["yarn", "exec"] })
+    expect(executorOf).toEqual({
+      pnpm: ["pnpm", "exec"],
+      bun: ["bunx"],
+      npm: ["npx"],
+      yarn: ["yarn", "exec"],
+      nub: ["nub", "exec"]
+    })
+  })
+
+  it("recognizes nub workspace script runs", () => {
+    const read = at("nub run -r --filter zod --filter @zod/mini build")
+    expect(read?.runner).toBe("nub")
+    expect(read?.tasks).toEqual(["build"])
+    expect(read?.render(["zod"]).join(" ")).toBe("nub run --filter zod build")
+    expect(at("nub install --frozen-lockfile")).toBeUndefined()
   })
 })

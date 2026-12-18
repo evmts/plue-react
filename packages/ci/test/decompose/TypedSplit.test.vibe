@@ -179,10 +179,33 @@ it.layer(Layer.mergeAll(NodeServices.layer, WebCrypto.layer))("post-install spli
       ])
       expect(splitLockfile.slice(4).every((s) => s.atOnce === true && s.inOrder === undefined)).toBe(true)
 
-      // Bare unlocked `pnpm install` without --frozen-lockfile or --ignore-scripts still requires opt-in postInstall: true.
+      // Bare `pnpm install` splits automatically when a matching root lockfile (`pnpm-lock.yaml`) exists,
+      // and when followed only by trailing `Post` cache-save steps.
       const withHooks = ci([step("ci.yml:test:1", "pnpm install"), sweep])
-      expect(try split(root, withHooks)).toEqual(withHooks)
-      expect(stepsOf(try splitWith({ postInstall: true })(root, withHooks))).toHaveLength(4)
+      expect(stepsOf(try split(root, withHooks))).toHaveLength(4)
+
+      const withTrailingCacheSave = ci([
+        step("ci.yml:test:0", "echo \"pnpm_cache_dir=$(pnpm store path)\" >> $GITHUB_OUTPUT"),
+        step("ci.yml:test:1", "pnpm install"),
+        sweep,
+        step("ci.yml:test:3", "__store=$SMITHERS_CI_CACHE_STORE\necho \"Cache saved with key: $__key\"")
+      ])
+      expect(stepsOf(try split(root, withTrailingCacheSave)).map((s) => s.id)).toEqual([
+        "ci.yml:test:0",
+        "ci.yml:test:1",
+        "ci.yml:test:2:core",
+        "ci.yml:test:2:ui",
+        "ci.yml:test:2:web",
+        "ci.yml:test:3"
+      ])
+
+      // Without a root lockfile, bare `pnpm install` still requires opt-in `postInstall: true`.
+      const unlockedEntries = Object.fromEntries(
+        Object.entries(pnpmWorkspace).filter(([name]) => name !== "pnpm-lock.yaml")
+      )
+      const unlockedRoot = try repository(unlockedEntries)
+      expect(try split(unlockedRoot, withHooks)).toEqual(withHooks)
+      expect(stepsOf(try splitWith({ postInstall: true })(unlockedRoot, withHooks))).toHaveLength(4)
 
       // Explicit postInstall: false disables post-install splitting.
       expect(try splitWith({ postInstall: false })(root, before)).toEqual(before)
@@ -247,6 +270,44 @@ it.layer(Layer.mergeAll(NodeServices.layer, WebCrypto.layer))("post-install spli
         ["b:2:a", true, undefined],
         ["b:2:b", true, undefined]
       ])
+
+      // Negated Turborepo filter (`--filter='!./examples/**'`) and `nub` workspace runner both decompose cleanly.
+      const negatedRoot = try repository({
+        "package.json": JSON.stringify({
+          name: "root",
+          packageManager: "pnpm@10.0.0",
+          scripts: { "lint:packages": "turbo run lint --filter='!./examples/**'" }
+        }),
+        "pnpm-workspace.yaml": "packages:\n  - 'packages/*'\n  - 'examples/*'\n",
+        "pnpm-lock.yaml": "lockfileVersion: '9.0'\n",
+        "turbo.json": `{ "tasks": { "lint": {} } }`,
+        "packages/a/package.json": manifest("a", { lint: "eslint ." }),
+        "packages/b/package.json": manifest("b", { lint: "eslint ." }),
+        "examples/demo/package.json": manifest("demo", { lint: "eslint ." })
+      })
+      const afterNegated = stepsOf(try splitStatic(negatedRoot, ci([
+        step("n:1", "pnpm install"),
+        step("n:2", "pnpm run lint:packages")
+      ])))
+      expect(afterNegated.map((s) => s.id)).toEqual(["n:1", "n:2:a", "n:2:b"])
+
+      const nubRoot = try repository({
+        "package.json": JSON.stringify({
+          name: "root",
+          packageManager: "nub@0.8.3",
+          workspaces: ["packages/*"],
+          scripts: { build: "nub run -r --filter zod --filter @zod/mini build" }
+        }),
+        "pnpm-lock.yaml": "lockfileVersion: '9.0'\n",
+        "packages/zod/package.json": manifest("zod", { build: "tsc" }),
+        "packages/mini/package.json": manifest("@zod/mini", { build: "tsc" }, ["zod"]),
+        "packages/docs/package.json": manifest("docs", { build: "tsc" })
+      })
+      const afterNub = stepsOf(try splitStatic(nubRoot, ci([
+        step("z:1", "nub install --frozen-lockfile"),
+        step("z:2", "nub run build")
+      ])))
+      expect(afterNub.map((s) => s.id)).toEqual(["z:1", "z:2:@zod/mini", "z:2:zod"])
     })
 
   it.effect("analyzes typed tsc/Vitest steps, declaration boundaries, runtime deps, and safe opt-in Vitest file splitting", () =>
