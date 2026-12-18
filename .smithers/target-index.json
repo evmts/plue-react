@@ -107037,6 +107037,10 @@
     "cacheable": false,
     "inputs": [
       {
+        "kind": "file",
+        "path": "packages/smithers/build/bunfig.toml"
+      },
+      {
         "kind": "glob",
         "pattern": "packages/smithers/build/terraform/modules/cache/service/*.js",
         "exclude": []
