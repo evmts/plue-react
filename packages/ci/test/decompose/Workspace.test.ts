@@ -171,23 +171,8 @@ describe("packageDirectories", () => {
     expect(packageDirectories(["**"], files, false)).toHaveLength(3)
   })
 
-  it("tolerates external sibling patterns starting with .. while rejecting mid-path .. and unread glob syntax", () => {
-    expect(packageDirectories(["packages/*", "../outside/*", "../../other", "!../outside/x"], files)).toEqual([
-      "packages/a",
-      "packages/b",
-      "packages/skip"
-    ])
-    for (
-      const pattern of [
-        "packages/{a,b}",
-        "packages/[ab]",
-        "packages/?",
-        "packages/../outside/*",
-        "../outside/../other",
-        "../outside/{a,b}",
-        "!packages/{a,b}"
-      ]
-    ) {
+  it("gives nothing when a pattern uses syntax it does not read", () => {
+    for (const pattern of ["packages/{a,b}", "packages/[ab]", "packages/?", "../outside/*", "!packages/{a,b}"]) {
       expect(packageDirectories(["packages/*", pattern], files), pattern).toBeUndefined()
     }
   })
