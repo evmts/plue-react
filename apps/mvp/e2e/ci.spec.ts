@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs"
 import { GitHub } from "@smthrs/integrations"
 import { Effect, Redacted } from "effect"
 import { FetchHttpClient } from "effect/http"
+import { writeHostedReceipt } from "./hosted-receipt"
 import { installationToken, pushDelivery } from "./ciAuth"
 import { expect, test } from "./devices"
 import { field, type LogRecord, LogTail } from "./logs"
@@ -150,9 +151,16 @@ test("ci: a push runs the repository's flow, each job on its own machine, and Gi
         { timeout: 2 * 60_000 },
       ).toContainEqual(["success", "sent"])
       const combined = await github(token, "GET", `/repos/${REPOSITORY}/commits/${pushed.sha}/status`) as {
+        sha: string
         statuses: Array<{ context: string; state: string; description: string }>
       }
       expect(combined.statuses.find((status) => status.context === "smithers/ci")).toMatchObject({ state: "success", description: "Passed" })
+      if (hosted) {
+        const calls = await recordsOf(logs, "ci.job.call", "run", run)
+        writeHostedReceipt(pushed.sha, calls.map(record => ({
+          job: field(record, "job"), call: field(record, "call"), outcome: field(record, "outcome"),
+        })), combined)
+      }
     })
     await test.step("GitHub shows the check on the commit", async () => {
       await a.page.goto(`https://github.com/${REPOSITORY}/commit/${pushed.sha}`)

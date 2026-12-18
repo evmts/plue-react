@@ -14,7 +14,7 @@ const checks = [
 ].map(name => ({ name, ok: 1, ms: 40 }))
 
 function receipt(at = start, ok = true) {
-  return { at, ok, sha: "a".repeat(40), steps: ["build", "test"], completedSteps: ["build", "test"],
+  return { at, ok, sha: "a".repeat(40), checkoutSha: "a".repeat(40), steps: ["build", "test"], completedSteps: ["build", "test"],
     verdict: ok ? "success" : "failure", github: { sha: "a".repeat(40), verdict: ok ? "success" : "failure" } }
 }
 
@@ -171,7 +171,7 @@ test("UTC gaps, duplicate verdicts and stale latest reads remain actionable", t 
 })
 
 test("hosted evidence requires terminal steps, exact SHA and matching publication", () => {
-  for (const change of [{ sha: "bad" }, { completedSteps: ["build"] }, { github: { sha: "b".repeat(40), verdict: "success" } },
+  for (const change of [{ sha: "bad" }, { checkoutSha: "b".repeat(40) }, { completedSteps: ["build"] }, { github: { sha: "b".repeat(40), verdict: "success" } },
     { verdict: "pending" }, { ok: false }, { at: start + 1 }, { at: start - 2 * step }]) {
     assert.equal(canary({ ...receipt(), ...change }, start), null)
   }
@@ -244,4 +244,43 @@ test("a healthy Hub cannot mask the API and cron ticks do not have HTTP response
   assert.equal(flags.hub, false)
   assert.equal(flags["http-outcome/observer"], undefined)
   assert.equal(flags["errors/observer"], false)
+})
+
+test("hosted smoke publishes only matching checkout, passed steps and exact GitHub result", async t => {
+  const { writeHostedReceipt } = await import("../../mvp/e2e/hosted-receipt.ts")
+  const { mkdtempSync, readFileSync, rmSync, statSync, readdirSync } = await import("node:fs")
+  const { tmpdir } = await import("node:os")
+  const { join } = await import("node:path")
+  const dir = mkdtempSync(join(tmpdir(), "ci-proof-"))
+  t.after(() => rmSync(dir, { recursive: true }))
+  const calls = ["lint", "test"].flatMap(job => ["checkout", "step", "step"].map(call =>
+    ({ job, call, outcome: call === "checkout" ? "exact" : "passed", private: "must-never-appear" })))
+  const sha = "a".repeat(40)
+  const published = { sha, statuses: [{ context: "smithers/ci", state: "success", description: "Passed" }] }
+  for (const invalid of [calls.slice(1), [...calls, calls[0]], calls.map((c,i) => i ? c : { ...c, outcome: "refused" }),
+    calls.map((c,i) => i === 2 ? { ...c, outcome: "failed" } : c), calls.map(c => ({ ...c, job: "lint" }))])
+    assert.throws(() => writeHostedReceipt(sha, invalid, published, dir))
+  for (const invalid of [{ ...published, sha: "c".repeat(40) }, { sha, statuses: [] },
+    { sha, statuses: [{ ...published.statuses[0], state: "pending" }] }])
+    assert.throws(() => writeHostedReceipt(sha, calls, invalid, dir))
+  assert.deepEqual(readdirSync(dir), [])
+  writeHostedReceipt(sha, calls, published, dir)
+  const path = join(dir, "hosted.json")
+  const raw = readFileSync(path, "utf8")
+  assert.doesNotMatch(raw, /must-never-appear/)
+  assert.equal(statSync(path).mode & 0o777, 0o600)
+  const result = canary(JSON.parse(raw), Date.now())
+  assert.equal(result.ok, true)
+  assert.equal(result.completedSteps.length, 4)
+  assert.equal(canary(result, result.at + 600000), null)
+})
+
+test("unknown provider acceptance time does not label a verified active sender held", () => {
+  const current = sample()
+  current.provider.observer.mail.sender.lastAcceptedAt = null
+  current.provider.observer.mail.live = false
+  const flags = assess(current)
+  assert.equal(flags["missing/acceptance"], true)
+  assert.equal(flags["mail/held"], false)
+  assert.equal(flags["mail/unverified"], false)
 })

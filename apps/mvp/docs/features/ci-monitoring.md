@@ -238,3 +238,49 @@ of synthetic observations. It measures collector overhead only.
    The local workerd evaluation exercises both transitions with a multiword
    probe name and a repeated tick through the real adapter. It intercepts
    outbound requests and cannot establish production receipt.
+
+### First minute for an agent
+
+Use an operator's pinned installation. These reads do not start work or retry mail.
+
+```sh
+H="$HOME/.smithers/ci-health"
+node "$H/cloud-health.mjs" --latest |
+  jq '{at, stale, open, worsened, missedSlots, hosted: .hosted.ok,
+       api: .checks.cloudApi.status, hub: .checks.hub.status,
+       mail: .provider.observer.mail, writes: .provider.observer.writeRoutes}'
+node "$H/cloud-watch.mjs"
+gh run list --repo smithersai/smithers --workflow canary.yml --event schedule \
+  --branch main --limit 3 --json createdAt,status,conclusion,url
+```
+
+1. **Missing sample** — A sample ten minutes old, a future timestamp or
+   an absent completed schedule is lost coverage. Check the scheduler and
+   login before closing any product incident. A fresh Worker heartbeat only
+   confirms Worker collection. Compare site, Hub and separate API health.
+2. **Mail** — Follow [delivery checks](#delivery-checks-for-the-on-call-agent).
+   Preserve original records. Report new refusals even when other batches
+   are already open. A missing acceptance time is distinct from a held sender.
+3. **Hosted CI** — Follow [hosted deployment smoke](ci.md#hosted-deployment-smoke-test)
+   only on the opted-in scratch repository. Its deployment test now writes
+   a private atomic receipt after two exact checkouts, four passed steps,
+   successful publication and the matching GitHub result on the pushed SHA.
+   The collector requires `checkoutSha` to match `sha`. Missing evidence stays
+   unknown. Never create a receipt by hand or retry a paid launch to investigate it.
+4. **Handled failures** — Check [Cloud outcomes](../../../sh/CLOUD-OBSERVABILITY.md)
+   by stage and compare `http5xx` with invocation errors. Check
+   `ci.repo_flow.status` separately from execution success. Escalate any
+   incorrect green verdict or missing final publication immediately.
+5. **Handoff** — Record impact, first and latest UTC observations, blind
+   intervals, deployment, next check, owner and evidence needed to close.
+   Do not paste raw logs, customer content, config or receipt IDs into chat.
+
+Schedule the collector every five UTC minutes in a trusted checkout. On macOS,
+schedule the independent `cloud-watch.mjs --desktop` process separately. It
+reads SQLite and the scheduled GitHub canary, changes only the private
+`watch.json` file, and asks macOS to display a local notification on changes.
+With no flags the watcher only reads and prints a fixed summary. The watcher
+requires an authenticated GitHub CLI and a running operator host. A desktop
+notice cannot prove receipt or detect power loss on its own host. Check the
+[canary outbox and external watcher](../../../sh/src/canary/README.md)
+independently. Do not treat report upload as delivery.

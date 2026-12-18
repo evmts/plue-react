@@ -184,15 +184,15 @@ async function commits() {
 // A producer writes only its completed synthetic run, never a planned tick.
 export function canary(raw, now) {
   if (!fresh(raw?.at, now, 2 * interval) || ![true, false].includes(raw.ok) ||
-      !/^[0-9a-f]{40}$/.test(raw.sha) || !Array.isArray(raw.steps) || !raw.steps.length ||
+      typeof raw.sha !== "string" || !/^[0-9a-f]{40}$/.test(raw.sha) || raw.checkoutSha !== raw.sha ||
+      !Array.isArray(raw.steps) || !raw.steps.length ||
       raw.steps.length > 32 || raw.steps.some(v => typeof v !== "string" || !/^[a-z][a-z0-9-]{0,63}$/.test(v)) ||
       new Set(raw.steps).size !== raw.steps.length || !Array.isArray(raw.completedSteps) ||
       raw.completedSteps.length !== raw.steps.length || !raw.steps.every(v => raw.completedSteps.includes(v)) ||
       !["success", "failure", "cancelled"].includes(raw.verdict) || raw.github?.sha !== raw.sha ||
       raw.github?.verdict !== raw.verdict || raw.ok !== (raw.verdict === "success")) return null
-  return { at: raw.at, ok: raw.ok, sha: raw.sha, steps: raw.steps, completedSteps: [...raw.steps], verdict: raw.verdict,
+  return { at: raw.at, ok: raw.ok, sha: raw.sha, checkoutSha: raw.sha, steps: raw.steps, completedSteps: [...raw.steps], verdict: raw.verdict,
     github: { sha: raw.sha, verdict: raw.verdict } }
-
 }
 
 export async function observe(dir) {
@@ -248,7 +248,11 @@ export function assess(sample, previous = []) {
     flags["missing/sender"] = !mail.sender
     if (mail.sender) check("mail/oldest", mail.queued && mail.sender.oldestOutstandingAt == null
       ? null : !mail.queued || sample.at - mail.sender.oldestOutstandingAt < 2 * interval)
-    if (mail.sender) flags["mail/held"] = !mail.live
+    if (mail.sender) {
+      flags["mail/held"] = mail.sender.held || !mail.sender.configured
+      flags["mail/unverified"] = !mail.sender.verified
+      flags["missing/acceptance"] = mail.sender.accepted === 0 || mail.sender.lastAcceptedAt == null
+    }
     flags["mail/review"] = mail.review > 0
     flags["mail/rejected"] = mail.rejected > 0
     flags["mail/unmirrored"] = mail.unmirrored > 0
