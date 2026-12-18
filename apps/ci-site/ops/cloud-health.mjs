@@ -63,9 +63,17 @@ export function probes(raw, now, internal = false) {
       (!w.accepted || w.batches > 0) &&
       (w.observed > w.delivered + w.failed
         ? count(w.oldestUnconfirmedAt) && w.oldestUnconfirmedAt <= raw.at : w.oldestUnconfirmedAt === null)
+    // Older observers lack eligibility data. Preserve their outcomes without inventing a deadline.
+    const unresolved = validWaitlist ? w.accepted - w.delivered - w.failed : 0
+    const eligible = validWaitlist && validReceipts && r.source === "webhook" &&
+      count(w.unverifiable) && w.unverifiable < unresolved && count(w.oldestTrackableAt) &&
+      w.oldestTrackableAt >= w.oldestUnconfirmedAt && w.oldestTrackableAt <= raw.at &&
+      raw.at - w.oldestTrackableAt < 86400000
     report.mail = { queued, review, rejected, unmirrored,
       waitlist: validWaitlist ? { observed: w.observed, batches: w.batches, accepted: w.accepted, delivered: w.delivered,
-        failed: w.failed, oldestUnconfirmedAt: w.oldestUnconfirmedAt } : null,
+        firstObservedAt: w.observed && count(w.firstObservedAt) && w.firstObservedAt <= raw.at ? w.firstObservedAt : null,
+        failed: w.failed, oldestUnconfirmedAt: w.oldestUnconfirmedAt, unverifiable: eligible ? w.unverifiable : unresolved,
+        oldestTrackableAt: eligible ? w.oldestTrackableAt : null } : null,
       alertReceipts: validReceipts ? { source: ["api", "webhook"].includes(r.source) ? r.source : "unknown",
         tracked: r.tracked, delivered: r.delivered, failed: r.failed, unconfirmed: r.unconfirmed,
         oldestUnconfirmedAt: r.oldestUnconfirmedAt, lastDeliveryObservedAt: r.lastDeliveryObservedAt, readDenied: r.readDenied } : null,
@@ -295,8 +303,8 @@ export function assess(sample, previous = []) {
     flags["missing/waitlist-notices"] = !waitlist
     if (waitlist) {
       flags["mail/waitlist-failed"] = waitlist.failed > 0
-      flags["mail/waitlist-overdue"] = waitlist.oldestUnconfirmedAt !== null &&
-        sample.at - waitlist.oldestUnconfirmedAt >= 2 * interval
+      flags["mail/waitlist-overdue"] = receipts?.source === "webhook" && count(waitlist.oldestTrackableAt) &&
+        sample.at - waitlist.oldestTrackableAt >= 2 * interval
     }
     flags["mail/review"] = mail.review > 0
     flags["mail/rejected"] = mail.rejected > 0
@@ -344,7 +352,9 @@ export function record(db, sample) {
         open[key] = sample.at
         opened.push(key)
       } else if (!bad && open[key]) {
-        recovered.push({ key, since: open[key] })
+        // Losing receipt coverage retires the deadline without claiming delivery recovered.
+        if (key !== "mail/waitlist-overdue" || !sample.provider?.observer?.mail?.waitlist?.unverifiable)
+          recovered.push({ key, since: open[key] })
         delete open[key]
       }
     }

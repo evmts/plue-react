@@ -583,3 +583,86 @@ test("signed webhook facts match only accepted alerts for the configured recipie
   assert.equal(reads, 0)
   assert.doesNotMatch(JSON.stringify([...stream.values()]), /00000000-aaaa|example.com|resend:/)
 })
+
+test("waitlist evidence stays explicit across API mode, missing IDs, expiry and overlapping windows", async t => {
+  const { render } = await import("./stream.mjs")
+  const { tick, keys, stream, env } = fixture(t)
+  let sends = 0, apiReads = 0, kvReads = 0
+  const run = at => tick(at, async () => {
+    sends++
+    return { providerId: sends === 2 ? "invalid" : "00000000-aaaa-4444-bbbb-" + String(sends).padStart(12, "0") }
+  }, async () => { apiReads++; throw Error("no inquiry polling") })
+  env.CI_STATUS.get = async () => { kvReads++; return null }
+  const add = async (at, key) => {
+    keys.push({ name: "inquiry:" + key.repeat(64), metadata: { route: "invitation" } })
+    await run(at).intake()
+    await run(at).delivery()
+  }
+  const waitlist = () => stream.get("heartbeat").waitlist
+  await add(now, "1")
+  await run(now + 11 * minute).delivery()
+  assert.equal(stream.get("heartbeat").alertReceipts.source, "api")
+  assert.equal(waitlist().oldestUnconfirmedAt, now)
+  assert.equal(waitlist().unverifiable, 1)
+  assert.equal(waitlist().oldestTrackableAt, null)
+  assert.equal(kvReads, 0)
+  env.ALERT_RECEIPT_SOURCE = "webhook"
+  await add(now + 12 * minute, "2")
+  assert.ok(kvReads > 0)
+  assert.equal(waitlist().oldestTrackableAt, now)
+  assert.equal(waitlist().unverifiable, 1)
+  const reads = kvReads
+  await run(now + day).delivery()
+  assert.equal(kvReads, reads)
+  assert.equal(waitlist().unverifiable, 2)
+  assert.equal(waitlist().oldestTrackableAt, null)
+  await add(now + day + minute, "3")
+  assert.equal(waitlist().firstObservedAt, now)
+  assert.equal(waitlist().oldestUnconfirmedAt, now)
+  assert.equal(waitlist().oldestTrackableAt, now + day + minute)
+  assert.equal(waitlist().unverifiable, 2)
+  const text = render(stream.get("heartbeat"), now + day + minute).text
+  assert.ok(text.includes("3 retained tagged requests since " + new Date(now).toISOString()))
+  assert.match(text, /3 unresolved, 2 unverifiable · untagged history excluded/)
+  assert.equal(apiReads, 0)
+  assert.equal(sends, 3)
+})
+
+test("a concurrent incident and mixed inquiry batch keep independent receipts across source changes", async t => {
+  const { receiptKey } = await import("../receipt.ts")
+  const { tick, db, env, keys, stream } = fixture(t)
+  const alert = "00000000-ffff-4444-aaaa-000000000001"
+  const notice = "00000000-ffff-4444-aaaa-000000000002"
+  const facts = new Set([
+    await receiptKey(alert, env.ALERT_EMAIL_TO) + ":delivered",
+    await receiptKey(notice, env.ALERT_EMAIL_TO, "inquiry") + ":failed"
+  ])
+  env.ALERT_RECEIPT_SOURCE = "webhook"
+  env.CI_STATUS.get = async key => facts.has(key) ? "1" : null
+  const sent = []
+  let apiReads = 0
+  const run = at => tick(at, async message => {
+    sent.push(message.subject)
+    return { providerId: message.subject.endsWith("incident") ? alert : notice }
+  }, async () => { apiReads++; throw Error("offline") })
+  keys.push({ name: "inquiry:" + "a".repeat(64), metadata: { route: "invitation" } },
+    { name: "inquiry:" + "b".repeat(64) })
+  await run(now).intake()
+  db.prepare("INSERT INTO ci_events(id,at,kind,detail) VALUES(?,?,'incident','offline')").run("event", now)
+  await run(now).delivery()
+  assert.deepEqual(sent, ["Smithers CI · incident", "Smithers CI · inquiry × 2"])
+  assert.equal(db.prepare("SELECT count(DISTINCT batch) n FROM ci_events WHERE kind IN ('incident','inquiry')").get().n, 2)
+  await run(now + minute).delivery()
+  env.ALERT_RECEIPT_SOURCE = "api"
+  await run(now + day).delivery()
+  const { waitlist, alertReceipts } = stream.get("heartbeat")
+  assert.equal(alertReceipts.source, "api")
+  assert.equal(alertReceipts.delivered, 1)
+  assert.equal(alertReceipts.failed, 0)
+  assert.equal(waitlist.observed, 1)
+  assert.equal(waitlist.failed, 1)
+  assert.equal(waitlist.unverifiable, 0)
+  assert.equal(waitlist.oldestUnconfirmedAt, null)
+  assert.equal(apiReads, 0)
+  assert.equal(sent.length, 2)
+})

@@ -15,9 +15,12 @@ export function render(data, now = Date.now()) {
       : "unknown") + " · verify human receipt separately",
     "Receipt source  " + (data.alertReceipts?.source ?? "unknown"),
     "Waitlist notices  " + (data.waitlist
-      ? data.waitlist.observed + " requests in " + data.waitlist.batches + " batches, " + data.waitlist.accepted +
+      ? data.waitlist.observed + " retained tagged requests" +
+        (data.waitlist.firstObservedAt ? " since " + new Date(data.waitlist.firstObservedAt).toISOString() : "") +
+        " in " + data.waitlist.batches + " batches, " + data.waitlist.accepted +
         " accepted, " + data.waitlist.delivered + " delivered, " + data.waitlist.failed + " failed, " +
-        (data.waitlist.observed - data.waitlist.delivered - data.waitlist.failed) + " unresolved"
+        (data.waitlist.observed - data.waitlist.delivered - data.waitlist.failed) + " unresolved, " +
+        (data.waitlist.unverifiable ?? "unknown") + " unverifiable · untagged history excluded"
       : "unknown"),
     "Write failures in overlapping 15-minute buckets  " + (data.writeErrors?.at === data.at
       ? data.writeErrors.routes.map((r) => r.route + " " + r.count).join(", ") : "unavailable"),

@@ -159,20 +159,25 @@ A first delivery observation does not detect later changes at the provider.
 1. Read the [private stream](#read-the-stream). Check freshness, invitation
    write failures, inquiry inbox health, receipt source and waitlist counts.
    A 201 means the form was stored. A healthy endpoint alone proves no signup.
-2. `observed` counts unique invitation keys first seen by the observer.
-   The server tags only `/api/invitations`. Historical untagged inquiries
-   cannot establish a signup. A zero count alone cannot establish coverage.
-   One inquiry batch can include several requests and unrelated consulting
-   entries. Only tagged requests count toward acceptance, delivery or failure.
+2. `observed` counts retained unique keys tagged by `/api/invitations`.
+   `firstObservedAt` is the earliest retained observation. The observer removes
+   mirrored, accepted events after 91 days. Untagged history is excluded.
+   A zero count alone cannot establish coverage. Consulting inquiries can
+   share the batch. Only tagged requests count toward waitlist outcomes.
+   The sender batches incidents, recoveries and inquiries separately.
 3. `accepted` counts requests whose internal notice the provider accepted.
    Only a signed event for that batch and intended recipient confirms
-   delivery. API mode leaves waitlist delivery unknown. A failure supersedes
-   delivery during the reconciliation window. A missing receipt never triggers
-   another send.
+   delivery. A failure supersedes delivery during the reconciliation window.
+   A missing receipt never triggers another send. API mode never polls
+   inquiries. Switching sources preserves known deliveries and failures.
 4. Escalate `missing/waitlist-notices`, `mail/waitlist-failed` or
-   `mail/waitlist-overdue` (unresolved ten minutes after first observation).
-   Check the deployed versions and active receipt source. Preserve queued
-   records. Never assume a staged version is serving or replay old mail.
+   `mail/waitlist-overdue` (ten minutes after provider acceptance for a
+   batch eligible for signed verification). Check `mail/oldest` for unsent mail.
+   `oldestUnconfirmedAt` includes all unresolved history. `oldestTrackableAt`
+   is the oldest eligible acceptance. `unverifiable` counts accepted requests
+   without a checkable receipt, including API mode, missing provider references
+   and expired 24-hour windows. Review those gaps separately. Losing coverage
+   cannot prove recovery. Check the serving versions and never replay old mail.
 5. For customer help use the **Contact form** or **Email support** links on
    the status page. For a read-only check, verify the destinations without
    submitting anything. Require separate confirmation from a designated

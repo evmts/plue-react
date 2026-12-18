@@ -125,7 +125,8 @@ test("duplicate local invitations and consulting share one notice but only waitl
     const response = await fetch(origin + "/api/resend", signed({ type, data: { ...data, to: [to], subject } }))
     assert.equal(response.status, 204)
   }
-  const pending = { observed: 2, batches: 1, accepted: 2, delivered: 0, failed: 0, oldestUnconfirmedAt: now }
+  const pending = { observed: 2, firstObservedAt: now, batches: 1, accepted: 2, delivered: 0, failed: 0,
+    oldestUnconfirmedAt: now, oldestTrackableAt: now, unverifiable: 0 }
   assert.deepEqual(await tick(0), pending)
   assert.equal(messages[0].subject, "Smithers CI · inquiry × 3")
   assert.equal(messages[0].text.match(/inquiry:[a-f0-9]{64}/g).length, 3)
@@ -134,14 +135,25 @@ test("duplicate local invitations and consulting share one notice but only waitl
   assert.deepEqual(await tick(1), pending)
   await callback(messages[0].subject, "email.delivered")
   await callback(messages[0].subject, "email.delivered")
-  assert.deepEqual(await tick(3), { ...pending, delivered: 2, oldestUnconfirmedAt: null })
+  assert.deepEqual(await tick(3), { ...pending, delivered: 2, oldestUnconfirmedAt: null, oldestTrackableAt: null })
   assert.equal(heartbeat.alertReceipts.tracked, 0)
   await callback(messages[0].subject, "email.bounced")
   await callback(messages[0].subject, "email.delivered")
-  assert.deepEqual(await tick(18), { ...pending, failed: 2, oldestUnconfirmedAt: null })
+  assert.deepEqual(await tick(18), { ...pending, failed: 2, oldestUnconfirmedAt: null, oldestTrackableAt: null })
   assert.equal(messages.length, 1)
   assert.doesNotMatch(JSON.stringify([messages, heartbeat]), /example.com|private-marker|private-project|00000000-aaaa|resend:/)
   assert.doesNotMatch(await (await fetch(origin + "/api/status")).text(), /waitlist|inquiry:|resend:/)
   await tick(92 * 1440)
   assert.equal(db.prepare("SELECT count(*) AS n FROM ci_waitlist_receipts").get().n, 0)
+})
+
+test("historical incident and recovery subjects still produce signed markers", async () => {
+  for (const subject of ["Smithers CI · incident × 1", "Smithers CI · recovery × 11"]) {
+    const keys = []
+    const store = { put: async key => { keys.push(key) } }
+    const callback = signed({ ...delivered, data: { ...data, subject } })
+    const res = await receiveResend(new Request("https://example.com", callback), secret, store)
+    assert.equal(res.status, 204)
+    assert.deepEqual(keys, [await receiptKey(provider, email) + ":delivered"])
+  }
 })

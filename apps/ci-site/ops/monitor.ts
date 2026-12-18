@@ -554,15 +554,24 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
         min(accepted) FILTER (WHERE state='unknown') oldestUnconfirmedAt,
         max(checked) FILTER (WHERE state='delivered') lastDeliveryObservedAt FROM ci_alert_receipts`
     ).toArray()[0]
-    // One submission per opaque key. A batch can also contain consulting receipts.
+    // One tagged request per opaque key, even in a batch with consulting inquiries.
+    // Keep all unresolved history. Only an eligible accepted receipt can become overdue.
     const waitlist = sql.exec(
-      `SELECT count(*) observed, count(DISTINCT nullif(e.batch,'')) batches,
-        count(*) FILTER (WHERE m.status='accepted') accepted,
-        count(*) FILTER (WHERE r.state='delivered') delivered,
-        count(*) FILTER (WHERE r.state='failed') failed,
-        min(e.at) FILTER (WHERE r.state IS NULL OR r.state='unknown') oldestUnconfirmedAt
-       FROM ci_waitlist w JOIN ci_events e ON w.event=e.id
-       LEFT JOIN ci_mail m ON m.id=e.batch LEFT JOIN ci_waitlist_receipts r ON r.batch=e.batch`
+      `WITH notices AS (
+         SELECT e.at,e.batch,m.status,coalesce(r.state,'unknown') state,
+           CASE WHEN ? AND r.provider!='' AND r.accepted>? AND r.state='unknown'
+             THEN r.accepted END trackableAt
+         FROM ci_waitlist w JOIN ci_events e ON w.event=e.id
+         LEFT JOIN ci_mail m ON m.id=e.batch LEFT JOIN ci_waitlist_receipts r ON r.batch=e.batch
+       )
+       SELECT count(*) observed, min(at) firstObservedAt, count(DISTINCT nullif(batch,'')) batches,
+         count(*) FILTER (WHERE status='accepted') accepted,
+         count(*) FILTER (WHERE state='delivered') delivered,
+         count(*) FILTER (WHERE state='failed') failed,
+         count(*) FILTER (WHERE status='accepted' AND state='unknown' AND trackableAt IS NULL) unverifiable,
+         min(trackableAt) oldestTrackableAt, min(at) FILTER (WHERE state='unknown') oldestUnconfirmedAt
+       FROM notices`,
+      Number(Boolean(enabled && webhook && env.ALERT_EMAIL_TO && env.CI_STATUS.get)), now - day
     ).toArray()[0]
     const queued = count("ci_mail WHERE status!='accepted'")
     const review = count("ci_mail WHERE status='review'")

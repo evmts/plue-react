@@ -356,7 +356,8 @@ test("alert receipts keep unknown reads open and expose fresh delivery failures 
 test("unknown, overdue and failed waitlist notices stay separate from the active receipt source", t => {
   const db = memory(t)
   const { mail } = sample().provider.observer
-  const waitlist = { observed: 3, accepted: 2, batches: 1, delivered: 1, failed: 1, oldestUnconfirmedAt: start }
+  const waitlist = { observed: 3, accepted: 3, batches: 2, delivered: 1, failed: 1, oldestUnconfirmedAt: start,
+    firstObservedAt: start, unverifiable: 0, oldestTrackableAt: start }
   const raw = { at: start, checks, ...mail, mailMode: "live", statuses: [], waitlist: { ...waitlist, recipient: "never-copy" },
     alertReceipts: { ...mail.alertReceipts, source: "webhook", readDenied: true } }
   const read = (i, delta = {}) => {
@@ -369,7 +370,7 @@ test("unknown, overdue and failed waitlist notices stay separate from the active
   assert.equal(assess(read(0, { alertReceipts: { ...raw.alertReceipts, source: "api" } }))["mail/read-denied"], true)
   assert.equal(assess(read(0))["mail/waitlist-overdue"], false)
   assert.equal(assess(read(2))["mail/waitlist-overdue"], true)
-  for (const delta of [{ observed: 1 }, { batches: 4 }, { accepted: 1 }, { delivered: 2 },
+  for (const delta of [{ observed: 1 }, { batches: 4 }, { accepted: 1 }, { delivered: 3 },
     { oldestUnconfirmedAt: null }, { oldestUnconfirmedAt: start + 1 }]) {
     assert.equal(read(0, { waitlist: { ...waitlist, ...delta } }).provider.observer.mail.waitlist, null)
   }
@@ -380,4 +381,35 @@ test("unknown, overdue and failed waitlist notices stay separate from the active
   assert.ok(blind.open["mail/waitlist-failed"])
   assert.ok(blind.open["mail/waitlist-overdue"])
   assert.ok(blind.open["missing/waitlist-notices"])
+})
+
+test("only an eligible webhook notice expires its deadline, with no false recovery on a source change", t => {
+  const db = memory(t)
+  const overdue = "mail/waitlist-overdue"
+  const make = (i, source, changes = {}) => {
+    const value = sample(i)
+    const { mail } = value.provider.observer
+    const waitlist = { observed: 4, batches: 3, accepted: 4, delivered: 1, failed: 1, firstObservedAt: start,
+      oldestUnconfirmedAt: start, oldestTrackableAt: start + step, unverifiable: 1, ...changes }
+    value.provider.observer = probes({ at: value.at, checks, ...mail, mailMode: "live", statuses: [], waitlist,
+      alertReceipts: { ...mail.alertReceipts, source } }, value.at, true)
+    return value
+  }
+  assert.equal(assess(make(2, "webhook"))[overdue], false)
+  assert.equal(assess(make(3, "webhook"))[overdue], true)
+  for (const sample of [make(3, "api"), make(3, "unknown"), make(3, "webhook", { unverifiable: 2, oldestTrackableAt: null }),
+    make(3, "webhook", { unverifiable: undefined, oldestTrackableAt: undefined }),
+    make(289, "webhook"), make(3, "webhook", { oldestTrackableAt: start + 4 * step })]) {
+    const mail = sample.provider.observer.mail
+    assert.equal(assess(sample)[overdue], false)
+    assert.equal(assess(sample)["mail/waitlist-failed"], true)
+    assert.equal(mail.waitlist.unverifiable, 2)
+    assert.equal(mail.waitlist.oldestUnconfirmedAt, start)
+    assert.equal(mail.waitlist.delivered, 1)
+  }
+  assert.ok(record(db, make(3, "webhook")).open[overdue])
+  const api = record(db, make(4, "api"))
+  assert.ok(api.open["mail/waitlist-failed"])
+  assert.equal(api.open[overdue], undefined)
+  assert.equal(api.recovered.some(item => item.key === overdue), false)
 })

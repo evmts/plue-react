@@ -28,11 +28,12 @@ export async function receiveResend(request: Request, secret?: string, store?: S
   if (!state) return reply(204)
   const data = event.data
   if (typeof data?.subject !== "string") return reply(204)
-  const subject = /^Smithers CI · (incident|recovery|inquiry)(?: × (?:[2-9]|10))?$/.exec(data.subject)
-  if (!subject) return reply(204)
+  // Keep the original incident and recovery format for historical callbacks.
+  const inquiry = /^Smithers CI · inquiry(?: × (?:[2-9]|10))?$/.test(data.subject)
+  if (!inquiry && !/^Smithers CI · (incident|recovery)(?: × [0-9]+)?$/.test(data.subject)) return reply(204)
   if (!Array.isArray(data.to) || data.to.length !== 1 || typeof data.to[0] !== "string" ||
       !data.to[0].trim() || typeof data.email_id !== "string" || !receiptId.test(data.email_id)) return reply(400)
-  const key = await receiptKey(data.email_id, data.to[0], subject[1] === "inquiry" ? "inquiry" : "alert")
+  const key = await receiptKey(data.email_id, data.to[0], inquiry ? "inquiry" : "alert")
   // Separate facts keep retries idempotent. A later delivery never overwrites a bounce.
   try {
     await store.put(key + ":" + state, "1", { expirationTtl: 2 * 86400 })
