@@ -16,19 +16,28 @@ vi.mock("node:net", async (original) => ({ ...await original<typeof Net>(), conn
 vi.mock("node:dns/promises", () => ({ lookup }))
 vi.mock("node:http", async (original) => ({ ...await original<typeof Http>(), request: upstream }))
 
-let proxy: Proxy
+let proxy: Proxy | undefined
 const start = async (options: StartProxyOptions = {}) => {
   proxy = await startProxy(makeVault(), { allowHttpForward: true, allowExternalTunnels: true, ...options })
 }
+const shutdown = async () => {
+  const active = proxy
+  proxy = undefined
+  await active?.close()
+}
 afterEach(async () => {
-  await proxy.close()
-  connect.mockClear()
-  lookup.mockReset()
-  upstream.mockClear()
+  try {
+    await shutdown()
+  } finally {
+    connect.mockClear()
+    lookup.mockReset()
+    upstream.mockClear()
+  }
 })
 
 const request = (path: string, method = "GET", headers = {}) =>
   new Promise<number>((resolve, reject) => {
+    if (!proxy) throw new Error("proxy listener was not started")
     const client = Http.request(proxy.endpoint, { method, path, headers }, (response) => {
       response.resume()
       resolve(response.statusCode!)
@@ -55,6 +64,11 @@ it("rejects an incorrect bare authorization value before DNS", async () => {
     "proxy-authorization": "Basic " + Buffer.from("other").toString("base64")
   })).toBe(407)
   expect(lookup).not.toHaveBeenCalled()
+  lookup.mockResolvedValueOnce([])
+  expect(await request("http://service.invalid/", "GET", {
+    "proxy-authorization": "Basic " + Buffer.from("fixture").toString("base64")
+  })).toBe(403)
+  expect(lookup).toHaveBeenCalledOnce()
 })
 
 it("refuses malformed and reserved IPv6 answers", async () => {
@@ -63,6 +77,7 @@ it("refuses malformed and reserved IPv6 answers", async () => {
     lookup.mockResolvedValueOnce([{ address, family: 6 }])
     expect(await request("http://service.invalid/")).toBe(403)
   }
+  expect(lookup).toHaveBeenCalledTimes(2)
   expect(upstream).not.toHaveBeenCalled()
 })
 
@@ -83,7 +98,9 @@ it.each([
   lookup.mockResolvedValue([{ address, family }])
   expect(await request(url)).toBe(502)
   expect(upstream).toHaveBeenCalledOnce()
+  expect(lookup).toHaveBeenCalledTimes(url === "http://[::1]/" ? 0 : 1)
   const pinned = upstream.mock.calls[0]![0].lookup!
+  expect(pinned).toBeTypeOf("function")
   const callback = vi.fn()
   pinned("service.invalid", { all: true }, callback)
   expect(callback).toHaveBeenCalledWith(null, [{ address, family }])
@@ -102,10 +119,11 @@ it.each(["GET", "CONNECT"])("discards a late DNS result after %s shutdown", asyn
   const result = request(method === "GET" ? "http://service.invalid/" : "service.invalid:443", method)
   const rejected = expect(result).rejects.toThrow()
   await started.promise
-  await proxy.close()
+  await shutdown()
   await rejected
   pending.resolve([{ address: "127.0.0.1", family: 4 }])
   await new Promise<void>((resolve) => setImmediate(resolve))
+  expect(lookup).toHaveBeenCalledOnce()
   expect(connect).not.toHaveBeenCalled()
   expect(upstream).not.toHaveBeenCalled()
 })
