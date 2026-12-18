@@ -6,6 +6,7 @@
   "exports": {
     "./contracts/auth": "./src/features/auth/contract.ts",
     "./contracts/billing": "./src/features/billing/contract.ts",
+    "./billing/browser-nav": "./src/features/billing/browserNav.ts",
     "./contracts/waitlist": "./src/features/waitlist/contract.ts"
   },
   "scripts": {
@@ -104,7 +105,7 @@
   "devDependencies": {
     "@babel/types": "7.29.20",
     "@cloudflare/vite-plugin": "2.1.1",
-    "@cloudflare/workers-types": "5.20261216.1",
+    "@cloudflare/workers-types": "5.20261210.1",
     "@effect/platform-node": "4.1.1",
     "@playwright/test": "1.66.0",
     "@smthrs/cli": "workspace:*",

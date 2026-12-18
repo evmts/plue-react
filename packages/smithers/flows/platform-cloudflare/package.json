@@ -97,7 +97,7 @@
     "@smthrs/sync": "workspace:*"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261216.1",
+    "@cloudflare/workers-types": "5.20261210.1",
     "@effect/language-service": "0.87.5",
     "@effect/sql-pg": "4.1.1",
     "@effect/vitest": "4.1.1",

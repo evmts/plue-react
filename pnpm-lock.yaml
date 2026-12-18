@@ -29,7 +29,7 @@ overrides:
   '@effect/sql-sqlite-node': 4.1.1
   '@effect/vitest': 4.1.1
 
-packageExtensionsChecksum: sha256-H90RpHtVt4UefTr4ZbKGsl75Xp2T/mIw/Tz9NSI4wqc=
+packageExtensionsChecksum: sha256-P74Am39yYfHXw/6QYx8F2KPMkA5ef5wEjDW3cn03TPw=
 
 pnpmfileChecksum: sha256-liMIbq0utol81GoBlgIjkwXlLQRhZNBR+bNVBxRd+RM=
 
@@ -715,8 +715,8 @@ importers:
         specifier: 2.1.1
         version: 2.1.1(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.16)(yaml@2.9.1))(workerd@1.20261210.1)
       '@cloudflare/workers-types':
-        specifier: 5.20261216.1
-        version: 5.20261216.1
+        specifier: 5.20261210.1
+        version: 5.20261210.1
       '@effect/platform-node':
         specifier: 4.1.1
         version: 4.1.1(patch_hash=4c847974aaaa856cdd95d47a4967846c538a41d29e2bdcf809741616c536e026)(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))(redis@6.4.0(@opentelemetry/api@1.9.1))
@@ -854,8 +854,8 @@ importers:
         specifier: 2.0.0-beta.85
         version: 2.0.0-beta.85(patch_hash=324e0dfcb3b289b272ea642aec3af06e066af55cccea4dd5f343d6c3dd3db31c)(3dbcdc91eecb3af4133b8b7ff0ce94cb)
       '@cloudflare/workers-types':
-        specifier: 5.20261216.1
-        version: 5.20261216.1
+        specifier: 5.20261210.1
+        version: 5.20261210.1
       '@effect/platform-node':
         specifier: 4.1.1
         version: 4.1.1(patch_hash=4c847974aaaa856cdd95d47a4967846c538a41d29e2bdcf809741616c536e026)(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))(redis@6.4.0(@opentelemetry/api@1.9.1))
@@ -1235,8 +1235,8 @@ importers:
         specifier: 2.0.0-beta.85
         version: 2.0.0-beta.85(@effect/platform-bun@4.1.1(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c)))(@effect/platform-node@4.1.1(patch_hash=4c847974aaaa856cdd95d47a4967846c538a41d29e2bdcf809741616c536e026)(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))(redis@6.4.0(@opentelemetry/api@1.9.1)))(@types/node@26.6.12)(@vitejs/plugin-react@6.3.1(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.16)(yaml@2.9.1)))(astro@7.5.2(@astrojs/markdown-remark@7.3.0(supports-color@10.2.2))(@types/node@26.6.12)(@typescript-eslint/types@8.76.0)(aws4fetch@1.0.20)(esbuild@0.28.2)(ioredis@5.11.1(supports-color@10.2.2))(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.16)(yaml@2.9.1))(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))(hono@4.13.17)(typescript@5.9.3)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.16)(yaml@2.9.1))
       '@cloudflare/workers-types':
-        specifier: 5.20261216.1
-        version: 5.20261216.1
+        specifier: 5.20261210.1
+        version: 5.20261210.1
       '@effect/platform-node':
         specifier: 4.1.1
         version: 4.1.1(patch_hash=4c847974aaaa856cdd95d47a4967846c538a41d29e2bdcf809741616c536e026)(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))(redis@6.4.0(@opentelemetry/api@1.9.1))
@@ -3980,14 +3980,17 @@ importers:
         specifier: 2.0.0-beta.85
         version: 2.0.0-beta.85(patch_hash=324e0dfcb3b289b272ea642aec3af06e066af55cccea4dd5f343d6c3dd3db31c)(3dbcdc91eecb3af4133b8b7ff0ce94cb)
       '@cloudflare/workers-types':
-        specifier: 5.20261216.1
-        version: 5.20261216.1
+        specifier: 5.20261210.1
+        version: 5.20261210.1
       '@effect/platform-node':
         specifier: 4.1.1
         version: 4.1.1(patch_hash=4c847974aaaa856cdd95d47a4967846c538a41d29e2bdcf809741616c536e026)(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))(redis@6.4.0(@opentelemetry/api@1.9.1))
       '@smthrs/build-cli':
         specifier: 1.0.0
         version: link:../build-cli
+      '@smthrs/fuzz':
+        specifier: workspace:*
+        version: link:../../../fuzz
       '@smthrs/step-cache':
         specifier: 1.0.0
         version: link:../../flows/step-cache
@@ -6149,8 +6152,8 @@ importers:
         version: link:../sync
     devDependencies:
       '@cloudflare/workers-types':
-        specifier: 5.20261216.1
-        version: 5.20261216.1
+        specifier: 5.20261210.1
+        version: 5.20261210.1
       '@effect/language-service':
         specifier: 0.87.5
         version: 0.87.5
@@ -9360,9 +9363,6 @@ packages:
 
   '@cloudflare/workers-types@5.20261210.1':
     resolution: {integrity: sha512-Vd0mQBI15mjxeXNt8Md6pALkdVQmVoMzN96TEFQscaku8O//kbYFBQI9KDLMPFNZs2sEFutGhwWgYiS0sfgsGg==}
-
-  '@cloudflare/workers-types@5.20261216.1':
-    resolution: {integrity: sha512-/mL94z0tfDmCqzcRegW8hJ/O8R8qMXXcTISmmmbWWVg7+t3m9O7s4h9o+NeIES5ZQH1i7C/rx6jg4Z4W5AgATw==}
 
   '@cloudflare/workers-utils@0.66.0':
     resolution: {integrity: sha512-2klezv/NMCoPS1wwHNhBFigKkp/ChoYrUIYZZrcZl4nvfTYIBmlkzTWuCeKYjgpdhJ9+Rc9S93Zk1ikqN2BRwg==}
@@ -20032,7 +20032,7 @@ snapshots:
       '@alchemy.run/cloudflare-runtime': 2.0.0-beta.85(@distilled.cloud/cloudflare@1.0.0-rc.18(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c)))(@effect/platform-bun@4.1.1(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c)))(@effect/platform-node@4.1.1(patch_hash=4c847974aaaa856cdd95d47a4967846c538a41d29e2bdcf809741616c536e026)(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))(redis@6.4.0(@opentelemetry/api@1.9.1)))(@types/node@26.6.12)(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))(rolldown@1.2.13)(typescript@5.9.3)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.16)(yaml@2.9.1))
       '@alchemy.run/docker': 2.0.0-beta.85(@effect/platform-bun@4.1.1(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c)))(alchemy@2.0.0-beta.85(patch_hash=32cafa1a4611a2e5a676c64a67de43d30408f883b68ab8efd9e9551d42df13b7)(3ec0c775969701cc40ce34bbf63e584a))(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))
       '@alchemy.run/sql': 2.0.0-beta.85(@effect/sql-pg@4.1.1(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c)))(alchemy@2.0.0-beta.85(patch_hash=32cafa1a4611a2e5a676c64a67de43d30408f883b68ab8efd9e9551d42df13b7)(3ec0c775969701cc40ce34bbf63e584a))(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))
-      '@cloudflare/workers-types': 5.20261216.1
+      '@cloudflare/workers-types': 5.20261210.1
       '@distilled.cloud/aws': 1.0.0-rc.18(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))
       '@distilled.cloud/aws4signer': 1.0.0-rc.18(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))
       '@distilled.cloud/cloudflare': 1.0.0-rc.18(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))
@@ -20067,7 +20067,7 @@ snapshots:
       '@alchemy.run/cloudflare-runtime': 2.0.0-beta.85(@distilled.cloud/cloudflare@1.0.0-rc.18(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c)))(@effect/platform-bun@4.1.1(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c)))(@effect/platform-node@4.1.1(patch_hash=4c847974aaaa856cdd95d47a4967846c538a41d29e2bdcf809741616c536e026)(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))(redis@6.4.0(@opentelemetry/api@1.9.1)))(@types/node@26.6.12)(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))(rolldown@1.2.13)(typescript@5.9.3)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.16)(yaml@2.9.1))
       '@alchemy.run/docker': 2.0.0-beta.85(@effect/platform-bun@4.1.1(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c)))(alchemy@2.0.0-beta.85(patch_hash=32cafa1a4611a2e5a676c64a67de43d30408f883b68ab8efd9e9551d42df13b7)(3ec0c775969701cc40ce34bbf63e584a))(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))
       '@alchemy.run/sql': 2.0.0-beta.85(@effect/sql-pg@4.1.1(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c)))(alchemy@2.0.0-beta.85(patch_hash=32cafa1a4611a2e5a676c64a67de43d30408f883b68ab8efd9e9551d42df13b7)(3ec0c775969701cc40ce34bbf63e584a))(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))
-      '@cloudflare/workers-types': 5.20261216.1
+      '@cloudflare/workers-types': 5.20261210.1
       '@distilled.cloud/aws': 1.0.0-rc.18(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))
       '@distilled.cloud/aws4signer': 1.0.0-rc.18(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))
       '@distilled.cloud/cloudflare': 1.0.0-rc.18(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))
@@ -21813,8 +21813,6 @@ snapshots:
 
   '@cloudflare/workers-types@5.20261210.1': {}
 
-  '@cloudflare/workers-types@5.20261216.1': {}
-
   '@cloudflare/workers-utils@0.66.0(vitest@5.0.0)':
     dependencies:
       '@cspotcode/source-map-support': 0.8.1
@@ -22569,7 +22567,7 @@ snapshots:
 
   '@effect/sql-d1@4.1.1(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))':
     dependencies:
-      '@cloudflare/workers-types': 5.20261216.1
+      '@cloudflare/workers-types': 5.20261210.1
       effect: 4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c)
 
   '@effect/sql-pg@4.1.1(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))':

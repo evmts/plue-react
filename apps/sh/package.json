@@ -46,7 +46,7 @@
   },
   "devDependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.85",
-    "@cloudflare/workers-types": "5.20261216.1",
+    "@cloudflare/workers-types": "5.20261210.1",
     "@effect/platform-node": "4.1.1",
     "@playwright/test": "1.66.0",
     "@types/node": "26.6.12",

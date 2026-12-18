@@ -1,6 +1,6 @@
 import { cloudSalesEnabled, cloudWaitlist } from "../protocol/CloudAccess.ts"
-import { CLOUD_FORK_HOURLY_MICRO_USD, CLOUD_FORK_INSTANCE, CLOUD_FORK_RATE_HEADER, cloudForkChargeMicroUsd, type BillingAccountState } from "../../../mvp/src/features/billing/contract.ts"
-import { purchaseKeys } from "../../../mvp/src/features/billing/browserNav.ts"
+import { CLOUD_FORK_HOURLY_MICRO_USD, CLOUD_FORK_INSTANCE, CLOUD_FORK_RATE_HEADER, cloudForkChargeMicroUsd, type BillingAccountState } from "@smthrs/mvp/contracts/billing"
+import { purchaseKeys } from "@smthrs/mvp/billing/browser-nav"
 import { giftActivatePath, giftForkPath, redeemGiftPath, type CloudGift, type CloudGiftCheck } from "../protocol/CloudGift.ts"
 import { canonicalSlug, isRepositoryOwnerRoute } from "../protocol/Repository.ts"
 import type { Sandbox } from "../protocol/Schemas.ts"
