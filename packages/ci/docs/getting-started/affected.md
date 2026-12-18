@@ -1,6 +1,6 @@
 ---
 title: "Run affected checks after an edit"
-description: "Run affected checks with pnpm or measure and optimize a trusted Bun workspace."
+description: "Run affected checks with pnpm or declare Bun targets in .smithers/PACKAGE.ts."
 ---
 
 Your agent can check an edit before pushing. Smithers selects the tests
@@ -84,22 +84,11 @@ In a dedicated Bash or zsh session with the temporary `smthrs` function above,
 compare `smthrs affected --base HEAD~1`
 with `smthrs check` in the same checkout. Keep required CI jobs in place.
 
-## Optimize a Bun workspace
-
-Use a trusted checkout with Bun 1.4.1 or later. This prompt runs project
-commands and temporarily edits files in an isolated copy.
-
-> Onboard this trusted Bun workspace for faster CI. Read https://raw.githubusercontent.com/smithersai/smithers/main/.agents/skills/smithers-ci/SKILL.md and follow Bun setup and Optimize Bun onboarding in a disposable copy without secrets. Measure fresh and warm runs, trace the longest dependency path, test representative edits and verify failure recovery where supported. Apply safe configuration improvements and repeat until no material safe wins remain. Show the proposed diff, timings, coverage gaps and remaining bottlenecks. Preserve all required jobs and leave my checkout and CI unchanged.
-
-The preview compares the configured checks. A generic draft measures
-build and lint only. Review the diff and the evidence before enabling
-incremental results on a trusted worker.
-
 ## Other workspaces
 
-For a [configured Bun workspace](https://github.com/smithersai/smithers/blob/main/.agents/skills/smithers-ci/SKILL.md#bun-setup)
-with a test suite, run `bun run smithers-bun affected`. Add
-`--dry-run --explain` to see which tests an edit affects.
+For a Bun workspace, declare `S.Runtime.Bun` and `S.PackageManager.BunPackages`
+in `.smithers/WORKSPACE.ts`, and declare `S.Bun.Install`, `S.Bun.Build`,
+`S.Bun.Test`, and `S.Bun.Pack` targets in `.smithers/PACKAGE.ts`.
 
 If you already have Smithers build targets, use
 [smithers-ci check](quickstart.md#report-a-live-check-on-github)

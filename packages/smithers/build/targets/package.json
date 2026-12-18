@@ -46,6 +46,7 @@
     "./Anvil": "./src/Anvil.ts",
     "./Attr": "./src/Attr.ts",
     "./BiomeCheck": "./src/BiomeCheck.ts",
+    "./Bun": "./src/Bun.ts",
     "./BunSuite": "./src/BunSuite.ts",
     "./BundlerTarget": "./src/BundlerTarget.ts",
     "./Cargo": "./src/Cargo.ts",
@@ -242,6 +243,16 @@
         "require": {
           "types": "./dist/cjs/BiomeCheck.d.ts",
           "default": "./dist/cjs/BiomeCheck.js"
+        }
+      },
+      "./Bun": {
+        "import": {
+          "types": "./dist/esm/Bun.d.ts",
+          "default": "./dist/esm/Bun.js"
+        },
+        "require": {
+          "types": "./dist/cjs/Bun.d.ts",
+          "default": "./dist/cjs/Bun.js"
         }
       },
       "./BunSuite": {

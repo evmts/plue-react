@@ -1,7 +1,7 @@
 ---
 name: smithers
 description: >
-  Set up incremental checks in Bun and supported pnpm workspaces, optimize Bun CI and run affected tests.
+  Set up incremental checks in Bun and supported pnpm workspaces and run affected tests.
   Drive Smithers durable flows for ordered agent stages, retries, approvals,
   bounded loops, and crash-safe work. Run existing flows or author TypeScript
   or VibeLang flows with Flow.make, Action.make, and Effect v4. If SMITHERS_INSIDE_RUN is
@@ -53,82 +53,11 @@ Keep other CI jobs required. Never present a project result as full CI.
 
 ## Bun workspace setup
 
-When a user asks to configure incremental checks in a trusted Bun workspace,
-use the pinned preview below from the repository root with Bun 1.4.1+ and a
-POSIX shell. For onboarding, start in a disposable copy before setup. Skip flow orchestration,
-browsing and unrelated repository scans. For the read-only benchmark prompt,
-leave the checkout unchanged and follow its isolation and secret checks.
+Configure a Bun workspace with ordinary TypeScript declarations in `.smithers/`:
 
-```sh
-mkdir -p .smithers-cache/tmp && pkg=@smthrs/bun-workspace@https://codeload.github.com/smithersai/smithers/tar.gz/4819a5226f69f92c7ccf17dff128a5fb05ac6f0b && TMPDIR="$PWD/.smithers-cache/tmp" BUN_INSTALL_CACHE_DIR="$PWD/.smithers-cache/bun" bunx --package="$pkg" smithers-bun init --write --pin="$pkg"
-```
-
-- Report the CLI summary. It validates the graph without running project
-  scripts. It creates `smithers.bun.json`, ignores the local cache and pins
-  the dev dependency in the manifest and lock. If the config exists, keep
-  it. If a workflow digest differs, review the drift before using an example.
-- A named example covers exactly the listed jobs. A generic draft covers
-  build and lint. Compare output directories, shared inputs, tools and test
-  inventory with CI before activation. Preserve required jobs and credentials.
-  Propose improvements outside Smithers separately. Do not implement them.
-- For a custom migration, parallelize independent read-only work when the
-  user allows delegation. Use a low-cost model such as Luna or Haiku if
-  available. Have one reader list build outputs and prerequisites and another
-  list workflow commands, test globs and secret names only. Ask for file and
-  line references and gaps. One owner edits configuration and verifies the
-  frozen install, cold and warm checks, and test counts. For a matched example
-  the CLI handles discovery. Avoid agent fan-out and redundant installs.
-- After installation run `bun run smithers-bun affected` after each edit.
-  Add `--dry-run --explain` to inspect selection. Use `bun run smithers-bun ci`
-  for configured CI. Only opt into `--incremental` on a trusted warm worker
-  after comparing a fresh run. Never use affected selection as required CI.
-
-## Optimize Bun onboarding
-
-For onboarding or faster CI, continue after setup. For configuration only,
-report the summary and stop before project execution. A read-only benchmark
-never authorizes setup. Preserve existing scripts, Turbo and required jobs.
-
-1. Use an isolated disposable copy of the trusted revision without secrets.
-   Review the setup diff and commit it locally in the copy. Run
-   `bun install --frozen-lockfile` with the project's toolchain. Compare the
-   configured scope with existing CI. Generic drafts cover build and lint.
-2. Run `bun run smithers-bun optimize --jobs=4`. For a configured suite,
-   include a representative test, implementation and shared dependency in
-   that invocation. Pick clean tracked files whose consumers you can verify.
-   For the matching TinyCloud SDK use this command in the disposable copy.
-
-   ```sh
-   bun run smithers-bun optimize --jobs=4 --test-edit=packages/web-sdk/tests/browserGrantVerification.test.ts --source-edit=packages/web-sdk/src/adapters/BrowserWasmBindings.ts --shared-edit=packages/share-envelope/src/index.ts
-   ```
-
-3. Inspect `.smithers-cache/profile-optimization.json`. Compare fresh,
-   preparation, forced-check control and warm wall times where available.
-   Identify the slowest work delaying completion, why it ran, and what
-   overlapped. Inspect hits, restores and reruns including compatibility
-   scans, export validation and test startup. Investigate missed consumers,
-   inconclusive probes and any difference in results before recommending reuse.
-   On the SDK, confirm the Node floor and export checks ran in the control
-   and hit in the warm run. Investigate warm runs above 2 seconds or test
-   edits above 5 seconds. These are investigation thresholds for this SDK.
-   Record the runner, repeat noisy timings and explain any remaining delay.
-   Inspect each edit's builds and test counts separately. For the SDK,
-   check why Web lint reruns on a test edit and whether Web bundling and
-   the example app dominate a source edit. Compare compiler settings with
-   the ordinary run before proposing a change. Keep observing slow edits
-   even if the unchanged warm run meets its goal.
-4. Address the largest remaining delay first. Verify all file, tool,
-   environment and dependency inputs before reusing a deterministic offline
-   result. In the copy, change a real input and compare incremental and
-   forced results. Confirm direct and transitive consumers rerun. Restore
-   the input and check recovery. Keep external checks live. Overlap independent work only after verifying the
-   dependencies. Never weaken a check or edit product code to win a timing.
-5. Repeat the comparison after each safe configuration change. Keep only
-   repeatable wins. Stop when no material safe improvement remains. Report
-   before and after wall times, remaining costs, selected and skipped tests,
-   deliberate failure and recovery, unverified jobs and blockers. Incomplete
-   reports, mismatches or missing failure detection block activation.
-   Keep incremental CI opt-in on trusted workers.
+- Declare `S.Runtime.Bun` and `S.PackageManager.BunPackages({ runtime })` in `.smithers/WORKSPACE.ts`.
+- Declare targets in `.smithers/PACKAGE.ts` using `S.Bun.Install()`, `S.Bun.Build(...)`, `S.Bun.Test(...)`, and `S.Bun.Pack(...)` from `@smthrs/targets`.
+- Run targets with `smthrs` (`smthrs check`, `smthrs test`, `smthrs affected`) or `smithers-ci check`. Preserve existing required CI jobs until results match.
 
 ## Route first: not every ask needs a flow
 
