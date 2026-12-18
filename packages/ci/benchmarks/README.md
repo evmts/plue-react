@@ -47,3 +47,34 @@ The sampling frame consists of the most recent completed runs in the selected wo
 The table describes **raw collection**, before scheduling exclusions. The frozen Smithers roster uses the eight non-matrix jobs listed in `ciJobs`. Its package and graph matrices frequently cancel unfinished siblings. Other projects use all timed jobs. A cancellation, timeout, outage or incomplete job within the measured roster removes the entire run from both schedules. The report accounts for jobs outside the Smithers roster as skipped. Coverage of the eight Smithers jobs does not imply coverage of the whole workflow.
 
 For each project, `developmentRunCount` is the position of the first held-out revision after those exclusions, expressed as the number of raw pins before it. The corpus test recomputes this boundary. Update it alongside the archives when refreshing the cohort. A custom holdout split defines a different experiment.
+
+## Compare cutoff calibration locally
+
+Run `node packages/ci/benchmarks/cutoffs.mjs` from the repository root with Node 24 and workspace dependencies installed. Each synthetic input has 24 runs of 34 jobs, the Smithers median job count in the December 15, 2026 table above. The mixed case exercises the cutoff sweeps. The all-passing control skips them. Each case includes one untimed warmup and seven timed calls to `freezePolicyCutoffs`. Assertions outside the timer check repeatability within one revision.
+
+To compare against the last per-candidate sort on the same machine, run the following from the repository root with commit `d80d796d97e8` available. This uses the same benchmark, dependencies and rules for both implementations. It prints medians in milliseconds only after checking that both return identical frozen policies.
+
+```sh
+(
+  set -eu
+  scratch=$(mktemp -d packages/ci/benchmarks/cutoffs.XXXXXX)
+  mkdir -p "$scratch/src/predictive" "$scratch/benchmarks"
+  cp packages/ci/benchmarks/cutoffs.mjs "$scratch/benchmarks/"
+  cp packages/ci/src/predictive/Rules.ts "$scratch/src/predictive/"
+  git show d80d796d97e8:packages/ci/src/predictive/Cutoffs.ts > "$scratch/src/predictive/Cutoffs.ts"
+  node "$scratch/benchmarks/cutoffs.mjs" > "$scratch/before"
+  node packages/ci/benchmarks/cutoffs.mjs > "$scratch/after"
+  node --input-type=module - "$scratch" <<'JS'
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+const read = (name) => readFileSync(process.argv[2] + "/" + name, "utf8").trim().split("\n").map((line) => JSON.parse(line))
+const before = read("before")
+const after = read("after")
+const policies = (rows) => rows.map(({ scenario, expected }) => ({ scenario, expected }))
+assert.deepEqual(policies(after), policies(before))
+for (const [i, row] of after.entries()) console.log(row.scenario, before[i].medianMs, row.medianMs)
+JS
+  rm "$scratch/before" "$scratch/after" "$scratch/benchmarks/cutoffs.mjs" "$scratch/src/predictive/"*.ts
+  rmdir "$scratch/benchmarks" "$scratch/src/predictive" "$scratch/src" "$scratch"
+)
+```

@@ -23,9 +23,9 @@ const sample = (target: string, extra: Partial<CalibrationSample> = {}): Calibra
 })
 
 describe("predictive selection on historical runs", () => {
-  it("preserves the separate score and density sweeps across reruns and ties", () => {
+  it.each([0, 0.25, 500])("preserves score and density sweeps across reruns at %s ms", (estimatedDurationMs) => {
     const checks = [
-      sample("unit", { probability: 0.2, estimatedDurationMs: 500, failed: true }),
+      sample("unit", { probability: 0.2, estimatedDurationMs, failed: true }),
       sample("e2e", { probability: 0.6, estimatedDurationMs: 90000 }),
       sample("required", { probability: 0.9, estimatedDurationMs: 900, mandatory: true }),
       sample("test", { probability: 0.2, estimatedDurationMs: 500 }),
@@ -40,7 +40,7 @@ describe("predictive selection on historical runs", () => {
     }))
     // Frozen with the original per-candidate sort. The failing unit check ranks
     // behind e2e by probability but ahead of it by risk density.
-    for (const rows of [[...checks, ...rerun], [...rerun, ...checks].reverse()]) {
+    for (const rows of [[...checks, ...rerun], [...rerun, ...checks], [...rerun, ...checks].reverse()]) {
       const policy = freezePolicyCutoffs(rows)
       expect(policy).toMatchObject({ weeklyScoreCutoff: 0.17, facebookScoreCutoff: 0.17, facebookCountCutoff: 0 })
       expect(policy.curveCutoffs[0]).toEqual({
@@ -52,6 +52,17 @@ describe("predictive selection on historical runs", () => {
         densityExponent: 0.4
       })
     }
+  })
+
+  it("uses the half-second floor for both ranking and the inclusive density cutoff", () => {
+    const runs = groupSamplesByRun([
+      sample("zero", { estimatedDurationMs: 0, probability: 0.25 }),
+      sample("fraction", { estimatedDurationMs: 0.25, probability: 0.25, failed: true })
+    ])
+    expect(evaluateCutoffs(runs, 1, 0.5, 0, 1).selectionRate).toBe(1)
+    expect(evaluateCutoffs(runs, 1, 0.500001, 0, 1).selectionRate).toBe(0)
+    // Equal density and probability leave the target name to break the tie.
+    expect(evaluateCutoffs(runs, 1, 0.500001, 1, 1)).toMatchObject({ selectionRate: 0.5, testRecall: 1 })
   })
 
   it("resets the safety floor for reruns of one commit, excluding mandatory checks from its quota", () => {

@@ -1,5 +1,6 @@
 // From the repository root, run node packages/ci/benchmarks/cutoffs.mjs (Node 24).
-// Synthetic calibration only. The 34 jobs per run match the Smithers median in README.md.
+// Synthetic calibration only. See packages/ci/benchmarks/README.md for the December 15, 2026
+// Smithers median (34 jobs per run) and same-machine comparison instructions.
 import assert from "node:assert/strict"
 import { freezePolicyCutoffs } from "../src/predictive/Cutoffs.ts"
 
@@ -21,8 +22,9 @@ const samples = Array.from({ length: 24 * 34 }, (_, i) => {
 
 for (const [scenario, input] of [
   ["mixed", samples],
-  ["no failures", samples.map((row) => ({ ...row, failed: false }))]
+  ["control: no failures, no cutoff sweep", samples.map((row) => ({ ...row, failed: false }))]
 ]) {
+  // The warmup checks repeatability. Compare the printed policies across revisions separately.
   const expected = freezePolicyCutoffs(input)
   const timesMs = []
   for (let i = 0; i < 7; i++) {
