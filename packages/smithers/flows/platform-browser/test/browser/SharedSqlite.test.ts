@@ -70,7 +70,7 @@ describe("SharedSqlite in Chromium", () => {
       expect(fetched).toHaveLength(1)
     } finally {
       await context.close()
-      profile.remove()
+      await profile.remove()
     }
   })
 
@@ -95,7 +95,7 @@ describe("SharedSqlite in Chromium", () => {
       expect(await sql(b, "INSERT INTO t (id) VALUES (2)")).toEqual({ ok: true, rows: [] })
     } finally {
       await context.close()
-      profile.remove()
+      await profile.remove()
     }
   })
 
@@ -126,19 +126,18 @@ describe("SharedSqlite in Chromium", () => {
       expect(fetched).toHaveLength(1)
     } finally {
       await context.close()
-      profile.remove()
+      await profile.remove()
     }
   })
 
   it("keeps what tabs committed after the browser is killed", async () => {
     const profile = Harness.profile()
     try {
-      const first = await Harness.launch(profile.directory)
-      const a = await Harness.open(first, server.origin, "finish")
-      await sql(a, "CREATE TABLE t (id INTEGER PRIMARY KEY)")
-      await sql(a, "INSERT INTO t (id) VALUES (7)")
-      Harness.kill(profile.directory)
-      await first.close().catch(() => undefined)
+      await Harness.beforeRestart(profile.directory, "kill", async (first) => {
+        const a = await Harness.open(first, server.origin, "finish")
+        await sql(a, "CREATE TABLE t (id INTEGER PRIMARY KEY)")
+        await sql(a, "INSERT INTO t (id) VALUES (7)")
+      })
 
       const second = await Harness.launch(profile.directory)
       try {
@@ -148,7 +147,7 @@ describe("SharedSqlite in Chromium", () => {
         await second.close()
       }
     } finally {
-      profile.remove()
+      await profile.remove()
     }
   })
 })

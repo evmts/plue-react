@@ -61,7 +61,7 @@ describe("WebLock in Chromium", () => {
       expect(await holders(b, "focus")).toEqual({ held: 0, pending: 0 })
     } finally {
       await context.close()
-      profile.remove()
+      await profile.remove()
     }
   })
 })

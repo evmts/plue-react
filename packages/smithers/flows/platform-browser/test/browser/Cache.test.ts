@@ -50,13 +50,12 @@ describe("BrowserCache in Chromium", () => {
   it("reads back exactly what it stored, in the default cache, after the browser is killed", async () => {
     const profile = Harness.profile()
     try {
-      const first = await Harness.launch(profile.directory)
-      const a = await open(first)
-      expect(await call(a, "get", "a.bin")).toEqual({ hit: false })
-      expect(await call(a, "put", "a.bin", every, { blobSha: "b" })).toBe("stored")
-      expect(await call(a, "names")).toEqual(["smithers-immutable-cache"])
-      Harness.kill(profile.directory)
-      await first.close().catch(() => undefined)
+      await Harness.beforeRestart(profile.directory, "kill", async (first) => {
+        const a = await open(first)
+        expect(await call(a, "get", "a.bin")).toEqual({ hit: false })
+        expect(await call(a, "put", "a.bin", every, { blobSha: "b" })).toBe("stored")
+        expect(await call(a, "names")).toEqual(["smithers-immutable-cache"])
+      })
 
       const second = await Harness.launch(profile.directory)
       try {
@@ -66,7 +65,7 @@ describe("BrowserCache in Chromium", () => {
         await second.close()
       }
     } finally {
-      profile.remove()
+      await profile.remove()
     }
   })
 
@@ -86,7 +85,7 @@ describe("BrowserCache in Chromium", () => {
       expect(await call(page, "through", "t.txt", true)).toEqual(first)
     } finally {
       await context.close()
-      profile.remove()
+      await profile.remove()
     }
   })
 })

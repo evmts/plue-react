@@ -6,14 +6,16 @@
  * suite can kill the browser and open the same origin's OPFS and Cache
  * Storage again.
  */
+import { Effect, Schedule } from "effect"
 import { build, type Plugin } from "esbuild"
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { mkdtempSync, readFileSync } from "node:fs"
+import { rm } from "node:fs/promises"
 import { createServer, type Server } from "node:http"
 import { createRequire } from "node:module"
 import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { basename, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { type BrowserContext, chromium, type Page } from "playwright"
 import vibelang from "vibelang-unplugin/esbuild"
@@ -128,7 +130,7 @@ export const serve = async (
       body: readFileSync(require.resolve("@journeyapps/wa-sqlite/dist/wa-sqlite.wasm"))
     }],
     ...[...bundled.outputFiles, ...agent, ...mount].map((file) =>
-      [file.path, { type: "text/javascript", body: file.contents }] as const
+      [`/${basename(file.path)}`, { type: "text/javascript", body: file.contents }] as const
     )
   ])
   if (options.agent === true) {
@@ -156,22 +158,52 @@ export const serve = async (
   }
 }
 
+/** Antivirus and Chromium can briefly retain handles after browser exit. */
+export const removeProfile = (directory: string, remove = rm) =>
+  Effect.runPromise(Effect.tryPromise({
+    try: () => remove(directory, { recursive: true, force: true }),
+    catch: (error) => error as NodeJS.ErrnoException
+  }).pipe(Effect.retry({
+    while: (error) => ["EPERM", "EBUSY", "ENOTEMPTY"].includes(error?.code ?? ""),
+    schedule: Schedule.spaced("100 millis"),
+    times: 5
+  })))
+
 /** A Chromium profile directory that outlives every browser launched on it. */
-export const profile = (): { readonly directory: string; readonly remove: () => void } => {
+export const profile = (): { readonly directory: string; readonly remove: () => Promise<void> } => {
   const directory = mkdtempSync(join(tmpdir(), "platform-browser-profile-"))
-  return { directory, remove: () => rmSync(directory, { recursive: true, force: true }) }
+  return { directory, remove: () => removeProfile(directory) }
 }
 
 /** Launches Chromium on `directory`. */
 export const launch = (directory: string): Promise<BrowserContext> =>
   chromium.launchPersistentContext(directory, { headless: true })
 
-/**
- * Kills every process of the browser running on `directory` with SIGKILL:
- * no unload handler, no worker finalizer, no graceful close.
- */
-export const kill = (directory: string): void => {
-  execFileSync("pkill", ["-9", "-f", `user-data-dir=${directory}`])
+/** Close even if setup fails before the planned crash or shutdown. */
+export const beforeRestart = async (
+  directory: string,
+  shutdown: "kill" | "close",
+  run: (context: BrowserContext) => Promise<void>
+): Promise<void> => {
+  const context = await launch(directory)
+  try {
+    await run(context)
+    if (shutdown === "kill") {
+      // Ask this browser for its own PID instead of matching other command lines.
+      const browser = context.browser()
+      if (!browser) throw new Error("Persistent Chromium context has no browser")
+      const session = await browser.newBrowserCDPSession()
+      const { processInfo } = await session.send("SystemInfo.getProcessInfo")
+      const pid = processInfo.find((entry) => entry.type === "browser")?.id
+      if (!pid || pid <= 0) throw new Error("Could not identify the Chromium process")
+      const disconnected = new Promise<void>((resolve) => browser.once("disconnected", () => resolve()))
+      if (process.platform === "win32") execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"])
+      else process.kill(pid, "SIGKILL")
+      await disconnected
+    }
+  } finally {
+    await context.close()
+  }
 }
 
 /** One step a worker started. */

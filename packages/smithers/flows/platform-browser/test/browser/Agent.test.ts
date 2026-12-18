@@ -46,23 +46,22 @@ describe("an agent flow in the browser engine", () => {
       expect(labels(await Harness.logged(page))).toEqual(["model:first", "model:second"])
     } finally {
       await context.close()
-      profile.remove()
+      await profile.remove()
     }
   })
 
   it("resumes a killed agent after its sealed model call, and never asks the model for that call again", async () => {
     const profile = Harness.profile()
     try {
-      const first = await Harness.launch(profile.directory)
-      const a = await Harness.open(first, server.origin, "block", "/agent")
-      await a.evaluate(
-        (question) => (globalThis as unknown as Harnessed).harness.start("ask-2", question),
-        question
-      )
-      await Harness.waitForStep(a, "model:second")
-      expect(labels(await Harness.logged(a))).toEqual(["model:first", "model:second"])
-      Harness.kill(profile.directory)
-      await first.close().catch(() => undefined)
+      await Harness.beforeRestart(profile.directory, "kill", async (first) => {
+        const a = await Harness.open(first, server.origin, "block", "/agent")
+        await a.evaluate(
+          (question) => (globalThis as unknown as Harnessed).harness.start("ask-2", question),
+          question
+        )
+        await Harness.waitForStep(a, "model:second")
+        expect(labels(await Harness.logged(a))).toEqual(["model:first", "model:second"])
+      })
 
       const second = await Harness.launch(profile.directory)
       try {
@@ -76,7 +75,7 @@ describe("an agent flow in the browser engine", () => {
         await second.close()
       }
     } finally {
-      profile.remove()
+      await profile.remove()
     }
   })
 })

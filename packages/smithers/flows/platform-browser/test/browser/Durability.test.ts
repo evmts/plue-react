@@ -31,15 +31,14 @@ describe("a run in the browser engine", () => {
   it("resumes at the step a killed browser was in, and never runs a sealed step again", async () => {
     const profile = Harness.profile()
     try {
-      const first = await Harness.launch(profile.directory)
-      const a = await Harness.open(first, server.origin, "block")
-      await a.evaluate(() =>
-        (globalThis as unknown as Harnessed).harness.start("browser-test/Steps", "crash-1", { prefix: "x" })
-      )
-      await Harness.waitForStep(a, "x:two")
-      expect(labels(await Harness.logged(a))).toEqual(["x:one", "x:two"])
-      Harness.kill(profile.directory)
-      await first.close().catch(() => undefined)
+      await Harness.beforeRestart(profile.directory, "kill", async (first) => {
+        const a = await Harness.open(first, server.origin, "block")
+        await a.evaluate(() =>
+          (globalThis as unknown as Harnessed).harness.start("browser-test/Steps", "crash-1", { prefix: "x" })
+        )
+        await Harness.waitForStep(a, "x:two")
+        expect(labels(await Harness.logged(a))).toEqual(["x:one", "x:two"])
+      })
 
       const second = await Harness.launch(profile.directory)
       try {
@@ -54,7 +53,7 @@ describe("a run in the browser engine", () => {
         await second.close()
       }
     } finally {
-      profile.remove()
+      await profile.remove()
     }
   })
 
@@ -85,7 +84,7 @@ describe("a run in the browser engine", () => {
       expect(after.every((entry) => entry.worker !== old)).toBe(true)
     } finally {
       await context.close()
-      profile.remove()
+      await profile.remove()
     }
   })
 
@@ -133,25 +132,25 @@ describe("a run in the browser engine", () => {
       expect(follower.workers()).toContain(followingWorker)
     } finally {
       await context.close()
-      profile.remove()
+      await profile.remove()
     }
   })
 
   it("wakes a durable sleep that came due while every tab was closed", async () => {
     const profile = Harness.profile()
     try {
-      const first = await Harness.launch(profile.directory)
-      const a = await Harness.open(first, server.origin, "finish")
-      await a.evaluate(() =>
-        (globalThis as unknown as Harnessed).harness.start("browser-test/Sleeper", "sleep-1", {
-          prefix: "z",
-          pauseMs: 2_000
-        })
-      )
-      // The sleep's timer is recorded only after the first step is sealed.
-      await Harness.waitForEvent(a, "sleep-1", "flows.engine.clock-scheduled")
-      expect(labels(await Harness.logged(a))).toEqual(["z:before"])
-      await first.close()
+      await Harness.beforeRestart(profile.directory, "close", async (first) => {
+        const a = await Harness.open(first, server.origin, "finish")
+        await a.evaluate(() =>
+          (globalThis as unknown as Harnessed).harness.start("browser-test/Sleeper", "sleep-1", {
+            prefix: "z",
+            pauseMs: 2_000
+          })
+        )
+        // The sleep's timer is recorded only after the first step is sealed.
+        await Harness.waitForEvent(a, "sleep-1", "flows.engine.clock-scheduled")
+        expect(labels(await Harness.logged(a))).toEqual(["z:before"])
+      })
       await new Promise((resolve) => setTimeout(resolve, 2_500))
 
       const second = await Harness.launch(profile.directory)
@@ -167,7 +166,7 @@ describe("a run in the browser engine", () => {
         await second.close()
       }
     } finally {
-      profile.remove()
+      await profile.remove()
     }
   })
 })

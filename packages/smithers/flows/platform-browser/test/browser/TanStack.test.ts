@@ -70,7 +70,7 @@ describe("TanStack DB's persistence on SharedSqlite in Chromium", () => {
       expect((await read(b)).map((collection) => collection.rows.length)).toEqual([1, 1, 1])
     } finally {
       await context.close()
-      profile.remove()
+      await profile.remove()
     }
   })
 })

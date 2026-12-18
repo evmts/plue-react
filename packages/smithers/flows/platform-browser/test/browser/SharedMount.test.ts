@@ -29,7 +29,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await context?.close()
   await server?.close()
-  profile?.remove()
+  await profile?.remove()
 })
 
 /** The page's observation `name`, as it posts it back. */

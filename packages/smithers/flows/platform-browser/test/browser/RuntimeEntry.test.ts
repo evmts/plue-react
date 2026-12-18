@@ -34,7 +34,7 @@ describe("the dedicated worker entry", () => {
       expect(stopped).toEqual({ _tag: "@smthrs/platform-browser/EngineStopped", error })
     } finally {
       await context.close()
-      profile.remove()
+      await profile.remove()
     }
   })
 
@@ -72,7 +72,7 @@ describe("the dedicated worker entry", () => {
       expect(JSON.stringify(records)).not.toContain("SENTINEL")
     } finally {
       await context.close()
-      profile.remove()
+      await profile.remove()
     }
   })
 })

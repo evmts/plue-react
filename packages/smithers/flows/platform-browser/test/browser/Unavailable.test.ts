@@ -44,7 +44,7 @@ describe("a tab whose engine worker fails to load", () => {
       })
     } finally {
       await context.close()
-      profile.remove()
+      await profile.remove()
     }
   }, 60_000)
 })
@@ -101,7 +101,7 @@ describe("a running engine worker with an uncaught callback error", () => {
       expect(page.workers()).toEqual([worker])
     } finally {
       await context.close()
-      profile.remove()
+      await profile.remove()
     }
   })
 })

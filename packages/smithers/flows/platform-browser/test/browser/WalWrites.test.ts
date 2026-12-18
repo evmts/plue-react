@@ -36,7 +36,7 @@ it("bounds WAL writes and keeps an acknowledged commit when its worker is killed
     expect(first.writes).toBeLessThanOrEqual(16)
   } finally {
     await context.close()
-    profile.remove()
+    await profile.remove()
     await server.close()
   }
 })
