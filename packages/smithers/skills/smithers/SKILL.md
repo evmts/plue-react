@@ -53,10 +53,11 @@ Keep other CI jobs required. Never present a project result as full CI.
 
 ## Bun workspace setup
 
-Configure a Bun workspace with ordinary TypeScript declarations in `.smithers/`:
+Use the target repository root as `<workspace>`. Configure Smithers for a Bun
+workspace with TypeScript declarations in its `.smithers` directory.
 
-- Declare `S.Runtime.Bun` and `S.PackageManager.BunPackages({ runtime })` in `.smithers/WORKSPACE.ts`.
-- Declare targets in `.smithers/PACKAGE.ts` using `S.Bun.Install()`, `S.Bun.Build(...)`, `S.Bun.Test(...)`, and `S.Bun.Pack(...)` from `@smthrs/targets`.
+- Declare `S.Runtime.Bun` and `S.PackageManager.BunPackages({ runtime })` in `<workspace>/.smithers/WORKSPACE.ts`.
+- Declare targets in `<workspace>/.smithers/PACKAGE.ts` using `S.Bun.Install()`, `S.Bun.Build(...)`, `S.Bun.Test(...)`, and `S.Bun.Pack(...)` from `@smthrs/targets`.
 - Run targets with `smthrs` (`smthrs check`, `smthrs test`, `smthrs affected`) or `smithers-ci check`. Preserve existing required CI jobs until results match.
 
 ## Route first: not every ask needs a flow

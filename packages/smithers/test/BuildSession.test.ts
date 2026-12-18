@@ -1,5 +1,6 @@
 import { expect, it } from "vitest"
 import * as BuildSession from "../src/BuildSession.ts"
+import { refusal } from "../src/internal/NodeVersion.ts"
 
 it("isolates cancelled and subsequent worker dispatches", async () => {
   const output: Array<string> = []
@@ -25,9 +26,13 @@ it("isolates cancelled and subsequent worker dispatches", async () => {
 })
 
 it("checks the worker runtime and reports invalid commands through the requested terminal", async () => {
-  expect(() => BuildSession.prepare({ execPath: "node", versions: { ...process.versions, node: "18.0.0" } })).toThrow(
-    "Node"
-  )
+  expect(() => BuildSession.prepare({ execPath: "node", versions: { ...process.versions, node: "18.0.0" } }))
+    .toThrow(expect.objectContaining({
+      _tag: "/cli/Refused",
+      fault: "dependency",
+      code: "unsupported_node_version",
+      message: refusal("18.0.0", "node")
+    }))
   BuildSession.prepare()
   const output: Array<string> = []
   const terminal = { write: (text: string) => output.push(text), isTTY: false, columns: undefined }

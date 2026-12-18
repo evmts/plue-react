@@ -61,7 +61,8 @@ For existing jobs, add one `--workflow=FILE` per approved read-only workflow to
 each setup invocation. Use the basename, for example `--workflow=checks.yml`.
 The first preview exits 1 for pending edits. Exit 4 means a conflict. Keep
 existing scripts until their behavior has been mapped. Review and commit the
-tool lock with the declarations. Ignore local `.flows/` state. Use the project’s
-existing jobs when present. Connect the generated setup action before the
-workspace install and preserve the original conditions, permissions, platforms
-and check names. Run the full gates on the review branch.
+tool lock with the declarations. Keep generated state out of version control
+by ignoring the `.flows` directory at the target repository root. Use existing
+jobs when present. Connect the generated setup action before the workspace
+install and preserve the original conditions, permissions, platforms and check
+names. Run the full gates on the review branch.

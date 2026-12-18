@@ -13,6 +13,7 @@ import { anchorSearchPath } from "@smthrs/build-cli/Environment"
 import type { Terminal } from "@smthrs/build-cli/Reporter"
 import { redactDiagnostic } from "@smthrs/journal/Redaction"
 import { parse } from "./cli/Argv.ts"
+import { Refused } from "./CliError.ts"
 import { lazyTargetApprovals } from "./internal/BuildApprovals.ts"
 import { terminalSafeJson } from "./internal/Failure.ts"
 import { refusal } from "./internal/NodeVersion.ts"
@@ -41,7 +42,9 @@ export interface Command {
  */
 export const prepare = (runtime: Pick<NodeJS.Process, "versions" | "execPath"> = process): void => {
   const unsupported = refusal(runtime.versions.node, runtime.execPath)
-  if (unsupported !== undefined) throw new Error(unsupported)
+  if (unsupported !== undefined) {
+    throw new Refused({ fault: "dependency", code: "unsupported_node_version", message: unsupported })
+  }
   anchorSearchPath(process.env, process.cwd())
 }
 
