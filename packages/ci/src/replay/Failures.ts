@@ -210,9 +210,17 @@ const ownLine = /^smithers-ci: /
 const oneCount =
   /^(?:[+-]?\d[\d.,]*%?(?:\s+[a-z][\w-]*)?|[a-z][\w-]*\s+[+-]?\d[\d.,]*%?|done)(?:\s+in\s+[\d.]+\s*m?s)?$/i
 
-/** Vitest's totals, as in `Tests  1 failed | 3 passed (4)`. */
-const vitestCounts =
-  /^(?:Test Files|Tests)\s+\d+ (?:failed|passed|skipped|todo)(?:\s*\|\s*\d+ (?:failed|passed|skipped|todo))*\s+\(\d+\)$/
+/** Vitest prints Test Files and Tests totals, optional type checks, then the start time and duration. */
+const vitestSummary = (line: string): boolean => {
+  const totals = /^(?:Test Files|Tests)\s+(\d.*) \(\d+\)$/.exec(line)
+  if (totals !== null) {
+    return totals[1]!.split(" | ").every((count) => /^\d+ (?:failed|passed|expected fail|skipped|todo)$/.test(count))
+  }
+  return /^(?:Test Files|Tests)\s+no tests$/.test(line) ||
+    /^Type Errors\s+(?:no errors|\d+ failed)$/.test(line) ||
+    /^Start at\s+\d{1,2}:\d{2}:\d{2}$/.test(line) ||
+    /^Duration\s+\d+(?:\.\d+)?m?s(?: \(transform [\w., %]+\))?$/.test(line)
+}
 
 /** The marks a line of progress or a heading is drawn with. */
 const marks = /[\s=*_#+~.|<>()[\]-]/g
@@ -230,7 +238,7 @@ const statusWord =
  */
 const isProgress = (line: string): boolean => {
   if (line.replace(marks, "") === "" || /^[\u2800-\u28ff\u25d0-\u25d3]/.test(line)) return true
-  if (/^\[[#=>.\s-]+\]/.test(line) || statusWord.test(line) || vitestCounts.test(line)) return true
+  if (/^\[[#=>.\s-]+\]/.test(line) || statusWord.test(line) || vitestSummary(line)) return true
   if (/\d%/.test(line) && !reportsError.test(line)) return true
   const counts = line.replace(/^[\s=*_#~|-]+|[\s=*_#~|-]+$/g, "").replace(
     /^(?!(?:error|fatal|panic):)[A-Za-z][\w ]*:\s*/i,

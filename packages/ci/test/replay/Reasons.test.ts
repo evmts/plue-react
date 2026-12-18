@@ -215,6 +215,28 @@ describe("a reason that is never a progress line", () => {
     expect(reasonOf({ exitCode: 1, stderr: "├─▶ something failed\n", stdout: "" })).toBe("├─▶ something failed")
   })
 
+  it.each(["error: the real cause", "expected 1 to be 2"])("keeps %s above a colored Vitest footer", (stderr) => {
+    const stdout = [
+      " \u001b[2mTest Files\u001b[22m  \u001b[31m1 failed\u001b[39m (1)",
+      "      Tests  1 failed | 3 passed (4)",
+      "   Start at  10:00:00",
+      "   Duration  312ms (transform 30ms, setup 0ms, collect 25ms)"
+    ].join("\n")
+    expect(reasonOf({ exitCode: 1, stderr, stdout })).toBe(stderr)
+  })
+
+  it.each(["Tests  1 failed | see log (4) for details", "Tests failed: 1 failed (1)"])(
+    "keeps the diagnostic %s",
+    (stdout) => {
+      expect(reasonOf({ exitCode: 1, stderr: "earlier error", stdout })).toBe(stdout)
+    }
+  )
+
+  it("keeps a Vitest total when it is the only output", () => {
+    const stdout = "Tests  1 failed (1)"
+    expect(reasonOf({ exitCode: 1, stderr: "", stdout })).toBe(stdout)
+  })
+
   it("is pytest's failed test, not its line of counts or its row of dots", () => {
     expect(reasonOf(steps.pytest)).toBe("FAILED test_x.py::test_y - assert 2 == 3")
   })
@@ -230,6 +252,11 @@ describe("a reason that is never a progress line", () => {
     ["counts", "Tests: 1 failed, 3 passed, 4 total"],
     ["Vitest files", "Test Files  1 failed (1)"],
     ["Vitest tests", "     Tests  1 failed | 3 passed (4)"],
+    ["Vitest expected failures", "Tests  1 failed | 2 expected fail (3)"],
+    ["Vitest type checks", "Type Errors  no errors"],
+    ["Vitest empty suite", "Tests  no tests"],
+    ["Vitest start", "Start at  10:00:00"],
+    ["Vitest duration", "Duration  22.08s (transform 96%, import 3%)"],
     ["a summary", "=== 1 failed, 3 passed in 0.12s ==="],
     ["a line rewritten in place", "Receiving objects:  10%\rReceiving objects:  90%"]
   ])("passes over %s for the line before it", (_kind, line) => {

@@ -11,3 +11,7 @@ links:
 Vitest's file and test totals displaced the error that explained the failure.
 Replay now skips both summaries when selecting a diagnostic. Both cases failed
 before the change and all 81 replay reason tests passed afterward.
+
+A complete colored footer also displaced plain assertions with the duration.
+Replay now recognizes timing, expected failures and type-check totals. Tests
+cover both diagnostic selection and the fallback for totals alone.
