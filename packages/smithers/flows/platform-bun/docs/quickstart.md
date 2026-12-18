@@ -159,7 +159,8 @@ In [VibeLang](https://github.com/smithersai/vibelang) both programs are
 `effect` functions, and the caller provides `BunHost.layer` to the first. A
 `.vibe` file reads no Node globals, so `fileAndCommand` takes the directory to
 work in and `contained` takes the owner pid the TypeScript read from
-`process.pid`. `scoped` closes the contained host's scope before the second
+`process.pid`. Pass `process.execPath` as the second argument to run the same
+runtime on systems without `sleep`. `scoped` closes the contained host's scope before the second
 ledger read.
 
 This is `examples/quickstart.vibe`. `test/quickstart.test.vibe` runs it, and
@@ -183,14 +184,17 @@ export effect function fileAndCommand(directory: string) {
   return { listed: listed.trim(), readBack: readBack.trim() }
 }
 
-/** Spawns `sleep 30` under containment and reads the process ledger during and after the scope. */
-export effect function contained(ownerPid: number) {
+/** Runs a child for up to 30 seconds and reads the process ledger during and after the scope. */
+export effect function contained(ownerPid: number, runtime?: string) {
   const ledger = try ProcessLedger.makeMemory({ hostId: "quickstart", ownerPid })
   const host = Layer.provide(BunHost.layerContained({ graceMs: 500 }), Layer.succeed(ProcessLedger.ProcessLedger, ledger))
 
   const duringScope = try scoped(Effect.provide(effect {
     const spawner = try ChildProcessSpawner
-    try spawner.spawn(ChildProcess.make("sleep", ["30"]))
+    const child = runtime === undefined
+      ? ChildProcess.make("sleep", ["30"])
+      : ChildProcess.make(runtime, ["-e", "setTimeout(() => {}, 30_000)"])
+    try spawner.spawn(child)
     return try ledger.live
   }, host))
 

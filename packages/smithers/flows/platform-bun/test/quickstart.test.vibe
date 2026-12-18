@@ -1,7 +1,7 @@
 import { expect, it } from "@effect/vitest"
 import { BunHost } from "@smthrs/platform-bun"
 import { contained, fileAndCommand } from "../examples/quickstart.vibe"
-import { ownerPid } from "./fixtures/ownerPid.ts"
+import { ownerPid, runtime } from "./fixtures/ownerPid.ts"
 
 it.live("runs a file operation and a command through BunHost.layer", effect () => {
   provide BunHost.layer {
@@ -16,8 +16,8 @@ it.live("runs a file operation and a command through BunHost.layer", effect () =
 })
 
 it.live("records the contained child during the scope and clears it after", effect () => {
-  const { afterScope, duringScope } = try contained(ownerPid)
+  const { afterScope, duringScope } = try contained(ownerPid, runtime)
   expect(duringScope).toHaveLength(1)
-  expect(duringScope[0]).toMatchObject({ hostId: "quickstart", ownerPid, commandDigest: "sleep" })
+  expect(duringScope[0]).toMatchObject({ hostId: "quickstart", ownerPid, commandDigest: runtime })
   expect(afterScope).toEqual([])
 })
