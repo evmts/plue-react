@@ -30,12 +30,14 @@ export async function renderStatus(report: Snapshot) {
         h.a.attr("href", "/").children("← Smithers CI"),
         h.h1.children("Smithers CI and Cloud status"),
         h.h2.class("component-" + preview).children("Pinned preview checks " + result[preview]),
-        ...(preview === "passing" ? [
-          h.p.children(
-            h.a.attr("href", "/docs/getting-started/quickstart").children("Run locally on Linux with bubblewrap"),
-            h.code.children("npx --yes smithers-ci@" + manifest.version + " --commits 10 --json")
-          )
-        ] : []),
+        ...(preview === "passing" ?
+          [
+            h.p.children(
+              h.a.attr("href", "/docs/getting-started/quickstart").children("Run locally on Linux with bubblewrap"),
+              h.code.children("npx --yes smithers-ci@" + manifest.version + " --commits 10 --json")
+            )
+          ] :
+          []),
         h.ul.children(
           h.li.class("component-" + defaultInstall).children("Default npm install " + result[defaultInstall]),
           h.li.class("component-" + cloud).children("Cloud checks " + result[cloud]),
