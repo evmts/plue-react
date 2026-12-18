@@ -420,9 +420,11 @@ refused with `400`. Each type runs at most 20 containers at once
 
 The image extends `docker.io/cloudflare/sandbox`, whose tag must equal the
 `@cloudflare/sandbox` version in `package.json`, and adds the tools VibeLang's
-post-merge checks run: Node 26, pnpm 11.25.0, Bun 1.4.4, Go, git, jj, tar and
+post-merge checks run: Node 26, pnpm 11.25.0, Bun 1.4.4, Go, Git 2.56.1, jj, tar and
 base64. Every download is pinned by version and SHA-256, and the build fails
-if a tool reports another version. To move a tool, change its `ARG` pair: the
+if a tool reports another version. The image builds Git in a separate stage
+and checks a local `fetch --porcelain`, which jj needs for remote operations.
+To move a tool, change its `ARG` pair: the
 version and the SHA-256 of the new download.
 
 ### The sandbox token

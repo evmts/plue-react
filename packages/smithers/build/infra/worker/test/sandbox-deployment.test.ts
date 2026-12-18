@@ -145,7 +145,10 @@ describe("sandbox service deployment", () => {
     expect(argument("BUN_VERSION")).toBe("1.4.4")
     expect(argument("GO_VERSION")).toMatch(/^\d+\.\d+\.\d+$/)
     expect(argument("JJ_VERSION")).toMatch(/^\d+\.\d+\.\d+$/)
-    for (const download of ["NODE", "PNPM", "BUN", "GO", "JJ"]) {
+    expect(argument("GIT_VERSION")).toMatch(/^2\.\d+\.\d+$/)
+    expect(dockerfile).toContain("fetch --porcelain")
+    expect(dockerfile).toContain("COPY --from=git-builder /git/usr/local/ /usr/local/")
+    for (const download of ["NODE", "PNPM", "BUN", "GO", "JJ", "GIT"]) {
       expect(argument(`${download}_SHA256`)).toMatch(/^[0-9a-f]{64}$/)
       expect(dockerfile).toContain(`echo "\${${download}_SHA256}`)
     }

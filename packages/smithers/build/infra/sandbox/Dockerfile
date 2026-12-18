@@ -7,8 +7,23 @@
 # pnpm, Bun, Go, git, jj, tar and base64. Every download is pinned by version
 # and SHA-256, and the last step fails the build if any tool answers with
 # another version.
+ARG GIT_VERSION=2.56.1
+
+# Ubuntu 22.04 ships Git 2.34. jj needs fetch --porcelain (Git 2.41+).
+FROM docker.io/cloudflare/sandbox:0.12.14@sha256:b8175e89ae5efd83987ffd5056f57c28c390fd5706d42ef70fb669e275248e7b AS git-builder
+ARG GIT_VERSION
+ARG GIT_SHA256=f0b0bf89264b9bd2e1c640363e7529643989da76281600473c50745cd34a607f
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends build-essential ca-certificates curl libcurl4-openssl-dev libexpat1-dev libssl-dev xz-utils zlib1g-dev \
+  && curl -fsSLo /tmp/git.tar.xz "https://www.kernel.org/pub/software/scm/git/git-${GIT_VERSION}.tar.xz" \
+  && echo "${GIT_SHA256}  /tmp/git.tar.xz" | sha256sum -c - \
+  && mkdir /tmp/git-src \
+  && tar -xJf /tmp/git.tar.xz -C /tmp/git-src --strip-components=1 --no-same-owner \
+  && make -C /tmp/git-src -j2 prefix=/usr/local DESTDIR=/git NO_RUST=YesPlease NO_GETTEXT=YesPlease NO_TCLTK=YesPlease install
+
 FROM docker.io/cloudflare/sandbox:0.12.14@sha256:b8175e89ae5efd83987ffd5056f57c28c390fd5706d42ef70fb669e275248e7b
 
+ARG GIT_VERSION
 ARG NODE_VERSION=26.10.0
 ARG NODE_SHA256=ca70e9e349de048b9522abb3adc05b3bd6f43c5ffd3ec57916c7da292f59f022
 ARG PNPM_VERSION=11.25.0
@@ -21,7 +36,7 @@ ARG JJ_VERSION=0.45.1
 ARG JJ_SHA256=f35438350b5d61963aac5dd74ede510b31d6b9690769d1a6268cf058cc825f72
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates coreutils curl git libatomic1 tar unzip xz-utils \
+  && apt-get install -y --no-install-recommends ca-certificates coreutils curl libexpat1 libatomic1 openssh-client perl tar unzip xz-utils \
   && rm -rf /var/lib/apt/lists/*
 
 # The base image's Node 22 lives in /usr/local too. Its npm and corepack are
@@ -53,6 +68,8 @@ RUN curl -fsSLo /tmp/jj.tar.gz \
   && tar -xzf /tmp/jj.tar.gz -C /usr/local/bin ./jj \
   && rm /tmp/jj.tar.gz
 
+COPY --from=git-builder /git/usr/local/ /usr/local/
+
 ENV PATH=/usr/local/go/bin:/usr/local/bin:${PATH}
 
 RUN test "$(node --version)" = "v${NODE_VERSION}" \
@@ -60,4 +77,9 @@ RUN test "$(node --version)" = "v${NODE_VERSION}" \
   && test "$(bun --version)" = "${BUN_VERSION}" \
   && go version | grep -q " go${GO_VERSION} " \
   && jj --version | grep -q "^jj ${JJ_VERSION}" \
-  && git --version && tar --version && base64 --version
+  && test "$(git --version)" = "git version ${GIT_VERSION}" \
+  && git init -q --bare /tmp/fetch-origin \
+  && git init -q /tmp/fetch-check \
+  && git -C /tmp/fetch-check fetch --porcelain /tmp/fetch-origin '+refs/heads/*:refs/remotes/test/*' \
+  && rm -rf /tmp/fetch-origin /tmp/fetch-check \
+  && tar --version && base64 --version
