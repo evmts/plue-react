@@ -1023,6 +1023,20 @@ const supportedManagers = [
     )
   ],
   [
+    "vp",
+    flagsOf(
+      "--filter -F --filter-prod -C --dir --cwd --store-dir --virtual-store-dir --reporter --loglevel --config " +
+        "--registry --workspace-concurrency --child-concurrency --network-concurrency --lockfile-dir " +
+        "--modules-dir --fetch-retries --fetch-timeout --cache-dir --cache --prefix",
+      "-r --recursive -w --workspace-root --silent -s --verbose --frozen-lockfile --prefer-frozen-lockfile " +
+        "--immutable --prefer-offline --offline --ignore-scripts --no-color --color --stream --aggregate-output " +
+        "--prod -P --production --dev -D --no-optional --force --ignore-workspace --include-workspace-root " +
+        "--use-stderr --bail --no-bail --parallel --yes -y --strict-peer-dependencies " +
+        "--no-strict-peer-dependencies --shamefully-hoist --no-shamefully-hoist --ignore-pnpmfile " +
+        "--ignore-workspace-root-check --verify-store-integrity --no-verify-store-integrity --hoist --no-hoist"
+    )
+  ],
+  [
     "uv",
     flagsOf(
       "--directory --project --config-file --cache-dir --color --python -p --allow-insecure-host " +
@@ -1192,6 +1206,8 @@ const lockedKind = (
       case "pnpm":
       case "bun":
         return verb === "ci" || (installs && has("--frozen-lockfile"))
+      case "vp":
+        return verb === "ci" || (installs && (has("--frozen-lockfile") || has("--immutable")))
       case "yarn":
         return (installs || verb === undefined) && (has("--frozen-lockfile") || has("--immutable"))
       case "uv":
@@ -1319,7 +1335,7 @@ const lockedBuildInfo = (
       : undefined
   }
 
-  if (normalized === "pnpm" || normalized === "yarn" || normalized === "bun") {
+  if (normalized === "pnpm" || normalized === "yarn" || normalized === "bun" || normalized === "vp") {
     const flags = managers.get(normalized)!.flags
     const rest = argv.slice(at + 1)
     if (rest.some((word) => /^(?:--|&&?|\|\|?|\|&|;|\n)$/.test(word))) return undefined
@@ -1342,6 +1358,28 @@ const lockedBuildInfo = (
       return {
         pins: ["pnpm-lock.yaml"],
         rewrites: ["pnpm-lock.yaml"],
+        install: true,
+        ...(directories.length === 0 ? {} : { directories })
+      }
+    }
+    if (normalized === "vp") {
+      if (
+        (verb !== "install" && verb !== "i") || off("--frozen-lockfile") ||
+        off("--prefer-frozen-lockfile") || off("--immutable")
+      ) {
+        return undefined
+      }
+      const locks = [
+        "pnpm-lock.yaml",
+        "package-lock.json",
+        "npm-shrinkwrap.json",
+        "yarn.lock",
+        "bun.lock",
+        "bun.lockb"
+      ]
+      return {
+        pins: locks,
+        rewrites: locks,
         install: true,
         ...(directories.length === 0 ? {} : { directories })
       }

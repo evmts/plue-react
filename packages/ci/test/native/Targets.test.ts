@@ -26,12 +26,15 @@ const inventory = (jobs: ReadonlyArray<Job>): Inventory => ({
 })
 
 describe("patternsIn", () => {
-  it("reads the patterns of smthrs ci, test, lint and build, quoted or not", () => {
+  it("reads the patterns of smthrs ci, test, lint, build and target, quoted or not", () => {
     expect(patternsIn(`pnpm exec smthrs ci '//packages/a:*' "//packages/b/..." //:c --known-red x.json --verbose`))
       .toEqual(["//packages/a:*", "//packages/b/...", "//:c"])
     expect(patternsIn("node_modules/.bin/smthrs test //a:test")).toEqual(["//a:test"])
     expect(patternsIn("npx smithers-build lint //a/...")).toEqual(["//a/..."])
     expect(patternsIn(".smithers/node_modules/.bin/smthrs build --jobs 2 //a:lib")).toEqual(["//a:lib"])
+    expect(patternsIn("pnpm exec smthrs target //:ci")).toEqual(["//:ci"])
+    expect(plansFor(inventory([job("ci", ["pnpm exec smthrs target //:ci"])]))).toEqual([["target", "//:ci"]])
+    expect(chosenFor(inventory([job("ci", ["pnpm exec smthrs target //:ci"])])).patterns).toEqual(["//:ci"])
   })
 
   it("reads every command of a script, and stops at what ends a command", () => {

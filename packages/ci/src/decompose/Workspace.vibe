@@ -220,9 +220,17 @@ export const boundedDirectoryMatcher = (): DirectoryMatcher => {
   return (segments, directory) => matchDirectory(segments, directory, spend)
 }
 
+const isExternalSibling = (segments: ReadonlyArray<string>): boolean => {
+  if (segments[0] !== "..") return false
+  let index = 0
+  while (index < segments.length && segments[index] === "..") index += 1
+  return !segments.slice(index).includes("..")
+}
+
 const patternTest = (pattern: string, match: DirectoryMatcher, npm: boolean): DirectoryTest | undefined => {
   if (/[{}[\]?\\]/.test(pattern)) return undefined
   const segments = pattern.split("/").filter((segment) => segment !== "" && segment !== ".")
+  if (isExternalSibling(segments)) return () => false
   if (segments.includes("..")) return undefined
   const hiddenSegments = segments.flatMap((segment, index) => segment.startsWith(".") ? [index] : [])
   return (directory) => {

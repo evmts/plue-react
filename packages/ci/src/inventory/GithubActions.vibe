@@ -23,6 +23,7 @@ import {
   hostAction,
   hostActions,
   hostOf,
+  isOidcResultAction,
   type Job,
   type KeptStep,
   releaseTrigger,
@@ -35,6 +36,7 @@ import {
   unkeptResult,
   type UnkeptStep,
   unknownRunner,
+  unwrapVendoredAction,
   writePermission
 } from "../contract/Inventory.vibe"
 import { cacheActions, checkoutNotes, checkoutProblems, parseYaml, readAction, setupVariables } from "./Actions.vibe"
@@ -47,7 +49,7 @@ import {
   shell as cacheShell,
   variables as cacheVariables
 } from "./Cache.vibe"
-import { leaveCacheEmpty } from "./CacheCredentials.vibe"
+import { hasStrippedCacheAuth, leaveCacheEmpty } from "./CacheCredentials.vibe"
 import {
   admits,
   type Event,
@@ -206,6 +208,10 @@ interface JobState extends Shape {
   readonly kept: Array<KeptStep>
   /** Those of them the workflow `apply` writes leaves out, and why (`Job.unkept`). */
   readonly unkept: Array<UnkeptStep>
+  /** Number of recognized OIDC result-action steps handled in this job. */
+  oidcConsumers: number
+  /** True when a read-only cache credential (`*_CACHE_READ_TOKEN`) was stripped from this job/workflow. */
+  readonly strippedCacheAuth: boolean
 }
 
 /** A job is read with this many local actions and no more. */
@@ -746,7 +752,7 @@ const addRun = (
     runner: written.text
   })
   if (job.steps.length > before) {
-    state.ran = true
+    if (!context.store) state.ran = true
     state.apart = apart
     if (apart) return
     if (first) {
@@ -1028,15 +1034,99 @@ const rustCacheProblem = (inputs: unknown): string | undefined => {
   return undefined
 }
 
+const isRetryAction = (uses: string): boolean =>
+  (unwrapVendoredAction(uses).split("@")[0] as string).toLowerCase() === "nick-fields/retry"
+
+const resolveStaticInput = (text: string, reads: Expressions): string | undefined => {
+  if (!text.includes("${{")) return text
+  const filled = fill(text, reads)
+  if (filled.kind !== "ok") return undefined
+  const resolved = textOf(filled.parts)
+  return resolved !== undefined && !resolved.includes("${{") ? resolved : undefined
+}
+
+const resolveSetupInputs = (rawWith: unknown, reads: Expressions): unknown => {
+  if (!isRecord(rawWith)) return rawWith
+  let changed = false
+  const entries = Object.entries(rawWith).map(([key, val]): [string, unknown] => {
+    if (typeof val === "string" && val.includes("${{")) {
+      const resolved = resolveStaticInput(val, reads)
+      if (resolved !== undefined) {
+        changed = true
+        return [key, resolved]
+      }
+    }
+    return [key, val]
+  })
+  return changed ? Object.fromEntries(entries) : rawWith
+}
+
+const allowedRetryInputs: ReadonlySet<string> = new Set([
+  "command",
+  "shell",
+  "working_directory",
+  "timeout_minutes",
+  "timeout_seconds",
+  "max_attempts",
+  "retry_wait_seconds",
+  "polling_interval_seconds",
+  "warning_on_retry",
+  "retry_on",
+  "continue_on_error"
+])
+
 const readUses = (context: StepContext, raw: Record<string, unknown>, uses: string): StepRecord => {
   const { ran, reads, state, where } = context
   const { job } = state
-  const action = (uses.split("@")[0] as string).toLowerCase()
+  const unwrapped = unwrapVendoredAction(uses)
+  const action = (unwrapped.split("@")[0] as string).toLowerCase()
   const noOutput = unknown(`an output of ${uses}, which a replay does not run`)
   const notRun = fields(() => noOutput)
   if (uses.startsWith("./") || uses.startsWith("$/")) {
     const outputs = readComposite(context, raw, uses)
     return recordOf(outputs === undefined ? { kind: "problem", why: "" } : ran, outputs ?? notRun, undefined)
+  }
+  if (action === "nick-fields/retry") {
+    const inputs = raw["with"]
+    if (!isRecord(inputs)) {
+      note(job, "uses", `${uses} requires a mapping of inputs (${where})`)
+      return recordOf({ kind: "problem", why: "" }, notRun, undefined)
+    }
+    const given = actionInputs(inputs)
+    if (Object.keys(given).some((k) => !allowedRetryInputs.has(k))) {
+      note(job, "uses", `${uses} uses unmodeled retry options (${where})`)
+      return recordOf({ kind: "problem", why: "" }, notRun, undefined)
+    }
+    const continueOnErr = asScalar(given["continue_on_error"])?.trim().toLowerCase()
+    if (given["continue_on_error"] !== undefined && continueOnErr !== "" && continueOnErr !== "false") {
+      note(job, "continue-on-error", `${where} may fail without failing the job`)
+    }
+    const retryOn = asScalar(given["retry_on"])?.trim().toLowerCase()
+    if (given["retry_on"] !== undefined && retryOn !== "" && retryOn !== "error" && retryOn !== "any") {
+      note(job, "uses", `${uses} uses an unmodeled retry_on option (${where})`)
+      return recordOf({ kind: "problem", why: "" }, notRun, undefined)
+    }
+    const command = given["command"]
+    if (typeof command !== "string" || command.trim() === "") {
+      note(job, "uses", `${uses} requires a command (${where})`)
+      return recordOf({ kind: "problem", why: "" }, notRun, undefined)
+    }
+    const nonCommandWith = Object.fromEntries(Object.entries(inputs).filter(([k]) => k.toLowerCase() !== "command"))
+    const received = secretsIn(nonCommandWith, reads)
+    if (received.length > 0) note(job, receivesSecret, `${where}: ${uses} receives ${received.join(", ")}`)
+    const retryLimit = readLimit(given["timeout_minutes"], reads)
+    if ("problem" in retryLimit) {
+      note(job, "expression", `${where} has a timeout_minutes a replay cannot keep: ${retryLimit.problem}`)
+      return recordOf({ kind: "problem", why: "" }, notRun, undefined)
+    }
+    const syntheticRaw: Record<string, unknown> = {
+      ...(given["shell"] !== undefined ? { shell: given["shell"] } : {}),
+      ...(given["working_directory"] !== undefined ? { "working-directory": given["working_directory"] } : {})
+    }
+    const before = job.steps.length
+    readRun({ ...context, limit: withinLimit(context.limit, retryLimit.minutes) }, syntheticRaw, command)
+    if (job.steps.length === before) return recordOf({ kind: "problem", why: "" }, notRun, undefined)
+    return recordOf(ran, notRun, () => variable(`outcome:${context.key}`, `how ${where} ended`))
   }
   // A command before setup could have changed the version file, so only read a fresh checkout.
   // Restores and downloads may replace a version file even without a shell step.
@@ -1060,9 +1150,10 @@ const readUses = (context: StepContext, raw: Record<string, unknown>, uses: stri
   }
   // A generated runner cannot reproduce a file-based Deno setup. Only resolve it for local replay.
   const canRead = state.checkedOut && !state.ran && !(state.facts.applied && action === "denoland/setup-deno")
-  const guarded = action === "denoland/setup-deno" ? matrixDeno(context, uses, raw["with"]) : undefined
+  const resolvedWith = resolveSetupInputs(raw["with"], reads)
+  const guarded = action === "denoland/setup-deno" ? matrixDeno(context, unwrapped, resolvedWith) : undefined
   const setup: Setup | undefined = guarded === undefined
-    ? readSetup(uses, raw["with"], canRead ? state.facts.read : undefined)
+    ? readSetup(uses, resolvedWith, canRead ? state.facts.read : undefined)
     : { tools: [{ name: "deno", version: `\${{ matrix.${guarded} }}` }] }
   if (state.facts.applied && ran.kind === "when" && (setup !== undefined || action === "actions/checkout")) {
     note(job, "condition", `${where} conditionally runs ${uses}, but the generated runner sets it up unconditionally`)
@@ -1099,7 +1190,7 @@ const readUses = (context: StepContext, raw: Record<string, unknown>, uses: stri
       for (const name of setupVariables.get(entry.name) ?? []) state.setupNames.add(name)
     }
     // "Caching packages data": a setup action may keep its package manager's cache, as a cache step does.
-    const cache = setupCache(uses, raw["with"])
+    const cache = setupCache(uses, resolvedWith, (text) => resolveStaticInput(text, reads))
     const kept = cache === undefined ? undefined : keepCache(
       { ...context, key: `${context.key}.CACHE` },
       uses,
@@ -1293,7 +1384,7 @@ const readStep = (state: JobState, scope: StepScope, raw: unknown, index: number
   const uses = raw["uses"]
   // A step's own variables are set before its condition is read. Those of a step that uses an action a replay
   // does not run reach nothing but that condition, so one that cannot be read is no reason to leave the job out.
-  const local = typeof uses !== "string" || uses.startsWith("./") || uses.startsWith("$/")
+  const local = typeof uses !== "string" || uses.startsWith("./") || uses.startsWith("$/") || isRetryAction(uses)
   const unheard = draft({ id: job.id, source, file: job.file, name: job.name })
   const env = withEnv(scope.env, raw["env"], local ? job : unheard, where, outer, true)
   const own = expressions(state, scope.inputs, { state, scope, env })
@@ -1314,6 +1405,7 @@ const readStep = (state: JobState, scope: StepScope, raw: unknown, index: number
     return
   }
   if (typeof uses === "string" && scope.depth === 0 && resultActionOf(uses, raw["with"]) !== undefined) {
+    if (isOidcResultAction(uses)) state.oidcConsumers += 1
     return record(keepStep(state, raw, uses, where))
   }
   const ran = within(scope.condition, readCondition(raw["if"], own))
@@ -1467,7 +1559,8 @@ interface WorkflowContext {
   readonly writes: ReadonlyArray<string> | undefined
   readonly writeLimit?: ReadonlyArray<string> | undefined
   readonly path: ReadonlySet<string>
-  readonly calls: { count: number; readonly files: Map<string, unknown> }
+  readonly calls: { count: number; readonly files: Map<string, unknown>; readonly rawFiles: Map<string, unknown> }
+  readonly rawWorkflow?: unknown
   readonly env: Env
   readonly inputs: Context
   readonly defaults: RunDefaults
@@ -1663,7 +1756,11 @@ const readJob = (workflow: WorkflowContext, key: string, raw: unknown): Readonly
   // A job's own `permissions` replace the workflow's.
   const requestedWrites = raw["permissions"] === undefined ? workflow.writes : writeScopes(raw["permissions"])
   const writes = limitedWrites(requestedWrites, workflow.writeLimit)
-  if (writes !== undefined && writes.length > 0) note(job, writePermission, `${name} may write ${writes.join(", ")}`)
+  const deferredIdTokenWrite = !workflow.facts.applied && writes !== undefined &&
+    writes.length === 1 && writes[0] === "id-token"
+  if (writes !== undefined && writes.length > 0 && !deferredIdTokenWrite) {
+    note(job, writePermission, `${name} may write ${writes.join(", ")}`)
+  }
   if (matrix.problem !== undefined) note(job, "matrix", `${name}: ${matrix.problem}`)
   if (strategy !== undefined && !isRecord(strategy)) {
     note(job, "matrix", `${name}: its strategy is computed when the workflow runs`)
@@ -1682,10 +1779,22 @@ const readJob = (workflow: WorkflowContext, key: string, raw: unknown): Readonly
   const uses = raw["uses"]
   if (typeof uses === "string") {
     const jobs = readCalled(workflow, job, raw, uses, before, writes)
-    return jobs ?? (note(job, "uses", `${uses} is a reusable workflow; its jobs were not read`), [job])
+    if (jobs === undefined) {
+      if (deferredIdTokenWrite) note(job, writePermission, `${name} may write id-token`)
+      note(job, "uses", `${uses} is a reusable workflow; its jobs were not read`)
+      return [job]
+    }
+    if (
+      deferredIdTokenWrite &&
+      jobs.slice(1).some((called) => called.unsupported.some((entry) => entry.feature === writePermission))
+    ) {
+      note(job, writePermission, `${name} may write id-token`)
+    }
+    return jobs
   }
   const steps: unknown = raw["steps"]
   if (!Array.isArray(steps)) {
+    if (deferredIdTokenWrite) note(job, writePermission, `${name} may write id-token`)
     note(job, "malformed-job", `${name} has no list of steps`)
     return [job]
   }
@@ -1694,6 +1803,10 @@ const readJob = (workflow: WorkflowContext, key: string, raw: unknown): Readonly
   if ("problem" in limit) {
     note(job, "expression", `${name} has a timeout-minutes a replay cannot keep: ${limit.problem}`)
   }
+  const rawJobs = isRecord(workflow.rawWorkflow) && isRecord(workflow.rawWorkflow["jobs"])
+    ? workflow.rawWorkflow["jobs"]
+    : undefined
+  const strippedCacheAuth = hasStrippedCacheAuth(workflow.rawWorkflow, rawJobs?.[key])
   const host = hostOfJob(job, matrix)
   const place = { job: key, workflow: workflow.name, file: workflow.file }
   const state: JobState = {
@@ -1737,7 +1850,9 @@ const readJob = (workflow: WorkflowContext, key: string, raw: unknown): Readonly
     actions: 0,
     after: [],
     kept: [],
-    unkept: []
+    unkept: [],
+    oidcConsumers: 0,
+    strippedCacheAuth
   }
   const scope: StepScope = {
     env: withEnv(workflow.env, raw["env"], job, name, before, false),
@@ -1751,6 +1866,15 @@ const readJob = (workflow: WorkflowContext, key: string, raw: unknown): Readonly
     limit: "problem" in limit ? undefined : limit.minutes
   }
   steps.forEach((step: unknown, index) => readStep(state, scope, step, index))
+  if (deferredIdTokenWrite) {
+    const shellReadsOidc = job.steps.some((step) =>
+      /\bACTIONS_ID_TOKEN_REQUEST_(?:URL|TOKEN)\b/.test(step.command) ||
+      Object.values(step.env).some((val) => /\bACTIONS_ID_TOKEN_REQUEST_(?:URL|TOKEN)\b/.test(val))
+    )
+    if (shellReadsOidc || (state.oidcConsumers === 0 && !state.strippedCacheAuth)) {
+      note(job, writePermission, `${name} may write id-token`)
+    }
+  }
   // "Metadata syntax: runs.post": what an action runs after the job's steps, the last action's first.
   for (const run of state.after.reverse()) run()
   // A command no other command follows is told so: no later step reads what it leaves. A step a replay may
@@ -1797,10 +1921,13 @@ const readCalled = (
   if (workflow.depth >= 4 || workflow.path.has(key) || workflow.calls.count >= maxActions) return undefined
   workflow.calls.count += 1
   const files = workflow.calls.files
+  const rawFiles = workflow.calls.rawFiles
   if (!files.has(key)) {
     const text = workflow.facts.read?.(path, pinned)
     const parsed = text === undefined ? undefined : parseYaml(text)
-    files.set(key, parsed !== undefined && "value" in parsed ? leaveCacheEmpty(parsed.value) : undefined)
+    const rawValue = parsed !== undefined && "value" in parsed ? parsed.value : undefined
+    rawFiles.set(key, rawValue)
+    files.set(key, rawValue !== undefined ? leaveCacheEmpty(rawValue) : undefined)
   }
   const called = files.get(key)
   if (!isRecord(called) || !isRecord(called["jobs"])) return undefined
@@ -1814,6 +1941,7 @@ const readCalled = (
     ...workflow,
     file: path,
     prefix: `${job.id}/`,
+    rawWorkflow: rawFiles.get(key),
     // The calling workflow's variables do not reach a workflow it calls.
     env: withEnv(noEnv, called["env"], holder, "the workflow", expressions(outside(workflow), inputs), false),
     inputs,
@@ -1910,7 +2038,8 @@ export const readWorkflow = (file: string, text: string, facts: Facts = {}): Par
     release,
     writes: workflow["permissions"] === undefined ? undefined : writeScopes(workflow["permissions"]),
     path: new Set(["./" + file]),
-    calls: { count: 0, files: new Map() },
+    calls: { count: 0, files: new Map(), rawFiles: new Map() },
+    rawWorkflow: parsed.value,
     env: withEnv(
       noEnv,
       workflow["env"],

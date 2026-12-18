@@ -1168,11 +1168,15 @@ describe("pinned pnpm composite setup", () => {
     expect(jobs[0]?.kept).toEqual([{ uses: coverage, after: "ci.yml:test:2" }])
   })
 
-  it("checks defaults and accepts only literal skip-cache and an exact pnpm version", () => {
+  it("checks defaults and accepts only valid skip-cache values and an exact pnpm version", () => {
     const defaults = inventory(steps.replace("node-version: '24.22.1', ", ""))
     expect(defaults.toolchains.find((tool) => tool.name === "node")?.version).toBe("22.18.0")
     expect(ci(defaults).jobs).toHaveLength(1)
-    for (const value of ["1", "yes", "on", "false", "null", "'true '", "[]"]) {
+    const withCache = inventory(steps.replace("skip-cache: 'true'", "skip-cache: 'false'"))
+    expect(ci(withCache).jobs).toHaveLength(1)
+    const noWith = inventory(steps.replace("\n        with: { node-version: '24.22.1', skip-cache: 'true' }", ""))
+    expect(ci(noWith).jobs).toHaveLength(1)
+    for (const value of ["1", "yes", "on", "null", "'true '", "[]"]) {
       expect(ci(inventory(steps.replace("'true'", value))).jobs, value).toEqual([])
     }
     const versionFile = `      - uses: actions/checkout@v7
@@ -1188,7 +1192,6 @@ describe("pinned pnpm composite setup", () => {
         steps.replace(setup, setup + "0"),
         steps.replace(setup, setup.split("@")[0] + "@main"),
         steps.replace(coverage, coverage + "0"),
-        steps.replace("/codecov/", "/Codecov/"),
         steps.replace("skip-cache: 'true'", "skip-cache: '${{ github.ref }}'"),
         steps.replace("24.22.1", "lts/*"),
         steps.replace("24.22.1", "${{ secrets.NODE }}"),
@@ -1204,6 +1207,159 @@ describe("pinned pnpm composite setup", () => {
       expect(ci(inventory(steps, root)).jobs, root).toEqual([])
     }
     expect(ci(inventory(steps, manifest, true)).jobs).toEqual([])
+  })
+
+  it("unwraps vendored rust-cache and nick-fields/retry while enforcing secrets and rejecting unsafe retry options", () => {
+    const ok = inventory(`      - uses: actions/checkout@v7
+      - uses: wevm/actions/vendor/Swatinem/rust-cache/v2.9.2@6b4fb98f9c9354b9cad7356d3b096dd3065093a2
+      - uses: wevm/actions/vendor/nick-fields/retry/v3.0.2@a48ae01b0813ecd847b1edfaaff27c7271c9a6fb
+        with:
+          timeout_minutes: 10
+          max_attempts: 3
+          command: pnpm test`)
+    expect(ci(ok).jobs).toHaveLength(1)
+    expect(ci(ok).jobs[0]?.steps.map((s) => s.command)).toEqual(["pnpm test"])
+
+    // Secrets in retry step env must still block the job.
+    const withSecret = inventory(`      - uses: actions/checkout@v7
+      - uses: wevm/actions/vendor/nick-fields/retry/v3.0.2@a48ae01b0813ecd847b1edfaaff27c7271c9a6fb
+        with:
+          command: pnpm test
+        env:
+          FORK_URL: \${{ secrets.FORK_URL }}`)
+    expect(ci(withSecret).jobs).toEqual([])
+
+    // Unsafe retry options (new_command_on_retry, continue_on_error: true) must still block.
+    const unsafeRetry = inventory(`      - uses: actions/checkout@v7
+      - uses: wevm/actions/vendor/nick-fields/retry/v3.0.2@a48ae01b0813ecd847b1edfaaff27c7271c9a6fb
+        with:
+          command: pnpm test
+          new_command_on_retry: pnpm test --retry`)
+    expect(ci(unsafeRetry).jobs).toEqual([])
+  })
+})
+
+describe("scoped id-token: write permissions during local replay", () => {
+  const read = (yaml: string, applied = false) =>
+    readWorkflow(file, yaml, {
+      repository: "acme/app",
+      defaultBranch: "main",
+      applied,
+      read: (p) =>
+        p === ".github/actions/setup/action.yml"
+          ? `inputs:\n  token: { default: "" }\nruns:\n  using: composite\n  steps:\n    - if: inputs.token != ''\n      shell: bash\n      run: echo auth\n`
+          : undefined
+    })
+
+  it("allows id-token: write for local replay when contents is read-only and all OIDC consumers are recognized result or stripped cache steps", () => {
+    const codecov = read(`
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  test:
+    permissions:
+      id-token: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pnpm test
+      - uses: codecov/codecov-action@v5
+`)
+    expect(codecov.jobs[0]?.unsupported.filter((u) => u.feature === "write-permission")).toEqual([])
+
+    const flakiness = read(`
+on: pull_request
+jobs:
+  test:
+    permissions:
+      id-token: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pnpm test
+      - uses: flakiness/authenticate-fork-prs@b84c39fb86796b063a9152bdec3020b71c870477
+        with: { flakiness-project: vitest/vitest }
+`)
+    expect(flakiness.jobs[0]?.unsupported.filter((u) => u.feature === "write-permission")).toEqual([])
+
+    const cacheAuth = read(`
+on: pull_request
+jobs:
+  test:
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          token: \${{ secrets.T3_TASK_CACHE_READ_TOKEN }}
+      - run: pnpm test
+`)
+    expect(cacheAuth.jobs[0]?.unsupported.filter((u) => u.feature === "write-permission")).toEqual([])
+  })
+
+  it("still blocks id-token: write when other write scopes exist, no recognized OIDC consumer is present, shell reads OIDC env vars, or applied is true", () => {
+    const publish = read(`
+on: pull_request
+jobs:
+  publish:
+    permissions:
+      id-token: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm publish --provenance
+`)
+    expect(publish.jobs[0]?.unsupported.map((u) => u.feature)).toContain("write-permission")
+
+    const shellOidc = read(`
+on: pull_request
+jobs:
+  test:
+    permissions:
+      id-token: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: 'curl -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL"'
+      - uses: codecov/codecov-action@v5
+`)
+    expect(shellOidc.jobs[0]?.unsupported.map((u) => u.feature)).toContain("write-permission")
+
+    const withContentsWrite = read(`
+on: pull_request
+jobs:
+  test:
+    permissions:
+      contents: write
+      id-token: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pnpm test
+      - uses: codecov/codecov-action@v5
+`)
+    expect(withContentsWrite.jobs[0]?.unsupported.map((u) => u.feature)).toContain("write-permission")
+
+    const applied = read(
+      `
+on: pull_request
+jobs:
+  test:
+    permissions:
+      id-token: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pnpm test
+      - uses: codecov/codecov-action@v5
+`,
+      true
+    )
+    expect(applied.jobs[0]?.unsupported.map((u) => u.feature)).toContain("write-permission")
   })
 })
 

@@ -870,9 +870,16 @@ const pathMatches = (pattern: ReadonlyArray<string>, path: ReadonlyArray<string>
 
 const patternPool = ["packages/*", "apps/*", "packages/**", "**", "*", "tools", "./libs/*", "packages/a", "!packages/a", "!**/e2e", "packages/*/sub", "deep/**/est", "pack*/b*", "*/*/*", "!packages/b/**", "libs/x.y", "libs/x?y", "{a,b}", "../up", "packages/[ab]", "packages//a/", "**/**", "p**s/*"]
 
+const hasMidParent = (pattern: string): boolean => {
+  const parts = pattern.replace(/^!/, "").split("/").filter((s) => s !== "" && s !== ".")
+  let index = 0
+  while (index < parts.length && parts[index] === "..") index += 1
+  return parts.slice(index).includes("..")
+}
+
 const patternProblems = (input: { readonly patterns: ReadonlyArray<string>; readonly files: ReadonlyArray<string> }): ReadonlyArray<string> => {
   const found = Workspace.packageDirectories(input.patterns, new Set(input.files))
-  const unread = input.patterns.some((pattern) => /[{}[\]?\\]/.test(pattern) || pattern.split("/").includes(".."))
+  const unread = input.patterns.some((pattern) => /[{}[\]?\\]/.test(pattern) || hasMidParent(pattern))
   if (found === undefined || unread) return check((found === undefined) === unread, "a pattern is refused, or read, against its syntax")
   const segments = (pattern: string): ReadonlyArray<string> =>
     pattern.replace(/^!/, "").split("/").filter((segment) => segment !== "" && segment !== ".")

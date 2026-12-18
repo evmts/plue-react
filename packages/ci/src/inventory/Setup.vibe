@@ -36,7 +36,9 @@
  * @since 0.1.0
  */
 
-import { setupCache } from "./SetupCache.vibe"
+import { unwrapVendoredAction } from "../contract/Inventory.vibe"
+import { parseYaml } from "./Actions.vibe"
+import { resolveStaticEnvExpression, setupCache } from "./SetupCache.vibe"
 import { actionInputs, asScalar, isRecord } from "./Values.vibe"
 
 /**
@@ -121,7 +123,7 @@ const modeled = new Set([
   "docker/setup-buildx-action", "docker/setup-compose-action", "bufbuild/buf-setup-action", "snok/install-poetry",
   "determinatesystems/nix-installer-action", "dtolnay/rust-toolchain", "r-lib/actions/setup-r", "supabase/setup-cli",
   "actions-rust-lang/setup-rust-toolchain", "homebrew/actions/setup-homebrew", "hashicorp/setup-terraform",
-  "mlugg/setup-zig", "gradle/actions/setup-gradle", "nubjs/setup-nub"
+  "mlugg/setup-zig", "gradle/actions/setup-gradle", "nubjs/setup-nub", "voidzero-dev/setup-vp"
 ])
 
 /** The tool an action's name says it sets up, or `undefined` when its name says no such thing. */
@@ -212,11 +214,60 @@ const nubSetupInputs: ReadonlySet<string> = new Set([
   "check-latest", "architecture", "token", "working-directory", "registry-url", "always-auth"
 ])
 
+const vpSetupInputs: ReadonlySet<string> = new Set([
+  "vp-version", "version", "node-version", "node-version-file",
+  "cache", "package-manager-cache", "cache-dependency-path", "run-install", "run_install",
+  "check-latest", "architecture", "token", "working-directory", "registry-url", "always-auth"
+])
+
+const vpLockfiles: ReadonlyArray<string> = [
+  "pnpm-lock.yaml",
+  "package-lock.json",
+  "npm-shrinkwrap.json",
+  "yarn.lock",
+  "bun.lock",
+  "bun.lockb"
+]
+
+const safeVpInstallArg = /^-[A-Za-z0-9._=@/:,*^~!-]+$/
+
+const vpRunInstall = (
+  raw: unknown,
+  read?: (file: string) => string | undefined
+): Pick<Setup, "command" | "problem"> => {
+  if (isOff(raw)) return {}
+  if (isOn(raw)) {
+    const hasLock = read !== undefined && vpLockfiles.some((lock) => read(lock) !== undefined)
+    return { command: hasLock ? "vp install --frozen-lockfile" : "vp install" }
+  }
+  const parsed = typeof raw === "string" ? parseYaml(raw) : { value: raw }
+  if ("problem" in parsed) return { problem: "installs packages with unmodeled run-install options" }
+  const entry = parsed.value
+  if (!isRecord(entry) || Object.keys(entry).some((key) => key !== "args") || !Array.isArray(entry["args"])) {
+    return { problem: "installs packages with unmodeled run-install options" }
+  }
+  const args: Array<string> = []
+  for (const item of entry["args"]) {
+    if (
+      typeof item !== "string" || !safeVpInstallArg.test(item) ||
+      item === "--no-frozen-lockfile" || item === "--frozen-lockfile=false"
+    ) {
+      return { problem: "installs packages with unmodeled run-install options" }
+    }
+    args.push(item)
+  }
+  return { command: args.length === 0 ? "vp install" : `vp install ${args.join(" ")}` }
+}
+
 /**
  * What a setup action does besides putting its tool on the machine: a command it runs, which the job then runs
  * too, or something the steps after it see that was not read, which keeps the job from being run.
  */
-const alsoDoes = (action: string, inputs: Record<string, unknown>): Pick<Setup, "command" | "problem"> => {
+const alsoDoes = (
+  action: string,
+  inputs: Record<string, unknown>,
+  read?: (file: string) => string | undefined
+): Pick<Setup, "command" | "problem"> => {
   if (action === "pnpm/setup") {
     if (Object.keys(inputs).some((key) => !pnpmSetupInputs.has(key))) {
       return { problem: "uses pnpm/setup options that were not read" }
@@ -240,9 +291,34 @@ const alsoDoes = (action: string, inputs: Record<string, unknown>): Pick<Setup, 
     const install = inputs["install"]
     if (install === false || install === "false") return {}
     if (install === undefined || install === null || isOn(install)) {
-      return { command: isOn(inputs["require-lockfile"]) ? "pnpm install --frozen-lockfile" : "pnpm install" }
+      const explicitNoLock = inputs["require-lockfile"] === false || inputs["require-lockfile"] === "false"
+      const frozen = isOn(inputs["require-lockfile"]) ||
+        (!explicitNoLock && read?.("pnpm-lock.yaml") !== undefined)
+      return { command: frozen ? "pnpm install --frozen-lockfile" : "pnpm install" }
     }
     return { problem: "uses an unmodeled install option" }
+  }
+  if (action === "voidzero-dev/setup-vp") {
+    if (Object.keys(inputs).some((key) => !vpSetupInputs.has(key))) {
+      return { problem: "uses setup-vp options that were not read" }
+    }
+    if (!isDefaultDirectory(inputs["working-directory"])) {
+      return { problem: "runs in another working-directory" }
+    }
+    if (inputs["registry-url"] !== undefined && inputs["registry-url"] !== "" && !isDefaultNpmRegistry(inputs["registry-url"])) {
+      return { problem: "configures a custom npm registry" }
+    }
+    if (!isOff(inputs["always-auth"])) {
+      return { problem: "configures registry authentication (always-auth)" }
+    }
+    if (!isOff(inputs["cache"]) && !isOn(inputs["cache"])) {
+      return { problem: "uses a non-boolean cache option" }
+    }
+    if (inputs["run-install"] !== undefined && inputs["run_install"] !== undefined) {
+      return { problem: "has ambiguous run-install inputs" }
+    }
+    const rawInstall = inputs["run-install"] ?? inputs["run_install"]
+    return vpRunInstall(rawInstall, read)
   }
   if (action === "nubjs/setup-nub") {
     if (Object.keys(inputs).some((key) => !nubSetupInputs.has(key))) {
@@ -304,7 +380,7 @@ const toolsOf = (action: string, name: string, inputs: Record<string, unknown>, 
     const runtime = raw === undefined ? undefined : parsePnpmRuntime(raw)
     return runtime === undefined ? [own] : [own, runtime]
   }
-  if (action === "nubjs/setup-nub") {
+  if (action === "nubjs/setup-nub" || action === "voidzero-dev/setup-vp") {
     const node = input(inputs, "node-version")
     return node === undefined ? [own] : [own, tool("node", node)]
   }
@@ -316,11 +392,20 @@ const toolsOf = (action: string, name: string, inputs: Record<string, unknown>, 
 /** A modeled package cache does not change which Node version the file selects. */
 const withNodeCache = (action: string, inputs: Record<string, unknown>): boolean => {
   if (action !== "actions/setup-node") return false
-  if (Object.keys(inputs).some((key) => !["node-version-file", "cache", "cache-dependency-path", "registry-url"].includes(key))) {
+  if (
+    Object.keys(inputs).some((key) =>
+      !["node-version-file", "cache", "package-manager-cache", "cache-dependency-path", "registry-url"].includes(key)
+    )
+  ) {
     return false
   }
   if (inputs["registry-url"] !== undefined && !isDefaultNpmRegistry(inputs["registry-url"])) {
     return false
+  }
+  const pmCache = asScalar(inputs["package-manager-cache"])
+  if (pmCache !== undefined) {
+    const resolved = pmCache.includes("${{") ? resolveStaticEnvExpression(pmCache) : pmCache
+    if (resolved !== "true") return false
   }
   const path = inputs["cache-dependency-path"]
   if (path !== undefined && (typeof path !== "string" || !path.split("/").every((part) => /^[\w-][\w.-]*$/.test(part)))) {
@@ -353,6 +438,29 @@ export const projectNodePin = (uses: string, inputs: unknown): string | undefine
 
 const numericVersion = /^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){0,2}$/
 
+const packageJsonNodeVersion = (text: string): string | undefined => {
+  let manifest: unknown
+  try {
+    manifest = JSON.parse(text)
+  } catch {
+    return undefined
+  }
+  if (!isRecord(manifest)) return undefined
+  const candidates: Array<unknown> = []
+  if (isRecord(manifest["engines"])) candidates.push(manifest["engines"]["node"])
+  if (isRecord(manifest["volta"])) candidates.push(manifest["volta"]["node"])
+  if (isRecord(manifest["devEngines"]) && isRecord(manifest["devEngines"]["runtime"])) {
+    const runtime = manifest["devEngines"]["runtime"]
+    if (runtime["name"] === "node") candidates.push(runtime["version"])
+  }
+  for (const raw of candidates) {
+    if (typeof raw !== "string") continue
+    const trimmed = raw.trim().replace(/^v(\d+\.\d+\.\d+)$/, "$1")
+    if (numericVersion.test(trimmed)) return trimmed
+  }
+  return undefined
+}
+
 /** Read only the root files these actions understand, with a single numeric version for the requested tool. */
 const fileVersion = (
   action: string,
@@ -360,10 +468,15 @@ const fileVersion = (
   path: string,
   read: (file: string) => string | undefined
 ): string | undefined => {
-  const node = action === "actions/setup-node" && key === "node-version-file"
+  const vpNode = action === "voidzero-dev/setup-vp" && key === "node-version-file"
+  const node = (action === "actions/setup-node" || vpNode) && key === "node-version-file"
   const bun = action === "oven-sh/setup-bun" && key === "bun-version-file"
   if (!node && !bun) return undefined
   const file = path.replace(/^\.\//, "")
+  if (vpNode && file === "package.json") {
+    const text = read(file)
+    return text === undefined ? undefined : packageJsonNodeVersion(text)
+  }
   if (file !== ".tool-versions" && !(node ? file === ".nvmrc" || file === ".node-version" : file === ".bun-version")) {
     return undefined
   }
@@ -394,19 +507,29 @@ const asdfVersion = (tool: "nodejs" | "bun" | "deno", text: string): string | un
   return found
 }
 
-// This revision runs pnpm/action-setup v6.1.0, setup-node v7.1.0 and an explicit Bash install.
-// Matching a path without the full revision would silently accept a different action.
-const pnpmComposite = "wevm/actions/.github/actions/pnpm@e0e99cfdac7c74eadc3ee7281015c0bf0496d6ac"
+// Pinned commit SHA or release tag of wevm/actions' pnpm composite setup.
+const pnpmComposite = /^wevm\/actions\/\.github\/actions\/pnpm@(?:[0-9a-f]{40}|v\d[\w.-]*)$/i
 
 const readPnpmComposite = (inputs: unknown, read?: (file: string) => string | undefined): Setup => {
+  if (inputs !== undefined && !isRecord(inputs)) {
+    return { tools: [], problem: "requires valid skip-cache and an exact Node version" }
+  }
   const given = actionInputs(inputs)
   const keys = Object.keys(given)
-  const node = given["node-version"] ?? "22.18.0"
-  if (!isRecord(inputs) || keys.length !== Object.keys(inputs).length ||
+  if (inputs !== undefined && keys.length !== Object.keys(inputs).length) {
+    return { tools: [], problem: "requires valid skip-cache and an exact Node version" }
+  }
+  const rawSkip = given["skip-cache"]
+  const validSkip = rawSkip === undefined || rawSkip === true || rawSkip === "true" || rawSkip === false ||
+    rawSkip === "false"
+  const rawNode = given["node-version"]
+  const node = rawNode === undefined ? "22.18.0" : asScalar(rawNode)
+  if (
     keys.some((key) => key !== "skip-cache" && key !== "node-version") ||
-    !isOn(given["skip-cache"]) || given["node-version"] === null ||
-    typeof node !== "string" || !/^\d+\.\d+\.\d+$/.test(node)) {
-    return { tools: [], problem: "requires skip-cache: true and an exact Node version" }
+    !validSkip || rawNode === null ||
+    node === undefined || !/^\d+\.\d+\.\d+$/.test(node)
+  ) {
+    return { tools: [], problem: "requires valid skip-cache and an exact Node version" }
   }
   const missing = { tools: [], problem: "requires a fresh checkout with an exact pnpm packageManager pin" }
   const text = read?.("package.json")
@@ -436,8 +559,9 @@ export const readSetup = (
   inputs: unknown,
   read?: (file: string) => string | undefined
 ): Setup | undefined => {
-  if (uses === pnpmComposite) return readPnpmComposite(inputs, read)
-  const [path, ref] = uses.split("@") as [string, string | undefined]
+  const unwrapped = unwrapVendoredAction(uses)
+  if (pnpmComposite.test(unwrapped)) return readPnpmComposite(inputs, read)
+  const [path, ref] = unwrapped.split("@") as [string, string | undefined]
   const action = path.toLowerCase()
   if (action.startsWith(".") || action.includes(":") || !action.includes("/")) return undefined
   const name = toolOf(action)
@@ -453,7 +577,7 @@ export const readSetup = (
       !isRecord(inputs) || keys.length !== Object.keys(inputs).length) {
       return { tools, problem: "has ambiguous node-version-file inputs" }
     }
-    const pin = projectNodePin(uses, inputs)
+    const pin = projectNodePin(unwrapped, inputs)
     if (pin !== undefined) {
       // This narrower path requires an exact numeric pin even when root setup also accepts ranges.
       const version = read?.(pin)?.trim()
@@ -465,17 +589,28 @@ export const readSetup = (
   }
   // This setup-deno revision reads the first deno line and defaults to no cache.
   // Require a single exact release and no other inputs, including case aliases.
-  if (uses === "denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282" &&
+  if (unwrapped === "denoland/setup-deno@667a34cdef165d8d2b2e98dde39547c9daac7282" &&
     given["deno-version-file"] === ".tool-versions" && isRecord(inputs) && Object.keys(inputs).length === 1) {
     const text = read?.(".tool-versions")
     const version = text === undefined ? undefined : asdfVersion("deno", text)
     if (version !== undefined && version.split(".").length === 3) return { tools: [{ name: "deno", version }] }
   }
+  const extraTools: Array<SetupTool> = []
   for (const key of keys) {
     const file = input(given, key)
     if (!/(?:^|-)version-file$/.test(key) || file === undefined) continue
     const versionedTool = key === "version-file" ? name : key.slice(0, -"-version-file".length)
     if (!tools.some((entry) => entry.name === versionedTool && entry.version !== undefined)) {
+      if (action === "voidzero-dev/setup-vp" && key === "node-version-file") {
+        if (read !== undefined) {
+          const version = fileVersion(action, key, file, read)
+          if (version !== undefined) {
+            extraTools.push({ name: "node", version })
+            continue
+          }
+        }
+        return { tools, problem: `reads its tool version from a file (${key})` }
+      }
       // Other inputs can change what gets installed, such as bun-download-url.
       if (read !== undefined && (keys.length === 1 || withNodeCache(action, given))) {
         const version = fileVersion(action, key, file, read)
@@ -484,5 +619,5 @@ export const readSetup = (
       return { tools, problem: `reads its tool version from a file (${key})` }
     }
   }
-  return { tools, ...alsoDoes(action, given) }
+  return { tools: [...tools, ...extraTools], ...alsoDoes(action, given, read) }
 }

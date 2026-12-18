@@ -51,7 +51,7 @@ export interface Chosen {
 const programs: ReadonlyArray<string> = ["smthrs", "smithers-build"]
 
 /** The verbs that run targets. `smthrs ci` runs what each of the others selects. */
-const verbs: ReadonlyArray<string> = ["ci", "test", "lint", "build"]
+const verbs: ReadonlyArray<string> = ["ci", "test", "lint", "build", "target"]
 
 /** The shells whose `-c` argument is a script. */
 const shells: ReadonlyArray<string> = ["bash", "sh", "zsh", "dash"]

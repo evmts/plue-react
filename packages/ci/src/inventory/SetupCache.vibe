@@ -22,7 +22,9 @@
  * @since 0.1.0
  */
 
+import { unwrapVendoredAction } from "../contract/Inventory.vibe"
 import { variables } from "./Cache.vibe"
+import { evaluate, fields, fill, type Scope, toText, whole } from "./Expression.ts"
 import { actionInputs, asScalar } from "./Values.vibe"
 
 /**
@@ -119,6 +121,33 @@ const goCaches = (ref: string | undefined): boolean => /^v(?:[4-9]|\d{2,})(?:\.|
 const goFile = (ref: string | undefined): string =>
   /^v(?:6(?:$|\.(?:[3-9]|\d{2,}))|[7-9]|\d{2,})/.test(ref ?? "") ? "go.mod" : "go.sum"
 
+const emptyEnvScope: Scope = {
+  context: (name) => name === "env" ? fields(() => undefined, true) : undefined
+}
+
+/**
+ * Evaluates a static `${{ ... }}` expression against replay's empty `env` context.
+ * Returns `undefined` when the expression depends on any other context or does not resolve to a literal.
+ *
+ * @category reading
+ * @since 0.1.0
+ */
+export const resolveStaticEnvExpression = (text: string): string | undefined => {
+  if (!text.includes("${{")) return text
+  const expr = whole(text, false)
+  if (expr !== undefined) {
+    const evaluated = evaluate(expr, emptyEnvScope)
+    return evaluated.kind === "ok" && evaluated.residual.kind === "literal"
+      ? toText(evaluated.residual.value)
+      : undefined
+  }
+  const filled = fill(text, emptyEnvScope)
+  if (filled.kind !== "ok" || filled.parts.some((part) => typeof part !== "string")) return undefined
+  return (filled.parts as ReadonlyArray<string>).join("")
+}
+
+const wevmPnpmComposite = /^wevm\/actions\/\.github\/actions\/pnpm@(?:[0-9a-f]{40}|v\d[\w.-]*)$/i
+
 /**
  * Reads the cache a setup step keeps from its `uses:` and `with:`.
  * `undefined` for a step that keeps none, or none this reads.
@@ -126,16 +155,41 @@ const goFile = (ref: string | undefined): string =>
  * @category reading
  * @since 0.1.0
  */
-export const setupCache = (uses: string, inputs: unknown): SetupCache | undefined => {
-  const [name, ref] = uses.split("@") as [string, string | undefined]
+export const setupCache = (
+  uses: string,
+  inputs: unknown,
+  resolve: (text: string) => string | undefined = resolveStaticEnvExpression
+): SetupCache | undefined => {
+  const unwrapped = unwrapVendoredAction(uses)
+  const [name, ref] = unwrapped.split("@") as [string, string | undefined]
   const action = name.toLowerCase()
   const given = actionInputs(inputs)
-  const asked = asScalar(given["cache"])
+  const resolveScalar = (key: string): string | undefined => {
+    const raw = asScalar(given[key])
+    if (raw === undefined) return undefined
+    return raw.includes("${{") ? resolve(raw) : raw
+  }
+  const asked = resolveScalar("cache")
   const keyed = (name: string, lock: string): Pick<SetupCache, "key" | "lock"> => ({
     key: `${name}-\${{ runner.os }}-\${{ runner.arch }}-\${{ ${lock} }}`,
     lock: `\${{ ${lock} }}`
   })
+  if (wevmPnpmComposite.test(unwrapped)) {
+    const skip = resolveScalar("skip-cache")
+    if (skip !== undefined && skip !== "false") return undefined
+    const manager = node["pnpm"]!
+    return {
+      paths: manager.paths,
+      ...keyed("node-cache-pnpm", `hashFiles(${quoted(lockfiles(given, manager.own))})`),
+      missing: {
+        said: `Dependencies lock file is not found in $GITHUB_WORKSPACE. Supported file patterns: ${manager.found}`,
+        stops: false
+      }
+    }
+  }
   if (action === "actions/setup-node") {
+    const pmCache = resolveScalar("package-manager-cache")
+    if (pmCache === "false") return undefined
     const manager = asked !== undefined && Object.hasOwn(node, asked) ? node[asked] : undefined
     if (manager === undefined) return undefined
     return {
@@ -147,8 +201,20 @@ export const setupCache = (uses: string, inputs: unknown): SetupCache | undefine
       }
     }
   }
+  if (action === "voidzero-dev/setup-vp") {
+    if (asked !== "true") return undefined
+    const own = ["pnpm-lock.yaml", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "bun.lock", "bun.lockb"]
+    return {
+      paths: "vp pm cache dir",
+      ...keyed("vp-setup-cache", `hashFiles(${quoted(lockfiles(given, own))})`),
+      missing: {
+        said: `Dependencies lock file is not found in $GITHUB_WORKSPACE. Supported file patterns: ${own.join(",")}`,
+        stops: false
+      }
+    }
+  }
   if (action === "pnpm/setup") {
-    if (asked !== "true" || asScalar(given["save-cache"]) === "false") return undefined
+    if (asked !== "true" || resolveScalar("save-cache") === "false") return undefined
     const manager = node["pnpm"]!
     return {
       paths: manager.paths,

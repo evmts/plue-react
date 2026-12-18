@@ -434,6 +434,26 @@ describe("readSetup", () => {
       tools: [{ name: "pnpm" }, { name: "node", version: "24" }],
       command: "pnpm install"
     })
+    expect(
+      readSetup(
+        "pnpm/setup@v3",
+        { runtime: "node@24", cache: true },
+        (p) => p === "pnpm-lock.yaml" ? "lock\n" : undefined
+      )
+    ).toEqual({
+      tools: [{ name: "pnpm" }, { name: "node", version: "24" }],
+      command: "pnpm install --frozen-lockfile"
+    })
+    expect(
+      readSetup(
+        "pnpm/setup@v3",
+        { runtime: "node@24", "require-lockfile": false },
+        (p) => p === "pnpm-lock.yaml" ? "lock\n" : undefined
+      )
+    ).toEqual({
+      tools: [{ name: "pnpm" }, { name: "node", version: "24" }],
+      command: "pnpm install"
+    })
     expect(readSetup("pnpm/setup@v3", { version: "12.0.0", runtime: "node@${{ inputs.node-version }}" })).toEqual({
       tools: [{ name: "pnpm", version: "12.0.0" }, { name: "node", version: "${{ inputs.node-version }}" }],
       command: "pnpm install"
@@ -493,5 +513,95 @@ describe("readSetup", () => {
     ) {
       expect(readSetup("nubjs/setup-nub@v0", bad)?.problem, JSON.stringify(bad)).toBeDefined()
     }
+  })
+
+  it("reads voidzero-dev/setup-vp with package.json node pin and safe run-install options", () => {
+    const files = new Map([
+      ["package.json", JSON.stringify({ engines: { node: "26.14.0" } })],
+      ["pnpm-lock.yaml", "lockfileVersion: '9.0'\n"]
+    ])
+    const read = (p: string) => files.get(p)
+    expect(
+      readSetup(
+        "voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb",
+        { "node-version-file": "package.json", cache: false, "run-install": false },
+        read
+      )
+    ).toEqual({
+      tools: [{ name: "vp" }, { name: "node", version: "26.14.0" }]
+    })
+    expect(
+      readSetup(
+        "voidzero-dev/setup-vp@v1",
+        { "node-version-file": "package.json", cache: true, "run-install": true },
+        read
+      )
+    ).toEqual({
+      tools: [{ name: "vp" }, { name: "node", version: "26.14.0" }],
+      command: "vp install --frozen-lockfile"
+    })
+    expect(
+      readSetup(
+        "voidzero-dev/setup-vp@v1",
+        {
+          "node-version-file": "package.json",
+          cache: true,
+          "run-install": "args:\n  - --filter=@t3tools/scripts...\n"
+        },
+        read
+      )
+    ).toEqual({
+      tools: [{ name: "vp" }, { name: "node", version: "26.14.0" }],
+      command: "vp install --filter=@t3tools/scripts..."
+    })
+    for (
+      const bad of [
+        { "working-directory": "apps/web" },
+        { "registry-url": "https://npm.pkg.github.com" },
+        { "always-auth": true },
+        { "run-install": "args:\n  - --no-frozen-lockfile\n" },
+        { "run-install": "args:\n  - --filter;rm -rf /\n" },
+        { "run-install": "cwd: apps/web\nargs:\n  - --offline\n" },
+        { unknown: "1" }
+      ]
+    ) {
+      expect(readSetup("voidzero-dev/setup-vp@v1", bad, read)?.problem, JSON.stringify(bad)).toBeDefined()
+    }
+  })
+
+  it("unwraps vendored upstream setup actions while leaving unmodeled vendored actions blocked", () => {
+    expect(
+      readSetup(
+        "wevm/actions/vendor/oven-sh/setup-bun/v2.2.0@e0e99cfdac7c74eadc3ee7281015c0bf0496d6ac",
+        { "bun-version": "1.2.19" }
+      )
+    ).toEqual({
+      tools: [{ name: "bun", version: "1.2.19" }]
+    })
+    expect(
+      readSetup(
+        "wevm/actions/vendor/pnpm/action-setup/v6@e0e99cfdac7c74eadc3ee7281015c0bf0496d6ac",
+        { version: "10.0.0" }
+      )
+    ).toEqual({
+      tools: [{ name: "pnpm", version: "10.0.0" }]
+    })
+    expect(
+      readSetup(
+        "wevm/actions/vendor/foundry-rs/foundry-toolchain/v1.9.2@e0e99cfdac7c74eadc3ee7281015c0bf0496d6ac",
+        {}
+      )?.problem
+    ).toBeDefined()
+    expect(
+      readSetup(
+        "wevm/actions/.github/actions/pnpm@b518cf981b50a4c745a8b7335fc693f34b108a75",
+        { "node-version": "24.22.1" },
+        (p) => p === "package.json" ? "{\"packageManager\":\"pnpm@12.16.1\"}" : undefined
+      )
+    ).toEqual({
+      tools: [{ name: "pnpm", version: "12.16.1" }, { name: "node", version: "24.22.1" }],
+      command: "pnpm install",
+      composite: true
+    })
   })
 })

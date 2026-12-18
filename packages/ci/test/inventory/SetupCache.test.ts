@@ -452,4 +452,62 @@ describe("setupCache", () => {
     })
     expect(cache?.lock).toBe("${{ hashFiles(format('it''s/{{a}}/{0}/{1}', matrix.dir, matrix.lock)) }}")
   })
+
+  it("evaluates static conditional cache expressions on setup-node and supports setup-vp and wevm pnpm caches", () => {
+    const effectCache = setupCache("actions/setup-node@v6", {
+      "package-manager-cache": "${{ env.NSC_CONTAINER_REGISTRY == '' }}",
+      cache: "${{ env.NSC_CONTAINER_REGISTRY == '' && 'pnpm' || '' }}",
+      "cache-dependency-path": "pnpm-lock.yaml"
+    })
+    expect(effectCache?.paths).toBe("pnpm store path --silent")
+    expect(effectCache?.key).toContain("node-cache-pnpm-")
+
+    expect(
+      setupCache("actions/setup-node@v6", {
+        "package-manager-cache": "${{ env.NSC_CONTAINER_REGISTRY != '' }}",
+        cache: "pnpm"
+      })
+    ).toBeUndefined()
+    expect(setupCache("actions/setup-node@v6", { cache: "${{ matrix.manager }}" })).toBeUndefined()
+
+    const vpCache = setupCache("voidzero-dev/setup-vp@v1", { cache: true })
+    expect(vpCache?.paths).toBe("vp pm cache dir")
+    expect(vpCache?.key).toContain("vp-setup-cache-")
+    expect(setupCache("voidzero-dev/setup-vp@v1", { cache: false })).toBeUndefined()
+
+    const wevmCache = setupCache("wevm/actions/.github/actions/pnpm@b518cf981b50a4c745a8b7335fc693f34b108a75", {})
+    expect(wevmCache?.paths).toBe("pnpm store path --silent")
+    expect(
+      setupCache("wevm/actions/.github/actions/pnpm@b518cf981b50a4c745a8b7335fc693f34b108a75", { "skip-cache": "true" })
+    ).toBeUndefined()
+  })
+
+  it("keeps conditional nscloud-cache-action skipped after setup-node conditional cache restore", () => {
+    const repo = withWorkflow(
+      job(
+        `      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: \${{ env.NSC_CONTAINER_REGISTRY == '' }}
+          cache: \${{ env.NSC_CONTAINER_REGISTRY == '' && 'pnpm' || '' }}
+          cache-dependency-path: pnpm-lock.yaml
+      - if: \${{ env.NSC_CONTAINER_REGISTRY != '' }}
+        uses: namespacelabs/nscloud-cache-action@v1
+        with: { cache: pnpm }`,
+        `      - run: pnpm test`
+      ),
+      { "pnpm-lock.yaml": "lockfileVersion: '9.0'\n" }
+    )
+    const read = jobOf(repo)
+    expect(read.unsupported.map((entry) => entry.feature)).toEqual([
+      "host-action",
+      "host-action",
+      "condition-false"
+    ])
+    expect(read.steps.map((step) => step.name)).toEqual([
+      "actions/setup-node@v6",
+      undefined,
+      "Post actions/setup-node@v6"
+    ])
+  })
 })

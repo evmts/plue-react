@@ -1,15 +1,80 @@
 import { describe, expect, it } from "vitest"
 import type { Job } from "../../src/contract/Inventory.vibe"
-import { isCacheCredential, leaveCacheEmpty, markWithheld } from "../../src/inventory/CacheCredentials.vibe"
+import {
+  hasStrippedCacheAuth,
+  isCacheCredential,
+  isReadOnlyCacheCredential,
+  leaveCacheEmpty,
+  markWithheld
+} from "../../src/inventory/CacheCredentials.vibe"
 
 describe("the credentials of a remote build cache", () => {
   it("are known by the variable a build tool reads them from", () => {
-    for (const name of ["TURBO_TOKEN", "TURBO_TEAM", "NX_CLOUD_ACCESS_TOKEN", "CACHIX_AUTH_TOKEN"]) {
+    for (
+      const name of [
+        "TURBO_TOKEN",
+        "TURBO_TEAM",
+        "NX_CLOUD_ACCESS_TOKEN",
+        "CACHIX_AUTH_TOKEN",
+        "T3_TASK_CACHE_READ_TOKEN",
+        "SMITHERS_CACHE_READ_TOKEN",
+        "CUSTOM_CACHE_READ_TOKEN"
+      ]
+    ) {
       expect(isCacheCredential(name), name).toBe(true)
     }
-    for (const name of ["NPM_TOKEN", "GITHUB_TOKEN", "VERCEL_TOKEN", "turbo_token", ""]) {
+    for (const name of ["T3_TASK_CACHE_READ_TOKEN", "SMITHERS_CACHE_READ_TOKEN", "FOO_CACHE_READ_TOKEN"]) {
+      expect(isReadOnlyCacheCredential(name), name).toBe(true)
+    }
+    for (
+      const name of [
+        "NPM_TOKEN",
+        "GITHUB_TOKEN",
+        "VERCEL_TOKEN",
+        "turbo_token",
+        "SMITHERS_CACHE_WRITE_TOKEN",
+        "_CACHE_READ_TOKEN",
+        ""
+      ]
+    ) {
       expect(isCacheCredential(name), name).toBe(false)
     }
+  })
+
+  it("strips read-only cache credentials in step with: inputs while leaving write/other secrets intact", () => {
+    const workflow = {
+      on: "pull_request",
+      jobs: {
+        lint: {
+          steps: [
+            {
+              uses: "./.github/actions/setup-ci-deps",
+              with: {
+                "task-cache-read-token": "${{ secrets.T3_TASK_CACHE_READ_TOKEN }}",
+                "npm-token": "${{ secrets.NPM_TOKEN }}"
+              }
+            }
+          ]
+        }
+      }
+    }
+    expect(hasStrippedCacheAuth(workflow, workflow.jobs.lint)).toBe(true)
+    expect(leaveCacheEmpty(workflow)).toEqual({
+      on: "pull_request",
+      jobs: {
+        lint: {
+          steps: [
+            {
+              uses: "./.github/actions/setup-ci-deps",
+              with: {
+                "task-cache-read-token": "",
+                "npm-token": "${{ secrets.NPM_TOKEN }}"
+              }
+            }
+          ]
+        }
+      }
+    })
   })
 
   it("are left empty wherever a workflow fills them from a secret alone: its own env, a job's, a step's", () => {

@@ -189,6 +189,20 @@ describe("a step that only sends the job's results out", () => {
     expect(JSON.stringify(secret)).not.toContain("ghp_")
   })
 
+  it("keeps flakiness/authenticate-fork-prs and vendored codecov actions as result steps", () => {
+    const job = jobOf(main(`
+      - run: pnpm test
+      - uses: flakiness/authenticate-fork-prs@b84c39fb86796b063a9152bdec3020b71c870477
+        with: { flakiness-project: vitest/vitest }
+      - uses: wevm/actions/vendor/codecov/codecov-action/v7.1.1@e0e99cfdac7c74eadc3ee7281015c0bf0496d6ac
+`))
+    expect(blockers(job)).toEqual([])
+    expect(job.kept?.map((s) => s.uses)).toEqual([
+      "flakiness/authenticate-fork-prs@b84c39fb86796b063a9152bdec3020b71c870477",
+      "wevm/actions/vendor/codecov/codecov-action/v7.1.1@e0e99cfdac7c74eadc3ee7281015c0bf0496d6ac"
+    ])
+  })
+
   it("names each action with why nothing later in its job depends on it", () => {
     expect(resultActions.map((entry) => entry.action)).toContain("codecov/codecov-action")
     expect(resultActions.every((entry) => entry.why.startsWith("it "))).toBe(true)

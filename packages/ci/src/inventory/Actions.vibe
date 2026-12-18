@@ -34,6 +34,7 @@ export const setupVariables: ReadonlyMap<string, ReadonlyArray<string>> = new Ma
   ["bun", ["BUN_INSTALL"]],
   ["pnpm", ["PNPM_HOME", "PNPM_CONFIG_GLOBAL_SHIMS"]],
   ["nub", ["NODE_AUTH_TOKEN", "NPM_CONFIG_USERCONFIG"]],
+  ["vp", ["NODE_AUTH_TOKEN", "NPM_CONFIG_USERCONFIG"]],
   ["rust", ["CARGO_HOME", "RUSTUP_HOME", "CARGO_INCREMENTAL", "CARGO_TERM_COLOR", "RUSTFLAGS", "RUST_BACKTRACE"]],
   ["dotnet", ["DOTNET_ROOT"]]
 ])

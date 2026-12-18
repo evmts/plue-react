@@ -116,6 +116,20 @@ describe("lockfile-verified pnpm, yarn, and bun installs in lockedBuild", () => 
       rewrites: ["bun.lock", "bun.lockb"],
       install: true
     })
+    const vpLocks = ["pnpm-lock.yaml", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "bun.lock", "bun.lockb"]
+    expect(ObservedReads.lockedBuild(["vp", "install"], "/w")).toEqual({
+      pins: vpLocks,
+      rewrites: vpLocks,
+      install: true
+    })
+    expect(ObservedReads.lockedBuild(["vp", "i", "--filter=@t3tools/scripts..."], "/w")).toEqual({
+      pins: vpLocks,
+      rewrites: vpLocks,
+      install: true
+    })
+    expect(ObservedReads.lockedInstall(["vp", "install", "--frozen-lockfile"], "/w")).toBe(true)
+    expect(ObservedReads.lockedInstall(["vp", "ci"], "/w")).toBe(true)
+    expect(ObservedReads.lockedInstall(["vp", "install"], "/w")).toBe(false)
 
     // Negative controls: positional packages, disabling lockfile, --no-save, workspace scripts, and npm install.
     for (
@@ -125,6 +139,12 @@ describe("lockfile-verified pnpm, yarn, and bun installs in lockedBuild", () => 
         ["pnpm", "install", "--frozen-lockfile=false"],
         ["pnpm", "install", "--prefer-frozen-lockfile=false"],
         ["pnpm", "run", "test"],
+        ["vp", "install", "lodash"],
+        ["vp", "install", "--no-frozen-lockfile"],
+        ["vp", "install", "--frozen-lockfile=false"],
+        ["vp", "install", "--immutable=false"],
+        ["vp", "run", "test"],
+        ["./vp", "install"],
         ["yarn", "install", "lodash"],
         ["yarn", "install", "--immutable=false"],
         ["yarn", "install", "--frozen-lockfile=false"],
@@ -166,6 +186,27 @@ describe("lockfile-verified pnpm, yarn, and bun installs in lockedBuild", () => 
       remote(100)
     ].join("\n"))
     expect(subTrace.refusals).toEqual([])
+
+    // Supports vp install reading pnpm-lock.yaml and writing cache without rewriting lockfile.
+    const vpTrace = read([
+      exec(100, "/home/u/.vite-plus/bin/vp", "vp", "install", "--filter=@t3tools/scripts..."),
+      openAt(100, "/w", "pnpm-lock.yaml"),
+      remote(100),
+      openAt(100, "/w", "/home/u/.local/share/pnpm/store/v10/vp-entry", "O_WRONLY|O_CREAT|O_TRUNC, 0644", 5)
+    ].join("\n"))
+    expect(vpTrace.refusals).toEqual([])
+    expect(vpTrace.fetched.has("/home/u/.local/share/pnpm/store/v10/vp-entry")).toBe(true)
+
+    // Refuses vp install when lockfile is rewritten.
+    const vpRewrite = read([
+      exec(100, "/home/u/.vite-plus/bin/vp", "vp", "install"),
+      openAt(100, "/w", "pnpm-lock.yaml"),
+      remote(100),
+      openAt(100, "/w", "pnpm-lock.yaml", "O_WRONLY|O_TRUNC, 0644", 4)
+    ].join("\n"))
+    expect(vpRewrite.refusals).toEqual([
+      "it opened a network connection (vp to 104.16.4.34 port 443), and wrote pnpm-lock.yaml: no lockfile fixed what it fetched"
+    ])
   })
 
   it("negative control: refuses when lockfile is missing, rewritten, or a lifecycle script reaches the network", () => {

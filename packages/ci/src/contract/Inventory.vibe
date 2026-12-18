@@ -1010,6 +1010,7 @@ export const resultActions: ReadonlyArray<ResultAction> = [
   { action: "actions/upload-pages-artifact", why: "it packs a site for a deploy job that runs after its own" },
   { action: "codecov/codecov-action", why: "it sends coverage to Codecov", fails: "fail_ci_if_error" },
   { action: "codecov/test-results-action", why: "it sends test results to Codecov", fails: "fail_ci_if_error" },
+  { action: "flakiness/authenticate-fork-prs", why: "it authenticates test report uploads to flakiness.io" },
   { action: "coverallsapp/github-action", why: "it sends coverage to Coveralls" },
   { action: "codacy/codacy-coverage-reporter-action", why: "it sends coverage to Codacy" },
   { action: "github/codeql-action/upload-sarif", why: "it sends findings to code scanning" },
@@ -1021,12 +1022,44 @@ export const resultActions: ReadonlyArray<ResultAction> = [
   { action: "mikepenz/action-junit-report", why: "it publishes test results as a check", fails: "fail_on_failure" }
 ]
 
-// These vendored releases match codecov/codecov-action v4.6.0's action.yml and executable files.
-// Keep the original reference when generating a workflow. Other paths and revisions stay unknown.
-const vendoredCoverage = new Set([
-  "wevm/actions/vendor/codecov/codecov-action/v4.6.0@6b4fb98f9c9354b9cad7356d3b096dd3065093a2",
-  "wevm/actions/vendor/codecov/codecov-action/v4.6.0@e0e99cfdac7c74eadc3ee7281015c0bf0496d6ac"
+// Matches vendored upstream actions under `<org>/<repo>/vendor/<owner>/<repo>[/<subpath>]/v<version>@<pin>`.
+const vendoredAction =
+  /^[A-Za-z0-9_][A-Za-z0-9._-]*\/[A-Za-z0-9_][A-Za-z0-9._-]*\/vendor\/([A-Za-z0-9_][A-Za-z0-9._-]*\/[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/[A-Za-z0-9_][A-Za-z0-9._-]*)*)\/(v\d[^/@]*)(?:@([0-9a-f]{40}|v\d[\w.-]*))?$/i
+
+/**
+ * Unwraps a vendored action reference (`<org>/<repo>/vendor/<owner>/<repo>/v<version>@<pin>`)
+ * to its upstream `<owner>/<repo>@v<version>` form so standard setup, cache, and result tables match it.
+ * Unrecognized paths and invalid pins are returned unchanged.
+ *
+ * @category accessors
+ * @since 0.1.0
+ */
+export const unwrapVendoredAction = (uses: string): string => {
+  const match = vendoredAction.exec(uses)
+  if (match === null) return uses
+  return `${match[1]}@${match[2]}`
+}
+
+/**
+ * Result actions whose OIDC token consumption is confined to reporting results on GitHub.
+ *
+ * @category constants
+ * @since 0.1.0
+ */
+export const oidcResultActions: ReadonlySet<string> = new Set([
+  "codecov/codecov-action",
+  "codecov/test-results-action",
+  "flakiness/authenticate-fork-prs"
 ])
+
+/**
+ * True when `uses` names a recognized OIDC result action (directly or vendored).
+ *
+ * @category accessors
+ * @since 0.1.0
+ */
+export const isOidcResultAction = (uses: string): boolean =>
+  oidcResultActions.has((unwrapVendoredAction(uses).split("@")[0] as string).toLowerCase())
 
 /**
  * The entry of `resultActions` for an action as a step names it, with or
@@ -1036,7 +1069,7 @@ const vendoredCoverage = new Set([
  * @since 0.1.0
  */
 export const resultAction = (uses: string): ResultAction | undefined => {
-  const action = vendoredCoverage.has(uses) ? "codecov/codecov-action" : (uses.split("@")[0] as string).toLowerCase()
+  const action = (unwrapVendoredAction(uses).split("@")[0] as string).toLowerCase()
   return resultActions.find((entry) => entry.action.toLowerCase() === action)
 }
 
