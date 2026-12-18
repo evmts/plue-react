@@ -5,7 +5,7 @@ description: "The retained Paper palette and its pinned syntax and terminal inpu
 
 The registry contains one read-only `paper` theme with light and dark variants.
 Its portable semantic tokens in `scripts/paperTokens.ts` match the app's Paper tokens.
-`generate-theme-registry.ts` reads `@shikijs/themes` 4.4.3 for Night Owl syntax
+`generate-theme-registry.ts` reads `@shikijs/themes` 4.6.1 for Night Owl syntax
 and ANSI colors, the existing syntax fallback for Paper. It writes `src/themes/paper.ts`.
 
 ```sh

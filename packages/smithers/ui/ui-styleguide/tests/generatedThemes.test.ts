@@ -32,7 +32,7 @@ const themesDir = join(packageRoot, "src/themes");
 describe("the generated theme registry", () => {
   test("declares and resolves its own pinned Shiki input", () => {
     const manifest = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf8"));
-    expect(manifest.devDependencies?.["@shikijs/themes"]).toBe("4.4.3");
+    expect(manifest.devDependencies?.["@shikijs/themes"]).toBe("4.6.1");
     const local = createRequire(join(packageRoot, "package.json"));
     const upstream = JSON.parse(readFileSync(resolve(dirname(local.resolve("@shikijs/themes")), "../package.json"), "utf8"));
     expect(upstream.version).toBe(manifest.devDependencies["@shikijs/themes"]);
