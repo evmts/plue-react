@@ -463,12 +463,27 @@ export const resolveFile = async (
   let candidate = path
   if (root !== undefined) {
     const parent = NodePath.dirname(path)
-    let real: string
-    try {
-      real = await io.realpath(parent)
-    } catch (cause) {
-      if (absent(cause)) return undefined
-      throw cause
+    let real: string | undefined
+    const directories = options.digests?.directories
+    if (directories !== undefined) {
+      let pending = directories.get(parent)
+      if (pending === undefined) {
+        pending = io.realpath(parent).catch((cause: unknown) => {
+          if (absent(cause)) return undefined
+          directories.delete(parent)
+          throw cause
+        })
+        directories.set(parent, pending)
+      }
+      real = await pending
+      if (real === undefined) return undefined
+    } else {
+      try {
+        real = await io.realpath(parent)
+      } catch (cause) {
+        if (absent(cause)) return undefined
+        throw cause
+      }
     }
     checkCancelled(options)
     if (!inside(root, real)) {

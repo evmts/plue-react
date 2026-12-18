@@ -1782,6 +1782,30 @@ export const releasePortals = async (snapshot: PortalSnapshot): Promise<void> =>
   await Fs.rm(snapshot.stashDirectory, { recursive: true, force: true })
 }
 
+/** Runs `worker` over `items` with bounded concurrency, stopping early on first error. */
+const runConcurrent = async <T>(
+  items: ReadonlyArray<T>,
+  limit: number,
+  worker: (item: T) => Promise<void>
+): Promise<void> => {
+  if (items.length === 0) return
+  let next = 0
+  let failed = false
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (!failed) {
+      const index = next++
+      if (index >= items.length) return
+      try {
+        await worker(items[index]!)
+      } catch (cause) {
+        failed = true
+        throw cause
+      }
+    }
+  })
+  await Promise.all(runners)
+}
+
 /**
  * Copies the workspace to a scratch directory for a check-mode run.
  *
@@ -1813,21 +1837,62 @@ export const scratchCopy = async (
   const cacheAbsolute = NodePath.join(root, ...cacheDirectory.split("/"))
   const nodeModulesAbsolute = NodePath.join(root, "node_modules")
   const skipped = new Set(skip.map((path) => NodePath.join(root, ...path.split("/"))))
-  const linked = [nodeModulesAbsolute, ...hostTrees.map((path) => NodePath.join(root, ...path.split("/")))]
+  const explicitLinked = new Set([
+    nodeModulesAbsolute,
+    ...hostTrees.map((path) => NodePath.join(root, ...path.split("/")))
+  ])
   const versionControl = new Set([".git", ".jj"])
-  const nestedCheckout = (source: string): boolean =>
-    source !== root && NodeFs.existsSync(NodePath.join(source, ".git"))
+  const toLink = new Map<string, string>()
+  const fileCopies: Array<readonly [string, string]> = []
+  const symlinkCopies: Array<readonly [string, string]> = []
+  const createdDirs: Array<string> = []
+  const walkBatch = async (sourceDir: string, destDir: string, isRoot: boolean): Promise<void> => {
+    const entries = await io.readdir(sourceDir, { withFileTypes: true })
+    if (!isRoot && entries.some((entry) => entry.name === ".git")) return
+    if (!isRoot) createdDirs.push(destDir)
+    const childDirs: Array<readonly [string, string]> = []
+    for (const entry of entries) {
+      if (versionControl.has(entry.name)) continue
+      const source = NodePath.join(sourceDir, entry.name)
+      if (source === cacheAbsolute || skipped.has(source)) continue
+      const target = NodePath.join(destDir, entry.name)
+      if (explicitLinked.has(source)) {
+        toLink.set(source, target)
+        continue
+      }
+      if (entry.isSymbolicLink()) {
+        symlinkCopies.push([source, target])
+      } else if (entry.isDirectory()) {
+        childDirs.push([source, target])
+      } else if (entry.isFile()) {
+        fileCopies.push([source, target])
+      } else {
+        throw new Error(`cannot copy unsupported file system entry into scratch tree: ${source}`)
+      }
+    }
+    if (childDirs.length > 0) {
+      await runConcurrent(childDirs, 16, ([childSource, childDest]) => walkBatch(childSource, childDest, false))
+    }
+  }
   try {
-    await io.cp(root, destination, {
-      recursive: true,
-      verbatimSymlinks: true,
-      filter: (source) =>
-        source !== cacheAbsolute && !linked.includes(source) && !skipped.has(source) &&
-        !versionControl.has(NodePath.basename(source)) && !nestedCheckout(source)
+    await walkBatch(root, destination, true)
+    // Parents before children so concurrent file copies find their directory already created.
+    createdDirs.sort()
+    await runConcurrent(createdDirs, 32, (dir) => io.mkdir(dir, { recursive: true }).then(() => undefined))
+    await runConcurrent(
+      fileCopies,
+      64,
+      ([source, target]) => io.copyFile(source, target, NodeFs.constants.COPYFILE_FICLONE)
+    )
+    await runConcurrent(symlinkCopies, 64, async ([source, target]) => {
+      await io.symlink(await io.readlink(source), target)
     })
-    for (const source of linked) {
+    // Include any explicitly declared hostTrees that were not discovered during the walk (e.g. absent ones skipped).
+    for (const source of explicitLinked) {
+      if (!toLink.has(source)) toLink.set(source, NodePath.join(destination, NodePath.relative(root, source)))
+    }
+    for (const [source, target] of toLink) {
       if (!(await io.lstat(source).then(() => true, () => false))) continue
-      const target = NodePath.join(destination, NodePath.relative(root, source))
       await io.mkdir(NodePath.dirname(target), { recursive: true })
       await io.symlink(await io.realpath(source), target, "dir")
     }
@@ -2374,18 +2439,36 @@ export const verifyManifestBlobs = async (
   manifest: OutDirManifest
 ): Promise<string | undefined> => {
   const cas = casDirectory(root, cacheDirectory)
+  const unique = new Map<string, string>()
   for (const entry of manifest.entries) {
-    if (entry.kind !== "file") continue
-    const blob = NodePath.join(cas, entry.digest)
-    let digest: string
-    try {
-      digest = await digestFileBytes(blob)
-    } catch {
-      return `cas blob missing for ${manifest.outDir}/${entry.path}`
-    }
-    if (digest !== entry.digest) return `cas blob tampered for ${manifest.outDir}/${entry.path}`
+    if (entry.kind !== "file" || unique.has(entry.digest)) continue
+    unique.set(entry.digest, entry.path)
   }
-  return undefined
+  const items = [...unique.entries()]
+  if (items.length === 0) return undefined
+  let next = 0
+  let problem: string | undefined
+  const workers = Array.from({ length: Math.min(32, items.length) }, async () => {
+    while (problem === undefined) {
+      const index = next++
+      if (index >= items.length) return
+      const [expected, relativePath] = items[index]!
+      const blob = NodePath.join(cas, expected)
+      let digest: string
+      try {
+        digest = await digestFileBytes(blob)
+      } catch {
+        problem ??= `cas blob missing for ${manifest.outDir}/${relativePath}`
+        return
+      }
+      if (digest !== expected) {
+        problem ??= `cas blob tampered for ${manifest.outDir}/${relativePath}`
+        return
+      }
+    }
+  })
+  await Promise.all(workers)
+  return problem
 }
 
 /** Restores a destination-owned backup while its publication lock is held. */
@@ -2453,25 +2536,50 @@ export const materializeManifest = async (
     // the workspace through a symlinked output parent.
     await confinedParent(root, temp, manifest.outDir)
     const tempReal = await io.realpath(temp)
-    for (const entry of manifest.entries) {
-      const destination = NodePath.join(temp, ...entry.path.split("/"))
-      const parentDirectory = NodePath.dirname(destination)
-      await io.mkdir(parentDirectory, { recursive: true })
-      // Confine every write to the temp tree. `decodeManifest` already refuses
-      // `..` and absolute paths and link targets, but a poisoned manifest that
-      // slipped a symlink entry ahead of a file entry beneath it would have the
-      // file written through the link; resolving the real parent and checking
-      // it stays under the temp root closes that write-through path regardless.
-      const realParent = await io.realpath(parentDirectory)
-      if (!Path.contains(tempReal, realParent)) {
-        throw new Error(`materialize refused a path that leaves the outDir: ${entry.path}`)
+    const hasSymlinks = manifest.entries.some((entry) => entry.kind === "link")
+    if (hasSymlinks) {
+      // Preserve strict sequential write-through verification when a manifest contains symlinks.
+      for (const entry of manifest.entries) {
+        const destination = NodePath.join(temp, ...entry.path.split("/"))
+        const parentDirectory = NodePath.dirname(destination)
+        await io.mkdir(parentDirectory, { recursive: true })
+        // Confine every write to the temp tree. `decodeManifest` already refuses
+        // `..` and absolute paths and link targets, but a poisoned manifest that
+        // slipped a symlink entry ahead of a file entry beneath it would have the
+        // file written through the link; resolving the real parent and checking
+        // it stays under the temp root closes that write-through path regardless.
+        const realParent = await io.realpath(parentDirectory)
+        if (!Path.contains(tempReal, realParent)) {
+          throw new Error(`materialize refused a path that leaves the outDir: ${entry.path}`)
+        }
+        if (entry.kind === "link") {
+          await io.symlink(entry.target, destination)
+        } else {
+          await io.copyFile(NodePath.join(cas, entry.digest), destination, NodeFs.constants.COPYFILE_FICLONE)
+          await io.chmod(destination, entry.executable ? 0o755 : 0o644)
+        }
       }
-      if (entry.kind === "link") {
-        await io.symlink(entry.target, destination)
-      } else {
-        await io.copyFile(NodePath.join(cas, entry.digest), destination)
+    } else {
+      // No symlinks in the manifest: create and verify each unique parent directory once,
+      // then copy and chmod files with bounded concurrency.
+      const uniqueParents = new Map<string, string>()
+      for (const entry of manifest.entries) {
+        const destination = NodePath.join(temp, ...entry.path.split("/"))
+        const parentDirectory = NodePath.dirname(destination)
+        if (!uniqueParents.has(parentDirectory)) uniqueParents.set(parentDirectory, entry.path)
+      }
+      for (const [parentDirectory, samplePath] of uniqueParents) {
+        await io.mkdir(parentDirectory, { recursive: true })
+        const realParent = await io.realpath(parentDirectory)
+        if (!Path.contains(tempReal, realParent)) {
+          throw new Error(`materialize refused a path that leaves the outDir: ${samplePath}`)
+        }
+      }
+      await runConcurrent(manifest.entries, 64, async (entry) => {
+        const destination = NodePath.join(temp, ...entry.path.split("/"))
+        await io.copyFile(NodePath.join(cas, entry.digest), destination, NodeFs.constants.COPYFILE_FICLONE)
         await io.chmod(destination, entry.executable ? 0o755 : 0o644)
-      }
+      })
     }
     const old = NodePath.join(parent, `.smthrs-old-${owner}-${stamp}`)
     let hadOld = false

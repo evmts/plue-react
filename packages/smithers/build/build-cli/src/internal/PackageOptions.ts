@@ -201,6 +201,17 @@ export interface RunOptions {
    * expansions.
    */
   readonly walks?: Input.WalkCache | undefined
+  /**
+   * Measured installed trees shared by every plan of one invocation so
+   * aggregate verbs (`ci`) measure each `node_modules` tree at most once.
+   */
+  readonly installedTrees?: Map<string, InstalledTree.Identity | string> | undefined
+  /**
+   * Remembered installed-tree fingerprints shared by every plan of one
+   * invocation. The caller that passes one loads and saves it; without one, a
+   * plan loads and saves its own.
+   */
+  readonly installedMemory?: InstalledTree.Remembered | undefined
 }
 
 /**

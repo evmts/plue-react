@@ -252,4 +252,36 @@ describe("SafeFs digest index", () => {
     expect(statted.filter((name) => name === "missing.txt")).toHaveLength(1)
     expect(statted.filter((name) => name === "dir.txt")).toHaveLength(2)
   })
+
+  it("memoizes parent directory realpath in resolveFile while preserving confinement", async () => {
+    const a = await write("dir/a.txt", "alpha\n")
+    const b = await write("dir/b.txt", "beta\n")
+    const c = await write("dir/c.txt", "gamma\n")
+    const outside = await Fs.realpath(await Fs.mkdtemp(NodePath.join(Os.tmpdir(), "smthrs-resolve-outside-")))
+    try {
+      await Fs.writeFile(NodePath.join(outside, "secret.txt"), "secret\n")
+      await Fs.symlink(outside, NodePath.join(root, "escaped"))
+      const resolved: Array<string> = []
+      const io: SafeFs.Io = {
+        ...SafeFs.defaultIo,
+        realpath: (candidate) => {
+          resolved.push(NodePath.relative(root, candidate))
+          return SafeFs.defaultIo.realpath(candidate)
+        }
+      }
+      const digests = SafeFs.makeDigestIndex()
+      for (const file of [a, b, c]) {
+        const entry = await SafeFs.resolveFile(file, { root, io, digests })
+        expect(entry?.path).toBe(file)
+      }
+      expect(resolved.filter((name) => name === "dir")).toHaveLength(1)
+      // Escaping parent symlink is still refused on every call even when cached in digests.directories.
+      const escapedFile = NodePath.join(root, "escaped", "secret.txt")
+      await expect(SafeFs.resolveFile(escapedFile, { root, io, digests })).rejects.toThrow(/outside the workspace/)
+      await expect(SafeFs.resolveFile(escapedFile, { root, io, digests })).rejects.toThrow(/outside the workspace/)
+      expect(resolved.filter((name) => name === "escaped")).toHaveLength(1)
+    } finally {
+      await Fs.rm(outside, { recursive: true, force: true })
+    }
+  })
 })

@@ -1071,8 +1071,9 @@ export const withoutCredentials = (config: string): string => {
  * (a commit, a tag, a changed configuration, a hook) stays in the copy.
  */
 const repository = async (root: string, tree: string, git: Git): Promise<void> => {
-  const own = (await git(root, ["rev-parse", "--absolute-git-dir"])).trim()
-  const common = NodePath.resolve(root, (await git(root, ["rev-parse", "--git-common-dir"])).trim())
+  const dirs = (await git(root, ["rev-parse", "--absolute-git-dir", "--git-common-dir"])).trim().split(/\r?\n/)
+  const own = (dirs[0] ?? "").trim()
+  const common = NodePath.resolve(root, (dirs[1] ?? own).trim())
   const store = NodePath.join(tree, ".git")
   for (const directory of ["objects/info", "objects/pack", "refs/heads", "refs/tags", "info"]) {
     await Fs.mkdir(NodePath.join(store, directory), { recursive: true })
@@ -1090,9 +1091,14 @@ const repository = async (root: string, tree: string, git: Git): Promise<void> =
   // The copy's configuration holds nothing that lets a step act as the person whose checkout this is.
   const config = NodePath.join(store, "config")
   const text = await Fs.readFile(NodePath.join(common, "config"), "utf8").catch(gone)
-  if (text !== undefined) await Fs.writeFile(config, withoutCredentials(text), { flag: "wx" })
-  // A submodule's store says where its working tree is. The copy's is where the copy is.
-  await git(tree, ["config", "--unset", "core.worktree"]).catch(() => undefined)
+  if (text !== undefined) {
+    const sanitized = withoutCredentials(text)
+    await Fs.writeFile(config, sanitized, { flag: "wx" })
+    // A submodule's store says where its working tree is. The copy's is where the copy is.
+    if (/worktree/i.test(sanitized)) {
+      await git(tree, ["config", "--unset", "core.worktree"]).catch(() => undefined)
+    }
+  }
 }
 
 /**

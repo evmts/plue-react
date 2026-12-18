@@ -174,6 +174,36 @@ describe("materializeManifest never writes through a symlink out of the tree", (
     })
     expect(await Fs.readFile(NodePath.join(root, "dist", "a.txt"), "utf8")).toBe("art")
   })
+
+  it("verifies and materializes multi-file manifests with shared digests and detects tampering", async () => {
+    const cas = NodePath.join(root, ".flows", "cas")
+    await Fs.mkdir(cas, { recursive: true })
+    const sharedDigest = sha256("shared-body")
+    const otherDigest = sha256("other-body")
+    await Fs.writeFile(NodePath.join(cas, sharedDigest), "shared-body")
+    await Fs.writeFile(NodePath.join(cas, otherDigest), "other-body")
+    const manifest = {
+      outDir: "dist",
+      entries: [
+        { path: "a/one.txt", kind: "file" as const, digest: sharedDigest, executable: false, target: "" },
+        { path: "a/two.txt", kind: "file" as const, digest: sharedDigest, executable: true, target: "" },
+        { path: "b/three.txt", kind: "file" as const, digest: otherDigest, executable: false, target: "" }
+      ]
+    }
+    expect(await PackageTree.verifyManifestBlobs(root, ".flows", manifest)).toBeUndefined()
+    await PackageTree.materializeManifest(root, ".flows", manifest)
+    expect(await Fs.readFile(NodePath.join(root, "dist", "a", "one.txt"), "utf8")).toBe("shared-body")
+    expect(await Fs.readFile(NodePath.join(root, "dist", "a", "two.txt"), "utf8")).toBe("shared-body")
+    expect(await Fs.readFile(NodePath.join(root, "dist", "b", "three.txt"), "utf8")).toBe("other-body")
+    if (process.platform !== "win32") {
+      expect((await Fs.lstat(NodePath.join(root, "dist", "a", "two.txt"))).mode & 0o111).not.toBe(0)
+    }
+
+    await Fs.writeFile(NodePath.join(cas, sharedDigest), "corrupted")
+    expect(await PackageTree.verifyManifestBlobs(root, ".flows", manifest)).toContain(
+      "cas blob tampered for dist/a/one.txt"
+    )
+  })
 })
 
 describe("captureOutDir records only links that decodeManifest restores", () => {
@@ -385,6 +415,28 @@ describe("scratchCopy keeps installed dependencies as host state", () => {
     try {
       expect(await Fs.lstat(NodePath.join(scratch, "out")).then(() => true, () => false)).toBe(false)
       expect(await Fs.readFile(NodePath.join(scratch, "kept.txt"), "utf8")).toBe("kept")
+    } finally {
+      await Fs.rm(scratch, { recursive: true, force: true })
+    }
+  })
+
+  it("keeps nested package node_modules as directories rather than symlinks while linking root node_modules", async () => {
+    await Fs.mkdir(NodePath.join(root, "node_modules", "root-dep"), { recursive: true })
+    await Fs.writeFile(NodePath.join(root, "node_modules", "root-dep", "index.js"), "root")
+    await Fs.mkdir(NodePath.join(root, "packages", "app", "node_modules", "local-dep"), { recursive: true })
+    await Fs.writeFile(NodePath.join(root, "packages", "app", "node_modules", "local-dep", "index.js"), "local")
+    await Fs.writeFile(NodePath.join(root, "packages", "app", "index.ts"), "export const x = 1\n")
+    await Fs.symlink("index.ts", NodePath.join(root, "packages", "app", "link.ts"))
+    const scratch = await PackageTree.scratchCopy(root, ".flows")
+    try {
+      expect((await Fs.lstat(NodePath.join(scratch, "node_modules"))).isSymbolicLink()).toBe(true)
+      expect((await Fs.lstat(NodePath.join(scratch, "packages", "app", "node_modules"))).isDirectory()).toBe(true)
+      expect((await Fs.lstat(NodePath.join(scratch, "packages", "app", "node_modules"))).isSymbolicLink()).toBe(false)
+      expect(
+        await Fs.readFile(NodePath.join(scratch, "packages", "app", "node_modules", "local-dep", "index.js"), "utf8")
+      )
+        .toBe("local")
+      expect(await Fs.readlink(NodePath.join(scratch, "packages", "app", "link.ts"))).toBe("index.ts")
     } finally {
       await Fs.rm(scratch, { recursive: true, force: true })
     }

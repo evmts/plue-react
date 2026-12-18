@@ -18,6 +18,7 @@ import { afterAll, describe, expect, it } from "vitest"
 import type { Failure, ReplayParts } from "../../src/contract/Parts.vibe"
 import type { ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { Options, run } from "../../src/replay/index.vibe"
+import { probe } from "../../src/replay/Jail.ts"
 import { job, linkTargets, makeSmallRepository } from "./fixture.ts"
 import { unconfined } from "./place.ts"
 import { smallDisk } from "./SmallDisk.vibe"
@@ -309,4 +310,39 @@ describe("persistent replay coordinator integration", { timeout: 600_000 }, () =
     expect(crashEvents.filter((e) => e.isCoordinator)).toHaveLength(1)
     expect(crashEvents.filter((e) => e.isColdSmithers)).toHaveLength(1)
   })
+
+  it.skipIf(process.platform !== "linux")(
+    "keeps a jailed Linux coordinator alive across renew() and multiple commits",
+    async () => {
+      if ("refusal" in (await probe())) return
+      const root = track(makeSmallRepository([job("a", "sh a.sh"), job("b", "true")]))
+      writeFileSync(join(root, "a.sh"), "echo v2 > /dev/null\nexit 0\n")
+      git(root, "commit", "--quiet", "--all", "-m", "v2")
+      writeFileSync(join(root, "a.sh"), "echo v3 > /dev/null\nexit 0\n")
+      git(root, "commit", "--quiet", "--all", "-m", "v3")
+
+      const events: Array<SpawnEvent> = []
+      const host = Layer.provideMerge(
+        Layer.succeed(Options, {
+          smthrs: [process.execPath, realSmithersMjs] as const,
+          reruns: 0,
+          prepare: (directory: string) => Effect.sync(() => linkTargets(directory))
+        }) as never,
+        Layer.provideMerge(trackingSpawner(events), NodeServices.layer)
+      )
+      const report = await Effect.runPromise(
+        run(
+          { root, commits: 3, modes: ["normal"], jobs: 1 },
+          parts("none") as unknown as ReplayParts<never>
+        ).pipe(Effect.provide(host)) as Effect.Effect<ReplayReport, Failure>
+      )
+
+      expect(report.commits).toHaveLength(3)
+      expect(report.mismatches).toBe(0)
+      for (const commit of report.commits) expect(commit.normal.ok).toBe(true)
+      // Jailed coordinator must stay alive across every renew() — one spawn, zero cold fallbacks.
+      expect(events.filter((e) => e.isCoordinator)).toHaveLength(1)
+      expect(events.filter((e) => e.isColdSmithers)).toHaveLength(0)
+    }
+  )
 })

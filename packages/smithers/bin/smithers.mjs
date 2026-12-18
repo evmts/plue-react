@@ -398,9 +398,11 @@ if (
   } else if (mode === "built") {
     await start(built.href)
   } else if (mode === "source-fast") {
+    keepCompiledCode()
     useCheckoutCache()
     await runBuildOnly(original, true)
   } else {
+    keepCompiledCode()
     useCheckoutCache()
     await start(new URL("../src/bin.ts", import.meta.url).href)
   }

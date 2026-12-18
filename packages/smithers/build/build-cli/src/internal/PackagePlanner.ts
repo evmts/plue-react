@@ -690,6 +690,8 @@ interface ExecutableContext {
   readonly executableIdentities?: Map<string, Promise<unknown>> | undefined
   /** One plan's PATH lookups, by name and search path. */
   readonly pathLookups?: Map<string, string | undefined> | undefined
+  /** Shared stat-keyed file digest index, avoiding re-hashing unchanged large tool binaries. */
+  readonly digests?: SafeFs.DigestIndex | undefined
   /** The plan's host services; absent, the real host. */
   readonly services?: Pick<PlanningServices, "io" | "findOnPath"> | undefined
 }
@@ -730,7 +732,11 @@ const identifyExecutable = async (
   if (ancestors.has(resolved)) throw new Error(`cyclic executable interpreter: ${path}`)
   let digest = context.toolBytes.get(resolved)
   if (digest === undefined) {
-    digest = PackageTree.digestFileBytes(resolved)
+    digest = context.digests !== undefined && context.services?.io === undefined
+      ? SafeFs.digestFile(resolved, { digests: context.digests, what: `executable ${resolved}` }).then((value) =>
+        value ?? PackageTree.digestFileBytes(resolved)
+      )
+      : PackageTree.digestFileBytes(resolved)
     context.toolBytes.set(resolved, digest)
   }
   // Workspace installations stay relocatable; a host path selects a specific
@@ -4685,8 +4691,9 @@ const planContext = async (
     storeWarned: false,
     remoteCache: options.remoteCache,
     digests,
-    installedTrees: new Map(plan.installedTrees),
-    installedMemory: await InstalledTree.load(InstalledTree.path(index.root, options.cacheDirectory)),
+    installedTrees: options.installedTrees ?? new Map(plan.installedTrees),
+    installedMemory: options.installedMemory ??
+      await InstalledTree.load(InstalledTree.path(index.root, options.cacheDirectory)),
     treeInputs: options.treeInputs ?? new Map(),
     walks: options.walks ?? Input.makeWalkCache(),
     crateSets: new Map(),
@@ -4793,6 +4800,15 @@ const planWithServices = async (
   const selected = refresh === undefined
     ? [...selectedByLabel.values()]
     : [{ label: refresh.node.label, target: refresh.node.declaration }]
+  if (selected.length === 0) {
+    return {
+      roots: [],
+      workList: [],
+      nodes: new Map(),
+      closures: new Map(),
+      installedTrees: new Map()
+    }
+  }
   // The mode each selected root is planned under. Computed before the walk so a
   // target reached first as a dependency still adopts its root mode. A label
   // appears at most once in `selected`, so this maps each root to one mode.
@@ -4830,8 +4846,10 @@ const planWithServices = async (
     if (context.store !== undefined) await context.store.close()
     if (options.digests === undefined) await DigestIndexFile.save(index.root, options.cacheDirectory, digests, log)
     // Like the file digests, a cache: a save that fails costs the next plan a re-read.
-    await InstalledTree.save(InstalledTree.path(index.root, options.cacheDirectory), context.installedMemory)
-      .catch((cause: unknown) => log(`smthrs: could not remember installed trees: ${Diagnostic.describe(cause)}`))
+    if (options.installedMemory === undefined) {
+      await InstalledTree.save(InstalledTree.path(index.root, options.cacheDirectory), context.installedMemory)
+        .catch((cause: unknown) => log(`smthrs: could not remember installed trees: ${Diagnostic.describe(cause)}`))
+    }
   }
   // The work list is the closure of the roots over execution edges only;
   // key-only dependencies (a Clean's targets, a refused rule's attrs) stay

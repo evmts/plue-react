@@ -29,18 +29,18 @@ import * as Ansi from "./Ansi.ts"
 import * as Audience from "./Audience.ts"
 import * as BenchReport from "./BenchReport.ts"
 import { publishNamespaceFromEnvironment } from "./Cache.ts"
-import * as CacheAdmin from "./CacheAdmin.ts"
 import * as Diagnostic from "./Diagnostic.ts"
 import { layerNonInteractiveNodeServices } from "./engine.ts"
 import type { CacheHost } from "./Environment.ts"
 import * as Executor from "./Executor.ts"
-import * as GitHooks from "./GitHooks.ts"
+import type * as GitHooks from "./GitHooks.ts"
 import * as GraphOutput from "./GraphOutput.ts"
 import * as ApprovalBridge from "./internal/ApprovalBridge.ts"
 import { CacheCredentials } from "./internal/CacheCredentials.ts"
 import * as CacheLocation from "./internal/CacheLocation.ts"
 import * as DigestIndexFile from "./internal/DigestIndexFile.ts"
 import * as GoCache from "./internal/GoCache.ts"
+import * as InstalledTree from "./internal/InstalledTree.ts"
 import type { TreeInputReads } from "./internal/PackageOptions.ts"
 import * as PackagePlanner from "./internal/PackagePlanner.ts"
 import * as Parts from "./internal/Parts.ts"
@@ -52,7 +52,6 @@ import { requireRecorded } from "./internal/UnrecordedGates.ts"
 import * as KnownRed from "./KnownRed.ts"
 import * as Label from "./Label.ts"
 import * as Mount from "./Mount.ts"
-import * as NixExport from "./NixExport.ts"
 import * as Owners from "./Owners.ts"
 import * as PackageDiscovery from "./PackageDiscovery.ts"
 import * as PackageExec from "./PackageExec.ts"
@@ -63,10 +62,6 @@ import * as Positionals from "./Positionals.ts"
 import * as Query from "./Query.ts"
 import * as RepoResolution from "./RepoResolution.ts"
 import * as Reporter from "./Reporter.ts"
-import * as TargetIndex from "./TargetIndex.ts"
-import * as TestUnits from "./TestUnits.ts"
-import * as TrustedReview from "./TrustedReview.ts"
-import * as Watch from "./Watch.ts"
 import { type RemoteCacheAccess, remoteCacheOf } from "./Workspace.ts"
 
 /** A request this CLI refuses before it acts; the message says what to change. */
@@ -1025,6 +1020,7 @@ const runGitHooks = async (
   | { readonly mode: "check"; readonly clean: boolean; readonly entries: ReadonlyArray<GitHooks.CheckEntry> }
   | { readonly mode: "install"; readonly installed: ReadonlyArray<string> }
 > => {
+  const GitHooks = await import("./GitHooks.ts")
   const index = await openPackageIndex(flags, config)
   const bindings = GitHooks.resolveHookLabels(index.workspace, index)
   const rendered = GitHooks.render(bindings)
@@ -1143,9 +1139,12 @@ export const runCi = async (
     const packagePlans: Array<{ readonly kind: (typeof ciKinds)[number]; readonly plan: PackageExec.PackagePlan }> = []
     const refusals: Array<Planner.UnsupportedVerbError> = []
     const accepted = new Set<string>()
-    // The four verb plans read the same tree: each glob is walked and each
-    // file read once for all of them. Nothing runs between them.
+    // The four verb plans read the same tree: each glob is walked, each file
+    // digested, and each installed dependency tree measured once for all of
+    // them. Nothing runs between them.
     const digests = await DigestIndexFile.load(index.root, cacheDirectory, reporter.note)
+    const installedMemory = await InstalledTree.load(InstalledTree.path(index.root, cacheDirectory))
+    const sharedInstalledTrees = new Map<string, InstalledTree.Identity | string>()
     const treeInputs: TreeInputReads = new Map()
     const walks = Input.makeWalkCache()
     try {
@@ -1178,7 +1177,9 @@ export const runCi = async (
                   unattended: true,
                   digests,
                   treeInputs,
-                  walks
+                  walks,
+                  installedTrees: sharedInstalledTrees,
+                  installedMemory
                 }).pipe(Effect.provide(config.services ?? Layer.empty))
               )
             })
@@ -1200,6 +1201,10 @@ export const runCi = async (
       }
     } finally {
       await DigestIndexFile.save(index.root, cacheDirectory, digests, reporter.note)
+      await InstalledTree.save(InstalledTree.path(index.root, cacheDirectory), installedMemory)
+        .catch((cause: unknown) =>
+          reporter.note(`smthrs: could not remember installed trees: ${Diagnostic.describe(cause)}`)
+        )
     }
     const unsupported = patterns.find((pattern) => !accepted.has(pattern))
     if (unsupported !== undefined) {
@@ -1908,6 +1913,7 @@ const showTarget = async (
     environment: config.environment
   })
   const node = planned.nodes.get(planned.roots[0]!)!
+  const CacheAdmin = await import("./CacheAdmin.ts")
   const cached = await CacheAdmin.inspect(index.root, cacheDirectoryOf(index, flags, config), node.keyPreview)
   const candidate = cached?.exitOk && cached.label === node.label && cached.target === node.target
   return {
@@ -1945,6 +1951,7 @@ const cacheCli = (config: RuntimeConfig) => {
       options: workspaceOption,
       async run(context) {
         try {
+          const CacheAdmin = await import("./CacheAdmin.ts")
           const index = await openPackageIndex(context.options, config)
           const cacheDirectory = cacheDirectoryOf(index, context.options, config)
           const entries = await CacheAdmin.entries(index.root, cacheDirectory)
@@ -1979,6 +1986,7 @@ const cacheCli = (config: RuntimeConfig) => {
       }),
       async run(context) {
         try {
+          const CacheAdmin = await import("./CacheAdmin.ts")
           const index = await openPackageIndex(context.options, config)
           return await CacheAdmin.remove({
             root: index.root,
@@ -2003,6 +2011,7 @@ const cacheCli = (config: RuntimeConfig) => {
       options: workspaceOption.extend({ dryRun: z.boolean().default(false), yes: z.boolean().default(false) }),
       async run(context) {
         try {
+          const CacheAdmin = await import("./CacheAdmin.ts")
           const index = await openPackageIndex(context.options, config)
           return await CacheAdmin.remove({
             root: index.root,
@@ -2034,6 +2043,7 @@ const makeCommands = (config: RuntimeConfig) =>
           alias: { workspace: "w" },
           async run(context) {
             try {
+              const NixExport = await import("./NixExport.ts")
               return await NixExport.exportGraph(await openPackageIndex(context.options, config), context.options.check)
             } catch (cause) {
               return context.error({ code: "nix_export_failed", exitCode: 1, message: failureText(context, cause) })
@@ -2259,6 +2269,7 @@ const makeCommands = (config: RuntimeConfig) =>
       alias: { workspace: "w", jobs: "j" },
       async run(context) {
         try {
+          const TestUnits = await import("./TestUnits.ts")
           const index = await openPackageIndex(context.options, config)
           const outcome = await TestUnits.command({
             ...context.options,
@@ -2350,6 +2361,7 @@ const makeCommands = (config: RuntimeConfig) =>
               ? []
               : ["--results-file", NodePath.resolve(context.options.workspace, context.options.resultsFile)])
           ]
+          const Watch = await import("./Watch.ts")
           const streams = terminalsOf(config)
           // Every cycle is a fresh build CLI; it asks this process's approval store.
           const result = await ApprovalBridge.withBridge(config.approvals, (approvals) =>
@@ -2525,6 +2537,7 @@ const makeCommands = (config: RuntimeConfig) =>
       }),
       alias: { workspace: "w" },
       async run(context) {
+        const TrustedReview = await import("./TrustedReview.ts")
         let result: Awaited<ReturnType<typeof TrustedReview.run>>
         try {
           result = await TrustedReview.run({
@@ -2650,6 +2663,7 @@ const makeCommands = (config: RuntimeConfig) =>
       alias: { workspace: "w" },
       async run(context) {
         try {
+          const TargetIndex = await import("./TargetIndex.ts")
           const index = await openPackageIndex(context.options, config)
           const listing = await TargetIndex.build(index, context.args.pattern, environmentOf(config), config.signal)
           return present(context, config, listing, (style) => TargetIndex.text(listing, style))

@@ -4104,7 +4104,7 @@ const executeWith = (
           // The format that holds a file's time to the nanosecond: two files written within one second keep
           // their order when they are put back.
           "\"$1\" --format=posix -C \"$3\" --no-recursion --null -T \"$2.inside\" -cf \"$2.part\" && " +
-          "\"$1\" --format=posix -P --no-recursion --null -T \"$2.beside\" -rf \"$2.part\" && " +
+          "{ [ ! -s \"$2.beside\" ] || \"$1\" --format=posix -P --no-recursion --null -T \"$2.beside\" -rf \"$2.part\"; } && " +
           "{ [ -z \"$4\" ] || \"$1\" --format=posix -C \"$4\" --no-recursion --null -T \"$2.machine\" " +
           "-cf \"$2.machine.tar\"; } && " +
           "mv \"$2.part\" \"$2.tar\"",
