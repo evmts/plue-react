@@ -60775,9 +60775,18 @@
     "dependencies": [
       "//demos:ciCliWalkthrough",
       "//demos:ciInventory",
+      "//demos:confinementSecurityWalkthrough",
+      "//demos:debuggerTimeTravelUi",
+      "//demos:decomposeRenderWalkthrough",
+      "//demos:durableFlowsCrashResume",
       "//demos:giftsLeanFuzzWalkthrough",
+      "//demos:mcpAgenticLoop",
+      "//demos:mvpWorkbenchTour",
       "//demos:onboardingToPayingFunnel",
-      "//demos:predictorSgrdWalkthrough"
+      "//demos:predictorSgrdWalkthrough",
+      "//demos:shCloudCiLive",
+      "//demos:smthrsBuildCli",
+      "//demos:tuiWorkbenchVhs"
     ],
     "source": {
       "file": "demos/PACKAGE.ts"
@@ -60883,6 +60892,170 @@
     }
   },
   {
+    "label": "//demos:confinementSecurityWalkthrough",
+    "package": "demos",
+    "name": "confinementSecurityWalkthrough",
+    "rule": "Shell.Build",
+    "kinds": [
+      "build"
+    ],
+    "summary": "Render 1080p narrated code-walkthrough video for SafeFs, Replay Jail, SecretProxy, and JobKeeper.",
+    "exclusive": true,
+    "cacheable": false,
+    "inputs": [
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/targets/src/SafeFs.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/ci/src/replay/Jail.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/ci/src/replay/Confine.vibe"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/targets/src/SecretProxy.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/targets/src/JobKeeper.ts"
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "demos/PACKAGE.ts"
+    }
+  },
+  {
+    "label": "//demos:debuggerTimeTravelUi",
+    "package": "demos",
+    "name": "debuggerTimeTravelUi",
+    "rule": "Shell.Build",
+    "kinds": [
+      "build"
+    ],
+    "summary": "Record narrated Playwright UI demo of apps/debugger loopback time-travel trace inspector.",
+    "exclusive": true,
+    "cacheable": false,
+    "inputs": [
+      {
+        "kind": "file",
+        "path": "apps/debugger/bin/smithers-debugger.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "apps/debugger/src/Server.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/debugger/src/Catalog.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/debugger/src/main.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/debugger/examples/release.vibe"
+      },
+      {
+        "kind": "file",
+        "path": "apps/debugger/examples/audit.vibe"
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "demos/PACKAGE.ts"
+    }
+  },
+  {
+    "label": "//demos:decomposeRenderWalkthrough",
+    "package": "demos",
+    "name": "decomposeRenderWalkthrough",
+    "rule": "Shell.Build",
+    "kinds": [
+      "build"
+    ],
+    "summary": "Render 1080p narrated code-walkthrough video for static analysis, decompose, and Render.ts.",
+    "exclusive": true,
+    "cacheable": false,
+    "inputs": [
+      {
+        "kind": "file",
+        "path": "packages/ci/src/decompose/Plan.vibe"
+      },
+      {
+        "kind": "file",
+        "path": "packages/ci/src/decompose/Runners.vibe"
+      },
+      {
+        "kind": "file",
+        "path": "packages/ci/src/decompose/Split.vibe"
+      },
+      {
+        "kind": "file",
+        "path": "packages/ci/src/decompose/Tsc.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/ci/src/generate/Render.ts"
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "demos/PACKAGE.ts"
+    }
+  },
+  {
+    "label": "//demos:durableFlowsCrashResume",
+    "package": "demos",
+    "name": "durableFlowsCrashResume",
+    "rule": "Shell.Build",
+    "kinds": [
+      "build"
+    ],
+    "summary": "Record narrated API E2E demo of real SIGKILL crash-resume over SQLite FlowEngine journal.",
+    "exclusive": true,
+    "cacheable": false,
+    "inputs": [
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/engine/src/FlowProxy.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/engine-store/src/EngineStore.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/engine-store/src/DurableEngineState.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/engine-store/src/StepBoundary.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/journal/src/index.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/flow/src/index.ts"
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "demos/PACKAGE.ts"
+    }
+  },
+  {
     "label": "//demos:giftsLeanFuzzWalkthrough",
     "package": "demos",
     "name": "giftsLeanFuzzWalkthrough",
@@ -60954,6 +61127,88 @@
       {
         "kind": "file",
         "path": "demos/dprint.json"
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "demos/PACKAGE.ts"
+    }
+  },
+  {
+    "label": "//demos:mcpAgenticLoop",
+    "package": "demos",
+    "name": "mcpAgenticLoop",
+    "rule": "Shell.Build",
+    "kinds": [
+      "build"
+    ],
+    "summary": "Record narrated API/MCP E2E demo of smithers-ci stdio MCP server and programmatic CI JSON APIs.",
+    "exclusive": true,
+    "cacheable": false,
+    "inputs": [
+      {
+        "kind": "file",
+        "path": "packages/ci/bin/smithers-ci.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/ci/src/mcp/Server.vibe"
+      },
+      {
+        "kind": "file",
+        "path": "packages/ci/src/mcp/Cell.vibe"
+      },
+      {
+        "kind": "file",
+        "path": "packages/ci/src/cli/LocalReport.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/ci/src/cli/Saved.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/ci/src/cli/SavedProgram.vibe"
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "demos/PACKAGE.ts"
+    }
+  },
+  {
+    "label": "//demos:mvpWorkbenchTour",
+    "package": "demos",
+    "name": "mvpWorkbenchTour",
+    "rule": "Shell.Build",
+    "kinds": [
+      "build"
+    ],
+    "summary": "Render 1080p narrated walkthrough of apps/mvp local-first workbench and Lean 4 state proofs.",
+    "exclusive": true,
+    "cacheable": false,
+    "inputs": [
+      {
+        "kind": "file",
+        "path": "lean/smithers-state/SmithersState/Sync.lean"
+      },
+      {
+        "kind": "file",
+        "path": "lean/smithers-state/SmithersState/Chat.lean"
+      },
+      {
+        "kind": "file",
+        "path": "lean/smithers-state/SmithersState/PlanTree.lean"
+      },
+      {
+        "kind": "file",
+        "path": "apps/mvp/src/outbox.vibe"
+      },
+      {
+        "kind": "file",
+        "path": "apps/mvp/src/bootStages.vibe"
       }
     ],
     "outputs": [],
@@ -61076,6 +61331,100 @@
     }
   },
   {
+    "label": "//demos:shCloudCiLive",
+    "package": "demos",
+    "name": "shCloudCiLive",
+    "rule": "Shell.Build",
+    "kinds": [
+      "build"
+    ],
+    "summary": "Record narrated Playwright UI demo of apps/sh landing, /pricing calculator, and live /ci DAG.",
+    "exclusive": true,
+    "cacheable": false,
+    "inputs": [
+      {
+        "kind": "file",
+        "path": "apps/sh/index.html"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/pricing.html"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/ci.html"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/src/ui/LandingView.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/src/ui/pricing.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/src/ui/CiPage.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/src/ui/CiLayout.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/src/protocol/CiRun.ts"
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "demos/PACKAGE.ts"
+    }
+  },
+  {
+    "label": "//demos:smthrsBuildCli",
+    "package": "demos",
+    "name": "smthrsBuildCli",
+    "rule": "Shell.Build",
+    "kinds": [
+      "build"
+    ],
+    "summary": "Record narrated VHS CLI demo of smthrs init, build, and content-addressed cache-hit replay.",
+    "exclusive": true,
+    "cacheable": false,
+    "inputs": [
+      {
+        "kind": "file",
+        "path": "packages/smithers/bin/smithers.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/src/Init.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/src/Cli.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/src/Planner.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/src/Cache.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/src/Executor.ts"
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "demos/PACKAGE.ts"
+    }
+  },
+  {
     "label": "//demos:test",
     "package": "demos",
     "name": "test",
@@ -61132,6 +61481,41 @@
       {
         "kind": "file",
         "path": "demos/PACKAGE.ts"
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "demos/PACKAGE.ts"
+    }
+  },
+  {
+    "label": "//demos:tuiWorkbenchVhs",
+    "package": "demos",
+    "name": "tuiWorkbenchVhs",
+    "rule": "Shell.Build",
+    "kinds": [
+      "build"
+    ],
+    "summary": "Record narrated VHS PTY demo of apps/tui native OpenTUI terminal workbench.",
+    "exclusive": true,
+    "cacheable": false,
+    "inputs": [
+      {
+        "kind": "file",
+        "path": "apps/tui/src/app.tsx"
+      },
+      {
+        "kind": "file",
+        "path": "apps/tui/src/main.tsx"
+      },
+      {
+        "kind": "file",
+        "path": "apps/tui/src/host.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/tui/e2e/main-view-fixture.tsx"
       }
     ],
     "outputs": [],
