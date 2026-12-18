@@ -133,14 +133,13 @@ async function request(url, options = {}, kv = false) {
   return { status: 200, data: JSON.parse(Buffer.concat(body).toString()) }
 }
 
-async function live(name) {
+export async function live(name, read = request) {
   const start = performance.now()
-  const { status, data, json } = await request(endpoints[name])
+  const { status, data, json } = await read(endpoints[name])
   const ms = Math.round(performance.now() - start)
   if (name === "public") return probes(data, Date.now())
   const ok = name === "sessions" || name === "billing" ? status === 401 && json === true :
-    status === 200 && data?.ok === true && (name !== "hub" || data.service === "smithers-sh") &&
-    (name !== "cloudApi" || data.service === "smithers")
+    status === 200 && data?.ok === true && (name !== "hub" || data.service === "smithers-sh")
   return { ok, status, ms }
 }
 

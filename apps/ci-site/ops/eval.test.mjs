@@ -35,7 +35,8 @@ async function runObserver(t, verify) {
                 messages.push({ id: request.headers.get("Idempotency-Key"), body: await request.json() })
                 return Response.json({ id: receipt(messages.length) })
               }
-              if (url.pathname === "/api/health") return Response.json({ ok: true, service: url.hostname === "smithers.sh" ? "smithers-sh" : "smithers" })
+              if (url.hostname === "api.smithers.sh" && url.pathname === "/api/health") return Response.json({ ok: true })
+              if (url.pathname === "/api/health") return Response.json({ ok: true, service: "smithers-sh" })
               if (url.hostname === "build.smithers.sh") return Response.json({ ok: true })
               if (url.hostname === "smithers.sh") return Response.json({ private: "must-not-appear" }, { status: 401 })
               if (url.pathname === "/api/inquiries") return new Response(null, { status: 400 })

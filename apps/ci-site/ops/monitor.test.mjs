@@ -8,7 +8,7 @@ const minute = 60000
 const now = Date.parse("2026-12-17T12:00:00Z")
 function cloudResponse(url) {
   if (url === "https://smithers.sh/api/health") return Response.json({ ok: true, service: "smithers-sh" })
-  if (url === "https://api.smithers.sh/api/health") return Response.json({ ok: true, service: "smithers" })
+  if (url === "https://api.smithers.sh/api/health") return Response.json({ ok: true })
   if (url === "https://build.smithers.sh/healthz") return Response.json({ ok: true })
   if (url === "https://smithers.sh/api/cloud" || url === "https://smithers.sh/api/billing/account")
     return Response.json({ detail: "sensitive" }, { status: 401 })

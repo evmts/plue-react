@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { DatabaseSync } from "node:sqlite"
 import test from "node:test"
-import { assess, canary, deployment, metrics, probes, record, latest, providerRead } from "./cloud-health.mjs"
+import { assess, canary, deployment, live, metrics, probes, record, latest, providerRead } from "./cloud-health.mjs"
 
 const start = Date.parse("2026-12-18T05:00Z")
 const step = 300_000
@@ -236,6 +236,22 @@ test("malformed mail status collections stay unknown and old unauthorized rows c
   assert.equal(probes({ ...base, statuses: {} }, start, true).mail, undefined)
   assert.equal(probes({ ...base, statuses: [{ status: "unauthorized", n: 2 }] }, start, true).mail.rejected, 2)
   assert.equal(probes({ ...base, statuses: [{ status: "rejected", n: 1 }, { status: "rejected", n: 1 }] }, start, true).mail, undefined)
+})
+
+test("Cloud checks match the canary contract and reject sign-in redirects or HTML errors", async () => {
+  const probe = (name, response) => live(name, async () => response)
+  const plain = { status: 200, data: { ok: true } }
+  assert.equal((await probe("cloudApi", plain)).ok, true)
+  assert.equal((await probe("cloudApi", { ...plain, status: 502 })).ok, false)
+  assert.equal((await probe("hub", plain)).ok, false)
+  assert.equal((await probe("hub", { status: 200, data: { ok: true, service: "smithers-sh" } })).ok, true)
+  for (const name of ["billing", "sessions"]) {
+    for (const status of [200, 302, 401, 403, 502]) {
+      for (const json of [true, false]) {
+        assert.equal((await probe(name, { status, json })).ok, status === 401 && json)
+      }
+    }
+  }
 })
 
 test("a healthy Hub cannot mask the API and cron ticks do not have HTTP responses", () => {
