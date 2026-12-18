@@ -7,6 +7,8 @@ Your agent can check an edit before pushing. Smithers selects the tests
 that depend on the changed files, runs them once and exits. Keep your
 required CI jobs in place.
 
+{{affected}}
+
 ## Try it with pnpm
 
 Start in a clean, trusted checkout of WhatsABI, Effect or T3 Code with

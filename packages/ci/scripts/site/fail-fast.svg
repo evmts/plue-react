@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 236" role="img" aria-labelledby="fail-fast-title" class="fail-fast-anim">
+  <title id="fail-fast-title">Animation comparing Usual CI and Smithers CI. Smithers CI first reorders the high-risk cart test to the front, then runs it immediately to fail sooner while reusing unchanged checks.</title>
+  <rect x="1" y="1" width="518" height="234" rx="12" fill="var(--surface)" stroke="var(--line)"/>
+  <g font-family="Geist, Arial, sans-serif" font-size="13" font-weight="550">
+    <text x="20" y="30" fill="var(--muted)">Usual CI</text>
+    <text x="500" y="30" text-anchor="end" fill="var(--muted)" font-weight="450">Runs every check in fixed order</text>
+  </g>
+  <g transform="translate(20 42)">
+    <rect x="0" y="0" width="480" height="44" rx="8" fill="var(--wash)" stroke="var(--line)"/>
+    <g class="ff-u1">
+      <rect x="6" y="6" width="108" height="32" rx="6" fill="var(--paper)" stroke="var(--rule)"/>
+      <text x="60" y="26" text-anchor="middle" font-family="var(--mono)" font-size="12" fill="var(--lead)">build</text>
+    </g>
+    <g class="ff-u2">
+      <rect x="120" y="6" width="96" height="32" rx="6" fill="var(--paper)" stroke="var(--rule)"/>
+      <text x="168" y="26" text-anchor="middle" font-family="var(--mono)" font-size="12" fill="var(--lead)">lint</text>
+    </g>
+    <g class="ff-u3">
+      <rect x="222" y="6" width="126" height="32" rx="6" fill="var(--paper)" stroke="var(--rule)"/>
+      <text x="285" y="26" text-anchor="middle" font-family="var(--mono)" font-size="12" fill="var(--lead)">profile.test</text>
+    </g>
+    <g class="ff-u4">
+      <rect x="354" y="6" width="120" height="32" rx="6" fill="color-mix(in srgb, var(--bad) 12%, var(--paper))" stroke="var(--bad)"/>
+      <text x="414" y="26" text-anchor="middle" font-family="var(--mono)" font-size="12" font-weight="600" fill="var(--bad)">✕ cart.test</text>
+    </g>
+    <rect class="ff-scan-usual" x="6" y="4" width="3" height="36" rx="1.5" fill="var(--ink)"/>
+  </g>
+  <path d="M20 108h480" stroke="var(--line)" stroke-dasharray="3 4"/>
+  <g font-family="Geist, Arial, sans-serif" font-size="13" font-weight="580">
+    <text x="20" y="132" fill="var(--green)">Smithers CI</text>
+    <text x="500" y="132" text-anchor="end" fill="var(--green)" font-weight="500">Reorders risky check first · Reuses unchanged</text>
+  </g>
+  <g transform="translate(20 148)">
+    <rect x="0" y="0" width="480" height="44" rx="8" fill="var(--wash)" stroke="var(--line)"/>
+    <g class="ff-s2">
+      <rect x="132" y="6" width="108" height="32" rx="6" fill="var(--soft)" stroke="var(--green)" stroke-dasharray="4 3"/>
+      <text x="186" y="26" text-anchor="middle" font-family="var(--mono)" font-size="12" fill="var(--green)">✓ build</text>
+    </g>
+    <g class="ff-s3">
+      <rect x="246" y="6" width="96" height="32" rx="6" fill="var(--soft)" stroke="var(--green)" stroke-dasharray="4 3"/>
+      <text x="294" y="26" text-anchor="middle" font-family="var(--mono)" font-size="12" fill="var(--green)">✓ lint</text>
+    </g>
+    <g class="ff-s4">
+      <rect x="348" y="6" width="126" height="32" rx="6" fill="var(--soft)" stroke="var(--green)" stroke-dasharray="4 3"/>
+      <text x="411" y="26" text-anchor="middle" font-family="var(--mono)" font-size="12" fill="var(--green)">✓ profile.test</text>
+    </g>
+    <g class="ff-s1">
+      <rect x="6" y="6" width="120" height="32" rx="6" fill="color-mix(in srgb, var(--bad) 12%, var(--paper))" stroke="var(--bad)" stroke-width="1.5"/>
+      <text x="66" y="26" text-anchor="middle" font-family="var(--mono)" font-size="12" font-weight="600" fill="var(--bad)">✕ cart.test</text>
+    </g>
+    <rect class="ff-scan-smithers" x="6" y="4" width="3" height="36" rx="1.5" fill="var(--green)"/>
+  </g>
+  <g class="ff-callout" font-family="Geist, Arial, sans-serif" font-size="12" font-weight="550">
+    <line x1="146" y1="198" x2="146" y2="218" stroke="var(--green)" stroke-width="1.5"/>
+    <line x1="494" y1="198" x2="494" y2="218" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="3 3"/>
+    <line x1="150" y1="210" x2="490" y2="210" stroke="var(--green)" stroke-width="1.5"/>
+    <rect x="253" y="200" width="136" height="20" rx="10" fill="var(--soft)"/>
+    <text x="321" y="214" text-anchor="middle" fill="var(--green)">Failure caught sooner</text>
+  </g>
+</svg>

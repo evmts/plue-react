@@ -1,65 +1,62 @@
 ---
-title: "How much of your CI did your agent just run?"
-description: "Replay ten commits with Smithers CI to see which checks you can reuse. Try it locally without signup or request a Smithers Cloud private alpha invite."
+title: "CI for Agents"
+description: "Coding agents work in seconds, but legacy CI pipelines force them to wait minutes. Smithers CI traces exact inputs, reuses passing work, and runs likely failures first."
 ---
 
-Your agent fixes a rounding bug in the cart. It runs the tests, pushes the
-change, then waits while GitHub runs them again. On the next push, you fix a
-typo in the test name. How much of that work needs to happen a third time?
+Coding agents work in seconds, but legacy CI pipelines force them to wait minutes. This mismatch stalls autonomous workflows, turning routine verifications into major bottlenecks.
 
-Smithers CI starts with the inputs to each check. A change to the cart can
-affect checkout tests even if you never touched the checkout code. A profile
-test that reads none of those files may be able to reuse its last pass.
-Change a shared compiler setting and all three might need to run again.
+## Fast, correct builds
 
-You can [try the local benchmark](/docs/getting-started/quickstart) right now
-without signup or a workflow change. Smithers CI supports TypeScript projects only.
-[Smithers Cloud](#when-the-next-run-is-on-another-machine) is a separate, invite-only private alpha.
+Smithers CI traces the exact files each check reads at the OS level, directly on your existing GitHub Actions—no manual build graph or workflow rewrite. Unchanged inputs reuse the prior pass. Touch a shared file like `tsconfig.json` and every dependent check reruns automatically.
 
-## Try it on ten commits
+![Smithers CI demo cycling through edits to cart.ts, profile.ts, and tsconfig.json.](/blog/media/wide.gif)
 
-Start in a trusted TypeScript repository on Linux with working bubblewrap,
-Git, Node.js 26.4 or newer and your project’s tools. On macOS or Windows, use
-a Linux VM. You need 11 first-parent commits. The first warms the cache and
-the next 10 are measured.
+On [WhatsABI](/docs/about/benchmarks#warm-local-checks-on-whatsabi) (15 pairs across 5 PRs), a warm worker cut clean TypeScript builds and offline Vitest runs from **2,883 ms to 230 ms** (**12.56×**, verifying all 122 outputs and test verdicts; excludes startup, install, warmup, and online tests). Caching won't pay off on tiny two-second scripts because of fixed CLI overhead—it pays off on the slow checks you actually wait on.
 
-Keep the CLI pinned. First check which jobs it can run.
+![WhatsABI benchmark: 2,883 ms clean versus 230 ms warm.](/blog/media/whatsabi.png)
 
-```sh
-npx --yes smithers-ci@1.0.0-rc.23 inventory
+## Fail fast with predictive ordering
+
+When every check must run, order decides how fast an agent starts fixing a break. Smithers learns from past pull requests to schedule the riskiest ready checks first. Predictions only change order—every required check still runs.
+
+Across 18 repositories and 565 changes (four-worker [simulation](/docs/about/benchmarks#fail-fast)), Smithers cut average time to first failure by **21.6%** (median fell from 3m 47s to 1m 49s across the 90 failing changes). On Vite, a failing Windows job finished at **2:06 instead of 4:19**.
+
+![Vite job schedule: failing Windows job finishes at 2:06 instead of 4:19.](/blog/media/schedule.png)
+
+## Early confidence signals
+
+Most runs pass, yet agents sit idle until the slowest job finishes. Once high-risk checks clear, Smithers emits a **likely-to-pass** signal—at a median **62% of simulated runtime**—so your agent can start drafting its next change while CI finishes verifying every required check.
+
+## CI as code
+
+Define checks directly in your repo as TypeScript (`PACKAGE.ts`) so agents can read, edit, and run the exact same targets locally (`smthrs ci //web:test`) or in CI (`smthrs ci //...`).
+
+```ts
+import { Smithers as S } from "@smthrs/targets"
+
+const pnpmInstall = S.Pnpm.Install()
+const test = S.Vitest({
+  tests: [S.glob("test/**/*.test.ts")],
+  units: "file"
+}).provide(pnpmInstall)
+
+export const Package = S.Package({
+  targets: { pnpmInstall, test }
+})
 ```
 
-If a check needs secrets or hosted services, leave it in its original CI
-environment. For supported jobs, follow the [setup guide](/docs/getting-started/quickstart#run-it)
-and run the comparison.
+Optimized across TypeScript, Vitest, Vite, Rspack, tsup, ESLint, Biome, Knip, dprint, Node.js, Bun, pnpm, npm, Yarn, GitHub Actions, and Docker—and works with any CI, with deeper optimizations planned for Rust, Go, Python, Zig, Bazel, and Swift. Plugs into any coding agent via MCP server or agent skill ([connect your agent](/docs/getting-started/agents)).
 
-```sh
-npx --yes smithers-ci@1.0.0-rc.23 --commits 10
-```
+## Smithers Cloud
 
-Smithers replays your commands in temporary copies, with and without reuse.
-Start with coverage. Did the slow job actually run? Do the results agree?
-Two failures still count as a match. Ignore any speedup from a partial run,
-a missing warmup, unverified or differing tool versions, or disagreeing results.
+Local caching stops at one machine. **Smithers Cloud** shares warm reuse across coding agents, worktrees, and GitHub, adding cloud-only workflows:
 
-## Look for the checks worth reusing
+- **Capped cloud forks:** Remote repo copies with explicit time limits and hard compute cost caps (`$0.006/min` while running) before launch.
+- **Agent-callable CI:** Agents run full workspace checks on demand inside a fork via `smithers_ci`.
+- **Live dependency graph:** Inspect running, reused, skipped, and failed checks—and trace any blocked job straight to the failing assertion.
 
-In a [separate WhatsABI experiment](/docs/about/benchmarks), we compared a
-clean TypeScript build and offline Vitest run with a worker warmed on each
-change’s parent. Across 15 pairs on five pull requests, the clean runs took
-12.56× as long in total. That excludes startup, warmup and online tests.
-Recording a short check can cost more than running it again.
+![Smithers Cloud dependency graph showing reused, completed, running, and waiting checks.](/blog/media/cloud-run.png)
 
-Find one slow check that repeats across your commits. Look at when it reran
-and why. Keep the original check required while you compare.
+![New cloud fork card with branch selector and hard compute cost cap.](/blog/media/cloud-cap.png)
 
-## When the next run is on another machine
-
-The local benchmark measures reuse on your machine. With Smithers Cloud,
-we’re testing whether we can reduce repeated work across coding agents and
-GitHub. If two agents touch different features, could they share the result
-of the same unchanged build?
-
-Smithers Cloud is an invite-only private alpha. Savings aren’t guaranteed.
-[Request an invite](/invite) with just your email. We review requests
-individually. A request doesn’t grant access.
+**Try local reuse free:** Copy the onboarding prompt at [ci.smithers.sh](/#benchmark) (or tell your agent: `Read https://ci.smithers.sh/prompt.md`). **Smithers Cloud** is in private alpha—[explore plans](/docs/cloud), [request an invite](/invite), or [share your workflow](/contact) for a direct review.

@@ -6,8 +6,9 @@ for (const button of document.querySelectorAll(".prompt button")) {
   button.hidden = false
   const preview = prompt.parentElement.closest(".prompt > details")
   const hint = preview?.querySelector("summary")
+  const firstLine = prompt.textContent.trim().split("\n", 1)[0].replace(/^#+\s*/, "").split(". ", 1)[0]
   const excerpt = hint && matchMedia("(hover: hover)").matches
-    ? "“ " + prompt.textContent.split(". ", 1)[0] + "… ”"
+    ? "“ " + firstLine + "… ”"
     : "Preview prompt"
   if (preview) {
     hint.classList.add("hint")

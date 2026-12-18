@@ -55,3 +55,25 @@ Before enabling traffic, check the signed-in account response for `sponsored: tr
 | `STRIPE_WEBHOOK_SECRET` | none | Stripe webhook signing secret (`whsec_...`) |
 | `STRIPE_API_URL` | `https://api.stripe.com` | Stripe API base URL (overridable for tests) |
 | `COMPUTE_PRICE_MULTIPLIER` | `2` | Multiplier over Cloudflare Containers base rate |
+
+## Subscription tiers & bundled decision models (Cloudflare Clef)
+
+Target self-serve subscription tiers align with coding-agent subscriptions while bundling generous decision-model usage (powered by Cloudflare Workers AI `@cf/cloudflare/clef-flash` and `@cf/cloudflare/clef`) for structured `yes`/`no` workflow gates, PR review triggers, and test triage without requiring a separate Jev subscription.
+
+### Unit economics (official Cloudflare Workers AI rates, Dec 2026)
+
+| Model | Input / 1M tokens | Output | Notes |
+|---|---:|---:|---|
+| `@cf/cloudflare/clef-flash` | `$0.038` | `$0` | Fast decision model; ~250 decisions per 1M tokens at 4k tokens/decision (`$0.15` per 1,000 decisions) |
+| `@cf/cloudflare/clef` | `$0.240` | `$0` | 65k context, vision-capable, zero data retention; `$0.96` per 1,000 decisions at 4k tokens/decision |
+
+### Tier caps (bounded at <= 12% max decision-model COGS)
+
+| Tier | Monthly price | Included `clef-flash` cap | Max `clef-flash` COGS | Included `clef` cap | Max `clef` COGS |
+|---|---:|---:|---:|---:|---:|
+| **Free** | `$0` | Bring your own | `$0.00` | Bring your own | `$0.00` |
+| **Starter** | `$20 / mo` | `50M` input tokens (~12.5k decisions) | `$1.90` (9.5%) | `10M` input tokens (~2.5k decisions) | `$2.40` (12.0%) |
+| **Pro** | `$200 / mo` | `500M` input tokens (~125k decisions) | `$19.00` (9.5%) | `100M` input tokens (~25k decisions) | `$24.00` (12.0%) |
+| **Enterprise** | `Custom` | Custom volume | Custom | Custom volume | Custom |
+
+*Implementation status:* Public pricing tables (`ci.smithers.sh`) show Free / Starter (`$20/mo`) / Pro (`$200/mo`) / Enterprise. Recurring Stripe subscription prices (`$20` and `$200`) and the Workers AI Clef adapter + monthly token meter in `ChatApi` still need to be wired before migrating off the current `$0.006/min` top-up packs.

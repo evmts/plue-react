@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 228" role="img" aria-labelledby="byoa-diagram-title" class="byoa-anim">
+  <title id="byoa-diagram-title">Any coding agent connects to Smithers CI through either the MCP server or the agent skill to run affected checks, reuse passing results, and fail fast.</title>
+  <rect x="1" y="1" width="518" height="226" rx="12" fill="var(--surface)" stroke="var(--line)"/>
+  <g fill="none" stroke="var(--rule)" stroke-width="1.5" stroke-linecap="round">
+    <path d="M144 46h28q12 0 12 12v34q0 12 12 12h16"/>
+    <path d="M144 92h28q12 0 12 12h28"/>
+    <path d="M144 138h28q12 0 12-12v-10q0-12 12-12h16"/>
+    <path d="M144 184h28q12 0 12-12v-56q0-12 12-12h16"/>
+  </g>
+  <g fill="none" stroke="var(--green)" stroke-width="2" stroke-linecap="round" class="byoa-pulses">
+    <path class="byoa-flow-1" d="M144 46h28q12 0 12 12v34q0 12 12 12h16"/>
+    <path class="byoa-flow-2" d="M144 92h28q12 0 12 12h28"/>
+    <path class="byoa-flow-3" d="M144 138h28q12 0 12-12v-10q0-12 12-12h16"/>
+    <path class="byoa-flow-4" d="M144 184h28q12 0 12-12v-56q0-12 12-12h16"/>
+  </g>
+  <g fill="none" stroke="var(--green)" stroke-width="1.8" stroke-linecap="round">
+    <path d="M336 90h38"/>
+    <path d="M336 138h38"/>
+    <path d="M368 85l6 5-6 5"/>
+    <path d="M368 133l6 5-6 5"/>
+    <path class="byoa-out-1" d="M336 90h38" stroke-width="2.4"/>
+    <path class="byoa-out-2" d="M336 138h38" stroke-width="2.4"/>
+  </g>
+  <g font-family="Geist, Arial, sans-serif" font-size="12.5" font-weight="540" fill="var(--ink)">
+    <g class="byoa-a1" transform="translate(20 28)">
+      <rect width="124" height="36" rx="8" fill="var(--paper)" stroke="var(--line)"/>
+      <circle cx="18" cy="18" r="5" fill="var(--green)"/>
+      <text x="32" y="22">Claude Code</text>
+    </g>
+    <g class="byoa-a2" transform="translate(20 74)">
+      <rect width="124" height="36" rx="8" fill="var(--paper)" stroke="var(--line)"/>
+      <circle cx="18" cy="18" r="5" fill="var(--ink)"/>
+      <text x="32" y="22">Codex</text>
+    </g>
+    <g class="byoa-a3" transform="translate(20 120)">
+      <rect width="124" height="36" rx="8" fill="var(--paper)" stroke="var(--line)"/>
+      <circle cx="18" cy="18" r="5" fill="var(--green)" opacity=".75"/>
+      <text x="32" y="22">Cursor / Pi</text>
+    </g>
+    <g class="byoa-a4" transform="translate(20 166)">
+      <rect width="124" height="36" rx="8" fill="var(--paper)" stroke="var(--line)" stroke-dasharray="3 3"/>
+      <circle cx="18" cy="18" r="5" fill="var(--muted)"/>
+      <text x="32" y="22" fill="var(--lead)">Any agent</text>
+    </g>
+  </g>
+  <g class="byoa-mcp" transform="translate(212 62)">
+    <rect width="124" height="48" rx="10" fill="var(--soft)" stroke="var(--green)" stroke-width="1.5"/>
+    <text x="62" y="22" text-anchor="middle" font-family="var(--mono)" font-size="12" font-weight="600" fill="var(--green)">MCP Server</text>
+    <text x="62" y="38" text-anchor="middle" font-family="Geist, Arial, sans-serif" font-size="11" fill="var(--lead)">Tools &amp; status</text>
+  </g>
+  <g class="byoa-skill" transform="translate(212 118)">
+    <rect width="124" height="48" rx="10" fill="var(--paper)" stroke="var(--rule)" stroke-width="1.5"/>
+    <text x="62" y="22" text-anchor="middle" font-family="var(--mono)" font-size="12" font-weight="600" fill="var(--ink)">Agent Skill</text>
+    <text x="62" y="38" text-anchor="middle" font-family="Geist, Arial, sans-serif" font-size="11" fill="var(--lead)">$smithers-ci</text>
+  </g>
+  <g transform="translate(376 48)">
+    <rect width="124" height="132" rx="12" fill="var(--wash)" stroke="var(--ink)" stroke-width="1.5"/>
+    <text x="62" y="30" text-anchor="middle" font-family="Geist, Arial, sans-serif" font-size="14" font-weight="620" fill="var(--ink)">Smithers CI</text>
+    <g class="byoa-cap-1">
+      <rect x="14" y="44" width="96" height="22" rx="5" fill="var(--soft)"/>
+      <text x="62" y="59" text-anchor="middle" font-family="var(--mono)" font-size="11" fill="var(--green)">✓ Reuse passes</text>
+    </g>
+    <g class="byoa-cap-2">
+      <rect x="14" y="72" width="96" height="22" rx="5" fill="var(--paper)" stroke="var(--line)"/>
+      <text x="62" y="87" text-anchor="middle" font-family="var(--mono)" font-size="11" fill="var(--ink)">⚡ Fail fast</text>
+    </g>
+    <g class="byoa-cap-3">
+      <rect x="14" y="100" width="96" height="22" rx="5" fill="var(--paper)" stroke="var(--line)"/>
+      <text x="62" y="115" text-anchor="middle" font-family="var(--mono)" font-size="11" fill="var(--lead)">⛨ Sandboxed</text>
+    </g>
+  </g>
+</svg>

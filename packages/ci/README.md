@@ -1,119 +1,104 @@
-# smithers-ci
+# Smithers CI
 
-Smithers CI supports TypeScript projects only.
-Compare recent commits with and without caching. Use a trusted checkout on
-Linux with working bubblewrap and the tools your project needs. Replay can
-run install scripts, download dependencies and execute tests from your history.
+**Fail fast. Reuse work.**
+Fast, correct CI. Bring your own agent.
 
-```sh
-bunx smithers-ci@1.0.0-rc.23 --commits 10
+Smithers CI specializes in TypeScript projects and works with any CI—starting with TypeScript and expanding deeper optimizations to more ecosystems (Rust, Go, Python, Zig, Bazel, Swift).
+
+- **Reuse passing checks:** Skip unchanged checks and reuse passing results only when exact inputs match.
+- **Find likely failures sooner:** Run high-risk checks first using past PRs. Predictions never skip required checks.
+- **Start drafting while CI runs:** Start the next task while CI finishes. Merge only after every required check passes.
+- **Bring your own agent:** Plugs into Claude Code, Codex, Cursor, OpenCode, Pi, Gemini CLI, Copilot, or Windsurf via MCP server or agent skill (`$smithers-ci`).
+- **Configure CI as code:** Type-safe CI pipelines in TypeScript (`PACKAGE.ts`) that run identically locally and in CI—no YAML.
+
+Website & docs: [ci.smithers.sh](https://ci.smithers.sh)
+
+---
+
+## Onboard with your coding agent
+
+Paste this into any coding agent:
+
+```text
+Read https://ci.smithers.sh/prompt.md and follow it to onboard me onto Smithers CI in this repository.
 ```
 
-Keep the version pin. If npm’s `latest` tag points to `0.0.0`, that bootstrap
-package has no executable.
+---
 
-For a full run, fetch at least 11 first-parent commits. Smithers uses the
-oldest of those 11 for warmup and measures the next ten.
+## Manual setup
 
-Replay runs the supported jobs from GitHub Actions, Makefiles, Justfiles
-or `package.json` in temporary copies. Check the measured jobs, failures,
-skips and mismatches before comparing times. A short check can take longer to
-record than to repeat. A mismatch with the baseline returns exit code `1`.
+Prerequisites: Linux with working `bubblewrap` (or a Linux VM on macOS/Windows), Git, and Node.js 26.4+. Run only on repositories and commit history you trust (for untrusted code, see [untrusted repositories](docs/about/untrusted.md)).
 
-Both `setup` and `apply` can write CI files. Review the generated workflow
-and `.smithers/ci/NOT-REPRODUCED.txt` if present. Keep the original checks
-required until you have compared coverage and outcomes.
-
-**Before enabling caching**, review environment reads on each step.
-Smithers detects static JavaScript and TypeScript accesses such as
-`process.env.GITHUB_SHA`. Dynamic lookups and native tools can otherwise
-reuse a stale result. [Declare their inputs](docs/concepts/github-actions.md#declare-environment-inputs)
-with `SMITHERS_CI_ENV_INPUTS` in the source workflow or `inheritEnv` in
-a native target. This guidance applies to the current source revision.
-
-## Find likely failures first
-
-In a trusted Smithers workspace, `smithers-ci check --shadow` prioritizes likely failures
-and records which checks the local model would have skipped. **All required checks still
-run or need a valid cache hit.** After collecting history, use `smithers-ci predict train`
-to fit a model and `smithers-ci predict evaluate` to review simulated misses and costs.
-To see which checks and test files a commit might affect, run
-`smithers-ci predict impact --commit HEAD --json`. The preview follows declared build
-inputs and static imports. Compare its recommendations with your own CI history
-using the [paired replay guide](docs/predictive-ci.md).
-
-The commands above describe this source revision. Check the installed CLI's help before
-using them with a published package. The benchmarks below describe specific development setups.
-
-## Platform requirements
-
-- **Linux x86_64 or aarch64, kernel 5.19+ recommended.** Use working
-  bubblewrap for isolation. Linux can record reads with `smthrs-observe`
-  or `strace`. Check the [recorder and its costs](docs/about/benchmarks.md#recording-overhead-smthrs-observe)
-  on your runner.
-- **macOS and Windows:** Use a Linux VM with working bubblewrap for the
-  [published replay](docs/getting-started/quickstart.md). The source tree also
-  supports macOS checks, but kernel read recording is Linux-only.
-- **Node.js 26.4.0 or later recommended** (and Bun if running via `bunx`, or use
-  `npx smithers-ci@1.0.0-rc.23 --commits 10`).
-- **Untrusted repositories:** Local replay never starts a sandbox for you.
-  Use the explicit Cloudflare Container workflow in
-  [A repository you do not trust](docs/about/untrusted.md).
-
-## Measuring a TypeScript project
-
-On WhatsABI, a clean TypeScript build and offline Vitest run averaged 2,883 ms.
-With a worker warmed on each change’s parent, the same checks averaged 230 ms.
-This experiment excludes startup, warmup and online tests. The published
-replay command measures your existing workflow separately.
-
-[Compare the measurements and their limits](docs/about/benchmarks.md).
-
-## Building the launchers
-
-The regular package build bundles the Node CLI. An installed copy loads the
-commands it needs and can reuse Node’s compile cache. Set
-`SMITHERS_CI_DISABLE_BUNDLE=1` to run the individual JavaScript modules.
-
-For a runner that starts many short processes, you can also build standalone
-Bun bytecode packages. From a prepared Smithers workspace with the native
-helpers built, run the following on the target host.
+### 1. Inventory your CI
 
 ```sh
-pnpm --dir packages/ci run build:native
-pnpm --dir packages/smithers run build:native
+npx --yes smithers-ci@1.0.0-rc.23 inventory
 ```
 
-The builds smoke-test the executables. On Linux x64 with glibc, pack them
-separately with `npm pack ./packages/ci/out/native-binaries/ci-linux-x64`
-and `npm pack ./packages/smithers/out/tui-binaries/tui-linux-x64`.
-Install the matching version beside the CLI or point `SMITHERS_CI_NATIVE_BIN`
-and `SMITHERS_TUI_BIN` at the installed executables outside the checkout.
+Use `pnpm dlx` if your repo enforces pnpm.
 
-Only `smithers-ci inventory` uses the native CI executable. Other CI commands
-continue to run on Node. Set `SMITHERS_CI_NATIVE=0` to disable native CI
-dispatch. The TUI can also run with Bun or Node 26.4 and later.
+### 2. Benchmark 10 commits
+
+Ensure at least 11 first-parent commits are fetched (1 warmup + 10 measured):
+
+```sh
+git rev-list --first-parent --count --max-count=11 HEAD
+npx --yes smithers-ci@1.0.0-rc.23 --commits 10
+```
+
+Smithers runs each commit twice in disposable copies—baseline vs. cached—and reports coverage, cache hits, timing, and mismatches (exits `1` if results disagree).
+
+### 3. Generate your CI workflow
+
+```sh
+smithers-ci setup --check    # preview files without writing
+smithers-ci setup            # write .github/workflows/smithers-ci.yml
+smithers-ci setup --hosted   # or generate Smithers Cloud workflow files
+```
+
+Review the diff and keep existing required checks enabled until outcomes match. Before enabling caching, declare dynamic environment reads with `SMITHERS_CI_ENV_INPUTS` or `inheritEnv` ([details](docs/concepts/github-actions.md#declare-environment-inputs)).
+
+### 4. Connect your coding agent
+
+- **MCP server:** `https://smithers.sh/<owner>/<repo>/mcp` (or `smthrs mcp login --origin https://smithers.sh --repo <owner>/<repo>` for stdio clients)
+- **Agent skill:** `.agents/skills/smithers-ci/SKILL.md` (`$smithers-ci`)
+
+See [Connect your coding agent](docs/getting-started/agents.md).
+
+---
+
+## Free vs. Smithers Cloud (Alpha)
+
+Free locally and in your own CI. Add [Smithers Cloud](https://ci.smithers.sh/#cloud) to share cache and runners across agents and machines.
+
+| Feature | Free (`$0`) | Starter (`$20/mo`) | Pro (`$200/mo`) | Enterprise (`Custom`) |
+| --- | :---: | :---: | :---: | :---: |
+| Skip unchanged tests & TypeScript CI | ✓ | ✓ | ✓ | ✓ |
+| Run likely failures first | Bring your own | ✓ | ✓ | ✓ |
+| Built-in decision models (PR gates) | Bring your own | Generous | Very generous | Custom |
+| Shared cloud cache & parallel dedupe | Self-hosted | ✓ | ✓ | Dedicated |
+| Hosted cloud forks & GitHub integration | — | Standard | High limits | Dedicated |
+| Forward-deployed CI engineering | — | — | — | ✓ |
+
+[Smithers Cloud docs](docs/cloud.md) · [Get started](https://smithers.sh/cloud) · [Work with us](https://ci.smithers.sh/contact)
+
+---
 
 ## Documentation
 
-| Guide                                               | What it covers                                                                      |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| [Quickstart](docs/getting-started/quickstart.md)    | First run, platform prerequisites, exit codes, and `smithers-ci apply`.             |
-| [Benchmarks](docs/about/benchmarks.md)              | Measured repository replays, `smthrs-observe` overhead, and soundness verification. |
-| [How it works](docs/concepts/how-it-works.md)       | Inventory, generated targets, replay isolation, and reports.                        |
-| [Normal mode and fast mode](docs/concepts/modes.md) | Exact content caching vs. predictive test selection.                                |
-| [Command reference](docs/reference/cli.md)          | Adoption commands, predictive options, and exit codes.                              |
-| [Untrusted repositories](docs/about/untrusted.md)   | Replaying untrusted code inside a Cloudflare Sandbox.                               |
-| [Internal contracts](docs/internal/contracts.md)    | Module contract schemas and maintainer change history.                              |
-
-## Library integration
-
-CI uses the [Smithers build interfaces](../smithers/build/build-cli/README.md)
-and [target analysis and execution records](../smithers/build/targets/README.md).
-Workers load the build command adapter once and isolate each replay request.
-CI adds retries, predicted skips and verdicts. A cancelled target has no
-passing attempt. Older receipts may omit the zero cancellation count.
-
-Local worktrees use the [Node workspace service](../smithers/flows/platform-node/README.md)
-with explicit trust in the checkout. Existing names and paths still work.
-Replay chooses when to stop a stalled command using CPU and output progress.
+| Guide | What it covers |
+| --- | --- |
+| [Docs hub](docs/README.md) | Overview of every Smithers CI feature and guide. |
+| [Cheat sheet](docs/cheat-sheet.md) | One-page commands, flags, env vars, `PACKAGE.ts`, and MCP setup. |
+| [Quickstart](docs/getting-started/quickstart.md) | 10-commit replay, prerequisites, exit codes, and `smithers-ci apply`. |
+| [Connect your coding agent](docs/getting-started/agents.md) | MCP server, `$smithers-ci` skill, and hosted onboarding prompt. |
+| [Run affected checks](docs/getting-started/affected.md) | Incremental check runs after local edits. |
+| [CI as code](docs/ci-as-code.md) | `WORKSPACE.ts` and `PACKAGE.ts` typed targets. |
+| [Smithers Cloud](docs/cloud.md) | Plans, remote cache, co-builds, hosted runners, and split cache trust. |
+| [Predictive CI](docs/predictive-ci.md) | Risk-ordered checks and the early pass signal. |
+| [Caching & remote cache](docs/concepts/cache.md) | Action cache, CAS, and self-hosted remote cache setup. |
+| [GitHub Actions](docs/concepts/github-actions.md) | Workflow generation, runner variables, and environment inputs. |
+| [How it works](docs/concepts/how-it-works.md) | Inventory, sandboxing, read recording, and replay isolation. |
+| [Command reference](docs/reference/cli.md) | CLI commands, flags, environment variables, and exit codes. |
+| [Benchmarks](docs/about/benchmarks.md) | Measured repository replays and recording overhead. |
+| [Untrusted repositories](docs/about/untrusted.md) | Replaying untrusted code inside a Cloudflare Sandbox. |

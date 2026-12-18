@@ -1,9 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 174" role="img" aria-labelledby="classifier-title">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 174" role="img" aria-labelledby="classifier-title" class="cls-anim">
   <title id="classifier-title">Example ranking from past pull requests. The classifier puts cart tests first, then checkout tests, then lint.</title>
   <g fill="var(--surface)" stroke="var(--rule)">
-    <rect x="36" y="21" width="93" height="82" rx="7"/>
-    <rect x="24" y="31" width="93" height="82" rx="7"/>
-    <rect x="12" y="41" width="93" height="82" rx="7"/>
+    <rect class="cls-card-3" x="36" y="21" width="93" height="82" rx="7"/>
+    <rect class="cls-card-2" x="24" y="31" width="93" height="82" rx="7"/>
+    <rect class="cls-card-1" x="12" y="41" width="93" height="82" rx="7"/>
   </g>
   <g stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none">
     <path d="M34 70v23m23 0V75q0-9-9-9h-3m5-5-5 5 5 5" stroke="var(--ink)"/>
@@ -11,13 +11,14 @@
     <path d="M76 70h13m-6.5-6.5v13" stroke="var(--green)"/>
     <path d="M76 93h13" stroke="var(--bad)"/>
     <path d="M137 84h48m-7-7 7 7-7 7" stroke="var(--rule)"/>
+    <path class="cls-arrow-pulse" d="M137 84h48" stroke="var(--green)"/>
   </g>
-  <rect x="202" y="14" width="214" height="44" rx="6" fill="var(--soft)"/>
+  <rect class="cls-top-bg" x="202" y="14" width="214" height="44" rx="6" fill="var(--soft)"/>
   <path d="M214 106h190" stroke="var(--line)"/>
   <g font-size="18" fill="var(--ink)">
     <text x="70" y="151" text-anchor="middle">Past PRs</text>
-    <g fill="var(--green)"><text x="219" y="42">1</text><text x="252" y="42">Cart tests</text></g>
-    <text x="219" y="90" fill="var(--muted)">2</text><text x="252" y="90">Checkout tests</text>
-    <text x="219" y="138" fill="var(--muted)">3</text><text x="252" y="138">Lint</text>
+    <g class="cls-row-1" fill="var(--green)"><text x="219" y="42">1</text><text x="252" y="42">Cart tests</text></g>
+    <g class="cls-row-2"><text x="219" y="90" fill="var(--muted)">2</text><text x="252" y="90">Checkout tests</text></g>
+    <g class="cls-row-3"><text x="219" y="138" fill="var(--muted)">3</text><text x="252" y="138">Lint</text></g>
   </g>
 </svg>

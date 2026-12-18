@@ -1,19 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 156" role="img" aria-labelledby="early-title">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 156" role="img" aria-labelledby="early-title" class="erl-anim">
   <title id="early-title">Example passing run. CI is still running at the early signal, a median of {{elapsed}}% through simulated runtime. CI confirms success when every required check passes.</title>
   <g font-size="17" fill="var(--ink)">
     <text x="4" y="34">CI starts</text>
-    <text x="{{elapsed}}%" y="34" text-anchor="middle" fill="var(--green)">Likely to pass</text>
-    <text x="416" y="34" text-anchor="end">Verified</text>
+    <text class="erl-signal-label" x="{{elapsed}}%" y="34" text-anchor="middle" fill="var(--green)">Likely to pass</text>
+    <text class="erl-verified-label" x="416" y="34" text-anchor="end">Verified</text>
     <path d="M13 60H404" stroke="var(--line)" stroke-width="4"/>
-    <line x1="13" y1="60" x2="{{elapsed}}%" y2="60" stroke="var(--fill)" stroke-width="4"/>
-    <line x1="{{elapsed}}%" y1="60" x2="404" y2="60" stroke="var(--fill)" stroke-width="4" stroke-dasharray="3 5"/>
+    <line class="erl-line-1" x1="13" y1="60" x2="{{elapsed}}%" y2="60" stroke="var(--fill)" stroke-width="4"/>
+    <line class="erl-line-2" x1="{{elapsed}}%" y1="60" x2="404" y2="60" stroke="var(--fill)" stroke-width="4" stroke-dasharray="3 5"/>
     <circle cx="13" cy="60" r="6" fill="var(--paper)" stroke="var(--green)" stroke-width="2"/>
-    <line x1="{{elapsed}}%" y1="60" x2="{{elapsed}}%" y2="95" stroke="var(--green)" stroke-width="1.5"/>
+    <line class="erl-stem" x1="{{elapsed}}%" y1="60" x2="{{elapsed}}%" y2="95" stroke="var(--green)" stroke-width="1.5"/>
+    <circle class="erl-ping" cx="{{elapsed}}%" cy="60" r="9" fill="none" stroke="var(--green)" stroke-width="1.8"/>
     <circle cx="{{elapsed}}%" cy="60" r="9" fill="var(--paper)" stroke="var(--green)" stroke-width="2"/>
     <circle cx="{{elapsed}}%" cy="60" r="4" fill="var(--green)"/>
-    <circle cx="404" cy="60" r="12" fill="var(--green)"/>
-    <path d="M398 60l4 4 8-9" stroke="var(--paper)" stroke-width="2.5" stroke-linecap="round" fill="none"/>
-    <text x="{{elapsed}}%" y="115" text-anchor="middle" fill="var(--green)">CI still running</text>
+    <g class="erl-done">
+      <circle cx="404" cy="60" r="12" fill="var(--green)"/>
+      <path d="M398 60l4 4 8-9" stroke="var(--paper)" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+    </g>
+    <text class="erl-draft" x="{{elapsed}}%" y="115" text-anchor="middle" fill="var(--green)">CI still running</text>
     <text x="{{elapsed}}%" y="138" text-anchor="middle" fill="var(--muted)" font-size="15">{{elapsed}}% of runtime (simulation median)</text>
   </g>
 </svg>

@@ -3,7 +3,7 @@ title: "Will Smithers run my CI?"
 description: "Find out which workflow files Smithers reads and which jobs it can replay."
 ---
 
-Smithers CI supports TypeScript projects only. Start with `smithers-ci inventory` in your repository. Look for the commands
+Smithers CI specializes in TypeScript projects and works with any CI—we are starting with TypeScript and expanding deeper optimizations to more ecosystems. Start with `smithers-ci inventory` in your repository. Look for the commands
 you normally run on a pull request. Then [run a replay](../getting-started/quickstart.md)
 and check the report for jobs Smithers left out. A successful replay only
 covers the jobs that ran.

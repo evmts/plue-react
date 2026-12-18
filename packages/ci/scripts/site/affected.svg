@@ -1,21 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 174" role="img" aria-labelledby="affected-title">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 174" role="img" aria-labelledby="affected-title" class="aff-anim">
   <title id="affected-title">Editing cart.ts reruns cart and checkout tests. The unrelated profile tests reuse their cached result.</title>
   <g fill="none" stroke="var(--ink)" stroke-width="1.6">
     <path d="M112 36h61m-6-6 6 6-6 6M135 36q9 0 9 9v30q0 9 9 9h20m-6-6 6 6-6 6"/>
     <circle cx="131" cy="36" r="2" fill="var(--ink)"/>
   </g>
-  <rect x="4" y="14" width="108" height="44" rx="6" fill="var(--surface)" stroke="var(--rule)"/>
+  <g fill="none" stroke="var(--green)" stroke-width="2" stroke-linecap="round" class="aff-pulses">
+    <path class="aff-flow-1" d="M112 36h61"/>
+    <path class="aff-flow-2" d="M135 36q9 0 9 9v30q0 9 9 9h20"/>
+  </g>
+  <rect class="aff-src" x="4" y="14" width="108" height="44" rx="6" fill="var(--surface)" stroke="var(--rule)"/>
   <path d="M16 33h10m-5-5v10m0 5h9" fill="none" stroke="var(--green)" stroke-width="2" stroke-linecap="round"/>
   <path d="M190 60h222M190 106h222" stroke="var(--line)"/>
-  <path d="M355 29v14l11-7zm0 48v14l11-7z" fill="var(--ink)"/>
-  <path d="M333 132l5 5 10-11" fill="none" stroke="var(--green)" stroke-width="2.4" stroke-linecap="round"/>
+  <g class="aff-run-1"><path d="M355 29v14l11-7z" fill="var(--ink)"/></g>
+  <g class="aff-run-2"><path d="M355 77v14l11-7z" fill="var(--ink)"/></g>
+  <path class="aff-check" d="M333 132l5 5 10-11" fill="none" stroke="var(--green)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
   <g font-size="18" fill="var(--ink)">
     <text x="35" y="42" font-family="var(--mono)" font-size="16">cart.ts</text>
     <text x="190" y="42">Cart</text><text x="190" y="90">Checkout</text>
     <text x="190" y="138" fill="var(--muted)">Profile</text>
     <g text-anchor="end">
-      <text x="412" y="42">Run</text><text x="412" y="90">Run</text>
-      <text x="412" y="138" fill="var(--green)">Reused</text>
+      <text class="aff-run-1" x="412" y="42">Run</text><text class="aff-run-2" x="412" y="90">Run</text>
+      <text class="aff-reused" x="412" y="138" fill="var(--green)">Reused</text>
     </g>
   </g>
 </svg>

@@ -3,10 +3,12 @@ title: "Benchmark the last ten commits"
 description: "Compare your current CI with caching, check that the results agree and decide whether to change your workflow."
 ---
 
-Smithers CI supports TypeScript projects only. Replay runs repository commands
-in temporary copies. Use it only for a repository and history you trust.
-For untrusted code, use the separate [Cloudflare Container workflow](../about/untrusted.md).
-The local CLI does not start a container for you.
+Smithers CI specializes in TypeScript projects and works with any CI—we are
+starting with TypeScript and expanding deeper optimizations to more ecosystems.
+Replay runs repository commands in temporary copies. Use it only for a repository
+and history you trust. For untrusted code, use the separate
+[Cloudflare Container workflow](../about/untrusted.md). The local CLI does not
+start a container for you.
 
 **Before enabling caching**, review environment reads on each step.
 Smithers detects static JS and TypeScript accesses such as

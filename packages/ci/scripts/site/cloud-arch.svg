@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 236" role="img" aria-labelledby="cloud-arch-title" class="doc-svg">
+  <title id="cloud-arch-title">Smithers Cloud architecture: coding agents and pull requests read cached passes via read-only tokens, while trusted main branches and hosted runners write verified results and coordinate cooperative builds.</title>
+  <rect x="1" y="1" width="638" height="234" rx="12" fill="var(--surface, var(--paper))" stroke="var(--line)"/>
+  <g fill="none" stroke="var(--rule)" stroke-width="1.6" stroke-linecap="round">
+    <path d="M188 64h64"/>
+    <path d="M188 172h64"/>
+    <path d="M246 59l6 5-6 5"/>
+    <path d="M246 167l6 5-6 5"/>
+  </g>
+  <g fill="none" stroke="var(--green)" stroke-width="1.6" stroke-linecap="round">
+    <path d="M194 74h58" stroke-dasharray="4 3"/>
+    <path d="M194 182h58"/>
+    <path d="M199 69l-6 5 6 5"/>
+    <path d="M199 177l-6 5 6 5"/>
+  </g>
+  <g font-family="Geist, Arial, sans-serif">
+    <g transform="translate(20 30)">
+      <rect width="168" height="72" rx="10" fill="var(--paper)" stroke="var(--line)"/>
+      <text x="14" y="26" font-size="13.5" font-weight="600" fill="var(--ink)">Agents &amp; PRs</text>
+      <text x="14" y="45" font-size="12" fill="var(--lead)">Local coding agents · PR CI</text>
+      <text x="14" y="61" font-family="var(--mono)" font-size="11" fill="var(--muted)">read-only cache token</text>
+    </g>
+    <g transform="translate(20 134)">
+      <rect width="168" height="72" rx="10" fill="var(--soft)" stroke="var(--green)"/>
+      <text x="14" y="26" font-size="13.5" font-weight="600" fill="var(--ink)">Main &amp; Hosted CI</text>
+      <text x="14" y="45" font-size="12" fill="var(--lead)">Protected branch · Warm pool</text>
+      <text x="14" y="61" font-family="var(--mono)" font-size="11" fill="var(--green)">read + write cache token</text>
+    </g>
+    <g transform="translate(256 22)">
+      <rect width="364" height="192" rx="12" fill="var(--wash, var(--paper))" stroke="var(--green)" stroke-width="1.5"/>
+      <text x="18" y="30" font-size="15" font-weight="620" fill="var(--ink)">Smithers Cloud</text>
+      <text x="346" y="30" text-anchor="end" font-family="var(--mono)" font-size="11" fill="var(--green)">Private alpha</text>
+      <g transform="translate(18 46)">
+        <rect width="158" height="60" rx="8" fill="var(--paper)" stroke="var(--line)"/>
+        <text x="12" y="24" font-size="13" font-weight="600" fill="var(--ink)">Shared Cache</text>
+        <text x="12" y="42" font-family="var(--mono)" font-size="11" fill="var(--muted)">/ac + /cas blobs</text>
+      </g>
+      <g transform="translate(188 46)">
+        <rect width="158" height="60" rx="8" fill="var(--paper)" stroke="var(--line)"/>
+        <text x="12" y="24" font-size="13" font-weight="600" fill="var(--ink)">Co-build Leases</text>
+        <text x="12" y="42" font-family="var(--mono)" font-size="11" fill="var(--muted)">Dedupe in-flight runs</text>
+      </g>
+      <g transform="translate(18 118)">
+        <rect width="158" height="60" rx="8" fill="var(--paper)" stroke="var(--line)"/>
+        <text x="12" y="24" font-size="13" font-weight="600" fill="var(--ink)">Hosted Runners</text>
+        <text x="12" y="42" font-family="var(--mono)" font-size="11" fill="var(--muted)">Warm workers · GH App</text>
+      </g>
+      <g transform="translate(188 118)">
+        <rect width="158" height="60" rx="8" fill="var(--paper)" stroke="var(--line)"/>
+        <text x="12" y="24" font-size="13" font-weight="600" fill="var(--ink)">Failure Classifier</text>
+        <text x="12" y="42" font-family="var(--mono)" font-size="11" fill="var(--muted)">Managed risk ordering</text>
+      </g>
+    </g>
+  </g>
+</svg>

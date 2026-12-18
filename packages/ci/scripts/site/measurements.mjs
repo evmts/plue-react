@@ -116,12 +116,7 @@ export function benchmarkSummary(h) {
       h.p.class("metric").children(h.span.children(percent(wait)), " sooner"),
       h.p.children("Average wait · Job order simulation")
     ),
-    h.div.children(
-      h.strong.children(data.repositoriesEvaluated + " repositories · " + data.totalEvaluatedHoldoutRuns + " changes"),
-      h.p.children("We simulated the usual job order and Smithers’ order with " + primary.workers + " workers and measured the wait on the " +
-        signals + " changes with new failures."),
-      h.a.attr("href", "/docs/about/benchmarks#fail-fast").children("Explore the benchmarks →")
-    )
+    h.div.class("diagram summary-diagram").children("{{fail-fast}}")
   )
 }
 

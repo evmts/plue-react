@@ -11,6 +11,8 @@ It runs likely failures early so you can start fixing them sooner.
 longer. Smithers waits for every required check and verifies that your checkout
 didn’t change.
 
+{{classifier}}
+
 ## What changes in a live check
 
 In trusted Smithers workspaces, Predictive CI changes the order of ready jobs. Dependencies still run first, and normal cache rules
@@ -69,6 +71,8 @@ sent priorities to the runner or why it fell back to the usual order. Both
 `--shadow` and `--predict` keep all required checks enabled.
 
 ## Read the early signal
+
+{{early}}
 
 You can have your agent wait for **at least 75% of predicted risk checked**
 with no failures before starting its next task in a separate worktree.

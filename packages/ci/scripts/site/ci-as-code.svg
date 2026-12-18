@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 166" role="img" aria-labelledby="ci-code-title" class="doc-svg">
+  <title id="ci-code-title">TypeScript target graph: WORKSPACE.ts defines shared toolchain and cache, PACKAGE.ts declares typed targets chained with .provide(), and the same graph runs locally and in CI.</title>
+  <rect x="1" y="1" width="638" height="164" rx="12" fill="var(--surface, var(--paper))" stroke="var(--line)"/>
+  <g fill="none" stroke="var(--green)" stroke-width="1.6" stroke-linecap="round">
+    <path d="M188 83h36m-6-5 6 5-6 5"/>
+    <path d="M404 54h38m-6-5 6 5-6 5"/>
+    <path d="M404 112h38m-6-5 6 5-6 5"/>
+  </g>
+  <g font-family="Geist, Arial, sans-serif">
+    <g transform="translate(20 34)">
+      <rect width="168" height="98" rx="10" fill="var(--paper)" stroke="var(--line)"/>
+      <text x="14" y="26" font-family="var(--mono)" font-size="12.5" font-weight="600" fill="var(--green)">WORKSPACE.ts</text>
+      <text x="14" y="48" font-size="12.5" fill="var(--lead)">Runtime &amp; pkg manager</text>
+      <text x="14" y="67" font-size="12.5" fill="var(--lead)">Local + remote cache</text>
+      <text x="14" y="86" font-size="12.5" fill="var(--muted)">Shared across repo</text>
+    </g>
+    <g transform="translate(226 24)">
+      <rect width="178" height="118" rx="10" fill="var(--soft)" stroke="var(--green)" stroke-width="1.4"/>
+      <text x="14" y="26" font-family="var(--mono)" font-size="12.5" font-weight="600" fill="var(--green)">PACKAGE.ts</text>
+      <text x="14" y="48" font-family="var(--mono)" font-size="11.5" fill="var(--ink)">pnpmInstall</text>
+      <text x="14" y="68" font-family="var(--mono)" font-size="11.5" fill="var(--ink)">└─ S.Typecheck()</text>
+      <text x="14" y="88" font-family="var(--mono)" font-size="11.5" fill="var(--ink)">└─ S.Vitest()</text>
+      <text x="14" y="108" font-family="var(--mono)" font-size="11.5" fill="var(--ink)">└─ S.EsLint()</text>
+    </g>
+    <g transform="translate(444 26)">
+      <rect width="176" height="52" rx="9" fill="var(--paper)" stroke="var(--line)"/>
+      <text x="14" y="23" font-size="13" font-weight="600" fill="var(--ink)">Local / Agent</text>
+      <text x="14" y="41" font-family="var(--mono)" font-size="11.5" fill="var(--muted)">smthrs affected</text>
+    </g>
+    <g transform="translate(444 88)">
+      <rect width="176" height="52" rx="9" fill="var(--paper)" stroke="var(--line)"/>
+      <text x="14" y="23" font-size="13" font-weight="600" fill="var(--ink)">GitHub / Cloud CI</text>
+      <text x="14" y="41" font-family="var(--mono)" font-size="11.5" fill="var(--muted)">smithers-ci check</text>
+    </g>
+  </g>
+</svg>

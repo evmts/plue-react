@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 248" role="img" aria-labelledby="agent-run-title" class="ar-anim">
+  <title id="agent-run-title">Animated preview of what your coding agent does after reading the prompt: confirms repo trust, runs inventory, replays 10 commits in a disposable copy, checks agreement, and reports exact savings and unblock suggestions.</title>
+  <rect x="1" y="1" width="518" height="246" rx="12" fill="var(--surface)" stroke="var(--line)"/>
+  <rect x="1" y="1" width="518" height="34" rx="12" fill="var(--wash)"/>
+  <path d="M1 26h518v9H1z" fill="var(--wash)"/>
+  <path d="M1 35h518" stroke="var(--line)"/>
+  <circle cx="18" cy="18" r="4.5" fill="var(--rule)"/>
+  <circle cx="33" cy="18" r="4.5" fill="var(--rule)"/>
+  <circle cx="48" cy="18" r="4.5" fill="var(--rule)"/>
+  <text x="68" y="22" font-family="var(--mono)" font-size="11.5" fill="var(--muted)">coding-agent · smithers-ci</text>
+  <g font-family="var(--mono)" font-size="12">
+    <g class="ar-step-1" transform="translate(18 48)">
+      <rect width="484" height="28" rx="6" fill="var(--wash)" stroke="var(--line)"/>
+      <text x="12" y="18" fill="var(--ink)" font-weight="600">&gt; Onboard me onto Smithers CI</text>
+      <text x="472" y="18" text-anchor="end" fill="var(--muted)" font-size="11">prompt pasted</text>
+    </g>
+    <g class="ar-step-2" transform="translate(18 84)">
+      <text x="10" y="15" fill="var(--green)" font-weight="700">✓</text>
+      <text x="28" y="15" fill="var(--lead)">Trust confirmed · clean disposable copy (11 commits)</text>
+    </g>
+    <g class="ar-step-3" transform="translate(18 110)">
+      <text x="10" y="15" fill="var(--green)" font-weight="700">✓</text>
+      <text x="28" y="15" fill="var(--ink)">npx smithers-ci inventory</text>
+      <text x="474" y="15" text-anchor="end" fill="var(--muted)">4 jobs mapped</text>
+    </g>
+    <g class="ar-step-4" transform="translate(18 136)">
+      <text x="10" y="15" fill="var(--green)" font-weight="700">✓</text>
+      <text x="28" y="15" fill="var(--ink)">npx smithers-ci --commits 10 --json</text>
+      <text x="474" y="15" text-anchor="end" fill="var(--green)">10/10 matched</text>
+    </g>
+    <g class="ar-bar-wrap" transform="translate(18 164)">
+      <rect width="484" height="6" rx="3" fill="var(--line)"/>
+      <rect class="ar-bar" width="484" height="6" rx="3" fill="var(--green)"/>
+    </g>
+    <g class="ar-step-5" transform="translate(18 182)">
+      <rect width="484" height="50" rx="8" fill="var(--soft)" stroke="var(--green)"/>
+      <text x="14" y="21" font-family="Geist, Arial, sans-serif" font-size="13" font-weight="620" fill="var(--green)">Impact report ready · 28/40 checks reused</text>
+      <text x="14" y="39" font-family="Geist, Arial, sans-serif" font-size="12" fill="var(--lead)">+ 2 small unblock diffs suggested · Free vs. Cloud options</text>
+    </g>
+  </g>
+</svg>
