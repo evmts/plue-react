@@ -10,6 +10,7 @@ const manifest = JSON.parse(
 ) as {
   readonly private: boolean
   readonly version: string
+  readonly dependencies: Readonly<Record<string, string>>
   readonly exports: Record<string, unknown>
   readonly publishConfig: { readonly exports: Record<string, unknown> }
 }
@@ -203,9 +204,10 @@ describe("package boundaries", () => {
     expect(exports["./test/TestTriggers"]).toBe("./src/test/TestTriggers.ts")
   })
 
-  it("publishes the release candidate on the next tag", () => {
+  it("publishes the lockstep release on the next tag", () => {
     expect(manifest.private).toBeUndefined()
-    expect(manifest.version).toMatch(/^1\.0\.0-rc\.\d+$/)
+    expect(manifest.version).toMatch(/^1\.0\.0(?:-rc\.(?:0|[1-9]\d*))?$/)
+    expect(manifest.dependencies["@smthrs/flow"]).toBe(manifest.version)
     expect(manifest.publishConfig).toMatchObject({ access: "public", provenance: true, tag: "next" })
   })
 })

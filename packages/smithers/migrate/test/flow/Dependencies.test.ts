@@ -159,7 +159,8 @@ describe("the flow surface's dependency boundary", () => {
     // What a migrated project installs is the release that migrated it.
     expect(Archive.smithersVersion).toBe(manifest.version)
     expect(Archive.pinFor("@smthrs/flows")).toBe(manifest.version)
-    expect(manifest.version).toMatch(/^1\.0\.0-rc\.\d+$/)
+    expect(manifest.version).toMatch(/^1\.0\.0(?:-rc\.(?:0|[1-9]\d*))?$/)
+    expect(manifest.optionalDependencies["@smthrs/flow"]).toBe(manifest.version)
   })
 
   it("declares the executable as the side effect it is", () => {
