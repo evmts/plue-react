@@ -189,6 +189,7 @@ test("private repository owners can reach both services without sharing a reposi
   const page = await browser.newPage({ javaScriptEnabled: false })
   await page.goto(origin + "/invite")
   await page.getByText(/Private repository/).getByRole("link").click()
+  await page.getByRole("heading", { name: "Work with us" }).waitFor()
   assert.equal(page.url(), origin + "/contact")
   assert.equal(await page.getByRole("radio", { name: /Consulting|Forward-deployed engineering/ }).count(), 2)
   assert.equal(await page.locator('input[type="url"]').count(), 0)

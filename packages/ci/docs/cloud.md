@@ -38,10 +38,10 @@ Every check hashes its exact inputs. Hits restore verified outputs from `/ac` an
 
 Prevent untrusted pull requests from poisoning shared cache entries by splitting credentials:
 
-| Environment | Token scope | Behavior |
-| --- | --- | --- |
-| Pull requests & local guest agents | Read-only token | Reads verified passes; never publishes. |
-| Protected default branch (`main`) | Read + write token | Publishes verified results for future PRs and agents. |
+| Environment                        | Token scope        | Behavior                                              |
+| ---------------------------------- | ------------------ | ----------------------------------------------------- |
+| Pull requests & local guest agents | Read-only token    | Reads verified passes; never publishes.               |
+| Protected default branch (`main`)  | Read + write token | Publishes verified results for future PRs and agents. |
 
 The server enforces the split. See [Caching & trust](concepts/cache.md) for full details.
 

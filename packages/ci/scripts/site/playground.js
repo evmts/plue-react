@@ -1,7 +1,7 @@
-const get = id => document.getElementById(id)
+const get = (id) => document.getElementById(id)
 const { examples, layers, styles, samples, viewer } = JSON.parse(get("catalog").textContent)
 const frame = document.querySelector("iframe")
-const search = document.querySelector('input[type="search"]')
+const search = document.querySelector("input[type=\"search\"]")
 const links = [...document.querySelectorAll("nav a")]
 const devices = [...document.querySelectorAll(".devices button")]
 const theme = get("theme")
@@ -12,7 +12,9 @@ let timer
 function notify(message) {
   clearTimeout(timer)
   get("notice").textContent = message
-  timer = setTimeout(() => { get("notice").textContent = "" }, 3000)
+  timer = setTimeout(() => {
+    get("notice").textContent = ""
+  }, 3000)
 }
 
 async function copy(text) {
@@ -74,7 +76,7 @@ function preview() {
   const item = examples[id]
   const state = item.states[variant.selectedIndex]
   const run = id === "run"
-  const css = run ? viewer.css : layers[state.surface]?.map(name => styles[name] ?? get(name).textContent).join("\n")
+  const css = run ? viewer.css : layers[state.surface]?.map((name) => styles[name] ?? get(name).textContent).join("\n")
   const js = run ? viewer.js : item.js
   get("snippet").textContent = state.usage
   get("props").hidden = id !== "controls"
@@ -95,11 +97,11 @@ function preview() {
 frame.onload = () => {
   const doc = frame.contentDocument
   if (!doc?.body) return
-  doc.addEventListener("submit", event => {
+  doc.addEventListener("submit", (event) => {
     event.preventDefault()
     notify("Valid form · Nothing was sent")
   })
-  doc.addEventListener("click", event => {
+  doc.addEventListener("click", (event) => {
     const link = event.target.closest("a")
     if (link) {
       event.preventDefault()
@@ -124,7 +126,9 @@ frame.onload = () => {
       const text = buttonLabel.value.trim() || "Send inquiry →"
       label.textContent = name
       if (!buttonLabel.disabled) send.textContent = text
-      get("snippet").textContent = `field(h, "email", ${JSON.stringify(name)}, "email", 254)\nsubmit(h, ${JSON.stringify(text)})`
+      get("snippet").textContent = `field(h, "email", ${JSON.stringify(name)}, "email", 254)\nsubmit(h, ${
+        JSON.stringify(text)
+      })`
     }
     if (doc.body.dataset.example === "busy") {
       input.disabled = send.disabled = true
@@ -155,10 +159,10 @@ function openExample() {
   get("help").textContent = item.help
   get("source").href = item.href
   get("source").textContent = item.href.split("/").pop() + " ↗"
-  variant.replaceChildren(...item.states.map(state => new Option(state.label, state.label)))
+  variant.replaceChildren(...item.states.map((state) => new Option(state.label, state.label)))
   variant.hidden = item.states.length === 1
-  if (item.states.some(state => state.label === params.get("state"))) variant.value = params.get("state")
-  const device = devices.find(button => button.id === params.get("width"))
+  if (item.states.some((state) => state.label === params.get("state"))) variant.value = params.get("state")
+  const device = devices.find((button) => button.id === params.get("width"))
   size(device?.id ?? frame.dataset.device ?? "fit")
   if (["system", "dark", "light"].includes(params.get("theme"))) theme.value = params.get("theme")
   preview()
@@ -168,17 +172,19 @@ function filter() {
   const query = search.value.trim().toLowerCase()
   for (const link of links) link.hidden = !link.textContent.toLowerCase().includes(query)
   for (const group of document.querySelectorAll("nav section")) group.hidden = !group.querySelector("a:not([hidden])")
-  get("empty").hidden = links.some(link => !link.hidden)
+  get("empty").hidden = links.some((link) => !link.hidden)
 }
 search.oninput = filter
-search.onkeydown = event => {
-  if (event.key === "Enter") links.find(link => !link.hidden)?.click()
+search.onkeydown = (event) => {
+  if (event.key === "Enter") links.find((link) => !link.hidden)?.click()
 }
-for (const link of links) link.onclick = () => {
-  search.value = ""
-  filter()
-  if (link.hash === "#" + id) openExample()
-  document.querySelector("h1").focus()
+for (const link of links) {
+  link.onclick = () => {
+    search.value = ""
+    filter()
+    if (link.hash === "#" + id) openExample()
+    document.querySelector("h1").focus()
+  }
 }
 function expand(active) {
   bench.classList.toggle("expanded", active)
@@ -193,7 +199,7 @@ function escape(event) {
     get("expand").focus()
   }
 }
-document.addEventListener("keydown", event => {
+document.addEventListener("keydown", (event) => {
   const editing = event.target.matches("input, textarea, select") || event.target.isContentEditable
   if (event.key === "/" && !event.metaKey && !event.ctrlKey && !editing && !bench.classList.contains("expanded")) {
     event.preventDefault()
@@ -201,11 +207,24 @@ document.addEventListener("keydown", event => {
   }
   escape(event)
 })
-new ResizeObserver(() => { get("width").textContent = frame.clientWidth + " px" }).observe(frame)
-for (const button of devices) button.onclick = () => { size(button.id); remember() }
-theme.onchange = () => { setTheme(); remember() }
+new ResizeObserver(() => {
+  get("width").textContent = frame.clientWidth + " px"
+}).observe(frame)
+for (const button of devices) {
+  button.onclick = () => {
+    size(button.id)
+    remember()
+  }
+}
+theme.onchange = () => {
+  setTheme()
+  remember()
+}
 variant.onchange = preview
-get("reset").onclick = () => { variant.selectedIndex = 0; preview() }
+get("reset").onclick = () => {
+  variant.selectedIndex = 0
+  preview()
+}
 get("expand").onclick = () => expand(!bench.classList.contains("expanded"))
 get("copy").onclick = () => copy(get("snippet").textContent)
 get("share").onclick = () => copy(location.href)

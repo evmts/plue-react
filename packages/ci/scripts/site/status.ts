@@ -1,6 +1,6 @@
-import { responseStyles } from "./theme.ts"
 import { Html, HtmlServer } from "@effect/ui/html"
 import { Effect, Schema } from "effect"
+import { responseStyles } from "./theme.ts"
 
 type Snapshot = {
   overall: "passing" | "degraded" | "unknown"

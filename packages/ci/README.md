@@ -85,19 +85,19 @@ Run locally or on your own CI for free. Hosted CI is an invite-only private alph
 
 ## Documentation
 
-| Guide | What it covers |
-| --- | --- |
-| [Docs hub](docs/README.md) | Overview of every Smithers CI feature and guide. |
-| [Cheat sheet](docs/cheat-sheet.md) | One-page commands, flags, env vars, `PACKAGE.ts`, and MCP setup. |
-| [Quickstart](docs/getting-started/quickstart.md) | 10-commit replay, prerequisites, exit codes, and `smithers-ci apply`. |
-| [Connect your coding agent](docs/getting-started/agents.md) | MCP server, `$smithers-ci` skill, and hosted onboarding prompt. |
-| [Run affected checks](docs/getting-started/affected.md) | Incremental check runs after local edits. |
-| [CI as code](docs/ci-as-code.md) | `WORKSPACE.ts` and `PACKAGE.ts` typed targets. |
-| [Smithers Cloud](docs/cloud.md) | Plans, remote cache, co-builds, hosted runners, and split cache trust. |
-| [Predictive CI](docs/predictive-ci.md) | Risk-ordered checks and the early pass signal. |
-| [Caching & remote cache](docs/concepts/cache.md) | Action cache, CAS, and self-hosted remote cache setup. |
-| [GitHub Actions](docs/concepts/github-actions.md) | Workflow generation, runner variables, and environment inputs. |
-| [How it works](docs/concepts/how-it-works.md) | Inventory, sandboxing, read recording, and replay isolation. |
-| [Command reference](docs/reference/cli.md) | CLI commands, flags, environment variables, and exit codes. |
-| [Benchmarks](docs/about/benchmarks.md) | Measured repository replays and recording overhead. |
-| [Untrusted repositories](docs/about/untrusted.md) | Replaying untrusted code inside a Cloudflare Sandbox. |
+| Guide                                                       | What it covers                                                         |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------- |
+| [Docs hub](docs/README.md)                                  | Overview of every Smithers CI feature and guide.                       |
+| [Cheat sheet](docs/cheat-sheet.md)                          | One-page commands, flags, env vars, `PACKAGE.ts`, and MCP setup.       |
+| [Quickstart](docs/getting-started/quickstart.md)            | 10-commit replay, prerequisites, exit codes, and `smithers-ci apply`.  |
+| [Connect your coding agent](docs/getting-started/agents.md) | MCP server, `$smithers-ci` skill, and hosted onboarding prompt.        |
+| [Run affected checks](docs/getting-started/affected.md)     | Incremental check runs after local edits.                              |
+| [CI as code](docs/ci-as-code.md)                            | `WORKSPACE.ts` and `PACKAGE.ts` typed targets.                         |
+| [Smithers Cloud](docs/cloud.md)                             | Plans, remote cache, co-builds, hosted runners, and split cache trust. |
+| [Predictive CI](docs/predictive-ci.md)                      | Risk-ordered checks and the early pass signal.                         |
+| [Caching & remote cache](docs/concepts/cache.md)            | Action cache, CAS, and self-hosted remote cache setup.                 |
+| [GitHub Actions](docs/concepts/github-actions.md)           | Workflow generation, runner variables, and environment inputs.         |
+| [How it works](docs/concepts/how-it-works.md)               | Inventory, sandboxing, read recording, and replay isolation.           |
+| [Command reference](docs/reference/cli.md)                  | CLI commands, flags, environment variables, and exit codes.            |
+| [Benchmarks](docs/about/benchmarks.md)                      | Measured repository replays and recording overhead.                    |
+| [Untrusted repositories](docs/about/untrusted.md)           | Replaying untrusted code inside a Cloudflare Sandbox.                  |
