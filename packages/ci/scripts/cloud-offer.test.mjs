@@ -1,6 +1,7 @@
-import { test } from "node:test"
 import assert from "node:assert/strict"
 import { build, indexes } from "./site/build.mjs"
+
+const { test } = process.env.VITEST ? await import("vitest") : await import("node:test")
 
 test("Cloud is waitlist-only across pages, copyable prompts and search summaries", async () => {
   const pages = await build()

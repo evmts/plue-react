@@ -6,7 +6,6 @@ import assert from "node:assert/strict"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-import { after, describe, it } from "node:test"
 import { fileURLToPath } from "node:url"
 import {
   bundleEntrySource,
@@ -28,6 +27,10 @@ import {
   suffix,
   targets
 } from "./build-native.mjs"
+
+const runner = process.env.VITEST ? await import("vitest") : await import("node:test")
+const { describe, it } = runner
+const after = process.env.VITEST ? runner.afterAll : runner.after
 
 const packageRoot = resolve(fileURLToPath(new URL("..", import.meta.url)))
 const made = []

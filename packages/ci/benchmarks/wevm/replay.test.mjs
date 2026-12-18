@@ -3,9 +3,10 @@ import { execFileSync, spawnSync } from "node:child_process"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { test } from "node:test"
 import { fileURLToPath } from "node:url"
 import { cases, checkTools, history, moduleURL, outcomeOf, summarize } from "./replay.mjs"
+
+const { test } = process.env.VITEST ? await import("vitest") : await import("node:test")
 
 const diagnostic = ".github/workflows/smithers-wevm.yml"
 const reviewed = [
@@ -17,7 +18,9 @@ const reviewed = [
 // No external repository, dependency install or remote access in this suite.
 function fixture(t, changes = {}) {
   const root = mkdtempSync(join(tmpdir(), "wevm-test-"))
-  t.after(() => rmSync(root, { force: true, recursive: true }))
+  const cleanup = () => rmSync(root, { force: true, recursive: true })
+  if (process.env.VITEST) t.onTestFinished(cleanup)
+  else t.after(cleanup)
   const env = { HOME: root, PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: "1", GIT_ALLOW_PROTOCOL: "" }
   const git = (...args) => execFileSync("git", args, { cwd: root, env, encoding: "utf8" }).trim()
   const add = (file, contents) => {
