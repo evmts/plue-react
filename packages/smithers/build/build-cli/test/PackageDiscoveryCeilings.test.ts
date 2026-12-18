@@ -3,8 +3,9 @@ import type * as NodeFs from "node:fs"
 import * as Fs from "node:fs/promises"
 import * as Os from "node:os"
 import * as NodePath from "node:path"
-import { afterAll, describe, expect, it, vi } from "vitest"
+import { afterAll, describe, expect, it } from "vitest"
 import * as PackageDiscovery from "../src/PackageDiscovery.ts"
+import { foreignDirectory } from "./helpers/ForeignDirectory.ts"
 import { write } from "./helpers/WriteFile.ts"
 
 const temporaryDirectories: Array<string> = []
@@ -147,16 +148,8 @@ describe("PackageDiscovery ceilings and races", () => {
     await Fs.mkdir(NodePath.join(outer, "repo", ".git"), { recursive: true })
     expect(await PackageDiscovery.findWorkspaceRoot(repo)).toBeUndefined()
 
-    const unowned = NodePath.join(outer, "plain", "deep")
-    await Fs.mkdir(unowned, { recursive: true })
-    const getuid = process.getuid
-    if (typeof getuid === "function") {
-      const uidSpy = vi.spyOn(process, "getuid").mockReturnValue(getuid() + 1)
-      try {
-        expect(await PackageDiscovery.findWorkspaceRoot(unowned)).toBeUndefined()
-      } finally {
-        uidSpy.mockRestore()
-      }
+    if (typeof process.getuid === "function") {
+      expect(await PackageDiscovery.findWorkspaceRoot(await foreignDirectory(outer))).toBeUndefined()
     }
   })
 })

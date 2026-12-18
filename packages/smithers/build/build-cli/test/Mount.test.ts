@@ -12,9 +12,10 @@ import * as Fs from "node:fs/promises"
 import * as Os from "node:os"
 import * as NodePath from "node:path"
 import { promisify } from "node:util"
-import { afterAll, describe, expect, it, vi } from "vitest"
+import { afterAll, describe, expect, it } from "vitest"
 import { openPackageIndex } from "../src/Cli.ts"
 import * as Mount from "../src/Mount.ts"
+import { foreignDirectory } from "./helpers/ForeignDirectory.ts"
 
 const executeFile = promisify(execFile)
 const cli = NodePath.resolve(import.meta.dirname, "../src/main.js")
@@ -575,17 +576,10 @@ describe("mount failures and recovery", () => {
     expect(await exists(outer, "canary.txt")).toBe(false)
 
     // 3. Traversal also stops when a directory is not owned by the invoking user.
-    const plainSub = NodePath.join(outer, "unowned-child")
-    await Fs.mkdir(plainSub, { recursive: true })
-    const getuid = process.getuid
-    if (typeof getuid === "function") {
-      const uidSpy = vi.spyOn(process, "getuid").mockReturnValue(getuid() + 1)
-      try {
-        expect(await Mount.resolveWorkspace(plainSub, silent)).toEqual({ workspace: plainSub, mount: undefined })
-        expect(await exists(outer, "canary.txt")).toBe(false)
-      } finally {
-        uidSpy.mockRestore()
-      }
+    if (typeof process.getuid === "function") {
+      const child = await foreignDirectory(outer)
+      expect(await Mount.resolveWorkspace(child, silent)).toEqual({ workspace: child, mount: undefined })
+      expect(await exists(outer, "canary.txt")).toBe(false)
     }
   })
 })
