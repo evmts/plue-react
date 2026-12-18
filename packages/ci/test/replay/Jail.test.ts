@@ -75,6 +75,7 @@ import {
   toolsOn,
   unjailed
 } from "../../src/replay/Jail.ts"
+import { macProgram } from "../../src/worktree/Sandbox.ts"
 import { inventoryWith, job, linkTargets, smthrs } from "./fixture.ts"
 import { placeIn } from "./place.ts"
 import { parts } from "./TestParts.vibe"
@@ -609,10 +610,12 @@ describe("macOS replay", () => {
     git(copy, "init", "--quiet")
     git(copy, "commit", "--quiet", "--allow-empty", "-m", "one")
     const expected = git(copy, "rev-parse", "HEAD")
-    const selected = join(directory("developer"), "Git's $tools")
+    // Apple's developer tool launcher uses the executable name. Exercise shell quoting in its directory.
+    const selected = join(directory("developer"), "Git's $tools", "git")
     const binary = mac.executable("git")
     if (binary === undefined) throw new Error("Git must be available to replay a repository")
-    symlinkSync(binary, selected)
+    mkdirSync(dirname(selected))
+    symlinkSync(macProgram(binary), selected)
     await scoped(installMacGit(guard, selected))
     expect(execFileSync(launcher, ["-C", copy, "rev-parse", "HEAD"], { encoding: "utf8" }).trim()).toBe(expected)
   })
@@ -710,6 +713,17 @@ describe("macOS replay", () => {
 })
 
 describe("confine", () => {
+  // Plan the Linux mounts without starting bubblewrap. Match the real paths returned by directory().
+  const temporaryJail = (home: string, reads: ReadonlyArray<string> = []) => (): Probe => ({
+    bwrap: "/usr/bin/bwrap",
+    home,
+    hidden: [],
+    daemons: [],
+    tmp: realpathSync("/var/tmp"),
+    caches: [],
+    tools: { reads, links: [], homes: [] }
+  })
+
   it("requires a working jail unless the operator explicitly trusts the repository", async () => {
     const probe = () => ({ refusal: "unavailable" })
     await expect(scoped(confine(directory("default-jail"), probe, () => Effect.void, [], false, {}))).rejects.toThrow(
@@ -795,7 +809,7 @@ describe("confine", () => {
     const root = directory("unreadable-git")
     const denied = PlatformError.systemError({ _tag: "PermissionDenied", module: "test", method: "spawn" })
     const place = await scoped(
-      confine(directory("work"), () => found, () => Effect.void, [], false, {}, root).pipe(
+      confine(directory("work"), temporaryJail(directory("home")), () => Effect.void, [], false, {}, root).pipe(
         Effect.provideService(ChildProcessSpawner, makeSpawner(() => Effect.fail(denied)))
       )
     )
@@ -1110,15 +1124,7 @@ describe("confine", () => {
     writeFileSync(join(home, ".npmrc"), "@smthrs:registry=http://127.0.0.1/\n")
     writeFileSync(smthrsBin, "#!/bin/sh\n", { mode: 0o755 })
     writeFileSync(join(npxRoot, "node_modules", "@smthrs", "build", "package.json"), "{}\n")
-    const asked = () => ({
-      bwrap: "/usr/bin/bwrap",
-      home,
-      hidden: [],
-      daemons: [],
-      tmp: "/var/tmp",
-      caches: [],
-      tools: { reads: [join(npxRoot, "node_modules", "@smthrs", "cli")], links: [], homes: [] }
-    })
+    const asked = temporaryJail(home, [join(npxRoot, "node_modules", "@smthrs", "cli")])
     const work = directory("work")
     const places = await scoped(confine(work, asked, () => Effect.void, [smthrsBin], false, {}, checkout))
     const visible = places.normal.jail?.visible ?? []
@@ -1139,15 +1145,7 @@ describe("confine", () => {
     mkdirSync(checkout, { recursive: true })
     writeFileSync(join(home, ".npmrc"), "@smthrs:registry=http://127.0.0.1/\n")
     writeFileSync(smthrsBin, "#!/bin/sh\n", { mode: 0o755 })
-    const asked = () => ({
-      bwrap: "/usr/bin/bwrap",
-      home,
-      hidden: [],
-      daemons: [],
-      tmp: "/var/tmp",
-      caches: [],
-      tools: { reads: [], links: [], homes: [] }
-    })
+    const asked = temporaryJail(home)
     const work = directory("work")
     const places = await scoped(confine(work, asked, () => Effect.void, [smthrsBin], false, {}, checkout))
     const visible = places.normal.jail?.visible ?? []
@@ -1328,8 +1326,12 @@ describe("the jail", () => {
   })
 
   it("asks the kernel by starting the program it is given, and takes no answer for no", () => {
-    expect(scopes("/bin/true")).toBe(true)
-    expect(scopes("/bin/false")).toBe(false)
+    const facts = ExecSandbox.host()
+    const success = facts.executable("true")
+    const failure = facts.executable("false")
+    if (success === undefined || failure === undefined) throw new Error("Expected true and false on PATH")
+    expect(scopes(success)).toBe(true)
+    expect(scopes(failure)).toBe(false)
     expect(scopes("/no/such/perl")).toBe(false)
   })
 
