@@ -210,16 +210,19 @@ const ownLine = /^smithers-ci: /
 const oneCount =
   /^(?:[+-]?\d[\d.,]*%?(?:\s+[a-z][\w-]*)?|[a-z][\w-]*\s+[+-]?\d[\d.,]*%?|done)(?:\s+in\s+[\d.]+\s*m?s)?$/i
 
-/** Vitest prints Test Files and Tests totals, optional type checks, then the start time and duration. */
+/** Vitest separates diagnostics with rules, then reports per-file counts, totals and timings. */
 const vitestSummary = (line: string): boolean => {
   const totals = /^(?:Test Files|Tests)\s+(\d.*) \(\d+\)$/.exec(line)
   if (totals !== null) {
     return totals[1]!.split(" | ").every((count) => /^\d+ (?:failed|passed|expected fail|skipped|todo)$/.test(count))
   }
-  return /^(?:Test Files|Tests)\s+no tests$/.test(line) ||
+  return /^⎯+(?:\[\d+\/\d+\]⎯+)?$/.test(line) ||
+    /^❯ .+ \(\d+ tests?(?: \| \d+ (?:failed|skipped|todo|expected fail))+\) \d+(?:\.\d+)?m?s$/.test(line) ||
+    /^(?:Test Files|Tests)\s+no tests$/.test(line) ||
+    /^Errors\s+\d+ errors?$/.test(line) ||
     /^Type Errors\s+(?:no errors|\d+ failed)$/.test(line) ||
     /^Start at\s+\d{1,2}:\d{2}:\d{2}$/.test(line) ||
-    /^Duration\s+\d+(?:\.\d+)?m?s(?: \(transform [\w., %]+\))?$/.test(line)
+    /^Duration\s+\d+(?:\.\d+)?m?s(?: \([^()]*\))?$/.test(line)
 }
 
 /** The marks a line of progress or a heading is drawn with. */

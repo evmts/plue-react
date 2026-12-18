@@ -215,6 +215,46 @@ describe("a reason that is never a progress line", () => {
     expect(reasonOf({ exitCode: 1, stderr: "├─▶ something failed\n", stdout: "" })).toBe("├─▶ something failed")
   })
 
+  it("keeps the unhandled rejection above Vitest's error count", () => {
+    const stderr = [
+      "⎯⎯⎯⎯ Unhandled Rejection ⎯⎯⎯⎯⎯",
+      "Unknown Error: Error: worker stopped",
+      "⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯"
+    ].join("\n")
+    const stdout = [
+      " Test Files  1 passed (1)",
+      "      Tests  1 passed (1)",
+      "     Errors  1 error",
+      "   Start at  11:09:58",
+      "   Duration  75ms (tests 50%, transform 28%, import 17%, worker 6%)"
+    ].join("\n")
+    expect(reasonOf({ exitCode: 1, stderr, stdout })).toBe("Unknown Error: Error: worker stopped")
+  })
+
+  it("keeps a Vitest assertion above its separator and failed file count", () => {
+    const stderr = [
+      " FAIL  test/real.test.ts > checks a value",
+      "AssertionError: expected 1 to be 2 // Object.is equality",
+      "",
+      "- Expected",
+      "+ Received",
+      "",
+      "- 2",
+      "+ 1",
+      "",
+      "⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯"
+    ].join("\n")
+    const stdout = [
+      " ❯ test/real.test.ts (1 test | 1 failed) 13ms",
+      "   × checks a value 13ms",
+      " Test Files  1 failed (1)",
+      "      Tests  1 failed (1)",
+      "   Start at  11:09:50",
+      "   Duration  75ms (tests 53%, transform 27%, import 14%, worker 5%)"
+    ].join("\n")
+    expect(reasonOf({ exitCode: 1, stderr, stdout })).toBe("AssertionError: expected 1 to be 2 // Object.is equality")
+  })
+
   it.each(["error: the real cause", "expected 1 to be 2"])("keeps %s above a colored Vitest footer", (stderr) => {
     const stdout = [
       " \u001b[2mTest Files\u001b[22m  \u001b[31m1 failed\u001b[39m (1)",
@@ -255,7 +295,11 @@ describe("a reason that is never a progress line", () => {
     ["Vitest expected failures", "Tests  1 failed | 2 expected fail (3)"],
     ["Vitest type checks", "Type Errors  no errors"],
     ["Vitest empty suite", "Tests  no tests"],
+    ["Vitest errors", "Errors  2 errors"],
+    ["Vitest rule", "⎯⎯⎯⎯⎯⎯⎯"],
+    ["Vitest numbered rule", "⎯⎯⎯⎯[1/1]⎯"],
     ["Vitest start", "Start at  10:00:00"],
+    ["Vitest test time", "Duration  75ms (tests 50ms, transform 25ms)"],
     ["Vitest duration", "Duration  22.08s (transform 96%, import 3%)"],
     ["a summary", "=== 1 failed, 3 passed in 0.12s ==="],
     ["a line rewritten in place", "Receiving objects:  10%\rReceiving objects:  90%"]
