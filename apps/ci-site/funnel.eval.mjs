@@ -129,70 +129,30 @@ test("seeded concurrent funnel eval counts distinct visitors, overlapping stages
   assert.ok(p95 < 500, "local POST p95 exceeded 500 ms")
 })
 
-test("a visitor can explore, copy prompts and opt out without disclosing URLs, text or cookies", async t => {
+test("public pages omit site measurement UI, replay survey, browser storage and funnel requests", async t => {
   const { origin, endpoint, counts } = await start(t, { browser: true })
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH })
   t.after(() => browser.close())
   const page = await browser.newPage({ permissions: ["clipboard-read", "clipboard-write"] })
   page.setDefaultTimeout(4000)
-  await page.context().addCookies([{ name: "private", value: "test", url: origin }])
   const requests = []
   const errors = []
   page.on("pageerror", error => errors.push(error.message))
   page.on("request", req => {
     if (req.url() === endpoint) requests.push(req)
   })
-  const visit = async (stage, action) => {
-    const seen = page.waitForResponse(r => r.url() === endpoint && r.request().postDataJSON().stage === stage)
-    await action()
-    assert.equal((await seen).status(), 204)
+  for (const path of ["/", "/docs", "/docs/getting-started/quickstart", "/contact", "/invite"]) {
+    await page.goto(origin + path)
+    assert.equal(await page.locator(".measurement, .outcome").count(), 0, path)
+    assert.equal(await page.getByText("Site measurement").count(), 0, path)
   }
-  await visit("home", () => page.goto(origin + "/?private=must-stay-local#demo"))
-  await visit("demo", () => page.getByRole("radio", { name: "profile.ts" }).check())
-  await visit("benchmark_copy", () => page.getByRole("button", { name: "Copy Prompt", exact: true }).click())
-  await visit("docs", () => page.goto(origin + "/docs"))
-  await visit("quickstart", () => page.goto(origin + "/docs/getting-started/quickstart"))
-  await visit("contact", () => page.goto(origin + "/contact"))
-  await visit("inquiry_start", () => page.locator('[name="email"]').fill("private@example.com"))
-  assert.equal((await counts()).visitors, 1)
-  assert.deepEqual((await counts()).stages.docs, { visitors: 1, events: 2 })
-  assert.deepEqual((await counts()).stages.prompt_copy, { visitors: 1, events: 1 })
-  assert.equal((await counts()).stages.inquiry_receipt.visitors, 0)
-  for (const req of requests) {
-    const headers = await req.allHeaders()
-    assert.equal(headers.cookie, undefined)
-    assert.equal(headers.referer, undefined)
-    assert.deepEqual(Object.keys(req.postDataJSON()).sort(), ["stage", "visitor"])
-    assert.ok(stages.includes(req.postDataJSON().stage))
-    assert.doesNotMatch(req.postData(), /private/)
-  }
-  await page.getByText("Site measurement", { exact: true }).click()
-  const visits = page.getByLabel("Count my visits and actions")
-  const returns = page.getByLabel("Count return visits within seven days")
-  assert.equal(await returns.isChecked(), false)
-  assert.equal(await page.evaluate(() => localStorage.getItem("ci.return-day")), null)
-  await visit("return_opt_in", () => returns.check())
-  const today = Math.floor(Date.now() / 86400000)
-  for (const gap of [0, 1, 7, 8]) {
-    // A returning browser retains its local preference. The server sees a new visitor ID.
-    await page.evaluate(day => {
-      localStorage.setItem("ci.return-day", String(day))
-      localStorage.setItem("ci.daily", day + ":" + crypto.randomUUID())
-    }, today - gap)
-    const returning = gap === 1 || gap === 7
-    await visit(returning ? "return_7d" : "return_opt_in", () => page.goto(origin + "/docs"))
-    assert.equal(await page.evaluate(() => localStorage.getItem("ci.return-day")), String(today))
-  }
-  assert.equal((await counts()).stages.return_7d.visitors, 2)
-  await page.getByText("Site measurement", { exact: true }).click()
-  await visits.uncheck()
-  assert.equal(await returns.isDisabled(), true)
-  assert.deepEqual(await page.evaluate(() => Object.keys(localStorage)), ["ci.disabled"])
-  const before = requests.length
-  await page.goto(origin)
-  await page.getByRole("button", { name: "Copy Prompt", exact: true }).click()
+  await page.goto(origin + "/docs/getting-started/quickstart")
+  await page.getByRole("button", { name: "Copy benchmark prompt" }).click()
   await page.getByText("Copied", { exact: true }).waitFor()
-  assert.equal(requests.length, before)
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), await page.locator("#prompt-benchmark").textContent())
+  assert.deepEqual(await page.evaluate(() => Object.keys(localStorage)), [])
+  assert.deepEqual(requests, [])
+  assert.equal((await counts()).visitors, 0)
   assert.deepEqual(errors, [])
 })
 
@@ -210,74 +170,4 @@ test("all replay outcomes require explicit consent, including concurrent retries
   await Promise.all([...outcomes].map(outcomesFor))
   const report = await counts()
   for (const stage of outcomes) assert.deepEqual(report.stages[stage], { visitors: 1, events: 1 })
-})
-
-test("the quickstart shares one voluntary outcome only after confirmation, even after a failed send", async t => {
-  const { origin, endpoint, counts } = await start(t, { browser: true })
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH })
-  t.after(() => browser.close())
-  const page = await browser.newPage({ viewport: { width: 320, height: 640 } })
-  page.setDefaultTimeout(4000)
-  await page.goto(origin + "/docs/getting-started/quickstart?query=private")
-  const answer = page.getByLabel("Replay outcome")
-  const send = page.getByRole("button", { name: "Share my answer" })
-  const status = page.locator(".outcome [role=status]")
-  assert.deepEqual(await answer.locator("option").evaluateAll(items => items.map(item => item.value)), ["", ...outcomes])
-  await answer.selectOption("mismatch")
-  assert.equal((await counts()).stages.mismatch.events, 0)
-  await page.context().setOffline(true)
-  await send.click()
-  await status.getByText(/couldn’t confirm/).waitFor()
-  assert.equal(await answer.inputValue(), "mismatch")
-  await page.context().setOffline(false)
-  const request = page.waitForRequest(r => r.url() === endpoint && r.postDataJSON().voluntary)
-  const before = performance.now()
-  await send.click()
-  await status.getByText(/Thanks for sharing/).waitFor()
-  const elapsed = performance.now() - before
-  t.diagnostic("local voluntary feedback click to confirmation " + elapsed.toFixed(1) + "ms")
-  assert.ok(elapsed < 2000, "click to visible receipt exceeded 2s on local workerd")
-  const payload = (await request).postDataJSON()
-  assert.deepEqual(payload, { visitor: payload.visitor, stage: "mismatch", voluntary: true })
-  assert.equal(await send.isVisible(), false)
-  assert.deepEqual((await counts()).stages.mismatch, { visitors: 1, events: 1 })
-  await page.reload()
-  await answer.selectOption("partial")
-  await send.click()
-  await status.getByText(/already received/).waitFor()
-  assert.equal((await counts()).stages.partial.events, 0)
-})
-
-test("opening docs and copying a prompt stay responsive while measurement requests are stalled", async t => {
-  const { origin, endpoint, counts } = await start(t, { browser: true })
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH })
-  t.after(() => browser.close())
-  const page = await browser.newPage({ permissions: ["clipboard-read", "clipboard-write"] })
-  page.setDefaultTimeout(4000)
-  // Hold real requests until after the copy, then release them to the actual worker.
-  const blocked = Promise.withResolvers()
-  await page.route(endpoint, async route => {
-    await blocked.promise
-    await route.continue()
-  })
-  const received = stage => page.waitForResponse(response =>
-    response.url() === endpoint && response.request().postDataJSON().stage === stage)
-  const delivery = Promise.all([received("quickstart"), received("benchmark_copy")])
-  try {
-    const start = performance.now()
-    await page.goto(origin + "/docs/getting-started/quickstart")
-    await page.getByRole("button", { name: "Copy benchmark prompt" }).click()
-    await page.getByText("Copied", { exact: true }).waitFor()
-    const elapsed = performance.now() - start
-    t.diagnostic("quickstart to copy with stalled measurement " + elapsed.toFixed(1) + "ms")
-    assert.ok(elapsed < 3000, "local navigation and copy exceeded 3 seconds")
-    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), await page.locator("#prompt-benchmark").textContent())
-    assert.equal((await counts()).visitors, 0)
-  } finally {
-    blocked.resolve()
-  }
-  assert.deepEqual((await delivery).map(response => response.status()), [204, 204])
-  const report = await counts()
-  assert.equal(report.visitors, 1)
-  assert.deepEqual(report.stages.benchmark_copy, { visitors: 1, events: 1 })
 })

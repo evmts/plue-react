@@ -1,38 +1,12 @@
 # CI site measurement
 
-The CI site records page categories, actions and optional answers to the
-[quickstart](https://ci.smithers.sh/docs/getting-started/quickstart) question.
-Use **Site measurement** below the footer to disable counting in this browser
-or to opt in to counting return visits within seven days. With Do Not Track,
-Global Privacy Control, disabled storage or no scripts, the site remains
-usable and omits measurement.
+Browser-side site measurement, the footer **Site measurement** toggle, and the
+quickstart replay outcome survey have been removed from the public CI site.
+Public pages do not store a daily browser ID in `localStorage` or send
+`POST /api/funnel` requests.
 
-## Reading a daily report
-
-- A **visitor** is one participating browser with a random ID that changes
-  each UTC day. Multiple devices, cleared storage and private browsing can
-  count the same person more than once. Counts are estimates. Script
-  blockers and lost connections can reduce coverage.
-- **Events** count actions. **Visitors** count unique daily IDs at each
-  stage. Stages overlap. Someone can start on a docs page or reload it.
-  The docs total includes quickstart, benchmark and predictive pages. The
-  prompt copy total includes benchmark and setup prompts. A denied clipboard
-  write counts as a manual fallback.
-- Receipt events mean the browser received a confirmation. For accepted
-  inquiries or bug reports, use the server inbox. The site does not infer
-  a successful installation from copying a prompt or a purchase from visiting
-  a page.
-- The six voluntary replay outcomes describe the visitor's own experience.
-  The quickstart accepts one answer per participating browser per UTC day.
-  Selecting a choice sends nothing until **Share my answer**. A failed send
-  leaves the choice intact. A repeated delivery of the same answer counts
-  once. There is no automatic reporting from local CLI runs.
-- Return measurement is off by default. A participating browser remembers
-  the day of its last visit locally. A visit one to seven UTC days later
-  contributes to `return_7d`. The denominator `return_opt_in` is today's
-  participating visitors. This measures the share of participating visitors
-  who came back recently. It cannot measure retention of an earlier cohort
-  or establish that anyone reran the CLI.
+The backend collector and `FunnelStore` Durable Object remain in place so
+existing storage bindings and monitoring flows keep operating without breaking.
 
 ## Storage and operation
 
@@ -57,10 +31,6 @@ collector exposes no read route.
 From an installed checkout with Playwright Chromium, run
 `node --test apps/ci-site/funnel.eval.mjs`. The [evaluation](../../../ci-site/funnel.eval.mjs)
 builds the real Effect UI pages and runs the collector against local
-workerd and SQLite. It checks opt-out, consent, concurrent delivery,
-failed storage, one-answer semantics and redaction. Seed 1217 generates
-256 requests at concurrency eight. The local latency budgets are 500 ms
-at p95 for that workload and two seconds from clicking Share to an
-acknowledgement in the browser. A separate three-second budget covers
-navigating to the quickstart and copying a prompt while requests to the
-collector are held open. These budgets exclude hosted network latency.
+workerd and SQLite. It checks backend validation, consent, concurrent delivery,
+failed storage, one-answer semantics, and verifies that public pages render
+without measurement UI, browser storage writes, or `/api/funnel` requests.

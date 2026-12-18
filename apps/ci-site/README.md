@@ -53,10 +53,9 @@ An invitation request never starts a workload or grants access.
 
 Look for `service: "cloud-alpha"` in the private inquiry records described
 below. The Worker sets that value from the route. These records use the
-same retention, limit and opaque receipt format as consulting. The separate
-`invite`, `invite_start`, `invite_submit` and `invite_receipt` site counts
-contain no fields from the request. To smoke-test without creating a record,
-POST an empty URL-encoded form to `/api/invitations` and expect HTTP 400.
+same retention, limit and opaque receipt format as consulting. To smoke-test
+without creating a record, POST an empty URL-encoded form to `/api/invitations`
+and expect HTTP 400.
 
 ## Consulting inquiries
 

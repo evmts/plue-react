@@ -164,11 +164,7 @@ test("request a Cloud invite from the homepage or launch post with and without s
     assert.equal(await form.isVisible(), false)
     if (scripts) {
       assert.equal(await page.locator(".confirmation:focus").count(), 1)
-      assert.deepEqual(events.filter(e => e.stage.startsWith("invite")).map(e => e.stage),
-        ["invite", "invite_start", "invite_submit", "invite_submit", "invite_receipt"])
-      for (const event of events) assert.deepEqual(Object.keys(event).sort(), ["stage", "visitor"])
-      assert.ok(!JSON.stringify(events).includes(fields.email))
-      assert.ok(!JSON.stringify(events).includes(repository))
+      assert.deepEqual(events, [])
     } else {
       assert.equal(await page.locator("main a").getAttribute("href"), "/invite")
       assert.ok(!(await page.content()).includes(fields.email))

@@ -236,12 +236,3 @@
     header nav { gap: 10px; font-size: 13px }
     header .logo svg { width: 79px }
   }
-
-  .measurement { max-width: 60ch; margin: 0 auto 24px; font-size: 14px; color: var(--muted) }
-  .measurement summary { text-align: center }
-  .measurement label { display: block; padding: 8px 0; cursor: pointer }
-  .measurement input { vertical-align: middle; margin-inline: 0 6px }
-  .outcome form:not([hidden]) { display: flex; gap: 12px; flex-wrap: wrap; align-items: end }
-  .outcome label { display: grid; gap: 6px; min-width: 0 }
-  .outcome select { font: inherit; padding: 8px; width: 100%; min-width: 0 }
-  .outcome button { color: var(--paper); background: var(--green); min-height: 44px }
