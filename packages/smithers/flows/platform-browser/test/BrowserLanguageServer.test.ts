@@ -143,12 +143,15 @@ describe("BrowserLanguageServer", () => {
           }
         }),
         workspace: {
-          paths: ["a.ts"],
-          read: () =>
-            Deferred.succeed(started, undefined).pipe(
-              Effect.andThen(Effect.never),
-              Effect.ensuring(Deferred.succeed(stopped, undefined))
-            )
+          // Loading the default TypeScript libraries can exhaust the live guard before the read under test.
+          paths: ["tsconfig.json", "a.ts"],
+          read: (path) =>
+            path === "tsconfig.json"
+              ? Effect.succeed(`{ "compilerOptions": { "lib": [] } }`)
+              : Deferred.succeed(started, undefined).pipe(
+                Effect.andThen(Effect.never),
+                Effect.ensuring(Deferred.succeed(stopped, undefined))
+              )
         },
         timeout: "1 second"
       })
