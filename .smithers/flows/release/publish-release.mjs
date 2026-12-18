@@ -286,13 +286,17 @@ export const publishCandidate = async (directory, candidate, options) => {
 export const registryPublisher = ({
   run = execFileSync, pause = (seconds) => execFileSync("sleep", [String(seconds)]), env = process.env
 } = {}) => {
-  // The release workflow installs a separate npm for the one package with
-  // both OIDC grants. A successful publish grant alone cannot authorize tags.
+  // The release workflow grants no token fallback. Keep registry reads
+  // available for dry runs, but refuse to write without its separate npm.
   const trustedNpm = env.RELEASE_TRUSTED_NPM
+  const trustedOnly = env.RELEASE_TRUSTED_ONLY === "true"
   if (trustedNpm && (!env.ACTIONS_ID_TOKEN_REQUEST_URL || !env.ACTIONS_ID_TOKEN_REQUEST_TOKEN)) {
     throw new Error("Trusted npm publishing requires GitHub Actions id-token: write")
   }
-  const trusted = (entry) => entry.name === "smithers-ci" && trustedNpm
+  const trusted = () => {
+    if (trustedOnly && !trustedNpm) throw new Error("Trusted npm publishing requires RELEASE_TRUSTED_NPM")
+    return Boolean(trustedNpm)
+  }
   // setup-node's user config interpolates NODE_AUTH_TOKEN. Exclude both it
   // and the repository credential from the trusted publisher's children.
   const trustedEnv = {
@@ -337,6 +341,9 @@ export const registryPublisher = ({
     // a missing version is not asked here.
     readName: (name) => {
       const output = invoke(["view", name, "name", "--json"], true, undefined, "npm")
+      if (output === undefined && (trustedOnly || trustedNpm)) {
+        throw new Error(`Trusted publishing requires an existing npm package: ${name}. Bootstrap the name and configure its GitHub publisher before resuming.`)
+      }
       return output === undefined ? undefined : JSON.parse(output)
     },
     verifyVersion: (entry) => {
@@ -348,14 +355,14 @@ export const registryPublisher = ({
       const output = invoke(["view", entry.name, `dist-tags.${tag}`, "--json"], true, undefined, "npm")
       return output?.trim() ? JSON.parse(output) : undefined
     },
-    promote: (entry, tag = entry.version.includes("-") ? "next" : "latest") => invoke(["dist-tag", "add", `${entry.name}@${entry.version}`, tag], false, undefined, trusted(entry) ? "trusted-npm" : "npm"),
+    promote: (entry, tag = entry.version.includes("-") ? "next" : "latest") => invoke(["dist-tag", "add", `${entry.name}@${entry.version}`, tag], false, undefined, trusted() ? "trusted-npm" : "npm"),
     publish: (tarball, entry) =>
-    invoke(["publish", tarball, "--provenance", "--access", "public", "--tag", "staging", ...(trusted(entry) ? [] : ["--no-git-checks"])], false, () => {
+    invoke(["publish", tarball, "--provenance", "--access", "public", "--tag", "staging", ...(trusted() ? [] : ["--no-git-checks"])], false, () => {
       const existing = readRegistry(`${entry.name}@${entry.version}`)
       if (existing === undefined) return false
       if (existing !== entry.integrity) throw new Error(`Registry integrity mismatch or unavailable: ${entry.name}`)
       return true
-    }, trusted(entry) ? "trusted-npm" : "pnpm") }
+    }, trusted() ? "trusted-npm" : "pnpm") }
 }
 
 export const registryIntegrity = (spec) => registryPublisher().readRegistry(spec)

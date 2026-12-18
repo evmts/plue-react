@@ -8,11 +8,8 @@
 #
 # It checks out the release scripts and publishes nothing. Its only write is
 # `npm dist-tag add`, made with npm 11.21.3 via GitHub Actions OIDC trusted
-# publishing (`id-token: write`) first, falling back to the `NPM_TOKEN`
-# repository secret for packages that do not yet authorize this workflow as a
-# trusted publisher. Only the write step itself is given `NPM_TOKEN`: the one
-# script of the checkout runs first, without registry credentials, and public
-# registry reads run unauthenticated.
+# publishing (`id-token: write`). The package must authorize npm-dist-tag.yml
+# in the npm-publish environment. Public registry reads run unauthenticated.
 #
 # GUARDS, all checked before the write:
 # - the run is this repository's own copy of this file on `main`.
@@ -136,16 +133,6 @@ jobs:
         run: node .smithers/flows/release/dist-tag-request.mjs
         shell: bash
       # From here on the job runs npm and no script of the checkout.
-      # Configure the fallback token .npmrc via setup-node, and install npm
-      # 11.21.3 so `npm dist-tag add` supports OIDC trusted publishing
-      # (requires npm >=11.21 in the npm 11 line). Public reads and the OIDC
-      # attempt set NPM_CONFIG_USERCONFIG=/dev/null so setup-node's
-      # placeholder token is never sent.
-      - name: Configure the npm registry
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: 26.15.1
-          registry-url: https://registry.npmjs.org
       - name: Install OIDC-capable npm
         env:
           NPM_CONFIG_USERCONFIG: /dev/null
@@ -176,21 +163,11 @@ jobs:
         shell: bash
       - name: Move the dist-tag
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_CONFIG_USERCONFIG: /dev/null
         run: |
           set -euo pipefail
-          if [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] && [ -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then
-            echo "Attempting npm dist-tag add via OIDC trusted publishing..."
-            if env -u NODE_AUTH_TOKEN NPM_CONFIG_USERCONFIG=/dev/null npm dist-tag add "$PACKAGE@$VERSION" "$TAG" --registry https://registry.npmjs.org --loglevel error; then
-              exit 0
-            fi
-            if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
-              echo "::error::OIDC trusted publishing failed for $PACKAGE and NPM_TOKEN is not configured."
-              exit 1
-            fi
-            echo "OIDC trusted publishing was not accepted for $PACKAGE; falling back to NPM_TOKEN."
-          elif [ -z "${NODE_AUTH_TOKEN:-}" ]; then
-            echo "::error::Neither GitHub Actions OIDC (id-token: write) nor NPM_TOKEN is available."
+          if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] || [ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then
+            echo "::error::npm dist-tag requires GitHub Actions OIDC (id-token: write)."
             exit 1
           fi
           npm dist-tag add "$PACKAGE@$VERSION" "$TAG" --registry https://registry.npmjs.org --loglevel error

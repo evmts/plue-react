@@ -228,17 +228,16 @@ test("every publish plan, a dry run's included, reads each package name from npm
     assert.match(report.run, /cat "\$PUBLISH_ORDER"/)
     assert.doesNotMatch(report.run, /PUBLISH_DIST_TAG|publish_tag=/)
   }
-  // The allow input reaches every step that reads names, empty unless dispatched with it.
-  assert.equal(release.on.workflow_dispatch.inputs.allowNewNames.default, "")
-  assert.equal(release.jobs.publish.env.RELEASE_ALLOW_NEW_NAMES, "${{ inputs.allowNewNames }}")
-  assert.equal(jobEnv(pushContexts("v0.1.0")).RELEASE_ALLOW_NEW_NAMES, "")
-  assert.equal(jobEnv({ ...contexts, inputs: { ...contexts.inputs, allowNewNames: "smithers-ci" } }).RELEASE_ALLOW_NEW_NAMES, "smithers-ci")
+  assert.equal(release.on.workflow_dispatch.inputs.allowNewNames, undefined)
+  for (const item of [plan, step("Restore and verify archived release candidate"), step("Publish packages in dependency order")]) {
+    assert.equal(item.env.RELEASE_TRUSTED_ONLY, "true")
+  }
 })
 
-test("publication keeps provenance and uses the repository token for first publications", () => {
+test("publication keeps provenance without a repository npm token", () => {
   const publish = step("Publish packages in dependency order")
-
-  assert.equal(publish.env.NODE_AUTH_TOKEN, "${{ secrets.NPM_TOKEN }}")
+  assert.equal(publish.env.NODE_AUTH_TOKEN, undefined)
+  assert.equal(publish.env.NPM_CONFIG_USERCONFIG, "/dev/null")
   assert.equal(publish.env.NPM_CONFIG_PROVENANCE, "true")
 })
 

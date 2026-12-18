@@ -24,7 +24,7 @@ const fixture = (responses) => {
 
 test("new names publish with provenance from a detached tag checkout", () => {
   const workflow = readFileSync(new URL("../../../.github/workflows/release.yml", import.meta.url), "utf8")
-  assert.match(workflow, /NODE_AUTH_TOKEN: \$\{\{ secrets\.NPM_TOKEN \}\}/)
+  assert.doesNotMatch(workflow, /secrets\.NPM_TOKEN/)
   const { adapter, calls } = fixture({ view: [404], publish: [200] })
   assert.equal(adapter.readRegistry("@smthrs/kernel@1.0.0-rc.0"), undefined)
   adapter.publish("kernel.tgz", { version: "1.0.0-rc.0" })
@@ -179,7 +179,7 @@ const oidcEnv = {
   GITHUB_TOKEN: "synthetic-gh"
 }
 
-test("smithers-ci publishes and moves both tags using the trusted npm without repository credentials", () => {
+test("scoped and unscoped packages publish and move tags through trusted npm without repository credentials", () => {
   const calls = []
   const adapter = registryPublisher({ env: oidcEnv, run: (command, args, options) => {
     calls.push([command, args, options.env])
@@ -199,7 +199,10 @@ test("smithers-ci publishes and moves both tags using the trusted npm without re
   for (const name of ["smthrs", "@smthrs/cli"]) {
     adapter.publish("other.tgz", { ...entry, name })
     adapter.promote({ ...entry, name })
-    assert.deepEqual(calls.slice(-2).map(([command, , env]) => [command, env]), [["pnpm", undefined], ["npm", undefined]])
+    assert.deepEqual(calls.slice(-2), [
+      [process.execPath, [cli, "publish", "other.tgz", "--provenance", "--access", "public", "--tag", "staging"], clean],
+      [process.execPath, [cli, "dist-tag", "add", `${name}@${entry.version}`, "next"], clean]
+    ])
   }
 })
 
@@ -214,4 +217,19 @@ test("missing OIDC or a forbidden tag stops trusted publication without falling 
   } })
   assert.throws(() => adapter.promote({ name: "smithers-ci", version: "1.0.0" }), /E403/)
   assert.deepEqual(commands, [process.execPath])
+})
+
+test("trusted-only plans reject new package names and missing CLI paths before writes", () => {
+  const env = { RELEASE_TRUSTED_ONLY: "true" }
+  const registry = registryPublisher({ env, run: (_, args) => {
+    assert.equal(args[0], "view")
+    throw new Error("E404")
+  } })
+  const entry = { name: "@smthrs/cli", version: "1.0.0" }
+  assert.throws(() => registry.readName(entry.name), /existing npm package/)
+  assert.throws(() => registry.publish("cli.tgz", entry), /RELEASE_TRUSTED_NPM/)
+  assert.throws(() => registry.promote(entry), /RELEASE_TRUSTED_NPM/)
+  const workflow = readFileSync(new URL("../../../.github/workflows/npm-dist-tag.yml", import.meta.url), "utf8")
+  assert.doesNotMatch(workflow, /NPM_TOKEN|NODE_AUTH_TOKEN/)
+  assert.match(workflow, /id-token: write/)
 })

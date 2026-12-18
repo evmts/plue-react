@@ -35,11 +35,6 @@ on:
         type: string
         required: false
         default: ""
-      allowNewNames:
-        description: "Exact new npm package names the token can now create, comma separated. A new name in a scope that already holds a package of the candidate needs no entry."
-        type: string
-        required: false
-        default: ""
 
 permissions:
   contents: read
@@ -213,9 +208,6 @@ jobs:
       SOURCE_REF: ${{ inputs.sourceRef }}
       CANDIDATE_RUN_ID: ${{ inputs.candidateRunId }}
       CANDIDATE_ARTIFACT_ID: ${{ inputs.candidateArtifactId }}
-      # New package names outside an established scope that the release token
-      # can create (release-resume.md, "A package name that is new to npm").
-      RELEASE_ALLOW_NEW_NAMES: ${{ inputs.allowNewNames }}
     steps:
       # A re-run replays every gate, rebuilds and repacks a candidate, and then
       # fails at the archive step: actions/upload-artifact refuses a second
@@ -699,6 +691,7 @@ jobs:
       - name: Restore and verify archived release candidate
         if: env.CANDIDATE_RUN_ID != '' && matrix.lane != 'gates'
         env:
+          RELEASE_TRUSTED_ONLY: "true"
           PACK_DIR: ${{ runner.temp }}/release-packs
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -766,6 +759,7 @@ jobs:
       - name: Compute the publish plan
         if: matrix.lane != 'gates'
         env:
+          RELEASE_TRUSTED_ONLY: "true"
           PACK_DIR: ${{ runner.temp }}/release-packs
           PUBLISH_ORDER: ${{ runner.temp }}/publish-order.txt
         run: |
@@ -773,21 +767,18 @@ jobs:
           # need npm >=11.21 in the npm 11 line, including on archive resumes.
           npm install --prefix "$RUNNER_TEMP/trusted-npm" --ignore-scripts --no-audit --no-fund npm@11.21.3
           test "$(node "$RUNNER_TEMP/trusted-npm/node_modules/npm/bin/npm-cli.js" --version)" = '11.21.3'
-          # The release token creates new names only in the scope it was
-          # granted, so a new name outside it would stop the publish step. A
-          # dry run reports it here, while the owner can still create it
-          # (release-resume.md).
+          # Verify every name before any upload. OIDC requires an existing package.
           node .smithers/flows/release/publish-release.mjs --check-names "$PACK_DIR"
           echo "Planned consumer tags after staging and verification. Newer tags stay in place."
           cat "$PUBLISH_ORDER"
       - name: Publish packages in dependency order
         if: env.DRY_RUN != 'true' && !inputs.sourceRef && matrix.lane != 'gates'
         env:
+          RELEASE_TRUSTED_ONLY: "true"
           PACK_DIR: ${{ runner.temp }}/release-packs
-          # Only smithers-ci has confirmed both trusted grants. Other
-          # names still need the token for bootstrap or tag changes.
+          # Every package must grant this workflow both publish and dist-tag.
           RELEASE_TRUSTED_NPM: ${{ runner.temp }}/trusted-npm/node_modules/npm/bin/npm-cli.js
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_CONFIG_USERCONFIG: /dev/null
           NPM_CONFIG_PROVENANCE: "true"
         run: |
           pnpm exec smthrs flow start release/publish --data "$(jq -cn --arg directory "$PACK_DIR" '{directory: $directory}')" --wait

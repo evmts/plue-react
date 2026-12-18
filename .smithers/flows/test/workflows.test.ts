@@ -485,8 +485,8 @@ test("the checks gate runs the whole shared release inventory and returns a rece
     ]
   ) assert.ok(gates.includes(command), `${command} ran`)
   assert.ok(
-    gates.indexOf("ci //packages/... --jobs 2 --verbose") <
-      gates.indexOf("test //packages/...:faults --jobs 1 --verbose")
+    gates.indexOf("test //packages/smithers/flows/jj-wasm:wasmReproducibility --verbose") <
+      gates.indexOf("ci //packages/... --jobs 2 --verbose")
   )
   assert.ok(
     gates.indexOf("test //packages/...:faults --jobs 1 --verbose") <
