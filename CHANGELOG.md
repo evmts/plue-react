@@ -18,14 +18,17 @@ use 26.15.1 or later.
 
 <!-- commits:1.0.0 -->
 
-98 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+110 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **patterns:** integrate live MCP Worker and Studio bridge with 208-pattern catalog ([5ab22bf8f7](https://github.com/smithersai/smithers/commit/5ab22bf8f7ad0ccc8adbc2aa2c5fa8362f393ab1))
+- **patterns:** unify Pattern library design system and add 52 workflow patterns ([fc3d21e055](https://github.com/smithersai/smithers/commit/fc3d21e055ea40bc7c8077ff0a2dd259ab052550))
 - **patterns:** edit, share, play and install skills in Studio ([5cf8c9f2b6](https://github.com/smithersai/smithers/commit/5cf8c9f2b60945dd6e6ea6a4ebc59d10c3522871))
 
 ### 🐛 Bug fixes
 
+- stream workspace downloads through the tar 8 input API ([63745e7661](https://github.com/smithersai/smithers/commit/63745e76612d33ca58dac325d10d8720f53ffd1d))
 - keep the CI declaration compiler and VibeLang plugins on 0.0.13 ([21fb75b9c6](https://github.com/smithersai/smithers/commit/21fb75b9c6bd796233d779d1b486e4a0ca78a748))
 - require the patched Node 26.15.1 toolchain and release smoke runtime ([6a74b1dbad](https://github.com/smithersai/smithers/commit/6a74b1dbad9319ea82da04a38221e810f3099c5d))
 
@@ -36,6 +39,15 @@ use 26.15.1 or later.
 
 ### 📦 Other changes
 
+- Regenerate the target index for the Patterns catalog and MCP link checks ([b5af819d2e](https://github.com/smithersai/smithers/commit/b5af819d2eb7479ceedcf0db8e08cf776575f7e9))
+- **test:** accept npm 12 pack reports in docs and CI file checks ([95c534db07](https://github.com/smithersai/smithers/commit/95c534db07cd2f854a734d3d1e911e43e327dae7))
+- Isolate concurrent sandbox process checks and verify BSD batch refusal and cleanup ([27541d7de5](https://github.com/smithersai/smithers/commit/27541d7de5a4bfde832b27904b28e4a4a383243d))
+- Keep citation previews open during slow pointer crossings to the source link ([3778d925f1](https://github.com/smithersai/smithers/commit/3778d925f1bace9dd8a12a7d380cf7eb2aa569e0))
+- Declare Smithers app services and tagged failures in native VibeLang ([d937722762](https://github.com/smithersai/smithers/commit/d937722762b6d01e2911d1d54116da2d5f766ebc))
+- Use native VibeLang pipelines and effect syntax across Smithers ([801d4afdf6](https://github.com/smithersai/smithers/commit/801d4afdf63beb99111a26437a982554d9f78de4))
+- Report unsupported Node workers as typed CLI refusals and clarify target project paths ([5b31ca94cd](https://github.com/smithersai/smithers/commit/5b31ca94cdbe895a081db8d240759122822296df))
+- Require guest confirmations before reporting batched file edits as applied ([51e7ad2d2b](https://github.com/smithersai/smithers/commit/51e7ad2d2bb28114142443e32139deb9b1abd580))
+- Verify SFS workspace mode, lease failures, process ownership and scoped cleanup ([5dc87e6ee9](https://github.com/smithersai/smithers/commit/5dc87e6ee9d6304d81ec78497d00ce560ff90e47))
 - Avoid eager workspace compilation before the fixture recovery writer signals readiness ([5cad8f3482](https://github.com/smithersai/smithers/commit/5cad8f3482712e38ca97d8b2c2dd6bfc650d1cfc))
 - Register the CI launcher, waitlist and replay checks under Node and Vitest ([4fd4450ed7](https://github.com/smithersai/smithers/commit/4fd4450ed79d702e29b9fbeed8d4ccef620b5911))
 - Launch offline model guard fixtures through Git Bash on Windows ([49fc877fc3](https://github.com/smithersai/smithers/commit/49fc877fc307c92347c67025170c0fda682acdb6))
