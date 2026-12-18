@@ -43,3 +43,7 @@ API mode, simultaneous incident and inquiry collection, source changes,
 historical subject formats, expiry and retained failures with offline fixtures.
 The launch owner sets the free local and self-hosted policy and Cloud waitlist
 wording. Keep the status page aligned with the [access page](../../../../packages/ci/scripts/site/pricing.md).
+
+Verified that an older unverifiable notice no longer hides recovery of a
+separate overdue delivery. The collector keeps one coverage finding open
+through repeated observations and gaps without repeating notifications.

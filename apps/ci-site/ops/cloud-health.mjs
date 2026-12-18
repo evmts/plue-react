@@ -302,6 +302,7 @@ export function assess(sample, previous = []) {
     const waitlist = mail.waitlist
     flags["missing/waitlist-notices"] = !waitlist
     if (waitlist) {
+      flags["missing/waitlist-receipts"] = waitlist.unverifiable > 0
       flags["mail/waitlist-failed"] = waitlist.failed > 0
       flags["mail/waitlist-overdue"] = receipts?.source === "webhook" && count(waitlist.oldestTrackableAt) &&
         sample.at - waitlist.oldestTrackableAt >= 2 * interval
@@ -322,6 +323,21 @@ export function assess(sample, previous = []) {
     flags["missing/public-verdict"] = checks.public.overall !== expected
   }
   return flags
+}
+
+// An older gap can coexist with a fresh signed delivery. Compare with the
+// last usable sample so loss of telemetry or a terminal failure cannot close
+// the deadline as a successful delivery.
+function waitlistRecovered(mail, history) {
+  if (mail?.alertReceipts?.source !== "webhook" || !mail.waitlist) return false
+  const current = mail.waitlist
+  for (const row of history) {
+    const prior = row.provider?.observer?.mail?.waitlist
+    if (!prior) continue
+    return current.delivered > prior.delivered && current.failed <= prior.failed &&
+      current.unverifiable <= prior.unverifiable
+  }
+  return false
 }
 
 export function record(db, sample) {
@@ -352,8 +368,7 @@ export function record(db, sample) {
         open[key] = sample.at
         opened.push(key)
       } else if (!bad && open[key]) {
-        // Losing receipt coverage retires the deadline without claiming delivery recovered.
-        if (key !== "mail/waitlist-overdue" || !sample.provider?.observer?.mail?.waitlist?.unverifiable)
+        if (key !== "mail/waitlist-overdue" || waitlistRecovered(sample.provider?.observer?.mail, history))
           recovered.push({ key, since: open[key] })
         delete open[key]
       }

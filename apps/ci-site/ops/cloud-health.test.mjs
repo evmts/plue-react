@@ -413,3 +413,66 @@ test("only an eligible webhook notice expires its deadline, with no false recove
   assert.equal(api.open[overdue], undefined)
   assert.equal(api.recovered.some(item => item.key === overdue), false)
 })
+
+function mixedWaitlist(i, changes = {}, source = "webhook") {
+  const value = sample(i)
+  const { mail } = value.provider.observer
+  const waitlist = { observed: 2, batches: 2, accepted: 2, delivered: 0, failed: 0,
+    firstObservedAt: start, oldestUnconfirmedAt: start, oldestTrackableAt: start + step, unverifiable: 1, ...changes }
+  value.provider.observer = probes({ at: value.at, checks, ...mail, mailMode: "live", statuses: [], waitlist,
+    alertReceipts: { ...mail.alertReceipts, source } }, value.at, true)
+  return value
+}
+
+test("an older unverifiable notice does not hide a separate webhook delivery recovery", t => {
+  const db = memory(t)
+  const overdue = "mail/waitlist-overdue"
+  const gap = "missing/waitlist-receipts"
+  const first = record(db, mixedWaitlist(3))
+  const delivered = { delivered: 1, oldestTrackableAt: null }
+  const next = record(db, mixedWaitlist(4, delivered))
+  assert.deepEqual(next.recovered.filter(r => r.key === overdue), [{ key: overdue, since: first.at }])
+  assert.equal(next.open[overdue], undefined)
+  assert.equal(first.open[gap], first.at)
+  assert.equal(next.open[gap], first.at)
+  const stable = record(db, mixedWaitlist(5, delivered))
+  assert.equal(stable.open[gap], first.at)
+  assert.deepEqual([stable.opened, stable.recovered, stable.worsened], [[], [], []])
+})
+
+test("unverifiable receipts open one coverage gap and never turn expiry, source loss or failure into recovery", t => {
+  const gap = "missing/waitlist-receipts"
+  const overdue = "mail/waitlist-overdue"
+  for (const next of [mixedWaitlist(289), mixedWaitlist(4, {}, "api"),
+    mixedWaitlist(4, { oldestTrackableAt: null, unverifiable: undefined }),
+    mixedWaitlist(4, { oldestTrackableAt: null, failed: 1 })]) {
+    const db = memory(t)
+    const first = record(db, mixedWaitlist(3, { unverifiable: 0, oldestTrackableAt: start }))
+    assert.ok(first.open[overdue])
+    assert.equal(first.open[gap], undefined)
+    const result = record(db, next)
+    assert.ok(result.opened.includes(gap))
+    assert.equal(result.open[overdue], undefined)
+    assert.equal(result.recovered.some(r => r.key === overdue), false)
+    if (next.provider.observer.mail.waitlist.failed) assert.ok(result.open["mail/waitlist-failed"])
+  }
+})
+
+test("a missing observer sample preserves both findings until signed delivery evidence returns", t => {
+  const db = memory(t)
+  const gap = "missing/waitlist-receipts"
+  const overdue = "mail/waitlist-overdue"
+  const first = record(db, mixedWaitlist(3))
+  const absent = sample(4)
+  absent.provider.observer = null
+  const blind = record(db, absent)
+  assert.equal(blind.open[gap], first.at)
+  assert.equal(blind.open[overdue], first.at)
+  const next = record(db, mixedWaitlist(5, { delivered: 1, oldestTrackableAt: null }))
+  assert.equal(next.open[gap], first.at)
+  assert.deepEqual(next.recovered.filter(r => r.key === overdue), [{ key: overdue, since: first.at }])
+  const more = record(db, mixedWaitlist(6, { observed: 3, batches: 3, accepted: 3, delivered: 1,
+    oldestTrackableAt: null, unverifiable: 2 }))
+  assert.equal(more.open[gap], first.at)
+  assert.deepEqual([more.opened, more.worsened], [[], []])
+})

@@ -176,8 +176,11 @@ A first delivery observation does not detect later changes at the provider.
    `oldestUnconfirmedAt` includes all unresolved history. `oldestTrackableAt`
    is the oldest eligible acceptance. `unverifiable` counts accepted requests
    without a checkable receipt, including API mode, missing provider references
-   and expired 24-hour windows. Review those gaps separately. Losing coverage
-   cannot prove recovery. Check the serving versions and never replay old mail.
+   and expired 24-hour windows. These requests open one persistent
+   `missing/waitlist-receipts` finding. Check the serving versions and never
+   replay old mail. An older gap can remain open when a separate overdue
+   notice recovers. Look for a rise in confirmed webhook deliveries without
+   a rise in failed or unverifiable requests. Expiry alone proves no recovery.
 5. For customer help use the **Contact form** or **Email support** links on
    the status page. For a read-only check, verify the destinations without
    submitting anything. Require separate confirmation from a designated
