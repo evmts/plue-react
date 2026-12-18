@@ -170,6 +170,14 @@ describe("ChatApi's bindings", () => {
     expect(plan.crons).toEqual(["*/5 * * * *"])
   }, 120_000)
 
+  test("keeps the sales and invitation bindings on the shared worker even without Stripe credentials", async () => {
+    const { STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, ...withoutStripe } = SETTINGS
+    const plan = await planned(withoutStripe)
+    expect(plan.env).toEqual(expect.arrayContaining(["COMPUTE_SALES_ENABLED", "COMPUTE_BUYER_GITHUB_IDS"]))
+    expect(plan.env).not.toContain("STRIPE_SECRET_KEY")
+    expect(plan.env).not.toContain("STRIPE_WEBHOOK_SECRET")
+  }, 120_000)
+
   test("are the same whether or not the plan's Config sees the values the stack makes", async () => {
     // A read behind SESSION_SECRET or SECRETS_KEY runs only where they are set, at runtime, so it would bind nothing.
     expect(await planned(SETTINGS)).toEqual(await planned({ ...SETTINGS, ...STACK_MADE }))

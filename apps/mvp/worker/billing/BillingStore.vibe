@@ -312,6 +312,7 @@ export const accountState = effect (input: {
   readonly personId: string
   readonly ownerGithubId?: string
   readonly isDeploymentMember: boolean
+  readonly cloudFork?: boolean
   readonly stripeConfigured: boolean
   readonly multiplier: number
   readonly defaultInstance: string
@@ -335,7 +336,9 @@ export const accountState = effect (input: {
     SELECT coalesce(sum((metadata->>'listMicroUsd')::bigint), 0)::text AS total
     FROM compute_ledger WHERE person_id = ${input.personId}::uuid AND amount_micro_usd = 0
       AND metadata ? 'listMicroUsd'`
-  const computeAccess: ComputeAccessMode = sponsored || input.isDeploymentMember
+  // Membership funds deployment machines. Only the sponsored owner gets a
+  // sponsored Cloud fork. For everyone else the wallet and invite decide.
+  const computeAccess: ComputeAccessMode = sponsored || (input.isDeploymentMember && !input.cloudFork)
     ? "deployment"
     : balanceMicroUsd >= MIN_ADMIT_MICRO_USD && (try Sales.invited(input.personId, input.policy))
     ? "paid"
@@ -399,8 +402,10 @@ export const cloudLease = effect (personId: string, lease: string, seconds: numb
   }
   const sql = try SqlClient.SqlClient
   return try sql.withTransaction(effect {
-    if (used === null && !(try meteredOwner(personId, ownerGithubId)) && !(try Sales.invited(personId, policy))) return 403
-    const account = try lockAccount(sql, personId)
+    // A paused caller may read the original outcome, never allocate a wallet
+    // or post a new hold. Settlements and new reservations still serialize.
+    const replayOnly = used === null && !(try meteredOwner(personId, ownerGithubId)) && !(try Sales.invited(personId, policy))
+    const account = replayOnly ? undefined : try lockAccount(sql, personId)
     const key = "cloud:" + personId + ":" + lease
     const closed = key + ":closed"
     const rows = try sql<{ readonly k: string; readonly amount: string; readonly quoted: string | null }>`
@@ -415,6 +420,7 @@ export const cloudLease = effect (personId: string, lease: string, seconds: numb
     const previous = seconds === 900 ? [37_008, 75_000] : [148_032, 300_000]
     if (reserved !== maximum && !previous.includes(reserved)) return 409
     if (used === null && held) return 200
+    if (!account) return 403
     // A zero-dollar hold pins sponsorship across configuration changes.
     if (held?.quoted != null || (!held && (try meteredOwner(personId, ownerGithubId)))) {
       const cost = used === null || !held ? 0 : Math.ceil(reserved * used / seconds)

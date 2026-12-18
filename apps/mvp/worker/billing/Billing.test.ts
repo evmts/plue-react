@@ -212,15 +212,24 @@ describe("StripeProvider", () => {
       cancelUrl: "https://smithers.sh/app/settings?billing=canceled",
     }
 
-    const layer = StripeProvider.make(
-      {
-        sales: { enabled: true, buyers: "77001" },
-        secretKey: Redacted.make("sk_test_key"),
-        webhookSecret: Option.some(Redacted.make(secret)),
-        apiUrl: "https://api.stripe.test",
-      },
-      fakeHttp,
-    )
+    const config = (flag: string) => Effect.runPromise(StripeProvider.configFromEnv.pipe(
+      Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown({
+        COMPUTE_SALES_ENABLED: flag, COMPUTE_BUYER_GITHUB_IDS: "77001",
+        STRIPE_SECRET_KEY: "sk_test_key", STRIPE_WEBHOOK_SECRET: secret, STRIPE_API_URL: "https://api.stripe.test",
+      })),
+      Effect.map(Option.getOrThrow),
+    ))
+    const paused = StripeProvider.make(await config("false"), fakeHttp)
+    const blocked = await Effect.runPromise(BillingProvider.pipe(
+      Effect.flatMap(provider => provider.createCheckoutSession(checkoutReq)),
+      Effect.provide(paused),
+      Effect.result,
+    ))
+    expect(blocked).toMatchObject({ _tag: "Failure", failure: { code: "not_configured" } })
+    expect(seenUrl).toBe("")
+    const active = await config("true")
+    expect(active.sales).toEqual({ enabled: true, buyers: "77001" })
+    const layer = StripeProvider.make(active, fakeHttp)
 
     const nowSec = Math.floor(Date.now() / 1000)
     const sign = (body: string, ts = nowSec) =>
@@ -565,12 +574,15 @@ describe("BillingStore, ComputeAccess, Budget settlement, and BillingFlows", () 
             }).pipe(Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown(config)))
           }
           yield* Budget.release("blocked")
-          const pausedGrant = yield* Effect.promise(() =>
-            runFlow(BillingFlows.AdminGrant, {
-              grantId: "paused", personId, grantedByLogin: "maint-bob", amountMicroUsd: MICRO_USD_PER_USD, note: "",
-            }, BillingFlows.registration(sharedDb)),
-          )
-          expect(pausedGrant.exit).toEqual(Exit.succeed({ applied: false, balanceMicroUsd: 10 * MICRO_USD_PER_USD }))
+          const queuedGrant = {
+            grantId: "grant_1", personId, grantedByLogin: "maint-bob",
+            amountMicroUsd: 5 * MICRO_USD_PER_USD, note: "OSS contributor",
+          }
+          const pausedGrant = yield* BillingFlows.steps(sharedDb).applyGrant(queuedGrant).pipe(Effect.result)
+          expect(pausedGrant).toMatchObject({
+            _tag: "Failure", failure: { _tag: "@smthrs/mvp/billing/SalesPaused", grantId: queuedGrant.grantId },
+          })
+          expect(yield* BillingStore.balanceOf(personId)).toBe(10 * MICRO_USD_PER_USD)
 
           // Non-positive / non-safe-integer credit amounts and invalid cloudLease args are rejected cleanly
           expect(
@@ -599,29 +611,26 @@ describe("BillingStore, ComputeAccess, Budget settlement, and BillingFlows", () 
           const lease = crypto.randomUUID()
           const hold = BillingStore.cloudLease(personId, lease, 3600, null)
           expect(yield* hold).toBe(200)
+          const pausedHold = (seconds: number) =>
+            BillingStore.cloudLease(personId, lease, seconds, null, undefined, { enabled: false, buyers: "" })
+          expect(yield* pausedHold(3600)).toBe(200)
+          expect(yield* pausedHold(900)).toBe(409)
           expect(yield* hold).toBe(200)
           expect(yield* BillingStore.balanceOf(personId)).toBe(10_000_000 - 360_000)
           expect(yield* BillingStore.cloudLease(personId, lease, 3600, 0)).toBe(200)
           expect(yield* BillingStore.cloudLease(personId, lease, 3600, 0)).toBe(200)
           expect(yield* hold).toBe(409)
+          expect(yield* pausedHold(3600)).toBe(409)
           expect(yield* BillingStore.balanceOf(personId)).toBe(10_000_000)
           expect(yield* BillingStore.cloudLease(memberId, crypto.randomUUID(), 900, null)).toBe(402)
 
           // AdminGrant durable flow (with note and with empty note)
-          const grant1 = yield* Effect.promise(() =>
-            runFlow(
-              BillingFlows.AdminGrant,
-              {
-                grantId: "grant_1",
-                personId,
-                grantedByLogin: "maint-bob",
-                amountMicroUsd: 5 * MICRO_USD_PER_USD,
-                note: "OSS contributor",
-              },
-              BillingFlows.registration(sharedDb, undefined, true),
-            ),
+          // A queued action can be retried with exactly the same identity after a pause.
+          const retry = () => Effect.promise(() =>
+            runFlow(BillingFlows.AdminGrant, queuedGrant, BillingFlows.registration(sharedDb, undefined, true)),
           )
-          expect(grant1.exit).toEqual(Exit.succeed({ applied: true, balanceMicroUsd: 15 * MICRO_USD_PER_USD }))
+          expect((yield* retry()).exit).toEqual(Exit.succeed({ applied: true, balanceMicroUsd: 15 * MICRO_USD_PER_USD }))
+          expect((yield* retry()).exit).toEqual(Exit.succeed({ applied: false, balanceMicroUsd: 15 * MICRO_USD_PER_USD }))
 
           const grant2 = yield* Effect.promise(() =>
             runFlow(
@@ -922,7 +931,9 @@ describe("BillingApi routes", () => {
 
           // The old branch admission threshold cannot fund even the shortest public fork.
           yield* sql`UPDATE compute_accounts SET balance_micro_usd = 89999 WHERE person_id = ${personId}::uuid`
-          expect(yield* BillingStore.cloudLease(personId, crypto.randomUUID(), 900, null)).toBe(403)
+          expect(yield* BillingStore.cloudLease(personId, crypto.randomUUID(), 900, null, undefined, {
+            enabled: true, buyers: "78001",
+          })).toBe(402)
           const cloud = yield* call(contribActor, new Request("https://smithers.sh/api/billing/account", {
             headers: { "x-smithers-cloud": "1" },
           }))
@@ -930,6 +941,17 @@ describe("BillingApi routes", () => {
             balanceMicroUsd: 89999, computeAccess: "none", minAdmitMicroUsd: 90000, defaultInstance: "cloud-fork",
             rates: [{ vcpu: 2.25, memoryGib: 8, hourlyUsd: 0.36 }],
           })
+
+          yield* sql`UPDATE compute_accounts SET balance_micro_usd = 90000 WHERE person_id = ${personId}::uuid`
+          const memberBuyer: Actor = { ...contribActor, role: "member" }
+          const memberCloud = yield* call(memberBuyer, new Request("https://smithers.sh/api/billing/account", {
+            headers: { "x-smithers-cloud": "1" },
+          }))
+          expect(yield* Effect.promise(() => memberCloud.json())).toMatchObject({
+            computeAccess: "paid", isDeploymentMember: true, sponsored: false, balanceMicroUsd: 90000,
+          })
+          const memberDeployment = yield* call(memberBuyer, new Request("https://smithers.sh/api/billing/account"))
+          expect(yield* Effect.promise(() => memberDeployment.json())).toMatchObject({ computeAccess: "deployment" })
 
           yield* sql`UPDATE compute_accounts SET balance_micro_usd = 0 WHERE person_id = ${personId}::uuid`
 

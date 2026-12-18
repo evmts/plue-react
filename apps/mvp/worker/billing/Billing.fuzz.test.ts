@@ -633,7 +633,7 @@ describe("apps/mvp billing heavy stateful & property fuzzing", () => {
                   eff.pipe(
                     Effect.provideService(
                       ConfigProvider.ConfigProvider,
-                      ConfigProvider.fromUnknown({ COMPUTE_SALES_ENABLED: "true", COMPUTE_BUYER_GITHUB_IDS: [gh1,gh2].join(","), COMPUTE_OWNER_GITHUB_ID: ownerGithubId }),
+                      ConfigProvider.fromUnknown({ COMPUTE_SALES_ENABLED: "true", COMPUTE_BUYER_GITHUB_IDS: [gh1,gh2].join(","), ...(ownerGithubId === "" ? {} : { COMPUTE_OWNER_GITHUB_ID: ownerGithubId }) }),
                     ),
                   )
 

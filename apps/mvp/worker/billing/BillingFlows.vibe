@@ -16,6 +16,13 @@ export class BillingStoreUnavailable extends Schema.TaggedError<BillingStoreUnav
   {},
 ) {}
 
+export class SalesPaused extends Schema.TaggedError<SalesPaused>()(
+  "@smthrs/mvp/billing/SalesPaused",
+  { grantId: Schema.String },
+) {}
+
+const grantError = Schema.Union([BillingStoreUnavailable, SalesPaused])
+
 export const BILLING_RETRY = RetryPolicy.make({
   initialMs: 1_000,
   factor: 2,
@@ -66,7 +73,7 @@ export const CreditTopUp = Flow.make("billing/CreditTopUp", {
 export const ApplyGrant = Action.make("billing/ApplyGrant", {
   payload: grantPayload,
   success: creditResult,
-  error: BillingStoreUnavailable,
+  error: grantError,
   capabilities: ["db:write:compute_accounts", "db:write:compute_ledger"],
   retryPolicy: BILLING_RETRY,
 })
@@ -77,7 +84,7 @@ export const AdminGrant = Flow.make("billing/AdminGrant", {
   modelInvocable: false,
   payload: grantPayload,
   success: creditResult,
-  error: BillingStoreUnavailable,
+  error: grantError,
   body: Node.capture({ apply: ApplyGrant.name }, (input) => ApplyGrant.call(input)),
 })
 
@@ -123,8 +130,9 @@ export const steps = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, sa
   const applyGrant = (input: typeof ApplyGrant.payloadSchema.Type) =>
     effect {
       if (!salesEnabled) {
-        try Effect.logWarning("billing.grant.paused")
-        return { applied: false, balanceMicroUsd: try BillingStore.balanceOf(input.personId) }
+        // Returning success here would permanently record an unposted grant as complete.
+        try Effect.logWarning("billing.grant.paused").pipe(Effect.annotateLogs({ grantId: input.grantId }))
+        throw new SalesPaused({ grantId: input.grantId })
       }
       const outcome = try BillingStore.credit({
         personId: input.personId,
@@ -143,7 +151,7 @@ export const steps = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>, sa
       return outcome
     }.pipe(
       Effect.provide(database),
-      Effect.mapError(() => new BillingStoreUnavailable()),
+      Effect.mapError(error => error instanceof SalesPaused ? error : new BillingStoreUnavailable()),
       Effect.withSpan("billing.grant"),
     )
 

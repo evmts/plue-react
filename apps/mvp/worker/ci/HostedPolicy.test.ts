@@ -2,7 +2,7 @@ import wasmfile from "@jitl/quickjs-wasmfile-release-sync"
 import { RetryPolicy } from "@smthrs/flow"
 import { QuickJSVariant } from "@smthrs/harness"
 import { type CiJob } from "@smthrs/sandbox"
-import { ConfigProvider, Effect, Exit, Layer, Option, Schema } from "effect"
+import { ConfigProvider, Effect, Exit, Layer, Logger, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import type { QuickJSSyncVariant } from "quickjs-emscripten-core"
 import { beforeEach, expect, test } from "vitest"
@@ -68,13 +68,20 @@ test("deployment capacity defaults to zero and only accepts a bounded integer", 
 })
 
 test("an explicit hosted scope limits admission without granting custom dispatch", async () => {
+  const warnings: string[] = []
+  const logger = Logger.make(({ message }) => void warnings.push(String(message)))
   const read = (config: Record<string, string>) => Effect.runPromise(Dispatch.hostedSettings.pipe(
     Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown(config)),
+    Effect.provideService(Logger.CurrentLoggers, new Set([logger])),
   ))
+  await read({})
+  expect(warnings).toEqual([])
   const global = await read({ REPO_FLOWS_HOSTED_CI_PER_HOUR: "2" })
+  expect(warnings).toEqual(["ci.hosted.no_invited_repositories"])
   expect(global.perHour).toBe(2)
   expect(global.mayAct("github/acme/widgets")).toBe(false)
   const invited = await read({ REPO_FLOWS_HOSTED_CI_PER_HOUR: "2", REPO_FLOWS_HOSTED_CI_REPOSITORIES: "Acme/Widgets" })
+  expect(warnings).toHaveLength(1)
   expect(invited.mayAct("github/acme/widgets")).toBe(true)
   expect(invited.mayAct("github/acme/other")).toBe(false)
   const scoped = { REPO_FLOWS_HOSTED_CI_SCOPED_PER_HOUR: "5" }

@@ -63,15 +63,19 @@ const repositorySet = (key: string) => Config.String(key).pipe(
 )
 
 /** Keep the global quota at zero during a limited rollout so older hosts also deny admission. */
-export const hostedSettings = Effect.gen(function* () {
-  const scoped = yield* Hosted.scopedPerHour
-  const global = yield* Hosted.perHour
-  const scope = yield* repositorySet("REPO_FLOWS_HOSTED_CI_REPOSITORIES")
+export const hostedSettings = effect {
+  const scoped = try Hosted.scopedPerHour
+  const global = try Hosted.perHour
+  const scope = try repositorySet("REPO_FLOWS_HOSTED_CI_REPOSITORIES")
+  const perHour = scoped > 0 ? scoped : global
+  if (perHour > 0 && scope.size === 0) {
+    try Effect.logWarning("ci.hosted.no_invited_repositories").pipe(Effect.annotateLogs({ perHour }))
+  }
   return {
-    perHour: scoped > 0 ? scoped : global,
+    perHour,
     mayAct: (id: string) => id.startsWith("github/") && scope.has(id.slice("github/".length).toLowerCase()),
   }
-})
+}
 
 export const hostedPerHour = Hosted.perHour
 export const repositories = repositorySet("REPO_FLOWS_REPOSITORIES")

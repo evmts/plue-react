@@ -6,6 +6,10 @@ Cloud is on a private waitlist. Local and self-hosted use remains free. This bac
 
 Leave `COMPUTE_SALES_ENABLED` unset on ChatApi and its execution host. Leave the independent `SH_CLOUD_SALES` switch unset on ShApi as well. A pause rejects new checkout links, paid machine admission, paid fork reservations and credit grants, including queued work. An existing wallet alone grants no access. Explicit deployment membership, sponsored owner access and separately invited repositories retain their existing limits.
 
+An exact retry of an outstanding hold returns its prior result without a second debit. A different duration or a closed lease cannot start another reservation. New paid usage stays paused even for invited buyers with a balance.
+
+New discretionary grants stay closed during the pause. A previously queued grant reports `SalesPaused` and logs `billing.grant.paused` with the grant ID for the existing retry policy. If retries expire, check the original grant ID against the ledger and execution history before considering any replacement. Refunds and verified payment credits use separate paths.
+
 Keep webhook, inventory, support, refund and settlement services running. A pause cannot revoke a link already issued by Stripe or stop subscriptions managed outside this service. Check outstanding provider sessions and external recurring charges separately. Unissued orders marked `sales_paused` stop retrying. Reconcile them against Stripe before considering a replacement order.
 
 ## Deployment branch pricing and metering

@@ -309,7 +309,15 @@ describe("Compute billing -> Stripe -> Durable flow -> Cloud fork lease E2E", ()
             )) as { readonly balanceMicroUsd: number; readonly computeAccess: string }
             expect(acctAfterTopup.balanceMicroUsd).toBe(10 * MICRO_USD_PER_USD)
             expect(acctAfterTopup).toMatchObject({ computeAccess: "none", stripeConfigured: false, rates: [], packs: [] })
-            expect(yield* BillingStore.cloudLease(personId, crypto.randomUUID(), 900, null)).toBe(403)
+            const pausedLease = yield* Effect.promise(() => callBilling(new Request(
+              "https://smithers.sh/api/billing/cloud-lease", {
+                method: "POST",
+                headers: { "x-smithers-lease": leaseSecret, [CLOUD_FORK_RATE_HEADER]: "360000" },
+                body: JSON.stringify({ personId, lease: crypto.randomUUID(), seconds: 900, used: null }),
+              },
+            ), false))
+            expect(pausedLease.status).toBe(403)
+            expect(yield* BillingStore.balanceOf(personId)).toBe(10_000_000)
             billingApi = yield* buildApi(true)
             const reopened = yield* cloudReq("/api/billing/account")
             expect(yield* Effect.promise(() => reopened.json())).toMatchObject({ computeAccess: "paid" })

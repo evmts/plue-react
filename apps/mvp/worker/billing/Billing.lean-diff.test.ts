@@ -98,7 +98,7 @@ const runTraceAgainstPostgres = (traceName: string, actions: ReadonlyArray<LeanA
         eff.pipe(
           Effect.provideService(
             ConfigProvider.ConfigProvider,
-            ConfigProvider.fromUnknown({ COMPUTE_SALES_ENABLED: "true", COMPUTE_BUYER_GITHUB_IDS: "91001,91002", COMPUTE_OWNER_GITHUB_ID: ownerGithubId }),
+            ConfigProvider.fromUnknown({ COMPUTE_SALES_ENABLED: "true", COMPUTE_BUYER_GITHUB_IDS: "91001,91002", ...(ownerGithubId === "" ? {} : { COMPUTE_OWNER_GITHUB_ID: ownerGithubId }) }),
           ),
         )
 
