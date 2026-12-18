@@ -98,3 +98,64 @@ test("pressing preview text does not unmount it during the trigger's blur", asyn
     await context.close();
   }
 }, 30_000);
+
+test("a slow diagonal crossing keeps the narrow preview open until the pointer leaves its path", async () => {
+  const context = await browser.newContext({ colorScheme: "light" });
+  try {
+    const page = await context.newPage();
+    await page.clock.install();
+    await page.setContent('<!doctype html><html><body><div id="app"></div></body></html>');
+    await page.addScriptTag({ content: fixture });
+    const citation = page.locator('[data-slot="inline-citation"]').nth(1);
+    const trigger = citation.locator("button");
+    const link = citation.locator(".sui-citation-card-link");
+    await trigger.hover();
+    await link.waitFor({ state: "visible" });
+
+    // Pause over the paragraph between the superscript and the card, beyond the close delay.
+    const from = (await trigger.boundingBox())!;
+    const to = (await link.boundingBox())!;
+    const card = (await citation.locator('[data-slot="inline-citation-content"]').boundingBox())!;
+    const y = (from.y + from.height + card.y) / 2;
+    const fraction = (y - from.y - from.height / 2) / (to.y + to.height / 2 - from.y - from.height / 2);
+    const x = (from.x + from.width / 2) * (1 - fraction) + (to.x + to.width / 2) * fraction;
+    await page.mouse.move(x, y, { steps: 8 });
+    expect(await citation.evaluate(element => element.matches(":hover"))).toBe(false);
+    await page.clock.fastForward(1000);
+    expect(await link.isVisible()).toBe(true);
+    await link.hover();
+    expect(await link.evaluate(element => element.matches(":hover"))).toBe(true);
+
+    await page.mouse.move(x, y);
+    await page.mouse.move(900, y);
+    await page.clock.fastForward(400);
+    expect(await link.isVisible()).toBe(false);
+
+    await trigger.hover();
+    await link.waitFor({ state: "visible" });
+    await page.mouse.move(x, y);
+    await page.clock.fastForward(3000);
+    expect(await link.isVisible()).toBe(false);
+
+    await trigger.hover();
+    await link.waitFor({ state: "visible" });
+    await page.mouse.move(x, y);
+    await page.keyboard.press("Escape");
+    expect(await link.isVisible()).toBe(false);
+
+    // Moving into a child document stops mousemove delivery to the parent.
+    await trigger.hover();
+    await link.waitFor({ state: "visible" });
+    await page.mouse.move(x, y);
+    await page.evaluate(({ x, y }) => {
+      const frame = document.createElement("iframe");
+      frame.style.cssText = `position:fixed;left:${x + 4}px;top:${y - 3}px;width:8px;height:6px;border:0`;
+      document.body.append(frame);
+    }, { x, y });
+    await page.mouse.move(x + 8, y);
+    await page.clock.fastForward(400);
+    expect(await link.isVisible()).toBe(false);
+  } finally {
+    await context.close();
+  }
+}, 30_000);

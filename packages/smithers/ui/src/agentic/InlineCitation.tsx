@@ -40,6 +40,7 @@ export type InlineCitationProps = Omit<ComponentProps<"a">, "href" | "children" 
 
 const HOVER_OPEN_DELAY_MS = 300;
 const HOVER_CLOSE_DELAY_MS = 300;
+const CROSSING_IDLE_MS = 2500;
 
 /** Focusable superscript citation with a source-label tooltip or a rich source preview. */
 export function InlineCitation({
@@ -61,6 +62,8 @@ export function InlineCitation({
 
   const contentId = useId();
   const citationRef = useRef<HTMLElement | null>(null);
+  const previewRef = useRef<HTMLSpanElement | null>(null);
+  const crossing = useRef<AbortController | undefined>(undefined);
   const pinned = useRef(defaultOpen);
   const pressedInside = useRef(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -75,6 +78,7 @@ export function InlineCitation({
     document.addEventListener("pointerup", release, true);
     document.addEventListener("pointercancel", release, true);
     return () => {
+      crossing.current?.abort();
       window.clearTimeout(openTimer.current);
       window.clearTimeout(closeTimer.current);
       document.removeEventListener("pointerup", release, true);
@@ -103,6 +107,7 @@ export function InlineCitation({
   }
 
   function scheduleOpen() {
+    crossing.current?.abort();
     window.clearTimeout(closeTimer.current);
     if (!openOnHover || isControlled || open) return;
     window.clearTimeout(openTimer.current);
@@ -115,18 +120,55 @@ export function InlineCitation({
   }
 
   function closePreview() {
+    crossing.current?.abort();
     window.clearTimeout(closeTimer.current);
     cancelScheduledOpen();
     if (!isControlled && !pinned.current && open) setOpen(false);
   }
 
-  function scheduleClose() {
+  function scheduleClose(event: MouseEvent<HTMLElement>) {
+    crossing.current?.abort();
+    window.clearTimeout(closeTimer.current);
     if (citationRef.current?.contains(document.activeElement)) return;
     cancelScheduledOpen();
     if (isControlled || pinned.current || !open) return;
-    window.clearTimeout(closeTimer.current);
-    // Inline previews have a line-box gap; allow the pointer to cross it.
-    closeTimer.current = window.setTimeout(closePreview, HOVER_CLOSE_DELAY_MS);
+
+    // A superscript and its block preview have a gap occupied by paragraph
+    // text. Keep the path between them open without covering that text.
+    const between = (x: number, y: number) => {
+      const trigger = triggerRef.current?.getBoundingClientRect();
+      const preview = previewRef.current?.getBoundingClientRect();
+      if (!trigger || !preview) return false;
+      const start = trigger.top + trigger.height / 2;
+      if (y < start || y >= preview.top) return false;
+      const progress = (y - start) / (preview.top - start);
+      return x >= trigger.left + (preview.left - trigger.left) * progress &&
+        x <= trigger.right + (preview.right - trigger.right) * progress;
+    };
+    const armClose = (delay: number) => {
+      window.clearTimeout(closeTimer.current);
+      closeTimer.current = window.setTimeout(closePreview, delay);
+    };
+    const dismiss = () => {
+      crossing.current?.abort();
+      armClose(HOVER_CLOSE_DELAY_MS);
+    };
+    const leftDocument = (target: EventTarget | null) =>
+      !(target instanceof Node) || target instanceof HTMLIFrameElement;
+    if (leftDocument(event.relatedTarget) || !between(event.clientX, event.clientY)) return dismiss();
+    crossing.current = new AbortController();
+    const { signal } = crossing.current;
+    armClose(CROSSING_IDLE_MS);
+    document.addEventListener("mousemove", move => {
+      if (between(move.clientX, move.clientY)) armClose(CROSSING_IDLE_MS);
+      else dismiss();
+    }, { signal });
+    document.addEventListener("mouseout", out => {
+      if (leftDocument(out.relatedTarget)) dismiss();
+    }, { signal });
+    window.addEventListener("blur", dismiss, { signal });
+    window.addEventListener("scroll", dismiss, { signal, capture: true });
+    window.addEventListener("resize", dismiss, { signal });
   }
 
   function handleEscape(event: KeyboardEvent | globalThis.KeyboardEvent) {
@@ -135,6 +177,7 @@ export function InlineCitation({
     event.stopPropagation();
     window.clearTimeout(closeTimer.current);
     cancelScheduledOpen();
+    crossing.current?.abort();
     pinned.current = false;
     setOpen(false);
     if (citationRef.current?.contains(document.activeElement)) triggerRef.current?.focus();
@@ -175,6 +218,7 @@ export function InlineCitation({
         </button>
         {open ? (
           <span
+            ref={previewRef}
             data-slot="inline-citation-content"
             id={contentId}
             role="region"
