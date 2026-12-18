@@ -193,6 +193,97 @@ const decomposeRenderWalkthrough = SmithersDemo({
 })
 
 /**
+ * Confinement & Security Walkthrough: 1080p narrated walkthrough of SafeFs,
+ * Replay Jail credential/daemon masking, SecretProxy, and JobKeeper namespaces.
+ *
+ * @since 1.0.0
+ */
+const confinementSecurityWalkthrough = SmithersDemo({
+  id: "confinement-security-walkthrough",
+  summary: "Render 1080p narrated code-walkthrough video for SafeFs, Replay Jail, SecretProxy, and JobKeeper.",
+  featureSrcs: [
+    "packages/smithers/build/targets/src/SafeFs.ts",
+    "packages/ci/src/replay/Jail.ts",
+    "packages/ci/src/replay/Confine.vibe",
+    "packages/smithers/build/targets/src/SecretProxy.ts",
+    "packages/smithers/build/targets/src/JobKeeper.ts"
+  ]
+})
+
+/**
+ * Durable Flows Engine Crash-Resume API Demo: Live SIGKILL crash & SQLite
+ * journal replay proving Step 1 executes once with zero duplicate side effects.
+ *
+ * @since 1.0.0
+ */
+const durableFlowsCrashResume = SmithersDemo({
+  id: "durable-flows-crash-resume",
+  summary: "Record narrated API E2E demo of real SIGKILL crash-resume over SQLite FlowEngine journal.",
+  featureSrcs: [
+    "packages/smithers/flows/engine/src/FlowProxy.ts",
+    "packages/smithers/flows/engine-store/src/EngineStore.ts",
+    "packages/smithers/flows/engine-store/src/DurableEngineState.ts",
+    "packages/smithers/flows/engine-store/src/StepBoundary.ts",
+    "packages/smithers/flows/journal/src/index.ts",
+    "packages/smithers/flows/flow/src/index.ts"
+  ]
+})
+
+/**
+ * Smithers MVP Workbench Walkthrough: 1080p narrated walkthrough of Lean 4
+ * verified sync/chat/plan-tree state machines, local-first outbox, and boot telemetry.
+ *
+ * @since 1.0.0
+ */
+const mvpWorkbenchTour = SmithersDemo({
+  id: "mvp-workbench-tour",
+  summary: "Render 1080p narrated walkthrough of apps/mvp local-first workbench and Lean 4 state proofs.",
+  featureSrcs: [
+    "lean/smithers-state/SmithersState/Sync.lean",
+    "lean/smithers-state/SmithersState/Chat.lean",
+    "lean/smithers-state/SmithersState/PlanTree.lean",
+    "apps/mvp/src/outbox.vibe",
+    "apps/mvp/src/bootStages.vibe"
+  ]
+})
+
+/**
+ * Smithers OpenTUI Workbench VHS Demo: Live PTY capture of native OpenTUI
+ * recursive review tree delegation, composer steering, and shortcut overlay.
+ *
+ * @since 1.0.0
+ */
+const tuiWorkbenchVhs = SmithersDemo({
+  id: "tui-workbench-vhs",
+  summary: "Record narrated VHS PTY demo of apps/tui native OpenTUI terminal workbench.",
+  featureSrcs: [
+    "apps/tui/src/app.tsx",
+    "apps/tui/src/main.tsx",
+    "apps/tui/src/host.ts",
+    "apps/tui/e2e/main-view-fixture.tsx"
+  ]
+})
+
+/**
+ * Smithers Debugger Time-Travel UI Demo: Live Playwright Chromium tour of
+ * apps/debugger loopback studio stepping into child frames, retries, and failures.
+ *
+ * @since 1.0.0
+ */
+const debuggerTimeTravelUi = SmithersDemo({
+  id: "debugger-time-travel-ui",
+  summary: "Record narrated Playwright UI demo of apps/debugger loopback time-travel trace inspector.",
+  featureSrcs: [
+    "apps/debugger/bin/smithers-debugger.mjs",
+    "apps/debugger/src/Server.ts",
+    "apps/debugger/src/Catalog.ts",
+    "apps/debugger/src/main.ts",
+    "apps/debugger/examples/release.vibe",
+    "apps/debugger/examples/audit.vibe"
+  ]
+})
+
+/**
  * Compiles all recorded demo manifests into `demos/out/catalog.json` for
  * direct mounting in the Company Brain Release Review App.
  *
@@ -208,7 +299,12 @@ const catalog = SmithersDemoCatalog({
     { id: "smthrs-build-cli", target: smthrsBuildCli },
     { id: "sh-cloud-ci-live", target: shCloudCiLive },
     { id: "mcp-agentic-loop", target: mcpAgenticLoop },
-    { id: "decompose-render-walkthrough", target: decomposeRenderWalkthrough }
+    { id: "decompose-render-walkthrough", target: decomposeRenderWalkthrough },
+    { id: "confinement-security-walkthrough", target: confinementSecurityWalkthrough },
+    { id: "durable-flows-crash-resume", target: durableFlowsCrashResume },
+    { id: "mvp-workbench-tour", target: mvpWorkbenchTour },
+    { id: "tui-workbench-vhs", target: tuiWorkbenchVhs },
+    { id: "debugger-time-travel-ui", target: debuggerTimeTravelUi }
   ]
 })
 
@@ -281,6 +377,11 @@ export const Package = Smithers.Package({
     shCloudCiLive,
     mcpAgenticLoop,
     decomposeRenderWalkthrough,
+    confinementSecurityWalkthrough,
+    durableFlowsCrashResume,
+    mvpWorkbenchTour,
+    tuiWorkbenchVhs,
+    debuggerTimeTravelUi,
     catalog,
     verificationMatrix,
     r2Manifest,

@@ -1,0 +1,25 @@
+{
+  "id": "debugger-time-travel-ui",
+  "title": "Smithers Debugger — Loopback Studio & Time-Travel Trace Inspector",
+  "summary": "Live Playwright UI demo of apps/debugger: booting the loopback CSP-hardened server, running release.vibe and audit.vibe flows, stepping into child call frames, inspecting retry attempts, and diagnosing failures.",
+  "lane": "debugger",
+  "category": "ui",
+  "adapter": "ui",
+  "entry": "script.mjs",
+  "narration": "narration.json",
+  "featureSrcs": [
+    "apps/debugger/bin/smithers-debugger.mjs",
+    "apps/debugger/src/Server.ts",
+    "apps/debugger/src/Catalog.ts",
+    "apps/debugger/src/main.ts",
+    "apps/debugger/examples/release.vibe",
+    "apps/debugger/examples/audit.vibe"
+  ],
+  "ui": {
+    "viewportWidth": 1560,
+    "viewportHeight": 800
+  },
+  "captions": {
+    "burnIn": true
+  }
+}

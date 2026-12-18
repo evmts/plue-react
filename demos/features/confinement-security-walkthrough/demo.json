@@ -1,0 +1,20 @@
+{
+  "id": "confinement-security-walkthrough",
+  "title": "Multi-OS Confinement — SafeFs, Replay Jail, SecretProxy & JobKeeper",
+  "summary": "1080p narrated engineering walkthrough of Smithers' defense-in-depth confinement stack: FD-pinned SafeFs reads, credential & Docker socket masking in Jail.ts, capability-scoped SecretProxy substitution, and PID-namespace JobKeeper teardown.",
+  "lane": "security",
+  "category": "code-walkthrough",
+  "adapter": "code-walkthrough",
+  "entry": "walkthrough.json",
+  "narration": "narration.json",
+  "featureSrcs": [
+    "packages/smithers/build/targets/src/SafeFs.ts",
+    "packages/ci/src/replay/Jail.ts",
+    "packages/ci/src/replay/Confine.vibe",
+    "packages/smithers/build/targets/src/SecretProxy.ts",
+    "packages/smithers/build/targets/src/JobKeeper.ts"
+  ],
+  "captions": {
+    "burnIn": false
+  }
+}

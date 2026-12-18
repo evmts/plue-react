@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-18T05:00:29.486Z",
-  "gitSha": "a551853a4904db52273aec7b803ea97b397c3040",
+  "generatedAt": "2026-12-18T05:10:32.966Z",
+  "gitSha": "a4e2196ad48321e2e04bffcdf7e2e601ac0e9ca1",
   "auditBaselineSha": "5836a57eead3",
   "summary": {
     "totalFlows": 11,
@@ -40,11 +40,11 @@
     "overallScorePct": 62,
     "demoCoverage": {
       "totalFlows": 11,
-      "flowsWithRecordedDemos": 6,
-      "recordedDemos": 9,
-      "freshDemos": 9,
+      "flowsWithRecordedDemos": 11,
+      "recordedDemos": 14,
+      "freshDemos": 14,
       "staleDemos": 0,
-      "missingDemos": 5
+      "missingDemos": 0
     },
     "releaseGate": {
       "status": "blocked",
@@ -1300,10 +1300,120 @@
         }
       ],
       "benchmarks": [],
-      "linkedDemos": [],
-      "plannedDemoIds": [
-        "04-walkthrough-confinement-security"
-      ]
+      "linkedDemos": [
+        {
+          "id": "confinement-security-walkthrough",
+          "title": "Multi-OS Confinement — SafeFs, Replay Jail, SecretProxy & JobKeeper",
+          "category": "code-walkthrough",
+          "adapter": "code-walkthrough",
+          "freshness": "fresh",
+          "freshnessReason": "Content hash 857bc86f234bd1c5 matches current feature sources.",
+          "gitSha": "a4e2196ad48321e2e04bffcdf7e2e601ac0e9ca1",
+          "contentHash": "857bc86f234bd1c5",
+          "durationSeconds": 71.267,
+          "artifacts": {
+            "mp4": "demos/out/confinement-security-walkthrough/confinement-security-walkthrough.mp4",
+            "gif": "demos/out/confinement-security-walkthrough/confinement-security-walkthrough.gif",
+            "vtt": "demos/out/confinement-security-walkthrough/confinement-security-walkthrough.vtt",
+            "posterPng": "demos/out/confinement-security-walkthrough/confinement-security-walkthrough.poster.png"
+          },
+          "codeHighlights": [
+            {
+              "file": "packages/smithers/build/targets/src/SafeFs.ts",
+              "startLine": 142,
+              "endLine": 170,
+              "title": "FD-Pinned Reads With O_NOFOLLOW & O_NONBLOCK",
+              "badge": "Security · TOCTOU Defense",
+              "what": "Opens workspace files with O_RDONLY | O_NOFOLLOW | O_NONBLOCK and binds stat() and read() directly to the open FileHandle descriptor rather than re-resolving string paths.",
+              "why": "A path is a name, not an object. Pinning operations to the kernel descriptor stops symlink swaps between lstat and read and prevents malicious FIFOs or device nodes from hanging discovery.",
+              "cueId": "safefs-fd",
+              "startSeconds": 0.4,
+              "endSeconds": 11.628
+            },
+            {
+              "file": "packages/ci/src/replay/Jail.ts",
+              "startLine": 26,
+              "endLine": 50,
+              "title": "Comprehensive Developer Credential Exclusion List",
+              "badge": "Security · Credential Masking",
+              "what": "Declares every sensitive developer credential path (.ssh, .gnupg, .aws, .azure, gcloud, .kube, .npmrc, .cargo, .config/gh, git credential stores) masked out of jailed replay homes and symlink targets.",
+              "why": "Replaying arbitrary historical commits or PR checks must never expose laptop credentials. Masking both HOME and dereferenced link targets eliminates ambient secret theft.",
+              "cueId": "jail-credentials",
+              "startSeconds": 11.978,
+              "endSeconds": 24.126
+            },
+            {
+              "file": "packages/ci/src/replay/Jail.ts",
+              "startLine": 63,
+              "endLine": 78,
+              "title": "Blocking Host Docker & Podman Daemon Sockets",
+              "badge": "Security · Container Escape",
+              "what": "Enumerates standard root, rootless XDG_RUNTIME_DIR, Podman, and DOCKER_HOST unix sockets so the replay jail masks every reachable container daemon unless --allow-docker is explicit.",
+              "why": "Access to a host container daemon equals root access to the machine via bind-mounts. Closing every socket variant prevents trivial sandbox escapes.",
+              "cueId": "jail-daemons",
+              "startSeconds": 24.476,
+              "endSeconds": 35.06
+            },
+            {
+              "file": "packages/smithers/build/targets/src/SecretProxy.ts",
+              "startLine": 344,
+              "endLine": 365,
+              "title": "Audience-Scoped Capability Placeholder Substitution",
+              "badge": "Security · Wire Injection",
+              "what": "Substitutes minted placeholders lazily on outbound HTTP requests, throwing SecretAudienceDenied if a placeholder is sent to any unapproved origin and registering resolved values for response redaction.",
+              "why": "Child build processes never see raw credentials in env or argv, unminted guessed tokens do nothing, and any upstream that echoes a secret back gets redacted before the child reads the response.",
+              "cueId": "secret-proxy",
+              "startSeconds": 35.41,
+              "endSeconds": 46.942
+            },
+            {
+              "file": "packages/smithers/build/targets/src/JobKeeper.ts",
+              "startLine": 85,
+              "endLine": 105,
+              "title": "Single PID-Namespace JobKeeper & Procfs Tracking",
+              "badge": "Security · Zero Orphans",
+              "what": "Runs one keeper inside bubblewrap --unshare-pid that tracks live descendant processes via /proc, letting background servers survive between steps of the same job and terminating the entire namespace on job exit.",
+              "why": "Detached test servers or rogue subshells cannot escape process-tree cleanup or leak across unrelated CI jobs; when the namespace exits, the kernel reaps every remaining process.",
+              "cueId": "job-keeper",
+              "startSeconds": 47.292,
+              "endSeconds": 58.672
+            }
+          ],
+          "narrationCues": [
+            {
+              "id": "safefs-fd",
+              "startSeconds": 0.4,
+              "endSeconds": 11.628,
+              "text": "Confinement starts in SafeFs.ts: every workspace read opens files with O_NOFOLLOW and O_NONBLOCK and re-validates via fstat on the open descriptor to defeat TOCTOU symlink swaps and FIFO hangs."
+            },
+            {
+              "id": "jail-credentials",
+              "startSeconds": 11.978,
+              "endSeconds": 24.126,
+              "text": "During local CI replay, Jail.ts masks the entire home directory and explicitly hides SSH keys, cloud tokens, registry configs, and git credentials — even if symlinked outside HOME."
+            },
+            {
+              "id": "jail-daemons",
+              "startSeconds": 24.476,
+              "endSeconds": 35.06,
+              "text": "Jail.ts also masks Docker and Podman sockets, including DOCKER_HOST unix paths, so an untrusted build step can never ask a host container daemon to bind-mount host files."
+            },
+            {
+              "id": "secret-proxy",
+              "startSeconds": 35.41,
+              "endSeconds": 46.942,
+              "text": "SecretProxy.ts keeps raw tokens out of child environments: targets receive minted capability placeholders substituted lazily on outbound egress only when the exact normalized origin matches."
+            },
+            {
+              "id": "job-keeper",
+              "startSeconds": 47.292,
+              "endSeconds": 58.672,
+              "text": "Finally, JobKeeper.ts runs all steps of a job inside one unshare-pid namespace, inspecting procfs descendants so background daemons live across sibling steps and vanish cleanly when the job ends."
+            }
+          ]
+        }
+      ],
+      "plannedDemoIds": []
     },
     {
       "id": "onboarding-funnel-sh",
@@ -2434,10 +2544,53 @@
         }
       ],
       "benchmarks": [],
-      "linkedDemos": [],
-      "plannedDemoIds": [
-        "durable-flows-crash-resume"
-      ]
+      "linkedDemos": [
+        {
+          "id": "durable-flows-crash-resume",
+          "title": "Durable Flows Engine — Real SIGKILL Crash & SQLite Journal Replay",
+          "category": "api",
+          "adapter": "api",
+          "freshness": "fresh",
+          "freshnessReason": "Content hash 9fe684c79d33ff0e matches current feature sources.",
+          "gitSha": "a4e2196ad48321e2e04bffcdf7e2e601ac0e9ca1",
+          "contentHash": "9fe684c79d33ff0e",
+          "durationSeconds": 37.133,
+          "artifacts": {
+            "mp4": "demos/out/durable-flows-crash-resume/durable-flows-crash-resume.mp4",
+            "gif": "demos/out/durable-flows-crash-resume/durable-flows-crash-resume.gif",
+            "vtt": "demos/out/durable-flows-crash-resume/durable-flows-crash-resume.vtt",
+            "posterPng": "demos/out/durable-flows-crash-resume/durable-flows-crash-resume.poster.png"
+          },
+          "codeHighlights": [],
+          "narrationCues": [
+            {
+              "id": "save-flow",
+              "startSeconds": 0.4,
+              "endSeconds": 9.425,
+              "text": "Start by compiling a two-step VibeLang durable flow on the SQLite-backed FlowEngine: step one records a charge receipt, and step two waits before settlement."
+            },
+            {
+              "id": "start-and-crash",
+              "startSeconds": 9.775,
+              "endSeconds": 17.313,
+              "text": "Once step one commits to the append-only journal and step two is running in flight, we terminate the entire engine process abruptly with SIGKILL."
+            },
+            {
+              "id": "restart-engine",
+              "startSeconds": 17.663,
+              "endSeconds": 26.38,
+              "text": "A brand-new engine process boots against the same SQLite state directory, reloads the incomplete execution automatically, and drives settlement to completion."
+            },
+            {
+              "id": "verify-replay",
+              "startSeconds": 26.73,
+              "endSeconds": 35.203,
+              "text": "Inspecting the final journal proves step one kept its single original attempt with zero re-execution — exact crash-safe durability across hard restarts."
+            }
+          ]
+        }
+      ],
+      "plannedDemoIds": []
     },
     {
       "id": "mvp-workspace-workbench",
@@ -2562,10 +2715,120 @@
         }
       ],
       "benchmarks": [],
-      "linkedDemos": [],
-      "plannedDemoIds": [
-        "mvp-workbench-tour"
-      ]
+      "linkedDemos": [
+        {
+          "id": "mvp-workbench-tour",
+          "title": "Smithers MVP Workbench — Verified State, Electric Sync & Local-First Outbox",
+          "category": "code-walkthrough",
+          "adapter": "code-walkthrough",
+          "freshness": "fresh",
+          "freshnessReason": "Content hash 3350138a21cf1f9c matches current feature sources.",
+          "gitSha": "a4e2196ad48321e2e04bffcdf7e2e601ac0e9ca1",
+          "contentHash": "3350138a21cf1f9c",
+          "durationSeconds": 67,
+          "artifacts": {
+            "mp4": "demos/out/mvp-workbench-tour/mvp-workbench-tour.mp4",
+            "gif": "demos/out/mvp-workbench-tour/mvp-workbench-tour.gif",
+            "vtt": "demos/out/mvp-workbench-tour/mvp-workbench-tour.vtt",
+            "posterPng": "demos/out/mvp-workbench-tour/mvp-workbench-tour.poster.png"
+          },
+          "codeHighlights": [
+            {
+              "file": "lean/smithers-state/SmithersState/Sync.lean",
+              "startLine": 61,
+              "endLine": 76,
+              "title": "Generation Fencing & Idempotency Receipt Ledger",
+              "badge": "MVP · Lean 4 Sync Authority",
+              "what": "Checks the sender's epoch against ShardState.epoch, looks up (origin, commandId) receipts to deduplicate retries or reject payload conflicts, and only then runs decide and appends gapless hubSeq commits.",
+              "why": "Bumping the authority epoch fences stale writers cleanly during failover, while the receipt ledger makes browser outbox retries mathematically idempotent with 0 sorry proofs.",
+              "cueId": "lean-sync",
+              "startSeconds": 0.4,
+              "endSeconds": 11.073
+            },
+            {
+              "file": "lean/smithers-state/SmithersState/Chat.lean",
+              "startLine": 40,
+              "endLine": 64,
+              "title": "Terminal Run Freezing & Monotonic Note Versions",
+              "badge": "MVP · Lean 4 Chat Model",
+              "what": "Defines terminal completion states (complete | failed), non-destructive Option-preserving run/note merges, and MessageNotes.stale rejecting any delayed patch whose noteVersion is no newer than stored.",
+              "why": "Concurrent agent streaming and bridge summaries can arrive out of order across tabs. Formal monotonicity guarantees a slow network reply never regresses a completed message or newer summary.",
+              "cueId": "lean-chat",
+              "startSeconds": 11.423,
+              "endSeconds": 21.87
+            },
+            {
+              "file": "lean/smithers-state/SmithersState/PlanTree.lean",
+              "startLine": 67,
+              "endLine": 83,
+              "title": "Grounded Parent-Walk Refusing Plan Tree Cycles",
+              "badge": "MVP · Lean 4 Acyclicity",
+              "what": "Validates expected tree revision, checks node and target parent existence, and walks parent pointers up to nodes.length + 1 steps to reject cycles or unrooted targets before emitting planNodeMoved.",
+              "why": "Every admitted event preserves PlanTree.WF (well-formedness), ensuring the MVP web workbench and OpenTUI plan tree views can never enter an infinite cycle when rendering.",
+              "cueId": "lean-plantree",
+              "startSeconds": 22.22,
+              "endSeconds": 32.482
+            },
+            {
+              "file": "apps/mvp/src/outbox.vibe",
+              "startLine": 17,
+              "endLine": 48,
+              "title": "Multi-Tab Optimistic Outbox With 401 Hold Safety",
+              "badge": "MVP · Local-First Outbox",
+              "what": "Composes feature collections and mutations into one durable device outbox and marks 401 session-mismatch writes as held() so they wait for re-authentication rather than failing permanently.",
+              "why": "Switching accounts in another tab or losing network mid-edit never discards queued local-first user writes; persisted rows survive reloads and resume automatically in whichever tab leads.",
+              "cueId": "mvp-outbox",
+              "startSeconds": 32.832,
+              "endSeconds": 44.417
+            },
+            {
+              "file": "apps/mvp/src/bootStages.vibe",
+              "startLine": 15,
+              "endLine": 53,
+              "title": "Six-Stage Cold Boot Timeline & Histogram Metrics",
+              "badge": "MVP · First-Load Telemetry",
+              "what": "Records performance marks once per cold boot stage (page, worker, activation, store, services, render) and exports elapsed milliseconds to the smithers_web_boot_stage_ms histogram without leaking content.",
+              "why": "Gives apps/mvp/bench/first-load.ts and production observability exact stage-by-stage latency attribution across all 357 Playwright-verified workbench flows.",
+              "cueId": "mvp-boot",
+              "startSeconds": 44.767,
+              "endSeconds": 55.288
+            }
+          ],
+          "narrationCues": [
+            {
+              "id": "lean-sync",
+              "startSeconds": 0.4,
+              "endSeconds": 11.073,
+              "text": "Smithers MVP backs its Electric sync authority with a formal Lean 4 model in Sync.lean: every incoming command passes an epoch generation fence and an idempotency receipt ledger before committing."
+            },
+            {
+              "id": "lean-chat",
+              "startSeconds": 11.423,
+              "endSeconds": 21.87,
+              "text": "Chat.lean proves append-only transcript invariants: terminal run metadata freezes permanently, while note patches carry monotonic versions so delayed writes never overwrite newer summaries."
+            },
+            {
+              "id": "lean-plantree",
+              "startSeconds": 22.22,
+              "endSeconds": 32.482,
+              "text": "PlanTree.lean verifies workspace plan hierarchies stay strictly acyclic: decideMove walks parent pointers before committing and rejects any move that would form a cycle or dangling root."
+            },
+            {
+              "id": "mvp-outbox",
+              "startSeconds": 32.832,
+              "endSeconds": 44.417,
+              "text": "In the React and TanStack DB client, outbox.vibe queues optimistic mutations per device and holds 401 session-swap writes safely across tab switches and page reloads instead of dropping user work."
+            },
+            {
+              "id": "mvp-boot",
+              "startSeconds": 44.767,
+              "endSeconds": 55.288,
+              "text": "Finally, bootStages.vibe instruments all six local-first startup milestones from bundle load through store open and first paint into structured histograms tracked by apps/mvp benchmarks."
+            }
+          ]
+        }
+      ],
+      "plannedDemoIds": []
     },
     {
       "id": "tui-terminal-workbench",
@@ -2682,10 +2945,53 @@
         }
       ],
       "benchmarks": [],
-      "linkedDemos": [],
-      "plannedDemoIds": [
-        "tui-workbench-vhs"
-      ]
+      "linkedDemos": [
+        {
+          "id": "tui-workbench-vhs",
+          "title": "Smithers OpenTUI — Interactive Terminal Agent Workbench (apps/tui)",
+          "category": "cli",
+          "adapter": "vhs",
+          "freshness": "fresh",
+          "freshnessReason": "Content hash c852c70976548841 matches current feature sources.",
+          "gitSha": "a4e2196ad48321e2e04bffcdf7e2e601ac0e9ca1",
+          "contentHash": "c852c70976548841",
+          "durationSeconds": 34.133,
+          "artifacts": {
+            "mp4": "demos/out/tui-workbench-vhs/tui-workbench-vhs.mp4",
+            "gif": "demos/out/tui-workbench-vhs/tui-workbench-vhs.gif",
+            "vtt": "demos/out/tui-workbench-vhs/tui-workbench-vhs.vtt",
+            "posterPng": "demos/out/tui-workbench-vhs/tui-workbench-vhs.poster.png"
+          },
+          "codeHighlights": [],
+          "narrationCues": [
+            {
+              "id": "tui-launch",
+              "startSeconds": 0.4,
+              "endSeconds": 8.228,
+              "text": "Smithers TUI runs on a native OpenTUI renderer with instant keyboard-first navigation, tabbed views, and an always-ready agent composer."
+            },
+            {
+              "id": "tui-delegate",
+              "startSeconds": 8.6,
+              "endSeconds": 17.288,
+              "text": "Submitting a repository review prompt spawns a live Recursive Review tree side by side with Chat, delegating Agent package and TUI app workers concurrently."
+            },
+            {
+              "id": "tui-followup",
+              "startSeconds": 18,
+              "endSeconds": 24.534,
+              "text": "Engineers keep typing follow-up guidance right in the right-hand composer while delegated workers stream progress in the main tree."
+            },
+            {
+              "id": "tui-keys",
+              "startSeconds": 25.4,
+              "endSeconds": 33.328,
+              "text": "Pressing question mark surfaces every focus, tab, search, and approval shortcut right inside the terminal with zero context switching."
+            }
+          ]
+        }
+      ],
+      "plannedDemoIds": []
     },
     {
       "id": "debugger-trace-inspector",
@@ -2792,10 +3098,53 @@
         }
       ],
       "benchmarks": [],
-      "linkedDemos": [],
-      "plannedDemoIds": [
-        "debugger-time-travel-ui"
-      ]
+      "linkedDemos": [
+        {
+          "id": "debugger-time-travel-ui",
+          "title": "Smithers Debugger — Loopback Studio & Time-Travel Trace Inspector",
+          "category": "ui",
+          "adapter": "ui",
+          "freshness": "fresh",
+          "freshnessReason": "Content hash 1dceac1af24b5abe matches current feature sources.",
+          "gitSha": "a4e2196ad48321e2e04bffcdf7e2e601ac0e9ca1",
+          "contentHash": "1dceac1af24b5abe",
+          "durationSeconds": 46.867,
+          "artifacts": {
+            "mp4": "demos/out/debugger-time-travel-ui/debugger-time-travel-ui.mp4",
+            "gif": "demos/out/debugger-time-travel-ui/debugger-time-travel-ui.gif",
+            "vtt": "demos/out/debugger-time-travel-ui/debugger-time-travel-ui.vtt",
+            "posterPng": "demos/out/debugger-time-travel-ui/debugger-time-travel-ui.poster.png"
+          },
+          "codeHighlights": [],
+          "narrationCues": [
+            {
+              "id": "debugger-boot",
+              "startSeconds": 0.4,
+              "endSeconds": 10.144,
+              "text": "Smithers Debugger serves a loopback-only Effect UI studio protected by strict CSP and JSON-POST origin checks, listing every live durable flow run in real time."
+            },
+            {
+              "id": "step-into-child",
+              "startSeconds": 10.494,
+              "endSeconds": 18.713,
+              "text": "Pressing i steps directly into the release-build child frame, updating the call stack and revealing flaky retry attempts alongside the succeeding attempt."
+            },
+            {
+              "id": "inspect-failure",
+              "startSeconds": 19.063,
+              "endSeconds": 24.326,
+              "text": "Selecting the failed audit run surfaces the exact error banner immediately without digging through logs."
+            },
+            {
+              "id": "step-into-audit",
+              "startSeconds": 25.2,
+              "endSeconds": 31.589,
+              "text": "Stepping into audit-scan pins the exact failing source line and attempt trace so engineers and agents can retry cleanly."
+            }
+          ]
+        }
+      ],
+      "plannedDemoIds": []
     }
   ]
 }

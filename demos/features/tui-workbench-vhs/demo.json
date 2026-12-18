@@ -1,0 +1,24 @@
+{
+  "id": "tui-workbench-vhs",
+  "title": "Smithers OpenTUI — Interactive Terminal Agent Workbench (apps/tui)",
+  "summary": "Live VHS PTY recording of the native OpenTUI terminal workbench: booting the composer, delegating a recursive multi-agent review tree side by side with Chat, composing follow-ups, and opening keyboard help.",
+  "lane": "tui",
+  "category": "cli",
+  "adapter": "vhs",
+  "entry": "record.tape",
+  "narration": "narration.json",
+  "setupScript": "setup-fixture.mjs",
+  "featureSrcs": [
+    "apps/tui/src/app.tsx",
+    "apps/tui/src/main.tsx",
+    "apps/tui/src/host.ts",
+    "apps/tui/e2e/main-view-fixture.tsx"
+  ],
+  "vhs": {
+    "width": 1560,
+    "height": 800
+  },
+  "captions": {
+    "burnIn": true
+  }
+}

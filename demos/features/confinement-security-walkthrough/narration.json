@@ -1,0 +1,32 @@
+{
+  "voice": "onyx",
+  "model": "gpt-4o-mini-tts",
+  "instructions": "Confident, crisp software engineering narrator. Natural conversational rhythm with clean technical pronunciation.",
+  "cues": [
+    {
+      "id": "safefs-fd",
+      "atSeconds": 0.4,
+      "text": "Confinement starts in SafeFs.ts: every workspace read opens files with O_NOFOLLOW and O_NONBLOCK and re-validates via fstat on the open descriptor to defeat TOCTOU symlink swaps and FIFO hangs."
+    },
+    {
+      "id": "jail-credentials",
+      "atSeconds": 11.0,
+      "text": "During local CI replay, Jail.ts masks the entire home directory and explicitly hides SSH keys, cloud tokens, registry configs, and git credentials — even if symlinked outside HOME."
+    },
+    {
+      "id": "jail-daemons",
+      "atSeconds": 21.4,
+      "text": "Jail.ts also masks Docker and Podman sockets, including DOCKER_HOST unix paths, so an untrusted build step can never ask a host container daemon to bind-mount host files."
+    },
+    {
+      "id": "secret-proxy",
+      "atSeconds": 31.6,
+      "text": "SecretProxy.ts keeps raw tokens out of child environments: targets receive minted capability placeholders substituted lazily on outbound egress only when the exact normalized origin matches."
+    },
+    {
+      "id": "job-keeper",
+      "atSeconds": 42.2,
+      "text": "Finally, JobKeeper.ts runs all steps of a job inside one unshare-pid namespace, inspecting procfs descendants so background daemons live across sibling steps and vanish cleanly when the job ends."
+    }
+  ]
+}

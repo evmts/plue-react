@@ -102,6 +102,22 @@ describe("code-walkthrough & api adapters", () => {
     assert.equal(decompose.codeHighlights[0].file, "packages/ci/src/decompose/Plan.vibe")
     assert.equal(decompose.codeHighlights[3].file, "packages/ci/src/decompose/Tsc.ts")
     assert.equal(decompose.codeHighlights[5].file, "packages/ci/src/generate/Render.ts")
+
+    const confinement = loadWalkthroughSpec(
+      resolve(import.meta.dirname, "../features/confinement-security-walkthrough"),
+      "walkthrough.json"
+    )
+    assert.equal(confinement.spec.steps.length, 5)
+    assert.equal(confinement.codeHighlights[0].file, "packages/smithers/build/targets/src/SafeFs.ts")
+    assert.equal(confinement.codeHighlights[4].file, "packages/smithers/build/targets/src/JobKeeper.ts")
+
+    const mvp = loadWalkthroughSpec(
+      resolve(import.meta.dirname, "../features/mvp-workbench-tour"),
+      "walkthrough.json"
+    )
+    assert.equal(mvp.spec.steps.length, 5)
+    assert.equal(mvp.codeHighlights[0].file, "lean/smithers-state/SmithersState/Sync.lean")
+    assert.equal(mvp.codeHighlights[4].file, "apps/mvp/src/bootStages.vibe")
   })
 
   it("builds a clean VHS runner tape for the API adapter", () => {

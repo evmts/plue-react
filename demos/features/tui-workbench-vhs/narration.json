@@ -1,0 +1,27 @@
+{
+  "voice": "onyx",
+  "model": "gpt-4o-mini-tts",
+  "instructions": "Confident, crisp software engineering narrator. Natural conversational rhythm with clean technical pronunciation.",
+  "cues": [
+    {
+      "id": "tui-launch",
+      "atSeconds": 0.4,
+      "text": "Smithers TUI runs on a native OpenTUI renderer with instant keyboard-first navigation, tabbed views, and an always-ready agent composer."
+    },
+    {
+      "id": "tui-delegate",
+      "atSeconds": 8.6,
+      "text": "Submitting a repository review prompt spawns a live Recursive Review tree side by side with Chat, delegating Agent package and TUI app workers concurrently."
+    },
+    {
+      "id": "tui-followup",
+      "atSeconds": 18.0,
+      "text": "Engineers keep typing follow-up guidance right in the right-hand composer while delegated workers stream progress in the main tree."
+    },
+    {
+      "id": "tui-keys",
+      "atSeconds": 25.4,
+      "text": "Pressing question mark surfaces every focus, tab, search, and approval shortcut right inside the terminal with zero context switching."
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "id": "durable-flows-crash-resume",
+  "title": "Durable Flows Engine — Real SIGKILL Crash & SQLite Journal Replay",
+  "summary": "Live API E2E demo executing a multi-step VibeLang durable flow on SQLite-backed FlowEngine, killing the engine process mid-flight with SIGKILL, restarting a fresh process, and proving Step 1 replays from the journal with zero duplicate execution.",
+  "lane": "flows",
+  "category": "api",
+  "adapter": "api",
+  "entry": "e2e.mjs",
+  "narration": "narration.json",
+  "featureSrcs": [
+    "packages/smithers/flows/engine/src/FlowProxy.ts",
+    "packages/smithers/flows/engine-store/src/EngineStore.ts",
+    "packages/smithers/flows/engine-store/src/DurableEngineState.ts",
+    "packages/smithers/flows/engine-store/src/StepBoundary.ts",
+    "packages/smithers/flows/journal/src/index.ts",
+    "packages/smithers/flows/flow/src/index.ts"
+  ],
+  "vhs": {
+    "width": 1560,
+    "height": 800
+  },
+  "api": {
+    "banner": "Durable Flows Engine — Real SIGKILL Crash-Resume Over SQLite Journal",
+    "sleepSeconds": 34
+  },
+  "captions": {
+    "burnIn": true
+  }
+}

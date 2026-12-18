@@ -1,0 +1,64 @@
+{
+  "steps": [
+    {
+      "id": "safefs-fd",
+      "cueId": "safefs-fd",
+      "file": "packages/smithers/build/targets/src/SafeFs.ts",
+      "startLine": 142,
+      "endLine": 170,
+      "contextLines": 1,
+      "badge": "Security · TOCTOU Defense",
+      "title": "FD-Pinned Reads With O_NOFOLLOW & O_NONBLOCK",
+      "what": "Opens workspace files with O_RDONLY | O_NOFOLLOW | O_NONBLOCK and binds stat() and read() directly to the open FileHandle descriptor rather than re-resolving string paths.",
+      "why": "A path is a name, not an object. Pinning operations to the kernel descriptor stops symlink swaps between lstat and read and prevents malicious FIFOs or device nodes from hanging discovery."
+    },
+    {
+      "id": "jail-credentials",
+      "cueId": "jail-credentials",
+      "file": "packages/ci/src/replay/Jail.ts",
+      "startLine": 26,
+      "endLine": 50,
+      "contextLines": 1,
+      "badge": "Security · Credential Masking",
+      "title": "Comprehensive Developer Credential Exclusion List",
+      "what": "Declares every sensitive developer credential path (.ssh, .gnupg, .aws, .azure, gcloud, .kube, .npmrc, .cargo, .config/gh, git credential stores) masked out of jailed replay homes and symlink targets.",
+      "why": "Replaying arbitrary historical commits or PR checks must never expose laptop credentials. Masking both HOME and dereferenced link targets eliminates ambient secret theft."
+    },
+    {
+      "id": "jail-daemons",
+      "cueId": "jail-daemons",
+      "file": "packages/ci/src/replay/Jail.ts",
+      "startLine": 63,
+      "endLine": 78,
+      "contextLines": 2,
+      "badge": "Security · Container Escape",
+      "title": "Blocking Host Docker & Podman Daemon Sockets",
+      "what": "Enumerates standard root, rootless XDG_RUNTIME_DIR, Podman, and DOCKER_HOST unix sockets so the replay jail masks every reachable container daemon unless --allow-docker is explicit.",
+      "why": "Access to a host container daemon equals root access to the machine via bind-mounts. Closing every socket variant prevents trivial sandbox escapes."
+    },
+    {
+      "id": "secret-proxy",
+      "cueId": "secret-proxy",
+      "file": "packages/smithers/build/targets/src/SecretProxy.ts",
+      "startLine": 344,
+      "endLine": 365,
+      "contextLines": 1,
+      "badge": "Security · Wire Injection",
+      "title": "Audience-Scoped Capability Placeholder Substitution",
+      "what": "Substitutes minted placeholders lazily on outbound HTTP requests, throwing SecretAudienceDenied if a placeholder is sent to any unapproved origin and registering resolved values for response redaction.",
+      "why": "Child build processes never see raw credentials in env or argv, unminted guessed tokens do nothing, and any upstream that echoes a secret back gets redacted before the child reads the response."
+    },
+    {
+      "id": "job-keeper",
+      "cueId": "job-keeper",
+      "file": "packages/smithers/build/targets/src/JobKeeper.ts",
+      "startLine": 85,
+      "endLine": 105,
+      "contextLines": 1,
+      "badge": "Security · Zero Orphans",
+      "title": "Single PID-Namespace JobKeeper & Procfs Tracking",
+      "what": "Runs one keeper inside bubblewrap --unshare-pid that tracks live descendant processes via /proc, letting background servers survive between steps of the same job and terminating the entire namespace on job exit.",
+      "why": "Detached test servers or rogue subshells cannot escape process-tree cleanup or leak across unrelated CI jobs; when the namespace exits, the kernel reaps every remaining process."
+    }
+  ]
+}

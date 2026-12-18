@@ -1,0 +1,64 @@
+{
+  "steps": [
+    {
+      "id": "lean-sync",
+      "cueId": "lean-sync",
+      "file": "lean/smithers-state/SmithersState/Sync.lean",
+      "startLine": 61,
+      "endLine": 76,
+      "contextLines": 1,
+      "badge": "MVP · Lean 4 Sync Authority",
+      "title": "Generation Fencing & Idempotency Receipt Ledger",
+      "what": "Checks the sender's epoch against ShardState.epoch, looks up (origin, commandId) receipts to deduplicate retries or reject payload conflicts, and only then runs decide and appends gapless hubSeq commits.",
+      "why": "Bumping the authority epoch fences stale writers cleanly during failover, while the receipt ledger makes browser outbox retries mathematically idempotent with 0 sorry proofs."
+    },
+    {
+      "id": "lean-chat",
+      "cueId": "lean-chat",
+      "file": "lean/smithers-state/SmithersState/Chat.lean",
+      "startLine": 40,
+      "endLine": 64,
+      "contextLines": 1,
+      "badge": "MVP · Lean 4 Chat Model",
+      "title": "Terminal Run Freezing & Monotonic Note Versions",
+      "what": "Defines terminal completion states (complete | failed), non-destructive Option-preserving run/note merges, and MessageNotes.stale rejecting any delayed patch whose noteVersion is no newer than stored.",
+      "why": "Concurrent agent streaming and bridge summaries can arrive out of order across tabs. Formal monotonicity guarantees a slow network reply never regresses a completed message or newer summary."
+    },
+    {
+      "id": "lean-plantree",
+      "cueId": "lean-plantree",
+      "file": "lean/smithers-state/SmithersState/PlanTree.lean",
+      "startLine": 67,
+      "endLine": 83,
+      "contextLines": 1,
+      "badge": "MVP · Lean 4 Acyclicity",
+      "title": "Grounded Parent-Walk Refusing Plan Tree Cycles",
+      "what": "Validates expected tree revision, checks node and target parent existence, and walks parent pointers up to nodes.length + 1 steps to reject cycles or unrooted targets before emitting planNodeMoved.",
+      "why": "Every admitted event preserves PlanTree.WF (well-formedness), ensuring the MVP web workbench and OpenTUI plan tree views can never enter an infinite cycle when rendering."
+    },
+    {
+      "id": "mvp-outbox",
+      "cueId": "mvp-outbox",
+      "file": "apps/mvp/src/outbox.vibe",
+      "startLine": 17,
+      "endLine": 48,
+      "contextLines": 1,
+      "badge": "MVP · Local-First Outbox",
+      "title": "Multi-Tab Optimistic Outbox With 401 Hold Safety",
+      "what": "Composes feature collections and mutations into one durable device outbox and marks 401 session-mismatch writes as held() so they wait for re-authentication rather than failing permanently.",
+      "why": "Switching accounts in another tab or losing network mid-edit never discards queued local-first user writes; persisted rows survive reloads and resume automatically in whichever tab leads."
+    },
+    {
+      "id": "mvp-boot",
+      "cueId": "mvp-boot",
+      "file": "apps/mvp/src/bootStages.vibe",
+      "startLine": 15,
+      "endLine": 53,
+      "contextLines": 1,
+      "badge": "MVP · First-Load Telemetry",
+      "title": "Six-Stage Cold Boot Timeline & Histogram Metrics",
+      "what": "Records performance marks once per cold boot stage (page, worker, activation, store, services, render) and exports elapsed milliseconds to the smithers_web_boot_stage_ms histogram without leaking content.",
+      "why": "Gives apps/mvp/bench/first-load.ts and production observability exact stage-by-stage latency attribution across all 357 Playwright-verified workbench flows."
+    }
+  ]
+}

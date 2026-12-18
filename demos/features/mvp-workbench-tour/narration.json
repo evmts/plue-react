@@ -1,0 +1,32 @@
+{
+  "voice": "onyx",
+  "model": "gpt-4o-mini-tts",
+  "instructions": "Confident, crisp software engineering narrator. Natural conversational rhythm with clean technical pronunciation.",
+  "cues": [
+    {
+      "id": "lean-sync",
+      "atSeconds": 0.4,
+      "text": "Smithers MVP backs its Electric sync authority with a formal Lean 4 model in Sync.lean: every incoming command passes an epoch generation fence and an idempotency receipt ledger before committing."
+    },
+    {
+      "id": "lean-chat",
+      "atSeconds": 11.0,
+      "text": "Chat.lean proves append-only transcript invariants: terminal run metadata freezes permanently, while note patches carry monotonic versions so delayed writes never overwrite newer summaries."
+    },
+    {
+      "id": "lean-plantree",
+      "atSeconds": 21.4,
+      "text": "PlanTree.lean verifies workspace plan hierarchies stay strictly acyclic: decideMove walks parent pointers before committing and rejects any move that would form a cycle or dangling root."
+    },
+    {
+      "id": "mvp-outbox",
+      "atSeconds": 31.8,
+      "text": "In the React and TanStack DB client, outbox.vibe queues optimistic mutations per device and holds 401 session-swap writes safely across tab switches and page reloads instead of dropping user work."
+    },
+    {
+      "id": "mvp-boot",
+      "atSeconds": 42.6,
+      "text": "Finally, bootStages.vibe instruments all six local-first startup milestones from bundle load through store open and first paint into structured histograms tracked by apps/mvp benchmarks."
+    }
+  ]
+}

@@ -595,8 +595,8 @@ const FLOW_SEEDS: ReadonlyArray<FlowSeed> = [
     ownerSurface: "packages/ci/src/replay + packages/smithers/build/targets",
     description:
       "FD-pinned TOCTOU-safe filesystem operations (SafeFs), macOS Seatbelt & Linux userns/bubblewrap replay jails, credential masking, wire-level SecretProxy, and orphan-free process-tree teardown.",
-    demoIds: [],
-    plannedDemoIds: ["04-walkthrough-confinement-security"],
+    demoIds: ["confinement-security-walkthrough"],
+    plannedDemoIds: [],
     pillars: {
       A_docs: {
         status: "partial",
@@ -852,8 +852,8 @@ const FLOW_SEEDS: ReadonlyArray<FlowSeed> = [
     ownerSurface: "packages/smithers/flows",
     description:
       "Deterministic durable execution engine with journaled steps, capability tokens, canonical keys, time-travel replay, and crash-safe resumption across CLI and Durable Objects.",
-    demoIds: [],
-    plannedDemoIds: ["durable-flows-crash-resume"],
+    demoIds: ["durable-flows-crash-resume"],
+    plannedDemoIds: [],
     pillars: {
       A_docs: {
         status: "pass",
@@ -920,8 +920,8 @@ const FLOW_SEEDS: ReadonlyArray<FlowSeed> = [
     ownerSurface: "apps/mvp",
     description:
       "Full-stack React/Vite + Cloudflare Worker + Neon Postgres + Electric sync workspace with branch sandboxes, live agent transcripts, CI gates, and sealed repo secrets.",
-    demoIds: [],
-    plannedDemoIds: ["mvp-workbench-tour"],
+    demoIds: ["mvp-workbench-tour"],
+    plannedDemoIds: [],
     pillars: {
       A_docs: {
         status: "pass",
@@ -978,8 +978,8 @@ const FLOW_SEEDS: ReadonlyArray<FlowSeed> = [
     ownerSurface: "apps/tui",
     description:
       "Keyboard-first terminal workbench for live agent runs, plan trees, diffs, and interactive command workflows built on OpenTUI.",
-    demoIds: [],
-    plannedDemoIds: ["tui-workbench-vhs"],
+    demoIds: ["tui-workbench-vhs"],
+    plannedDemoIds: [],
     pillars: {
       A_docs: {
         status: "pass",
@@ -1034,8 +1034,8 @@ const FLOW_SEEDS: ReadonlyArray<FlowSeed> = [
     ownerSurface: "apps/debugger",
     description:
       "Visual time-travel debugger and execution trace inspector for inspecting durable flow step journals, inputs/outputs, and failures.",
-    demoIds: [],
-    plannedDemoIds: ["debugger-time-travel-ui"],
+    demoIds: ["debugger-time-travel-ui"],
+    plannedDemoIds: [],
     pillars: {
       A_docs: {
         status: "partial",

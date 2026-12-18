@@ -1,0 +1,27 @@
+{
+  "voice": "onyx",
+  "model": "gpt-4o-mini-tts",
+  "instructions": "Confident, crisp software engineering narrator. Natural conversational rhythm with clean technical pronunciation.",
+  "cues": [
+    {
+      "id": "save-flow",
+      "atSeconds": 0.4,
+      "text": "Start by compiling a two-step VibeLang durable flow on the SQLite-backed FlowEngine: step one records a charge receipt, and step two waits before settlement."
+    },
+    {
+      "id": "start-and-crash",
+      "atSeconds": 9.2,
+      "text": "Once step one commits to the append-only journal and step two is running in flight, we terminate the entire engine process abruptly with SIGKILL."
+    },
+    {
+      "id": "restart-engine",
+      "atSeconds": 17.6,
+      "text": "A brand-new engine process boots against the same SQLite state directory, reloads the incomplete execution automatically, and drives settlement to completion."
+    },
+    {
+      "id": "verify-replay",
+      "atSeconds": 25.4,
+      "text": "Inspecting the final journal proves step one kept its single original attempt with zero re-execution — exact crash-safe durability across hard restarts."
+    }
+  ]
+}
