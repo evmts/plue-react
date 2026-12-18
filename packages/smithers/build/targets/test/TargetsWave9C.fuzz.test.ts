@@ -298,6 +298,7 @@ else if (command === "rm" && mode !== "ok") {
               Effect.provideService(SandboxHost.SandboxHost, makeHost("linux", { docker: fakeDocker })),
               Effect.provideService(ProcessRef.Process, {
                 spawn: (options) => {
+                  if (options.command !== fakeDocker) return ScopedProcess.spawn(options)
                   if (options.args?.[0] === "rm") removals++
                   return ScopedProcess.spawn({
                     ...options,
@@ -316,21 +317,22 @@ else if (command === "rm" && mode !== "ok") {
         // 2. Docker + secrets refusal (lines 1735-1736)
         const sec = Secret.Secret("DOCKER_SEC", { fallback: "val123" })
         const httpSec = Secret.HttpSecret(sec, ["https://api.example.com"])
-        const dockerSecExit = await Effect.runPromiseExit(
+        const dockerSecError = await Effect.runPromise(Effect.flip(
           Exec.run(
             {
               workspaceRoot: root,
               sandbox: {
-                policy: { network: "loopback" },
+                policy: { network: false },
                 mechanism: WorkspaceDeclaration.Sandbox.Docker({ image: "alpine:3.20" }),
                 reads: [],
                 writes: []
               }
             },
-            { ...baseExec, argv: ["echo", "hi"], secrets: [httpSec] }
+            { ...baseExec, argv: ["echo", "hi"], secrets: [Secret.HttpSecret(sec, ["http://127.0.0.1:9"])] }
           ).pipe(Effect.provideService(SandboxHost.SandboxHost, makeHost("linux", { docker: fakeDocker })))
-        )
-        expect(Exit.isFailure(dockerSecExit)).toBe(true)
+        ))
+        expect(dockerSecError.code, dockerSecError.stderr).toBe("sandbox_unenforceable")
+        expect(dockerSecError.stderr).toContain("docker mechanism cannot reach the loopback secret proxy")
 
         // 3. network: false + secrets refusal (lines 1750-1751)
         const netNoneSecExit = await Effect.runPromiseExit(
@@ -374,13 +376,20 @@ else if (command === "rm" && mode !== "ok") {
         expect(shape.windowsVerbatimArguments).toBe(false)
 
         // 5. Subprocess terminated by signal (line 1466)
-        const sigExit = await Effect.runPromiseExit(
+        const sigError = await Effect.runPromise(Effect.flip(
           Exec.run({ workspaceRoot: root }, {
             ...baseExec,
             argv: [process.execPath, "-e", "process.kill(process.pid, 'SIGTERM')"]
           })
-        )
-        expect(Exit.isFailure(sigExit)).toBe(true)
+        ))
+        // Windows reports a forced process termination as a non-zero exit without a POSIX signal.
+        if (process.platform === "win32") {
+          expect(sigError.code).toBe("exit_status")
+          expect(sigError.exitCode).not.toBe(0)
+        } else {
+          expect(sigError.code).toBe("signaled")
+          expect(sigError.signal).toBe("SIGTERM")
+        }
 
         // 6. Custom Process service: startup retry exhaustion (lines 1387-1388), stream_failed (1439, 1449), teardownTimedOut + onStderr (1493-1501)
         const busyErr = PlatformError.systemError({
@@ -718,7 +727,7 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false
 
         // Subprocess timeout (ETIMEDOUT, line 1411)
         const slowCli = await cli("slow-claude", "setTimeout(() => {}, 5000)")
-        const timeoutExit = await Effect.runPromiseExit(
+        const timeoutError = await Effect.runPromise(Effect.flip(
           LlmLint.review(
             {
               workspaceRoot: root,
@@ -728,8 +737,12 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false
             },
             basePayload
           )
-        )
-        expect(Exit.isFailure(timeoutExit)).toBe(true)
+        ))
+        expect(timeoutError).toMatchObject({
+          _tag: "smithers-build/LlmReviewError",
+          phase: "review",
+          message: expect.stringContaining("subprocess timed out after 150ms")
+        })
 
         // 11. JevLint: missing env key & JevReviewLive layer (lines 295-300, 459, 472, 509)
         await Fs.mkdir(NodePath.join(root, "jev-src"), { recursive: true })

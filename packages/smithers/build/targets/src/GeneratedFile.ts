@@ -478,6 +478,11 @@ export const writeGeneratedSymlink = (
     catch: (cause) => new WriteFileError({ path: payload.path, message: failureMessage(cause) })
   })
 
+// Mirror Node's symlink destination handling. Windows namespaces absolute paths but only
+// translates separators in relative links. POSIX preserves both forms byte for byte.
+const linkText = (target: string): string =>
+  NodePath.isAbsolute(target) ? NodePath.toNamespacedPath(target) : target.replaceAll("/", NodePath.sep)
+
 /**
  * Checks the link itself after proving its parents; never reads its target.
  *
@@ -508,8 +513,7 @@ export const checkGeneratedSymlink = (
       catch: (cause) => new DriftError({ path: payload.path, reason: "unreadable", message: failureMessage(cause) })
     }),
     (actual) =>
-      // Node stores relative Windows link targets with native separators. Preserve all other link text.
-      actual === payload.target.replaceAll("/", NodePath.sep)
+      typeof actual === "string" && linkText(actual) === linkText(payload.target)
         ? Effect.void
         : Effect.fail(
           new DriftError({
