@@ -43,14 +43,21 @@ export default defineConfig({
       },
     },
   },
-  build: {
-    rolldownOptions: {
-      input: {
-        index: resolve(import.meta.dirname, "index.html"),
-        ci: resolve(import.meta.dirname, "ci.html"),
-        pricing: resolve(import.meta.dirname, "pricing.html"),
+  // Alchemy builds a Worker alongside the client. Only the client takes HTML entries.
+  environments: {
+    client: {
+      build: {
+        rolldownOptions: {
+          input: {
+            index: resolve(import.meta.dirname, "index.html"),
+            ci: resolve(import.meta.dirname, "ci.html"),
+            pricing: resolve(import.meta.dirname, "pricing.html"),
+          },
+        },
       },
     },
+  },
+  build: {
     target: "es2022",
     sourcemap: true,
   },
