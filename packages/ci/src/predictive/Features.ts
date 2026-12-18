@@ -310,7 +310,7 @@ export class HistoryIndex {
    * @throws {never}
    */
   coFailureDiscount(picked: string, candidate: string): number {
-    if (picked === candidate) return 0
+    if (picked === candidate || this.coFailPairs.size === 0) return 0
     const key = picked < candidate ? pairKey(picked, candidate) : pairKey(candidate, picked)
     const co = this.coFailPairs.get(key) ?? 0
     if (co <= 0) return 0

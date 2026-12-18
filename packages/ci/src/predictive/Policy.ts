@@ -22,6 +22,7 @@ import type {
   TargetDecision
 } from "./Contract.ts"
 import { riskDensityOf } from "./Cutoffs.ts"
+import { discountFamilies } from "./FamilyDiscount.ts"
 import { HistoryIndex } from "./Features.ts"
 import { type PredictiveModel, predictVector } from "./Gbdt.ts"
 import {
@@ -32,7 +33,7 @@ import {
   killSwitchActive,
   stagePolicies
 } from "./Rules.ts"
-import { FI, matrixFamilyOf } from "./Signals.ts"
+import { FI } from "./Signals.ts"
 import { validatePredictiveModel } from "./Validate.ts"
 
 /**
@@ -280,69 +281,7 @@ export const planChange = (
     ).slice(0, countCutoff).map((item) => item.candidate.target)
   )
 
-  // Matrix variants and historically co-failing targets often report redundant
-  // failures. Normalize sibling families (including trailing numeric shards
-  // when multiple siblings share a prefix) and greedily apply family + causal
-  // co-failure submodular discounting to maximize early independent coverage.
-  if (effectiveMode !== "off") {
-    const baseFamilies = evaluated.map((item) => matrixFamilyOf(item.candidate.target))
-    const numericPrefixCounts = new Map<string, number>()
-    for (const fam of baseFamilies) {
-      const stripped = fam.replace(/-\d+$/, "")
-      if (stripped !== fam) {
-        numericPrefixCounts.set(stripped, (numericPrefixCounts.get(stripped) ?? 0) + 1)
-      }
-    }
-    const families = baseFamilies.map((fam) => {
-      const stripped = fam.replace(/-\d+$/, "")
-      return stripped !== fam && numericPrefixCounts.get(stripped)! >= 2 ? stripped : fam
-    })
-
-    const nonMandatoryIndices: Array<number> = []
-    const maxCoFailAlpha = new Float64Array(evaluated.length)
-    for (let i = 0; i < evaluated.length; i++) {
-      if (!evaluated[i]!.mandatory) nonMandatoryIndices.push(i)
-    }
-
-    const familySeen = new Map<string, number>()
-    const picked = new Uint8Array(evaluated.length)
-    const maxSubmodularPicks = Math.min(nonMandatoryIndices.length, 64)
-
-    for (let step = 0; step < nonMandatoryIndices.length; step++) {
-      let bestIdx = -1
-      let bestScore = -1
-      for (let k = 0; k < nonMandatoryIndices.length; k++) {
-        const idx = nonMandatoryIndices[k]!
-        if (picked[idx] === 1) continue
-        const famRank = (familySeen.get(families[idx]!) ?? 0) + 1
-        const score = (evaluated[idx]!.schedulingDensity / famRank) * (1 - maxCoFailAlpha[idx]!)
-        if (
-          bestIdx === -1 ||
-          score > bestScore ||
-          (score === bestScore &&
-            compareText(evaluated[idx]!.candidate.target, evaluated[bestIdx]!.candidate.target) < 0)
-        ) {
-          bestIdx = idx
-          bestScore = score
-        }
-      }
-      picked[bestIdx] = 1
-      evaluated[bestIdx]!.dagDensity = bestScore
-
-      const fam = families[bestIdx]!
-      familySeen.set(fam, (familySeen.get(fam) ?? 0) + 1)
-
-      if (step < maxSubmodularPicks) {
-        const pickedTarget = evaluated[bestIdx]!.candidate.target
-        for (let k = 0; k < nonMandatoryIndices.length; k++) {
-          const otherIdx = nonMandatoryIndices[k]!
-          if (picked[otherIdx] === 1 || families[otherIdx] === fam) continue
-          const alpha = history.coFailureDiscount(pickedTarget, evaluated[otherIdx]!.candidate.target)
-          if (alpha > maxCoFailAlpha[otherIdx]!) maxCoFailAlpha[otherIdx] = alpha
-        }
-      }
-    }
-  }
+  if (effectiveMode !== "off") discountFamilies(evaluated, history)
 
   // Multi-hop bounded DAG prerequisite promotion: share priority upward across
   // dependency chains with sqrt fan-in damping while terminating safely on cycles.
