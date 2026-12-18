@@ -253,3 +253,145 @@ describe("HTTP Router, Client SDK, and @effect/ui Routes", () => {
     expect(await res.json()).toEqual({ ok: true, service: "smithers-sh" })
   })
 })
+
+describe("P1-2 OAuth state CSRF, POST logout, and session-purpose / no query token enforcement", () => {
+  it("enforces HMAC state nonce cookie binding on standalone GitHub OAuth /auth/github -> /auth/callback", async () => {
+    const ghAuth: AuthConfig = {
+      sessionSecret: "oauth-csrf-test-secret",
+      githubClientId: "gh-client-123",
+      githubClientSecret: "gh-secret-456",
+      maintainerLogins: new Set(["will"]),
+      allowDevLogin: false,
+    }
+    const { fetchImpl } = makeTestApp(ghAuth)
+
+    const start = await fetchImpl("https://smithers.sh/auth/github?returnTo=%2Fsmithersai%2Fsmithers")
+    expect(start.status).toBe(302)
+    const redirectLocation = new URL(start.headers.get("location")!)
+    expect(redirectLocation.origin).toBe("https://github.com")
+    const signedState = redirectLocation.searchParams.get("state")!
+    expect(signedState).toBeTruthy()
+    expect(signedState).not.toBe("/smithersai/smithers")
+    const stateCookie = start.headers.get("set-cookie")!
+    expect(stateCookie).toContain("__Host-sh_oauth_state=")
+    expect(stateCookie).toContain("HttpOnly")
+    expect(stateCookie).toContain("SameSite=Lax")
+    expect(stateCookie).toContain("Secure")
+    const cookiePair = stateCookie.split(";")[0]!
+
+    // Missing cookie -> 403 and clears state cookie
+    const missingCookie = await fetchImpl(`https://smithers.sh/auth/callback?code=abc&state=${encodeURIComponent(signedState)}`)
+    expect(missingCookie.status).toBe(403)
+    expect(missingCookie.headers.get("set-cookie")).toContain("Max-Age=0")
+
+    // Mismatched cookie nonce -> 403
+    const wrongCookie = await fetchImpl(
+      `https://smithers.sh/auth/callback?code=abc&state=${encodeURIComponent(signedState)}`,
+      { headers: { cookie: "__Host-sh_oauth_state=forgednonce" } },
+    )
+    expect(wrongCookie.status).toBe(403)
+
+    // Matching signed state + HttpOnly nonce cookie completes OAuth and clears state cookie
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const target = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url
+      if (target === "https://github.com/login/oauth/access_token") {
+        return new Response(JSON.stringify({ access_token: "gho_test" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      }
+      if (target === "https://api.github.com/user") {
+        return new Response(JSON.stringify({ id: 7, login: "will", avatar_url: "" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      }
+      throw new Error(`Unexpected outbound fetch in OAuth test: ${target}`)
+    }) as typeof fetch
+    try {
+      const ok = await fetchImpl(
+        `https://smithers.sh/auth/callback?code=gh_code_1&state=${encodeURIComponent(signedState)}`,
+        { headers: { cookie: cookiePair } },
+      )
+      expect(ok.status).toBe(302)
+      expect(ok.headers.get("location")).toBe("/smithersai/smithers")
+      const setCookies = ok.headers.getSetCookie()
+      expect(setCookies.some((c) => c.startsWith("smithers_sh_session="))).toBe(true)
+      expect(setCookies.some((c) => c.startsWith("__Host-sh_oauth_state=;") && c.includes("Max-Age=0"))).toBe(true)
+    } finally {
+      globalThis.fetch = originalFetch
+    }
+  })
+
+  it("restricts /auth/logout to same-origin POST requests", async () => {
+    const { fetchImpl } = makeTestApp()
+    const getLogout = await fetchImpl("https://smithers.sh/auth/logout")
+    expect(getLogout.status).toBe(405)
+    expect(getLogout.headers.get("allow")).toBe("POST")
+    expect(getLogout.headers.get("set-cookie")).toBeNull()
+
+    const crossOrigin = await fetchImpl("https://smithers.sh/auth/logout", {
+      method: "POST",
+      headers: { origin: "https://attacker.example", "sec-fetch-site": "cross-site" },
+    })
+    expect(crossOrigin.status).toBe(403)
+    expect(crossOrigin.headers.get("set-cookie")).toBeNull()
+
+    const sameOrigin = await fetchImpl("https://smithers.sh/auth/logout", {
+      method: "POST",
+      headers: { origin: "https://smithers.sh", "sec-fetch-site": "same-origin" },
+    })
+    expect(sameOrigin.status).toBe(302)
+    expect(sameOrigin.headers.get("set-cookie")).toContain("smithers_sh_session=;")
+    expect(sameOrigin.headers.get("set-cookie")).toContain("Max-Age=0")
+  })
+
+  it("rejects ?token= query authentication, delegated cookies, and delegated tokens on minting endpoints", async () => {
+    const { fetchImpl } = makeTestApp()
+    const user = { id: "gh:1", login: "will", avatarUrl: "", role: "maintainer" as const }
+    const sessionToken = await Effect.runPromise(signUserToken(user, auth.sessionSecret, 3600, "session"))
+    const delegatedToken = await Effect.runPromise(signUserToken(user, auth.sessionSecret, 3600, "delegated"))
+
+    // 1. ?token= query parameter authentication is rejected
+    const querySess = await fetchImpl(`https://smithers.sh/api/session?token=${encodeURIComponent(sessionToken)}`)
+    expect(querySess.status).toBe(200)
+    expect(await querySess.json()).toMatchObject({ authenticated: false, user: null })
+    expect((await fetchImpl(`https://smithers.sh/api/sandboxes?token=${encodeURIComponent(sessionToken)}`)).status).toBe(401)
+
+    // 2. Delegated token placed inside session cookie is rejected (requiredPurpose: "session")
+    const delegatedCookieSess = await fetchImpl("https://smithers.sh/api/session", {
+      headers: { cookie: `smithers_sh_session=${delegatedToken}` },
+    })
+    expect(await delegatedCookieSess.json()).toMatchObject({ authenticated: false, user: null })
+    expect((await fetchImpl("https://smithers.sh/api/sandboxes", {
+      headers: { cookie: `smithers_sh_session=${delegatedToken}` },
+    })).status).toBe(401)
+
+    // 3. Delegated bearer token cannot mint new tokens on /api/tokens or /api/hub/token, while still allowed on /api/mcp
+    expect((await fetchImpl("https://smithers.sh/api/tokens", {
+      method: "POST",
+      headers: { authorization: `Bearer ${delegatedToken}` },
+    })).status).toBe(403)
+    expect((await fetchImpl("https://smithers.sh/api/hub/token", {
+      method: "POST",
+      headers: { authorization: `Bearer ${delegatedToken}`, "content-type": "application/json" },
+      body: "{}",
+    })).status).toBe(403)
+    expect((await fetchImpl("https://smithers.sh/api/mcp", {
+      method: "POST",
+      headers: { authorization: `Bearer ${delegatedToken}`, "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    })).status).toBe(200)
+
+    // 4. Cross-site cookie requests to minting endpoints are rejected; same-origin cookie succeeds
+    expect((await fetchImpl("https://smithers.sh/api/tokens", {
+      method: "POST",
+      headers: { cookie: `smithers_sh_session=${sessionToken}`, origin: "https://evil.example", "sec-fetch-site": "cross-site" },
+    })).status).toBe(403)
+    expect((await fetchImpl("https://smithers.sh/api/tokens", {
+      method: "POST",
+      headers: { cookie: `smithers_sh_session=${sessionToken}`, origin: "https://smithers.sh", "sec-fetch-site": "same-origin" },
+    })).status).toBe(200)
+  })
+})

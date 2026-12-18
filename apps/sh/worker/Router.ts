@@ -14,13 +14,19 @@ import type {
 import {
   type AuthConfig,
   authenticateRequest,
+  authenticateSessionRequest,
   lookupSession,
   authenticatePersonMergeRequest,
+  clearOAuthStateCookieHeader,
   clearSessionCookieHeader,
   exchangeGitHubCode,
+  oauthStateCookieHeader,
+  readOAuthStateCookie,
   resolveRole,
   sessionCookieHeader,
+  signOAuthState,
   signUserToken,
+  verifyOAuthState,
 } from "./Auth.ts"
 import {
   handleCodeModeMcp,
@@ -195,13 +201,23 @@ export const handleRequest = (
         )
       }
       if (deps.auth.githubClientId) {
+        const nonceBytes = new Uint8Array(24)
+        crypto.getRandomValues(nonceBytes)
+        const nonce = Array.from(nonceBytes, (b) => b.toString(16).padStart(2, "0")).join("")
+        const state = yield* signOAuthState(nonce, returnTo, deps.auth.sessionSecret)
         const redirectUri = `${url.origin}/auth/callback`
         const ghUrl = new URL("https://github.com/login/oauth/authorize")
         ghUrl.searchParams.set("client_id", deps.auth.githubClientId)
         ghUrl.searchParams.set("redirect_uri", redirectUri)
         ghUrl.searchParams.set("scope", "read:user repo")
-        ghUrl.searchParams.set("state", returnTo)
-        return Response.redirect(ghUrl.toString(), 302)
+        ghUrl.searchParams.set("state", state)
+        return new Response(null, {
+          status: 302,
+          headers: {
+            location: ghUrl.toString(),
+            "set-cookie": oauthStateCookieHeader(nonce, isSecure),
+          },
+        })
       }
       if (deps.auth.allowDevLogin) {
         const login = url.searchParams.get("login") ?? "will"
@@ -232,23 +248,54 @@ export const handleRequest = (
 
     if (path === "/auth/callback" && method === "GET") {
       const code = url.searchParams.get("code")
-      const state = safeReturnPath(url.searchParams.get("state"))
-      if (!code) return json({ error: "missing_code", message: "Missing OAuth code." }, 400)
+      const rawState = url.searchParams.get("state")
+      const cookieNonce = readOAuthStateCookie(request, isSecure)
+      const clearStateCookie = clearOAuthStateCookieHeader(isSecure)
+      if (!rawState || !cookieNonce) {
+        return json({ error: "invalid_oauth_state", message: "Missing OAuth state." }, 403, {
+          "set-cookie": clearStateCookie,
+        })
+      }
+      const verifiedState = yield* verifyOAuthState(rawState, cookieNonce, deps.auth.sessionSecret)
+      if (!verifiedState) {
+        return json({ error: "invalid_oauth_state", message: "Invalid or expired OAuth state." }, 403, {
+          "set-cookie": clearStateCookie,
+        })
+      }
+      if (!code) {
+        return json({ error: "missing_code", message: "Missing OAuth code." }, 400, {
+          "set-cookie": clearStateCookie,
+        })
+      }
       const userResult = yield* Effect.result(exchangeGitHubCode(code, deps.auth))
       if (Result.isFailure(userResult)) {
-        return json({ error: "oauth_failed", message: userResult.failure.message }, 401)
+        return json({ error: "oauth_failed", message: userResult.failure.message }, 401, {
+          "set-cookie": clearStateCookie,
+        })
       }
       const token = yield* signUserToken(userResult.success, deps.auth.sessionSecret)
+      const headers = new Headers({ location: safeReturnPath(verifiedState.returnTo) })
+      headers.append("set-cookie", sessionCookieHeader(token, isSecure))
+      headers.append("set-cookie", clearStateCookie)
       return new Response(null, {
         status: 302,
-        headers: {
-          location: state,
-          "set-cookie": sessionCookieHeader(token, isSecure),
-        },
+        headers,
       })
     }
 
-    if (path === "/auth/logout" && (method === "POST" || method === "GET")) {
+    if (path === "/auth/logout") {
+      if (method !== "POST") {
+        return json(
+          { error: "method_not_allowed", message: "Use POST /auth/logout to sign out." },
+          405,
+          { allow: "POST" },
+        )
+      }
+      const secFetchSite = request.headers.get("sec-fetch-site")
+      const origin = request.headers.get("origin")
+      if (secFetchSite === "cross-site" || (origin !== null && origin !== url.origin)) {
+        return json({ error: "csrf_rejected", message: "Cross-origin logout is rejected." }, 403)
+      }
       if (deps.auth.chatApi) {
         const cookie = request.headers.get("cookie")
         const res = yield* Effect.promise(() =>
@@ -337,6 +384,10 @@ export const handleRequest = (
 
     // Mint a signed Layer 1 CitC Hub bearer token (`sh1.<payload>.<hmac>`) for `sfs` / `sfsd`
     if (path === "/api/hub/token" && method === "POST") {
+      const sessionUser = yield* authenticateSessionRequest(request, deps.auth)
+      if (!sessionUser || sessionUser.id !== user.id || sessionUser.login !== user.login) {
+        return json({ error: "ForbiddenError", code: "session_required", message: "An interactive session is required to mint hub tokens." }, 403)
+      }
       const bodyRes = yield* readJson<{ readonly repos?: ReadonlyArray<string> }>(request).pipe(
         Effect.catch(() => Effect.succeed({} as { readonly repos?: ReadonlyArray<string> })),
       )
@@ -354,6 +405,10 @@ export const handleRequest = (
 
     // Mint a bearer token for local CLI, bare-metal client, or external MCP Code Mode agent
     if (path === "/api/tokens" && method === "POST") {
+      const sessionUser = yield* authenticateSessionRequest(request, deps.auth)
+      if (!sessionUser || sessionUser.id !== user.id || sessionUser.login !== user.login) {
+        return json({ error: "ForbiddenError", code: "session_required", message: "An interactive session is required to mint bearer tokens." }, 403)
+      }
       const token = yield* signUserToken(user, deps.auth.sessionSecret, 7 * 24 * 3600, "delegated")
       return json({
         token,

@@ -50,7 +50,18 @@ export const workerAuthConfig = (env: Readonly<Record<string, unknown>>): AuthCo
 }
 
 const COOKIE_NAME = "smithers_sh_session"
+const OAUTH_STATE_COOKIE_NAME_INSECURE = "sh_oauth_state"
+const OAUTH_STATE_COOKIE_NAME_SECURE = "__Host-sh_oauth_state"
 const encoder = new TextEncoder()
+
+const constantTimeEqual = (a: string, b: string): boolean => {
+  const aBytes = encoder.encode(a)
+  const bBytes = encoder.encode(b)
+  if (aBytes.length !== bBytes.length || aBytes.length === 0) return false
+  let diff = 0
+  for (let i = 0; i < aBytes.length; i++) diff |= aBytes[i]! ^ bBytes[i]!
+  return diff === 0
+}
 
 const toBase64Url = (bytes: Uint8Array): string => {
   let bin = ""
@@ -210,6 +221,66 @@ const authenticateViaChatApi = (
     }
   })
 
+export const oauthStateCookieName = (secure: boolean): string =>
+  secure ? OAUTH_STATE_COOKIE_NAME_SECURE : OAUTH_STATE_COOKIE_NAME_INSECURE
+
+export const readOAuthStateCookie = (request: Request, secure: boolean): string | null =>
+  readCookie(request, oauthStateCookieName(secure))
+
+export const oauthStateCookieHeader = (nonce: string, secure: boolean, maxAge = 600): string =>
+  `${oauthStateCookieName(secure)}=${encodeURIComponent(nonce)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? "; Secure" : ""}`
+
+export const clearOAuthStateCookieHeader = (secure: boolean): string =>
+  `${oauthStateCookieName(secure)}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure ? "; Secure" : ""}`
+
+export const signOAuthState = (
+  nonce: string,
+  returnTo: string,
+  secret: string,
+  ttlSeconds = 600,
+): Effect.Effect<string> =>
+  Effect.promise(async () => {
+    const payload = {
+      nonce,
+      returnTo,
+      exp: Math.floor(Date.now() / 1000) + ttlSeconds,
+    }
+    const payloadB64 = toBase64Url(encoder.encode(JSON.stringify(payload)))
+    const key = await hmacKey(secret)
+    const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(payloadB64)))
+    return `${payloadB64}.${toBase64Url(sig)}`
+  })
+
+export const verifyOAuthState = (
+  state: string,
+  expectedNonce: string,
+  secret: string,
+): Effect.Effect<{ readonly returnTo: string } | null> =>
+  Effect.promise(async () => {
+    const dot = state.indexOf(".")
+    if (dot <= 0) return null
+    const payloadB64 = state.slice(0, dot)
+    const sigB64 = state.slice(dot + 1)
+    try {
+      const key = await hmacKey(secret)
+      const sigBytes = fromBase64Url(sigB64)
+      const sigBuf = new Uint8Array(sigBytes.byteLength)
+      sigBuf.set(sigBytes)
+      const ok = await crypto.subtle.verify("HMAC", key, sigBuf, encoder.encode(payloadB64))
+      if (!ok) return null
+      const parsed = JSON.parse(new TextDecoder().decode(fromBase64Url(payloadB64))) as {
+        nonce?: unknown
+        returnTo?: unknown
+        exp?: unknown
+      }
+      if (typeof parsed.nonce !== "string" || !constantTimeEqual(parsed.nonce, expectedNonce)) return null
+      if (typeof parsed.exp !== "number" || parsed.exp < Math.floor(Date.now() / 1000)) return null
+      return { returnTo: typeof parsed.returnTo === "string" ? parsed.returnTo : "/app" }
+    } catch {
+      return null
+    }
+  })
+
 /** A failed upstream read is undefined. A verified sign-out is null. */
 export const lookupSession = (
   request: Request,
@@ -221,15 +292,9 @@ export const lookupSession = (
       const bearer = authz.slice(7).trim()
       return yield* verifyUserToken(bearer, config.sessionSecret)
     }
-    const url = new URL(request.url)
-    const queryToken = url.searchParams.get("token")
-    if (queryToken) {
-      const verified = yield* verifyUserToken(queryToken, config.sessionSecret)
-      if (verified) return verified
-    }
     const cookie = readCookie(request, COOKIE_NAME)
     if (cookie) {
-      const verified = yield* verifyUserToken(cookie, config.sessionSecret)
+      const verified = yield* verifyUserToken(cookie, config.sessionSecret, "session")
       if (verified) return verified
     }
     if (config.chatApi) {
@@ -240,6 +305,31 @@ export const lookupSession = (
 
 export const authenticateRequest = (request: Request, config: AuthConfig): Effect.Effect<User | null> =>
   lookupSession(request, config).pipe(Effect.map(user => user ?? null))
+
+/** Interactive session auth required for minting delegated tokens or hub tokens. Rejects delegated tokens and cross-site origins. */
+export const authenticateSessionRequest = (request: Request, config: AuthConfig): Effect.Effect<User | null> =>
+  Effect.gen(function* () {
+    const url = new URL(request.url)
+    const secFetchSite = request.headers.get("sec-fetch-site")
+    const origin = request.headers.get("origin")
+    if (secFetchSite === "cross-site" || (origin !== null && origin !== url.origin)) {
+      return null
+    }
+    const authz = request.headers.get("authorization")
+    if (authz && authz.toLowerCase().startsWith("bearer ")) {
+      const bearer = authz.slice(7).trim()
+      return yield* verifyUserToken(bearer, config.sessionSecret, "session")
+    }
+    const cookie = readCookie(request, COOKIE_NAME)
+    if (cookie) {
+      const verified = yield* verifyUserToken(cookie, config.sessionSecret, "session")
+      if (verified) return verified
+    }
+    if (config.chatApi) {
+      return (yield* authenticateViaChatApi(request, config)) ?? null
+    }
+    return null
+  })
 
 /** People merge (AGENTS.md trust boundary, rulings M-47/BR-7). Delegated tokens never become person sessions. */
 export const authenticatePersonMergeRequest = (request: Request, config: AuthConfig): Effect.Effect<User | null> =>

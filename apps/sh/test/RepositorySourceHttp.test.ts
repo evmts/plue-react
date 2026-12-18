@@ -341,13 +341,14 @@ describe("normal Add through public HTTP and durable SQLite", () => {
           })
         ).status,
       ).toBe(403)
+      // Delegated tokens placed in session cookies fail authentication outright (401).
       expect(
         (
           await f.request("/api/repos/acme/demo/add", "POST", undefined, {
             cookie: `smithers_sh_session=${bearer}`,
           })
         ).status,
-      ).toBe(403)
+      ).toBe(401)
       expect(
         (
           await f.request("/api/repos/acme/demo/add", "POST", undefined, {

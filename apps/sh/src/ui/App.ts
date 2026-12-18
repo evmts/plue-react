@@ -1161,11 +1161,15 @@ export const App = Html.component({
                   .attr("disabled", model.mintAttempt || model.copyAttempt ? "" : undefined)
                   .on("click", AppMessage.ClickedMintMcp())
                   .children("MCP / CLI"),
-                h.a
-                  .class("sh-btn")
-                  .attr("href", "/auth/logout")
-                  .attr("target", "_self")
-                  .children("Sign out"),
+                h.form
+                  .attr("method", "post")
+                  .attr("action", "/auth/logout")
+                  .children(
+                    h.button
+                      .class("sh-btn")
+                      .attr("type", "submit")
+                      .children("Sign out"),
+                  ),
               ),
               model.pairing
                 ? h.pre

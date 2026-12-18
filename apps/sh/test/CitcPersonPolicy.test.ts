@@ -59,7 +59,7 @@ describe("hosted CitC person-only protected mutations", () => {
         expect(branch.status).toBe(201)
       }
       const queryDelegation = yield* call(request(`/api/hub/v1/repos/acme/source/commits?token=${encodeURIComponent(token)}`, { targetRef: "main", message: "query auto main", delta: [] }, { origin: "https://smithers.sh" }))
-      expect(queryDelegation.status).toBe(403)
+      expect(queryDelegation.status).toBe(401)
       expect((yield* storage.resolveRef("will", repoId, "main")).commitId).toBe(base.commitId)
     }).pipe(Effect.provide(storageLayer)))
   })
@@ -70,8 +70,8 @@ describe("hosted CitC person-only protected mutations", () => {
       const session = yield* signUserToken(user, auth.sessionSecret, 3600, "session")
       const delegated = yield* signUserToken(user, auth.sessionSecret, 3600, "delegated")
       const body = { targetRef: "main", message: "person commit", delta: [] }
+      expect((yield* call(request("/api/hub/v1/repos/acme/source/commits", body, { cookie: `smithers_sh_session=${delegated}`, origin: "https://smithers.sh" }))).status).toBe(401)
       for (const headers of [
-        { cookie: `smithers_sh_session=${delegated}`, origin: "https://smithers.sh" },
         { cookie: `smithers_sh_session=${session}` },
         { cookie: `smithers_sh_session=${session}`, origin: "https://elsewhere.test" },
       ]) expect((yield* call(request("/api/hub/v1/repos/acme/source/commits", body, headers))).status).toBe(403)

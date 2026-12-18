@@ -74,11 +74,11 @@ describe("Local / Bare-Metal Server End-to-End (HTTP + Real Shell + Real WebSock
     expect(execRes.output.trim()).toBe("hello-smithers-sh")
 
     // Connect two real WebSockets: maintainer drives, non-maintainer views live
-    const driverWs = new WebSocket(maintainerClient.wsUrlFor(mainSb.id))
+    const driverWs = new WebSocket(maintainerClient.wsUrlFor(mainSb.id, "header"), { headers: { authorization: `Bearer ${maintainerToken}` } })
     const driverLease = await waitForMsg(driverWs, (m) => m.type === "lease")
     expect(driverLease).toMatchObject({ type: "lease", youAreDriver: true, canDrive: true })
 
-    const viewerWs = new WebSocket(viewerClient.wsUrlFor(mainSb.id))
+    const viewerWs = new WebSocket(viewerClient.wsUrlFor(mainSb.id, "header"), { headers: { authorization: `Bearer ${viewerToken}` } })
     const viewerLease = await waitForMsg(viewerWs, (m) => m.type === "lease")
     expect(viewerLease).toMatchObject({ type: "lease", youAreDriver: false, canDrive: false })
 
@@ -101,7 +101,7 @@ describe("Local / Bare-Metal Server End-to-End (HTTP + Real Shell + Real WebSock
     for (const data of `echo ${credential}; printf 'END-%s\\n' OUTPUT\n`)
       driverWs.send(JSON.stringify({ type: "input", data }))
     await seen
-    const reconnected = new WebSocket(viewerClient.wsUrlFor(mainSb.id))
+    const reconnected = new WebSocket(viewerClient.wsUrlFor(mainSb.id, "header"), { headers: { authorization: `Bearer ${viewerToken}` } })
     const replay = await waitForMsg(reconnected, (message) => message.type === "replay")
     reconnected.close()
     if (replay.type !== "replay") throw new Error("Missing scrollback")

@@ -124,6 +124,7 @@ describe("credential visibility, redaction, and request hardening", () => {
     await Effect.gen(function* () {
       const play = yield* HtmlPlay.make(App, Router.props(AppRoute))
       yield* play.click(HtmlLocator.role("button", { name: "MCP / CLI" }))
+      yield* play.expect(HtmlLocator.role("button", { name: "Copy token" })).toExist()
 
       expect(synthetic.minted).toHaveLength(1)
       const credential = synthetic.minted[0]!

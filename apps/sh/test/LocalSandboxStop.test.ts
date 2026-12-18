@@ -31,7 +31,7 @@ describe("durable local Stop", () => {
       const opened = await Effect.runPromise(client.openSandbox({ kind: "empty" }))
       expect(opened.quota.activeSandboxes).toBe(1)
       const id = opened.sandbox.id, cwd = join(directory, id)
-      socket = new WebSocket(client.wsUrlFor(id))
+      socket = new WebSocket(client.wsUrlFor(id, "header"), { headers: { authorization: `Bearer ${token}` } })
       await ready(socket)
       const bytes = Buffer.from([0, 255, 195, 169, 10])
       socket.send(JSON.stringify({ type: "input", data: "mkdir -p draft; printf '\\000\\377\\303\\251\\n' > draft/file.bin; chmod 751 draft/file.bin; ln -s draft/file.bin link; mkfifo events; printf '%s' $$ > shell.pid; (trap '' TERM; while :; do printf x >> heartbeat; sleep 0.05; done) & printf '%s' $! > child.pid\n" }))

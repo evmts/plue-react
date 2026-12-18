@@ -440,9 +440,11 @@ export const startLocalServer = async (options: LocalServerOptions = {}) => {
       : await apiFetcher.fetch(webReq)
 
     res.statusCode = webRes.status
+    const setCookies = typeof webRes.headers.getSetCookie === "function" ? webRes.headers.getSetCookie() : []
     webRes.headers.forEach((value, key) => {
-      res.setHeader(key, value)
+      if (key.toLowerCase() !== "set-cookie") res.setHeader(key, value)
     })
+    if (setCookies.length > 0) res.setHeader("set-cookie", setCookies)
     const outBuf = Buffer.from(await webRes.arrayBuffer())
     res.end(outBuf)
   })

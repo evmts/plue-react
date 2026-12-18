@@ -130,13 +130,12 @@ export const makeFetchHubClient = (options: FetchHubClientOptions = {}): HubClie
       Effect.mapError((error) => error instanceof HubTransportError ? error : new HubTransportError({ message: "Invalid repository source status." })),
     )
 
-  const wsUrlFor = (sandboxId: string, authentication: "query" | "header" = "query"): string => {
+  const wsUrlFor = (sandboxId: string, _authentication: "query" | "header" = "header"): string => {
     const resolvedBase =
       baseUrl ||
       (typeof window !== "undefined" ? window.location.origin : "http://127.0.0.1:8787")
     const wsBase = resolvedBase.replace(/^https:/, "wss:").replace(/^http:/, "ws:")
-    const tokenQuery = authentication === "query" && options.token ? `?token=${encodeURIComponent(options.token)}` : ""
-    return `${wsBase}/api/sandboxes/${encodeURIComponent(sandboxId)}/ws${tokenQuery}`
+    return `${wsBase}/api/sandboxes/${encodeURIComponent(sandboxId)}/ws`
   }
 
   return {
