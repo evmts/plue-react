@@ -23,14 +23,27 @@ import {
   readSync,
   realpathSync,
   renameSync,
+  rmSync,
   writeFileSync
 } from "node:fs"
 import { homedir } from "node:os"
-import { dirname, isAbsolute, join, normalize, sep } from "node:path"
+import { basename, dirname, isAbsolute, join, normalize, sep } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath } from "node:url"
 import { gitArguments } from "../replay/GitArguments.ts"
 import { checkoutOf } from "./Install.ts"
+import {
+  boundDiagnostic,
+  decodeLocalPlan,
+  type LocalRunCounts,
+  type LocalRunFailure,
+  type LocalRunner,
+  type LocalRunPlan,
+  type LocalRunReport,
+  type LocalRunTarget,
+  redactLocalText,
+  sanitizeLocalReport
+} from "./LocalReport.ts"
 import type { Environment } from "./Restart.ts"
 import type * as SavedFlow from "./SavedFlow.vibe"
 import type * as SavedProgram from "./SavedProgram.vibe"
@@ -225,6 +238,276 @@ export const nodeHost = {
 export type SavedHost = typeof nodeHost
 
 const load = async (): Promise<typeof SavedProgram> => import(layout.file("SavedProgram").href)
+
+const maxLocalRuns = 50
+const commitPattern = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
+const idPattern = /^[a-f0-9]{32}$/
+
+const saveText = (file: string, bytes: string) => {
+  const part = file + "." + randomUUID()
+  writeFileSync(part, bytes, { mode: 0o600, flag: "wx", flush: true })
+  renameSync(part, file)
+}
+
+const gitLine = (cwd: string, env: Environment, args: ReadonlyArray<string>): string | undefined => {
+  try {
+    return execFileSync("git", gitArguments(args), {
+      cwd,
+      env,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 5000
+    }).trim()
+  } catch {
+    return undefined
+  }
+}
+
+const gitContext = (root: string, env: Environment) => {
+  const rawHead = gitLine(root, env, ["rev-parse", "--verify", "HEAD^{commit}"])
+  const head = rawHead !== undefined && commitPattern.test(rawHead) ? rawHead : null
+  const rawBranch = gitLine(root, env, ["symbolic-ref", "--short", "HEAD"])
+  const branch = rawBranch || null
+  const status = gitLine(root, env, ["status", "--porcelain"])
+  return { head, branch, dirty: status !== undefined && status.length > 0 }
+}
+
+const countsOf = (targets: ReadonlyArray<LocalRunTarget>): LocalRunCounts => {
+  let hit = 0
+  let ran = 0
+  let failed = 0
+  let skipped = 0
+  let cancelled = 0
+  let restored = 0
+  for (const target of targets) {
+    if (target.status === "hit") hit++
+    else if (target.status === "ran") ran++
+    else if (target.status === "failed") failed++
+    else if (target.status === "skipped") skipped++
+    else cancelled++
+    if (target.restored) restored++
+  }
+  return {
+    total: targets.length,
+    hit,
+    ran,
+    failed,
+    skipped,
+    ...(cancelled > 0 ? { cancelled } : {}),
+    ...(restored > 0 ? { restored } : {})
+  }
+}
+
+const pruneLocalRuns = (base: string, keep = maxLocalRuns) => {
+  const runs: Array<{ readonly id: string; readonly startedAt: number }> = []
+  for (const entry of readdirSync(base)) {
+    if (!idPattern.test(entry)) continue
+    try {
+      const dir = privateDir(join(base, entry))
+      const plan = decodeLocalPlan(read(join(dir, "plan.json")))
+      if (plan !== undefined) runs.push({ id: entry, startedAt: plan.startedAt })
+    } catch {
+      // Never delete unreadable or non-local entries during pruning.
+    }
+  }
+  if (runs.length <= keep) return
+  runs.sort((a, b) => b.startedAt - a.startedAt || b.id.localeCompare(a.id))
+  for (const old of runs.slice(keep)) {
+    rmSync(join(base, old.id), { recursive: true, force: true })
+  }
+}
+
+/**
+ * Input required to persist one completed local CI run report.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface LocalRunInput {
+  readonly runner: LocalRunner
+  readonly command: string
+  readonly ok: boolean
+  readonly startedAt: number
+  readonly finishedAt: number
+  readonly durationMs?: number | undefined
+  readonly workspaceName?: string | undefined
+  readonly head?: string | null | undefined
+  readonly branch?: string | null | undefined
+  readonly dirty?: boolean | undefined
+  readonly targets: ReadonlyArray<LocalRunTarget>
+  readonly failures?: ReadonlyArray<LocalRunFailure> | undefined
+  readonly maxRuns?: number | undefined
+}
+
+/**
+ * Persist a bounded, redacted local CI run report into the canonical private
+ * per-checkout store read by `smithers-ci report` and the MCP server.
+ *
+ * Returns the generated 32-hex run ID, or `undefined` when suppressed, outside
+ * a Git checkout, or when the state directory fails path/privacy checks.
+ *
+ * @throws {never}
+ * @category persistence
+ * @since 1.0.0
+ */
+export function saveLocalRunReport(
+  cwd: string,
+  env: Environment,
+  input: LocalRunInput
+): string | undefined {
+  if (
+    env["SMITHERS_CI_SUPPRESS_SAVED_REPORT"] === "1" ||
+    env["SMITHERS_CI_SAVE_REPORT"] === "0" ||
+    (!env["XDG_STATE_HOME"] && !env["HOME"])
+  ) {
+    return undefined
+  }
+  try {
+    const root = realpathSync(checkoutOf(cwd))
+    if (!existsSync(join(root, ".git"))) return undefined
+    const base = store(root, env, true)
+    const context = input.head === undefined ? gitContext(root, env) : {
+      head: input.head !== null && commitPattern.test(input.head) ? input.head : null,
+      branch: input.branch ?? null,
+      dirty: input.dirty ?? false
+    }
+    const id = randomUUID().replaceAll("-", "")
+    const startedAt = Math.max(0, Math.round(input.startedAt))
+    const finishedAt = Math.max(startedAt, Math.round(input.finishedAt))
+    const durationMs = Math.max(0, Math.round(input.durationMs ?? finishedAt - startedAt))
+    const workspaceName = redactLocalText(input.workspaceName ?? basename(root), env)
+    const targets: Array<LocalRunTarget> = input.targets.slice(0, 500).map((target) => ({
+      label: redactLocalText(target.label, env),
+      status: target.status,
+      durationMs: Math.max(0, Math.round(target.durationMs)),
+      ...(target.restored === undefined ? {} : { restored: target.restored }),
+      ...(target.key === undefined ? {} : { key: redactLocalText(target.key, env) }),
+      ...(target.blockedBy === undefined ? {} : { blockedBy: redactLocalText(target.blockedBy, env) }),
+      ...(target.notReused === undefined ? {} : { notReused: boundDiagnostic(target.notReused, env, 1024) }),
+      ...(target.notStored === undefined ? {} : { notStored: boundDiagnostic(target.notStored, env, 1024) }),
+      ...(target.exitCode === undefined ? {} : { exitCode: target.exitCode }),
+      ...(target.error === undefined ? {} : { error: boundDiagnostic(target.error, env, 4096) }),
+      ...(target.fix === undefined ? {} : { fix: boundDiagnostic(target.fix, env, 1024) })
+    }))
+    const rawFailures = input.failures ?? targets
+      .filter((target) => target.status === "failed")
+      .map((target): LocalRunFailure => ({
+        label: target.label,
+        durationMs: target.durationMs,
+        ...(target.exitCode === undefined ? {} : { exitCode: target.exitCode }),
+        error: target.error || `${target.label} failed`,
+        ...(target.fix === undefined ? {} : { fix: target.fix })
+      }))
+    const failures: Array<LocalRunFailure> = rawFailures.slice(0, 50).map((failure) => ({
+      label: redactLocalText(failure.label, env),
+      durationMs: Math.max(0, Math.round(failure.durationMs)),
+      ...(failure.exitCode === undefined ? {} : { exitCode: failure.exitCode }),
+      error: boundDiagnostic(failure.error, env, 4096) || "Target failed.",
+      ...(failure.fix === undefined ? {} : { fix: boundDiagnostic(failure.fix, env, 1024) })
+    }))
+    const plan: LocalRunPlan = {
+      kind: "ci",
+      schema: 1,
+      head: context.head,
+      branch: context.branch,
+      dirty: context.dirty,
+      workspace: workspaceName,
+      runner: input.runner,
+      command: redactLocalText(input.command, env),
+      startedAt
+    }
+    const report: LocalRunReport = sanitizeLocalReport({
+      schema: 1,
+      kind: "ci",
+      id,
+      runner: input.runner,
+      command: plan.command,
+      ok: input.ok,
+      startedAt,
+      finishedAt,
+      durationMs,
+      workspace: {
+        name: workspaceName,
+        commit: context.head,
+        branch: context.branch,
+        dirty: context.dirty
+      },
+      counts: countsOf(targets),
+      targets,
+      failures
+    })
+    const dir = join(base, id)
+    const folder = join(dir, "1")
+    mkdirSync(dir, { mode: 0o700 })
+    mkdirSync(folder, { mode: 0o700 })
+    const reportBytes = JSON.stringify(report)
+    save(join(dir, "plan.json"), plan)
+    saveText(join(folder, "report.json"), reportBytes)
+    save(join(folder, "done.json"), {
+      state: report.ok ? "complete" : "failed",
+      code: report.ok ? 0 : 1,
+      at: finishedAt,
+      checksum: digest(reportBytes)
+    })
+    pruneLocalRuns(base, input.maxRuns ?? maxLocalRuns)
+    return id
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Persist a completed foreground `smithers-ci replay` / `bench` report into the
+ * canonical private store so MCP `report({ id: "list" })` immediately sees it.
+ *
+ * @throws {never}
+ * @category persistence
+ * @since 1.0.0
+ */
+export function saveForegroundReplayReport(
+  cwd: string,
+  env: Environment,
+  reportBytes: string,
+  head: string,
+  commits: number,
+  code: number
+): string | undefined {
+  if (
+    env["SMITHERS_CI_SUPPRESS_SAVED_REPORT"] === "1" ||
+    env["SMITHERS_CI_SAVE_REPORT"] === "0" ||
+    (!env["XDG_STATE_HOME"] && !env["HOME"]) ||
+    !commitPattern.test(head) ||
+    !Number.isInteger(commits) || commits < 1 || commits > 100 ||
+    (code !== 0 && code !== 1)
+  ) {
+    return undefined
+  }
+  try {
+    const root = realpathSync(checkoutOf(cwd))
+    if (!existsSync(join(root, ".git"))) return undefined
+    const base = store(root, env, true)
+    const id = randomUUID().replaceAll("-", "")
+    const dir = join(base, id)
+    const folder = join(dir, "1")
+    mkdirSync(dir, { mode: 0o700 })
+    mkdirSync(folder, { mode: 0o700 })
+    save(join(dir, "plan.json"), {
+      head,
+      commits,
+      plan: digest(JSON.stringify(["replay/foreground/v1", root, head, commits]))
+    })
+    saveText(join(folder, "report.json"), reportBytes)
+    save(join(folder, "done.json"), {
+      state: code === 0 ? "complete" : "mismatch",
+      code,
+      at: Date.now(),
+      checksum: digest(reportBytes)
+    })
+    return id
+  } catch {
+    return undefined
+  }
+}
 
 /**
  * Start, inspect, stop or resume a local replay from its pinned plan.

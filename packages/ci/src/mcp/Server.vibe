@@ -126,8 +126,8 @@ const catalog = (run: boolean) => ({
   limits: { calls: 8, codeCharacters: 16384, resultCharacters: 262144 },
   savedRuns: {
     list: { operation: "report", input: { id: "list" } },
-    poll: "Call status({id}) in a later cell. Read completedPairs, commits, elapsedMs and reason.",
-    report: "Call report({id}) for complete or mismatch. A mismatch is a failed comparison."
+    poll: "Call status({id}) in a later cell. Read state, counts, completedPairs, commits, elapsedMs and reason.",
+    report: "Call report({id}) for complete, failed local CI runs, or mismatch. Returns target statuses, timings, and redacted failure diagnostics."
   },
   ...(run ?
     {

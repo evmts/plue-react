@@ -12,6 +12,7 @@ import { discard } from "../replay/index.vibe"
 import { cli, type Parts, shown } from "./Cli.vibe"
 import { type Environment, type Host, layer } from "./Host.vibe"
 import { parts } from "./parts.vibe"
+import { saveForegroundReplayReport } from "./Saved.ts"
 import { deaf, exitCodes, idle, type Listen, type Signal, uncaught } from "./Signals.ts"
 import { broken, interrupted, nothingTold, stoppedCode, type Told, unanswered } from "./Stage.vibe"
 
@@ -158,5 +159,23 @@ export async function main(
   environment: Environment,
   listen: Listen = deaf
 ): Promise<number> {
-  return await run(args, directory, environment, parts, listen)
+  return await run(
+    args,
+    directory,
+    environment,
+    {
+      ...parts,
+      saveReplay: (document, report, code) => {
+        saveForegroundReplayReport(
+          directory,
+          environment,
+          document,
+          report.commits.at(-1)?.commit ?? "",
+          report.commits.length,
+          code
+        )
+      }
+    },
+    listen
+  )
 }

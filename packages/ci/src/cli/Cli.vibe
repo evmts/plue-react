@@ -88,6 +88,8 @@ export interface Parts<R> {
   readonly planned?:
     | ((root: string, files: ReadonlyArray<GeneratedFile>) => ReadonlyArray<NotReplayed>!Failure!R)
     | undefined
+  /** Persists a completed foreground replay report when invoked directly by the user. */
+  readonly saveReplay?: ((document: string, report: ReplayReport, code: number) => void) | undefined
 }
 
 /**
@@ -735,7 +737,10 @@ function commandOf<R>(root: string, directory: string, parts: Parts<R>, status: 
       try settle(Surface.exitCodes.failed)
       return
     }
-    try settle(report.mismatches > 0 ? Surface.exitCodes.mismatch : Surface.exitCodes.ok)
+    const code = report.mismatches > 0 ? Surface.exitCodes.mismatch : Surface.exitCodes.ok
+    const saveReplay = parts.saveReplay
+    if (saveReplay !== undefined) try sync(() => saveReplay(document, report, code))
+    try settle(code)
   }
 
   const readForApply = () => provideService(parts.read(root), WorkflowEvents, { applied: true })

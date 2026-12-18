@@ -1,0 +1,473 @@
+import * as Effect from "effect/Effect"
+import { TestConsole } from "effect/testing"
+import { createHash } from "node:crypto"
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { afterEach, describe, expect, it } from "vitest"
+import {
+  boundDiagnostic,
+  decodeLocalPlan,
+  decodeLocalReport,
+  localRunReason,
+  redactLocalText,
+  renderLocalReport
+} from "../../src/cli/LocalReport.ts"
+import type { Environment } from "../../src/cli/Restart.ts"
+import { nodeHost, saveForegroundReplayReport, saveLocalRunReport } from "../../src/cli/Saved.ts"
+import { controller } from "../../src/cli/SavedProgram.vibe"
+import example from "../fixtures/replay-report.example.json" with { type: "json" }
+import { commit, git, head, remove, temporary } from "./repo.ts"
+
+const made: Array<string> = []
+afterEach(() => made.splice(0).forEach(remove))
+
+const makeEnv = () => {
+  const home = temporary("local-report-home")
+  const root = temporary("local-report-repo")
+  made.push(home, root)
+  const state = join(home, "state")
+  const env: Environment = {
+    PATH: process.env["PATH"],
+    HOME: home,
+    XDG_STATE_HOME: state
+  }
+  return { home, root, state, env }
+}
+
+const runSavedController = (args: ReadonlyArray<string>, root: string, env: Environment) =>
+  Effect.runPromise(
+    Effect.gen(function*() {
+      const code = yield* controller(nodeHost, args, root, env)
+      return {
+        code,
+        out: (yield* TestConsole.logLines).join("\n"),
+        err: (yield* TestConsole.errorLines).join("\n")
+      }
+    }).pipe(Effect.provide(TestConsole.layer))
+  )
+
+describe("LocalReport redaction, decoding, and rendering", () => {
+  it("redacts ANSI escapes, control chars, secret env values, credentials, query params, and auth headers", () => {
+    const env = {
+      GITHUB_TOKEN: "ghp_secretEnvTokenValue99999999999",
+      MULTILINE_SECRET: "line-one-secret\nline-two-secret",
+      TOKEN_PATH: "/not/a/secret/path",
+      TINY_SECRET: "abc"
+    }
+    const raw = "\u001b[31mError\u001b[0m\u0007 ghp_secretEnvTokenValue99999999999 line-two-secret " +
+      "https://example.test/cb?access_token=abc123&ok=1 Authorization: Bearer tok_12345 " +
+      "Basic dXNlcjpwYXNz /not/a/secret/path"
+    const clean = redactLocalText(raw, env)
+    expect(clean).toContain("Error\uFFFD")
+    expect(clean).toContain("/not/a/secret/path")
+    expect(clean).not.toContain("ghp_secretEnvTokenValue99999999999")
+    expect(clean).not.toContain("line-two-secret")
+    expect(clean).not.toContain("abc123")
+    expect(clean).not.toContain("tok_12345")
+    expect(clean).not.toContain("dXNlcjpwYXNz")
+    expect(clean).toContain("[withheld]")
+
+    // Bounding handles short text, multiline tails, and single-line tails
+    expect(boundDiagnostic("short", undefined, 10)).toBe("short")
+    expect(boundDiagnostic("first\nsecond\nthird", undefined, 12)).toBe("third")
+    expect(boundDiagnostic("x".repeat(30), undefined, 10)).toBe("x".repeat(10))
+  })
+
+  it("validates local plans and reports and sanitizes fields on read", () => {
+    const sha = "a".repeat(40)
+    const id = "b".repeat(32)
+    expect(decodeLocalPlan("not-json")).toBeUndefined()
+    expect(decodeLocalPlan(JSON.stringify({
+      kind: "ci",
+      schema: 1,
+      head: "not-a-sha",
+      workspace: "demo",
+      runner: "build-cli",
+      command: "ci",
+      startedAt: 1
+    }))).toBeUndefined()
+    expect(decodeLocalPlan(JSON.stringify({
+      kind: "ci",
+      schema: 1,
+      head: null,
+      workspace: "demo",
+      runner: "smithers-bun",
+      command: "build",
+      startedAt: 10
+    }))).toMatchObject({ head: null, runner: "smithers-bun" })
+
+    expect(decodeLocalReport("{")).toBeUndefined()
+    const rawReport = {
+      schema: 1,
+      kind: "ci",
+      id,
+      runner: "build-cli",
+      command: "ci",
+      ok: false,
+      startedAt: 10,
+      finishedAt: 20,
+      durationMs: 10,
+      workspace: { name: "demo", commit: sha, branch: "main", dirty: true },
+      counts: { total: 4, hit: 1, ran: 1, failed: 1, skipped: 0, cancelled: 1, restored: 1 },
+      targets: [
+        { label: "//:hit", status: "hit", durationMs: 1, restored: true, key: "k1" },
+        { label: "//:ran", status: "ran", durationMs: 2, notReused: "src changed", notStored: "unrecorded" },
+        {
+          label: "//:fail",
+          status: "failed",
+          durationMs: 5,
+          exitCode: 1,
+          error: "boom Bearer secret_value_xyz",
+          fix: "retry"
+        },
+        { label: "//:cancel", status: "cancelled", durationMs: 0, blockedBy: "//:fail" }
+      ],
+      failures: [
+        { label: "//:fail", durationMs: 5, exitCode: 1, error: "   ", fix: "retry" }
+      ]
+    }
+    const decoded = decodeLocalReport(JSON.stringify(rawReport))!
+    expect(decoded).toBeDefined()
+    expect(decoded.targets[2]!.error).not.toContain("secret_value_xyz")
+    expect(decoded.failures[0]!.error).toBe("Target failed.")
+
+    // Branch null and undefined coverage
+    const unborn = decodeLocalReport(JSON.stringify({
+      ...rawReport,
+      ok: true,
+      workspace: { name: "demo", commit: null, branch: null },
+      counts: { total: 0, hit: 0, ran: 0, failed: 0, skipped: 0 },
+      targets: [],
+      failures: []
+    }))!
+    expect(unborn.workspace.branch).toBeNull()
+    expect(localRunReason(unborn)).toBeNull()
+    expect(renderLocalReport(unborn)).toContain("commit: unborn")
+    expect(renderLocalReport(unborn)).toContain("passed")
+
+    // Long and empty failure reasons + rendered output
+    const longFail = decodeLocalReport(JSON.stringify({
+      ...rawReport,
+      workspace: { name: "demo", commit: sha, branch: "main", dirty: false },
+      failures: [{ label: "//:fail", durationMs: 5, error: "e".repeat(300) }]
+    }))!
+    expect(localRunReason(longFail)).toMatch(/\.\.\.$/)
+    expect(renderLocalReport(longFail)).toContain("(main)")
+    expect(renderLocalReport(longFail)).not.toContain("fix:")
+    expect(renderLocalReport(decoded)).toContain("cancelled")
+    expect(renderLocalReport(decoded)).toContain("restored")
+    expect(renderLocalReport(decoded)).toContain("fix: retry")
+    expect(localRunReason({ ...longFail, failures: [{ label: "//:fail", durationMs: 1, error: "  \n  " }] })).toBe(
+      "//:fail: failed"
+    )
+
+    const noFailureList = decodeLocalReport(JSON.stringify({
+      ...rawReport,
+      ok: false,
+      failures: []
+    }))!
+    expect(localRunReason(noFailureList)).toBe("Local CI run failed.")
+
+    const badCommitReport = decodeLocalReport(JSON.stringify({
+      ...rawReport,
+      workspace: { name: "demo", commit: "bad" }
+    }))
+    expect(badCommitReport).toBeUndefined()
+  })
+})
+
+describe("Saved.ts and SavedProgram.vibe local CI & foreground replay integration", () => {
+  it("persists local CI runs, enforces privacy/guards, prunes oldest runs, and serves status/report/list", async () => {
+    const { root, state, env } = makeEnv()
+
+    // Non-git dir, suppressed env, missing HOME/XDG_STATE_HOME, and state inside repo are all refused cleanly.
+    expect(saveLocalRunReport(root, env, {
+      runner: "build-cli",
+      command: "ci",
+      ok: true,
+      startedAt: 1,
+      finishedAt: 2,
+      targets: []
+    })).toBeUndefined()
+
+    git(root, "init", "--quiet", "--initial-branch=main")
+    // Unborn git checkout (no commits yet) still saves with head: null!
+    const unbornId = saveLocalRunReport(root, env, {
+      runner: "smithers-bun",
+      command: "build",
+      ok: true,
+      startedAt: 100,
+      finishedAt: 120,
+      targets: [{ label: "a#build", status: "ran", durationMs: 20 }]
+    })
+    expect(unbornId).toMatch(/^[a-f0-9]{32}$/)
+    const unbornHuman = await runSavedController(["status", unbornId!], root, env)
+    expect(unbornHuman.code).toBe(0)
+    expect(unbornHuman.out).toContain("unborn")
+
+    commit(root, "first", { "a.txt": "hello" })
+    const rev = head(root)
+
+    expect(saveLocalRunReport(root, { ...env, SMITHERS_CI_SUPPRESS_SAVED_REPORT: "1" }, {
+      runner: "build-cli",
+      command: "ci",
+      ok: true,
+      startedAt: 1,
+      finishedAt: 2,
+      targets: []
+    })).toBeUndefined()
+    expect(saveLocalRunReport(root, { ...env, SMITHERS_CI_SAVE_REPORT: "0" }, {
+      runner: "build-cli",
+      command: "ci",
+      ok: true,
+      startedAt: 1,
+      finishedAt: 2,
+      targets: []
+    })).toBeUndefined()
+    expect(saveLocalRunReport(root, { PATH: env["PATH"] }, {
+      runner: "build-cli",
+      command: "ci",
+      ok: true,
+      startedAt: 1,
+      finishedAt: 2,
+      targets: []
+    })).toBeUndefined()
+    expect(saveLocalRunReport(root, { ...env, XDG_STATE_HOME: join(root, "state") }, {
+      runner: "build-cli",
+      command: "ci",
+      ok: true,
+      startedAt: 1,
+      finishedAt: 2,
+      targets: []
+    })).toBeUndefined()
+
+    // Save a passing and a failing local run with all target statuses.
+    const passId = saveLocalRunReport(root, env, {
+      runner: "build-cli",
+      command: "ci",
+      ok: true,
+      startedAt: 200,
+      finishedAt: 250,
+      durationMs: 50,
+      workspaceName: "demo",
+      head: rev,
+      branch: "main",
+      dirty: false,
+      targets: [
+        { label: "//:a", status: "hit", durationMs: 5, restored: true, key: "k1" },
+        { label: "//:b", status: "ran", durationMs: 45, notReused: "changed", notStored: "network" }
+      ]
+    })!
+    const failId = saveLocalRunReport(root, env, {
+      runner: "smithers-ci",
+      command: "check",
+      ok: false,
+      startedAt: 300,
+      finishedAt: 360,
+      head: "not-valid-sha",
+      targets: [
+        { label: "//:fail", status: "failed", durationMs: 30, exitCode: 1, error: "lint error", fix: "fix it" },
+        { label: "//:skip", status: "skipped", durationMs: 0, blockedBy: "//:fail" },
+        { label: "//:cancel", status: "cancelled", durationMs: 0 }
+      ]
+    })!
+
+    // Also save a foreground replay report (complete + mismatch) and check invalid args refusal.
+    const replayBytes = JSON.stringify({
+      ...example,
+      commits: example.commits.map((pair, i) => i === 1 ? { ...pair, commit: rev } : pair)
+    })
+    expect(saveForegroundReplayReport(root, { PATH: env["PATH"] }, replayBytes, rev, 2, 0)).toBeUndefined()
+    expect(saveForegroundReplayReport(root, env, replayBytes, "bad", 2, 0)).toBeUndefined()
+    expect(saveForegroundReplayReport(root, env, replayBytes, rev, 2, 4)).toBeUndefined()
+    const nonGit = temporary("non-git")
+    made.push(nonGit)
+    expect(saveForegroundReplayReport(nonGit, env, replayBytes, rev, 2, 0)).toBeUndefined()
+    expect(
+      saveForegroundReplayReport(root, { ...env, XDG_STATE_HOME: join(root, "state") }, replayBytes, rev, 2, 0)
+    ).toBeUndefined()
+
+    const replayOkId = saveForegroundReplayReport(root, env, replayBytes, rev, 2, 0)!
+    const replayMismatchId = saveForegroundReplayReport(root, env, replayBytes, rev, 2, 1)!
+    expect(replayOkId).toMatch(/^[a-f0-9]{32}$/)
+    expect(replayMismatchId).toMatch(/^[a-f0-9]{32}$/)
+
+    // Tie-break sorting on identical finishedAt timestamps + optional branch/dirty absent
+    const tieA = saveLocalRunReport(root, env, {
+      runner: "build-cli",
+      command: "ci",
+      ok: true,
+      startedAt: 250,
+      finishedAt: 250,
+      targets: []
+    })!
+    const tieB = saveLocalRunReport(root, env, {
+      runner: "build-cli",
+      command: "ci",
+      ok: true,
+      startedAt: 250,
+      finishedAt: 250,
+      targets: []
+    })!
+    expect(tieA).toMatch(/^[a-f0-9]{32}$/)
+    expect(tieB).toMatch(/^[a-f0-9]{32}$/)
+
+    // List returns local CI runs and foreground replay runs, newest-first.
+    const listedJson = await runSavedController(["report", "list", "--json"], root, env)
+    expect(listedJson.code).toBe(0)
+    const rows = JSON.parse(listedJson.out) as Array<{ id: string; kind?: string; state: string }>
+    expect(rows.map((r) => r.id)).toEqual(
+      expect.arrayContaining([unbornId!, passId, failId, replayOkId, replayMismatchId])
+    )
+
+    // Human list & report for both pass and fail local CI runs
+    const listedHuman = await runSavedController(["report", "list"], root, env)
+    expect(listedHuman.code).toBe(0)
+    expect(listedHuman.out).toContain("smithers-ci check")
+    expect(listedHuman.out).toContain("lint error")
+
+    const reportPassJson = await runSavedController(["report", passId, "--json"], root, env)
+    expect(reportPassJson.code).toBe(0)
+    expect(JSON.parse(reportPassJson.out)).toMatchObject({
+      id: passId,
+      ok: true,
+      counts: { hit: 1, ran: 1, restored: 1 }
+    })
+
+    const reportFailHuman = await runSavedController(["report", failId], root, env)
+    expect(reportFailHuman.code).toBe(1)
+    expect(reportFailHuman.out).toContain("lint error")
+    expect(reportFailHuman.out).toContain("fix: fix it")
+
+    // Resume refused, stop is a safe no-op on completed/failed local CI runs
+    expect((await runSavedController(["resume", failId], root, env)).code).toBe(2)
+    expect((await runSavedController(["stop", failId], root, env)).code).toBe(0)
+
+    // Corrupt outcome, checksum mismatch, and mismatched report ID fail closed
+    const base = join(state, "smithers-ci", "runs", createHash("sha256").update(realpathSync(root)).digest("hex"))
+    const badOutcomeId = saveLocalRunReport(root, env, {
+      runner: "build-cli",
+      command: "ci",
+      ok: true,
+      startedAt: 400,
+      finishedAt: 410,
+      targets: []
+    })!
+    writeFileSync(
+      join(base, badOutcomeId, "1", "done.json"),
+      JSON.stringify({ state: "stopped", code: 143, at: 410 }),
+      {
+        mode: 0o600
+      }
+    )
+    expect((await runSavedController(["status", badOutcomeId], root, env)).err).toContain("Invalid saved outcome")
+
+    // Checksum mismatch on local report fails closed
+    const tamperedId = saveLocalRunReport(root, env, {
+      runner: "build-cli",
+      command: "ci",
+      ok: true,
+      startedAt: 450,
+      finishedAt: 460,
+      targets: []
+    })!
+    writeFileSync(join(base, tamperedId, "1", "report.json"), "{}", { mode: 0o600 })
+    expect((await runSavedController(["status", tamperedId], root, env)).err).toContain("Saved report changed")
+
+    // Report without optional branch/dirty keys still decodes cleanly
+    const minimalId = saveLocalRunReport(root, env, {
+      runner: "build-cli",
+      command: "ci",
+      ok: true,
+      startedAt: 480,
+      finishedAt: 490,
+      targets: []
+    })!
+    const minimalBytes = JSON.stringify({
+      schema: 1,
+      kind: "ci",
+      id: minimalId,
+      runner: "build-cli",
+      command: "ci",
+      ok: true,
+      startedAt: 480,
+      finishedAt: 490,
+      durationMs: 10,
+      workspace: { name: "demo", commit: null },
+      counts: { total: 0, hit: 0, ran: 0, failed: 0, skipped: 0 },
+      targets: [],
+      failures: []
+    })
+    writeFileSync(join(base, minimalId, "1", "report.json"), minimalBytes, { mode: 0o600 })
+    writeFileSync(
+      join(base, minimalId, "1", "done.json"),
+      JSON.stringify({
+        state: "complete",
+        code: 0,
+        at: 490,
+        checksum: createHash("sha256").update(minimalBytes).digest("hex")
+      }),
+      { mode: 0o600 }
+    )
+    expect(JSON.parse((await runSavedController(["status", minimalId, "--json"], root, env)).out)).toMatchObject({
+      branch: null,
+      dirty: null
+    })
+
+    const badReportId = saveLocalRunReport(root, env, {
+      runner: "build-cli",
+      command: "ci",
+      ok: true,
+      startedAt: 500,
+      finishedAt: 510,
+      targets: []
+    })!
+    const mismatchBytes = JSON.stringify({
+      schema: 1,
+      kind: "ci",
+      id: "0".repeat(32),
+      runner: "build-cli",
+      command: "ci",
+      ok: true,
+      startedAt: 500,
+      finishedAt: 510,
+      durationMs: 10,
+      workspace: { name: "demo", commit: null },
+      counts: { total: 0, hit: 0, ran: 0, failed: 0, skipped: 0 },
+      targets: [],
+      failures: []
+    })
+    writeFileSync(join(base, badReportId, "1", "report.json"), mismatchBytes, { mode: 0o600 })
+    writeFileSync(
+      join(base, badReportId, "1", "done.json"),
+      JSON.stringify({
+        state: "complete",
+        code: 0,
+        at: 510,
+        checksum: createHash("sha256").update(mismatchBytes).digest("hex")
+      }),
+      { mode: 0o600 }
+    )
+    expect((await runSavedController(["status", badReportId], root, env)).err).toContain("Invalid saved report")
+
+    // Corrupt neighbor and non-id directory survive pruning; oldest local runs are pruned beyond maxRuns while benchmarks stay.
+    mkdirSync(join(base, "not-an-id"), { mode: 0o700 })
+    const brokenNeighbor = "f".repeat(32)
+    mkdirSync(join(base, brokenNeighbor), { mode: 0o700 })
+    const newestId = saveLocalRunReport(root, env, {
+      runner: "build-cli",
+      command: "ci",
+      ok: true,
+      startedAt: 600,
+      finishedAt: 610,
+      targets: [],
+      failures: [{ label: "//:x", durationMs: 1, error: "   " }],
+      maxRuns: 2
+    })!
+    expect(existsSync(join(base, newestId))).toBe(true)
+    expect(existsSync(join(base, unbornId!))).toBe(false)
+    expect(existsSync(join(base, replayOkId))).toBe(true)
+    expect(existsSync(join(base, replayMismatchId))).toBe(true)
+    expect(existsSync(join(base, brokenNeighbor))).toBe(true)
+  })
+})

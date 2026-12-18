@@ -47,6 +47,7 @@ import * as Parts from "./internal/Parts.ts"
 import * as PeerCache from "./internal/PeerCache.ts"
 import * as RemoteCi from "./internal/RemoteCi.ts"
 import { withRunView } from "./internal/RunView.ts"
+import * as SavedReport from "./internal/SavedReport.ts"
 import * as Shards from "./internal/Shards.ts"
 import { requireRecorded } from "./internal/UnrecordedGates.ts"
 import * as KnownRed from "./KnownRed.ts"
@@ -1708,6 +1709,12 @@ const executeWithResults = async <A extends Outcome>(
     const failed = await writeResults(results, judged, config, executions.get(outcome)!)
     if (failed !== undefined) return context.error({ code, exitCode: 1, message: failed })
   }
+  SavedReport.saveExecutionSummary({
+    workspaceRoot: index.root,
+    workspaceName: index.workspace.name,
+    summary: judged,
+    environment: environmentOf(config)
+  })
   if (baseline !== undefined && options.failOnRegression !== undefined && judged.ok) {
     const regressed = BenchReport.regressions(
       BenchReport.compare(judged.results, baseline),

@@ -11,6 +11,7 @@ import { countsOf } from "@smthrs/targets/Execution"
 import { FetchHttpClient } from "effect/http"
 import { checkoutOf, nodeProgram, smthrsCommand } from "../cli/Install.ts"
 import { type Environment, split } from "../cli/Restart.ts"
+import { saveLocalRunReport } from "../cli/Saved.ts"
 import { RunRecord, verdictOf } from "../contract/RunRecord.vibe"
 import type { CandidateTarget, PredictiveMode, PredictiveObservation, Stage } from "../predictive/Contract.ts"
 import type { VerificationRecord } from "../predictive/Drift.ts"
@@ -320,9 +321,14 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
   if (reporting.live || reporting.observations || (predictivePlan && predictivePlan.effectiveMode !== "off")) execution.push("--verbose")
   let firstFailureMs: number | undefined
   let code = 0
+  const capturedFailures = new Map<string, string>()
   let record: Pick<RunRecord, "ok" | "results"> & { readonly selected?: ReadonlyArray<string>, readonly peerCache?: RunRecord["peerCache"] } = { ok: true, results: [] }
   if (labels?.length !== 0) {
-    const runEnv: Record<string, string> = affected !== undefined && labels === undefined ? { ...env, SMITHERS_CI_RECEIPT: "selection" } : { ...env }
+    const runEnv: Record<string, string> = {
+      ...env,
+      SMITHERS_CI_SUPPRESS_SAVED_REPORT: "1",
+      ...(affected !== undefined && labels === undefined ? { SMITHERS_CI_RECEIPT: "selection" } : {})
+    }
     const disablePeers = replay !== undefined || opts["no-cache"] === true || opts.remote !== undefined || opts.stage === "agent"
     const cache = cachePipe(environment, stage, disablePeers, exe)
     const explicit = environment.SMITHERS_CACHE_URL !== undefined || environment.SMITHERS_CACHE_TOKEN !== undefined ||
@@ -343,7 +349,7 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
     }, predictivePlan && predictivePlan.effectiveMode !== "off" ? {
       scores: predictivePlan.decisions,
       report: (percent: number) => log(`At least ${percent}% of predicted risk checked · awaiting full verification.`)
-    } : undefined, reporting.live ? reporting.progress : undefined, cache?.payload, reporting.observations)
+    } : undefined, reporting.live ? reporting.progress : undefined, cache?.payload, reporting.observations, capturedFailures)
     record = receiptAt(result) catch effect () => {
       throw new CheckFailed({ message: "No valid check receipt. Verify your workspace, target definitions and worker pool." })
     }
@@ -429,6 +435,34 @@ effect function verify(args: ReadonlyArray<string>, directory: string, environme
       )
     }
   }
+  const finishedAt = try Clock.currentTimeMillis
+  const branch = git("symbolic-ref", "--short", "HEAD") catch () => undefined
+  saveLocalRunReport(cwd, environment, {
+    runner: "smithers-ci",
+    command: replay ? "reproduce" : "check",
+    ok,
+    startedAt: start,
+    finishedAt,
+    durationMs: summary.elapsedMs,
+    head: revision,
+    branch: branch || null,
+    dirty: changes !== "",
+    targets: record.results.map((item) => {
+      const detail = item.status === "failed" ? (item.error ?? capturedFailures.get(item.label)) : undefined
+      return {
+        label: item.label,
+        status: item.status,
+        durationMs: item.durationMs,
+        ...(item.key === "" ? {} : { key: item.key }),
+        ...(item.blockedBy === undefined ? {} : { blockedBy: item.blockedBy }),
+        ...(item.notReused === undefined ? {} : { notReused: item.notReused }),
+        ...(item.notStored === undefined ? {} : { notStored: item.notStored }),
+        ...(item.exitCode === undefined ? {} : { exitCode: item.exitCode }),
+        ...(detail === undefined ? {} : { error: detail }),
+        ...(item.status === "failed" ? { fix: item.fix ?? `Retry with smthrs ci ${item.label}` } : {})
+      }
+    })
+  })
   if (record.peerCache) try log(`Peer cache${record.peerCache.unavailable ? " unavailable, continued locally" : ""} · ${record.peerCache.remoteHits} remote hits · ${record.peerCache.published} published · ${record.peerCache.remoteMs}ms`)
   if (opts.json) try Console.log(try Effect.try(() => JSON.stringify(summary)))
   else {

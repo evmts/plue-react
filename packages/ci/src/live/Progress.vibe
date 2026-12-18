@@ -25,7 +25,8 @@ export effect function monitor(
   },
   progress?: (completed: number) => void!!,
   cachePayload?: () => string,
-  observations?: Array<NonNullable<ReturnType<typeof diagnostic>>>
+  observations?: Array<NonNullable<ReturnType<typeof diagnostic>>>,
+  failures?: Map<string, string>
 ) {
   const spawner = try ChildProcessSpawner
   return try scoped(effect {
@@ -47,7 +48,7 @@ export effect function monitor(
       let prefix = ""
       for try (const chunk of Stream.decodeText(pipe)) {
         for (const part of chunk.split(/(?<=\n)/)) {
-          if (sent && (!observations || observations.length >= 256)) break
+          if (sent && (!observations || observations.length >= 256) && (!failures || failures.size >= 50)) break
           prefix += part.slice(0, 512 - prefix.length)
           if (/^smthrs: peer cache active \((smithers\.sh private|configured), (read only|read and publish)\)\n$/.test(prefix)) {
             try Console.error("Smithers CI · " + prefix.slice(8).trim() + " · SMITHERS_CACHE_DISCOVERY=0 disables sharing")
@@ -56,6 +57,10 @@ export effect function monitor(
             const point = diagnostic(prefix)
             if (point) observations.push(point)
           }
+          if (failures && failures.size < 50 && part.endsWith("\n")) {
+            const detail = /^(\/\/[\w./-]*:[\w.+/-]+) {2}failed {2}\d+(?:\.\d+)?m?s {2}(.+)\n$/.exec(prefix)
+            if (detail && !failures.has(detail[1]!)) failures.set(detail[1]!, detail[2]!.trim())
+          }
           if (sent) {
             if (part.endsWith("\n")) prefix = ""
             continue
@@ -63,7 +68,7 @@ export effect function monitor(
           const found = /^(\/\/[\w./-]*:[\w.+/-]+) {2}failed {2}\d+(?:\.\d+)?m?s(?:\s|$)/.exec(prefix)
           if (found) {
             sent = true
-            prefix = ""
+            if (part.endsWith("\n")) prefix = ""
             try notify(found[1]!)
             continue
           }

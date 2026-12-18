@@ -6,6 +6,7 @@
  */
 
 import * as NodePath from "@effect/platform-node/NodePath"
+import { decodeLocalPlan, decodeLocalReport, localRunReason, renderLocalReport } from "./LocalReport.ts"
 import type { SavedHost } from "./Saved.ts"
 import type { execute } from "./SavedFlow.vibe"
 import { type Environment, split } from "./Restart.ts"
@@ -149,9 +150,50 @@ export const canResume = (state: string) => state === "stopped" || state === int
  */
 export const canReport = (state: string) => state === "complete" || state === "mismatch"
 
+effect function readLocalReport(dir: string, id: string) {
+  const path = try Path.Path
+  const folder = try io((host) => host.privateDir(path.join(dir, "1")))
+  const end = try outcome(path.join(folder, "done.json"))
+  if ((end.state !== "complete" && end.state !== "failed") || end.checksum === undefined) {
+    throw refuse("Invalid saved outcome.")
+  }
+  const bytes = try read(path.join(folder, "report.json"))
+  if ((try io((host) => host.digest(bytes))) !== end.checksum) throw refuse("Saved report changed.")
+  const report = decodeLocalReport(bytes)
+  if (report === undefined || report.id !== id) throw refuse("Invalid saved report.")
+  return { end, report }
+}
+
+effect function inspectLocal(dir: string, id: string) {
+  const { end, report } = try readLocalReport(dir, id)
+  return {
+    id,
+    kind: "ci" as const,
+    runner: report.runner,
+    command: report.command,
+    attempt: 1,
+    state: end.state,
+    ok: report.ok,
+    head: report.workspace.commit,
+    branch: report.workspace.branch ?? null,
+    dirty: report.workspace.dirty ?? null,
+    workspace: report.workspace.name,
+    startedAt: report.startedAt,
+    finishedAt: report.finishedAt,
+    elapsedMs: report.durationMs,
+    code: end.code,
+    counts: report.counts,
+    failedTargets: report.failures.slice(0, 20).map((failure) => failure.label),
+    progress: null,
+    reason: localRunReason(report)
+  }
+}
+
 effect function inspect(base: string, id: string) {
   const path = try Path.Path
   const dir = try io((host) => host.privateDir(path.join(base, id)))
+  const planBytes = try read(path.join(dir, "plan.json"))
+  if (decodeLocalPlan(planBytes) !== undefined) return try inspectLocal(dir, id)
   const plan = try planOf(dir)
   const attempt = try latest(dir)
   if (!attempt) {
@@ -319,7 +361,16 @@ effect function work(args: ReadonlyArray<string>, env: Environment) {
 
 effect function show(record: Status, json: boolean) {
   if (json) try Console.log(try stringify(record))
-  else {
+  else if ("kind" in record) {
+    try Console.log([
+      record.id, "ci", record.runner + " " + record.command, record.state,
+      record.head === null ? "unborn" : record.head.slice(0, 8),
+      record.counts.hit + " hit, " + record.counts.ran + " ran, " + record.counts.failed + " failed",
+      Math.round(record.elapsedMs / 1000) + "s"
+    ].join(" · "))
+    if (record.reason) try Console.log(record.reason)
+    try Console.log("smithers-ci report " + record.id)
+  } else {
     try Console.log([
       record.id, record.state, record.head.slice(0, 8),
       record.completedPairs + "/" + record.commits + " compared",
@@ -350,7 +401,7 @@ effect function dispatch(argv: ReadonlyArray<string>, cwd: string, env: Environm
   const clean = environment(env, (try Machine).platform)
   const base = try io((host) => host.store(root, clean, start))
   if (list) {
-    const rows: Array<Status> = []
+    const rows: Array<{ readonly row: Status; readonly sortAt: number }> = []
     const entries = (try exists(base)) ? try io((host) => host.list(base)) : []
     for (const id of entries) {
       if (!idPattern.test(id)) continue
@@ -359,11 +410,18 @@ effect function dispatch(argv: ReadonlyArray<string>, cwd: string, env: Environm
         try Console.error(json ? try stringify({ warning, id }) : warning)
         return undefined
       }
-      if (status) rows.push(status)
+      if (status) {
+        const sortAt = "kind" in status
+          ? status.finishedAt
+          : try io((host) => host.started(path.join(base, id)))
+        rows.push({ row: status, sortAt })
+      }
     }
-    if (json) try Console.log(try stringify(rows))
-    else if (rows.length === 0) try Console.log("No saved benchmarks.")
-    else for (const row of rows) try show(row, false)
+    rows.sort((a, b) => b.sortAt - a.sortAt || b.row.id.localeCompare(a.row.id))
+    const ordered = rows.map((entry) => entry.row)
+    if (json) try Console.log(try stringify(ordered))
+    else if (ordered.length === 0) try Console.log("No saved benchmarks.")
+    else for (const row of ordered) try show(row, false)
     return 0
   }
   const id = start ? try io((host) => host.id()) : key!
@@ -395,6 +453,11 @@ effect function dispatch(argv: ReadonlyArray<string>, cwd: string, env: Environm
       record = try inspect(base, id)
     }
   } else if (verb === "report") {
+    if ("kind" in record) {
+      const { end, report } = try readLocalReport(dir, id)
+      try Console.log(json ? try stringify(report) : renderLocalReport(report))
+      return end.code
+    }
     if (!canReport(record.state)) throw refuse("No complete report. Run status " + id)
     const bytes = try read(path.join(folder, "report.json"))
     const receipt = try outcome(path.join(folder, "done.json"))
