@@ -8,7 +8,34 @@ const cacheOption = () => `<label class="check"><input type="checkbox" class="ca
 export const modelNotice = () => `<p class="muted">Model steps run on this device with Qwen 2.5 (0.5B). The first use downloads 492 MB from Hugging Face and a verified runtime from jsDelivr. Input stays in this tab. Check results before using them.</p>
   ${cacheOption()}`
 
-function question(parent, { message, choices, signal }) {
+const apiStorageKey = "smithers.patterns.api.v1"
+
+function executionModes() {
+  const connected = typeof window.__smithersMcp?.runStep === "function"
+  return `<div class="modes" role="group" aria-label="Run mode">
+      <button data-run-mode="local" aria-pressed="true">On-device AI</button>
+      <button data-run-mode="dry" aria-pressed="false">Dry run (instant)</button>
+      <button data-run-mode="api" aria-pressed="false">API / Ollama</button>
+      ${connected ? '<button data-run-mode="mcp" aria-pressed="false">Connected agent</button>' : ""}
+    </div>
+    <div data-mode-panel="local">
+      ${modelNotice()}
+      <button id="try-dry">Or test instantly with Dry run (no download)</button>
+    </div>
+    <div data-mode-panel="dry" hidden>
+      <p class="muted">Preview resolved prompts and choose paths. No download or model calls.</p>
+      <label class="check"><input type="checkbox" id="step-through"> Pause on model steps to customize mock output</label>
+    </div>
+    <div data-mode-panel="api" hidden>
+      <label>Base URL<input id="api-url" type="url" placeholder="http://localhost:11434/v1" autocomplete="off"></label>
+      <label>Model<input id="api-model" placeholder="llama3.2" autocomplete="off"></label>
+      <label>API key (optional for Ollama)<input id="api-key" type="password" autocomplete="off"></label>
+      <p class="muted">Prompts go to this endpoint. Settings stay in this tab.</p>
+    </div>
+    ${connected ? '<p class="muted" data-mode-panel="mcp" hidden>Model steps send prompts to your connected agent.</p>' : ""}`
+}
+
+function question(parent, { message, choices, signal, placeholder, initialValue }) {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted()
     const el = document.createElement("div")
@@ -16,6 +43,12 @@ function question(parent, { message, choices, signal }) {
     el.innerHTML = `<p>${esc(message)}</p>${choices ? "" :
       '<textarea rows="3" maxlength="12000" aria-label="Tool result" placeholder="Paste the authorized tool result…" required></textarea>'}<div></div>`
     const field = el.querySelector("textarea")
+    if (field && placeholder) field.placeholder = placeholder
+    if (field && initialValue !== undefined) {
+      field.required = false
+      field.value = initialValue
+      field.setAttribute("aria-label", "Mock output")
+    }
     const stop = () => {
       el.remove()
       reject(signal.reason)
@@ -26,7 +59,7 @@ function question(parent, { message, choices, signal }) {
       button.className = "btn" + (i ? "" : " primary")
       button.textContent = label
       button.onclick = () => {
-        if (field && !field.value.trim()) return field.focus()
+        if (field?.required && !field.value.trim()) return field.focus()
         signal.removeEventListener("abort", stop)
         el.remove()
         resolve(field ? field.value : i)
@@ -34,8 +67,8 @@ function question(parent, { message, choices, signal }) {
       el.lastElementChild.append(button)
     }
     parent.append(el)
-    el.scrollIntoView({ block: "nearest" })
     parent.open = true
+    el.scrollIntoView({ block: "nearest" })
   })
 }
 
@@ -48,15 +81,17 @@ export function openRun(flow, notify, download) {
   const modelSteps = nodes.some(s => ["agent", "output", "parallel", "branch", "repeat"].includes(s.kind))
   const conditions = nodes.some(s => ["branch", "repeat"].includes(s.kind))
   const t = flow.trigger
+  const named = t.inputs ?? []
   dialog.innerHTML = `<div class="heading"><h2>Run flow</h2>
     <button aria-label="Close run" title="Close run">${icon("close")}</button></div>
     <div id="run-setup">
       <p class="muted">${esc(flow.name)} · ${esc(caption(t))}</p>
-      <label for="run-input">Trigger input</label>
-      <textarea id="run-input" maxlength="12000" rows="5" autofocus placeholder="${esc(t.kind === "pull" ? "Paste a pull request and diff…" : t.kind === "push" ? "Paste pushed commits…" : t.text)}"></textarea>
+      ${named.map(item => `<label>${esc(item.label)}<input data-run-input="${esc(item.key)}" required maxlength="12000" autocomplete="off"></label>`).join("")}
+      <label for="run-input">Trigger input${named.length ? " (optional)" : ""}</label>
+      <textarea id="run-input" maxlength="12000" rows="${named.length ? 3 : 5}" ${named.length ? "" : "autofocus"} placeholder="${esc(t.kind === "pull" ? "Paste a pull request and diff…" : t.kind === "push" ? "Paste pushed commits…" : t.text)}"></textarea>
       <p class="muted">This runs once with your input. Tool blocks pause for results you supply. No external actions run.</p>
       ${conditions ? '<label class="check"><input type="checkbox" id="manual-paths"> Choose paths and loop decisions myself</label>' : ""}
-      ${modelSteps ? modelNotice() : ""}
+      ${modelSteps ? executionModes() : ""}
     </div>
     <div class="run-controls">
       <strong role="status" id="run-status"></strong>
@@ -69,7 +104,44 @@ export function openRun(flow, notify, download) {
   const trace = find("#trace"), status = find("#run-status"), setup = find("#run-setup")
   const start = find("#start-run"), stop = find("#stop-run"), input = find("#run-input")
   const rows = new Map(), events = []
-  let controller
+  let controller, mode = "local"
+  const apiFields = ["url", "model", "key"]
+  const apiSettings = () => Object.fromEntries(apiFields.map(key => [key, find("#api-" + key).value.trim()]))
+  function switchMode(next) {
+    mode = next
+    status.textContent = ""
+    for (const button of setup.querySelectorAll("[data-run-mode]")) {
+      button.setAttribute("aria-pressed", String(button.dataset.runMode === mode))
+    }
+    for (const panel of setup.querySelectorAll("[data-mode-panel]")) {
+      panel.hidden = panel.dataset.modePanel !== mode
+    }
+    if (conditions) find("#manual-paths").parentElement.hidden = mode === "dry"
+  }
+  if (modelSteps) {
+    for (const button of setup.querySelectorAll("[data-run-mode]")) {
+      button.onclick = () => switchMode(button.dataset.runMode)
+    }
+    find("#try-dry").onclick = () => {
+      switchMode("dry")
+      find("[data-run-mode=dry]").focus()
+    }
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(apiStorageKey))
+      for (const key of apiFields) {
+        if (typeof saved?.[key] === "string") find("#api-" + key).value = saved[key]
+      }
+    } catch {}
+    find("[data-mode-panel=api]").oninput = () => {
+      try { sessionStorage.setItem(apiStorageKey, JSON.stringify(apiSettings())) } catch {}
+    }
+  }
+  // Even an API response that echoes credentials must not put them in a trace.
+  function safeText(text) {
+    if (mode !== "api" || !text) return text
+    const key = find("#api-key").value.trim()
+    return key ? text.replaceAll(key, "[redacted]") : text
+  }
   function mark() {
     for (const [step, el] of rows) {
       const node = document.querySelector('[data-node="' + nodes.indexOf(step) + '"]')
@@ -80,6 +152,7 @@ export function openRun(flow, notify, download) {
   observer.observe(document.querySelector("#world"), { childList: true })
   function emit({ step, status: phase, text }) {
     if (controller.signal.aborted || !dialog.open) return
+    text = safeText(text)
     let el = rows.get(step)
     const index = nodes.indexOf(step)
     if (!el || el.dataset.status === "done") {
@@ -103,7 +176,7 @@ export function openRun(flow, notify, download) {
       events.push({ index, name: step.name, status: phase, text })
     }
     mark()
-    if (phase === "done" && step !== nodes.at(-1)) el.open = false
+    if (phase === "done" && step !== nodes.at(-1) && mode !== "dry") el.open = false
   }
   function reset() {
     document.querySelectorAll(".node[data-status]").forEach(e => e.removeAttribute("data-status"))
@@ -116,12 +189,28 @@ export function openRun(flow, notify, download) {
     const option = find(".cache")?.closest("label")
     if (option && cached !== undefined) option.outerHTML = cacheOption()
   }
-  const ask = request => question(rows.get(request.step), request)
+  const ask = request => question(rows.get(request.step), { ...request, message: safeText(request.message) })
   start.onclick = async () => {
-    if (!input.value.trim()) {
+    const inputs = {}
+    for (const item of named) {
+      const field = find(`[data-run-input="${item.key}"]`)
+      if (!field.value.trim()) {
+        status.textContent = `Provide “${item.label}” for this run.`
+        return field.focus()
+      }
+      inputs[item.key] = field.value
+    }
+    if (!named.length && !input.value.trim()) {
       status.textContent = "Enter trigger input."
       return input.focus()
     }
+    const api = mode === "api" ? apiSettings() : null
+    const invalidUrl = api && (!/^https?:\/\//i.test(api.url) || !find("#api-url").checkValidity())
+    if (api && (invalidUrl || !api.model)) {
+      status.textContent = "Enter an API base URL and model name."
+      return find(invalidUrl ? "#api-url" : "#api-model").focus()
+    }
+    const runModelStep = mode === "mcp" ? options => window.__smithersMcp.runStep(options) : null
     controller = new AbortController()
     const { signal } = controller
     setup.hidden = start.hidden = true
@@ -130,15 +219,17 @@ export function openRun(flow, notify, download) {
     try {
       const { execute } = await import("./smithers-runtime.mjs")
       const result = await play(flow, input.value, { signal, emit, ask, execute,
-        manual: !!find("#manual-paths")?.checked, cache: !!find(".cache")?.checked })
+        mode, inputs, api, runModelStep,
+        stepThrough: mode === "dry" && find("#step-through").checked,
+        manual: !!find("#manual-paths")?.checked, cache: mode === "local" && !!find(".cache")?.checked })
       if (signal.aborted) return
       status.textContent = "Completed"
       const final = rows.get(flow.steps.at(-1))
       final.open = true
-      final.querySelector("div").textContent = result
+      if (mode !== "dry") final.querySelector("div").textContent = safeText(result)
       final.scrollIntoView({ block: "nearest" })
     } catch (e) {
-      status.textContent = signal.aborted ? "Stopped" : String(e?.message ?? e)
+      status.textContent = signal.aborted ? "Stopped" : safeText(String(e?.message ?? e))
     } finally {
       controller.abort()
       if (!dialog.contains(start)) return
@@ -166,4 +257,5 @@ export function openRun(flow, notify, download) {
     dialog.replaceChildren()
   }
   dialog.showModal()
+  find("[data-run-input]")?.focus()
 }

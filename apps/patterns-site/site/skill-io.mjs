@@ -1,0 +1,156 @@
+import { exportTypeScript, installCommand, installTargets, skillBundleZip } from "./codegen.mjs"
+import { diagnose, exportSkill, readDraft } from "./flow.mjs"
+import { importSkill } from "./import-skill.mjs"
+import { icon } from "./icons.mjs"
+import { importPanel, linkPanel, preview } from "./panels.mjs"
+import { patternUrl, shareUrl } from "./share.mjs"
+
+export function download(contents, filename, mime) {
+  const url = URL.createObjectURL(new Blob([contents], { type: mime }))
+  const link = document.createElement("a")
+  link.href = url
+  link.download = filename
+  document.body.append(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 30000)
+}
+
+export function skillFiles({ current, load, modal, popup, notify, reportIssue }) {
+  let output, active, target = "claude", copyTimer
+  const find = selector => popup.querySelector(selector)
+
+  function show(tab, switchingTarget = false) {
+    const flow = current()
+    const issue = diagnose(flow)
+    if (issue) return reportIssue(issue)
+    const switching = popup.open
+    output = exportSkill(flow)
+    active = tab === "export" ? "preview" : tab
+    const contents = {
+      preview: () => output.markdown,
+      install: () => installCommand(output, target),
+      typescript: () => exportTypeScript(flow),
+      trigger: () => JSON.stringify(output.trigger, null, 2)
+    }
+    if (tab === "export") download(output.markdown, "SKILL.md", "text/markdown")
+    modal(preview(output, active, contents[active](), target, tab === "export" && "Downloaded SKILL.md"), "preview")
+    if (switching) find(switchingTarget ? ".pills [aria-pressed=true]" : ".tabs .current").focus()
+  }
+
+  popup.addEventListener("keydown", event => {
+    if (!event.target.matches("[role=tab]")) return
+    const tabs = [...popup.querySelectorAll("[role=tab]")]
+    const index = tabs.indexOf(event.target)
+    const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: -1 }[event.key]
+    if (next === undefined) return
+    event.preventDefault()
+    tabs.at(next % tabs.length).click()
+  })
+
+  function save(contents, filename, mime) {
+    download(contents, filename, mime)
+    find(".export-status").replaceChildren("Downloaded " + filename)
+  }
+
+  async function copy(button) {
+    clearTimeout(copyTimer)
+    const pre = find("pre")
+    try {
+      await navigator.clipboard.writeText(pre.textContent)
+      button.innerHTML = icon("check") + "Copied"
+    } catch {
+      if (!pre.isConnected) return
+      getSelection().selectAllChildren(pre)
+      button.innerHTML = icon("copy") + "Press ⌘/Ctrl+C"
+    }
+    copyTimer = setTimeout(() => {
+      button.innerHTML = icon("copy") + button.title
+    }, 2000)
+  }
+
+  async function install(button) {
+    const status = find(".export-status")
+    button.disabled = true
+    status.textContent = "Installing…"
+    try {
+      const draft = current()
+      await window.__smithersMcp.installSkill({ ...output, typescript: exportTypeScript(draft), draft })
+      status.textContent = "Installed to workspace"
+    } catch {
+      status.textContent = "Install failed. Try again."
+    } finally {
+      button.disabled = false
+    }
+  }
+
+  async function copyLink(url, button) {
+    try {
+      await navigator.clipboard.writeText(url)
+      if (!button) return notify("Share link copied. Stored in the URL hash — nothing is uploaded.")
+      button.innerHTML = icon("check", 15) + "Copied link"
+      setTimeout(() => { button.innerHTML = icon("link", 15) + "Copy link" }, 2000)
+    } catch {
+      modal(linkPanel(url), "link-panel")
+      find("textarea").select()
+    }
+  }
+
+  async function openFile(file) {
+    if (!file) return
+    try {
+      if (file.size > 4 * 1024 * 1024) throw new Error()
+      const raw = (await file.text()).trimStart()
+      const draft = file.name.toLowerCase().endsWith(".json") || raw.startsWith("{")
+        ? readDraft(raw) : importSkill(raw)
+      popup.close()
+      load(draft)
+    } catch {
+      popup.close()
+      notify("Choose a valid Patterns JSON draft or SKILL.md under 4 MB.")
+    }
+  }
+
+  return {
+    openFile,
+    copyPattern: (card, button) => copyLink(patternUrl(card.name, location.href), button),
+    actions: {
+      share: async () => {
+        try {
+          await copyLink(await shareUrl(current(), location.href))
+        } catch (error) {
+          notify(error.message)
+        }
+      },
+      "import-skill": () => {
+        modal(importPanel(), "import-panel")
+        find("textarea").focus()
+      },
+      "apply-import-skill": () => {
+        try {
+          const next = importSkill(find("#skill-import-text").value)
+          popup.close()
+          load(next)
+        } catch (error) {
+          find("[role=alert]").textContent = error.message
+        }
+      },
+      ...Object.fromEntries(["export", "preview", "trigger", "install", "typescript"].map(tab => [tab, () => show(tab)])),
+      ...Object.fromEntries(Object.keys(installTargets).map(key => ["install-target-" + key, () => {
+        target = key
+        show("install", true)
+      }])),
+      copy,
+      "mcp-install": install,
+      "download-zip": () => save(skillBundleZip(output, exportTypeScript(current())), output.name + ".zip", "application/zip"),
+      download: () => {
+        const file = {
+          preview: ["SKILL.md", "text/markdown"],
+          typescript: ["flow.ts", "text/typescript"],
+          trigger: [output.name + ".trigger.json", "application/json"]
+        }[active]
+        save(find("pre").textContent, ...file)
+      }
+    }
+  }
+}

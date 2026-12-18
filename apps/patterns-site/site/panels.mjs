@@ -1,4 +1,5 @@
-import { days, events, isTrigger, lanes, templates, types } from "./flow.mjs"
+import { installTargets } from "./codegen.mjs"
+import { days, events, formats, isTrigger, lanes, templates, types } from "./flow.mjs"
 import { tile } from "./canvas.mjs"
 import { esc, icon } from "./icons.mjs"
 
@@ -22,7 +23,7 @@ export function settings(step, outputs = "") {
   const { kind } = step
   const type = types[kind]
   const input = (key, title, attributes = 'type="text" maxlength="80"') =>
-    `<label>${title}<input data-field="${key}" value="${esc(step[key])}" ${attributes}></label>`
+    `<label>${title}<input data-field="${key}" value="${esc(step[key] ?? "")}" ${attributes}></label>`
   const select = (key, title, options) => `<label>${title}<select data-field="${key}">${Object.entries(options)
     .map(([value, label]) => `<option value="${value}" ${step[key] === value ? "selected" : ""}>${label}</option>`).join("")}</select></label>`
   const triggers = Object.fromEntries(Object.keys(types).filter(isTrigger).map(k => [k, types[k].label]))
@@ -37,7 +38,9 @@ export function settings(step, outputs = "") {
       ${kind === "repeat" ? input("limit", "Maximum iterations", 'type="number" min="1" max="20"') : ""}
       ${kind === "pull" || kind === "push" ? input("text", type.field, 'type="text" maxlength="255"') :
         `<label>${type.field}<textarea rows="6" data-field="text" maxlength="6000">${esc(step.text)}</textarea></label>`}
-      ${outputs}
+      ${kind === "manual" ? namedInputs(step.inputs ?? []) : outputs}
+      ${["agent", "output", "parallel", "tool"].includes(kind) ? select("format", "Expected output", formats) : ""}
+      ${step.format && step.format !== "text" ? input("fields", formatLabels[step.format], 'type="text" maxlength="300"') : ""}
       ${isTrigger(kind) && kind !== "manual" ? '<p class="muted">Connect this trigger on your Smithers host after export.</p>' : ""}
       <div class="paths">${lanes(step).map((label, i) => `<div>
         ${kind === "repeat" ? button("lane-0", "plus", "Add inside repeat") :
@@ -54,6 +57,24 @@ export function settings(step, outputs = "") {
     </div>`
 }
 
+const formatLabels = {
+  json: "JSON keys (comma-separated)",
+  checklist: "Checklist items (optional)",
+  verdict: "Verdict choices (comma-separated)"
+}
+
+function namedInputs(inputs) {
+  return `<section class="named-inputs">
+    <div>Named inputs<button data-action="add-input" ${inputs.length === 8 ? "disabled" : ""}>${icon("plus", 15)}Add input</button></div>
+    ${inputs.map(({ key, label }, i) => `<div data-input-index="${i}">
+      <input data-input-field="key" aria-label="Input ${i+1} key" placeholder="Key" pattern="[a-z0-9\\-]+" required maxlength="40" value="${esc(key)}">
+      <input data-input-field="label" aria-label="Input ${i+1} label" placeholder="Label" required maxlength="80" value="${esc(label)}">
+      <button data-action="remove-input-${i}" title="Remove input ${i+1}">${icon("close", 16)}</button>
+    </div>`).join("")}
+    <small role="alert"></small>
+  </section>`
+}
+
 export function picker() {
   return heading("Insert step") + button("patterns", "book", "Insert pattern") + `<div class="choices">${palette("", true)}</div>`
 }
@@ -61,16 +82,68 @@ export function picker() {
 export function templatePanel() {
   return heading("Templates and drafts") + button("guide", "book", "Browse all patterns") + `<div class="options">${Object.entries(templates).map(([key, make]) =>
     button("template-" + key, make().trigger.kind, key === "blank" ? "Blank flow" : make().name)
-  ).join("")}</div><div class="foot">${button("save", "download", "Save draft")}${button("load", "upload", "Open draft")}</div>`
+  ).join("")}</div><div class="foot draft-actions">${button("import-skill", "file", "Import SKILL.md")}${button("save", "download", "Save draft")}${button("load", "upload", "Open draft")}</div>`
 }
 
-export function preview({ markdown, name, trigger }, showTrigger) {
-  return heading("Export skill") + `<div class="tabs">
-    ${button("preview", "file", "SKILL.md", !showTrigger ? "current" : "")}
-    ${button("trigger", "bolt", "Trigger", showTrigger ? "current" : "")}
+export function importPanel() {
+  return heading("Import SKILL.md") + `
+    <div class="config"><label>Paste SKILL.md
+      <textarea id="skill-import-text" rows="12" spellcheck="false" placeholder="# My skill" autofocus></textarea>
+    </label></div>
+    <div class="foot"><span role="alert"></span>${button("apply-import-skill", "upload", "Import into canvas", "btn primary")}</div>`
+}
+
+export function skillPanel(skill = {}) {
+  const field = (key, label, placeholder, max) =>
+    `<label>${label}<input name="${key}" type="text" maxlength="${max}" placeholder="${placeholder}" value="${esc(key === "capabilities" ? skill.capabilities?.join(", ") ?? "" : skill[key] ?? "")}"></label>`
+  return heading("Skill settings") + `
+    <form id="skill-settings" autocomplete="off">
+      <div class="config">
+        ${field("allowedTools", "Allowed tools", "e.g. Read Grep Glob", 500)}
+        ${field("capabilities", "Capabilities", "e.g. fs.read, git.read", 2624)}
+        ${field("model", "Preferred model", "e.g. claude-sonnet-4-6", 120)}
+        <label class="check"><input name="disableModelInvocation" type="checkbox" ${skill.disableModelInvocation ? "checked" : ""}>Disable automatic model invocation</label>
+      </div>
+      <div class="foot"><span role="alert"></span>${button("save-skill-settings", "check", "Save settings", "btn primary")}</div>
+    </form>`
+}
+
+export function linkPanel(url) {
+  return heading("Copy link") + `<textarea rows="4" aria-label="Link" readonly>${esc(url)}</textarea>`
+}
+
+const tabs = {
+  preview: ["file", "SKILL.md"], install: ["upload", "Install"],
+  typescript: ["code", "Smithers TS"], trigger: ["bolt", "Trigger"]
+}
+
+export function preview({ name, trigger }, active, text, target, status) {
+  const host = trigger.on !== "manual"
+  const install = active === "install"
+  const hints = {
+    preview: `Save as <code>${esc(name)}/SKILL.md</code> in your agent’s skills folder.${host ? " Use <b>Trigger</b> to connect the host trigger." : ""}`,
+    trigger: "Add this row to <code>contributes.triggers</code> on your Smithers host. Exporting leaves the trigger inactive.",
+    typescript: `Save as <code>.smithers/flows/${esc(name)}/flow.ts</code> and provide the action implementations.`,
+    install: `<div class="pills" role="group" aria-label="Install target">
+      ${Object.entries(installTargets).map(([key, spec]) =>
+        `<button data-action="install-target-${key}" aria-pressed="${key === target}">${spec.label}</button>`).join("")}
+      </div><p>Writes to <code>${esc(installTargets[target].dir(name))}/SKILL.md</code></p>`
+  }
+  const filename = active === "trigger" ? "trigger" : active === "typescript" ? "flow.ts" : "SKILL.md"
+  return heading("Export skill") + `<div class="tabs" role="tablist" aria-label="Export format">
+    ${Object.entries(tabs).map(([key, [glyph, label]]) => `<button role="tab" aria-selected="${active === key}" tabindex="${active === key ? 0 : -1}"
+      class="${active === key ? "current" : ""}" data-action="${key}" title="${label}" id="tab-${key}" aria-controls="export-panel">
+      ${icon(glyph, 16)}${label}${key === "trigger" && host ? '<span class="dot" aria-hidden="true"></span>' : ""}</button>`).join("")}
     </div>
-    <p>${showTrigger ? "Add this row to <code>contributes.triggers</code> on your Smithers host. Exporting leaves the trigger inactive." :
-      `Save as <code>${name}/SKILL.md</code> in your agent’s skills folder or a skill library registered with Smithers.`}</p>
-    <pre tabindex="0">${esc(showTrigger ? JSON.stringify(trigger, null, 2) : markdown)}</pre>
-    <div class="foot">${button("copy", "copy", "Copy")}${button("download", "download", showTrigger ? "Download trigger" : "Download SKILL.md", "btn primary")}</div>`
+    <div role="tabpanel" id="export-panel" aria-labelledby="tab-${active}">
+      ${install ? hints.install : `<p>${hints[active]}</p>`}
+      <pre tabindex="0">${esc(text)}</pre>
+      ${install && typeof window.__smithersMcp?.installSkill === "function" ? button("mcp-install", "box", "Install to workspace") : ""}
+    </div>
+    <div class="foot">
+      <span class="export-status" role="status">${status ? icon("check", 15) + esc(status) : ""}</span>
+      ${install ? "" : button("copy", "copy", "Copy")}
+      ${install || active === "preview" ? button("download-zip", "box", "Download ZIP") : ""}
+      ${install ? button("copy", "copy", "Copy command", "btn primary") : button("download", "download", "Download " + filename, "btn primary")}
+    </div>`
 }

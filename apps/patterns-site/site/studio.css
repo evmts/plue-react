@@ -106,7 +106,8 @@ aside { background: var(--surface); padding: 21px 20px 0; overflow-y: auto; scro
 }
 #canvas:active { cursor: grabbing }
 .tools, .zoom, #count, #notice { position: absolute; cursor: default }
-.tools { top: 20px; left: 21px; display: flex; gap: 8px }
+.tools { top: 20px; left: 21px; right: 21px; display: flex; flex-wrap: wrap; gap: 8px; pointer-events: none }
+.tools > * { pointer-events: auto }
 .tools .btn { font-size: 12.5px; height: 34px; padding-inline: 11px; gap: 7px }
 .tools i { margin-left: 2px }
 .zoom { bottom: 20px; left: 21px; display: inline-flex; align-items: center; padding: 2px }
@@ -131,6 +132,8 @@ aside { background: var(--surface); padding: 21px 20px 0; overflow-y: auto; scro
 .node:hover .shape, .node[aria-pressed=true] .shape { stroke: var(--tone); stroke-width: 2 }
 .node[aria-pressed=true] { outline: 3px solid color-mix(in srgb, var(--tone) 20%, transparent); outline-offset: 3px }
 .node:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px }
+.node.invalid .shape { stroke: #b0483e; stroke-width: 2 }
+.node.invalid { outline: 2px dashed #b0483e; outline-offset: 3px }
 .glyph { display: grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; border-radius: 10px; background: var(--tone); color: white }
 .lines { display: grid; gap: 2px; min-width: 0 }
 .lines b, .lines small { overflow: hidden; text-overflow: ellipsis }
@@ -150,11 +153,11 @@ aside { background: var(--surface); padding: 21px 20px 0; overflow-y: auto; scro
 .ghost { position: fixed; z-index: 20; opacity: .85; pointer-events: none; width: 230px }
 .drop, .slot.drop { outline: 4px solid var(--accent); outline-offset: 2px }
 .slot.drop { background: var(--accent); color: white }
-#inspector { flex: 0 0 306px; border-left: 1px solid var(--line); display: flex; flex-direction: column; padding: 19px 22px 0 }
+#inspector { flex: 0 0 306px; border-left: 1px solid var(--line); display: flex; flex-direction: column; padding: 19px 22px 20px }
 .config, .config-actions, .options { display: grid; gap: 18px; margin: 21px 0; grid-template-columns: minmax(0, 1fr) }
 .type-label { display: flex; gap: 10px; align-items: center; font-weight: 600; color: var(--text); border-block: 1px solid var(--line); padding: 16px 0 }
 .type-label .glyph { width: 32px; height: 32px; border-radius: 8px }
-.config label { display: grid; gap: 7px; font-size: 13px; font-weight: 550; min-width: 0 }
+.config label:not(.check), #run-setup label:not(.check) { display: grid; gap: 7px; font-size: 13px; font-weight: 550; min-width: 0 }
 input, textarea, select {
   width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 7px; padding: 9px 11px;
   background: var(--field); font-size: 14px; font-weight: 410; line-height: 1.55;
@@ -169,19 +172,22 @@ dialog {
   box-shadow: 0 12px 64px #12241826; max-width: min(94vw, 720px); max-height: 90dvh; width: 395px;
 }
 dialog::backdrop { background: #0b241840; backdrop-filter: blur(3px) }
-dialog.preview { width: 685px }
+dialog.preview { width: 710px }
 dialog.picker { width: 330px }
 .options { gap: 9px }
 .options button { justify-content: flex-start; height: 45px; gap: 12px }
-.foot { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px }
-.tabs { display: flex; gap: 18px; margin: 16px 0; border-bottom: 1px solid var(--line) }
+.foot { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; align-items: center; margin-top: 18px }
+.export-status { margin-right: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 540; color: var(--accent) }
+.export-status:empty { display: none }
+.tabs { display: flex; gap: clamp(8px, 3vw, 24px); margin: 16px 0; border-bottom: 1px solid var(--line) }
 .tabs button { border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 0; color: var(--muted) }
 .tabs .current { border-color: var(--accent); color: var(--accent) }
+.tabs .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent) }
 .preview p, .muted { font-size: 13px; color: var(--muted); overflow-wrap: anywhere }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); padding: 15px; border-radius: 10px; font: 13px/1.6 ui-monospace, monospace; max-height: 48dvh; overflow: auto }
-#guide { width: 1300px; max-width: 96vw; background: #f4f1e8; padding: 0; color-scheme: light }
-#guide > .heading { padding: 18px 24px 6px }
-#guide .btn:not(.primary) { background: #fffef9; border-color: #dedfd8 }
+#guide { width: 1300px; max-width: 96vw; background: var(--paper); padding: 0; color: var(--ink) }
+#guide > .heading { position: sticky; top: 0; z-index: 21; padding: 14px 24px 11px; background: var(--paper) }
+#guide .btn:not(.primary) { background: var(--card); border-color: var(--line) }
 #guide .pattern-actions { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap }
 #guide.insert-only [data-pattern=open] { display: none }
 #total { color: var(--muted); font-variant-numeric: tabular-nums }
@@ -192,7 +198,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); 
   .tools [data-action=templates] :is(span, i), #total { display: none }
 }
 #guide .card button:hover { border-color: #176b4b }
-#guide .source, #guide .source a { color: #52635a }
+#guide .source, #guide .source a { color: var(--muted) }
 @media (max-height: 850px) {
   #palette section { margin-top: 14px; gap: 7px }
   #palette .tile { height: 35px }
@@ -226,7 +232,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); 
   .brand { padding: 0; margin-right: auto }
   .brand svg { width: 92px }
   .filename { order: 5; width: 100%; margin-left: -4px }
-  .filename input { max-width: 82vw; font-size: 15px }
+  .filename input { max-width: none; font-size: 15px; flex: 1 }
   .history { border: none; gap: 0; padding: 0 }
   .tools { top: 12px; left: 12px }
   .zoom { bottom: 12px; left: 12px }
@@ -257,7 +263,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); 
   .green { --tint: #18392c; --stroke: #447e63; --text: #9ce6c3 }
   .tile svg:first-child, .danger { color: inherit }
   .slot { border-color: var(--wire) }
-  #guide { color: #17231d }
+  .node.invalid .shape { stroke: #f29a90 }
+  .node.invalid { outline-color: #f29a90 }
+  .bindings [role=alert]:not(:empty) { color: #f29a90 }
 }
 .node.small { width: 196px; padding: 0 9px; gap: 9px }
 .node.small .glyph { width: 32px; height: 34px; border-radius: 8px }
@@ -285,7 +293,7 @@ button[title].port {
 .bindings button[title] { font-size: 12px; color: var(--accent); max-width: 100%; padding: 0 9px; border: 1px solid var(--line); cursor: copy }
 .bindings span { overflow: hidden; text-overflow: ellipsis }
 button.port.connected, .bindings button.connected { background: #175e47; color: white }
-.bindings [role=alert]:not(:empty) { font-weight: 600; color: var(--ink) }
+.bindings [role=alert]:not(:empty) { font-weight: 600; color: #b0483e }
 .wires { overflow: visible }
 .connection { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 4 }
 #top [data-action=play] { color: var(--accent) }
@@ -304,7 +312,6 @@ button.port.connected, .bindings button.connected { background: #175e47; color: 
 #trace [open] summary::before { transform: rotate(90deg) }
 #trace small { margin-left: auto; color: var(--accent); text-transform: capitalize }
 #trace details > div, #trace p { white-space: pre-wrap; font-size: 13px; margin-top: 10px; max-height: 36vh; overflow-y: auto }
-#trace .question { max-height: none }
 #trace .question > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px }
 #trace .question textarea { margin-top: 10px }
 #trace .question button { white-space: normal; height: auto; min-height: 36px }
@@ -351,4 +358,126 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
 @media (max-width: 355px) {
   .tools { gap: 4px; left: 7px }
   .tools .btn { padding-inline: 6px; gap: 4px }
+}
+
+/* Flow controls */
+.filename button { flex-shrink: 0; gap: 6px }
+.filename [data-action=share] { font-size: 13px; padding-inline: 8px; color: var(--accent); margin-left: 4px }
+.filename .configured { position: relative; color: var(--accent) }
+.configured::after { content: ""; position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent) }
+#canvas.drop-file::after {
+  content: "Drop SKILL.md or JSON draft"; position: absolute; inset: 12px; pointer-events: none;
+  display: grid; place-items: center; color: var(--accent); font-weight: 600; font-size: 16px;
+  background: color-mix(in srgb, var(--surface) 90%, transparent); border: 2px dashed var(--accent); border-radius: 14px
+}
+.named-inputs { font-size: 13px; font-weight: 550; display: grid; gap: 6px }
+.named-inputs div { display: flex; align-items: center; gap: 5px }
+.named-inputs button { color: var(--muted) }
+.named-inputs [data-action=add-input] { margin-left: auto; padding: 5px; gap: 3px; color: var(--accent); font-size: 12px }
+.named-inputs input { font-size: 13px; padding: 8px }
+.named-inputs input:first-child { width: 36%; flex-shrink: 0; font-family: ui-monospace, monospace }
+.named-inputs [aria-invalid=true] { border-color: #b0483e }
+.named-inputs small:empty, .foot [role=alert]:empty { display: none }
+.named-inputs small, .foot [role=alert] { color: #b0483e; font-size: 12px }
+.foot [role=alert] { margin-right: auto; flex: 1 1 140px }
+#popup:has(.draft-actions), .skill-panel { width: 488px }
+.import-panel { width: 565px }
+.link-panel textarea { margin-top: 16px }
+.import-panel textarea, .link-panel textarea { font: 13px/1.6 ui-monospace, monospace }
+.draft-actions { gap: 8px; justify-content: space-between }
+.draft-actions .btn { padding-inline: 10px; gap: 6px }
+.draft-actions [data-action=import-skill] { color: var(--accent); margin-right: auto }
+.preview .foot { gap: 8px }
+.preview[open], #export-panel { display: flex; flex-direction: column }
+#export-panel { min-height: 132px }
+.preview .heading, .preview .tabs, .preview .foot, .preview .btn { flex-shrink: 0 }
+.preview pre { margin: 14px 0 0; min-height: 80px }
+.preview [data-action=mcp-install] { margin-top: 12px; align-self: start }
+.export-status { min-width: 0; overflow-wrap: anywhere }
+.pills { display: flex; flex-wrap: wrap; gap: 5px }
+.preview .pills { margin-bottom: 10px }
+.pills button, .badges span { border-radius: 99px; font-size: 12px; padding: 5px 10px }
+.pills button { border: 1px solid var(--line); background: var(--surface); color: var(--ink) }
+.pills button[aria-pressed=true], .pills button[aria-pressed=true]:hover { background: #175e47; border-color: #175e47; color: white }
+.pills button:hover { border-color: var(--accent) }
+
+/* Playback */
+#run-setup, [data-mode-panel] { grid-template-columns: minmax(0, 1fr) }
+[data-mode-panel]:not(p) { display: grid; gap: 10px }
+#run-setup label { overflow-wrap: anywhere }
+.modes { display: flex; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 3px }
+.modes button { font-size: 12px; padding: 7px 4px; flex: 1 1 auto; line-height: 1.35; white-space: normal; color: var(--muted) }
+.modes button:hover { color: var(--ink) }
+.modes button[aria-pressed=true] { color: var(--accent); background: var(--surface); box-shadow: var(--shadow); font-weight: 620 }
+.modes:has([data-run-mode=mcp]) { display: grid; grid-template-columns: 1fr 1fr }
+#try-dry { justify-self: start; color: var(--accent); white-space: normal; text-align: left; font-size: 13px; padding-block: 3px }
+#try-dry:hover { text-decoration: underline; background: none }
+#trace details > .question { max-height: none }
+#trace .question p { max-height: 32dvh }
+#trace .question textarea { display: block }
+
+/* Library */
+#guide .facets { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 10px }
+#guide .pills button { background: transparent; font-size: 12px; padding: 4px 9px }
+#guide .pills button[aria-pressed=true] { background: var(--green-soft); border-color: color-mix(in srgb, var(--green) 35%, var(--line)); color: var(--green) }
+#guide .badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 12px }
+.badges span { padding: 3px 8px; font-size: 11px; font-weight: 520; background: var(--paper); color: var(--muted) }
+#guide .card { display: flex; flex-direction: column }
+#guide .card-body { display: flex; flex: 1; flex-direction: column }
+#guide .card p { flex: 1 }
+#guide .pattern-actions { gap: 6px }
+#guide .pattern-actions button { padding-inline: 9px; gap: 5px; font-size: 12px }
+#guide [data-pattern=link] { color: var(--green); margin-left: auto }
+#guide [data-pattern=link]:hover { background: var(--green-soft) }
+@media (max-width: 980px) {
+  .filename [data-action=share] span { display: none }
+  .filename [data-action=share] { margin-left: 0; padding: 0 }
+}
+@media (max-width: 720px) {
+  #guide .toolbar { position: static; padding-block: 8px 12px }
+  #guide .toolbar-inner { gap: 6px; flex-direction: row; flex-wrap: wrap; align-items: center }
+  #guide .search { min-width: 125px }
+  #guide .search input { height: 38px; padding-right: 6px; font-size: 13px }
+  #guide .filters { width: 100%; margin: 0; padding: 0; gap: 1px; justify-content: space-between }
+  #guide .filter { padding: 0 5px; height: 32px; font-size: 12px }
+  #guide .pills { gap: 4px }
+  #guide .count { font-size: 12px }
+  #guide .search input { padding-left: 32px }
+  #guide .search svg { left: 10px }
+  #guide .pills button { padding: 5px 8px }
+  #guide .facets { margin-top: 6px }
+  #guide .card-body { padding: 14px }
+  #guide #catalog { padding-top: 18px }
+  #guide .section-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px }
+  #guide .section-index { font-size: 10px; flex-shrink: 0 }
+  #guide .section h2 { font-size: 22px }
+  .export-status { flex-basis: 100% }
+  .tabs { gap: 0; justify-content: space-between }
+  .tabs button { gap: 4px; font-size: 13px }
+}
+@media (max-width: 640px) {
+  .filename [data-action=share] span { display: inline }
+  .filename [data-action=share] { padding-inline: 5px }
+}
+@media (max-width: 520px) {
+  .tabs svg { display: none }
+  .draft-actions, .preview .foot { display: grid; grid-template-columns: auto auto }
+  .draft-actions [data-action=import-skill], .preview .foot .export-status, .preview .foot:has([data-action=download-zip]) [data-action=download] { grid-column: 1 / -1; margin: 0 }
+  .preview .foot, .draft-actions { justify-content: stretch }
+  .preview .foot .btn { padding-inline: 8px; gap: 5px; font-size: 12px }
+  #playback { padding-inline: 16px }
+}
+@media (max-width: 390px) {
+  .tabs button { font-size: 12px }
+  .preview .foot .btn, .draft-actions .btn { padding-inline: 6px; gap: 4px; font-size: 12px }
+  .preview .foot { gap: 5px }
+  #guide .pattern-actions button { padding-inline: 6px }
+  .modes button { font-size: 11.5px }
+}
+@media (max-width: 370px) {
+  #guide [data-pattern=link] { font-size: 0; gap: 0 }
+  .preview [data-action=download-zip] svg { display: none }
+}
+@media (prefers-color-scheme: dark) {
+  .named-inputs small, .foot [role=alert], #trace [data-status=failed] small { color: #f29a90 }
 }

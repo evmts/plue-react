@@ -1,11 +1,14 @@
 import { compose } from "./composer.mjs"
 import { openRun } from "./playback.mjs"
-import { bindings, connect, highlight } from "./connections.mjs"
+import { addInput, bindings, connect, editInput, highlight } from "./connections.mjs"
+import { download, skillFiles } from "./skill-io.mjs"
+import { readUrlFlow } from "./share.mjs"
+import { library } from "./guide.mjs"
 import { patternFlow } from "./patterns.mjs"
-import { block, cloneStep, exportSkill, insert, isTrigger, lanes, readDraft, skillName, templates } from "./flow.mjs"
+import { block, cloneStep, diagnose, insert, isTrigger, lanes, readDraft, skillName, templates } from "./flow.mjs"
 import { draw } from "./canvas.mjs"
 import { icon } from "./icons.mjs"
-import { palette, picker, preview, settings, templatePanel } from "./panels.mjs"
+import { palette, picker, settings, skillPanel, templatePanel } from "./panels.mjs"
 
 const $ = selector => document.querySelector(selector)
 const canvas = $("#canvas"), world = $("#world"), popup = $("#popup"), inspector = $("#inspector")
@@ -23,13 +26,18 @@ try {
   $("#saved").textContent = "Draft unavailable"
 }
 let selected = !compact.matches && !restored ? flow.steps[0] : null
-let view, target, moving, output, triggerTab, noticeTimer, gesture
+let view, target, moving, noticeTimer, gesture, openGuide
 let scale = 1, tx = 0, ty = 0, lastField
 const past = [], future = []
 
 for (const el of document.querySelectorAll("[data-icon]")) {
   el.insertAdjacentHTML("afterbegin", icon(el.dataset.icon, el.dataset.icon === "pen" ? 15 : 17))
   if (!el.textContent && el.title) el.setAttribute("aria-label", el.title)
+}
+
+function hideNotice() {
+  clearTimeout(noticeTimer)
+  $("#notice").hidden = true
 }
 
 function notify(message, sticky = false) {
@@ -42,6 +50,13 @@ function notify(message, sticky = false) {
 function persist() {
   try {
     localStorage.setItem(key, JSON.stringify(flow))
+    // Reload the edited draft instead of replaying the original link.
+    if (/^#(flow|pattern)=/.test(location.hash) || location.search.includes("pattern=")) {
+      const url = new URL(location.href)
+      if (/^#(flow|pattern)=/.test(url.hash)) url.hash = ""
+      url.searchParams.delete("pattern")
+      window.history.replaceState(window.history.state, "", url)
+    }
     $("#saved").innerHTML = icon("check", 15) + "Saved locally"
   } catch {
     $("#saved").textContent = "Unsaved"
@@ -92,11 +107,12 @@ function zoom(value, x = canvas.clientWidth / 2, y = canvas.clientHeight / 2) {
 }
 
 function paint(refresh = true) {
+  $('[data-action="skill-settings"]').classList.toggle("configured", !!flow.skill)
   view = draw(flow, selected, canvas.clientWidth < 580)
   world.innerHTML = view.html
   if (refresh) highlight(flow, selected, view.nodes)
   $("#count").textContent = view.nodes.length + (view.nodes.length === 1 ? " block" : " blocks")
-  $("#name").value = flow.name
+  if ($("#name").value !== flow.name) $("#name").value = flow.name
 }
 
 function select(step) {
@@ -110,14 +126,15 @@ function select(step) {
   $("#library").classList.remove("open")
 }
 
-function update(step) {
+function update(step, refit = true) {
   paint(false)
   select(step)
   persist()
-  fit()
+  if (refit) fit()
 }
 
 function modal(html, css = "") {
+  hideNotice()
   popup.className = css
   popup.innerHTML = html
   if (!popup.open) popup.showModal()
@@ -141,8 +158,10 @@ function add(step, slot = after(selected), from) {
     const before = JSON.stringify(flow)
     if (Array.isArray(step)) slot.list.splice(slot.index, 0, ...step)
     else if (!insert(step, slot, from)) return notify("A block can’t go inside itself.")
+    const afterJson = JSON.stringify(flow)
+    if (afterJson === before) return
     try {
-      readDraft(JSON.stringify(flow))
+      readDraft(afterJson)
     } catch {
       flow = readDraft(before)
       update(null)
@@ -165,45 +184,72 @@ function load(next) {
   notify("Flow opened. Undo restores your previous draft.")
 }
 
-function download(contents, filename, mime) {
-  const url = URL.createObjectURL(new Blob([contents], { type: mime }))
-  const link = document.createElement("a")
-  link.href = url
-  link.download = filename
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 30000)
-}
-
-function exportPanel(action) {
-  try {
-    output = exportSkill(flow)
-  } catch (error) {
-    notify(error.message)
-    return
+function reportIssue(issue) {
+  if (issue.step && selected !== issue.step) select(issue.step)
+  notify(issue.message)
+  if (issue.field === "flow-name") {
+    $("#name").focus()
+    $("#name").select()
+  } else if (issue.field && !compact.matches) {
+    inspector.querySelector(`[data-field="${issue.field}"]`)?.focus()
   }
-  triggerTab = action === "trigger"
-  modal(preview(output, triggerTab), "preview")
-  if (action === "export") download(output.markdown, "SKILL.md", "text/markdown")
 }
 
 function cancelMove() {
   moving = null
   canvas.classList.remove("moving")
-  $("#notice").hidden = true
+  hideNotice()
 }
 
 function browse(slot, insertOnly = false) {
+  hideNotice()
   popup.close()
   target = slot
-  $("#guide").classList.toggle("insert-only", insertOnly)
-  $("#guide").showModal()
-  $("#guide").scrollTop = 0
-  $("#search").select()
+  openGuide ??= library($("#guide"), cards)
+  openGuide(insertOnly)
 }
 
+const files = skillFiles({ current: () => flow, load, modal, popup, notify, reportIssue })
 const actions = {
-  generate: () => compose(cards, load),
-  play: () => { select(null); openRun(flow, notify, download) },
+  ...files.actions,
+  "skill-settings": () => modal(skillPanel(flow.skill), "skill-panel"),
+  "save-skill-settings": () => {
+    const form = $("#skill-settings")
+    const data = new FormData(form)
+    const skill = {}
+    for (const name of ["allowedTools", "model"]) {
+      const value = data.get(name).trim()
+      if (value) skill[name] = value
+    }
+    const caps = data.get("capabilities").split(/[,\s]+/).filter(Boolean)
+    if (caps.length > 32 || caps.some(cap => cap.length > 80)) {
+      form.querySelector("[role=alert]").textContent = "Use up to 32 capabilities of 80 characters each."
+      return form.elements.capabilities.focus()
+    }
+    if (caps.length) skill.capabilities = caps
+    if (data.has("disableModelInvocation")) skill.disableModelInvocation = true
+    checkpoint()
+    if (Object.keys(skill).length) flow.skill = skill
+    else delete flow.skill
+    popup.close()
+    paint()
+    persist()
+  },
+  "add-input": () => {
+    if (selected.inputs?.length >= 8) return
+    checkpoint()
+    addInput(flow)
+    update(selected, false)
+    inspector.querySelector('[data-input-index]:last-of-type [data-input-field=key]').select()
+  },
+  generate: () => { hideNotice(); compose(cards, load) },
+  play: () => {
+    const issue = diagnose(flow)
+    if (issue) return reportIssue(issue)
+    hideNotice()
+    select(null)
+    openRun(flow, notify, download)
+  },
   undo: () => history(past, future),
   redo: () => history(future, past),
   rename: () => { $("#name").focus(); $("#name").select() },
@@ -224,7 +270,7 @@ const actions = {
     selected.lists.push([])
     update(selected)
   },
-  close: () => $("dialog[open]")?.close(),
+  close: button => button.closest("dialog").close(),
   deselect: () => select(null),
   library: () => { select(null); $("#library").classList.add("open") },
   "close-library": () => $("#library").classList.remove("open"),
@@ -244,22 +290,7 @@ const actions = {
   },
   duplicate: () => add(cloneStep(flow, selected)),
   save: () => download(JSON.stringify(flow, null, 2), skillName(flow.name) + ".json", "application/json"),
-  load: () => $("#import").click(),
-  download: () => triggerTab
-    ? download($("#popup pre").textContent, output.name + ".trigger.json", "application/json")
-    : download(output.markdown, "SKILL.md", "text/markdown"),
-  copy: async button => {
-    try {
-      await navigator.clipboard.writeText($("#popup pre").textContent)
-      button.textContent = "Copied"
-    } catch {
-      const range = document.createRange()
-      range.selectNodeContents($("#popup pre"))
-      getSelection().removeAllRanges()
-      getSelection().addRange(range)
-      button.textContent = "Press ⌘/Ctrl+C"
-    }
-  }
+  load: () => $("#import").click()
 }
 
 document.addEventListener("click", event => {
@@ -274,7 +305,9 @@ document.addEventListener("click", event => {
   if (node !== undefined) return select(view.nodes[node].step)
   if (slot !== undefined) return choose(view.slots[slot])
   if (pattern !== undefined) {
-    const draft = patternFlow(cards[el.closest("article").dataset.index])
+    const card = cards[el.closest("article").dataset.index]
+    if (pattern === "link") return files.copyPattern(card, el)
+    const draft = patternFlow(card)
     $("#guide").close()
     if (pattern === "open") return load(draft)
     return add(draft.steps, target)
@@ -304,22 +337,47 @@ document.addEventListener("click", event => {
     popup.close()
     return load(templates[action.slice(9)]())
   }
-  if (["export", "preview", "trigger"].includes(action)) return exportPanel(action)
+  if (action.startsWith("remove-input-")) {
+    checkpoint()
+    selected.inputs.splice(Number(action.slice(13)), 1)
+    if (!selected.inputs.length) delete selected.inputs
+    return update(selected, false)
+  }
+  if (action === "save-skill-settings") event.preventDefault()
   actions[action](el)
 })
 
-$("#import").onchange = async event => {
-  const [file] = event.target.files
-  if (!file) return
+$("#import").onchange = event => {
+  files.openFile(event.target.files[0])
   event.target.value = ""
-  popup.close()
-  try {
-    if (file.size > 4 * 1024 * 1024) throw new Error()
-    load(readDraft(await file.text()))
-  } catch {
-    notify("Choose a valid Patterns JSON draft under 4 MB.")
-  }
 }
+
+// A near miss on either sidebar must not navigate away from the editor.
+for (const type of ["dragover", "drop"]) {
+  document.addEventListener(type, event => {
+    if (!event.dataTransfer.types.includes("Files") || canvas.contains(event.target)) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = "none"
+  })
+}
+canvas.addEventListener("dragover", event => {
+  if (!event.dataTransfer.types.includes("Files")) return
+  event.preventDefault()
+  event.dataTransfer.dropEffect = "copy"
+  canvas.classList.add("drop-file")
+})
+canvas.addEventListener("dragleave", event => {
+  if (!canvas.contains(event.relatedTarget)) canvas.classList.remove("drop-file")
+})
+canvas.addEventListener("drop", event => {
+  canvas.classList.remove("drop-file")
+  if (!event.dataTransfer.files.length) return
+  event.preventDefault()
+  const [file] = event.dataTransfer.files
+  if (!/\.(md|markdown|json)$/i.test(file.name)) return notify("Drop a SKILL.md or JSON draft.")
+  cancelMove()
+  files.openFile(file)
+})
 
 document.addEventListener("input", ({ target: el }) => {
   if (el.id === "find") $("#palette").innerHTML = palette(el.value)
@@ -330,17 +388,44 @@ document.addEventListener("input", ({ target: el }) => {
     paint()
     persist()
   }
+  if (el.dataset.inputField) {
+    if (editInput(flow, el, checkpoint)) {
+      el.defaultValue = el.value
+      paint()
+      persist()
+    }
+    return
+  }
   const field = el.dataset.field
   if (field === "kind") return changeTrigger(el.value)
-  if (el.id === "name" || field) {
+  if (el.id === "name") {
     checkpoint(el)
-    if (field) selected[field] = el.value
-    else flow.name = el.value
-    paint()
+    flow.name = el.value
+    persist()
+  } else if (field) {
+    checkpoint(el)
+    if (field === "format") {
+      selected.format = el.value
+      if (el.value === "text") {
+        delete selected.format
+        delete selected.fields
+      }
+      update(selected, false)
+      inspector.querySelector("[data-field=format]").focus()
+      return
+    }
+    selected[field] = el.value
+    if (field === "text" && !["push", "pull"].includes(selected.kind)) highlight(flow, selected, view.nodes)
+    else paint()
     persist()
   }
 })
 document.addEventListener("focusout", ({target: el}) => {
+  if (el.dataset.inputField && el.getAttribute("aria-invalid") === "true") {
+    el.value = el.defaultValue
+    el.removeAttribute("aria-invalid")
+    $(".named-inputs [role=alert]").textContent = ""
+  }
   if (el.hasAttribute("data-lane") && !el.value.trim() && selected) el.value = lanes(selected)[Number(el.dataset.lane)]
   lastField = null
 })
@@ -348,6 +433,7 @@ document.addEventListener("focusout", ({target: el}) => {
 document.addEventListener("keydown", event => {
   if ($("dialog[open]")) return
   if (event.key === "Escape") {
+    if (gesture) finish({ id: gesture.id, pointerId: gesture.id, type: "pointercancel" })
     cancelMove()
     select(null)
     event.target.blur()
@@ -365,6 +451,11 @@ document.addEventListener("keydown", event => {
     event.preventDefault()
     cancelMove()
     event.shiftKey ? actions.redo() : actions.undo()
+  }
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "y") {
+    event.preventDefault()
+    cancelMove()
+    actions.redo()
   }
 })
 
@@ -414,7 +505,7 @@ document.addEventListener("pointermove", event => {
   if (!g.drag && Math.hypot(dx, dy) < 5) return
   if (!g.drag) {
     g.drag = true
-    canvas.setPointerCapture(event.pointerId)
+    try { canvas.setPointerCapture(event.pointerId) } catch {}
     if (g.el) {
       g.ghost = g.el.cloneNode(true)
       g.ghost.classList.add("ghost")
@@ -453,6 +544,13 @@ document.addEventListener("pointercancel", finish)
 canvas.addEventListener("click", e => {
   if (e.target === canvas && moving) cancelMove()
 })
+for (const dialog of [popup, $("#guide")]) {
+  dialog.addEventListener("click", e => {
+    if (e.target !== dialog) return
+    const rect = dialog.getBoundingClientRect()
+    if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) dialog.close()
+  })
+}
 
 connect(() => ({ flow, selected, nodes: view.nodes }), checkpoint, update, notify)
 $("#palette").innerHTML = palette()
@@ -460,3 +558,27 @@ if (restored) $("#saved").innerHTML = icon("check", 15) + "Saved locally"
 paint()
 select(selected)
 new ResizeObserver(() => { paint(); fit() }).observe(canvas)
+
+async function openLink() {
+  const href = location.href
+  try {
+    const linked = await readUrlFlow(location, cards)
+    if (!linked || location.href !== href) return
+    for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close()
+    cancelMove()
+    checkpoint()
+    flow = linked.flow
+    // A visit alone should never overwrite the local draft. Edits save as usual.
+    paint(false)
+    select(null)
+    fit()
+    $("#saved").textContent = ""
+    $('[data-action="undo"]').disabled = false
+    $('[data-action="redo"]').disabled = true
+    notify(linked.source === "pattern" ? "Opened pattern." : "Opened shared flow.")
+  } catch {
+    notify("Couldn’t open this flow link.")
+  }
+}
+window.addEventListener("hashchange", openLink)
+openLink()

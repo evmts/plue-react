@@ -1,0 +1,48 @@
+// Job-to-be-done topic and trigger classification for the 156 Patterns catalog.
+import { walk } from "./flow.mjs"
+import { patternFlow } from "./patterns.mjs"
+
+export const TOPICS = [
+  { key: "all", label: "All topics" },
+  { key: "code", label: "Code & PRs" },
+  { key: "ops", label: "Ops & Incidents" },
+  { key: "research", label: "Research & Docs" },
+  { key: "data", label: "Data & Finance" },
+  { key: "business", label: "Sales & Support" },
+  { key: "orchestration", label: "Orchestration" }
+]
+
+export const TRIGGER_FILTERS = [
+  { key: "all", label: "Any trigger" },
+  { key: "manual", label: "Manual" },
+  { key: "github", label: "GitHub" },
+  { key: "schedule", label: "Scheduled" },
+  { key: "approval", label: "Approval-gated" }
+]
+
+function inferTopic(card, sectionKey) {
+  if (sectionKey === "primitive" || sectionKey === "composite") return "orchestration"
+  const text = `${card.name} ${card.description}`.toLowerCase()
+  if (/\b(invoice|financial|receipt|sql|etl|form filler|survey|compliance|document exception|extract|schema|csv|ledger)\b/.test(text)) {
+    return "data"
+  }
+  if (/\b(lead|revenue|sales|support|service-desk|rfp|social inbox|meeting|calendar|feedback|tweet|customer|crm)\b/.test(text)) {
+    return "business"
+  }
+  if (/\b(incident|slo|canary|rollback|alert|ransomware|threat|log digest|trace|error cluster|watchdog|benchmark|probe|mcp|config diff|dstack|smoketest|trust & safety|security)\b/.test(text)) {
+    return "ops"
+  }
+  if (/\b(doc|blog|changelog|friday update|intent extractor|visual diff|research|wiki|digest)\b/.test(text)) {
+    return "research"
+  }
+  return "code"
+}
+
+export function tagCard(card, sectionKey) {
+  const flow = patternFlow(card)
+  const triggerKind = flow.trigger.kind
+  const triggerGroup = (triggerKind === "pull" || triggerKind === "push") ? "github" : triggerKind
+  const hasApproval = [...walk(flow.steps)].some(step => step.kind === "approve")
+  const topic = inferTopic(card, sectionKey)
+  return { topic, triggerKind, triggerGroup, hasApproval }
+}

@@ -5,11 +5,13 @@ import { readFileSync } from "node:fs"
 import { createServer } from "node:http"
 import { after, before, test } from "node:test"
 import { chromium } from "playwright"
+import { exportTypeScript, installCommand, installTargets, skillBundleZip } from "./site/codegen.mjs"
 import { block as runBlock, exportSkill, readDraft, walk } from "./site/flow.mjs"
 
 const types = { html: "text/html", css: "text/css", mjs: "text/javascript", svg: "image/svg+xml", woff2: "font/woff2" }
 const server = createServer((req, res) => {
-  const path = req.url === "/" ? "/index.html" : req.url
+  const { pathname } = new URL(req.url, "http://localhost")
+  const path = pathname === "/" ? "/index.html" : pathname
   if (!/^\/[a-zA-Z0-9/-]+\.\w+$/.test(path)) return res.writeHead(404).end()
   const data = readFileSync(new URL("./site" + path, import.meta.url))
   res.writeHead(200, { "Content-Type": types[path.split(".").at(-1)] }).end(data)
@@ -39,6 +41,7 @@ async function open(t, width = 1400) {
   page.setDefaultTimeout(6000)
   page.on("pageerror", e => errors.push(e.message))
   page.on("console", m => { if (m.type() === "error") errors.push(m.text()) })
+  page.on("requestfailed", r => errors.push(r.failure().errorText + " " + r.url()))
   page.on("response", r => { if (r.status() >= 400) errors.push(r.url()) })
   t.after(async () => {
     await page.close()
@@ -506,3 +509,477 @@ test("two human decisions in a parallel group can be answered independently and 
   assert.equal(await page.locator("#trace .question").count(), 0)
   assert.equal(await page.locator('#world [data-status="waiting"]').count(), 0)
 })
+
+test("export confirms download, keeps Copy icon, selects broken blocks and flags invalid connections on canvas", async t => {
+  const page = await open(t)
+  // Export skill downloads and shows confirmation status
+  const file = await download(page, "export")
+  assert.equal(file.filename, "SKILL.md")
+  assert.match(await page.locator("#popup .export-status").textContent(), /Downloaded SKILL\.md/)
+  assert.equal(await page.locator("#notice").isVisible(), false)
+  // Copy keeps SVG icon intact
+  await action(page, "copy")
+  assert.equal(await page.locator('#popup [data-action="copy"] svg').count(), 1)
+  await page.keyboard.press("Escape")
+
+  // Wire output at cursor 0 inserts trailing space instead of gluing text
+  await page.locator('[data-node="2"]').click()
+  await page.locator('[data-bind="1"]').click()
+  assert.match(await page.locator("#inspector textarea").first().inputValue(), /^\{\{review-changes\}\} Did /)
+
+  // Deleting upstream block flags downstream block on canvas and export selects it
+  await page.locator('[data-node="1"]').click()
+  await action(page, "delete")
+  assert.equal(await page.locator(".node.invalid").count(), 1)
+  await action(page, "export")
+  assert.match(await page.locator("#notice").textContent(), /review-changes/)
+  assert.equal(await page.locator("#inspector").isVisible(), true)
+  assert.equal(await page.locator('[data-node="1"]').getAttribute("aria-pressed"), "true")
+})
+
+test("pattern library pluralizes 1 result, resets search on reopen, and generate keeps its icon", async t => {
+  const page = await open(t)
+  await page.locator('button[data-action="guide"]:visible').first().click()
+  await page.locator("#search").fill("Friday update bot")
+  assert.equal(await page.locator("#visible-count").textContent(), "1 pattern")
+  await page.locator('#guide [data-action="close"]').click()
+  await page.waitForSelector("#guide", { state: "hidden" })
+  await page.locator('button[data-action="guide"]:visible').first().click()
+  assert.equal(await page.locator("#search").inputValue(), "")
+  assert.equal(await page.locator("#visible-count").textContent(), "156 patterns")
+  await page.locator('#guide [data-action="close"]').click()
+  await page.waitForSelector("#guide", { state: "hidden" })
+
+  await action(page, "generate")
+  await page.locator('[data-example="2"]').click()
+  await page.locator("#generate").click()
+  assert.equal(await page.locator("#generate svg").count(), 1)
+  await page.keyboard.press("Escape")
+})
+
+const clipboard = page => page.evaluate(() => navigator.clipboard.readText())
+const grantClipboard = page => page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+const previewText = page => page.locator("#popup pre").textContent()
+
+test("export tabs copy exact artifacts, switch install targets and download the complete ZIP", async t => {
+  const page = await open(t)
+  await grantClipboard(page)
+  const flow = await draft(page)
+  const output = exportSkill(flow), ts = exportTypeScript(flow)
+  await action(page, "preview")
+  assert.deepEqual(await page.getByRole("tab").allInnerTexts(), ["SKILL.md", "Install", "Smithers TS", "Trigger"])
+  assert.equal(await page.locator(".tabs .dot").count(), 1)
+  assert.equal(await previewText(page), output.markdown)
+  const [zip] = await Promise.all([page.waitForEvent("download"), action(page, "download-zip")])
+  assert.equal(zip.suggestedFilename(), output.name + ".zip")
+  assert.deepEqual(readFileSync(await zip.path()), Buffer.from(skillBundleZip(output, ts)))
+  await action(page, "install")
+  assert.equal(await page.locator('[data-action="mcp-install"]').count(), 0)
+  for (const [key, spec] of Object.entries(installTargets)) {
+    await action(page, "install-target-" + key)
+    const command = installCommand(output, key)
+    assert.equal(await page.locator(".pills [aria-pressed=true]:visible").innerText(), spec.label)
+    assert.ok((await page.locator("#export-panel p").innerText()).includes(spec.dir(output.name) + "/SKILL.md"))
+    assert.equal(await previewText(page), command)
+    await action(page, "copy")
+    await page.locator("[data-action=copy]").filter({ hasText: "Copied" }).waitFor()
+    assert.equal(await clipboard(page), command)
+  }
+  await action(page, "typescript")
+  assert.equal(await previewText(page), ts)
+  assert.deepEqual(await download(page, "download"), { filename: "flow.ts", contents: ts })
+  await page.getByRole("tab", { name: "Smithers TS" }).press("ArrowRight")
+  assert.equal(await previewText(page), JSON.stringify(output.trigger, null, 2))
+  await page.keyboard.press("ArrowRight")
+  assert.equal(await previewText(page), output.markdown)
+})
+
+test("a copied flow opens at boot and on hash change, leaving the local draft recoverable", async t => {
+  const page = await open(t)
+  await grantClipboard(page)
+  await page.locator("#name").fill("Shared review 🌿")
+  const expected = await draft(page)
+  await action(page, "share")
+  await page.locator("#notice").filter({ hasText: "Share link copied" }).waitFor()
+  const shared = await clipboard(page)
+  assert.match(new URL(shared).hash, /^#flow=/)
+  await action(page, "new")
+  await page.goto(shared)
+  await page.locator("#notice").filter({ hasText: "Opened shared flow." }).waitFor()
+  assert.deepEqual(await draft(page), expected)
+  await page.reload()
+  await page.waitForFunction(() => document.querySelector("#name").value === "Shared review 🌿")
+  assert.deepEqual(await draft(page), expected)
+  await action(page, "undo")
+  assert.equal(await page.locator("#name").inputValue(), "Untitled flow")
+  assert.equal(new URL(page.url()).hash, "")
+  await page.goto(shared)
+  await page.locator("#notice").filter({ hasText: "Opened shared flow." }).waitFor()
+  await page.evaluate(() => { location.hash = "flow=z.AA" })
+  await page.locator("#notice").filter({ hasText: "Couldn’t open" }).waitFor()
+  assert.deepEqual(await draft(page), expected)
+  await page.goto(new URL("?pattern=friday-update-bot", url).href)
+  await page.locator("#notice").filter({ hasText: "Opened pattern." }).waitFor()
+  assert.equal(await page.locator("#name").inputValue(), "Friday update bot")
+  assert.equal(await page.locator(".route").count(), 3)
+  await page.fill("#name", "Edited Friday")
+  assert.equal(new URL(page.url()).searchParams.has("pattern"), false)
+  await page.reload()
+  assert.equal(await page.locator("#name").inputValue(), "Edited Friday")
+})
+
+test("paste, edit, reopen and drop Markdown skills or JSON on the canvas", async t => {
+  const page = await open(t)
+  const markdown = '---\nname: "summarize"\nmodel: petite\n---\n# Summarize\n## Analyze\nRead the <notes>.\n## Output\nReturn one paragraph.'
+  await action(page, "templates")
+  await action(page, "import-skill")
+  await action(page, "apply-import-skill")
+  assert.match(await page.locator("#popup [role=alert]").innerText(), /non-empty/)
+  await page.locator("#skill-import-text").fill(markdown)
+  await action(page, "apply-import-skill")
+  assert.deepEqual(await page.locator(".node b").allTextContents(), ["Start", "Analyze", "Output"])
+  await page.locator('[data-node="1"]').click()
+  assert.equal(await page.getByLabel("Instructions").inputValue(), "Read the <notes>.")
+  await page.getByLabel("Instructions").fill("Extract three findings.")
+  const edited = await draft(page)
+  const exported = exportSkill(edited).markdown
+  await action(page, "new")
+  await action(page, "templates")
+  await page.locator("#import").setInputFiles({ name: "SKILL.md", mimeType: "text/markdown", buffer: Buffer.from(exported) })
+  await page.waitForSelector("#popup", { state: "hidden" })
+  assert.equal(exportSkill(await draft(page)).markdown, exported)
+  for (const [name, text, expected] of [["skill.markdown", markdown, "Read the <notes>."], ["draft.json", JSON.stringify(edited), "Extract three findings."]]) {
+    const dataTransfer = await page.evaluateHandle(([name, text]) => {
+      const data = new DataTransfer()
+      data.items.add(new File([text], name))
+      return data
+    }, [name, text])
+    const canvas = page.locator("#canvas")
+    await canvas.dispatchEvent("dragover", { dataTransfer })
+    assert.equal(await page.locator("#canvas.drop-file").count(), 1)
+    await canvas.dispatchEvent("drop", { dataTransfer })
+    await dataTransfer.dispose()
+    await page.waitForFunction(text => JSON.parse(localStorage.getItem("smithers.patterns.draft.v1")).steps[0].text === text, expected)
+    assert.equal(await page.locator("#canvas.drop-file").count(), 0)
+  }
+})
+
+test("skill settings, named trigger chips and expected output survive editing, export and undo", async t => {
+  const page = await open(t)
+  await action(page, "skill-settings")
+  await page.getByLabel("Allowed tools").fill("Read Grep Glob")
+  await page.getByLabel("Capabilities").fill("fs.read, git.read web.read")
+  await page.getByLabel("Preferred model").fill("claude-sonnet-4-6")
+  await page.getByLabel("Disable automatic model invocation").check()
+  await action(page, "save-skill-settings")
+  assert.equal(await page.locator('[data-action=skill-settings].configured').count(), 1)
+  await action(page, "undo")
+  assert.equal((await draft(page)).skill, undefined)
+  await action(page, "redo")
+  await page.locator("#palette [data-kind=manual]").click()
+  await action(page, "add-input")
+  await page.getByLabel("Input 1 key").fill("topic")
+  await page.getByLabel("Input 1 label").fill("Review topic")
+  await action(page, "add-input")
+  await page.getByLabel("Input 2 key").fill("topic")
+  assert.match(await page.locator(".named-inputs [role=alert]").innerText(), /unique/)
+  await action(page, "remove-input-1")
+  await page.locator('[data-node="1"]').click()
+  const field = page.getByLabel("Instructions")
+  await field.fill("Review")
+  const chip = page.locator('[data-bind-key="topic"]')
+  await chip.click()
+  assert.equal(await field.inputValue(), "Review {{topic}}")
+  assert.equal(await page.locator(".bindings .connected").innerText(), "Review topic")
+  assert.equal(await page.locator(".connection").count(), 1)
+  await field.fill("Review")
+  await chip.dragTo(field)
+  assert.equal(await field.inputValue(), "Review {{topic}}")
+  await page.selectOption('[data-field="format"]', "json")
+  await page.fill('[data-field="fields"]', "summary, risk")
+  await page.reload()
+  await action(page, "preview")
+  const md = await previewText(page)
+  assert.equal(await page.locator(".tabs .dot").count(), 0)
+  for (const expected of ['allowed-tools: "Read Grep Glob"', 'model: "claude-sonnet-4-6"', "disable-model-invocation: true",
+    '  - "fs.read"\n  - "git.read"\n  - "web.read"', "Named inputs: `topic` (Review topic)", "Review {{topic}}", "Return valid JSON with keys: summary, risk."]) {
+    assert.ok(md.includes(expected), expected)
+  }
+  await page.keyboard.press("Escape")
+  await action(page, "skill-settings")
+  for (const field of await page.locator('#skill-settings input[type="text"]').all()) await field.fill("")
+  await page.getByLabel("Disable automatic model invocation").uncheck()
+  await action(page, "save-skill-settings")
+  assert.equal((await draft(page)).skill, undefined)
+})
+
+test("instant dry run resolves named inputs, previews prompts and only follows the chosen branch without model requests", async t => {
+  const page = await open(t)
+  const requests = []
+  page.on("request", request => requests.push(request.url()))
+  await page.locator("#palette [data-kind=manual]").click()
+  await action(page, "add-input")
+  await page.getByLabel("Input 1 key").fill("repo")
+  await page.getByLabel("Input 1 label").fill("Repository")
+  await page.locator('[data-node="1"]').click()
+  await page.getByLabel("Instructions").fill("Check changes in {{repo}}.")
+  await action(page, "play")
+  assert.equal(await page.locator('[data-run-mode=local]').getAttribute("aria-pressed"), "true")
+  const notice = page.getByText(/492 MB/)
+  assert.equal(await notice.isVisible(), true)
+  await page.locator("[data-run-mode=dry]").click()
+  assert.equal(await notice.isVisible(), false)
+  await page.locator("#start-run").click()
+  await runStatus(page, "Repository")
+  await page.locator("[data-run-input=repo]").fill("my-project")
+  await page.locator("#start-run").click()
+  const question = page.locator("#trace .question")
+  await question.waitFor()
+  assert.match(await page.locator("#trace").innerText(), /--- Prompt ---[\s\S]*Check changes in my-project\./)
+  assert.match(await question.innerText(), /Simulated result from Review changes/)
+  await question.getByRole("button", { name: "Yes" }).click()
+  await runStatus(page, "Completed")
+  const result = await page.locator("#trace").innerText()
+  assert.match(result, /Taking Yes/)
+  assert.match(result, /Dry run · Request changes/)
+  assert.doesNotMatch(result, /Summarize review|{{repo}}/)
+  await page.locator("#another-run").click()
+  await page.locator("[data-run-mode=local]").click()
+  await page.getByRole("button", { name: /Or test instantly/ }).click()
+  await page.locator("#step-through").check()
+  await page.locator("#start-run").click()
+  const mock = question.locator("textarea")
+  assert.equal(await mock.inputValue(), "Simulated result from Review changes")
+  assert.match(await mock.getAttribute("placeholder"), /mock output/)
+  await mock.fill("Needs no changes")
+  await question.getByText("Continue").click()
+  await question.getByText("No", { exact: true }).click()
+  assert.equal(await mock.inputValue(), "Simulated result from Summarize review")
+  assert.match(await question.innerText(), /Needs no changes/)
+  await mock.fill("")
+  await question.getByText("Continue").click()
+  await runStatus(page, "Completed")
+  assert.match(await page.locator("#trace").innerText(), /Simulated result from Summarize review/)
+  assert.deepEqual(requests, [new URL("./smithers-runtime.mjs", url).href])
+})
+
+test("API settings stay in the tab across reloads and out of saved drafts and runs", async t => {
+  const page = await open(t)
+  const settings = { url: "http://localhost:11434/v1", model: "example-local-model", key: "example-session-only" }
+  const absent = /localhost:11434|example-local-model|example-session-only/
+  await page.locator("#name").fill("Tab settings check")
+  await action(page, "play")
+  await page.locator("[data-run-mode=api]").click()
+  assert.equal(await page.locator("#api-key").getAttribute("type"), "password")
+  assert.equal(await page.getByText(/492 MB/).isVisible(), false)
+  for (const [key, value] of Object.entries(settings)) await page.fill("#api-" + key, value)
+  assert.deepEqual(await page.evaluate(() => JSON.parse(sessionStorage.getItem("smithers.patterns.api.v1"))), settings)
+  await page.reload()
+  await action(page, "play")
+  await page.locator("[data-run-mode=api]").click()
+  for (const [key, value] of Object.entries(settings)) assert.equal(await page.inputValue("#api-" + key), value)
+  await page.locator("[data-run-mode=dry]").click()
+  await page.fill("#run-input", "Run without API")
+  await page.click("#start-run")
+  await page.locator(".question button").last().click()
+  await runStatus(page, "Completed")
+  const [file] = await Promise.all([page.waitForEvent("download"), page.click("#save-run")])
+  assert.doesNotMatch(readFileSync(await file.path(), "utf8"), absent)
+  await page.keyboard.press("Escape")
+  assert.doesNotMatch(JSON.stringify(await draft(page)), absent)
+  assert.doesNotMatch(await page.evaluate(() => JSON.stringify(localStorage)), absent)
+})
+
+test("topic, trigger, category and search compose, copy a permalink and reset on reopen", async t => {
+  const page = await open(t, 1100)
+  await grantClipboard(page)
+  await action(page, "guide")
+  await page.click("[data-filter=recipe]")
+  await page.click("[data-topic=research]")
+  await page.click("[data-trigger=schedule]")
+  const cards = page.locator(".card:visible")
+  assert.equal(await cards.count(), 1)
+  assert.equal(await cards.locator("h3").innerText(), "Friday update bot")
+  assert.deepEqual(await cards.locator(".badges span").allInnerTexts(), ["Research & Docs", "Scheduled"])
+  await page.fill("#search", "unrelated")
+  assert.equal(await cards.count(), 0)
+  await page.fill("#search", "Friday")
+  await cards.locator("[data-pattern=link]").click()
+  await cards.getByText("Copied link").waitFor()
+  assert.equal(await clipboard(page), new URL("?pattern=friday-update-bot", url).href)
+  assert.equal(await page.locator("#guide").isVisible(), true)
+  await page.click("[data-filter=primitive]")
+  assert.equal(await cards.count(), 0)
+  await page.keyboard.press("Escape")
+  await action(page, "guide")
+  assert.equal(await page.inputValue("#search"), "")
+  assert.equal(await cards.count(), 156)
+  for (const kind of ["filter", "topic", "trigger"]) {
+    assert.equal(await page.locator(`[data-${kind}=all]`).getAttribute("aria-pressed"), "true")
+  }
+  await page.click("[data-trigger=approval]")
+  assert.ok(await cards.count() > 0)
+  assert.equal(await cards.count(), await cards.filter({ hasText: "Approval-gated" }).count())
+})
+
+test("headers, controls and dialogs fit narrow and wide screens in both themes", async t => {
+  const page = await open(t)
+  for (const width of [1400, 1100, 980, 390, 320]) {
+    await page.setViewportSize({ width, height: width < 600 ? 680 : 880 })
+    for (const colorScheme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme })
+      const check = async selector => {
+        const overflow = await page.evaluate(selector => {
+          const root = document.documentElement
+          const el = document.querySelector(selector)
+          const rect = el.getBoundingClientRect()
+          return [root.scrollWidth - innerWidth, el.scrollWidth - el.clientWidth,
+            ...[...el.querySelectorAll("button, input, select, textarea")].filter(child => {
+              const box = child.getBoundingClientRect()
+              return box.width && (box.left < rect.left - 1 || box.right > rect.right + 1)
+            }).map(child => child.title || child.id)]
+        }, selector)
+        assert.deepEqual(overflow, [0, 0], selector + " at " + width + " in " + colorScheme)
+      }
+      await check("#top")
+      const header = await page.locator("#top").boundingBox()
+      const name = await page.locator("#name").boundingBox()
+      assert.ok(name.y + name.height <= header.height)
+      await action(page, "preview")
+      await check("#popup")
+      await action(page, "install")
+      await check("#popup")
+      await page.keyboard.press("Escape")
+      await action(page, "guide")
+      await check("#guide")
+      await page.keyboard.press("Escape")
+      await action(page, "play")
+      await page.click("[data-run-mode=api]")
+      await check("#playback")
+      await page.keyboard.press("Escape")
+    }
+  }
+})
+
+test("denied clipboard permission offers selectable links and preserves the filtered library", async t => {
+  const page = await open(t, 390)
+  await page.context().grantPermissions([])
+  await action(page, "share")
+  const link = page.locator("#popup textarea[readonly]:visible")
+  assert.match(await link.inputValue(), /#flow=/)
+  assert.ok(await link.evaluate(el => el.selectionStart === 0 && el.selectionEnd === el.value.length))
+  await page.keyboard.press("Escape")
+  await action(page, "guide")
+  await page.fill("#search", "Friday update bot")
+  await page.locator(".card:visible [data-pattern=link]").click()
+  assert.equal(await link.inputValue(), new URL("?pattern=friday-update-bot", url).href)
+  await page.click("#popup [data-action=close]")
+  assert.equal(await page.locator(".card:visible").count(), 1)
+})
+
+test("a deleted input stays disconnected until restored and the trigger caps inputs at eight", async t => {
+  const page = await open(t)
+  await page.locator("#palette [data-kind=manual]").click()
+  await action(page, "add-input")
+  await page.locator('[data-node="1"]').click()
+  await page.locator("[data-bind-key=input-1]").click()
+  await page.locator('[data-node="0"]').click()
+  await action(page, "remove-input-0")
+  for (let i = 0; i < 8; i++) await action(page, "add-input")
+  assert.equal(await page.locator("[data-action=add-input]").isDisabled(), true)
+  assert.equal(await page.getByLabel("Input 1 key").inputValue(), "input-2")
+  await action(page, "preview")
+  assert.match(await page.locator("#notice").innerText(), /input-1/)
+  await page.locator('[data-node="0"]').click()
+  await page.getByLabel("Input 1 key").fill("input-1")
+  await page.getByLabel("Input 1 key").fill("restored")
+  await page.getByLabel("Input 1 key").fill("INVALID")
+  await page.keyboard.press("Escape")
+  await action(page, "preview")
+  assert.match(await previewText(page), /{{restored}}/)
+})
+
+test("workspace installation passes the complete archive sources and a malformed connected decision stops playback", async t => {
+  const page = await open(t)
+  const flow = await draft(page)
+  const output = exportSkill(flow)
+  // Exercise the optional host interface with a real origin-private workspace.
+  // A faulty classifier must never implicitly select a branch.
+  await page.evaluate(() => {
+    window.__smithersMcp = {
+      async installSkill(payload) {
+        const root = await navigator.storage.getDirectory()
+        const dir = await root.getDirectoryHandle(payload.name, { create: true })
+        for (const [name, body] of Object.entries({
+          "SKILL.md": payload.markdown, "flow.ts": payload.typescript,
+          "trigger.json": JSON.stringify(payload.trigger), "draft.json": JSON.stringify(payload.draft)
+        })) {
+          const file = await dir.getFileHandle(name, { create: true })
+          const writer = await file.createWritable()
+          await writer.write(body)
+          await writer.close()
+        }
+      },
+      runStep: () => "0 or 1"
+    }
+  })
+  await action(page, "preview")
+  await action(page, "install")
+  await action(page, "mcp-install")
+  await page.locator(".export-status").filter({ hasText: "Installed to workspace" }).waitFor()
+  const files = await page.evaluate(async name => {
+    const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(name)
+    const result = {}
+    for await (const [path, file] of dir.entries()) result[path] = await (await file.getFile()).text()
+    return result
+  }, output.name)
+  assert.deepEqual(files, {
+    "SKILL.md": output.markdown, "flow.ts": exportTypeScript(flow),
+    "trigger.json": JSON.stringify(output.trigger), "draft.json": JSON.stringify(flow)
+  })
+  await page.keyboard.press("Escape")
+  await page.locator('[data-node="1"]').click()
+  await action(page, "delete")
+  await action(page, "play")
+  await page.click("[data-run-mode=mcp]")
+  await page.fill("#run-input", "Classify")
+  await page.click("#start-run")
+  await runStatus(page, "Could not determine a path")
+  assert.doesNotMatch(await page.locator("#trace").innerText(), /Taking |Request changes|Summarize review/)
+})
+
+if (!process.env.PATTERNS_URL) {
+  test("even an endpoint that reflects its authorization header cannot put the key in questions or saved results", async t => {
+    const page = await open(t)
+    const calls = []
+    // Fault injection at the HTTP boundary. No real credentials or external service.
+    const endpoint = createServer(async (req, res) => {
+      res.setHeader("Access-Control-Allow-Origin", url)
+      res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type")
+      if (req.method === "OPTIONS") return res.writeHead(204).end()
+      let body = ""
+      for await (const chunk of req) body += chunk
+      const { model } = JSON.parse(body)
+      calls.push([req.url, model, req.headers.authorization])
+      const message = { content: req.headers.authorization }
+      res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ choices: [{ message }] }))
+    })
+    await new Promise(resolve => endpoint.listen(0, "127.0.0.1", resolve))
+    t.after(() => endpoint.close())
+    await action(page, "play")
+    await page.fill("#run-input", "Check the request.")
+    await page.check("#manual-paths")
+    await page.click("[data-run-mode=api]")
+    await page.fill("#api-url", "http://127.0.0.1:" + endpoint.address().port + "/v1/")
+    await page.fill("#api-model", "reflection-test")
+    await page.fill("#api-key", "test-reflected-secret")
+    await page.click("#start-run")
+    await page.locator("#trace .question").waitFor()
+    assert.match(await page.locator("#trace .question").innerText(), /Bearer \[redacted\]/)
+    await page.locator(".question button").first().click()
+    await runStatus(page, "Completed")
+    assert.deepEqual(calls, Array(2).fill(["/v1/chat/completions", "reflection-test", "Bearer test-reflected-secret"]))
+    const [file] = await Promise.all([page.waitForEvent("download"), page.click("#save-run")])
+    assert.doesNotMatch(readFileSync(await file.path(), "utf8"), /test-reflected-secret|reflection-test|127\.0\.0\.1/)
+  })
+}

@@ -1,4 +1,4 @@
-import { connectionError, outputKey, reference, sources } from "./flow.mjs"
+import { connectionError, outputKey, reference, sources, usedKeys, walk } from "./flow.mjs"
 import { esc, icon } from "./icons.mjs"
 
 export function bindings(flow, step, nodes) {
@@ -6,7 +6,9 @@ export function bindings(flow, step, nodes) {
   if (!prior.length) return ""
   return `<div class="bindings">
     <strong>Insert output</strong><small>Click or drag into the prompt</small>
-    <div>${prior.map(source => {
+    <div>${(flow.trigger.inputs ?? []).map(item =>
+      `<button draggable="true" data-bind-key="${esc(item.key)}" title="{{${esc(item.key)}}}">${icon("manual", 15)}<span>${esc(item.label)}</span></button>`
+    ).join("")}${prior.map(source => {
       const index = nodes.findIndex(n => n.step === source)
       return `<button draggable="true" data-bind="${index}" title="${esc(source.name)}">${icon("flow", 15)}<span>${esc(source.name)}</span></button>`
     }).join("")}</div>
@@ -14,9 +16,16 @@ export function bindings(flow, step, nodes) {
 }
 
 export function highlight(flow, selected, nodes) {
-  for (const port of document.querySelectorAll("[data-output], [data-bind]")) {
-    const key = outputKey(nodes[port.dataset.output ?? port.dataset.bind].step)
-    port.classList.toggle("connected", !!key && !!selected?.text.includes("{{" + key + "}}"))
+  for (const el of document.querySelectorAll("[data-node]")) {
+    const step = nodes[el.dataset.node]?.step
+    const broken = !!step && !!connectionError(flow, step)
+    el.classList.toggle("invalid", broken)
+  }
+  const referenced = key => !!key && !!selected?.text.includes("{{" + key + "}}")
+  const named = flow.trigger.inputs?.some(item => referenced(item.key))
+  for (const port of document.querySelectorAll("[data-output], [data-bind], [data-bind-key]")) {
+    const key = port.dataset.bindKey ?? outputKey(nodes[port.dataset.output ?? port.dataset.bind].step)
+    port.classList.toggle("connected", referenced(key) || (port.dataset.output === "0" && !!named))
   }
   const wireLayer = document.querySelector(".wires")
   wireLayer?.querySelectorAll(".connection").forEach(path => path.remove())
@@ -40,37 +49,41 @@ export function highlight(flow, selected, nodes) {
 export function connect(current, checkpoint, update, notify) {
   let source, hover
   const field = "#inspector textarea[data-field=text]"
-  function insert(index, node) {
+  function insert({ output, bind, bindKey }, node) {
     const { flow, selected, nodes } = current()
-    const from = nodes[index].step
+    const from = bindKey ? flow.trigger : nodes[output ?? bind].step
     const to = node ? nodes[node.dataset.node].step : selected
     if (!sources(flow, to).includes(from)) return notify("Choose a later block on the same path.")
     const input = document.querySelector(field)
     const start = node ? to.text.length : input.selectionStart
     const end = node ? start : input.selectionEnd
-    const space = node && start && !/\s$/.test(to.text) ? " " : ""
+    const before = to.text.slice(0, start), afterText = to.text.slice(end)
+    const lead = start > 0 && !/\s$/.test(before) ? " " : ""
+    const trail = afterText.length > 0 && !/^\s/.test(afterText) ? " " : ""
     checkpoint()
-    const token = space + reference(flow, from)
-    to.text = to.text.slice(0, start) + token + to.text.slice(end)
-    update(to)
+    const ref = bindKey ? "{{" + bindKey + "}}" : reference(flow, from)
+    const token = lead + ref + trail
+    to.text = before + token + afterText
+    update(to, false)
     const editor = document.querySelector(field)
     editor.focus()
-    editor.setSelectionRange(start + token.length, start + token.length)
+    const caret = start + lead.length + ref.length
+    editor.setSelectionRange(caret, caret)
   }
   document.addEventListener("click", e => {
-    const bind = e.target.closest("[data-bind]")
-    if (bind) insert(bind.dataset.bind)
+    const bind = e.target.closest("[data-bind], [data-bind-key]")
+    if (bind) insert(bind.dataset)
     const port = e.target.closest("[data-output]")
     if (port) {
-      if (current().selected) insert(port.dataset.output)
+      if (current().selected) insert(port.dataset)
       else notify("Select a later block or drag this output onto it.")
     }
   })
   document.addEventListener("dragstart", e => {
-    const el = e.target.closest("[data-output], [data-bind]")
+    const el = e.target.closest("[data-output], [data-bind], [data-bind-key]")
     if (!el) return
-    source = el.dataset.output ?? el.dataset.bind
-    e.dataTransfer.setData("application/x-smithers-output", source)
+    source = el.dataset
+    e.dataTransfer.setData("application/x-smithers-output", source.bindKey ?? source.output ?? source.bind)
     e.dataTransfer.effectAllowed = "copy"
   })
   function reset() {
@@ -94,4 +107,36 @@ export function connect(current, checkpoint, update, notify) {
     if (node || e.target.matches(field)) insert(source, node)
     reset()
   })
+}
+
+// Keep the draft valid even while a key is being replaced in the inspector.
+export function addInput(flow) {
+  const inputs = flow.trigger.inputs ??= []
+  const taken = usedKeys(flow)
+  let n = 1
+  while (taken.has("input-" + n)) n++
+  inputs.push({ key: "input-" + n, label: "Input " + n })
+}
+
+export function editInput(flow, el, checkpoint) {
+  const field = el.dataset.inputField
+  const inputs = flow.trigger.inputs
+  const item = inputs[el.closest("[data-input-index]").dataset.inputIndex]
+  const value = el.value
+  const duplicate = field === "key" && (value === "input" ||
+    [...inputs, ...walk(flow.steps)].some(other => other !== item && other.key === value))
+  const message = duplicate ? "Choose a unique key." :
+    field === "key" && !/^[a-z0-9-]+$/.test(value) ? "Use a–z, 0–9 and hyphens." :
+    !value.trim() ? "Enter a label." : ""
+  document.querySelector(".named-inputs [role=alert]").textContent = message
+  el.setAttribute("aria-invalid", String(!!message))
+  if (message) return
+  checkpoint(el)
+  if (field === "key") {
+    for (const step of walk(flow.steps)) {
+      step.text = step.text.replaceAll("{{" + item.key + "}}", "{{" + value + "}}")
+    }
+  }
+  item[field] = value
+  return true
 }

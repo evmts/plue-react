@@ -6,7 +6,11 @@ import { readFileSync } from "node:fs"
 import { readCatalog } from "./catalog.mjs"
 import { patternFlow } from "./site/patterns.mjs"
 import { describe, proposal } from "./site/generate.mjs"
-import { block, caption, cloneStep, exportSkill, insert, problem, readDraft, reference, resolve, skillName, sources, templates, types, walk } from "./site/flow.mjs"
+import { block, caption, cloneStep, diagnose, exportSkill, insert, problem, readDraft, reference, resolve, skillName, sources, templates, types, walk } from "./site/flow.mjs"
+import { buildZip, exportTypeScript, installCommand, installTargets, skillBundleZip } from "./site/codegen.mjs"
+import { decodeFlow, encodeFlow, patternSlug, patternUrl, readUrlFlow, shareUrl } from "./site/share.mjs"
+import { importSkill } from "./site/import-skill.mjs"
+import { tagCard, TOPICS, TRIGGER_FILTERS } from "./site/catalog-tags.mjs"
 import { draw } from "./site/canvas.mjs"
 import { settings } from "./site/panels.mjs"
 
@@ -369,4 +373,194 @@ test("trigger phrases keep their actions, and ambiguous schedules and PR events 
   assert.throws(() => describe("Every Friday at 9am PST, post a report"), /UTC/)
   assert.throws(() => describe("When a PR is merged, deploy to staging"), /pull request/)
   for (const card of cards) assert.deepEqual(describe(card.name, cards), roundtrip(patternFlow(card)))
+})
+
+test("exportSkill avoids lone surrogates, rejects flow-name newlines, trims bold headings and drops orphaned keys", () => {
+  // Surrogate pair straddling index 899/900
+  const emojiFlow = templates.research()
+  const prefixLen = `Run ${emojiFlow.name} when requested. Expected input — `.length
+  emojiFlow.trigger.text = "a".repeat(899 - prefixLen) + "🚀" + "b".repeat(50)
+  const descLine = exportSkill(emojiFlow).markdown.split("\n")[2]
+  const parsedDesc = JSON.parse(descLine.slice(13))
+  assert.equal(parsedDesc.isWellFormed(), true, "description must not contain lone UTF-16 surrogates")
+  assert.ok(parsedDesc.endsWith("🚀"))
+
+  // Flow name containing newline is rejected by diagnose/problem
+  const badName = templates.review()
+  badName.name = "Review\n## Injected"
+  assert.equal(diagnose(badName).field, "flow-name")
+  assert.throws(() => exportSkill(badName))
+
+  // Trimmed names/roles/labels, normalized CRLF, no trailing spaces on blank lines
+  const messy = templates.review()
+  messy.steps[0].name = " Review changes "
+  messy.steps[0].role = " Reviewer "
+  messy.steps[0].text = "Line one.\r\n\r\nLine two."
+  messy.steps[1].labels = [" Yes ", " No "]
+  const { markdown } = exportSkill(messy)
+  assert.ok(markdown.includes("1. **Review changes**\n"))
+  assert.ok(markdown.includes("Act as Reviewer. Line one.\n\n   Line two."))
+  assert.ok(markdown.includes("- **Yes**\n"))
+  assert.doesNotMatch(markdown, /\r/)
+
+  // Orphaned key (created then unreferenced) is not emitted in SKILL.md
+  const orphan = templates.review()
+  reference(orphan, orphan.steps[0])
+  assert.ok(orphan.steps[0].key)
+  const cleanMd = exportSkill(orphan).markdown
+  assert.doesNotMatch(cleanMd, /save the result as/)
+  assert.doesNotMatch(cleanMd, /Save the trigger data/)
+
+  // CLI without arguments prints usage and exits 1
+  const cli = fileURLToPath(new URL("./export.mjs", import.meta.url))
+  assert.throws(() => execFileSync(process.execPath, [cli], { encoding: "utf8", stdio: "pipe" }), err => {
+    assert.equal(err.status, 1)
+    assert.match(err.stderr, /Usage:/)
+    return true
+  })
+})
+
+test("skill frontmatter, named trigger inputs, and structured output formats round-trip cleanly", () => {
+  const flow = templates.review()
+  flow.trigger = block("manual", "Review request", {
+    text: "Supply a repo and PR diff.",
+    inputs: [
+      { key: "repo", label: "Repository" },
+      { key: "pr-diff", label: "Pull request diff" }
+    ]
+  })
+  flow.skill = {
+    allowedTools: "Read Grep Glob",
+    capabilities: ["fs.read", "git.read"],
+    model: "claude-sonnet-4-6",
+    disableModelInvocation: true
+  }
+  flow.steps[0].text = "Review {{pr-diff}} in {{repo}}."
+  flow.steps[0].format = "json"
+  flow.steps[0].fields = "summary, blocking, files"
+  flow.steps[1].lists[0][0].format = "verdict"
+  flow.steps[1].lists[0][0].fields = "request-changes, approve, comment"
+
+  const restored = roundtrip(flow)
+  assert.equal(problem(restored), undefined)
+  const exported = exportSkill(restored)
+  assert.match(exported.markdown, /allowed-tools: "Read Grep Glob"/)
+  assert.match(exported.markdown, /capabilities:\n {2}- "fs\.read"\n {2}- "git\.read"/)
+  assert.match(exported.markdown, /model: "claude-sonnet-4-6"/)
+  assert.match(exported.markdown, /disable-model-invocation: true/)
+  assert.match(exported.markdown, /Named inputs: `repo` \(Repository\), `pr-diff` \(Pull request diff\)\./)
+  assert.match(exported.markdown, /Return valid JSON with keys: summary, blocking, files\./)
+  assert.match(exported.markdown, /Return one verdict \(request-changes \| approve \| comment\) with brief evidence\./)
+
+  // Re-importing the exported SKILL.md preserves structure, frontmatter, named inputs, and formats
+  const reimported = importSkill(exported.markdown)
+  assert.equal(reimported.name, flow.name)
+  assert.deepEqual(reimported.skill, flow.skill)
+  assert.deepEqual(reimported.trigger.inputs, flow.trigger.inputs)
+  assert.equal(reimported.steps[0].format, "json")
+  assert.equal(reimported.steps[0].fields, "summary, blocking, files")
+  assert.equal(exportSkill(reimported).markdown, exported.markdown)
+})
+
+test("all 156 patterns round-trip through SKILL.md import, Smithers TS codegen, install commands, ZIP, and tags", () => {
+  for (const section of catalog.sections) {
+    for (const card of section.items) {
+      const flow = patternFlow(card)
+      const exported = exportSkill(flow)
+      const reimported = importSkill(exported.markdown)
+      assert.equal(problem(reimported), undefined, `reimported ${card.name}`)
+      assert.equal(reimported.name, flow.name, card.name)
+      assert.equal(reimported.trigger.kind, flow.trigger.kind, card.name)
+      assert.equal(reimported.steps.length, flow.steps.length, card.name)
+
+      const ts = exportTypeScript(flow)
+      assert.match(ts, /Flow\.make\(/, card.name)
+      assert.match(ts, /Trigger\.bind\(/, card.name)
+
+      const tagged = tagCard(card, section.key)
+      assert.ok(TOPICS.some(t => t.key === tagged.topic), card.name)
+      assert.ok(TRIGGER_FILTERS.some(t => t.key === tagged.triggerGroup), card.name)
+    }
+  }
+
+  // Install commands avoid heredoc delimiter collisions and target all 4 agent paths
+  const sample = exportSkill(pattern("Friday update bot"))
+  sample.markdown += "\nSMITHERS_SKILL_EOF\n"
+  for (const key of Object.keys(installTargets)) {
+    const cmd = installCommand(sample, key)
+    assert.match(cmd, /SMITHERS_SKILL_EOF_2/)
+    assert.ok(cmd.includes(`${sample.name}/SKILL.md`))
+  }
+
+  // ZIP archive has valid local/central/EOCD signatures and includes SKILL.md + trigger + flow.ts
+  const ts = exportTypeScript(pattern("Friday update bot"))
+  const zip = skillBundleZip(exportSkill(pattern("Friday update bot")), ts)
+  assert.equal(zip[0], 0x50)
+  assert.equal(zip[1], 0x4b)
+  const text = new TextDecoder().decode(zip)
+  assert.ok(text.includes("friday-update-bot/SKILL.md"))
+  assert.ok(text.includes("friday-update-bot/friday-update-bot.trigger.json"))
+  assert.ok(text.includes("friday-update-bot/flow.ts"))
+  assert.ok(buildZip([{ path: "a.txt", content: "hi" }]).length > 40)
+})
+
+test("arbitrary third-party SKILL.md imports cleanly into an editable flow", () => {
+  const external = [
+    "---",
+    "name: release-notes",
+    "description: Draft release notes from git commits.",
+    "allowed-tools: Bash Read",
+    "---",
+    "",
+    "# Release notes",
+    "",
+    "## Collect commits",
+    "Run git log since the previous tag.",
+    "",
+    "## Human approval",
+    "Ask a maintainer to approve the changelog before publishing.",
+    "",
+    "## Final output",
+    "Return formatted Markdown release notes."
+  ].join("\n")
+  const draft = importSkill(external)
+  assert.equal(draft.name, "Release notes")
+  assert.equal(draft.skill.allowedTools, "Bash Read")
+  assert.deepEqual(draft.steps.map(s => s.kind), ["tool", "approve", "output"])
+  assert.equal(problem(draft), undefined)
+})
+
+test("share URLs round-trip compressed drafts and resolve pattern permalinks safely", async () => {
+  const flow = pattern("Friday update bot")
+  const encoded = await encodeFlow(flow)
+  const decoded = await decodeFlow(encoded)
+  assert.deepEqual(decoded, roundtrip(flow))
+
+  const url = await shareUrl(flow, "https://patterns.smithers.sh/")
+  const parsed = new URL(url)
+  const fromShare = await readUrlFlow(parsed, cards)
+  assert.equal(fromShare.source, "shared")
+  assert.deepEqual(fromShare.flow, roundtrip(flow))
+
+  const pUrl = patternUrl("Friday update bot", "https://patterns.smithers.sh/")
+  assert.equal(new URL(pUrl).searchParams.get("pattern"), patternSlug("Friday update bot"))
+  const fromPattern = await readUrlFlow(new URL(pUrl), cards)
+  assert.equal(fromPattern.source, "pattern")
+  assert.equal(fromPattern.flow.name, "Friday update bot")
+
+  await assert.rejects(() => decodeFlow("bad"))
+})
+
+test("CLI supports --ts, --install, and --from-skill", () => {
+  const flow = templates.digest()
+  const cli = fileURLToPath(new URL("./export.mjs", import.meta.url))
+  const run = (input, ...args) => execFileSync(process.execPath, [cli, "-", ...args], { input, encoding: "utf8" })
+  const ts = run(JSON.stringify(flow), "--ts")
+  assert.equal(ts, exportTypeScript(flow))
+  const cmd = run(JSON.stringify(flow), "--install", "claude")
+  assert.ok(cmd.includes(".claude/skills/weekly-digest/SKILL.md"))
+  const md = exportSkill(flow).markdown
+  const round = readDraft(run(md, "--from-skill", "--draft"))
+  assert.equal(round.name, flow.name)
+  assert.equal(round.steps.length, flow.steps.length)
 })

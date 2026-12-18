@@ -1,0 +1,70 @@
+import { TOPICS, TRIGGER_FILTERS, tagCard } from "./catalog-tags.mjs"
+import { esc, icon } from "./icons.mjs"
+
+// Classify the catalog once, when the library first opens.
+export function library(guide, cards) {
+  const search = guide.querySelector("#search")
+  const groups = { filter: ".filters", topic: "#topics", trigger: "#triggers" }
+  const pills = (kind, options) => {
+    guide.querySelector(groups[kind]).innerHTML = options.map(({ key, label }) =>
+      `<button data-${kind}="${key}">${esc(label)}</button>`).join("")
+  }
+  pills("topic", TOPICS)
+  pills("trigger", TRIGGER_FILTERS)
+  const labels = new Map([...TOPICS, ...TRIGGER_FILTERS].map(({ key, label }) => [key, label]))
+  const entries = [...guide.querySelectorAll(".card")].map(el => {
+    const tags = tagCard(cards[el.dataset.index], el.dataset.kind)
+    const triggers = [tags.triggerGroup]
+    if (tags.hasApproval) triggers.push("approval")
+    el.querySelector(".badges").innerHTML = [tags.topic, ...triggers].map(key =>
+      `<span>${esc(labels.get(key))}</span>`).join("")
+    el.querySelector("[data-pattern=link]").innerHTML = icon("link", 15) + "Copy link"
+    return { el, topic: tags.topic, triggers }
+  })
+  const active = {}
+  function apply() {
+    const query = search.value.trim().toLowerCase()
+    let visible = 0
+    for (const { el, topic, triggers } of entries) {
+      el.hidden = (active.filter !== "all" && active.filter !== el.dataset.kind) ||
+        (active.topic !== "all" && active.topic !== topic) ||
+        (active.trigger !== "all" && !triggers.includes(active.trigger)) ||
+        !el.dataset.search.includes(query)
+      if (!el.hidden) visible++
+    }
+    for (const section of guide.querySelectorAll(".section")) {
+      section.hidden = !section.querySelector(".card:not([hidden])")
+    }
+    guide.querySelector("#visible-count").textContent = visible + (visible === 1 ? " pattern" : " patterns")
+    guide.querySelector("#empty").style.display = visible ? "none" : "block"
+    guide.scrollTop = 0
+  }
+  function choose(kind, key) {
+    active[kind] = key
+    for (const button of guide.querySelectorAll(groups[kind] + " button")) {
+      const selected = button.dataset[kind] === key
+      button.classList.toggle("active", selected)
+      button.setAttribute("aria-pressed", String(selected))
+    }
+  }
+  for (const [kind, selector] of Object.entries(groups)) {
+    guide.querySelector(selector).onclick = event => {
+      const button = event.target.closest("button")
+      if (!button) return
+      choose(kind, button.dataset[kind])
+      apply()
+    }
+  }
+  search.oninput = apply
+  return insertOnly => {
+    search.value = ""
+    for (const kind of Object.keys(groups)) {
+      choose(kind, "all")
+      guide.querySelector(groups[kind]).scrollLeft = 0
+    }
+    apply()
+    guide.classList.toggle("insert-only", insertOnly)
+    guide.showModal()
+    search.focus()
+  }
+}

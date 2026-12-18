@@ -51,7 +51,7 @@ export function compose(cards, load) {
       if (!field.matches(".cache")) field.disabled = value
     }
     if (!value && ai.checked) find(".model-info").innerHTML = modelNotice()
-    create.textContent = value ? "Stop" : "Generate draft"
+    create.innerHTML = value ? "Stop" : icon("spark") + "Generate draft"
   }
   prompt.oninput = ai.onchange = reset
   find(".heading button").onclick = () => dialog.close()

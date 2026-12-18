@@ -16,7 +16,7 @@ const Run = Action.make("patterns/Step", {
   error: Schema.String
 })
 
-export function plan(steps, input) {
+export function plan(steps, input, initialValues = {}) {
   const scope = { run: crypto.randomUUID(), implementationVersion: "play/v1" }
   let position = 0
   const bind = (source, body) => Node.bindPlanned(source, Node.capture({ ...scope, position: ++position }, body))
@@ -70,13 +70,13 @@ export function plan(steps, input) {
     }
     return result
   }
-  const body = sequence(steps, Node.succeed(JSON.stringify({ value: input, values: { input } })))
+  const body = sequence(steps, Node.succeed(JSON.stringify({ value: input, values: { ...initialValues, input } })))
   return { body, steps: order }
 }
 
-export async function execute(steps, input, action, signal) {
+export async function execute(steps, input, action, signal, initialValues = {}) {
   signal.throwIfAborted()
-  const compiled = plan(steps, input)
+  const compiled = plan(steps, input, initialValues)
   const program = Flow.make("patterns/Play", {
     payload: { id: Schema.String }, success: Schema.String, error: Schema.String,
     idempotencyKey: ({ id }) => id,

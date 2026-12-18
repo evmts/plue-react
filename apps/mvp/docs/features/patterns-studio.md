@@ -5,7 +5,10 @@ and name the flow. Choose a trigger, then drag steps onto a connector or a block
 Dropping on a block inserts after it. The **+** buttons also work by keyboard
 or touch. Select a block to edit its instructions, move it with its contents,
 duplicate it or remove it. Search **Patterns** for any of the 156 examples.
-**Open flow** replaces the whole draft, including the trigger. **Insert steps**
+Filter by category, topic and trigger together. **Approval-gated** finds
+patterns that ask for a decision, whatever starts them. **Copy link** shares
+the original example. **Open flow** replaces the
+whole draft, including the trigger. **Insert steps**
 keeps your trigger and inserts the example after the selection. To choose an
 exact location, including inside a path, use **+ → Insert pattern**. Each copy
 is independent. Rename paths, add up to six and remove empty extra paths in
@@ -19,9 +22,22 @@ same path are available. After a group, use the group's combined result.
 Move or delete a source and the editor flags broken connections before export.
 The skill instructs the agent to substitute each named output once.
 
-The browser keeps one local draft. **Templates → Save draft** and **Open draft**
-transfer editable JSON. Undo restores a replaced draft during the current
-session. Drafts and prompts stay on the device. Keep credentials out of them.
+Select a manual trigger and choose **Add input** for up to eight named
+values. Give each a label and a unique lowercase key using letters, digits
+and hyphens. Click or drag its chip into a later prompt. **Expected output**
+adds a checklist, JSON keys or verdict choices to an instruction. Use
+**Skill settings** beside the flow name to set allowed tools, capabilities,
+a preferred model or to disable automatic model invocation.
+
+The browser keeps one local draft. **Templates → Save draft** downloads
+editable JSON. Use **Open draft** or drop a JSON draft or Markdown file on
+the canvas. **Import SKILL.md** also accepts pasted text. Check the resulting
+blocks before using a third-party skill. Studio infers steps from its headings
+and lists. Undo restores a replaced draft during the current session.
+
+**Share** copies a URL containing the whole draft in its fragment. Anyone
+with the link can read it. Keep credentials and private material out of
+shared flows. Opening a link preserves the local draft until an edit.
 
 ## Generate an editable draft
 
@@ -40,15 +56,25 @@ the proposed workflow.
 
 ## Run a workflow in the editor
 
-Choose **Play**, supply a single trigger input (for example, a diff), and
-select **Start run**. The canvas marks the active steps. Expand a row to see
-the result. **Choose paths and loop decisions myself** overrides the model
+Choose **Play**, supply the trigger input and select **Start run**. With
+named inputs, fill in each value. Additional freeform input is optional.
+The canvas marks the active steps. Expand a row to see the result.
+**Choose paths and loop decisions myself** overrides the model
 for routing. Approval requires a person's decision. Declining stops the run.
 For a tool block, run the authorized tool separately and paste its result.
 The editor has no shell, repository connection or publishing permissions.
 
-Model steps use Qwen 2.5 0.5B Instruct on the device. Allow about 492 MB
-for the model download plus working memory. The first model step downloads
+**Dry run (instant)** previews each resolved prompt without downloading a
+model. Choose paths yourself. Enable **Pause on model steps** to edit the
+simulated output passed to later steps.
+
+**API / Ollama** sends prompts to your OpenAI-compatible endpoint. Supply
+the base URL and model, plus a key if required. These settings stay in
+session storage for this tab and are excluded from saved drafts and run
+downloads. **Connected agent** appears when a host provides model execution.
+
+The default **On-device AI** uses Qwen 2.5 0.5B Instruct. Allow about
+492 MB for the model download plus working memory. The first model step downloads
 pinned weights from Hugging Face and integrity-checked wllama from jsDelivr.
 Select **Keep model** before the first use to cache weights across visits.
 By default they stay in the tab. Short inputs work best with this model's
@@ -70,7 +96,13 @@ directory. For Smithers, use a registered skill library, for example
 with the expected input. Supply any tools and permissions in the host. A skill
 does not grant itself permissions.
 
-The result is one Smithers Markdown prompt flow. The agent follows the ordered
+Use **Install** to copy a command for Claude Code, Codex, Antigravity or
+Smithers. Check the destination before running it in the project directory.
+A connected host can also offer **Install to workspace**. **Smithers TS**
+provides a typed `flow.ts` for implementing actions. **Download ZIP** packages
+the Markdown, TypeScript and any non-manual trigger together.
+
+The Markdown file is one Smithers prompt flow. The agent follows the ordered
 instructions, including which branch to take, where to seek approval, when to
 stop repeating and how to combine independent results. Parallel execution
 depends on the agent host. Treat approvals in a prompt as instructions to the
