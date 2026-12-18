@@ -3,6 +3,7 @@ import { canonicalSlug } from "../../src/protocol/Repository.ts"
 import type { cloudGifts } from "./Gifts.ts"
 import { CLOUD_FORK_HOURLY_MICRO_USD, CLOUD_FORK_RATE_HEADER } from "../../../mvp/src/features/billing/contract.ts"
 import { Effect } from "effect"
+import { logCloudOutcome, logRequestOutcome } from "../RequestTelemetry.ts"
 import { authenticatePersonMergeRequest, authenticateRequest, type AuthConfig } from "../Auth.ts"
 import type { HubCore } from "../HubCore.ts"
 import type { Sandbox, User } from "../../src/protocol/Schemas.ts"
@@ -71,7 +72,8 @@ export function cloudSessions<R>({ gifts, sql, auth, secret, hub, now, schedule,
       if (result.status === 402 || result.status === 403) return result.status
       return result.status === 200 && (await result.json() as { ok?: boolean }).ok ? 200 : 503
     }, catch: () => new Error("Wallet unavailable"),
-  }).pipe(Effect.orElseSucceed(() => 503))
+  }).pipe(Effect.orElseSucceed(() => 503), Effect.tap(status => Effect.sync(() =>
+    logCloudOutcome(used === null ? "wallet_hold" : "wallet_settlement", status === 200 ? "success" : status === 402 ? "quota" : status === 403 ? "policy" : "infrastructure", now() - (used === null ? r.created : r.ended ?? r.created)))))
   const arm = () => Effect.promise(async () => {
     const next = sql.exec("SELECT min(due) AS due FROM sh_cloud").toArray()[0]?.due
     if (typeof next === "number") await schedule(Math.max(now() + 1000, next))
@@ -134,7 +136,10 @@ export function cloudSessions<R>({ gifts, sql, auth, secret, hub, now, schedule,
   const sweep = () => Effect.gen(function* () {
     const due = sql.exec("SELECT id FROM sh_cloud WHERE due<=? ORDER BY due LIMIT 8", now()).toArray()
     if (due.length) yield* Effect.promise(() => schedule(now() + 15000))
-    yield* Effect.forEach(due, row => Effect.result(reconcile(String(row.id))), { concurrency: 4 })
+    yield* Effect.forEach(due, row => Effect.result(reconcile(String(row.id))).pipe(Effect.tap(outcome => Effect.sync(() => {
+      const r = get(String(row.id))
+      if (r) logCloudOutcome("stop", outcome._tag === "Failure" ? "infrastructure" : r.phase === "closed" ? "success" : "pending", now() - (r.ended ?? r.created))
+    }))), { concurrency: 4 })
     yield* arm()
   })
   const stopped = (id: string) => Effect.gen(function* () {
@@ -143,7 +148,9 @@ export function cloudSessions<R>({ gifts, sql, auth, secret, hub, now, schedule,
   const status = (r: Reservation) => ({ id: boxId(r), phase: r.phase, source: r.source,
     ...(r.giftId !== undefined ? { sponsored: true } : {}),
     until: r.phase === "running" ? expires(r) : null })
-  const route = (request: Request) => Effect.gen(function* () {
+  const route = (request: Request) => Effect.suspend(() => {
+    const started = Date.now()
+    return Effect.gen(function* () {
     const url = new URL(request.url)
     const path = url.pathname
     // Billing callbacks and outstanding payments must survive a pause in new machine admission.
@@ -299,6 +306,7 @@ export function cloudSessions<R>({ gifts, sql, auth, secret, hub, now, schedule,
       yield* arm()
       return response(201, status(cur))
     }).pipe(Effect.ensuring(Effect.sync(() => { booting.delete(id) })))
+    }).pipe(Effect.tap(res => Effect.sync(() => logRequestOutcome("cloud_http", request, res.status, started))))
   })
   return { route, active, sweep, stopped, get }
 }

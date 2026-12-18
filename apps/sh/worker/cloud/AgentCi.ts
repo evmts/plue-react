@@ -3,6 +3,7 @@ import type { GiftFunding } from "./Gifts.ts"
 import { ciViews, relay } from "./CiView.ts"
 import { CLOUD_FORK_INSTANCE } from "../../../mvp/src/features/billing/contract.ts"
 import { Effect } from "effect"
+import { logCloudOutcome } from "../RequestTelemetry.ts"
 import type { SandboxExecResponse } from "../../src/protocol/Schemas.ts"
 import { canonicalSlug } from "../../src/protocol/Repository.ts"
 import { digest, type Sql } from "./Cache.ts"
@@ -179,11 +180,15 @@ export function agentCi({ sql, transaction, plans, now, active, background, gift
     revision: () => Effect.Effect<number, Error>,
     execute: (command: string) => Effect.Effect<SandboxExecResponse, Error>) => Effect.gen(function* () {
     const generation = yield* revision()
-    if (!Number.isSafeInteger(generation) || generation < 0) return yield* Effect.fail(new Error("Workspace revision unavailable."))
+    if (!Number.isSafeInteger(generation) || generation < 0) {
+      logCloudOutcome("agent_ci", "infrastructure")
+      return yield* Effect.fail(new Error("Workspace revision unavailable."))
+    }
     const fork = active(box)
     const start = now()
     if (!fork?.started || !fork.owner.personId || actor !== fork.owner.id ||
       !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(requestId)) {
+      logCloudOutcome("agent_ci", "policy")
       return yield* Effect.fail(new Error("A running prepaid fork and UUID request ID are required."))
     }
     const eligible = roster.filter(p => p.repo === repo && p.expiresAt > start && p.members.includes(fork.owner.personId!))
@@ -191,7 +196,10 @@ export function agentCi({ sql, transaction, plans, now, active, background, gift
     const gift = fork.giftId !== undefined
       ? giftFunding?.(fork.giftId, fork.owner.personId, repo, start) : undefined
     const grant = fork.giftId !== undefined ? gift : eligible.length === 1 ? eligible[0] : undefined
-    if (!grant) return yield* Effect.fail(new Error("No active paid team CI allocation for this repository."))
+    if (!grant) {
+      logCloudOutcome("agent_ci", "policy")
+      return yield* Effect.fail(new Error("No active paid team CI allocation for this repository."))
+    }
     const scope = digest(JSON.stringify([grant.team, repo]))
     const run = digest(JSON.stringify([box, requestId.toLowerCase()]))
     const prior = sql.exec("SELECT receipt,deadline,generation,funding FROM sh_ci_runs WHERE run=?", run).toArray()[0]
@@ -203,7 +211,10 @@ export function agentCi({ sql, transaction, plans, now, active, background, gift
     const windowEndsAt = "windowEndsAt" in grant ? grant.windowEndsAt : grant.expiresAt
     const stop = Math.min(fork.started + fork.seconds * 1000, windowEndsAt ?? Infinity)
     const seconds = Math.min(900, Math.floor((stop - start) / 1000) - 15)
-    if (seconds < 10) return yield* Effect.fail(new Error("Insufficient paid time left for CI."))
+    if (seconds < 10) {
+      logCloudOutcome("agent_ci", "quota")
+      return yield* Effect.fail(new Error("Insufficient paid time left for CI."))
+    }
     const cost = ceiling(gift ? 900 : seconds, grant.overheadMicroUsd)
     const budget = "netMicroUsd" in grant ? spendable(grant.netMicroUsd) : grant.sponsorBudget
     const budgetExpires = grant.expiresAt ?? 0
@@ -228,8 +239,12 @@ export function agentCi({ sql, transaction, plans, now, active, background, gift
         run, box, grant.fundingId, cost, deadline, runExpires, generation)
       return true
     })
-    if (!admitted) return yield* Effect.fail(new Error("CI already running or paid allocation exhausted."))
-    try { views.start(run) } catch { /* Optional observer. */ }
+    if (!admitted) {
+      logCloudOutcome("agent_ci", "quota")
+      return yield* Effect.fail(new Error("CI already running or paid allocation exhausted."))
+    }
+    logCloudOutcome("agent_ci", "pending")
+    try { views.start(run) } catch { logCloudOutcome("ci_view_start", "optional_failure") }
     const hints = classifier.priorities(scope)
     const work = Effect.gen(function* () {
       const completed = yield* Effect.result(execute(checkCommand(repo, seconds, hints, {
@@ -249,15 +264,17 @@ export function agentCi({ sql, transaction, plans, now, active, background, gift
         const output = JSON.stringify({ targets: rows.length, hits, failed: failures.length,
           failures: failures.slice(0, 20), priorityHints: hints.length })
         summary = result(response.exitCode, output, response.durationMs)
-        try { classifier.observe(scope, run, rows) } catch { /* Learning cannot change the check outcome. */ }
+        try { classifier.observe(scope, run, rows) } catch { logCloudOutcome("ci_learning", "optional_failure") }
         if (gift && response.exitCode === 0) {
-          try { onGiftCheckPassed?.(gift.fundingId, now()) } catch { /* Receipt is authoritative. */ }
+          try { onGiftCheckPassed?.(gift.fundingId, now()) } catch { logCloudOutcome("gift_check", "optional_failure") }
         }
       }
       sql.exec("UPDATE sh_ci_runs SET receipt=? WHERE run=?", JSON.stringify(summary), run)
-      try { views.finish(run, rows, rows && response ? JSON.parse(response.output).plan : undefined) } catch { /* Receipt is authoritative. */ }
+      logCloudOutcome("agent_ci", rows ? summary.exitCode === 0 ? "success" : "customer_failure" : completed._tag === "Failure" ? "infrastructure" : "interrupted", now() - start)
+      try { views.finish(run, rows, rows && response ? JSON.parse(response.output).plan : undefined) } catch { logCloudOutcome("ci_view_finish", "optional_failure") }
     })
     background(Effect.runPromise(work).catch(() => {
+      logCloudOutcome("agent_ci", "infrastructure", now() - start)
       // A dropped provider connection must never leave a successful report.
       sql.exec("UPDATE sh_ci_runs SET receipt=? WHERE run=? AND receipt IS NULL", JSON.stringify(interrupted), run)
     }))

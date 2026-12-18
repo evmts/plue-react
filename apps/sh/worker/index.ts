@@ -1,5 +1,6 @@
 import { canonicalSlug, isRepositoryOwnerRoute } from "../src/protocol/Repository.ts"
 import { requestIdOf } from "./RequestId.ts"
+import { logRequestOutcome, observedSiteBody } from "./RequestTelemetry.ts"
 
 /**
  * smithers.sh Cloudflare site Worker (`Cloudflare.Website.Vite`):
@@ -114,44 +115,21 @@ export const handleSiteRequest = async (request: Request, env: SiteEnv): Promise
           })()
       const res = await env.SH_API.fetch(forwarded)
       if (res.status === 101) {
+        logRequestOutcome("site", forwarded, res.status, started, false, requestId)
         return res
       }
-      if (res.status >= 500) {
-        console.error(
-          JSON.stringify({
-            ts: new Date().toISOString(),
-            level: "error",
-            event: "site.api_5xx",
-            requestId,
-            method: request.method,
-            path: url.pathname,
-            status: res.status,
-            durationMs: Date.now() - started,
-          }),
-        )
-      }
+      logRequestOutcome("site", forwarded, res.status, started, false, requestId)
       const outHeaders = new Headers(res.headers)
       if (!outHeaders.has("x-smithers-request-id")) {
         outHeaders.set("x-smithers-request-id", requestId)
       }
-      return new Response(res.body, {
+      return new Response(observedSiteBody(res, request, requestId, started), {
         status: res.status,
         statusText: res.statusText,
         headers: outHeaders,
       })
     } catch {
-      console.error(
-        JSON.stringify({
-          ts: new Date().toISOString(),
-          level: "error",
-          event: "site.api_exception",
-          requestId,
-          method: request.method,
-          path: url.pathname,
-          durationMs: Date.now() - started,
-          outcome: "transport_failed",
-        }),
-      )
+      logRequestOutcome("site", request, 502, started, true, requestId)
       return new Response(
         JSON.stringify({
           error: "upstream_error",

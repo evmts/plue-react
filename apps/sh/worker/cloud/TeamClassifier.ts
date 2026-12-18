@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto"
 import type { Sql } from "./Cache.ts"
+import { logCloudOutcome } from "../RequestTelemetry.ts"
 
 // One compact model per paid team and repository predicts which CI targets fail.
 // It only orders checks. Every required check still runs, so a wrong model costs time, never a result.
@@ -61,7 +62,7 @@ export function teamClassifier(sql: Sql) {
     priorities(scope: string): string[] {
       if (!opaque(scope)) return []
       let model: Model
-      try { model = load(scope) } catch { return [] } // a hint must never stop CI
+      try { model = load(scope) } catch { logCloudOutcome("ci_learning", "optional_failure"); return [] } // a hint must never stop CI
       const ranked: { label: string; score: number }[] = []
       for (const [label, [fail, ran, cost, last]] of model.targets) {
         const weight = fade(model, last)

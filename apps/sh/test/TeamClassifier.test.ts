@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { DatabaseSync, type SQLInputValue } from "node:sqlite"
-import { expect, it } from "vitest"
+import { expect, it, vi } from "vitest"
 import type { Sql } from "../worker/cloud/Cache.ts"
 import { teamClassifier } from "../worker/cloud/TeamClassifier.ts"
 
@@ -225,4 +225,21 @@ it("finds failures sooner than the normal order in a backtest", () => {
   expect(learned / counted).toBeLessThan(normal / counted / 4)
   // The target fixed at run 150 no longer leads the order.
   expect(model.priorities("backtest").slice(0, 2).sort()).toEqual([labels[22], labels[31]])
+})
+
+
+it("counts optional learning read failures without persisting SQL errors or private scope", () => {
+  const { db, sql } = database()
+  const model = teamClassifier(sql)
+  db.exec("DROP TABLE cloud_ci_classifier")
+  const lines: string[] = []
+  const capture = vi.spyOn(console, "info").mockImplementation(line => { lines.push(String(line)) })
+  try {
+    expect(model.priorities("PRIVATE-SCOPE")).toEqual([])
+    expect(lines.map(line => JSON.parse(line))).toEqual([
+      { event: "cloud.outcome", stage: "ci_learning", category: "optional_failure", ageMs: 0 },
+    ])
+    expect(lines.join()).not.toContain("PRIVATE-SCOPE")
+    expect(lines.join()).not.toContain("cloud_ci_classifier")
+  } finally { capture.mockRestore(); db.close() }
 })

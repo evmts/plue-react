@@ -70,6 +70,7 @@ import { stopBudget, validStopOutcome } from "./SandboxStop.ts"
 import { HostedTerminalSession } from "./HostedTerminal.ts"
 import { forwardWaitlistJoin, isWaitlistJoin } from "./WaitlistProxy.ts"
 import { requestIdOf } from "./RequestId.ts"
+import { requestRoute, requestMethod, logRequestOutcome, logRequestFailure, responseStatus } from "./RequestTelemetry.ts"
 import { repositoryAdmission } from "./RepositoryAdmission.ts"
 import { resolveSandboxExecution, type SandboxExecutionDescriptor } from "./SandboxExecution.ts"
 import { BoxStorageIdentity, delegateStorageRequest, executionDescriptor, executionFromProps, executionProps, storageBoundaryDecision, storageBoundaryKey } from "./BoxStorageScope.ts"
@@ -268,29 +269,14 @@ const logStructured = (
   else console.log(line)
 }
 
-const errorDetails = (cause: Cause.Cause<unknown>): { errorName: string; errorMessage: string } => {
-  const squashed = Cause.squash(cause)
-  if (squashed instanceof Error) {
-    return { errorName: squashed.name || "Error", errorMessage: squashed.message }
-  }
-  return { errorName: typeof squashed, errorMessage: String(squashed) }
-}
-
 const internalErrorResponse = (
-  stage: string,
+  stage: "sh_api" | "sh_hub",
   requestId: string,
   method: string,
   path: string,
   cause: Cause.Cause<unknown>,
 ): HttpServerResponse.HttpServerResponse => {
-  const details = errorDetails(cause)
-  logStructured("error", `${stage}.unhandled_error`, {
-    requestId,
-    stage,
-    method,
-    path,
-    ...details,
-  })
+  logRequestFailure(stage, requestId, method, path, cause)
   return HttpServerResponse.raw(
     new Response(
       JSON.stringify({
@@ -537,7 +523,7 @@ export class ShBoxObject extends Cloudflare.DurableObject<ShBoxObject>()(
         }
         return session
       })).pipe(Effect.tapError(error => Effect.sync(() => {
-        logStructured("error", "sh_box.runtime_unavailable", { outcome: "failed", code: error.code ?? "runtime_unavailable" })
+        logStructured("error", "sh_box.runtime_unavailable", { outcome: "failed", code: ["sandbox_stopped", "legacy_storage_session_requires_migration", "container_unavailable", "repository_filesystem_unavailable", "repository_source_unavailable", "repository_mount_unavailable"].includes(error.code ?? "") ? error.code : "runtime_unavailable" })
       })))
 
       const runInContainer = (command: string): Effect.Effect<SandboxExecResponse, HubTransportError, RuntimeContext> => Effect.gen(function* () {
@@ -1176,8 +1162,8 @@ export const shHubObjectLive = ShHubObject.make(
 
             logStructured(webRes.status >= 500 ? "error" : "info", "sh_hub.request", {
               requestId,
-              method: request.method,
-              path: url.pathname,
+              method: requestMethod(request.method),
+              route: requestRoute(url.pathname),
               status: webRes.status,
               durationMs: Date.now() - started,
             })
@@ -1200,6 +1186,7 @@ export const shHubObjectLive = ShHubObject.make(
                 internalErrorResponse("sh_hub", requestId, request.method, url.pathname, cause),
               ),
             ),
+            Effect.tap(res => Effect.sync(() => logRequestOutcome("sh_hub", request, responseStatus(res), started, false, requestId))),
           )
         }),
       }
@@ -1912,6 +1899,7 @@ export default class ShApi extends Cloudflare.Worker<ShApi>()(
         const request = httpReq.source as Request
         const url = new URL(request.url)
         const requestId = requestIdOf(request)
+        const started = Date.now()
         const env = workerEnv as unknown as Readonly<Record<string, unknown>>
 
         return yield* Effect.gen(function* () {
@@ -1990,8 +1978,8 @@ export default class ShApi extends Cloudflare.Worker<ShApi>()(
             )
             logStructured(authRes.status >= 500 ? "error" : "info", "sh_api.auth_proxy", {
               requestId,
-              method: request.method,
-              path: url.pathname,
+              method: requestMethod(request.method),
+              route: requestRoute(url.pathname),
               status: authRes.status,
             })
             return HttpServerResponse.raw(authRes)
@@ -2097,6 +2085,7 @@ export default class ShApi extends Cloudflare.Worker<ShApi>()(
               internalErrorResponse("sh_api", requestId, request.method, url.pathname, cause),
             ),
           ),
+          Effect.tap(res => Effect.sync(() => logRequestOutcome("sh_api", request, responseStatus(res), started, false, requestId))),
         )
       }),
     }

@@ -1,6 +1,6 @@
 import { DatabaseSync, type SQLInputValue } from "node:sqlite"
 import { Effect } from "effect"
-import { expect, it } from "vitest"
+import { expect, it, vi } from "vitest"
 import { HubCore, makeMemoryHubStore } from "../worker/HubCore.ts"
 import { cloudSessions } from "../worker/cloud/Cloud.ts"
 import { digest, workspaceCache } from "../worker/cloud/Cache.ts"
@@ -156,4 +156,33 @@ it("keeps signed webhook forwarding available while lease admission is disabled"
   })))
   expect((await route("checkout")).status).toBe(503)
   expect((await route("webhook")).status).toBe(204)
+})
+
+
+it("counts handled admission and growing wallet settlement backlog without private identifiers", async () => {
+  const lines: string[] = []
+  const capture = vi.spyOn(console, "info").mockImplementation(line => { lines.push(String(line)) })
+  const captureError = vi.spyOn(console, "error").mockImplementation(line => { lines.push(String(line)) })
+  try {
+    const t = await setup({ failSettlement: true })
+    expect((await t.start({ origin: "https://private.example" })).status).toBe(401)
+    const { id } = await (await t.start()).json() as { id: string }
+    t.advance(60001)
+    await Effect.runPromise(t.cloud.stopped(id))
+    t.advance(15000)
+    await Effect.runPromise(t.cloud.sweep())
+    t.advance(15000)
+    await Effect.runPromise(t.restart().sweep())
+    const records = lines.map(line => JSON.parse(line))
+    expect(records).toEqual(expect.arrayContaining([
+      expect.objectContaining({ stage: "cloud_http", status: 401, category: "policy" }),
+      expect.objectContaining({ stage: "wallet_hold", category: "success", ageMs: 0 }),
+      expect.objectContaining({ stage: "wallet_settlement", category: "infrastructure", ageMs: 15000 }),
+      expect.objectContaining({ stage: "wallet_settlement", category: "success", ageMs: 30000 }),
+      expect.objectContaining({ stage: "stop", category: "pending", ageMs: 15000 }),
+      expect.objectContaining({ stage: "stop", category: "success", ageMs: 30000 }),
+    ]))
+    expect(lines.join()).not.toContain(id)
+    expect(lines.join()).not.toContain("private.example")
+  } finally { capture.mockRestore(); captureError.mockRestore() }
 })

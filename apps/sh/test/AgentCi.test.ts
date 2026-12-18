@@ -1,7 +1,7 @@
 import { ciViews } from "../worker/cloud/CiView.ts"
 import { DatabaseSync, type SQLInputValue } from "node:sqlite"
 import { Effect } from "effect"
-import { expect, it } from "vitest"
+import { expect, it, vi } from "vitest"
 import { agentCi, checkCommand } from "../worker/cloud/AgentCi.ts"
 import type { SandboxExecResponse } from "../src/protocol/Schemas.ts"
 
@@ -222,4 +222,32 @@ it("supports opt-in isolated SFS CoW views with mountinfo guard, EXIT cleanup, a
   expect(command).toContain('"includeDirty":true')
   expect(() => checkCommand(repo, 90, [], { isolatedSfsView: { viewId: "../escape" } })).toThrow(/Invalid isolated SFS viewId/)
   expect(() => checkCommand(repo, 90, [], { isolatedSfsView: { viewId: "bad;cmd" } })).toThrow(/Invalid isolated SFS viewId/)
+})
+
+
+it("counts optional projection failures separately from authoritative CI results and interruptions", async () => {
+  const lines: string[] = []
+  const capture = vi.spyOn(console, "info").mockImplementation(line => { lines.push(String(line)) })
+  try {
+    const t = fixture()
+    const run = t.run()
+    // Real SQLite faults, without replacing the projection implementation.
+    t.db.exec("CREATE TRIGGER reject_view BEFORE INSERT ON sh_ci_views BEGIN SELECT RAISE(FAIL, 'PRIVATE-MARKER'); END")
+    const key = crypto.randomUUID()
+    await run("a", key, record(true))
+    await t.settle()
+    expect((await run("a", key)).exitCode).toBe(1)
+    t.during(() => t.edit())
+    await run("a", crypto.randomUUID())
+    await t.settle()
+    const records = lines.map(line => JSON.parse(line))
+    expect(records).toEqual(expect.arrayContaining([
+      expect.objectContaining({ stage: "ci_view_start", category: "optional_failure" }),
+      expect.objectContaining({ stage: "agent_ci", category: "customer_failure" }),
+      expect.objectContaining({ stage: "agent_ci", category: "interrupted" }),
+    ]))
+    expect(lines.join()).not.toContain("PRIVATE-MARKER")
+    expect(lines.join()).not.toContain(key)
+    expect(records.filter(row => row.category === "customer_failure")).toHaveLength(1)
+  } finally { capture.mockRestore() }
 })
