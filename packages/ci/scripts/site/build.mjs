@@ -59,7 +59,6 @@ function landing(h, promptText) {
       h.div.class("pitch").children(
         h.h1.children(h.em.children("Fail fast"), " ", h.span.children("Reuse work")),
         h.p.class("lead").children(lead),
-        h.p.class("requirements").children("Try 10 commits in a trusted TypeScript repo on Linux with working bubblewrap."),
         h.div.class("dock").attr("id", "benchmark").children(
           promptActions(h, promptText)
         )

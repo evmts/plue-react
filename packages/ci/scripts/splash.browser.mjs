@@ -176,11 +176,10 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.equal(await page.locator("h1").innerText(), "Work with us")
   const started = performance.now()
   await page.getByRole("link", { name: "Smithers CI home" }).click()
-  await page.locator(".pitch .requirements").waitFor({ state: "visible", timeout: 2000 })
   await page.locator("#benchmark").getByRole("button", { name: "Copy Prompt", exact: true }).waitFor({ state: "visible", timeout: 2000 })
   const elapsed = performance.now() - started
-  t.diagnostic("Local navigation to visible replay requirements and copy button " + elapsed.toFixed(1) + "ms")
-  assert.ok(elapsed < 2000, "local homepage must show the requirements with the button within two seconds")
+  t.diagnostic("Local navigation to visible copy button " + elapsed.toFixed(1) + "ms")
+  assert.ok(elapsed < 2000, "local homepage must show the copy button within two seconds")
   assert.equal(await page.locator("h1").textContent(), "Fail fast Reuse work")
   assert.equal(await page.locator("h1 em").evaluate(el => getComputedStyle(el).fontStyle), "italic")
   assert.equal(await page.locator(".logo svg").getAttribute("viewBox"), "0 0 630 108")
@@ -217,9 +216,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.equal(await preview.isVisible(), false)
   assert.ok(await toggle.evaluate(el => el === document.activeElement))
   assert.equal(await page.getByRole("link", { name: "Read docs as human", exact: true }).getAttribute("href"), "/docs")
-  const scope = await page.locator(".pitch .lead").innerText()
-  assert.match(scope, /Fast, correct CI. Bring your own agent/)
-  assert.match(await page.locator(".pitch .requirements").innerText(), /trusted TypeScript repo.*Linux.*bubblewrap/)
+  assert.deepEqual(await page.locator(".pitch > p").allTextContents(), ["Fast, correct CI. Bring your own agent."])
   const example = page.locator("#demo .circuit")
   assert.ok(await example.getByRole("radiogroup", { name: "Choose a file to change" }).isVisible())
   assert.ok(await example.getByRole("region", { name: "What runs and why" }).isVisible())
@@ -385,10 +382,8 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
       const diagram = document.querySelector(".circuit").getBoundingClientRect()
       const heading = intro.querySelector("h1").getBoundingClientRect()
       const actions = intro.querySelector(".dock").getBoundingClientRect()
-      const requirements = intro.querySelector(".requirements").getBoundingClientRect()
       const scope = intro.querySelector(".lead").getBoundingClientRect()
-      return scope.height > 0 && requirements.height > 0 && scope.bottom <= requirements.top
-        && requirements.bottom <= actions.top && actions.bottom - heading.top < 620
+      return scope.height > 0 && scope.bottom <= actions.top && actions.bottom - heading.top < 620
         && diagram.top > actions.bottom && diagram.top - actions.bottom < 50
         && Math.abs(heading.left + heading.width / 2 - innerWidth / 2) < 1
     }), "Hero composition at " + width)
