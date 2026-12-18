@@ -3,7 +3,7 @@ title: CI and Cloud incident delivery and coverage
 status: done
 area: ci
 owner: codex-ci-observability
-updated: 2026-12-17
+updated: 2026-12-18
 links: ["../features/ci-monitoring.md"]
 ---
 
@@ -26,3 +26,12 @@ Repair incident delivery, independent monitoring, coverage checks, private error
 Deployment and recipient verification are separate. Confirm production log
 ingestion, a remote destination and a completed opted-in hosted smoke before
 declaring coverage. Preserve historical ambiguous mail until reconciled.
+
+## Waitlist notification evidence
+
+Tracked tagged invitations from list metadata through internal inquiry batches
+and signed delivery or failure. Preserved sender behavior, existing alert keys
+and all public probes. Tested mixed batches, duplicate intake, wrong recipients,
+late failures, observer gaps and the status page's human support links locally.
+See [waitlist checks](../features/ci-monitoring.md#waitlist-notice-checks).
+Deployment, a matched live invitation receipt and a human reply remain unverified.

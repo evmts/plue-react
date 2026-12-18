@@ -65,12 +65,14 @@ export async function renderStatus(report: Snapshot) {
           "Refresh for the latest results. Missing checks and results five minutes old or older show as unknown."
         ),
         h.p.children(
-          "The sign-in checks confirm that anonymous requests are refused. These checks don’t test payments, balances, report delivery or builds. Local replay runs independently of Smithers Cloud."
+          "Local and self-hosted CI are free. Smithers Cloud is available by private waitlist. The sign-in checks confirm that anonymous requests are refused. They don’t test waitlist notifications or builds."
         ),
         h.nav.children(
           h.a.attr("href", "/docs#report-issue").children("Report an issue"),
           " · ",
-          h.a.attr("href", "mailto:support@smithers.sh").children("Billing support"),
+          h.a.attr("href", "mailto:support@smithers.sh").children("Email support"),
+          " · ",
+          h.a.attr("href", "/contact").children("Contact form"),
           " · ",
           h.a.attr("href", "/api/status").children("View JSON")
         )

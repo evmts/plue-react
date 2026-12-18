@@ -11,7 +11,7 @@ const base32 = "0123456789abcdefghjkmnpqrstvwxyz"
 const maxBatch = 10
 type Input = {
   list(options: { prefix: string; cursor?: string; limit: number }): Promise<{
-    keys: Array<{ name: string }>
+    keys: Array<{ name: string; metadata?: { route?: string } | null }>
     list_complete: boolean
     cursor?: string
   }>
@@ -32,18 +32,19 @@ export interface Sources extends FunnelStorage, Mail {
 export type Letter = { id: string; subject: string; text: string }
 type EventRow = { id: string; at: number; kind: string; detail: string }
 type Sender = (letter: Letter) => Promise<string | { providerId: string }>
-// Read only evidence for accepted alert IDs. Missing evidence stays unknown,
+// Read only evidence for accepted batch IDs. Missing evidence stays unknown,
 // and a failure supersedes delivery even if notifications arrive out of order.
-async function reconcileWebhooks(sql: Sql, env: Sources, now: number) {
+async function reconcileWebhooks(sql: Sql, env: Sources, now: number, kind: "alert" | "inquiry") {
+  const table = kind === "alert" ? "ci_alert_receipts" : "ci_waitlist_receipts"
   if (!env.CI_STATUS.get || !env.ALERT_EMAIL_TO) return
   const rows = sql.exec<{ batch: string; provider: string; state: string }>(
-    `SELECT batch,provider,state FROM ci_alert_receipts
+    `SELECT batch,provider,state FROM ${table}
      WHERE state!='failed' AND provider!='' AND due<=? AND accepted>? ORDER BY due,rowid LIMIT 4`,
     now, now - day
   ).toArray()
   for (const row of rows) {
     if (!receiptId.test(row.provider)) continue
-    const key = await receiptKey(row.provider, env.ALERT_EMAIL_TO)
+    const key = await receiptKey(row.provider, env.ALERT_EMAIL_TO, kind)
     let state = row.state
     try {
       if (await env.CI_STATUS.get(key + ":failed") === "1") state = "failed"
@@ -52,7 +53,7 @@ async function reconcileWebhooks(sql: Sql, env: Sources, now: number) {
       // A transient KV failure must not interrupt the heartbeat or trigger a send.
     }
     const next = now + (state === "unknown" ? 2 : 15) * minute
-    sql.exec(`UPDATE ci_alert_receipts SET checked=CASE WHEN state!=? THEN ? ELSE checked END,
+    sql.exec(`UPDATE ${table} SET checked=CASE WHEN state!=? THEN ? ELSE checked END,
       state=?,due=? WHERE batch=?`, state, now, state, next, row.batch)
   }
 }
@@ -104,6 +105,9 @@ function init(sql: Sql) {
   sql.exec(`CREATE TABLE IF NOT EXISTS ci_mail(id TEXT PRIMARY KEY, subject TEXT, body TEXT,
     status TEXT, started INTEGER DEFAULT 0, due INTEGER DEFAULT 0, attempts INTEGER DEFAULT 0)`)
   sql.exec(`CREATE TABLE IF NOT EXISTS ci_alert_receipts(batch TEXT PRIMARY KEY, provider TEXT NOT NULL,
+    accepted INTEGER NOT NULL, due INTEGER NOT NULL, state TEXT DEFAULT 'unknown', checked INTEGER DEFAULT 0)`)
+  sql.exec("CREATE TABLE IF NOT EXISTS ci_waitlist(event TEXT PRIMARY KEY)")
+  sql.exec(`CREATE TABLE IF NOT EXISTS ci_waitlist_receipts(batch TEXT PRIMARY KEY, provider TEXT NOT NULL,
     accepted INTEGER NOT NULL, due INTEGER NOT NULL, state TEXT DEFAULT 'unknown', checked INTEGER DEFAULT 0)`)
   sql.exec("CREATE INDEX IF NOT EXISTS ci_recent ON ci_events(at DESC, id DESC)")
   sql.exec("CREATE INDEX IF NOT EXISTS ci_batches ON ci_events(batch, kind, at)")
@@ -179,12 +183,14 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
   async function inbox(prefix: "bug:" | "inquiry:", source: Input) {
     const cursor = read(prefix + "cursor")
     const page = await source.list({ prefix, limit: 500, ...(cursor ? { cursor } : {}) })
-    for (const { name } of page.keys) {
+    for (const { name, metadata } of page.keys) {
       if (prefix === "bug:" && /^bug:[0-9a-hjkmnp-tv-z]{26}$/.test(name)) {
         const at = [...name.slice(4, 14)].reduce((acc, c) => acc * 32 + base32.indexOf(c), 0)
         if (at >= Math.max(start - 2 * minute, now - 90 * day) && at <= now + minute) event(name, "bug", name, at)
       } else if (prefix === "inquiry:" && /^inquiry:[0-9a-f]{64}$/.test(name)) {
         event(name, "inquiry", name)
+        // Never open the inbox. Missing metadata cannot establish a waitlist signup.
+        if (metadata?.route === "invitation") sql.exec("INSERT OR IGNORE INTO ci_waitlist VALUES(?)", name)
       }
     }
     save(prefix + "cursor", page.list_complete ? "" : (page.cursor ?? ""))
@@ -500,9 +506,13 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
       const status = result === "invalid_message" || result === "unauthorized" ? "rejected" : result
       if (status === "accepted") {
         save("last-accepted", String(now))
+        const provider = typeof receipt !== "string" && receiptId.test(receipt.providerId) ? receipt.providerId : ""
         if (count("ci_events WHERE batch=? AND kind IN ('incident','recovery')", row.id)) {
-          const provider = typeof receipt !== "string" && receiptId.test(receipt.providerId) ? receipt.providerId : ""
           sql.exec("INSERT OR IGNORE INTO ci_alert_receipts(batch,provider,accepted,due) VALUES(?,?,?,?)",
+            row.id, provider, now, now + minute)
+        } else if (count("ci_events e JOIN ci_waitlist w ON w.event=e.id WHERE e.batch=?", row.id)) {
+          // Preserve inquiry batching, body and idempotency keys. Never poll customer notices via the send API.
+          sql.exec("INSERT OR IGNORE INTO ci_waitlist_receipts(batch,provider,accepted,due) VALUES(?,?,?,?)",
             row.id, provider, now, now + minute)
         }
       }
@@ -522,7 +532,8 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
     const blockedUntil = () => Number(read("receipt-denied-until") ?? 0)
     const webhook = env.ALERT_RECEIPT_SOURCE === "webhook"
     if (enabled && webhook) {
-      await reconcileWebhooks(sql, env, now)
+      await reconcileWebhooks(sql, env, now, "alert")
+      await reconcileWebhooks(sql, env, now, "inquiry")
     } else if (enabled && due.length === 0 && blockedUntil() <= now) {
       const row = sql.exec<{ batch: string; provider: string; accepted: number }>(
         `SELECT batch,provider,accepted FROM ci_alert_receipts
@@ -542,6 +553,16 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
         count(*) FILTER (WHERE state='failed') failed, count(*) FILTER (WHERE state='unknown') unconfirmed,
         min(accepted) FILTER (WHERE state='unknown') oldestUnconfirmedAt,
         max(checked) FILTER (WHERE state='delivered') lastDeliveryObservedAt FROM ci_alert_receipts`
+    ).toArray()[0]
+    // One submission per opaque key. A batch can also contain consulting receipts.
+    const waitlist = sql.exec(
+      `SELECT count(*) observed, count(DISTINCT nullif(e.batch,'')) batches,
+        count(*) FILTER (WHERE m.status='accepted') accepted,
+        count(*) FILTER (WHERE r.state='delivered') delivered,
+        count(*) FILTER (WHERE r.state='failed') failed,
+        min(e.at) FILTER (WHERE r.state IS NULL OR r.state='unknown') oldestUnconfirmedAt
+       FROM ci_waitlist w JOIN ci_events e ON w.event=e.id
+       LEFT JOIN ci_mail m ON m.id=e.batch LEFT JOIN ci_waitlist_receipts r ON r.batch=e.batch`
     ).toArray()[0]
     const queued = count("ci_mail WHERE status!='accepted'")
     const review = count("ci_mail WHERE status='review'")
@@ -565,6 +586,7 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
     const writes = JSON.parse(read("write-errors") ?? "null")
     const heartbeat = {
       sender,
+      waitlist,
       alertReceipts: { ...alertReceipts, source: webhook ? "webhook" : "api", readDenied: blockedUntil() > now },
       writeErrors: writes?.at === now ? writes : null,
       browserMeasurement: "disabled",
@@ -611,6 +633,8 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
       now - 91 * day
     )
     sql.exec("DELETE FROM ci_alert_receipts WHERE batch NOT IN (SELECT id FROM ci_mail)")
+    sql.exec("DELETE FROM ci_waitlist_receipts WHERE batch NOT IN (SELECT id FROM ci_mail)")
+    sql.exec("DELETE FROM ci_waitlist WHERE event NOT IN (SELECT id FROM ci_events)")
     return queued ? "pending" : "ok"
   }
   return {

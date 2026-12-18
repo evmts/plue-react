@@ -9,7 +9,7 @@ export { FunnelStore } from "./funnel-store.ts"
 type Bindings = Parameters<typeof funnel>[1] & {
   RESEND_WEBHOOK_SECRET?: string
   CI_STATUS?: StatusBinding & { put(key: string, value: string, options: { expirationTtl: number }): Promise<void> }
-  INQUIRIES: { put(key: string, value: string, options: { expirationTtl: number }): Promise<void> }
+  INQUIRIES: { put(key: string, value: string, options: { expirationTtl: number; metadata?: { route: "invitation" } }): Promise<void> }
   INQUIRY_LIMIT: { limit(options: { key: string }): Promise<{ success: boolean }> }
 }
 
@@ -55,7 +55,7 @@ async function receive(request: Request, env: Bindings, invite: boolean) {
   const id = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("")
   await env.INQUIRIES.put("inquiry:" + id, JSON.stringify({
     ...inquiry.entry, receivedAt: new Date().toISOString()
-  }), { expirationTtl: retention })
+  }), { expirationTtl: retention, ...(invite ? { metadata: { route: "invitation" as const } } : {}) })
   return 201
 }
 

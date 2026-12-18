@@ -70,7 +70,7 @@ test("a reader can check CI from the guides without scripts or exposing operator
   await store.put("health", "{")
   assert.equal((await api()).overall, "unknown")
   const at = Date.now()
-  const privateValue = "<b>private</b>"
+  const privateValue = "<b>private-probe-marker</b>"
   const raw = [...checks.map(row => ({ ...row, detail: privateValue })), { name: privateValue, ok: 0, ms: 12 }]
   await store.put("health", JSON.stringify({ at, checks: raw, error: privateValue }))
   assert.deepEqual(await api(), { at, checks, overall: "passing",
@@ -89,12 +89,14 @@ test("a reader can check CI from the guides without scripts or exposing operator
   assert.ok(probe?.mustContain?.length)
   const html = await (await fetch(origin + "/status")).text()
   for (const marker of probe.mustContain) assert.ok(html.includes(marker), "Missing canary marker " + marker)
-  assert.equal(await page.getByRole("link", { name: "Billing support" }).getAttribute("href"), "mailto:support@smithers.sh")
-  assert.match(await page.locator("main").innerText(), /don’t test payments/)
+  assert.equal(await page.getByRole("link", { name: "Email support" }).getAttribute("href"), "mailto:support@smithers.sh")
+  assert.equal(await page.getByRole("link", { name: "Contact form" }).getAttribute("href"), "/contact")
+  assert.match(await page.locator("main").innerText(), /private waitlist/)
+  assert.doesNotMatch(await page.locator("main").innerText(), /Billing support|\$[0-9]|checkout/i)
   assert.equal(await page.getByRole("rowheader").count(), checks.length)
   assert.equal(await page.getByRole("rowheader", { name: "Summary storage readable" }).count(), 1)
   assert.equal(await page.getByRole("cell", { name: "Passed" }).count(), checks.length)
-  assert.doesNotMatch(await page.content(), /private/)
+  assert.doesNotMatch(await page.content(), /private-probe-marker/)
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   raw[1].ok = raw[10].ok = 0
   await store.put("health", JSON.stringify({ at, checks: raw }))

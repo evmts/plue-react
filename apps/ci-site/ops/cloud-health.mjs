@@ -57,8 +57,17 @@ export function probes(raw, now, internal = false) {
       typeof r.readDenied === "boolean" &&
       (r.unconfirmed ? count(r.oldestUnconfirmedAt) && r.oldestUnconfirmedAt <= raw.at : r.oldestUnconfirmedAt === null) &&
       (r.delivered ? count(r.lastDeliveryObservedAt) && r.lastDeliveryObservedAt <= raw.at : r.lastDeliveryObservedAt === null)
+    const w = raw.waitlist
+    const validWaitlist = w && [w.observed, w.batches, w.accepted, w.delivered, w.failed].every(count) &&
+      w.batches <= w.observed && w.accepted <= w.observed && w.delivered + w.failed <= w.accepted &&
+      (!w.accepted || w.batches > 0) &&
+      (w.observed > w.delivered + w.failed
+        ? count(w.oldestUnconfirmedAt) && w.oldestUnconfirmedAt <= raw.at : w.oldestUnconfirmedAt === null)
     report.mail = { queued, review, rejected, unmirrored,
-      alertReceipts: validReceipts ? { tracked: r.tracked, delivered: r.delivered, failed: r.failed, unconfirmed: r.unconfirmed,
+      waitlist: validWaitlist ? { observed: w.observed, batches: w.batches, accepted: w.accepted, delivered: w.delivered,
+        failed: w.failed, oldestUnconfirmedAt: w.oldestUnconfirmedAt } : null,
+      alertReceipts: validReceipts ? { source: ["api", "webhook"].includes(r.source) ? r.source : "unknown",
+        tracked: r.tracked, delivered: r.delivered, failed: r.failed, unconfirmed: r.unconfirmed,
         oldestUnconfirmedAt: r.oldestUnconfirmedAt, lastDeliveryObservedAt: r.lastDeliveryObservedAt, readDenied: r.readDenied } : null,
       live: Boolean(validSender && sender.configured && !sender.held && sender.verified && sender.accepted > 0 && sender.lastAcceptedAt !== null),
       sender: validSender ? { configured: sender.configured, held: sender.held, verified: sender.verified,
@@ -278,8 +287,16 @@ export function assess(sample, previous = []) {
     flags["missing/alert-receipts"] = !receipts
     if (receipts) {
       flags["mail/delivery-failed"] = receipts.failed > 0
-      flags["mail/read-denied"] = receipts.readDenied
+      // Preserve the API cooldown as history when signed events are the active source.
+      flags["mail/read-denied"] = receipts.source !== "webhook" && receipts.readDenied
       flags["mail/unconfirmed"] = receipts.unconfirmed > 0 && sample.at - receipts.oldestUnconfirmedAt >= 2 * interval
+    }
+    const waitlist = mail.waitlist
+    flags["missing/waitlist-notices"] = !waitlist
+    if (waitlist) {
+      flags["mail/waitlist-failed"] = waitlist.failed > 0
+      flags["mail/waitlist-overdue"] = waitlist.oldestUnconfirmedAt !== null &&
+        sample.at - waitlist.oldestUnconfirmedAt >= 2 * interval
     }
     flags["mail/review"] = mail.review > 0
     flags["mail/rejected"] = mail.rejected > 0
@@ -347,6 +364,9 @@ export function record(db, sample) {
     const priorFailures = previous?.provider?.observer?.mail?.alertReceipts?.failed
     if (count(priorFailures) && sample.provider?.observer?.mail?.alertReceipts?.failed > priorFailures)
       worsened.push("mail/delivery-failed")
+    const priorWaitlist = previous?.provider?.observer?.mail?.waitlist?.failed
+    if (count(priorWaitlist) && sample.provider?.observer?.mail?.waitlist?.failed > priorWaitlist)
+      worsened.push("mail/waitlist-failed")
     const report = { ...sample, gapMs, missedSlots, open, opened, recovered, worsened, changed, lastDeploy }
     db.prepare("INSERT INTO observations VALUES (?,?)").run(slot, JSON.stringify(report))
     db.prepare("DELETE FROM observations WHERE slot <= ?").run(slot - 2016)

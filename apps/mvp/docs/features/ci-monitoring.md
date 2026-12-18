@@ -36,7 +36,8 @@ flags, durations and a sample timestamp. These are synthetic checks. An empty
 form returning 400 verifies validation. A bug service health response verifies
 reachability. Neither proves that a new customer submission can be saved.
 A registry executable declaration is no substitute for a clean Linux replay.
-The observer reads only receipt keys. It cannot classify a bug from its text.
+The observer lists only opaque receipt keys and the server's invitation tag.
+It cannot classify a bug from its text.
 
 ## Coverage and limits
 
@@ -130,14 +131,15 @@ sequence. Test in staging before changing the live sender’s monitoring.
    in source, logs, chat, CLI arguments or the sender configuration.
 2. The endpoint returns 404 without the secret. It verifies the
    [signed payload and timestamp](https://resend.com/docs/webhooks/verify-webhooks-requests)
-   before processing a single-recipient Smithers CI incident or recovery.
+   before processing a single-recipient Smithers CI incident, recovery or inquiry.
    The site stores a delivery or failure marker for 48 hours in a separate
    `resend:` key under `CI_STATUS`. The key uses a digest of provider ID and
-   recipient. The status route still reads only `health`.
-3. After validating a signed event, set `CI_OBSERVER_RESEND_WEBHOOK=true`
+   recipient. Inquiry digests include a separate kind so they cannot confirm
+   an alert. The status route still reads only `health`.
+3. After approved acceptance and signed-event verification, set `CI_OBSERVER_RESEND_WEBHOOK=true`
    for the **observer** deployment. Verify `alertReceipts.source` is
-   `webhook` in the private heartbeat. The observer checks up to four due
-   receipts per tick for 24 hours. Delayed failures override deliveries.
+   `webhook` in the private heartbeat. For 24 hours the observer checks up to four due alert
+   batches and four due waitlist batches per tick. Delayed failures override deliveries.
    A missing event remains unconfirmed. Previous API denials remain visible
    during their original cooldown. Changing the source does not replay mail.
 4. Match a consented incident and recovery with provider events and the
@@ -151,6 +153,33 @@ day and stops polling after 24 hours or a definite result. It never resends
 on a failed read. A delayed, missing or unrecognized event stays unconfirmed.
 The counts cover retained records, not historical mail sent before tracking.
 A first delivery observation does not detect later changes at the provider.
+
+### Waitlist notice checks
+
+1. Read the [private stream](#read-the-stream). Check freshness, invitation
+   write failures, inquiry inbox health, receipt source and waitlist counts.
+   A 201 means the form was stored. A healthy endpoint alone proves no signup.
+2. `observed` counts unique invitation keys first seen by the observer.
+   The server tags only `/api/invitations`. Historical untagged inquiries
+   cannot establish a signup. A zero count alone cannot establish coverage.
+   One inquiry batch can include several requests and unrelated consulting
+   entries. Only tagged requests count toward acceptance, delivery or failure.
+3. `accepted` counts requests whose internal notice the provider accepted.
+   Only a signed event for that batch and intended recipient confirms
+   delivery. API mode leaves waitlist delivery unknown. A failure supersedes
+   delivery during the reconciliation window. A missing receipt never triggers
+   another send.
+4. Escalate `missing/waitlist-notices`, `mail/waitlist-failed` or
+   `mail/waitlist-overdue` (unresolved ten minutes after first observation).
+   Check the deployed versions and active receipt source. Preserve queued
+   records. Never assume a staged version is serving or replay old mail.
+5. For customer help use the **Contact form** or **Email support** links on
+   the status page. For a read-only check, verify the destinations without
+   submitting anything. Require separate confirmation from a designated
+   human for a private reply. Keep customer content and receipt IDs private.
+
+Run `node --test apps/ci-site/resend.eval.mjs` for an offline exercise with
+local forms, an intercepted sender and signed fixtures.
 
 ### Verify installation paths
 

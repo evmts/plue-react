@@ -23,6 +23,7 @@ function sample(i = 0) {
   const at = start + i * step
   const reply = { at, checks, overall: "passing", mailMode: "live", queued: 0, review: 0, unmirrored: 0, statuses: [], sender: { configured: true, held: false, verified: true, attempted: 1, accepted: 1,
     lastAttemptAt: at, lastAcceptedAt: at, oldestOutstandingAt: null },
+    waitlist: { observed: 0, batches: 0, accepted: 0, delivered: 0, failed: 0, oldestUnconfirmedAt: null },
     alertReceipts: { tracked: 0, delivered: 0, failed: 0, unconfirmed: 0,
       oldestUnconfirmedAt: null, lastDeliveryObservedAt: null, readDenied: false },
     writeErrors: { at, routes: ["inquiry", "invitation", "measurement"].map(route => ({ route, count: 0, lastFailureAt: null })) } }
@@ -350,4 +351,33 @@ test("alert receipts keep unknown reads open and expose fresh delivery failures 
   const report = record(db, blind)
   assert.ok(report.open["missing/alert-receipts"])
   assert.ok(report.open["mail/delivery-failed"])
+})
+
+test("unknown, overdue and failed waitlist notices stay separate from the active receipt source", t => {
+  const db = memory(t)
+  const { mail } = sample().provider.observer
+  const waitlist = { observed: 3, accepted: 2, batches: 1, delivered: 1, failed: 1, oldestUnconfirmedAt: start }
+  const raw = { at: start, checks, ...mail, mailMode: "live", statuses: [], waitlist: { ...waitlist, recipient: "never-copy" },
+    alertReceipts: { ...mail.alertReceipts, source: "webhook", readDenied: true } }
+  const read = (i, delta = {}) => {
+    const value = sample(i)
+    value.provider.observer = probes({ ...raw, at: value.at, ...delta }, value.at, true)
+    return value
+  }
+  assert.doesNotMatch(JSON.stringify(read(0)), /never-copy/)
+  assert.equal(assess(read(0))["mail/read-denied"], false)
+  assert.equal(assess(read(0, { alertReceipts: { ...raw.alertReceipts, source: "api" } }))["mail/read-denied"], true)
+  assert.equal(assess(read(0))["mail/waitlist-overdue"], false)
+  assert.equal(assess(read(2))["mail/waitlist-overdue"], true)
+  for (const delta of [{ observed: 1 }, { batches: 4 }, { accepted: 1 }, { delivered: 2 },
+    { oldestUnconfirmedAt: null }, { oldestUnconfirmedAt: start + 1 }]) {
+    assert.equal(read(0, { waitlist: { ...waitlist, ...delta } }).provider.observer.mail.waitlist, null)
+  }
+  record(db, read(2))
+  const worse = record(db, read(3, { waitlist: { ...waitlist, delivered: 0, failed: 2 } }))
+  assert.ok(worse.worsened.includes("mail/waitlist-failed"))
+  const blind = record(db, read(4, { waitlist: null }))
+  assert.ok(blind.open["mail/waitlist-failed"])
+  assert.ok(blind.open["mail/waitlist-overdue"])
+  assert.ok(blind.open["missing/waitlist-notices"])
 })

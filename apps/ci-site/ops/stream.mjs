@@ -11,8 +11,14 @@ export function render(data, now = Date.now()) {
     "Last provider acceptance  " + (data.sender?.lastAcceptedAt ? new Date(data.sender.lastAcceptedAt).toISOString() : "unknown"),
     "Alert delivery  " + (data.alertReceipts
       ? data.alertReceipts.delivered + " delivered, " + data.alertReceipts.failed + " failed, " +
-        data.alertReceipts.unconfirmed + " unconfirmed" + (data.alertReceipts.readDenied ? " · read access denied" : "")
+        data.alertReceipts.unconfirmed + " unconfirmed" + (data.alertReceipts.readDenied ? " · API read access denied" : "")
       : "unknown") + " · verify human receipt separately",
+    "Receipt source  " + (data.alertReceipts?.source ?? "unknown"),
+    "Waitlist notices  " + (data.waitlist
+      ? data.waitlist.observed + " requests in " + data.waitlist.batches + " batches, " + data.waitlist.accepted +
+        " accepted, " + data.waitlist.delivered + " delivered, " + data.waitlist.failed + " failed, " +
+        (data.waitlist.observed - data.waitlist.delivered - data.waitlist.failed) + " unresolved"
+      : "unknown"),
     "Write failures in overlapping 15-minute buckets  " + (data.writeErrors?.at === data.at
       ? data.writeErrors.routes.map((r) => r.route + " " + r.count).join(", ") : "unavailable"),
     "Mail batches pending " + data.queued + ", including " + data.review + " needing manual reconciliation",

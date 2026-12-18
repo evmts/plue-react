@@ -74,3 +74,74 @@ test("unavailable storage returns a retryable failure without a message body", a
     assert.equal(await response.text(), "")
   }
 })
+
+test("duplicate local invitations and consulting share one notice but only waitlist receipts count", async t => {
+  const { DatabaseSync } = await import("node:sqlite")
+  const { monitor } = await import("./ops/monitor.ts")
+  const db = new DatabaseSync(":memory:")
+  t.after(() => db.close())
+  const { origin, worker } = await start(t, true, secret)
+  const store = await worker.getKVNamespace("CI_STATUS")
+  const inquiries = await worker.getKVNamespace("INQUIRIES")
+  const user = "waitlist-test@example.com"
+  const submit = async (path, values) => {
+    const res = await fetch(origin + path, {
+      method: "POST", headers: { Accept: "application/json" },
+      body: new URLSearchParams({ email: user, submissionId: "0".repeat(36), ...values })
+    })
+    assert.equal(res.status, 201)
+  }
+  await submit("/api/inquiries", { name: "Fixture", message: "private-marker", service: "consulting", route: "invitation" })
+  for (let n = 0; n < 2; n++) await submit("/api/invitations", { repository: "https://github.com/fixture/private-project" })
+  await submit("/api/invitations", { repository: "https://github.com/fixture/other-project" })
+  const list = await inquiries.list()
+  assert.equal(list.keys.length, 3)
+  assert.equal(list.keys.filter(row => row.metadata?.route === "invitation").length, 2)
+  assert.doesNotMatch(JSON.stringify(list), /private-project|private-marker|example.com/)
+  const sql = { exec(statement, ...params) {
+    const rows = db.prepare(statement).all(...params)
+    return { toArray: () => rows }
+  } }
+  let heartbeat
+  const env = {
+    ALERT_EMAIL_TO: email, ALERT_EMAIL_FROM: "sender@example.com", ALERT_EMAIL_API_KEY: "fixture",
+    ALERT_RECEIPT_SOURCE: "webhook", CI_STATUS: store,
+    INQUIRIES: { list: options => inquiries.list(options) },
+    BUGS: { list: async () => ({ keys: [], list_complete: true }) },
+    STREAM: { put: async (name, value) => { if (name === "heartbeat") heartbeat = JSON.parse(value) } }
+  }
+  const messages = []
+  const now = Date.now()
+  const tick = async minutes => {
+    const phases = monitor(sql, env, async message => {
+      messages.push(message)
+      return { providerId: provider }
+    }, now + minutes * 60000, async () => { throw Error("no network") })
+    await phases.intake()
+    await phases.delivery()
+    return heartbeat.waitlist
+  }
+  const callback = async (subject, type, to = email) => {
+    const response = await fetch(origin + "/api/resend", signed({ type, data: { ...data, to: [to], subject } }))
+    assert.equal(response.status, 204)
+  }
+  const pending = { observed: 2, batches: 1, accepted: 2, delivered: 0, failed: 0, oldestUnconfirmedAt: now }
+  assert.deepEqual(await tick(0), pending)
+  assert.equal(messages[0].subject, "Smithers CI · inquiry × 3")
+  assert.equal(messages[0].text.match(/inquiry:[a-f0-9]{64}/g).length, 3)
+  await callback(data.subject, "email.delivered")
+  await callback(messages[0].subject, "email.delivered", "another@example.com")
+  assert.deepEqual(await tick(1), pending)
+  await callback(messages[0].subject, "email.delivered")
+  await callback(messages[0].subject, "email.delivered")
+  assert.deepEqual(await tick(3), { ...pending, delivered: 2, oldestUnconfirmedAt: null })
+  assert.equal(heartbeat.alertReceipts.tracked, 0)
+  await callback(messages[0].subject, "email.bounced")
+  await callback(messages[0].subject, "email.delivered")
+  assert.deepEqual(await tick(18), { ...pending, failed: 2, oldestUnconfirmedAt: null })
+  assert.equal(messages.length, 1)
+  assert.doesNotMatch(JSON.stringify([messages, heartbeat]), /example.com|private-marker|private-project|00000000-aaaa|resend:/)
+  assert.doesNotMatch(await (await fetch(origin + "/api/status")).text(), /waitlist|inquiry:|resend:/)
+  await tick(92 * 1440)
+  assert.equal(db.prepare("SELECT count(*) AS n FROM ci_waitlist_receipts").get().n, 0)
+})
