@@ -415,7 +415,7 @@ const requestCancellation = (memory: Memory, executionId: string): ReadonlyArray
  * a body sees exactly what its identity covers (VIP-44).
  */
 const snapshot = (flow: Flow.Any, value: unknown): Effect.Effect<unknown> =>
-  Effect.orDie(flow.payloadSchema.makeEffect(sortCollections(value) as never))
+  Effect.orDie(flow.payloadSchema.makeEffect(sortCollections(value)))
 
 const isPlainObject = (value: object): boolean => {
   const prototype = Object.getPrototypeOf(value)

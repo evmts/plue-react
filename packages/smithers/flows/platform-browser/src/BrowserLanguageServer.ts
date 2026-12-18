@@ -485,7 +485,7 @@ export const program = (
  */
 export const serve = (options: ServeOptions): Fiber.Fiber<never> =>
   Effect.runFork(
-    Effect.scoped(program({ ...options, port: options.port ?? (globalThis as unknown as Protocol.Port) })),
+    Effect.scoped(program({ ...options, port: options.port ?? globalThis })),
     {
       scheduler: BrowserScheduler.make()
     }

@@ -1,4 +1,4 @@
-import { Effect, Layer, Redacted } from "effect"
+import { Effect, Layer } from "effect"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import { describe, expect, test } from "vitest"
@@ -22,9 +22,9 @@ const mockClient = (handler: (url: string, method: string, body: unknown) => { s
     )
   })
   return GitHub.GitHubClient.layer({
-    token: Redacted.make("ghu_test_token_1234567890"),
+    token: "fixture",
     apiBaseUrl: "https://api.github.com"
-  }).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, http)))
+  }, {}).pipe(Layer.provide(Layer.succeed(HttpClient.HttpClient, http)))
 }
 
 describe("GitHub.Forks", () => {

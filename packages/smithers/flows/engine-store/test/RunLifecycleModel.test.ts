@@ -26,7 +26,7 @@ import { heartbeatStaleAfter } from "@smthrs/run-store/Heartbeat"
 import type { OwnerId } from "@smthrs/run-store/Ownership"
 import * as RunStore from "@smthrs/run-store/RunStore"
 import { Cause, Clock, Duration, Effect, Exit, Layer, ManagedRuntime, Schema } from "effect"
-import fc from "fast-check"
+import * as fc from "fast-check"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -1080,8 +1080,8 @@ describe("run lifecycle state model", () => {
       let executed = 0
       let commandsRun = 0
       let restarts = 0
-      const details = await fc.check(
-        fc.asyncProperty(
+      await fc.assert(
+        fc.property(
           fc.commands([operation.map((op) => new LifecycleCommand(op))], { maxCommands: steps, size: "max" }),
           (
             commands
@@ -1093,20 +1093,25 @@ describe("run lifecycle state model", () => {
               restarts += model.restarts
             })
         ),
-        { seed, numRuns: cases }
-      )
-      if (details.failed) {
-        artifact({
-          status: "failed",
+        {
           seed,
-          cases,
-          steps,
-          counterexamplePath: details.counterexamplePath,
-          shrunk: details.counterexample === null ? null : String(details.counterexample[0]),
-          error: String(details.errorInstance)
-        })
-        throw new Error(fc.defaultReportMessage(details))
-      }
+          numRuns: cases,
+          plugins: [() => ({
+            onAllRunsComplete(details) {
+              if (!details.failed) return
+              artifact({
+                status: "failed",
+                seed,
+                cases,
+                steps,
+                counterexamplePath: details.counterexamplePath,
+                shrunk: details.counterexample === null ? null : String(details.counterexample[0]),
+                error: String(details.errorInstance)
+              })
+            }
+          })]
+        }
+      )
       artifact({ status: "passed", seed, cases, steps, executed, commands: commandsRun, restarts })
       expect(executed).toBeGreaterThanOrEqual(cases)
     },
