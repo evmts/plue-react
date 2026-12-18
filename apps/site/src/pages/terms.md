@@ -2,7 +2,7 @@
 layout: ../layouts/Legal.astro
 title: Terms of Service
 description: The terms for using Smithers, operated by Tevm Inc.
-updated: December 17, 2026
+updated: December 18, 2026
 ---
 
 <!-- COUNSEL REVIEW PENDING: draft by Tevm Inc., 2026-09-25. Not reviewed by a lawyer. -->
@@ -13,38 +13,21 @@ These terms are an agreement between you and **Tevm Inc.**, a Delaware corporati
 
 You must be at least 18. Keep your sign-in secure; you are responsible for what happens under your account. Tell us at [support@smithers.sh](mailto:support@smithers.sh) if you think someone else has access.
 
-## Plans and payment
+## Cloud access
 
-Local workflows are free. The hosted sandbox preview has usage limits. Opening a repository does not spend prepaid compute credit.
+Local and self-hosted workflows are free. Smithers Cloud is invite-only. [Join the private waitlist](https://ci.smithers.sh/invite) to request access. Requests are reviewed individually and do not guarantee an invitation. Hosted CI also requires repository approval.
 
-### Smithers Cloud compute
+We are not accepting new payments. Joining the waitlist does not authorize a charge or start a subscription. Existing agreements, cancellation and refund rights remain in effect. A sponsored invitation ends without a charge.
 
-Where available, you can buy $10, $25 or $50 in compute credit through Stripe. Each purchase is one-time. Model usage is separate.
+### Existing accounts and credits
 
-A cloud fork costs $0.36 per hour, including build caching. Starting a fork reserves the maximum cost of the time limit you choose. You need $0.09 in available credit for 15 minutes or $0.36 for 60 minutes.
+If you already have a paid plan or prepaid credit, the rates and billing period you accepted still apply. For help with your balance, a missing billing portal or cancellation, email [support@smithers.sh](mailto:support@smithers.sh).
 
-Time runs from terminal readiness until we accept your Stop request or you reach the selected time limit, whichever comes first. Idle time counts. Closing a tab leaves the session running. We round elapsed time up to a whole second and the charge up to a millionth of a dollar. We return unused credit to your balance after settlement. If startup fails, we return the entire reservation.
+Prepaid compute credit belongs to the purchasing account and is separate from model credit. Opening a repository does not spend it. For an existing cloud fork, time runs from terminal readiness until we accept your Stop request or you reach the selected time limit, whichever comes first. Idle time counts. Closing a tab leaves the session running. We round elapsed time up to a whole second and the charge up to a millionth of a dollar. We return unused credit to your balance after settlement. If startup fails, we return the entire reservation.
 
-Prepaid credit is for the purchasing account. It does not activate hosted team CI, renew a trial or purchase model credit. See our [Refund Policy](/refunds/) for billing issues.
-
-### Hosted CI private alpha
-
-Access requires an invitation and approval for the repository. A sponsored trial ends without a charge. Continuing with a paid service requires an explicit purchase. Running checks on your own infrastructure remains available.
-
-### Existing model credit plans
-
-Only accounts already enrolled in these separate model plans are covered by this section. For help with cancellation or a missing portal, email [support@smithers.sh](mailto:support@smithers.sh).
-
-| Plan | Price | Model credit |
-| --- | --- | --- |
-| Free | $0 | $10 once, at signup |
-| Pro | $50 per month | $50 each paid month |
-
-- **Pro renews automatically every month** at the price shown at checkout until you cancel. Stripe charges the card you give at checkout.
-- **Cancel anytime** in the billing portal (`/billing.portal` in the app). Cancellation stops the next renewal; Pro stays active until the end of the period you paid for.
-- **Model credit** pays for the model calls Smithers makes for you. Each payment's credit lasts for the month that payment covers, not the calendar month: if you subscribe on September 17, that payment's credit expires on October 17. Unused credit does not roll over. A refund, a dispute, or the end of your subscription removes it. Credit has no cash value, cannot be transferred, and is not refunded on its own.
-- When credit runs out, new model calls stop until more credit arrives or you upgrade.
-- We may change prices for future months. We will email you at least 30 days before a price change applies to you.
+- **Existing Pro subscriptions** renew monthly until canceled. **Cancel anytime** in the billing portal (`/billing.portal` in the app). Cancellation stops the next renewal. Pro stays active until the end of the period you paid for.
+- **Model credit** pays for model calls during the billing period it covers. Unused credit does not roll over. A refund, a dispute, or the end of your subscription removes it. Credit has no cash value, cannot be transferred, and is not refunded on its own. When credit runs out, new model calls stop until more credit arrives.
+- We will email you at least 30 days before a price change applies to you.
 - Refunds follow our [Refund Policy](/refunds/).
 
 ## Your code and content
