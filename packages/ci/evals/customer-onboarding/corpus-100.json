@@ -1,0 +1,1342 @@
+{
+  "version": 1,
+  "name": "smithers-ci-customer-onboarding-100",
+  "description": "Tiered 100-repo customer-persona onboarding eval corpus organized into 10 iterative waves of 10 repos plus 6 end-to-end customer journeys.",
+  "totalRepos": 100,
+  "waveCount": 10,
+  "reposPerWave": 10,
+  "defaultCiCount": 10,
+  "triggeredCiCount": 90,
+  "waves": [
+    {
+      "wave": 1,
+      "name": "Core Benchmark & Anchor Monorepos",
+      "focus": "High-signal benchmark anchor repos exercising pnpm workspaces, TypeScript compilers, Vitest, Effect, and Wevm suites.",
+      "repos": [
+        "smithersai/smithers",
+        "Effect-TS/effect",
+        "wevm/viem",
+        "wevm/ox",
+        "wevm/incur",
+        "wevm/wagmi",
+        "vitest-dev/vitest",
+        "trpc/trpc",
+        "vitejs/vite",
+        "TanStack/router"
+      ]
+    },
+    {
+      "wave": 2,
+      "name": "Benchmark Remainder & Public Inventory Core",
+      "focus": "Remaining predictive benchmark repos (including TypeScript compiler and Tevm polyglot) plus Hono and Zod.",
+      "repos": [
+        "pingdotgg/t3code",
+        "evmts/tevm",
+        "typeorm/typeorm",
+        "TanStack/query",
+        "wevm/abitype",
+        "wevm/mppx",
+        "aomi-labs/aomi",
+        "microsoft/TypeScript",
+        "honojs/hono",
+        "colinhacks/zod"
+      ]
+    },
+    {
+      "wave": 3,
+      "name": "Public Inventory Frameworks & SDKs",
+      "focus": "Major frontend frameworks, multi-browser Playwright workflows, Tailwind, shadcn/ui, and Next.js.",
+      "repos": [
+        "angular/angular",
+        "vuejs/core",
+        "sveltejs/kit",
+        "sindresorhus/ky",
+        "openai/openai-node",
+        "microsoft/playwright",
+        "solidjs/solid",
+        "tailwindlabs/tailwindcss",
+        "shadcn-ui/ui",
+        "vercel/next.js"
+      ]
+    },
+    {
+      "wave": 4,
+      "name": "Monorepos, Package Managers & Meta-Frameworks",
+      "focus": "Turbo, Nx, pnpm, Yarn Berry, Bun, Astro, React Router, Nuxt, Biome, and Oxc.",
+      "repos": [
+        "vercel/turborepo",
+        "nrwl/nx",
+        "pnpm/pnpm",
+        "yarnpkg/berry",
+        "oven-sh/bun",
+        "withastro/astro",
+        "remix-run/react-router",
+        "nuxt/nuxt",
+        "biomejs/biome",
+        "oxc-project/oxc"
+      ]
+    },
+    {
+      "wave": 5,
+      "name": "Data, ORMs, APIs & Backend Platforms",
+      "focus": "Database toolkits, ORMs, NestJS/Fastify/Elysia servers, and large TypeScript backend monorepos.",
+      "repos": [
+        "prisma/prisma",
+        "drizzle-team/drizzle-orm",
+        "nestjs/nest",
+        "fastify/fastify",
+        "elysiajs/elysia",
+        "payloadcms/payload",
+        "directus/directus",
+        "strapi/strapi",
+        "supabase/supabase",
+        "appwrite/appwrite"
+      ]
+    },
+    {
+      "wave": 6,
+      "name": "State, Validation, UI Primitives & Design Systems",
+      "focus": "Fine-grained TypeScript libraries and multi-package component design systems with Storybook and visual tests.",
+      "repos": [
+        "pmndrs/zustand",
+        "pmndrs/jotai",
+        "fabian-hiller/valibot",
+        "arktypeio/arktype",
+        "chakra-ui/chakra-ui",
+        "mui/material-ui",
+        "radix-ui/primitives",
+        "mantinedev/mantine",
+        "ariakit/ariakit",
+        "floating-ui/floating-ui"
+      ]
+    },
+    {
+      "wave": 7,
+      "name": "AI, Workflow, Edge & Realtime SDKs",
+      "focus": "Agent SDKs, MCP, durable execution engines, Cloudflare Workers SDK, and embedded Postgres/realtime.",
+      "repos": [
+        "vercel/ai",
+        "anthropics/anthropic-sdk-typescript",
+        "modelcontextprotocol/typescript-sdk",
+        "triggerdotdev/trigger.dev",
+        "inngest/inngest-js",
+        "temporalio/sdk-typescript",
+        "cloudflare/workers-sdk",
+        "electric-sql/pglite",
+        "liveblocks/liveblocks",
+        "partykit/partykit"
+      ]
+    },
+    {
+      "wave": 8,
+      "name": "Full-Stack Apps, Collaborative Tools & DevTools",
+      "focus": "Real-world SaaS monorepos with Next.js, Prisma, Turborepo, canvas editors, and Storybook.",
+      "repos": [
+        "calcom/cal.com",
+        "dubinc/dub",
+        "twentyhq/twenty",
+        "documenso/documenso",
+        "Infisical/infisical",
+        "formbricks/formbricks",
+        "excalidraw/excalidraw",
+        "tldraw/tldraw",
+        "storybookjs/storybook",
+        "slidevjs/slidev"
+      ]
+    },
+    {
+      "wave": 9,
+      "name": "Bundlers, Compilers, Linters & Test Runners",
+      "focus": "Build infrastructure, JS/TS parsers, formatters, and test runners with heavy fixture suites.",
+      "repos": [
+        "evanw/esbuild",
+        "rollup/rollup",
+        "rolldown/rolldown",
+        "web-infra-dev/rspack",
+        "swc-project/swc",
+        "typescript-eslint/typescript-eslint",
+        "prettier/prettier",
+        "jestjs/jest",
+        "unjs/nitro",
+        "unjs/unbuild"
+      ]
+    },
+    {
+      "wave": 10,
+      "name": "Polyglot Rust, Zig, Go & C++ + TypeScript Workspaces",
+      "focus": "Cross-language repositories mixing Rust/Zig/Go/C++ engines with TypeScript CLIs, SDKs, and frontends.",
+      "repos": [
+        "tauri-apps/tauri",
+        "denoland/deno",
+        "napi-rs/napi-rs",
+        "parcel-bundler/parcel",
+        "grafana/grafana",
+        "coder/coder",
+        "sst/sst",
+        "dagger/dagger",
+        "tigerbeetle/tigerbeetle",
+        "cloudflare/workerd"
+      ]
+    }
+  ],
+  "repos": [
+    {
+      "repo": "smithersai/smithers",
+      "wave": 1,
+      "ciTier": "default-10",
+      "sources": ["benchmark-18"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "vibelang", "vitest", "rust", "zig"],
+      "difficultyNotes": "Dogfood monorepo with large target graph, matrix builds, native helpers, and strict coverage."
+    },
+    {
+      "repo": "Effect-TS/effect",
+      "wave": 1,
+      "ciTier": "default-10",
+      "sources": ["benchmark-18"],
+      "workflow": ".github/workflows/check.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "vitest", "dtslint"],
+      "difficultyNotes": "Deep interdependent TypeScript package graph sensitive to project-reference invalidation."
+    },
+    {
+      "repo": "wevm/viem",
+      "wave": 1,
+      "ciTier": "default-10",
+      "sources": ["benchmark-18"],
+      "workflow": ".github/workflows/pull-request.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm", "vitest", "anvil"],
+      "difficultyNotes": "Large test matrix mixing fast unit tests and Anvil RPC-backed suites."
+    },
+    {
+      "repo": "wevm/ox",
+      "wave": 1,
+      "ciTier": "triggered-90",
+      "sources": ["benchmark-18"],
+      "workflow": ".github/workflows/pull-request.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm", "vitest"],
+      "difficultyNotes": "Dense cryptography and ABI TypeScript suite with strict type tests."
+    },
+    {
+      "repo": "wevm/incur",
+      "wave": 1,
+      "ciTier": "default-10",
+      "sources": ["benchmark-18"],
+      "workflow": ".github/workflows/pull-request.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm", "vitest", "polyglot"],
+      "difficultyNotes": "Mixed-language CLI toolkit used in Cloudflare Sandbox replay diagnostics."
+    },
+    {
+      "repo": "wevm/wagmi",
+      "wave": 1,
+      "ciTier": "triggered-90",
+      "sources": ["benchmark-18"],
+      "workflow": ".github/workflows/pull-request.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "react", "vitest"],
+      "difficultyNotes": "Multi-package React/Vue/Core workspace with generated entrypoints."
+    },
+    {
+      "repo": "vitest-dev/vitest",
+      "wave": 1,
+      "ciTier": "default-10",
+      "sources": ["benchmark-18"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "vitest", "vite"],
+      "difficultyNotes": "Self-hosting test runner with nested subprocess test fixtures and browser pools."
+    },
+    {
+      "repo": "trpc/trpc",
+      "wave": 1,
+      "ciTier": "triggered-90",
+      "sources": ["benchmark-18", "public-inventory-12"],
+      "workflow": ".github/workflows/main.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "turborepo", "vitest", "nextjs"],
+      "difficultyNotes": "Monorepo combining Turbo builds, packed-tarball verification, and credentialed e2e."
+    },
+    {
+      "repo": "vitejs/vite",
+      "wave": 1,
+      "ciTier": "triggered-90",
+      "sources": ["benchmark-18"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "vitest", "rollup"],
+      "difficultyNotes": "Playground-heavy bundler monorepo with filesystem watcher and HMR integration tests."
+    },
+    {
+      "repo": "TanStack/router",
+      "wave": 1,
+      "ciTier": "triggered-90",
+      "sources": ["benchmark-18"],
+      "workflow": ".github/workflows/pr.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "nx", "vitest", "react"],
+      "difficultyNotes": "Nx-orchestrated TypeScript monorepo with heavy route codegen and type tests."
+    },
+    {
+      "repo": "pingdotgg/t3code",
+      "wave": 2,
+      "ciTier": "triggered-90",
+      "sources": ["benchmark-18"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "bun",
+      "stack": ["typescript", "bun", "monorepo", "vitest"],
+      "difficultyNotes": "Bun-driven multi-package TypeScript desktop/web coding app."
+    },
+    {
+      "repo": "evmts/tevm",
+      "wave": 2,
+      "ciTier": "default-10",
+      "sources": ["benchmark-18"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "zig", "rust", "vitest"],
+      "difficultyNotes": "Single-job monolithic CI workflow mixing native Zig/Rust artifacts with TypeScript packages."
+    },
+    {
+      "repo": "typeorm/typeorm",
+      "wave": 2,
+      "ciTier": "triggered-90",
+      "sources": ["benchmark-18"],
+      "workflow": ".github/workflows/tests.yml",
+      "packageManager": "npm",
+      "stack": ["typescript", "npm", "mocha", "sql"],
+      "difficultyNotes": "Wide multi-database matrix where unit/SQLite checks must separate cleanly from external DB services."
+    },
+    {
+      "repo": "TanStack/query",
+      "wave": 2,
+      "ciTier": "triggered-90",
+      "sources": ["benchmark-18"],
+      "workflow": ".github/workflows/pr.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "nx", "vitest"],
+      "difficultyNotes": "Multi-framework adapter packages sharing core query state logic."
+    },
+    {
+      "repo": "wevm/abitype",
+      "wave": 2,
+      "ciTier": "triggered-90",
+      "sources": ["benchmark-18"],
+      "workflow": ".github/workflows/pull-request.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm", "vitest", "type-tests"],
+      "difficultyNotes": "Type-level compiler stress suite across multiple TypeScript versions."
+    },
+    {
+      "repo": "wevm/mppx",
+      "wave": 2,
+      "ciTier": "triggered-90",
+      "sources": ["benchmark-18"],
+      "workflow": ".github/workflows/pull-request.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm", "vitest"],
+      "difficultyNotes": "Fast-moving TypeScript protocol library with short checks sensitive to wrapper overhead."
+    },
+    {
+      "repo": "aomi-labs/aomi",
+      "wave": 2,
+      "ciTier": "triggered-90",
+      "sources": ["benchmark-18"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "vitest"],
+      "difficultyNotes": "Real Smithers ecosystem user repository with multi-job CI."
+    },
+    {
+      "repo": "microsoft/TypeScript",
+      "wave": 2,
+      "ciTier": "default-10",
+      "sources": ["benchmark-18"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "npm",
+      "stack": ["typescript", "npm", "hereby", "mocha"],
+      "difficultyNotes": "Massive compiler repo with custom hereby task runner and tens of thousands of baseline fixtures."
+    },
+    {
+      "repo": "honojs/hono",
+      "wave": 2,
+      "ciTier": "triggered-90",
+      "sources": ["public-inventory-12"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "bun",
+      "stack": ["typescript", "bun", "vitest", "deno", "cloudflare-workers"],
+      "difficultyNotes": "Multi-runtime edge web framework testing Node, Bun, Deno, and Workerd."
+    },
+    {
+      "repo": "colinhacks/zod",
+      "wave": 2,
+      "ciTier": "triggered-90",
+      "sources": ["public-inventory-12"],
+      "workflow": ".github/workflows/test.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm", "vitest"],
+      "difficultyNotes": "Compact zero-dependency TypeScript validation library where wrapper overhead is immediately visible."
+    },
+    {
+      "repo": "angular/angular",
+      "wave": 3,
+      "ciTier": "triggered-90",
+      "sources": ["public-inventory-12"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "bazel"],
+      "difficultyNotes": "Enterprise Bazel + pnpm monorepo with credentialed docs deployment steps."
+    },
+    {
+      "repo": "vuejs/core",
+      "wave": 3,
+      "ciTier": "triggered-90",
+      "sources": ["public-inventory-12"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "vitest", "rollup"],
+      "difficultyNotes": "Reusable workflow calls and fine-grained reactivity/compiler package graph."
+    },
+    {
+      "repo": "sveltejs/kit",
+      "wave": 3,
+      "ciTier": "triggered-90",
+      "sources": ["public-inventory-12"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "vite", "vitest", "playwright"],
+      "difficultyNotes": "Composite GitHub Actions with Playwright browser setup and adapter test suites."
+    },
+    {
+      "repo": "sindresorhus/ky",
+      "wave": 3,
+      "ciTier": "triggered-90",
+      "sources": ["public-inventory-12"],
+      "workflow": ".github/workflows/main.yml",
+      "packageManager": "npm",
+      "stack": ["typescript", "npm", "ava", "playwright"],
+      "difficultyNotes": "Small single-package library using AVA and browser tests; tests small-repo overhead discipline."
+    },
+    {
+      "repo": "openai/openai-node",
+      "wave": 3,
+      "ciTier": "triggered-90",
+      "sources": ["public-inventory-12"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "yarn",
+      "stack": ["typescript", "yarn", "jest"],
+      "difficultyNotes": "Generated Stainless SDK with credentialed example checks and strict build verification."
+    },
+    {
+      "repo": "microsoft/playwright",
+      "wave": 3,
+      "ciTier": "default-10",
+      "sources": ["public-inventory-12"],
+      "workflow": ".github/workflows/pr-tests-primary.yml",
+      "packageManager": "npm",
+      "stack": ["typescript", "npm", "playwright", "bun", "browser-binaries"],
+      "difficultyNotes": "Complex composite actions, custom test runner, browser binaries, and Bun/Linux/macOS shards."
+    },
+    {
+      "repo": "solidjs/solid",
+      "wave": 3,
+      "ciTier": "triggered-90",
+      "sources": ["public-inventory-12"],
+      "workflow": ".github/workflows/main-ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "babel", "vitest"],
+      "difficultyNotes": "Fine-grained reactive framework with Babel matrix jobs."
+    },
+    {
+      "repo": "tailwindlabs/tailwindcss",
+      "wave": 3,
+      "ciTier": "triggered-90",
+      "sources": ["public-inventory-12"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "rust", "vitest"],
+      "difficultyNotes": "Hybrid Rust Oxide scanner plus TypeScript CSS compiler monorepo."
+    },
+    {
+      "repo": "shadcn-ui/ui",
+      "wave": 3,
+      "ciTier": "triggered-90",
+      "sources": ["public-inventory-12"],
+      "workflow": ".github/workflows/test.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "turborepo", "nextjs", "vitest"],
+      "difficultyNotes": "Registry CLI and component monorepo with heavy JSON fixture generation."
+    },
+    {
+      "repo": "vercel/next.js",
+      "wave": 3,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/build_and_test.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "turborepo", "rust", "jest"],
+      "difficultyNotes": "Very large Rust + TypeScript meta-framework with sharded integration tests."
+    },
+    {
+      "repo": "vercel/turborepo",
+      "wave": 4,
+      "ciTier": "default-10",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/turborepo-test.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "rust", "pnpm-monorepo", "turborepo"],
+      "difficultyNotes": "Competing build-cache orchestrator mixing Rust crates and JS/TS packages; ideal stress test for decomposition."
+    },
+    {
+      "repo": "nrwl/nx",
+      "wave": 4,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "rust", "pnpm-monorepo", "nx", "jest"],
+      "difficultyNotes": "Large Nx self-hosting monorepo with native Rust hashing bindings."
+    },
+    {
+      "repo": "pnpm/pnpm",
+      "wave": 4,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "jest"],
+      "difficultyNotes": "Package manager monorepo with heavy filesystem/symlink/store integration tests."
+    },
+    {
+      "repo": "yarnpkg/berry",
+      "wave": 4,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/tests.yml",
+      "packageManager": "yarn",
+      "stack": ["typescript", "yarn-pnp", "jest"],
+      "difficultyNotes": "Yarn Plug'n'Play zero-installs workspace testing non-node_modules resolution."
+    },
+    {
+      "repo": "oven-sh/bun",
+      "wave": 4,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "bun",
+      "stack": ["typescript", "zig", "cpp", "bun"],
+      "difficultyNotes": "Polyglot Zig/C++/TypeScript runtime with massive JS compatibility test suite."
+    },
+    {
+      "repo": "withastro/astro",
+      "wave": 4,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "vite", "node-test"],
+      "difficultyNotes": "pnpm monorepo using Node built-in test runner across dozens of integration fixtures."
+    },
+    {
+      "repo": "remix-run/react-router",
+      "wave": 4,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "vite", "jest", "playwright"],
+      "difficultyNotes": "Multi-package router/framework monorepo mixing unit and Playwright integration runs."
+    },
+    {
+      "repo": "nuxt/nuxt",
+      "wave": 4,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "vite", "vitest"],
+      "difficultyNotes": "Vue meta-framework with Vite/Webpack/Rspack builder test matrices."
+    },
+    {
+      "repo": "biomejs/biome",
+      "wave": 4,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/pull_request.yml",
+      "packageManager": "pnpm",
+      "stack": ["rust", "typescript", "pnpm-monorepo", "wasm"],
+      "difficultyNotes": "Rust toolchain with TypeScript/WASM bindings and JS API package tests."
+    },
+    {
+      "repo": "oxc-project/oxc",
+      "wave": 4,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["rust", "typescript", "napi-rs", "pnpm"],
+      "difficultyNotes": "Rust JS/TS compiler collection with N-API TypeScript packages and conformance suites."
+    },
+    {
+      "repo": "prisma/prisma",
+      "wave": 5,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/test.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "jest", "wasm"],
+      "difficultyNotes": "ORM monorepo with code generation, binary engines, and snapshot-heavy Jest suites."
+    },
+    {
+      "repo": "drizzle-team/drizzle-orm",
+      "wave": 5,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "vitest", "docker"],
+      "difficultyNotes": "Type-heavy SQL ORM mixing pure unit/type tests with Dockerized database suites."
+    },
+    {
+      "repo": "nestjs/nest",
+      "wave": 5,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "npm",
+      "stack": ["typescript", "npm", "lerna", "mocha"],
+      "difficultyNotes": "Decorator-driven backend framework using npm + Mocha + integration samples."
+    },
+    {
+      "repo": "fastify/fastify",
+      "wave": 5,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "npm",
+      "stack": ["typescript", "javascript", "npm", "node-test", "tsd"],
+      "difficultyNotes": "High-throughput Node HTTP server with extensive TypeScript tsd type tests."
+    },
+    {
+      "repo": "elysiajs/elysia",
+      "wave": 5,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/test.yml",
+      "packageManager": "bun",
+      "stack": ["typescript", "bun", "bun-test"],
+      "difficultyNotes": "Bun-native web framework with fast bun test runner and strict type inference."
+    },
+    {
+      "repo": "payloadcms/payload",
+      "wave": 5,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/main.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "turborepo", "nextjs", "vitest"],
+      "difficultyNotes": "Large headless CMS monorepo built on Next.js with heavy integration tests."
+    },
+    {
+      "repo": "directus/directus",
+      "wave": 5,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/tests.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "vue", "vitest"],
+      "difficultyNotes": "Full-stack data platform monorepo with Vue app + Node API packages."
+    },
+    {
+      "repo": "strapi/strapi",
+      "wave": 5,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/tests.yml",
+      "packageManager": "yarn",
+      "stack": ["typescript", "yarn-workspaces", "jest", "react"],
+      "difficultyNotes": "Yarn monorepo with plugin builds, React admin bundle, and Jest suites."
+    },
+    {
+      "repo": "supabase/supabase",
+      "wave": 5,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "turborepo", "nextjs", "vitest"],
+      "difficultyNotes": "Huge Studio + Docs + UI Turborepo workspace with mixed static and dynamic env reads."
+    },
+    {
+      "repo": "appwrite/appwrite",
+      "wave": 5,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "polyglot",
+      "stack": ["typescript", "php", "docker", "pnpm"],
+      "difficultyNotes": "Polyglot backend repo testing clean scoping to TypeScript console/SDK checks."
+    },
+    {
+      "repo": "pmndrs/zustand",
+      "wave": 6,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/lint-and-test.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm", "react", "vitest"],
+      "difficultyNotes": "Lightweight React state library testing fast-path caching overhead."
+    },
+    {
+      "repo": "pmndrs/jotai",
+      "wave": 6,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/test.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm", "react", "vitest"],
+      "difficultyNotes": "Atomic React state library with React version compatibility checks."
+    },
+    {
+      "repo": "fabian-hiller/valibot",
+      "wave": 6,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "vitest"],
+      "difficultyNotes": "Hundreds of modular schema action files with fine-grained unit test fan-out."
+    },
+    {
+      "repo": "arktypeio/arktype",
+      "wave": 6,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "vitest", "attest"],
+      "difficultyNotes": "Type-level runtime validator with heavy TypeScript compiler benchmark assertions."
+    },
+    {
+      "repo": "chakra-ui/chakra-ui",
+      "wave": 6,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "react", "vitest"],
+      "difficultyNotes": "Multi-package React component library with Panda/CSS token generation."
+    },
+    {
+      "repo": "mui/material-ui",
+      "wave": 6,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "react", "vitest", "mocha"],
+      "difficultyNotes": "Very large UI component monorepo with custom test runners and docs generation."
+    },
+    {
+      "repo": "radix-ui/primitives",
+      "wave": 6,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "react", "vitest"],
+      "difficultyNotes": "Dozens of independent accessible React primitive packages."
+    },
+    {
+      "repo": "mantinedev/mantine",
+      "wave": 6,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "yarn",
+      "stack": ["typescript", "yarn-workspaces", "react", "jest"],
+      "difficultyNotes": "Large Yarn workspace with 100+ React components and CSS module tests."
+    },
+    {
+      "repo": "ariakit/ariakit",
+      "wave": 6,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "npm",
+      "stack": ["typescript", "npm-workspaces", "react", "vitest", "playwright"],
+      "difficultyNotes": "Accessible UI toolkit mixing Vitest unit suites and Playwright keyboard tests."
+    },
+    {
+      "repo": "floating-ui/floating-ui",
+      "wave": 6,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "vitest", "playwright"],
+      "difficultyNotes": "Positioning library with DOM, React, and Vue packages plus visual browser tests."
+    },
+    {
+      "repo": "vercel/ai",
+      "wave": 7,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "turborepo", "vitest"],
+      "difficultyNotes": "Fast-changing multi-provider AI SDK monorepo ideal for incremental package caching."
+    },
+    {
+      "repo": "anthropics/anthropic-sdk-typescript",
+      "wave": 7,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "yarn",
+      "stack": ["typescript", "yarn", "jest"],
+      "difficultyNotes": "TypeScript API client SDK with streaming helpers and mock-server Jest tests."
+    },
+    {
+      "repo": "modelcontextprotocol/typescript-sdk",
+      "wave": 7,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/main.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm", "vitest", "mcp"],
+      "difficultyNotes": "Reference MCP TypeScript SDK with stdio/HTTP transport integration tests."
+    },
+    {
+      "repo": "triggerdotdev/trigger.dev",
+      "wave": 7,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "turborepo", "vitest"],
+      "difficultyNotes": "Background jobs platform monorepo with SDK, CLI, and Remix webapp."
+    },
+    {
+      "repo": "inngest/inngest-js",
+      "wave": 7,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "vitest"],
+      "difficultyNotes": "Durable workflow SDK testing multiple framework handlers and Edge runtimes."
+    },
+    {
+      "repo": "temporalio/sdk-typescript",
+      "wave": 7,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "npm",
+      "stack": ["typescript", "rust", "npm-workspaces", "ava"],
+      "difficultyNotes": "Deterministic workflow SDK bundling Rust core bridge with TypeScript workers."
+    },
+    {
+      "repo": "cloudflare/workers-sdk",
+      "wave": 7,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "turborepo", "vitest", "wrangler"],
+      "difficultyNotes": "Wrangler and Miniflare monorepo with workerd subprocesses and fixture repos."
+    },
+    {
+      "repo": "electric-sql/pglite",
+      "wave": 7,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "wasm", "pnpm-monorepo", "vitest"],
+      "difficultyNotes": "WASM Postgres in TypeScript with large binary artifacts and socket/worker tests."
+    },
+    {
+      "repo": "liveblocks/liveblocks",
+      "wave": 7,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "npm",
+      "stack": ["typescript", "npm-workspaces", "jest", "react"],
+      "difficultyNotes": "Realtime collaboration SDK monorepo with CRDT property tests."
+    },
+    {
+      "repo": "partykit/partykit",
+      "wave": 7,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "npm",
+      "stack": ["typescript", "npm-workspaces", "vitest", "cloudflare-workers"],
+      "difficultyNotes": "Stateful edge server toolkit wrapping workerd and esbuild."
+    },
+    {
+      "repo": "calcom/cal.com",
+      "wave": 8,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "yarn",
+      "stack": ["typescript", "yarn-workspaces", "turborepo", "nextjs", "prisma", "vitest"],
+      "difficultyNotes": "Flagship full-stack SaaS Turborepo with Prisma schema generation and dozens of apps."
+    },
+    {
+      "repo": "dubinc/dub",
+      "wave": 8,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "turborepo", "nextjs", "prisma", "vitest"],
+      "difficultyNotes": "Modern Next.js + Prisma + Turborepo customer archetype."
+    },
+    {
+      "repo": "twentyhq/twenty",
+      "wave": 8,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "yarn",
+      "stack": ["typescript", "yarn-workspaces", "nx", "react", "nestjs", "jest"],
+      "difficultyNotes": "Open-source CRM using Nx, NestJS backend, and React frontend."
+    },
+    {
+      "repo": "documenso/documenso",
+      "wave": 8,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "npm",
+      "stack": ["typescript", "npm-workspaces", "turborepo", "prisma", "vitest"],
+      "difficultyNotes": "Document signing SaaS monorepo with PDF rendering and tRPC APIs."
+    },
+    {
+      "repo": "Infisical/infisical",
+      "wave": 8,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "npm",
+      "stack": ["typescript", "go", "npm", "react", "vitest"],
+      "difficultyNotes": "Secrets platform combining TypeScript backend/frontend with Go CLI."
+    },
+    {
+      "repo": "formbricks/formbricks",
+      "wave": 8,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "turborepo", "nextjs", "vitest"],
+      "difficultyNotes": "Survey platform monorepo with embeddable JS SDK and Next.js web app."
+    },
+    {
+      "repo": "excalidraw/excalidraw",
+      "wave": 8,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/test.yml",
+      "packageManager": "yarn",
+      "stack": ["typescript", "yarn-workspaces", "vite", "react", "vitest"],
+      "difficultyNotes": "Canvas whiteboard monorepo with heavy geometry/DOM Vitest suites."
+    },
+    {
+      "repo": "tldraw/tldraw",
+      "wave": 8,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "yarn",
+      "stack": ["typescript", "yarn-workspaces", "vitest", "react"],
+      "difficultyNotes": "Infinite canvas SDK with lazy workspace scripts and extensive editor tests."
+    },
+    {
+      "repo": "storybookjs/storybook",
+      "wave": 8,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "yarn",
+      "stack": ["typescript", "yarn-workspaces", "vitest", "vite", "webpack"],
+      "difficultyNotes": "Huge multi-framework DevTool monorepo with custom task orchestration."
+    },
+    {
+      "repo": "slidevjs/slidev",
+      "wave": 8,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm-monorepo", "vite", "vue", "vitest"],
+      "difficultyNotes": "Vite + Vue presentation framework with Markdown compiler and UnoCSS pipelines."
+    },
+    {
+      "repo": "evanw/esbuild",
+      "wave": 9,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "polyglot",
+      "stack": ["go", "typescript", "makefile"],
+      "difficultyNotes": "Go bundler with Makefile-driven JS/TS API tests testing Makefile inventory support."
+    },
+    {
+      "repo": "rollup/rollup",
+      "wave": 9,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "npm",
+      "stack": ["typescript", "rust", "npm", "mocha"],
+      "difficultyNotes": "JS module bundler combining Rust native parser with large Mocha fixture trees."
+    },
+    {
+      "repo": "rolldown/rolldown",
+      "wave": 9,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["rust", "typescript", "pnpm-monorepo", "vitest"],
+      "difficultyNotes": "Rust-based Rollup-compatible bundler with N-API bindings and Vitest conformance tests."
+    },
+    {
+      "repo": "web-infra-dev/rspack",
+      "wave": 9,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["rust", "typescript", "pnpm-monorepo", "jest"],
+      "difficultyNotes": "Rust Webpack-compatible bundler with extensive JS plugin/loader test suites."
+    },
+    {
+      "repo": "swc-project/swc",
+      "wave": 9,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "yarn",
+      "stack": ["rust", "typescript", "napi-rs", "jest"],
+      "difficultyNotes": "Rust TS/JS compiler with Node bindings and WASM packages."
+    },
+    {
+      "repo": "typescript-eslint/typescript-eslint",
+      "wave": 9,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "yarn",
+      "stack": ["typescript", "yarn-workspaces", "nx", "vitest", "eslint"],
+      "difficultyNotes": "Nx-managed linter monorepo with hundreds of AST rule test files."
+    },
+    {
+      "repo": "prettier/prettier",
+      "wave": 9,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/prod-test.yml",
+      "packageManager": "yarn",
+      "stack": ["javascript", "typescript", "yarn", "jest"],
+      "difficultyNotes": "Snapshot-dense formatter with thousands of language parser fixtures."
+    },
+    {
+      "repo": "jestjs/jest",
+      "wave": 9,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/nodejs.yml",
+      "packageManager": "yarn",
+      "stack": ["typescript", "yarn-workspaces", "jest"],
+      "difficultyNotes": "Self-testing Jest monorepo with nested fixture workspaces and custom module resolvers."
+    },
+    {
+      "repo": "unjs/nitro",
+      "wave": 9,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm", "rollup", "vitest"],
+      "difficultyNotes": "Universal server engine testing multi-preset output builds."
+    },
+    {
+      "repo": "unjs/unbuild",
+      "wave": 9,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "pnpm",
+      "stack": ["typescript", "pnpm", "vitest"],
+      "difficultyNotes": "Compact TypeScript build tool checking clean zero-overhead caching."
+    },
+    {
+      "repo": "tauri-apps/tauri",
+      "wave": 10,
+      "ciTier": "default-10",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/test-js.yml",
+      "packageManager": "pnpm",
+      "stack": ["rust", "typescript", "pnpm-monorepo", "vitest"],
+      "difficultyNotes": "Polyglot Rust desktop runtime + TypeScript API/CLI packages exercising cross-language cache boundaries."
+    },
+    {
+      "repo": "denoland/deno",
+      "wave": 10,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "polyglot",
+      "stack": ["rust", "typescript", "deno"],
+      "difficultyNotes": "Polyglot Rust + TypeScript runtime testing graceful unsupported-job reporting and TS subset handling."
+    },
+    {
+      "repo": "napi-rs/napi-rs",
+      "wave": 10,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "yarn",
+      "stack": ["rust", "typescript", "yarn", "ava"],
+      "difficultyNotes": "Rust Node-API framework with TypeScript CLI and cross-target binding generation."
+    },
+    {
+      "repo": "parcel-bundler/parcel",
+      "wave": 10,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/test.yml",
+      "packageManager": "yarn",
+      "stack": ["rust", "typescript", "javascript", "yarn-workspaces", "mocha"],
+      "difficultyNotes": "Polyglot bundler monorepo with native Rust resolver/transformer and Yarn workspaces."
+    },
+    {
+      "repo": "grafana/grafana",
+      "wave": 10,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/pr.yml",
+      "packageManager": "yarn",
+      "stack": ["go", "typescript", "yarn-workspaces", "react", "jest"],
+      "difficultyNotes": "Massive Go + TypeScript observability monorepo testing selective frontend/package caching."
+    },
+    {
+      "repo": "coder/coder",
+      "wave": 10,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yaml",
+      "packageManager": "pnpm",
+      "stack": ["go", "typescript", "pnpm", "react", "vitest"],
+      "difficultyNotes": "Go backend + pnpm/React/Vitest site directory in one repository."
+    },
+    {
+      "repo": "sst/sst",
+      "wave": 10,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "bun",
+      "stack": ["go", "typescript", "bun", "pulumi"],
+      "difficultyNotes": "Go CLI engine paired with Bun/TypeScript infrastructure SDK components."
+    },
+    {
+      "repo": "dagger/dagger",
+      "wave": 10,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "polyglot",
+      "stack": ["go", "typescript", "sdk"],
+      "difficultyNotes": "Containerized CI engine repo with dedicated TypeScript SDK package."
+    },
+    {
+      "repo": "tigerbeetle/tigerbeetle",
+      "wave": 10,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/ci.yml",
+      "packageManager": "polyglot",
+      "stack": ["zig", "typescript", "node-client"],
+      "difficultyNotes": "Zig financial database engine with native TypeScript/Node client bindings."
+    },
+    {
+      "repo": "cloudflare/workerd",
+      "wave": 10,
+      "ciTier": "triggered-90",
+      "sources": ["curated-70"],
+      "workflow": ".github/workflows/test.yml",
+      "packageManager": "polyglot",
+      "stack": ["cpp", "typescript", "bazel"],
+      "difficultyNotes": "C++ Workers runtime with TypeScript API definitions and JS test harnesses."
+    }
+  ],
+  "userJourneys": [
+    {
+      "id": "landing-copy-prompt",
+      "title": "Landing Copy-Prompt Onboarding",
+      "description": "A skeptical maintainer copies the exact onboarding prompt from the public Smithers CI landing page, pastes it into an AI coding agent on a cold repository, and runs cached CI with zero insider help.",
+      "persona": "First-time maintainer of an active TypeScript monorepo with zero prior knowledge of Smithers CI internals.",
+      "preconditions": [
+        "Fresh isolated sandbox with repository checked out (>= 11 first-parent commits)",
+        "Only public smithers.ci landing prompt, README, and CLI --help are accessible"
+      ],
+      "steps": [
+        "Copy the exact public landing-page onboarding prompt verbatim.",
+        "Execute the onboarding flow via external coding agent against the target repository.",
+        "Run baseline vs Smithers CI replay (`--commits 10`) and verify generated CI config or diff.",
+        "Audit whether any undocumented flags, internal patches, or manual hacks were needed."
+      ],
+      "successCriteria": [
+        "Zero-touch onboarding completes without crashing or requiring manual hacks.",
+        "Zero exit-code mismatches against baseline workflow runs.",
+        "Measured P50 wall-clock time is strictly faster than baseline with clear cache-hit telemetry."
+      ],
+      "failureRedFlags": [
+        "Prompt instructs deprecated or non-existent CLI flags.",
+        "Bootstrap `latest` npm version fails instead of pinned release.",
+        "Agent resorts to editing Smithers internals or suppressing failing checks."
+      ]
+    },
+    {
+      "id": "two-client-cloud-cas",
+      "title": "Two-Client Cloud CAS Reuse",
+      "description": "Client A warms remote Cloud CAS on commit X; an independent clean Client B checks out commit X and incremental commit X+1 and reuses cached build/test artifacts without rebuilding untouched targets.",
+      "persona": "Two-engineer team (or local laptop + CI runner) sharing remote Smithers Cloud CAS.",
+      "preconditions": [
+        "Two isolated workspaces (Client A and Client B) with separate local caches",
+        "Shared remote Cloud CAS endpoint with valid scoped token"
+      ],
+      "steps": [
+        "Client A runs Smithers CI on commit X and uploads content-addressed outputs to Cloud CAS.",
+        "Client B starts with an empty local cache on commit X and executes the same check suite.",
+        "Client B applies a localized edit (commit X+1) touching one leaf package and re-runs.",
+        "Compare cache hit rate, artifact byte reuse, and wall-clock speedup on Client B."
+      ],
+      "successCriteria": [
+        "Client B achieves >= 90% remote CAS hit rate on identical commit X.",
+        "On commit X+1, untouched packages remain remote CAS hits while only the edited leaf and dependents re-execute.",
+        "Zero machine-specific path leakage (e.g., absolute checkout paths breaking CAS keys)."
+      ],
+      "failureRedFlags": [
+        "Absolute workspace path or username embedded in action digest causes 0% cross-client hits.",
+        "Stale artifact restored after changing an input env var or lockfile entry.",
+        "Silent fallback to local rebuild without diagnostic reason."
+      ]
+    },
+    {
+      "id": "agentic-red-fix-green-mcp",
+      "title": "Agentic Red -> Fix -> Green MCP Loop",
+      "description": "An autonomous coding agent breaks a test, invokes Smithers CI over MCP to inspect structured failure diagnostics, applies a minimal fix, and re-runs only impacted targets to reach green.",
+      "persona": "Coding agent connected to Smithers CI via MCP inside a real multi-package repository.",
+      "preconditions": [
+        "Warm Smithers CI cache on a clean green commit",
+        "Smithers CI MCP server connected and exposing structured check/impact/status tools"
+      ],
+      "steps": [
+        "Introduce a real logic regression in one package that fails a unit test.",
+        "Call Smithers CI via MCP to run affected checks and observe structured failure payload.",
+        "Have the agent diagnose the failing target from MCP output alone and commit a targeted fix.",
+        "Re-run via MCP and verify unaffected targets stay cached while the fixed target turns green."
+      ],
+      "successCriteria": [
+        "MCP response returns exact failing target, concise stderr/stdout excerpt, and non-zero status.",
+        "Re-run after fix executes only impacted targets and completes dramatically faster than full baseline.",
+        "Final workspace passes full uncached baseline verification with zero mismatches."
+      ],
+      "failureRedFlags": [
+        "MCP tool returns unstructured wall of logs exceeding agent context budget.",
+        "Fix triggers full-repo invalidation instead of localized target rerun.",
+        "MCP reports green while baseline test still fails (false green)."
+      ]
+    },
+    {
+      "id": "invite-gift-stripe-cancel",
+      "title": "Full Invite -> Gift -> Stripe -> Cancel Funnel",
+      "description": "End-to-end commercial lifecycle: redeem an invite, apply gift credits, upgrade via Stripe test checkout, run billed Cloud CAS workloads, and cancel cleanly with exact entitlement invariants.",
+      "persona": "Engineering manager converting from an invite trial to a paid Smithers CI subscription and later cancelling.",
+      "preconditions": [
+        "Staging/test Stripe environment with webhook delivery and deterministic test clock",
+        "Fresh organization account with unused invite token and gift credit code"
+      ],
+      "steps": [
+        "Redeem invite link and verify initial trial entitlements and org provisioning.",
+        "Apply gift credits and verify credit balance ledger and idempotency on duplicate redemption.",
+        "Complete Stripe subscription checkout and confirm immediate paid quota activation.",
+        "Trigger subscription cancellation and confirm access persists through period end then downgrades cleanly."
+      ],
+      "successCriteria": [
+        "Every ledger transition is idempotent under duplicate webhooks and concurrent requests.",
+        "Gift credits deduct before card charges and never double-apply.",
+        "Post-cancel state prevents unexpected rebilling while preserving read-only audit history."
+      ],
+      "failureRedFlags": [
+        "Double-crediting gift codes on retry or race condition.",
+        "Paid Cloud CAS immediately 403s on cancel instead of honoring paid billing period.",
+        "Orphaned Stripe subscription after UI cancel confirmation."
+      ]
+    },
+    {
+      "id": "chaos-fail-open",
+      "title": "Chaos / Fail-Open Safety",
+      "description": "Inject Cloud CAS outages, HTTP 500s, corrupted blob checksums, and network timeouts to prove Smithers CI degrades safely to local execution with exact exit-code parity and zero false greens.",
+      "persona": "Platform engineer verifying Smithers CI will never break production deploys or hide real test failures during cloud incidents.",
+      "preconditions": [
+        "Repository with both passing and intentionally failing commits",
+        "Fault-injection proxy simulating CAS 503, TCP hang, truncated response, and corrupted digest"
+      ],
+      "steps": [
+        "Run Smithers CI against a passing commit with CAS returning HTTP 503 and timeouts.",
+        "Inject a corrupted CAS blob checksum and confirm integrity rejection and local recomputation.",
+        "Run Smithers CI against a failing commit during CAS outage and verify non-zero exit code parity.",
+        "Verify warning telemetry clearly explains remote cache degradation without blocking CI."
+      ],
+      "successCriteria": [
+        "100% exit-code parity with uncached baseline under all injected faults.",
+        "Corrupted cache objects are rejected before execution output is trusted.",
+        "Timeouts bound cleanly without hanging the CI runner."
+      ],
+      "failureRedFlags": [
+        "Any false green on a failing commit during fault injection.",
+        "Corrupted CAS artifact silently accepted.",
+        "Unbounded network wait causing runner timeout."
+      ]
+    },
+    {
+      "id": "day-30-drift",
+      "title": "Day-30 Drift & Invalidation Hygiene",
+      "description": "Simulate 30 days of realistic repository evolution—lockfile bumps, Node/toolchain upgrades, package renames, and workflow edits—to ensure clean invalidation, no stale hits, and bounded cache growth.",
+      "persona": "Long-term customer running Smithers CI continuously across a month of active development.",
+      "preconditions": [
+        "Warm cache populated from Day-1 baseline commit",
+        "Scripted 30-day commit sequence mutating lockfile, `.nvmrc`/Node version, package structure, and `.github/workflows/*.yml`"
+      ],
+      "steps": [
+        "Apply dependency lockfile upgrade and verify affected targets invalidate cleanly.",
+        "Bump Node/runtime pin and verify toolchain digest changes prevent stale runtime reuse.",
+        "Rename a workspace package and edit workflow env declarations.",
+        "Measure false cache misses, stale-hit count (must be zero), and cache GC/eviction behavior."
+      ],
+      "successCriteria": [
+        "Zero stale cache hits across all toolchain, lockfile, and workflow mutations.",
+        "Unrelated packages maintain high cache hit rate after localized package renames.",
+        "Clear drift/invalidation explanation surfaces when a broad invalidation occurs."
+      ],
+      "failureRedFlags": [
+        "Stale artifact from old Node version or old dependency version reused.",
+        "Orphaned target definitions crash planner after package rename.",
+        "Unbounded cache growth or silent cache corruption after 30 days."
+      ]
+    }
+  ]
+}
