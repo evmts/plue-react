@@ -15,6 +15,7 @@ import { labelsOf, path as targetMapPath, TargetMap } from "../../src/contract/T
 import { files } from "../../src/generate/index.vibe"
 import { legsPath, packagePath, workflowPath } from "../../src/generate/Render.ts"
 import { defaultMinWrapMs, planSteps } from "../../src/generate/Steps.vibe"
+import { smthrsRun } from "./workflow.ts"
 
 const step = (id: string, command: string, extra: Partial<Step> = {}): Step => ({
   id,
@@ -93,7 +94,7 @@ describe("critical-path duration wiring in Render.ts", () => {
     expect(map.targets.map((entry) => entry.label)).toEqual(["//:slow-1", "//:medium-1", "//:fast-1"])
     // Isolated-checkout GitHub Actions jobs run in parallel without `--jobs 1`.
     expect(map.maxJobs).toBeUndefined()
-    expect(workflow).not.toContain("--jobs 1")
+    expect(smthrsRun(workflow)).not.toContain("--jobs 1")
   })
 
   it("orders multi-leg labels in legs.txt by descending critical path", () => {
@@ -149,7 +150,7 @@ describe("parallel fan-out for read-only post-install split packages", () => {
       generated.find((file) => file.path === targetMapPath)!.content
     )
     expect(map.maxJobs).toBeUndefined()
-    expect(workflow).not.toContain("--jobs 1")
+    expect(smthrsRun(workflow)).not.toContain("--jobs 1")
   })
 })
 

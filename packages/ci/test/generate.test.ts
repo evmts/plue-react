@@ -49,6 +49,7 @@ import {
 } from "../src/generate/Render.ts"
 import { isTrustedGeneratedDeclaration } from "../src/replay/CoordinatorTrust.ts"
 import { compiledCode as replayed } from "../src/replay/index.vibe"
+import { smthrsRun } from "./generate/workflow.ts"
 
 const launcher = "npx --yes --prefix \"${{ runner.temp }}\""
 const releaseVersion: string = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version
@@ -97,14 +98,6 @@ const generate = (document: InventoryDocument, options?: GenerateOptions): Reado
 const commentsOf = (workflow: string): string =>
   workflow.split("\n").filter((line) => line.trimStart().startsWith("#")).map((line) => line.trim().replace(/^# ?/, ""))
     .join(" ")
-
-// The command of the workflow's step that runs smthrs.
-const smthrsRun = (workflow: string): string =>
-  String(
-    (parseYaml(workflow) as { jobs: { ci: { steps: ReadonlyArray<Record<string, unknown>> } } }).jobs.ci.steps.find((
-      entry
-    ) => String(entry["run"]).includes("smthrs ci"))?.["run"]
-  )
 
 const content = (generated: ReadonlyArray<GeneratedFile>, path: string): string =>
   generated.find((file) => file.path === path)?.content ?? ""
@@ -1043,7 +1036,7 @@ describe("how many targets run at once", () => {
       job("test", [step("test:1", "npm ci"), step("test:2", "npm test")])
     ])
     expect(mapOf(isolated).maxJobs).toBeUndefined()
-    expect(workflowOf(isolated)).not.toContain("--jobs 1")
+    expect(smthrsRun(workflowOf(isolated))).not.toContain("--jobs 1")
 
     // Unordered targets sharing one working tree (no private machine) still serialize with `--jobs 1`.
     const two = inventory([
@@ -1138,7 +1131,7 @@ describe("how many targets run at once", () => {
     expect(workflow).toContain(
       "      # Conflicting writers run alone; independent checks run in parallel.\n      - run: >-\n"
     )
-    expect(workflow).not.toContain("--jobs 1")
+    expect(smthrsRun(workflow)).not.toContain("--jobs 1")
     expect(workflow).not.toContain("Targets that can write the same files run one at a time.")
 
     // Both conflicting shared-tree writers run exclusively, with no fake dependency edge coupling their failure semantics.
@@ -1413,7 +1406,7 @@ describe("a step that names what it reads", () => {
     expect(unnamed.targets.map((entry) => entry.part)).toEqual([undefined, undefined, undefined])
     // A dependency orders every pair, so the links never make the run one at a time on their own account.
     const alone = generate(inventory([job("a", links)]))
-    expect(content(alone, workflowPath)).not.toContain("--jobs 1")
+    expect(smthrsRun(content(alone, workflowPath))).not.toContain("--jobs 1")
   })
 
   it("groups only neighbours split from the same step", () => {
@@ -2101,7 +2094,7 @@ describe("tool versions", () => {
       "\"$RUNNER_TEMP/smithers-cli/node\" \"$RUNNER_TEMP\"/smithers-cli/node_modules/.bin/smthrs ci "
     )
     expect(smthrsRun(workflow)).toContain(`$(sed -n 's/^\${{ matrix.leg }} //p' ${legsPath}) --cache-dir`)
-    expect(workflow).not.toContain("--jobs 1")
+    expect(smthrsRun(workflow)).not.toContain("--jobs 1")
     expect(workflow).not.toContain("'//...'")
     // Each machine restores only results made under its own versions.
     expect(workflow).toContain("key: smithers-ci-${{ matrix.os }}-${{ matrix.leg }}-${{ github.sha }}")

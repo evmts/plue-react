@@ -17,6 +17,7 @@ import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import { ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { stateDirectory, workflowPath, workspacePath } from "../../src/generate/Render.ts"
+import { ciSteps, smthrsRun } from "../generate/workflow.ts"
 import { smthrs } from "../replay/fixture.ts"
 import { commit, node, program, project, removeProjects, run, write } from "./project.ts"
 
@@ -154,8 +155,9 @@ describe("a repository whose CI checks that its checkout holds what the commit h
 
     // On a runner the workflow names a directory outside the checkout, and saves and restores it.
     const text = readFileSync(join(root, workflowPath), "utf8")
-    expect(text).toContain(`--cache-dir "${stateDirectory}"`)
-    expect(text).toContain(`          path: |\n            ${stateDirectory}/cache\n`)
+    expect(smthrsRun(text)).toContain(`--cache-dir "${stateDirectory}"`)
+    const cache = ciSteps(text).find((step) => step.uses?.startsWith("actions/cache@"))
+    expect(cache?.with?.path?.split("\n")).toContain(`${stateDirectory}/cache`)
     expect(text).not.toContain(".flows")
     const runner = temporary()
     const state = join(runner, "smithers-ci")
