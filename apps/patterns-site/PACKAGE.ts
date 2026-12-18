@@ -54,13 +54,18 @@ const linked = [...fileInputs].sort().map((path) => Smithers.file(`//${path}`))
 const links = Smithers.NodeTest({
   runner: Smithers.testRunner([
     Smithers.file("//apps/patterns-site/links.test.mjs"),
-    Smithers.file("//apps/patterns-site/flow.test.mjs")
+    Smithers.file("//apps/patterns-site/flow.test.mjs"),
+    Smithers.file("//apps/patterns-site/mcp.test.mjs")
   ]),
   cache: false,
   srcs: [
     Smithers.glob("//apps/patterns-site/site/**"),
     Smithers.file("//apps/patterns-site/catalog.mjs"),
+    Smithers.file("//apps/patterns-site/catalog-data.mjs"),
     Smithers.file("//apps/patterns-site/export.mjs"),
+    Smithers.file("//apps/patterns-site/mcp.mjs"),
+    Smithers.file("//apps/patterns-site/session-core.mjs"),
+    Smithers.file("//apps/patterns-site/worker-handler.mjs"),
     ...linked
   ]
 }).provide(sitePackage.apiReferenceSources)

@@ -172,7 +172,7 @@ dialog {
   box-shadow: 0 12px 64px #12241826; max-width: min(94vw, 720px); max-height: 90dvh; width: 395px;
 }
 dialog::backdrop { background: #0b241840; backdrop-filter: blur(3px) }
-dialog.preview { width: 710px }
+dialog.preview, dialog.connect { width: 710px }
 dialog.picker { width: 330px }
 .options { gap: 9px }
 .options button { justify-content: flex-start; height: 45px; gap: 12px }
@@ -183,7 +183,7 @@ dialog.picker { width: 330px }
 .tabs button { border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 0; color: var(--muted) }
 .tabs .current { border-color: var(--accent); color: var(--accent) }
 .tabs .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent) }
-.preview p, .muted { font-size: 13px; color: var(--muted); overflow-wrap: anywhere }
+.preview p, .connect p, .muted { font-size: 13px; color: var(--muted); overflow-wrap: anywhere }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); padding: 15px; border-radius: 10px; font: 13px/1.6 ui-monospace, monospace; max-height: 48dvh; overflow: auto }
 #guide {
   width: min(1320px, 95vw);
@@ -434,7 +434,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); 
   #library { position: absolute; inset: 0 auto 0 0; width: min(290px, 92vw); box-shadow: 5px 0 25px #20382816 }
   .narrow { display: inline-flex !important }
   .brand { flex: 0; padding-left: 12px }
-  .brand span, [data-action=preview] span { display: none }
+  .brand span, [data-action=preview] span, [data-action=connect] span { display: none }
   #top .btn { padding-inline: 9px }
 }
 @media (max-width: 640px) {
@@ -448,7 +448,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); 
   .tools { top: 12px; left: 12px }
   .zoom { bottom: 12px; left: 12px }
   #count { bottom: 18px; right: 12px }
-  .preview .foot { flex-wrap: wrap }
+  .preview .foot, .connect .foot { flex-wrap: wrap }
   #inspector { width: min(340px, 93vw); padding-top: 12px }
   .config { margin-top: 8px; gap: 12px }
   .config-actions { padding-top: 10px }
@@ -540,15 +540,19 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
 @media (max-width: 760px) {
   [data-action=play] span { display: none }
 }
-@media (max-width: 410px) {
-  #top .brand svg { width: 77px }
-  #top .btn { padding-inline: 6px }
+@media (max-width: 470px) {
+  #top { gap: 4px; padding-inline: 10px }
+  #top .brand svg { width: 74px }
+  #top .btn { padding-inline: 6px; gap: 5px }
+  #top .primary span { display: none }
+  .history button[title] { min-width: 28px }
 }
-@media (max-width: 350px) {
+@media (max-width: 375px) {
   #top { gap: 3px; padding-inline: 6px }
-  #top .brand svg { width: 68px }
-  #top .btn { padding-inline: 5px }
-  .history button[title] { min-width: 27px }
+  #top .brand svg { width: 62px }
+  #top .btn { padding-inline: 5px; font-size: 12px }
+  #top .btn[data-action=export] svg { margin-right: 4px }
+  .history button[title] { min-width: 24px }
 }
 [data-action=generate] { color: var(--accent) }
 #composer { width: 580px }
@@ -711,3 +715,19 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
 @media (prefers-color-scheme: dark) {
   .named-inputs small, .foot [role=alert], #trace [data-status=failed] small { color: #f29a90 }
 }
+[data-action=connect] { position: relative }
+[data-action=connect].connected { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)) }
+[data-action=connect].connected::after {
+  content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+  position: absolute; top: 6px; right: 6px;
+}
+.mcp-status {
+  display: inline-flex; align-items: center; gap: 8px; margin-top: 14px; padding: 6px 11px;
+  border-radius: 999px; font-size: 12.5px; font-weight: 540; background: var(--paper); color: var(--muted);
+}
+.mcp-status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted) }
+.mcp-status.live { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)) }
+.mcp-status.live .dot { background: var(--accent) }
+.mcp-status.connecting .dot { background: #ab7410 }
+.connect .mcp-caps { margin-top: 12px }
+.connect .foot .danger { margin-right: auto }

@@ -5,6 +5,12 @@ import { optionalHost, physicalName } from "../site/infra/Deployment.ts"
 export const deployment = Effect.gen(function*() {
   return {
     name: yield* physicalName("PATTERNS_SITE_WORKER_NAME", "patterns-site"),
+    main: "worker.ts",
+    env: {
+      PATTERNS_SESSIONS: Cloudflare.DurableObject("PatternsSession"),
+      MCP_LIMIT: Cloudflare.RateLimit("MCP_LIMIT", { namespaceId: 71021, simple: { limit: 240, period: 60 } }),
+      SESSION_LIMIT: Cloudflare.RateLimit("SESSION_LIMIT", { namespaceId: 71022, simple: { limit: 30, period: 60 } })
+    },
     domain: yield* optionalHost("PATTERNS_SITE_DOMAIN"),
     assets: { directory: "site" },
     compatibility: { date: "2026-07-02" },

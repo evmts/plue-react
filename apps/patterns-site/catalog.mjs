@@ -4,7 +4,18 @@
  * target declares exactly the files the test opens.
  */
 
-/** The catalog block `site/index.html` renders from. */
+/**
+ * @typedef {{ label: string, path?: string, url?: string }} CatalogSource
+ * @typedef {{ name: string, description: string, diagram?: unknown, sources: Array<CatalogSource> }} CatalogCard
+ * @typedef {{ key: string, index: string, title: string, note: string, items: Array<CatalogCard> }} CatalogSection
+ * @typedef {{ sections: Array<CatalogSection> }} Catalog
+ */
+
+/**
+ * The catalog block `site/index.html` renders from.
+ * @param {string} html
+ * @returns {Catalog}
+ */
 export const readCatalog = (html) => {
   const block = html.match(/<script type="application\/json" id="catalog-data">([\s\S]*?)<\/script>/)
   if (!block) throw new Error("site/index.html has no catalog-data block")
@@ -20,6 +31,8 @@ export const USE_CASES = "packages/smithers/agent/examples/use-cases"
 /**
  * The repository paths a catalog's `path` sources link, without anchors and
  * deduplicated. A directory keeps its trailing slash.
+ * @param {Catalog} catalog
+ * @returns {Array<string>}
  */
 export const linkedPaths = (catalog) => [
   ...new Set(

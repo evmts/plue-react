@@ -39,7 +39,9 @@ const paths = {
   file: "M5 2h9l5 5v15H5zM14 2v6h5M9 12h6m-6 4h6",
   bolt: "M13 2 3 14h8l-1 8 11-13h-9z",
   box: "m12 2 10 5v10l-10 5-10-5V7L12 2Zm0 10 10-5M12 12 2 7m10 5v10",
-  flow: "M4 3h7v6H4zM13 15h7v6h-7zM7 9v6q0 3 3 3h3"
+  flow: "M4 3h7v6H4zM13 15h7v6h-7zM7 9v6q0 3 3 3h3",
+  plug: "M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z",
+  refresh: "M21 12a9 9 0 0 0-15.4-6.4L3 8m0-5v5h5m-5 4a9 9 0 0 0 15.4 6.4L21 16m0 5v-5h-5"
 }
 
 export const icon = (name, size = 18) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="${name === "grip" ? 3 : 1.8}" stroke-linejoin="round" stroke-linecap="round"><path d="${paths[name]}"/></svg>`

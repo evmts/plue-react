@@ -14,6 +14,7 @@ import { dirname, join } from "node:path"
 import { test } from "node:test"
 import { fileURLToPath } from "node:url"
 import { API_PAGES, readCatalog, USE_CASES } from "./catalog.mjs"
+import { catalog as generatedCatalog } from "./catalog-data.mjs"
 
 export { readCatalog }
 
@@ -95,4 +96,17 @@ test("every use-case example has a card that links it", () => {
   const examples = existsSync(useCases) ? readdirSync(useCases).filter((name) => name.endsWith(".ts") && name !== "kit.ts") : []
   const missing = examples.map((name) => `packages/smithers/agent/examples/use-cases/${name}`).filter((path) => !linked.has(path))
   assert.deepEqual(missing, [])
+})
+
+test("catalog-data.mjs stays in sync with site/index.html", () => {
+  const expected = {
+    sections: catalog.sections.map(({ key, index, title, note, items }) => ({
+      key,
+      index,
+      title,
+      note,
+      items: items.map(({ name, description, sources }) => ({ name, description, sources }))
+    }))
+  }
+  assert.deepEqual(generatedCatalog, expected)
 })

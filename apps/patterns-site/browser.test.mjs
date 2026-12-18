@@ -475,7 +475,7 @@ test("on small screens a description is inert text and cancel preserves the curr
   assert.equal(await name.inputValue(), before)
 })
 
-test("all 156 editable patterns compile into browser Smithers plans with canvas block order", async t => {
+test("all 208 editable patterns compile into browser Smithers plans with canvas block order", async t => {
   const page = await open(t)
   const checked = await page.evaluate(async () => {
     const { plan } = await import("./smithers-runtime.mjs")
@@ -491,7 +491,7 @@ test("all 156 editable patterns compile into browser Smithers plans with canvas 
       return draft.name
     })
   })
-  assert.equal(new Set(checked).size, 156)
+  assert.equal(new Set(checked).size, 208)
 })
 
 test("two human decisions in a parallel group can be answered independently and cancellation stops both", async t => {
@@ -546,7 +546,7 @@ test("pattern library pluralizes 1 result, resets search on reopen, and generate
   await page.waitForSelector("#guide", { state: "hidden" })
   await page.locator('button[data-action="guide"]:visible').first().click()
   assert.equal(await page.locator("#search").inputValue(), "")
-  assert.equal(await page.locator("#visible-count").textContent(), "156 patterns")
+  assert.equal(await page.locator("#visible-count").textContent(), "208 patterns")
   await page.locator('#guide [data-action="close"]').click()
   await page.waitForSelector("#guide", { state: "hidden" })
 
@@ -813,7 +813,7 @@ test("topic, trigger, category and search compose, copy a permalink and reset on
   await page.keyboard.press("Escape")
   await action(page, "guide")
   assert.equal(await page.inputValue("#search"), "")
-  assert.equal(await cards.count(), 156)
+  assert.equal(await cards.count(), 208)
   for (const kind of ["filter", "topic", "trigger"]) {
     assert.equal(await page.locator(`[data-${kind}=all]`).getAttribute("aria-pressed"), "true")
   }

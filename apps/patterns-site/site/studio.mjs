@@ -1,11 +1,26 @@
 import { compose } from "./composer.mjs"
 import { openRun } from "./playback.mjs"
 import { addInput, bindings, connect, editInput, highlight } from "./connections.mjs"
+import { connectPanel, createMcpBridge } from "./mcp-bridge.mjs"
 import { download, skillFiles } from "./skill-io.mjs"
 import { readUrlFlow } from "./share.mjs"
 import { library } from "./guide.mjs"
 import { patternFlow } from "./patterns.mjs"
-import { block, cloneStep, diagnose, insert, isTrigger, lanes, readDraft, skillName, templates } from "./flow.mjs"
+import { block, cloneStep, diagnose, insert, isTrigger, lanes, problem, readDraft, skillName, templates } from "./flow.mjs"
+import {
+  applyAddBlock,
+  applyConnectOutput,
+  applyDeleteBlock,
+  applyDuplicateBlock,
+  applyInsertPattern,
+  applyManageLanes,
+  applyMoveBlock,
+  applyRenameWorkflow,
+  applySetTrigger,
+  applyUpdateBlock,
+  normalizeFlow,
+  summarizeFlow
+} from "./workflow-ops.mjs"
 import { draw } from "./canvas.mjs"
 import { icon } from "./icons.mjs"
 import { palette, picker, settings, skillPanel, templatePanel } from "./panels.mjs"
@@ -26,7 +41,8 @@ try {
   $("#saved").textContent = "Draft unavailable"
 }
 let selected = !compact.matches && !restored ? flow.steps[0] : null
-let view, target, moving, noticeTimer, gesture, openGuide
+let view, target, moving, noticeTimer, gesture, openGuide, mcpBridge
+let mcpClient = "claude"
 let scale = 1, tx = 0, ty = 0, lastField
 const past = [], future = []
 
@@ -64,6 +80,7 @@ function persist() {
   }
   $('[data-action="undo"]').disabled = !past.length
   $('[data-action="redo"]').disabled = !future.length
+  mcpBridge?.notifyState()
 }
 
 function checkpoint(field, snapshot) {
@@ -88,6 +105,7 @@ function camera() {
   canvas.style.backgroundPosition = `${tx}px ${ty}px`
   canvas.style.backgroundSize = 20 * Math.max(scale, .65) + "px " + 20 * Math.max(scale, .65) + "px"
   $("#percent").textContent = Math.round(scale * 100) + "%"
+  mcpBridge?.notifyState()
 }
 
 function fit() {
@@ -124,6 +142,7 @@ function select(step) {
     el.setAttribute("aria-pressed", String(view.nodes[el.dataset.node].step === step))
   }
   $("#library").classList.remove("open")
+  mcpBridge?.notifyState()
 }
 
 function update(step, refit = true) {
@@ -209,9 +228,27 @@ function browse(slot, insertOnly = false) {
   openGuide(insertOnly)
 }
 
+function openConnectDialog() {
+  modal(connectPanel(mcpBridge.getState(), mcpClient), "connect")
+  void mcpBridge.ensureSession()
+}
+
+function refreshConnectDialog(state = mcpBridge?.getState()) {
+  if (!state) return
+  const btn = $('[data-action="connect"]')
+  if (btn) {
+    btn.classList.toggle("connected", state.connected)
+    btn.title = state.connected ? "Agent MCP session active" : "Connect agent (MCP)"
+  }
+  if (popup.open && popup.classList.contains("connect")) {
+    popup.innerHTML = connectPanel(state, mcpClient)
+  }
+}
+
 const files = skillFiles({ current: () => flow, load, modal, popup, notify, reportIssue })
 const actions = {
   ...files.actions,
+  connect: openConnectDialog,
   "skill-settings": () => modal(skillPanel(flow.skill), "skill-panel"),
   "save-skill-settings": () => {
     const form = $("#skill-settings")
@@ -336,6 +373,22 @@ document.addEventListener("click", event => {
   if (action.startsWith("template-")) {
     popup.close()
     return load(templates[action.slice(9)]())
+  }
+  if (action.startsWith("mcp-client-")) {
+    mcpClient = action.slice(11)
+    return refreshConnectDialog()
+  }
+  if (action === "mcp-rotate") {
+    void mcpBridge.rotateToken().then(() => notify("Generated a new MCP session token."))
+    return
+  }
+  if (action === "mcp-disconnect") {
+    void mcpBridge.disconnect().then(() => notify("MCP session disconnected."))
+    return
+  }
+  if (action === "mcp-reconnect") {
+    void mcpBridge.ensureSession()
+    return
   }
   if (action.startsWith("remove-input-")) {
     checkpoint()
@@ -552,11 +605,270 @@ for (const dialog of [popup, $("#guide")]) {
   })
 }
 
+function activeDialogName() {
+  if ($("#guide")?.open) return "guide"
+  if ($("#composer")?.open) return "composer"
+  if ($("#playback")?.open) return "playback"
+  if (popup.open) {
+    if (popup.classList.contains("connect")) return "connect"
+    if (popup.classList.contains("picker")) return "picker"
+    if (popup.classList.contains("preview")) return popup.querySelector('[data-action="trigger"].current') ? "trigger" : "preview"
+    return "templates"
+  }
+  return "none"
+}
+
+function playbackSnapshot() {
+  const dialog = $("#playback")
+  if (!dialog?.open) return { open: false, status: "idle", waitingPrompts: [] }
+  const status = dialog.querySelector("#run-status")?.textContent?.trim() || "ready"
+  const waitingPrompts = [...dialog.querySelectorAll("#trace .question")].map((el, index) => ({
+    index,
+    message: el.querySelector("p")?.textContent ?? "",
+    needsText: Boolean(el.querySelector("textarea")),
+    choices: [...el.querySelectorAll("button")].map(btn => btn.textContent ?? "")
+  }))
+  const trace = [...dialog.querySelectorAll("#trace details")].map(el => ({
+    name: el.querySelector("summary b")?.textContent ?? "",
+    status: el.dataset.status ?? "",
+    output: el.querySelector("div")?.textContent ?? ""
+  }))
+  return { open: true, status, waitingPrompts, trace }
+}
+
+function getStudioState() {
+  const selectedIndex = selected ? view.nodes.findIndex(n => n.step === selected) : null
+  return {
+    ...summarizeFlow(flow, selectedIndex !== null && selectedIndex >= 0 ? selectedIndex : null),
+    ui: {
+      dialog: activeDialogName(),
+      camera: { scale, tx, ty },
+      canUndo: past.length > 0,
+      canRedo: future.length > 0,
+      libraryQuery: $("#find")?.value ?? "",
+      playback: playbackSnapshot()
+    }
+  }
+}
+
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+
+async function executeStudioCommand(command, args = {}) {
+  if (command === "get_studio_state") return getStudioState()
+
+  if (command === "set_workflow") {
+    const next = normalizeFlow(args.flow)
+    load(next)
+    return getStudioState()
+  }
+
+  const mutators = {
+    rename_workflow: () => applyRenameWorkflow(flow, args),
+    set_trigger: () => applySetTrigger(flow, args),
+    add_block: () => applyAddBlock(flow, args),
+    insert_pattern: () => applyInsertPattern(flow, cards, args),
+    update_block: () => applyUpdateBlock(flow, args),
+    move_block: () => applyMoveBlock(flow, args),
+    duplicate_block: () => applyDuplicateBlock(flow, args),
+    delete_block: () => applyDeleteBlock(flow, args),
+    manage_lanes: () => applyManageLanes(flow, args),
+    connect_output: () => applyConnectOutput(flow, args)
+  }
+
+  if (Object.hasOwn(mutators, command)) {
+    const outcome = mutators[command]()
+    checkpoint()
+    flow = outcome.flow
+    paint(false)
+    const nextSelected = outcome.selectedNodeIndex !== null ? (view.nodes[outcome.selectedNodeIndex]?.step ?? null) : null
+    select(nextSelected)
+    persist()
+    fit()
+    return { ...getStudioState(), ...outcome.meta }
+  }
+
+  if (command === "ui_control") {
+    const act = args.action
+    switch (act) {
+      case "select_block": {
+        if (args.nodeIndex === null || args.nodeIndex === undefined) {
+          select(null)
+        } else {
+          if (!Number.isInteger(args.nodeIndex) || !view.nodes[args.nodeIndex]) {
+            throw new Error(`Invalid nodeIndex: ${args.nodeIndex}. Valid range: 0..${view.nodes.length - 1}.`)
+          }
+          select(view.nodes[args.nodeIndex].step)
+        }
+        return getStudioState()
+      }
+      case "undo": {
+        if (!past.length) throw new Error("Nothing to undo.")
+        history(past, future)
+        return getStudioState()
+      }
+      case "redo": {
+        if (!future.length) throw new Error("Nothing to redo.")
+        history(future, past)
+        return getStudioState()
+      }
+      case "zoom": {
+        if (args.mode === "in") zoom(scale * 1.2)
+        else if (args.mode === "out") zoom(scale / 1.2)
+        else if (args.mode === "reset") zoom(1)
+        else if (args.mode === "fit") fit()
+        else if (args.mode === "set" && Number.isFinite(args.scale)) zoom(Number(args.scale))
+        else throw new Error("Provide zoom mode: in, out, reset, fit, or set with scale.")
+        return getStudioState()
+      }
+      case "pan": {
+        if (Number.isFinite(args.tx)) tx = Number(args.tx)
+        if (Number.isFinite(args.ty)) ty = Number(args.ty)
+        if (Number.isFinite(args.dx)) tx += Number(args.dx)
+        if (Number.isFinite(args.dy)) ty += Number(args.dy)
+        camera()
+        return getStudioState()
+      }
+      case "close_dialog": {
+        document.querySelectorAll("dialog[open]").forEach(d => d.close())
+        return getStudioState()
+      }
+      case "open_dialog": {
+        document.querySelectorAll("dialog[open]").forEach(d => d.close())
+        const dialog = args.dialog
+        if (dialog === "none") return getStudioState()
+        if (dialog === "guide") {
+          browse(after(selected))
+          if (typeof args.category === "string") {
+            const btn = document.querySelector(`#guide .filter[data-filter="${args.category}"]`)
+            btn?.click()
+          }
+          if (typeof args.search === "string") {
+            $("#search").value = args.search
+            $("#search").dispatchEvent(new Event("input"))
+          }
+          return getStudioState()
+        }
+        if (dialog === "templates") {
+          actions.templates()
+          return getStudioState()
+        }
+        if (dialog === "composer") {
+          actions.generate()
+          if (typeof args.description === "string") {
+            const box = $("#composer #description")
+            if (box) {
+              box.value = args.description
+              box.dispatchEvent(new Event("input"))
+            }
+          }
+          return getStudioState()
+        }
+        if (dialog === "preview" || dialog === "trigger") {
+          const issue = problem(flow)
+          if (issue) throw new Error(issue)
+          actions[dialog]()
+          return getStudioState()
+        }
+        if (dialog === "playback") {
+          const issue = problem(flow)
+          if (issue) throw new Error(issue)
+          actions.play()
+          return getStudioState()
+        }
+        if (dialog === "connect") {
+          openConnectDialog()
+          return getStudioState()
+        }
+        throw new Error(`Unknown dialog "${dialog}".`)
+      }
+      case "search_library": {
+        const query = typeof args.query === "string" ? args.query : ""
+        if (getComputedStyle($("#library")).display === "none") actions.library()
+        $("#find").value = query
+        $("#palette").innerHTML = palette(query)
+        return getStudioState()
+      }
+      case "notify": {
+        if (typeof args.message !== "string" || !args.message.trim()) throw new Error("Provide a notification message.")
+        notify(args.message.trim())
+        return getStudioState()
+      }
+      case "run_workflow": {
+        const issue = problem(flow)
+        if (issue) throw new Error(issue)
+        const input = typeof args.input === "string" ? args.input.trim() : ""
+        if (!input) throw new Error("Provide trigger input to run the workflow.")
+        document.querySelectorAll("dialog[open]").forEach(d => d.close())
+        actions.play()
+        const field = $("#playback #run-input")
+        field.value = input
+        const manualBox = $("#playback #manual-paths")
+        if (manualBox) manualBox.checked = args.manualPaths !== false
+        $("#playback #start-run").click()
+        await wait(150)
+        return getStudioState()
+      }
+      case "stop_run": {
+        const stopBtn = $("#playback #stop-run")
+        if (!stopBtn || stopBtn.hidden) throw new Error("No workflow run is currently active.")
+        stopBtn.click()
+        await wait(60)
+        return getStudioState()
+      }
+      case "answer_run_prompt": {
+        const question = $("#playback #trace .question")
+        if (!question) throw new Error("No workflow prompt is currently waiting for input.")
+        const area = question.querySelector("textarea")
+        if (area) {
+          if (typeof args.value !== "string" || !args.value.trim()) {
+            throw new Error("Provide a non-empty value for the waiting tool prompt.")
+          }
+          area.value = args.value
+        }
+        const buttons = [...question.querySelectorAll("button")]
+        let targetBtn = buttons[0]
+        if (typeof args.choice === "number") {
+          if (!buttons[args.choice]) throw new Error(`Invalid choice index ${args.choice}.`)
+          targetBtn = buttons[args.choice]
+        } else if (typeof args.choice === "string") {
+          const wanted = args.choice.trim().toLowerCase()
+          targetBtn = buttons.find(b => (b.textContent ?? "").trim().toLowerCase() === wanted)
+          if (!targetBtn) {
+            throw new Error(`Unknown choice "${args.choice}". Available: ${buttons.map(b => b.textContent).join(", ")}.`)
+          }
+        }
+        targetBtn.click()
+        await wait(150)
+        return getStudioState()
+      }
+      default:
+        throw new Error(`Unknown ui_control action "${act}".`)
+    }
+  }
+
+  throw new Error(`Unknown studio command "${command}".`)
+}
+
 connect(() => ({ flow, selected, nodes: view.nodes }), checkpoint, update, notify)
 $("#palette").innerHTML = palette()
 if (restored) $("#saved").innerHTML = icon("check", 15) + "Saved locally"
 paint()
 select(selected)
+mcpBridge = createMcpBridge({
+  getState: getStudioState,
+  applySyncedFlow(nextFlow, nextSelectedIndex) {
+    checkpoint()
+    flow = readDraft(JSON.stringify(nextFlow))
+    paint(false)
+    const targetStep = nextSelectedIndex !== null ? (view.nodes[nextSelectedIndex]?.step ?? null) : null
+    select(targetStep)
+    persist()
+    fit()
+    notify("Connected to agent session. Undo restores your previous draft.")
+  },
+  executeCommand: executeStudioCommand
+}, refreshConnectDialog)
+refreshConnectDialog()
 new ResizeObserver(() => { paint(); fit() }).observe(canvas)
 
 async function openLink() {
