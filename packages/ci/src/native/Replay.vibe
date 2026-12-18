@@ -17,7 +17,7 @@ import type { Failure, ReplayParts, ReplayRequest, RunReplay } from "../contract
 import type { FirstRun, NotReplayedCommit, ReplayCommit, ReplayReport } from "../contract/ReplayReport.vibe"
 import { type Recorder, RunRecord, type TargetResult } from "../contract/RunRecord.vibe"
 import { defaultSettings, type Row } from "../contract/Selection.vibe"
-import { type Confined, confine, discard, held, jobHomes, reading, sourceDirectory, type Way } from "../replay/Confine.vibe"
+import { type Confined, confine, discard, held, jobHomes, reading, sourceDirectory, type Places, type Way, withVisible } from "../replay/Confine.vibe"
 import { addTo, type Count, type CpuBucket, uncounted, usedBy } from "../replay/Cpu.ts"
 import { cpuWatch } from "../replay/CpuWatch.vibe"
 import {
@@ -360,7 +360,7 @@ const replayIn = <R>(
     const root = path.resolve(request.root)
     // Each mode has a home of its own: none finds a cache another mode filled. The files this program runs from
     // stay in sight where the person's home is hidden.
-    const places = try orFail(
+    let places: Places = try orFail(
       confine(
         work,
         options.confine ?? probeWith,
@@ -383,6 +383,13 @@ const replayIn = <R>(
     const records = path.join(work, "records")
     try orFail(fs.makeDirectory(records), "could not make a directory")
     try git(work, ["clone", "--quiet", "--no-hardlinks", "--dissociate", "--no-checkout", root, source])
+    const sharedObjects = path.join(source, ".git", "objects")
+    places = {
+      baseline: withVisible(places.baseline, [sharedObjects]),
+      normal: withVisible(places.normal, [sharedObjects]),
+      fast: withVisible(places.fast, [sharedObjects]),
+      trial: withVisible(places.trial, [sharedObjects])
+    }
     const origin = try originOf(root)
     // And the repository's default branch: a copy's own `origin` is the replay's clone, at the person's branch.
     const defaultHead = try originHeadOf(root)

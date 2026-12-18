@@ -955,7 +955,7 @@ describe("confine", () => {
         ],
         tmp: join(work, "tmp", way),
         temporary: ["/tmp", machine],
-        visible: [join(machine, "bunx-1000-smithers-ci@latest"), cache, work],
+        visible: [join(machine, "bunx-1000-smithers-ci@latest"), cache, place.guard, place.hooks, place.template],
         filter: join(work, "keyring-filter"),
         scope: "/usr/bin/perl"
       })
@@ -969,11 +969,11 @@ describe("confine", () => {
     expect(baseline.caches).toEqual([cache])
     const bunxInstall = join(machine, "bunx-1000-smithers-ci@latest")
     const own = await scoped(jobPlace(baseline, join(work, "job-home"), join(work, "job-tmp"), true))
-    expect(own.jail?.visible).toEqual([bunxInstall, work])
+    expect(own.jail?.visible).toEqual([bunxInstall, baseline.guard, baseline.hooks, baseline.template])
     expect(own.jail?.tmp).toBe(join(work, "job-tmp"))
     // The steps of a job with no machine run beside that `smthrs` in a mode, and see what it sees in both.
     const shared = await scoped(jobPlace(baseline, join(work, "shared-home"), join(work, "shared-tmp")))
-    expect(shared.jail?.visible).toEqual([bunxInstall, cache, work])
+    expect(shared.jail?.visible).toEqual([bunxInstall, cache, baseline.guard, baseline.hooks, baseline.template])
   })
 
   it("makes only the configured native exporter visible to the replay cache planner", async () => {
@@ -1492,5 +1492,74 @@ describe("the jail", () => {
         ".gnupg"
       ]
     ) expect(credentials).toContain(name)
+  })
+})
+
+describe("credential re-masking and cross-way isolation (P1-3)", () => {
+  it("re-masks credential subtrees inside restored readable home directories and drops direct credential reads", async () => {
+    const home = directory("cred-home")
+    const miseBin = join(home, ".config", "mise", "bin")
+    const ghDir = join(home, ".config", "gh")
+    const gitCredDir = join(home, ".config", "git")
+    const cargoDir = join(home, ".cargo")
+    const cargoCreds = join(cargoDir, "credentials.toml")
+    const sshDir = join(home, ".ssh")
+    mkdirSync(miseBin, { recursive: true })
+    mkdirSync(ghDir, { recursive: true })
+    mkdirSync(gitCredDir, { recursive: true })
+    mkdirSync(cargoDir, { recursive: true })
+    mkdirSync(sshDir, { recursive: true })
+    writeFileSync(join(ghDir, "hosts.yml"), "github.com:\n  oauth_token: gho_secret\n")
+    writeFileSync(join(gitCredDir, "credentials"), "https://user:pass@example.com\n")
+    writeFileSync(cargoCreds, "[registry]\ntoken = \"cargo-secret\"\n")
+    writeFileSync(join(sshDir, "id_ed25519"), "PRIVATE KEY\n")
+
+    const work = directory("cred-work")
+    const asked = () => ({
+      bwrap: "/usr/bin/bwrap",
+      home,
+      hidden: [],
+      daemons: [],
+      tmp: "/tmp",
+      caches: [],
+      tools: {
+        reads: [join(home, ".config"), cargoDir, sshDir],
+        links: [],
+        homes: []
+      }
+    })
+    const places = await scoped(
+      confine(work, asked, () => Effect.void, [], false, {})
+    )
+    const homeMask = places.normal.jail?.masks[0]
+    expect(homeMask).toEqual({
+      path: home,
+      directory: true,
+      readable: [join(home, ".config"), cargoDir],
+      masked: [
+        { path: ghDir, directory: true },
+        { path: gitCredDir, directory: true },
+        { path: cargoCreds, directory: false }
+      ]
+    })
+
+    const argv = held(places.normal, ["/copy"], ["true"])
+    const roConfigIndex = argv.indexOf(join(home, ".config"))
+    const ghTmpfsIndex = argv.indexOf(ghDir)
+    const cargoBindNullIndex = argv.indexOf("/dev/null")
+    const remountHomeIndex = argv.lastIndexOf(home)
+    expect(roConfigIndex).toBeGreaterThan(-1)
+    expect(ghTmpfsIndex).toBeGreaterThan(roConfigIndex)
+    expect(cargoBindNullIndex).toBeGreaterThan(roConfigIndex)
+    expect(remountHomeIndex).toBeGreaterThan(ghTmpfsIndex)
+    expect(remountHomeIndex).toBeGreaterThan(cargoBindNullIndex)
+
+    // Never expose the parent work directory across ways
+    expect(places.normal.jail?.visible).not.toContain(work)
+    expect(places.normal.jail?.visible).toEqual([
+      places.normal.guard,
+      places.normal.hooks,
+      places.normal.template
+    ])
   })
 })

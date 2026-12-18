@@ -352,7 +352,8 @@ export const probeWith = (
  * leads to, or the socket of a container daemon. Inside a hidden directory a
  * step still reaches `kept`, a daemon's socket when the person allows Docker;
  * reads `readable`, the tools installed there and the replay's own programs;
- * and finds `links`, the links a tool is reached through.
+ * finds `links`, the links a tool is reached through; and hides `masked`,
+ * credential or excluded subtrees that lie inside `readable`.
  *
  * @category models
  * @since 0.1.0
@@ -363,6 +364,7 @@ export interface Mask {
   readonly kept?: ReadonlyArray<string> | undefined
   readonly readable?: ReadonlyArray<string> | undefined
   readonly links?: ReadonlyArray<Link> | undefined
+  readonly masked?: ReadonlyArray<Mask> | undefined
 }
 
 /**
@@ -598,6 +600,11 @@ export const jailed = (
           ...(mask.readable ?? []).flatMap((path) => ["--ro-bind", path, path]),
           ...(mask.links ?? []).flatMap((link) => ["--dir", dirname(link.path), "--symlink", link.target, link.path]),
           ...(mask.kept ?? []).flatMap((path) => ["--bind", path, path]),
+          ...(mask.masked ?? []).flatMap((sub) =>
+            sub.directory
+              ? ["--tmpfs", sub.path, "--remount-ro", sub.path]
+              : ["--ro-bind", "/dev/null", sub.path]
+          ),
           "--remount-ro",
           mask.path
         ]
@@ -607,6 +614,14 @@ export const jailed = (
       ...jail.temporary.map((directory) => ["--bind", jail.tmp, directory] as const),
       ...jail.visible.map((path) => ["--ro-bind", path, path] as const)
     ].sort(([, , left], [, , right]) => left.length - right.length).flat(),
+    ...jail.masks
+      .flatMap((mask) => mask.masked ?? [])
+      .filter((sub) => jail.visible.some((entry) => sub.path === entry || sub.path.startsWith(`${entry}/`)))
+      .flatMap((sub) =>
+        sub.directory
+          ? ["--tmpfs", sub.path, "--remount-ro", sub.path]
+          : ["--ro-bind", "/dev/null", sub.path]
+      ),
     ...(jail.runtime ?? []).flatMap(([source, target]) => ["--ro-bind", source, target]),
     ...writable.flatMap((path) => ["--bind", path, path]),
     ...(jail.machineMount === undefined ? [] : [

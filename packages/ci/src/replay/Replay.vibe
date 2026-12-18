@@ -68,7 +68,9 @@ import {
   renew,
   sourceDirectory,
   plannerRuntime,
-  type Way
+  type Places,
+  type Way,
+  withVisible
 } from "./Confine.vibe"
 import { addTo, type Count, type CpuBucket, uncounted, usedBy } from "./Cpu.ts"
 import { cpuWatch } from "./CpuWatch.vibe"
@@ -737,7 +739,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
     // Without the person's word, no step reaches a container daemon and no job that starts one is replayed.
     const allowDocker = request.allowDocker === true
     // Each way has a home of its own: none finds a cache another way filled.
-    const places = try orFail(
+    let places: Places = try orFail(
       confine(
         work,
         options.confine ?? probeWith,
@@ -767,6 +769,13 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
     try orFail(fs.makeDirectory(keptTrial), "could not make a directory")
     const cloned = try exec("git", gitArguments(["clone", "--quiet", "--no-hardlinks", "--dissociate", "--no-checkout", root, source]), work, {}, outputLimit)
     if (cloned.exitCode !== 0) throw failure("not-a-repository", `${root} is not a git repository`)
+    const sharedObjects = path.join(source, ".git", "objects")
+    places = {
+      baseline: withVisible(places.baseline, [sharedObjects]),
+      normal: withVisible(places.normal, [sharedObjects]),
+      fast: withVisible(places.fast, [sharedObjects]),
+      trial: withVisible(places.trial, [sharedObjects])
+    }
     const head = try exec("git", gitArguments(["rev-parse", "--verify", "--quiet", "HEAD"]), source, {}, outputLimit)
     if (head.exitCode !== 0) throw failure("not-a-repository", `${root} is a git repository with no commit to replay`)
     const history = lines(try git(source, ["rev-list", "--first-parent", `--max-count=${request.commits}`, "HEAD"]))
@@ -802,8 +811,9 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
     ), "could not stage the replay planner")
     const plannerCommand = (place: Confined, writable: ReadonlyArray<string>, starter: readonly [string, ...Array<string>], args: ReadonlyArray<string>) => {
       const resolved = (word: string) => runtime?.paths.get(word) ?? word
-      const jail = place.jail === undefined ? undefined : { ...place.jail, runtime: runtime?.mounts }
-      return held({ ...place, jail }, writable, [resolved(starter[0]), ...starter.slice(1).map(resolved), ...args])
+      const staged = runtime !== undefined && runtime.mounts.length > 0 ? withVisible(place, [runtimeDir]) : place
+      const jail = staged.jail === undefined ? undefined : { ...staged.jail, runtime: runtime?.mounts }
+      return held({ ...staged, jail }, writable, [resolved(starter[0]), ...starter.slice(1).map(resolved), ...args])
     }
 
     /**
@@ -812,14 +822,16 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
      */
     effect function siteAt(way: Way, commit: string) {
       const copy = path.join(work, way, path.basename(root))
-      const base = places[way]
-      const place = base.jail === undefined ? base : { ...base, jail: { ...base.jail, machineMount: [plannerMachines, machines] as const } }
-      try cloneAt(copy, commit, place)
       // Not under `kept`, which a baseline step may write: no way reads what another way keeps.
       const cache = path.join(work, "state", way)
       const declared = path.join(work, "declared", way)
+      const eventsDir = path.join(work, "events", way)
       try orFail(fs.makeDirectory(cache, { recursive: true }), "could not make a directory")
       try orFail(fs.makeDirectory(declared, { recursive: true }), "could not make a directory")
+      try orFail(fs.makeDirectory(eventsDir, { recursive: true }), "could not make a directory")
+      const base = withVisible(places[way], [declared, eventsDir])
+      const place = base.jail === undefined ? base : { ...base, jail: { ...base.jail, machineMount: [plannerMachines, machines] as const } }
+      try cloneAt(copy, commit, place)
       return { copy, place, cache, declared } satisfies Site
     }
 
@@ -1522,6 +1534,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
       const store = place === places.trial ? keptTrial : kept
       const limit = try Semaphore.make(own.jobs)
       const given = try givenAt(commit, place, own)
+      const stepWay = withVisible(place, [given[eventsVariable]])
       const plan: Array<Station & { readonly gate: Deferred.Deferred<ReadonlyArray<string>> }> = []
       for (const station of chosen) plan.push({ ...station, gate: try Deferred.make<ReadonlyArray<string>>() })
       const runs = plan.flatMap((station) => station.runs)
@@ -1558,7 +1571,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
                   if (activity !== undefined) activity.at(ordinal, "setup", try Clock.currentTimeMillis)
                   try orFail(viewOf(store, waitedFor, view), "could not show a job what earlier runs kept")
                   return try.race [
-                    runSequence(sequence, name, ordinal, commit, wanted, place, view, given, later),
+                    runSequence(sequence, name, ordinal, commit, wanted, stepWay, view, given, later),
                     disk.ended
                   ]
                 },

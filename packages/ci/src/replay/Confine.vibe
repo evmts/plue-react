@@ -140,6 +140,18 @@ effect function unlock(work: string, directories: ReadonlyArray<string>) {
 export const sourceDirectory = "source"
 
 /**
+ * Adds extra read-only `visible` mounts to a confined place when jailed.
+ *
+ * @category constructors
+ * @since 0.1.0
+ */
+export const withVisible = (place: Confined, extra: ReadonlyArray<string>): Confined => {
+  if (place.jail === undefined || extra.length === 0) return place
+  const visible = [...new Set([...place.jail.visible, ...extra])]
+  return { ...place, jail: { ...place.jail, visible } }
+}
+
+/**
  * Makes everything in `work`, a replay's directory, writable again, but its
  * clone of the person's repository ({@link sourceDirectory}).
  */
@@ -390,6 +402,11 @@ export effect function confine(
   const privatePaths = repository === undefined ? metadata : [repository, ...metadata]
   const outsideCheckout = (entry: string) => privatePaths.every((root) => entry !== root && !within(root, entry) && !within(entry, root))
   const masks: Array<Mask> = []
+  const realHome = fs.realPath(found.home) catch () => found.home
+  const sensitiveSources = [
+    ...credentials.map((name) => path.join(found.home, name)),
+    ...(allowDocker ? [] : daemons)
+  ]
   const exclusions = [
     ...metadata,
     ...credentials.map((name) => path.join(found.home, name)),
@@ -403,6 +420,25 @@ export effect function confine(
     const real = fs.realPath(each) catch () => undefined
     if (real !== undefined) maskPaths.push({ root: real, home: index === 0 })
   }
+  const sensitiveMasks: Array<Mask> = []
+  for (const each of [...sensitiveSources, ...found.hidden]) {
+    const real = fs.realPath(each) catch () => undefined
+    if (real === undefined) continue
+    // A hidden directory that contains home (e.g. another user's home holding an inner HOME) is the outer mask,
+    // not a secret exclusion inside home's allowed tool reads.
+    if (found.hidden.includes(each) && (real === realHome || within(real, realHome))) continue
+    if (sensitiveMasks.some((existing) => existing.path === real)) continue
+    const directory = (try fs.stat(real)).type === "Directory"
+    sensitiveMasks.push({ path: real, directory })
+  }
+  const nonHomeMasks: Array<Mask> = []
+  for (const { root: real, home } of maskPaths) {
+    if (home || nonHomeMasks.some((existing) => existing.path === real)) continue
+    const directory = (try fs.stat(real)).type === "Directory"
+    nonHomeMasks.push({ path: real, directory })
+  }
+  const notSensitive = (entry: string): boolean =>
+    sensitiveMasks.every((sub) => entry !== sub.path && !within(sub.path, entry))
   // The planner hashes the configured workspace exporter before caching a step. The runner can install
   // it under the masked home. Restore only the executable itself, leaving its siblings and links hidden.
   const exporter = environment["SMITHERS_WORKSPACE_JJ_EXPORT_BINARY"]
@@ -428,17 +464,32 @@ export effect function confine(
     }
     // With Docker allowed, a daemon's socket in a hidden directory stays.
     const kept = daemons.filter((socket) => within(real, socket))
-    // A path put back inside another that is put back is there already.
-    const inside = [...new Set(readable.filter((each) => within(real, each) && outsideCheckout(each)))]
+    // A path put back inside another that is put back is there already, and must never restore an exclusion itself.
+    const inside = [...new Set(readable.filter((each) => within(real, each) && outsideCheckout(each) && notSensitive(each)))]
     const reads = inside.filter((each) => !inside.some((other) => within(other, each)))
+    const maskedCandidates = nonHomeMasks
+      .filter((sub) => sub.path !== real && reads.some((read) => within(read, sub.path)))
+      .sort((left, right) => left.path.length - right.path.length || left.path.localeCompare(right.path))
+    const masked: Array<Mask> = []
+    for (const sub of maskedCandidates) {
+      if (masked.some((existing) => existing.path === sub.path || (existing.directory && within(existing.path, sub.path)))) continue
+      masked.push(sub)
+    }
     const links = [...new Map([...found.tools.links, ...softwareLinks].map((link) => [link.path, link])).values()]
-      .filter((link) => within(real, link.path) && !reads.some((read) => within(read, link.path)))
+      .filter((link) =>
+        within(real, link.path) &&
+        !reads.some((read) => within(read, link.path)) &&
+        notSensitive(link.path) &&
+        notSensitive(link.target) &&
+        outsideCheckout(link.target)
+      )
     masks.push({
       path: real,
       directory,
       ...(allowDocker ? { kept } : {}),
       ...(reads.length === 0 ? {} : { readable: reads }),
-      ...(links.length === 0 ? {} : { links })
+      ...(links.length === 0 ? {} : { links }),
+      ...(masked.length === 0 ? {} : { masked })
     })
   }
   const temporary = temporaryOf(found.tmp)
@@ -457,13 +508,18 @@ export effect function confine(
   // top of them too, whenever it exists, stays outside the checkout, and never exposes a masked root.
   const temporaryReads: Array<string> = []
   for (const each of readable) {
-    if (temporary.some((directory) => within(directory, each)) && (try fs.exists(each))) temporaryReads.push(each)
+    if (temporary.some((directory) => within(directory, each)) && notSensitive(each) && (try fs.exists(each))) {
+      temporaryReads.push(each)
+    }
   }
   const hiddenRoots = masks.map((mask) => mask.path)
   const safeVisible = (entry: string): boolean =>
-    outsideCheckout(entry) && hiddenRoots.every((hiddenPath) => entry !== hiddenPath && !within(entry, hiddenPath))
+    outsideCheckout(entry) &&
+    notSensitive(entry) &&
+    hiddenRoots.every((hiddenPath) => entry !== hiddenPath && !within(entry, hiddenPath)) &&
+    nonHomeMasks.every((sub) => entry !== sub.path && !within(entry, sub.path))
   const outside = [...new Set([...roots, ...caches, ...temporaryReads])].filter(safeVisible)
-  const visible = outside.filter((each) => !outside.some((other) => within(other, each))).concat(work)
+  const visible = outside.filter((each) => !outside.some((other) => within(other, each))).concat(guard, hooks, template)
   // The filter that refuses a step the keys of the person's session, where bubblewrap reads it and no step writes it.
   const filter = path.join(work, "keyring-filter")
   try fs.writeFile(filter, keyringFilter())
