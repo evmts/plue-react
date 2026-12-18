@@ -17,8 +17,8 @@
   <path d="M214 106h190" stroke="var(--line)"/>
   <g font-size="18" fill="var(--ink)">
     <text x="70" y="151" text-anchor="middle">Past PRs</text>
-    <g class="cls-row-1" fill="var(--green)"><text x="219" y="42">1</text><text x="252" y="42">Cart tests</text></g>
-    <g class="cls-row-2"><text x="219" y="90" fill="var(--muted)">2</text><text x="252" y="90">Checkout tests</text></g>
-    <g class="cls-row-3"><text x="219" y="138" fill="var(--muted)">3</text><text x="252" y="138">Lint</text></g>
+    <g class="cls-check-1" fill="var(--green)"><text x="219" y="42">1</text><text x="252" y="42">Cart tests</text></g>
+    <g class="cls-check-2"><text x="219" y="90" fill="var(--muted)">2</text><text x="252" y="90">Checkout tests</text></g>
+    <g class="cls-check-3"><text x="219" y="138" fill="var(--muted)">3</text><text x="252" y="138">Lint</text></g>
   </g>
 </svg>

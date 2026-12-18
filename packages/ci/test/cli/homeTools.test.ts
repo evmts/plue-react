@@ -13,7 +13,7 @@ import { dirname, join, resolve } from "node:path"
 import { afterAll, expect, it } from "vitest"
 import { exitCodes } from "../../src/contract/Command.vibe"
 import { ReplayReport } from "../../src/contract/ReplayReport.vibe"
-import { bin, commit, git, head, remove, start, temporary } from "./repo.ts"
+import { bin, commit, git, head, hostRunner, remove, start, temporary, temporaryHome } from "./repo.ts"
 
 const made: Array<string> = []
 const keep = (path: string): string => {
@@ -57,7 +57,7 @@ const systemPath = (): string => {
 it.skipIf(process.platform === "win32" || !existsSync(npmPackage))(
   "replays `npm test` with Node under the home directory: no mismatch, and a failure only at the commit that broke the test",
   async () => {
-    const home = keep(temporary("home"))
+    const home = keep(temporaryHome())
     const tools = install(home)
     const root = keep(temporary("npm-workspace"))
     git(root, "init", "--quiet", "--initial-branch=main")
@@ -95,7 +95,7 @@ it.skipIf(process.platform === "win32" || !existsSync(npmPackage))(
         "on: [push, pull_request]",
         "jobs:",
         "  test:",
-        "    runs-on: ubuntu-latest",
+        `    runs-on: ${hostRunner}`,
         "    steps:",
         "      - uses: actions/checkout@v4",
         "      - run: npm test",

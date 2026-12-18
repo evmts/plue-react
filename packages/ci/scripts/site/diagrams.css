@@ -9,9 +9,9 @@
 
   .cls-card-1 { animation: cls-stack 5.2s ease-in-out infinite }
   .cls-arrow-pulse { opacity: 1; stroke-dasharray: 16 70; animation: cls-dash 5.2s ease-in-out infinite }
-  .cls-top-bg, .cls-row-1 { animation: cls-rank-1 5.2s ease-in-out infinite }
-  .cls-row-2 { animation: cls-rank-2 5.2s ease-in-out infinite }
-  .cls-row-3 { animation: cls-rank-3 5.2s ease-in-out infinite }
+  .cls-top-bg, .cls-check-1 { animation: cls-rank-1 5.2s ease-in-out infinite }
+  .cls-check-2 { animation: cls-rank-2 5.2s ease-in-out infinite }
+  .cls-check-3 { animation: cls-rank-3 5.2s ease-in-out infinite }
 
   .erl-line-1 { stroke-dasharray: 280; animation: erl-draw-1 5.8s ease-in-out infinite }
   .erl-line-2 { animation: erl-draw-2 5.8s linear infinite }

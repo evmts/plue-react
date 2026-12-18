@@ -19,7 +19,19 @@ import { fileURLToPath } from "node:url"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { runSaved } from "../../src/cli/Saved.ts"
 import example from "../fixtures/replay-report.example.json" with { type: "json" }
-import { bin, changed, commit, git, head, passingJustfile, remove, snapshot, spawn, temporary } from "./repo.ts"
+import {
+  bin,
+  changed,
+  commit,
+  git,
+  head,
+  passingJustfile,
+  remove,
+  snapshot,
+  spawn,
+  temporary,
+  temporaryHome
+} from "./repo.ts"
 
 const made: Array<string> = []
 afterEach(() => {
@@ -28,7 +40,7 @@ afterEach(() => {
 })
 
 const fixture = () => {
-  const home = temporary("saved-home")
+  const home = temporaryHome()
   const root = temporary("saved-repo")
   made.push(home, root)
   git(root, "init", "--quiet", "--initial-branch=main")

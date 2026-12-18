@@ -37,6 +37,30 @@ import {
   workspace
 } from "./repo.ts"
 
+/** Read literal and shared script fragments without evaluating the generated declaration. */
+const stepScripts = (source: string) => {
+  const shared = new Map(
+    [...source.matchAll(/^const (_s\d+) = (".*")$/gm)].map(([, name, value]) =>
+      [name!, JSON.parse(value!) as string] as const
+    )
+  )
+  return [...source.matchAll(/^const (step\d+) = [\s\S]*?^\}\)$/gm)].map(([step]) => {
+    const expression = /^\s*shell: (.+),$/m.exec(step)?.[1]
+    if (expression === undefined) throw new Error("Missing step shell")
+    const parts = expression.startsWith("[") ? expression.slice(1, -"].join(\"\")".length) : expression
+    const fragments = parts.match(/"(?:[^"\\]|\\.)*"|_s\d+/g) ?? []
+    const expected = fragments.length === 1 ? fragments[0] : `[${fragments.join(", ")}].join("")`
+    if (expression !== expected) throw new Error("Unexpected generated shell expression")
+    const shell = fragments.map((part) => {
+      if (part.startsWith("\"")) return JSON.parse(part) as string
+      const value = shared.get(part)
+      if (value === undefined) throw new Error(`Unknown shell fragment ${part}`)
+      return value
+    }).join("")
+    return { step, shell }
+  })
+}
+
 type Chosen = typeof parts
 
 /** The lines a host with no jail, or no recorder of reads, adds to a replay's progress: their words before the reason. */
@@ -400,14 +424,14 @@ describe.each(Object.entries(ways))("smithers-ci %s", (_way, exec) => {
       const applied = await exec(["apply"], root)
       expect(applied.code, applied.stderr).toBe(exitCodes.ok)
       const written = read(`${root}/.smithers/WORKSPACE.smithers`)
-      const stepsOf = [...written.matchAll(/^const (step\d+) = [\s\S]*?^\}\)$/gm)].map((match) => match[0])
-      const shells = stepsOf.map((text) => JSON.parse(/shell: (".*"),$/m.exec(text)?.[1] ?? "\"\"") as string)
+      const stepsOf = stepScripts(written)
+      const shells = stepsOf.map(({ shell }) => shell)
       const path = "PATH=\"$PWD/node_modules/.bin:$PATH\""
       const lint = shells.findIndex((shell) => shell.includes(`${path} npm run lint`))
       const types = shells.findIndex((shell) => shell.includes(`${path} npm run types`))
       expect(lint).toBeGreaterThan(0)
       expect(types).toBe(lint + 1)
-      expect(stepsOf[types]).toContain(`data: [step${lint}]`)
+      expect(stepsOf[types]?.step).toContain(`data: [step${lint}]`)
       // Only the chain that was split is run link by link: every other step runs the command the repository wrote.
       expect(shells.filter((shell) => shell.includes(path))).toHaveLength(2)
       expect(shells.filter((shell) => shell.includes("npm run check"))).toHaveLength(2)
@@ -584,10 +608,11 @@ describe.concurrent("smithers-ci on a workspace", () => {
     const targets = read(`${root}/.smithers/WORKSPACE.smithers`)
     // Package a's target reads a; package b depends on a, so its target reads both and runs both. Each is run as
     // a runner runs a step, so its command is the one word the step's runner text is given.
-    expect(targets).toContain(`__smithers_ci_step '\\\\''npm run test --workspace=a --if-present'\\\\'''",`)
-    expect(targets).toContain(
-      `__smithers_ci_step '\\\\''npm run test --workspace=a --workspace=b --if-present'\\\\'''",`
-    )
+    const shells = stepScripts(targets).map(({ shell }) => shell)
+    for (const selection of ["--workspace=a", "--workspace=a --workspace=b"]) {
+      const ending = `__smithers_ci_step '\\''npm run test ${selection} --if-present'\\'''`
+      expect(shells.filter((shell) => shell.endsWith(ending))).toHaveLength(1)
+    }
     expect(targets).toContain(
       `data: [S.glob("//*"), S.glob("//.github/**"), S.glob("//packages/*"), S.glob("//packages/a/**")]`
     )

@@ -18,8 +18,9 @@ import { dirname, join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import { exitCodes } from "../../src/contract/Command.vibe"
 import { ReplayReport } from "../../src/contract/ReplayReport.vibe"
+import { shellQuote } from "../../src/inventory/Values.vibe"
 import { probe } from "../../src/replay/Jail.ts"
-import { bin, commit, git, remove, start, temporary } from "./repo.ts"
+import { bin, commit, git, hostRunner, remove, start, temporary, temporaryHome } from "./repo.ts"
 
 const made: Array<string> = []
 const keep = (path: string): string => {
@@ -64,7 +65,7 @@ const workflow = (...commands: ReadonlyArray<string>): string =>
     "jobs:",
     ...commands.flatMap((command, index) => [
       `  job${index}:`,
-      "    runs-on: ubuntu-latest",
+      `    runs-on: ${hostRunner}`,
       "    steps:",
       "      - uses: actions/checkout@v4",
       `      - run: ${JSON.stringify(command)}`
@@ -89,14 +90,17 @@ describe.each(ways)("tools kept under the home directory, $where", ({ jailed, ru
   it.skipIf(!runs)(
     "a version manager's shim finds its versions under the step's own home, in the baseline and in normal mode",
     async () => {
-      const home = keep(temporary("home"))
+      const home = keep(temporaryHome())
       // The manager of an invented name, with the directory of versions a manager is known by.
       program(join(home, ".vm", "shims", "tool"), "exec \"$HOME/.vm/versions/1/bin/tool\" \"$@\"")
       program(join(home, ".vm", "versions", "1", "bin", "tool"), "test \"$1\" = check")
       // Another, whose directory is known for a tool's own only by what its shim runs.
       program(join(home, ".vt", "shims", "other"), "exec \"$HOME/.vt/kept/2/other\" \"$@\"")
       program(join(home, ".vt", "kept", "2", "other"), "test \"$1\" = check")
-      const root = repository("tool check", "other check")
+      // A jailed step sees the two managers, never an unrelated file beside them in the private home.
+      const personal = join(home, "private")
+      writeFileSync(personal, "private\n")
+      const root = repository(jailed ? `test ! -e ${shellQuote(personal)} && tool check` : "tool check", "other check")
       const outcome = await start(bin, ["--commits", "2", "--no-apply-check", "--json"], root, {
         HOME: home,
         ...(jailed ? {} : { SMITHERS_CI_ALLOW_UNCONFINED: "1" }),
@@ -122,7 +126,7 @@ describe.each(ways)("tools kept under the home directory, $where", ({ jailed, ru
   it.skipIf(!runs)(
     "a wrapper that starts a tool kept in another directory of the home fails, and says which directory to put on PATH",
     async () => {
-      const home = keep(temporary("home"))
+      const home = keep(temporaryHome())
       program(join(home, "a", "bin", "wrap"), "exec \"$HOME/b/tool\" \"$@\"")
       program(join(home, "b", "tool"), "true")
       const root = repository("wrap")

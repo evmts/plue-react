@@ -55,9 +55,12 @@ print("server says:", v.strip()); q = socket.socket(socket.AF_UNIX); q.connect(s
 sys.exit(0 if v.startswith("ok") else 1)
 `
 
-const serve = `python3 -m http.server ${port} --bind 127.0.0.1 --directory site`
+const serve = `python3 -u -m http.server ${port} --bind 127.0.0.1 --directory site`
 
-/** `split` serves on a port, `daemon` on a socket; `mac` is `split` on macOS. */
+/**
+ * `split` serves on a port, `daemon` on a socket. Wait for the server to bind before ending its step,
+ * without asking it for the file that only the next step should cause it to read.
+ */
 const workflow = `name: ci
 on: [push, pull_request]
 jobs:
@@ -66,9 +69,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Start the server
-        run: ${serve} > /dev/null 2>&1 &
+        run: |
+          ready="$RUNNER_TEMP/server.log"
+          : > "$ready"
+          ${serve} > "$ready" 2>/dev/null &
+          for i in $(seq 1 100); do grep -q 'Serving HTTP on' "$ready" && break; sleep 0.1; done
+          grep -q 'Serving HTTP on' "$ready"
       - run: |
-          for i in $(seq 1 50); do curl -sf --max-time 5 http://127.0.0.1:${port}/x.txt > got.txt && break; sleep 0.1; done
+          curl -sf --max-time 5 http://127.0.0.1:${port}/x.txt > got.txt
           grep -qx ok got.txt
   daemon:
     runs-on: ubuntu-latest
@@ -139,13 +147,14 @@ describe.runIf(keeps)("a job whose step leaves a server running for the next ste
     expect(failed(bad!.baseline)).toEqual(["ci.yml:daemon:2", "ci.yml:split:2"])
     expect(failed(bad!.normal)).toEqual(["ci.yml:daemon:2", "ci.yml:split:2"])
     expect(report.mismatches).toBe(0)
+    const reasons = JSON.stringify(report.commits.map((each) => each.normal.notReused))
     // What changed is a file only the servers read: they run again before the steps that ask them, which fail.
     expect(
       (bad!.normal.notReused ?? []).filter((each) => each.reason === left).map((each) => each.step).sort(),
-      JSON.stringify(bad!.normal.notReused)
+      reasons
     ).toEqual(["ci.yml:daemon:1", "ci.yml:split: Start the server"])
     // Where the machine records what a step reads, nothing a job reads changed: nothing runs and nothing starts.
-    if (observes) expect([docs!.normal.counts.ran, ok!.normal.counts.ran]).toEqual([0, 0])
+    if (observes) expect([docs!.normal.counts.ran, ok!.normal.counts.ran], reasons).toEqual([0, 0])
     expect(servers()).toEqual([])
   }, 900_000)
 

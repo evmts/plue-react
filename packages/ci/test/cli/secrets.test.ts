@@ -22,7 +22,7 @@ import { layer } from "../../src/cli/Host.vibe"
 import { parts } from "../../src/cli/parts.vibe"
 import { Options } from "../../src/replay/index.vibe"
 import { probe } from "../../src/replay/Jail.ts"
-import { bin, git, recorder, remove, temporary, until } from "./repo.ts"
+import { bin, git, hostRunner, recorder, remove, temporary, temporaryHome, until } from "./repo.ts"
 
 const made: Array<string> = []
 const keep = (path: string): string => {
@@ -36,7 +36,7 @@ afterAll(() => {
 })
 afterEach(() => vi.unstubAllEnvs())
 
-const home = { HOME: keep(temporary("home")), PATH: process.env["PATH"] }
+const home = { HOME: keep(temporaryHome()), PATH: process.env["PATH"] }
 
 /** A value no other process on this machine holds, in two halves. Every token of the test starts with it. */
 const halves = ["smithers-ci-canary-", randomUUID()] as const
@@ -121,7 +121,7 @@ const fixture = (more: ReadonlyArray<string> = []): string => {
     "on: [push]",
     "jobs:",
     "  look:",
-    "    runs-on: ubuntu-latest",
+    `    runs-on: ${hostRunner}`,
     "    steps:",
     "      - uses: actions/checkout@v4",
     "      - run: ./look.sh",

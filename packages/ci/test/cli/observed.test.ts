@@ -110,8 +110,9 @@ describe("a repository whose CI is npm ci, then npm run lint and npm test", () =
           mismatches: replayed?.mismatches
         }
       }
+      // Two installs, lint and one target for each workspace in `npm test`.
       const steps = normal("lockfile").steps
-      expect(steps).toBe(4)
+      expect(steps).toBe(5)
       // The verdict, the failures and the mismatches of every commit, with the steps that ran or failed.
       const told = (subject: string) => {
         const { hit, ...rest } = normal(subject)
@@ -172,10 +173,21 @@ describe("a repository whose CI is npm ci, then npm run lint and npm test", () =
       expect(report.recorder).toEqual({ name: "none", why })
       expect(report.commits).toHaveLength(2)
       for (const entry of report.commits) {
-        expect(entry.normal?.counts).toEqual({ hit: 0, ran: 4, failed: 0, skipped: 0 })
-        for (const command of ["npm run lint", "npm test"]) {
+        expect(entry.normal?.counts).toEqual({ hit: 0, ran: 5, failed: 0, skipped: 0 })
+        for (
+          const [step, command] of [
+            ["ci.yml:lint:2", "npm run lint"],
+            ["ci.yml:test:2 (@fixture/a)", "npm test"],
+            ["ci.yml:test:2 (@fixture/b)", "npm test"]
+          ]
+        ) {
           expect(entry.normal?.notReused).toContainEqual(
-            expect.objectContaining({ command, kept: false, reason: "this host cannot record what it reads: " + why })
+            expect.objectContaining({
+              step,
+              command,
+              kept: false,
+              reason: "this host cannot record what it reads: " + why
+            })
           )
         }
       }

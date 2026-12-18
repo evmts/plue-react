@@ -626,9 +626,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
 
   .cls-card-1 { animation: cls-stack 5.2s ease-in-out infinite }
   .cls-arrow-pulse { opacity: 1; stroke-dasharray: 16 70; animation: cls-dash 5.2s ease-in-out infinite }
-  .cls-top-bg, .cls-row-1 { animation: cls-rank-1 5.2s ease-in-out infinite }
-  .cls-row-2 { animation: cls-rank-2 5.2s ease-in-out infinite }
-  .cls-row-3 { animation: cls-rank-3 5.2s ease-in-out infinite }
+  .cls-top-bg, .cls-check-1 { animation: cls-rank-1 5.2s ease-in-out infinite }
+  .cls-check-2 { animation: cls-rank-2 5.2s ease-in-out infinite }
+  .cls-check-3 { animation: cls-rank-3 5.2s ease-in-out infinite }
 
   .erl-line-1 { stroke-dasharray: 280; animation: erl-draw-1 5.8s ease-in-out infinite }
   .erl-line-2 { animation: erl-draw-2 5.8s linear infinite }
@@ -929,9 +929,9 @@ Explain which options apply to my repository.
   <path d="M214 106h190" stroke="var(--line)"/>
   <g font-size="18" fill="var(--ink)">
     <text x="70" y="151" text-anchor="middle">Past PRs</text>
-    <g class="cls-row-1" fill="var(--green)"><text x="219" y="42">1</text><text x="252" y="42">Cart tests</text></g>
-    <g class="cls-row-2"><text x="219" y="90" fill="var(--muted)">2</text><text x="252" y="90">Checkout tests</text></g>
-    <g class="cls-row-3"><text x="219" y="138" fill="var(--muted)">3</text><text x="252" y="138">Lint</text></g>
+    <g class="cls-check-1" fill="var(--green)"><text x="219" y="42">1</text><text x="252" y="42">Cart tests</text></g>
+    <g class="cls-check-2"><text x="219" y="90" fill="var(--muted)">2</text><text x="252" y="90">Checkout tests</text></g>
+    <g class="cls-check-3"><text x="219" y="138" fill="var(--muted)">3</text><text x="252" y="138">Lint</text></g>
   </g>
 </svg></a></section><section class="mechanism" id="early" aria-labelledby="early-heading"><div><h2 id="early-heading">Start drafting while CI runs</h2><p class="lead">Start the next task while CI finishes. Merge only after every required check passes.</p><a href="/docs/predictive-ci#read-the-early-signal">Use the early signal</a></div><a class="diagram" href="/docs/predictive-ci#read-the-early-signal"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 156" role="img" aria-labelledby="early-title" class="erl-anim">
   <title id="early-title">Example passing run. CI is still running at the early signal, a median of 62% through simulated runtime. CI confirms success when every required check passes.</title>

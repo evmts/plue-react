@@ -733,14 +733,17 @@ describe("confine", () => {
     const home = directory("home")
     const install = dirname(process.execPath)
     const asked = () => ({ ...temporaryJail(home)(), hidden: [install] })
-    const places = await scoped(confine(work, asked, () => Effect.void, [], false, {}))
-    const staged = join(places.baseline.guard, ".keeper-runtime")
-    expect(places.baseline).toHaveProperty("keeperRuntime", staged)
-    expect(places.trial).toHaveProperty("keeperRuntime", staged)
-    expect(statSync(staged).mode & 0o777).toBe(0o555)
-    expect(execFileSync(staged, ["--version"], { encoding: "utf8" }).trim()).toBe(process.version)
-    expect(places.baseline.jail?.masks).toContainEqual({ path: realpathSync(install), directory: true })
-    expect(places.baseline.jail?.visible).not.toContain(install)
+    // Inspect the live guard before the scope finalizer makes the work directory writable for cleanup.
+    await scoped(Effect.gen(function*() {
+      const places: Places = yield* confine(work, asked, () => Effect.void, [], false, {})
+      const staged = join(places.baseline.guard, ".keeper-runtime")
+      expect(places.baseline).toHaveProperty("keeperRuntime", staged)
+      expect(places.trial).toHaveProperty("keeperRuntime", staged)
+      expect(statSync(staged).mode & 0o777).toBe(0o555)
+      expect(execFileSync(staged, ["--version"], { encoding: "utf8" }).trim()).toBe(process.version)
+      expect(places.baseline.jail?.masks).toContainEqual({ path: realpathSync(install), directory: true })
+      expect(places.baseline.jail?.visible).not.toContain(install)
+    }))
   })
 
   it("requires a working jail unless the operator explicitly trusts the repository", async () => {

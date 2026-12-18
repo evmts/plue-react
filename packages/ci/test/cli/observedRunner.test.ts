@@ -85,7 +85,9 @@ describe("a workflow whose steps pass values through GITHUB_ENV", () => {
       }
       // Five commands: two that pass a value on, and three checks. Each line is a commit: whether the repository's
       // own CI passes, the steps answered from the cache, the steps that failed, and the steps in all.
-      expect(["base", "docs only", "version 2", "version 1 again", "the checked file changes"].map(counted)).toEqual([
+      const commits = ["base", "docs only", "version 2", "version 1 again", "the checked file changes"]
+      const reasons = report.commits.map((entry) => entry.normal.notReused)
+      expect(commits.map(counted), JSON.stringify(reasons)).toEqual([
         // Nothing to reuse yet.
         ["base", true, 0, 0, 5, []],
         // No step opened the docs. The check that names the commit runs: its commit is another.

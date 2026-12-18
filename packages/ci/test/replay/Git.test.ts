@@ -36,11 +36,17 @@ describe("how smithers-ci starts git", () => {
   it("is the only way a source starts git", () => {
     // A program name "git" opening a call's or a command line's arguments, then anything but gitArguments.
     const starts = /[([]\s*"git"\s*,\s*(?!gitArguments\(|\.\.\.gitArguments\()(\S+)/g
+    // A generated workspace declares available tools in S.Host. Exclude only lists of literal binary names.
+    const hostBins = /\bS\.Host\(\{\s*bins:\s*\["git"(?:,\s*"[\w.-]+")+\]\s*\}\)/g
+    const unchecked = (source: string) => [...source.replace(hostBins, "").matchAll(starts)]
     const found = files(sources).flatMap((file) =>
-      [...readFileSync(file, "utf8").matchAll(starts)].map((match) => `${relative(sources, file)}: ${match[0]}`)
+      unchecked(readFileSync(file, "utf8")).map((match) => `${relative(sources, file)}: ${match[0]}`)
     )
     expect(found).toEqual([])
-    // The search finds what it is for.
-    expect([...`exec("git", ["status"])`.matchAll(starts)]).toHaveLength(1)
+    const host = `S.Host({ bins: ["git", "bun", "node", "bash"] })`
+    expect(unchecked(host)).toHaveLength(0)
+    expect(unchecked(`${host}\nexec("git", ["status"])`)).toHaveLength(1)
+    expect(unchecked(`["git", "status"]`)).toHaveLength(1)
+    expect(unchecked(`["git", ...gitArguments(["status"])]`)).toHaveLength(0)
   })
 })

@@ -17,7 +17,7 @@ import {
   symlinkSync,
   writeFileSync
 } from "node:fs"
-import { tmpdir } from "node:os"
+import { homedir, tmpdir } from "node:os"
 import { dirname, join, relative } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { TestContext } from "vitest"
@@ -167,6 +167,22 @@ export interface Outcome {
 }
 
 const packageRoot = fileURLToPath(new URL("../../", import.meta.url))
+
+/** The real replay runs only those jobs whose runner matches the host. */
+export const hostRunner = process.platform === "darwin" ? "macos-latest" : "ubuntu-latest"
+
+/**
+ * A private HOME for a replay subprocess. On Linux a HOME under /tmp would make a CLI installed under
+ * /home/runner look like another user's software. A nested home keeps the outer home masked while letting
+ * the jail mount the CLI and its tools. The caller removes it along with its temporary repositories.
+ */
+export const temporaryHome = (): string => {
+  if (process.platform !== "linux") return temporary("home")
+  const home = realpathSync(homedir())
+  return packageRoot.startsWith(`${home}/`) || process.execPath.startsWith(`${home}/`)
+    ? mkdtempSync(join(home, ".smithers-ci-home-"))
+    : temporary("home")
+}
 
 /**
  * True when this host can record what a step reads: Linux with a `strace`

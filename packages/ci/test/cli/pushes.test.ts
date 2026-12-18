@@ -8,6 +8,7 @@ import * as Console from "effect/Console"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import { execFileSync } from "node:child_process"
+import { createHash } from "node:crypto"
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
@@ -18,7 +19,7 @@ import { parts } from "../../src/cli/parts.vibe"
 import { pushRefused } from "../../src/replay/Environment.ts"
 import { Options } from "../../src/replay/index.vibe"
 import { probe, unjailed } from "../../src/replay/Jail.ts"
-import { git, recorder, remove, temporary } from "./repo.ts"
+import { git, hostRunner, recorder, remove, temporary } from "./repo.ts"
 
 const made: Array<string> = []
 const keep = (path: string): string => {
@@ -55,7 +56,7 @@ const fixture = () => {
   }
   const jobOf = (id: string, steps: ReadonlyArray<string>): ReadonlyArray<string> => [
     `  ${id}:`,
-    "    runs-on: ubuntu-latest",
+    `    runs-on: ${hostRunner}`,
     "    steps:",
     "      - uses: actions/checkout@v4",
     ...steps.map((step) => `      - run: ${step}`)
@@ -125,21 +126,20 @@ describe("smithers-ci on a repository whose CI pushes", () => {
     const refusal = "bwrap is not on PATH (install the bubblewrap package)"
     const outcome = await program(root, refusal)
 
-    expect(outcome.code).toBe(0)
+    expect(outcome.code, outcome.stderr).toBe(0)
     expect(outcome.stdout).toContain("0 mismatches")
     expect(refs()).toEqual(before)
     const lines = readFileSync(log, "utf8").trim().split("\n")
     const homes = new Set(lines.map((line) => /home=(.*)$/.exec(line)?.[1]))
     // Every step ran in the home of its job's machine, where Smithers build keeps that machine: at the same path in
     // the baseline and in normal mode, as a runner gives a job one home.
-    expect(
-      [...homes].every((home) =>
-        /\/smithers-ci-replay-[^/]+\/machines\/[0-9a-f]{16}\/[^/]+-[0-9a-f]{8}\/home$/.test(home ?? "")
-      )
-    ).toBe(true)
     const byStep = new Map<string, Set<string>>()
     for (const line of lines) {
       const [step, home] = line.split(" ran; home=") as [string, string]
+      // Each full job ID exceeds seven characters, so its machine uses the short hashed directory name.
+      const job = step === "explicit-url" ? "pushes" : step
+      const leaf = createHash("sha256").update(`ci.yml:${job}`).digest("hex").slice(0, 16)
+      expect(home).toMatch(new RegExp(`/smithers-ci-replay-[^/]+/machines/[0-9a-f]{16}/${leaf}/home$`))
       byStep.set(step, new Set([...(byStep.get(step) ?? []), home]))
     }
     expect([...byStep.values()].map((each) => each.size)).toEqual([...byStep.values()].map(() => 1))

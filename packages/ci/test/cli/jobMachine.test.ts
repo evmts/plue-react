@@ -61,11 +61,11 @@ const workflow = [
 
 const jobs = ["mutate", "pristine", "flagwrite", "flagabsent", "homea", "homeb", "steps", "state"]
 
-const repository = (): string => {
+const repository = (runner = "ubuntu-latest"): string => {
   const root = keep(temporary("job-machine"))
   git(root, "init", "--quiet", "--initial-branch=main")
   commit(root, "base", {
-    ".github/workflows/ci.yml": workflow,
+    ".github/workflows/ci.yml": workflow.replaceAll("ubuntu-latest", runner),
     ".gitignore": "out.txt\n",
     "docs/readme.md": "# Fixture\n",
     "s/shared": "ok\n"
@@ -76,7 +76,7 @@ const repository = (): string => {
 
 describe("a workflow whose jobs pass only on machines of their own", () => {
   it("is replayed with no failure and no mismatch, in the baseline and in normal mode", async () => {
-    const root = repository()
+    const root = repository(process.platform === "darwin" ? "macos-latest" : "ubuntu-latest")
     const outcome = await spawn(bin, ["--commits", "2", "--no-apply-check", "--json"], root)
     expect(outcome.code, outcome.stderr).toBe(0)
     const report = JSON.parse(outcome.stdout) as ReplayReport
@@ -105,10 +105,10 @@ describe("a workflow whose jobs pass only on machines of their own", () => {
     }).jobs.ci.steps
     const command = /smthrs ci (.*)$/.exec(String(steps.find((one) => String(one.run).includes("smthrs ci"))?.run))?.[1]
     // The workflow keeps the cache in a directory of the runner's, outside the checkout.
-    expect(command).toBe(`'//...' --jobs 1 --cache-dir "${stateDirectory}"`)
+    expect(command).toBe(`'//...' --cache-dir "${stateDirectory}"`)
     const state = join(keep(temporary("job-machine-state")), "smithers-ci")
     const run = () =>
-      spawnSync(process.execPath, [smthrs, "ci", "//...", "--jobs", "1", "--cache-dir", state], {
+      spawnSync(process.execPath, [smthrs, "ci", "//...", "--cache-dir", state], {
         cwd: root,
         encoding: "utf8",
         maxBuffer: 64 * 1024 * 1024,
@@ -179,7 +179,7 @@ describe.skipIf(!mounts)("a workflow whose jobs each expect an empty /tmp", () =
     expect(generated).toContain("SMTHRS_MACHINE_OWN_TMP: required")
     const state = join(keep(temporary("job-machine-tmp-state")), "smithers-ci")
     const run = () =>
-      spawnSync(process.execPath, [smthrs, "ci", "//...", "--jobs", "1", "--cache-dir", state], {
+      spawnSync(process.execPath, [smthrs, "ci", "//...", "--cache-dir", state], {
         cwd: root,
         encoding: "utf8",
         maxBuffer: 64 * 1024 * 1024,
