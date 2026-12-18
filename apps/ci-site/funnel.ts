@@ -1,3 +1,4 @@
+import { steps, type Step, type Totals, aggregate } from "./journey.ts"
 import { readBodyBounded } from "../bug-worker/src/readBodyBounded.ts"
 
 // The browser can describe interaction and volunteer a replay outcome, never verify
@@ -23,27 +24,35 @@ export interface FunnelStorage {
     getByName(name: string): {
       failure(route: WriteFailure["route"]): Promise<void>
       failures(since: number): Promise<WriteFailure[]>
+      participate(day: string, visitor: string, stage: Step): Promise<boolean>
+      totals(day: string): Promise<Totals>
       record(day: string, visitor: string, stage: Stage): Promise<boolean>
       summary(day: string): Promise<FunnelSummary>
     }
   }
 }
 interface Bindings extends FunnelStorage {
+  CI_VOLUNTARY_RUNS?: string
   FUNNEL_LIMIT: { limit(options: { key: string }): Promise<{ success: boolean }> }
 }
 
 const maxBytes = 128
 const visitorId = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
 
-function parse(text: string): { visitor: string, stage: Stage } | undefined {
+function parse(text: string, day: string, enabled: boolean) {
   try {
     const value = JSON.parse(text)
+    if (enabled && value?.consent === true && value.day === day &&
+        Object.keys(value).length === 4 && typeof value.visitor === "string" &&
+        visitorId.test(value.visitor) && steps.includes(value.stage)) {
+      return { journey: true as const, visitor: value.visitor as string, stage: value.stage as Step }
+    }
     const feedback = outcomes.has(value?.stage)
     if (value && Object.keys(value).length === (feedback ? 3 : 2) &&
         (!feedback || value.voluntary === true) &&
         typeof value.visitor === "string" && visitorId.test(value.visitor) &&
         stages.includes(value.stage)) {
-      return { visitor: value.visitor, stage: value.stage }
+      return { journey: false as const, visitor: value.visitor as string, stage: value.stage as Stage }
     }
   } catch {
     return
@@ -61,13 +70,14 @@ async function record(request: Request, env: Bindings) {
   if (!(await env.FUNNEL_LIMIT.limit({ key })).success) return 429
   const body = await readBodyBounded(request, maxBytes)
   if (body === null) return 413
-  const event = parse(body)
-  if (!event) return 400
-
   const day = new Date().toISOString().slice(0, 10)
+  const event = parse(body, day, env.CI_VOLUNTARY_RUNS === "enabled")
+  if (!event) return 400
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(day + ":" + event.visitor))
   const visitor = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("")
-  const accepted = await env.FUNNEL_DB.getByName("ci-site").record(day, visitor, event.stage)
+  const accepted = event.journey
+    ? await env.FUNNEL_DB.getByName("ci-voluntary-v1").participate(day, visitor, event.stage)
+    : await env.FUNNEL_DB.getByName("ci-site").record(day, visitor, event.stage)
   return accepted ? 204 : 409
 }
 
@@ -83,4 +93,11 @@ export async function funnel(request: Request, env: Bindings) {
 // Only the private daily workflow reads these counts.
 export async function funnelSummary(env: FunnelStorage, day: string): Promise<FunnelSummary> {
   return env.FUNNEL_DB.getByName("ci-site").summary(day)
+}
+
+// Private RPC only. Missing bindings or read failures must never become zero counts.
+export async function journeyReport(env: FunnelStorage & { CI_VOLUNTARY_RUNS?: string }, day: string) {
+  if (env.CI_VOLUNTARY_RUNS !== "enabled") return { status: "disabled" } as const
+  const totals = await env.FUNNEL_DB.getByName("ci-voluntary-v1").totals(day)
+  return { status: "observed", ...aggregate(day, totals) } as const
 }

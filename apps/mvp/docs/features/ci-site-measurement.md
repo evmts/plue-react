@@ -34,3 +34,47 @@ builds the real Effect UI pages and runs the collector against local
 workerd and SQLite. It checks backend validation, consent, concurrent delivery,
 failed storage, one-answer semantics, and verifies that public pages render
 without measurement UI, browser storage writes, or `/api/funnel` requests.
+
+## Voluntary local results (local evaluation only)
+
+The [preview](../../../ci-site/journey-preview.js) lives outside the public
+build. No deployment binds `CI_VOLUNTARY_RUNS`. Keep both gates closed
+pending legal and privacy review, including consent copy, retention and
+deletion. No CLI, cross-site links, accounts or invitation records supply
+measurement data. The existing daily report continues to show unknown
+public conversion. No aggregate is included in public status or alert mail.
+
+In the local browser evaluation, **Start sharing** posts one `interest`
+event. After acknowledgement, the tab keeps a random UUID in same-origin
+session storage. **Stop sharing** clears it and prevents subsequent sends.
+It expires logically at midnight UTC. Previously submitted events remain
+subject to the storage cleanup above. A new opt-in starts a new sample.
+
+With the test binding enabled, each same-origin JSON POST to `/api/funnel`
+requires exactly `consent: true`, `day` (current UTC YYYY-MM-DD), `visitor`
+(UUID v4) and one `stage` below. GPC and DNT block submissions.
+The separate store requires interest first, deduplicates retries per
+day, tab ID and stage, and rejects a conflicting result with HTTP 409.
+
+| Stage | Evidence |
+| --- | --- |
+| interest | Explicit opt-in |
+| copy | Successful prompt clipboard event |
+| local_start | Participant says a run started |
+| local_success, local_blocked | One voluntary answer, without execution proof |
+| waitlist_click | Click on the link to the invitation page |
+| waitlist_submit | Form submission attempted |
+| waitlist_receipt | Browser observed an accepted response. Only the inbox can verify acceptance. |
+
+The private observer's `voluntaryReport(day)` returns the
+[aggregate](../../../ci-site/journey.ts) as JSON-compatible data. The
+reader also requires the opt-in binding. Disabled returns a disabled status.
+Storage failures propagate. The local test fixture alone exposes a read URL.
+
+Counts represent consenting tab-days. Missing steps use same-ID set
+differences, independent of event order. A missing answer can mean loss of
+coverage or a skipped step. Result coverage divides starts with a reported
+result by all reported starts and is null without starts. Results without
+starts are counted separately. Overall visitor coverage stays unknown.
+Multiple tabs, resets, midnight, lost requests and voluntary participation
+limit interpretation. Never infer total users, verified runs or signups.

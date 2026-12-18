@@ -1,3 +1,4 @@
+import { steps, type Step, type Totals } from "./journey.ts"
 import { DurableObject } from "cloudflare:workers"
 import { outcomes, stages, type Stage, type FunnelSummary, type WriteFailure } from "./funnel.ts"
 
@@ -70,12 +71,53 @@ export class FunnelStore extends DurableObject {
     return true
   }
 
-  async summary(day: string): Promise<FunnelSummary> {
+  private validateDay(day: string) {
     const { today, cutoff } = this.prepare()
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || new Date(day).toISOString().slice(0, 10) !== day ||
         day < cutoff || day > today) {
       throw new RangeError("Expected a UTC day within the retention period")
     }
+  }
+
+  async participate(day: string, visitor: string, stage: Step) {
+    const { today } = this.prepare()
+    if (day !== today || !steps.includes(stage)) return false
+    // Synchronous within one object. Repeated deliveries never increment counts.
+    if (stage !== "interest") {
+      const seen = new Set(this.sql.exec<{ stage: Step }>(
+        "SELECT stage FROM ci_funnel WHERE day=? AND stage IN ('interest','local_success','local_blocked') AND visitor=?",
+        day, visitor
+      ).toArray().map(row => row.stage))
+      if (!seen.has("interest") ||
+          (stage === "local_success" && seen.has("local_blocked")) ||
+          (stage === "local_blocked" && seen.has("local_success"))) return false
+    }
+    this.sql.exec("INSERT OR IGNORE INTO ci_funnel VALUES (?, ?, ?, 1)", day, visitor, stage)
+    return true
+  }
+
+  async totals(day: string): Promise<Totals> {
+    this.validateDay(day)
+    // Count intersections per participant, even when steps are skipped or arrive late.
+    const flags = steps.map(step => "max(stage='" + step + "') AS " + step)
+    const counts = steps.map(step => "count(*) FILTER (WHERE " + step + ") AS " + step)
+    return this.sql.exec<Totals>(`
+      WITH participants AS (
+        SELECT ${flags.join(",")} FROM ci_funnel WHERE day=? GROUP BY visitor
+      )
+      SELECT ${counts.join(",")},
+        count(*) FILTER (WHERE copy AND local_start) AS copiedAndStarted,
+        count(*) FILTER (WHERE local_start AND local_success) AS startedAndSucceeded,
+        count(*) FILTER (WHERE local_start AND local_blocked) AS startedAndBlocked,
+        count(*) FILTER (WHERE local_success AND waitlist_receipt) AS successAndReceipt,
+        count(*) FILTER (WHERE waitlist_click AND waitlist_submit) AS clickedAndSubmitted,
+        count(*) FILTER (WHERE waitlist_submit AND waitlist_receipt) AS submittedAndReceived
+      FROM participants
+    `, day).one()
+  }
+
+  async summary(day: string): Promise<FunnelSummary> {
+    this.validateDay(day)
     const rows = this.sql.exec<{ stage: Stage | "all", visitors: number, events: number }>(`
       WITH daily AS (SELECT stage, visitor, events FROM ci_funnel WHERE day = ?)
       SELECT stage, count(*) AS visitors, sum(events) AS events FROM daily

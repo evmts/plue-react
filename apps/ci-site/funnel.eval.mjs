@@ -10,6 +10,7 @@ import { build } from "esbuild"
 import { chromium } from "playwright"
 import { build as render, writeSite } from "../../packages/ci/scripts/site/build.mjs"
 import { outcomes, stages } from "./funnel.ts"
+import { mountJourney } from "./journey-preview.js"
 
 const { Miniflare } = createRequire(new URL("../sh/package.json", import.meta.url))("miniflare")
 const script = await build({
@@ -17,11 +18,12 @@ const script = await build({
   stdin: {
     resolveDir: import.meta.dirname,
     contents: `
-    import { funnel, funnelSummary } from "./funnel.ts"
+    import { funnel, funnelSummary, journeyReport } from "./funnel.ts"
     export { FunnelStore } from "./funnel-store.ts"
     export default {
       async fetch(request, env) {
         const url = new URL(request.url)
+        if (url.pathname === "/journey") return Response.json(await journeyReport(env, new Date().toISOString().slice(0, 10)))
         if (url.pathname === "/api/funnel") return funnel(request, env)
         if (url.pathname === "/counts") {
           const day = url.searchParams.get("day") ?? new Date().toISOString().slice(0, 10)
@@ -34,7 +36,7 @@ const script = await build({
   }
 })
 
-async function start(t, { limit = 120, enabled = true, browser = false } = {}) {
+async function start(t, { limit = 120, enabled = true, browser = false, preview = false } = {}) {
   const directory = await mkdtemp(join(tmpdir(), "ci-funnel-"))
   if (browser) writeSite(directory, await render())
   const worker = new Miniflare({ workers: [{ config: {
@@ -42,6 +44,7 @@ async function start(t, { limit = 120, enabled = true, browser = false } = {}) {
     manifest: { mainModule: "worker.js", modules: { "worker.js": { type: "esm", contents: script.outputFiles[0].text } } },
     ...(browser ? { assets: { directory, hasUserWorker: true } } : {}),
     env: {
+      ...(preview ? { CI_VOLUNTARY_RUNS: { type: "text", value: "enabled" } } : {}),
       ...(enabled ? { FUNNEL_DB: { type: "durable-object", worker: "ci-funnel", exportName: "FunnelStore" } } : {}),
       FUNNEL_LIMIT: { type: "rate-limit", namespace: "31000", simple: { limit, period: 60 } }
     },
@@ -57,7 +60,8 @@ async function start(t, { limit = 120, enabled = true, browser = false } = {}) {
     method: "POST", headers: { Origin: origin, "Content-Type": "application/json", ...headers }, body
   })
   const counts = async () => (await fetch(origin + "/counts")).json()
-  return { origin, endpoint, counts, post }
+  const report = async () => (await fetch(origin + "/journey")).json()
+  return { origin, endpoint, counts, post, report }
 }
 
 test("reject unsolicited or private fields, respect browser privacy preferences and never report a failed store as zero", async t => {
@@ -170,4 +174,96 @@ test("all replay outcomes require explicit consent, including concurrent retries
   await Promise.all([...outcomes].map(outcomesFor))
   const report = await counts()
   for (const stage of outcomes) assert.deepEqual(report.stages[stage], { visitors: 1, events: 1 })
+})
+
+test("isolated opt-in report deduplicates overlapping paths and distinguishes missing results", async t => {
+  const day = new Date().toISOString().slice(0, 10)
+  const ids = Array.from({ length: 4 }, () => crypto.randomUUID())
+  const payload = (i, stage, extra) => JSON.stringify({ visitor: ids[i], day, stage, consent: true, ...extra })
+  const off = await start(t)
+  assert.equal((await off.post(payload(0, "interest"))).status, 400)
+  assert.deepEqual(await off.report(), { status: "disabled" })
+  const { post, report, counts } = await start(t, { preview: true })
+  assert.equal((await report()).coverage.reportedResultsPerStart, null)
+  for (const extra of [{ consent: false }, { consent: undefined }, { day: "2000-01-01" }, { repo: "x" }]) {
+    assert.equal((await post(payload(0, "interest", extra))).status, 400)
+  }
+  assert.equal((await post(payload(0, "interest"), { "Sec-GPC": "1" })).status, 403)
+  assert.equal((await post(payload(0, "local_success"))).status, 409)
+  const record = async (i, ...stages) => {
+    for (const stage of stages) assert.equal((await post(payload(i, stage))).status, 204)
+  }
+  await Promise.all([
+    record(0, "interest", "copy", "local_start", "local_success", "waitlist_click", "waitlist_submit", "waitlist_receipt"),
+    record(1, "interest", "copy", "waitlist_click"),
+    record(2, "interest", "local_start", "waitlist_submit"),
+    record(3, "interest", "local_blocked")
+  ])
+  await Promise.all([record(0, "local_success"), record(0, "local_success", "waitlist_receipt")])
+  assert.equal((await post(payload(0, "local_blocked"))).status, 409)
+  const summary = await report()
+  assert.equal(summary.counts.interest, 4)
+  assert.equal(summary.counts.local_success, 1)
+  assert.equal(summary.counts.successAndReceipt, 1)
+  assert.deepEqual(summary.coverage, { allVisitors: null, reportedResultsPerStart: 0.5, resultsWithoutStart: 1 })
+  assert.deepEqual(summary.missing, {
+    interestWithoutCopy: 2, copyWithoutStart: 1, startWithoutResult: 1,
+    successWithoutReceipt: 0, clickWithoutSubmit: 1, submitWithoutReceipt: 1
+  })
+  assert.doesNotMatch(JSON.stringify(summary), /[a-f0-9]{8}-|[a-f0-9]{64}/)
+  assert.equal((await counts()).visitors, 0)
+})
+
+test("local preview shares only after consent and stops across navigation", async t => {
+  const { origin, endpoint, report } = await start(t, { browser: true, preview: true })
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH })
+  t.after(() => browser.close())
+  const page = await browser.newPage({ permissions: ["clipboard-write"] })
+  page.setDefaultTimeout(6000)
+  const events = []
+  page.on("request", req => {
+    if (req.url() === endpoint) events.push(req)
+  })
+  const open = async path => {
+    await page.goto(origin + path)
+    await page.evaluate(mountJourney, await page.evaluateHandle(() => document.body.appendChild(document.createElement("aside"))))
+  }
+  const click = name => page.getByRole("button", { name, exact: true }).click()
+  const share = async action => {
+    const response = page.waitForResponse(endpoint)
+    await action()
+    assert.equal((await response).status(), 204)
+  }
+  await open("/docs/getting-started/quickstart")
+  await click("Copy benchmark prompt")
+  await page.getByText("Copied", { exact: true }).waitFor()
+  assert.deepEqual(events, [])
+  assert.equal(await page.evaluate(() => sessionStorage.length), 0)
+  await share(() => click("Start sharing"))
+  await share(() => click("Copy benchmark prompt"))
+  assert.equal((await report()).counts.local_success, 0)
+  await share(() => click("I started a local run"))
+  await share(() => click("My local run succeeded"))
+  await open("/pricing")
+  // Navigation may detach the old document before Playwright can see the
+  // keepalive response. Verify delivery against the store on the next page.
+  await page.locator('a[href="/invite"]').first().click()
+  await page.waitForURL(origin + "/invite")
+  await open("/invite")
+  assert.equal((await report()).counts.waitlist_click, 1)
+  assert.equal((await report()).counts.waitlist_receipt, 0)
+  // Synthetic UI notifications only. Never fill or submit the invitation form.
+  await share(() => page.evaluate(() => window.dispatchEvent(new Event("smithers:invite_submit"))))
+  await share(() => page.evaluate(() => window.dispatchEvent(new Event("smithers:invite_receipt"))))
+  assert.equal((await report()).counts.successAndReceipt, 1)
+  await click("Stop sharing")
+  await open("/")
+  await page.evaluate(() => window.dispatchEvent(new Event("smithers:prompt_copy")))
+  assert.equal(await page.evaluate(() => sessionStorage.length + localStorage.length), 0)
+  assert.deepEqual(events.map(req => req.postDataJSON().stage),
+    ["interest", "copy", "local_start", "local_success", "waitlist_click", "waitlist_submit", "waitlist_receipt"])
+  for (const req of events) {
+    assert.deepEqual(Object.keys(req.postDataJSON()).sort(), ["consent", "day", "stage", "visitor"])
+    assert.ok(!req.headers().referer)
+  }
 })
