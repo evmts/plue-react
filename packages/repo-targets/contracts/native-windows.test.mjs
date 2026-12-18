@@ -108,6 +108,11 @@ ${step.run}`], {
 
 test('native Node host coverage requires both complete suites and their reports', async () => {
   const { jobs } = YAML.parse(await readFile(new URL('../../../.github/workflows/native-windows.yml', import.meta.url), 'utf8'))
+  const mac = jobs.macos.steps
+  const bun = mac.findIndex(step => step.uses?.startsWith('oven-sh/setup-bun@'))
+  assert.ok(bun >= 0 && bun < mac.findIndex(step => step.name === 'Test the complete Node host suite'))
+  assert.equal(mac[bun].if, undefined, 'Apple runtime parity always tests Node and Bun')
+  assert.equal(mac[bun].with['bun-version'], '1.4.1')
   assert.deepEqual(jobs.coverage.needs, ['filesystem', 'macos'])
   assert.equal(jobs.coverage.if, undefined)
   assert.equal(jobs.coverage['continue-on-error'], undefined)

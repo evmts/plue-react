@@ -165,6 +165,10 @@ jobs:
       - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c
         with:
           tool: jj-cli@0.39.0,ripgrep@14.1.1
+      - name: Install Bun for Apple runtime parity
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "1.4.1"
       - name: Build macOS helper
         run: cargo +1.98.0 build --locked -p smithers-ffi --bin smithers-jj-export
       - name: Test the complete Node host suite
