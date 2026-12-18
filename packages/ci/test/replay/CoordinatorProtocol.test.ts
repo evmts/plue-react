@@ -424,6 +424,50 @@ describe("Confine and CpuWatch coordinator adaptations", () => {
     expect(readdirSync(tmp)).toEqual([])
   })
 
+  it("keeps the worker's nested bind mounts reachable while clearing the previous run", async () => {
+    const work = tempDir("confine-mounted-")
+    const home = join(work, "home")
+    const tmp = join(work, "tmp")
+    const hooks = join(work, "hooks")
+    const place: Confined = {
+      home,
+      tmp,
+      hooks,
+      guard: join(work, "guard"),
+      template: home,
+      links: [],
+      daemon: {},
+      jail: {
+        tmp,
+        temporary: ["/tmp", "/tmp/install/tmp"],
+        visible: ["/tmp/install/tools", "/tmp/install/tmp/replay", "/tmp/install/link", "/opt/node"],
+        bwrap: "bwrap",
+        filter: join(work, "filter"),
+        masks: []
+      }
+    }
+    // /tmp and /tmp/install/tmp both bind the same directory. The replay
+    // is mounted directly below the latter, alongside the install's tools.
+    const directories = ["install", "install/tmp", "install/tools", "replay"]
+    for (const name of directories) {
+      mkdirSync(join(tmp, name), { recursive: true })
+      writeFileSync(join(tmp, name, "stale"), "previous run")
+    }
+    mkdirSync(join(tmp, "install/tmp/replay"))
+    mkdirSync(join(tmp, "install/old"))
+    mkdirSync(hooks)
+    writeFileSync(join(hooks, "sentinel"), "outside")
+    symlinkSync(hooks, join(tmp, "install/link"))
+    const inodes = () => directories.map((name) => statSync(join(tmp, name)).ino)
+    const before = inodes()
+    await scoped(renew(place))
+    expect(inodes()).toEqual(before)
+    expect(readdirSync(tmp).sort()).toEqual(["install", "replay"])
+    expect(readdirSync(join(tmp, "install")).sort()).toEqual(["tmp", "tools"])
+    for (const name of directories.slice(1)) expect(readdirSync(join(tmp, name))).toEqual([])
+    expect(existsSync(join(hooks, "sentinel"))).toBe(true)
+  })
+
   it("recognizes both smithers.mjs and coordinator invocations in macOS held confinement", () => {
     const place: Confined = {
       jail: undefined,

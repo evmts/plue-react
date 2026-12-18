@@ -664,23 +664,44 @@ export effect function machine(place: Confined, home: string, tmp: string, alone
 }
 
 /**
- * Empties the entries inside `directory` without replacing `directory` itself,
- * preserving its inode so an active jail bind-mount continues pointing at the
- * freshly emptied directory. Creates `directory` if missing.
+ * Bubblewrap binds the same directory at /tmp and TMPDIR. Each mount below
+ * one of them needs its directory and ancestors to keep their inodes while
+ * the coordinator is alive. A nested TMPDIR starts again at the same root.
  */
-effect function emptyDirectory(directory: string, work: string) {
+const temporaryMounts = (jail: Jail | undefined): ReadonlySet<string> => {
+  const keep = new Set<string>()
+  if (jail === undefined) return keep
+  const mounts = [...jail.temporary, ...jail.visible].sort((a, b) => b.length - a.length)
+  for (const mount of mounts) {
+    const parent = mounts.find((root) => mount.startsWith(root + "/"))
+    if (parent === undefined || !jail.temporary.includes(parent)) continue
+    let directory = jail.tmp
+    for (const name of mount.slice(parent.length + 1).split("/")) {
+      directory += "/" + name
+      keep.add(directory)
+    }
+  }
+  return keep
+}
+
+/** Empty the mounted directories in place. Never keep a file or follow a symlink. */
+effect function emptyDirectory(directory: string, work: string, mounts?: ReadonlySet<string>) {
   const fs = try FileSystem.FileSystem
   const path = try Path.Path
-  const entries = fs.readDirectory(directory) catch () => undefined
-  if (entries === undefined) {
-    try fs.makeDirectory(directory, { recursive: true })
-    return
-  }
-  for (const entry of entries) {
-    try checkPath(work, directory)
-    const child = path.join(directory, entry)
-    if ((try fs.lstat(child)).type === "SymbolicLink") try fs.remove(child)
-    else try removeTree(child, work)
+  const pending = [directory]
+  for (const parent of pending) {
+    if (!(try checkPath(work, parent))) {
+      try fs.makeDirectory(parent, { recursive: true })
+      continue
+    }
+    for (const entry of try fs.readDirectory(parent)) {
+      try checkPath(work, parent)
+      const child = path.join(parent, entry)
+      const kind = (try fs.lstat(child)).type
+      if (kind === "SymbolicLink") try fs.remove(child)
+      else if (kind === "Directory" && mounts?.has(child)) pending.push(child)
+      else try removeTree(child, work)
+    }
   }
 }
 
@@ -698,7 +719,7 @@ export effect function renew(place: Confined) {
   const work = (try Path.Path).dirname(place.guard)
   try unlock(work, [place.home, place.tmp])
   try emptyDirectory(place.home, work)
-  try emptyDirectory(place.tmp, work)
+  try emptyDirectory(place.tmp, work, temporaryMounts(place.jail))
   try furnish(place.home, place.links, place.hooks)
 }
 
