@@ -19,7 +19,12 @@
     "e2e:prod": "BASE_URL=https://smithers.sh playwright test",
     "deploy": "node scripts/deploy.mjs",
     "alchemy:dev": "NODE_OPTIONS=\"${NODE_OPTIONS:-} --import=vibelang/register\" alchemy dev",
-    "alchemy:deploy": "NODE_OPTIONS=\"${NODE_OPTIONS:-} --import=vibelang/register\" alchemy deploy --stage prod --yes"
+    "alchemy:deploy": "NODE_OPTIONS=\"${NODE_OPTIONS:-} --import=vibelang/register\" alchemy deploy --stage prod --yes",
+    "lint": "eslint --max-warnings=0 src/canary worker/CanaryCore.ts worker/CanaryWorker.ts alchemy.canary.run.ts test/Canary*.test.ts vitest.canary.config.ts PACKAGE.ts",
+    "canary": "node src/canary/cli.ts",
+    "canary:json": "node src/canary/cli.ts --json",
+    "canary:plan": "NODE_OPTIONS=\"${NODE_OPTIONS:-} --import=vibelang/register\" alchemy plan -c alchemy.canary.run.ts",
+    "canary:deploy": "NODE_OPTIONS=\"${NODE_OPTIONS:-} --import=vibelang/register\" alchemy deploy -c alchemy.canary.run.ts --stage prod --yes"
   },
   "dependencies": {
     "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@e0ea92fc40",

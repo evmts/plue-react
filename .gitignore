@@ -172,6 +172,7 @@ worktrees/
 # Daily Smithers Cloud scheduled workflows and canonical gardening prompt.
 !/.smithers/workflows/gardening.ts
 !/.smithers/workflows/docs-freshness.ts
+!/.smithers/workflows/canary.ts
 !/.smithers/prompts/
 !/.smithers/plan-tree/
 # A pull request's checks: each `.smithers/checks/<name>.sh` runs on the head's check job (apps/mvp/docs/features/pulls.md).

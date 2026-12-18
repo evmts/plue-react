@@ -9,6 +9,7 @@
  */
 import { Smithers as S } from "@smthrs/targets"
 import { On, Trigger } from "@smthrs/triggers"
+import Canary from "./workflows/canary.ts"
 import DocsFreshness from "./workflows/docs-freshness.ts"
 import Gardening from "./workflows/gardening.ts"
 import Gate from "./workflows/gate.vibe"
@@ -119,6 +120,16 @@ export const factory = S.Factory({
       flow: DocsFreshness,
       on: On.manual(),
       title: "Run Docs Freshness"
+    }),
+    "canary-5min": Trigger.bind({
+      flow: Canary,
+      on: On.cron("*/5 * * * *", { timezone: "UTC", overlap: "skip", catchUp: "none" }),
+      title: "Always-On 5-Minute Canary"
+    }),
+    "canary-manual": Trigger.bind({
+      flow: Canary,
+      on: On.manual(),
+      title: "Run Always-On Canary"
     })
   },
   // For now GitHub writes main: a Change opens a GitHub pull request that a

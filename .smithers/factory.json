@@ -303,6 +303,50 @@
       "flows": []
     },
     {
+      "id": "canary",
+      "description": "Run the Always-On 5-minute canary probe suite across all Smithers CI & Smithers surfaces.",
+      "summary": null,
+      "featured": false,
+      "kind": "ts",
+      "path": ".smithers/workflows/canary.ts",
+      "capabilities": [],
+      "model": null,
+      "modelInvocable": true,
+      "inputSchema": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "run": {
+              "type": "string"
+            },
+            "repo": {
+              "type": "string"
+            },
+            "sha": {
+              "type": "string"
+            },
+            "ref": {
+              "type": "string"
+            },
+            "event": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "run",
+            "repo",
+            "sha",
+            "ref",
+            "event"
+          ],
+          "additionalProperties": true
+        },
+        "definitions": {}
+      },
+      "flows": []
+    },
+    {
       "id": "cerebras-load",
       "description": "Record one capped provider load-test attempt; provider failures are benchmark observations.",
       "summary": null,
@@ -2417,6 +2461,20 @@
         "on": "manual",
         "flow": "docs-freshness",
         "title": "Run Docs Freshness"
+      },
+      {
+        "on": "cron",
+        "flow": "canary",
+        "title": "Always-On 5-Minute Canary",
+        "cron": "*/5 * * * *",
+        "timezone": "UTC",
+        "overlap": "skip",
+        "catchUp": "none"
+      },
+      {
+        "on": "manual",
+        "flow": "canary",
+        "title": "Run Always-On Canary"
       }
     ]
   }

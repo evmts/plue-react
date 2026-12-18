@@ -58,6 +58,7 @@ const toolCaches = Smithers.Shell.Build({
 const repositoryWorkflows = Smithers.Filegroup({
   srcs: [
     ...[
+      "canary",
       "ci",
       "distribution",
       "drift",

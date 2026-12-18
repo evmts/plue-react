@@ -14639,6 +14639,10 @@
       {
         "kind": "file",
         "path": ".github/workflows/windows-confinement.yml"
+      },
+      {
+        "kind": "file",
+        "path": ".github/workflows/canary.yml"
       }
     ],
     "outputs": [
@@ -15178,6 +15182,10 @@
       {
         "kind": "file",
         "path": ".smithers/flows/wrapped/flow.ts"
+      },
+      {
+        "kind": "file",
+        "path": ".smithers/workflows/canary.ts"
       },
       {
         "kind": "file",
@@ -56038,6 +56046,172 @@
     }
   },
   {
+    "label": "//apps/sh:canary",
+    "package": "apps/sh",
+    "name": "canary",
+    "rule": "ToolRun",
+    "kinds": [
+      "run"
+    ],
+    "cacheable": false,
+    "inputs": [
+      {
+        "kind": "glob",
+        "pattern": "apps/sh/src/canary/**/*.ts",
+        "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/worker/CanaryCore.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/worker/CanaryWorker.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/alchemy.canary.run.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/tsconfig.json"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/worker/tsconfig.json"
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "apps/sh/PACKAGE.ts"
+    }
+  },
+  {
+    "label": "//apps/sh:canaryCheck",
+    "package": "apps/sh",
+    "name": "canaryCheck",
+    "rule": "Shell.Test",
+    "kinds": [
+      "test"
+    ],
+    "summary": "Typecheck and ESLint-check the apps/sh canary pipeline with zero warnings.",
+    "cacheable": false,
+    "inputs": [
+      {
+        "kind": "glob",
+        "pattern": "apps/sh/src/canary/**/*.ts",
+        "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/worker/CanaryCore.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/worker/CanaryWorker.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/alchemy.canary.run.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/tsconfig.json"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/worker/tsconfig.json"
+      },
+      {
+        "kind": "glob",
+        "pattern": "apps/sh/test/Canary*.test.ts",
+        "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/vitest.canary.config.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/eslint.config.js"
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "apps/sh/PACKAGE.ts"
+    }
+  },
+  {
+    "label": "//apps/sh:canaryTest",
+    "package": "apps/sh",
+    "name": "canaryTest",
+    "rule": "Vitest",
+    "kinds": [
+      "test"
+    ],
+    "cacheable": false,
+    "inputs": [
+      {
+        "kind": "glob",
+        "pattern": "apps/sh/test/Canary*.test.ts",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "apps/sh/src/canary/**/*.ts",
+        "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/worker/CanaryCore.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/worker/CanaryWorker.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/alchemy.canary.run.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/tsconfig.json"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/worker/tsconfig.json"
+      },
+      {
+        "kind": "glob",
+        "pattern": "apps/sh/test/Canary*.test.ts",
+        "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/vitest.canary.config.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/eslint.config.js"
+      },
+      {
+        "kind": "file",
+        "path": ".github/workflows/canary.yml"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/vitest.canary.config.ts"
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "apps/sh/PACKAGE.ts"
+    }
+  },
+  {
     "label": "//apps/site:apiDocs",
     "package": "apps/site",
     "name": "apiDocs",
@@ -62630,6 +62804,10 @@
     "kinds": [],
     "cacheable": true,
     "inputs": [
+      {
+        "kind": "file",
+        "path": ".github/workflows/canary.yml"
+      },
       {
         "kind": "file",
         "path": ".github/workflows/ci.yml"
@@ -69612,6 +69790,7 @@
       "//packages/repo-targets:repositoryInputs_617070732f6d61696e7461696e65722d73697465",
       "//packages/repo-targets:repositoryInputs_617070732f6d7670",
       "//packages/repo-targets:repositoryInputs_617070732f7061747465726e732d73697465",
+      "//packages/repo-targets:repositoryInputs_617070732f7368",
       "//packages/repo-targets:repositoryInputs_617070732f73697465",
       "//packages/repo-targets:repositoryInputs_617070732f747569",
       "//packages/repo-targets:repositoryInputs_617070732f766962656c616e67",
@@ -69899,6 +70078,26 @@
       {
         "kind": "glob",
         "pattern": "apps/patterns-site/**/*",
+        "exclude": []
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "packages/repo-targets/PACKAGE.ts"
+    }
+  },
+  {
+    "label": "//packages/repo-targets:repositoryInputs_617070732f7368",
+    "package": "packages/repo-targets",
+    "name": "repositoryInputs_617070732f7368",
+    "rule": "Filegroup",
+    "kinds": [],
+    "cacheable": true,
+    "inputs": [
+      {
+        "kind": "glob",
+        "pattern": "apps/sh/**/*",
         "exclude": []
       }
     ],

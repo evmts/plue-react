@@ -1,0 +1,67 @@
+name: Canary monitor
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+    inputs:
+      group:
+        description: 'Optional comma-separated probe group filter (e.g. homepage,pricing-ci,docs,github,npm,cloud-api,tls)'
+        type: string
+        default: ''
+      advisory:
+        description: 'Exit 0 even when probes fail (diagnostic run)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: canary-monitor
+  cancel-in-progress: true
+
+jobs:
+  canary:
+    name: always-on canary (external vantage)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .node-version
+      - name: Run shared canary suite
+        id: canary
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CANARY_GROUP_FILTER: ${{ inputs.group || '' }}
+          CANARY_ADVISORY: ${{ inputs.advisory && 'true' || 'false' }}
+          CANARY_WEBHOOK_URL: ${{ secrets.CANARY_WEBHOOK_URL }}
+          CANARY_WEBHOOK_SECRET: ${{ secrets.CANARY_WEBHOOK_SECRET }}
+          CANARY_SLACK_WEBHOOK_URL: ${{ secrets.CANARY_SLACK_WEBHOOK_URL }}
+          CANARY_TELEGRAM_BOT_TOKEN: ${{ secrets.CANARY_TELEGRAM_BOT_TOKEN }}
+          CANARY_TELEGRAM_CHAT_ID: ${{ secrets.CANARY_TELEGRAM_CHAT_ID }}
+        run: |
+          set -euo pipefail
+          args=(apps/sh/src/canary/cli.ts --vantage github-actions --out canary-report.json --markdown canary-summary.md --notify)
+          if [ -n "${CANARY_GROUP_FILTER}" ]; then
+            args+=(--group "${CANARY_GROUP_FILTER}")
+          fi
+          if [ "${CANARY_ADVISORY}" = "true" ]; then
+            args+=(--advisory-exit-zero)
+          fi
+          node "${args[@]}"
+        shell: bash
+      - name: Upload canary report artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: canary-report-${{ github.run_id }}
+          path: |
+            canary-report.json
+            canary-summary.md
+          if-no-files-found: warn
+          retention-days: 14

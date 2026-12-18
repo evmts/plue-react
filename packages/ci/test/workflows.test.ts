@@ -12,6 +12,7 @@ import { parse as parseYaml } from "yaml"
 
 const root = join(import.meta.dirname, "..", "..", "..")
 const names = [
+  "canary",
   "ci",
   "distribution",
   "drift",
