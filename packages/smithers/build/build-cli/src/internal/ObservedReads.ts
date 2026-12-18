@@ -839,17 +839,87 @@ const wordsOf = (text: string | undefined): ReadonlyArray<string> | undefined =>
 /** Programs that run the program their arguments name: `node /usr/lib/node_modules/npm/bin/npm-cli.js ci`. */
 const runners = /^(?:env|node|nodejs|corepack|python[0-9.]*)$/
 
+/** Non-evaluating Node runtime flags that may precede an installed package manager entrypoint. */
+const nodeRunnerPlainFlags = new Set([
+  "--no-warnings",
+  "--no-deprecation",
+  "--throw-deprecation",
+  "--trace-deprecation",
+  "--trace-warnings",
+  "--openssl-legacy-provider",
+  "--preserve-symlinks",
+  "--preserve-symlinks-main",
+  "--enable-source-maps",
+  "--experimental-strip-types",
+  "--no-experimental-strip-types",
+  "--experimental-vm-modules"
+])
+
+const nodeRunnerValuedFlags = new Set([
+  "--max-old-space-size",
+  "--max-semi-space-size",
+  "--disable-warning",
+  "--dns-result-order",
+  "--unhandled-rejections",
+  "--title",
+  "--conditions",
+  "-C"
+])
+
+const versionedYarn = /^yarn-\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/
+
+const normalizeManagerName = (requested: string | undefined): Manager | undefined => {
+  if (requested === undefined) return undefined
+  if (requested === "yarnpkg" || versionedYarn.test(requested)) return "yarn"
+  if (requested === "pip3") return "pip"
+  return managers.get(requested)?.name
+}
+
 /**
  * The names of a command line's words as a tool is known by them (`npm` for `npm-cli.js`), and where the program
  * is among them: past each program that runs the program its arguments name.
  */
-const programOf = (argv: ReadonlyArray<string>): { readonly names: ReadonlyArray<string>; readonly at: number } => {
+const programOf = (
+  argv: ReadonlyArray<string>
+): { readonly names: ReadonlyArray<string>; readonly at: number; readonly checked: ReadonlyArray<number> } => {
   const names = argv.map((word) =>
     word.slice(word.lastIndexOf("/") + 1).replace(/\.(?:[cm]?js|exe)$/, "").replace(/-cli$/, "")
   )
+  const checked: Array<number> = argv.length > 0 ? [0] : []
   let at = 0
-  while (at < names.length - 1 && runners.test(names[at]!)) at += names[at + 1] === "-m" ? 2 : 1
-  return { names, at }
+  while (at < names.length - 1 && runners.test(names[at]!)) {
+    const runner = names[at]!
+    if (runner === "node" || runner === "nodejs") {
+      let next = at + 1
+      while (next < argv.length - 1 && argv[next]!.startsWith("-")) {
+        const word = argv[next]!
+        const equals = word.indexOf("=")
+        const flag = equals < 0 ? word : word.slice(0, equals)
+        if (nodeRunnerPlainFlags.has(word)) {
+          next += 1
+        } else if (nodeRunnerValuedFlags.has(flag)) {
+          if (equals < 0) {
+            if (next + 1 >= argv.length - 1 || argv[next + 1]!.startsWith("-")) break
+            next += 2
+          } else {
+            next += 1
+          }
+        } else break
+      }
+      at = next
+      checked.push(at)
+      continue
+    }
+    if (names[at + 1] === "-m") {
+      checked.push(at + 1)
+      at += 2
+      if (at < argv.length) checked.push(at)
+      continue
+    }
+    at += 1
+    checked.push(at)
+  }
+  return { names, at, checked }
 }
 
 /**
@@ -877,9 +947,11 @@ const notes: ReadonlyMap<string, RegExp> = new Map([
  * @since 1.0.0
  */
 export const bookkeeping = (argv: ReadonlyArray<string>, workspace?: string, program?: string): RegExp | undefined => {
-  const { at, names } = programOf(argv)
+  const { at, checked, names } = programOf(argv)
   const name = names[at]
-  return name !== undefined && verifiedProgram(argv, names, at, workspace, program) ? notes.get(name) : undefined
+  return name !== undefined && verifiedProgram(argv, names, at, workspace, program, checked)
+    ? notes.get(name)
+    : undefined
 }
 
 /**
@@ -902,11 +974,15 @@ const supportedManagers = [
     "npm",
     flagsOf(
       "--prefix -C -w --workspace --loglevel --userconfig --globalconfig --cache --registry --tag --otp --scope " +
-        "--include --omit --logs-dir --logs-max",
-      "--silent -s --quiet -q --verbose -d -dd -ddd --no-audit --no-fund --ignore-scripts --offline " +
-        "--prefer-offline --no-progress --force -f --yes -y --legacy-peer-deps --strict-peer-deps -ws --workspaces " +
-        "--include-workspace-root --production --no-optional --foreground-scripts --no-update-notifier --no-color " +
-        "--color --no-save"
+        "--include --omit --logs-dir --logs-max --script-shell --cpu --os --libc --maxsockets --fetch-retries " +
+        "--fetch-retry-mintimeout --fetch-retry-maxtimeout --fetch-timeout --proxy --https-proxy --noproxy " +
+        "--cafile --install-strategy",
+      "--silent -s --quiet -q --verbose -d -dd -ddd --no-audit --audit --no-fund --fund --ignore-scripts --offline " +
+        "--prefer-offline --no-prefer-offline --prefer-online --no-progress --progress --force -f --yes -y " +
+        "--legacy-peer-deps --strict-peer-deps -ws --workspaces --no-workspaces --include-workspace-root " +
+        "--no-include-workspace-root --production --no-optional --foreground-scripts --no-update-notifier " +
+        "--update-notifier --no-color --color --no-save --engine-strict --no-engine-strict --no-bin-links " +
+        "--bin-links --strict-ssl --no-strict-ssl --install-links --no-install-links"
     )
   ],
   [
@@ -914,19 +990,24 @@ const supportedManagers = [
     flagsOf(
       "--filter -F --filter-prod -C --dir --store-dir --virtual-store-dir --reporter --loglevel --config " +
         "--registry --workspace-concurrency --child-concurrency --network-concurrency --lockfile-dir " +
-        "--modules-dir --test-pattern --changed-files-ignore-pattern",
-      "-r --recursive -w --workspace-root --silent -s --verbose --frozen-lockfile --prefer-offline --offline " +
-        "--ignore-scripts --no-color --color --stream --aggregate-output --prod -P --dev -D --no-optional " +
-        "--force --ignore-workspace --include-workspace-root --use-stderr --bail --no-bail --parallel --yes -y"
+        "--modules-dir --test-pattern --changed-files-ignore-pattern --fetch-retries --fetch-timeout " +
+        "--public-hoist-pattern --hoist-pattern",
+      "-r --recursive -w --workspace-root --silent -s --verbose --frozen-lockfile --prefer-frozen-lockfile " +
+        "--prefer-offline --offline --ignore-scripts --no-color --color --stream --aggregate-output --prod -P " +
+        "--dev -D --no-optional --force --ignore-workspace --include-workspace-root --use-stderr --bail --no-bail " +
+        "--parallel --yes -y --strict-peer-dependencies --no-strict-peer-dependencies --shamefully-hoist " +
+        "--no-shamefully-hoist --ignore-pnpmfile --ignore-workspace-root-check --verify-store-integrity " +
+        "--no-verify-store-integrity --hoist --no-hoist"
     )
   ],
   [
     "bun",
     flagsOf(
       "--cwd --config -c --filter --registry --cache-dir --backend --concurrent-scripts " +
-        "--network-concurrency --env-file --elide-lines --cafile",
+        "--network-concurrency --env-file --elide-lines --cafile --linker --omit --cpu --os",
       "--frozen-lockfile --silent --verbose --no-progress --no-summary --ignore-scripts --production -p " +
-        "--dry-run --force -f --no-cache --no-save --no-verify --yarn -y --global -g --bun -b --trust --exact"
+        "--dry-run --force -f --no-cache --no-save --no-verify --yarn -y --global -g --bun -b --trust --exact " +
+        "--no-optional --optional --peer --no-peer --dev --no-dev"
     )
   ],
   [
@@ -934,10 +1015,11 @@ const supportedManagers = [
     flagsOf(
       "--cwd --modules-folder --cache-folder --registry --mutex --network-concurrency --network-timeout " +
         "--use-yarnrc --global-folder --preferred-cache-folder --link-folder --mode --https-proxy --proxy",
-      "--frozen-lockfile --immutable --immutable-cache --check-cache --inline-builds --silent -s --verbose " +
-        "--non-interactive --prefer-offline --offline --ignore-scripts --ignore-engines --ignore-platform " +
-        "--ignore-optional --no-progress --production --prod --check-files --force --json " +
-        "--no-bin-links --flat --har --no-default-rc --skip-integrity-check --no-node-version-check --focus"
+      "--frozen-lockfile --immutable --immutable-cache --check-cache --inline-builds --no-inline-builds " +
+        "--skip-builds --silent -s --verbose --non-interactive --prefer-offline --offline --ignore-scripts " +
+        "--ignore-engines --ignore-platform --ignore-optional --no-progress --production --prod --check-files " +
+        "--force --json --no-bin-links --flat --har --no-default-rc --skip-integrity-check " +
+        "--no-node-version-check --focus"
     )
   ],
   [
@@ -988,8 +1070,15 @@ const commandOf = (
   rest: ReadonlyArray<string>,
   start = 0,
   extra?: Flags
-): { readonly at: number; readonly switches: ReadonlySet<string> } | undefined => {
+): {
+  readonly at: number
+  readonly switches: ReadonlySet<string>
+  readonly disabled: ReadonlySet<string>
+  readonly directories: ReadonlyArray<string>
+} | undefined => {
   const switches = new Set<string>()
+  const disabled = new Set<string>()
+  const directories: Array<string> = []
   let at = start
   for (; at < rest.length; at += 1) {
     const word = rest[at]!
@@ -997,15 +1086,29 @@ const commandOf = (
     const equals = word.indexOf("=")
     const name = equals < 0 ? word : word.slice(0, equals)
     if (flags.valued.has(name) || extra?.valued.has(name)) {
+      let value: string | undefined
       if (equals < 0) {
-        const value = rest[++at]
+        value = rest[++at]
         if (value === undefined || value.startsWith("-")) return undefined
+      } else {
+        value = word.slice(equals + 1)
+      }
+      if (
+        (name === "--dir" || name === "-C" || name === "--cwd" || name === "--lockfile-dir" || name === "--prefix") &&
+        value !== ""
+      ) {
+        directories.push(value)
       }
     } else if (flags.plain.has(word) || extra?.plain.has(word)) {
       switches.add(word)
+    } else if (equals > 0 && (flags.plain.has(name) || extra?.plain.has(name))) {
+      const value = word.slice(equals + 1)
+      if (value === "true") switches.add(name)
+      else if (value === "false") disabled.add(name)
+      else return undefined
     } else return undefined
   }
-  return { at, switches }
+  return { at, switches, disabled, directories }
 }
 
 /** A path in a tree of installed packages: a package manager a lockfile put there is the package manager. */
@@ -1027,10 +1130,14 @@ const verifiedProgram = (
   names: ReadonlyArray<string>,
   at: number,
   workspace?: string,
-  program?: string
+  program?: string,
+  checked?: ReadonlyArray<number>
 ): boolean => {
-  for (let i = 0; i <= at; i++) {
-    const searched = i === 0 || names[i - 1] === "env" || names[i - 1] === "corepack"
+  const indices = checked ?? Array.from({ length: at + 1 }, (_, index) => index)
+  for (let pos = 0; pos < indices.length; pos++) {
+    const i = indices[pos]!
+    const prev = pos === 0 ? undefined : indices[pos - 1]!
+    const searched = i === 0 || (prev !== undefined && (names[prev] === "env" || names[prev] === "corepack"))
     if (!notOfWorkspace(argv[i]!, workspace, searched)) return false
   }
   return program === undefined || (notOfWorkspace(program, workspace) &&
@@ -1047,14 +1154,12 @@ const lockedKind = (
   workspace: string | undefined,
   program: string | undefined
 ): "install" | "run" | undefined => {
-  const { at, names } = programOf(argv)
-  const requested = names[at]
-  const manager = requested === undefined ?
-    undefined
-    : managers.get(requested === "yarnpkg" ? "yarn" : requested === "pip3" ? "pip" : requested)
+  const { at, checked, names } = programOf(argv)
+  const normalized = normalizeManagerName(names[at])
+  const manager = normalized === undefined ? undefined : managers.get(normalized)
   if (manager === undefined) return undefined
   const { name, flags } = manager
-  if (!verifiedProgram(argv, names, at, workspace, program)) return undefined
+  if (!verifiedProgram(argv, names, at, workspace, program, checked)) return undefined
   // cargo takes a toolchain before anything else (`cargo +nightly fetch`).
   const rest = argv.slice(at + 1 + (name === "cargo" && argv[at + 1]?.startsWith("+") === true ? 1 : 0))
   // A lock in a second command or forwarded as data cannot authorize a network read.
@@ -1171,21 +1276,141 @@ const lockedBuilds: ReadonlyMap<
   }]
 ])
 
+const denoPassiveCommands = new Set(["cache", "check", "lint", "fmt", "doc", "info", "compile", "install"])
+const denoExecCommands = new Set(["test", "bench", "run"])
+const denoInstallCommands = new Set(["cache", "install"])
+const denoNetPermissionFlag =
+  /^(?:-A|--allow-all(?:=.*)?|-N|--allow-net(?:=.*)?|-P|--permission-set(?:=.*)?|-[A-Za-z]*[ANP][A-Za-z]*)$/
+
+const lockedBuildInfo = (
+  argv: ReadonlyArray<string>,
+  workspace?: string,
+  program?: string
+):
+  | {
+    readonly pins: ReadonlyArray<string>
+    readonly rewrites: ReadonlyArray<string>
+    readonly own?: RegExp
+    readonly install?: true
+    readonly directories?: ReadonlyArray<string>
+  }
+  | undefined =>
+{
+  const { at, checked, names } = programOf(argv)
+  const normalized = normalizeManagerName(names[at])
+  if (normalized === undefined) return undefined
+  if (!verifiedProgram(argv, names, at, workspace, program, checked)) return undefined
+
+  if (normalized === "cargo" || normalized === "go") {
+    // cargo and go are direct executables, never wrapped through node/corepack.
+    if (at !== 0) return undefined
+    const known = lockedBuilds.get(normalized)!
+    const flags = managers.get(normalized)!.flags
+    const rest = argv.slice(normalized === "cargo" && argv[1]?.startsWith("+") ? 2 : 1)
+    const parsed = commandOf(flags, rest)
+    const command = parsed === undefined ? undefined : rest[parsed.at]
+    return command !== undefined && known.commands.includes(command)
+      ? {
+        pins: known.pins,
+        rewrites: known.rewrites,
+        ...(known.own === undefined ? {} : { own: known.own }),
+        ...(parsed!.directories.length === 0 ? {} : { directories: parsed!.directories })
+      }
+      : undefined
+  }
+
+  if (normalized === "pnpm" || normalized === "yarn" || normalized === "bun") {
+    const flags = managers.get(normalized)!.flags
+    const rest = argv.slice(at + 1)
+    if (rest.some((word) => /^(?:--|&&?|\|\|?|\|&|;|\n)$/.test(word))) return undefined
+    const command = commandOf(flags, rest)
+    if (command === undefined) return undefined
+    const verb = rest[command.at]
+    const start = verb === undefined ? command.at : command.at + 1
+    const options = commandOf(flags, rest, start, installOptions[normalized])
+    if (options === undefined || options.at !== rest.length) return undefined
+    const has = (flag: string): boolean => command.switches.has(flag) || options.switches.has(flag)
+    const off = (flag: string): boolean => command.disabled.has(flag) || options.disabled.has(flag)
+    const directories = [...command.directories, ...options.directories]
+    if (normalized === "pnpm") {
+      if (
+        (verb !== "install" && verb !== "i" && verb !== "fetch") || off("--frozen-lockfile") ||
+        off("--prefer-frozen-lockfile")
+      ) {
+        return undefined
+      }
+      return {
+        pins: ["pnpm-lock.yaml"],
+        rewrites: ["pnpm-lock.yaml"],
+        install: true,
+        ...(directories.length === 0 ? {} : { directories })
+      }
+    }
+    if (normalized === "yarn") {
+      if ((verb !== "install" && verb !== undefined) || off("--immutable") || off("--frozen-lockfile")) {
+        return undefined
+      }
+      return {
+        pins: ["yarn.lock"],
+        rewrites: ["yarn.lock"],
+        install: true,
+        ...(directories.length === 0 ? {} : { directories })
+      }
+    }
+    if ((verb !== "install" && verb !== "i") || has("--no-save") || off("--frozen-lockfile")) return undefined
+    return {
+      pins: ["bun.lock", "bun.lockb"],
+      rewrites: ["bun.lock", "bun.lockb"],
+      install: true,
+      ...(directories.length === 0 ? {} : { directories })
+    }
+  }
+
+  if (normalized === "deno") {
+    if (at !== 0) return undefined
+    const flags = managers.get("deno")!.flags
+    const rest = argv.slice(1)
+    if (rest.some((word) => /^(?:&&?|\|\|?|\|&|;|\n)$/.test(word))) return undefined
+    const parsed = commandOf(flags, rest)
+    const verb = parsed === undefined ? undefined : rest[parsed.at]
+    if (verb === undefined) return undefined
+    const passive = denoPassiveCommands.has(verb)
+    const exec = denoExecCommands.has(verb)
+    if (!passive && !exec) return undefined
+    const afterVerb = rest.slice(parsed!.at + 1)
+    const sep = afterVerb.indexOf("--")
+    const subArgs = sep < 0 ? afterVerb : afterVerb.slice(0, sep)
+    if (subArgs.some((word) => word === "--no-lock" || word === "--no-lock=true" || word === "--lock-write")) {
+      return undefined
+    }
+    if (exec) {
+      const noRun = (verb === "test" || verb === "bench") && subArgs.includes("--no-run")
+      if (!noRun && subArgs.some((word) => denoNetPermissionFlag.test(word))) return undefined
+    }
+    return {
+      pins: ["deno.lock"],
+      rewrites: ["deno.lock"],
+      own: /\/latest_release\.txt$/,
+      ...(denoInstallCommands.has(verb) ? { install: true as const } : {})
+    }
+  }
+
+  return undefined
+}
+
 /**
- * The lockfile of a build tool's command line, when the command builds what a
- * lockfile of that name pins: `pins` are the names that fix what it fetches,
- * `rewrites` the names it writes when it chooses a version instead. `cargo
- * test` and `go build` are such commands; `cargo install`, `cargo update`, `go
- * get` and `go run` choose versions and are not. A word before the command
- * that is no flag and no toolchain (`cargo +nightly test`) names another
- * command. Known flags and their values (`cargo --config x test`) are skipped together.
+ * The lockfile of a build tool's or lockfile-verified install's command line,
+ * when the command builds or installs what a lockfile of that name pins:
+ * `pins` are the names that fix what it fetches, `rewrites` the names it
+ * writes when it chooses a version instead. `cargo test`, `go build`,
+ * `pnpm install`, `yarn install`, `bun install`, and network-denied `deno`
+ * commands are such commands; `cargo install`, `cargo update`, `go get`,
+ * `go run`, `deno test --allow-net`, and `npm install` are not.
  *
  * `own`, when the tool has one, matches the paths the tool reads for its own
  * bookkeeping under these commands. What the tool itself reads there is no
- * input of the run: `cargo doc` opens the repository's git store to list a
- * package's files, and a record that held `.git/HEAD` would never match at
- * another commit. A program the tool starts that reads the same paths, a
- * build script or a test, did read them.
+ * input of the run; a program the tool starts that reads the same paths did
+ * read them.
  *
  * @category tracing
  * @since 1.0.0
@@ -1195,25 +1420,22 @@ export const lockedBuild = (
   workspace?: string,
   program?: string
 ):
-  | { readonly pins: ReadonlyArray<string>; readonly rewrites: ReadonlyArray<string>; readonly own?: RegExp }
+  | {
+    readonly pins: ReadonlyArray<string>
+    readonly rewrites: ReadonlyArray<string>
+    readonly own?: RegExp
+    readonly install?: true
+  }
   | undefined =>
 {
-  const first = argv[0] ?? ""
-  const name = NodePath.posix.basename(first)
-  if (
-    !notOfWorkspace(first, workspace) || (program !== undefined &&
-      (!notOfWorkspace(program, workspace) || NodePath.posix.basename(program) !== name))
-  ) {
-    return undefined
+  const info = lockedBuildInfo(argv, workspace, program)
+  if (info === undefined) return undefined
+  return {
+    pins: info.pins,
+    rewrites: info.rewrites,
+    ...(info.own === undefined ? {} : { own: info.own }),
+    ...(info.install ? { install: true as const } : {})
   }
-  const known = lockedBuilds.get(name)
-  const flags = managers.get(name)?.flags
-  const rest = argv.slice(name === "cargo" && argv[1]?.startsWith("+") ? 2 : 1)
-  const parsed = flags === undefined ? undefined : commandOf(flags, rest)
-  const command = parsed === undefined ? undefined : rest[parsed.at]
-  return known !== undefined && command !== undefined && known.commands.includes(command)
-    ? { pins: known.pins, rewrites: known.rewrites, ...(known.own === undefined ? {} : { own: known.own }) }
-    : undefined
 }
 
 /**
@@ -1228,6 +1450,8 @@ interface Build {
   readonly rewrites: ReadonlySet<string>
   /** The paths the tool reads for its own bookkeeping. */
   readonly own: RegExp | undefined
+  /** Whether writes outside the workspace by this pinned install are package-manager cache writes. */
+  readonly install: boolean
   pinned: boolean
 }
 
@@ -1690,6 +1914,10 @@ const readTrace = (
   const hushed = new Set<number>()
   /** Processes that are a build tool fetching what a lockfile pins, each with its threads. Never what it starts. */
   const building = new Map<number, Build>()
+  /** Direct forked children of a lockfile-verified install awaiting exec (only fetch helpers inherit). */
+  const buildInstallChildren = new Map<number, Build>()
+  /** Paths written by each lockfile-verified install, merged into `fetched` only when pinned and unrewritten. */
+  const buildFetched = new Map<Build, Set<string>>()
   /** Processes that are a tool with notes of its own ({@link bookkeeping}), each with its threads. */
   const noting = new Map<number, RegExp>()
   /** The first connection of each such build that a lockfile it had read pinned: who reached what. */
@@ -1886,7 +2114,13 @@ const readTrace = (
     if (installing.has(pid) || installed.has(pid)) return
     // So is what a build tool fetches once it has read its lockfile, while nothing writes that lockfile.
     const build = building.get(pid)
-    if (build?.pinned === true && (family === "AF_INET" || family === "AF_INET6")) {
+    if (
+      build?.pinned === true && (
+        family === "AF_INET" || family === "AF_INET6" ||
+        (build.install && family === "AF_UNIX" &&
+          unixName(address, cells.get(pid)!.path).path === "/var/run/nscd/socket")
+      )
+    ) {
       if (!pinnedConnections.has(build)) pinnedConnections.set(build, reached(programs.get(pid), address))
       return
     }
@@ -2040,6 +2274,14 @@ const readTrace = (
       }
       write(path)
       if (installing.has(pid) || installed.has(pid) || installingChildren.has(pid)) fetched.add(path)
+      else {
+        const build = building.get(pid) ?? buildInstallChildren.get(pid)
+        if (build?.install === true) {
+          let paths = buildFetched.get(build)
+          if (paths === undefined) buildFetched.set(build, paths = new Set())
+          paths.add(path)
+        }
+      }
       if (!ok) return
       if (fresh && !made.has(path)) first(began, path, entered)
       if (how !== "changed") first(how === "made" ? made : emptied, path, at)
@@ -2130,7 +2372,14 @@ const readTrace = (
           opened: unnamed ? undefined : opened
         })
       }
-      if (reads && opened !== undefined && !hushed.has(pid)) walkedReads.add(spelled(opened))
+      if (reads && opened !== undefined && !hushed.has(pid)) {
+        const target = spelled(opened)
+        walkedReads.add(target)
+        if (ok && !writes && !changed.has(target)) {
+          const build = building.get(pid)
+          if (build?.pins.has(target) === true) build.pinned = true
+        }
+      }
       if (writes && opened !== undefined) {
         const target = spelled(opened)
         if (how_ === "emptied" && !creates && !changed.has(target)) first(required, target, entered)
@@ -2306,24 +2555,43 @@ const readTrace = (
           if (kept === undefined) noting.delete(pid)
           else noting.set(pid, kept)
           // A build tool finds its lockfile in the directory it starts in, or in one above it.
-          const build = words === undefined ? undefined : lockedBuild(words, cwd, path)
-          if (build === undefined || cell.path === undefined) building.delete(pid)
-          else {
+          const build = locked !== undefined || words === undefined ? undefined : lockedBuildInfo(words, cwd, path)
+          if (build === undefined || cell.path === undefined) {
+            building.delete(pid)
+            const parentBuild = buildInstallChildren.get(pid)
+            if (
+              parentBuild !== undefined && fetchers.test(NodePath.posix.basename(path)) && notOfWorkspace(path, cwd)
+            ) {
+              building.set(pid, parentBuild)
+            }
+          } else {
+            const baseDir = cell.path
+            const roots = [
+              baseDir,
+              ...(build.directories ?? []).map((dir) =>
+                dir.startsWith("/") ? NodePath.posix.normalize(dir) : NodePath.posix.resolve(baseDir, dir)
+              )
+            ]
             const beside = (names: ReadonlyArray<string>): ReadonlySet<string> => {
               const paths = new Set<string>()
-              for (let directory = cell.path!;; directory = NodePath.posix.dirname(directory)) {
-                for (const lock of names) paths.add(NodePath.posix.join(directory, lock))
-                if (directory === "/") return paths
+              for (const startDir of roots) {
+                for (let directory = startDir;; directory = NodePath.posix.dirname(directory)) {
+                  for (const lock of names) paths.add(NodePath.posix.join(directory, lock))
+                  if (directory === "/") break
+                }
               }
+              return paths
             }
             building.set(pid, {
               lock: build.pins[0]!,
               pins: beside(build.pins),
               rewrites: beside(build.rewrites),
               own: build.own,
+              install: build.install === true,
               pinned: false
             })
           }
+          buildInstallChildren.delete(pid)
         }
         return
       }
@@ -2670,10 +2938,17 @@ const readTrace = (
       // A process id comes round again, so a child is quiet only under a quiet parent.
       if (hushed.has(pid)) hushed.add(start.child)
       else hushed.delete(start.child)
-      // A thread of a build tool is the tool. A process it starts is a compiler or a test, and is not.
-      const build = start.thread ? building.get(pid) : undefined
-      if (build === undefined) building.delete(start.child)
-      else building.set(start.child, build)
+      // A thread of a build tool is the tool. A process it starts is a compiler or a test, and is not,
+      // except a verified fetch helper spawned directly by a lockfile-verified install.
+      const parentBuild = building.get(pid)
+      buildInstallChildren.delete(start.child)
+      if (start.thread) {
+        if (parentBuild === undefined) building.delete(start.child)
+        else building.set(start.child, parentBuild)
+      } else {
+        building.delete(start.child)
+        if (parentBuild?.install === true) buildInstallChildren.set(start.child, parentBuild)
+      }
       const kept = start.thread ? noting.get(pid) : undefined
       if (kept === undefined) noting.delete(start.child)
       else noting.set(start.child, kept)
@@ -2728,6 +3003,13 @@ const readTrace = (
         `it opened a network connection (${connection}), and wrote ${lock.slice(lock.lastIndexOf("/") + 1)}: ` +
           "no lockfile fixed what it fetched"
       )
+    }
+  }
+  // Cache writes outside the workspace of a lockfile-verified install count as fetched only when it actually
+  // read an existing lockfile and did not rewrite it.
+  for (const [build, paths] of buildFetched) {
+    if (build.pinned && ![...build.rewrites].some((path) => changed.has(path))) {
+      for (const path of paths) fetched.add(path)
     }
   }
   return {
@@ -4841,8 +5123,12 @@ export const observe = (
     // directories are held by their own rows. A name the run took away unseen is held as any name that is no
     // directory: that one was there is all the run learned.
     const steady = state === "d" && !(entry.made || takenAway.has(path))
-    // The pristine checkout cannot stand in for bytes an earlier step produced.
-    const preimage = () => options.found?.get(path) ?? (place === undefined ? options.before?.(path) : undefined)
+    // The pristine checkout cannot stand in for bytes an earlier step produced, and a path the run found
+    // there can never have a preimage of absent.
+    const preimage = () => {
+      const prior = options.found?.get(path) ?? (place === undefined ? options.before?.(path) : undefined)
+      return prior === absent ? undefined : prior
+    }
     const before = !entry.changed || steady
       ? undefined
       : truncated.has(path)

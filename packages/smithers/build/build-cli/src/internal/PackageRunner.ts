@@ -3700,7 +3700,10 @@ const executeWith = (
         ? runWithOverlays(node, (treeRoot) => spawnNode(node, treeRoot, argv, [], false, traced, heard, unjailed, done))
         : Effect.flatMap(
           onMachine(node),
-          (machine) => spawnNode(node, machine!.tree, argv, [], false, traced, heard, unjailed, done)
+          (machine) => {
+            ranOnMachine.add(node.label)
+            return spawnNode(node, machine!.tree, argv, [], false, traced, heard, unjailed, done)
+          }
         )
 
     let observing: ObservedReads.Observer | undefined
@@ -3846,6 +3849,8 @@ const executeWith = (
     }
     /** What each observed target that ran here and stored a record wrote, in the order they ran. */
     const wroteHere = new Map<string, ObservedReads.Producer>()
+    /** Labels of targets that executed on a machine copy during this run. */
+    const ranOnMachine = new Set<string>()
     /** The observed targets answered together before any target ran, each with the ids of the records that answer it. */
     let answered: ReadonlyMap<string, ReadonlySet<string>> = new Map()
     /** Of those, the ones that left files: the record whose kept files are put back when a target after it runs. */
@@ -3918,14 +3923,21 @@ const executeWith = (
       const seen = seenBy(node)
       const real = NodeFs.realpathSync(place)
       const found = new Map<string, string>()
+      const measurePreimage = (raw: string): void => {
+        const path = raw.startsWith("/") ? raw : NodePath.join(real, raw)
+        const state = seen.measured(path)
+        // `-`: nothing is there now, so a run finds nothing there to change. A path the run names through a
+        // link elsewhere matches no key: it is held as the run left it, as it was before any was measured.
+        if (state !== "-") found.set(seen.place(path), state)
+      }
       for (const stored of earlier) {
         for (const row of stored.reads) {
           if (row.length !== 3) continue
-          const path = row[0].startsWith("/") ? row[0] : NodePath.join(real, row[0])
-          const state = seen.measured(path)
-          // `-`: nothing is there now, so a run finds nothing there to change. A path the run names through a
-          // link elsewhere matches no key: it is held as the run left it, as it was before any was measured.
-          if (state !== "-") found.set(seen.place(path), state)
+          measurePreimage(row[0])
+        }
+        for (const row of stored.given ?? []) {
+          if (row.length !== 4) continue
+          measurePreimage(row[0])
         }
       }
       return found
@@ -4593,6 +4605,11 @@ const executeWith = (
       const realHomeTemplate = homeTemplate !== undefined && homeTemplate !== "" && NodeFs.existsSync(homeTemplate)
         ? NodeFs.realpathSync(homeTemplate)
         : undefined
+      const hasUntrackedBefore = machine !== undefined &&
+        inOrder.some((earlier) =>
+          before.has(earlier.label) && together(node, earlier) && ranOnMachine.has(earlier.label) &&
+          !wroteHere.has(earlier.label)
+        )
       return {
         variables: {
           values: observed.variables,
@@ -4619,7 +4636,7 @@ const executeWith = (
         // since it was measured.
         outside: stateOf,
         found,
-        ...(realRoot === undefined
+        ...(realRoot === undefined || hasUntrackedBefore
           ? {}
           : {
             before: (path: string): string | undefined => {

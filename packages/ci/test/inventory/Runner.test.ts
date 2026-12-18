@@ -707,6 +707,19 @@ describe("write", () => {
       "[1 true false]\n"
     )
     expect(pass({ ownQuiet: ["DO_NOT_TRACK"] }, `echo "[\${DO_NOT_TRACK-unset}]"`)).toBe("[unset]\n")
+    const notifiers =
+      `echo "[$NPM_CONFIG_UPDATE_NOTIFIER $NO_UPDATE_NOTIFIER $DENO_NO_UPDATE_CHECK $YARN_ENABLE_TELEMETRY]"`
+    expect(pass({}, notifiers)).toBe("[false 1 1 0]\n")
+    const hostOverrides = {
+      NPM_CONFIG_UPDATE_NOTIFIER: "true",
+      NO_UPDATE_NOTIFIER: "0",
+      DENO_NO_UPDATE_CHECK: "0",
+      YARN_ENABLE_TELEMETRY: "1"
+    }
+    expect(pass({}, notifiers, { env: hostOverrides })).toBe("[false 1 1 0]\n")
+    expect(
+      pass({ ownQuiet: ["NPM_CONFIG_UPDATE_NOTIFIER", "DENO_NO_UPDATE_CHECK"] }, notifiers, { env: hostOverrides })
+    ).toBe("[true 1 0 0]\n")
   })
 
   // GitHub fills every `${{ }}` of a script in one pass: a value that holds the text of another is left as it is.

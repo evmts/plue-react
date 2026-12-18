@@ -189,13 +189,17 @@ What your own shell holds under one of these names never reaches a step: with
 A tool's report of its use and its check for a newer version are switched off
 where the tool documents a switch. A step that reaches the network runs again
 at every commit, and neither call decides anything the step does. So a step is
-also given these three, which a GitHub runner does not set:
+also given these switches, which a GitHub runner does not set:
 
-| Variable                      | What the tool then leaves out                                |
-| ----------------------------- | ------------------------------------------------------------ |
-| `DO_NOT_TRACK=1`              | Turborepo's report of its use, and any tool that honors it   |
-| `WRANGLER_SEND_METRICS=false` | Wrangler's usage metrics                                     |
-| `WRANGLER_HIDE_BANNER=true`   | Wrangler's banner, and with it its check for a newer version |
+| Variable                           | What the tool then leaves out                                |
+| ---------------------------------- | ------------------------------------------------------------ |
+| `DO_NOT_TRACK=1`                   | Turborepo's report of its use, and any tool that honors it   |
+| `WRANGLER_SEND_METRICS=false`      | Wrangler's usage metrics                                     |
+| `WRANGLER_HIDE_BANNER=true`        | Wrangler's banner, and with it its check for a newer version |
+| `NPM_CONFIG_UPDATE_NOTIFIER=false` | npm's background check for a newer release                   |
+| `NO_UPDATE_NOTIFIER=1`             | `update-notifier` background version checks                  |
+| `DENO_NO_UPDATE_CHECK=1`           | Deno's background release check                              |
+| `YARN_ENABLE_TELEMETRY=0`          | Yarn Berry's usage telemetry                                 |
 
 A workflow, job or step that sets one of them keeps its own value.
 

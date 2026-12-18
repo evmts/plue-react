@@ -90,6 +90,11 @@ export interface JobFacts {
  *   (workers-sdk/packages/wrangler/telemetry.md).
  * - `WRANGLER_HIDE_BANNER=true`: Wrangler prints no banner, and with it asks npm for no newer version of itself
  *   (developers.cloudflare.com/workers/wrangler/system-environment-variables).
+ * - `NPM_CONFIG_UPDATE_NOTIFIER=false`: npm skips its background check for a newer release and does not touch
+ *   `~/.npm/_update-notifier-last-checked`.
+ * - `NO_UPDATE_NOTIFIER=1`: CLIs using `update-notifier` skip background npm registry version checks.
+ * - `DENO_NO_UPDATE_CHECK=1`: Deno skips its background check against `dl.deno.land` on fresh machine homes.
+ * - `YARN_ENABLE_TELEMETRY=0`: Yarn Berry skips anonymous usage telemetry pings.
  *
  * @category constants
  * @since 0.1.0
@@ -97,7 +102,11 @@ export interface JobFacts {
 export const quietTools: ReadonlyArray<readonly [string, string]> = [
   ["DO_NOT_TRACK", "1"],
   ["WRANGLER_SEND_METRICS", "false"],
-  ["WRANGLER_HIDE_BANNER", "true"]
+  ["WRANGLER_HIDE_BANNER", "true"],
+  ["NPM_CONFIG_UPDATE_NOTIFIER", "false"],
+  ["NO_UPDATE_NOTIFIER", "1"],
+  ["DENO_NO_UPDATE_CHECK", "1"],
+  ["YARN_ENABLE_TELEMETRY", "0"]
 ]
 
 /**
