@@ -89,7 +89,8 @@
 .docs blockquote :is(p,strong) { color: inherit }
 .outline { position: sticky; top: 32px; max-height: calc(100vh - 64px); overflow: auto; border-left: 1px solid var(--line); padding-left: 22px; display: block; font-size: 14px; line-height: 1.4 }
 .outline strong { display: block; margin-bottom: 12px }
-.outline a, .jump a { display: block; padding: 6px 0; color: var(--muted); text-decoration: none; overflow-wrap: anywhere }
+.outline a, .jump a { display: block; padding: 6px 4px; color: var(--muted); text-decoration: none; overflow-wrap: anywhere }
+.outline a:focus-visible { outline-offset: -2px }
 .outline a:hover, .jump a:hover { text-decoration: underline; color: var(--green) }
 .outline .back { margin-top: 16px; color: var(--green) }
 .jump { display: none }

@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test"
 
-test("pricing is public, quoted in the HTML and adjustable without an account or purchase", async ({ page }) => {
+test("pricing is public, quoted in the HTML and adjustable without an account or purchase", async ({ page, baseURL }) => {
   const requests: string[] = []
   page.on("request", req => {
-    if (new URL(req.url()).pathname.startsWith("/api/")) requests.push(req.url())
+    const url = new URL(req.url())
+    if (url.origin !== new URL(baseURL!).origin || url.pathname.startsWith("/api/")) requests.push(req.url())
   })
   const response = await page.goto("/pricing")
   const html = await response!.text()
@@ -38,8 +39,16 @@ test("pricing is public, quoted in the HTML and adjustable without an account or
   await page.getByRole("radio", { name: /60 min/ }).check()
   await expect(slider).toHaveValue("60")
   await verify("$0.36", "$0.36", "$0.00")
-  await page.setViewportSize({ width: 320, height: 760 })
-  await page.emulateMedia({ colorScheme: "dark" })
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" })
+  for (const width of [1440, 1024, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 760 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+  }
+  await slider.press("ArrowLeft")
+  await expect(slider).toHaveCSS("outline-style", "solid")
+  const action = page.getByRole("link", { name: "Check Cloud access" })
+  await action.hover()
+  await expect(action.locator("span")).toHaveCSS("transform", "none")
   await page.getByText("Do I pay for each agent or check?").click()
   await expect(page.getByText(/One fork has one clock/)).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)

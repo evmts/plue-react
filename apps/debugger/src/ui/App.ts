@@ -116,7 +116,7 @@ export class StartRun extends Command.Service<StartRun>()("debugger/StartRun", {
 
 export const CommandsLayer = Layer.mergeAll(LoadLists.layer, LoadView.layer, StartRun.layer)
 
-const Line = Html.ref("Debugger.line", "div")
+const Line = Html.ref("Debugger.line", "li")
 
 const live = (status: string): boolean => status === "running" || status === "pending" || status === "waiting" || status === "suspended"
 
@@ -368,30 +368,35 @@ export const App = Def.make({
       const byLine = new Map<number, Step>()
       for (const entry of current.steps) if (entry.line !== null && !byLine.has(entry.line)) byLine.set(entry.line, entry)
       const lines = current.source.text.replace(/\n$/, "").split("\n")
-      return h.div.class("code").attr("role", "list").attr("aria-label", `Source of ${current.scriptId} revision ${current.revision}`).children(
-        lines.map((text, index) => {
-          const number = index + 1
-          const called = byLine.get(number)
-          const inFlow = current.source.line !== null && current.source.endLine !== null && number >= current.source.line && number <= current.source.endLine
-          const stepIndex = called === undefined ? -1 : current.steps.indexOf(called)
-          const row = h.div
-            .key(String(number))
-            .ref(Line.at(String(number)))
-            .attr("role", "listitem")
-            .class(
-              "line",
-              inFlow && "in-flow",
-              called !== undefined && `has-step is-${called.status}`,
-              step !== undefined && step.line === number && "is-current",
-              step !== undefined && step.handlerLine === number && "is-handler"
+      return h.div.class("code").children(
+        h.ol.class("source").attr("role", "list").attr("aria-label", `Source of ${current.scriptId} revision ${current.revision}`).children(
+          lines.map((text, index) => {
+            const number = index + 1
+            const called = byLine.get(number)
+            const inFlow = current.source.line !== null && current.source.endLine !== null && number >= current.source.line && number <= current.source.endLine
+            const selected = step?.line === number
+            const row = called === undefined
+              ? h.div
+              : h.button
+                .attr("type", "button")
+                .attr("aria-current", selected ? "step" : undefined)
+                .attr("aria-label", `Line ${number}, ${called.tag}, ${called.status}: ${text.trim()}`)
+                .on("click", Message.SelectedStep({ index: current.steps.indexOf(called) }))
+            return h.li.key(String(number)).ref(Line.at(String(number))).children(
+              row.class(
+                "line",
+                inFlow && "in-flow",
+                called !== undefined && `has-step is-${called.status}`,
+                selected && "is-current",
+                step?.handlerLine === number && "is-handler"
+              ).children(
+                h.span.class("gutter").attr("aria-hidden", "true").children(called === undefined ? "" : called.kind === "child" ? "▸" : "●"),
+                h.span.class("number").children(String(number)),
+                h.span.class("text").children(text === "" ? " " : text)
+              )
             )
-          const cells = [
-            h.span.class("gutter").children(called === undefined ? "" : called.kind === "child" ? "▸" : "●"),
-            h.span.class("number").children(String(number)),
-            h.span.class("text").children(text === "" ? " " : text)
-          ] as const
-          return stepIndex === -1 ? row.children(...cells) : row.on("click", Message.SelectedStep({ index: stepIndex })).children(...cells)
-        })
+          })
+        )
       )
     }
 
@@ -508,24 +513,26 @@ export const App = Def.make({
           h.span.class("meta").children(`${view.scriptId} r${view.revision}`),
           h.span.class("meta").children(short(view.rootRunId)),
           h.span.class("grow"),
-          h.button
-            .class("action")
-            .disabled(view.stack.length < 2)
-            .attr("title", "Step out (o, ←, Esc)")
-            .on("click", Message.SteppedOut())
-            .children("↑ Out"),
-          h.button
-            .class("action")
-            .disabled(step === undefined || step.childRunId === null)
-            .attr("title", "Step into (i, →)")
-            .on("click", Message.SteppedInto())
-            .children("↓ Into"),
-          h.button
-            .class("action")
-            .disabled(view.runId !== view.rootRunId)
-            .attr("title", "Run again with the same input (r)")
-            .on("click", Message.RequestedRerun())
-            .children("↻ Rerun")
+          h.div.class("actions").children(
+            h.button
+              .class("action")
+              .disabled(view.stack.length < 2)
+              .attr("title", "Step out (o, ←, Esc)")
+              .on("click", Message.SteppedOut())
+              .children("↑ Out"),
+            h.button
+              .class("action")
+              .disabled(step === undefined || step.childRunId === null)
+              .attr("title", "Step into (i, →)")
+              .on("click", Message.SteppedInto())
+              .children("↓ Into"),
+            h.button
+              .class("action")
+              .disabled(view.runId !== view.rootRunId)
+              .attr("title", "Run again with the same input (r)")
+              .on("click", Message.RequestedRerun())
+              .children("↻ Rerun")
+          )
         ),
         view.failure === null ? null : h.div.class("banner", "is-failed").attr("role", "alert").children(
           h.strong(view.failure.step ?? view.failure.code),
@@ -544,7 +551,11 @@ export const App = Def.make({
         view === null ? null : h.h2("Steps"),
         view === null ? null : steps(view),
         view === null ? null : inspector(view),
-        h.footer.class("keys").children("j k step · i → into · o ← out · [ ] run · r rerun")
+        h.footer.class("keys").attr("aria-label", "Keyboard shortcuts").children(
+          ([[["j", "k"], "step"], [["i", "→"], "into"], [["o", "←"], "out"], [["[", "]"], "run"], [["r"], "rerun"]] as const).map(([keys, does]) =>
+            h.span.key(does).class("hint").children(keys.map((key) => h.kbd.key(key).children(key)), does)
+          )
+        )
       )
     )
   }

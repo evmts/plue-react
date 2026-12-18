@@ -12,31 +12,28 @@
 }
 
 body:has(.ci) { margin: 0 }
+:root:has(.ci) { color-scheme: light dark }
+:root[data-theme="light"]:has(.ci) { color-scheme: light }
+:root[data-theme="dark"]:has(.ci) { color-scheme: dark }
 .ci {
-  --board: #f7f8fa;
-  --grid: #dae0e5;
-  --neutral: #a4acb7;
-  --card: #fff;
+  --board: light-dark(#f7f8fa, #111317);
+  --grid: light-dark(#dae0e5, #292d34);
+  --neutral: light-dark(#77818e, #818b9b);
+  --card: light-dark(#fff, #1a1d23);
   background: var(--paper);
   color: var(--ink);
-  color-scheme: light dark;
   font: 460 15px/1.4 var(--sans);
   font-variant-numeric: tabular-nums;
   letter-spacing: -.018em;
   min-height: 100dvh;
   padding: 0 max(32px, (100% - 1280px) / 2);
 }
-@media (prefers-color-scheme: dark) {
-  .ci {
-    --board: #111317;
-    --grid: #292d34;
-    --neutral: #626d7e;
-    --card: #1a1d23;
-  }
-}
 .ci *, .ci *::before, .ci *::after { box-sizing: border-box }
 .ci :where(h1, h2, p, button) { margin: 0; padding: 0 }
 .ci button { font: inherit; color: inherit; letter-spacing: inherit; cursor: pointer; touch-action: manipulation }
+.ci :focus-visible { outline: 3px solid var(--run); outline-offset: 4px }
+.ci a:focus-visible { border-radius: 4px }
+.ci-stage:focus-visible { outline-offset: -3px }
 .ci code { font: 470 14px var(--mono); color: var(--muted) }
 .ci a { color: inherit }
 .ci :is(.ran, .hit, .running, .failed, .skipped, .waiting) { color: var(--tone) }
@@ -67,7 +64,7 @@ body:has(.ci) { margin: 0 }
 .ci-title { gap: 16px; flex-wrap: wrap; margin-bottom: clamp(20px, 4dvh, 40px) }
 .ci-title h1 { font-size: clamp(30px, 3vw, 40px); line-height: 1.15; letter-spacing: -.052em; font-weight: 605; overflow-wrap: anywhere }
 .ci-title code { font-size: 16px; max-width: min(13ch, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.ci-frame { border-radius: 16px; border: 1px solid var(--line); box-shadow: 0 2px 5px -2px var(--shadow) }
+.ci-frame { border-radius: 16px; border: 1px solid var(--line); box-shadow: 0 6px 20px -8px var(--shadow), 0 2px 5px -2px var(--shadow) }
 .ci-summary { min-height: 60px; padding: 14px 24px; gap: 12px 24px; flex-wrap: wrap; font-size: 14px }
 .ci-summary strong { font-size: 15px; font-weight: 605; padding-right: 24px; border-right: 1px solid var(--line) }
 .ci-summary b { font-weight: 570; margin-left: auto }
@@ -99,7 +96,7 @@ body:has(.ci) { margin: 0 }
 .ci-graph { position: relative; margin: auto; width: 100%; flex-shrink: 1; transition: max-width .35s ease, height .35s ease }
 .ci-wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none }
 .ci-wires path {
-  stroke: color-mix(in srgb, var(--tone) 60%, var(--grid));
+  stroke: color-mix(in srgb, var(--tone) 82%, var(--grid));
   stroke-width: 2;
   fill: none;
   vector-effect: non-scaling-stroke;
@@ -111,11 +108,11 @@ body:has(.ci) { margin: 0 }
 @keyframes ci-move { to { stroke-dashoffset: -26 } }
 
 .ci .ci-check {
-  --stroke: color-mix(in srgb, var(--tone) 36%, var(--line));
+  --stroke: color-mix(in srgb, var(--tone) 82%, var(--line));
   position: absolute;
   display: grid;
   align-content: center;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
   text-align: left;
   border: 1px solid var(--stroke);
@@ -139,16 +136,16 @@ body:has(.ci) { margin: 0 }
 }
 .ci-check.ci-in::before { left: -6px }
 .ci-check.ci-out::after { right: -6px }
-.ci-check:is(.hit, .running, .failed) { background: color-mix(in srgb, var(--tone) 7%, var(--card)); --stroke: color-mix(in srgb, var(--tone) 52%, var(--line)) }
-.ci-check:is(.waiting, .skipped) { --stroke: var(--line); box-shadow: 0 2px var(--line); border-color: var(--neutral); border-style: dashed }
+.ci-check:is(.hit, .running, .failed) { background: color-mix(in srgb, var(--tone) 7%, var(--card)) }
+.ci-check:is(.waiting, .skipped) { --stroke: var(--neutral); box-shadow: 0 2px var(--line); border-style: dashed }
 .ci-check:is(.waiting, .skipped) .ci-name { color: var(--muted) }
 .ci-check[aria-pressed="true"] {
   border-style: solid;
   border-color: var(--tone);
   box-shadow: 0 0 0 1px var(--tone), 0 4px var(--tone), 0 0 0 7px color-mix(in srgb, var(--tone) 10%, transparent), 0 9px 18px var(--shadow);
 }
-.ci-check:focus-visible, .ci-inspector button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px }
-.ci-check:is(:hover, :focus-visible) { border-color: var(--tone); background: color-mix(in srgb, var(--tone) 11%, var(--card)) }
+.ci-check:is(:hover, :focus-visible) { border-color: var(--tone); background: color-mix(in srgb, var(--tone) 11%, var(--card)); transform: translateY(-1px) }
+.ci-check:focus-visible, .ci-inspector button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; z-index: 1 }
 .ci-name { grid-column: 1/-1; font: 590 17px/1.35 var(--mono); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.04em }
 .ci-state { font-weight: 550; font-size: 14px; gap: 6px }
 .ci-time { font: 450 13px/20px var(--mono); color: var(--muted); white-space: nowrap }
@@ -161,8 +158,9 @@ body:has(.ci) { margin: 0 }
 .ci-detail p { color: var(--muted); font-size: 14px; margin-top: 6px }
 .ci-needs { flex-wrap: wrap; font-size: 14px; color: var(--muted); min-width: 0 }
 .ci-needs span { margin-right: 4px }
-.ci-inspector button { border: 1px solid var(--line); border-radius: var(--r-2); padding: 7px 10px; color: var(--ink); background: var(--card); font-size: 14px }
-.ci-inspector button:hover { border-color: var(--neutral); background: var(--board) }
+.ci-inspector button { border: 1px solid var(--neutral); border-radius: var(--r-2); padding: 7px 10px; color: var(--ink); background: var(--card); font-size: 14px; transition: border-color .15s, background-color .15s }
+.ci-inspector button:hover { border-color: var(--run); background: var(--board) }
+.ci-inspector button:focus-visible { border-color: var(--run) }
 .ci-needs :is(button, code) { font: 500 13px var(--mono); overflow-wrap: anywhere; min-width: 0 }
 .ci-inspector .ci-icon { width: 16px; height: 16px }
 .ci-empty { display: grid; place-items: center; min-height: 48dvh; color: var(--muted) }
@@ -175,9 +173,11 @@ body:has(.ci) { margin: 0 }
   .ci .ci-check { padding-inline: 12px }
   .ci-name { font-size: 16px }
 }
-.ci-vertical .ci-stage { max-height: 65dvh; padding: 26px 14px; min-height: 320px }
+/* A three-lane graph needs 303px. Past that, spare width goes to the gutters so edge checks and the
+   wires that loop around them stay clear of the frame. */
+.ci-vertical .ci-stage { max-height: 65dvh; padding: 28px clamp(14px, 50vw - 174px, 28px); min-height: 320px }
 .ci-vertical .ci-check { display: flex; flex-direction: column; justify-content: center; gap: 3px; padding-inline: 8px }
-.ci-vertical .ci-name { font-size: 14px }
+.ci-vertical .ci-name { flex: none; font-size: 14px }
 .ci-vertical .ci-name.ci-long { font-size: 12px; letter-spacing: -.07em }
 .ci-vertical .ci-state, .ci-vertical .ci-time { font-size: 12px; line-height: 16px }
 .ci-vertical .ci-check .ci-icon { width: 14px; height: 14px }
@@ -201,7 +201,8 @@ body:has(.ci) { margin: 0 }
   .ci-title code { font-size: 14px }
   .ci-summary { gap: 6px 12px; font-size: 12px; padding: 12px }
   .ci-summary strong { font-size: inherit; padding-right: 12px }
-  .ci-summary b { margin-left: 0 }
+  .ci-summary b { margin: 4px 0 0; flex-basis: 100%; padding-top: 10px; border-top: 1px solid var(--line) }
+  .ci-summary span { white-space: nowrap }
   .ci-inspector { padding: 14px; gap: 12px }
   .ci-detail h2 { font-size: 16px }
 }
@@ -215,6 +216,7 @@ body:has(.ci) { margin: 0 }
 }
 @media (prefers-reduced-motion: reduce) {
   .ci * { transition: none !important; animation: none !important }
+  .ci-check:is(:hover, :focus-visible) { transform: none }
 }
 
 .ci-glyph { width: 16px; height: 16px; flex: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; fill: none }
@@ -227,11 +229,13 @@ body:has(.ci) { margin: 0 }
 .ci-files { border-top: 1px solid var(--line); font-size: 14px }
 .ci-tools { padding: 14px 20px; gap: 12px; flex-wrap: wrap; background: var(--wash); border-bottom: 1px solid var(--line) }
 .ci-tools select, .ci-tools input[type=search], .ci-load {
-  min-width: 0; max-width: 100%; border: 1px solid var(--rule); border-radius: var(--r-2); padding: 8px 10px;
+  min-width: 0; max-width: 100%; border: 1px solid var(--neutral); border-radius: var(--r-2); padding: 8px 10px;
   font: inherit; color: var(--ink); background: var(--surface);
 }
 .ci-tools select { flex: 1 1 180px; text-overflow: ellipsis }
 .ci-tools input[type=search] { flex: 2 1 180px }
+.ci-tools input[type=search]::placeholder { color: var(--muted); opacity: 1 }
+.ci-modes button:focus-visible, .ci-tools :is(select, input):focus-visible, .ci-tree button:focus-visible, .ci-file-detail a:focus-visible { outline-offset: -2px }
 .ci-tools label { cursor: pointer }
 .ci-tools input[type=checkbox] { accent-color: var(--green); width: 16px; height: 16px; margin: 0 }
 .ci-load { position: relative; overflow: hidden }

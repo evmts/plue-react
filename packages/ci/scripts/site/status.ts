@@ -65,9 +65,10 @@ h2 { font-size: 1.2rem; margin: 0; color: var(--warning) }
 .passing { color: var(--green) }
 .degraded { color: var(--bad) }
 table { border-collapse: collapse; width: 100%; text-align: left; font-variant-numeric: tabular-nums }
-th, td { padding: .65rem .25rem; border-bottom: 1px solid var(--line) }
+th, td { padding: .65rem .25rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere }
 tbody th { font-weight: 400 }
 tbody th::first-letter { text-transform: uppercase }
-tr > :last-child { text-align: right; white-space: nowrap }
+tr > :last-child { text-align: right; color: var(--muted) }
+@media (max-width: 26rem) { th, td { padding: .55rem .2rem } table { font-size: .88rem } }
 </style></head><body class="response">${html}</body></html>`
 }

@@ -23,7 +23,7 @@ h1 { font-size: clamp(40px, 6vw, 65px); line-height: 1.05; letter-spacing: -.045
 h2 { font-size: 25px; line-height: 1.2; letter-spacing: -.025em; margin-bottom: 12px }
 p { margin: 0; max-width: 680px }
 .lead { font-size: clamp(19px, 2vw, 23px); line-height: 1.4; letter-spacing: -.015em; color: var(--lead) }
-.prompt p { user-select: all; overflow-wrap: anywhere }
+.prompt p { margin-top: 0; user-select: all; overflow-wrap: anywhere }
 .small, footer { font-size: 14px; color: var(--muted) }
 .small, details p { margin-top: 12px }
 table { border-collapse: collapse; margin-top: 16px; width: 100%; font-size: 16px; font-variant-numeric: tabular-nums }

@@ -67,7 +67,7 @@ h1 { font-size: clamp(40px, 6vw, 65px); line-height: 1.05; letter-spacing: -.045
 h2 { font-size: 25px; line-height: 1.2; letter-spacing: -.025em; margin-bottom: 12px }
 p { margin: 0; max-width: 680px }
 .lead { font-size: clamp(19px, 2vw, 23px); line-height: 1.4; letter-spacing: -.015em; color: var(--lead) }
-.prompt p { user-select: all; overflow-wrap: anywhere }
+.prompt p { margin-top: 0; user-select: all; overflow-wrap: anywhere }
 .small, footer { font-size: 14px; color: var(--muted) }
 .small, details p { margin-top: 12px }
 table { border-collapse: collapse; margin-top: 16px; width: 100%; font-size: 16px; font-variant-numeric: tabular-nums }
@@ -282,7 +282,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
 .hero h1 span { color: var(--green) }
 @supports (background-clip: text) {
   .hero h1 span {
-    background: linear-gradient(112deg,var(--green) 6%,color-mix(in srgb,var(--green) 55%,#00cfab) 56%,var(--green) 100%);
+    background: linear-gradient(112deg,var(--green) 6%,color-mix(in srgb,var(--green) 68%,#00cfab) 56%,var(--green) 100%);
     background-clip: text; color: transparent; padding-right: .06em
   }
 }
@@ -342,7 +342,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
 .edits label { display: grid }
 .edits span, .plan div { min-height: 48px; padding: 0 10px; align-items: center; border-radius: var(--r-1) }
 .edits span { pointer-events: none; display: flex; gap: 10px }
-.edits span::before { content: ""; width: 11px; height: 11px; border: 1px solid var(--rule); border-radius: 50% }
+.edits span::before { content: ""; width: 11px; height: 11px; border: 1px solid var(--muted); border-radius: 50% }
 .edits label:hover span { background: var(--wash) }
 .edits :checked + span { background: var(--soft); color: var(--green) }
 .edits :checked + span::before { background: var(--green); border-color: var(--green); box-shadow: inset 0 0 0 2px var(--soft) }
@@ -506,7 +506,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
 .ecosystem a { display: grid; place-items: center; min-height: 48px; border-radius: var(--r-1); outline-offset: -2px }
 .ecosystem img { width: 28px; height: 28px; object-fit: contain }
 .ecosystem strong { text-align: center; font: 700 14px/1 var(--mono); letter-spacing: -.06em }
-.ecosystem [href$="#sort-package-json"] strong { font: 650 11px/1 var(--sans); letter-spacing: -.075em; max-width: 4em }
+.ecosystem [href$="#sort-package-json"] strong { font: 650 11px/1 var(--sans); letter-spacing: -.075em; max-width: min(100%, 4em); overflow-wrap: anywhere }
 .ecosystem a:is(:hover, :focus-visible) { color: var(--green); background: var(--soft) }
 .ecosystem-planned {
   margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line);
@@ -565,7 +565,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
   .edits > p, .decisions > p { width: 100%; text-align: center; padding: 0 0 8px }
   .edits p { grid-column: 1 / -1 }
   .edits span { justify-content: center; padding: 0; font-size: clamp(11px,3.3vw,13px); min-height: var(--target);
-    border-radius: 0; box-shadow: inset 0 0 0 1px var(--line) }
+    border-radius: 0; box-shadow: inset 0 0 0 1px var(--muted) }
   .edits label + label { margin-left: -1px }
   .edits label:first-of-type span { border-radius: var(--r-1) 0 0 var(--r-1) }
   .edits label:last-of-type span { border-radius: 0 var(--r-1) var(--r-1) 0 }
@@ -611,6 +611,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
   .planned-logos { gap: var(--space-2) }
 }
 .cloud-header .try-actions { align-items: center }
+
+@media (prefers-reduced-motion: reduce) {
+  .home *, .home *::before, .home *::after { transition: none !important; animation: none !important; }
+}
 .aff-pulses, .cls-arrow-pulse, .erl-ping, .byoa-pulses, .byoa-out-1, .byoa-out-2 { opacity: 0 }
 @media (prefers-reduced-motion: no-preference) {
   .aff-pulses { opacity: 1 }

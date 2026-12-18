@@ -3,6 +3,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { describe, it } from "node:test"
+import { pathToFileURL } from "node:url"
+import { chromium } from "playwright"
 import { SmithersR2Manifest, SmithersReviewApp, SmithersVerificationMatrix } from "../harness/target.ts"
 import { createReleaseReviewAlchemyConfig } from "../review-app/alchemy.run.ts"
 import { buildReviewAppBundle } from "../review-app/build.ts"
@@ -36,6 +38,37 @@ describe("Smithers Release Review App build, worker, and targets", () => {
       }
     } finally {
       rmSync(tmpOut, { recursive: true, force: true })
+    }
+  })
+
+  it("keeps flow badges in their cards and restores keyboard focus after rendering", async t => {
+    const tmpOut = mkdtempSync(join(tmpdir(), "smithers-review-keyboard-"))
+    t.after(() => rmSync(tmpOut, { recursive: true, force: true }))
+    const { indexHtmlPath } = buildReviewAppBundle({ repoRoot: REPO_ROOT, outDir: tmpOut })
+    const browser = await chromium.launch()
+    t.after(() => browser.close())
+    const page = await browser.newPage({ reducedMotion: "reduce" })
+    await page.route(/^https?:/, route => route.abort())
+    await page.goto(pathToFileURL(indexHtmlPath).href)
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 800 })
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
+      const rows = page.locator(".flow-card-meta")
+      assert.ok(await rows.count() > 0)
+      assert.ok(await rows.evaluateAll(els => els.every(el => el.scrollWidth <= el.clientWidth)))
+    }
+    // Recordings can be shared across flows. Only the activated card should be selected.
+    const recordings = page.locator(".quick-video-btn")
+    for (const button of await recordings.all()) {
+      await button.press("Enter")
+      assert.equal(await page.locator('.quick-video-btn[aria-pressed="true"]').count(), 1)
+      assert.ok(await button.evaluate(el => el.matches(':focus-visible[aria-pressed="true"]')))
+    }
+    for (const selector of [".flow-card", ".pillar-rollup-card"]) {
+      const button = page.locator(selector).nth(1)
+      await button.press("Space")
+      assert.equal(await button.getAttribute("aria-pressed"), "true")
+      assert.ok(await button.evaluate(el => el.matches(":focus-visible") && getComputedStyle(el).outlineStyle === "solid"))
     }
   })
 

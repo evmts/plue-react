@@ -28,33 +28,56 @@ const escapeScriptJson = (value: unknown): string =>
 
 const APP_STYLES = `
 :root {
-  --bg-0: #090b10;
-  --bg-1: #0f131b;
-  --bg-2: #151b26;
-  --bg-3: #1c2433;
-  --border: rgba(148, 163, 184, 0.16);
-  --border-strong: rgba(148, 163, 184, 0.30);
-  --text-0: #f8fafc;
-  --text-1: #cbd5e1;
-  --text-2: #94a3b8;
-  --text-3: #64748b;
-  --accent: #60a5fa;
-  --accent-soft: rgba(96, 165, 250, 0.14);
-  --purple: #a78bfa;
-  --pass: #34d399;
-  --pass-bg: rgba(52, 211, 153, 0.12);
-  --partial: #fbbf24;
-  --partial-bg: rgba(251, 191, 36, 0.12);
-  --gap: #f87171;
-  --gap-bg: rgba(248, 113, 113, 0.13);
+  color-scheme: light dark;
+  --bg-0: light-dark(#f4f6fa, #090b10);
+  --bg-1: light-dark(#fff, #0f131b);
+  --bg-2: light-dark(#f6f8fc, #151b26);
+  --bg-3: light-dark(#e3e9f3, #1c2433);
+  --border: light-dark(#18243729, #94a3b829);
+  --border-strong: light-dark(#66748b, #808ea4);
+  --text-0: light-dark(#121a28, #f8fafc);
+  --text-1: light-dark(#303d52, #cbd5e1);
+  --text-2: light-dark(#40506a, #adbdd3);
+  --text-3: light-dark(#52617a, #97a9c0);
+  --accent: light-dark(#153e9c, #8ac1ff);
+  --accent-soft: light-dark(#2563eb14, #60a5fa24);
+  --purple: light-dark(#572490, #c4b5fd);
+  --pass: light-dark(#005036, #48e4a7);
+  --pass-bg: light-dark(#05966917, #34d3991f);
+  --partial: light-dark(#603700, #ffca4b);
+  --partial-bg: #fbbf241f;
+  --gap: light-dark(#8b1123, #ff9797);
+  --gap-bg: #f8717121;
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
+  --focus-ring: light-dark(#174cb4, #93c5fd);
+  --scroll-thumb: rgba(148, 163, 184, 0.32);
+  --scroll-thumb-hover: rgba(148, 163, 184, 0.55);
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Monaco, Consolas, monospace;
   --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
 }
 
-* { box-sizing: border-box; }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+* {
+  box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scroll-thumb-hover);
+}
 
 html, body {
   margin: 0;
@@ -65,6 +88,27 @@ html, body {
   font-size: 14px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+a:focus-visible { border-radius: 3px; }
+
+/* Keep the entire ring visible inside a clipped rail, even at either end. */
+:is(.cue-row, .quick-video-btn, .flow-card, .pillar-rollup-card, .pill):focus-visible,
+.panel > .btn-group button:focus-visible,
+.video-stage video:focus-visible {
+  outline-offset: -3px;
+}
+
+code {
+  font-family: var(--mono);
+  font-size: 0.92em;
+  overflow-wrap: anywhere;
 }
 
 a { color: var(--accent); text-decoration: none; }
@@ -73,22 +117,26 @@ a:hover { text-decoration: underline; }
 button {
   font-family: inherit;
   cursor: pointer;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   background: var(--bg-2);
   color: var(--text-0);
   border-radius: var(--radius-sm);
   padding: 6px 10px;
   font-size: 12.5px;
-  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease,
+    box-shadow 0.15s ease, filter 0.15s ease, transform 0.1s ease;
+  -webkit-tap-highlight-color: transparent;
 }
+
+button:active { transform: translateY(1px); }
 
 button:hover {
   background: var(--bg-3);
-  border-color: var(--border-strong);
+  border-color: var(--accent);
 }
 
 button.primary {
-  background: linear-gradient(135deg, #2563eb, #4f46e5);
+  background: linear-gradient(135deg, #1e55c9, #4f46e5) #1e55c9;
   border-color: rgba(147, 197, 253, 0.35);
   color: #fff;
   font-weight: 600;
@@ -113,16 +161,12 @@ button.reviewed-on {
 
 /* Top Release Readiness Bar */
 .topbar {
-  position: sticky;
-  top: 0;
-  z-index: 40;
-  background: rgba(9, 11, 16, 0.90);
-  backdrop-filter: blur(14px);
+  background: var(--bg-0);
   border-bottom: 1px solid var(--border);
-  padding: 12px 20px;
+  padding: 14px 24px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .topbar-row {
@@ -136,19 +180,22 @@ button.reviewed-on {
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 10px 12px;
+  flex-wrap: wrap;
+  min-width: 0;
 }
 
 .brand-mark {
   width: 30px;
   height: 30px;
   border-radius: 9px;
-  background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+  background: linear-gradient(135deg, #2054c5, #6735ca) #2054c5;
   display: grid;
   place-items: center;
   font-weight: 800;
   font-size: 15px;
   color: #fff;
+  flex-shrink: 0;
   box-shadow: 0 0 20px rgba(99, 102, 241, 0.35);
 }
 
@@ -162,6 +209,7 @@ button.reviewed-on {
   font-size: 12px;
   color: var(--text-2);
   font-family: var(--mono);
+  overflow-wrap: anywhere;
 }
 
 .gate-pill {
@@ -174,6 +222,7 @@ button.reviewed-on {
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  white-space: nowrap;
   border: 1px solid transparent;
 }
 
@@ -210,13 +259,12 @@ button.reviewed-on {
 
 .pillar-rollup-card {
   background: var(--bg-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 7px 10px;
+  padding: 8px 11px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
   text-align: left;
+  min-width: 0;
 }
 
 .pillar-rollup-card.active {
@@ -227,16 +275,23 @@ button.reviewed-on {
 .pillar-rollup-head {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: baseline;
+  gap: 2px 12px;
+  flex-wrap: wrap;
   font-size: 11.5px;
   font-weight: 600;
 }
 
+.pillar-rollup-head > span { white-space: nowrap; }
+
 .pillar-rollup-counts {
   font-family: var(--mono);
   font-size: 11px;
+  font-weight: 500;
   color: var(--text-2);
 }
+
+.pillar-rollup-card .bar-track { margin-top: auto; }
 
 .bar-track {
   height: 5px;
@@ -269,18 +324,18 @@ button.reviewed-on {
 .search-input {
   width: 100%;
   background: var(--bg-1);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   color: var(--text-0);
   padding: 7px 34px 7px 11px;
   font-size: 13px;
-  outline: none;
+  font-family: inherit;
+  transition: border-color 0.15s ease;
 }
 
-.search-input:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.2);
-}
+.search-input::placeholder { color: var(--text-3); opacity: 1; }
+
+.search-input:is(:hover, :focus) { border-color: var(--accent); }
 
 .search-kbd {
   position: absolute;
@@ -293,6 +348,7 @@ button.reviewed-on {
   border: 1px solid var(--border);
   border-radius: 4px;
   padding: 0 5px;
+  pointer-events: none;
 }
 
 .filter-pills {
@@ -307,14 +363,14 @@ button.reviewed-on {
   border-radius: 999px;
   font-size: 12px;
   background: var(--bg-1);
-  border: 1px solid var(--border);
   color: var(--text-1);
+  white-space: nowrap;
 }
 
 .pill.active {
   background: var(--accent-soft);
   border-color: var(--accent);
-  color: #dbeafe;
+  color: var(--accent);
   font-weight: 600;
 }
 
@@ -322,6 +378,7 @@ button.reviewed-on {
 .workspace {
   display: grid;
   grid-template-columns: 360px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   flex: 1;
   min-height: 0;
 }
@@ -332,21 +389,41 @@ button.reviewed-on {
   padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  max-height: calc(100vh - 165px);
+  gap: 16px;
+  min-width: 0;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
+
+.sidebar > div { min-width: 0; }
 
 .sidebar-section-title {
   font-size: 11px;
+  line-height: 1.35;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--text-3);
   font-weight: 700;
-  margin: 0 0 6px;
+  margin: 0 0 8px;
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.sidebar-section-title > span:first-child {
+  min-width: 0;
+  text-wrap: balance;
+}
+
+.sidebar-section-title > span + span {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-2);
 }
 
 .quick-videos {
@@ -362,12 +439,18 @@ button.reviewed-on {
   gap: 8px;
   padding: 8px 10px;
   background: linear-gradient(135deg, rgba(37, 99, 235, 0.14), rgba(139, 92, 246, 0.10));
-  border-color: rgba(96, 165, 250, 0.28);
   text-align: left;
   width: 100%;
 }
 
-.quick-video-btn.selected {
+.quick-video-btn > div { min-width: 0; overflow-wrap: anywhere; }
+
+.quick-video-btn:hover {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.24), rgba(139, 92, 246, 0.18));
+  border-color: var(--accent);
+}
+
+.quick-video-btn.selected, .flow-card.selected {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px rgba(96, 165, 250, 0.4);
 }
@@ -381,8 +464,6 @@ button.reviewed-on {
 .flow-card {
   width: 100%;
   text-align: left;
-  background: var(--bg-2);
-  border: 1px solid var(--border);
   border-radius: var(--radius-md);
   padding: 10px 11px;
   display: flex;
@@ -390,19 +471,11 @@ button.reviewed-on {
   gap: 6px;
 }
 
-.flow-card.selected {
-  border-color: var(--accent);
-  background: linear-gradient(180deg, rgba(96, 165, 250, 0.12), rgba(21, 27, 38, 0.96));
-}
-
-.flow-card-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 8px;
-}
+.pillar-rollup-card:hover { transform: translateY(-1px); }
+.flow-card.selected { background: var(--accent-soft); }
 
 .flow-card-title {
+  overflow-wrap: anywhere;
   font-weight: 600;
   font-size: 13px;
   color: var(--text-0);
@@ -411,6 +484,7 @@ button.reviewed-on {
 
 .flow-card-meta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
@@ -465,17 +539,31 @@ button.reviewed-on {
 .main-pane {
   padding: 20px 24px 48px;
   overflow-y: auto;
-  max-height: calc(100vh - 165px);
+  min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 18px;
 }
+
+.main-pane > * { flex-shrink: 0; }
 
 .panel {
   background: var(--bg-1);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: 16px 18px;
+}
+
+/* Evidence paths and metrics are long unbroken tokens; wrap them inside their card. */
+.panel,
+.pillar-card,
+.gap-card,
+.bench-stat-card,
+.workroom-chip,
+.highlight-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .panel-header {
@@ -487,11 +575,16 @@ button.reviewed-on {
   margin-bottom: 12px;
 }
 
+.panel-header > div:first-child { flex: 1 1 320px; min-width: 0; }
+.panel-header > .btn-group,
+.panel-header > button { flex-shrink: 0; }
+
 .panel-title {
   margin: 0;
   font-size: 17px;
   font-weight: 700;
   letter-spacing: -0.015em;
+  line-height: 1.3;
 }
 
 .panel-sub {
@@ -524,6 +617,7 @@ button.reviewed-on {
 }
 
 .caption-ribbon {
+  color-scheme: dark;
   padding: 10px 14px;
   background: #0b0f17;
   border-top: 1px solid var(--border);
@@ -561,10 +655,10 @@ button.reviewed-on {
   align-items: center;
 }
 
-.btn-group button.active {
+.btn-group button[aria-pressed="true"] {
   background: var(--accent-soft);
   border-color: var(--accent);
-  color: #dbeafe;
+  color: var(--accent);
   font-weight: 600;
 }
 
@@ -586,7 +680,7 @@ button.reviewed-on {
 .chapter-pill.active {
   background: rgba(167, 139, 250, 0.18);
   border-color: var(--purple);
-  color: #ede9fe;
+  color: var(--purple);
 }
 
 /* Code Highlights & Transcript */
@@ -601,7 +695,7 @@ button.reviewed-on {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   padding: 11px 12px;
-  transition: border-color 0.15s ease;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .highlight-card.active {
@@ -636,8 +730,11 @@ button.reviewed-on {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 260px;
+  max-height: 276px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 2px 8px;
+  margin: -2px;
 }
 
 .cue-row {
@@ -647,8 +744,9 @@ button.reviewed-on {
   gap: 9px;
   align-items: flex-start;
   padding: 7px 9px;
-  background: var(--bg-2);
 }
+
+.cue-row > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 
 .cue-row.active {
   border-color: var(--accent);
@@ -679,6 +777,8 @@ button.reviewed-on {
   gap: 8px;
 }
 
+.pillar-card-head > :first-child { min-width: 0; }
+
 .evidence-list {
   display: flex;
   flex-direction: column;
@@ -693,7 +793,7 @@ button.reviewed-on {
   display: flex;
   align-items: center;
   gap: 6px;
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
 .gaps-grid {
@@ -794,23 +894,146 @@ button.reviewed-on {
   font-size: 12.5px;
   z-index: 100;
   opacity: 0;
+  transform: translateY(6px);
   pointer-events: none;
-  transition: opacity 0.2s ease;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
-.toast.show { opacity: 1; }
+.toast.show { opacity: 1; transform: translateY(0); }
 
-@media (max-width: 1120px) {
-  .workspace { grid-template-columns: 1fr; }
-  .sidebar, .main-pane { max-height: none; }
-  .theater-grid { grid-template-columns: 1fr; }
-  .pillars-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Wide: the top bar is a fixed header row and each pane scrolls on its own. */
+@media (min-width: 1121px) {
+  .app-shell { height: 100dvh; }
+  .topbar { flex-shrink: 0; }
+}
+
+@media (max-width: 1320px) {
   .pillar-rollup-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
+/* Narrow: one column. The two navigators become swipeable rails so the
+   player sits right under them instead of below 28 stacked buttons. */
+@media (max-width: 1120px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+  .sidebar {
+    overflow: visible;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    padding: 14px 0;
+    gap: 14px;
+  }
+  .sidebar .sidebar-section-title { padding: 0 20px; }
+  .quick-videos,
+  .flow-list {
+    flex-direction: row;
+    align-items: stretch;
+    gap: 8px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 20px;
+    padding: 3px 20px 10px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .quick-video-btn,
+  .flow-card {
+    flex: 0 0 auto;
+    scroll-snap-align: start;
+  }
+  .quick-video-btn { width: auto; min-width: 190px; max-width: 280px; }
+  .flow-card { width: 248px; justify-content: space-between; }
+  .main-pane { overflow: visible; padding: 18px 20px 48px; }
+  .theater-grid { grid-template-columns: minmax(0, 1fr); }
+  .pillars-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 @media (max-width: 680px) {
-  .pillars-grid { grid-template-columns: 1fr; }
-  .pillar-rollup-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .topbar { padding: 12px 0; gap: 10px; }
+  .topbar-row { gap: 8px 10px; padding-inline: 14px; }
+  .topbar-row .brand { padding: 0; flex: 1 1 100%; gap: 8px 10px; }
+  .filter-bar { padding: 0 14px; gap: 8px; }
+  .brand > div:nth-child(2) { flex: 1 1 0; min-width: 0; }
+  .brand-sub { font-size: 11px; line-height: 1.45; }
+  .kpi-strip {
+    flex-wrap: nowrap;
+    gap: 6px;
+    width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    padding: 3px 14px 6px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .kpi-strip > * { flex-shrink: 0; white-space: nowrap; }
+  .kpi-chip { padding: 4px 8px; }
+  .pillar-rollup-strip {
+    display: flex;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 14px;
+    padding: 3px 14px 8px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .pillar-rollup-card {
+    flex: 0 0 auto;
+    min-width: 212px;
+    scroll-snap-align: start;
+  }
+  .pillar-rollup-head { flex-wrap: nowrap; }
+  .search-wrap { flex-basis: 100%; min-width: 0; max-width: none; }
+  .search-input { font-size: 16px; padding-top: 8px; padding-bottom: 8px; }
+  .search-kbd { display: none; }
+  .filter-pills {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    margin: 0 -14px;
+    padding: 3px 14px 6px;
+    max-width: calc(100% + 28px);
+    -webkit-overflow-scrolling: touch;
+  }
+  .pill { padding: 7px 12px; flex-shrink: 0; }
+  .sidebar { padding: 12px 0; gap: 12px; }
+  .sidebar-section-title { font-size: 10.5px; letter-spacing: 0.045em; gap: 10px; }
+  .sidebar .sidebar-section-title { padding: 0 14px; }
+  .quick-videos, .flow-list { padding: 3px 14px 8px; scroll-padding-inline: 14px; }
+  .flow-card { width: 232px; }
+  .main-pane { padding: 14px 12px 40px; gap: 14px; }
+  .panel { padding: 14px; border-radius: var(--radius-md); }
+  .panel-title { font-size: 16px; }
+  .panel-header { margin-bottom: 10px; gap: 10px; }
+  .panel-header .btn-group { width: 100%; }
+  .panel-header .btn-group button { flex: 1 1 auto; padding: 7px 6px; font-size: 12px; white-space: nowrap; }
+  .panel > .btn-group {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    margin-inline: -14px;
+    padding: 3px 14px 6px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .panel > .btn-group button { flex-shrink: 0; white-space: nowrap; padding-top: 7px; padding-bottom: 7px; }
+  .controls-bar button, .chapter-pill { padding-top: 7px; padding-bottom: 7px; }
+  .caption-ribbon { align-items: flex-start; padding: 10px 12px; }
+  .caption-ribbon .caption-time { margin-top: 1px; }
+  .pillars-grid { grid-template-columns: minmax(0, 1fr); }
+  .gaps-grid { grid-template-columns: minmax(0, 1fr); }
+  .workroom-chip { min-width: 0; flex-basis: 100%; }
+  .toast { left: 12px; right: 12px; bottom: 12px; text-align: center; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  button:active, .pillar-rollup-card:hover, .toast { transform: none; }
+  .quick-videos, .flow-list, .pillar-rollup-strip { scroll-snap-type: none; }
 }
 `
 
@@ -964,6 +1187,43 @@ const CLIENT_SCRIPT = `
     return flow.linkedDemos.find((d) => d.id === state.selectedDemoId) || flow.linkedDemos[0];
   }
 
+  const KEEP_SCROLL = [".sidebar", ".main-pane", ".quick-videos", ".flow-list", ".pillar-rollup-strip", ".filter-pills", ".transcript-list"];
+  let lastRenderedFlowId = null;
+
+  let pendingReveal = null;
+
+  // Scroll only the rails/panes that hold the selected item, never the page.
+  // The item's own rail always follows it; the shared sidebar follows only the
+  // list the reviewer just picked from, so it never jumps away from the click.
+  function revealSelected(el, withSidebar) {
+    if (!el) return;
+    [el.parentElement, withSidebar ? el.closest(".sidebar") : null].forEach((box) => {
+      if (!box) return;
+      const b = box.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      const pad = 20;
+      if (box.scrollWidth > box.clientWidth + 1) {
+        if (r.left < b.left + pad) box.scrollLeft -= b.left + pad - r.left;
+        else if (r.right > b.right - pad) box.scrollLeft += r.right - (b.right - pad);
+      }
+      if (box.scrollHeight > box.clientHeight + 1 && getComputedStyle(box).overflowY !== "visible") {
+        if (r.top < b.top + pad) box.scrollTop -= b.top + pad - r.top;
+        else if (r.bottom > b.bottom - pad) box.scrollTop += r.bottom - (b.bottom - pad);
+      }
+    });
+  }
+
+  // One-column layout: picking a video puts the player under the reviewer's thumb.
+  function bringTheaterIntoView(root) {
+    if (!window.matchMedia || !window.matchMedia("(max-width: 1120px)").matches) return;
+    const pane = root.querySelector(".main-pane");
+    if (!pane) return;
+    const top = pane.getBoundingClientRect().top;
+    if (top >= 0 && top < window.innerHeight * 0.25) return;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: window.scrollY + top, behavior: calm ? "auto" : "smooth" });
+  }
+
   function selectFlow(flowId, demoId) {
     state.selectedFlowId = flowId;
     if (demoId) {
@@ -973,6 +1233,7 @@ const CLIENT_SCRIPT = `
       state.selectedDemoId = flow && flow.linkedDemos[0] ? flow.linkedDemos[0].id : null;
     }
     state.mediaMode = "mp4";
+    pendingReveal = demoId ? "demo" : "flow";
     render();
   }
 
@@ -1032,6 +1293,7 @@ const CLIENT_SCRIPT = `
       document.querySelectorAll("[data-cue-id]").forEach((el) => {
         const isMatch = activeCue && el.getAttribute("data-cue-id") === activeCue.id;
         el.classList.toggle("active", Boolean(isMatch));
+        if (el.tagName === "BUTTON") el.setAttribute("aria-current", isMatch ? "time" : "false");
       });
     };
 
@@ -1059,7 +1321,7 @@ const CLIENT_SCRIPT = `
       const gPct = (r.gap / total) * 100;
       const active = state.pillarFilter === key ? " active" : "";
       return (
-        '<button class="pillar-rollup-card' + active + '" data-pillar-filter="' + key + '" title="Filter flows with gaps/partials in ' + esc(PILLAR_META[key].name) + '">' +
+        '<button class="pillar-rollup-card' + active + '" aria-pressed="' + Boolean(active) + '" data-pillar-filter="' + key + '" title="Filter flows with gaps/partials in ' + esc(PILLAR_META[key].name) + '">' +
           '<div class="pillar-rollup-head">' +
             '<span>' + PILLAR_META[key].code + ' · ' + esc(PILLAR_META[key].name) + '</span>' +
             '<span class="pillar-rollup-counts">' + r.pass + '✓ ' + r.partial + '~ ' + r.gap + '✗</span>' +
@@ -1075,7 +1337,7 @@ const CLIENT_SCRIPT = `
 
     const filterPills = CATEGORY_FILTERS.map((cat) => {
       const active = state.category === cat.id ? " active" : "";
-      return '<button class="pill' + active + '" data-cat="' + cat.id + '">' + esc(cat.label) + '</button>';
+      return '<button class="pill' + active + '" aria-pressed="' + Boolean(active) + '" data-cat="' + cat.id + '">' + esc(cat.label) + '</button>';
     }).join("");
 
     return (
@@ -1093,14 +1355,14 @@ const CLIENT_SCRIPT = `
             '<div class="kpi-chip"><strong>' + s.overallScorePct + '%</strong><span>6-Pillar Maturity</span></div>' +
             '<div class="kpi-chip"><strong>' + s.demoCoverage.recordedDemos + '</strong><span>Videos (' + s.demoCoverage.freshDemos + ' fresh / ' + s.demoCoverage.staleDemos + ' stale)</span></div>' +
             '<div class="kpi-chip"><strong>' + reviewedCount + '/' + s.totalFlows + '</strong><span>Reviewed</span></div>' +
-            '<button id="btn-bench-toggle" class="' + (state.showBenchmarks ? "primary" : "") + '">18-Repo Benchmarks</button>' +
+            '<button id="btn-bench-toggle" aria-expanded="' + state.showBenchmarks + '" class="' + (state.showBenchmarks ? "primary" : "") + '">18-Repo Benchmarks</button>' +
             '<button id="btn-export-signoff" class="primary">Export Sign-Off JSON</button>' +
           '</div>' +
         '</div>' +
         '<div class="pillar-rollup-strip">' + rollupCards + '</div>' +
         '<div class="filter-bar">' +
           '<div class="search-wrap">' +
-            '<input id="search-input" class="search-input" type="search" placeholder="Search flows, videos, transcripts, files, gaps..." value="' + esc(state.search) + '" />' +
+            '<input id="search-input" class="search-input" type="search" aria-label="Search flows, videos, transcripts, files and gaps" placeholder="Search flows, videos, transcripts, files, gaps..." value="' + esc(state.search) + '" />' +
             '<span class="search-kbd">/</span>' +
           '</div>' +
           '<div class="filter-pills">' + filterPills + '</div>' +
@@ -1114,15 +1376,15 @@ const CLIENT_SCRIPT = `
     const recordedDemos = [];
     for (const flow of matrix.flows) {
       for (const demo of flow.linkedDemos) {
-        recordedDemos.push({ flowId: flow.id, demo });
+        recordedDemos.push({ flow, demo });
       }
     }
 
-    const quickVideosHtml = recordedDemos.map(({ flowId, demo }) => {
-      const selected = activeDemo && activeDemo.id === demo.id ? " selected" : "";
+    const quickVideosHtml = recordedDemos.map(({ flow, demo }) => {
+      const selected = activeFlow === flow && activeDemo === demo ? " selected" : "";
       const freshClass = demo.freshness === "fresh" ? "badge-fresh" : "badge-stale";
       return (
-        '<button class="quick-video-btn' + selected + '" data-select-flow="' + esc(flowId) + '" data-select-demo="' + esc(demo.id) + '">' +
+        '<button class="quick-video-btn' + selected + '" aria-pressed="' + Boolean(selected) + '" aria-description="' + esc(flow.name) + '" data-select-flow="' + esc(flow.id) + '" data-select-demo="' + esc(demo.id) + '">' +
           '<div>' +
             '<div style="font-weight:700;font-size:12.5px">▶ ' + esc(demo.id) + '</div>' +
             '<div style="font-size:11px;color:var(--text-2)">' + esc(demo.adapter) + ' · ' + fmtTime(demo.durationSeconds) + '</div>' +
@@ -1145,10 +1407,8 @@ const CLIENT_SCRIPT = `
         : '<span class="badge badge-unrecorded">planned</span>';
 
       return (
-        '<button class="flow-card' + selected + '" data-select-flow="' + esc(flow.id) + '">' +
-          '<div class="flow-card-top">' +
-            '<div class="flow-card-title">' + (isReviewed ? "✅ " : "") + esc(flow.name) + '</div>' +
-          '</div>' +
+        '<button class="flow-card' + selected + '" aria-pressed="' + Boolean(selected) + '" data-select-flow="' + esc(flow.id) + '">' +
+          '<div class="flow-card-title">' + (isReviewed ? "✅ " : "") + esc(flow.name) + '</div>' +
           '<div class="flow-card-meta">' +
             '<div class="pillar-dots">' + dots + '</div>' +
             '<div style="display:flex;gap:5px;align-items:center">' +
@@ -1179,8 +1439,7 @@ const CLIENT_SCRIPT = `
     const demoTabs = flow.linkedDemos.length > 1
       ? '<div class="btn-group" style="margin-bottom:10px">' +
           flow.linkedDemos.map((d) => {
-            const active = demo && demo.id === d.id ? " active" : "";
-            return '<button class="' + active + '" data-select-flow="' + esc(flow.id) + '" data-select-demo="' + esc(d.id) + '">▶ ' + esc(d.id) + ' (' + esc(d.freshness) + ')</button>';
+            return '<button aria-pressed="' + (demo === d) + '" data-select-flow="' + esc(flow.id) + '" data-select-demo="' + esc(d.id) + '">▶ ' + esc(d.id) + ' (' + esc(d.freshness) + ')</button>';
           }).join("") +
         '</div>'
       : "";
@@ -1247,13 +1506,13 @@ const CLIENT_SCRIPT = `
             '</div>' +
             '<div class="controls-bar">' +
               '<div class="btn-group">' +
-                '<button class="' + (state.mediaMode === "mp4" ? "active" : "") + '" data-media-mode="mp4">MP4 Video</button>' +
-                '<button class="' + (state.mediaMode === "gif" ? "active" : "") + '" data-media-mode="gif">GIF Loop</button>' +
-                '<button class="' + (state.mediaMode === "poster" ? "active" : "") + '" data-media-mode="poster">Poster</button>' +
-                '<button id="btn-toggle-cc" class="' + (state.captionsOn ? "active" : "") + '">CC ' + (state.captionsOn ? "ON" : "OFF") + '</button>' +
+                '<button aria-pressed="' + (state.mediaMode === "mp4") + '" data-media-mode="mp4">MP4 Video</button>' +
+                '<button aria-pressed="' + (state.mediaMode === "gif") + '" data-media-mode="gif">GIF Loop</button>' +
+                '<button aria-pressed="' + (state.mediaMode === "poster") + '" data-media-mode="poster">Poster</button>' +
+                '<button id="btn-toggle-cc" aria-pressed="' + state.captionsOn + '">CC ' + (state.captionsOn ? "ON" : "OFF") + '</button>' +
               '</div>' +
               '<div class="btn-group">' +
-                [1, 1.5, 2].map((rate) => '<button class="' + (state.playbackRate === rate ? "active" : "") + '" data-rate="' + rate + '">' + rate + 'x</button>').join("") +
+                [1, 1.5, 2].map((rate) => '<button aria-pressed="' + (state.playbackRate === rate) + '" data-rate="' + rate + '">' + rate + 'x</button>').join("") +
               '</div>' +
             '</div>' +
             '<div class="chapter-pills">' + chaptersHtml + '</div>' +
@@ -1413,13 +1672,13 @@ const CLIENT_SCRIPT = `
             '<h3 class="panel-title">18-Repo Benchmark Corpus & Real-Caching Audit</h3>' +
             '<p class="panel-sub">Seeded live from <code>' + esc(b.sourceFile) + '</code> (' + b.staticallyEligibleRepos + '/' + b.corpusRepoCount + ' repos statically eligible, ~' + b.eligibleJobSharePct + '% jobs).</p>' +
           '</div>' +
-          '<button id="btn-bench-collapse">' + (state.showBenchmarks ? "Collapse 18-Repo Table" : "Expand 18-Repo Table") + '</button>' +
+          '<button id="btn-bench-collapse" aria-expanded="' + state.showBenchmarks + '">' + (state.showBenchmarks ? "Collapse 18-Repo Table" : "Expand 18-Repo Table") + '</button>' +
         '</div>' +
         '<div class="bench-highlights">' + highlights + '</div>' +
         (state.showBenchmarks
           ? '<div class="sidebar-section-title" style="margin-top:12px"><span>6 Structural Onboarding & Caching Blockers</span></div>' +
             '<div class="gaps-grid" style="margin-bottom:14px">' + blockers + '</div>' +
-            '<div style="overflow-x:auto"><table class="repo-table"><thead><tr><th>Repository</th><th>Pinned Commit</th><th>Recorded Runs</th><th>Status</th><th>Audit Note</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+            '<div style="overflow-x:auto" tabindex="0" role="region" aria-label="Repository benchmarks"><table class="repo-table"><thead><tr><th>Repository</th><th>Pinned Commit</th><th>Recorded Runs</th><th>Status</th><th>Audit Note</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
           : '') +
       '</section>'
     );
@@ -1452,6 +1711,19 @@ const CLIENT_SCRIPT = `
     const activeFlow = getActiveFlow(filtered);
     const activeDemo = getActiveDemo(activeFlow);
 
+    // The render replaces the whole tree. Match the focused control by its stable
+    // identity, since filtering can change both the order and number of buttons.
+    const focused = root.querySelector("button:focus-visible");
+    const focusKey = focused && ["data-cat", "data-pillar-filter", "data-select-demo", "data-select-flow",
+      "data-media-mode", "data-rate", "data-seek", "data-copy"].find((key) => focused.hasAttribute(key));
+
+    const flowKey = activeFlow ? activeFlow.id : null;
+    const kept = KEEP_SCROLL.map((sel) => {
+      const el = sel === ".main-pane" && flowKey !== lastRenderedFlowId ? null : root.querySelector(sel);
+      return el ? [el.scrollTop, el.scrollLeft] : null;
+    });
+    lastRenderedFlowId = flowKey;
+
     root.innerHTML =
       '<div class="app-shell">' +
         renderTopbar(matrix) +
@@ -1465,7 +1737,29 @@ const CLIENT_SCRIPT = `
           '</main>' +
         '</div>' +
       '</div>' +
-      '<div id="toast" class="toast"></div>';
+      '<div id="toast" class="toast" role="status" aria-live="polite"></div>';
+
+    KEEP_SCROLL.forEach((sel, i) => {
+      const el = kept[i] ? root.querySelector(sel) : null;
+      if (el) {
+        el.scrollTop = kept[i][0];
+        el.scrollLeft = kept[i][1];
+      }
+    });
+    const reveal = pendingReveal;
+    pendingReveal = null;
+    revealSelected(root.querySelector(".flow-card.selected"), reveal === "flow");
+    revealSelected(root.querySelector(".quick-video-btn.selected"), reveal === "demo");
+    if (focused) {
+      const scope = focused.closest(".sidebar") ? ".sidebar " : focused.closest("main") ? "main " : "";
+      const target = reveal === "flow" && focused.matches(".flow-card") ? root.querySelector(".flow-card.selected")
+        : focused.id ? document.getElementById(focused.id)
+        : focusKey && Array.from(root.querySelectorAll(scope + "button[" + focusKey + "]"))
+          // One recording can appear under several flows.
+          .find((el) => el.dataset.selectFlow === focused.dataset.selectFlow &&
+            el.getAttribute(focusKey) === focused.getAttribute(focusKey));
+      (target || root.querySelector("#search-input")).focus({ preventScroll: true });
+    } else if (reveal === "demo") bringTheaterIntoView(root);
 
     // Bind events
     const searchInput = document.getElementById("search-input");
@@ -1558,6 +1852,7 @@ const CLIENT_SCRIPT = `
   }
 
   document.addEventListener("keydown", (e) => {
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
     const tag = document.activeElement && document.activeElement.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA") {
       if (e.key === "Escape") document.activeElement.blur();
@@ -1575,7 +1870,7 @@ const CLIENT_SCRIPT = `
       selectFlow(filtered[next].id);
     } else if (e.key === "r" && state.selectedFlowId) {
       toggleReviewed(state.selectedFlowId);
-    } else if (e.key === " ") {
+    } else if (e.key === " " && tag !== "BUTTON" && tag !== "VIDEO") {
       const video = document.getElementById("theater-video");
       if (video) {
         e.preventDefault();
@@ -1621,7 +1916,7 @@ const CLIENT_SCRIPT = `
 
   boot().catch((err) => {
     const root = document.getElementById("app");
-    if (root) root.innerHTML = '<pre style="padding:24px;color:#f87171">Failed to load Release Review App: ' + esc(err && err.message || err) + '</pre>';
+    if (root) root.innerHTML = '<pre style="padding:24px;color:var(--gap)">Failed to load Release Review App: ' + esc(err && err.message || err) + '</pre>';
   });
 })();
 `

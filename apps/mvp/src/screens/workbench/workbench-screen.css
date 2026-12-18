@@ -5,13 +5,16 @@
 }
 
 .workbench-screen-body {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 
 .workbench-screen-status {
-  font-size: var(--sui-font-sm, 13px);
-  color: var(--sui-text-muted, #6b7280);
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-muted, #665f54);
   margin: 0;
 }

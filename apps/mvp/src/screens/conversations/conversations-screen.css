@@ -7,7 +7,7 @@
 .conversation-list-row { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; }
 .conversation-list-row > a { flex: 1; min-width: 0; display: flex; gap: 0.75rem; align-items: baseline; }
 .conversation-list-branch { min-width: 0; overflow-wrap: anywhere; }
-.conversation-list-repo { min-width: 0; opacity: 0.7; font-size: 0.875rem; overflow-wrap: anywhere; }
+.conversation-list-repo { min-width: 0; color: var(--text-muted); font-size: 0.875rem; overflow-wrap: anywhere; }
 
 @media (max-width: 60rem) {
   .conversations-screen-header .sui-page-header-back > a { display: inline-flex; align-items: center; min-width: 32px; min-height: 32px; }

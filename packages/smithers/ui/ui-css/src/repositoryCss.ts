@@ -8,7 +8,8 @@
  */
 import { tokens as t } from "./tokens.ts";
 
-const focusRing = `outline:none; border-color:${t.ringBorder}; box-shadow:0 0 0 3px ${t.ring};`;
+const focusRing = `outline:2px solid ${t.ringBorder}; outline-offset:2px;`;
+const rowFocus = `outline:2px solid ${t.ringBorder}; outline-offset:-2px;`;
 const interaction = "transition:background-color .12s ease, border-color .12s ease, color .12s ease;";
 
 export const breadcrumbsCss = `
@@ -33,7 +34,7 @@ export const directoryListingCss = `
 .sui-dir-link { min-width:0; display:flex; align-items:center; gap:10px; padding:8px 14px; color:${t.foreground}; font-size:13px; text-decoration:none; ${interaction} }
 .sui-dir-link:hover { background:${t.hoverSubtle}; }
 .sui-dir-link:hover .sui-dir-name { color:${t.primary}; text-decoration:underline; }
-.sui-dir-link:focus-visible { ${focusRing} }
+.sui-dir-link:focus-visible { ${rowFocus} }
 .sui-dir-icon { flex:none; width:16px; height:16px; color:${t.mutedForeground}; }
 .sui-dir-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .sui-dir-empty { padding:14px; color:${t.mutedForeground}; font-size:13px; }
@@ -45,15 +46,15 @@ export const popoverCss = `
 
 export const refPickerCss = `
 .sui-ref-picker { display:inline-flex; min-width:0; }
-.sui-ref-picker-trigger { max-width:240px; }
+.sui-ref-picker-trigger { max-width:min(100%, 240px); }
 .sui-ref-picker-icon { flex:none; width:14px; height:14px; }
 .sui-ref-picker-current { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:${t.fontMono}; font-size:${t.fontSizeCompact}; }
-.sui-ref-picker-panel { width:300px; display:grid; gap:8px; }
+.sui-ref-picker-panel { width:300px; max-width:100%; display:grid; grid-template-columns:minmax(0, 1fr); gap:8px; }
 .sui-ref-picker-filter { width:100%; }
 .sui-ref-picker-list { max-height:280px; margin:0; padding:0; list-style:none; overflow-y:auto; }
 .sui-ref-picker-item { min-width:0; display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:${t.radiusControl}; color:${t.foreground}; font-size:13px; text-decoration:none; ${interaction} }
 .sui-ref-picker-item:hover { background:${t.hoverSubtle}; }
-.sui-ref-picker-item:focus-visible { ${focusRing} }
+.sui-ref-picker-item:focus-visible { ${rowFocus} }
 .sui-ref-picker-item[aria-current='true'] { font-weight:650; }
 .sui-ref-picker-name { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .sui-ref-picker-sha { flex:none; color:${t.mutedForeground}; font-family:${t.fontMono}; font-size:${t.fontSizeCompact}; }
@@ -107,7 +108,7 @@ export const generatedChipCss = `
 .sui-generated-row { display:grid; grid-template-columns:72px minmax(0, 1fr); align-items:baseline; gap:8px; }
 .sui-generated-label { color:${t.mutedForeground}; }
 .sui-generated-row code { overflow-wrap:anywhere; font-family:${t.fontMono}; font-size:${t.fontSizeCompact}; }
-.sui-generated-row a { color:${t.primary}; text-decoration:none; }
+.sui-generated-row a { overflow-wrap:anywhere; color:${t.primary}; text-decoration:none; }
 .sui-generated-row a:hover { text-decoration:underline; }
 .sui-generated-row a:focus-visible { ${focusRing} }
 `;

@@ -76,7 +76,7 @@ export function WorkflowExecutionView({
                   gap: "6px",
                 }}
               >
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
                   {onSelectNode ? (
                     <button
                       type="button"
@@ -98,7 +98,7 @@ export function WorkflowExecutionView({
                   ) : (
                     <span style={{ fontWeight: 600 }}>{node.label}</span>
                   )}
-                  <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
                     <Badge variant="outline">{node.kind}</Badge>
                     {node.durationMs !== undefined ? <Badge variant="muted">{node.durationMs}ms</Badge> : null}
                     <StatusPill status={node.status} />
@@ -108,7 +108,7 @@ export function WorkflowExecutionView({
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
                     {(node.dependsOn ?? []).length > 0 ? (
-                      <span style={{ fontSize: "11.5px", opacity: 0.72 }}>
+                      <span style={{ fontSize: "12px", color: "var(--text-muted, #665f54)" }}>
                         After: {node.dependsOn!.join(", ")}
                       </span>
                     ) : null}

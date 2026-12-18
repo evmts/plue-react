@@ -85,6 +85,7 @@ export function StateMachineView({
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
+              flexWrap: "wrap" as const,
               gap: "10px",
               padding: "8px 10px",
               borderRadius: "6px",
@@ -96,11 +97,11 @@ export function StateMachineView({
             };
             const content = (
               <>
-                <span style={{ fontFamily: "monospace", fontSize: "12.5px" }}>
+                <span style={{ fontFamily: "var(--font-mono, monospace)", fontSize: "12px", overflowWrap: "anywhere" }}>
                   {t.from} --[{t.event}]--&gt; {t.to}
                   {t.guard ? ` when ${t.guard}` : ""}
                 </span>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", flexWrap: "wrap", maxWidth: "100%" }}>
                   {t.theoremName ? <Badge variant="secondary">{t.theoremName}</Badge> : null}
                   <Badge variant={VERDICT_VARIANT[t.verdict]}>{VERDICT_LABEL[t.verdict]}</Badge>
                 </span>

@@ -97,7 +97,7 @@ function icon(h: H, status: keyof typeof paths | "running") {
 function graph(h: H, run: CiRun, selected: CiResult, vertical: boolean) {
   const { nodes, edges, xMax, yMax } = layout(run.results, vertical)
   const byLabel = new Set(run.results.map(r => r.label))
-  return h.div.class("ci-stage").children(
+  return h.div.class("ci-stage").attr("role", "region").attr("aria-label", "Check dependencies").attr("tabindex", "0").children(
     h.div.class("ci-graph").attr("role", "group").attr("aria-label", "Checks")
       .style({ maxWidth: xMax + "px", minWidth: Math.round(xMax * (vertical ? .75 : .76)) + "px", height: yMax + "px" })
       .children(

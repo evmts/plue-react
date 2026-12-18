@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import type React from "react";
 import { Badge } from "../badge";
 import { Button } from "../button";
 import { cn } from "@smthrs/ui-css";
@@ -43,7 +44,7 @@ export function FrameScrubber({
       data-empty={hasFrames ? "false" : "true"}
       role="region"
       aria-label="Replay frame cursor"
-      className={cn("sui-card", className)}
+      className={cn("sui-card", "sui-frame-scrubber", className)}
       onKeyDown={(event) => {
         if (!hasFrames) return;
         if (event.key === "[" && clamped > 0) {
@@ -53,13 +54,6 @@ export function FrameScrubber({
           event.preventDefault();
           onStepForward();
         }
-      }}
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: "8px",
-        padding: "8px 12px",
-        flexWrap: "wrap",
       }}
     >
       <Badge variant={isLive ? "success" : hasFrames ? "warning" : "muted"}>
@@ -85,10 +79,10 @@ export function FrameScrubber({
         max={maxFrame}
         value={clamped}
         disabled={!hasFrames}
+        style={{ "--sui-fill": maxFrame > 0 ? String(clamped / maxFrame) : "0" } as React.CSSProperties}
         onChange={(event) => {
           if (hasFrames) onSeek(Number(event.currentTarget.value));
         }}
-        style={{ flex: 1, minWidth: "120px" }}
       />
 
       <Button

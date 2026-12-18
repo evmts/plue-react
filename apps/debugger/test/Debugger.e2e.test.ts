@@ -382,6 +382,27 @@ describe("the UI switch", () => {
     }
     await page.setViewportSize({ width: 1440, height: 860 })
 
+    // Step lines are native buttons. Both activation keys select a line and Tab leaves it.
+    const code = page.locator(".code")
+    expect(await code.getByRole("list", { name: /^Source of / }).count()).toBe(1)
+    const first = page.getByRole("button", { name: /^Line 48, release\/build/ })
+    const second = page.getByRole("button", { name: /^Line 49, release\/publish/ })
+    await first.focus()
+    await page.keyboard.press("Tab")
+    expect(await second.evaluate(el => el === document.activeElement && getComputedStyle(el).outlineStyle === "solid")).toBe(true)
+    await page.keyboard.press("Space")
+    await expect.poll(() => second.getAttribute("aria-current")).toBe("step")
+    await first.press("Enter")
+    await expect.poll(() => first.getAttribute("aria-current")).toBe("step")
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 860 })
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+      expect(await code.evaluate(el => getComputedStyle(el).overflowX)).toBe("auto")
+      expect(await page.locator(".keys").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+      expect(await page.locator(".actions").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+
     // Enter on a focused button stays that button's own: it selects the run again, and steps nowhere.
     await row.focus()
     await page.keyboard.press("Enter")

@@ -862,7 +862,9 @@ export const App = Html.component({
     if (model.route._tag === "Landing") return renderLanding(h)
 
     if (model.route._tag === "Host") {
-      return h.main.class("sh-auth-gate").children(
+      return h.main.class(GATE_CLASS).children(
+        h.a.class("sh-gate-brand").attr("href", "/").attr("target", "_self").children("Smithers"),
+        h.p.class("sh-gate-eyebrow").children("Hosted Sandbox Preview"),
         h.h1("Host a repo"),
         h.form.class("sh-host-form")
           .on("submit", ({ fields }) => AppMessage.SelectedHostingRepository({ slug: hostingRepositorySlug(fields.repository ?? "") ?? null }))
@@ -992,6 +994,8 @@ export const App = Html.component({
             : null,
           h.button
             .class("sh-btn")
+            .attr("aria-expanded", String(model.sidebarOpen))
+            .attr("aria-label", model.sidebarOpen ? "Collapse sidebar" : "Expand sidebar")
             .attr("title", model.sidebarOpen ? "Collapse sidebar" : "Expand sidebar")
             .on("click", AppMessage.ClickedToggleSidebar())
             .children(model.sidebarOpen ? "⟨" : "⟩"),
@@ -1093,6 +1097,7 @@ export const App = Html.component({
                 ? h.div.class("sh-row").children(
                     h.input
                       .class("sh-input")
+                      .attr("aria-label", "Changeset title")
                       .attr("placeholder", "Changeset title...")
                       .value(model.changesetTitle)
                       .on("input", ({ value }) => AppMessage.ChangedChangesetTitle({ value })),

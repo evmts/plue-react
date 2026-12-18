@@ -239,7 +239,7 @@ export function WorkbenchShell({
           focusPaneControlAfterTransition(`Maximize ${paneTitle}`)
         }
       }}
-      style={{ display: "flex", flexDirection: "column", gap: "12px", maxWidth: "100%", overflowX: "clip" }}
+      style={{ display: "flex", flexDirection: "column", gap: "12px", minWidth: 0, maxWidth: "100%", overflowWrap: "anywhere" }}
     >
       <header
         data-slot="workbench-topbar"
@@ -247,11 +247,11 @@ export function WorkbenchShell({
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          gap: "10px",
+          gap: "8px 12px",
           flexWrap: "wrap",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", minWidth: 0 }}>
           <strong data-slot="workbench-repo-slug">{repoSlug}</strong>
           {fork ? (
             <ForkBadge
@@ -262,28 +262,52 @@ export function WorkbenchShell({
           ) : null}
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-          <nav aria-label="Workbench panes" style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
-            {(["plan", "attach", "workflow", "state-machine", "diff", "waitlist", "playground"] as const).map((paneId) => (
-              <Button
-                key={paneId}
-                type="button"
-                size="sm"
-                variant={layout.pane === paneId ? "default" : "ghost"}
-                aria-pressed={layout.pane === paneId}
-                onClick={() => onDispatch({ type: "openPane", pane: paneId })}
-              >
-                {PANE_LABEL[paneId]}
-              </Button>
-            ))}
-          </nav>
-
+        {/* The audience lens sits beside the repository it filters; the panes get their own ruled row below. */}
+        <div
+          data-slot="workbench-audience-group"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "8px",
+            flexWrap: "wrap",
+            minWidth: 0,
+            fontSize: "12px",
+            color: "var(--text-muted, #665f54)",
+          }}
+        >
+          <span aria-hidden="true">View as</span>
           <AudienceSwitch
             maxRole={maxRole}
             activeRole={effectiveAudience}
             onChange={(role) => onDispatch({ type: "setAudience", role, maxRole })}
           />
         </div>
+
+        <nav
+          aria-label="Workbench panes"
+          style={{
+            display: "flex",
+            gap: "4px",
+            flexWrap: "wrap",
+            flex: "1 0 100%",
+            minWidth: 0,
+            paddingTop: "8px",
+            borderTop: "1px solid var(--border, rgba(33, 29, 24, 0.08))",
+          }}
+        >
+          {(["plan", "attach", "workflow", "state-machine", "diff", "waitlist", "playground"] as const).map((paneId) => (
+            <Button
+              key={paneId}
+              type="button"
+              size="sm"
+              variant={layout.pane === paneId ? "default" : "ghost"}
+              aria-pressed={layout.pane === paneId}
+              onClick={() => onDispatch({ type: "openPane", pane: paneId })}
+            >
+              {PANE_LABEL[paneId]}
+            </Button>
+          ))}
+        </nav>
       </header>
 
       <FrameScrubber
@@ -338,6 +362,7 @@ export function WorkbenchShell({
                       type="button"
                       size="sm"
                       variant="outline"
+                      style={{ maxWidth: "100%", whiteSpace: "normal" }}
                       onClick={() => onDispatch({ type: "openPane", pane: burst.pane, size: "side" })}
                     >
                       <span>{burst.summary}</span>

@@ -2,30 +2,103 @@
   min-height: 100dvh;
   background: var(--landing-bg);
   color: var(--landing-fg);
-  padding: 3rem max(1.25rem, (100% - 42rem) / 2);
+  padding: clamp(2rem, 6vw, 3.5rem) max(1.25rem, (100% - 42rem) / 2) 4rem;
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
-.cloud h1 { font-size: clamp(2rem, 7vw, 3rem); margin-top: 1.8rem; letter-spacing: -.045em; }
-.cloud h2 { font-size: 1.1rem; letter-spacing: -.02em; }
-.cloud section { background: var(--landing-surface); border: 1px solid var(--landing-border); border-radius: 1rem; padding: 1.25rem; margin: 1.2rem 0; }
-.cloud p { color: var(--landing-muted); margin: .35rem 0; }
-.cloud strong { font-variant-numeric: tabular-nums; font-size: 1.65rem; letter-spacing: -.025em; }
-.cloud a { display: inline-block; color: var(--landing-brand); margin-right: 1rem; }
-.cloud button { font: inherit; font-weight: 600; background: var(--landing-brand); color: var(--landing-brand-fg); border: 0; border-radius: .5rem; padding: .7rem 1rem; margin: .5rem .5rem .5rem 0; cursor: pointer; }
-.cloud button:enabled:hover { background: var(--landing-brand-hover); }
+.cloud h1 { font-size: clamp(2rem, 7vw, 3rem); line-height: 1.1; margin: 1.5rem 0 .75rem; letter-spacing: -.045em; text-wrap: balance; }
+.cloud h2 { font-size: 1.1rem; line-height: 1.3; letter-spacing: -.02em; }
+.cloud > p { max-width: 36rem; font-size: 1.05rem; text-wrap: pretty; }
+.cloud section {
+  position: relative;
+  overflow: hidden;
+  background: var(--landing-surface);
+  border: 1px solid var(--landing-border);
+  border-radius: 1rem;
+  padding: clamp(1.25rem, 4vw, 1.6rem);
+  margin: 1.25rem 0;
+  box-shadow: var(--landing-shadow);
+}
+.cloud section::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--landing-brand);
+}
+.cloud p { color: var(--landing-muted); margin: .4rem 0; }
+.cloud [role="status"] { color: var(--landing-fg); font-weight: 500; }
+.cloud [role="status"]:empty { display: none; }
+.cloud strong { display: block; margin-top: .35rem; font-variant-numeric: tabular-nums; font-size: 1.75rem; line-height: 1.25; letter-spacing: -.03em; }
+
+.cloud a {
+  display: inline-block;
+  margin-right: 1rem;
+  border-radius: .25rem;
+  color: var(--landing-brand);
+  font-weight: 500;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  transition: color .15s ease;
+}
+.cloud a:hover { color: var(--landing-brand-hover); text-decoration-thickness: 2px; }
+.cloud section > a { margin-top: .6rem; }
+.cloud :is(a, button, input):focus-visible { outline: 2px solid var(--landing-brand); outline-offset: 3px; }
+.cloud a.cloud-back { color: var(--landing-muted); text-decoration: none; }
+.cloud a.cloud-back:hover { color: var(--landing-brand); }
+.cloud-auth {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem 1.25rem;
+  margin-top: 1.25rem;
+  padding: 1rem 1.25rem;
+  background: var(--landing-surface);
+  border: 1px solid var(--landing-border);
+  border-radius: 1rem;
+  box-shadow: var(--landing-shadow);
+}
+.cloud-auth [role="status"] { margin: 0; }
+
+/* A primary action that navigates is still a link; it only looks like the buttons beside it. */
+.cloud button, .cloud a.cloud-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  background: var(--landing-brand);
+  color: var(--landing-brand-fg);
+  border: 0;
+  border-radius: .5rem;
+  padding: .7rem 1.1rem;
+  max-width: 100%;
+  margin: .5rem 0;
+  cursor: pointer;
+}
+.cloud-auth a.cloud-action { margin: 0; }
+.cloud button:enabled:hover, .cloud a.cloud-action:hover { background: var(--landing-brand-hover); color: var(--landing-brand-fg); }
 .cloud button:disabled { opacity: .5; cursor: default; }
-.cloud section div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .35rem 1rem; padding: .7rem 0; border-top: 1px solid var(--landing-border); margin-top: .75rem; }
+
+.cloud section div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .35rem 1rem; padding: .7rem 0; border-top: 1px solid var(--landing-border); margin-top: .75rem; }
+.cloud section div + div { margin-top: 0; }
 .cloud b { font-variant-numeric: tabular-nums; }
 .cloud-gift label { display: block; margin: 1.25rem 0 .5rem; font-weight: 600; }
-.cloud-gift input { display: block; margin-top: .4rem; width: 100%; box-sizing: border-box; font: inherit; padding: .6rem .8rem; color: inherit; background: var(--landing-bg); border: 1px solid var(--landing-border); border-radius: .5rem; }
-.cloud :is(a, button, input):focus-visible { outline: 2px solid var(--landing-brand); outline-offset: 3px; }
-.cloud button { max-width: 100%; }
+.cloud-gift input { display: block; margin-top: .4rem; width: 100%; box-sizing: border-box; min-height: 2.75rem; font: inherit; font-size: 16px; padding: .6rem .8rem; color: inherit; background: var(--landing-bg); border: 1px solid var(--landing-muted); border-radius: .5rem; }
+.cloud-gift input:focus-visible { outline: 2px solid var(--landing-brand); outline-offset: 1px; border-color: var(--landing-brand); }
+.cloud-gift div + p { margin-bottom: 1rem; font-size: .93rem; }
+
 @media (max-width: 30rem) {
   .cloud section { padding: 1rem; }
   .cloud section button { width: 100%; margin-inline: 0; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .cloud button { transition: background-color 140ms, opacity 140ms; }
+  .cloud button, .cloud a.cloud-action { transition: background-color 140ms ease, opacity 140ms ease; }
 }
-.cloud-gift div + p { margin-bottom: 1rem; font-size: .93rem; }
+@media (prefers-reduced-motion: reduce) {
+  .cloud * { transition: none !important; }
+}

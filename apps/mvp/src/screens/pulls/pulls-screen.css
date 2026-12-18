@@ -27,7 +27,7 @@
 
 /* The same title the conversation tab shows, in the same place under the tabs. */
 .pull-tab-title { margin: 0; font-size: 20px; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
-.pull-tab-title span { font-weight: 400; opacity: 0.65; }
+.pull-tab-title span { font-weight: 400; color: var(--text-muted); }
 
 .pulls-screen .list-search-tools { display: flex; align-items: center; gap: 0.5rem; }
 .pulls-screen .list-search-tools input { flex: 1; min-width: 0; }

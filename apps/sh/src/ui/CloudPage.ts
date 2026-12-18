@@ -28,15 +28,17 @@ export async function mountCloud(root: HTMLElement) {
     target.append(child)
     return child
   }
-  const link = (target: HTMLElement, name: string, href: string) => {
-    node(target, "a", name).href = href
+  const link = (target: HTMLElement, name: string, href: string, className = "") => {
+    const a = node(target, "a", name)
+    a.href = href
+    if (className) a.className = className
   }
   const section = (name: string) => {
     const part = node(main, "section", "")
     node(part, "h2", name)
     return part
   }
-  link(main, "← Smithers", "/")
+  link(main, "← Smithers", "/", "cloud-back")
   node(main, "h1", giftPage ? "Team CI gift" : "Smithers Cloud")
   if (!giftPage) node(main, "p", "Fork a workspace, run your build, and reuse matching results. Local workflows stay free.")
   const plan = section("Cloud fork")
@@ -65,8 +67,12 @@ export async function mountCloud(root: HTMLElement) {
       cache: "no-store", headers: !giftPage && order ? { "x-smithers-order": order } : {},
     })
     if (result.status === 401) {
+      const authCard = document.createElement("div")
+      authCard.className = "cloud-auth"
       message.textContent = giftPage ? "Sign in with your invited GitHub account." : "Sign in to see your balance and workspaces."
-      link(main, "Sign in with GitHub", "/api/auth/sign-in?return=" + encodeURIComponent(location.pathname + location.search))
+      authCard.append(message)
+      link(authCard, "Sign in with GitHub", "/api/auth/sign-in?return=" + encodeURIComponent(location.pathname + location.search), "cloud-action")
+      main.append(authCard)
       return
     }
     if (!result.ok) {

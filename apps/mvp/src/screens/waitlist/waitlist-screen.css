@@ -15,5 +15,5 @@
 .waitlist-screen-note {
   margin: 0;
   font-size: var(--sui-font-sm, 13px);
-  color: var(--sui-text-muted, #6b7280);
+  color: var(--text-muted, #665f54);
 }

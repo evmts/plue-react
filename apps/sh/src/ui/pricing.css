@@ -1,16 +1,19 @@
 body.pricing {
-  --emerald: #005d47;
-  --ink: #121815;
-  --muted: #4e5753;
-  --rule: #dfe4e1;
-  --accent: var(--emerald);
-  --on-accent: #fff;
-  --tint: #edf7f3;
+  --emerald: light-dark(#005d47, #004635);
+  --ink: light-dark(#121815, #eff5f2);
+  --muted: light-dark(#4e5753, #b0bdb7);
+  --rule: light-dark(#dfe4e1, #303b36);
+  --control: light-dark(#77827c, #798b82);
+  --accent: light-dark(#005d47, #7ee3bf);
+  --on-accent: light-dark(#fff, #06261c);
+  --tint: light-dark(#edf7f3, #132b23);
+  --paper: light-dark(#fff, #0c100f);
+  --card: light-dark(#fff, #121816);
+  --lift: 0 1px 2px light-dark(#0d2a200f, #0006), 0 14px 30px -20px light-dark(#0d2a2047, #000);
   --gutter: max(16px, 4.1vw, (100% - 1248px) / 2);
   --inset: clamp(18px, 2vw, 28px);
   --gap: clamp(16px, 1.8vw, 24px);
-  color-scheme: light;
-  background: #fff;
+  background: var(--paper);
   color: var(--ink);
   height: auto;
   min-height: 100dvh;
@@ -19,21 +22,8 @@ body.pricing {
   font-variant-numeric: tabular-nums;
 }
 
-@media (prefers-color-scheme: dark) {
-  body.pricing {
-    --emerald: #004635;
-    --ink: #eff5f2;
-    --muted: #b0bdb7;
-    --rule: #303b36;
-    --accent: #7ee3bf;
-    --on-accent: #06261c;
-    --tint: #132b23;
-    color-scheme: dark;
-    background: #0c100f;
-  }
-}
-
-.pricing a { color: var(--accent); text-underline-offset: 3px; }
+.pricing a { color: var(--accent); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.pricing a:hover { text-decoration-thickness: 2px; }
 .pricing :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .pricing :is(h1, h2, h3) { font-weight: 500; line-height: 1.2; letter-spacing: -.035em; }
 .pricing h2 { font-size: clamp(27px, 2.8vw, 38px); margin-bottom: clamp(20px, 2.2vw, 30px); }
@@ -59,7 +49,8 @@ body.pricing {
 .pricing nav { gap: var(--gap); white-space: nowrap; }
 .pricing nav a { padding-block: 10px; }
 .pricing nav :is([aria-current], a:hover) { text-decoration: underline; text-underline-offset: 3px; }
-.pricing .open-cloud { padding: 12px var(--gap); background: #fff; color: var(--emerald); }
+.pricing .open-cloud { padding: 12px var(--gap); background: #fff; color: var(--emerald); font-weight: 500; transition: background-color .15s; }
+.pricing nav .open-cloud:hover { background: #e3f4ed; text-decoration: none; }
 .pricing h1 {
   margin: clamp(44px, 4.4vw, 60px) 0 20px;
   font-size: clamp(25px, 7.8vw, 52px);
@@ -84,7 +75,12 @@ body.pricing {
   grid-template-rows: subgrid;
   padding: var(--inset);
   border: 1px solid var(--rule);
+  border-top: 3px solid var(--rule);
+  background: var(--card);
+  box-shadow: var(--lift);
 }
+/* Both cards keep the same border widths, so their headings stay on one line. */
+.pricing .rate:first-child { border-top-color: var(--accent); }
 .pricing .price { margin: 12px 0 4px; font-size: 18px; line-height: 1.15; }
 .pricing .price strong {
   font-size: 40px;
@@ -109,8 +105,12 @@ body.pricing {
   gap: 10px;
   padding: 11px 12px;
   text-decoration: none;
+  font-weight: 500;
   border: 1px solid var(--accent);
+  transition: background-color .15s;
 }
+.pricing .action span { transition: transform .15s; }
+.pricing .action:hover span { transform: translateX(3px); }
 .pricing .action:hover { background: var(--tint); }
 .pricing .primary { background: var(--accent); color: var(--on-accent); }
 .pricing .primary:hover { background: color-mix(in srgb, var(--accent) 85%, var(--ink)); }
@@ -126,7 +126,8 @@ body.pricing {
   text-align: center;
   font-size: 15px;
   padding: 10px 4px;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--control);
+  transition: border-color .15s, background-color .15s;
 }
 .pricing fieldset label:hover span { border-color: var(--accent); }
 .pricing fieldset :checked + span {
@@ -139,7 +140,48 @@ body.pricing {
 .pricing fieldset :focus-visible + span { outline: 2px solid var(--accent); outline-offset: 3px; }
 .pricing .elapsed { margin: 20px 0 0; }
 .pricing .elapsed strong { font-weight: 600; color: var(--accent); }
-.pricing input[type=range] { display: block; width: 100%; height: 28px; accent-color: var(--accent); cursor: pointer; }
+/* pricing.ts keeps --fill (0 to 1) at the slider's position, and the fill ends under the middle of the thumb. */
+.pricing input[type=range] {
+  --thumb-shadow: 0 0 0 1px var(--accent), 0 2px 6px #0004;
+  --track: linear-gradient(var(--accent), var(--accent)) 0 / calc(11px + var(--fill, 0) * (100% - 22px)) 100% no-repeat, var(--rule);
+  display: block;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  appearance: none;
+  background: none;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.pricing input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; outline: 1px solid var(--control); background: var(--track); }
+.pricing input[type=range]::-moz-range-track { height: 6px; border-radius: 3px; outline: 1px solid var(--control); background: var(--track); }
+.pricing input[type=range]::-webkit-slider-thumb {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -8px;
+  border: 3px solid var(--paper);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: var(--thumb-shadow);
+}
+.pricing input[type=range]::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border: 3px solid var(--paper);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: var(--thumb-shadow);
+}
+.pricing input[type=range]:is(:hover, :focus-visible) {
+  --thumb-shadow: 0 0 0 1px var(--accent), 0 0 0 6px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pricing input[type=range]::-webkit-slider-thumb { transition: box-shadow .15s; }
+  .pricing input[type=range]::-moz-range-thumb { transition: box-shadow .15s; }
+}
+.pricing input[type=range]:focus-visible { outline-offset: 2px; border-radius: 4px; }
 .pricing dl {
   display: grid;
   padding: var(--inset) 0 var(--inset) var(--inset);
@@ -168,10 +210,17 @@ body.pricing {
 .pricing ol strong { color: var(--ink); font-weight: 550; }
 .pricing details { border-bottom: 1px solid var(--rule); }
 .pricing details:first-child { border-top: 1px solid var(--rule); }
-.pricing summary { padding-block: 18px; font-size: 18px; cursor: pointer; }
+.pricing summary { padding-block: 18px; font-size: 18px; cursor: pointer; transition: color .15s; }
 .pricing summary::marker, .pricing summary:hover { color: var(--accent); }
+.pricing details[open] summary { color: var(--accent); }
+.pricing code { font: .92em var(--font-mono); padding: 1px 5px; background: var(--tint); color: var(--ink); }
+.pricing footer a { padding-block: 6px; }
 .pricing details p { padding-bottom: 20px; max-width: 76ch; }
 
+@media (prefers-reduced-motion: reduce) {
+  .pricing * { transition: none !important; }
+  .pricing .action:hover span { transform: none; }
+}
 @media (max-width: 800px) {
   .pricing .rates { row-gap: var(--gap); }
   .pricing .rate { display: block; grid-row: auto; }

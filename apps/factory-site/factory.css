@@ -230,7 +230,7 @@ em {
 .rust,
 .report,
 .docs-only,
-.manual:not(:has(:target)),
+main > .manual:not(:has(:target)),
 .page:has(.manual :target) :is(.home-only, main > :not(.manual)) {
   display: none;
 }
@@ -298,16 +298,15 @@ summary {
   color: var(--muted);
   letter-spacing: -0.025em;
 }
-.choices input:checked + span,
 .choices label:hover span,
-.permalinks a:hover span,
-.permalinks a:target span {
+.permalinks a:hover span {
   color: var(--ink);
   box-shadow: 0 2px var(--ink);
 }
 .choices input:checked + span,
 .permalinks a:target span {
-  box-shadow: 0 2px var(--signal);
+  color: var(--ink);
+  box-shadow: 0 2px var(--accent);
   font-weight: 650;
 }
 .reports {
@@ -426,8 +425,13 @@ pre {
 .snippet > button {
   float: right;
 }
+.snippet details {
+  clear: both;
+}
 summary {
   width: fit-content;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 #prompt {
   white-space: pre-line;
@@ -443,13 +447,13 @@ summary {
 .contents {
   display: none;
 }
-.manual {
+main > .manual {
   display: grid;
   grid-template-columns: minmax(185px, 245px) minmax(0, 705px);
   gap: 8%;
   padding: 55px 0 95px;
 }
-.manual nav {
+main > .manual nav {
   display: grid;
   gap: 14px;
   align-self: start;
@@ -458,11 +462,11 @@ summary {
   padding: 9px 0;
   line-height: 1.5;
 }
-.manual nav a {
+main > .manual nav a {
   color: var(--muted);
   padding: 3px 0;
 }
-.manual nav a:hover {
+main > .manual nav a:hover {
   color: var(--accent);
 }
 #docs {
@@ -640,11 +644,11 @@ main:focus-visible h1 {
   #docs {
     font-size: 17px;
   }
-  .manual {
+  main > .manual {
     display: block;
     padding: 32px 0 50px;
   }
-  .manual nav {
+  main > .manual nav {
     display: none;
   }
   .contents {

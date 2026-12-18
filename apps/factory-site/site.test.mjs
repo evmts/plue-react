@@ -78,6 +78,21 @@ test("manual copy still works when clipboard permission is denied", async () => 
   )
 })
 
+test("the scripted starter prompt wraps with a mouse or keyboard on small screens", async () => {
+  const page = await browser.newPage()
+  await page.goto(origin)
+  const summary = page.locator("#start summary.hint")
+  await summary.waitFor()
+  for (const width of [320, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 840 })
+    for (const key of ["Enter", "Escape"]) {
+      await summary.press(key)
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
+    }
+  }
+  await page.close()
+})
+
 test("the recorded run comparison works without scripts and fits small screens", async () => {
   const page = await browser.newPage({ javaScriptEnabled: false, colorScheme: "dark" })
   await page.goto(origin)

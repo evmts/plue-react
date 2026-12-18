@@ -37,7 +37,6 @@ export function ForkBadge({ forkOrg, upstreamRepo, upstreamHref, className }: Fo
     <span
       data-slot="fork-badge"
       className={cn("sui-fork-badge", className)}
-      style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
     >
       <Badge variant="warning">{forkOrg}/ example fork</Badge>
       {safeUpstream ? (
@@ -46,12 +45,11 @@ export function ForkBadge({ forkOrg, upstreamRepo, upstreamHref, className }: Fo
           target="_blank"
           rel="noreferrer noopener"
           title={safeUpstream.href}
-          style={{ fontSize: "12px", color: "inherit", opacity: 0.78 }}
         >
           Upstream: {safeUpstream.display}
         </a>
       ) : (
-        <span style={{ fontSize: "12px", opacity: 0.78 }}>Upstream: {upstreamRepo}</span>
+        <span>Upstream: {upstreamRepo}</span>
       )}
     </span>
   );
@@ -89,7 +87,7 @@ export function AudienceSwitch({ maxRole, activeRole, onChange, className }: Aud
       role="group"
       aria-label="Audience view"
       className={cn(className)}
-      style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}
+      style={{ display: "inline-flex", alignItems: "center", flexWrap: "wrap", gap: "4px" }}
     >
       {allowed.map((role) => (
         <Button

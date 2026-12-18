@@ -5,7 +5,7 @@
 .hero h1 span { color: var(--green) }
 @supports (background-clip: text) {
   .hero h1 span {
-    background: linear-gradient(112deg,var(--green) 6%,color-mix(in srgb,var(--green) 55%,#00cfab) 56%,var(--green) 100%);
+    background: linear-gradient(112deg,var(--green) 6%,color-mix(in srgb,var(--green) 68%,#00cfab) 56%,var(--green) 100%);
     background-clip: text; color: transparent; padding-right: .06em
   }
 }
@@ -65,7 +65,7 @@
 .edits label { display: grid }
 .edits span, .plan div { min-height: 48px; padding: 0 10px; align-items: center; border-radius: var(--r-1) }
 .edits span { pointer-events: none; display: flex; gap: 10px }
-.edits span::before { content: ""; width: 11px; height: 11px; border: 1px solid var(--rule); border-radius: 50% }
+.edits span::before { content: ""; width: 11px; height: 11px; border: 1px solid var(--muted); border-radius: 50% }
 .edits label:hover span { background: var(--wash) }
 .edits :checked + span { background: var(--soft); color: var(--green) }
 .edits :checked + span::before { background: var(--green); border-color: var(--green); box-shadow: inset 0 0 0 2px var(--soft) }
@@ -229,7 +229,7 @@
 .ecosystem a { display: grid; place-items: center; min-height: 48px; border-radius: var(--r-1); outline-offset: -2px }
 .ecosystem img { width: 28px; height: 28px; object-fit: contain }
 .ecosystem strong { text-align: center; font: 700 14px/1 var(--mono); letter-spacing: -.06em }
-.ecosystem [href$="#sort-package-json"] strong { font: 650 11px/1 var(--sans); letter-spacing: -.075em; max-width: 4em }
+.ecosystem [href$="#sort-package-json"] strong { font: 650 11px/1 var(--sans); letter-spacing: -.075em; max-width: min(100%, 4em); overflow-wrap: anywhere }
 .ecosystem a:is(:hover, :focus-visible) { color: var(--green); background: var(--soft) }
 .ecosystem-planned {
   margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line);
@@ -288,7 +288,7 @@
   .edits > p, .decisions > p { width: 100%; text-align: center; padding: 0 0 8px }
   .edits p { grid-column: 1 / -1 }
   .edits span { justify-content: center; padding: 0; font-size: clamp(11px,3.3vw,13px); min-height: var(--target);
-    border-radius: 0; box-shadow: inset 0 0 0 1px var(--line) }
+    border-radius: 0; box-shadow: inset 0 0 0 1px var(--muted) }
   .edits label + label { margin-left: -1px }
   .edits label:first-of-type span { border-radius: var(--r-1) 0 0 var(--r-1) }
   .edits label:last-of-type span { border-radius: 0 var(--r-1) var(--r-1) 0 }
@@ -334,3 +334,7 @@
   .planned-logos { gap: var(--space-2) }
 }
 .cloud-header .try-actions { align-items: center }
+
+@media (prefers-reduced-motion: reduce) {
+  .home *, .home *::before, .home *::after { transition: none !important; animation: none !important; }
+}

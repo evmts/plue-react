@@ -69,7 +69,8 @@ import { commandPaletteCss, kbdCss, segmentedControlCss } from "./commandCss.ts"
 
 const shadowCard = t.shadow2;
 const shadowOverlay = t.shadow3;
-const focusRing = `outline:none; border-color:${t.ringBorder}; box-shadow:0 0 0 3px ${t.ring};`;
+const insetFocus = `outline:2px solid ${t.ringBorder}; outline-offset:-2px;`;
+const focusRing = `outline:2px solid ${t.ringBorder}; outline-offset:2px; border-color:${t.ringBorder}; box-shadow:0 0 0 3px ${t.ring};`;
 /** The one house interaction speed for background/border/color feedback. */
 const interaction = "transition:background-color .12s ease, border-color .12s ease, color .12s ease;";
 
@@ -95,7 +96,7 @@ export const sharedCss = `
 // and press keep the fill and show state through the border and an inset
 // shadow, as the styleguide's primary button does.
 export const buttonCss = `
-.sui-button { min-height:${t.controlHeight}; display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:0 12px; border:1px solid ${t.input}; border-radius:${t.radiusControl}; background:${t.card}; color:${t.foreground}; font:inherit; font-size:13px; text-decoration:none; cursor:pointer; white-space:nowrap; user-select:none; ${interaction} }
+.sui-button { min-height:${t.controlHeight}; display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:0 12px; border:1px solid ${t.textFaint}; border-radius:${t.radiusControl}; background:${t.card}; color:${t.foreground}; font:inherit; font-size:13px; text-decoration:none; cursor:pointer; white-space:nowrap; user-select:none; ${interaction} }
 .sui-button:hover:where(:not(:disabled, [aria-disabled='true'])) { background:${t.secondary}; }
 .sui-button:active:not(:disabled):where(:not([aria-disabled='true'])) { background:color-mix(in srgb, ${t.foreground} 6%, ${t.secondary}); }
 .sui-button:focus-visible { ${focusRing} }
@@ -141,6 +142,7 @@ export const buttonCss = `
 
 export const badgeCss = `
 .sui-badge { display:inline-flex; align-items:center; gap:6px; min-width:0; max-width:100%; min-height:22px; padding:0 10px; border:1px solid ${t.border}; border-radius:${t.radiusFull}; background:transparent; color:${t.mutedForeground}; font-size:12px; font-weight:650; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sui-badge:is(button, a):focus-visible { ${focusRing} }
 .sui-badge-default { border-color:${t.primaryBorder}; background:${t.primarySoft}; color:${t.primary}; }
 .sui-badge-secondary { border-color:${t.border}; background:${t.hoverSubtle}; color:${t.mutedForeground}; }
 .sui-badge-outline { border-color:${t.input}; color:${t.foreground}; }
@@ -155,6 +157,11 @@ export const badgeCss = `
 /* Card                                                                       */
 /* -------------------------------------------------------------------------- */
 
+// Vendor range pseudos must stay in separate rules. Keep their geometry and
+// states identical, including the 8px from the track edge to the thumb center.
+const scrubberTrack = `height:6px; border-radius:${t.radiusFull}; background:linear-gradient(${t.primary}, ${t.primary}) 0 / calc(8px + var(--sui-fill, 0) * (100% - 16px)) 100% no-repeat, ${t.surface2}; outline:1px solid ${t.textFaint};`;
+const scrubberThumb = `box-sizing:border-box; width:16px; height:16px; border:2px solid ${t.card}; border-radius:${t.radiusFull}; background:${t.primary}; box-shadow:0 0 0 1px ${t.primary}, var(--sui-thumb-halo, ${t.shadow1});`;
+
 export const cardCss = `
 .sui-card { min-width:0; display:grid; align-content:start; gap:10px; padding:14px; border:1px solid ${t.border}; border-radius:${t.radius}; background:${t.card}; color:${t.cardForeground}; box-shadow:${shadowCard}; }
 .sui-card[role='button'] { cursor:pointer; ${interaction} }
@@ -166,6 +173,31 @@ export const cardCss = `
 .sui-card-action { display:flex; align-items:center; gap:8px; flex:none; }
 .sui-card-content { min-width:0; display:grid; align-content:start; gap:8px; }
 .sui-card-footer { min-width:0; display:flex; align-items:center; gap:8px; }
+/* Workbench chrome sits flush in the page column: a resting shadow, so no clipping container cuts a wide one. */
+.sui-pane-frame, .sui-frame-scrubber { box-shadow:${t.shadow1}; }
+.sui-pane-frame-header { row-gap:6px; padding-bottom:10px; border-bottom:1px solid ${t.border}; }
+.sui-pane-frame-heading { flex:1 1 auto; flex-wrap:wrap; overflow-wrap:anywhere; min-width:0; display:flex; align-items:center; gap:8px; }
+.sui-pane-frame-heading .sui-card-title { margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sui-pane-frame-controls { flex:none; max-width:100%; display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:6px; margin-inline-start:auto; }
+.sui-pane-frame :is(.sui-card-header, .sui-card-action, .sui-card-footer) { max-width:100%; flex-wrap:wrap; }
+.sui-pane-frame, .sui-pane-frame :is(.sui-card, .sui-card-content) { grid-template-columns:minmax(0, 1fr); overflow-wrap:anywhere; }
+.sui-fork-badge a:focus-visible, .sui-pane-frame :where(a, button:not(.sui-button), summary, [tabindex='0']):focus-visible { outline:2px solid ${t.ringBorder}; outline-offset:2px; }
+.sui-fork-badge { display:inline-flex; align-items:center; flex-wrap:wrap; gap:6px; min-width:0; max-width:100%; overflow-wrap:anywhere; color:${t.mutedForeground}; font-size:${t.fontSizeCompact}; }
+.sui-fork-badge a { color:${t.primary}; }
+.sui-pane-frame-controls .sui-button, .sui-frame-scrubber .sui-button { white-space:nowrap; }
+.sui-frame-scrubber { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 12px; }
+.sui-frame-scrubber input[type=range] { flex:1 1 120px; min-width:min(100%, 120px); height:${t.controlHeight}; margin:0; appearance:none; background:none; accent-color:${t.primary}; cursor:pointer; }
+.sui-frame-scrubber input[type=range]::-webkit-slider-runnable-track { ${scrubberTrack} }
+.sui-frame-scrubber input[type=range]::-moz-range-track { ${scrubberTrack} }
+.sui-frame-scrubber input[type=range]::-webkit-slider-thumb { appearance:none; margin-top:-5px; ${scrubberThumb} }
+.sui-frame-scrubber input[type=range]::-moz-range-thumb { ${scrubberThumb} }
+.sui-frame-scrubber input[type=range]:enabled:is(:hover, :focus-visible) { --sui-thumb-halo:0 0 0 6px ${t.ring}; }
+.sui-frame-scrubber input[type=range]:disabled { cursor:not-allowed; opacity:.5; }
+.sui-frame-scrubber input[type=range]:focus-visible { outline:2px solid ${t.ringBorder}; outline-offset:2px; border-radius:${t.radiusControl}; }
+@media (max-width:640px) {
+  .sui-pane-frame-controls .sui-kbd, .sui-frame-scrubber .sui-kbd { display:none; }
+  .sui-frame-scrubber input[type=range] { flex-basis:96px; min-width:min(100%, 96px); }
+}
 `;
 
 /* -------------------------------------------------------------------------- */
@@ -173,13 +205,13 @@ export const cardCss = `
 /* -------------------------------------------------------------------------- */
 
 export const formCss = `
-.sui-input { min-width:0; min-height:${t.controlHeight}; padding:0 10px; border:1px solid ${t.input}; border-radius:${t.radiusControl}; background:${t.card}; color:${t.foreground}; font:inherit; font-size:13px; outline:none; }
+.sui-input { min-width:0; min-height:${t.controlHeight}; padding:0 10px; border:1px solid ${t.textFaint}; border-radius:${t.radiusControl}; background:${t.card}; color:${t.foreground}; font:inherit; font-size:13px; outline:none; }
 .sui-input:focus-visible { ${focusRing} }
-.sui-input::placeholder { color:${t.placeholder}; }
+.sui-input::placeholder { color:${t.placeholder}; opacity:1; }
 .sui-input:disabled { cursor:not-allowed; opacity:.45; }
-.sui-textarea { min-width:0; min-height:88px; padding:10px 12px; border:1px solid ${t.input}; border-radius:${t.radiusControl}; background:${t.card}; color:${t.foreground}; font:inherit; font-size:13px; line-height:1.45; resize:vertical; outline:none; }
+.sui-textarea { min-width:0; min-height:88px; padding:10px 12px; border:1px solid ${t.textFaint}; border-radius:${t.radiusControl}; background:${t.card}; color:${t.foreground}; font:inherit; font-size:13px; line-height:1.45; resize:vertical; outline:none; }
 .sui-textarea:focus-visible { ${focusRing} }
-.sui-textarea::placeholder { color:${t.placeholder}; }
+.sui-textarea::placeholder { color:${t.placeholder}; opacity:1; }
 .sui-textarea:disabled { cursor:not-allowed; opacity:.45; }
 .sui-textarea[data-code] { font-family:${t.fontMono}; font-size:12px; line-height:20px; white-space:pre; overflow:auto; tab-size:2; }
 .sui-label { color:${t.mutedForeground}; font-size:11px; font-weight:650; text-transform:uppercase; letter-spacing:.05em; }
@@ -214,7 +246,7 @@ export const chatCss = `
 .sui-chat-message-actions { display:inline-flex; align-items:center; opacity:0; transition:opacity .12s ease; }
 @media (hover: hover) { .sui-chat-message:hover .sui-chat-message-actions { opacity:1; } }
 .sui-chat-message:focus-within .sui-chat-message-actions { opacity:1; }
-.sui-chat-message:focus { outline:none; }
+.sui-chat-message:focus-visible { ${insetFocus} }
 .sui-chat-bubble > :first-child { margin-top:0; }
 .sui-chat-bubble > :last-child { margin-bottom:0; }
 /* An answer that hasn't started: its bubble, holding one skeleton line the height of the answer's first, shows only
@@ -222,12 +254,12 @@ export const chatCss = `
 .sui-chat-bubble-pending { --motion-hold:${LOADING_DELAY_MS}ms; animation:sui-loading-appear .2s ease-out ${LOADING_DELAY_MS}ms both; }
 .sui-chat-pending-line { width:14ch; max-width:100%; height:1.5em; min-height:0; padding:.45em 0; box-sizing:border-box; background-clip:content-box; }
 .sui-chat-composer { position:relative; display:grid; gap:12px; width:min(100%, 720px); margin:0 auto; padding:16px; border:1px solid ${t.border}; border-radius:${t.radiusBubble}; background:${t.glass}; -webkit-backdrop-filter:blur(20px) saturate(180%); backdrop-filter:blur(20px) saturate(180%); box-shadow:0 1px 2px rgb(${t.shadowRgb} / 0.04), 0 16px 40px rgb(${t.shadowRgb} / 0.10); transition:border-color .15s ease, box-shadow .15s ease; }
-.sui-chat-composer:focus-within { border-color:color-mix(in srgb, ${t.primary} 32%, ${t.border}); box-shadow:0 0 0 4px color-mix(in srgb, ${t.primary} 12%, transparent), 0 1px 2px rgb(${t.shadowRgb} / 0.05), 0 20px 48px rgb(${t.shadowRgb} / 0.14); }
+.sui-chat-composer:focus-within { border-color:${t.ringBorder}; box-shadow:0 0 0 4px color-mix(in srgb, ${t.primary} 12%, transparent), 0 1px 2px rgb(${t.shadowRgb} / 0.05), 0 20px 48px rgb(${t.shadowRgb} / 0.14); }
 .sui-chat-composer[data-docked='true'] { position:fixed; right:24px; bottom:max(18px, env(safe-area-inset-bottom)); left:24px; z-index:40; }
 .sui-chat-composer-input { width:100%; min-width:0; min-height:28px; max-height:160px; padding:2px 4px; resize:none; overflow-y:auto; border:0; outline:0; background:transparent; color:${t.foreground}; font:inherit; font-size:16px; line-height:1.5; }
 /* The composer frame carries the focus ring (:focus-within); the page theme's textarea:focus-visible ring must not draw a second box inside it. */
 .sui-chat-composer-input:focus-visible { border-color:transparent; box-shadow:none; }
-.sui-chat-composer-input::placeholder { color:${t.placeholder}; }
+.sui-chat-composer-input::placeholder { color:${t.placeholder}; opacity:1; }
 .sui-chat-composer-input:disabled { cursor:not-allowed; opacity:.55; }
 @media (max-width:960px) { .sui-chat-composer-input { min-height:${t.controlHeight}; } }
 .sui-chat-composer-toolbar { min-width:0; display:flex; align-items:center; justify-content:space-between; gap:12px; }
@@ -248,7 +280,7 @@ export const chatCss = `
 export const chatScrollerCss = `
 .sui-msg-scroller { position:relative; flex:1 1 auto; min-width:0; min-height:0; display:flex; flex-direction:column; }
 .sui-msg-scroller-viewport { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
-.sui-msg-scroller-viewport:focus-visible { ${focusRing} }
+.sui-msg-scroller-viewport:focus-visible { ${insetFocus} }
 .sui-msg-scroller-content { min-width:0; }
 .sui-msg-scroller-jump { position:absolute; left:50%; bottom:14px; transform:translateX(-50%); z-index:5; width:32px; height:${t.controlHeight}; display:inline-flex; align-items:center; justify-content:center; border:1px solid ${t.border}; border-radius:${t.radiusFull}; background:${t.glassStrong}; color:${t.foreground}; font:inherit; cursor:pointer; box-shadow:0 1px 2px rgb(${t.shadowRgb} / 0.06), 0 8px 24px rgb(${t.shadowRgb} / 0.10); ${interaction} }
 .sui-msg-scroller-jump:hover { background:${t.secondary}; }
@@ -330,6 +362,7 @@ export const tableCss = `
 .sui-page-header-title a { color:inherit; text-decoration:none; }
 .sui-page-header-nav { display:flex; align-items:center; gap:4px; min-width:0; overflow-x:auto; scrollbar-width:none; }
 .sui-page-header-nav > a { display:inline-flex; align-items:center; min-height:${t.controlHeight}; padding:0 10px; border-radius:${t.radiusControl}; color:${t.mutedForeground}; font-size:13px; text-decoration:none; white-space:nowrap; }
+.sui-page-header-nav :is(a, button):focus-visible { ${insetFocus} }
 .sui-page-header-nav > a:hover { background:${t.hoverSubtle}; color:${t.foreground}; }
 .sui-page-header-nav > a[aria-current='page'] { background:${t.primarySoft}; color:${t.primary}; font-weight:650; }
 .sui-page-header-nav :is(.sui-button-link, .sui-button-ghost) { flex:none; min-height:${t.controlHeight}; padding:0 10px; border:0; border-radius:${t.radiusControl}; background:transparent; box-shadow:none; color:${t.mutedForeground}; font-size:13px; font-weight:400; text-decoration:none; white-space:nowrap; }
@@ -341,7 +374,7 @@ export const tableCss = `
 @media (max-width: 640px) {
   .sui-page-header-inner { flex-wrap:wrap; gap:4px 12px; padding:8px 52px 8px 16px; }
   .sui-page-header-inner > .sui-toast-stack[data-placement='anchored'] { left:16px; right:52px; }
-  .sui-page-header-nav { order:3; flex-basis:100%; margin:0 -6px; }
+  .sui-page-header-nav { order:3; flex-basis:100%; flex-wrap:wrap; row-gap:2px; margin:0 -6px; overflow-x:visible; }
   .sui-page-body { padding:16px 16px 48px; }
 }
 .sui-table-container { min-width:0; width:100%; overflow-x:auto; }
@@ -378,14 +411,15 @@ export const tabsCss = `
 .sui-file-tab:hover { color:${t.foreground}; background:${t.surface2}; }
 .sui-file-tab[data-active='true'] { color:${t.foreground}; border-bottom-color:${t.primary}; }
 .sui-file-tab > a { padding:8px 4px; color:inherit; font-family:${t.fontMono}; font-size:${t.fontSizeCompact}; text-decoration:none; }
-.sui-file-tab > a:focus-visible { ${focusRing} border-radius:${t.radiusControl}; }
+.sui-file-tab > a:focus-visible { ${insetFocus} border-radius:${t.radiusControl}; }
 .sui-file-tab > button { display:inline-grid; place-items:center; width:20px; height:20px; padding:0; border:none; border-radius:${t.radiusControl}; background:transparent; color:inherit; cursor:pointer; opacity:.6; }
-.sui-file-tab > button:hover { opacity:1; background:${t.border}; }
+.sui-file-tab > button:focus-visible { ${insetFocus} }
+.sui-file-tab > button:is(:hover, :focus-visible) { opacity:1; background:${t.border}; }
 @media (max-width:960px) {
   .sui-file-tab > button { width:32px; height:${t.controlHeight}; }
 }
 .sui-tabs-content { min-width:0; }
-.sui-tabs-content:focus-visible { outline:none; box-shadow:0 0 0 3px ${t.ring}; border-radius:${t.radiusControl}; }
+.sui-tabs-content:focus-visible { ${focusRing} border-radius:${t.radiusControl}; }
 `;
 
 /* -------------------------------------------------------------------------- */
@@ -473,7 +507,7 @@ export const agenticPlanCss = `
 /* -------------------------------------------------------------------------- */
 
 export const selectCss = `
-.sui-select-trigger { min-width:0; min-height:${t.controlHeight}; display:inline-flex; align-items:center; justify-content:space-between; gap:8px; padding:0 10px; border:1px solid ${t.input}; border-radius:${t.radiusControl}; background:${t.card}; color:${t.foreground}; font:inherit; font-size:13px; cursor:pointer; white-space:nowrap; ${interaction} }
+.sui-select-trigger { min-width:0; min-height:${t.controlHeight}; display:inline-flex; align-items:center; justify-content:space-between; gap:8px; padding:0 10px; border:1px solid ${t.textFaint}; border-radius:${t.radiusControl}; background:${t.card}; color:${t.foreground}; font:inherit; font-size:13px; cursor:pointer; white-space:nowrap; ${interaction} }
 .sui-select-trigger:hover { background:${t.secondary}; }
 .sui-select-trigger:focus-visible { ${focusRing} }
 .sui-select-trigger:disabled { cursor:not-allowed; opacity:.45; }
@@ -483,6 +517,7 @@ export const selectCss = `
 .sui-select-viewport { padding:4px; }
 .sui-select-item { position:relative; display:flex; align-items:center; gap:6px; padding:6px 8px 6px 26px; border-radius:${t.radiusControl}; color:${t.foreground}; font-size:13px; cursor:pointer; user-select:none; outline:none; ${interaction} }
 .sui-select-item[data-highlighted] { background:${t.secondary}; }
+.sui-select-item:focus-visible { ${insetFocus} }
 .sui-select-item[data-disabled] { opacity:.45; cursor:not-allowed; }
 .sui-select-item-indicator { position:absolute; left:7px; display:inline-flex; align-items:center; color:${t.primary}; }
 .sui-select-label { padding:6px 8px; color:${t.mutedForeground}; font-size:11px; font-weight:650; text-transform:uppercase; letter-spacing:.05em; }
@@ -605,6 +640,7 @@ export const diffCss = `
 .sui-diff-binary { padding:12px; color:${t.mutedForeground}; font-style:italic; }
 .sui-diff-partial { padding:6px 10px; background:${t.warningSoft}; color:${t.warning}; border-bottom:1px solid ${t.warningBorder}; font:650 12px/1.6 ${t.fontSans}; }
 .sui-diff-paginate { display:grid; place-items:center; padding:8px; border-top:1px solid ${t.border}; }
+.sui-diff-paginate-btn:focus-visible { ${insetFocus} }
 .sui-diff-paginate-btn { padding:6px 12px; border:1px solid ${t.border}; border-radius:${t.radiusControl}; background:${t.card}; color:${t.primary}; font:650 12px/1 ${t.fontSans}; cursor:pointer; ${interaction} }
 .sui-diff-paginate-btn:hover { background:${t.secondary}; }
 `;
@@ -615,14 +651,14 @@ export const fileTreeCss = `
 .sui-file-tree-dir { min-width:0; display:flex; flex-direction:column; gap:1px; }
 .sui-file-tree-dir-toggle { min-width:0; display:flex; align-items:center; gap:6px; width:100%; padding:4px 6px; border:none; border-radius:${t.radiusControl}; background:transparent; color:${t.mutedForeground}; font:inherit; font-size:${t.fontSizeCompact}; font-weight:650; text-align:left; cursor:pointer; ${interaction} }
 .sui-file-tree-dir-toggle:hover { background:${t.secondary}; color:${t.foreground}; }
-.sui-file-tree-dir-toggle:focus-visible { ${focusRing} }
+.sui-file-tree-dir-toggle:focus-visible { ${insetFocus} }
 .sui-file-tree-caret { flex:none; width:0; height:0; border-top:4px solid transparent; border-bottom:4px solid transparent; border-left:5px solid currentColor; transform:rotate(90deg); transition:transform .12s ease; }
 .sui-file-tree-dir-toggle[aria-expanded='false'] .sui-file-tree-caret { transform:rotate(0deg); }
 .sui-file-tree-dir-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .sui-file-tree-row { min-width:0; display:flex; align-items:center; gap:4px; }
 .sui-file-tree-file { min-width:0; flex:1 1 auto; display:flex; align-items:center; gap:6px; padding:4px 6px; border:none; border-radius:${t.radiusControl}; background:transparent; color:${t.foreground}; font:inherit; font-size:13px; text-align:left; cursor:pointer; ${interaction} }
 .sui-file-tree-file:hover { background:${t.secondary}; }
-.sui-file-tree-file:focus-visible { ${focusRing} }
+.sui-file-tree-file:focus-visible { ${insetFocus} }
 .sui-file-tree-file[data-active='true'] { background:color-mix(in srgb, ${t.primary} 12%, transparent); color:${t.primary}; font-weight:650; }
 @media (max-width:960px) {
   .sui-file-tree-file, .sui-file-tree-dir-toggle { min-height:${t.controlHeight}; }
@@ -694,7 +730,7 @@ export const agenticResponseCss = `
 .sui-codeblock-action:focus-visible { ${focusRing} }
 @media (max-width:960px) { .sui-codeblock-action { min-height:${t.controlHeight}; min-width:32px; } }
 .sui-codeblock-body { margin:0; padding:12px 14px; font-family:${t.fontMono}; font-size:12px; line-height:1.5; overflow:auto; tab-size:4; }
-.sui-codeblock-body:focus-visible { ${focusRing} }
+.sui-codeblock-body:focus-visible { ${insetFocus} }
 .sui-codeblock-body code { display:block; min-width:max-content; white-space:pre; font:inherit; color:inherit; }
 .sui-codeblock[data-wrap='true'] .sui-codeblock-body code { min-width:0; white-space:pre-wrap; overflow-wrap:anywhere; }
 .sui-codeblock-lineno { display:inline-block; min-width:2.5em; padding-right:12px; text-align:right; color:color-mix(in srgb, ${t.codeText} 40%, transparent); user-select:none; }
@@ -765,7 +801,7 @@ export const agenticReasoningCss = `
 .sui-toolcall-section { min-width:0; display:grid; gap:6px; }
 .sui-toolcall-section-title { color:${t.mutedForeground}; font-size:11px; font-weight:650; text-transform:uppercase; letter-spacing:.05em; }
 .sui-toolcall-pre { margin:0; padding:10px 12px; border-radius:${t.radiusControl}; background:${t.codeBg}; color:${t.codeText}; font-family:${t.fontMono}; font-size:12px; line-height:1.5; white-space:pre-wrap; overflow:auto; max-height:320px; }
-.sui-toolcall-pre:focus-visible { ${focusRing} }
+.sui-toolcall-pre:focus-visible { ${insetFocus} }
 .sui-toolcall-error { color:${t.destructive}; }
 .sui-toolcall[data-layout='expanded'] .sui-toolcall-body { border-top:0; }
 `;

@@ -129,7 +129,7 @@ export function PlanTree({
                 outline: selected ? "2px solid var(--brand, #0f766e)" : undefined,
               }}
             >
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
                 {onSelect ? (
                   <button
                     type="button"
@@ -190,7 +190,7 @@ export function PlanTree({
                   data-slot="plan-tree-assumptions"
                   style={{ marginTop: "8px", display: "flex", flexDirection: "column", gap: "4px" }}
                 >
-                  <span style={{ fontSize: "11px", opacity: 0.72 }}>
+                  <span style={{ fontSize: "11px", color: "var(--text-muted, #665f54)" }}>
                     Assumptions {verifiedCount}/{totalAssumptions}
                   </span>
                   {node.assumptions!.map((assumption) => (

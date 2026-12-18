@@ -11,13 +11,12 @@
 .run-page-jobs h2 { margin: 0; font-size: 1rem; }
 .run-page-jobs ul { list-style: none; padding-inline-start: 1rem; }
 .run-page-jobs li { display: flex; gap: 0.5rem; align-items: center; }
-.run-page-graph { margin-top: 0.75rem; }
 .run-page-waterfall { margin-top: 0.75rem; }
-.run-page-steps { display: grid; grid-template-columns: minmax(14rem, 1fr) 2fr; gap: 1rem; align-items: start; }
-@media (max-width: 640px) { .run-page-steps { grid-template-columns: 1fr; } }
+.run-page-steps { display: grid; grid-template-columns: minmax(14rem, 1fr) minmax(0, 2fr); gap: 1rem; align-items: start; }
+@media (max-width: 640px) { .run-page-steps { grid-template-columns: minmax(0, 1fr); } }
 
 .run-page,.runs-screen { min-width:0; }
-.run-page-graph { display:grid; grid-template-columns:minmax(0,1fr) minmax(260px,340px); gap:12px; align-items:start; }
+.run-page-graph { margin-top:0.75rem; display:grid; grid-template-columns:minmax(0,1fr) minmax(260px,340px); gap:12px; align-items:start; }
 .run-page-graph[data-inspector=false] { grid-template-columns:minmax(0,1fr); }
 @media(max-width:760px) { .run-page-graph { grid-template-columns:minmax(0,1fr); } }
 
@@ -26,7 +25,7 @@
 .run-steers-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:0.5rem; }
 .run-steer { display:flex; flex-direction:column; gap:0.25rem; }
 .run-steer-body { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
-.run-steer-meta { display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; font-size:0.8125rem; opacity:0.8; }
+.run-steer-meta { display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; font-size:0.8125rem; color:var(--text-muted); }
 .run-steer-composer { display:flex; gap:0.5rem; align-items:flex-end; }
 .run-steer-composer > textarea { flex:1; min-width:0; }
 
@@ -36,7 +35,7 @@
 .transcript-header > h2 { margin:0; font-size:1rem; }
 .transcript-panel [data-slot=chat-transcript] { max-height:32rem; }
 .transcript-text { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
-.transcript-meta { margin:0; font-size:0.8125rem; opacity:0.8; }
+.transcript-meta { margin:0; font-size:0.8125rem; color:var(--text-muted); }
 .transcript-plan { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:0.25rem; }
 
 /* A step's log lines in a run opened in place on the Runs page (ruling FLOW-13). */

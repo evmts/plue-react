@@ -78,30 +78,24 @@ export function PaneFrame({
     >
       <header
         data-slot="pane-frame-header"
-        className="sui-card-header"
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "8px",
-        }}
+        className="sui-card-header sui-pane-frame-header"
       >
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
-          <h2 data-slot="pane-frame-title" className="sui-card-title" style={{ margin: 0 }}>
+        <div className="sui-pane-frame-heading">
+          <h2 data-slot="pane-frame-title" className="sui-card-title">
             {title}
           </h2>
           <Badge variant={origin === "framed-app" || origin === "repository" ? "outline" : "secondary"}>
             {resolvedOrigin}
           </Badge>
           {subtitle ? (
-            <span data-slot="pane-frame-subtitle" style={{ fontSize: "12px", opacity: 0.72 }}>
+            <span data-slot="pane-frame-subtitle" className="sui-card-description">
               {subtitle}
             </span>
           ) : null}
         </div>
         <div
           data-slot="pane-frame-controls"
-          style={{ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}
+          className="sui-pane-frame-controls"
         >
           {headerAction}
           {size === "inline" && onInspect ? (

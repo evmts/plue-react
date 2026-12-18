@@ -20,6 +20,7 @@ function update(event?: Event) {
   elapsed.max = String(limit)
   const minutes = Math.min(requested, limit)
   elapsed.valueAsNumber = minutes
+  elapsed.style.setProperty("--fill", String(minutes / limit))
   elapsed.setAttribute("aria-valuetext", minutes + (minutes === 1 ? " minute" : " minutes"))
   duration.textContent = minutes + " min"
   for (const [name, amount] of Object.entries(quote(limit, minutes))) {

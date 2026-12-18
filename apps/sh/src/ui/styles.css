@@ -3,42 +3,35 @@
   --bg: #0b0d10;
   --sidebar-bg: #101318;
   --border: #1e242d;
+  --control-border: #697686;
   --fg: #e6edf3;
-  --muted: #7d8590;
+  --muted: #939eac;
   --accent: #3fb950;
   --warn: #d29922;
-  --danger: #f85149;
+  --danger: #ff857c;
   --blue: #58a6ff;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   --font-ui: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
 
   /* Smithers.sh landing palette (light paper + dark forest, matching @smthrs/ui) */
-  --landing-bg: #f7f4ee;
-  --landing-surface: #ffffff;
-  --landing-fg: #1c2624;
-  --landing-muted: #526360;
-  --landing-border: rgba(28, 38, 36, 0.14);
-  --landing-brand: #3a756b;
-  --landing-brand-hover: #2f6158;
-  --landing-brand-fg: #f7f4ee;
-  --landing-success-bg: rgba(58, 117, 107, 0.14);
-  --landing-success-fg: #265950;
+  --landing-bg: light-dark(#f7f4ee, #0d1514);
+  --landing-surface: light-dark(#fff, #131f1d);
+  --landing-fg: light-dark(#1c2624, #e3ebe8);
+  --landing-muted: light-dark(#526360, #98aba6);
+  --landing-border: light-dark(#1c262424, #e3ebe824);
+  --landing-brand: light-dark(#3a756b, #5fb3a3);
+  --landing-brand-hover: light-dark(#2f6158, #7fd4c5);
+  --landing-brand-fg: light-dark(#f7f4ee, #0b1312);
+  --landing-success-bg: light-dark(#3a756b24, #4a8f8333);
+  --landing-danger: light-dark(#a3271f, #ffa198);
+  --landing-danger-bg: light-dark(#a3271f14, #ffa1981a);
+  --landing-shadow: 0 1px 2px light-dark(#1c26240d, #0005), 0 12px 28px -18px light-dark(#1c262438, #0009);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --landing-bg: #0d1514;
-    --landing-surface: #131f1d;
-    --landing-fg: #e3ebe8;
-    --landing-muted: #98aba6;
-    --landing-border: rgba(227, 235, 232, 0.14);
-    --landing-brand: #4a8f83;
-    --landing-brand-hover: #58a396;
-    --landing-brand-fg: #0b1312;
-    --landing-success-bg: rgba(74, 143, 131, 0.2);
-    --landing-success-fg: #7fd4c5;
-  }
-}
+/* The terminal stays dark. Public pages follow the system or the host's explicit theme. */
+:root:has(.landing, .sh-gate, .cloud, .pricing) { color-scheme: light dark; }
+:root[data-theme="light"]:has(.landing, .sh-gate, .cloud, .pricing) { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 
 * {
   box-sizing: border-box;
@@ -55,6 +48,13 @@ body,
   color: var(--fg);
   font-family: var(--font-ui);
   font-size: 15px;
+}
+
+/* Paper pages paint the document too, so overscroll never flashes the terminal background. */
+html:has(.landing, .sh-gate, .cloud),
+html:has(.landing, .sh-gate, .cloud) body,
+html:has(.landing, .sh-gate, .cloud) #root {
+  background: var(--landing-bg);
 }
 
 /* --- Smithers project directory (/) --- */
@@ -74,7 +74,7 @@ body,
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: center;
-  gap: 12px;
+  gap: 12px 24px;
   margin-bottom: 32px;
 }
 
@@ -96,11 +96,22 @@ body,
 
 .landing-top {
   display: flex;
-  gap: 20px;
+  gap: 4px;
+  margin-right: -10px;
   font-weight: 500;
+  white-space: nowrap;
 }
 
-.landing-top a:hover { text-decoration: underline; }
+.landing-top a {
+  padding: 8px 10px;
+  border-radius: 8px;
+  transition: color .15s ease, background-color .15s ease;
+}
+
+.landing-top a:hover {
+  color: var(--landing-brand-hover);
+  background: var(--landing-success-bg);
+}
 
 .landing-grid {
   display: grid;
@@ -124,6 +135,7 @@ body,
   padding: 36px clamp(24px, 4vw, 52px);
   background: #0d2926;
   color: #f4fffc;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 14px 34px -22px rgba(13, 41, 38, 0.45);
 }
 
 .landing-ci::before {
@@ -170,6 +182,7 @@ body,
   font-weight: 600;
   background: #a6f6d3;
   color: #0d2926;
+  transition: background-color .15s ease;
 }
 
 .landing-open::after,
@@ -198,10 +211,12 @@ body,
   border-radius: 14px;
   border: 1px solid var(--landing-border);
   background: var(--landing-surface);
+  transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
 }
 
 .landing-project:not(:has(.project-icon)) { grid-template-columns: 1fr; }
-.landing-project:is(:hover, :focus-visible) { border-color: var(--landing-brand); }
+.landing-project:is(:hover, :focus-visible) { border-color: var(--landing-brand); box-shadow: var(--landing-shadow); transform: translateY(-1px); }
+.landing-project:is(:hover, :focus-visible)::after { color: var(--landing-brand); }
 .landing-project::after {
   position: absolute;
   top: 18px;
@@ -249,7 +264,7 @@ body,
 
 @media (max-width: 680px) {
   .landing-header { margin-bottom: 22px; }
-  .landing-top { font-size: 14px; gap: 12px; }
+  .landing-top { font-size: 14px; }
   .landing-wordmark { max-width: 200px; }
   .landing-grid { grid-template-columns: 1fr; gap: 12px; grid-auto-rows: auto; }
   .landing a.landing-ci { padding: 24px 24px 186px; }
@@ -264,6 +279,20 @@ body,
   .landing-project h3 { font-size: 17px; }
 }
 
+/* A phone has no room for the wordmark and the site links side by side: the links take their own row. */
+@media (max-width: 480px) {
+  .landing-header { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .landing-wordmark { max-width: 232px; }
+  .landing-tagline { grid-row: auto; }
+  .landing-top {
+    margin: 8px -10px 0;
+    padding-top: 8px;
+    border-top: 1px solid var(--landing-border);
+    font-size: 15px;
+  }
+  .landing-top a { padding: 10px; }
+}
+
 .landing a:focus-visible,
 .sh-gate a:focus-visible,
 .sh-gate button:focus-visible {
@@ -271,12 +300,15 @@ body,
   outline-offset: 3px;
 }
 
+.landing a.landing-ci:focus-visible { outline-offset: 4px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .landing *, .sh-gate * { transition: none !important; }
+  .landing-project:is(:hover, :focus-visible) { transform: none; }
+}
+
 /* --- Terminal workspace (/app and /:org/:repo) --- */
 @media (prefers-reduced-motion: no-preference) {
-  .landing-project { transition: border-color 150ms, box-shadow 150ms; }
-  .landing-project:is(:hover, :focus-visible) {
-    box-shadow: 0 4px 16px color-mix(in srgb, var(--landing-brand) 12%, transparent);
-  }
   .sh-btn, .sh-item { transition: color 120ms, background-color 120ms, border-color 120ms; }
 }
 
@@ -357,6 +389,8 @@ body,
 
 .sh-item {
   display: flex;
+  min-width: 0;
+  overflow-wrap: anywhere;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
@@ -371,6 +405,8 @@ body,
   font-family: var(--font-mono);
   font-size: 12px;
 }
+
+.sh-error { color: var(--danger); }
 
 .sh-item:is(:hover, :focus-visible) {
   background: #171c23;
@@ -409,7 +445,7 @@ body,
 .sh-btn {
   padding: 4px 8px;
   border-radius: 5px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   background: #161b22;
   color: var(--fg);
   font-size: 11px;
@@ -420,7 +456,18 @@ body,
 
 .sh-btn:hover:not(:disabled) {
   background: #21262d;
-  border-color: #30363d;
+  border-color: var(--muted);
+}
+
+:is(.sh-shell, .sh-auth-gate:not(.sh-gate)) :focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+@media (max-width: 680px) {
+  .sh-shell { flex-direction: column; height: 100dvh; }
+  .sh-sidebar { width: 100%; min-width: 0; max-height: 38dvh; border-right: 0; border-bottom: 1px solid var(--border); }
+  .sh-sidebar.collapsed { width: 100%; min-width: 0; max-height: none; flex-direction: row; justify-content: space-between; padding: 8px 12px; }
 }
 
 .sh-btn:disabled {
@@ -435,14 +482,17 @@ body,
 }
 
 .sh-btn.primary:hover:not(:disabled) {
-  background: #2ea043;
+  background: #1a722e;
 }
 
+.sh-input::placeholder { color: var(--muted); opacity: 1; }
+
 .sh-input {
+  min-width: 0;
   width: 100%;
   padding: 5px 7px;
   border-radius: 5px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   background: var(--bg);
   color: var(--fg);
   font-family: var(--font-mono);
@@ -451,6 +501,7 @@ body,
 
 .sh-row {
   display: flex;
+  min-width: 0;
   gap: 5px;
   align-items: center;
 }
@@ -495,7 +546,8 @@ body,
 }
 
 .sh-auth-gate {
-  width: 100vw;
+  overflow-wrap: anywhere;
+  width: 100%;
   height: 100vh;
   display: flex;
   flex-direction: column;
@@ -504,22 +556,6 @@ body,
   gap: 14px;
   font-family: var(--font-mono);
   font-size: 13px;
-}
-
-.sh-host-form {
-  display: grid;
-  gap: 10px;
-  width: min(320px, calc(100% - 32px));
-}
-
-.sh-host-form .sh-input,
-.sh-host-form .sh-btn {
-  min-height: 44px;
-}
-
-.sh-host-form .sh-input {
-  font-size: 16px;
-  padding: 8px;
 }
 
 .sh-auth-gate h1 {
@@ -536,7 +572,6 @@ body,
 .sh-gate {
   min-height: 100dvh;
   height: auto;
-  width: 100%;
   padding: 2rem 1.25rem;
   background: var(--landing-bg);
   color: var(--landing-fg);
@@ -552,21 +587,31 @@ body,
 .sh-gate-brand {
   font-family: var(--font-mono);
   font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 6px;
   text-decoration: none;
+  transition: background-color .15s ease, color .15s ease;
 }
 
-.sh-gate-eyebrow {
+.sh-gate-brand:hover {
+  color: var(--landing-brand-hover);
+  background: var(--landing-success-bg);
+}
+
+.sh-gate p.sh-gate-eyebrow {
   font-family: var(--font-mono);
-  font-size: 0.75rem !important;
+  font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--landing-brand) !important;
+  color: var(--landing-brand);
 }
 
 .sh-gate h1 {
   font-family: var(--font-mono);
   font-size: clamp(1.4rem, 3vw, 1.9rem);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
 }
 
 .sh-gate p {
@@ -590,8 +635,29 @@ body,
   font-size: 0.95rem;
   font-weight: 600;
   background: var(--landing-surface);
-  border-color: var(--landing-border);
+  border-color: var(--landing-muted);
   color: var(--landing-fg);
+  transition: background-color .15s ease, border-color .15s ease;
+}
+
+.sh-gate .sh-btn:hover:not(:disabled) {
+  background: var(--landing-surface);
+  border-color: var(--landing-brand);
+}
+
+.sh-gate [role="alert"] {
+  color: var(--landing-danger);
+}
+
+.sh-gate .sh-error-banner {
+  gap: 0.75rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid color-mix(in srgb, var(--landing-danger) 35%, transparent);
+  border-radius: 0.5rem;
+  background: var(--landing-danger-bg);
+  font-family: var(--font-ui);
+  font-size: 0.9rem;
+  text-align: left;
 }
 
 .sh-gate .sh-btn.primary {
@@ -602,6 +668,66 @@ body,
 
 .sh-gate .sh-btn.primary:hover:not(:disabled) {
   background: var(--landing-brand-hover);
+  border-color: var(--landing-brand-hover);
+}
+
+/* Host a repo (/host): one field and one action on a paper card. */
+.sh-host-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+  width: min(24rem, 100%);
+  margin-top: 0.5rem;
+  padding: 1.25rem;
+  border: 1px solid var(--landing-border);
+  border-radius: 0.75rem;
+  background: var(--landing-surface);
+  box-shadow: var(--landing-shadow);
+  text-align: left;
+}
+
+.sh-host-form label {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.sh-host-form :is(.sh-input, .sh-btn) { min-height: 44px; }
+
+.sh-host-form .sh-input {
+  font-size: 16px;
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.5rem;
+  border-color: var(--landing-muted);
+  background: var(--landing-bg);
+  color: var(--landing-fg);
+  transition: border-color .15s ease;
+}
+
+.sh-host-form .sh-input::placeholder {
+  color: var(--landing-muted);
+}
+
+.sh-host-form .sh-input:hover {
+  border-color: var(--landing-brand-hover);
+}
+
+.sh-host-form .sh-input:focus-visible {
+  outline: 2px solid var(--landing-brand);
+  outline-offset: 1px;
+  border-color: var(--landing-brand);
+}
+
+.sh-host-form .sh-input[aria-invalid="true"] {
+  border-color: var(--landing-danger);
+}
+
+.sh-gate .sh-host-form [role="alert"] {
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.sh-host-form .sh-btn {
+  margin-top: 0.35rem;
 }
 
 .sh-gate-local {
@@ -617,8 +743,18 @@ body,
 }
 
 .sh-gate-local .sh-row {
-  gap: 1.1rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.35rem 1.1rem;
   font-weight: 600;
+}
+
+.sh-gate-local a {
+  text-underline-offset: 3px;
+}
+
+.sh-gate-local a:hover {
+  color: var(--landing-brand-hover);
 }
 
 .sh-cs-card {
