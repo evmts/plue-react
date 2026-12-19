@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-194 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+195 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -43,6 +43,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- Check the pinned browser test command in the CI inventory ([6630117b33](https://github.com/smithersai/smithers/commit/6630117b339e7bfa0b6d8ba94e6698697bfd403d))
 - Verify run viewer privacy, byte limits and recovery after malformed events ([104a342135](https://github.com/smithersai/smithers/commit/104a342135139377e39e043d7dd8d4312d9778d6))
 - Remove the redundant target planning type assertion flagged by pinned ESLint ([ecc6e87c71](https://github.com/smithersai/smithers/commit/ecc6e87c71891306fd2b2933fde48b7d96b4f49c))
 - Record the reviewed private npm and pnpm resolver declaration in smithers-ci ([0d1d97a85a](https://github.com/smithersai/smithers/commit/0d1d97a85ae4799cfe41c7a274ebfdc3f87188fb))
