@@ -6,11 +6,12 @@
  */
 
 import { spawnSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { hostRunner } from "../cli/repo.ts"
 
 /** The `packages/ci` directory. */
 export const packageRoot = fileURLToPath(new URL("../..", import.meta.url))
@@ -31,7 +32,8 @@ export const tool = (name: string, command: string = name): string => {
 
 /** A module of a package another development dependency brings, such as the parser typescript-eslint uses. */
 export const moduleOf = (owner: string, name: string): string =>
-  createRequire(join(modules, owner, "package.json")).resolve(name)
+  // Resolve from the actual package so pnpm can keep its transitive dependencies private.
+  createRequire(realpathSync(join(modules, owner, "package.json"))).resolve(name)
 
 /** The plugins this package's own dprint configuration names, which the format check has already fetched. */
 export const dprintPlugins: ReadonlyArray<string> =
@@ -135,7 +137,7 @@ export const ownWorkflow = (command: string): string =>
     "  contents: read",
     "jobs:",
     "  test:",
-    "    runs-on: ubuntu-latest",
+    `    runs-on: ${hostRunner}`,
     "    strategy:",
     "      matrix:",
     "        node-version: [22.x, 24.x]",

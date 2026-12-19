@@ -17,6 +17,7 @@ import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import { ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { stateDirectory, workflowPath, workspacePath } from "../../src/generate/Render.ts"
+import { hostRunner } from "../cli/repo.ts"
 import { ciSteps, smthrsRun } from "../generate/workflow.ts"
 import { smthrs } from "../replay/fixture.ts"
 import { commit, node, program, project, removeProjects, run, write } from "./project.ts"
@@ -81,7 +82,7 @@ const workflow = (jobs: Readonly<Record<string, string>>): string =>
     "jobs:",
     ...Object.entries(jobs).flatMap(([id, command]) => [
       `  ${id}:`,
-      "    runs-on: ubuntu-latest",
+      `    runs-on: ${hostRunner}`,
       "    steps:",
       "      - uses: actions/checkout@v4",
       `      - run: ${JSON.stringify(command)}`
