@@ -39,10 +39,10 @@ const primitives = {
       use("Append entry", "Try to acquire the stream. On contention, keep the same ID and double the delay from 25 ms.")
     ], 5),
     result("Journal", "Show the actual newline-delimited JSON or the reason the write stopped.")),
-  "Timeout and fallback": input("A primary operation, time limit and approved fallback.",
-    use("Primary", "Attempt the primary operation with the supplied deadline. Return its outcome, including timeout."),
-    choose("Completed?", "Did the operation succeed before the deadline?", {
-      Yes: result("Result", "Return the primary result."), No: use("Fallback", "Check for partial effects first. Use the approved alternative only if safe.")
+  "Timeout and fallback": input("Compare two strings within a time budget in milliseconds.",
+    choose("Finished in time?", "Compute Levenshtein distance in batches. Discard the scratch rows if the deadline expires.", {
+      Yes: result("Exact distance", "Report the minimum number of single-character edits."),
+      No: result("Fallback", "After cancellation, report safe bounds using length and position differences.")
     })),
   "Event trigger": push(task("Process event", "Read the verified push payload and identify changed targets."), report()),
   "Scheduled trigger": scheduled("Prepare a weekly activity summary.", [

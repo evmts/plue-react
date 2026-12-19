@@ -1,0 +1,30 @@
+{
+  "flow": "Timeout and fallback",
+  "status": "Completed · This browser",
+  "events": [
+    {
+      "index": 0,
+      "name": "Start",
+      "status": "done",
+      "text": "{\"from\":\"The quick brown fox jumps over the lazy dog\",\"to\":\"The quick red fox jumps over the lazy dog\",\"deadlineMs\":1}"
+    },
+    {
+      "index": 1,
+      "name": "Finished in time?",
+      "status": "done",
+      "text": "This browser · b4150ba7-951a-4ded-ad75-96ca3003259d"
+    },
+    {
+      "index": 3,
+      "name": "Fallback",
+      "status": "done",
+      "text": "Timed out · comparison stopped\nEdit distance between 2 and 33"
+    }
+  ],
+  "receipt": {
+    "host": "browser",
+    "executionId": "b4150ba7-951a-4ded-ad75-96ca3003259d",
+    "result": "Timed out · comparison stopped\nEdit distance between 2 and 33",
+    "branch": 1
+  }
+}
