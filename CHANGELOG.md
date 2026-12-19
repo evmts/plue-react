@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-111 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+177 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -30,6 +30,8 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 🐛 Bug fixes
 
+- **sh:** keep sign-in returns local and verify terminal and storage behavior ([e025dfc036](https://github.com/smithersai/smithers/commit/e025dfc0363f3eb057a32c282b23184c0d4a3950))
+- **sh:** keep retained dependencies charged when a CI plan omits needs ([8b0955655a](https://github.com/smithersai/smithers/commit/8b0955655a1329a90947afda6dd3f810604aa333))
 - stream workspace downloads through the tar 8 input API ([63745e7661](https://github.com/smithersai/smithers/commit/63745e76612d33ca58dac325d10d8720f53ffd1d))
 - keep the CI declaration compiler and VibeLang plugins on 0.0.13 ([21fb75b9c6](https://github.com/smithersai/smithers/commit/21fb75b9c6bd796233d779d1b486e4a0ca78a748))
 - require the patched Node 26.15.1 toolchain and release smoke runtime ([6a74b1dbad](https://github.com/smithersai/smithers/commit/6a74b1dbad9319ea82da04a38221e810f3099c5d))
@@ -41,6 +43,70 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- Link failed Actions steps before a running job ends without changing its verdict ([f3f2d11c4d](https://github.com/smithersai/smithers/commit/f3f2d11c4d6ad4b37bb38e2aec325d7021068419))
+- Check MCP argument forwarding independently of the platform Git executable path ([a9d99f1a09](https://github.com/smithersai/smithers/commit/a9d99f1a097dcde72f5ea05a63b15caaef4fab3c))
+- Refresh the UI presentation bundle for React 19.3.1 and restore the test clock after DST checks ([6165d10d5b](https://github.com/smithersai/smithers/commit/6165d10d5bee723aa650d4edce5c84193723764c))
+- Record reviewed CI declaration changes for Effect imports and Bun script documentation ([2598ff3a06](https://github.com/smithersai/smithers/commit/2598ff3a06a8bf091493b9a896093bf324b56f73))
+- Direct CI users to the published CLI and distinguish the Factory simulator ([63321905dd](https://github.com/smithersai/smithers/commit/63321905dda8585a2548c01444f7cd1f6e733bd2))
+- Check flow payloads and child cancellation without redundant type assertions ([75ccf6b851](https://github.com/smithersai/smithers/commit/75ccf6b85122c8edfb2197fbb956fb073e99875e))
+- Refresh design target inputs and preserve the guided CI quickstart ([21056b6c9c](https://github.com/smithersai/smithers/commit/21056b6c9c4a26537413e632559c10721b36f450))
+- Exercise failed prerequisites on the local CI replay host ([aa04cbc0e4](https://github.com/smithersai/smithers/commit/aa04cbc0e4ea270e2f9a730d60c05c06f62206d3))
+- Lead both Smithers CI introductions with the guided preview and npm recovery path ([1a06dfdc2d](https://github.com/smithersai/smithers/commit/1a06dfdc2d871ac1a8ad306b12ae761c3658c8aa))
+- Compare split script environments across shell depths, Yarn shims and Bun versions ([c8e81108e4](https://github.com/smithersai/smithers/commit/c8e81108e474f91de2265e1d5aedb05d1d966f84))
+- Exercise the shared wildcard budget without exceeding macOS path limits ([a899b4845c](https://github.com/smithersai/smithers/commit/a899b4845cf3366c0bb1630cd2f2bd07ce02cb21))
+- Require recorded reads before expecting CI replay on a fresh or unchanged checkout ([46ad67c628](https://github.com/smithersai/smithers/commit/46ad67c62891b69b7c0469b1a7c737177b1a4751))
+- Check generated CI launchers as YAML steps with the exact package version and command ([2db3c87162](https://github.com/smithersai/smithers/commit/2db3c87162f758f105a33e3923107896b3a3156f))
+- Remove redundant flow casts and isolate generated values from fast-check context ([e8562dedba](https://github.com/smithersai/smithers/commit/e8562dedba727f7eb76fdf285164373b3e4caf06))
+- Compare independent release decisions in one scoped MCP overview with shared evidence ([23da81bea1](https://github.com/smithersai/smithers/commit/23da81bea1c9dd73945d248e9839003c71792ea0))
+- Report the first compiler errors when a landing probe is masked by earlier failures ([b8d6f1ae51](https://github.com/smithersai/smithers/commit/b8d6f1ae5110c6ef5e332e12f6b8e6704bdb73d3))
+- Match CI formatter rules in the component playground and Paper theme ([661fd1fb24](https://github.com/smithersai/smithers/commit/661fd1fb248b246795098f254951e6dce181c543))
+- Exercise the verified Node bootstrap with the repository pin in landing tests ([a19ebcf34b](https://github.com/smithersai/smithers/commit/a19ebcf34beb06e8522734b09238dbfad98ed4c8))
+- Include the Open Source directory in the generated Smithers agent reference ([fc6ef690bc](https://github.com/smithersai/smithers/commit/fc6ef690bc75307e9255214bce0821d9c64128ab))
+- Disclose CI queue depth and preserve conclusions when provider reads are slow ([4e5c649258](https://github.com/smithersai/smithers/commit/4e5c64925896323a0c188f5faf2ac7902e94b433))
+- Bind Agents to the active device and connect a first personal provider through Smithers model flows ([3a7008aed3](https://github.com/smithersai/smithers/commit/3a7008aed32bb2dd2e6d5cdee76368621273a388))
+- Report GitHub Actions failures by run attempt without treating unfinished jobs as a release verdict ([574927099f](https://github.com/smithersai/smithers/commit/574927099fd41ee8d7031b391ffb02d9a6eeebfd))
+- Read durable personal agent answers by registered flow tag and test owner isolation ([3626de56ef](https://github.com/smithersai/smithers/commit/3626de56ef38d13d41bbe57828f8c8f739db8ab3))
+- Keep the MCP stdio request on one line in the formatted state guide ([12f436b7c5](https://github.com/smithersai/smithers/commit/12f436b7c5b9f0b4b63f0efa9f840b9077c3d84b))
+- Apply Paper to CI pages and Worker responses while keeping reports standalone ([6677d2608e](https://github.com/smithersai/smithers/commit/6677d2608ecc0b70edc365b0961c502aaa0d1343))
+- Isolate Bun installs so a same-version fixture cannot replace the release candidate ([233d40930c](https://github.com/smithersai/smithers/commit/233d40930cfba5f81d3cea81f6f33d2b8a19ba34))
+- Send Smithers Flows visitors directly to the verified studio domain ([069aba821a](https://github.com/smithersai/smithers/commit/069aba821a62efd3ad0ac9ea20e6c7b988dafc7e))
+- Exercise durable event races and simplify journal quote boundary checks ([1affba643c](https://github.com/smithersai/smithers/commit/1affba643cb176f4e502a33b7062fbbef139c726))
+- Check README structure, native CI, Paper, Effect UI and VibeLang across Smithers products ([b9eca666d7](https://github.com/smithersai/smithers/commit/b9eca666d7c95b29bcb0854e6cb7d06c8f36624f))
+- Run signed-in personal agents with connected models and hand editable plans back to Flows ([ec02e3a728](https://github.com/smithersai/smithers/commit/ec02e3a728b1a8d4e2a0bc0aa65249422708e7cd))
+- Use Paper Effect UI controls in shell and debugger and share tokens with Cloud billing ([51ea17f9ce](https://github.com/smithersai/smithers/commit/51ea17f9cec20932e2c9a07961e88e3df8ee3fe6))
+- Wait for resumed work and the language server reply in browser runtime tests ([43ca30b365](https://github.com/smithersai/smithers/commit/43ca30b365d2ddfdd9ea06a962b6822285f2c23e))
+- Highlight MCP setup until an agent connects and collapse the copyable prompt ([a029dfcb12](https://github.com/smithersai/smithers/commit/a029dfcb129b50e3de7a4f0a68998a45e28bdbd2))
+- Use Paper on Factory, Bazel and Starlight and check design exports in CI ([706e09cd8d](https://github.com/smithersai/smithers/commit/706e09cd8d02c3dfd14fd8b0d75b447469a2a19b))
+- **test(sh):** verify CI replay, graph navigation and file inspection across live updates ([dff95e84ea](https://github.com/smithersai/smithers/commit/dff95e84ea20a9e6058740661f24ca092adb95ae))
+- Share Paper tokens and shadcn components across Effect UI, VibeLang and React with interactive previews ([14ca41b9e2](https://github.com/smithersai/smithers/commit/14ca41b9e21df42cc35df345a3aee828b5c7e8d1))
+- Remove an unused CI contract type and run the offline benchmark fixture with Bash on Windows ([eee848baba](https://github.com/smithersai/smithers/commit/eee848baba7cc6e7c369f9d6ea3441cfb0e4df25))
+- Link the VibeLang pill to the working TypeScript playground ([af10e3e68f](https://github.com/smithersai/smithers/commit/af10e3e68fa090576f5652790d18f1ac6752cc02))
+- Map the Smithers product surfaces and unify eight product READMEs ([4a428c7dac](https://github.com/smithersai/smithers/commit/4a428c7dac2afbefa39e8d21e8c94e146127eccb))
+- Exercise native Windows paths and distinguish renderer and module failures in CI fixtures ([55e1a0d0f1](https://github.com/smithersai/smithers/commit/55e1a0d0f19f0789ffc4a3f060c7131babb52d63))
+- List six Smithers destinations and publish a nested open source directory ([5dcb9ca8d2](https://github.com/smithersai/smithers/commit/5dcb9ca8d29d757ef5cf08eb859abe04539c430e))
+- Keep Cloudflare canonical draft recovery on the original Flows origin ([f9c491b943](https://github.com/smithersai/smithers/commit/f9c491b9434b8336bd6fee3a5e2c73f8f7ba2511))
+- Show Apron Factory inputs and file reuse for each saved run ([0f40361558](https://github.com/smithersai/smithers/commit/0f403615586da26f8155a96df23bf0259ef5491b))
+- Answer operational questions through MCP with freshness checks and matching release evidence ([d4b9d513b2](https://github.com/smithersai/smithers/commit/d4b9d513b25633fcdbb201b84048f04728d11826))
+- Turn Patterns into Smithers Flows with isolated code authoring, draft recovery and staged routing ([2e32103f19](https://github.com/smithersai/smithers/commit/2e32103f198cdd3b07cde57d43f69d4b988b0c6b))
+- Feature Smithers CI and let visitors copy a read-only repo assessment prompt ([76f65c1ba0](https://github.com/smithersai/smithers/commit/76f65c1ba0926de88c413530af5b454c462571e8))
+- Match replay test workflows to the host and resolve pnpm tool dependencies from their owner ([454de64246](https://github.com/smithersai/smithers/commit/454de64246ed8084281fe3acf76e614c079dea59))
+- Exercise schema shadowing and journal redaction boundaries with fixed inputs ([1ce91abef4](https://github.com/smithersai/smithers/commit/1ce91abef4d1c50832d83a6ebaecfdc6abd54d0c))
+- Provision FFmpeg and ffprobe for macOS terminal evidence jobs ([83c209e178](https://github.com/smithersai/smithers/commit/83c209e178f26847f0655e5dce511d844154783a))
+- Recheck durable clock completions after recovery to avoid replaying a consumed wake ([3f83973253](https://github.com/smithersai/smithers/commit/3f839732536640c42e53eb0b755270a7e6a139fa))
+- Record the private workspace failure declaration in the release baseline ([ef36e101a1](https://github.com/smithersai/smithers/commit/ef36e101a1633788e1b115091198ddade92cf7e4))
+- Tag Git and SFS workspace failures while preserving public errors and native causes ([3303ace859](https://github.com/smithersai/smithers/commit/3303ace859c4ae689949d22f225d4286ffa052a8))
+- Preserve lifecycle failure artifacts on fast-check 5 and align flow checks with current types ([9585d36f70](https://github.com/smithersai/smithers/commit/9585d36f70ba7f5c5f5faca5e9033b6c43f84c98))
+- Regenerate the infrastructure benchmark index for the fuzz workspace dependency ([a350b0f0e7](https://github.com/smithersai/smithers/commit/a350b0f0e73032e91eac030b787f4c1111bd5ea0))
+- Handle Windows paths and file errors in repository checks and test fixtures ([9e28ed7229](https://github.com/smithersai/smithers/commit/9e28ed72291aaa7cd73abf4ca8aed3915d25e0dc))
+- Refresh the Paper theme source marker and tests for pinned Shiki 4.6.1 ([73bd6af783](https://github.com/smithersai/smithers/commit/73bd6af783c9eb171d303306fb4dc507dfc13848))
+- Await fast-check 5 properties, retain time limits and select Node for the distribution test ([76f3eea3f9](https://github.com/smithersai/smithers/commit/76f3eea3f9fcd4f1775cc3ad7d733c649c0ba92f))
+- Declare workspace imports and align Workers types with the CLI toolchain ([b6b4fefa9a](https://github.com/smithersai/smithers/commit/b6b4fefa9a59813037793477b3b7fc6d30dcadda))
+- Sync ten VibeLang quickstarts with their tested pipelines ([ffb409aeae](https://github.com/smithersai/smithers/commit/ffb409aeae2b429022649a202e86c0cc93320ce9))
+- Use private JSDoc markers and record the reviewed comment-only declaration changes ([6d7dc303e0](https://github.com/smithersai/smithers/commit/6d7dc303e0417102cc05ca53a278adf1a645d5a9))
+- Update repository views for Pierre 1.7 and refresh diffs when a file revision changes ([dc3376004b](https://github.com/smithersai/smithers/commit/dc3376004b9d87d1a75e7d44e62a5f2024fd5dd5))
+- Accept 1.0.0 and enforce exact flow dependency pins in trigger and migration checks ([7b2cdbcea7](https://github.com/smithersai/smithers/commit/7b2cdbcea794621ea1123d0688e0ec1a4fe95b93))
+- Check generated CI and OIDC-only tag moves for 1.0.0 and cover leading reader references ([3b215f1589](https://github.com/smithersai/smithers/commit/3b215f1589859d3a3640b71341bf3efd042924e6))
+- Bound concurrent CLI help checks and distinguish historical JSDoc from runtime release literals ([7a8b5ec254](https://github.com/smithersai/smithers/commit/7a8b5ec2544010fab98e064aed4e97aa86575b4d))
 - Preserve assignee and command schema types through native pipelines ([3962fa2499](https://github.com/smithersai/smithers/commit/3962fa2499204e97878cd948d13cc306e47ef060))
 - Regenerate the target index for the Patterns catalog and MCP link checks ([b5af819d2e](https://github.com/smithersai/smithers/commit/b5af819d2eb7479ceedcf0db8e08cf776575f7e9))
 - **test:** accept npm 12 pack reports in docs and CI file checks ([95c534db07](https://github.com/smithersai/smithers/commit/95c534db07cd2f854a734d3d1e911e43e327dae7))
