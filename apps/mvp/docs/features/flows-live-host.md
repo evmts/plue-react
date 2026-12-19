@@ -346,3 +346,18 @@ Edit distance between 2 and 33
 [Desktop](flows-evidence/timeout-and-fallback/browser.png) ·
 [Mobile](flows-evidence/timeout-and-fallback/mobile.png) ·
 [Cloud setup](flows-evidence/timeout-and-fallback/cloud.png)
+
+## [Subflow](https://flows.smithers.sh/?pattern=subflow)
+
+The reading time flow sends only article text to a registered word-count child. The child returns its own execution ID and a Unicode word count. The parent uses its private reading speed to compute the estimate. Replaying the parent in the same memory engine must return the original result with one count action. Each new Play starts a fresh engine.
+
+Try `{"child":"word-count","text":"One small step for a new reader.","wordsPerMinute":120}` in Play. The expected output is
+
+```text
+7 words · 4 seconds
+```
+
+[Browser receipt](flows-evidence/subflow/run.json) ·
+[Desktop](flows-evidence/subflow/browser.png) ·
+[Mobile](flows-evidence/subflow/mobile.png) ·
+[Cloud setup](flows-evidence/subflow/cloud.png)

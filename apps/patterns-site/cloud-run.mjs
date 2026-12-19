@@ -26,9 +26,13 @@ export function cloudCommand(request, digest) {
 export function parseExecution(value) {
   if (value?.exitCode !== 0 || !Number.isFinite(value.durationMs) || value.durationMs < 0 ||
     typeof value.output !== "string" || value.output.length > 24576) throw new Error("Cloud execution failed.")
-  const { executionId, result, lanes, branch, rounds, exhausted } = JSON.parse(value.output)
+  const { executionId, childExecutionId, result, lanes, branch, rounds, exhausted } = JSON.parse(value.output)
   if (typeof executionId !== "string" || !/^[0-9a-f-]{36}$/.test(executionId) || typeof result !== "string") {
     throw new Error("Invalid Cloud result.")
+  }
+  if (childExecutionId !== undefined &&
+    (typeof childExecutionId !== "string" || !/^[a-f0-9]{64}$/.test(childExecutionId))) {
+    throw new Error("Invalid child execution ID.")
   }
   if (lanes !== undefined && (!Array.isArray(lanes) || lanes.length > 6 ||
     lanes.some(item => typeof item !== "string" || item.length > 80))) throw new Error("Invalid lane receipt.")
@@ -43,6 +47,7 @@ export function parseExecution(value) {
   }
   return {
     executionId, result, durationMs: value.durationMs,
+    ...(childExecutionId ? { childExecutionId } : {}),
     ...(rounds ? { rounds, exhausted } : {}),
     ...(lanes ? { lanes } : {}), ...(branch !== undefined ? { branch } : {})
   }

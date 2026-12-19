@@ -28,7 +28,9 @@ export const definitions = [
   { id: "retry-with-backoff", name: "Retry with backoff", label: "Journal entry, attempt budget and deadline (JSON)", maxLength: 2048,
     sample: "{\"id\":\"r42\",\"entry\":\"Ready to deploy\",\"attempts\":4,\"deadlineMs\":1500}" },
   { id: "timeout-and-fallback", name: "Timeout and fallback", label: "Two texts and comparison deadline (JSON)", maxLength: 2048,
-    sample: "{\"from\":\"The quick brown fox jumps over the lazy dog\",\"to\":\"The quick red fox jumps over the lazy dog\",\"deadlineMs\":1}" }
+    sample: "{\"from\":\"The quick brown fox jumps over the lazy dog\",\"to\":\"The quick red fox jumps over the lazy dog\",\"deadlineMs\":1}" },
+  { id: "subflow", name: "Subflow", label: "Article and reading speed (JSON)", maxLength: 2048,
+    sample: "{\"child\":\"word-count\",\"text\":\"One small step for a new reader.\",\"wordsPerMinute\":120}" }
 ]
 
 export function liveRequest(id, input) {

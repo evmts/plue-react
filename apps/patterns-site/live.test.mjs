@@ -92,6 +92,11 @@ test("Cloud runner downloads and executes the pinned browser artifact and reject
   assert.equal(RetryWithBackoffReceipt.result, "{\"version\":1}\n{\"id\":\"r42\",\"entry\":\"Ready to deploy\"}")
   const TimeoutAndFallbackReceipt = await run(hash, "timeout-and-fallback", "{\"from\":\"The quick brown fox jumps over the lazy dog\",\"to\":\"The quick red fox jumps over the lazy dog\",\"deadlineMs\":1}")
   assert.equal(TimeoutAndFallbackReceipt.result, "Timed out · comparison stopped\nEdit distance between 2 and 33")
+  const SubflowReceipt = await run(hash, "subflow", "{\"child\":\"word-count\",\"text\":\"One small step for a new reader.\",\"wordsPerMinute\":120}")
+  assert.match(SubflowReceipt.childExecutionId, /^[a-f0-9]{64}$/)
+  assert.throws(() => parseExecution({ exitCode: 0, durationMs: 1,
+    output: JSON.stringify({ ...SubflowReceipt, childExecutionId: SubflowReceipt.executionId }) }), /Invalid child/)
+  assert.equal(SubflowReceipt.result, "7 words · 4 seconds")
   await assert.rejects(run("0".repeat(64)), /Bundle changed/)
   assert.throws(() => parseExecution({ exitCode: 1, output: "private diagnostic" }), /Cloud execution failed/)
   assert.throws(() => parseExecution({ exitCode: 0, output: "{}", durationMs: 1 }), /Invalid Cloud result/)
@@ -333,4 +338,18 @@ test("Timeout and fallback · cancellation releases scratch rows before bounded 
   }
   await assert.rejects(compare("a","b",0))
   await assert.rejects(compare("a".repeat(601),"b",10))
+})
+
+test("Subflow · the parent reuses a separate recorded execution and keeps the rate private", async () => {
+  const run = await exported("Subflow", "subflow")
+  const article = { child: "word-count", text: "Café, tea & 42. ✨", wordsPerMinute: 60 }
+  const first = await run(JSON.stringify(article))
+  assert.equal(first.result, "3 words · 3 seconds")
+  assert.notEqual(first.executionId, first.childExecutionId)
+  assert.match(first.childExecutionId, /^[a-f0-9]{64}$/)
+  const second = await run(JSON.stringify({ ...article, wordsPerMinute: 180 }))
+  assert.equal(second.result, "3 words · 1 second")
+  assert.notEqual(second.childExecutionId, first.childExecutionId)
+  await assert.rejects(run(JSON.stringify({ ...article, child: "other" })))
+  await assert.rejects(run(JSON.stringify({ ...article, wordsPerMinute: 0 })))
 })
