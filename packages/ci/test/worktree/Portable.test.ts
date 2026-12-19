@@ -326,6 +326,20 @@ it("rejects a non-APFS volume on macOS and never publishes a failed clone", () =
   expect(local.list()).toEqual([])
 })
 
+// The supervisor starts outside the checkout. Only the isolation engine enters the view.
+const supervisedLaunch = (
+  [program, argv = [], options]: Parameters<typeof spawnSync>,
+  engine: string,
+  path: string
+) => {
+  expect(program).toBe(process.execPath)
+  expect(options?.cwd).toBe("/")
+  expect(argv.slice(0, 7)).toEqual(["-e", expect.any(String), "--", String(process.pid), "3600000", path, engine])
+  const args = argv.slice(7)
+  expect(args.at(-1)).toBe("/usr/bin/true")
+  return { args, scratch: options?.env?.TMPDIR }
+}
+
 it("retains no session or scratch directory if sandbox-exec fails during startup", () => {
   const local = workspace(root)
   const { path } = local.create("worker", "HEAD")
@@ -349,9 +363,7 @@ it("retains no session or scratch directory if sandbox-exec fails during startup
     expect(() => local.start("worker", 1)).toThrow(/engine disappeared/)
   })
   expect(launch).toHaveBeenCalledTimes(1)
-  const [program, args, options] = launch.mock.calls[0]!
-  const scratch = options?.env?.TMPDIR
-  expect(program).toBe(engine)
+  const { args, scratch } = supervisedLaunch(launch.mock.calls[0]!, engine, path)
   expect(scratch).toBeTruthy()
   expect(args).toContain("SCRATCH=" + scratch)
   expect(args).toContain("ROOT=" + path)
@@ -385,8 +397,7 @@ it("rejects missing and interrupted Linux runtimes without retrying outside isol
     expect(() => local.start("worker", 2)).toThrow(/Local isolation unavailable/)
   })
   expect(launch).toHaveBeenCalledTimes(1)
-  const [program, args] = launch.mock.calls[0]!
-  expect(program).toBe(engine)
+  const { args } = supervisedLaunch(launch.mock.calls[0]!, engine, path)
   expect(args).toContain("--unshare-all")
   expect(args).toContain(path)
   expect(args).not.toContain("/lib64")
