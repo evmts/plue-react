@@ -1,0 +1,46 @@
+{
+  "flow": "Continue-as-new",
+  "status": "Completed · This browser",
+  "events": [
+    {
+      "index": 0,
+      "name": "Start",
+      "status": "done",
+      "text": "[{\"id\":\"A\",\"units\":8},{\"id\":\"B\",\"units\":4},{\"id\":\"A\",\"units\":8},{\"id\":\"C\",\"units\":2}]"
+    },
+    {
+      "index": 2,
+      "name": "Process batch",
+      "status": "done",
+      "text": "Round 1 · 0044c245-55da-4b19-abc0-762eff512616 · cursor 2 · 12 units"
+    },
+    {
+      "index": 2,
+      "name": "Process batch",
+      "status": "done",
+      "text": "Round 2 · 84f6ea133bd9776a423e9ebc6a008471a4dc597550a10c177c1f3200d16c4985 · cursor 4 · 14 units"
+    },
+    {
+      "index": 1,
+      "name": "Continue as new",
+      "status": "done",
+      "text": "This browser · 0044c245-55da-4b19-abc0-762eff512616"
+    },
+    {
+      "index": 3,
+      "name": "Inventory",
+      "status": "done",
+      "text": "14 units · 3 unique shipments · 1 duplicate"
+    }
+  ],
+  "receipt": {
+    "host": "browser",
+    "executionId": "0044c245-55da-4b19-abc0-762eff512616",
+    "result": "14 units · 3 unique shipments · 1 duplicate",
+    "rounds": [
+      "0044c245-55da-4b19-abc0-762eff512616 · cursor 2 · 12 units",
+      "84f6ea133bd9776a423e9ebc6a008471a4dc597550a10c177c1f3200d16c4985 · cursor 4 · 14 units"
+    ],
+    "exhausted": false
+  }
+}

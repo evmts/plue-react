@@ -361,3 +361,18 @@ Try `{"child":"word-count","text":"One small step for a new reader.","wordsPerMi
 [Desktop](flows-evidence/subflow/browser.png) ·
 [Mobile](flows-evidence/subflow/mobile.png) ·
 [Cloud setup](flows-evidence/subflow/cloud.png)
+
+## [Continue-as-new](https://flows.smithers.sh/?pattern=continue-as-new)
+
+The flow processes two shipment records per execution. Flow.to closes that round and starts another with a smaller pending list, an updated cursor, the completed IDs and the total. Every receipt lists the real execution IDs and intermediate totals. Matching duplicates count once. Conflicting unit counts are refused before dispatch. The memory engine retains the lineage for this run only.
+
+Try `[{"id":"A","units":8},{"id":"B","units":4},{"id":"A","units":8},{"id":"C","units":2}]` in Play. The expected output is
+
+```text
+14 units · 3 unique shipments · 1 duplicate
+```
+
+[Browser receipt](flows-evidence/continue-as-new/run.json) ·
+[Desktop](flows-evidence/continue-as-new/browser.png) ·
+[Mobile](flows-evidence/continue-as-new/mobile.png) ·
+[Cloud setup](flows-evidence/continue-as-new/cloud.png)

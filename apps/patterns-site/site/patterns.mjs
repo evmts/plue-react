@@ -56,9 +56,11 @@ const primitives = {
     task("Plan", "Assign non-overlapping paths to three worktrees."),
     parallelWork("Isolated changes", ["Lane A", "Lane B", "Lane C"], "Work only in a private checkout of the base and return a patch for your assigned paths."),
     result("Patch set", "Check for conflicts and present the patches in integration order for review.")),
-  "Continue-as-new": input("The current run and its remaining work.",
-    task("Carry state", "Summarize completed IDs, open work and the next cursor."),
-    use("Smithers", "Close the old run and continue once with that state. Preserve completed work.")),
+  "Continue-as-new": input("Total up to 16 shipment records. Repeated IDs must have the same unit count.",
+    loop("Continue as new", "Finish this execution and hand off the cursor and totals until the queue is empty.", [
+      use("Process batch", "Read the next two shipments. Carry completed IDs forward and skip repeats.")
+    ], 8),
+    result("Inventory", "Return unique shipments, total units and the number of repeated records.")),
   "Try / Catch / Finally": input("Enter percent-encoded text to decode.",
     use("Try and recover", "Read a stream and decode its text. If an escape is malformed, keep the original."),
     result("Finally", "Release the reader on every exit and verify the stream is unlocked.")),
