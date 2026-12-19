@@ -19,7 +19,6 @@
  * @since 0.1.0
  */
 
-import type * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import type { Closure } from "./Closure.vibe"
 import type { Ci, Inventory, NotReplayed } from "./Inventory.vibe"

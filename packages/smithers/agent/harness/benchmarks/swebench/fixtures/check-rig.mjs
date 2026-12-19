@@ -70,12 +70,19 @@ try {
   assert.equal(valid.status, 0, valid.stderr)
   assert.equal(valid.stdout, "abc123")
 
-  const traversal = spawnSync(join(root, "run-instance.sh"), ["../escape"], {
-    encoding: "utf8",
-    env: { ...process.env, SWB_DATASET: dataset }
-  })
-  assert.equal(traversal.status, 2)
-  assert.match(traversal.stderr, /instance id must match/)
+  // Windows needs Bash. Also verify the executable and shebang on POSIX.
+  const commands = [["bash", "./run-instance.sh"]]
+  if (process.platform !== "win32") commands.push([join(root, "run-instance.sh")])
+  for (const [command, ...args] of commands) {
+    const traversal = spawnSync(command, [...args, "../escape"], {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...process.env, SWB_DATASET: dataset }
+    })
+    assert.ifError(traversal.error)
+    assert.equal(traversal.status, 2, traversal.stderr)
+    assert.match(traversal.stderr, /instance id must match/)
+  }
 } finally {
   rmSync(temporary, { recursive: true, force: true })
 }
