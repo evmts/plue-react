@@ -1,20 +1,20 @@
 ---
-title: Prepare Smithers 1.0.0 for the next npm publish
+title: Defer Smithers 1.0.0 and continue release candidates
 status: done
 area: maintenance
 owner: Codex stable release
-updated: 2026-12-18
+updated: 2026-12-19
 links: [../../../../RELEASE_SUPPORT.md, ../../../../.smithers/flows/release/release-resume.md]
 ---
 
-The next publish targets 1.0.0 for all 54 public packages. The release plan
-promotes each package to `latest` after verification, with `smthrs` last.
-The packed `smithers-ci` README and guides select 1.0.0. Public installation
-guides keep their verified pins until npm serves the stable release.
+The December 19 decision supersedes the stable release preparation.
+All 54 packages stay on the release candidate channel. RC.29 is the next
+candidate. Keep `latest` unchanged and keep public installation guides on
+verified versions. Stable 1.0.0 requires a new decision.
 
-This change prepares the source. Rehearse the exact commit with the Release
-workflow and verify the upgrade fixtures before tagging it. If the source
-changes, refresh the changelog and rehearse the new commit.
+Before tagging a candidate, check the changelog against the exact commit,
+resolve blocking Fable findings and run the release gates. The declaration
+review below records the previous preparation.
 
 ## Declaration review
 

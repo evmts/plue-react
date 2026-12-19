@@ -1,7 +1,7 @@
 {
   "name": "smthrs",
   "type": "module",
-  "version": "1.0.0",
+  "version": "1.0.0-rc.29",
   "license": "MIT",
   "smthrs": {
     "group": "agent"
@@ -35,7 +35,7 @@
     "smthrs": "./bin/smthrs.mjs"
   },
   "dependencies": {
-    "@smthrs/cli": "1.0.0"
+    "@smthrs/cli": "1.0.0-rc.29"
   },
   "exports": {
     ".": "./src/index.ts"

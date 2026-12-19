@@ -5357,8 +5357,8 @@ directly. Use matching versions of the CLI and target library.
 ```json
 {
   "devDependencies": {
-    "@smthrs/build-cli": "1.0.0",
-    "@smthrs/targets": "1.0.0",
+    "@smthrs/build-cli": "1.0.0-rc.29",
+    "@smthrs/targets": "1.0.0-rc.29",
     "effect": "4.1.1"
   }
 }
@@ -17068,7 +17068,7 @@ const ignoredNotice: (name: string) => string
 The one line an ignored name gets:
 
 ```text
-ignored: SMITHERS_TEST_PG_URL has no effect in 1.0.0 (use SMITHERS_POSTGRES_URL to select PostgreSQL)
+ignored: SMITHERS_TEST_PG_URL has no effect in 1.0.0-rc.29 (use SMITHERS_POSTGRES_URL to select PostgreSQL)
 ```
 
 It is a notice, not a refusal: it changes no exit code and no result.
@@ -17163,7 +17163,7 @@ class UnsupportedDatabase extends Schema.TaggedError<UnsupportedDatabase>()(
 ) {}
 ```
 
-A refusal to open a durable database in 1.0.0, raised as a defect rather
+A refusal to open a durable database in 1.0.0-rc.29, raised as a defect rather
 than a typed failure because neither refusal is recoverable at run time.
 `NodeDatabase`, `BunDatabase` and `PostgresDatabase` re-export the same
 constructor, code schema and refinement.
@@ -17171,7 +17171,7 @@ constructor, code schema and refinement.
 | Code                        | Refused when                                                       | Message                                                                                                        |
 | --------------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
 | `unsupported_runtime`       | `process.versions.bun` is set                                      | `Use @smthrs/database/bun/BunDatabase under Bun; NodeDatabase requires Node.js >=22.19.0`                      |
-| `unsupported_database_file` | the file has at least one table and no `flows_migrations` table    | `<path> is not a Smithers 1.0 database (1.0.0 does not load a 0.x smithers.db)`                                |
+| `unsupported_database_file` | the file has at least one table and no `flows_migrations` table    | `<path> is not a Smithers 1.0 database (1.0.0-rc.29 does not load a 0.x smithers.db)`                          |
 | `database_locked`           | a peer held the file for the whole open ladder                     | `<path> could not be inspected because another process holds it`                                               |
 | `postgres_url_missing`      | `SMITHERS_BACKEND=postgres` with no PostgreSQL URL set             | `PostgreSQL requires SMITHERS_POSTGRES_URL or DATABASE_URL`                                                    |
 | `postgres_url_invalid`      | the selected URL is not a parseable `postgres://` URL              | `PostgreSQL configuration requires a postgres:// or postgresql:// URL`, or `Invalid PostgreSQL connection URL` |
@@ -51593,7 +51593,7 @@ a `data:image/…` URL; `Preview` and `Checked` accept that larger inline value.
 # CLI reference
 https://smithers.sh/docs/reference/cli/
 
-Install discovery for `smthrs` 1.0.0, plus additional local commands, as their `--help` describes them.
+Install discovery for `smthrs` 1.0.0-rc.29, plus additional local commands, as their `--help` describes them.
 
 Other callable library commands stay outside install discovery. Use their explicit `--help`; see the [library command reference](https://github.com/smithersai/smithers/blob/main/packages/smithers/docs/reference/cli/README.md) and [CLI API](/docs/reference/api/cli/).
 

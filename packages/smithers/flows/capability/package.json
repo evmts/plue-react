@@ -1,7 +1,7 @@
 {
   "name": "@smthrs/capability",
   "type": "module",
-  "version": "1.0.0",
+  "version": "1.0.0-rc.29",
   "license": "MIT",
   "smthrs": {
     "group": "engine"
@@ -150,6 +150,6 @@
     "effect": "^4.1.1"
   },
   "dependencies": {
-    "@smthrs/canonical": "1.0.0"
+    "@smthrs/canonical": "1.0.0-rc.29"
   }
 }

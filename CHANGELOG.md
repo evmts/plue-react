@@ -5,10 +5,10 @@ release (what changed and why it matters, with screenshots and examples), see
 the release notes at
 [smithers.sh/changelogs/1.0.0-rc.0](https://smithers.sh/changelogs/1.0.0-rc.0).
 
-## 1.0.0 (2026-12-18)
+## 1.0.0-rc.29 (2026-12-19)
 
-Smithers 1.0.0 brings the CLI, the workflow libraries and Smithers CI to the
-same stable version. Projects moving from 0.x should follow the
+The CLI, workflow libraries and Smithers CI remain on the release candidate
+channel. Projects moving from 0.x should follow the
 [migration guide](https://smithers.sh/migration/1.0/) before opening a durable
 store. The 1.0 database refuses to open a 0.x `smithers.db`.
 
@@ -18,7 +18,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 `CiToolchain.Node` release of `"26.4.0"` to `"26.15.1"`. Existing
 `Runtime.Node` declarations using `">=26.4.0"` remain valid.
 
-<!-- commits:1.0.0 -->
+<!-- commits:1.0.0-rc.29 -->
 
 297 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
@@ -337,7 +337,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 - Verify incident and recovery email delivery independently of sender acceptance ([159de55975](https://github.com/smithersai/smithers/commit/159de55975fefa1b62dc483d8327a4c6162a3138))
 - Give cold declaration builds time to finish every per-commit drift check ([35dc5a36cc](https://github.com/smithersai/smithers/commit/35dc5a36cca8790c5038b04324f0302e4268d635))
 
-<!-- /commits:1.0.0 -->
+<!-- /commits:1.0.0-rc.29 -->
 
 ## 1.0.0-rc.28 (2026-12-18)
 

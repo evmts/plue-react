@@ -1,7 +1,7 @@
 {
   "name": "@smthrs/evals",
   "type": "module",
-  "version": "1.0.0",
+  "version": "1.0.0-rc.29",
   "license": "MIT",
   "smthrs": {
     "group": "agent"
@@ -201,8 +201,8 @@
     "coverage": "vitest --coverage"
   },
   "dependencies": {
-    "@smthrs/core": "1.0.0",
-    "@smthrs/scorers": "1.0.0",
+    "@smthrs/core": "1.0.0-rc.29",
+    "@smthrs/scorers": "1.0.0-rc.29",
     "devalue": "6.0.4"
   },
   "peerDependencies": {

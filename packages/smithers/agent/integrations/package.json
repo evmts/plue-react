@@ -1,7 +1,7 @@
 {
   "name": "@smthrs/integrations",
   "type": "module",
-  "version": "1.0.0",
+  "version": "1.0.0-rc.29",
   "license": "MIT",
   "smthrs": {
     "group": "agent"
@@ -501,15 +501,15 @@
     "test:matrix": "node ../../flows/database/scripts/test-matrix.mjs"
   },
   "dependencies": {
-    "@smthrs/control": "1.0.0",
-    "@smthrs/database": "1.0.0",
-    "@smthrs/errors": "1.0.0",
-    "@smthrs/flow": "1.0.0",
-    "@smthrs/notifications": "1.0.0",
-    "@smthrs/canonical": "1.0.0",
-    "@smthrs/plan": "1.0.0",
+    "@smthrs/control": "1.0.0-rc.29",
+    "@smthrs/database": "1.0.0-rc.29",
+    "@smthrs/errors": "1.0.0-rc.29",
+    "@smthrs/flow": "1.0.0-rc.29",
+    "@smthrs/notifications": "1.0.0-rc.29",
+    "@smthrs/canonical": "1.0.0-rc.29",
+    "@smthrs/plan": "1.0.0-rc.29",
     "vibelang-runtime": "0.0.16",
-    "@smthrs/jj": "1.0.0"
+    "@smthrs/jj": "1.0.0-rc.29"
   },
   "peerDependencies": {
     "effect": "^4.1.1"
@@ -519,11 +519,11 @@
     "@effect/platform-node": "4.1.1",
     "@effect/vitest": "4.1.1",
     "@eslint/js": "9.39.5",
-    "@smthrs/engine": "1.0.0",
-    "@smthrs/flows": "1.0.0",
+    "@smthrs/engine": "1.0.0-rc.29",
+    "@smthrs/flows": "1.0.0-rc.29",
     "@smthrs/fuzz": "workspace:*",
-    "@smthrs/platform-bun": "1.0.0",
-    "@smthrs/platform-node": "1.0.0",
+    "@smthrs/platform-bun": "1.0.0-rc.29",
+    "@smthrs/platform-node": "1.0.0-rc.29",
     "@types/node": "26.6.12",
     "@vitest/coverage-v8": "5.0.0",
     "dprint": "0.67.1",
