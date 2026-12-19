@@ -392,7 +392,7 @@ const contractsLint = Smithers.EsLint({
  */
 const packageContract = Smithers.NodeTest({
   runner: Smithers.testRunner([Smithers.file("//packages/repo-targets/contracts/package-contract.test.mjs")]),
-  srcs: contracts
+  srcs: [...contracts, Smithers.file("//bun.lock"), Smithers.pnpmWorkspace("//pnpm-workspace.yaml")]
 })
 
 /**

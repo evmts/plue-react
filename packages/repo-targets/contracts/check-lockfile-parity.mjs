@@ -25,7 +25,7 @@ import { isMain, workspacePackages, repoRoot as root } from "../scripts/workspac
  * all three, so the text is normalized first. Only whole-line comments are
  * stripped, because a `//` inside a registry URL is not a comment.
  */
-const readLock = () => {
+export const readLock = () => {
   const raw = readFileSync(path.join(root, "bun.lock"), "utf8")
     .replace(/^\s*\/\/.*$/gm, "")
     .replace(/,(\s*[}\]])/g, "$1")

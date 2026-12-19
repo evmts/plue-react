@@ -35,7 +35,7 @@ declaration the caller passes in.
 | `lockfile`          | `Target \| null`               | `null`       | The `Lockfile` target, when the lockfile is generated.                                                    |
 | `manifest`          | `Target \| null`               | `null`       | The root-manifest target, when it is generated.                                                           |
 | `workspace`         | `Target \| null`               | `null`       | The workspace-definition target, when it is generated.                                                    |
-| `workspaceManifest` | `Input.PnpmWorkspace \| null`  | `null`       | Hand-written pnpm workspace definition, member manifests, and patch files named by `patchedDependencies`. |
+| `workspaceManifest` | `Input.PnpmWorkspace \| null`  | `null`       | Hand-written pnpm workspace definition, member manifests, patches, and local `file:` tarball overrides (`.tgz` or `.tar.gz`). |
 | `destinations`      | `Attr.Destinations`            | optional     | Registry and asset hosts the install reaches.                                                             |
 
 The three optional attributes are dependency edges, not file declarations. They

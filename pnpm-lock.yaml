@@ -5,6 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
+  '@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@e0ea92fc40': file:patches/effect-ui-e0ea92fc40.tar.gz
   vitest@5.0.0>happy-dom: 21.0.4
   '@types/bun': 1.4.5
   effect: 4.1.1
@@ -464,8 +465,8 @@ importers:
         specifier: 4.1.1
         version: 4.1.1(patch_hash=4c847974aaaa856cdd95d47a4967846c538a41d29e2bdcf809741616c536e026)(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))(redis@6.4.0(@opentelemetry/api@1.9.1))
       '@effect/ui':
-        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@e0ea92fc40
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@e0ea92fc40(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))
+        specifier: file:../../patches/effect-ui-e0ea92fc40.tar.gz
+        version: file:patches/effect-ui-e0ea92fc40.tar.gz(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))
       '@smthrs/engine-store':
         specifier: workspace:*
         version: link:../../packages/smithers/flows/engine-store
@@ -808,8 +809,8 @@ importers:
   apps/sh:
     dependencies:
       '@effect/ui':
-        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@e0ea92fc40
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@e0ea92fc40(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))
+        specifier: file:../../patches/effect-ui-e0ea92fc40.tar.gz
+        version: file:patches/effect-ui-e0ea92fc40.tar.gz(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))
       '@smthrs/engine-store':
         specifier: workspace:*
         version: link:../../packages/smithers/flows/engine-store
@@ -1413,8 +1414,8 @@ importers:
         specifier: 4.1.1
         version: 4.1.1(patch_hash=21c06b332692c5aea98bdcd551543bb183c283ae475ecc685b56ef18744866aa)(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))
       '@effect/ui':
-        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@e0ea92fc40
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@e0ea92fc40(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))
+        specifier: file:../../patches/effect-ui-e0ea92fc40.tar.gz
+        version: file:patches/effect-ui-e0ea92fc40.tar.gz(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))
       '@effect/vitest':
         specifier: 4.1.1
         version: 4.1.1(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))(vitest@5.0.0)
@@ -7345,8 +7346,8 @@ importers:
         specifier: 6.44.3
         version: 6.44.3
       '@effect/ui':
-        specifier: https://pkg.pr.new/Effect-TS/ui/@effect/ui@e0ea92fc40
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@e0ea92fc40(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))
+        specifier: file:../../../patches/effect-ui-e0ea92fc40.tar.gz
+        version: file:patches/effect-ui-e0ea92fc40.tar.gz(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))
       '@lezer/highlight':
         specifier: 1.2.5
         version: 1.2.5
@@ -10105,8 +10106,8 @@ packages:
     peerDependencies:
       effect: 4.1.1
 
-  '@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@e0ea92fc40':
-    resolution: {integrity: sha512-I2bORC0NxOJmWhRhqWgkxJRlOlkDKbw5ikhTq+x6Jtl3xM+WJy7N43/Xx65z31gw+5VFzTjrFdNxFGXEwi1tOQ==, tarball: https://pkg.pr.new/Effect-TS/ui/@effect/ui@e0ea92fc40}
+  '@effect/ui@file:patches/effect-ui-e0ea92fc40.tar.gz':
+    resolution: {integrity: sha512-I2bORC0NxOJmWhRhqWgkxJRlOlkDKbw5ikhTq+x6Jtl3xM+WJy7N43/Xx65z31gw+5VFzTjrFdNxFGXEwi1tOQ==, tarball: file:patches/effect-ui-e0ea92fc40.tar.gz}
     version: 0.0.0
     peerDependencies:
       effect: 4.1.1
@@ -22607,7 +22608,7 @@ snapshots:
     dependencies:
       effect: 4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c)
 
-  '@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@e0ea92fc40(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))':
+  '@effect/ui@file:patches/effect-ui-e0ea92fc40.tar.gz(effect@4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c))':
     dependencies:
       effect: 4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c)
 

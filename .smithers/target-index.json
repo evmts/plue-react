@@ -70096,6 +70096,14 @@
       {
         "kind": "file",
         "path": "packages/repo-targets/scripts/workspace-packages.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "bun.lock"
+      },
+      {
+        "kind": "pnpm-workspace",
+        "path": "pnpm-workspace.yaml"
       }
     ],
     "outputs": [],
