@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-177 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+185 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -43,6 +43,14 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- Import fast-check 5 by namespace and wait for property checks before tests finish ([649d740b9d](https://github.com/smithersai/smithers/commit/649d740b9d4f234b8d8cad69c308bf194e5183a0))
+- Account for the last nested Bun command retaining one shell on Linux ([d81458119d](https://github.com/smithersai/smithers/commit/d81458119d453dc0d5693c09b2f62e0f8c70136a))
+- Await fast-check samples and verify every generated input reaches the browser and directory tests ([b6b548c4ef](https://github.com/smithersai/smithers/commit/b6b548c4ef4f8511a1e9eb54c14ee2088f39b986))
+- **test(sh):** verify platform workflows and production invariants ([f7f8cd5e32](https://github.com/smithersai/smithers/commit/f7f8cd5e32f5881678c4caba915b46f2aa467950))
+- Validate predictive benchmark reports and measure a complete review verdict ([5a3a261a53](https://github.com/smithersai/smithers/commit/5a3a261a53b8456d272ad4bdcd523eb00bb437fc))
+- Scope coding and journal note lookups to the bank that owns the note ([c708d4c7ad](https://github.com/smithersai/smithers/commit/c708d4c7ad19554245bc045446a00094b62bf0dc))
+- Check ecosystem links against the main site directory and include the SWE-bench package in its catalog ([0202ae1855](https://github.com/smithersai/smithers/commit/0202ae18554de6837632884d10e3283efd29cc49))
+- Reuse the public Overview type in the state reader and satisfy repository flow lint ([fcc06d1849](https://github.com/smithersai/smithers/commit/fcc06d18490840d8b4291b9020d9ec30ca7f3a2a))
 - Link failed Actions steps before a running job ends without changing its verdict ([f3f2d11c4d](https://github.com/smithersai/smithers/commit/f3f2d11c4d6ad4b37bb38e2aec325d7021068419))
 - Check MCP argument forwarding independently of the platform Git executable path ([a9d99f1a09](https://github.com/smithersai/smithers/commit/a9d99f1a097dcde72f5ea05a63b15caaef4fab3c))
 - Refresh the UI presentation bundle for React 19.3.1 and restore the test clock after DST checks ([6165d10d5b](https://github.com/smithersai/smithers/commit/6165d10d5bee723aa650d4edce5c84193723764c))
