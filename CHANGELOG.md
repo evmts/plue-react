@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-214 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+215 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -43,6 +43,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- **evidence:** compare 40 sources in an overview and recognize coverage thresholds ([654166f70f](https://github.com/smithersai/smithers/commit/654166f70fa59b8d6170cdcace7b7ec01ec493c9))
 - 🧪 platform-node: cover stalled and defective SFS daemon cleanup ([d5f1f37f05](https://github.com/smithersai/smithers/commit/d5f1f37f05a1e0c885d90be05720185ac450ec9b))
 - **flows:** await fast-check 5 properties and remove redundant pattern casts ([29db3a35e6](https://github.com/smithersai/smithers/commit/29db3a35e66a06bb2d9f86d5b70f04f8f8642154))
 - **ci:** bound Git probes and stop stalled workspace command groups after one hour ([2bad909f6c](https://github.com/smithersai/smithers/commit/2bad909f6c9a3813e857a55baa0aa7ffeaa9dd31))
