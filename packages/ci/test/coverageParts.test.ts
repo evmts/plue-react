@@ -11,6 +11,7 @@ import cli from "../vitest.part-cli.config.ts"
 import native from "../vitest.part-native.config.ts"
 import replay from "../vitest.part-replay.config.ts"
 import rest from "../vitest.part-rest.config.ts"
+import { missedLocations } from "../vitest.shortfall.ts"
 
 const root = join(import.meta.dirname, "..")
 const sources = (readdirSync(join(root, "src"), { recursive: true, withFileTypes: true }))
@@ -51,5 +52,48 @@ describe("the four parts of //packages/ci:test", () => {
     }
     expect(coverage(rest).include).toEqual(["src/**"])
     expect(coverage(rest).exclude.filter((pattern) => pattern.startsWith("src/"))).toEqual(Object.values(held).flat())
+  })
+})
+
+describe("coverage shortfall locations", () => {
+  const at = (line: number, column = 0) => ({ start: { line, column } })
+  const empty = { f: {}, fnMap: {}, b: {}, branchMap: {}, s: {}, statementMap: {} }
+
+  it("points to an uncalled function even when every statement on the line ran", () => {
+    expect(missedLocations({
+      ...empty,
+      f: { outer: 1, callback: 0 },
+      fnMap: { outer: { loc: at(10) }, callback: { decl: at(10, 19), loc: at(10, 25) } },
+      s: { return: 1 },
+      statementMap: { return: at(10) }
+    })).toBe(" Missing functions 10:20.")
+  })
+
+  it("uses only missed arms and falls back to the parent for an implicit else", () => {
+    expect(missedLocations({
+      ...empty,
+      b: { first: [1, 0], next: [0, 1] },
+      branchMap: {
+        first: { loc: at(11, 4), locations: [at(11, 11), { start: {} }] },
+        next: { loc: at(9), locations: [at(9, 2), at(9, 7)] }
+      }
+    })).toBe(" Missing branches 9:3, 11:5.")
+  })
+
+  it("sorts and deduplicates locations before limiting each measure", () => {
+    const lines = [100, 5, 4, 4, 6, 2, 7]
+    expect(missedLocations({
+      ...empty,
+      s: Object.fromEntries(lines.map((_, i) => [i, 0])),
+      statementMap: Object.fromEntries(lines.map((line, i) => [i, at(line)]))
+    })).toBe(" Missing statements 2:1, 4:1, 5:1, 6:1, 7:1 (+1 more).")
+  })
+
+  it("omits missing locations and never invents a line or column", () => {
+    expect(missedLocations(undefined)).toBe("")
+    expect(missedLocations(empty)).toBe("")
+    expect(missedLocations({ ...empty, f: { lost: 0 } })).toBe("")
+    expect(missedLocations({ ...empty, s: { one: 0 }, statementMap: { one: { start: { line: 1 } } } }))
+      .toBe(" Missing statements 1.")
   })
 })
