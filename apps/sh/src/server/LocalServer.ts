@@ -75,7 +75,7 @@ const makeDiskAssetsFetcher = (distDir: string): SiteFetcher => {
         return new Response("Bad request", { status: 400 })
       }
       // Match Cloudflare Assets’ extensionless HTML route in the local server.
-      const page = /^\/(pricing|open-source)\/?$/.exec(decoded)
+      const page = /^\/(pricing|open-source|agents)\/?$/.exec(decoded)
       const rel = page ? page[1] + ".html" : decoded.replace(/^\/+/, "") || "index.html"
       const target = resolve(root, rel)
       if ((target !== root && !target.startsWith(root + sep)) || !existsSync(target) || statSync(target).isDirectory()) {

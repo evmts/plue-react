@@ -1,0 +1,67 @@
+// Library catalog: run an agent loop with tools. This personal seat has no
+// repository, terminal, network or other tools. Only its sandbox evaluates cells.
+import { Agent, AgentAction, Budget, QuotaPolicy } from "@smthrs/agent"
+import { Action, Flow, Interpreter } from "@smthrs/flow"
+import { Evaluator } from "@smthrs/model"
+import { Node } from "@smthrs/plan"
+import { Registry } from "@smthrs/registry"
+import { Effect, Layer, Option, Schema } from "effect"
+import type { Seat } from "../ModelSeats.vibe"
+import { seats } from "../flows/TodoAgent.vibe"
+
+const payload = {
+  task: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2000)),
+  instructions: Schema.String.check(Schema.isMaxLength(1000)),
+  style: Schema.Literals(["concise", "detailed"]),
+  mode: Schema.Literals(["answer", "workflow"]),
+}
+export const Task = Schema.Struct(payload)
+export const Answer = Schema.Struct({ answer: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(3500)) })
+export const prompt = (input: typeof Task.Type) => [
+  "Your instructions: " + input.instructions,
+  "Request: " + input.task,
+  input.mode === "workflow"
+    ? "Design a " + input.style + " Smithers workflow. In answer give 2 to 8 short steps, one per line, starting each with Agent:, Tool:, Approval: or Output:. End with Output:. Write instructions, never execute them."
+    : "Give a " + input.style + " answer within 3500 characters.",
+].join("\n")
+
+const step = AgentAction.make("personal/Respond", {
+  payload,
+  output: Answer,
+  seat: "agent",
+  system: ["Help with the user's task using only supplied information. Do not claim access to files or external tools."],
+  prompt,
+  maxFrames: 3,
+  timeout: "90 seconds",
+})
+export const Respond = Flow.make("personal/Session", {
+  payload,
+  success: Answer,
+  modelInvocable: false,
+  error: AgentAction.AgentFailure,
+  body: Node.capture({ respond: step.name }, (input) => step.call(input)),
+})
+
+export const execution = (person: string, id: string) => "personal-agent:" + encodeURIComponent(person) + ":" + id
+export const owner = (executionId: string) => effect {
+  const match = /^personal-agent:([^:]+):[0-9a-f-]{36}$/.exec(executionId)
+  if (!match) return Option.none<{ personId: string; deploymentPays: boolean }>()
+  return Option.some({ personId: try Effect.try(() => decodeURIComponent(match[1]!)), deploymentPays: false })
+}
+
+export const registration = (seat: Seat) =>
+  Interpreter.layerWithImplementations(Respond, step.layer)
+    |> Layer.provide(%, AgentAction.layerHost({
+      registry: Registry.makeNoop({
+        list: () => Effect.succeed([]),
+        visible: () => Effect.succeed([]),
+        getOption: () => Effect.succeedNone,
+      }),
+      limits: { calls: 1 },
+      capabilityEnvelope: [],
+      maxFrames: 3,
+    }))
+    |> Layer.provide(%, Layer.merge(seats(seat), Agent.layer))
+    |> Layer.provide(%, Layer.merge(QuotaPolicy.layerDefault(), Budget.layerUnbounded()))
+    |> Layer.provide(%, Evaluator.layerUnavailable())
+    |> Layer.provideMerge(%, Action.layerImplementations)

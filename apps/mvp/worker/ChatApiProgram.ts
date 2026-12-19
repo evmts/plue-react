@@ -1,3 +1,4 @@
+import * as AgentApi from "./personal/AgentApi.vibe"
 import { GitHub } from "@smthrs/integrations"
 import * as AuthBroker from "./AuthBroker.vibe"
 import * as GitHubConnection from "./GitHubConnection.vibe"
@@ -430,6 +431,10 @@ const configuredProgram = (options: ProgramOptions, { repoFlows, hostedPerHour, 
     // (docs/features/actions.md): the engine's own read of it, from the engine's schema, and its row of the engine's
     // change feed through Electric. A Member steers a TODO's agent by admitting a message to the run's queue in the same
     // schema (docs/features/runs.md#steering), and stops a repository's run on its Durable Object.
+    const personalAgent = AgentApi.make(Layer.unwrap(
+      Effect.map(hyperdrive.connectionString,
+        (url) => ExecutionHost.readDatabase(Redacted.value(url), ExecutionHost.ENGINE_SCHEMA))
+    ))
     const remoteRuns = yield* RemoteRuns.make(database, {
       database: Layer.unwrap(
         Effect.map(
@@ -839,6 +844,13 @@ const configuredProgram = (options: ProgramOptions, { repoFlows, hostedPerHour, 
                   Effect.provideService(Flows.FlowStarter, starter),
                   Effect.provideService(SecretKeys, secretKeys),
                   Effect.provide(signedIn)
+                )
+              }
+              if (path === AgentApi.path) {
+                return yield* personalAgent.pipe(
+                  Effect.provideService(Flows.FlowStarter, starter),
+                  Effect.provide(personalModels),
+                  Effect.provide(signedIn),
                 )
               }
               if (PersonalApi.handles(path)) {

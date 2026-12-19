@@ -1,5 +1,5 @@
 import { caption, lanes, types } from "./flow.mjs"
-import { describe, generate } from "./generate.mjs"
+import { describe, generate, proposal as planFromAgent } from "./generate.mjs"
 import { esc, icon } from "./icons.mjs"
 import { modelNotice } from "./playback.mjs"
 
@@ -28,6 +28,8 @@ export function compose(cards, load) {
     <div class="examples">${["Weekly digest", "Pull request", "Revision loop"].map((name, i) => `<button data-example="${i}">${name}</button>`).join("")}</div>
     <label class="check"><input type="checkbox" id="use-model"> Use local AI to plan the steps</label>
     <div class="model-info" hidden>${modelNotice()}</div>
+    <button type="button" id="use-cloud-agent" class="btn">Choose a saved Smithers agent ↗</button>
+    <p class="muted">Review the request in Smithers Agents before running it. Only your description is shared with the agent.</p>
     <div id="proposal"></div>
     <p id="generate-status" role="status"></p>
     <div class="foot">
@@ -36,8 +38,37 @@ export function compose(cards, load) {
     </div>`
   const prompt = find("#description"), create = find("#generate"), use = find("#use-draft")
   const proposal = find("#proposal"), status = find("#generate-status"), ai = find("#use-model")
-  let draft, pending
+  let draft, pending, agentWindow, requested
+  const agents = "https://smithers.sh"
+  const review = flow => {
+    draft = flow
+    proposal.innerHTML = outline([draft.trigger, ...draft.steps])
+    status.textContent = "Review these steps before replacing your current draft. You can undo the change."
+    use.hidden = false
+    create.classList.remove("primary")
+  }
+  const receive = event => {
+    if (!agentWindow || event.source !== agentWindow || event.origin !== agents || !dialog.open || requested !== prompt.value.trim()) return
+    if (event.data?.type === "agent-ready") {
+      agentWindow.postMessage({ type: "flows-request", task: requested }, agents)
+    } else if (event.data?.type === "agent-plan" && typeof event.data.plan === "string" && event.data.plan.length <= 3500) {
+      agentWindow = undefined
+      try { review(planFromAgent(describe(requested), event.data.plan)) }
+      catch { status.textContent = "No usable steps came back. Try a shorter request or generate a draft here." }
+    }
+  }
+  window.addEventListener("message", receive)
+  find("#use-cloud-agent").onclick = () => {
+    reset()
+    requested = prompt.value.trim()
+    if (!requested) { status.textContent = "Describe the workflow first."; prompt.focus(); return }
+    agentWindow = window.open(agents + "/agents#" + location.origin, "_blank", "popup,width=720,height=780")
+    status.textContent = agentWindow
+      ? "Choose an agent and send back its plan. If you need to sign in, reopen the agent after signing in."
+      : "Allow pop-ups for this site to choose a saved agent."
+  }
   const reset = () => {
+    agentWindow = undefined
     draft = undefined
     use.hidden = true
     create.classList.add("primary")
@@ -47,6 +78,7 @@ export function compose(cards, load) {
   }
   const busy = value => {
     if (!dialog.contains(create)) return
+    find("#use-cloud-agent").disabled = value
     for (const field of dialog.querySelectorAll("input, textarea, [data-example]")) {
       if (!field.matches(".cache")) field.disabled = value
     }
@@ -77,10 +109,7 @@ export function compose(cards, load) {
         draft = await generate(text, { execute, signal, cache: find(".cache").checked, progress })
       } else draft = describe(text, cards)
       signal.throwIfAborted()
-      proposal.innerHTML = outline([draft.trigger, ...draft.steps])
-      status.textContent = "Review these steps before replacing your current draft. You can undo the change."
-      use.hidden = false
-      create.classList.remove("primary")
+      review(draft)
     } catch (error) {
       status.textContent = signal.aborted ? "Stopped" : String(error?.message ?? error)
     } finally {
@@ -94,6 +123,7 @@ export function compose(cards, load) {
     load(draft)
   }
   dialog.onclose = () => {
+    window.removeEventListener("message", receive)
     pending?.abort()
     dialog.replaceChildren()
   }

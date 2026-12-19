@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'; form-action 'self'">
+  <title>Smithers Agents</title>
+  <style>
+    :root { color-scheme: light dark; --accent: light-dark(#226354,#9bdbc8); --line: light-dark(#bbc9c4,#49625c); }
+    body { margin: auto; padding: 2rem 1rem; max-width: 42rem; background: light-dark(#f7f4ee,#0d1514); color: light-dark(#1c2624,#e3ebe8); font: 1rem/1.5 system-ui,sans-serif; }
+    h1 { font-size: clamp(2rem,7vw,3.2rem); line-height: 1.1; letter-spacing: -.04em; }
+    h2 { font-size: 1.25rem; }
+    p { overflow-wrap: anywhere; }
+    a { color: var(--accent); }
+    label,summary { display: block; font-weight: 600; margin-top: 1rem; }
+    summary { display: list-item; cursor: pointer; color: var(--accent); }
+    select,input,textarea,button,.action { box-sizing: border-box; padding: .75rem; font: inherit; border: 1px solid var(--line); border-radius: .55rem; margin-top: .4rem; }
+    input,textarea,select { display: block; width: 100%; background: light-dark(white,#131f1d); color: inherit; font-weight: 400; }
+    button,.action { display: inline-block; color: inherit; background: transparent; cursor: pointer; }
+    .primary,.action { background: var(--accent); color: light-dark(white,#0d1514); text-decoration: none; font-weight: 600; }
+    :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+    button:disabled { opacity: .55; cursor: default; }
+    [hidden] { display: none !important; }
+    #answer { white-space: pre-wrap; padding: 1rem; background: light-dark(white,#131f1d); }
+    #status { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <nav><a href="/">Smithers</a> / Agents</nav>
+  <main>
+    <h1>Smithers Agents</h1>
+    <p>Give an agent a task using your connected model. It can reason over text you provide in an isolated session. It has no access to files or external tools.</p>
+    <p id="status" role="status">Checking your account…</p>
+    <a class="action" id="login" href="/auth/github?returnTo=%2Fagents" hidden>Sign in with GitHub</a>
+    <p id="setup" hidden>In Smithers settings, open <strong>Your model</strong> and activate an API connection for your agent model. Reload this page when ready. <a href="/docs/settings/" target="_blank" rel="noreferrer">Model setup guide</a></p>
+    <section id="workspace" hidden>
+      <p id="identity"></p>
+      <label>Saved agent<select id="profiles"></select></label>
+      <details id="settings">
+        <summary>Configure agent</summary>
+        <label>Name<input id="name" maxlength="60" required></label>
+        <label>Instructions<textarea id="instructions" maxlength="1000" rows="4" placeholder="For example, flag risks and suggest one way to test each change."></textarea></label>
+        <label>Answer style<select id="style"><option value="concise">Concise</option><option value="detailed">Detailed</option></select></label>
+        <p>Profiles stay in this browser under your account. Leave credentials and private data out of instructions and requests.</p>
+        <button id="save">Save agent</button>
+        <button id="remove">Remove agent</button>
+      </details>
+      <label>Task<textarea id="task" rows="5" maxlength="2000" placeholder="What would you like help with?"></textarea></label>
+      <p id="notice">Your provider may charge for model use. Each task starts a fresh session.</p>
+      <button id="run" class="primary" disabled>Run task</button>
+      <button id="resume" hidden>Check result</button>
+      <p id="answer" hidden></p>
+      <button id="send" hidden>Send draft to Flows</button>
+    </section>
+  </main>
+  <script type="module" src="/src/ui/Agents.ts"></script>
+</body>
+</html>
+

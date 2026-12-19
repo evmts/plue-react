@@ -176,6 +176,39 @@ describe("HTTP Router, Client SDK, and @effect/ui Routes", () => {
     expect(session.user.role).toBe("maintainer")
   })
 
+  it("only forwards same-origin JSON agent requests with a cookie and no delegated credentials", async () => {
+    const received: Request[] = []
+    const { fetchImpl } = makeTestApp({
+      ...auth, allowDevLogin: false,
+      chatApi: { fetch: async input => {
+        const request = input instanceof Request ? input : new Request(input)
+        if (new URL(request.url).pathname === "/api/auth/session") {
+          return Response.json(request.headers.has("cookie")
+            ? { signedIn: true, personId: "42", login: "will", role: "admin" }
+            : { signedIn: false, available: true })
+        }
+        received.push(request)
+        return Response.json({ state: "starting" }, { status: 202 })
+      } },
+    })
+    const send = (headers: Record<string, string>) =>
+      fetchImpl("https://smithers.sh/api/me/agent?ignored=true", { method: "POST", headers, body: '{"op":"status"}' })
+    const base = { origin: "https://smithers.sh", cookie: "host_sess=valid", "content-type": "application/json" }
+    expect((await send({ origin: base.origin })).status).toBe(401)
+    for (const invalid of [
+      { ...base, origin: "https://other.example" }, { ...base, origin: "" },
+      { ...base, "content-type": "text/plain" }, { ...base, "sec-fetch-site": "cross-site" },
+    ]) expect((await send(invalid)).status).toBe(403)
+    expect((await send({ ...base, authorization: "Bearer invalid" })).ok).toBe(false)
+    expect(received).toHaveLength(0)
+    expect((await send({ ...base, "x-actor": "forged" })).status).toBe(202)
+    expect(received).toHaveLength(1)
+    expect(received[0]!.url).toBe("https://smithers.sh/api/me/agent")
+    expect(received[0]!.headers.get("cookie")).toBe(base.cookie)
+    expect(received[0]!.headers.has("x-actor")).toBe(false)
+    expect(await received[0]!.json()).toEqual({ op: "status" })
+  })
+
   it("serves delegated sandbox operations and rejects unverified changesets and person-only merge", async () => {
     const { fetchImpl } = makeTestApp()
 

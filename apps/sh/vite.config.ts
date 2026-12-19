@@ -70,6 +70,7 @@ export default defineConfig({
           input: {
             index: resolve(import.meta.dirname, "index.html"),
             ci: resolve(import.meta.dirname, "ci.html"),
+            agents: resolve(import.meta.dirname, "agents.html"),
             directory: resolve(import.meta.dirname, "open-source.html"),
             pricing: resolve(import.meta.dirname, "pricing.html"),
           },

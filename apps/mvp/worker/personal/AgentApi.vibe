@@ -1,0 +1,72 @@
+import { EngineStore } from "@smthrs/flows"
+import { Effect, Layer, Option, Predicate, Schema } from "effect"
+import { HttpServerRequest, HttpServerResponse } from "effect/http"
+import type { SqlClient } from "effect/sql"
+import { Sessions } from "../Actor.vibe"
+import { readBounded } from "../Body.vibe"
+import * as ModelTiers from "../ModelTiers.vibe"
+import { FlowStarter } from "../Flows.vibe"
+import { Answer, execution, Respond, Task } from "./AgentSession.vibe"
+import { PersonalModels, PersonalModelUnusable } from "./Models.vibe"
+
+export const path = "/api/me/agent"
+const id = Schema.String.check(Schema.isPattern(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/))
+const message = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Union([
+  Schema.Struct({ op: Schema.Literal("status"), user: Schema.String }),
+  Schema.Struct({ op: Schema.Literal("start"), user: Schema.String, id, input: Task }),
+  Schema.Struct({ op: Schema.Literal("read"), user: Schema.String, id }),
+])))
+const answer = Schema.decodeUnknownOption(Schema.fromJsonString(Answer))
+const reply = (status: number, body: object) =>
+  HttpServerResponse.jsonUnsafe(body, { status, headers: { "cache-control": "no-store" } })
+const unavailable = () => reply(503, { code: "unavailable" })
+
+// Never accept an execution id, a provider, an access token or a model from a
+// client. The same cookie owner must be present for each start and each read.
+export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) => {
+  const inspection = EngineStore.RunInspection.layerWith({ flows: [Respond] })
+  return (effect {
+    const request = try HttpServerRequest.HttpServerRequest
+    if (request.method !== "POST") return reply(405, { code: "method" })
+    if (request.headers["content-type"]?.split(";")[0]?.trim().toLowerCase() !== "application/json") return reply(415, { code: "type" })
+    const session = (try Sessions).resolveCookie
+    if (!session) return unavailable()
+    const actor = try session
+    if (Option.isNone(actor)) return reply(401, { code: "authentication" })
+    if (actor.value.act !== undefined) return reply(403, { code: "forbidden" })
+    const person = actor.value.subject.id
+    const body = try (readBounded(request, 16_384) |> Effect.flatMap(%, message) |> Effect.option(%))
+    if (Option.isNone(body)) return reply(400, { code: "invalid" })
+    if (body.value.user !== "gh:" + person) return reply(403, { code: "changed" })
+    const command = body.value
+    if (command.op === "read") {
+      const result = try (Effect.flatMap(EngineStore.RunInspection.RunInspection,
+        (runs) => runs.inspect(execution(person, command.id), { limit: 1 }))
+        |> Effect.provide(%, inspection)
+        |> Effect.provide(%, database)
+        |> Effect.result(%))
+      if (result._tag === "Failure") {
+        if (Predicate.isTagged(result.failure, "@smthrs/engine-store/RunNotFound")) return reply(202, { state: "starting" })
+        return unavailable()
+      }
+      const { run } = result.success
+      if (run.flowName !== Respond.name) return unavailable()
+      if (run.status !== "completed") return reply(200, { state: run.status })
+      const output = answer(run.result?.text)
+      if (Option.isNone(output) || run.result?.clipped) return reply(502, { code: "invalid_answer" })
+      return reply(200, { state: "completed", answer: output.value.answer })
+    }
+    const tiers = try (ModelTiers.roleTiers |> Effect.orElseSucceed(%, () => ModelTiers.ROLE_TIERS))
+    const model = try ((try PersonalModels).open(person, tiers.agent.tier)
+      |> Effect.catch(%, (error) => error instanceof PersonalModelUnusable ? Effect.succeedNone : Effect.fail(error)))
+    if (Option.isNone(model)) return reply(409, { code: "connect" })
+    if (command.op === "status") return reply(200, { connected: true })
+    if (!command.input.task.trim()) return reply(400, { code: "invalid" })
+    const started = try ((try FlowStarter).start(Respond, {
+      executionId: execution(person, command.id), payload: command.input,
+    }) |> Effect.result(%))
+    if (started._tag === "Failure") return unavailable()
+    return reply(202, { state: "starting" })
+  }) |> Effect.catchCause(%, () => Effect.succeed(unavailable()))
+    |> Effect.withSpan(%, "personal_agent.request", { kind: "server" })
+}

@@ -31,8 +31,8 @@ export const PROJECTS = [
     icon: "M2 12h3l3-8 4 16 4-16 3 8h3",
   },
   {
-    id: "agent", name: "Smithers Agents", href: "/docs/local-quickstart/",
-    description: "Build agents with tools and human approvals.",
+    id: "agent", name: "Smithers Agents", href: "/agents",
+    description: "Configure an agent for your connected model.",
     icon: "M8 4V2h8v2M5 7h14v13H5zM2 11v5m20-5v5M9 12v2m6-2v2",
   },
   {

@@ -383,7 +383,7 @@ export const local = effect <E, R>(
   // What the database layer needs, and the people's own models, captured here, so a model call needs nothing of its
   // caller.
   const context = try Effect.context<R | PersonalModels>()
-  return (role: ModelRole, starter?: FlowStarter["Service"], owner?: Owner<R>) => {
+  return (role: ModelRole, starter?: FlowStarter["Service"], owner?: Owner<R>, personalOnly = false) => {
     // Keep the historical route identity so already sealed model calls remain replayable.
     const prepare = ModelProxy.prepare({ url: `/api/model/${role}` })
     const call = (request: ModelRequest.ModelRequest, executionId: string | undefined) =>
@@ -406,11 +406,14 @@ export const local = effect <E, R>(
             |> mapError(%, () =>
               new ModelError.ModelError({ code: "provider_internal", message: "Smithers can't reach its database." })
             ))
+        // A personal session has no deployment seat, even if a host lost
+        // the execution context or resolved an eligible deployment member.
+        if (personalOnly && Option.isNone(owned)) throw refusedCall(hostedOff)
         const admission = { requestId: invocationId, invocationId, requestBytes: encoded.body.byteLength }
         const admitted = try (admit(
           role,
           Option.getOrUndefined(Option.map(owned, (run) => run.personId)),
-          Option.match(owned, { onNone: () => true, onSome: (run) => run.deploymentPays }),
+          !personalOnly && Option.match(owned, { onNone: () => true, onSome: (run) => run.deploymentPays }),
         )(request, admission)
           |> mapError(%, refusedCall))
         const { prepared, own } = admitted

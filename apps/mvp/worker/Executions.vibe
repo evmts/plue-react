@@ -1,3 +1,4 @@
+import * as AgentSession from "./personal/AgentSession.vibe"
 import * as CiPerformance from "./flows/CiPerformance.vibe"
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { Logger } from "@smthrs/observability"
@@ -452,9 +453,15 @@ const object = <E, R>(
         ), appDatabase), appDatabase, billing, alertChannels, sales.enabled)
         // Use the deployment's metered seat only. This never looks up a
         // customer's model or sends a checkout or run log to the judge.
-        const base = ExecutionHost.withCiPerformance(core, Effect.map(flowStarter, (started) =>
+        const monitored = ExecutionHost.withCiPerformance(core, Effect.map(flowStarter, (started) =>
           CiPerformance.registration(seats("judge", started))
         ))
+        const base = {
+          flows: [...monitored.flows, AgentSession.Respond],
+          registration: Layer.merge(monitored.registration,
+            AgentSession.registration(seats("agent", undefined, AgentSession.owner, true))
+              |> Layer.provide(%, AgentSandbox.defaults)),
+        }
         // A person's write whose GitHub token is about to expire starts the session's `auth/RecheckRole` on its own
         // object, the one redeemer of the refresh token, with the execution's own runtime context. Triage and a head's
         // review run on the `judge` and `review` roles, admitted and metered as the endpoint's calls are: triage's on

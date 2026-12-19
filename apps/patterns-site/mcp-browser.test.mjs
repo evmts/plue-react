@@ -236,6 +236,19 @@ test("agent connects to live browser studio via MCP, authors workflows, controls
   assert.ok(await setup.isHidden())
   assert.equal(state.payload.name, "Pull request review")
 
+  // The connected client may suggest a task. It cannot select a private
+  // profile or cause a cloud model call by opening the composer.
+  const agentRequest = await callTool(host.url, "ui_control", {
+    action: "open_dialog", dialog: "composer", description: "Plan a launch"
+  }, { token })
+  assert.equal(agentRequest.isError, false)
+  assert.equal(await page.locator("#description").inputValue(), "Plan a launch")
+  assert.equal(await page.locator("#use-cloud-agent").isVisible(), true)
+  assert.equal(page.context().pages().length, 1)
+  assert.equal(await page.locator("#use-draft").isVisible(), false)
+  await callTool(host.url, "ui_control", { action: "close_dialog" }, { token })
+  assert.equal(await page.locator("#name").inputValue(), "Pull request review")
+
   const program = { code: 'return flow("Evidence", ["Logs", "Tests"].map(name => block("agent", name)))' }
   const preview = await callTool(host.url, "author_flow", program, { token })
   assert.equal(preview.payload.appliedToStudio, false)

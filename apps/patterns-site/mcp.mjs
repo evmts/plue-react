@@ -133,7 +133,7 @@ const HEADLESS_TOOLS = [
   },
   {
     name: "create_workflow",
-    description: "Create a validated Patterns workflow from a natural-language description, a catalog pattern name, a starter template, or an explicit flow object. In a live studio session this replaces the canvas flow as one undoable step unless applyToStudio is false.",
+    description: "Create a validated Smithers workflow from a natural-language description, a catalog pattern name, a starter template, or an explicit flow object. In a live studio session this replaces the canvas flow as one undoable step unless applyToStudio is false.",
     inputSchema: {
       type: "object",
       properties: {
@@ -421,7 +421,7 @@ const SESSION_TOOLS = [
         },
         search: { type: "string", description: "For open_dialog 'guide': prefill the pattern search box." },
         category: { type: "string", enum: ["all", "primitive", "composite", "recipe"], description: "For open_dialog 'guide': activate a category filter." },
-        description: { type: "string", description: "For open_dialog 'composer': prefill the flow description." },
+        description: { type: "string", description: "For open_dialog 'composer': prefill the flow description. The person can then choose a saved Smithers agent, review the request and approve sending the plan back." },
         query: { type: "string", description: "For search_library: filter query for the left block library." },
         message: { type: "string", description: "For notify: short status toast to show." },
         input: { type: "string", description: "For run_workflow: trigger input text to run with." },
