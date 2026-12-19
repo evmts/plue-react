@@ -181,6 +181,21 @@ test("Latitude classifies the land's typecheck as light, so it needs no heavy-te
   assert.equal(light("pnpm", "exec", "vitest", "run"), "0")
 })
 
+// A failure in an earlier project stops the typecheck chain. Later warnings
+// can push the actual error out of the last 2 KB of compiler output.
+function probeDiagnostics(output) {
+  const errors = output.split(/\r?\n/).filter((line) => /\berror (?:TS|EK)\d+:/.test(line))
+  return errors.length ? errors.join("\n").slice(0, 2000) : output.slice(-2000)
+}
+
+test("probe diagnostics keep compiler errors ahead of trailing warnings and bound fallback logs", () => {
+  const errors = ["src/a.ts(4,2): error TS2345: bad argument", "src/b.vibe(1,1): error EK1234: invalid"]
+  const warnings = "src/a.vibe(2,1): warning EK4832: declaration\n".repeat(100)
+  assert.equal(probeDiagnostics([...errors, warnings].join("\r\n")), errors.join("\n"))
+  assert.equal(probeDiagnostics(warnings + "command missing"), (warnings + "command missing").slice(-2000))
+  assert.equal(probeDiagnostics(errors[0].repeat(200)).length, 2000)
+})
+
 // The real compiler, not a stand-in: each of the four projects must fail on its own error.
 const app = resolve(import.meta.dirname, "../../../apps/mvp")
 const probes = [
@@ -197,7 +212,7 @@ test("pnpm typecheck fails on an error in each project, including Promise.withRe
       const result = spawnSync("sh", ["-c", command], { cwd: app, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 10 * 60 * 1000 })
       const output = result.stdout + result.stderr
       assert.match(output, /SMITHERS_TYPECHECK_EXIT=[1-9]/, `${path} did not fail the typecheck`)
-      assert.ok(output.includes(path.split("/").pop()), `${path} is not named in:\n${output.slice(-2000)}`)
+      assert.ok(output.includes(path.split("/").pop()), `${path} is not named in:\n${probeDiagnostics(output)}`)
     } finally { rmSync(join(app, path), { force: true }) }
   }
 })
