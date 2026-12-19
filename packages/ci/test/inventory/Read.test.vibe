@@ -628,6 +628,28 @@ jobs:
       })
     })
 
+  it.effect("applies a package turbo.jsonc override to the root CI group", () =>
+    effect {
+      const root = try repository({
+        "package.json": '{"workspaces":["packages/*"]}',
+        "turbo.json": '{"tasks":{"build":{},"watch":{"tags":["ci"]},"lint":{"tags":["ci"]}}}',
+        "packages/app/package.json": '{"name":"app"}',
+        "packages/app/turbo.jsonc": `{
+          "extends": ["//"],
+          "tasks": {
+            "build": { "tags": ["ci"] },
+            "watch": { "persistent": true },
+            "lint": { "tags": ["local"] },
+          }
+        }`
+      })
+      const result = try read(root)
+      try Effect.try(() => {
+        expect(result.jobs.find((job) => job.id === "turbo.json:ci")?.needs).toEqual(["turbo.json:build"])
+        expect(result.jobs.find((job) => job.id === "turbo.json:watch")?.unsupported[0]?.feature).toBe("long-running")
+      })
+    })
+
   it.effect("finds deep packages through overlapping globstars and keeps package turbo.jsonc", () =>
     effect {
       const directory = ["packages", ...Array<string>(15).fill("deep")].join("/")

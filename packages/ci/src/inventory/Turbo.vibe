@@ -30,8 +30,7 @@ export const isPackageTurboOverride = (text: string): boolean => {
   return extendsList !== undefined && extendsList.includes("//")
 }
 
-const tagsOf = (raw: unknown): ReadonlyArray<string> =>
-  isRecord(raw) ? asStrings(raw["tags"]) ?? [] : []
+const tagsOf = (task: Record<string, unknown>): ReadonlyArray<string> => asStrings(task["tags"]) ?? []
 
 /**
  * Reads the root Turborepo file, which may hold comments, along with any valid
@@ -57,9 +56,9 @@ export const readTurbo = (
   if (config === undefined) return fileProblem(file, "malformed-file", "it is not a JSON object")
   const rootTasks = config["tasks"] ?? config["pipeline"]
   if (!isRecord(rootTasks)) return fileProblem(file, "malformed-file", "it has no tasks")
-  const mergedTasks: Record<string, Record<string, unknown>> = {}
+  const mergedTasks = new Map<string, Record<string, unknown>>()
   for (const [name, raw] of Object.entries(rootTasks)) {
-    mergedTasks[name] = isRecord(raw) ? { ...raw } : {}
+    mergedTasks.set(name, isRecord(raw) ? { ...raw } : {})
   }
   for (const [, overrideText] of packageOverrides) {
     const parsed = parseJsoncObject(overrideText)
@@ -67,7 +66,7 @@ export const readTurbo = (
     if (!isRecord(tasks)) continue
     for (const [name, raw] of Object.entries(tasks)) {
       if (!isRecord(raw)) continue
-      const existing = mergedTasks[name]
+      const existing = mergedTasks.get(name)
       if (existing === undefined) continue
       const rawTags = asStrings(raw["tags"])
       if (rawTags !== undefined) {
@@ -79,7 +78,7 @@ export const readTurbo = (
     }
   }
   const ciTaggedIds: Array<string> = []
-  const jobs = Object.entries(mergedTasks).map(([name, task]) => {
+  const jobs = Array.from(mergedTasks, ([name, task]) => {
     const dependsOn = asStrings(task["dependsOn"] ?? []) ?? []
     const id = `${file}:${name}`
     const job = draft({
@@ -87,7 +86,7 @@ export const readTurbo = (
       source: "turbo",
       file,
       name,
-      needs: dependsOn.filter((need) => Object.hasOwn(mergedTasks, need)).map((need) => `${file}:${need}`)
+      needs: dependsOn.filter((need) => mergedTasks.has(need)).map((need) => `${file}:${need}`)
     })
     if (task["persistent"] === true) {
       note(job, longRunning, `task ${name} keeps running until it is stopped`)
@@ -100,7 +99,7 @@ export const readTurbo = (
     addStep(job, { where: `task ${name}`, command: `${runner.exec} turbo run ${shellQuote(name)}` })
     return job
   })
-  if (ciTaggedIds.length > 0 && !Object.hasOwn(mergedTasks, ciEntry)) {
+  if (ciTaggedIds.length > 0 && !mergedTasks.has(ciEntry)) {
     jobs.push(draft({
       id: `${file}:${ciEntry}`,
       source: "turbo",

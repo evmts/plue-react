@@ -227,6 +227,32 @@ describe("readTurbo", () => {
     expect(readTurbo("turbo.json", `{"pipeline":{"lint":{}}}`, bun).jobs[0]?.name).toBe("lint")
   })
 
+  it("ignores malformed and unknown overrides and reads the older package pipeline key", () => {
+    const { jobs } = readTurbo("turbo.json", `{"tasks":{"build":{},"lint":{"tags":["ci"]}}}`, bun, [
+      ["packages/a/turbo.json", "{ broken"],
+      ["packages/b/turbo.json", `{"extends":["//"],"tasks":{"lint":null,"other":{"tags":["ci"]}}}`],
+      ["packages/c/turbo.json", `{"extends":["//"],"pipeline":{"build":{"tags":["ci"]}}}`]
+    ])
+    expect(jobs.map((job) => job.name)).toEqual(["build", "lint", "ci"])
+    expect(jobs.find((job) => job.name === "ci")?.needs).toEqual(["turbo.json:build", "turbo.json:lint"])
+  })
+
+  it("keeps an explicit ci task and its declared dependencies in root order", () => {
+    const { jobs } = readTurbo(
+      "turbo.json",
+      `{
+      "tasks": {
+        "constructor": {},
+        "ci": { "dependsOn": ["constructor", "missing"] },
+        "lint": { "tags": ["ci"] }
+      }
+    }`,
+      bun
+    )
+    expect(jobs.map((job) => job.name)).toEqual(["constructor", "ci", "lint"])
+    expect(jobs[1]?.needs).toEqual(["turbo.json:constructor"])
+  })
+
   it("synthesizes a ci grouping job for ci-tagged tasks and merges package turbo.json overrides", () => {
     expect(isPackageTurboOverride(`{ "extends": ["//"], "tasks": { "build": {} } }`)).toBe(true)
     expect(isPackageTurboOverride(`{}`)).toBe(false)
