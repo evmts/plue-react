@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-276 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+283 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -34,6 +34,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 🐛 Bug fixes
 
+- **sh:** prepare storage when agents open sandboxes ([d868fe1efe](https://github.com/smithersai/smithers/commit/d868fe1efe2be7aa7deae902a23870ce654a8e99))
 - **sh:** pass the listening hub port to local sandboxes ([05b0006079](https://github.com/smithersai/smithers/commit/05b000607913e131ebafbefb0d93cc8e3c22bece))
 - **swebench:** invoke fixture scripts through Bash on Windows ([833bf1e8b9](https://github.com/smithersai/smithers/commit/833bf1e8b9dbc952a9132811ec27a8414636c796))
 - **ci:** resolve Turbo overrides against declared root tasks ([0221e1a9f5](https://github.com/smithersai/smithers/commit/0221e1a9f5f8f0d6fdd59946880cf76b86f6c4c1))
@@ -63,6 +64,12 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- **ci:** retain storage matrix phase and elapsed time in truncated job logs ([1e952a532b](https://github.com/smithersai/smithers/commit/1e952a532b718771eb7dab854ba250104f4b094a))
+- **test(sh):** verify repository publication, replication and workspace recovery ([396ce5507c](https://github.com/smithersai/smithers/commit/396ce5507cd40093d5f66303828e42b0e6e7ec2d))
+- Run Retry with backoff against a contended journal stream (#5494) ([bc2bf6126a](https://github.com/smithersai/smithers/commit/bc2bf6126abb685536a199b05745032528b8807f))
+- Resume Wait for signal from a durable browser inbox (#5493) ([0626f11839](https://github.com/smithersai/smithers/commit/0626f11839d08864849d5499afcb4ec68113a91e))
+- Resume a typed Human task from a validated triage form (#5492) ([8bb8c7aca3](https://github.com/smithersai/smithers/commit/8bb8c7aca391e559dfbe1e4fa21e732d2e7143cc))
+- Park Human approval on a real task and commit reviewed notes atomically (#5491) ([daa64bd0a9](https://github.com/smithersai/smithers/commit/daa64bd0a95fc40a7af018a531b7d232ded31c2f))
 - **ci:** run customer CLI journeys and restore the target index gate ([1be446deaf](https://github.com/smithersai/smithers/commit/1be446deafa68b130f7db9006c24d3bedd560132))
 - Make the locked UI preview installable on registry-only Smithers Cloud jobs (#5490) ([06260dfc1f](https://github.com/smithersai/smithers/commit/06260dfc1f9c629c4af43fce39f706d49f77c3ca))
 - **ci:** preserve the generated runner compile cache under Vitest coverage ([d7b797b11d](https://github.com/smithersai/smithers/commit/d7b797b11de9717e93851a24f3e46984f488ec1c))
