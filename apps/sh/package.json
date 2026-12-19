@@ -13,6 +13,8 @@
     "build": "vite build",
     "typecheck": "vibelang -p tsconfig.json && vibelang -p worker/tsconfig.json",
     "test": "vitest run",
+    "benchmark": "vitest bench --run --reporter=verbose --silent=false",
+    "verify:ci": "node spec/ci-viewer.mjs",
     "verify:lean": "node spec/lean/cloud_gifts/check.mjs && node spec/lean/cloud_sessions/check.mjs",
     "e2e": "playwright test",
     "e2e:waitlist": "pnpm run build && node --import=vibelang/register scripts/test-waitlist.mjs && SH_WAITLIST_ACCOUNT_TEST=1 vitest run test/WaitlistAccountBrowser.test.mjs",
