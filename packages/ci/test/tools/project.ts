@@ -97,7 +97,7 @@ const git = (root: string, ...args: ReadonlyArray<string>): void => {
 }
 
 /** Writes `files` under `root`. */
-export const write = (root: string, files: Readonly<Record<string, string>>): void => {
+export const write = (root: string, files: Readonly<Record<string, string | Uint8Array>>): void => {
   for (const [path, content] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true })
     writeFileSync(join(root, path), content)
@@ -113,7 +113,7 @@ export const commit = (root: string, subject: string): void => {
 const made: Array<string> = []
 
 /** A git repository holding `files`, with one commit. `linked` gives it this package's installed tools. */
-export const project = (files: Readonly<Record<string, string>>, linked = true): string => {
+export const project = (files: Readonly<Record<string, string | Uint8Array>>, linked = true): string => {
   const root = mkdtempSync(join(tmpdir(), "smithers-ci-own-tools-"))
   made.push(root)
   git(root, "init", "--quiet", "--initial-branch=main")

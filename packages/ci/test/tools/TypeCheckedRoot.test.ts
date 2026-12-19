@@ -9,29 +9,73 @@
  */
 
 import * as Schema from "effect/Schema"
-import { existsSync, readFileSync } from "node:fs"
-import { join } from "node:path"
-import { pathToFileURL } from "node:url"
+import { execFileSync } from "node:child_process"
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs"
+import { join, relative } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import { ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { workspacePath } from "../../src/generate/Render.ts"
-import { commit, moduleOf, node, ownWorkflow, program, project, removeProjects, run, tool } from "./project.ts"
+import {
+  commit,
+  moduleOf,
+  node,
+  ownWorkflow,
+  packageRoot,
+  program,
+  project,
+  removeProjects,
+  run,
+  tool
+} from "./project.ts"
 
 afterAll(removeProjects)
 
 const json = (value: unknown): string => `${JSON.stringify(value, undefined, 2)}\n`
 const quoted = (path: string): string => `'${path.replaceAll("'", `'\\''`)}'`
-const url = (path: string): string => JSON.stringify(pathToFileURL(path).href)
 
-// A fresh clone has no node_modules, as a replay's copies have none: the check names each tool where it is
-// installed, in place of the `npm ci` commander.js runs first.
+// Replay cannot read the developer checkout or fetch packages. Carry just the installed tools and their
+// dependencies in the fixture's first commit. Keep pnpm's relative links so each tool sees its own peers.
+const store = realpathSync(join(packageRoot, "../../node_modules/.pnpm"))
+const local = (path: string): string => "./node_modules/" + relative(store, realpathSync(path))
+const archive = (): Uint8Array => {
+  const slots = new Set<string>()
+  const visit = (path: string): void => {
+    const [slot] = relative(store, realpathSync(path)).split("/")
+    if (!slot || slot === "..") {
+      throw new Error(`Expected a pnpm tool under ${store}: ${path}`)
+    }
+    if (slots.has(slot)) return
+    slots.add(slot)
+    const links = (dir: string): void => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const child = join(dir, entry.name)
+        if (entry.isSymbolicLink()) visit(child)
+        else if (entry.isDirectory() && entry.name.startsWith("@")) links(child)
+      }
+    }
+    links(join(store, slot, "node_modules"))
+  }
+  for (const name of ["typescript", "eslint", "typescript-eslint", "prettier"]) {
+    visit(join(packageRoot, "node_modules", name))
+  }
+  // A leading @ means another archive to BSD tar. Prefix scoped package names with ./ too.
+  return execFileSync("tar", ["-czf", "-", "--", ...Array.from(slots, (slot) => "./" + slot)], {
+    cwd: store,
+    env: { ...process.env, COPYFILE_DISABLE: "1" },
+    maxBuffer: 64 * 1024 * 1024
+  })
+}
+
 const check = [
   "set -e",
-  `node ${quoted(tool("typescript", "tsc"))} -p tsconfig.json`,
-  `node ${quoted(tool("eslint"))} . --max-warnings 0`,
-  `node ${quoted(tool("prettier"))} --check .`,
+  "mkdir -p node_modules",
+  "tar -xzf tools.tgz -C node_modules",
+  `node ${quoted(local(tool("typescript", "tsc")))} -p tsconfig.json`,
+  `node ${quoted(local(tool("eslint")))} . --max-warnings 0`,
+  `node ${quoted(local(tool("prettier")))} --check .`,
   // Nothing in the checkout is changed or left uncommitted.
-  `test -z "$(git status --porcelain)"`,
+  `status=$(git status --porcelain)`,
+  `test -z "$status"`,
   ""
 ].join("\n")
 
@@ -46,8 +90,8 @@ const files: Readonly<Record<string, string>> = {
   }),
   // As commander.js: typed linting of every TypeScript file, with the project that type-checks them.
   "eslint.config.js": [
-    `import js from ${url(moduleOf("eslint", "@eslint/js"))};`,
-    `import tseslint from ${url(moduleOf("typescript-eslint", "typescript-eslint"))};`,
+    `import js from ${JSON.stringify(local(moduleOf("eslint", "@eslint/js")))};`,
+    `import tseslint from ${JSON.stringify(local(moduleOf("typescript-eslint", "typescript-eslint")))};`,
     ``,
     `export default tseslint.config(js.configs.recommended, {`,
     `  files: ["**/*.{ts,mts}"],`,
@@ -65,7 +109,7 @@ const files: Readonly<Record<string, string>> = {
 
 describe("a repository whose CI type-checks, lints and formats its root", () => {
   it("replays with no mismatch, and its own check still passes after apply", () => {
-    const root = project(files, false)
+    const root = project({ ...files, "tools.tgz": archive() }, false)
     expect(node(root, tool("prettier"), ["--write", "."]).status).toBe(0)
     commit(root, "formatted")
     const ownCheck = () => run(root, "sh", ["check.sh"])
