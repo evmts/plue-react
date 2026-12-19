@@ -444,6 +444,71 @@ test('an unfinished workflow links the failing job without predicting the overal
   ])
 })
 
+test('a failed step is visible before its job ends without predicting the verdict', async () => {
+  const open = { ...job, status: 'in_progress', conclusion: null }
+  const spec = { ...workflowSpec, steps: ['Compile', 'Test', 'Changelog'] }
+  const running = { ...run, status: 'in_progress' }
+  const page = { total_count: 2, jobs: [
+    { ...open, id: 9, steps: [{ name: 'Compile', status: 'in_progress' }, { name: 'Test', status: 'in_progress' }] },
+    { ...open, steps: [
+      { name: 'Changelog', status: 'completed', conclusion: 'failure' },
+      { name: 'Test', status: 'in_progress', conclusion: null },
+      { name: 'do not echo', status: 'completed', conclusion: 'failure' }
+    ] }
+  ] }
+  const result = await answer(actions(page, running, spec).reader)
+  assert.equal(result.verdict, 'unknown')
+  assert.equal(result.evidence[0].status, 'pending')
+  assert.doesNotMatch(result.headline, /Compile running/)
+  assert.match(result.headline, /0 failed, 2 open, 0 other · Changelog failed · Test running · https:/)
+  assert.match(result.headline, /runs\/42\/job\/7/)
+  assert.doesNotMatch(JSON.stringify(result), /do not echo|host\.invalid/)
+})
+
+test('completed and open failures stay attached to their own job links in either order', async () => {
+  const open = { ...job, id: 8, status: 'in_progress', conclusion: null, steps: [
+    { name: 'Changelog', status: 'completed', conclusion: 'failure' }
+  ] }
+  for (const jobs of [[open, job], [job, open]]) {
+    const result = await answer(actions({ total_count: 2, jobs }, run, { ...workflowSpec, steps: ['Build', 'Changelog'] }).reader)
+    assert.match(result.headline, /1 failed, 1 open, 0 other · Build failed · https:\/\/github.com\/example\/team\/actions\/runs\/42\/job\/7 · Changelog failed · https:\/\/github.com\/example\/team\/actions\/runs\/42\/job\/8/)
+    assert.equal(result.verdict, 'unknown')
+    assert.doesNotMatch(JSON.stringify(result), /do not echo/)
+  }
+})
+
+test('the detail limit never separates a failure label from its job link', async () => {
+  const repository = 'a'.repeat(39) + '/' + 'b'.repeat(100)
+  const active = { ...run, head_repository: { full_name: repository } }
+  const label = 'C'.repeat(48)
+  const open = { ...job, id: 8, status: 'in_progress', conclusion: null, steps: [
+    { name: label, status: 'completed', conclusion: 'failure' }
+  ] }
+  const spec = { ...workflowSpec, repository, steps: ['Build', label] }
+  const result = await answer(actions({ total_count: 2, jobs: [job, open] }, active, spec).reader)
+  const detail = result.evidence[0].detail
+  assert.ok(detail.length <= 512)
+  assert.ok(detail.endsWith('Build failed · https://github.com/' + repository + '/actions/runs/42/job/7'))
+  assert.ok(!detail.includes(label))
+})
+
+test('open job step failures need a completed step and never leak remote labels', async () => {
+  const open = { ...job, status: 'in_progress', conclusion: null }
+  const step = { name: 'do not echo', status: 'completed', conclusion: 'failure' }
+  const read = async fields => answer(actions({ total_count: 1, jobs: [{ ...open, steps: [step], ...fields }] }).reader)
+  const hidden = await read({})
+  assert.match(hidden.headline, /Step failed in open job.*runs\/42\/job\/7/)
+  assert.doesNotMatch(JSON.stringify(hidden), /do not echo|host\.invalid/)
+  for (const fields of [
+    { status: 'queued' }, { status: 'completed', conclusion: 'success' }, { run_attempt: 1 },
+    { steps: [{ ...step, name: 'Build', status: 'in_progress' }] },
+    { steps: [{ ...step, name: 'Build', status: 'queued' }] }
+  ]) {
+    const result = await read(fields)
+    assert.doesNotMatch(result.headline, /Step failed|Build failed|Build running|\/job\/7/)
+  }
+})
+
 test('foreign, duplicate, incomplete and previous-attempt jobs cannot change the run verdict', async () => {
   for (const page of [
     ...[{ run_attempt: 1 }, { head_sha: 'c'.repeat(40) }, { run_id: 41 }, { id: -1 }, { status: 'unknown' },

@@ -162,8 +162,10 @@ function jobSummary(
     page.jobs.length !== Math.min(50, Number(page.total_count))
   ) return
   const ids = new Set<number>()
-  const failures: number[] = []
-  const labels = new Set<string>()
+  const failures: Array<number> = []
+  const failedSteps = new Map<number, string>()
+  const activeSteps = new Map<number, string>()
+  let firstOpenFailure: number | undefined
   let passed = 0
   let running = 0
   for (const job of page.jobs) {
@@ -182,8 +184,15 @@ function jobSummary(
       for (const step of job.steps) {
         if (!object(step)) continue
         const label = steps.find((value) => value === step.name)
-        if (label && (failed(step.conclusion) && failed(job.conclusion) || step.status === "in_progress")) {
-          labels.add(label + (failed(step.conclusion) ? " failed" : " running"))
+        // A gate can fail while later steps continue collecting evidence.
+        // Keep the job open and its link available until GitHub concludes it.
+        if (job.status === "in_progress" && step.status === "completed" && failed(step.conclusion)) {
+          firstOpenFailure ??= job.id
+          if (label && !failedSteps.has(job.id)) failedSteps.set(job.id, label + " failed")
+        } else if (label && failed(job.conclusion) && failed(step.conclusion)) {
+          if (!failedSteps.has(job.id)) failedSteps.set(job.id, label + " failed")
+        } else if (label && job.status === "in_progress" && step.status === "in_progress" && step.conclusion == null) {
+          activeSteps.set(job.id, label + " running")
         }
       }
     }
@@ -194,7 +203,17 @@ function jobSummary(
     (total > ids.size ? "First " + ids.size + " of " + total : total + (total === 1 ? " job" : " jobs")) +
     " · " + passed + " passed, " + failures.length + " failed, " + running + " open, " +
     (ids.size - passed - failures.length - running) + " other"
-  return { first: failures[0], counts, labels: [...labels].slice(0, 2) }
+  const first = failures[0] ?? firstOpenFailure
+  const open = firstOpenFailure === undefined ? undefined : {
+    id: firstOpenFailure,
+    label: failedSteps.get(firstOpenFailure) ?? "Step failed in open job"
+  }
+  // Do not place a step from a different job beside the primary link.
+  const labels = first === undefined ? [...new Set(activeSteps.values())] : [
+    first === open?.id ? open.label : failedSteps.get(first),
+    activeSteps.get(first)
+  ].filter((s): s is string => s !== undefined)
+  return { first, counts, extra: open?.id !== first ? open : undefined, labels: labels.slice(0, 2) }
 }
 
 /**
@@ -211,7 +230,7 @@ export function githubWorkflow(
   const steps = [...(config.steps ?? [])]
   if (
     !/^[\w-]{1,39}\/[\w-][\w.-]{0,99}$/.test(repository) || !/^[\w-][\w.-]{0,90}\.ya?ml$/.test(file) ||
-    !/^[\w-][\w.\/-]{0,149}$/.test(branch) || !["push", "workflow_dispatch"].includes(event) ||
+    !/^[\w-][\w./-]{0,149}$/.test(branch) || !["push", "workflow_dispatch"].includes(event) ||
     (activity !== undefined && activity !== "queued" && activity !== "in_progress") ||
     steps.some((s) => !/^[\w .()/+-]{1,48}$/.test(s))
   ) throw new TypeError("Invalid workflow selector")
@@ -276,13 +295,18 @@ export function githubWorkflow(
     for (const label of summary?.labels ?? []) {
       if ([...detail, label, link].join(" · ").length <= 512) detail.push(label)
     }
+    detail.push(link)
+    if (summary?.extra) {
+      const extra = summary.extra.label + " · " + root + "/job/" + summary.extra.id
+      if ([...detail, extra].join(" · ").length <= 512) detail.push(extra)
+    }
     return {
       at,
       subject,
       // A failed job might be advisory. Its outcome is evidence for triage,
       // while the final workflow conclusion controls qualification.
       status: success ? "pass" : failure ? "fail" : "pending",
-      detail: [...detail, link].join(" · ")
+      detail: detail.join(" · ")
     }
   })
 }

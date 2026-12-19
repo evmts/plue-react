@@ -106,7 +106,12 @@ attempt. It skips the extra request if the initial read took 5.5 seconds or
 longer. Otherwise the extra request has a two-second abort signal. Failed jobs
 appear immediately. The run stays pending until GitHub reports its outcome
 because a job may be advisory. Only a completed successful run can pass. The summary
-links to the first failed job or the run and shows only configured step names.
+links to the first failed job. If a step has failed while its job is still
+running, the summary shows the failure ahead of active steps and links to that
+job when no job has failed yet. When both kinds fail, the first open failure gets
+its own link if space permits. The job stays in the open count. Only configured
+step names appear. An unnamed failed step in an open job gets a generic
+label. If neither failure is present the link opens the run attempt.
 Match its full SHA to your independent branch source. A dispatch SHA alone
 cannot identify an artifact built from a different checkout.
 
