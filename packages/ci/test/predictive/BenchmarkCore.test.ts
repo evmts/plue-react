@@ -106,6 +106,26 @@ describe("BenchmarkSchema corpus and safety validation", () => {
 })
 
 describe("BenchmarkNormalize archived GH runs, exclusions, subsets and chronology", () => {
+  it("orders simultaneous runs independently of input order and balances their totals", () => {
+    const run = (runId: number) => ({
+      repo: "Effect-TS/effect",
+      workflowId: 10,
+      runId,
+      runAttempt: 1,
+      commit: hex40(runId === 9 ? "a" : "b"),
+      status: "completed",
+      conclusion: "success",
+      createdAt: Date.UTC(2026, 10, 1),
+      jobs: [{ jobId: runId, name: "Tests", status: "completed", conclusion: "success", durationMs: 10 }]
+    } as const)
+    // The normalized ID is textual. Its ordering breaks the tie before commit or input order.
+    const batch = normalizeArchivedGhRuns([run(9), run(10)])
+    expect(batch.observations.map((item) => item.runId)).toEqual(["10", "9"])
+    expect(batch.observations).toEqual(normalizeArchivedGhRuns([run(10), run(9)]).observations)
+    expect(mergeExclusionAccounting([batch.accounting, emptyExclusionAccounting(3)]))
+      .toEqual(emptyExclusionAccounting(5))
+  })
+
   it("normalizes multi-attempt runs, detects flakes and accounts for every exclusion reason", () => {
     const baseAt = Date.UTC(2026, 10, 1, 12, 0, 0)
     const normalized = normalizeArchivedGhRuns(

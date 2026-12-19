@@ -41,6 +41,19 @@ it(
   15000
 )
 
+it("reports the final failed target even if the child exits without a newline", async () => {
+  const labels: Array<string> = []
+  const code = await monitor(
+    process.execPath,
+    ["-e", "process.stderr.write('//:final  failed  2ms'); process.exitCode = 1"],
+    process.cwd(),
+    {},
+    (label) => labels.push(label)
+  )
+  expect(code).toBe(1)
+  expect(labels).toEqual(["//:final"])
+})
+
 it("detects edits even when the Git status and byte length stay identical", async () => {
   const root = mkdtempSync(join(tmpdir(), "live-"))
   try {

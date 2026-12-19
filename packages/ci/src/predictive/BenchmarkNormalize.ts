@@ -242,7 +242,7 @@ export const normalizeArchivedGhRuns = (
   }
 
   const sortedRunIds = [...byRunId.keys()].sort((a, b) => a - b)
-  const observations: Array<PredictiveObservation> = []
+  const observations: Array<PredictiveObservation & { readonly runId: string }> = []
   let includedRuns = 0
 
   for (const runId of sortedRunIds) {
@@ -414,7 +414,7 @@ export const normalizeArchivedGhRuns = (
   }
 
   observations.sort((a, b) =>
-    a.at - b.at || compareText(a.runId ?? "", b.runId ?? "") || compareText(a.commit, b.commit) ||
+    a.at - b.at || compareText(a.runId, b.runId) || compareText(a.commit, b.commit) ||
     compareText(a.target, b.target)
   )
 

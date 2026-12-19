@@ -11,6 +11,12 @@ const ordinary = (files: Array<string> = [], manager?: string): HostedInput => (
 
 describe("hosted Smithers CI", () => {
   it.each([
+    ["nub.lock", "pnpm@10.0.0", "pnpm", "pnpm install --no-frozen-lockfile"],
+    ["nub.lock", undefined, "nub", "nub install --frozen-lockfile"],
+    ["pnpm-lock.yaml", "nub@1.0.0", "nub", "nub install --frozen-lockfile"],
+    ["package-lock.json", "nub@1.0.0", "nub", "nub install --frozen-lockfile"],
+    ["bun.lock", "nub@1.0.0", "nub", "nub install --frozen-lockfile"],
+    ["nested/nub.lock", "nub@1.0.0", "nub", "nub install"],
     ["pnpm-lock.yaml", undefined, "pnpm", "pnpm install --frozen-lockfile"],
     ["bun.lock", undefined, "bun", "bun install --frozen-lockfile"],
     ["bun.lockb", undefined, "bun", "bun install --frozen-lockfile"],

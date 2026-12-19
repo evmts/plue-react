@@ -405,6 +405,33 @@ it("requires successful planner exit even for plausible output", async () => {
   await expect(Effect.runPromise(Effect.provide(read, NodeServices.layer))).rejects.toThrow(/resolve/)
 })
 
+it("retains the first complete failure detail per target and bounds the local receipt", async () => {
+  const failures = new Map<string, string>()
+  const source = [
+    "//:build  failed  1ms",
+    "//:build  failed  1ms  initial detail",
+    "//:build  failed  1ms  later detail",
+    ...Array.from({ length: 50 }, (_, i) => "//:test" + i + "  failed  2ms  detail " + i)
+  ].join("\n")
+  const run = monitor(
+    process.execPath,
+    ["-e", "console.log(" + JSON.stringify(source) + "); process.exitCode = 1"],
+    process.cwd(),
+    {},
+    () => Effect.void,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    failures
+  )
+  expect(await Effect.runPromise(Effect.provide(run, NodeServices.layer))).toBe(1)
+  expect(failures.size).toBe(50)
+  expect(failures.get("//:build")).toBe("initial detail")
+  expect(failures.get("//:test48")).toBe("detail 48")
+  expect(failures.has("//:test49")).toBe(false)
+})
+
 it("discards an unterminated diagnostic after a failed check", async () => {
   const points: Array<NonNullable<ReturnType<typeof diagnostic>>> = []
   const source = "//:test  failed  3ms\n//:test: src/incomplete.ts:1:2"
