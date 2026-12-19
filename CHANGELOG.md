@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-207 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+208 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -43,6 +43,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- **ci:** report measured replay outcomes and explain disk requirements in onboarding ([b4a7a6289d](https://github.com/smithersai/smithers/commit/b4a7a6289df3526f3014a29c43b94df41ea35c2f))
 - 🧪 repo-targets: match Windows coverage reports by full path and reject duplicate counters ([5feaed65d5](https://github.com/smithersai/smithers/commit/5feaed65d5a8dc282c490bc0f3bd23804d7ac94c))
 - **mvp:** import tracked sources in three Worker tests on clean builds ([6c6162c97b](https://github.com/smithersai/smithers/commit/6c6162c97bd1c331acdb0f3a725a9eca8bccbf5e))
 - Match the request background test to Alchemy’s module ExecutionContext ([5002b70ee9](https://github.com/smithersai/smithers/commit/5002b70ee9aea75547982653cc7545a198705c9f))
