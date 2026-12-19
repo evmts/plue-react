@@ -1,6 +1,7 @@
 import { Model, type ModelEvent } from "@smthrs/model"
 import { AgentTurnJournal, type NativeAgent } from "@smthrs/rpc"
 import { Duration, Effect, Exit, Fiber, Latch, Stream } from "effect"
+import { TestClock } from "effect/testing"
 import { createHash } from "node:crypto"
 import { createServer } from "node:http"
 import type { IncomingMessage, Server, ServerResponse } from "node:http"
@@ -359,9 +360,27 @@ describe("a journal callback that is never answered", () => {
       deadline
     )
     const exit = await Effect.runPromise(
-      Effect.exit(
-        runModelTurn(model, request, { modelId: "model", maxTokens: 1024 }, (frame) => producer.write(frame))
-      ).pipe(
+      Effect.gen(function*() {
+        const turn = yield* Effect.forkChild(Effect.exit(
+          runModelTurn(model, request, { modelId: "model", maxTokens: 1024 }, (frame) => producer.write(frame))
+        ))
+        // A loaded runner can take longer to produce the events than both
+        // attempts combined. Hold the first deadline until the stream drains,
+        // then expire each attempt only once it has reached the real journal.
+        yield* Effect.promise(() =>
+          waitUntil(
+            () => journal.attempts.length === 1 && produced.events === events.length,
+            "the provider did not drain while the first commit was outstanding"
+          )
+        )
+        yield* TestClock.adjust(deadline)
+        yield* Effect.promise(() =>
+          waitUntil(() => journal.attempts.length === 2, "the retry never reached the journal")
+        )
+        yield* TestClock.adjust(deadline)
+        return yield* Fiber.join(turn)
+      }).pipe(
+        Effect.provide(TestClock.layer()),
         Effect.timeoutOrElse({
           duration: Duration.seconds(10),
           orElse: () =>
@@ -370,6 +389,7 @@ describe("a journal callback that is never answered", () => {
       )
     )
     expect(produced.events).toBe(events.length)
+    expect(journal.attempts.map((attempt) => attempt.batch)).toEqual([1, 1])
     expect(JSON.stringify(Exit.isFailure(exit) ? exit.cause : {})).toContain("ProducerUnreachable")
   })
 })
