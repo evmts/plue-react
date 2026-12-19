@@ -145,7 +145,7 @@ const assertE2eRunner = (row) => {
     assert.deepEqual(row.runner, [
       "/bin/sh",
       "-c",
-      "cd packages/smithers/flows/platform-browser && npx vitest run --config vitest.browser.config.ts"
+      "cd packages/smithers/flows/platform-browser && node ./node_modules/vitest/vitest.mjs run --config vitest.browser.config.ts"
     ])
     assert.ok(
       row.inputs.some((input) => input.path === "vitest.browser.config.ts"),
