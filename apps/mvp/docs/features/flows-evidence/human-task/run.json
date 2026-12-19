@@ -1,0 +1,35 @@
+{
+  "flow": "Human task",
+  "status": "Completed · This browser",
+  "events": [
+    {
+      "index": 0,
+      "name": "Start",
+      "status": "done",
+      "text": "Investigate checkout delays"
+    },
+    {
+      "index": 1,
+      "name": "Open task",
+      "status": "done",
+      "text": "Task · 03d762c7-cbc0-4da9-af72-763452a3f94c"
+    },
+    {
+      "index": 2,
+      "name": "Triage form",
+      "status": "done",
+      "text": "Validated · Ada"
+    },
+    {
+      "index": 3,
+      "name": "Triage record",
+      "status": "done",
+      "text": "{\n  \"issue\": \"Investigate checkout delays\",\n  \"owner\": \"Ada\",\n  \"priority\": \"high\",\n  \"hours\": 4\n}"
+    }
+  ],
+  "receipt": {
+    "host": "browser",
+    "executionId": "03d762c7-cbc0-4da9-af72-763452a3f94c",
+    "result": "{\n  \"issue\": \"Investigate checkout delays\",\n  \"owner\": \"Ada\",\n  \"priority\": \"high\",\n  \"hours\": 4\n}"
+  }
+}

@@ -1,8 +1,9 @@
+import { triageForm } from "./triage.mjs"
 import { runLive } from "./live-play.mjs"
 
 // One read/write transaction per change. Two tabs can display the same pending
 // proposal, but only one may settle it. No credentials or workspace IDs persist.
-function reviewState(change) {
+function reviewState(id, change) {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open("smithers.examples.reviews", 1)
     open.onupgradeneeded = () => open.result.createObjectStore("reviews")
@@ -11,14 +12,14 @@ function reviewState(change) {
       const db = open.result
       const tx = db.transaction("reviews", change ? "readwrite" : "readonly")
       const store = tx.objectStore("reviews")
-      const read = store.get("human-approval")
+      const read = store.get(id)
       let state, error
       read.onsuccess = () => {
         state = read.result ?? {}
         if (!change) return
         try {
           state = change(state)
-          store.put(state, "human-approval")
+          store.put(state, id)
         } catch (cause) {
           error = cause
           tx.abort()
@@ -31,25 +32,51 @@ function reviewState(change) {
   })
 }
 
-export async function setupReview(setup, start, input, status) {
+export async function setupReview(setup, start, input, status, id) {
+  const task = id === "human-task"
   start.disabled = true
   const summary = document.createElement("div")
   summary.className = "review-summary"
   setup.querySelector(".modes").before(summary)
   try {
-    const { pending, note, last } = await reviewState()
+    const { pending, note, last } = await reviewState(id)
     if (pending) {
       input.value = pending.text
       input.readOnly = true
-      start.textContent = "Resume review"
+      start.textContent = task ? "Resume task" : "Resume review"
     } else {
       input.readOnly = false
-      start.textContent = "Review note"
+      start.textContent = task ? "Start task" : "Review note"
     }
     const line = text => {
       const p = document.createElement("p")
       p.textContent = text
       summary.append(p)
+    }
+    if (task) {
+      line(pending ? "Task pending on this device. Resume to complete the form."
+        : "The issue stays in this browser until the form is completed or discarded.")
+      if (pending) {
+        const discard = document.createElement("button")
+        discard.type = "button"
+        discard.className = "btn"
+        discard.textContent = "Discard task"
+        discard.onclick = async () => {
+          try {
+            await reviewState(id, current => {
+              if (current.pending?.executionId !== pending.executionId) throw stale()
+              return {}
+            })
+            input.readOnly = false
+            start.textContent = "Start task"
+            summary.replaceChildren()
+            status.textContent = "Task discarded."
+          } catch (error) { status.textContent = error.message }
+        }
+        summary.append(discard)
+      }
+      start.disabled = false
+      return
     }
     if (last) line("Last decision · " + last.status + (last.comment ? " · " + last.comment : ""))
     if (note) line("Saved note · " + note.text)
@@ -62,7 +89,7 @@ export async function setupReview(setup, start, input, status) {
         clear.textContent = "Delete local record"
         clear.onclick = async () => {
           try {
-            await reviewState(current => {
+            await reviewState(id, current => {
               if (current.pending || current.last?.executionId !== last?.executionId) throw stale()
               return {}
             })
@@ -76,7 +103,7 @@ export async function setupReview(setup, start, input, status) {
     }
     start.disabled = false
   } catch {
-    status.textContent = "Enable browser storage to review a note."
+    status.textContent = "Enable browser storage to resume this flow."
   }
 }
 
@@ -112,17 +139,18 @@ function askReviewer(row, pending, note, host, signal) {
   })
 }
 
-export async function reviewNote({ definition, text, mode, dialog, signal, status, steps, emit, rows }) {
+export async function runReview({ definition, text, mode, dialog, signal, status, steps, emit, rows }) {
   const [prepare, approval, save] = steps
-  const { runCatalog } = await import("./smithers-runtime.mjs")
-  const previous = await reviewState()
+  const id = definition.id
+  const engine = await import("./smithers-runtime.mjs")
+  const previous = await reviewState(id)
   let { pending, note } = previous
   if (!pending) {
-    const parked = await runCatalog(definition.id, JSON.stringify({ text }), signal)
+    const parked = await engine.runCatalog(id, JSON.stringify({ text }), signal)
     const result = JSON.parse(parked.result)
     if (result.status !== "pending") throw new Error("The review did not pause.")
     pending = { executionId: parked.executionId, digest: result.digest, text }
-    await reviewState(current => {
+    await reviewState(id, current => {
       signal.throwIfAborted()
       if (current.pending || current.last?.executionId !== previous.last?.executionId) throw stale()
       return { ...current, pending }
@@ -130,8 +158,32 @@ export async function reviewNote({ definition, text, mode, dialog, signal, statu
   }
   if (pending.text !== text) throw stale()
   const { executionId, digest } = pending
-  emit({ step: prepare, status: "done", text: "Review · " + executionId })
+  const settle = commit => reviewState(id, current => {
+    signal.throwIfAborted()
+    if (current.pending?.executionId !== executionId || current.pending.digest !== digest || current.pending.text !== text) {
+      throw stale()
+    }
+    return commit(current)
+  })
+  const task = id === "human-task"
+  emit({ step: prepare, status: "done", text: (task ? "Task · " : "Review · ") + executionId })
   emit({ step: approval, status: "waiting", text: "" })
+  if (task) {
+    status.textContent = "Waiting for triage"
+    const answer = await triageForm(rows.get(approval), text, mode, engine, signal)
+    status.textContent = "Validating triage…"
+    const submission = { executionId, digest, answer }
+    const receipt = await runLive(definition, JSON.stringify({ text, submission }), mode, dialog, signal)
+    const { issue, ...fields } = JSON.parse(receipt.result)
+    engine.validateTriage(fields)
+    if (receipt.executionId !== executionId || issue !== text || Object.keys(answer).some(key => fields[key] !== answer[key])) {
+      throw new Error("Task receipt mismatch.")
+    }
+    await settle(() => ({}))
+    emit({ step: approval, status: "done", text: "Validated · " + answer.owner })
+    emit({ step: save, status: "done", text: receipt.result })
+    return receipt
+  }
   status.textContent = "Waiting for your decision"
   const answer = await askReviewer(rows.get(approval), pending, note, mode, signal)
   status.textContent = "Recording decision…"
@@ -141,13 +193,7 @@ export async function reviewNote({ definition, text, mode, dialog, signal, statu
   if (receipt.executionId !== executionId || outcome.digest !== digest || outcome.comment !== answer.comment ||
     outcome.status !== (answer.approved ? "approved" : "denied")) throw new Error("Review receipt mismatch.")
   const last = { ...outcome, executionId }
-  await reviewState(current => {
-    signal.throwIfAborted()
-    if (current.pending?.executionId !== executionId || current.pending.digest !== digest || current.pending.text !== text) {
-      throw stale()
-    }
-    return { last, note: answer.approved ? { text, executionId } : current.note }
-  })
+  await settle(current => ({ last, note: answer.approved ? { text, executionId } : current.note }))
   emit({ step: approval, status: "done", text: outcome.status + (answer.comment ? " · " + answer.comment : "") })
   const result = answer.approved ? "Approved · saved in this browser\n" + text : "Denied · saved note unchanged"
   emit({ step: save, status: "done", text: result })

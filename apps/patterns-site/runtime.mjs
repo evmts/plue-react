@@ -104,6 +104,8 @@ export async function execute(steps, input, action, signal, initialValues = {}) 
 // Both the browser and a Smithers Cloud workspace import this bundle.
 import { liveRequest } from "./site/live-request.mjs"
 import { run as runHumanApproval } from "./live/human-approval.ts"
+import { run as runHumanTask } from "./live/human-task.ts"
+export { taskSchema, validateTriage } from "./live/human-task.ts"
 import { run as runSequence } from "./live/sequence.ts"
 import { run as runParallel } from "./live/parallel.ts"
 import { run as runBranch } from "./live/branch.ts"
@@ -120,6 +122,7 @@ export async function runCatalog(id, input, signal) {
   const request = liveRequest(id, input)
   signal?.throwIfAborted()
   switch (request.id) {
+    case "human-task": return runHumanTask(request.input, signal)
     case "human-approval": return runHumanApproval(request.input, signal)
     case "try-catch-finally": return runTryCatchFinally(request.input, signal)
     case "optional-step": return runOptionalStep(request.input, signal)

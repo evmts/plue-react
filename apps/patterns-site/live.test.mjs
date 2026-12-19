@@ -75,6 +75,13 @@ test("Cloud runner downloads and executes the pinned browser artifact and reject
     assert.equal(resumed.executionId, review.executionId)
     assert.deepEqual(JSON.parse(resumed.result), { status: approved ? "approved" : "denied", digest, comment: decision.comment })
   }
+  const issue = "Investigate checkout delays"
+  const task = await run(hash, "human-task", JSON.stringify({ text: issue }))
+  const answer = { owner: "Ada", priority: "high", hours: 4 }
+  const submission = { executionId: task.executionId, digest: JSON.parse(task.result).digest, answer }
+  const triaged = await run(hash, "human-task", JSON.stringify({ text: issue, submission }))
+  assert.equal(triaged.executionId, task.executionId)
+  assert.deepEqual(JSON.parse(triaged.result), { issue, ...answer })
   await assert.rejects(run("0".repeat(64)), /Bundle changed/)
   assert.throws(() => parseExecution({ exitCode: 1, output: "private diagnostic" }), /Cloud execution failed/)
   assert.throws(() => parseExecution({ exitCode: 0, output: "{}", durationMs: 1 }), /Invalid Cloud result/)
@@ -221,4 +228,26 @@ test("Human approval · the exported task suspends and binds the answer to the t
   await assert.rejects(run(JSON.stringify({ text, decision: { ...decision, approved: "false" } })))
   await assert.rejects(run(JSON.stringify({ text, decision: { ...decision, comment: "a".repeat(129) } })))
   for (const invalid of [" ", "a".repeat(481)]) await assert.rejects(run(JSON.stringify({ text: invalid })))
+})
+
+test("Human task · invalid fields cannot answer another issue or produce a typed receipt", async () => {
+  const run = await exported("Human task", "human-task")
+  const text = "Check Δ"
+  const { executionId, result } = await run(JSON.stringify({ text }))
+  const { status, digest, schema } = JSON.parse(result)
+  assert.equal(status, "pending")
+  assert.deepEqual(schema.required, ["owner", "priority", "hours"])
+  const submit = (answer, issue = text) => run(JSON.stringify({ text: issue, submission: { executionId, digest, answer } }))
+  const answer = { owner: "Lee", priority: "low", hours: 1 }
+  for (const change of [
+    { owner: " " }, { owner: "x".repeat(61) }, { hours: 1.5 }, { hours: 0 }, { hours: 41 }, { hours: "4" },
+    { priority: "unknown" }, { priority: undefined }, { private: "extra" }
+  ]) await assert.rejects(submit({ ...answer, ...change }))
+  await assert.rejects(submit(answer, text + "!"), /different task/)
+  for (const priority of schema.properties.priority.enum) {
+    const valid = { ...answer, priority, hours: 40 }
+    const receipt = await submit(valid)
+    assert.equal(receipt.executionId, executionId)
+    assert.deepEqual(JSON.parse(receipt.result), { issue: text, ...valid })
+  }
 })

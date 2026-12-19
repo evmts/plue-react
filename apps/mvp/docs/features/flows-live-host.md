@@ -261,3 +261,29 @@ JS
 [Desktop](flows-evidence/human-approval/browser.png) ·
 [Mobile](flows-evidence/human-approval/mobile.png) ·
 [Cloud setup](flows-evidence/human-approval/cloud.png)
+
+## [Human task](https://flows.smithers.sh/?pattern=human-task)
+
+Smithers pauses on a JSON HumanTask. Play builds an issue triage form from the task schema, checks each submission locally, and keeps invalid answers in the form for correction. The pending issue and execution ID survive reload in IndexedDB. On submission the selected host replays the same question, resolves its exact token and returns a typed triage record. The response remains in the receipt and does not update an external tracker.
+
+Start with “Investigate checkout delays”. Enter Ada, high priority and zero hours. Correct the invalid estimate to four hours to produce a JSON receipt. Only the issue and task identity persist while waiting. Stop and reopen Play to resume or discard an unresolved task. Use sample data on a shared device.
+
+```sh
+node --input-type=module <<'JS'
+import { runCatalog } from "./site/smithers-runtime.mjs"
+const text = "Investigate checkout delays"
+const execute = submission => runCatalog("human-task", JSON.stringify({ text, submission }))
+const { executionId, result } = await execute()
+const { digest, status } = JSON.parse(result)
+console.log(executionId, status)
+const answer = { owner: "Ada", priority: "high", hours: 4 }
+console.log((await execute({ executionId, digest, answer })).result)
+JS
+```
+
+[Validation feedback](flows-evidence/human-task/pending.png)
+
+[Browser receipt](flows-evidence/human-task/run.json) ·
+[Desktop](flows-evidence/human-task/browser.png) ·
+[Mobile](flows-evidence/human-task/mobile.png) ·
+[Cloud setup](flows-evidence/human-task/cloud.png)
