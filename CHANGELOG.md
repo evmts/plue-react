@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-294 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+295 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -64,6 +64,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- **ci:** isolate loopback SSH tests from runner configuration ([6a646e01e2](https://github.com/smithersai/smithers/commit/6a646e01e20536d591195416501453397caac190))
 - **ci:** bound each TUI help process and budget the full terminal suites ([6d874c0b68](https://github.com/smithersai/smithers/commit/6d874c0b68f5843ec25e9214ef68756f9e04071f))
 - Verify the repository Cloud CI plan through PostgreSQL admission and concurrent dispatch (#5503) ([f2178dce22](https://github.com/smithersai/smithers/commit/f2178dce22e7b7f1130f6349788874bc24a4601e))
 - Save and undo bookmarks once with Smithers Action.once (#5502) ([5e1f275662](https://github.com/smithersai/smithers/commit/5e1f2756620033ec792ea705d81cc0393153ee24))
