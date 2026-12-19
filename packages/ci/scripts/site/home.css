@@ -145,7 +145,7 @@
 .cloud-section {
   border-top: 1px solid var(--line); padding: clamp(48px, 5vw, 76px) var(--gutter)
 }
-.cloud-header { max-width: 48ch; margin-bottom: clamp(28px, 3vw, 40px) }
+.cloud-header { max-width: 48ch }
 .cloud-eyebrow {
   margin: 0 0 10px; font: 550 12px/1.2 var(--mono); letter-spacing: .04em;
   text-transform: uppercase; color: var(--green)
@@ -159,25 +159,10 @@
 .summary .metric span { color: var(--green) }
 .mechanism { display: flex; flex-direction: column; justify-content: space-between; gap: 24px; position: relative }
 .mechanism:nth-child(2) { border-left: 1px solid var(--line) }
-#early, #agents, #ci-as-code, #try-now { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 7% }
+#early, #agents, #ci-as-code, #try-now, #cloud { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 7% }
 .try-now { border-top: 1px solid var(--line); padding: clamp(48px, 5vw, 72px) var(--gutter) }
 .try-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px; align-items: start; position: relative }
-.try-diagram { max-width: 540px }
-.ar-anim { display: block; width: 100%; height: auto }
-@media (prefers-reduced-motion: no-preference) {
-  .ar-step-1 { animation: ar-s1 7.6s ease-out infinite }
-  .ar-step-2 { animation: ar-s2 7.6s ease-out infinite }
-  .ar-step-3 { animation: ar-s3 7.6s ease-out infinite }
-  .ar-step-4 { animation: ar-s4 7.6s ease-out infinite }
-  .ar-bar { transform-box: fill-box; transform-origin: left center; animation: ar-bar 7.6s ease-in-out infinite }
-  .ar-step-5 { animation: ar-s5 7.6s ease-out infinite }
-}
-@keyframes ar-s1 { 0%, 4% { opacity: .25 } 12%, 92% { opacity: 1 } 100% { opacity: .25 } }
-@keyframes ar-s2 { 0%, 14% { opacity: 0; transform: translateY(3px) } 22%, 92% { opacity: 1; transform: translateY(0) } 100% { opacity: 0 } }
-@keyframes ar-s3 { 0%, 28% { opacity: 0; transform: translateY(3px) } 36%, 92% { opacity: 1; transform: translateY(0) } 100% { opacity: 0 } }
-@keyframes ar-s4 { 0%, 44% { opacity: 0; transform: translateY(3px) } 52%, 92% { opacity: 1; transform: translateY(0) } 100% { opacity: 0 } }
-@keyframes ar-bar { 0%, 14% { transform: scaleX(0) } 66%, 92% { transform: scaleX(1) } 100% { transform: scaleX(0) } }
-@keyframes ar-s5 { 0%, 62% { opacity: 0; transform: translateY(4px) } 72%, 92% { opacity: 1; transform: translateY(0) } 100% { opacity: 0 } }
+.cloud-header .cloud-note { font-size: 14px; line-height: 1.5; color: var(--muted); margin: 16px 0 0 }
 .agent-logos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px }
 .agent-chip {
   display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px;
@@ -277,7 +262,7 @@
   .hero h1 { font-size: 8vw }
   .features { grid-template-columns: 1fr }
   .mechanism:nth-child(2) { border-left: 0 }
-  #early, #agents, #try-now, .summary { grid-template-columns: 1fr; gap: 24px }
+  #early, #agents, #try-now, #cloud, .summary { grid-template-columns: 1fr; gap: 24px }
   .circuit { grid-template-columns: 100%; gap: 136px; margin: 32px 12px 80px; padding-inline: 0 }
   .circuit .routes { display: none }
   .vertical { display: block }

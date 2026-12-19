@@ -49,5 +49,4 @@
 @media(max-width:388px) {
   .home .logo svg { width: 70px }
   .home nav { gap: 9px; font-size: 11px }
-  .home nav a[href="#demo"] { display: none }
 }

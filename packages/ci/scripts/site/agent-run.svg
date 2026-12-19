@@ -1,41 +1,88 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 248" role="img" aria-labelledby="agent-run-title" class="ar-anim">
-  <title id="agent-run-title">Animated preview of what your coding agent does after reading the prompt: confirms repo trust, runs inventory, replays 10 commits in a disposable copy, checks agreement, and reports exact savings and unblock suggestions.</title>
-  <rect x="1" y="1" width="518" height="246" rx="12" fill="var(--surface)" stroke="var(--line)"/>
-  <rect x="1" y="1" width="518" height="34" rx="12" fill="var(--wash)"/>
-  <path d="M1 26h518v9H1z" fill="var(--wash)"/>
-  <path d="M1 35h518" stroke="var(--line)"/>
-  <circle cx="18" cy="18" r="4.5" fill="var(--rule)"/>
-  <circle cx="33" cy="18" r="4.5" fill="var(--rule)"/>
-  <circle cx="48" cy="18" r="4.5" fill="var(--rule)"/>
-  <text x="68" y="22" font-family="var(--mono)" font-size="11.5" fill="var(--muted)">coding-agent · smithers-ci</text>
-  <g font-family="var(--mono)" font-size="12">
-    <g class="ar-step-1" transform="translate(18 48)">
-      <rect width="484" height="28" rx="6" fill="var(--wash)" stroke="var(--line)"/>
-      <text x="12" y="18" fill="var(--ink)" font-weight="600">&gt; Onboard me onto Smithers CI</text>
-      <text x="472" y="18" text-anchor="end" fill="var(--muted)" font-size="11">prompt pasted</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 252" role="img" aria-labelledby="agent-run-title" font-family="var(--sans)">
+  <title id="agent-run-title">Example replay of 10 commits. 28 of 40 checks reused. All results matched fresh runs.</title>
+  <defs>
+    <g id="replay-fresh">
+      <rect width="24" height="22" rx="5" fill="var(--wash)" stroke="var(--rule)"/>
+      <circle cx="12" cy="11" r="3" fill="var(--lead)"/>
     </g>
-    <g class="ar-step-2" transform="translate(18 84)">
-      <text x="10" y="15" fill="var(--green)" font-weight="700">✓</text>
-      <text x="28" y="15" fill="var(--lead)">Trust confirmed · clean disposable copy (11 commits)</text>
+    <g id="replay-reused">
+      <rect width="24" height="22" rx="5" fill="var(--green)"/>
+      <path d="m7 11 3.5 3.5 6.5-7" fill="none" stroke="var(--surface)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
     </g>
-    <g class="ar-step-3" transform="translate(18 110)">
-      <text x="10" y="15" fill="var(--green)" font-weight="700">✓</text>
-      <text x="28" y="15" fill="var(--ink)">npx smithers-ci@1.0.0-rc.28 inventory</text>
-      <text x="474" y="15" text-anchor="end" fill="var(--muted)">4 jobs mapped</text>
+  </defs>
+  <rect x="1" y="1" width="438" height="250" rx="14" fill="var(--surface)" stroke="var(--line)"/>
+  <g font-size="15" fill="var(--ink)">
+    <text x="20" y="31" font-size="17">Example replay</text>
+    <use href="#replay-fresh" x="233" y="14"/><text x="264" y="30">Fresh</text>
+    <use href="#replay-reused" x="335" y="14"/><text x="366" y="30">Reused</text>
+    <path d="M1 49H439M1 198H439" stroke="var(--line)"/>
+    <text x="20" y="84">Lint</text>
+    <text x="20" y="114">Types</text>
+    <text x="20" y="144">Tests</text>
+    <text x="20" y="174">Build</text>
+    <text x="20" y="231" font-size="17" fill="var(--green)">28 of 40 checks reused</text>
+    <text x="420" y="230" text-anchor="end" fill="var(--lead)">10 commits</text>
+  </g>
+  <g class="replay-columns">
+    <g transform="translate(99 67)">
+      <use href="#replay-fresh" y="0"/>
+      <use href="#replay-fresh" y="30"/>
+      <use href="#replay-fresh" y="60"/>
+      <use href="#replay-fresh" y="90"/>
     </g>
-    <g class="ar-step-4" transform="translate(18 136)">
-      <text x="10" y="15" fill="var(--green)" font-weight="700">✓</text>
-      <text x="28" y="15" fill="var(--ink)">npx smithers-ci@1.0.0-rc.28 --commits 10 --json</text>
-      <text x="474" y="15" text-anchor="end" fill="var(--green)">10/10 matched</text>
+    <g transform="translate(132 67)">
+      <use href="#replay-reused" y="0"/>
+      <use href="#replay-fresh" y="30"/>
+      <use href="#replay-reused" y="60"/>
+      <use href="#replay-reused" y="90"/>
     </g>
-    <g class="ar-bar-wrap" transform="translate(18 164)">
-      <rect width="484" height="6" rx="3" fill="var(--line)"/>
-      <rect class="ar-bar" width="484" height="6" rx="3" fill="var(--green)"/>
+    <g transform="translate(165 67)">
+      <use href="#replay-reused" y="0"/>
+      <use href="#replay-reused" y="30"/>
+      <use href="#replay-fresh" y="60"/>
+      <use href="#replay-reused" y="90"/>
     </g>
-    <g class="ar-step-5" transform="translate(18 182)">
-      <rect width="484" height="50" rx="8" fill="var(--soft)" stroke="var(--green)"/>
-      <text x="14" y="21" font-family="Geist, Arial, sans-serif" font-size="13" font-weight="620" fill="var(--green)">Impact report ready · 28/40 checks reused</text>
-      <text x="14" y="39" font-family="Geist, Arial, sans-serif" font-size="12" fill="var(--lead)">+ 2 small unblock diffs suggested · Free vs. Cloud options</text>
+    <g transform="translate(198 67)">
+      <use href="#replay-reused" y="0"/>
+      <use href="#replay-reused" y="30"/>
+      <use href="#replay-reused" y="60"/>
+      <use href="#replay-fresh" y="90"/>
+    </g>
+    <g transform="translate(231 67)">
+      <use href="#replay-fresh" y="0"/>
+      <use href="#replay-reused" y="30"/>
+      <use href="#replay-reused" y="60"/>
+      <use href="#replay-reused" y="90"/>
+    </g>
+    <g transform="translate(264 67)">
+      <use href="#replay-reused" y="0"/>
+      <use href="#replay-reused" y="30"/>
+      <use href="#replay-reused" y="60"/>
+      <use href="#replay-reused" y="90"/>
+    </g>
+    <g transform="translate(297 67)">
+      <use href="#replay-reused" y="0"/>
+      <use href="#replay-reused" y="30"/>
+      <use href="#replay-fresh" y="60"/>
+      <use href="#replay-fresh" y="90"/>
+    </g>
+    <g transform="translate(330 67)">
+      <use href="#replay-reused" y="0"/>
+      <use href="#replay-fresh" y="30"/>
+      <use href="#replay-reused" y="60"/>
+      <use href="#replay-reused" y="90"/>
+    </g>
+    <g transform="translate(363 67)">
+      <use href="#replay-reused" y="0"/>
+      <use href="#replay-reused" y="30"/>
+      <use href="#replay-reused" y="60"/>
+      <use href="#replay-reused" y="90"/>
+    </g>
+    <g transform="translate(396 67)">
+      <use href="#replay-reused" y="0"/>
+      <use href="#replay-reused" y="30"/>
+      <use href="#replay-fresh" y="60"/>
+      <use href="#replay-reused" y="90"/>
     </g>
   </g>
 </svg>

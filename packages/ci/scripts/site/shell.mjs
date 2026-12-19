@@ -25,7 +25,7 @@ export async function renderView(name, view) {
 }
 
 export function illustrations(html, earlyPercent) {
-  return html.replace(/{{(mark|copy|classifier|affected|early|circuit|fail-fast|agents|cloud-arch|ci-as-code|agent-run)}}/g, (_, name) =>
+  return html.replace(/{{(mark|copy|classifier|affected|early|circuit|fail-fast|agents|cloud-arch|ci-as-code|agent-run|cloud-reuse)}}/g, (_, name) =>
     asset(name + ".svg").replaceAll("{{elapsed}}", String(earlyPercent)))
 }
 

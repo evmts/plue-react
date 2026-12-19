@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 248" role="img" aria-labelledby="cloud-reuse-title" font-family="var(--sans)" font-size="16" fill="var(--ink)">
+  <title id="cloud-reuse-title">A passing check on protected main goes into the shared cache. A coding agent and a pull request reuse it when inputs match.</title>
+  <g fill="none" stroke="var(--green)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M220 44v35m-5-6 5 6 5-6M220 131v13q0 10-10 10H112q-10 0-10 10v14m-5-6 5 6 5-6M220 144q0 10 10 10h98q10 0 10 10v14m-5-6 5 6 5-6"/>
+  </g>
+  <rect x="103" y="1" width="234" height="42" rx="10" stroke="var(--line)" fill="var(--surface)"/>
+  <g fill="none" stroke="var(--lead)" stroke-width="1.6">
+    <circle cx="129" cy="22" r="5"/>
+    <path d="M118 22h6m10 0h6"/>
+  </g>
+  <text x="148" y="28" font-family="var(--mono)">main</text>
+  <path d="M201 12v20" stroke="var(--line)"/>
+  <text x="215" y="28" fill="var(--green)">Tests passed</text>
+  <rect x="93" y="82" width="254" height="49" rx="12" fill="var(--soft)" stroke="var(--green)"/>
+  <g fill="none" stroke="var(--green)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M123 117a8 8 0 0 1-1-16 12 12 0 0 1 23 2 7 7 0 0 1 0 14Z"/>
+    <path d="m128 106 4 4 7-8"/>
+  </g>
+  <text x="166" y="113" font-size="18" fill="var(--green)">Shared CI cache</text>
+  <rect x="1" y="181" width="202" height="66" rx="11" fill="var(--surface)" stroke="var(--line)"/>
+  <rect x="237" y="181" width="202" height="66" rx="11" fill="var(--surface)" stroke="var(--line)"/>
+  <g stroke="var(--lead)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <rect x="18" y="203" width="28" height="22" rx="4"/>
+    <path d="m24 210 4 4-4 4m8 0h7"/>
+    <circle cx="260" cy="205" r="3"/><circle cx="260" cy="223" r="3"/><circle cx="276" cy="223" r="3"/>
+    <path d="M260 208v12m16 0v-10q0-5-5-5h-4m4-4-4 4 4 4"/>
+  </g>
+  <text x="59" y="210">Coding agent</text>
+  <text x="295" y="210">Pull request</text>
+  <g fill="var(--green)" font-size="15">
+    <text x="59" y="232">Tests reused</text>
+    <text x="295" y="232">Tests reused</text>
+  </g>
+</svg>

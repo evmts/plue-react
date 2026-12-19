@@ -42,3 +42,20 @@ for (const panel of document.querySelectorAll(".package-example")) {
     schedule()
   }, { threshold: 0.25 }).observe(panel)
 }
+
+// Show the ten commits once as they enter view. The static chart is the completed replay.
+for (const replay of document.querySelectorAll(".replay-columns")) {
+  const motion = matchMedia("(prefers-reduced-motion: reduce)")
+  const observer = new IntersectionObserver(([entry]) => {
+    if (entry.intersectionRatio < 0.5) return
+    observer.disconnect()
+    if (motion.matches) return
+    Array.from(replay.children).forEach((column, index) => {
+      column.animate({ opacity: [1, 0.48, 1] }, { duration: 580, delay: index * 150, easing: "ease-in-out" })
+    })
+  }, { threshold: 0.5 })
+  observer.observe(replay)
+  motion.addEventListener("change", () => {
+    if (motion.matches) replay.getAnimations({ subtree: true }).forEach(animation => animation.cancel())
+  })
+}

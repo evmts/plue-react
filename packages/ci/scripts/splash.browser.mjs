@@ -189,9 +189,12 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.equal(await page.locator(".logo b").innerText(), "CI")
   assert.equal(await page.locator(".pipeline, #demo h2, .instrument, form, .measurement").count(), 0)
   assert.equal(await page.locator("nav a[href='/contact']").count(), 1)
-  await page.getByRole("navigation").getByRole("link", { name: "How it works" }).click()
-  assert.equal(new URL(page.url()).hash, "#demo")
-  assert.equal(await page.locator(":target .circuit").isVisible(), true)
+  assert.equal(await page.getByRole("link", { name: "How it works" }).count(), 0)
+  assert.equal(await page.locator("nav a[href='#demo']").count(), 0)
+  assert.equal(await page.locator("nav a[href$='/tree/main/packages/ci']").count(), 1)
+  assert.equal(await page.locator("#classifier a[href='/docs/predictive-ci']").count(), 2)
+  assert.ok(await page.getByRole("img", { name: /protected main.*shared cache.*coding agent.*pull request/ }).isVisible())
+  assert.equal(await page.locator("#cloud a[href='/invite'], #cloud a[href='/docs/cloud']").count(), 2)
   assert.equal(await page.locator(".intro button:visible").count(), 1)
   const preview = page.locator("#prompt-benchmark")
   const cta = page.locator("#benchmark").getByRole("button", { name: "Copy Prompt", exact: true })
@@ -455,6 +458,35 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   await page.getByRole("button", { name: "Copied", exact: true }).waitFor({ timeout: 2000 })
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), instructions)
   assert.match(await toggle.innerText(), /Paste into your coding agent/)
+  await page.goto(origin + "/?replay")
+  const replay = page.locator("#try-now .replay-columns")
+  await replay.scrollIntoViewIfNeeded()
+  await page.waitForFunction(() => document.querySelector(".replay-columns").getAnimations({ subtree: true }).length === 10, null, { timeout: 2000 })
+  assert.equal(await replay.locator("use[href='#replay-reused']").count(), 28)
+  assert.equal(await replay.locator("use[href='#replay-fresh']").count(), 12)
+  assert.ok(await replay.evaluate(chart => {
+    const animations = chart.getAnimations({ subtree: true })
+    const cells = [...chart.querySelectorAll("use")]
+    const boxes = () => cells.map(cell => cell.getBoundingClientRect())
+    const initial = boxes()
+    return [0, 750, 1750, 2000].every(time => {
+      for (const animation of animations) {
+        animation.pause()
+        animation.currentTime = time
+      }
+      return boxes().every(({ x, y, width, height }, i) => width > 0 && height > 0
+        && x === initial[i].x && y === initial[i].y
+        && (i < 4 || initial[i - 4].right < x)
+        && (i % 4 === 0 || initial[i - 1].bottom < y))
+    })
+  }), "Replay columns must remain aligned and separated during playback")
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page.waitForFunction(() => !document.querySelector(".replay-columns").getAnimations({ subtree: true }).length, null, { timeout: 2000 })
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await page.evaluate(() => navigator.clipboard.writeText(""))
+  await page.locator("#try-now").getByRole("button", { name: "Copy Prompt", exact: true }).click()
+  await page.locator("#try-now").getByText("Copied", { exact: true }).waitFor({ timeout: 2000 })
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), instructions)
   await page.setViewportSize({ width: 320, height: 860 })
   for (const path of pages.keys()) {
     if (path === "index.html" || !path.endsWith(".html")) continue

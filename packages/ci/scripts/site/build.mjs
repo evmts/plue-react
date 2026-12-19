@@ -72,7 +72,7 @@ function landing(h, promptText) {
         "/docs/getting-started/affected", "Run affected checks"),
       feature(h, "classifier", "Find likely failures sooner",
         "Run high-risk checks first using past PRs. Predictions never skip required checks.",
-        "/docs/predictive-ci", "How it works"),
+        "/docs/predictive-ci", "Read the prediction guide"),
       feature(h, "early", "Start drafting while CI runs",
         "Start the next task while CI finishes. Merge only after every required check passes.",
         "/docs/predictive-ci#read-the-early-signal", "Use the early signal"),
@@ -99,8 +99,7 @@ async function render(title, description, path, content) {
       h.header.children(
         h.a.class("logo").attr("href", "/").attr("aria-label", "Smithers CI home").children("{{mark}}", h.b.children("CI")),
         h.nav.attr("aria-label", "Resources").children(
-          path === "/" ? h.a.attr("href", "#demo").children("How it works") : h.a.attr("href", "/docs").children("Docs"),
-          path === "/" ? h.a.attr("href", "/contact").children("Contact") : "",
+          path === "/" ? h.a.attr("href", "/contact").children("Contact") : h.a.attr("href", "/docs").children("Docs"),
           h.a.attr("href", repo + "/tree/main/packages/ci").children("GitHub ↗")
         )
       ),
