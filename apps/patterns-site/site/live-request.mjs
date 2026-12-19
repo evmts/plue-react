@@ -26,7 +26,9 @@ export const definitions = [
   { id: "try-catch-finally", name: "Try / Catch / Finally", label: "Percent-encoded text", maxLength: 2048,
     sample: "Caf%C3%A9%20%ZZ" },
   { id: "retry-with-backoff", name: "Retry with backoff", label: "Journal entry, attempt budget and deadline (JSON)", maxLength: 2048,
-    sample: "{\"id\":\"r42\",\"entry\":\"Ready to deploy\",\"attempts\":4,\"deadlineMs\":1500}" }
+    sample: "{\"id\":\"r42\",\"entry\":\"Ready to deploy\",\"attempts\":4,\"deadlineMs\":1500}" },
+  { id: "timeout-and-fallback", name: "Timeout and fallback", label: "Two texts and comparison deadline (JSON)", maxLength: 2048,
+    sample: "{\"from\":\"The quick brown fox jumps over the lazy dog\",\"to\":\"The quick red fox jumps over the lazy dog\",\"deadlineMs\":1}" }
 ]
 
 export function liveRequest(id, input) {

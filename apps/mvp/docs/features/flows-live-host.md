@@ -330,3 +330,19 @@ Try `{"id":"r42","entry":"Ready to deploy","attempts":4,"deadlineMs":1500}` in P
 [Desktop](flows-evidence/retry-with-backoff/browser.png) ·
 [Mobile](flows-evidence/retry-with-backoff/mobile.png) ·
 [Cloud setup](flows-evidence/retry-with-backoff/cloud.png)
+
+## [Timeout and fallback](https://flows.smithers.sh/?pattern=timeout-and-fallback)
+
+The primary calculates Levenshtein distance over Unicode code points and yields every 16 rows. A timed-out comparison drops both scratch rows before Node.catch invokes a read-only fallback. Length difference and positional replacements give lower and upper bounds. Try kitten and sitting with a 500 ms budget for an exact distance of 3.
+
+Try `{"from":"The quick brown fox jumps over the lazy dog","to":"The quick red fox jumps over the lazy dog","deadlineMs":1}` in Play. The expected output is
+
+```text
+Timed out · comparison stopped
+Edit distance between 2 and 33
+```
+
+[Browser receipt](flows-evidence/timeout-and-fallback/run.json) ·
+[Desktop](flows-evidence/timeout-and-fallback/browser.png) ·
+[Mobile](flows-evidence/timeout-and-fallback/mobile.png) ·
+[Cloud setup](flows-evidence/timeout-and-fallback/cloud.png)

@@ -90,6 +90,8 @@ test("Cloud runner downloads and executes the pinned browser artifact and reject
   assert.deepEqual(JSON.parse(signaled.result), { topic, message: delivery.message })
   const RetryWithBackoffReceipt = await run(hash, "retry-with-backoff", "{\"id\":\"r42\",\"entry\":\"Ready to deploy\",\"attempts\":4,\"deadlineMs\":1500}")
   assert.equal(RetryWithBackoffReceipt.result, "{\"version\":1}\n{\"id\":\"r42\",\"entry\":\"Ready to deploy\"}")
+  const TimeoutAndFallbackReceipt = await run(hash, "timeout-and-fallback", "{\"from\":\"The quick brown fox jumps over the lazy dog\",\"to\":\"The quick red fox jumps over the lazy dog\",\"deadlineMs\":1}")
+  assert.equal(TimeoutAndFallbackReceipt.result, "Timed out · comparison stopped\nEdit distance between 2 and 33")
   await assert.rejects(run("0".repeat(64)), /Bundle changed/)
   assert.throws(() => parseExecution({ exitCode: 1, output: "private diagnostic" }), /Cloud execution failed/)
   assert.throws(() => parseExecution({ exitCode: 0, output: "{}", durationMs: 1 }), /Invalid Cloud result/)
@@ -302,4 +304,33 @@ test("Retry with backoff · contention backs off, stops at budget or deadline an
   assert.equal(invalid.rounds.length, 1)
   await assert.rejects(start({attempts:6}))
   await assert.rejects(start({deadlineMs:-5}))
+})
+
+test("Timeout and fallback · cancellation releases scratch rows before bounded fallback and distances handle code points", async () => {
+  const run = await exported("Timeout and fallback", "timeout-and-fallback")
+  const compare = (from, to, deadlineMs) => run(JSON.stringify({from, to, deadlineMs}))
+  for (const [a,b,n] of [["kitten","sitting",3], ["","🌏",1], ["ba","ab",2], ["😀","😎",1], ["a","a",0]]) {
+    const r = await compare(a,b,1000)
+    assert.equal(r.branch, 0)
+    assert.equal(r.result, "Exact edit distance · " + n)
+  }
+  const slow = await compare("abcdefgh".repeat(48), "abcdefgh".repeat(48) + "XYZ", 1)
+  assert.equal(slow.branch, 1)
+  assert.equal(slow.result, "Timed out · comparison stopped\nEdit distance between 3 and 3")
+  const different = await compare("AB".repeat(80), "BA".repeat(80), 1)
+  assert.equal(different.result, "Timed out · comparison stopped\nEdit distance between 1 and 160")
+  for (let n = 1; n <= 24; n++) {
+    const a = "dog🐕".repeat(n + 20)
+    const b = "dog🐕".repeat(n + 10)
+    const exact = await compare(a, b, 1000)
+    const capped = await compare(a, b, 1)
+    assert.equal(exact.branch, 0)
+    assert.equal(capped.branch, 1)
+    const value = Number(exact.result.split(" ").at(-1))
+    const [low, high] = capped.result.match(/[0-9]+/g).map(Number)
+    assert.equal(value, 40)
+    assert.ok(low <= value && value <= high)
+  }
+  await assert.rejects(compare("a","b",0))
+  await assert.rejects(compare("a".repeat(601),"b",10))
 })
