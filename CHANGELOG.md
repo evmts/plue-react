@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-266 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+267 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -63,6 +63,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- **ci:** generate runtime guidance, retire stale preview references and restore troubleshooting ([193824de26](https://github.com/smithersai/smithers/commit/193824de261334a9e7ed7b122e815e9868309ab6))
 - **ci:** isolate the orphan cleanup fixture from target discovery ([fb286cd593](https://github.com/smithersai/smithers/commit/fb286cd59354a7a10d852098e44a4800acb7e0e4))
 - **ci:** resolve VibeLang launchers and normalize Windows paths in conformance checks ([e567c002b9](https://github.com/smithersai/smithers/commit/e567c002b9422f01fcf00569af3c208ac457e258))
 - Run Loop with bounded Smithers rounds and explicit exhaustion (#5484) ([97b697e407](https://github.com/smithersai/smithers/commit/97b697e4073bf549d7330bb8aacfee8d49e8b149))
