@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-198 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+199 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -43,6 +43,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- Exercise portable filenames and native paths in the jj state machine oracle ([568298fa32](https://github.com/smithersai/smithers/commit/568298fa321e9221521f6286f8edd3c06da2525e))
 - Reuse a bounded second zembed instance for simultaneous worker and panel sessions ([176021419d](https://github.com/smithersai/smithers/commit/176021419d3643fb01b5db71e1d34afe557d06de))
 - Own SFS probes and daemon descendants through scoped processes and retain uncertain mounts ([574fa682de](https://github.com/smithersai/smithers/commit/574fa682de243d4c17c38601122d5429f5207dda))
 - Keep saved CI reports bound to the checkout and scope Git status to the CLI lifetime ([a60c804556](https://github.com/smithersai/smithers/commit/a60c804556c9d669f879126d3aa88bba0f5fbeba))
