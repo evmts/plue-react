@@ -24,7 +24,9 @@ export const definitions = [
   { id: "optional-step", name: "Optional step", label: "Text or JSON", maxLength: 2048,
     sample: "{\"name\":\"Ada\",\"active\":true}" },
   { id: "try-catch-finally", name: "Try / Catch / Finally", label: "Percent-encoded text", maxLength: 2048,
-    sample: "Caf%C3%A9%20%ZZ" }
+    sample: "Caf%C3%A9%20%ZZ" },
+  { id: "retry-with-backoff", name: "Retry with backoff", label: "Journal entry, attempt budget and deadline (JSON)", maxLength: 2048,
+    sample: "{\"id\":\"r42\",\"entry\":\"Ready to deploy\",\"attempts\":4,\"deadlineMs\":1500}" }
 ]
 
 export function liveRequest(id, input) {

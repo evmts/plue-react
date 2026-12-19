@@ -1,0 +1,70 @@
+{
+  "flow": "Retry with backoff",
+  "status": "Completed · This browser",
+  "events": [
+    {
+      "index": 0,
+      "name": "Start",
+      "status": "done",
+      "text": "{\"id\":\"r42\",\"entry\":\"Ready to deploy\",\"attempts\":4,\"deadlineMs\":1500}"
+    },
+    {
+      "index": 2,
+      "name": "Append entry",
+      "status": "done",
+      "text": "Round 1 · r42 · 0 ms · busy"
+    },
+    {
+      "index": 2,
+      "name": "Append entry",
+      "status": "done",
+      "text": "Round 2 · r42 · 25 ms · busy"
+    },
+    {
+      "index": 2,
+      "name": "Append entry",
+      "status": "done",
+      "text": "Round 3 · r42 · 76 ms · written"
+    },
+    {
+      "index": 1,
+      "name": "Retry",
+      "status": "done",
+      "text": "This browser · 60080777-3b7c-45ef-a679-e072944113df"
+    },
+    {
+      "index": 3,
+      "name": "Journal",
+      "status": "done",
+      "text": "{\"version\":1}\n{\"id\":\"r42\",\"entry\":\"Ready to deploy\"}"
+    }
+  ],
+  "receipt": {
+    "host": "browser",
+    "executionId": "60080777-3b7c-45ef-a679-e072944113df",
+    "result": "{\"version\":1}\n{\"id\":\"r42\",\"entry\":\"Ready to deploy\"}",
+    "exhausted": false,
+    "attempts": [
+      {
+        "id": "r42",
+        "ms": 0,
+        "outcome": "busy"
+      },
+      {
+        "id": "r42",
+        "ms": 25,
+        "outcome": "busy"
+      },
+      {
+        "id": "r42",
+        "ms": 76,
+        "outcome": "written"
+      }
+    ],
+    "rounds": [
+      "r42 · 0 ms · busy",
+      "r42 · 25 ms · busy",
+      "r42 · 76 ms · written"
+    ]
+  }
+}

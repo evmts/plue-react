@@ -314,3 +314,19 @@ JS
 [Desktop](flows-evidence/wait-for-signal/browser.png) ·
 [Mobile](flows-evidence/wait-for-signal/mobile.png) ·
 [Cloud setup](flows-evidence/wait-for-signal/cloud.png)
+
+## [Retry with backoff](https://flows.smithers.sh/?pattern=retry-with-backoff)
+
+A header writer holds a per-run journal stream for a 50 ms flush window. A second writer appends a keyed JSON record. Only a busy stream retries. Each receipt records the ID and measured time of every attempt, including budget and deadline exits. A blank entry stops on the first attempt. The journal lives in memory and the downloaded receipt keeps the result.
+
+Try `{"id":"r42","entry":"Ready to deploy","attempts":4,"deadlineMs":1500}` in Play. The expected output is
+
+```text
+{"version":1}
+{"id":"r42","entry":"Ready to deploy"}
+```
+
+[Browser receipt](flows-evidence/retry-with-backoff/run.json) ·
+[Desktop](flows-evidence/retry-with-backoff/browser.png) ·
+[Mobile](flows-evidence/retry-with-backoff/mobile.png) ·
+[Cloud setup](flows-evidence/retry-with-backoff/cloud.png)

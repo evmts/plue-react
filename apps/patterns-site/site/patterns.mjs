@@ -34,11 +34,11 @@ const primitives = {
     use("Subscribe", "Store the topic and execution ID in this browser and suspend on the signal."),
     use("Signal inbox", "Wait for the first matching event from this tab or another tab on this origin."),
     result("Resume", "Resolve the matching wait point and return its message.")),
-  "Retry with backoff": input("An idempotent operation, retry budget and deadline.",
-    loop("Retry", "The operation succeeds, the deadline passes or the failure is permanent.", [
-      use("Operation", "Attempt once with the same idempotency key and collect the result."),
-      task("Check outcome", "Classify the result. For a transient failure, request exponential backoff within the deadline before retrying.")
-    ]), verdict()),
+  "Retry with backoff": input("Append a keyed journal entry while another writer is finishing the header.",
+    loop("Retry", "Stop when the entry is written, invalid, out of attempts or out of time.", [
+      use("Append entry", "Try to acquire the stream. On contention, keep the same ID and double the delay from 25 ms.")
+    ], 5),
+    result("Journal", "Show the actual newline-delimited JSON or the reason the write stopped.")),
   "Timeout and fallback": input("A primary operation, time limit and approved fallback.",
     use("Primary", "Attempt the primary operation with the supplied deadline. Return its outcome, including timeout."),
     choose("Completed?", "Did the operation succeed before the deadline?", {
