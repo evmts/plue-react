@@ -53,7 +53,7 @@ test.describe("smithers.sh E2E (runs locally pre-deploy AND against production p
     await expect(ci).toHaveAttribute("href", "https://ci.smithers.sh/")
     await expect(main.getByRole("link", { name: "Smithers Flows" })).toHaveAttribute("href", "https://patterns.smithers.sh/")
     await expect(main.getByRole("link", { name: "Smithers Agents" })).toHaveAttribute("href", "/docs/local-quickstart/")
-    await expect(main.getByRole("link", { name: "VibeLang" })).toHaveAttribute("href", "https://vibelang.sh")
+    await expect(main.getByRole("link", { name: "VibeLang" })).toHaveAttribute("href", "https://vibelang.sh/play")
     await expect(main.getByRole("link", { name: "Open Source" })).toHaveAttribute("href", "/open-source")
     await expect(page.locator('a[href^="/"]:not([href="/docs"], [href^="/docs/"], [href="/pricing"], [href="/open-source"])')).toHaveCount(0)
     const feature = await ci.boundingBox()

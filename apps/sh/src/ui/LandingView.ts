@@ -26,8 +26,8 @@ export const PROJECTS = [
     icon: "M3 9h6v6H3zM15 3h6v6h-6zM15 15h6v6h-6zM9 12h3V6h3m-3 6v6h3",
   },
   {
-    id: "vibe", name: "VibeLang", href: "https://vibelang.sh",
-    description: "Customize the syntax of your TypeScript project.",
+    id: "vibe", name: "VibeLang", href: "https://vibelang.sh/play",
+    description: "Rewrite TypeScript in the VibeLang playground.",
     icon: "M2 12h3l3-8 4 16 4-16 3 8h3",
   },
   {
