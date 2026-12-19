@@ -17,8 +17,13 @@ test("Cloud is waitlist-only across pages, copyable prompts and search summaries
     assert.match(page, /private waitlist/i, name)
     assert.match(page, /href="\/invite"/, name)
   }
-  assert.match(index["prompt.md"], /private waitlist.*does not grant access/i)
-  assert.match(index["prompt.md"], /https:\/\/ci\.smithers\.sh\/invite/)
+  const prompt = index["prompt.md"]
+  assert.match(prompt, /Savings vary.*no change.*slowdowns/i)
+  assert.match(prompt, /matching failures.*passing checks/i)
+  assert.match(prompt, /reserves the greater of 5 GB or 2% of the disk/)
+  assert.doesNotMatch(prompt, /fails to make CI significantly faster|compatible with any CI/i)
+  assert.match(prompt, /private waitlist.*does not grant access/i)
+  assert.match(prompt, /https:\/\/ci\.smithers\.sh\/invite/)
   assert.match(pages.get("invite.html"), /private waitlist.*Access isn’t automatic/)
   for (const name of ["invite.html", "contact.html"]) {
     const page = pages.get(name)

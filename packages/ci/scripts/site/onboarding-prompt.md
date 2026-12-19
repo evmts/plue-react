@@ -1,10 +1,10 @@
 # Onboard me onto Smithers CI
 
-**What Smithers CI is:** CI that optimizes itself to your codebase—specialized for TypeScript projects and compatible with any CI. It traces exact inputs to reuse passing checks across commits and orders high-risk checks first so failures surface sooner.
+Smithers CI can reuse passing checks when their inputs stay the same. It can also run checks that are more likely to fail first.
 
-**Your goal:** Onboard me onto Smithers CI in this repository—measure how big an impact it makes on my real commit history, prove results agree, suggest small codebase or workflow improvements that unlock bigger speedups, and walk me through my options (Free open-source/self-hosted vs. Smithers Cloud).
+Measure how Smithers CI performs on this repository’s actual history. Check that results agree with the baseline, explain what changed and tell me which jobs the comparison covers.
 
-> **High bar:** If Smithers CI cannot make this repository's CI/CD significantly faster, we consider that a bug or a fixable blocker. Work hard to show what Smithers CI can actually do—diagnose why checks weren't reused and suggest small, concrete changes that unblock a major impact.
+> Savings vary by repository. Report speedups, no change and slowdowns. Matching failures mean the two runs agree. Only passing checks count as successes.
 
 ## Safety & Trust
 
@@ -21,7 +21,7 @@
    - Distinguish required credentials from optional cache/coverage uploads.
    - If tests require secrets or unclear access, stop before setup, list secret names only, explain how to verify in original CI, and offer a comparison PR plan on a trusted branch. Never substitute offline tests for required services.
 4. Detect the package manager from manifest/lockfile and keep existing workspace settings.
-5. Require isolated Linux with working `bubblewrap`, Git, and Node.js 26.4+ (use a Linux VM on macOS/Windows; stop if isolation is unavailable).
+5. Require isolated Linux with working `bubblewrap`, Git, and Node.js 26.4+ (use a Linux VM on macOS/Windows; stop if isolation is unavailable). Check free space on the checkout and temporary volumes. Allow space for dependencies and build outputs. Replay reserves the greater of 5 GB or 2% of the disk. Stop if space is insufficient.
 
 ## 2. Inventory & Benchmark (10 Commits)
 
@@ -39,13 +39,13 @@
    - Save raw JSON in a private temporary file outside the checkout.
    - If `smthrs-observe` stops early, retry once with `SMTHRS_OBSERVE_WITH=strace` if available, keeping attempts separate and identifying the recorder.
 
-## 3. Report Impact & Unblock Bigger Wins
+## 3. Compare Results
 
 1. **Report coverage first:** jobs and commits measured, missing jobs/matrix variants, and the `firstRun` warmup commit.
 2. **Report exact counts** (excluding warmup) by summing `commits[].baseline.counts` and `commits[].normal.counts` separately: cache hits, runs, failures, and skips. Mark missing counts as `unknown` (never `0`), and never infer hits from timing.
 3. **Compare rigorously:** paired medians, per-commit times, failures, skips, slowdowns, mismatches, and `notReused` reasons. Verify floating versions (like `lts/*`) against original CI logs. If coverage is partial/uncertain, warmup is missing, tool versions are unverified, or results disagree, report raw times only (no speedup ratio).
-4. **Push for maximum impact:** If reuse is low or CI is not significantly faster, inspect `notReused` reasons and suggest **small, concrete codebase or workflow changes** that would unblock Smithers CI (e.g., declaring noisy env inputs, breaking up wide shared inputs, or splitting coarse jobs). Show the proposed diff and wait for my approval before modifying my checkout.
-5. **Report a Smithers bug:** If Smithers itself blocks an eligible job, hits an error, or fails to make CI significantly faster:
+4. **Explain missed reuse.** Use `notReused` to distinguish changed inputs from checks that could not be recorded. Say when the cause is unknown. If the evidence supports a small improvement, such as splitting a large job, show the proposed diff and wait for my approval before modifying my checkout.
+5. **Report a Smithers bug** if Smithers blocks an eligible job, reports an internal error, crashes or returns a result that disagrees with the baseline.
    - Draft a redacted JSON summary (omit code, file paths, logs, identifiers, and secrets).
    - Show me the exact draft and destination first.
    - Only with my explicit approval, `POST` it to `https://bugs.smithers.sh/api/bugs` (`Content-Type: application/json`) and confirm HTTP `201` with the receipt ID.
