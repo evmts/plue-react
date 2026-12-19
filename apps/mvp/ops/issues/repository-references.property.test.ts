@@ -1425,8 +1425,9 @@ describe("known private names in any form", () => {
 })
 
 describe("generator coverage at the default run count", () => {
-  test("each separator class, compare shape and colon spelling is drawn at least 20 times in 300 runs", () => {
-    const texts = fc.sample(prose, { seed: 20261104, numRuns: 300 })
+  test("each separator class, compare shape and colon spelling is drawn at least 20 times in 300 runs", async () => {
+    const texts = await fc.sample(prose, { seed: 20261104, numRuns: 300 })
+    expect(texts).toHaveLength(300)
     const count = (pattern: RegExp) => texts.reduce((n, text) => n + [...text.matchAll(new RegExp(pattern.source, "g" + pattern.flags))].length, 0)
     const counts = {
       "compare/": count(/compare\//), "...": count(/main\.\.\./), "..": count(/main\.\.(?!\.)/), "o:n:dev..main": count(/dev\.\.main/),

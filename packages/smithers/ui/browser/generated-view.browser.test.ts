@@ -298,8 +298,9 @@ describe("generated-view browser probes", () => {
           fc.constantFrom("x", "javascript:alert(1)", "url(https://evil.example)", "text/html", "\"><img src=x onerror=alert(1)>", "data:image/png;base64,AA"),
         ).map(([tag, name, value]) => `<${tag} ${name}="${value}">`),
       );
-      const samples = fc.sample(fc.array(piece, { minLength: 1, maxLength: 12 }).map((parts) => parts.join("")), { numRuns: 400, seed: 20261019 });
+      const samples = await fc.sample(fc.array(piece, { minLength: 1, maxLength: 12 }).map((parts) => parts.join("")), { numRuns: 400, seed: 20261019 });
       const results = await page.evaluate((inputs) => inputs.map((input) => window.sanitizeHtml(input)), samples);
+      expect(results).toHaveLength(400);
       for (const result of results) {
         expect(result.elements).not.toContainAnyValues(["script", "iframe", "a", "style", "noscript", "template", "math", "foreignobject", "form-action"]);
         for (const attribute of result.attributes) {
