@@ -177,6 +177,18 @@ the first 50 jobs, with the available links divided among the attempts.
 Durations use job timestamps rounded down to whole minutes. A cancellation
 alone does not establish a timeout. Check the linked job for its cause.
 
+For a reviewed step such as `Build`, include it in `steps` and set
+`timeoutStep: "Build"` on the completed window. This is off by default.
+The reader checks the first linked cancellation at that step per attempt
+when the job has a matching GitHub check URL and valid timestamps. Allow
+the host reader to get the first 100 annotations for that check. This
+optional lookup has 1.5 seconds within the job deadline. It recognizes
+one exact whole-minute timeout notice matching the rounded-down duration.
+Only that match adds a limit to the job link. No provider text is retained.
+Missing, conflicting or unavailable notices leave the cause unknown.
+A full page can hide conflicting notices, so the reader leaves it unclassified.
+All attempts share a deadline and run in parallel.
+
 History always returns `partial` without a revision to match, even if every
 run passed. Keep it in a separate topic. A missing job page leaves the
 attempt visible. If the workflow list itself is unavailable, the reader

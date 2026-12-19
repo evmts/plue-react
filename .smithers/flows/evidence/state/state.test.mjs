@@ -1002,13 +1002,13 @@ test('longest approved step fits a sibling link and a later refresh drops comple
   assert.doesNotMatch(JSON.stringify(await answer(reader)), /Also running|41\/attempts/)
 })
 
-function recent(rows, jobs, total = rows.length) {
+function recent(rows, jobs, total = rows.length, timeoutStep) {
   const calls = []
   const history = githubWorkflow(info('history'), async (url, signal) => {
     calls.push(url)
     if (url.includes('/workflows/')) return Response.json({ total_count: total, workflow_runs: rows })
     return Response.json(await jobs(url, signal))
-  }, { ...workflowSpec, activity: 'completed', activityLimit: 5 }, now)
+  }, { ...workflowSpec, activity: 'completed', activityLimit: 5, timeoutStep }, now)
   return { calls, reader: createReader(options([history])) }
 }
 
@@ -1041,6 +1041,118 @@ test('a completed window links older cancellations even when a newer dispatch pa
   assert.match(row.references[2].label, /42 · Failed job · Build/)
   assert.equal(row.references[3].label, '42 · Cancelled job · Build · job ran 330 min')
   assert.doesNotMatch(JSON.stringify(row), /do not echo|host.invalid|timeout|timed out/i)
+})
+
+const checkUrl = 'https://api.github.com/repos/example/team/check-runs/7'
+const cancelledBuild = { ...interrupted, check_run_url: checkUrl }
+const limitNotice = {
+  path: '.github', start_line: 1, end_line: 1, annotation_level: 'failure', title: '', raw_details: '',
+  message: 'The job has exceeded the maximum execution time of 5h30m0s'
+}
+function interruptedRead(jobs, annotations, step = 'Build') {
+  return recent([stopped], (url, signal) => url.includes('/check-runs/') ?
+    annotations(signal) : { total_count: jobs.length, jobs }, 1, step)
+}
+
+test('history links a timeout notice only to its cancelled job and shares the job deadline', async () => {
+  const { reader, calls } = interruptedRead([
+    cancelledBuild, { ...cancelledBuild, id: 8, check_run_url: checkUrl.replace('/7', '/8') }
+  ], signal => {
+    assert.equal(signal.aborted, false)
+    return [{ message: 'do not echo' }, limitNotice]
+  })
+  const result = await answer(reader)
+  assert.equal(result.verdict, 'unknown')
+  const [row] = result.evidence
+  assert.equal(row.status, 'partial')
+  assert.equal(row.references[1].label, '42 · Cancelled job · Build · job ran 330 min · timeout notice (330 min limit)')
+  assert.equal(row.references[2].label, '42 · Cancelled job · Build · job ran 330 min')
+  assert.doesNotMatch(JSON.stringify(result), /do not echo|exceeded the maximum|host.invalid/)
+  assert.equal(calls.length, 3)
+  assert.equal(calls[2], checkUrl + '/annotations?per_page=100')
+  assert.deepEqual((await answer(reader)).evidence[0].references, row.references)
+  assert.equal(calls.length, 3)
+})
+
+test('whole hours and sub-hour limits use the same minute units', async () => {
+  for (const [duration, started_at, minutes] of [
+    ['1h0m0s', '2025-12-31T22:30:00Z', 60], ['30m0s', '2025-12-31T23:00:00Z', 30]
+  ]) {
+    const { reader } = interruptedRead([{ ...cancelledBuild, started_at }], () => [
+      { ...limitNotice, message: limitNotice.message.replace('5h30m0s', duration) }
+    ])
+    assert.ok((await answer(reader)).evidence[0].references[1].label.endsWith('timeout notice ('+minutes+' min limit)'))
+  }
+})
+
+test('a missing, unrelated or contradictory notice cannot turn elapsed time into a timeout', async () => {
+  for (const annotations of [
+    () => { throw Error('do not echo') }, () => ({}), () => [], () => [limitNotice, limitNotice],
+    () => [limitNotice, ...Array(99).fill({})],
+    ...[{ message: limitNotice.message.replace('5h30', '1h0') }, { annotation_level: 'warning' }, { path: 'code.ts' }, { title: 'do not echo' },
+      { raw_details: 'do not echo' }, { start_line: 2 }, { message: limitNotice.message + ' do not echo' },
+      { message: limitNotice.message.replace('5h30', '6h30') }, { message: limitNotice.message.replace('5h30', '0h90') }
+    ].map(change => () => [{ ...limitNotice, ...change }])
+  ]) {
+    const { reader, calls } = interruptedRead([cancelledBuild], annotations)
+    const [row] = (await answer(reader)).evidence
+    assert.equal(calls.length, 3)
+    assert.equal(row.references[1].label, '42 · Cancelled job · Build · job ran 330 min')
+    assert.equal(row.status, 'partial')
+    assert.doesNotMatch(JSON.stringify(row), /do not echo|timeout/i)
+  }
+})
+
+test('history starts sibling checks before waiting for a timeout notice', async () => {
+  const first = Promise.withResolvers()
+  const siblingUrl = checkUrl.replace('/7', '/8')
+  let pending
+  const { reader } = recent([stopped, { ...stopped, id: 43 }], (url, signal) => {
+    if (url.startsWith(checkUrl)) {
+      pending = signal
+      return first.promise
+    }
+    if (url.startsWith(siblingUrl)) {
+      assert.equal(pending.aborted, false)
+      first.resolve([limitNotice])
+      return []
+    }
+    return { total_count: 1, jobs: [url.includes('/42/') ? cancelledBuild :
+      { ...cancelledBuild, id: 8, run_id: 43, check_run_url: siblingUrl }] }
+  }, 2, 'Build')
+  const [row] = (await answer(reader)).evidence
+  assert.match(row.references[1].label, /timeout notice/)
+  assert.doesNotMatch(row.references[3].label, /timeout notice/)
+})
+
+test('stalled optional evidence cannot erase a completed job or update a cached answer late', async () => {
+  const gate = Promise.withResolvers()
+  let request
+  const { reader } = interruptedRead([cancelledBuild], signal => {
+    request = signal
+    return gate.promise
+  })
+  const result = await answer(reader)
+  assert.equal(request.aborted, true)
+  assert.equal(result.evidence[0].references[1].label, '42 · Cancelled job · Build · job ran 330 min')
+  gate.resolve([limitNotice])
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual((await answer(reader)).evidence, result.evidence)
+})
+
+test('only the configured step of a validated attempt can trigger annotation reads', async () => {
+  for (const changes of [
+    { check_run_url: checkUrl + '0' }, { check_run_url: 'https://host.invalid/' },
+    { run_attempt: 1 }, { conclusion: 'failure' }, { completed_at: null }, { steps: [] }
+  ]) {
+    const { reader, calls } = interruptedRead([{ ...cancelledBuild, ...changes }], () => [limitNotice])
+    const result = await answer(reader)
+    assert.equal(calls.length, 2)
+    assert.doesNotMatch(JSON.stringify(result), /timeout|host.invalid/i)
+  }
+  for (const config of [{ timeoutStep: 'Build' }, { activity: 'completed', timeoutStep: 'unreviewed' }]) {
+    assert.throws(() => githubWorkflow(info('bad'), assert.fail, { ...workflowSpec, ...config }), /selector/)
+  }
 })
 
 test('completed history never qualifies a release, even when empty or entirely successful', async () => {

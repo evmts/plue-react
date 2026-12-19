@@ -140,6 +140,8 @@ export type Workflow = {
   readonly activity?: "queued" | "in_progress" | "completed"
   /** For activity reads only. Include up to five matching attempts, newest first. Defaults to one. */
   readonly activityLimit?: number
+  /** Completed history only. Check one cancellation per attempt for an exact timeout notice. */
+  readonly timeoutStep?: string
   /** Host-owned labels. Never copy arbitrary job names or log content into a response. */
   readonly steps?: ReadonlyArray<string>
   /** Exact matrix job names approved for display, independent of step names. */
@@ -160,6 +162,47 @@ function stepStart(value: unknown, at: number): number | undefined {
   if (time <= at && new Date(time).toISOString() === value.slice(0, -1) + ".000Z") return time
 }
 
+// Only a fixed provider diagnostic can supply a limit. Durations alone
+// never establish a cause, and no annotation text enters a receipt.
+function timeoutMinutes(page: unknown, elapsedMs: number): number | undefined {
+  // A full page can hide another notice beyond the single allowed request.
+  if (!Array.isArray(page) || page.length >= 100) return
+  let limit: number | undefined
+  for (const entry of page) {
+    if (
+      !object(entry) || entry.path !== ".github" || entry.annotation_level !== "failure" ||
+      entry.start_line !== 1 || entry.end_line !== 1 || entry.title !== "" ||
+      entry.raw_details !== "" || typeof entry.message !== "string"
+    ) continue
+    const match = /^The job has exceeded the maximum execution time of (?:([1-9]\d?)h)?(0|[1-5]?\d)m0s$/.exec(
+      entry.message
+    )
+    if (!match) continue
+    const minutes = Number(match[1] ?? 0) * 60 + Number(match[2])
+    if (limit !== undefined || !minutes || minutes !== Math.floor(elapsedMs / 60000)) return
+    limit = minutes
+  }
+  return limit
+}
+
+// Optional evidence must not cost the caller a validated job list, even
+// when an injected transport or a stalled body ignores cancellation.
+async function timeoutNotice(get: Get, path: string, signal: AbortSignal, elapsedMs: number) {
+  const budget = AbortSignal.any([signal, AbortSignal.timeout(1500)])
+  const expired = new Promise<undefined>((resolve) => {
+    budget.addEventListener("abort", () => resolve(undefined), { once: true })
+  })
+  const read = async () => {
+    const response = await get(path, budget)
+    if (budget.aborted || response.redirected) {
+      await response.body?.cancel()
+      return
+    }
+    return timeoutMinutes(await documentJson(response, 200), elapsedMs)
+  }
+  return Promise.race([read(), expired])
+}
+
 // Use the attempt endpoint. A rerun can change the outcome without changing
 // the run ID or the revision. Untrusted names, URLs and annotations stay out.
 function jobSummary(
@@ -170,7 +213,8 @@ function jobSummary(
   steps: ReadonlyArray<string>,
   names: ReadonlySet<string>,
   at: number,
-  history: boolean
+  history: boolean,
+  timeout?: { readonly step: string; readonly prefix: string }
 ) {
   if (
     !object(page) || !Array.isArray(page.jobs) || !Number.isSafeInteger(page.total_count) ||
@@ -178,7 +222,7 @@ function jobSummary(
   ) return
   const ids = new Set<number>()
   const failures: Array<number> = []
-  const stopped: Array<{ id: number; label: string }> = []
+  const stopped: Array<{ id: number; label: string; check?: { path: string; elapsedMs: number } }> = []
   const failedSteps = new Map<number, string>()
   const activeSteps = new Map<number, string>()
   const oldest = new Map<string, number>()
@@ -218,8 +262,14 @@ function jobSummary(
       const duration = start !== undefined && end !== undefined && end >= start ?
         "job ran " + (end - start < 60000 ? "under 1" : Math.floor((end - start) / 60000)) + " min" :
         undefined
+      const check = timeout && cancelled && step && step.name === timeout.step &&
+          start !== undefined && end !== undefined && end > start &&
+          job.check_run_url === timeout.prefix + job.id ?
+        { path: timeout.prefix + job.id + "/annotations?per_page=100", elapsedMs: end - start } :
+        undefined
       stopped.push({
         id: job.id,
+        ...(check ? { check } : {}),
         label: [cancelled ? "Cancelled job" : "Failed job", step ? step.name : reviewedNames.get(job.id), duration]
           .filter(Boolean).join(" · ")
       })
@@ -320,7 +370,7 @@ export function githubWorkflow(
   config: Workflow,
   now = Date.now
 ): Source {
-  const { repository, file, branch, event, activity, activityLimit = 1 } = config
+  const { repository, file, branch, event, activity, activityLimit = 1, timeoutStep } = config
   if ([config.steps, config.jobs].some((list) => list !== undefined && !Array.isArray(list))) {
     throw new TypeError("Invalid workflow selector")
   }
@@ -330,11 +380,14 @@ export function githubWorkflow(
     !/^[\w-]{1,39}\/[\w-][\w.-]{0,99}$/.test(repository) || !/^[\w-][\w.-]{0,90}\.ya?ml$/.test(file) ||
     !/^[\w-][\w./-]{0,149}$/.test(branch) || !["push", "workflow_dispatch"].includes(event) ||
     (activity !== undefined && activity !== "queued" && activity !== "in_progress" && activity !== "completed") ||
+    (timeoutStep !== undefined && (activity !== "completed" || !steps.includes(timeoutStep))) ||
     !positive(activityLimit) || activityLimit > 5 || (!activity && activityLimit !== 1) ||
     [...steps, ...names].some((s) => typeof s !== "string" || !/^[\w .(),%/+-]{1,64}$/.test(s))
   ) throw new TypeError("Invalid workflow selector")
   const repo = "https://github.com/" + repository
-  const api = "https://api.github.com/repos/" + repository + "/actions"
+  const base = "https://api.github.com/repos/" + repository
+  const api = base + "/actions"
+  const timeout = timeoutStep ? { step: timeoutStep, prefix: base + "/check-runs/" } : undefined
   const path = "/workflows/" + file
   const url = api + path + "/runs?branch=" + encodeURIComponent(branch) + "&per_page=" + activityLimit + "&event=" +
     event +
@@ -387,6 +440,7 @@ export function githubWorkflow(
     const known = success || failure || (complete ? otherResults : openStates).some((s) => result === s)
     // Every attempt shares the same time budget. A missing job page cannot
     // erase the workflow list or another attempt's verified details.
+    const linkLimit = Math.floor(50 / runs.length) - 1
     const elapsed = at - started
     const summaries: Array<ReturnType<typeof jobSummary>> = []
     if (elapsed < 5500 && positive(attempt) && (history || failure || (!complete && known)) && !signal.aborted) {
@@ -407,8 +461,19 @@ export function githubWorkflow(
             steps,
             names,
             at,
-            history
+            history,
+            timeout
           )
+          // Keep validated jobs if the optional lookup fails. Use the same
+          // deadline, and only query jobs that will be linked in the answer.
+          const job = summaries[index]?.stopped.slice(0, linkLimit).find((item) => item.check)
+          if (job?.check && !detailSignal.aborted) {
+            const minutes = await timeoutNotice(get, job.check.path, detailSignal, job.check.elapsedMs)
+            if (minutes !== undefined && !detailSignal.aborted) {
+              const label = job.label + " · timeout notice (" + minutes + " min limit)"
+              if ((run.id + " · " + label).length <= 160) job.label = label
+            }
+          }
         } catch {
           if (signal.aborted) throw new Error("Workflow read cancelled")
         }
@@ -419,7 +484,6 @@ export function githubWorkflow(
       // Reserve space for each attempt, even if the first has 50 failures.
       const references: Array<{ label: string; path: string }> = []
       const counts = new Map<string, number>()
-      const limit = Math.floor(50 / runs.length) - 1
       for (const [i, run] of runs.entries()) {
         const result = String(run.conclusion)
         counts.set(result, (counts.get(result) ?? 0) + 1)
@@ -432,10 +496,10 @@ export function githubWorkflow(
           run.subject.slice(0, 10),
           result,
           jobs?.counts ?? unavailable,
-          stopped.length > limit ? limit + " of " + stopped.length + " job links" : undefined
+          stopped.length > linkLimit ? linkLimit + " of " + stopped.length + " job links" : undefined
         ].filter(Boolean).join(" · ")
         references.push({ label, path: root + "/attempts/" + run.attempt })
-        for (const job of stopped.slice(0, limit)) {
+        for (const job of stopped.slice(0, linkLimit)) {
           references.push({ label: run.id + " · " + job.label, path: root + "/job/" + job.id })
         }
       }
