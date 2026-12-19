@@ -1,7 +1,11 @@
+import * as Schema from "effect/Schema"
+import assert from "node:assert/strict"
 import { renderFallbackDiffHtml } from "../src/diffs/renderFallbackDiffHtml.ts"
 import { anchorFinding } from "../src/review/anchorFinding.ts"
 import { reviewVerdict } from "../src/review/reviewVerdict.ts"
 import { whyExcluded } from "../src/review/whyExcluded.ts"
+import { ReviewComment } from "../src/workflow/reviewCommentSchema.ts"
+import { ReviewRunOutput } from "../src/workflow/reviewRunOutputSchema.ts"
 
 const measure = (suite: string, name: string, fn: () => void, durationMs = 150) => {
   const warmupEnd = performance.now() + 30
@@ -51,25 +55,27 @@ for (let h = 0; h < 12; h++) {
 }
 const sampleDiff = diffLines.join("\n")
 
-const sampleComment = {
+const sampleComment = Schema.decodeUnknownSync(ReviewComment)({
   path: "src/auth.ts",
-  title: "Missing constant-time check",
   content: "Ensure timing-safe comparison on token verification.",
-  severity: "major" as const,
-  category: "security" as const,
-  side: "new" as const,
+  severity: "major",
+  category: "security",
   startLine: 184,
   endLine: 185,
   existingCode: "if (constantTimeEquals(trimmed, expected)) return true"
-}
+})
 
-const sampleReviewOutput = {
+const sampleReviewOutput = Schema.decodeUnknownSync(ReviewRunOutput)({
+  status: "success",
+  ok: true,
   comments: [
     { ...sampleComment, severity: "minor" as const },
     { ...sampleComment, severity: "major" as const }
   ],
   warnings: []
-}
+})
+// Exercise the severity decision instead of benchmarking the incomplete-review shortcut.
+assert.equal(reviewVerdict(sampleReviewOutput), "fail")
 
 const filter = { include: ["src/**/*.ts"], exclude: ["**/*.generated.ts", "dist/**"] }
 const diffRecords = [
@@ -110,7 +116,7 @@ measure(".smithers/flows/review", "renderFallbackDiffHtml (12 hunks)", () => {
 })
 
 measure(".smithers/flows/review", "anchorFinding (12 hunks)", () => {
-  anchorFinding(sampleComment as never, sampleDiff)
+  anchorFinding(sampleComment, sampleDiff)
 })
 
 measure(".smithers/flows/review", "whyExcluded (3 files) + reviewVerdict", () => {

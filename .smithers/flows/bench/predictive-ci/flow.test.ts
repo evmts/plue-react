@@ -10,13 +10,18 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto"
 import { FlowEngine } from "@smthrs/engine"
 import { Graph, Interpreter } from "@smthrs/flow"
-import { Effect, Exit, Layer } from "effect"
+import { Effect, Exit, Layer, Schema } from "effect"
 import assert from "node:assert/strict"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
+import { compareBenchmarkReports } from "../../../../packages/ci/src/predictive/BenchmarkReport.ts"
+import { PredictiveBenchmarkReport } from "../../../../packages/ci/src/predictive/BenchmarkReportSchema.ts"
 import PredictiveBench, { layer, type Request, stepArgv } from "./flow.ts"
+
+const decodeReport = Schema.decodeUnknownSync(PredictiveBenchmarkReport)
+const readReport = (dir: string) => decodeReport(JSON.parse(readFileSync(join(dir, "report.json"), "utf8")))
 
 const hex40 = (n: number) => n.toString(16).padStart(40, "0")
 
@@ -156,7 +161,7 @@ test("runs all four durable steps end-to-end with repeatable reports and preview
     )
     assert.ok(Exit.isSuccess(exitA), JSON.stringify(Exit.isFailure(exitA) ? exitA.cause : undefined))
 
-    const reportA = JSON.parse(readFileSync(join(outA, "report.json"), "utf8"))
+    const reportA = readReport(outA)
     assert.equal(reportA.schemaVersion, "predictive-ci-benchmark/v1")
     assert.equal(reportA.certification.eligible, false)
     assert.equal(reportA.certification.status, "preview-only")
@@ -188,7 +193,7 @@ test("runs all four durable steps end-to-end with repeatable reports and preview
       "predictive-bench-run-b"
     )
     assert.ok(Exit.isSuccess(exitB), JSON.stringify(Exit.isFailure(exitB) ? exitB.cause : undefined))
-    const reportB = JSON.parse(readFileSync(join(outB, "report.json"), "utf8"))
+    const reportB = readReport(outB)
     assert.match(reportA.reportDigest, /^[0-9a-f]{64}$/)
     assert.match(reportB.reportDigest, /^[0-9a-f]{64}$/)
     assert.equal(reportB.corpusDigest, reportA.corpusDigest)
@@ -217,7 +222,8 @@ test("runs all four durable steps end-to-end with repeatable reports and preview
       reportB.hardGates.map((g) => [g.id, g.status]),
       reportA.hardGates.map((g) => [g.id, g.status])
     )
-    const cmp = JSON.parse(readFileSync(join(outB, "comparison.json"), "utf8"))
+    const cmp = compareBenchmarkReports(reportA, reportB)
+    assert.deepEqual(JSON.parse(readFileSync(join(outB, "comparison.json"), "utf8")), cmp)
     assert.equal(cmp.comparable, true)
     assert.equal(
       cmp.gates.filter(
