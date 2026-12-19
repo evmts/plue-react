@@ -102,7 +102,8 @@ const ci = githubWorkflow(
 ```
 
 For an open or failed run the reader checks the first 50 jobs of that exact
-attempt, with a two-second abort signal for the extra request. Failed jobs
+attempt. It skips the extra request if the initial read took 5.5 seconds or
+longer. Otherwise the extra request has a two-second abort signal. Failed jobs
 appear immediately. The run stays pending until GitHub reports its outcome
 because a job may be advisory. Only a completed successful run can pass. The summary
 links to the first failed job or the run and shows only configured step names.
@@ -110,7 +111,7 @@ Match its full SHA to your independent branch source. A dispatch SHA alone
 cannot identify an artifact built from a different checkout.
 
 Set `activity` to `"queued"` or `"in_progress"` to inspect the newest run in
-that state, even when newer commits are waiting. Keep those views separate
+that state. The summary reports when more runs match. Keep these views separate
 from release gates. An empty queue passes the queue check without a revision.
 
 The [reader](State.ts) accepts up to 32 required sources per topic. Independent

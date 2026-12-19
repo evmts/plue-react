@@ -541,3 +541,25 @@ test('a job timeout preserves a completed failure and a caller cancellation stop
   assert.equal(expired.evidence[0].status, 'timeout')
   assert.equal(cancellations, 2)
 })
+
+test('the newest matching run discloses the queue size and labels a single job', async () => {
+  const source = githubWorkflow(info('ci'), async url => Response.json(url.includes('/workflows/')
+    ? { total_count: 4, workflow_runs: [run] } : { total_count: 1, jobs: [job] }),
+  { ...workflowSpec, activity: 'queued' }, now)
+  const result = await answer(createReader(options([source])))
+  assert.match(result.headline, /Newest of 4 matching runs · 1 job · 0 passed, 1 failed/)
+})
+
+test('a slow initial response keeps a confirmed failure instead of starting optional diagnostics', async () => {
+  let calls = 0, time = epoch
+  const clock = () => time
+  const source = githubWorkflow(info('ci'), async () => {
+    calls++
+    time += 5500
+    return Response.json({ workflow_runs: [{ ...run, status: 'completed', conclusion: 'failure' }] })
+  }, workflowSpec, clock)
+  const result = await answer(createReader({ ...options([source]), now: clock }))
+  assert.equal(result.verdict, 'blocked')
+  assert.match(result.headline, /Job detail unavailable/)
+  assert.equal(calls, 1)
+})

@@ -191,7 +191,7 @@ function jobSummary(
   const total = Number(page.total_count)
   const counts = ids.size === 0 ?
     "No jobs reported" :
-    (total > ids.size ? "First " + ids.size + " of " + total : total + " jobs") +
+    (total > ids.size ? "First " + ids.size + " of " + total : total + (total === 1 ? " job" : " jobs")) +
     " · " + passed + " passed, " + failures.length + " failed, " + running + " open, " +
     (ids.size - passed - failures.length - running) + " other"
   return { first: failures[0], counts, labels: [...labels].slice(0, 2) }
@@ -221,12 +221,14 @@ export function githubWorkflow(
   const url = api + path + "/runs?branch=" + encodeURIComponent(branch) + "&per_page=1&event=" + event +
     (activity ? "&status=" + activity : "")
   return recorded({ ...info, url: repo + "/actions" + path }, async (signal) => {
+    const started = now()
     const page = await documentJson(await get(url, signal))
     const at = now()
     if (!object(page) || !Array.isArray(page.workflow_runs)) return
     if (activity && page.total_count === 0 && !page.workflow_runs.length) {
       return { at, status: "pass", detail: activity === "queued" ? "No queued runs reported" : "No runs in progress" }
     }
+    if (activity && !positive(page.total_count)) return
     const row: unknown = page.workflow_runs[0]
     if (
       page.workflow_runs.length !== 1 || !object(row) || !object(row.head_repository) ||
@@ -242,7 +244,9 @@ export function githubWorkflow(
     const failure = complete && failed(result)
     const known = success || failure || (complete ? otherResults : openStates).some((s) => result === s)
     let summary: ReturnType<typeof jobSummary>
-    if (positive(attempt) && (failure || (!complete && known)) && !signal.aborted) {
+    // Reserve time for returning the workflow itself if the list request
+    // already consumed most of the default eight-second reader deadline.
+    if (at - started < 5500 && positive(attempt) && (failure || (!complete && known)) && !signal.aborted) {
       try {
         // Keep detail collection short so a slow secondary endpoint does
         // not consume the reader's whole deadline. The host GET honors abort.
@@ -261,7 +265,14 @@ export function githubWorkflow(
       ? root + "/attempts/" + attempt
       : root
     const base = "Run " + id + " on " + subject.slice(0, 10) + " · " + (known ? String(result) : "unverified")
-    const detail = [base, ...(summary ? [summary.counts] : !complete || failure ? ["Job detail unavailable"] : [])]
+    const scope = activity && positive(page.total_count) && page.total_count > 1 ?
+      ["Newest of " + page.total_count + " matching runs"] :
+      []
+    const detail = [
+      base,
+      ...scope,
+      ...(summary ? [summary.counts] : !complete || failure ? ["Job detail unavailable"] : [])
+    ]
     for (const label of summary?.labels ?? []) {
       if ([...detail, label, link].join(" · ").length <= 512) detail.push(label)
     }
