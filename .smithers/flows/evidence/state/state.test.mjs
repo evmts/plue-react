@@ -699,6 +699,24 @@ test('the newest matching run discloses the queue size and labels a single job',
   assert.match(result.headline, /Newest of 4 matching runs · 1 job · 0 passed, 1 failed/)
 })
 
+test('optional jobs use spare time without spending the default reader deadline', async t => {
+  const timeout = t.mock.method(AbortSignal, 'timeout')
+  for (const [elapsed, expected] of [[250, 4000], [3500, 4000], [4150, 3350], [5499, 2001]]) {
+    let time = epoch
+    const clock = () => time
+    const source = githubWorkflow(info('ci'), async url => {
+      if (url.includes('/workflows/')) {
+        time += elapsed
+        return Response.json({ workflow_runs: [run] })
+      }
+      return Response.json({ total_count: 1, jobs: [job] })
+    }, workflowSpec, clock)
+    const result = await answer(createReader({ ...options([source]), now: clock }))
+    assert.match(result.headline, /1 failed/)
+    assert.equal(timeout.mock.calls.at(-1).arguments[0], expected)
+  }
+})
+
 test('a slow initial response keeps a confirmed failure instead of starting optional diagnostics', async () => {
   let calls = 0, time = epoch
   const clock = () => time

@@ -103,8 +103,10 @@ const ci = githubWorkflow(
 
 For an open or failed run the reader checks the first 50 jobs of that exact
 attempt. It skips the extra request if the initial read took 5.5 seconds or
-longer. Otherwise the extra request has a two-second abort signal. Failed jobs
-appear immediately. The run stays pending until GitHub reports its outcome
+longer. Otherwise job details get up to four seconds, with the detail request
+scheduled to abort by 7.5 seconds under the default eight-second deadline.
+An earlier caller cancellation still takes priority. Failed jobs appear
+immediately. The run stays pending until GitHub reports its outcome
 because a job may be advisory. Only a completed successful run can pass. The summary
 links to the first failed job. If a step has failed while its job is still
 running, the summary shows the failure ahead of active steps and links to that

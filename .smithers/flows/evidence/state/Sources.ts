@@ -313,11 +313,13 @@ export function githubWorkflow(
     let summary: ReturnType<typeof jobSummary>
     // Reserve time for returning the workflow itself if the list request
     // already consumed most of the default eight-second reader deadline.
-    if (at - started < 5500 && positive(attempt) && (failure || (!complete && known)) && !signal.aborted) {
+    const elapsed = at - started
+    if (elapsed < 5500 && positive(attempt) && (failure || (!complete && known)) && !signal.aborted) {
       try {
-        // Keep detail collection short so a slow secondary endpoint does
-        // not consume the reader's whole deadline. The host GET honors abort.
-        const detailSignal = AbortSignal.any([signal, AbortSignal.timeout(2000)])
+        // Large job lists can take over two seconds. Give them up to four,
+        // leaving 500 ms to return the run even if the host GET times out.
+        const budget = Math.min(4000, Math.floor(7500 - elapsed))
+        const detailSignal = AbortSignal.any([signal, AbortSignal.timeout(budget)])
         const jobs = await get(api + "/runs/" + id + "/attempts/" + attempt + "/jobs?per_page=50", detailSignal)
         summary = jobSummary(await documentJson(jobs), id, attempt, subject, steps, at)
       } catch {
