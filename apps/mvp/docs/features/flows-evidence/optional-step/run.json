@@ -1,0 +1,29 @@
+{
+  "flow": "Optional step",
+  "status": "Completed · This browser",
+  "events": [
+    {
+      "index": 0,
+      "name": "Start",
+      "status": "done",
+      "text": "{\"name\":\"Ada\",\"active\":true}"
+    },
+    {
+      "index": 1,
+      "name": "Measure and inspect",
+      "status": "done",
+      "text": "This browser · 613dd70f-caae-4fba-9b98-4c0b304e0379"
+    },
+    {
+      "index": 2,
+      "name": "Continue",
+      "status": "done",
+      "text": "28 UTF-8 bytes\nJSON object · 2 keys"
+    }
+  ],
+  "receipt": {
+    "host": "browser",
+    "executionId": "613dd70f-caae-4fba-9b98-4c0b304e0379",
+    "result": "28 UTF-8 bytes\nJSON object · 2 keys"
+  }
+}

@@ -58,6 +58,8 @@ test("Cloud runner downloads and executes the pinned browser artifact and reject
   assert.equal(LoopReceipt.result, "Target met · 4 words\nWe need clearer notes.")
   const TaskReceipt = await run(hash, "task", "#4B73FF")
   assert.equal(TaskReceipt.result, "{\"red\":75,\"green\":115,\"blue\":255}")
+  const OptionalStepReceipt = await run(hash, "optional-step", "{\"name\":\"Ada\",\"active\":true}")
+  assert.equal(OptionalStepReceipt.result, "28 UTF-8 bytes\nJSON object · 2 keys")
   await assert.rejects(run("0".repeat(64)), /Bundle changed/)
   assert.throws(() => parseExecution({ exitCode: 1, output: "private diagnostic" }), /Cloud execution failed/)
   assert.throws(() => parseExecution({ exitCode: 0, output: "{}", durationMs: 1 }), /Invalid Cloud result/)
@@ -165,4 +167,13 @@ test("Task · typed byte fields survive the planned bind and malformed colors fa
   for (const invalid of ["#fff", "red", "#12345678", "#fg0000"]) {
     await assert.rejects(run(invalid), error => /six hexadecimal digits/.test(String(error)))
   }
+})
+
+test("Optional step · parse failure leaves the required byte count intact", async () => {
+  const run = await exported("Optional step", "optional-step")
+  assert.equal((await run("Ω")).result, "2 UTF-8 bytes\nOptional analysis unavailable · invalid JSON")
+  assert.equal((await run("null")).result, "4 UTF-8 bytes\nJSON null")
+  assert.equal((await run("[1,2,3]")).result, "7 UTF-8 bytes\nJSON array · 3 items")
+  assert.equal((await run("false")).result, "5 UTF-8 bytes\nJSON boolean")
+  await assert.rejects(run("a".repeat(2049)))
 })

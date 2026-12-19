@@ -196,3 +196,19 @@ Try `#4B73FF` in Play. The expected output is
 [Desktop](flows-evidence/task/browser.png) ·
 [Mobile](flows-evidence/task/mobile.png) ·
 [Cloud setup](flows-evidence/task/cloud.png)
+
+## [Optional step](https://flows.smithers.sh/?pattern=optional-step)
+
+A byte counter and an optional JSON inspector run independently. Node.catch handles a typed parser rejection only inside the optional branch. Invalid input still has an exact UTF-8 measurement and a diagnostic. Invalid required payloads fail at the schema boundary.
+
+Try `{"name":"Ada","active":true}` in Play. The expected output is
+
+```text
+28 UTF-8 bytes
+JSON object · 2 keys
+```
+
+[Browser receipt](flows-evidence/optional-step/run.json) ·
+[Desktop](flows-evidence/optional-step/browser.png) ·
+[Mobile](flows-evidence/optional-step/mobile.png) ·
+[Cloud setup](flows-evidence/optional-step/cloud.png)

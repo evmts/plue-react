@@ -63,10 +63,9 @@ const primitives = {
     choose("Outcome", "Did the operation finish cleanly?", {
       Success: task("Keep result", "Retain the successful result."), Error: task("Catch", "Record the error and apply the authorized recovery policy.")
     }), use("Cleanup", "Release any acquired resources for either outcome."), report()),
-  "Optional step": input("A required task and an optional check.",
-    task("Required work", "Complete the required task."),
-    use("Optional check", "Collect the optional finding or an unavailable status. Preserve the required output."),
-    result("Continue", "Return the required output and any optional notes.")),
+  "Optional step": input("Enter text, optionally a JSON document.",
+    use("Measure and inspect", "Measure the UTF-8 bytes. Isolate the JSON parser so invalid syntax cannot erase the measurement."),
+    result("Continue", "Report the byte count with either a JSON summary or a parser diagnostic.")),
   "Durable timer": input("A duration or wake-up time and a continuation.",
     task("Prepare wait", "Normalize the wake-up time to UTC."),
     use("Smithers timer", "Schedule a durable wait and supply the receipt on wake-up."),
