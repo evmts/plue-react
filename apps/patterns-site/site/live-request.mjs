@@ -10,7 +10,9 @@ export const definitions = [
   { id: "parallel", name: "Parallel", label: "Three UTF-8 strings (JSON)", maxLength: 2048,
     sample: "{\"A\":\"alpha\",\"B\":\"bravo\",\"C\":\"charlie\"}" },
   { id: "branch", name: "Branch", label: "Publication date (YYYY-MM-DD)", maxLength: 2048,
-    sample: "2028-02-29" }
+    sample: "2028-02-29" },
+  { id: "loop", name: "Loop", label: "Draft and word limit (JSON)", maxLength: 2048,
+    sample: "{\"draft\":\"We really just need clearer notes.\",\"limit\":4}" }
 ]
 
 export function liveRequest(id, input) {

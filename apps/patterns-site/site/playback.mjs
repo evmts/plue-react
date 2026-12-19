@@ -249,7 +249,15 @@ export function openRun(flow, notify, download) {
             emit({ step: list[0], status: phase, text })
           }
         }
-        emit({ step: group, status: "done", text: host + " · " + receipt.executionId })
+        if (group.kind === "repeat") {
+          if (!Array.isArray(receipt.rounds) || !receipt.rounds.length || receipt.rounds.length > Number(group.limit)) {
+            throw new Error("Missing iteration results.")
+          }
+          for (const [index, text] of receipt.rounds.entries()) {
+            emit({ step: group.lists[0][0], status: "done", text: "Round " + (index + 1) + " · " + text })
+          }
+        }
+        emit({ step: group, status: receipt.exhausted ? "stopped" : "done", text: host + " · " + receipt.executionId })
         if (group.kind === "branch") {
           const path = group.lists[receipt.branch]
           if (path?.length !== 1) throw new Error("Missing branch result.")
@@ -257,7 +265,7 @@ export function openRun(flow, notify, download) {
         } else {
           emit({ step: flow.steps.at(-1), status: "done", text: receipt.result })
         }
-        status.textContent = "Completed · " + host
+        status.textContent = (receipt.exhausted ? "Limit reached · " : "Completed · ") + host
         return
       }
       const { execute } = await import("./smithers-runtime.mjs")

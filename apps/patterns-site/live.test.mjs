@@ -52,6 +52,10 @@ test("Cloud runner downloads and executes the pinned browser artifact and reject
   assert.equal(ParallelReceipt.result, "A  8ed3f6ad685b959ead7022518e1af76cd816f8e8ec7ccdda1ed4018e8f2223f8\nB  f144a6907dc4284d1f9fe6a7d9b9ff53c02c1d07ba68f24d413d7ff7f757a782\nC  b9dd960c1753459a78115d3cb845a57d924b6877e805b08bd01086ccdf34433c")
   const BranchReceipt = await run(hash, "branch", "2028-02-29")
   assert.equal(BranchReceipt.result, "Tuesday, February 29, 2028")
+  const LoopReceipt = await run(hash, "loop", "{\"draft\":\"We really just need clearer notes.\",\"limit\":4}")
+  assert.deepEqual(LoopReceipt.rounds, ["5 words", "4 words"])
+  assert.equal(LoopReceipt.exhausted, false)
+  assert.equal(LoopReceipt.result, "Target met · 4 words\nWe need clearer notes.")
   await assert.rejects(run("0".repeat(64)), /Bundle changed/)
   assert.throws(() => parseExecution({ exitCode: 1, output: "private diagnostic" }), /Cloud execution failed/)
   assert.throws(() => parseExecution({ exitCode: 0, output: "{}", durationMs: 1 }), /Invalid Cloud result/)
@@ -136,4 +140,16 @@ test("Branch · nonexistent dates and malformed input reach only the diagnostics
   assert.equal((await run("July")).result, "Use YYYY-MM-DD.")
   assert.throws(() => parseExecution({ exitCode: 0, durationMs: 1,
     output: JSON.stringify({ ...leap, branch: -1 }) }), /Invalid branch/)
+})
+
+test("Loop · short drafts exit early and longer drafts exhaust exactly three rounds", async () => {
+  const run = await exported("Loop", "loop")
+  const short = await run(JSON.stringify({ draft: "Very clear", limit: 2 }))
+  assert.deepEqual(short.rounds, ["2 words"])
+  assert.match(short.result, /Very clear$/)
+  const long = await run(JSON.stringify({ draft: "very just really basically clear", limit: 1 }))
+  assert.deepEqual(long.rounds, ["4 words", "3 words", "2 words"])
+  assert.equal(long.result, "Limit reached · 2 words\nbasically clear")
+  assert.equal(long.exhausted, true)
+  await assert.rejects(run(JSON.stringify({ draft: "clear", limit: 0 })))
 })
