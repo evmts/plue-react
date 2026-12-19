@@ -20,7 +20,8 @@ import {
   Stream
 } from "effect"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
-import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
+import * as ChildProcess from "effect/process/ChildProcess"
+import { ChildProcessSpawner, make as makeSpawner } from "effect/process/ChildProcessSpawner"
 import { spawn } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -33,6 +34,7 @@ import * as FixtureStore from "../src/FixtureStore.ts"
 import * as HttpRecording from "../src/HttpRecording.ts"
 import * as MemoryEngine from "../src/MemoryEngine.ts"
 import { ModelLike } from "../src/ModelLike.ts"
+import * as ProcessTable from "../src/ProcessTable.ts"
 import * as TerminalRecording from "../src/TerminalRecording.ts"
 import * as TestLayers from "../src/TestLayers.ts"
 
@@ -212,7 +214,7 @@ describe("Wave-6 testing recordings, stores, faults & test layers fuzz propertie
         })
     ))
 
-  it("fuzzes TerminalRecording validation, real ffmpeg GIF output, and conversion failures", () =>
+  it("fuzzes TerminalRecording validation, renderer output, and conversion failures", () =>
     property(
       Arbitrary.all({
         title: safeWord,
@@ -240,19 +242,42 @@ describe("Wave-6 testing recordings, stores, faults & test layers fuzz propertie
               expect(Exit.isFailure(ex)).toBe(true)
             }
 
-            const okGifScript = join(dir, "ok-ffmpeg.sh")
+            // Windows cannot launch a shebang as an executable. Supply Node
+            // explicitly for the fixture, keeping the host cwd, argv and pipes.
+            const renderer = join(dir, "renderer.cjs")
             writeFileSync(
-              okGifScript,
-              "#!/bin/sh\n[ -f terminal.cast ] && [ -f terminal.filter ] || exit 2\nprintf \"GIF89a0000\" > terminal.gif\n",
-              { mode: 0o755 }
+              renderer,
+              `
+              const fs = require("node:fs")
+              fs.accessSync("terminal.cast")
+              fs.accessSync("terminal.filter")
+              const output = process.argv.at(-1)
+              if (output !== "terminal.gif") process.exit(2)
+              if (process.env.FAIL === "yes") {
+                console.error("fixture refused conversion")
+                process.exitCode = 1
+              } else {
+                fs.writeFileSync(output, process.env.HEADER)
+              }
+            `
             )
+            const host = yield* ChildProcessSpawner
+            const fixture = makeSpawner((command) =>
+              host.spawn(
+                command._tag === "StandardCommand" && command.command === renderer
+                  ? ChildProcess.make(process.execPath, [renderer, ...command.args], command.options)
+                  : command
+              )
+            )
+            const provideRenderer = Effect.provideService(ChildProcessSpawner, fixture)
             const rec = yield* TerminalRecording.make({
               title: s.title,
               columns: s.cols,
               rows: s.rows,
               frameDurationMs: 200,
               maxFrames: 2,
-              renderer: okGifScript
+              renderer,
+              env: { HEADER: "GIF89a0000" }
             })
 
             // Empty write fails
@@ -279,9 +304,8 @@ describe("Wave-6 testing recordings, stores, faults & test layers fuzz propertie
             const limitEx = yield* Effect.exit(rec.capture("step-3", "extra"))
             expect(Exit.isFailure(limitEx)).toBe(true)
 
-            // Real ffmpeg render!
             const outDir = join(dir, "rendered")
-            const receiptExit = yield* Effect.exit(rec.write(outDir))
+            const receiptExit = yield* Effect.exit(rec.write(outDir).pipe(provideRenderer))
             if (Exit.isFailure(receiptExit)) {
               throw new Error(
                 "renderer.log: " + (existsSync(join(outDir, "renderer.log"))
@@ -301,24 +325,29 @@ describe("Wave-6 testing recordings, stores, faults & test layers fuzz propertie
               title: "fail",
               columns: 20,
               rows: 4,
-              renderer: "/bin/false"
+              renderer,
+              env: { FAIL: "yes" }
             })
             yield* failRec.capture("s", "hello")
-            const failOut = yield* Effect.exit(failRec.write(join(dir, "fail-out")))
-            expect(Exit.isFailure(failOut)).toBe(true)
+            const failure = { _tag: "Failure", failure: { reason: "conversion" } }
+            const failDir = join(dir, "fail-out")
+            expect(yield* failRec.write(failDir).pipe(provideRenderer, Effect.result)).toMatchObject(failure)
+            expect(readFileSync(join(failDir, "renderer.log"), "utf8")).toContain("fixture refused conversion")
+            expect(existsSync(join(failDir, "manifest.json"))).toBe(false)
 
-            // Non-GIF renderer output -> conversion error
-            const badGifScript = join(dir, "fake-ffmpeg.sh")
-            writeFileSync(badGifScript, "#!/bin/sh\nprintf NOTGIF > terminal.gif\n", { mode: 0o755 })
+            // A successful process that writes corrupt output must also fail.
             const badGifRec = yield* TerminalRecording.make({
               title: "badgif",
               columns: 20,
               rows: 4,
-              renderer: badGifScript
+              renderer,
+              env: { HEADER: "NOTGIF" }
             })
             yield* badGifRec.capture("s", "hello")
-            const badGifOut = yield* Effect.exit(badGifRec.write(join(dir, "badgif-out")))
-            expect(Exit.isFailure(badGifOut)).toBe(true)
+            const badDir = join(dir, "badgif-out")
+            expect(yield* badGifRec.write(badDir).pipe(provideRenderer, Effect.result)).toMatchObject(failure)
+            expect(readFileSync(join(badDir, "terminal.gif"), "utf8")).toBe("NOTGIF")
+            expect(existsSync(join(badDir, "manifest.json"))).toBe(false)
           } finally {
             rmSync(dir, { recursive: true, force: true })
           }
@@ -515,6 +544,12 @@ describe("Wave-6 testing recordings, stores, faults & test layers fuzz propertie
     120_000
   )
 
+  // This native lookup starts PowerShell on Windows and has no randomized input.
+  it("reads the parent of the live worker", () => {
+    const parent = Faults.parentPid(process.pid, (input) => ProcessTable.query({ ...input, timeoutMs: 20_000 }))
+    expect(parent).toBe(process.ppid)
+  }, 30_000)
+
   it("fuzzes Faults (process kill, reparent, waitFor, skewClock) and TestLayers (unit, poisoned)", () =>
     property(
       Arbitrary.all({
@@ -551,7 +586,6 @@ describe("Wave-6 testing recordings, stores, faults & test layers fuzz propertie
             const e = Object.assign(new Error("eperm"), { code: "EPERM" })
             throw e
           })).toBe(true)
-          expect(Faults.parentPid(process.pid)).toBe(process.ppid)
           expect(() => Faults.parentPid(0)).toThrow()
 
           yield* Effect.promise(() => Faults.waitFor(() => true, "immediate", 50))

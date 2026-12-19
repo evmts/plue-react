@@ -895,6 +895,13 @@ describe("Wave-6 testing scripts, models, server, CLI, process table & CLI drive
     120_000
   )
 
+  // Probe the actual OS once. The generated cases exercise both platform
+  // parsers without launching a PowerShell process for every input.
+  it("finds this worker in the native process table", () => {
+    const row = ProcessTable.query({ columns: ["pid", "comm"], pid: process.pid, timeoutMs: 20_000 })
+    expect(row.trim().split(/\s+/)[0]).toBe(String(process.pid))
+  }, 30_000)
+
   it("fuzzes ProcessTable POSIX & Windows query paths and RealCliDriver real process execution/bounds", () =>
     property(
       Arbitrary.all({
@@ -905,9 +912,6 @@ describe("Wave-6 testing scripts, models, server, CLI, process table & CLI drive
       Math.min(ioExecs, 10),
       (s) =>
         Effect.gen(function*() {
-          // Use the native process table for the real query.
-          const selfRow = ProcessTable.query({ columns: ["pid", "comm"], pid: process.pid })
-          expect(selfRow).toContain(String(process.pid))
           // Invalid pid rejected
           expect(() => ProcessTable.query({ columns: ["pid"], pid: 0 })).toThrow()
           expect(() => ProcessTable.query({ columns: ["pid"], pid: -5 })).toThrow()
