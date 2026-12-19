@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
@@ -8,18 +8,20 @@ import { expect, it } from "vitest"
 
 // Vitest can write C:/... where node:path on Windows joins with backslashes.
 // Match the complete real path. Two entries for one file would split its counters.
-const coverageKey = (keys: ReadonlyArray<string>, path: string) => {
+const coverageKey = (keys: ReadonlyArray<string>, path: string, resolve = (name: string) => name) => {
   const normalize = (name: string) =>
     /^[a-z]:[\\/]/i.test(name) ? name[0]!.toUpperCase() + name.slice(1).replaceAll("\\", "/") : name
-  const expected = normalize(path)
-  const matches = keys.filter((key) => normalize(key) === expected)
+  const expected = normalize(resolve(path))
+  const matches = keys.filter((key) => normalize(resolve(key)) === expected)
   expect(matches, path).toHaveLength(1)
   return matches[0]!
 }
 
 const coverageFor = (root: string) => {
   const report = JSON.parse(readFileSync(join(root, "coverage/coverage-final.json"), "utf8"))
-  return (file: string) => report[coverageKey(Object.keys(report), join(root, file))]
+  // The runner can supply an 8.3 temp path while Vite reports the expanded path.
+  // Resolve both sides before counting matches, retaining the original report key.
+  return (file: string) => report[coverageKey(Object.keys(report), join(root, file), realpathSync.native)]
 }
 
 it("matches one native coverage entry across Windows separators without merging files", () => {
@@ -32,9 +34,31 @@ it("matches one native coverage entry across Windows separators without merging 
   expect(() => coverageKey(["/work/a/b.ts"], "/work/a\\b.ts")).toThrow()
 })
 
+it("finds a report through a directory alias and rejects counters split across both paths", () => {
+  const parent = mkdtempSync(join(tmpdir(), "vitest-coverage-alias-"))
+  try {
+    const root = join(realpathSync.native(parent), "project")
+    mkdirSync(join(root, "coverage"), { recursive: true })
+    const alias = join(parent, "alias")
+    symlinkSync(root, alias, process.platform === "win32" ? "junction" : "dir")
+    const file = join(root, "native.ts")
+    const viaAlias = join(alias, "native.ts")
+    const report = join(root, "coverage/coverage-final.json")
+    writeFileSync(file, "export {}")
+    writeFileSync(report, JSON.stringify({ [file]: { hits: 1 } }))
+    expect(coverageFor(alias)("native.ts")).toEqual({ hits: 1 })
+    writeFileSync(report, JSON.stringify({ [viaAlias]: { hits: 2 } }))
+    expect(coverageFor(root)("native.ts")).toEqual({ hits: 2 })
+    writeFileSync(report, JSON.stringify({ [file]: {}, [viaAlias]: {} }))
+    expect(() => coverageFor(root)("native.ts")).toThrow()
+  } finally {
+    rmSync(parent, { recursive: true, force: true })
+  }
+})
+
 it("does not credit native tsx copies with Vite-transformed coverage", () => {
   // Coverage filenames use real paths, including through macOS TMPDIR aliases.
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "vitest-native-coverage-")))
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "vitest-native-coverage-")))
   const require = createRequire(import.meta.url)
   const loaderRequire = createRequire(new URL("../../smithers/build/build-cli/package.json", import.meta.url))
   const tsx = pathToFileURL(loaderRequire.resolve("tsx/esm/api")).href
@@ -105,7 +129,7 @@ it("remaps a child's tsx-rewritten declaration module through Node's source map"
   // `smithers-build`'s `src/main.js` evaluates `src/main.ts` through `importDeclarationModule`, so tsx rewrites it
   // in a child no worker imports it in. A child's hits must land on the file as written: alone for a file only the
   // child runs, and on Vite's counters, never beside them, for a file a worker imported too.
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "vitest-loader-child-coverage-")))
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "vitest-loader-child-coverage-")))
   const require = createRequire(import.meta.url)
   const resolution = new URL("../../smithers/build/build-cli/src/effect-resolution.js", import.meta.url).href
   try {
@@ -186,7 +210,7 @@ it("takes one arm here and the other in a tsx child", () => {
 it("counts a tsx child's arms on Vite's counters where the two conversions disagree on columns", () => {
   // Vite's map and tsx's map place one node's start and end at different columns, so two conversions of the file
   // keyed their counters apart and the child's arms reported 0. The child's hits now convert through Vite's code.
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "vitest-loader-columns-coverage-")))
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "vitest-loader-columns-coverage-")))
   const require = createRequire(import.meta.url)
   const resolution = new URL("../../smithers/build/build-cli/src/effect-resolution.js", import.meta.url).href
   try {
@@ -256,7 +280,7 @@ it("keeps a child's native script of a worker-imported file off Vite's transform
   // Vite's SSR transform rewrites `import` and every imported binding, so a worker's script of `shared.js` indexes
   // other offsets than a child's native script of the same file. Merging the two scripts read one through the
   // other's offsets: a function the child called stayed uncalled while blocks around it gained hits.
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "vitest-native-child-coverage-")))
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "vitest-native-child-coverage-")))
   const require = createRequire(import.meta.url)
   try {
     symlinkSync(fileURLToPath(new URL("../node_modules", import.meta.url)), join(root, "node_modules"), "dir")
