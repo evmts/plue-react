@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-246 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+247 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -62,6 +62,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- **ci:** verify saved failure reports on detached checkouts ([5827748142](https://github.com/smithersai/smithers/commit/5827748142e460810194dc32b27992547d4f300a))
 - **ci:** cover manifest pins, ambiguous setup inputs and cache handling ([3cda8a7aef](https://github.com/smithersai/smithers/commit/3cda8a7aefcb5befea470d5473a0d08f3fa9e8d5))
 - **test(time-travel):** reuse the migrated database with distinct fuzz run trees ([211b604a3d](https://github.com/smithersai/smithers/commit/211b604a3d839bb5f5ef0cb8b7104f7d8e072c31))
 - **test(storage):** keep automatic Git maintenance out of proxy fixtures ([09f4f7e9e0](https://github.com/smithersai/smithers/commit/09f4f7e9e066e9523861bfb5d47dccb3be7332fc))
