@@ -9,6 +9,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { setImmediate as nextTurn } from "node:timers/promises"
 import { expect, it, type TestContext } from "vitest"
+import { execute } from "../src/internal/SfsProcess.js"
 import * as NodeSfsWorkspace from "../src/NodeSfsWorkspace.js"
 
 const posix = it.skipIf(process.platform === "win32").concurrent
@@ -64,6 +65,41 @@ posix("cleans failed daemon starts and surfaces the original transport error", a
   await install("exit 1", "nfs", "chmod 600 \"$0\"")
   expect(await startFailure()).toMatchObject({ code: "mount_failed", message: expect.stringMatching(/EACCES/) })
   expect(await Fs.readdir(stateDir)).toEqual([])
+})
+
+posix("bounds probes, rejects partial output and preserves only the diagnostic tail", async ({ expect }) => {
+  await expect(execute("/bin/sleep", ["20"], 250)).rejects.toThrow(/timed out after .*250ms/i)
+  await expect(execute(process.execPath, ["-e", "process.stdout.write('x'.repeat(1024 * 1024 + 1))"], 5000))
+    .rejects.toThrow(/output limit/)
+  const error = await execute(process.execPath, [
+    "-e",
+    "process.stderr.write(\"discard\" + \"x\".repeat(4096) + \"denied\"); process.exitCode = 17"
+  ], 5000).catch((cause: unknown) => cause)
+  expect(error).toBeInstanceOf(Error)
+  expect(String(error)).toContain("code 17")
+  expect(String(error)).toContain("denied")
+  expect(String(error)).not.toContain("discard")
+})
+
+posix("cleans the daemon process group when readiness fails", async ({ expect, onTestFinished }) => {
+  const { root, install, startFailure } = await checkout(onTestFinished)
+  await install([
+    "/bin/sleep 15 </dev/null >/dev/null 2>&1 &",
+    "echo $! > \"$0.descendant\"",
+    "echo 'not-json'",
+    "exec /bin/sleep 15"
+  ].join("\n"))
+  expect((await startFailure()).message).toMatch(/JSON/)
+  const pid = Number(await Fs.readFile(join(root, "sfs.descendant"), "utf8"))
+  expect(pid).toBeGreaterThan(1)
+  await expect.poll(() => {
+    try {
+      process.kill(pid, 0)
+      return false
+    } catch (cause) {
+      return (cause as NodeJS.ErrnoException).code === "ESRCH"
+    }
+  }).toBe(true)
 })
 
 posix("bounds partial ready messages from a daemon that never sends a newline", async ({ onTestFinished }) => {

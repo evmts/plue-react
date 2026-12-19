@@ -6,7 +6,6 @@ import { SfsWorkspace } from "@smthrs/sandbox"
 import * as Effect from "effect/Effect"
 import type * as Scope from "effect/Scope"
 import * as Semaphore from "effect/Semaphore"
-import { type ChildProcess, execFile, spawn } from "node:child_process"
 import { createHash, randomBytes } from "node:crypto"
 import * as NodeFs from "node:fs"
 import * as Fs from "node:fs/promises"
@@ -14,11 +13,9 @@ import * as Http from "node:http"
 import * as Https from "node:https"
 import * as Os from "node:os"
 import * as Path from "node:path"
-import { promisify } from "node:util"
 import type { NodeSfsWorkspaceOptions } from "../NodeSfsWorkspace.ts"
+import * as SfsProcess from "./SfsProcess.ts"
 import { WorkspaceHostError } from "./WorkspaceHostError.ts"
-
-const execFileAsync = promisify(execFile)
 
 /**
  * Native mount operations and identity probes used by the workspace service.
@@ -47,10 +44,7 @@ export const defaultHost: SfsHost = {
   platform: process.platform,
   uid: process.getuid,
   readMountInfo: () => Fs.readFile("/proc/self/mountinfo", "utf8"),
-  exec: async (file, args, options) => {
-    const { stdout } = await execFileAsync(file, [...args], { timeout: options.timeout })
-    return { stdout }
-  },
+  exec: (file, args, options) => SfsProcess.execute(file, args, options.timeout),
   isMountpoint: async (dir) => {
     try {
       const [child, parent] = await Promise.all([Fs.lstat(dir), Fs.lstat(Path.dirname(dir))])
@@ -253,7 +247,7 @@ interface ManagedDaemon {
   readonly mountRoot: string | undefined
   readonly mode: "fuse" | "nfs"
   readonly nfsPort?: number | undefined
-  readonly child?: ChildProcess | undefined
+  readonly child?: ReturnType<typeof SfsProcess.launch> | undefined
   readonly ownedStateDir?: string | undefined
 }
 
@@ -314,7 +308,7 @@ export const makeWithHost = (
             }
             return cachedDoctor
           }
-          const { stdout } = await execFileAsync(exe, ["doctor", "--json"], { timeout: 10_000, encoding: "utf8" })
+          const { stdout } = await SfsProcess.execute(exe, ["doctor", "--json"], 10_000)
           const parsed = JSON.parse(stdout.trim()) as SfsWorkspace.DoctorReport
           cachedDoctor = { ...parsed, shadowEvidenceOnly: true }
           return cachedDoctor
@@ -330,24 +324,9 @@ export const makeWithHost = (
     const stopDaemon = async (daemon: ManagedDaemon): Promise<void> => {
       // Attached daemons and their mounts belong to their caller.
       if (daemon.ownedStateDir === undefined) return
-      const child = daemon.child
-      if (child?.pid !== undefined && child.exitCode === null && child.signalCode === null) {
-        child.kill("SIGTERM")
-        await new Promise<void>((resolve) => {
-          const timer = setTimeout(() => {
-            // The exit listener cancels this timer. Node also guards against killing an exited child.
-            child.kill("SIGKILL")
-            resolve()
-          }, 5_000)
-          child.once("exit", () => {
-            clearTimeout(timer)
-            resolve()
-          })
-        })
-        if (child.exitCode === null && child.signalCode === null) {
-          quarantinedLeases.add(daemon.ownedStateDir)
-          return
-        }
+      if (daemon.child !== undefined && !await daemon.child.stop()) {
+        quarantinedLeases.add(daemon.ownedStateDir)
+        return
       }
       // A non-recursive rmdir must succeed before the outer recursive delete.
       // A busy mount, a stale FUSE endpoint or an uncertain probe stays put.
@@ -448,63 +427,9 @@ export const makeWithHost = (
               ctlToken,
               ...(daemonMode === "fuse" ? ["--mount", mountRoot] : ["--nfs-port", "0"])
             ]
-            const child = spawn(exe, args, { stdio: ["ignore", "pipe", "pipe"] })
+            const child = SfsProcess.launch(exe, args)
             try {
-              const ready = await new Promise<{ readonly ctlPort: number; readonly nfsPort?: number | undefined }>(
-                (resolve, reject) => {
-                  let stdoutBuf = ""
-                  let stderrBuf = ""
-                  const timer = setTimeout(
-                    () => reject(new WorkspaceHostError("SfsDaemon", `sfsd ready timeout: ${stderrBuf}`)),
-                    15_000
-                  )
-                  child.once("error", (error) => {
-                    clearTimeout(timer)
-                    reject(error)
-                  })
-                  child.stderr?.on("data", (d: Buffer) => {
-                    stderrBuf = (stderrBuf + d.toString("utf8")).slice(-4096)
-                  })
-                  child.stdout?.on("data", (d: Buffer) => {
-                    if (stdoutBuf.includes("\n")) return
-                    stdoutBuf += d.toString("utf8")
-                    const nl = stdoutBuf.indexOf("\n")
-                    if ((nl < 0 ? stdoutBuf.length : nl) > 65536) {
-                      clearTimeout(timer)
-                      stdoutBuf = "\n"
-                      reject(new WorkspaceHostError("SfsDaemon", "oversized sfsd ready payload"))
-                      return
-                    }
-                    if (nl >= 0) {
-                      clearTimeout(timer)
-                      try {
-                        const parsed = JSON.parse(stdoutBuf.slice(0, nl)) as {
-                          readonly ready?: boolean
-                          readonly ctlPort?: number
-                          readonly nfsPort?: number
-                        }
-                        if (parsed.ready === true && typeof parsed.ctlPort === "number") {
-                          resolve({ ctlPort: parsed.ctlPort, nfsPort: parsed.nfsPort })
-                        } else {
-                          reject(
-                            new WorkspaceHostError(
-                              "SfsDaemon",
-                              `unexpected sfsd ready payload: ${stdoutBuf.slice(0, nl)}`
-                            )
-                          )
-                        }
-                      } catch (err) {
-                        reject(err)
-                      }
-                    }
-                  })
-                  child.once("exit", (code) => {
-                    clearTimeout(timer)
-                    reject(new WorkspaceHostError("SfsDaemon", `sfsd exited early with code ${code}: ${stderrBuf}`))
-                  })
-                }
-              )
-
+              const ready = await child.ready
               if (daemonMode === "fuse") {
                 const verified = await isLinuxFuseMounted(host, mountRoot)
                 if (verified === undefined) {
