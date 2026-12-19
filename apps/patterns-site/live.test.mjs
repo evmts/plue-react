@@ -7,12 +7,15 @@ import { createServer } from "node:http"
 import { gunzipSync, inflateSync, inflateRawSync, gzipSync, deflateSync, deflateRawSync } from "node:zlib"
 import { test } from "node:test"
 import { promisify } from "node:util"
-import { bundle } from "./build.mjs"
+import { compileRuntime, liveSources } from "./build.mjs"
 import { cloudCommand, parseExecution } from "./cloud-run.mjs"
 
+test("the published TypeScript matches every live program", () => {
+  assert.equal(readFileSync(new URL("./site/live-sources.mjs", import.meta.url), "utf8"), liveSources())
+})
+
 test("Cloud runner downloads and executes the pinned browser artifact and rejects changed bytes", async t => {
-  await bundle()
-  const bytes = readFileSync(new URL("./site/smithers-runtime.mjs", import.meta.url))
+  const bytes = (await compileRuntime(false)).outputFiles[0].contents
   const hash = createHash("sha256").update(bytes).digest("hex")
   const server = createServer((_request, response) => response.end(bytes))
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))

@@ -212,3 +212,9 @@ JSON object · 2 keys
 [Desktop](flows-evidence/optional-step/browser.png) ·
 [Mobile](flows-evidence/optional-step/mobile.png) ·
 [Cloud setup](flows-evidence/optional-step/cloud.png)
+
+### CI coverage
+
+The uncached `//apps/patterns-site:links` target runs the catalog, editor, MCP and live program tests. From the repository root, run `node --test apps/patterns-site/{links,flow,mcp,live}.test.mjs` to repeat those checks. Tests compile the runtime in memory and serve it over loopback to the same Node command the Worker sends to Cloud. This verifies execution and bundle integrity locally. Confirm hosted admission separately on the commit's `smithers/ci` status.
+
+When changing a program, run `node apps/patterns-site/build.mjs` and commit the generated source module. A stale export fails CI before a test can rewrite it.
