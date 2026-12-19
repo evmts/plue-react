@@ -1573,3 +1573,44 @@ test("offline catalog · Durable timer refuses long Cloud commands without sendi
   assert.deepEqual(await page.evaluate(async () =>
     (await import("./pending-state.mjs")).pendingState("durable-timer")), {})
 })
+
+test("offline catalog · Durable memory", async t => {
+  const context = await browser.newContext()
+  t.after(() => context.close())
+  context.setDefaultTimeout(6000)
+  const page = await context.newPage()
+  await page.goto(new URL("/?pattern=durable-memory", url).href)
+  await page.waitForFunction(() => document.querySelector("#name").value === "Durable memory")
+  await action(page, "play")
+  await page.waitForSelector('#run-setup[data-runtime="ready"]')
+  await page.context().setOffline(true)
+  await page.locator("#start-run").click()
+  await page.waitForFunction(() => document.querySelector("#run-status").textContent === "Completed · This browser")
+  assert.equal(await page.locator("#trace details:last-child div").textContent(), "docs · 5 words\nPrevious best · none\nSaved best · 5")
+  await page.context().setOffline(false)
+  const reopened = await page.context().newPage()
+  await page.close()
+
+  const next = async (scope, draft) => {
+    await reopened.context().setOffline(false)
+    await reopened.goto(new URL("/?pattern=durable-memory", url).href)
+    await reopened.waitForFunction(() => document.querySelector("#name").value === "Durable memory")
+    await action(reopened, "play")
+    await reopened.waitForSelector('#run-setup[data-runtime="ready"]')
+    await reopened.context().setOffline(true)
+    await reopened.locator("#run-input").fill(JSON.stringify({ scope, draft }))
+    await reopened.locator("#start-run").click()
+    await reopened.waitForFunction(() => document.querySelector("#run-status").textContent === "Completed · This browser")
+    return reopened.locator("#trace details:last-child div").textContent()
+  }
+  assert.equal(await next("docs", "Next"), "docs · 1 word\nPrevious best · 5\nSaved best · 5")
+  assert.match(await next("news", "First"), /Previous best · none/)
+  assert.match(await next("docs", "A much longer draft with six"), /Saved best · 6/)
+  await reopened.evaluate(async () => {
+    const { runCatalog } = await import("./smithers-runtime.mjs")
+    await Promise.all([9, 2, 8, 3].map(size =>
+      runCatalog("durable-memory", JSON.stringify({ scope: "docs", draft: "test ".repeat(size) }))))
+  })
+  assert.match(await next("docs", "Last"), /Previous best · 9/)
+  await reopened.close()
+})

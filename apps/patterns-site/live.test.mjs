@@ -2,7 +2,9 @@
 import assert from "node:assert/strict"
 import { execFile } from "node:child_process"
 import { createHash } from "node:crypto"
-import { readFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { createServer } from "node:http"
 import { gunzipSync, inflateSync, inflateRawSync, gzipSync, deflateSync, deflateRawSync } from "node:zlib"
 import { test } from "node:test"
@@ -20,6 +22,8 @@ test("Cloud runner downloads and executes the pinned browser artifact and reject
   const server = createServer((_request, response) => response.end(bytes))
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
   t.after(() => server.close())
+  const cwd = mkdtempSync(join(tmpdir(), "flows-host-"))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
   const original = "Ada ' \" $HOME & 李"
   const run = async (digest, id = "simple-workflow", input = original) => {
     const command = cloudCommand({ id, input }, digest)
@@ -28,7 +32,7 @@ test("Cloud runner downloads and executes the pinned browser artifact and reject
     assert.ok(match)
     const code = match[1].replace("https://flows.smithers.sh", "http://127.0.0.1:" + server.address().port)
     const started = performance.now()
-    const { stdout } = await promisify(execFile)(process.execPath, ["--input-type=module", "-e", code, match[2], match[3]])
+    const { stdout } = await promisify(execFile)(process.execPath, ["--input-type=module", "-e", code, match[2], match[3]], { cwd })
     return parseExecution({ exitCode: 0, durationMs: performance.now() - started, output: stdout })
   }
   const input = original
@@ -104,6 +108,11 @@ test("Cloud runner downloads and executes the pinned browser artifact and reject
   assert.throws(() => parseExecution({ exitCode: 0, durationMs: 1,
     output: JSON.stringify({ ...DurableTimerReceipt, timer: { until: 1000, firedAt: 999 } }) }), /Invalid timer/)
   assert.equal(DurableTimerReceipt.result, "Take a break.")
+  const DurableMemoryReceipt = await run(hash, "durable-memory", "{\"scope\":\"docs\",\"draft\":\"One step at a time.\"}")
+  assert.equal(DurableMemoryReceipt.result, "docs · 5 words\nPrevious best · none\nSaved best · 5")
+  const recalled = await run(hash, "durable-memory", JSON.stringify({ scope: "docs", draft: "Next" }))
+  assert.notEqual(recalled.executionId, DurableMemoryReceipt.executionId)
+  assert.equal(recalled.result, "docs · 1 word\nPrevious best · 5\nSaved best · 5")
   await assert.rejects(run("0".repeat(64)), /Bundle changed/)
   assert.throws(() => parseExecution({ exitCode: 1, output: "private diagnostic" }), /Cloud execution failed/)
   assert.throws(() => parseExecution({ exitCode: 0, output: "{}", durationMs: 1 }), /Invalid Cloud result/)
@@ -402,4 +411,24 @@ test("Durable timer · recorded deadlines survive a fresh host, expired waits an
   for (const seconds of [0,-1,0.1,86401]) await assert.rejects(run(JSON.stringify({seconds,message:"Invalid"})))
   await assert.rejects(run(JSON.stringify({until, message:"No identity"})))
   await assert.rejects(run(JSON.stringify({until, executionId, seconds:1, message:"Ambiguous"})))
+})
+
+test("Durable memory · retains only measured counts within each notebook", async () => {
+  const run = await exported("Durable memory", "durable-memory")
+  const dir = mkdtempSync(join(tmpdir(), "flows-notebook-"))
+  try {
+    const measure = (draft, scope = "news") => run(JSON.stringify({ draft, scope, best: 900 }), undefined, dir)
+    const first = await measure("one two three")
+    const second = await measure("one")
+    assert.notEqual(first.executionId, second.executionId)
+    assert.equal(second.result, "news · 1 word\nPrevious best · 3\nSaved best · 3")
+    assert.match((await measure("one", "journal")).result, /Previous best · none/)
+    await assert.rejects(measure("bad", "../docs"))
+    await assert.rejects(measure("!?"))
+    await Promise.all([measure("one two three four five"), measure("one two three four")])
+    assert.match((await measure("unchanged")).result, /Previous best · 5/)
+    assert.ok(!readFileSync(join(dir, ".smithers-draft-counts.sqlite")).includes("unchanged"))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

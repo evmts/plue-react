@@ -274,6 +274,9 @@ export function openRun(flow, notify, download) {
           }
         }
         emit({ step: group, status: receipt.exhausted ? "stopped" : "done", text: host + " · " + receipt.executionId })
+        if (live.id === "durable-memory") {
+          emit({ step: flow.steps[1], status: "done", text: receipt.result.split("\n", 1)[0] })
+        }
         if (live.id === "subflow") {
           if (typeof receipt.childExecutionId !== "string" || !/^[a-f0-9]{64}$/.test(receipt.childExecutionId)) {
             throw new Error("Missing child execution ID.")

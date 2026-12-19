@@ -393,3 +393,20 @@ Take a break.
 [Cloud setup](flows-evidence/durable-timer/cloud.png)
 
 [Waiting state](flows-evidence/durable-timer/pending.png)
+
+## [Durable memory](https://flows.smithers.sh/?pattern=durable-memory)
+
+Three typed actions recall the prior record, measure a draft with Intl.Segmenter and retain the best word count. Choose docs, news or journal. A fresh notebook starts empty. Run again with a shorter draft to see the earlier count. Only notebook names and counts enter the memory store. IndexedDB handles browser reloads. Node and Smithers Cloud use .smithers-draft-counts.sqlite in the working directory, so runs must share that directory. A new workspace starts independently. Notebook names separate records within a host and are not an access control. The sample output assumes a fresh notebook.
+
+Try `{"scope":"docs","draft":"One step at a time."}` in Play. The expected output is
+
+```text
+docs · 5 words
+Previous best · none
+Saved best · 5
+```
+
+[Browser receipt](flows-evidence/durable-memory/run.json) ·
+[Desktop](flows-evidence/durable-memory/browser.png) ·
+[Mobile](flows-evidence/durable-memory/mobile.png) ·
+[Cloud setup](flows-evidence/durable-memory/cloud.png)
