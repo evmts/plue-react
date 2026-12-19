@@ -44,6 +44,9 @@ const action = `AgentFiles.make({
 })`
 
 // Each choice describes a completed run. File order matches Apron's manifest.
+// The seven declarations and their direct inputs in the same revision as authoring.json.
+const workflow = source.replace("authoring.json", "ApronFactory.vibe")
+const dependencies = [[], [0], [0, 1], [0, 1], [0, 1], [0, 1], [0, 1, 2, 3, 4, 5]]
 const files = ["architecture", "contracts", "reducer", "inbox", "composer", "workflow", "integration"]
 const cases = [
   {
@@ -84,6 +87,36 @@ const cases = [
   }
 ]
 
+function stepGraph(h) {
+  const step = i => {
+    const action = i ? files[i] : "spec"
+    return h.details.class("step layer" + i).attr("name", "factory-step").children(
+      h.summary.children(
+        h.b.children(files[i]),
+        h.span.class("generated").children("Generated"),
+        h.span.class("cached").children("Cached")
+      ),
+      h.div.class("step-info").children(
+        h.code.children("ApronFactory/" + action),
+        h.p.children("Reads " + (dependencies[i].map(index => files[index]).join(", ") || "the product brief")),
+        h.p.children("Writes ", i
+          ? h.span.children("src/" + files[i], h.span.class("swift").children(".swift"), h.span.class("rust").children(".rs"))
+          : "spec/architecture.md")
+      )
+    )
+  }
+  return h.div.class("step-graph").children(
+    h.div.class("eyeline").children(h.span.children("Saved workflow"), h.a.attr("href", workflow).children("Source ↗")),
+    step(0), step(1),
+    h.div.class("parallel").children(
+      h.span.children("In parallel"),
+      ...[2, 3, 4, 5].map(step)
+    ),
+    step(6),
+    h.p.children("Select a step to inspect its inputs and output.")
+  )
+}
+
 function comparison(h) {
   return h.section
     .class("comparison")
@@ -92,8 +125,7 @@ function comparison(h) {
       h.div
         .class("visual")
         .children(
-          h.div.class("drawing").children("{{plates}}"),
-          h.div.class("legend").children(h.span.children("Generated"), h.span.children("Cached"))
+          stepGraph(h)
         ),
       h.div
         .class("controls")
@@ -102,7 +134,7 @@ function comparison(h) {
           h.div
             .class("eyeline")
             .children(
-              h.span.children("Apron Relay · Mac chat app"),
+              h.span.children("Apron Relay · Saved runs"),
               h.a.attr("href", source).children("Run records ↗")
             ),
           h.div
@@ -152,7 +184,12 @@ function comparison(h) {
                   )
               )
             )
-        )
+        ),
+      h.details.class("drawing").children(
+        h.summary.children("View the seven output files"),
+        "{{plates}}",
+        h.div.class("legend").children(h.span.children("Generated"), h.span.children("Cached"))
+      )
     )
 }
 
@@ -168,7 +205,7 @@ function plateStyles() {
         id +
         "{display:block}" +
         (active
-          ? current + ":is(" + active + "){--stock:var(--signal);color:var(--accent);font-weight:640}"
+          ? current + ":is(" + active + "){--stock:var(--signal);--generated:inline;--cached:none;color:var(--accent);font-weight:640}"
           : "") +
         (id === "language" || id === "fix"
           ? current + ".swift{display:none}" + current + ".rust{display:inline}"
@@ -219,15 +256,16 @@ function view(h) {
               .class("opening")
               .children(
                 h.h1.children("Edit the ", h.em.children("prompt"), " that wrote the code."),
-                h.p.class("lead").children(lead),
+                h.p.class("lead").children("Choose a saved change to see which files Smithers generated and which it reused. No model calls run here."),
                 h.div
-                  .class("links")
+                  .class("links prompt")
                   .children(
+                    button(h, "prompt", "Copy skill prompt"),
                     h.a
-                      .class("primary preview-link")
+                      .class("preview-link")
                       .attr("href", docs)
                       .children("Read the guide", h.span.children("→")),
-                    h.a.attr("href", "#try").children("Run it locally ↓")
+                    h.a.attr("href", "#start").children("View skill ↓")
                   )
               ),
             comparison(h)
@@ -421,6 +459,14 @@ export async function build() {
 <style>${typography()}\n${readingFont()}\n${css}\n${plateStyles()}</style>
 </head>
 <body id="top">${body}<script>${asset("copy.js")}
+window.addEventListener("smithers:copy_fallback", () => {
+  if (document.activeElement?.closest(".opening")) {
+    const text = document.getElementById("prompt")
+    text.closest("details").open = true
+    text.focus()
+    window.getSelection().selectAllChildren(text)
+  }
+})
 const options = document.querySelectorAll(".choices input")
 // Native radios add arrow-key navigation without jumping on each change.
 document.querySelector(".permalinks").remove()

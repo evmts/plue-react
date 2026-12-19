@@ -745,3 +745,80 @@ main:focus-visible h1 {
     padding: 12px;
   }
 }
+
+/* ApronFactory's dependency order. File status follows the saved run radios. */
+.front { padding-top: 38px; gap: 0 5%; }
+.front .visual { margin-top: 0; align-self: start; min-width: 0; }
+.front .links { flex-wrap: wrap; gap: 16px; }
+.links button {
+  border: 0;
+  border-radius: 7px;
+  padding: 13px 16px;
+  font: inherit;
+  color: var(--paper);
+  background: var(--ink);
+}
+.links button:hover { background: var(--accent); }
+.links button svg { vertical-align: middle; margin-right: 8px; }
+.step-graph {
+  background: radial-gradient(var(--line) .7px, transparent 1px) center / 14px 14px var(--panel);
+  padding: clamp(14px, 2vw, 28px);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.step-graph > p { font-size: 14px; margin-top: 16px; color: var(--copy); }
+.step, .parallel { position: relative; }
+.step {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--stock, var(--line));
+  border-radius: 7px;
+  min-width: 0;
+}
+.step summary {
+  display: flex;
+  width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 12px;
+  list-style: none;
+}
+.step summary::-webkit-details-marker { display: none; }
+.step summary::after { content: "+"; }
+.step[open] summary::after { content: "−"; }
+.step summary b { margin-right: auto; }
+.step summary span { font-size: 11px; }
+.generated { display: var(--generated, none); }
+.cached { display: var(--cached, inline); color: var(--muted); }
+.step-info { border-top: 1px solid var(--line); padding: 12px; color: var(--copy); font: 14px/1.5 Geist, sans-serif; overflow-wrap: anywhere; }
+.step-info code { font-size: 12px; }
+.parallel {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 12px;
+  background: var(--paper);
+  border: 1px dashed var(--muted);
+  border-radius: 10px;
+}
+.parallel > span { grid-column: 1/-1; font: 12px var(--mono); color: var(--copy); }
+.step-graph > :is(.step,.parallel) + *:not(p) { margin-top: 22px; }
+.step-graph > :is(.step,.parallel) + *:not(p)::before {
+  content: "↓";
+  position: absolute;
+  left: 50%;
+  top: -24px;
+  line-height: 22px;
+  color: var(--muted);
+}
+.drawing { grid-column: 1/-1; margin-top: 24px; }
+.drawing .plates { max-width: 440px; margin: 24px auto 0; }
+@media (max-width: 760px) {
+  .front .visual { margin-top: 26px; }
+  .comparison { display: flex; flex-direction: column; }
+  .controls { order: -1; }
+}
+@media (max-width: 470px) {
+  .parallel { grid-template-columns: 1fr; }
+}

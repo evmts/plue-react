@@ -59,7 +59,7 @@ test("a keyboard user can copy the brief, VibeLang example and offline replay", 
     const expected = await page.locator("#" + id).textContent()
     assert.match(expected, pattern)
     assert.doesNotMatch(expected, /--author/)
-    const button = page.locator('button[data-copy-target="' + id + '"]')
+    const button = page.locator('.snippet button[data-copy-target="' + id + '"]')
     await button.press("Enter")
     await button.getByText("Copied").waitFor()
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), expected)
@@ -228,4 +228,41 @@ test("every saved run opens and can be changed without a script", async () => {
     await page.locator('.permalinks a[href="#run-fix"]').press("Enter")
     assert.ok(await page.locator(".report.fix").isVisible())
   }
+})
+
+test("the saved graph exposes actual inputs and language-specific outputs and copies the skill", async () => {
+  const page = await browser.newPage({ permissions: ["clipboard-read", "clipboard-write"] })
+  await page.goto(origin)
+  await page.getByRole("button", { name: "Copy skill prompt" }).click()
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), await page.locator("#prompt").textContent())
+  assert.equal(await page.locator(".parallel .step").count(), 4)
+  for (const [id, generated] of [["mentions", 2], ["language", 6], ["fix", 2], ["replay", 0]]) {
+    await page.locator("label:has(#run-" + id + ")").click()
+    assert.equal(await page.locator(".step .generated:visible").count(), generated)
+    assert.equal(await page.locator(".step .cached:visible").count(), 7 - generated)
+    const extension = id === "language" || id === "fix" ? "rs" : "swift"
+    for (const [i, name] of ["architecture", "contracts", "reducer", "inbox", "composer", "workflow", "integration"].entries()) {
+      const step = page.locator(".step").nth(i)
+      await step.locator("summary").press("Enter")
+      const text = await step.locator(".step-info").innerText()
+      assert.ok(text.includes(i ? "src/" + name + "." + extension : "spec/architecture.md"), text)
+      const inputs = ["the product brief", "architecture"][i] ?? (i === 6
+        ? "architecture, contracts, reducer, inbox, composer, workflow" : "architecture, contracts")
+      assert.ok(text.includes("Reads " + inputs), text)
+    }
+  }
+  await page.setViewportSize({ width: 320, height: 740 })
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320)
+  await page.close()
+})
+
+test("the opening skill button reveals and selects the prompt on clipboard denial", async () => {
+  const page = await browser.newPage({ permissions: [], viewport: { width: 360, height: 740 } })
+  await page.goto(origin)
+  const button = page.getByRole("button", { name: "Copy skill prompt" })
+  await button.focus()
+  await button.press("Enter")
+  await page.locator("#prompt:focus").waitFor({ timeout: 3000 })
+  assert.equal(await page.evaluate(() => getSelection().toString()), await page.locator("#prompt").textContent())
+  await page.close()
 })

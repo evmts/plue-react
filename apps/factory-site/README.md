@@ -5,6 +5,10 @@ The page shows how to build software from editable prompts. Its diagram compares
 Selecting a change reads the bundled comparison. Only the local terminal example
 builds an app, using the verified Swift records available today.
 
+Select a step to see its direct inputs and its output. The source link points
+to the matching ApronFactory.vibe revision. The opening copy button shares
+the same skill instructions as the starter section.
+
 Each punched card in `plates.mjs` represents one recorded file. The run data
 in `build.mjs` drives the highlighting and the text equivalent. The static page
 shares the Effect UI renderer, copy helper and Geist type with other Smithers sites.
