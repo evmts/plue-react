@@ -159,6 +159,25 @@ const runLinks = (links: ReadonlyArray<Script.Link>, cwd: string, dumps: string,
   return 0
 }
 
+// A nested link normally loses two enclosing shells when extracted. On Linux
+// with Bun 1.4.1, the last command in the inner chain retains only one level.
+// The first command still has both levels. Never ignore an arbitrary change.
+const expectedDepth = (manager: Script.Manager, name: string, delta: number, platform = process.platform): boolean =>
+  delta === (name === "types-a" || name === "types-b" ? 2 : 1) ||
+  (platform === "linux" && manager === "bun" && name === "types-b" && delta === 1)
+
+it("recognizes a single enclosing shell only for Bun's last nested link on Linux", () => {
+  expect(expectedDepth("bun", "types-b", 1, "linux")).toBe(true)
+  expect(expectedDepth("bun", "types-b", 1, "darwin")).toBe(false)
+  expect(expectedDepth("bun", "types-b", 2)).toBe(true)
+  for (const delta of [-1, 3, NaN]) expect(expectedDepth("bun", "types-b", delta, "linux")).toBe(false)
+  expect(expectedDepth("bun", "types-a", 1, "linux")).toBe(false)
+  expect(expectedDepth("bun", "lint", 2)).toBe(false)
+  for (const { name } of managers.filter(({ name }) => name !== "bun")) {
+    expect(expectedDepth(name, "types-b", 1, "linux")).toBe(false)
+  }
+})
+
 /**
  * What differs between a script's environment inside the whole and in its
  * own step, as `name: whole | split`.
@@ -189,8 +208,7 @@ const differences = (
     manager.name === "yarn" && Array.isArray(value) ? [...value].sort() : value
   // Where each run wrote is the test's own variable.
   const own = ["DUMP", ...besides]
-  const depth = name === "types-a" || name === "types-b" ? 2 : 1
-  if (Number(one["SHLVL"]) - Number(other["SHLVL"]) === depth) own.push("SHLVL")
+  if (expectedDepth(manager.name, name, Number(one["SHLVL"]) - Number(other["SHLVL"]))) own.push("SHLVL")
   const chain = "BUN_INTERNAL_SCRIPTS_OF_COMMANDS"
   if (manager.name === "bun" && typeof one[chain] === "string") {
     const cwd = String(one["PWD"])
