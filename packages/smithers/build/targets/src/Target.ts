@@ -1644,7 +1644,7 @@ export const make = <
       configurable: false,
       enumerable: false,
       writable: false,
-      value: (value: unknown) => options.implementation(value as Attrs["Type"], context)
+      value: (value: unknown) => options.implementation(value, context)
     })
     return declaration
   }
