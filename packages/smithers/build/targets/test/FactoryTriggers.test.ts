@@ -47,6 +47,29 @@ describe("Smithers.Factory triggers", () => {
     expect(typeof parsed === "string" ? parsed : parsed.contributes).toEqual(json.contributes)
   })
 
+  it("preserves explicit hosted CI enrollment through rendering and parsing", () => {
+    const ci = Flow.make("ci", { payload: {}, body: () => step.call({}) })
+    const options = {
+      summary: "S.",
+      triggers: { "ci-push": Trigger.bind({ flow: ci, on: On.push({ branches: ["main"] }) }) }
+    }
+    const workflow = { ...row("ci", "ts"), path: ".smithers/workflows/ci.ts" }
+    const text = Factory.renderProjection(Factory.Factory({ ...options, hostedCi: 1 }), [workflow])
+    expect(Factory.parseProjection(text)).toMatchObject({ apiVersion: 1, hostedCi: 1 })
+    expect(Factory.renderProjection(Factory.Factory(options), [workflow])).not.toContain("hostedCi")
+    expect(() => Factory.Factory({ ...options, hostedCi: 2 as 1 })).toThrow()
+    const unbound = Factory.Factory({ summary: "S.", hostedCi: 1 })
+    expect(() => Factory.renderProjection(unbound, [workflow])).toThrow(/binding to ci/)
+    const wrongPath = Factory.Factory({ ...options, hostedCi: 1 })
+    expect(() => Factory.renderProjection(wrongPath, [row("ci", "ts")])).toThrow(/workflows\/ci/)
+    const manual = Factory.Factory({
+      summary: "S.",
+      hostedCi: 1,
+      triggers: { "ci-manual": Trigger.bind({ flow: ci, on: On.manual() }) }
+    })
+    expect(() => Factory.renderProjection(manual, [workflow])).toThrow(/binding to ci/)
+  })
+
   it("leaves apiVersion and contributes out when nothing is bound", () => {
     for (const factory of [Factory.Factory({ summary: "S." }), Factory.Factory({ summary: "S.", triggers: {} })]) {
       const text = Factory.renderProjection(factory, [])

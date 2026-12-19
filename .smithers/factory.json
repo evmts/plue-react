@@ -1,5 +1,6 @@
 {
   "apiVersion": 1,
+  "hostedCi": 1,
   "summary": "How smithersai/smithers develops itself.",
   "flows": [
     {
@@ -798,6 +799,20 @@
       "flows": [
         "coding/WikiCheck"
       ]
+    },
+    {
+      "id": "ci",
+      "description": "Check the pushed or proposed commit on Smithers.",
+      "summary": null,
+      "featured": false,
+      "kind": "ts",
+      "path": ".smithers/workflows/ci.ts",
+      "capabilities": [
+        "sandbox:job"
+      ],
+      "model": null,
+      "modelInvocable": false,
+      "flows": []
     },
     {
       "id": "coding",
@@ -2415,6 +2430,19 @@
   },
   "contributes": {
     "triggers": [
+      {
+        "on": "github.push",
+        "flow": "ci",
+        "title": "ci-main",
+        "branches": [
+          "main"
+        ]
+      },
+      {
+        "on": "github.pull_request",
+        "flow": "ci",
+        "title": "ci-pull-request"
+      },
       {
         "on": "github.push",
         "flow": "gate",
