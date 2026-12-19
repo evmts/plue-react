@@ -31,6 +31,9 @@ describe("index.html for crawlers and link previews", () => {
     expect(root).toContain(CI_DESCRIPTION)
     expect(root).toContain(REPO_PROMPT)
     expect(root).toContain(`href="${CI_URL}"`)
+    expect(PROJECTS.map(item => item.name)).toEqual(["Smithers CI", "Smithers Flows", "VibeLang", "Smithers Agents", "Smithers Factory", "Open Source"])
+    expect(root.match(/class="landing-project"/g)).toHaveLength(6)
+    expect(root.split('href="' + CI_URL + '"')).toHaveLength(3)
     for (const { name, href, description } of PROJECTS) {
       expect(root).toContain(`href="${href}"`)
       expect(root).toContain(`<h3>${name}</h3>`)
@@ -53,7 +56,7 @@ describe("landing page", () => {
           .expect(HtmlLocator.role("button", { name: "Copy Prompt" })).toExist()
           .expect(HtmlLocator.role("heading", { name: "Smithers" })).toExist()
           .expect(HtmlLocator.role("main")).toHaveText(containing(CI_DESCRIPTION))
-          .expect(HtmlLocator.role("link", { name: "Smithers CI" })).toHaveAttribute("href", CI_URL)
+          .expect(HtmlLocator.role("link", { name: "Smithers CI · Featured" })).toHaveAttribute("href", CI_URL)
           .expect(HtmlLocator.role("link", { name: "Docs" })).toHaveAttribute("href", "/docs")
           .expect(HtmlLocator.role("link", { name: "Open a sandbox" })).toBeAbsent()
           .expect(HtmlLocator.role("link", { name: "Sign in with GitHub" })).toBeAbsent()

@@ -14,6 +14,7 @@ it("keeps the HTML pages out of the Cloudflare Worker bundle", async () => {
   expect(environments.client?.build.rolldownOptions.input).toEqual({
     index: resolve(root, "index.html"),
     ci: resolve(root, "ci.html"),
+    directory: resolve(root, "open-source.html"),
     pricing: resolve(root, "pricing.html"),
   })
 })

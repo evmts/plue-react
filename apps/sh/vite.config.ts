@@ -1,3 +1,4 @@
+import { directory } from "./scripts/open-source.mjs"
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { CLOUD_FORK_INSTANCE, COMPUTE_PACKS, cloudForkChargeMicroUsd } from "@smthrs/mvp/contracts/billing"
@@ -18,6 +19,7 @@ export default defineConfig({
       transformIndexHtml: {
         order: "pre",
         handler(html, context) {
+          if (context.filename.endsWith("/open-source.html")) return html.replace("{{directory}}", () => directory())
           if (context.filename.endsWith("/index.html")) return html.replace("{{cloudNav}}", sales ? "Pricing" : "Waitlist")
           if (!context.filename.endsWith("/pricing.html")) return html
           return sales ? readFileSync(resolve(import.meta.dirname, "src/ui/paid-pricing.html"), "utf8") : html
@@ -68,6 +70,7 @@ export default defineConfig({
           input: {
             index: resolve(import.meta.dirname, "index.html"),
             ci: resolve(import.meta.dirname, "ci.html"),
+            directory: resolve(import.meta.dirname, "open-source.html"),
             pricing: resolve(import.meta.dirname, "pricing.html"),
           },
         },

@@ -6,6 +6,8 @@ Smithers (`smithersai/smithers`) is a general-purpose platform for durable agent
 
 [Smithers CI](https://smithers.sh/docs/quickstart/) runs for free on your own Linux machine or self-hosted runner without signup. Smithers Cloud is invite-only. [Join the private waitlist](https://ci.smithers.sh/invite) to request access.
 
+[Browse the open source directory](https://smithers.sh/open-source) for libraries, source code, GitHub stars and weekly npm downloads.
+
 ## How the layers compose
 
 ```text

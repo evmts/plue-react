@@ -182,3 +182,18 @@ The terminal site and API ship from `apps/sh`. The bound ChatApi ships independe
 The live waitlist check sends `HEAD /api/waitlist/join` and expects `405 Allow: POST`. It then posts an empty JSON object twice. The signed-out request must return `400 invalid_repo_url`, and the request with an expired session cookie must return `401 authentication`. Both bodies omit the repository URL. If the expired-cookie request returns the same validation error as the anonymous request, check which ChatApi version the terminal is bound to. After updating the backend, rerun `pnpm --filter @smthrs/sh e2e:prod --grep "public waitlist is reachable"`. This post-deploy check detects a mismatch after the terminal is already live.
 
 Before deployment, `e2e:waitlist` verifies submission and database readback using the local test Postgres (`pnpm --filter @smthrs/mvp db:up`). It checks the receipt against the stored request, including a repeat submission from the canonical URL.
+
+## Open source directory
+
+The static docs page at [Open Source](https://smithers.sh/open-source) ships with
+the homepage. Its native disclosures and source links work offline from a built
+checkout. Edit `scripts/open-source.json` when a library moves. Each path starts
+with the public repository name. The nearest ancestor manifest owns the group.
+Use `npm` only for the published package, omitting historical copies and
+source-only packages. Stars belong only to repository rows.
+
+Run `node scripts/refresh-open-source.mjs` with GitHub CLI access to refresh the
+snapshot. It stops on repository drift or inconsistent npm windows. Review
+new repositories and their nested package manifests before committing.
+Run `node --test scripts/open-source.test.mjs` from a full checkout to check
+coverage, then `pnpm e2e` for the keyboard and mobile regression tests.

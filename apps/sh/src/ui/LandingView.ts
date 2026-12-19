@@ -4,7 +4,7 @@ import type { Html } from "@effect/ui/html"
 
 const SOURCE_URL = "https://github.com/smithersai/smithers"
 export const CI_URL = "https://ci.smithers.sh/"
-export const PATTERNS_URL = "https://patterns.smithers.sh"
+export const FLOWS_STUDIO_URL = "https://patterns.smithers.sh/"
 export const FLOWS_GUIDE_URL = "/docs/durable-flows/"
 
 export const LANDING_TAGLINE = "Optimizing agentic workflows"
@@ -16,8 +16,13 @@ export const HOSTED_ENVELOPE = "Public GitHub repositories under 100 files and 4
 
 export const PROJECTS = [
   {
-    id: "flows", name: "Smithers Flows", href: FLOWS_GUIDE_URL,
-    description: "Resume workflows from the last completed step.",
+    id: "ci", name: "Smithers CI", href: CI_URL,
+    description: "Run only the checks your changes affect.",
+    icon: "M3 12l6 6L21 6M3 5h6M3 20h18",
+  },
+  {
+    id: "flows", name: "Smithers Flows", href: FLOWS_STUDIO_URL,
+    description: "Build a workflow on the canvas and export its code.",
     icon: "M3 9h6v6H3zM15 3h6v6h-6zM15 15h6v6h-6zM9 12h3V6h3m-3 6v6h3",
   },
   {
@@ -31,18 +36,13 @@ export const PROJECTS = [
     icon: "M8 4V2h8v2M5 7h14v13H5zM2 11v5m20-5v5M9 12v2m6-2v2",
   },
   {
-    id: "zmux", name: "zmux", href: "https://smithersai.github.io/zmux/",
-    description: "Share persistent terminal sessions with agents.",
-    icon: "M4 6l6 6-6 6m9 0h7",
-  },
-  {
     id: "factory", name: "Smithers Factory", href: "https://factory.smithers.sh",
     description: "Build software from editable prompts.",
     icon: "M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5",
   },
   {
-    id: "patterns", name: "Patterns", href: PATTERNS_URL,
-    description: "Explore visual recipes for coordinating agents.",
+    id: "source", name: "Open Source", href: "/open-source",
+    description: "Browse libraries, source code and package downloads.",
     icon: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   },
 ] as const
@@ -104,7 +104,7 @@ export const renderLanding = <Msg>(h: Html.H<Msg>) =>
       ),
     ),
     h.main.class("landing-grid").children(
-      h.a.class("landing-ci").attr("href", CI_URL).attr("aria-label", "Smithers CI").children(
+      h.a.class("landing-ci").attr("href", CI_URL).attr("aria-label", "Smithers CI · Featured").children(
         h.span.class("landing-label").children("Featured"),
         h.h2.children("Smithers CI"),
         h.p.children(CI_DESCRIPTION),

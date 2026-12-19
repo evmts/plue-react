@@ -239,10 +239,10 @@ html:has(.landing, .sh-gate, .cloud) #root {
 
 .icon-agent { color: #186755; background: #d6f4e8; }
 .icon-vibe { color: #5535ae; background: #e9e1ff; }
-.icon-zmux { color: #eaf8ff; background: #253444; }
+.icon-ci { color: #eaf8ff; background: #253444; }
 .icon-flows { color: #2158a1; background: #dcecff; }
 .icon-factory { color: #934117; background: #ffe7cd; }
-.icon-patterns { color: #963752; background: #ffdfeb; }
+.icon-source { color: #963752; background: #ffdfeb; }
 
 .landing-project h3 {
   padding-right: 20px;

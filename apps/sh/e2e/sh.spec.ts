@@ -36,7 +36,7 @@ test.describe("smithers.sh E2E (runs locally pre-deploy AND against production p
     expect(raw).toContain('href="/pricing"')
     expect(raw).toContain('href="https://ci.smithers.sh/"')
     expect(raw).not.toContain('href="/app"')
-    const projects = ["Smithers Flows", "VibeLang", "Smithers Agents", "zmux", "Smithers Factory", "Patterns"]
+    const projects = ["Smithers CI", "Smithers Flows", "VibeLang", "Smithers Agents", "Smithers Factory", "Open Source"]
     expect(Array.from(raw.matchAll(/<h3>([^<]+)<\/h3>/g), match => match[1])).toEqual(projects)
 
     await page.goto("/", { waitUntil: "networkidle" })
@@ -46,13 +46,16 @@ test.describe("smithers.sh E2E (runs locally pre-deploy AND against production p
     const main = page.getByRole("main")
     await expect(main.getByRole("heading", { level: 3 })).toHaveText(projects)
     const ci = main.getByRole("link").first()
-    await expect(ci).toHaveAccessibleName("Smithers CI")
+    await expect(ci).toHaveAccessibleName("Smithers CI · Featured")
+    await expect(main.locator(".landing-project")).toHaveCount(6)
+    await expect(main.locator('a[href="https://ci.smithers.sh/"]')).toHaveCount(2)
+    await expect(main.getByRole("link", { name: "Smithers CI", exact: true })).toHaveAttribute("href", "https://ci.smithers.sh/")
     await expect(ci).toHaveAttribute("href", "https://ci.smithers.sh/")
-    await expect(main.getByRole("link", { name: "Smithers Flows" })).toHaveAttribute("href", "/docs/durable-flows/")
+    await expect(main.getByRole("link", { name: "Smithers Flows" })).toHaveAttribute("href", "https://patterns.smithers.sh/")
     await expect(main.getByRole("link", { name: "Smithers Agents" })).toHaveAttribute("href", "/docs/local-quickstart/")
     await expect(main.getByRole("link", { name: "VibeLang" })).toHaveAttribute("href", "https://vibelang.sh")
-    await expect(main.getByRole("link", { name: "zmux" })).toHaveAttribute("href", "https://smithersai.github.io/zmux/")
-    await expect(page.locator('a[href^="/"]:not([href="/docs"], [href^="/docs/"], [href="/pricing"])')).toHaveCount(0)
+    await expect(main.getByRole("link", { name: "Open Source" })).toHaveAttribute("href", "/open-source")
+    await expect(page.locator('a[href^="/"]:not([href="/docs"], [href^="/docs/"], [href="/pricing"], [href="/open-source"])')).toHaveCount(0)
     const feature = await ci.boundingBox()
     const project = await main.getByRole("link").nth(1).boundingBox()
     expect(feature!.height).toBeGreaterThan(2 * project!.height)
@@ -592,4 +595,33 @@ test.describe("smithers.sh E2E (runs locally pre-deploy AND against production p
     await maintainerCtx.close()
     await userCtx.close()
   })
+})
+
+test("the source directory works without scripts, including nested packages on mobile", async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ baseURL: baseURL!, javaScriptEnabled: false, viewport: { width: 360, height: 800 } })
+  await page.goto("/")
+  await page.getByRole("link", { name: "Open Source" }).click()
+  await expect(page.getByRole("heading", { name: "Open Source" })).toBeVisible()
+  const repo = page.locator('[data-source="smithers"]')
+  const cli = page.locator('[data-source="smithers/packages/smithers"]')
+  const flows = page.locator('[data-source="smithers/packages/smithers/flows"]')
+  const engine = page.locator('[data-source="smithers/packages/smithers/flows/engine"]')
+  await expect(cli).toBeHidden()
+  for (const row of [repo, cli, flows]) {
+    const toggle = row.locator("summary")
+    await expect(toggle).toBeVisible()
+    await toggle.focus()
+    await page.keyboard.press("Enter")
+  }
+  await expect(engine).toBeVisible()
+  await expect(engine.getByRole("link", { name: "@smthrs/engine", exact: true })).toHaveAttribute("href", /flows\/engine$/)
+  await expect(engine.locator("td").first()).toHaveText("—")
+  await expect(page.locator('[data-source="zmux"]')).toBeVisible()
+  for (const width of [320, 768, 1280]) {
+    await page.setViewportSize({ width, height: 800 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+  }
+  await repo.locator("summary").click()
+  await expect(engine).toBeHidden()
+  await page.close()
 })
