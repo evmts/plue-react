@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-243 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+244 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -61,6 +61,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- **test(time-travel):** reuse the migrated database with distinct fuzz run trees ([211b604a3d](https://github.com/smithersai/smithers/commit/211b604a3d839bb5f5ef0cb8b7104f7d8e072c31))
 - **test(storage):** keep automatic Git maintenance out of proxy fixtures ([09f4f7e9e0](https://github.com/smithersai/smithers/commit/09f4f7e9e066e9523861bfb5d47dccb3be7332fc))
 - **test(ci):** verify hosted installs, bounded failure reports and benchmark ordering ([24c3912348](https://github.com/smithersai/smithers/commit/24c39123481b3e703e6c01523d596ce41e508db7))
 - **test(harness):** preserve active zembed realms on invalid limit rejection ([4b9241c304](https://github.com/smithersai/smithers/commit/4b9241c3043182d3c151fcfb0a25168a9952fd74))
