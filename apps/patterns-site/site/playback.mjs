@@ -271,6 +271,12 @@ export function openRun(flow, notify, download) {
           }
         }
         emit({ step: group, status: receipt.exhausted ? "stopped" : "done", text: host + " · " + receipt.executionId })
+        if (live.id === "subflow") {
+          if (typeof receipt.childExecutionId !== "string" || !/^[a-f0-9]{64}$/.test(receipt.childExecutionId)) {
+            throw new Error("Missing child execution ID.")
+          }
+          emit({ step: flow.steps[1], status: "done", text: "word-count · " + receipt.childExecutionId })
+        }
         if (group.kind === "branch") {
           const path = group.lists[receipt.branch]
           if (path?.length !== 1) throw new Error("Missing branch result.")

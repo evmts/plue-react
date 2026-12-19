@@ -48,10 +48,10 @@ const primitives = {
   "Scheduled trigger": scheduled("Prepare a weekly activity summary.", [
     task("Summarize", "Summarize the supplied activity for this week."), result("Update", "Return a dated update with highlights and next steps.")
   ], "5"),
-  "Subflow": input("A parent request and the name of a registered child flow.",
-    task("Build payload", "Extract only the declared child inputs."),
-    use("Child flow", "Invoke the named child via Smithers. Wait for the recorded result."),
-    task("Resume parent", "Use the child's typed result to finish the parent request.")),
+  "Subflow": input("Estimate reading time using the registered word-count flow.",
+    use("Build payload", "Validate the request and send only the article text to the child."),
+    use("Word count", "Start a separate Smithers execution and count Unicode words."),
+    result("Reading time", "Use the recorded count and reading speed to calculate the time in seconds.")),
   "Isolated worktree": input("A repository, a base revision and three independent edits.",
     task("Plan", "Assign non-overlapping paths to three worktrees."),
     parallelWork("Isolated changes", ["Lane A", "Lane B", "Lane C"], "Work only in a private checkout of the base and return a patch for your assigned paths."),

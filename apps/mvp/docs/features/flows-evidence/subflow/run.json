@@ -1,0 +1,36 @@
+{
+  "flow": "Subflow",
+  "status": "Completed · This browser",
+  "events": [
+    {
+      "index": 0,
+      "name": "Start",
+      "status": "done",
+      "text": "{\"child\":\"word-count\",\"text\":\"One small step for a new reader.\",\"wordsPerMinute\":120}"
+    },
+    {
+      "index": 1,
+      "name": "Build payload",
+      "status": "done",
+      "text": "This browser · 8d5c8684-ec9f-4cab-bb48-d5f71886e273"
+    },
+    {
+      "index": 2,
+      "name": "Word count",
+      "status": "done",
+      "text": "word-count · 28125d1914a6683fa487da5ea53832e7e27f5c0b9b8c724013aca6c0bbb4ccd3"
+    },
+    {
+      "index": 3,
+      "name": "Reading time",
+      "status": "done",
+      "text": "7 words · 4 seconds"
+    }
+  ],
+  "receipt": {
+    "host": "browser",
+    "executionId": "8d5c8684-ec9f-4cab-bb48-d5f71886e273",
+    "childExecutionId": "28125d1914a6683fa487da5ea53832e7e27f5c0b9b8c724013aca6c0bbb4ccd3",
+    "result": "7 words · 4 seconds"
+  }
+}
