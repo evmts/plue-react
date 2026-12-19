@@ -519,7 +519,7 @@ const makeWorkerEffect = Effect.fnUntraced(
         Layer.mergeAll(
           execution.handle.toLayer(({ payload }) =>
             Effect.gen(function*() {
-              const exit = yield* Effect.exit(f(payload as Payload["Type"]))
+              const exit = yield* Effect.exit(f(payload))
               if (Exit.isSuccess(exit)) return exit
               const [interrupts, reasons] = Arr.partition(
                 exit.cause.reasons,

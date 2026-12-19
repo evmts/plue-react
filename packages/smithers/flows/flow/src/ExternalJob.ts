@@ -327,7 +327,7 @@ export const make = <
   const launched = Node.capture(
     captures,
     (job: State | Action.PlannedPayload<State>) =>
-      Start.call(job as Action.PlannedPayload<State>).pipe(
+      Start.call(job).pipe(
         Node.bindPlanned(Node.capture(captures, (handle: Action.PlannedPayload<H["Type"]>) =>
           observe.to({
             input: job.input,

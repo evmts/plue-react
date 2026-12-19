@@ -567,7 +567,7 @@ const refusedLiteral = (graph: Graph.Graph): Effect.Effect<Schema.SchemaError | 
       if (!Schema.isSchema(schema)) continue
       const recordable = yield* Effect.isSuccess(Schema.decodeUnknownEffect(Canonical)(node.draft.material.inputs))
       if (recordable) continue
-      const issue = yield* Effect.option(Effect.flip(schema.makeEffect(node.payload as never)))
+      const issue = yield* Effect.option(Effect.flip(schema.makeEffect(node.payload)))
       if (Option.isSome(issue)) return new Schema.SchemaError(issue.value)
     }
     return undefined
@@ -1702,7 +1702,7 @@ const handOff = Effect.fnUntraced(function*(
 ) {
   const declaration = walk.declarations.handoffs.get(node.id)!
   const payload = yield* Effect.flatMap(
-    Effect.orDie(declaration.payloadSchema.makeEffect(resolve(walk, node.payload) as never)),
+    Effect.orDie(declaration.payloadSchema.makeEffect(resolve(walk, node.payload))),
     (decoded) => Effect.orDie(payloadSnapshot(declaration.payloadSchema, decoded))
   ) as unknown as Effect.Effect<unknown, never, Services>
   const ceiling = (yield* attenuateCapabilities(node.capabilityCeilings)(CapabilitySet.current)).groups
@@ -2123,8 +2123,7 @@ const sharedWork = (walk: Walk, joinId: string, subtree: ReadonlySet<string>): S
 const cancelChildren = (walk: Walk, childRuns: ReadonlyArray<JoinChild>): Effect.Effect<void, never, Services> =>
   Effect.forEach(
     childRuns,
-    ({ executionId, node }) =>
-      Effect.orDie(walk.runtime.interrupt(walk.declarations.children.get(node)! as AnyFlow, executionId)),
+    ({ executionId, node }) => Effect.orDie(walk.runtime.interrupt(walk.declarations.children.get(node)!, executionId)),
     { discard: true }
   )
 
