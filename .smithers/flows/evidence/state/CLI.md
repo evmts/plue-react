@@ -97,7 +97,8 @@ example, supply a host-owned `get` restricted to this repository's GitHub API.
 const ci = githubWorkflow(
   { id: "ci", label: "CI", owner: "Release engineering", ttlMs: 60_000 },
   get,
-  { repository: "example/project", branch: "main", file: "ci.yml", event: "push", steps: ["Build", "Test"] }
+  { repository: "example/project", branch: "main", file: "ci.yml", event: "push",
+    steps: ["Build", "Test"], jobs: ["tests (linux)", "tests (windows)"] }
 )
 ```
 
@@ -119,6 +120,20 @@ job when no job has failed yet. When both kinds fail, the first open failure get
 its own link if space permits. The job stays in the open count. Only configured
 step names appear. An unnamed failed step in an open job gets a generic
 label. If neither failure is present the link opens the run attempt.
+For a full list on the inspected page, open `evidence[i].references` or
+read the indented lines below the source. Each completed failure has one link.
+Jobs still running with a failed step follow separately. A link uses the
+checked run and job IDs. Job and step names appear only on exact matches with
+the host's `jobs` and `steps` lists. The reader never follows a job link or
+fetches logs. A missing list alone does not prove the jobs passed.
+
+Other trusted adapters can return `references: [{ label: "Build", path: "/builds/42" }]`
+on a receipt. Paths resolve on the source origin and may contain letters, digits,
+dots, underscores and hyphens in nonempty segments. Use up to 50 distinct paths
+of at most 256 characters with labels of at most 160 characters. Omit the field
+when empty. The reader withholds the list when evidence is stale or a refresh
+fails. The dated detail can still describe an earlier failure.
+
 The run state and the job counts answer different questions. A queued run
 can have jobs already running. The breakdown covers only the inspected jobs.
 When several jobs have failed, the reader groups each by its first recognized

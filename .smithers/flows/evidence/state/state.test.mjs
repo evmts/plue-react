@@ -797,3 +797,79 @@ test('overviews cannot introduce an unknown topic, nested question, duplicate, c
     overviews: { view: { label: 'Overview', topics: ['a', 'b'] } }
   }), /Too many overview sources/)
 })
+
+test('every observed failed job has its own link, with only reviewed names and verified job IDs', async () => {
+  const name = 'package tests 2/9 (windows-latest)'
+  const open = { ...job, id: 10, name, status: 'in_progress', conclusion: null,
+    steps: [{ name: 'Build', status: 'completed', conclusion: 'failure' }] }
+  const jobs = [open, job, { ...job, id: 8, name, steps: [] }, { ...open, id: 11, name: name + ' do not echo' },
+    { ...job, id: 12, conclusion: 'success' }]
+  const { reader, calls } = actions({ total_count: jobs.length, jobs }, run, { ...workflowSpec, jobs: [name] })
+  const first = await reader.call({ topic: 'release' })
+  const link = (id, label) => ({ label, url: 'https://github.com/example/team/actions/runs/42/job/' + id })
+  const expected = [
+    link(7, 'Failed job · Build'), link(8, 'Failed job · ' + name),
+    link(10, 'Failed step in open job · ' + name + ' · Build'), link(11, 'Failed step in open job · Build')
+  ]
+  assert.deepEqual(first.structuredContent.evidence[0].references, expected)
+  assert.equal(first.structuredContent.verdict, 'unknown')
+  for (const { label, url } of expected) assert.ok(first.content[0].text.includes(label + ' · ' + url))
+  assert.doesNotMatch(JSON.stringify(first), /host\.invalid|do not echo|job\/12/)
+  first.structuredContent.evidence[0].references[0].label = 'mutated'
+  assert.deepEqual((await answer(reader)).evidence[0].references, expected)
+  assert.equal(calls.length, 2)
+  for (const bad of [{ jobs: name }, { steps: 'Build' }, { jobs: [7] }, { jobs: null }]) {
+    assert.throws(() => actions({}, run, { ...workflowSpec, ...bad }), /Invalid workflow selector/)
+  }
+  assert.throws(() => actions({}, run, { ...workflowSpec, jobs: ['bad\nname'] }), /Invalid workflow selector/)
+})
+
+test('job links cover only the checked page and vanish on a failed refresh', async () => {
+  const jobs = Array.from({ length: 50 }, (_, i) => ({ ...job, id: i + 1 }))
+  let valid = true
+  const { reader } = actions(() => Response.json({ total_count: 51, jobs: valid ? jobs : [job] }))
+  const result = await answer(reader)
+  assert.match(result.headline, /First 50 of 51/)
+  assert.equal(result.evidence[0].references.length, 50)
+  valid = false
+  const refresh = await answer(reader, true)
+  assert.equal(refresh.evidence[0].status, 'conflict')
+  assert.equal(refresh.evidence[0].references, undefined)
+})
+
+test('projected references stay on the source origin and are compared and copied through history', async () => {
+  const ref = { label: 'Proof', path: '/a/b', raw: 'do not echo' }
+  let item = { ...pass(), references: [ref] }
+  let stored
+  const history = { last: () => stored, record: (_, value) => { stored = value } }
+  const reader = createReader({ ...options([recorded(info('one'), async () => item)]), history })
+  const first = await answer(reader)
+  assert.deepEqual(first.evidence[0].references, [{ label: 'Proof', url: 'https://example.org/a/b' }])
+  assert.doesNotMatch(JSON.stringify([stored, first]), /do not echo/)
+  ref.path = '/different'
+  assert.equal((await answer(reader, true)).evidence[0].status, 'conflict')
+  for (const refs of [null, [], [null], [ref, ref], Array(2), Array.from({ length: 51 }, (_, i) => ({ ...ref, path: '/' + i })),
+    ...['//host.invalid', '/a?x=1', '/a/../b', '/%0a', '/bad\npath', 'https://host.invalid'].map(path => [{ ...ref, path }])]) {
+    item = { ...pass(), references: refs }
+    assert.equal((await answer(reader, true)).evidence[0].status, 'invalid')
+  }
+  assert.equal(stored.references[0].path, '/a/b')
+})
+
+test('refreshing the same attempt upgrades a prior receipt without links using the new observation time', async () => {
+  const row = { ...run, status: 'completed', conclusion: 'failure' }
+  const page = { total_count: 1, jobs: [job] }
+  const prior = (await answer(actions(page, row).reader)).evidence[0]
+  let stored = { at: epoch - 1, status: 'fail', detail: prior.detail, subject: prior.subject }
+  const history = { last: () => stored, record: (_, value) => { stored = value },
+    blocked: () => false, markIssue: () => {} }
+  const adapter = githubWorkflow(info('ci'), async url => Response.json(
+    url.includes('/workflows/') ? { workflow_runs: [row] } : page
+  ), workflowSpec, now)
+  const reader = createReader({ ...options([adapter]), history })
+  assert.equal((await answer(reader)).evidence[0].references, undefined)
+  const fresh = await answer(reader, true)
+  assert.equal(fresh.verdict, 'blocked')
+  assert.deepEqual(fresh.evidence[0].references, prior.references)
+  assert.equal(stored.at, epoch)
+})

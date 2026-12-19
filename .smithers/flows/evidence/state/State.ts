@@ -3,6 +3,8 @@
  * from the sources the caller may see. A question can select a view, never a
  * URL, shell command, credential, database key or a new scope.
  */
+type Reference = { readonly label: string; readonly path: string }
+
 export type Receipt = {
   /** Time of the evidence, not the time a cache or document was read. */
   readonly at: number
@@ -11,6 +13,8 @@ export type Receipt = {
   readonly detail: string
   /** Identity to compare, e.g. the complete revision or artifact digest. */
   readonly subject?: string
+  /** Optional same-origin proof links. The host supplies labels and absolute paths. */
+  readonly references?: ReadonlyArray<Reference>
 }
 
 export type Source = {
@@ -60,10 +64,25 @@ const validKey = (value: string) => /^[a-z][a-z0-9_-]{0,63}$/.test(value)
 const plain = (value: unknown, max: number): value is string =>
   typeof value === "string" && value.trim().length > 0 && value.length <= max && !/[\p{Cc}\p{Cf}]/u.test(value)
 
+function validReferences(refs: ReadonlyArray<Reference>): boolean {
+  if (!Array.isArray(refs) || !refs.length || refs.length > 50) return false
+  const paths = new Set<string>()
+  for (const ref of refs) {
+    if (
+      !ref || !plain(ref.label, 160) || !plain(ref.path, 256) ||
+      !/^(?:\/[\w.-]+)+$/.test(ref.path) || ref.path.split("/").some((part: string) => part === "." || part === "..") ||
+      paths.has(ref.path)
+    ) return false
+    paths.add(ref.path)
+  }
+  return true
+}
+
 function validReceipt(value: Receipt | undefined, now: number): value is Receipt {
   return value !== undefined && value !== null && Number.isSafeInteger(value.at) && value.at > 0 && value.at <= now &&
     ["pass", "fail", "pending", "partial"].includes(value.status) && plain(value.detail, 512) &&
-    (value.subject === undefined || plain(value.subject, 160))
+    (value.subject === undefined || plain(value.subject, 160)) &&
+    (value.references === undefined || validReferences(value.references))
 }
 
 function memory(): History {
@@ -72,7 +91,11 @@ function memory(): History {
 }
 
 function same(a: Receipt, b: Receipt) {
-  return a.status === b.status && a.detail === b.detail && a.subject === b.subject
+  return a.status === b.status && a.detail === b.detail && a.subject === b.subject &&
+    a.references?.length === b.references?.length &&
+    (a.references ?? []).every((ref, i) =>
+      ref.label === b.references?.[i]?.label && ref.path === b.references?.[i]?.path
+    )
 }
 
 function validate(options: Options, sources: ReadonlyMap<string, Source>, timeoutMs: number) {
@@ -129,6 +152,11 @@ function project(source: Source, observation: Observation, now: number) {
   const { receipt, issue } = observation
   const quality = issue ?? (receipt && now - receipt.at >= source.ttlMs ? "stale" : undefined)
   const status = quality ?? receipt!.status
+  // Only link fresh evidence. A failed refresh keeps the old explanation dated.
+  const references = quality ? undefined : receipt?.references?.map(({ label, path }) => ({
+    label,
+    url: new URL(path, source.url).href
+  }))
   return {
     id: source.id,
     label: source.label,
@@ -139,6 +167,7 @@ function project(source: Source, observation: Observation, now: number) {
     ageMs: receipt ? now - receipt.at : null,
     ttlMs: source.ttlMs,
     detail: !receipt ? "No verified observation" : quality ? "Last known: " + receipt.detail : receipt.detail,
+    ...(references ? { references } : {}),
     ...(receipt?.subject === undefined ? {} : { subject: receipt.subject }),
     ...(source.next && status !== "pass" ? { next: source.next } : {})
   }
@@ -220,6 +249,7 @@ export function createReader(options: Options) {
       at: next.at,
       status: next.status,
       detail: next.detail,
+      ...(next.references ? { references: next.references.map(({ label, path }) => ({ label, path })) } : {}),
       ...(next.subject === undefined ? {} : { subject: next.subject })
     }
     if (!last || next.at > last.at) history.record(source.id, clean)
@@ -301,7 +331,7 @@ export function createReader(options: Options) {
           decision.conflicts.map((group) => decision.topic + " identity missing or different: " + group.join(", "))
         )
         : []
-      const lines = result.evidence.map((item) =>
+      const lines = result.evidence.flatMap((item) => [
         [
           item.label + " [" + item.status + "] " + item.detail,
           item.subject,
@@ -309,8 +339,9 @@ export function createReader(options: Options) {
           item.owner,
           item.url,
           item.next
-        ].filter(Boolean).join(" · ")
-      )
+        ].filter(Boolean).join(" · "),
+        ...(item.references ?? []).map((ref) => "  " + ref.label + " · " + ref.url)
+      ])
       return {
         isError: false,
         structuredContent: result,

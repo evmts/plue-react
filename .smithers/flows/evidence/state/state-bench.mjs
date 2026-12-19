@@ -21,6 +21,7 @@ const cases = [
   { name: 'overview', verdict: 'blocked', status: 'fail', size: 40 },
   { name: 'wide', verdict: 'verified', status: 'pass', size: 32 },
   { name: 'different revision', verdict: 'unknown', status: 'pass', conflict: true },
+  { name: 'failure links', verdict: 'unknown', status: 'pending' },
   { name: 'failed check', verdict: 'blocked', status: 'fail' },
   { name: 'pending check', verdict: 'unknown', status: 'pending' },
   { name: 'expired', verdict: 'unknown', status: 'stale', retry: true },
@@ -41,6 +42,8 @@ function trial(scenario) {
       case 'different revision': return { ...good, subject: 'revision-b' }
       case 'overview':
       case 'failed check': return { ...good, status: 'fail' }
+      case 'failure links': return { ...good, status: 'pending',
+        references: Array.from({ length: 50 }, (_, j) => ({ label: 'Failed job ' + j, path: '/jobs/' + j })) }
       case 'pending check': return { ...good, status: 'pending' }
       case 'expired': return { ...good, at: at - ttlMs }
       case 'missing': return undefined
@@ -78,6 +81,12 @@ function trial(scenario) {
     const order = scenario.name === 'overview' ? [...new Set([...preview, ...release])] : ids
     assert.deepEqual(evidence.map(item => item.id), order, context)
     assert.deepEqual(evidence.map(item => item.status), order.map(id => id === ids[0] ? scenario.status : 'pass'), context)
+    if (scenario.name === 'failure links') {
+      assert.deepEqual(evidence[0].references, Array.from({ length: 50 }, (_, j) => ({
+        label: 'Failed job ' + j, url: 'https://example.org/jobs/' + j
+      })))
+      assert.equal(answer.content[0].text.split('https://example.org/jobs/').length, 51)
+    }
     assert.deepEqual(calls, ids.map((_, i) => !i && phase === 'warm' && scenario.retry ? 2 : 1), context)
     assert.ok(Number.isFinite(elapsed) && elapsed >= 0)
     return elapsed

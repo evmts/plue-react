@@ -140,6 +140,8 @@ export type Workflow = {
   readonly activity?: "queued" | "in_progress"
   /** Host-owned labels. Never copy arbitrary job names or log content into a response. */
   readonly steps?: ReadonlyArray<string>
+  /** Exact matrix job names approved for display, independent of step names. */
+  readonly jobs?: ReadonlyArray<string>
 }
 
 const positive = (n: unknown): n is number => Number.isSafeInteger(n) && Number(n) > 0
@@ -164,6 +166,7 @@ function jobSummary(
   attempt: number,
   revision: string,
   steps: ReadonlyArray<string>,
+  names: ReadonlySet<string>,
   at: number
 ) {
   if (
@@ -175,7 +178,8 @@ function jobSummary(
   const failedSteps = new Map<number, string>()
   const activeSteps = new Map<number, string>()
   const oldest = new Map<string, number>()
-  let firstOpenFailure: number | undefined
+  const openFailures = new Set<number>()
+  const reviewedNames = new Map<number, string>()
   let passed = 0
   let openJobs = 0
   let running = 0
@@ -186,6 +190,7 @@ function jobSummary(
       !positive(job.id) || ids.has(job.id)
     ) return
     ids.add(job.id)
+    if (typeof job.name === "string" && names.has(job.name)) reviewedNames.set(job.id, job.name)
     if (job.status === "completed") {
       if (failed(job.conclusion)) failures.push(job.id)
       else if (job.conclusion === "success") passed++
@@ -203,7 +208,7 @@ function jobSummary(
         // A gate can fail while later steps continue collecting evidence.
         // Keep the job open and its link available until GitHub concludes it.
         if (job.status === "in_progress" && step.status === "completed" && failed(step.conclusion)) {
-          firstOpenFailure ??= job.id
+          openFailures.add(job.id)
           if (label && !failedSteps.has(job.id)) failedSteps.set(job.id, label)
         } else if (label && failed(job.conclusion) && failed(step.conclusion)) {
           if (!failedSteps.has(job.id)) failedSteps.set(job.id, label)
@@ -239,6 +244,7 @@ function jobSummary(
     const step = failedSteps.get(id)
     return step ? step + " failed" : undefined
   }
+  const firstOpenFailure = openFailures.values().next().value
   const first = failures[0] ?? firstOpenFailure
   const open = firstOpenFailure === undefined ? undefined : {
     id: firstOpenFailure,
@@ -261,7 +267,15 @@ function jobSummary(
     const elapsed = Math.floor((at - start) / 60000)
     return label + " since " + new Date(start).toISOString().replace(".000Z", "Z") + " (" + elapsed + " min)"
   })
-  return { first, counts, activity, grouped, extra: open?.id !== first ? open : undefined, labels: visible }
+  const links = [...failures, ...openFailures].map((id) => ({
+    id,
+    label: [
+      openFailures.has(id) ? "Failed step in open job" : "Failed job",
+      reviewedNames.get(id),
+      failedSteps.get(id)
+    ].filter(Boolean).join(" · ")
+  }))
+  return { links, first, counts, activity, grouped, extra: open?.id !== first ? open : undefined, labels: visible }
 }
 
 /**
@@ -275,12 +289,16 @@ export function githubWorkflow(
   now = Date.now
 ): Source {
   const { repository, file, branch, event, activity } = config
+  if ([config.steps, config.jobs].some((list) => list !== undefined && !Array.isArray(list))) {
+    throw new TypeError("Invalid workflow selector")
+  }
   const steps = [...(config.steps ?? [])]
+  const names = new Set(config.jobs)
   if (
     !/^[\w-]{1,39}\/[\w-][\w.-]{0,99}$/.test(repository) || !/^[\w-][\w.-]{0,90}\.ya?ml$/.test(file) ||
     !/^[\w-][\w./-]{0,149}$/.test(branch) || !["push", "workflow_dispatch"].includes(event) ||
     (activity !== undefined && activity !== "queued" && activity !== "in_progress") ||
-    steps.some((s) => !/^[\w .(),%/+-]{1,64}$/.test(s))
+    [...steps, ...names].some((s) => typeof s !== "string" || !/^[\w .(),%/+-]{1,64}$/.test(s))
   ) throw new TypeError("Invalid workflow selector")
   const repo = "https://github.com/" + repository
   const api = "https://api.github.com/repos/" + repository + "/actions"
@@ -321,7 +339,7 @@ export function githubWorkflow(
         const budget = Math.min(4000, Math.floor(7500 - elapsed))
         const detailSignal = AbortSignal.any([signal, AbortSignal.timeout(budget)])
         const jobs = await get(api + "/runs/" + id + "/attempts/" + attempt + "/jobs?per_page=50", detailSignal)
-        summary = jobSummary(await documentJson(jobs), id, attempt, subject, steps, at)
+        summary = jobSummary(await documentJson(jobs), id, attempt, subject, steps, names, at)
       } catch {
         // A failed detail request cannot erase an observed workflow failure.
         if (signal.aborted) throw new Error("Workflow read cancelled")
@@ -364,7 +382,15 @@ export function githubWorkflow(
       // A failed job might be advisory. Its outcome is evidence for triage,
       // while the final workflow conclusion controls qualification.
       status: success ? "pass" : failure ? "fail" : "pending",
-      detail: detail.join(" · ")
+      detail: detail.join(" · "),
+      ...(summary?.links.length ?
+        {
+          references: summary.links.map((job) => ({
+            label: job.label,
+            path: "/" + repository + "/actions/runs/" + id + "/job/" + job.id
+          }))
+        } :
+        {})
     }
   })
 }
