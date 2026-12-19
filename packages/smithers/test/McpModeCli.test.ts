@@ -5,6 +5,7 @@ import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { expect, it } from "vitest"
+import { childEnvironment } from "./support/node-child.ts"
 
 const bin = fileURLToPath(new URL("../src/bin.ts", import.meta.url))
 const initialize = JSON.stringify({
@@ -32,7 +33,7 @@ it("selects MCP only from option roles through real CLI, HTTP and stdin lifetime
     const child = spawn(process.execPath, ["--no-warnings", bin, ...args], {
       cwd: root,
       stdio: ["pipe", "pipe", "pipe"],
-      env: {
+      env: childEnvironment({
         PATH: process.env.PATH,
         HOME: root,
         XDG_CONFIG_HOME: root,
@@ -41,7 +42,7 @@ it("selects MCP only from option roles through real CLI, HTTP and stdin lifetime
         SMITHERS_TOKEN: "synthetic-mcp-role",
         SMITHERS_DISABLE_SYSTEM_KEYRING: "1",
         GIT_TRACE2_EVENT: join(root, "git-trace.jsonl")
-      }
+      })
     })
     let stdout = "", stderr = "", handshook = false
     child.stdin.on("error", () => {})

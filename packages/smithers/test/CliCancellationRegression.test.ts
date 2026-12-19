@@ -2,11 +2,16 @@ import { spawn } from "node:child_process"
 import { once } from "node:events"
 import { fileURLToPath } from "node:url"
 import { expect, it } from "vitest"
+import { childEnvironment } from "./support/node-child.ts"
 
 it("cancels tui --mcp with SIGINT after the real protocol handshake", async () => {
   const bin = fileURLToPath(new URL("../src/bin.ts", import.meta.url))
   const child = spawn(process.execPath, ["--no-warnings", bin, "tui", "--mcp"], {
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, XDG_DATA_HOME: process.env.XDG_DATA_HOME }
+    env: childEnvironment({
+      PATH: process.env.PATH,
+      HOME: process.env.HOME,
+      XDG_DATA_HOME: process.env.XDG_DATA_HOME
+    })
   })
   let output = "", errors = ""
   child.stderr.on("data", (chunk) => errors += chunk)
@@ -56,7 +61,7 @@ it("keeps the generated approval token out of quiet stderr", async () => {
     process.execPath,
     ["--no-warnings", "--import", import.meta.resolve("vibelang/register"), driver],
     {
-      env: { PATH: process.env.PATH, HOME: process.env.HOME, VIBELANG_CACHE_DIR: cacheDir }
+      env: childEnvironment({ PATH: process.env.PATH, HOME: process.env.HOME, VIBELANG_CACHE_DIR: cacheDir })
     }
   )
   let errors = ""
