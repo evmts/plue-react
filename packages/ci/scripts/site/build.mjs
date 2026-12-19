@@ -26,7 +26,7 @@ const prompts = [
   ["rollback", "Undo setup", "Preview a rollback of the Smithers CI change. Preserve unrelated edits and wait for approval."]
 ]
 
-const lead = "Traces exact file inputs to reuse unchanged checks and learns from past PRs to run likely failures first—on your existing CI, with any coding agent."
+const lead = "CI that optimizes itself to your codebase."
 
 function feature(h, id, title, copy, href, action, example) {
   return h.section.class("mechanism").attr("id", id).attr("aria-labelledby", id + "-heading").children(
@@ -57,7 +57,7 @@ function landing(h, promptText) {
   return h.main.class("hero").attr("id", "main").children(
     h.div.class("intro").children(
       h.div.class("pitch").children(
-        h.h1.children("CI that ", h.em.children("optimizes itself"), " ", h.span.children("to your codebase")),
+        h.h1.children(h.em.children("Fail fast"), " ", h.span.children("Reuse work")),
         h.p.class("lead").children(lead),
         h.div.class("dock").attr("id", "benchmark").children(
           promptActions(h, promptText)
@@ -274,7 +274,7 @@ export async function build() {
   const launch = read("../../docs/blog/smithers-ci-launch.md")
   pages.set("blog/launch.html", await article("blog/launch.md", launch))
   const promptText = fullOnboardingPrompt(pages)
-  pages.set("index.html", await render("CI that optimizes itself to your codebase", lead, "/", h => landing(h, promptText)))
+  pages.set("index.html", await render("Fail fast. Reuse work.", lead, "/", h => landing(h, promptText)))
   pages.set("playground.html", await playground(promptText, generated))
   return pages
 }

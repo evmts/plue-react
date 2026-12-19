@@ -9,7 +9,7 @@ export const FLOWS_GUIDE_URL = "/docs/durable-flows/"
 
 export const LANDING_TAGLINE = "Optimizing agentic workflows"
 export const LANDING_TITLE = `Smithers · ${LANDING_TAGLINE}`
-export const CI_DESCRIPTION = "Reuse checks when their inputs haven’t changed. Run likely failures first based on past pull requests."
+export const CI_DESCRIPTION = "CI that optimizes itself to your codebase."
 
 /** The hosted sandbox preview's import envelope (README: 100 files, 4 MiB in total). */
 export const HOSTED_ENVELOPE = "Public GitHub repositories under 100 files and 4 MiB."

@@ -28,6 +28,7 @@ describe("index.html for crawlers and link previews", () => {
   it("renders the landing copy inside #root before any script runs", () => {
     const root = indexHtml.slice(indexHtml.indexOf('<div id="root">'), indexHtml.indexOf("<script"))
     expect(root).toContain("Optimizing agentic workflows")
+    expect(CI_DESCRIPTION).toBe("CI that optimizes itself to your codebase.")
     expect(root).toContain(CI_DESCRIPTION)
     expect(root).toContain(REPO_PROMPT)
     expect(root).toContain(`href="${CI_URL}"`)
