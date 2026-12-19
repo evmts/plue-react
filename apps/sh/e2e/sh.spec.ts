@@ -606,6 +606,10 @@ test("the source directory works without scripts, including nested packages on m
   const cli = page.locator('[data-source="smithers/packages/smithers"]')
   const flows = page.locator('[data-source="smithers/packages/smithers/flows"]')
   const engine = page.locator('[data-source="smithers/packages/smithers/flows/engine"]')
+  await expect(repo.locator("td strong")).toHaveText(/^[\d,]+$/)
+  await expect(page.locator('[data-source="vibelang"] td strong')).toHaveText(/^[\d,]+$/)
+  await expect(page.locator('[data-source="claude-p"] td a')).toHaveAttribute("href", "https://www.npmjs.com/package/claude-p")
+  await expect(page.locator('[data-source="home-fixture"], [data-source="socket-lib"]')).toHaveCount(0)
   await expect(cli).toBeHidden()
   for (const row of [repo, cli, flows]) {
     const toggle = row.locator("summary")
@@ -615,7 +619,7 @@ test("the source directory works without scripts, including nested packages on m
   }
   await expect(engine).toBeVisible()
   await expect(engine.getByRole("link", { name: "@smthrs/engine", exact: true })).toHaveAttribute("href", /flows\/engine$/)
-  await expect(engine.locator("td").first()).toHaveText("—")
+  await expect(engine.locator("td a")).toHaveAttribute("href", "https://www.npmjs.com/package/@smthrs/engine")
   await expect(page.locator('[data-source="zmux"]')).toBeVisible()
   for (const width of [320, 768, 1280]) {
     await page.setViewportSize({ width, height: 800 })

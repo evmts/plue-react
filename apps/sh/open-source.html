@@ -21,11 +21,14 @@
     small,.note { display: block; color: var(--muted); font-weight: 400; }
     .nested > td { padding: 0 0 0 1.25rem; border-left: 2px solid var(--line); }
     .nested table { margin: 0; }
+    .nested th:first-child { width: 70%; }
+    td strong { color: var(--link); }
     tr:not(:has(details[open])) + .nested { display: none; }
     @media(max-width:600px) {
       body { font-size: .9rem; }
       th,td { padding: .75rem .2rem; }
       th:first-child { width: 49%; }
+      .nested th:first-child { width: 65%; }
       .nested > td { padding-left: .45rem; }
       thead,small { font-size: .8rem; }
     }

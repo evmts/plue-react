@@ -1,86 +1,73 @@
 {
-  "asOf": "2026-12-18",
-  "start": "2026-12-11",
-  "end": "2026-12-17",
+  "asOf": "2026-12-19",
+  "start": "2026-12-12",
+  "end": "2026-12-18",
   "downloads": {
-    "@paperclipai/adapter-claude-local": 104064,
-    "@paperclipai/adapter-codex-local": 101035,
-    "@paperclipai/adapter-cursor-local": 103871,
-    "@paperclipai/adapter-gemini-local": 97583,
-    "@paperclipai/adapter-openclaw-gateway": 98314,
-    "@paperclipai/adapter-opencode-local": 104807,
-    "@paperclipai/adapter-pi-local": 96536,
-    "@paperclipai/adapter-utils": 155272,
-    "@paperclipai/create-paperclip-plugin": 55132,
-    "@paperclipai/db": 107214,
-    "@paperclipai/mcp-server": 56376,
-    "@paperclipai/plugin-sdk": 149026,
-    "@paperclipai/shared": 206216,
-    "@smthrs/agent": 1191,
-    "@smthrs/app-core": 824,
-    "@smthrs/artifacts": 1694,
-    "@smthrs/build": 1548,
-    "@smthrs/build-cli": 1472,
-    "@smthrs/canonical": 1690,
-    "@smthrs/capability": 1726,
-    "@smthrs/cli": 1542,
-    "@smthrs/control": 1855,
-    "@smthrs/core": 1694,
-    "@smthrs/crypto": 1714,
-    "@smthrs/database": 2059,
-    "@smthrs/engine": 1968,
-    "@smthrs/engine-store": 1627,
-    "@smthrs/errors": 1525,
-    "@smthrs/evals": 1145,
-    "@smthrs/flow": 1736,
-    "@smthrs/flows": 1678,
-    "@smthrs/fuzz": 244,
-    "@smthrs/gateway": 1517,
-    "@smthrs/harness": 1518,
-    "@smthrs/integrations": 1522,
-    "@smthrs/jj": 1618,
-    "@smthrs/journal": 1604,
-    "@smthrs/kernel": 1699,
-    "@smthrs/keys": 1693,
-    "@smthrs/mcp": 1207,
-    "@smthrs/memory": 1562,
-    "@smthrs/migrate": 1238,
-    "@smthrs/model": 1907,
-    "@smthrs/notifications": 1654,
-    "@smthrs/observability": 2012,
-    "@smthrs/patterns": 1169,
-    "@smthrs/plan": 1707,
-    "@smthrs/plan-store": 1770,
-    "@smthrs/platform-browser": 130,
-    "@smthrs/platform-bun": 116,
-    "@smthrs/platform-cloudflare": 31,
-    "@smthrs/platform-node": 1523,
-    "@smthrs/plugin": 1201,
-    "@smthrs/registry": 1617,
-    "@smthrs/run-store": 1717,
-    "@smthrs/sandbox": 1957,
-    "@smthrs/scorers": 1558,
-    "@smthrs/std": 1622,
-    "@smthrs/step-cache": 1677,
-    "@smthrs/sync": 1609,
-    "@smthrs/targets": 1499,
-    "@smthrs/testing": 544,
-    "@smthrs/time-travel": 1924,
-    "@smthrs/triggers": 1489,
-    "@smthrs/views": 1324,
-    "@socketsecurity/facts": 15,
-    "@socketsecurity/lib": 11507,
-    "claude-p": 152,
-    "smithers-ci": 671,
-    "smithers-fusions": 15,
-    "smthrs": 638
+    "@smthrs/agent": 1940,
+    "@smthrs/app-core": 1556,
+    "@smthrs/artifacts": 3155,
+    "@smthrs/build": 2347,
+    "@smthrs/build-cli": 2191,
+    "@smthrs/canonical": 3891,
+    "@smthrs/capability": 3679,
+    "@smthrs/cli": 2302,
+    "@smthrs/control": 2894,
+    "@smthrs/core": 3250,
+    "@smthrs/crypto": 3790,
+    "@smthrs/database": 3606,
+    "@smthrs/engine": 3177,
+    "@smthrs/engine-store": 2751,
+    "@smthrs/errors": 2310,
+    "@smthrs/evals": 1876,
+    "@smthrs/flow": 3574,
+    "@smthrs/flows": 2676,
+    "@smthrs/fuzz": 849,
+    "@smthrs/gateway": 2256,
+    "@smthrs/harness": 2522,
+    "@smthrs/integrations": 2253,
+    "@smthrs/jj": 3201,
+    "@smthrs/journal": 3320,
+    "@smthrs/kernel": 3270,
+    "@smthrs/keys": 3609,
+    "@smthrs/mcp": 1937,
+    "@smthrs/memory": 2383,
+    "@smthrs/migrate": 1853,
+    "@smthrs/model": 3205,
+    "@smthrs/notifications": 2880,
+    "@smthrs/observability": 3377,
+    "@smthrs/patterns": 1991,
+    "@smthrs/plan": 3565,
+    "@smthrs/plan-store": 2781,
+    "@smthrs/platform-browser": 715,
+    "@smthrs/platform-bun": 673,
+    "@smthrs/platform-cloudflare": 546,
+    "@smthrs/platform-node": 2479,
+    "@smthrs/plugin": 1973,
+    "@smthrs/registry": 2977,
+    "@smthrs/run-store": 2869,
+    "@smthrs/sandbox": 3176,
+    "@smthrs/scorers": 2379,
+    "@smthrs/std": 2672,
+    "@smthrs/step-cache": 2791,
+    "@smthrs/sync": 2603,
+    "@smthrs/targets": 2313,
+    "@smthrs/testing": 1132,
+    "@smthrs/time-travel": 2985,
+    "@smthrs/triggers": 2315,
+    "@smthrs/views": 2144,
+    "claude-p": 368,
+    "create-vibelang": 176,
+    "smithers-ci": 1276,
+    "smithers-fusions": 16,
+    "smthrs": 1249,
+    "vibelang": 24789
   },
   "rows": [
     {
       "path": "smithers",
       "name": "smithers",
       "description": "Build and resume durable workflows with TypeScript.",
-      "stars": 470,
+      "stars": 471,
       "branch": "main"
     },
     {
@@ -88,21 +75,6 @@
       "name": "smithers-ci",
       "description": "CI that optimizes itself to your codebase",
       "npm": "smithers-ci"
-    },
-    {
-      "path": "smithers/packages/effect-code-storage",
-      "name": "@smthrs/effect-code-storage",
-      "description": "Work with hosted Git repositories through Effect."
-    },
-    {
-      "path": "smithers/packages/effect-electric",
-      "name": "@smthrs/effect-electric",
-      "description": "Sync TanStack DB collections from Postgres with Electric."
-    },
-    {
-      "path": "smithers/packages/effect-tanstack-db",
-      "name": "@smthrs/effect-tanstack-db",
-      "description": "Use TanStack DB queries and mutations from Effect."
     },
     {
       "path": "smithers/packages/errors",
@@ -117,46 +89,16 @@
       "npm": "@smthrs/fuzz"
     },
     {
-      "path": "smithers/packages/repo-targets",
-      "name": "@smthrs/repo-targets",
-      "description": "Build defaults and AI review rules for the Smithers repository."
-    },
-    {
-      "path": "smithers/packages/rpc",
-      "name": "@smthrs/rpc",
-      "description": "Contract modules shared by the Smithers app"
-    },
-    {
-      "path": "smithers/packages/smithers/agent/chain",
-      "name": "@smthrs/chain",
-      "description": "Record and replay calls in an agent session."
-    },
-    {
       "path": "smithers/packages/smithers/agent/evals",
       "name": "@smthrs/evals",
       "description": "Fixed-suite evaluation, baselines, regression reports, and score gates for flows",
       "npm": "@smthrs/evals"
     },
     {
-      "path": "smithers/packages/smithers/agent/fs",
-      "name": "@smthrs/fs",
-      "description": "Private metadata routing and schema-checked command projections for Smithers flows"
-    },
-    {
       "path": "smithers/packages/smithers/agent/harness",
       "name": "@smthrs/harness",
       "description": "Run the built-in agent loop with isolated JavaScript tools.",
       "npm": "@smthrs/harness"
-    },
-    {
-      "path": "smithers/packages/smithers/agent/harness/benchmarks/swebench",
-      "name": "@smthrs/eval-swebench",
-      "description": "Run SWE-bench evaluations and generate scorecards."
-    },
-    {
-      "path": "smithers/packages/smithers/agent/harness-detect",
-      "name": "@smthrs/harness-detect",
-      "description": "Detect the available coding agent."
     },
     {
       "path": "smithers/packages/smithers/agent/integrations",
@@ -177,11 +119,6 @@
       "npm": "@smthrs/model"
     },
     {
-      "path": "smithers/packages/smithers/agent/model-host",
-      "name": "@smthrs/model-host",
-      "description": "Shared provider-neutral model turn host and durable chat producer"
-    },
-    {
       "path": "smithers/packages/smithers/agent",
       "name": "@smthrs/agent",
       "description": "Build agents with tools, permissions and model adapters.",
@@ -198,11 +135,6 @@
       "name": "@smthrs/registry",
       "description": "Portable flow descriptor discovery and progressive-disclosure registry services",
       "npm": "@smthrs/registry"
-    },
-    {
-      "path": "smithers/packages/smithers/agent/regression",
-      "name": "@smthrs/eval-agent",
-      "description": "Run regression tests on agent behavior."
     },
     {
       "path": "smithers/packages/smithers/agent/scorers",
@@ -229,25 +161,10 @@
       "npm": "@smthrs/app-core"
     },
     {
-      "path": "smithers/packages/smithers/app-state",
-      "name": "@smthrs/app-state",
-      "description": "Pure reference state machine for the plan tree, chat, and shard sync envelope"
-    },
-    {
-      "path": "smithers/packages/smithers/bin/affected",
-      "name": "@smthrs/affected",
-      "description": "Identify affected targets."
-    },
-    {
       "path": "smithers/packages/smithers/build/build-cli",
       "name": "@smthrs/build-cli",
       "description": "Executes PACKAGE.ts target graphs with content-addressed caching",
       "npm": "@smthrs/build-cli"
-    },
-    {
-      "path": "smithers/packages/smithers/build/infra",
-      "name": "@smthrs/build-infra",
-      "description": "Cloudflare deployment of the hosted smithers build remote cache"
     },
     {
       "path": "smithers/packages/smithers/build",
@@ -346,11 +263,6 @@
       "npm": "@smthrs/keys"
     },
     {
-      "path": "smithers/packages/smithers/flows/merge-queue",
-      "name": "@smthrs/merge-queue",
-      "description": "Schedule and verify queued changes."
-    },
-    {
       "path": "smithers/packages/smithers/flows/observability",
       "name": "@smthrs/observability",
       "description": "Export workflow traces and metrics.",
@@ -417,11 +329,6 @@
       "npm": "@smthrs/sandbox"
     },
     {
-      "path": "smithers/packages/smithers/flows/secrets",
-      "name": "@smthrs/secrets",
-      "description": "Pass secrets to sandboxed tasks."
-    },
-    {
       "path": "smithers/packages/smithers/flows/step-cache",
       "name": "@smthrs/step-cache",
       "description": "Effect service for the flows content-addressed step result cache",
@@ -470,31 +377,6 @@
       "npm": "@smthrs/cli"
     },
     {
-      "path": "smithers/packages/smithers/ui",
-      "name": "@smthrs/ui",
-      "description": "Shared shadcn-anatomy component library for Smithers UIs"
-    },
-    {
-      "path": "smithers/packages/smithers/ui/repo-view",
-      "name": "@smthrs/repo-view",
-      "description": "Browse repositories in Smithers apps."
-    },
-    {
-      "path": "smithers/packages/smithers/ui/terminal-frame",
-      "name": "@smthrs/terminal-frame",
-      "description": "Display an interactive terminal in a browser."
-    },
-    {
-      "path": "smithers/packages/smithers/ui/ui-css",
-      "name": "@smthrs/ui-css",
-      "description": "Framework-free Smithers component CSS, tokens and class helpers."
-    },
-    {
-      "path": "smithers/packages/smithers/ui/ui-styleguide",
-      "name": "@smthrs/ui-styleguide",
-      "description": "Shared CSS tokens and layout primitives for Smithers browser UIs."
-    },
-    {
       "path": "smithers/packages/smithers/ui/views",
       "name": "@smthrs/views",
       "description": "Render checked agent output.",
@@ -513,65 +395,6 @@
       "npm": "@smthrs/testing"
     },
     {
-      "path": "smithers/packages/smithers-ffi",
-      "name": "smithers-ffi",
-      "description": "Use repository and Jujutsu operations through a native C interface."
-    },
-    {
-      "path": "smithers/packages/smithers/flows/jj-wasm",
-      "name": "flows-jj",
-      "description": "Run Jujutsu operations in WebAssembly."
-    },
-    {
-      "path": "abitious",
-      "name": "abitious",
-      "description": "Load native Node.js add-ons without a separate binary installation.",
-      "stars": 0,
-      "branch": "main"
-    },
-    {
-      "path": "action",
-      "name": "action",
-      "description": "Official GitHub Action for delegating CI to Smithers Cloud",
-      "stars": 0,
-      "branch": "main"
-    },
-    {
-      "path": "agentic-hacks",
-      "name": "agentic-hacks",
-      "description": "Try practical coding-agent workflows.",
-      "stars": 4,
-      "branch": "main"
-    },
-    {
-      "path": "ai-zig",
-      "name": "ai-zig",
-      "description": "Use a Zig port of the Vercel AI SDK.",
-      "stars": 15,
-      "branch": "main"
-    },
-    {
-      "path": "apron-client-factory",
-      "name": "apron-client-factory",
-      "description": "Generate native Swift and Rust chat clients.",
-      "stars": 2,
-      "branch": "main"
-    },
-    {
-      "path": "awesome-smithers",
-      "name": "awesome-smithers",
-      "description": "Browse community tools, integrations and examples.",
-      "stars": 9,
-      "branch": "main"
-    },
-    {
-      "path": "chat-app-factory",
-      "name": "chat-app-factory",
-      "description": "Generate a local chat app with interactive workflows.",
-      "stars": 0,
-      "branch": "main"
-    },
-    {
       "path": "claude-p",
       "name": "claude-p",
       "description": "Drive Claude Code in a zmux terminal.",
@@ -580,629 +403,23 @@
       "branch": "main"
     },
     {
-      "path": "cli",
-      "name": "cli",
-      "description": "Plue CLI",
-      "stars": 0,
+      "path": "vibelang",
+      "name": "vibelang",
+      "description": "Add project-specific syntax to TypeScript.",
+      "stars": 41,
       "branch": "main"
     },
     {
-      "path": "community",
-      "name": "community",
-      "description": "Codeplane Community Edition",
-      "stars": 2,
-      "branch": "main",
-      "archived": true
-    },
-    {
-      "path": "community/packages/sdk",
-      "name": "@codeplane/sdk",
-      "description": "Call the forge from TypeScript.",
-      "npm": "@codeplane/sdk"
-    },
-    {
-      "path": "community/packages/workflow",
-      "name": "@codeplane-ai/workflow",
-      "description": "Define repository workflows.",
-      "npm": "@codeplane-ai/workflow"
-    },
-    {
-      "path": "dangerouslyusebrowser",
-      "name": "dangerouslyusebrowser",
-      "description": "Drive a modified Chromium browser programmatically.",
-      "npm": "dangerouslyusebrowser",
-      "stars": 0,
-      "branch": "main"
-    },
-    {
-      "path": "decmpfs",
-      "name": "decmpfs",
-      "description": "Work with macOS file compression.",
-      "stars": 0,
-      "branch": "main"
-    },
-    {
-      "path": "effect-cannonical",
-      "name": "effect-cannonical",
-      "description": "RFC 8785 canonical JSON for Effect",
-      "npm": "@smthrs/canonical",
-      "stars": 0,
-      "branch": "main"
-    },
-    {
-      "path": "effect-code-storage",
-      "name": "effect-code-storage",
-      "description": "Effect client for Code Storage",
-      "npm": "@smthrs/effect-code-storage",
-      "stars": 0,
-      "branch": "main"
-    },
-    {
-      "path": "effect-local-first",
-      "name": "effect-local-first",
-      "description": "TanStack DB collections and Electric synchronization for Effect",
-      "stars": 0,
-      "branch": "main"
-    },
-    {
-      "path": "effect-local-first/packages/effect-electric",
-      "name": "@smthrs/effect-electric",
-      "description": "Sync TanStack DB collections from Postgres with Electric.",
-      "npm": "@smthrs/effect-electric"
-    },
-    {
-      "path": "effect-local-first/packages/effect-tanstack-db",
-      "name": "@smthrs/effect-tanstack-db",
-      "description": "Use TanStack DB queries and mutations from Effect.",
-      "npm": "@smthrs/effect-tanstack-db"
-    },
-    {
-      "path": "fable-bench",
-      "name": "fable-bench",
-      "description": "Smithers benchmark for measuring claude-fable-5 downgrades to Opus",
-      "stars": 1,
-      "branch": "main"
-    },
-    {
-      "path": "facts",
-      "name": "facts",
-      "description": "Generate build facts for Socket tools.",
-      "npm": "@socketsecurity/facts",
-      "stars": 0,
-      "branch": "main"
-    },
-    {
-      "path": "ferric",
-      "name": "ferric",
-      "description": "Experimental React engine in Rust and WebAssembly",
-      "stars": 0,
-      "branch": "main"
-    },
-    {
-      "path": "flows",
-      "name": "flows",
-      "description": "Write and run durable Effect workflows.",
-      "stars": 1,
-      "branch": "main"
-    },
-    {
-      "path": "flows/packages/artifacts",
-      "name": "@smthrs/artifacts",
-      "description": "Effect service for the flows content-addressed artifact store, local and remote"
-    },
-    {
-      "path": "flows/packages/capability",
-      "name": "@smthrs/capability",
-      "description": "Capability values and permission failures"
-    },
-    {
-      "path": "flows/packages/core",
-      "name": "@smthrs/core",
-      "description": "Flow and Node builders: the pure plan-time data model of the flows harness"
-    },
-    {
-      "path": "flows/packages/crypto",
-      "name": "@smthrs/crypto",
-      "description": "Effect schemas for injected cryptographic operations"
-    },
-    {
-      "path": "flows/packages/database",
-      "name": "@smthrs/database",
-      "description": "Thin Effect SQL client and SQLite write-retry service for flows"
-    },
-    {
-      "path": "flows/packages/engine",
-      "name": "@smthrs/engine",
-      "description": "The runtime that executes @smthrs/flow flows, plus HTTP and RPC transport projections"
-    },
-    {
-      "path": "flows/packages/engine-store",
-      "name": "@smthrs/engine-store",
-      "description": "Effect services for durable engine action persistence and replay boundaries"
-    },
-    {
-      "path": "flows/packages/flow",
-      "name": "@smthrs/flow",
-      "description": "Define durable steps, waits and actions."
-    },
-    {
-      "path": "flows/packages/flows",
-      "name": "@smthrs/flows",
-      "description": "Import the workflow SDK from one package."
-    },
-    {
-      "path": "flows/packages/jj",
-      "name": "@smthrs/jj",
-      "description": "Jujutsu version control as a portable Effect host service"
-    },
-    {
-      "path": "flows/packages/journal",
-      "name": "@smthrs/journal",
-      "description": "Store and replay workflow events."
-    },
-    {
-      "path": "flows/packages/kernel",
-      "name": "@smthrs/kernel",
-      "description": "Enforce capabilities and effect permissions."
-    },
-    {
-      "path": "flows/packages/keys",
-      "name": "@smthrs/keys",
-      "description": "Effect schema for canonical flow keys"
-    },
-    {
-      "path": "flows/packages/observability",
-      "name": "@smthrs/observability",
-      "description": "Export workflow traces and metrics."
-    },
-    {
-      "path": "flows/packages/plan",
-      "name": "@smthrs/plan",
-      "description": "The persisted flows plan: a keyed action graph, its append-only store, and its diff"
-    },
-    {
-      "path": "flows/packages/platform-browser",
-      "name": "@smthrs/platform-browser",
-      "description": "Browser implementations of Effect platform services backed by ZenFS and just-bash"
-    },
-    {
-      "path": "flows/packages/platform-bun",
-      "name": "@smthrs/platform-bun",
-      "description": "Bun Host bundle for flows: Effect's Bun platform services composed into the closed Host surface"
-    },
-    {
-      "path": "flows/packages/platform-node",
-      "name": "@smthrs/platform-node",
-      "description": "Provide Node.js services to workflows."
-    },
-    {
-      "path": "flows/packages/run-store",
-      "name": "@smthrs/run-store",
-      "description": "Effect services for flows run state, attempts, and ownership arbitration"
-    },
-    {
-      "path": "flows/packages/sandbox",
-      "name": "@smthrs/sandbox",
-      "description": "Provision isolated machines and run processes."
-    },
-    {
-      "path": "flows/packages/step-cache",
-      "name": "@smthrs/step-cache",
-      "description": "Effect service for the flows content-addressed step result cache"
-    },
-    {
-      "path": "flows/packages/sync",
-      "name": "@smthrs/sync",
-      "description": "Workspace read-path sync protocol, server, and client for flows"
-    },
-    {
-      "path": "flows/packages/testing",
-      "name": "@smthrs/testing",
-      "description": "Testing and conformance library for flows"
-    },
-    {
-      "path": "flows/packages/time-travel",
-      "name": "@smthrs/time-travel",
-      "description": "Durable replay, fork, and rewind primitives for flows"
-    },
-    {
-      "path": "flows-proto",
-      "name": "flows-proto",
-      "description": "Explore an earlier standalone Effect workflow engine.",
-      "stars": 2,
-      "branch": "main"
-    },
-    {
-      "path": "flows-proto/packages/agent",
-      "name": "@smthrs/agent",
-      "description": "Build agents with tools, permissions and model adapters."
-    },
-    {
-      "path": "flows-proto/packages/artifacts",
-      "name": "@smthrs/artifacts",
-      "description": "Effect service for the flows content-addressed artifact store, local and remote"
-    },
-    {
-      "path": "flows-proto/packages/build",
-      "name": "@smthrs/build",
-      "description": "Create and cache builds."
-    },
-    {
-      "path": "flows-proto/packages/build-cli",
-      "name": "@smthrs/build-cli",
-      "description": "Incur CLI for smithers build BUILD.ts workspaces"
-    },
-    {
-      "path": "flows-proto/packages/build/infra",
-      "name": "@smthrs/build-infra",
-      "description": "Configure the build infrastructure."
-    },
-    {
-      "path": "flows-proto/packages/canonical",
-      "name": "@smthrs/canonical",
-      "description": "Effect wrapper for RFC 8785 JSON canonicalization"
-    },
-    {
-      "path": "flows-proto/packages/capability",
-      "name": "@smthrs/capability",
-      "description": "Capability values and permission failures"
-    },
-    {
-      "path": "flows-proto/packages/chain",
-      "name": "@smthrs/chain",
-      "description": "Record and replay calls in an agent session.",
-      "npm": "@smthrs/chain"
-    },
-    {
-      "path": "flows-proto/packages/cli",
-      "name": "@smthrs/cli",
-      "description": "Run Smithers from the command line."
-    },
-    {
-      "path": "flows-proto/packages/control",
-      "name": "@smthrs/control",
-      "description": "Browser-safe control services and RPC projections for flows"
-    },
-    {
-      "path": "flows-proto/packages/core",
-      "name": "@smthrs/core",
-      "description": "Flow and Node builders: the pure plan-time data model of the flows harness"
-    },
-    {
-      "path": "flows-proto/packages/create-app",
-      "name": "@smthrs/create-app",
-      "description": "Declare a Smithers app in one PACKAGE.ts: file-routed flows, panes, and Cloudflare targets",
-      "npm": "@smthrs/create-app"
-    },
-    {
-      "path": "flows-proto/packages/crypto",
-      "name": "@smthrs/crypto",
-      "description": "Effect schemas for injected cryptographic operations"
-    },
-    {
-      "path": "flows-proto/packages/database",
-      "name": "@smthrs/database",
-      "description": "Thin Effect SQL client and SQLite write-retry service for flows"
-    },
-    {
-      "path": "flows-proto/packages/engine",
-      "name": "@smthrs/engine",
-      "description": "The runtime that executes @smthrs/flow flows, plus HTTP and RPC transport projections"
-    },
-    {
-      "path": "flows-proto/packages/engine-store",
-      "name": "@smthrs/engine-store",
-      "description": "Effect services for durable engine action persistence and replay boundaries"
-    },
-    {
-      "path": "flows-proto/packages/evals",
-      "name": "@smthrs/evals",
-      "description": "Fixed-suite evaluation, baselines, regression reports, and score gates for flows"
-    },
-    {
-      "path": "flows-proto/packages/flow",
-      "name": "@smthrs/flow",
-      "description": "Define durable steps, waits and actions."
-    },
-    {
-      "path": "flows-proto/packages/flows",
-      "name": "@smthrs/flows",
-      "description": "Import the workflow SDK from one package."
-    },
-    {
-      "path": "flows-proto/packages/fs",
-      "name": "@smthrs/fs",
-      "description": "Portable file-system routing, flow generation, and command projections for flows",
-      "npm": "@smthrs/fs"
-    },
-    {
-      "path": "flows-proto/packages/gateway",
-      "name": "@smthrs/gateway",
-      "description": "Effect workspace gateway contracts, projections, and supervision ports for flows"
-    },
-    {
-      "path": "flows-proto/packages/harness",
-      "name": "@smthrs/harness",
-      "description": "Run the built-in agent loop with isolated JavaScript tools."
-    },
-    {
-      "path": "flows-proto/packages/jj",
-      "name": "@smthrs/jj",
-      "description": "Jujutsu version control as a portable Effect host service"
-    },
-    {
-      "path": "flows-proto/packages/journal",
-      "name": "@smthrs/journal",
-      "description": "Store and replay workflow events."
-    },
-    {
-      "path": "flows-proto/packages/kernel",
-      "name": "@smthrs/kernel",
-      "description": "Enforce capabilities and effect permissions."
-    },
-    {
-      "path": "flows-proto/packages/keys",
-      "name": "@smthrs/keys",
-      "description": "Effect schema for canonical flow keys"
-    },
-    {
-      "path": "flows-proto/packages/mcp",
-      "name": "@smthrs/mcp",
-      "description": "Connect to MCP servers from flows."
-    },
-    {
-      "path": "flows-proto/packages/memory",
-      "name": "@smthrs/memory",
-      "description": "Effect services for durable cross-run facts, history, notes, recall, and maintenance"
-    },
-    {
-      "path": "flows-proto/packages/model",
-      "name": "@smthrs/model",
-      "description": "Schema-first Effect model protocols, routes, and streaming events for flows"
-    },
-    {
-      "path": "flows-proto/packages/notifications",
-      "name": "@smthrs/notifications",
-      "description": "Durable notification queue, admission policy, and journal projection for flows"
-    },
-    {
-      "path": "flows-proto/packages/observability",
-      "name": "@smthrs/observability",
-      "description": "Export workflow traces and metrics."
-    },
-    {
-      "path": "flows-proto/packages/patterns",
-      "name": "@smthrs/patterns",
-      "description": "Compose reusable workflow patterns."
-    },
-    {
-      "path": "flows-proto/packages/plan",
-      "name": "@smthrs/plan",
-      "description": "The persisted flows plan: a keyed action graph, its append-only store, and its diff"
-    },
-    {
-      "path": "flows-proto/packages/platform-browser",
-      "name": "@smthrs/platform-browser",
-      "description": "Browser implementations of Effect platform services backed by ZenFS and just-bash"
-    },
-    {
-      "path": "flows-proto/packages/platform-bun",
-      "name": "@smthrs/platform-bun",
-      "description": "Bun Host bundle for flows: Effect's Bun platform services composed into the closed Host surface"
-    },
-    {
-      "path": "flows-proto/packages/platform-node",
-      "name": "@smthrs/platform-node",
-      "description": "Provide Node.js services to workflows."
-    },
-    {
-      "path": "flows-proto/packages/plugin",
-      "name": "@smthrs/plugin",
-      "description": "Vite-style typed plugin kernel for flows: hooks, resolution, and config execution"
-    },
-    {
-      "path": "flows-proto/packages/registry",
-      "name": "@smthrs/registry",
-      "description": "Portable flow descriptor discovery and progressive-disclosure registry services"
-    },
-    {
-      "path": "flows-proto/packages/run-store",
-      "name": "@smthrs/run-store",
-      "description": "Effect services for flows run state, attempts, and ownership arbitration"
-    },
-    {
-      "path": "flows-proto/packages/sandbox",
-      "name": "@smthrs/sandbox",
-      "description": "Provision isolated machines and run processes."
-    },
-    {
-      "path": "flows-proto/packages/scorers",
-      "name": "@smthrs/scorers",
-      "description": "Flow-native scoring, durable observations, and asynchronous score runners for flows"
-    },
-    {
-      "path": "flows-proto/packages/std",
-      "name": "@smthrs/std",
-      "description": "Use standard agent capabilities and tools."
-    },
-    {
-      "path": "flows-proto/packages/step-cache",
-      "name": "@smthrs/step-cache",
-      "description": "Effect service for the flows content-addressed step result cache"
-    },
-    {
-      "path": "flows-proto/packages/sync",
-      "name": "@smthrs/sync",
-      "description": "Workspace read-path sync protocol, server, and client for flows"
-    },
-    {
-      "path": "flows-proto/packages/targets",
-      "name": "@smthrs/targets",
-      "description": "Typed BUILD.ts rules and macros for smithers build"
-    },
-    {
-      "path": "flows-proto/packages/testing",
-      "name": "@smthrs/testing",
-      "description": "Testing and conformance library for flows"
-    },
-    {
-      "path": "flows-proto/packages/time-travel",
-      "name": "@smthrs/time-travel",
-      "description": "Durable replay, fork, and rewind primitives for flows"
-    },
-    {
-      "path": "flows-proto/packages/triggers",
-      "name": "@smthrs/triggers",
-      "description": "Durable cron triggers and channel contracts for flows"
-    },
-    {
-      "path": "gsmithers",
-      "name": "gsmithers",
-      "description": "Run gstack engineering workflows with Smithers.",
-      "stars": 3,
-      "branch": "main"
-    },
-    {
-      "path": "gui",
-      "name": "gui",
-      "description": "Work with coding agents in a Swift and Zig desktop app.",
-      "stars": 65,
-      "branch": "main"
-    },
-    {
-      "path": "home-fixture",
-      "name": "home-fixture",
-      "description": "Exercise Smithers end-to-end tests.",
-      "stars": 0,
-      "branch": "main"
-    },
-    {
-      "path": "hub",
-      "name": "hub",
-      "description": "Store and sync versioned repository content.",
-      "npm": "@smithers/hub",
-      "stars": 0,
-      "branch": "main"
-    },
-    {
-      "path": "incur-go",
-      "name": "incur-go",
-      "description": "Build command line tools with Go.",
-      "stars": 3,
-      "branch": "main"
-    },
-    {
-      "path": "jjhub",
-      "name": "jjhub",
-      "description": "Host Jujutsu repositories and collaborate on changes.",
-      "stars": 9,
-      "branch": "main"
-    },
-    {
-      "path": "jjhub/packages/editor-core",
-      "name": "@jjhub/editor-core",
-      "description": "Share editor state and commands.",
-      "npm": "@jjhub/editor-core"
-    },
-    {
-      "path": "jjhub/packages/sdk",
-      "name": "@jjhub/sdk",
-      "description": "Call the forge from TypeScript.",
-      "npm": "@jjhub/sdk"
-    },
-    {
-      "path": "jjhub/packages/ui-core",
-      "name": "@jjhub/ui-core",
-      "description": "Share interface components.",
-      "npm": "@jjhub/ui-core"
-    },
-    {
-      "path": "jjhub/packages/workflow",
-      "name": "@jjhub-ai/workflow",
-      "description": "Define repository workflows.",
-      "npm": "@jjhub-ai/workflow"
-    },
-    {
-      "path": "node-smol",
-      "name": "node-smol",
-      "description": "Customized Node.js distribution with Socket native integrations",
-      "stars": 0,
-      "branch": "main"
-    },
-    {
-      "path": "odai",
-      "name": "odai",
-      "description": "Run AI models locally in browsers and Node.js.",
-      "npm": "@socketsecurity/odai",
-      "stars": 0,
-      "branch": "main"
-    },
-    {
-      "path": "plugins",
-      "name": "plugins",
-      "description": "Connect agents to adapters and hosting services.",
-      "stars": 0,
-      "branch": "main"
-    },
-    {
-      "path": "plugins/packages/adapters",
-      "name": "@smithers/adapters",
-      "description": "Declarative CLI agent adapters and reverse projections for flows",
-      "npm": "@smithers/adapters"
-    },
-    {
-      "path": "plugins/packages/host-cloudflare",
-      "name": "@smithers/host-cloudflare",
-      "description": "Cloudflare Workers host bundle for flows",
-      "npm": "@smithers/host-cloudflare"
-    },
-    {
-      "path": "plugins/packages/host-vercel",
-      "name": "@smithers/host-vercel",
-      "description": "Vercel Edge and Node host layers for flows",
-      "npm": "@smithers/host-vercel"
-    },
-    {
-      "path": "sfs",
-      "name": "sfs",
-      "description": "Access Smithers files through a virtual filesystem.",
-      "stars": 0,
-      "branch": "main"
-    },
-    {
-      "path": "sfs/sdk/effect",
-      "name": "@smithers/sfs",
-      "description": "Idiomatic Effect v4 & VibeLang SDK for sfs/sfsd",
-      "npm": "@smithers/sfs"
-    },
-    {
-      "path": "smithers-ci",
-      "name": "smithers-ci",
-      "description": "Reuse unchanged checks and prioritize likely CI failures.",
-      "stars": 0,
-      "branch": "main"
-    },
-    {
-      "path": "smithers-ci-example",
-      "name": "smithers-ci-example",
-      "description": "Live example repository showing smithers-ci replay and generated cached GitHub Actions workflows.",
-      "stars": 0,
-      "branch": "main"
-    },
-    {
-      "path": "smithers-comments",
-      "name": "smithers-comments",
-      "description": "Check and view comments in source code.",
-      "npm": "smithers-comments",
-      "stars": 0,
-      "branch": "main"
-    },
-    {
-      "path": "smithers-factory",
-      "name": "smithers-factory",
-      "description": "Run file-based workflows locally and reuse cached steps.",
-      "stars": 0,
-      "branch": "main"
+      "path": "vibelang/packages/compiler",
+      "name": "vibelang",
+      "description": "TypeScript with project-selected language plugins.",
+      "npm": "vibelang"
+    },
+    {
+      "path": "vibelang/packages/create-vibelang",
+      "name": "create-vibelang",
+      "description": "Create a TypeScript project for VibeLang.",
+      "npm": "create-vibelang"
     },
     {
       "path": "smithers-fusions",
@@ -1213,181 +430,6 @@
       "branch": "main"
     },
     {
-      "path": "smithers-paperclip",
-      "name": "smithers-paperclip",
-      "description": "Connect Smithers agents to Paperclip.",
-      "stars": 2,
-      "branch": "main"
-    },
-    {
-      "path": "smithers-paperclip/packages/adapter-utils",
-      "name": "@paperclipai/adapter-utils",
-      "description": "Share adapter configuration and helpers.",
-      "npm": "@paperclipai/adapter-utils"
-    },
-    {
-      "path": "smithers-paperclip/packages/adapters/claude-local",
-      "name": "@paperclipai/adapter-claude-local",
-      "description": "Run adapter-claude locally from Paperclip.",
-      "npm": "@paperclipai/adapter-claude-local"
-    },
-    {
-      "path": "smithers-paperclip/packages/adapters/codex-local",
-      "name": "@paperclipai/adapter-codex-local",
-      "description": "Run adapter-codex locally from Paperclip.",
-      "npm": "@paperclipai/adapter-codex-local"
-    },
-    {
-      "path": "smithers-paperclip/packages/adapters/cursor-local",
-      "name": "@paperclipai/adapter-cursor-local",
-      "description": "Run adapter-cursor locally from Paperclip.",
-      "npm": "@paperclipai/adapter-cursor-local"
-    },
-    {
-      "path": "smithers-paperclip/packages/adapters/gemini-local",
-      "name": "@paperclipai/adapter-gemini-local",
-      "description": "Run adapter-gemini locally from Paperclip.",
-      "npm": "@paperclipai/adapter-gemini-local"
-    },
-    {
-      "path": "smithers-paperclip/packages/adapters/openclaw-gateway",
-      "name": "@paperclipai/adapter-openclaw-gateway",
-      "description": "Connect Paperclip to an OpenClaw gateway.",
-      "npm": "@paperclipai/adapter-openclaw-gateway"
-    },
-    {
-      "path": "smithers-paperclip/packages/adapters/opencode-local",
-      "name": "@paperclipai/adapter-opencode-local",
-      "description": "Run adapter-opencode locally from Paperclip.",
-      "npm": "@paperclipai/adapter-opencode-local"
-    },
-    {
-      "path": "smithers-paperclip/packages/adapters/pi-local",
-      "name": "@paperclipai/adapter-pi-local",
-      "description": "Run adapter-pi locally from Paperclip.",
-      "npm": "@paperclipai/adapter-pi-local"
-    },
-    {
-      "path": "smithers-paperclip/packages/db",
-      "name": "@paperclipai/db",
-      "description": "Read and write Paperclip data.",
-      "npm": "@paperclipai/db"
-    },
-    {
-      "path": "smithers-paperclip/packages/mcp-server",
-      "name": "@paperclipai/mcp-server",
-      "description": "Expose Paperclip through MCP.",
-      "npm": "@paperclipai/mcp-server"
-    },
-    {
-      "path": "smithers-paperclip/packages/plugins/create-paperclip-plugin",
-      "name": "@paperclipai/create-paperclip-plugin",
-      "description": "Scaffold a Paperclip plugin.",
-      "npm": "@paperclipai/create-paperclip-plugin"
-    },
-    {
-      "path": "smithers-paperclip/packages/plugins/sdk",
-      "name": "@paperclipai/plugin-sdk",
-      "description": "Stable public API for Paperclip plugins",
-      "npm": "@paperclipai/plugin-sdk"
-    },
-    {
-      "path": "smithers-paperclip/packages/shared",
-      "name": "@paperclipai/shared",
-      "description": "Reuse Paperclip types and contracts.",
-      "npm": "@paperclipai/shared"
-    },
-    {
-      "path": "smithers-zig",
-      "name": "smithers-zig",
-      "description": "Run Smithers tools natively in Zig.",
-      "stars": 0,
-      "branch": "main"
-    },
-    {
-      "path": "socket-lib",
-      "name": "socket-lib",
-      "description": "Core utilities for Socket security tools",
-      "npm": "@socketsecurity/lib",
-      "stars": 0,
-      "branch": "main"
-    },
-    {
-      "path": "takopi-smithers",
-      "name": "takopi-smithers",
-      "description": "Run long-lived Smithers workflows controlled by Takopi via Telegram",
-      "npm": "takopi-smithers",
-      "stars": 4,
-      "branch": "main"
-    },
-    {
-      "path": "template-incur-cli",
-      "name": "template-incur-cli",
-      "description": "Start a command line app with Incur.",
-      "stars": 0,
-      "branch": "main"
-    },
-    {
-      "path": "template-smithers-product",
-      "name": "template-smithers-product",
-      "description": "Start a product built on Smithers.",
-      "stars": 0,
-      "branch": "main"
-    },
-    {
-      "path": "template-ts-lib",
-      "name": "template-ts-lib",
-      "description": "Start a TypeScript library.",
-      "stars": 0,
-      "branch": "main"
-    },
-    {
-      "path": "template-vite-react",
-      "name": "template-vite-react",
-      "description": "Start a Vite and React project.",
-      "stars": 0,
-      "branch": "main"
-    },
-    {
-      "path": "tui",
-      "name": "tui",
-      "description": "Codeplane TUI",
-      "stars": 0,
-      "branch": "main"
-    },
-    {
-      "path": "vibelang",
-      "name": "vibelang",
-      "description": "Add project-specific syntax to TypeScript.",
-      "stars": 39,
-      "branch": "main"
-    },
-    {
-      "path": "vibelang/packages/compiler",
-      "name": "vibelang",
-      "description": "TypeScript with project-selected language plugins."
-    },
-    {
-      "path": "vibelang/packages/create-vibelang",
-      "name": "create-vibelang",
-      "description": "Create a TypeScript project for VibeLang."
-    },
-    {
-      "path": "vibelang-factory",
-      "name": "vibelang-factory",
-      "description": "Build a compiler with ordered syntax and validation plugins.",
-      "stars": 0,
-      "branch": "main"
-    },
-    {
-      "path": "webui",
-      "name": "webui",
-      "description": "Let agents present React and MDX interfaces in a browser.",
-      "npm": "smithers-webui",
-      "stars": 10,
-      "branch": "main"
-    },
-    {
       "path": "zmux",
       "name": "zmux",
       "description": "Keep terminal sessions alive across disconnects with Zig.",
@@ -1395,22 +437,11 @@
       "branch": "main"
     },
     {
-      "path": "zmux/sdk/cli-npm",
-      "name": "@smithers/zmux-cli",
-      "description": "Zero-dependency npm and bunx CLI launcher for zmux with SHA-256 verified binary caching",
-      "npm": "@smithers/zmux-cli"
-    },
-    {
-      "path": "zmux/sdk/effect",
-      "name": "@smithers/zmux-effect",
-      "description": "Idiomatic Effect v4 and VibeLang client, transport, and schema SDK for zmux",
-      "npm": "@smithers/zmux-effect"
-    },
-    {
-      "path": "zmux/sdk/ts",
-      "name": "@smithers/zmux",
-      "description": "Use persistent terminal sessions from TypeScript.",
-      "npm": "@smithers/zmux"
+      "path": "gui",
+      "name": "gui",
+      "description": "Work with coding agents in a Swift and Zig desktop app.",
+      "stars": 65,
+      "branch": "main"
     }
   ]
 }

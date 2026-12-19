@@ -1,34 +1,30 @@
 import assert from "node:assert/strict"
-import { readdirSync, readFileSync } from "node:fs"
-import { join, relative } from "node:path"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import test from "node:test"
 import data from "./open-source.json" with { type: "json" }
 import { directory, tree } from "./open-source.mjs"
 
-test("every library manifest belongs to its physical parent and links to its source", () => {
-  const root = join(import.meta.dirname, "../../..")
-  const inventory = new Map(data.rows.map(row => [row.path, row]))
-  function scan(path) {
-    for (const entry of readdirSync(path, { withFileTypes: true })) {
-      if (["node_modules", "test", "tests", "fixtures", "dist", "fuzz-targets", "target", ".turbo"].includes(entry.name)) continue
-      if (entry.isDirectory()) scan(join(path, entry.name))
-      if (entry.name === "package.json") {
-        const manifest = JSON.parse(readFileSync(join(path, entry.name)))
-        const key = "smithers/" + relative(root, path)
-        const row = inventory.get(key)
-        assert.equal(row?.name, manifest.name, key)
-        if (manifest.private) assert.equal(row.npm, undefined)
-      }
-    }
-  }
-  scan(join(root, "packages"))
+test("the reviewed selection links to maintained projects and published packages", () => {
   const roots = tree(data.rows)
-  assert.equal(roots.length, 49)
-  assert.ok(roots.some(repo => repo.name === "zmux" && repo.children.length === 3))
+  assert.deepEqual(roots.map(repo => repo.path), ["smithers", "claude-p", "vibelang", "smithers-fusions", "zmux", "gui"])
+  assert.ok(roots.every(repo => repo.branch && !repo.archived && Number.isSafeInteger(repo.stars)))
+  assert.deepEqual(data.rows.flatMap(row => row.npm ? [row.npm] : []).sort(), Object.keys(data.downloads).sort())
+  for (const row of data.rows) {
+    assert.ok(row.description)
+    if (!row.path.includes("/")) continue
+    assert.equal(row.stars, undefined)
+    assert.equal(row.npm, row.name)
+    if (!row.path.startsWith("smithers/")) continue
+    const manifest = JSON.parse(readFileSync(join(import.meta.dirname, "../../..", row.path.slice("smithers/".length), "package.json")))
+    assert.equal(row.npm, manifest.name)
+    assert.ok(!manifest.private)
+    assert.equal(manifest.license, "MIT")
+  }
   const html = directory()
   assert.equal(html.match(/data-source=/g).length, data.rows.length)
   assert.equal(html.match(/<summary /g).length, html.match(/class="nested"/g).length)
-  assert.ok(data.rows.every(row => row.description && (row.path.includes("/") ? row.stars === undefined : row.stars >= 0)))
+  assert.equal(html.match(/www.npmjs.com/g).length, Object.keys(data.downloads).length)
 })
 
 test("nesting resolves across missing intermediate folders and arbitrary input order", () => {
@@ -38,18 +34,25 @@ test("nesting resolves across missing intermediate folders and arbitrary input o
   assert.throws(() => tree([root, root]), /Duplicate/)
 })
 
-test("weekly figures distinguish zero from unavailable, escape public metadata and never repeat stars", () => {
+test("weekly totals include nested packages once, preserve zero and reject incomplete data", () => {
   assert.equal(Date.parse(data.end) - Date.parse(data.start), 6 * 86400000)
   assert.ok(Date.parse(data.asOf) >= Date.parse(data.end))
-  assert.ok(Object.values(data.downloads).every(value => Number.isSafeInteger(value) && value >= 0))
-  const html = directory({ ...data, downloads: { zero: 0 }, rows: [
+  const rows = [
     { path: "a", name: "A", description: "<script>x</script>", branch: "main", stars: 999 },
     { path: "a/b", name: "b", npm: "zero", description: "x" },
-    { path: "a/c", name: "c", npm: "missing", description: "y" },
-  ] })
+    { path: "a/b/c", name: "c", npm: "nested", description: "y" },
+    { path: "a/d", name: "d", npm: "other", description: "z" },
+    { path: "e", name: "E", branch: "main", description: "Native", stars: 1 },
+  ]
+  const downloads = { zero: 0, nested: 998, other: 5 }
+  const html = directory({ ...data, downloads, rows })
+  assert.match(html, /<strong>1,003<\/strong>/)
+  assert.match(html, /3 packages/)
   assert.match(html, /0 downloads/)
+  assert.match(html, /Outside npm/)
   assert.match(html, /&lt;script&gt;/)
-  assert.doesNotMatch(html, /<script>|package\/missing/)
+  assert.doesNotMatch(html, /<script>|—/)
   assert.equal(html.match(/999/g).length, 1)
-  assert.equal(html.match(/<td>—<\/td>/g).length, 4)
+  assert.throws(() => directory({ ...data, rows, downloads: {} }), /Missing weekly downloads/)
+  assert.throws(() => directory({ ...data, rows: [...rows, { path: "a/e", npm: "zero" }], downloads }), /Duplicate npm/)
 })

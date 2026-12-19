@@ -211,13 +211,16 @@ Before deployment, `e2e:waitlist` verifies submission and database readback usin
 
 The static docs page at [Open Source](https://smithers.sh/open-source) ships with
 the homepage. Its native disclosures and source links work offline from a built
-checkout. Edit `scripts/open-source.json` when a library moves. Each path starts
-with the public repository name. The nearest ancestor manifest owns the group.
-Use `npm` only for the published package, omitting historical copies and
-source-only packages. Stars belong only to repository rows.
+checkout. The rows in `scripts/open-source.json` are a curated list. Check
+the license, active Smithers maintenance and canonical source before adding
+a project. Include only published packages, each once. Put single-package
+npm names on the repository and monorepo names on the package paths.
+The nearest listed ancestor owns each group. Repository totals include every
+listed descendant. They measure downloads, including dependencies.
 
 Run `node scripts/refresh-open-source.mjs` with GitHub CLI access to refresh the
-snapshot. It stops on repository drift or inconsistent npm windows. Review
-new repositories and their nested package manifests before committing.
+snapshot. It ignores unrelated repositories and stops before writing if a
+selected repository disappears, becomes archived or a package lacks a valid
+measurement for the same week.
 Run `node --test scripts/open-source.test.mjs` from a full checkout to check
 coverage, then `pnpm e2e` for the keyboard and mobile regression tests.
