@@ -127,6 +127,27 @@ A persistent store must implement both issue hooks to reuse cached results.
 A forced refresh cannot make an old receipt new. The CLI processes stdin
 in order. An embedding can run concurrent calls on the same reader.
 
+## Compare decisions in one call
+
+When two questions have different release criteria, give the reader a named
+overview alongside its ordinary topics. For example, if you already have
+`preview` and `stable` topics, add this option to `createReader`:
+
+```js
+overviews: { launch: { label: "What can ship?", topics: ["preview", "stable"] } }
+```
+
+Ask for `{"topic":"launch","refresh":true}`. The reader refreshes each distinct
+source once and evaluates all decisions at one instant. Compare
+`structuredContent.decisions` in configuration order. Each decision includes
+its topic, headline, verdict, identity conflicts and required IDs. Look up
+those IDs in the shared `evidence` array. An overview has no combined verdict.
+A successful preview cannot approve a stable release.
+
+Only the host defines overviews. Each can name two to eight distinct ordinary
+topics in this scope with up to 32 distinct sources in total. There are at most
+64 questions including overviews.
+
 ## Reproduce the checks
 
 From this directory run `node --test cli.test.mjs state.test.mjs` and

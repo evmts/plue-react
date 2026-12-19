@@ -18,6 +18,7 @@ const samples = 40
 const budgetMs = { cold: 60_000, warm: 30_000 }
 const cases = [
   { name: 'matching', verdict: 'verified', status: 'pass' },
+  { name: 'overview', verdict: 'blocked', status: 'fail', size: 32 },
   { name: 'wide', verdict: 'verified', status: 'pass', size: 32 },
   { name: 'different revision', verdict: 'unknown', status: 'pass', conflict: true },
   { name: 'failed check', verdict: 'blocked', status: 'fail' },
@@ -38,6 +39,7 @@ function trial(scenario) {
     if (i > 0) return good
     switch (scenario.name) {
       case 'different revision': return { ...good, subject: 'revision-b' }
+      case 'overview':
       case 'failed check': return { ...good, status: 'fail' }
       case 'pending check': return { ...good, status: 'pending' }
       case 'expired': return { ...good, at: at - ttlMs }
@@ -48,20 +50,30 @@ function trial(scenario) {
   }))
   const reader = createReader({
     sources, now: () => at, timeoutMs: 10,
-    topics: { release: { label: 'Release', required: ids, match: [ids] } }
+    topics: {
+      release: { label: 'Release', required: ids, match: [ids] },
+      preview: { label: 'Preview', required: ids.slice(1) }
+    },
+    overviews: { overview: { label: 'What can ship?', topics: ['preview', 'release'] } }
   })
   return async phase => {
     const start = performance.now()
-    const answer = await reader.call({ topic: 'release' })
+    const answer = await reader.call({ topic: scenario.name === 'overview' ? 'overview' : 'release' })
     const elapsed = performance.now() - start
     const context = scenario.name + ' ' + phase
     assert.equal(answer.isError, false, context)
-    const { verdict, conflicts, evidence, headline } = answer.structuredContent
+    const { decisions, evidence, headline } = answer.structuredContent
+    if (scenario.name === 'overview') {
+      assert.deepEqual(decisions.map(d => d.verdict), ['verified', 'blocked'])
+      assert.equal(answer.structuredContent.verdict, undefined)
+    }
+    const { verdict, conflicts } = decisions?.[1] ?? answer.structuredContent
     assert.equal(verdict, scenario.verdict, context)
     assert.ok(headline.includes(scenario.verdict), context)
     assert.deepEqual(conflicts, scenario.conflict ? [ids] : [], context)
-    assert.deepEqual(evidence.map(item => item.id), ids, context)
-    assert.deepEqual(evidence.map(item => item.status), ids.map((_, i) => i ? 'pass' : scenario.status), context)
+    const order = scenario.name === 'overview' ? [...ids.slice(1), ids[0]] : ids
+    assert.deepEqual(evidence.map(item => item.id), order, context)
+    assert.deepEqual(evidence.map(item => item.status), order.map(id => id === ids[0] ? scenario.status : 'pass'), context)
     assert.deepEqual(calls, ids.map((_, i) => !i && phase === 'warm' && scenario.retry ? 2 : 1), context)
     assert.ok(Number.isFinite(elapsed) && elapsed >= 0)
     return elapsed

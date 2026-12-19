@@ -37,7 +37,14 @@ export type History = {
   readonly record: (id: string, receipt: Receipt) => void
 }
 
+export type Overview = {
+  readonly label: string
+  /** Distinct ordinary topics. Each keeps its own verdict and identity checks. */
+  readonly topics: ReadonlyArray<string>
+}
+
 type Options = {
+  readonly overviews?: Readonly<Record<string, Overview>>
   readonly sources: ReadonlyArray<Source>
   readonly topics: Readonly<Record<string, Topic>>
   readonly now?: () => number
@@ -147,7 +154,7 @@ function summarize(
   const conflicts = (topic.match ?? []).filter((group) => {
     const subjects = group.map((id) => observations.get(id)?.receipt?.subject)
     return !subjects[0] || new Set(subjects).size !== 1
-  })
+  }).map((group) => [...group])
   const failures = evidence.filter((item) => item.status === "fail")
   const gaps = evidence.filter((item) => item.status !== "pass" && item.status !== "fail")
   const verdict = failures.length ? "blocked" : conflicts.length || gaps.length ? "unknown" : "verified"
@@ -170,6 +177,19 @@ export function createReader(options: Options) {
   const sources = new Map(options.sources.map((source) => [source.id, source]))
   validate(options, sources, timeoutMs)
   const topics = new Map(Object.entries(options.topics))
+  const views = new Map<string, { label: string; topics: string[]; required: string[] }>()
+  for (const [key, view] of Object.entries(options.overviews ?? {})) {
+    if (
+      !validKey(key) || topics.has(key) || !plain(view.label, 120) || !Array.isArray(view.topics) ||
+      view.topics.length < 2 || view.topics.length > 8 || new Set(view.topics).size !== view.topics.length ||
+      view.topics.some((id) => !topics.has(id))
+    ) throw new TypeError("Invalid overview or missing topic")
+    const required = [...new Set(view.topics.flatMap((id) => topics.get(id)!.required))]
+    if (required.length > 32) throw new RangeError("Too many overview sources")
+    views.set(key, { label: view.label, topics: [...view.topics], required })
+  }
+  if (topics.size + views.size > 64) throw new RangeError("Invalid topic count")
+  const choices = [...topics, ...views]
   const history = options.history ?? memory()
   const inflight = new Map<string, Promise<Observation>>()
   const invalidated = new Set<string>()
@@ -222,11 +242,11 @@ export function createReader(options: Options) {
   const tool = (name: string) => ({
     name,
     description: "Check current state with dated sources, owners and gaps. " +
-      [...topics].map(([id, topic]) => id + " = " + topic.label).join(". "),
+      choices.map(([id, topic]) => id + " = " + topic.label).join(". "),
     inputSchema: {
       type: "object",
       properties: {
-        topic: { type: "string", enum: [...topics.keys()] },
+        topic: { type: "string", enum: choices.map(([key]) => key) },
         refresh: { type: "boolean", description: "Recheck sources even within their freshness window" }
       },
       required: ["topic"],
@@ -243,10 +263,12 @@ export function createReader(options: Options) {
       ("refresh" in input && typeof input.refresh !== "boolean")
     ) return error("Invalid state question")
     const topic = topics.get(input.topic)
-    if (!topic) return error("Unknown topic. Choose one of " + [...topics.keys()].join(", "))
+    const overview = views.get(input.topic)
+    const selection = topic ?? overview
+    if (!selection) return error("Unknown topic. Choose one of " + choices.map(([key]) => key).join(", "))
     const refresh = "refresh" in input && input.refresh === true
     try {
-      const pairs = await Promise.all(topic.required.map(async (id) => [id, await observe(id, refresh)] as const))
+      const pairs = await Promise.all(selection.required.map(async (id) => [id, await observe(id, refresh)] as const))
       // Another topic can finish refreshing one source while we wait for its peers.
       // Reconcile all observations synchronously, including failed refreshes.
       const current = new Map(pairs)
@@ -259,7 +281,26 @@ export function createReader(options: Options) {
           current.set(id, { receipt: latest })
         }
       }
-      const result = summarize(topic, current, sources, now())
+      // Take one clock reading after all shared observations have settled.
+      const at = now()
+      const result = topic ? summarize(topic, current, sources, at) : (() => {
+        const decisions = overview!.topics.map((key) => {
+          const member = topics.get(key)!
+          const { headline, verdict, conflicts } = summarize(member, current, sources, at)
+          return { topic: key, headline, verdict, conflicts, required: [...member.required] }
+        })
+        return {
+          headline: [overview!.label, ...decisions.map((d) => d.headline.split("\n")[0])].join("\n"),
+          asOf: new Date(at).toISOString(),
+          decisions,
+          evidence: selection.required.map((id) => project(sources.get(id)!, current.get(id)!, at))
+        }
+      })()
+      const conflicts = "decisions" in result
+        ? result.decisions.flatMap((decision) =>
+          decision.conflicts.map((group) => decision.topic + " identity missing or different: " + group.join(", "))
+        )
+        : []
       const lines = result.evidence.map((item) =>
         [
           item.label + " [" + item.status + "] " + item.detail,
@@ -273,7 +314,7 @@ export function createReader(options: Options) {
       return {
         isError: false,
         structuredContent: result,
-        content: [{ type: "text" as const, text: [result.headline, ...lines].join("\n") }]
+        content: [{ type: "text" as const, text: [result.headline, ...conflicts, ...lines].join("\n") }]
       }
     } catch {
       return error("State unavailable. Recheck the evidence store.")

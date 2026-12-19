@@ -563,3 +563,55 @@ test('a slow initial response keeps a confirmed failure instead of starting opti
   assert.match(result.headline, /Job detail unavailable/)
   assert.equal(calls, 1)
 })
+
+test('an overview shares one read and timestamp, with independent decisions and identity checks', async () => {
+  let reads = 0
+  const shared = recorded(info('shared'), async () => {
+    reads++
+    return { ...pass(), subject: 'one' }
+  })
+  const reader = createReader({
+    now, sources: [shared, source('other', { ...pass(), subject: 'two' }),
+      source('bad', { ...pass(), status: 'fail' }), source('old', pass(epoch - 100))],
+    topics: {
+      preview: { label: 'Preview', required: ['shared'] },
+      release: { label: 'Release', required: ['shared', 'other'], match: [['shared', 'other']] },
+      health: { label: 'Health', required: ['shared', 'bad'] },
+      pilot: { label: 'Pilot', required: ['old'] }
+    },
+    overviews: { launch: { label: 'What can ship?', topics: ['preview', 'release', 'health', 'pilot'] } }
+  })
+  assert.ok(reader.tool('state').inputSchema.properties.topic.enum.includes('launch'))
+  const response = await reader.call({ topic: 'launch', refresh: true })
+  assert.equal(reads, 1)
+  const data = response.structuredContent
+  assert.equal(data.verdict, undefined)
+  assert.equal(data.asOf, new Date(epoch).toISOString())
+  assert.deepEqual(data.decisions.map(d => [d.topic, d.verdict]), [
+    ['preview', 'verified'], ['release', 'unknown'], ['health', 'blocked'], ['pilot', 'unknown']
+  ])
+  assert.deepEqual(data.evidence.map(row => row.id), ['shared', 'other', 'bad', 'old'])
+  assert.equal(data.evidence[3].status, 'stale')
+  assert.match(response.content[0].text, /release identity missing or different: shared, other/)
+  assert.equal(response.content[0].text.split('https://example.org/shared').length, 2)
+  data.decisions[1].required.pop()
+  data.decisions[1].conflicts[0].pop()
+  assert.equal((await answer(reader)).verdict, 'unknown')
+  assert.equal(reads, 1)
+})
+
+test('overviews cannot introduce an unknown topic, nested question, duplicate, collision or unbounded reads', () => {
+  const base = { ...options([source('a')]), topics: {
+    first: { label: 'First', required: ['a'] }, second: { label: 'Second', required: ['a'] }
+  } }
+  for (const topics of [[], ['first'], ['first', 'second', 'first'], ['first', 'other'], ['first', 'view']]) {
+    assert.throws(() => createReader({ ...base, overviews: { view: { label: 'Overview', topics } } }))
+  }
+  assert.throws(() => createReader({ ...base, overviews: { first: { label: 'Overview', topics: ['first', 'second'] } } }))
+  const sources = Array.from({ length: 33 }, (_, i) => source('item' + i))
+  const ids = sources.map(s => s.id)
+  assert.throws(() => createReader({
+    sources, topics: { a: { label: 'A', required: ids.slice(0, 32) }, b: { label: 'B', required: ids.slice(32) } },
+    overviews: { view: { label: 'Overview', topics: ['a', 'b'] } }
+  }), /Too many overview sources/)
+})
