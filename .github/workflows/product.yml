@@ -1,0 +1,182 @@
+name: Product policy
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  product:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ (github.event.repository.name == 'smithers' || github.event.repository.name == 'vibelang') && '0' || '1' }}
+      - name: Check product conventions
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          ruby - <<'RUBY'
+          require "yaml"
+          require "json"
+          require "digest"
+          require "open3"
+
+          def git(*args)
+            output, status = Open3.capture2("git", *args)
+            abort "git #{args.first} failed" unless status.success?
+            output
+          end
+
+          def read(path)
+            File.file?(path) ? File.read(path) : git("show", "HEAD:#{path}")
+          end
+
+          def readme(path, usage, h1: true)
+            text = read(path).gsub(/^ {0,3}(`{3,}|~{3,}).*?^ {0,3}\1[ \t]*$/m, "example")
+            mark = text[%r{<pre align="center">.*?</pre>}m]
+            digest = "b698d21ffd5f61d0be0d3d5dae460de7f6ff1088bb38eb617ab0eb60b331547e"
+            abort "#{path}: wordmark" unless Digest::SHA256.hexdigest(mark.to_s) == digest && text.scan(mark).one?
+            titles = text.scan(/^# .+$/)
+            abort "#{path}: H1" if h1 && !(titles.one? && text.index(titles.first) < text.index(mark))
+            intro, *sections = text.partition(mark).last.split(/^## /)
+            tagline = %r{<p align="center"><strong>\s*[^<\s][^<]*</strong></p>}
+            row = intro[%r{\A\s*#{tagline}\s*<p align="center">(.*?)</p>}m, 1]
+            links = row.to_s.scan(%r{<a href="([^"\s]+)">[^<\s][^<]*</a>}).uniq
+            abort "#{path}: tagline or links" unless intro.scan(tagline).one? && links.size >= 2
+            overview = sections.shift.to_s
+            abort "#{path}: Overview" unless overview.match?(/\AOverview\s*\n\s*\S/)
+            abort "#{path}: usage" unless sections.any? { |s| s.match?(/\A(?:#{usage})[ \t]*\n\s*\S/i) }
+          end
+
+          def native_ci(path)
+            ci = YAML.safe_load(read(path), aliases: false)
+            events = ci["on"] || ci[true] # YAML 1.1
+            events = events.to_h { |key| [key, nil] } if events.is_a?(Array)
+            push = events["push"] || {}
+            abort "#{path}: main excluded" if Array(push["branches-ignore"]).include?("main") || push.key?("tags") && !push.key?("branches")
+            branches = push["branches"]
+            unless events.key?("push") && events.key?("pull_request") && (!branches || branches.include?("main"))
+              abort "#{path}: require PR and main push"
+            end
+            command = %r{(?:^|&&|;)\s*(?:\w+=\S+\s+)*(?:node\s+[^;&|]*?--test\b|(?:npm|pnpm|bun|yarn)\s+(?:run\s+)?test\b|
+                       bun\ --bun\ vitest\ run|pnpm\ exec\ smthrs\ test\b|(?:sh\ -ec\ .*?)?zig\ build\ test\b)}x
+            tests = ci.fetch("jobs").values.any? do |job|
+              next if job["if"] == false
+              Array(job["steps"]).any? do |step|
+                next if step["if"] == false
+                step["run"].to_s.lines.any? do |line|
+                  line.match?(command)
+                end
+              end
+            end
+            abort "#{path}: missing test command" unless tests
+          end
+
+          def integration(path, source, call)
+            code = read(path).gsub(%r{^\s*//.*$}, "")
+            name = call.split(".").first
+            imported = code.match?(/^import .*\b#{name}\b.* from ["']#{Regexp.escape(source)}["']/)
+            abort "#{path}: missing #{call}" unless imported && code.include?("#{call}(")
+          end
+
+          def docs_views
+            scripts = JSON.parse(read("site/package.json")).fetch("scripts")
+            compiler = "node ../packages/compiler/bin/vibelang --noEmit -p tsconfig.views.json"
+            unless scripts.fetch("prebuild").split(" && ").last == "npm run check:views" &&
+                   scripts.fetch("check:views") == "#{compiler} && node --test scripts/docs-views.test.mjs" &&
+                   JSON.parse(read("site/tsconfig.views.json")).fetch("include").include?("src/components/EffectUiDocsCompare.tsx")
+              abort "VibeLang docs compiler"
+            end
+            choices = "site/src/components/comparisonChoices.ts"
+            integration(choices, "@effect/ui", "View.build")
+            controls = read(choices).gsub(%r{^\s*//.*$}, "")
+            unless controls.match?(%r{^import \{ Html \} from ['"]@effect/ui/html['"]}) &&
+                   controls.match?(/new Html\.Element<.*>\('button'\)/) && controls.include?(".on('click', value)")
+              abort "Effect UI buttons"
+            end
+            host = "site/src/components/EffectUiDocsCompare.tsx"
+            %w[modeChoices chapterChoices].each do |call|
+              integration(host, "./comparisonChoices", call)
+              abort "Disconnected #{call}" unless read(host).match?(/^\s*<ChoiceButtons buttons=\{#{call}\(.*?\)\} dispatch=\{/)
+            end
+          end
+
+          def views(paths)
+            paths.each do |path|
+              next unless path.match?(%r{^(site/src/|apps/(mvp|sh|debugger|site|patterns-site|factory-site|bazel-site|ci-site)/|packages/ci/scripts/site/|packages/smithers/ui/(src|repo-view/src)/).*\.[cm]?[jt]sx?$})
+              next if path.match?(%r{/(examples?|fixtures?|tests?|e2e|hosts?|server|worker)/|\.(test|spec)\.})
+              code = read(path).gsub(%r{^\s*//.*$}, "")
+              react = code.match?(%r{\b(?:from\s*|(?:import|require)\s*\(?\s*)["']react(?:-dom)?[/"']})
+              jsx = path.end_with?("jsx", "tsx") && code.match?(%r{</[\w.:-]*>|<[A-Za-z][^<>]*/>})
+              abort "#{path}: use Effect UI" if react || jsx
+            end
+          end
+
+          repo = ENV.fetch("GITHUB_REPOSITORY").split("/").last
+          core = repo == "smithers"
+          vibe = repo == "vibelang"
+          workflow = { "vibelang" => "core", "vibelang-effect" => "test", "vibelang-proofs" => "check",
+                       "vibelang-smithers" => "check" }.fetch(repo, "ci")
+          native_ci(".github/workflows/#{workflow}.yml")
+          readme("README.md", core ? "Get started" : "Quick ?start|Usage|Use .+|Enable .+", h1: !core && !vibe)
+          exit unless core || vibe
+
+          base = ENV.fetch("BASE")
+          abort "Missing comparison commit" unless base.match?(/\A[0-9a-f]{40}\z/)
+          if base == "0" * 40
+            # The first push of a branch has no previous tip.
+            base = git("merge-base", "origin/#{ENV.fetch('DEFAULT_BRANCH')}", "HEAD").strip
+          end
+          roots = vibe ? ["site/src"] : %w[apps packages/ci/scripts/site packages/smithers/ui]
+          added = git("diff", "--no-renames", "--diff-filter=A", "--name-only", "-z", base, "HEAD", "--", *roots)
+          views(added.split("\0"))
+          if vibe
+            docs_views
+            exit
+          end
+
+          %w[packages/ci apps/ci-site apps/factory-site apps/mvp apps/sh apps/tui apps/bazel-site apps/debugger].each do |dir|
+            readme("#{dir}/README.md", dir == "apps/debugger" ? "Start" : "Quickstart")
+          end
+          integration("packages/ci/scripts/site/shell.mjs", "@effect/ui/html", "HtmlServer.renderToHtml")
+          integration("packages/ci/scripts/site/build.mjs", "./shell.mjs", "renderView")
+          integration("apps/factory-site/build.mjs", "../../packages/ci/scripts/site/shell.mjs", "renderView")
+          %w[sh debugger].each { |app| integration("apps/#{app}/src/ui/main.ts", "@effect/ui/html", "BrowserHost.mount") }
+          %w[sh mvp].each { |app| integration("apps/#{app}/vite.config.ts", "vibelang-vite", "vibelang") }
+
+          playground = read("packages/ci/scripts/site/playground.mjs").gsub(%r{^\s*//.*$}, "")
+          abort "VibeLang report integration" unless playground.match?(%r{await import\("vibelang/register"\).*?await import\("../../src/report/Html\.vibe"\).*?document: html\(report\)}m)
+          RUBY
+      - name: Check out Paper sources
+        if: contains(fromJSON('["vibelang","claude-p","dangerouslyusebrowser","smithers-comments"]'), github.event.repository.name)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: smithersai/smithers
+          ref: 14ca41b9e21df42cc35df345a3aee828b5c7e8d1
+          path: paper-source
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /packages/smithers/ui/design/paper.css
+            /packages/ci/scripts/site/mark.svg
+            /packages/ci/scripts/site/fonts/Geist.woff2
+            /packages/ci/scripts/site/fonts/GeistMono.woff2
+            /packages/ci/scripts/site/fonts/OFL.txt
+            /apps/site/public/favicon.svg
+      - name: Check Paper sync
+        run: |
+          case "${GITHUB_REPOSITORY##*/}" in
+            vibelang) node site/scripts/sync-paper.mjs paper-source --check ;;
+            claude-p) node docs/sync-paper.mjs paper-source ;;
+            dangerouslyusebrowser) node site/sync-paper.mjs paper-source ;;
+            smithers-comments) node docs/splash/sync-paper.mjs paper-source ;;
+          esac
+      - if: github.repository == 'smithersai/smithers'
+        run: |
+          node apps/site/scripts/generate-project-copy.mjs --check
+          ruby .github/product_test.rb
