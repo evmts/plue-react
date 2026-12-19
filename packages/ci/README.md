@@ -18,27 +18,29 @@
   <a href="docs/cloud.md">Cloud</a>
 </p>
 
+<a id="quickstart"></a>
+
+Try the **local preview** in a trusted TypeScript repository on Linux with working bubblewrap and Git. Use Node.js 26.15.1 for this walkthrough. Fetch at least 11 first-parent commits. The oldest is a warmup and the next ten are measured.
+
+```sh
+bunx smithers-ci@1.0.0-rc.28 --commits 10
+```
+
+With npm, run `npx smithers-ci@1.0.0-rc.28 --commits 10`. Keep the version pin. If `latest` resolves to `0.0.0`, that bootstrap package has no executable. Check [which jobs ran](docs/getting-started/quickstart.md) and confirm the results agree before comparing times.
+
+Leave room for the replay and its temporary copies. Smithers reserves 5 GB or 2% of the disk, whichever is larger.
+
 ## Overview
 
 Smithers CI records which files each check reads so your existing CI can reuse passing results when those inputs match. It learns from past pull requests to run likely failures first, whichever coding agent you use.
 
-Smithers CI specializes in TypeScript projects and works with any CI—starting with TypeScript and expanding deeper optimizations to more ecosystems (Rust, Go, Python, Zig, Bazel, Swift).
+Start with a TypeScript project. Run the [inventory](#1-inventory-your-ci) first to see which jobs Smithers can replay.
 
 - **Reuse passing checks:** Skip unchanged checks and reuse passing results only when exact inputs match.
 - **Find likely failures sooner:** Run high-risk checks first using past PRs. Predictions never skip required checks.
 - **Start drafting while CI runs:** Start the next task while CI finishes. Merge only after every required check passes.
 - **Bring your own agent:** Plugs into Claude Code, Codex, Cursor, OpenCode, Pi, Gemini CLI, Copilot, or Windsurf via MCP server or agent skill (`$smithers-ci`).
 - **Configure CI as code:** Type-safe CI pipelines in TypeScript (`PACKAGE.ts`) that run identically locally and in CI—no YAML.
-
-## Quickstart
-
-For a local benchmark, use a trusted TypeScript repository on Linux with working bubblewrap and Node.js 26.4+. Fetch at least 11 first-parent commits for one warmup and ten measured commits.
-
-```sh
-bunx smithers-ci@1.0.0-rc.28 --commits 10
-```
-
-With npm, run `npx smithers-ci@1.0.0-rc.28 --commits 10`. Keep the version pin. If `latest` resolves to `0.0.0`, that bootstrap package has no executable.
 
 ---
 
@@ -54,7 +56,7 @@ Read https://ci.smithers.sh/prompt.md and follow it to onboard me onto Smithers 
 
 ## Manual setup
 
-Prerequisites: Linux with working `bubblewrap` (or a Linux VM on macOS/Windows), Git, and Node.js 26.4+. Run only on repositories and commit history you trust (for untrusted code, see [untrusted repositories](docs/about/untrusted.md)).
+Prerequisites: Linux with working `bubblewrap` (or a Linux VM on macOS/Windows), Git, and Node.js 26.15.1. Run only on repositories and commit history you trust (for untrusted code, see [untrusted repositories](docs/about/untrusted.md)).
 
 ### 1. Inventory your CI
 
@@ -62,7 +64,7 @@ Prerequisites: Linux with working `bubblewrap` (or a Linux VM on macOS/Windows),
 npx --yes smithers-ci@1.0.0-rc.28 inventory
 ```
 
-Use `pnpm dlx` if your repo enforces pnpm.
+If the repository requires pnpm, run `pnpm dlx smithers-ci@1.0.0-rc.28 inventory`.
 
 ### 2. Benchmark 10 commits
 
@@ -78,12 +80,10 @@ Smithers runs each commit twice in disposable copies—baseline vs. cached—and
 ### 3. Generate your CI workflow
 
 ```sh
-smithers-ci setup --check    # preview files without writing
-smithers-ci setup            # write .github/workflows/smithers-ci.yml
-smithers-ci setup --hosted   # or generate Smithers Cloud workflow files
+npx --yes smithers-ci@1.0.0-rc.28 setup --check
 ```
 
-Review the diff and keep existing required checks enabled until outcomes match. Before enabling caching, declare dynamic environment reads with `SMITHERS_CI_ENV_INPUTS` or `inheritEnv` ([details](docs/concepts/github-actions.md#declare-environment-inputs)).
+Exit code 1 means setup would change files. Run `npx --yes smithers-ci@1.0.0-rc.28 setup` to write the workflow. Review the diff and keep existing required checks enabled until outcomes match. Before enabling caching, declare dynamic environment reads with `SMITHERS_CI_ENV_INPUTS` or `inheritEnv` ([details](docs/concepts/github-actions.md#declare-environment-inputs)).
 
 ### 4. Connect your coding agent
 
