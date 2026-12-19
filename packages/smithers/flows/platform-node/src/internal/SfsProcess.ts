@@ -40,6 +40,17 @@ export const execute = (command: string, args: ReadonlyArray<string>, timeout: n
     }).pipe(Effect.timeout(timeout))
   ))
 
+// Consumers compile this module with ES2022, before Promise.withResolvers.
+const pending = <A>() => {
+  let resolve!: (value: A) => void
+  let reject!: (cause: unknown) => void
+  const promise = new Promise<A>((yes, no) => {
+    resolve = yes
+    reject = no
+  })
+  return { promise, resolve, reject }
+}
+
 interface Ready {
   readonly ctlPort: number
   readonly nfsPort?: number | undefined
@@ -54,7 +65,7 @@ export const launch = (command: string, args: ReadonlyArray<string>) => {
   const scope = Scope.makeUnsafe()
   const graceMs = 5000
   let activated = false
-  const ready = Promise.withResolvers<Ready>()
+  const ready = pending<Ready>()
   let stderr = Buffer.alloc(0)
   let line = Buffer.alloc(0)
   let settled = false
@@ -124,7 +135,7 @@ export const launch = (command: string, args: ReadonlyArray<string>) => {
       // Preserve state if termination needs escalation or a pipe stays
       // open. Never interrupt the supervisor's own finalizers.
       const start = performance.now()
-      const limit = Promise.withResolvers<boolean>()
+      const limit = pending<boolean>()
       const timer = setTimeout(() => {
         drain.abort()
         limit.resolve(false)
