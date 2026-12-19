@@ -573,7 +573,8 @@ type Start = Package | string | undefined
 const makeGraph = <A>(
   workspace: Workspace,
   files: ReadonlySet<string>,
-  read: (walk: () => Walk<Reach>) => A
+  read: (walk: () => Walk<Reach>) => A,
+  generatedPaths?: ReadonlyArray<string>
 ): Graph<A> => {
   const byName = new Map(workspace.packages.map((candidate) => [candidate.name, candidate]))
   const byDirectory = new Map(workspace.packages.map((candidate) => [candidate.directory, candidate]))
@@ -678,7 +679,8 @@ const makeGraph = <A>(
     return reach
   }
 
-  return { ownerOf, named: (name) => byName.get(name), reachOf: (start) => read(() => walk(start)), outside: outsideGlobs(workspace, files) }
+  const outside = outsideGlobs(workspace, files, generatedPaths)
+  return { ownerOf, named: (name) => byName.get(name), reachOf: (start) => read(() => walk(start)), outside }
 }
 
 /** Builds a graph from file facts already in memory. */
@@ -701,13 +703,14 @@ export const graph = (
 export const lazyGraph = (
   workspace: Workspace,
   files: ReadonlySet<string>,
-  readFile: (file: string) => (Mentions | undefined)!!
+  readFile: (file: string) => (Mentions | undefined)!!,
+  generatedPaths?: ReadonlyArray<string>
 ): Graph<Reach!!> => makeGraph(workspace, files, (makeWalk) => effect {
   const walk = makeWalk()
   let next = walk.next()
   while (!next.done) next = walk.next(try readFile(next.value))
   return next.value
-})
+}, generatedPaths)
 
 /**
  * The directories that hold a package somewhere below them, the repository
@@ -744,12 +747,16 @@ export const globMagic = /[*?[\]{}\\]|[@+!]\(|^[!#]/
  * @category paths
  * @since 0.1.0
  */
-export const outsideGlobs = (workspace: Workspace, files: ReadonlySet<string>): ReadonlyArray<string> => {
+export const outsideGlobs = (
+  workspace: Workspace,
+  files: ReadonlySet<string>,
+  generatedPaths: ReadonlyArray<string> = []
+): ReadonlyArray<string> => {
   const spine = spineOf(workspace)
   const owned = new Set(workspace.packages.map((candidate) => candidate.directory))
   const globs = new Set<string>()
   for (const directory of spine) globs.add(directory === "" ? "*" : `${directory}/*`)
-  for (const file of files) {
+  const include = (file: string): void => {
     const parts = file.split("/")
     for (let length = 1; length < parts.length; length += 1) {
       const directory = parts.slice(0, length).join("/")
@@ -760,6 +767,8 @@ export const outsideGlobs = (workspace: Workspace, files: ReadonlySet<string>): 
       }
     }
   }
+  files.forEach(include)
+  generatedPaths.forEach(include)
   if ([...globs].some((glob) => globMagic.test(glob.replace(/\/?\*+$/, "")))) return ["**"]
   return [...globs].sort()
 }

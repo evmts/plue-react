@@ -191,15 +191,8 @@ describe("Fresh Copy-Prompt onboarding journey E2E", () => {
     expect(existsSync(canaryMarker)).toBe(false)
 
     // 3. Apply writes deterministic generated files + accurate NOT-REPRODUCED.txt.
-    // Note: in decomposed pnpm workspace repos where `.smithers/` did not exist yet
-    // before the first apply, a second apply pass picks up the newly created `.smithers/`
-    // directory in decomposed globs so subsequent `apply --check` reaches zero drift.
     const applied = runCli(ciBin, ["apply"], repo, env)
     expect(applied.code, applied.stderr).toBe(exitCodes.ok)
-    if (runCli(ciBin, ["apply", "--check"], repo, env).code === exitCodes.mismatch) {
-      const converged = runCli(ciBin, ["apply"], repo, env)
-      expect(converged.code, converged.stderr).toBe(exitCodes.ok)
-    }
     expect(existsSync(join(repo, ".github/workflows/smithers-ci.yml"))).toBe(true)
     expect(existsSync(join(repo, ".smithers/WORKSPACE.smithers"))).toBe(true)
     expect(existsSync(join(repo, ".smithers/.npmignore"))).toBe(true)

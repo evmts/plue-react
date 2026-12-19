@@ -150,7 +150,11 @@ effect function readTurbo(tree: Tree, workspace: Workspace) {
  * Builds a graph that reads files when first reached. A verified symbolic
  * link to a repository file mentions that file, even for an unscanned extension.
  */
-effect function readFacts(tree: Tree, workspace: Workspace): Facts<Reach!!>!! {
+effect function readFacts(
+  tree: Tree,
+  workspace: Workspace,
+  generatedPaths: ReadonlyArray<string> | undefined
+): Facts<Reach!!>!! {
   const scan = scanner(workspace)
   const names = new Map(workspace.packages.map((owner) => [owner.name, owner.directory]))
   const none: Mentions = { names: [], relative: [], rooted: [] }
@@ -177,9 +181,11 @@ effect function readFacts(tree: Tree, workspace: Workspace): Facts<Reach!!>!! {
     const read = withoutAliases(file, content, names)
     return manifest.test(file) ? manifestMentions(scan, read) : scan(read, false)
   }
+  // The first apply can create .smithers/ and .github/. Account for their globs
+  // before writing, without asking the reach scanner to read nonexistent files.
   return {
     workspace,
-    graph: lazyGraph(workspace, tree.files, readFile),
+    graph: lazyGraph(workspace, tree.files, readFile, generatedPaths),
     turbo: try readTurbo(tree, workspace)
   }
 }
@@ -362,6 +368,7 @@ effect function loadTree(root: string): Tree!Failure!(FileSystem.FileSystem | Pa
  * - `zigGroups`: the named steps each Zig build step only groups. With it, a
  *   step that is nothing but `zig build <step>` becomes one step per named
  *   step. Without it, or when it fails, the step keeps its command.
+ * - `generatedPaths`: files the caller will write after splitting. Include their directories in shared inputs.
  * - `turboWrappers`: files, from the repository root, that the repository's
  *   owner says pass their arguments to `turbo`. A step that runs one is
  *   split as a `turbo` step is, and reads the file.
@@ -383,6 +390,7 @@ export interface Options<R = never> {
   readonly zigGroups?:
     | ((root: string, steps: ReadonlyArray<string>) => ReadonlyArray<ReadonlyArray<string>>!Failure!R)
     | undefined
+  readonly generatedPaths?: ReadonlyArray<string> | undefined
   readonly turboWrappers?: ReadonlyArray<string> | undefined
   readonly postInstall?: boolean | undefined
   readonly vitestFileUnits?: boolean | undefined
@@ -465,7 +473,7 @@ export const splitWith = <R = never>(
     }))
     const found = [...understood.values()].filter((entry) => entry !== undefined)
     const facts = workspace !== undefined && found.some((entry) => entry.runs.length > 0)
-      ? try readFacts(tree, workspace)
+      ? try readFacts(tree, workspace, options.generatedPaths)
       : undefined
     // Only a step that is nothing but one build can be split by the named steps its build step groups.
     const buildsByDir = new Map<string, Set<string>>()

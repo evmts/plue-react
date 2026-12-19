@@ -8,6 +8,7 @@
 import { planned } from "../apply/Planned.vibe"
 import { split, splitWith } from "../decompose/index.ts"
 import { files } from "../generate/index.vibe"
+import { legsPath, notesPath, packIgnorePath, workflowPath, workspacePath } from "../generate/Render.ts"
 import { read, readHere } from "../inventory/index.vibe"
 import * as Native from "../native/index.vibe"
 import { run } from "../replay/index.vibe"
@@ -28,7 +29,7 @@ export const parts: Parts<Host> = {
   read,
   readHere,
   decompose: split,
-  decomposeStatic: splitWith({}),
+  decomposeStatic: splitWith({ generatedPaths: [workflowPath, workspacePath, packIgnorePath, legsPath, notesPath] }),
   files,
   run: Native.run<Host>(run),
   text,

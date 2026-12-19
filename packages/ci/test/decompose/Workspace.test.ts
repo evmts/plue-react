@@ -544,6 +544,15 @@ describe("spineOf and outsideGlobs", () => {
       ["mynode_modules"]
     )
   })
+  it("includes generated directories on the first pass even above a nested package", () => {
+    const nested = workspaceOf({ ".smithers/plugins/a": manifest("a") })
+    const files = new Set([".smithers/plugins/a/package.json", "docs/readme.md"])
+    const generated = [".github/workflows/smithers-ci.yml", ".smithers/WORKSPACE.smithers", ".smithers/ci/legs.txt"]
+    const first = outsideGlobs(nested, files, generated)
+    expect(first).toEqual(["*", ".github/**", ".smithers/*", ".smithers/ci/**", ".smithers/plugins/*", "docs/**"])
+    expect(outsideGlobs(nested, new Set([...files, ...generated]), generated)).toEqual(first)
+  })
+
   it("names every file outside all packages", () => {
     const files = new Set([
       "package.json",

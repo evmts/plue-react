@@ -594,6 +594,8 @@ describe.concurrent("smithers-ci on a workspace", () => {
     const root = keep(workspace())
     const outcome = await runIn(["apply"], root, parts)
     expect(outcome.code, outcome.stderr).toBe(exitCodes.ok)
+    const checked = await runIn(["apply", "--check"], root, parts)
+    expect(checked.code, checked.stdout + checked.stderr).toBe(exitCodes.ok)
     // The target map is the program's own document: it is among the generated files and not in the repository.
     const mapFile = (await generated(root, parts, environment)).find((file) => file.path === TargetMap.path)
     expect(mapFile?.written).toBe(false)
@@ -614,7 +616,7 @@ describe.concurrent("smithers-ci on a workspace", () => {
       expect(shells.filter((shell) => shell.endsWith(ending))).toHaveLength(1)
     }
     expect(targets).toContain(
-      `data: [S.glob("//*"), S.glob("//.github/**"), S.glob("//packages/*"), S.glob("//packages/a/**")]`
+      `data: [S.glob("//*"), S.glob("//.github/**"), S.glob("//.smithers/**"), S.glob("//packages/*"), S.glob("//packages/a/**")]`
     )
     expect(targets).toContain(`S.glob("//packages/a/**"), S.glob("//packages/b/**")]`)
   })
