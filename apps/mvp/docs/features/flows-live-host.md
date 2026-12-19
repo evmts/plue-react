@@ -287,3 +287,30 @@ JS
 [Desktop](flows-evidence/human-task/browser.png) ·
 [Mobile](flows-evidence/human-task/mobile.png) ·
 [Cloud setup](flows-evidence/human-task/cloud.png)
+
+## [Wait for signal](https://flows.smithers.sh/?pattern=wait-for-signal)
+
+The Smithers workflow suspends on a named WaitFor action. IndexedDB keeps the execution ID, topic and first matching message across reloads. A second tab on the same origin can deliver the event. BroadcastChannel wakes open listeners without polling. On resume, the selected host reconstructs the wait point and resolves its DurableDeferred. Wrong topics, stale IDs and duplicate deliveries are rejected.
+
+Choose Play, start a wait on `build.ready` and send “Release candidate 42”. Alternatively, in another tab on the same origin, import `deliverSignal` from `./signal-inbox.mjs` and call it with `{ executionId, topic, message }` using the displayed ID. This example trusts the browser origin. It accepts no public webhooks.
+
+The browser holds one outstanding subscription until completion or discard. Closing the tab leaves it open. The selected host reads the matching signal on resume. The CLI demonstrates the two engine phases without the browser inbox.
+
+```sh
+node --input-type=module <<'JS'
+import { runCatalog } from "./site/smithers-runtime.mjs"
+const text = "build.ready"
+const execute = delivery => runCatalog("wait-for-signal", JSON.stringify({ text, delivery }))
+const { executionId, result } = await execute()
+const { digest, status } = JSON.parse(result)
+console.log(executionId, status)
+console.log((await execute({ executionId, digest, topic: text, message: "Release candidate 42" })).result)
+JS
+```
+
+[Pending signal](flows-evidence/wait-for-signal/pending.png)
+
+[Browser receipt](flows-evidence/wait-for-signal/run.json) ·
+[Desktop](flows-evidence/wait-for-signal/browser.png) ·
+[Mobile](flows-evidence/wait-for-signal/mobile.png) ·
+[Cloud setup](flows-evidence/wait-for-signal/cloud.png)

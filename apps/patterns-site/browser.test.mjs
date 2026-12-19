@@ -1338,3 +1338,61 @@ test("offline catalog · Human task restores the issue after reload and keeps in
   await page.waitForFunction(() => document.querySelector("#run-status").textContent === "Task discarded.")
   assert.equal(await page.locator("#run-input").getAttribute("readonly"), null)
 })
+
+test("offline catalog · Wait for signal retains one correlated event across closed tabs and refuses duplicates", async t => {
+  const context = await browser.newContext()
+  context.setDefaultTimeout(6500)
+  t.after(() => context.close())
+  const errors = []
+  const tab = async () => {
+    const page = await context.newPage()
+    page.on("pageerror", error => errors.push(error.message))
+    await page.goto(new URL("/?pattern=wait-for-signal", url).href)
+    await page.waitForFunction(() => document.querySelector("#name").value === "Wait for signal")
+    await action(page, "play")
+    await page.waitForSelector('#run-setup[data-runtime="ready"]')
+    await page.waitForSelector("#start-run:enabled")
+    return page
+  }
+  const page = await tab()
+  const sender = await tab()
+  const send = data => sender.evaluate(async payload => {
+    const { deliverSignal } = await import("./signal-inbox.mjs")
+    try { await deliverSignal(payload); return "delivered" } catch (error) { return error.message }
+  }, data)
+  await context.setOffline(true)
+  await page.locator("#start-run").click()
+  await page.waitForSelector(".triage")
+  const executionId = (await page.locator(".triage p").first().textContent()).split("\n")[1]
+  const event = { executionId, topic: "build.ready", message: "Release candidate 42" }
+  await page.locator(".triage [name=topic]").fill("build.failed")
+  await page.locator(".triage [name=message]").fill("Wrong topic")
+  await page.getByRole("button", { name: "Send signal" }).click()
+  await page.waitForSelector(".triage [role=alert]")
+  assert.match(await page.locator(".triage [role=alert]").textContent(), /No open wait/)
+  assert.match(await send({ ...event, executionId: crypto.randomUUID() }), /No open wait/)
+  assert.equal(await page.locator("#run-status").textContent(), "Waiting for signal")
+  await page.close()
+  assert.equal(await send(event), "delivered")
+  assert.match(await send({ ...event, message: "Duplicate" }), /already arrived/)
+  await context.setOffline(false)
+  const restored = await tab()
+  await context.setOffline(true)
+  assert.match(await restored.locator(".review-summary").textContent(), /Signal received/)
+  await restored.locator("#start-run").click()
+  await restored.waitForFunction(() => document.querySelector("#run-status").textContent === "Completed · This browser")
+  const read = async () => JSON.parse(await restored.locator("#trace details:last-child div").textContent())
+  assert.deepEqual(await read(), { topic: event.topic, message: event.message })
+  assert.match(await send(event), /No open wait/)
+  await restored.locator("#another-run").click()
+  await restored.waitForSelector("#start-run:enabled")
+  await restored.locator("#start-run").click()
+  await restored.waitForSelector(".triage")
+  const next = (await restored.locator(".triage p").first().textContent()).split("\n")[1]
+  assert.notEqual(next, executionId)
+  assert.match(await send(event), /No open wait/)
+  assert.equal(await send({ ...event, executionId: next, message: "Second build" }), "delivered")
+  await restored.waitForFunction(() => document.querySelector("#run-status").textContent === "Completed · This browser")
+  assert.deepEqual(await read(), { topic: event.topic, message: "Second build" })
+  assert.deepEqual(errors, [])
+})

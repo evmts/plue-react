@@ -83,7 +83,7 @@ export function openRun(flow, notify, download) {
   const nodes = [flow.trigger, ...walk(flow.steps)]
   const live = liveDefinition(flow)
   const modelSteps = !live && nodes.some(s => ["agent", "output", "parallel", "branch", "repeat"].includes(s.kind))
-  const reviewing = live?.id === "human-approval" || live?.id === "human-task"
+  const reviewing = ["human-approval", "human-task", "wait-for-signal"].includes(live?.id)
   const conditions = !live && nodes.some(s => ["branch", "repeat"].includes(s.kind))
   const t = flow.trigger
   const named = t.inputs ?? []
