@@ -69,11 +69,42 @@ describe("pending admission query", () => {
             ["a", { status: "pending", owner: null, flowName: "child" }]
           ]).entries()
       })
-      expect(yield* state.pendingRuns("child", undefined, undefined, undefined, 1)).toEqual([{
-        runId: "a",
-        createdAtMs: 0
-      }, { runId: "b", createdAtMs: 0 }])
+      const after = { runId: "a", createdAtMs: 0 }
+      const through = { runId: "b", createdAtMs: 0 }
+      expect(yield* state.pendingRuns("child", undefined, undefined, undefined, 1)).toEqual([after, through])
+      expect(yield* state.pendingRuns("child", 2, after, through)).toEqual([through])
+      expect(yield* state.pendingRuns("child", 2, undefined, after)).toEqual([after])
+      expect(yield* state.pendingCancellationRuns(2)).toEqual([])
     }))
+  it.effect("pages only unconsumed completions and resumes after a consumed cursor", () =>
+    withCrypto(
+      Effect.gen(function*() {
+        const state = DurableEngineState.makeMemory()
+        const owner = { hostId: "page", pid: 1, nonce: "owner" }
+        for (const id of ["c", "a", "b"]) {
+          expect((yield* state.park(id, { reason: "event" }, owner))._tag).toBe("Parked")
+        }
+        const address = (executionId: string) => ({ executionId, flowName: "child", deferredName: "ready" })
+        for (const id of ["c", "b"]) {
+          yield* state.completeDeferred({ ...address(id), exit: { _tag: "Success", value: null }, completedAtMs: 0 })
+        }
+        const first = yield* state.waitingRunsPage({ hasCompletion: true, page: { limit: 1 } })
+        expect(first.rows.map((row) => row.runId)).toEqual(["b"])
+        expect(first.nextAfterRunId).toBe("b")
+        const resume = state.waitingRunsPage({
+          hasCompletion: true,
+          page: { limit: 2, afterRunId: first.nextAfterRunId }
+        })
+        const next = yield* resume
+        expect(next.rows.map((row) => row.runId)).toEqual(["c"])
+        expect(next.nextAfterRunId).toBeUndefined()
+        expect(yield* state.consumeDeferred(address("b"), 0)).toBe(true)
+        expect(yield* resume).toEqual(next)
+        expect(yield* state.consumeDeferred(address("c"), 0)).toBe(true)
+        expect(yield* state.waitingRunsPage({ hasCompletion: true, page: { limit: 1 } }))
+          .toEqual({ rows: [], nextAfterRunId: undefined })
+      })
+    ))
   it.effect("uses the existing flow listing index for bounded pending recovery", () =>
     withCrypto(
       Effect.gen(function*() {

@@ -58,8 +58,8 @@ assert.deepEqual(Object.keys(call.payload.env), names.filter((name) => process.e
 console.log("matrix environment qualified")
 `
 
-const check = (url?: string, name = "SMITHERS_TEST_PG_URL") =>
-  spawnSync(process.execPath, ["--input-type=module", "--import=vibelang/register", "-e", probe], {
+const check = (url?: string, name = "SMITHERS_TEST_PG_URL") => {
+  const result = spawnSync(process.execPath, ["--input-type=module", "--import=vibelang/register", "-e", probe], {
     cwd: root,
     encoding: "utf8",
     timeout: 20_000,
@@ -74,6 +74,13 @@ const check = (url?: string, name = "SMITHERS_TEST_PG_URL") =>
       ...(url === undefined ? {} : { [name]: url })
     }
   })
+  // A missing exit status is a launch failure, timeout or signal. Never echo the child environment.
+  if (result.status === null) {
+    const code = (result.error as NodeJS.ErrnoException | undefined)?.code
+    throw new Error(`Matrix probe exited without status (code ${code ?? "unknown"}, signal ${result.signal ?? "none"})`)
+  }
+  return result
+}
 
 describe("canonical PostgreSQL matrix configuration", () => {
   it("keeps the stock disposable-server declaration when no external URL is supplied", () => {
