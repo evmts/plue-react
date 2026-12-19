@@ -23,3 +23,40 @@ invitation under the scoped hosted policy, available capacity and the
 pending-launch migration. Preserve the existing GitHub checks until
 the Cloud runs are recorded. Do not grant broad custom-flow privileges
 to turn on a single generated check.
+
+## Linux tools for the workspace check
+
+The [optional image](../../infra/hosted-ci/Dockerfile) extends the default
+Smithers branch image on Linux amd64. It adds Zig, Forge, Solidity 0.8.20,
+ripgrep and strace. Only the builder fetches release archives. The final
+check compiles Zig and Solidity as the workspace user with networking off.
+
+To reproduce on a Linux amd64 builder, set `BASE` to a Smithers sandbox
+image built from this revision, pinned by digest. From the repository root run
+
+```sh
+docker build --platform linux/amd64 --build-arg SANDBOX_IMAGE="${BASE:?}" \
+  -t smithers-ci-tools:local apps/mvp/infra/hosted-ci
+git archive HEAD packages/smithers/build/build-cli/test/fixtures/chain-exec \
+  packages/ci/test/fixtures/closure-zig/project |
+  docker run --platform linux/amd64 --rm --network none -i --entrypoint sh \
+    smithers-ci-tools:local -ec '
+      cd /tmp
+      tar xf -
+      cd /tmp/packages/smithers/build/build-cli/test/fixtures/chain-exec
+      forge build
+      forge test
+      forge fmt --check
+      cd /tmp/packages/ci/test/fixtures/closure-zig/project
+      zig build test-alpha test-beta test-gamma -j2 --summary all'
+```
+
+[Offline tool and fixture results](evidence/smithers-cloud-repo-ci/linux.png)
+
+The image adds roughly 526 MiB of unpacked tool files plus Debian packages.
+Selecting its registry digest via `SANDBOX_IMAGE` changes **every default
+machine on that deployment**, including branch workspaces. Check capacity,
+cold starts, registry access and the host's tracing and namespace support
+before rollout. Preserve the previous digest for rollback. This extension
+does not enable repository dispatch, grant capabilities or provide native
+macOS, Windows, Rust or Docker-in-Docker coverage.
