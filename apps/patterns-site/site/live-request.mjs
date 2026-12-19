@@ -14,7 +14,9 @@ export const definitions = [
   { id: "loop", name: "Loop", label: "Draft and word limit (JSON)", maxLength: 2048,
     sample: "{\"draft\":\"We really just need clearer notes.\",\"limit\":4}" },
   { id: "task", name: "Task", label: "Hex color (#RRGGBB)", maxLength: 32,
-    sample: "#4B73FF" }
+    sample: "#4B73FF" },
+  { id: "optional-step", name: "Optional step", label: "Text or JSON", maxLength: 2048,
+    sample: "{\"name\":\"Ada\",\"active\":true}" }
 ]
 
 export function liveRequest(id, input) {
