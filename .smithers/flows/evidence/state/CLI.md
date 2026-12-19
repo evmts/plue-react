@@ -101,7 +101,10 @@ A string-valued `bin` declares only the package's unscoped name.
 ```js
 const cli = npmCommand(
   { id: "cli", label: "Default CLI", owner: "Release engineering", ttlMs: 120_000 },
-  get, "@example/tool", ["tool", "tool-cli"], "latest"
+  get,
+  "@example/tool",
+  ["tool", "tool-cli"],
+  "latest"
 )
 ```
 
