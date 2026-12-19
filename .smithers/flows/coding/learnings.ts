@@ -72,7 +72,7 @@ export const recordLearning = (plan: Plan, executionId: string, round: number, r
     // Notes are append-only: do not overwrite provenance or resurrect a rejected note.
     for (const note of notes) {
       yield* Effect.gen(function*() {
-        if (yield* store.getNote({ id: note.id })) return
+        if (yield* store.getNote({ namespace: note.namespace, id: note.id })) return
         yield* store.putNote(note)
       }).pipe(
         Effect.catch((error) => Effect.logWarning("Coding learning note was not recorded", { id: note.id, error }))

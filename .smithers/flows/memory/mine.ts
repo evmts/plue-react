@@ -177,14 +177,14 @@ export const mine = (
     const invalid = (error: { readonly message: string }) =>
       new MineFailed({ code: "invalid_input", message: error.message })
     const input = yield* Schema.decodeUnknownEffect(Input)(raw).pipe(Effect.mapError(invalid))
-    yield* Bank.parse(input.bank).pipe(Effect.mapError(invalid))
+    const namespace = yield* Bank.parse(input.bank).pipe(Effect.mapError(invalid))
     const store = yield* MemoryStore.MemoryStore
     const memoryFailed = (error: { readonly message: string }) =>
       new MineFailed({ code: "memory_failed", message: error.message })
     const { candidates, decisions } = MemoryMine.extract(yield* rows(input.journal))
     const fresh: Array<MemoryMine.Cited> = []
     for (const candidate of candidates) {
-      const held = yield* store.getNote({ id: MemoryMine.noteId(input.bank, candidate.text) }).pipe(
+      const held = yield* store.getNote({ namespace, id: MemoryMine.noteId(input.bank, candidate.text) }).pipe(
         Effect.mapError(memoryFailed)
       )
       if (held === undefined) fresh.push(candidate)

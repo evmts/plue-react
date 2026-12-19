@@ -147,6 +147,23 @@ test("failed review lint has a literal signature, and infrastructure failures pr
   assert.equal(learningNote(plan, "run", 1, infra), undefined)
 })
 
+test("a matching note in another namespace cannot suppress a pending coding note", async () => {
+  await Effect.runPromise(
+    Effect.gen(function*() {
+      const store = yield* MemoryStore.MemoryStore
+      const result = rejected("Handle the empty list")
+      const note = learningNote(plan, "run-first", 1, result)!
+      const other = { kind: "flow", id: "other" } as const
+      yield* store.putNote({ ...note, namespace: other, status: "rejected" })
+      yield* recordLearning(plan, "run-second", 2, result)
+      const pending = yield* store.getNote({ namespace, id: note.id })
+      assert.equal(pending?.status, "pending")
+      assert.equal(pending?.provenance.runId, "run-second")
+      assert.equal((yield* store.getNote({ namespace: other, id: note.id }))?.status, "rejected")
+    }).pipe(Effect.provide(TestMemory.layer))
+  )
+})
+
 test("later runs preserve the original note's provenance and rejected status", async () => {
   await Effect.runPromise(
     Effect.gen(function*() {
@@ -154,9 +171,9 @@ test("later runs preserve the original note's provenance and rejected status", a
       yield* recordLearning(plan, "run-first", 1, rejected("Handle the empty list"))
       const notes = yield* store.listNotes({ namespace, status: "any" })
       const id = notes[0]!.id
-      yield* store.setNoteStatus({ id, status: "rejected" })
+      yield* store.setNoteStatus({ namespace, id, status: "rejected" })
       yield* recordLearning(plan, "run-second", 2, rejected("Handle the empty list"))
-      const held = yield* store.getNote({ id })
+      const held = yield* store.getNote({ namespace, id })
       assert.equal(held!.status, "rejected")
       assert.deepEqual(held!.provenance, { runId: "run-first", iteration: 1 })
       assert.equal((yield* store.listNotes({ namespace, status: "any" })).length, 1)
@@ -263,7 +280,10 @@ test("a rejected correction round records distinct pending patterns that plannin
 
   // The existing gate accepts it; the next planning read includes it.
   await host.runPromise(
-    Effect.flatMap(MemoryStore.MemoryStore, (store) => store.setNoteStatus({ id: notes[0]!.id, status: "accepted" }))
+    Effect.flatMap(
+      MemoryStore.MemoryStore,
+      (store) => store.setNoteStatus({ namespace, id: notes[0]!.id, status: "accepted" })
+    )
   )
   assert.deepEqual(await host.runPromise(acceptedLearnings), [{ id: notes[0]!.id, text: notes[0]!.text }])
 })
