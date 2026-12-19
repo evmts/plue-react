@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0-rc.29 -->
 
-303 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+304 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -34,6 +34,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 🐛 Bug fixes
 
+- **ci:** resolve cache keys without exporting non-shell names ([86f4d5cefd](https://github.com/smithersai/smithers/commit/86f4d5cefd26096dbca722244094d3ce5eaa4a56))
 - **ci:** stabilize the replay, illustrate Cloud reuse and remove the empty header jump ([8a6c44f52b](https://github.com/smithersai/smithers/commit/8a6c44f52bddc681e6b299c9d4882212675fbda8))
 - **sh:** curate maintained open source projects and show weekly npm totals ([296b6a8f6a](https://github.com/smithersai/smithers/commit/296b6a8f6a9f3e42b05c629000206cd902df332d))
 - **ci:** pin default Node and pnpm setup actions to commits ([bb463f9b67](https://github.com/smithersai/smithers/commit/bb463f9b67f707daa059a8953e530865c7001deb))
