@@ -103,6 +103,7 @@ export async function execute(steps, input, action, signal, initialValues = {}) 
 
 // Both the browser and a Smithers Cloud workspace import this bundle.
 import { liveRequest } from "./site/live-request.mjs"
+import { run as runSequence } from "./live/sequence.ts"
 import { run as quorum } from "./live/quorum-k-of-n-join.ts"
 import { run as hedge } from "./live/hedging-first-to-succeed.ts"
 import { run as race } from "./live/race-first-to-settle.ts"
@@ -112,6 +113,7 @@ export async function runCatalog(id, input, signal) {
   const request = liveRequest(id, input)
   signal?.throwIfAborted()
   switch (request.id) {
+    case "sequence": return runSequence(request.input, signal)
     case "quorum-k-of-n-join": return quorum(request.input, signal)
     case "hedging-first-to-succeed": return hedge(request.input, signal)
     case "race-first-to-settle": return race(request.input, signal)

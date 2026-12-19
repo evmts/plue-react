@@ -4,7 +4,9 @@ export const definitions = [
   { id: "hedging-first-to-succeed", name: "Hedging (first to succeed)", label: "Base64 archive", maxLength: 4608,
     sample: "C0pNzi9LLUpNUUgrys9VKEosV0hJTctJLEnVAwA=" },
   { id: "quorum-k-of-n-join", name: "Quorum (k-of-n join)", label: "Latency samples (ms)", maxLength: 4096,
-    sample: '{"limitMs":100,"A":[120,80,90],"B":[60,50,75],"C":[90,87,82]}' }
+    sample: '{"limitMs":100,"A":[120,80,90],"B":[60,50,75],"C":[90,87,82]}' },
+  { id: "sequence", name: "Sequence", label: "Comma-separated tags", maxLength: 2048,
+    sample: "  Flows, C++, flows, R&D" }
 ]
 
 export function liveRequest(id, input) {

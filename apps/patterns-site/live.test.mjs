@@ -46,6 +46,8 @@ test("Cloud runner downloads and executes the pinned browser artifact and reject
   const quorum = await run(hash, "quorum-k-of-n-join", JSON.stringify({ limitMs: 20, A: [25], B: [20], C: [10] }))
   assert.deepEqual(quorum.lanes, ["failed", "Quorum member", "Quorum member"])
   assert.equal(restored.lanes[Object.keys(decoders).indexOf(format)], "Winner")
+  const SequenceReceipt = await run(hash, "sequence", "  Flows, C++, flows, R&D")
+  assert.equal(SequenceReceipt.result, "?tag=flows&tag=c%2B%2B&tag=r%26d")
   await assert.rejects(run("0".repeat(64)), /Bundle changed/)
   assert.throws(() => parseExecution({ exitCode: 1, output: "private diagnostic" }), /Cloud execution failed/)
   assert.throws(() => parseExecution({ exitCode: 0, output: "{}", durationMs: 1 }), /Invalid Cloud result/)
@@ -98,4 +100,11 @@ test("Quorum accepts two measurements, honors the p95 boundary and stops on two 
   assert.equal(allPass.lanes.filter(value => value === "Quorum member").length, 2)
   await assert.rejects(run(JSON.stringify({ ...samples, C: [101] })), error => /Quorum impossible/.test(String(error)))
   for (const A of [[], [-1], ["100"], Array(501).fill(1)]) await assert.rejects(run(JSON.stringify({ ...samples, A })))
+})
+
+test("Sequence · only distinct normalized tags reach the encoder", async () => {
+  const run = await exported("Sequence", "sequence")
+  const receipt = await run(" A, a, , ice cream, ?&=, Β, β ")
+  assert.deepEqual([...new URLSearchParams(receipt.result)], [["tag", "a"], ["tag", "ice cream"], ["tag", "?&="], ["tag", "β"]])
+  await assert.rejects(run(", ,"), error => /at least one tag/.test(String(error)))
 })

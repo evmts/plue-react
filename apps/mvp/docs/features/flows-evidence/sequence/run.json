@@ -1,0 +1,29 @@
+{
+  "flow": "Sequence",
+  "status": "Completed · This browser",
+  "events": [
+    {
+      "index": 0,
+      "name": "Start",
+      "status": "done",
+      "text": "  Flows, C++, flows, R&D"
+    },
+    {
+      "index": 1,
+      "name": "Normalize tags",
+      "status": "done",
+      "text": "This browser · 75b0926f-7a80-4b6a-86d5-2b7d23069ec7"
+    },
+    {
+      "index": 2,
+      "name": "Encode query",
+      "status": "done",
+      "text": "?tag=flows&tag=c%2B%2B&tag=r%26d"
+    }
+  ],
+  "receipt": {
+    "host": "browser",
+    "executionId": "75b0926f-7a80-4b6a-86d5-2b7d23069ec7",
+    "result": "?tag=flows&tag=c%2B%2B&tag=r%26d"
+  }
+}

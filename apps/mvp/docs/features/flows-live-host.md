@@ -118,3 +118,18 @@ printf %s '{"limitMs":100,"A":[120,80,90],"B":[60,50,75],"C":[90,87,82]}' |
 [Desktop](flows-evidence/quorum-k-of-n-join/browser.png) ·
 [Mobile](flows-evidence/quorum-k-of-n-join/mobile.png) ·
 [Cloud setup](flows-evidence/quorum-k-of-n-join/cloud.png)
+
+## [Sequence](https://flows.smithers.sh/?pattern=sequence)
+
+Sequence uses two typed actions. Normalize tags trims, lowercases and deduplicates comma-separated labels. Encode query receives that ordered list and uses URLSearchParams to build a query string. Empty lists stop before encoding. The tests round-trip whitespace, reserved characters, Unicode and repeated labels.
+
+Try `  Flows, C++, flows, R&D` in Play. The expected output is
+
+```text
+?tag=flows&tag=c%2B%2B&tag=r%26d
+```
+
+[Browser receipt](flows-evidence/sequence/run.json) ·
+[Desktop](flows-evidence/sequence/browser.png) ·
+[Mobile](flows-evidence/sequence/mobile.png) ·
+[Cloud setup](flows-evidence/sequence/cloud.png)
