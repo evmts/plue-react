@@ -81,3 +81,66 @@ test("a saved profile plans an editable workflow through a separate origin witho
   await expect(page.locator("#instructions")).toHaveValue("")
   await context.close()
 })
+
+test("first connection binds the signed-in account and never saves a key with a profile or runs a task", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await page.route("**/api/session", route => route.fulfill({ json: { user: { id: "gh:one", login: "one" } } }))
+  let wrote = false
+  let checks = 0
+  const fixture = "fixture-only-not-a-provider-key"
+  await page.route("**/api/me/agent", route => {
+    expect(route.request().headers()["x-smithers-device-person"]).toBe("one")
+    expect(route.request().postDataJSON()).toEqual({ op: "status", user: "gh:one" })
+    if (!wrote || ++checks === 1) return route.fulfill({ status: 409, json: { code: "connect" } })
+    return route.fulfill({ json: { connected: true } })
+  })
+  await page.route("**/api/me/agent/connect", route => {
+    expect(route.request().headers()["x-smithers-device-person"]).toBe("one")
+    expect(route.request().postDataJSON()).toEqual({ provider: "anthropic", model: "custom", key: fixture })
+    expect(wrote).toBe(false)
+    wrote = true
+    return route.fulfill({ status: 202, json: {} })
+  })
+  await page.goto("/agents")
+  await expect(page.locator("#setup")).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  await page.getByLabel("Provider", { exact: true }).selectOption("anthropic")
+  await page.getByLabel("Model ID").fill("custom")
+  const key = page.getByLabel("API key", { exact: true })
+  await expect(key).toHaveAttribute("type", "password")
+  await key.fill(fixture)
+  await key.press("Enter")
+  await expect(page.locator("#run")).toBeEnabled()
+  await expect(page.locator("#task")).toBeFocused()
+  await expect(key).toHaveValue("")
+  await expect(page.locator("#setup")).toBeHidden()
+  await page.locator("#settings summary").click()
+  await page.locator("#save").click()
+  await expect(page.getByRole("status")).toContainText("Agent saved")
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage, document.body.innerText]))).not.toContain(fixture)
+  expect(checks).toBe(2)
+})
+
+test("a concurrent connection remains untouched and switching accounts clears setup before submit", async ({ page }) => {
+  let account = "one"
+  let attempts = 0
+  await page.route("**/api/session", route => route.fulfill({ json: { user: { id: "gh:" + account, login: account } } }))
+  await page.route("**/api/me/agent", route => route.fulfill({ status: 409, json: { code: "connect" } }))
+  await page.route("**/api/me/agent/connect", route => {
+    attempts++
+    return route.fulfill({ status: 409, json: { code: "stale" } })
+  })
+  await page.goto("/agents")
+  await page.locator("#api-key").fill("local-fixture")
+  await page.locator("#connect").click()
+  await expect(page.getByRole("status")).toContainText("already have saved connections")
+  await expect(page.locator("#api-key")).toHaveValue("")
+  await expect(page.locator("#run")).toBeDisabled()
+  await page.locator("#api-key").fill("other-fixture")
+  account = "two"
+  await page.locator("#connect").click()
+  await expect(page.locator("#setup")).toBeHidden()
+  await expect(page.locator("#workspace")).toBeHidden()
+  await expect(page.locator("#api-key")).toHaveValue("")
+  expect(attempts).toBe(1)
+})

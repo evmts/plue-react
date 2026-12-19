@@ -3,6 +3,10 @@ import { final, finalFailure } from "../ModelRefusal.ts"
 // and testing them through the real routes, with `model/Put` and `model/Delete` on the Node host's engine; the shape of
 // the person's own rows; and the model endpoint answering each role with its tier's model. Postgres and Electric are the compose ones; the
 // person's provider is scripted at the network. Every test also searches what was recorded and stored for the key.
+import { Agent } from "@smthrs/agent"
+import { Steering } from "@smthrs/harness"
+import { runFlow } from "../test/flowHost.ts"
+import * as AgentSession from "./AgentSession.vibe"
 import { Action, FlowRuntime } from "@smthrs/flow"
 import { type Model, ModelError, type ModelEvent, ModelRequest } from "@smthrs/model"
 import { HostModel } from "@smthrs/model-host"
@@ -103,6 +107,44 @@ const BOTH = {
 
 /** The one connection `SAVE` sends. */
 const ONE = SAVE.connections[0]!
+
+describe("Agents first connection", () => {
+  const path = PersonalApi.connectAgent
+  const data = { provider: "openai", model: "test-model", key: VALUE }
+  const request = (person: string, body: unknown = data): RequestInit => ({
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: "session=fixture", "x-smithers-device-person": person },
+    body: JSON.stringify(body),
+  })
+
+  test("seals the first provider, ignores client routing fields and never replaces a saved list", async () => {
+    expect(PersonalApi.handles(path)).toBe(true)
+    const h = await open({ actor: member })
+    const send = (body: unknown) => h.fetch(path, request(member.subject.id, body))
+    expect(await json(await send({ ...data, baseUrl: "https://example.invalid", active: false }))).toEqual([202, {}])
+    const saved = await rows(runtime)
+    expect(saved).toMatchObject([{ personId: member.subject.id, protocol: "openai-chat", active: true,
+      baseUrl: "https://api.openai.com", fastModel: "test-model" }])
+    expect(await json(await send({ ...data, provider: "anthropic", known: [saved[0]!.id] }))).toEqual([409, { code: "stale" }])
+    expect(await rows(runtime)).toEqual(saved)
+    expect(leaks(await dump(runtime, host.schema))).toEqual([])
+    expect(leaks(await dump(runtime, (await runtime.runPromise(Effect.service(TestDatabase.Scratch))).name))).toEqual([])
+    expect(leaks(h.recorded())).toEqual([])
+  })
+
+  test("refuses changed devices, delegated callers, malformed input and deletion", async () => {
+    const h = await open({ actor: member })
+    expect((await h.fetch(path, request(guest.subject.id))).status).toBe(401)
+    expect((await h.fetch(path, { method: "DELETE" })).status).toBe(405)
+    const delegated = await open({ actor: agent })
+    expect((await delegated.fetch(path, request(member.subject.id))).status).toBe(403)
+    for (const body of [{ ...data, provider: "unknown" }, { ...data, key: "tiny" }, { ...data, model: "bad model" }]) {
+      expect((await h.fetch(path, request(member.subject.id, body))).status).toBe(400)
+    }
+    expect(await rows(runtime)).toEqual([])
+    expect(leaks(h.recorded())).toEqual([])
+  })
+})
 
 describe("PUT /api/me/model", () => {
   test("a list edited from other connections than the saved ones is refused stale and removes none", async () => {
@@ -1003,7 +1045,7 @@ describe("a todo run on its committer's model (ModelSeats.local)", () => {
     fetch: typeof globalThis.fetch,
     owner: ModelSeats.Owner,
     starter?: Flows.FlowStarter["Service"],
-    role: "coding" | "summary" = "coding",
+    role: "coding" | "summary" | "agent" = "coding",
     hosted = true,
   ) => {
     const database = (await runtime.runPromise(Effect.service(TestDatabase.Scratch))).database
@@ -1037,12 +1079,43 @@ describe("a todo run on its committer's model (ModelSeats.local)", () => {
         Effect.provideService(FetchHttpClient.Fetch, fetch),
       ),
     )
-    return local(role, starter, owner)
+    return local(role, starter, owner, role === "agent")
   }
   const inRun = (executionId: string) =>
     Stream.provideService(FlowRuntime.FlowInstance, { executionId } as unknown as FlowRuntime.FlowInstance["Service"])
   /** A run of the person who saved a model, a Member of the deployment's own repository. */
   const memberOwns: ModelSeats.Owned = { personId: "person-member", deploymentPays: true }
+
+  test("an agent session uses the connected model in the durable loop and never spends a shared seat", async () => {
+    const h = await open({ actor: member })
+    const first = await h.fetch(PersonalApi.connectAgent, {
+      method: "POST", headers: { "content-type": "application/json", cookie: "session=fixture",
+        "x-smithers-device-person": member.subject.id },
+      body: JSON.stringify({ provider: "openai", model: "chosen-model", key: VALUE }),
+    })
+    expect(first.status).toBe(202)
+    const answer = "Agent: Read the diff\nOutput: Draft a release note"
+    const text = '```cell\nctx.done(' + JSON.stringify(JSON.stringify({ answer })) + ')\n```'
+    const provider = scriptedProvider({ text }, async () => { throw new Error("unexpected provider") },
+      [OPENAI_API_ORIGIN, "https://deployment.example.com"])
+    const personal = await seat(provider.fetch, AgentSession.owner, undefined, "agent")
+    for (const call of [personal.model.stream(ask), personal.model.stream(ask).pipe(inRun("other:run")),
+      personal.model.stream(ask).pipe(inRun(AgentSession.execution(guest.subject.id, crypto.randomUUID())))]) {
+      expect(Exit.isFailure(await Effect.runPromiseExit(Stream.runCollect(call)))).toBe(true)
+    }
+    expect(provider.seen).toEqual([])
+    const registration = AgentSession.registration(personal).pipe(
+      Layer.provideMerge(Layer.merge(Agent.layerSandbox, Steering.layerNoop())),
+    )
+    const result = await runFlow(AgentSession.Respond, {
+      task: "Prepare a release", instructions: "Explain each decision", mode: "workflow", style: "detailed",
+    }, registration, { executionId: AgentSession.execution(member.subject.id, crypto.randomUUID()) })
+    expect(provider.seen.map(({ url, body }) => [new URL(url).origin, body.model])).toEqual([[OPENAI_API_ORIGIN, "chosen-model"]])
+    expect(JSON.stringify(provider.seen[0]!.body)).toContain("Explain each decision")
+    expect(result.exit).toEqual(Exit.succeed({ answer }))
+    await eventually(async () => (await usage(runtime)).length === 1 && (await usage(runtime))[0]!.settled)
+    expect(await usage(runtime)).toEqual([expect.objectContaining({ role: "agent", outcome: "success" })])
+  })
 
   test("inside a run its owner saved a model for, their model answers; any other call is the deployment's", async () => {
     await seed(runtime, "person-member")

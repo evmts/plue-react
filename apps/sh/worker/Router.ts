@@ -357,10 +357,12 @@ export const handleRequest = (
     const throttled = yield* enforceRateLimit(user.id)
     if (throttled) return throttled
 
-    if (path === "/api/me/agent") {
+    if (path === "/api/me/agent" || path === "/api/me/agent/connect") {
       if (method !== "POST") return json({ code: "method" }, 405)
       const cookie = request.headers.get("cookie")
-      if (!cookie || request.headers.has("authorization") || request.headers.get("origin") !== url.origin ||
+      const person = user.personId
+      if (!cookie || !person || request.headers.get("x-smithers-device-person") !== person ||
+        request.headers.has("authorization") || request.headers.get("origin") !== url.origin ||
         request.headers.get("sec-fetch-site") === "cross-site" ||
         request.headers.get("content-type")?.split(";")[0] !== "application/json") {
         return json({ code: "forbidden" }, 403)
@@ -370,7 +372,8 @@ export const handleRequest = (
       // Forward only this person's session and the bounded command. ChatApi
       // resolves the cookie itself. Never forward bearer or delegation headers.
       return yield* Effect.tryPromise(() => api.fetch(new Request(url.origin + path, {
-        method: "POST", body: request.body, headers: { cookie, "content-type": "application/json" },
+        method: "POST", body: request.body,
+        headers: { cookie, "content-type": "application/json", "x-smithers-device-person": person },
         duplex: "half", redirect: "error",
       } as RequestInit))).pipe(Effect.catch(() => Effect.succeed(json({ code: "unavailable" }, 503))))
     }

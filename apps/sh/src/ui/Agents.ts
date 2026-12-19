@@ -7,6 +7,8 @@ const profiles = element<HTMLSelectElement>("profiles")
 const status = element("status")
 const task = element<HTMLTextAreaElement>("task")
 const answer = element("answer")
+const setup = element<HTMLFormElement>("setup")
+const connect = element<HTMLButtonElement>("connect")
 const run = element<HTMLButtonElement>("run")
 const send = element<HTMLButtonElement>("send")
 const initial: Profile = { id: "default", name: "Assistant", instructions: "", style: "concise" }
@@ -22,9 +24,14 @@ const session = async () => {
   if (!response.ok) throw new Error("Could not check your account. Reload this page to try again.")
   return response.json() as Promise<{ user?: { id: string; login: string } }>
 }
+const lock = () => {
+  input("api-key").value = ""
+  setup.hidden = element("workspace").hidden = true
+  run.disabled = true
+}
 const check = async () => {
   if ((await session()).user?.id !== user) {
-    element("workspace").hidden = true
+    lock()
     throw new Error("Your account changed. Reload this page.")
   }
 }
@@ -69,23 +76,63 @@ async function save(remove: boolean) {
     element<HTMLDetailsElement>("settings").open = false
   } catch (e) { error(e) }
 }
+const post = (path: string, body: object) => fetch(path, {
+  method: "POST",
+  headers: { "content-type": "application/json", "x-smithers-device-person": user.slice(3) },
+  body: JSON.stringify(body), redirect: "error", cache: "no-store", credentials: "same-origin",
+})
 const api = async (op: string, payload = {}) => {
-  const response = await fetch("/api/me/agent", {
-    method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ user, op, ...payload }), redirect: "error", cache: "no-store",
-  })
+  const response = await post("/api/me/agent", { user, op, ...payload })
   const data = await response.json().catch(() => ({}))
   if (response.status === 409 && data.code === "connect") {
-    element("setup").hidden = false
+    setup.hidden = false
     run.disabled = true
     throw new Error("Connect your own model to run this agent.")
   }
   if (response.status === 401 || response.status === 403) {
-    element("workspace").hidden = true
+    lock()
     throw new Error("Sign in again to continue.")
   }
   if (!response.ok) throw new Error("Cloud agents are unavailable. Check your model settings and try again later.")
   return data
+}
+
+async function connectModel() {
+  if (connect.disabled || setup.hidden) return
+  connect.disabled = true
+  try {
+    await check()
+    const provider = input("provider").value
+    const model = input("model").value.trim()
+    const key = input("api-key").value
+    input("api-key").value = ""
+    if (!key.trim()) throw new Error("Enter your provider API key.")
+    status.textContent = "Saving your connection…"
+    const result = await post("/api/me/agent/connect", { provider, model, key })
+    if (result.status === 401 || result.status === 403) {
+      lock()
+      throw new Error("Sign in again to continue.")
+    }
+    if (result.status === 409) throw new Error("You already have saved connections. Check your active model in Settings.")
+    if (result.status === 400) throw new Error("Check the API key and model ID.")
+    if (result.status !== 202) throw new Error("Could not save your connection. Try again later.")
+    // A write is admitted before the durable model flow commits. Only
+    // recheck availability, never resubmit the credential or run a task.
+    for (let i = 0; i < 8; i++) {
+      await new Promise(resolve => setTimeout(resolve, 750))
+      const response = await post("/api/me/agent", { user, op: "status" })
+      if (response.status === 409) continue
+      if (response.status === 401 || response.status === 403) lock()
+      if (!response.ok || (await response.json()).connected !== true) break
+      setup.hidden = true
+      run.disabled = false
+      status.textContent = "Model saved. Enter a task when ready."
+      task.focus()
+      return
+    }
+    throw new Error("Connection pending. Reload to check again.")
+  } catch (e) { error(e) }
+  finally { input("api-key").value = ""; connect.disabled = false }
 }
 
 async function execute(resume: boolean) {
@@ -121,18 +168,29 @@ async function execute(resume: boolean) {
   finally {
     pending = false
     profiles.disabled = task.disabled = element("settings").hidden = false
-    run.disabled = !element("setup").hidden
+    run.disabled = !setup.hidden
   }
 }
 
 async function open() {
   const identity = (await session()).user
   if (!identity) {
+    // Keep the Flows opener while GitHub signs in in a separate tab.
+    if (flowOrigin) {
+      const login = element<HTMLAnchorElement>("login")
+      login.target = "_blank"
+      login.rel = "noopener"
+      window.addEventListener("focus", () => {
+        void session().then(result => { if (result.user) location.reload() }).catch(error)
+      })
+    }
     status.textContent = "Sign in to configure your agent."
     element("login").hidden = false
     return
   }
+  if (!identity.id.startsWith("gh:") || identity.id.length <= 3) throw new Error("Sign in with GitHub to continue.")
   user = identity.id
+  setup.onsubmit = event => { event.preventDefault(); void connectModel() }
   try {
     const data: unknown = JSON.parse(localStorage.getItem(key()) ?? "[]")
     if (Array.isArray(data)) saved = data.filter(row => row && typeof row.id === "string" &&
@@ -168,6 +226,7 @@ async function open() {
   status.textContent = "Connected to your model."
   run.disabled = false
 }
+window.addEventListener("pagehide", () => { input("api-key").value = "" })
 window.addEventListener("pageshow", event => { if (event.persisted) location.reload() })
 window.addEventListener("focus", () => { if (user) void check().catch(error) })
 void open().catch(error)

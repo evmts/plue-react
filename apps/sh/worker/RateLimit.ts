@@ -75,7 +75,7 @@ export const classifyRouterRateRoute = (method: string, pathname: string): ShRat
       /^\/api\/sandboxes\/[^/]+\/(stop|commit|exec)$/.test(pathname) ||
       pathname === "/api/changesets" ||
       /^\/api\/changesets\/[^/]+\/merge$/.test(pathname) ||
-      pathname === "/api/me/agent" ||
+      pathname === "/api/me/agent" || pathname === "/api/me/agent/connect" ||
       pathname === "/api/mcp" ||
       pathname === "/api/hub/token" ||
       pathname === "/api/tokens" ||

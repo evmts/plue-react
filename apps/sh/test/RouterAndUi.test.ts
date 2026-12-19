@@ -193,9 +193,10 @@ describe("HTTP Router, Client SDK, and @effect/ui Routes", () => {
     })
     const send = (headers: Record<string, string>) =>
       fetchImpl("https://smithers.sh/api/me/agent?ignored=true", { method: "POST", headers, body: '{"op":"status"}' })
-    const base = { origin: "https://smithers.sh", cookie: "host_sess=valid", "content-type": "application/json" }
+    const base = { origin: "https://smithers.sh", cookie: "host_sess=valid", "content-type": "application/json", "x-smithers-device-person": "42" }
     expect((await send({ origin: base.origin })).status).toBe(401)
     for (const invalid of [
+      { ...base, "x-smithers-device-person": "other" }, { ...base, "x-smithers-device-person": "" },
       { ...base, origin: "https://other.example" }, { ...base, origin: "" },
       { ...base, "content-type": "text/plain" }, { ...base, "sec-fetch-site": "cross-site" },
     ]) expect((await send(invalid)).status).toBe(403)
@@ -206,7 +207,15 @@ describe("HTTP Router, Client SDK, and @effect/ui Routes", () => {
     expect(received[0]!.url).toBe("https://smithers.sh/api/me/agent")
     expect(received[0]!.headers.get("cookie")).toBe(base.cookie)
     expect(received[0]!.headers.has("x-actor")).toBe(false)
+    expect(received[0]!.headers.get("x-smithers-device-person")).toBe("42")
     expect(await received[0]!.json()).toEqual({ op: "status" })
+    const connect = "https://smithers.sh/api/me/agent/connect"
+    expect((await fetchImpl(connect, { method: "DELETE", headers: base })).status).toBe(405)
+    expect((await fetchImpl(connect, { method: "POST", headers: { ...base, origin: "https://flows.smithers.sh" } })).status).toBe(403)
+    expect((await fetchImpl(connect, { method: "POST", headers: base, body: "{}" })).status).toBe(202)
+    expect(received).toHaveLength(2)
+    expect(received[1]!.url).toBe(connect)
+    expect(received[1]!.headers.get("x-smithers-device-person")).toBe("42")
   })
 
   it("serves delegated sandbox operations and rejects unverified changesets and person-only merge", async () => {

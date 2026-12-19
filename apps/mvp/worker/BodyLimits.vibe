@@ -69,6 +69,8 @@ export const forRequest = (url: string) => effect {
   if (/^\/api\/repos\/[^/]+\/[^/]+\/pulls\/[^/]+\/review$/.test(path)) return MAX_REVIEW_BYTES
   if (/^\/api\/repos\/[^/]+\/[^/]+\/stack$/.test(path)) return MAX_STACK_BODY_BYTES
   if (/^\/api\/repos\/[^/]+\/[^/]+\/secrets\/[^/]+$/.test(path)) return SECRET_BYTES
+  if (path === "/api/me/agent") return 16 * 1024
+  if (path === "/api/me/agent/connect") return 24 * 1024
   if (path === "/api/me/model/jev") return MAX_JEV_BODY_BYTES
   if (path === "/api/me/model") return MODEL_BYTES
   if (path === "/api/me/model/test" || path === "/api/me/model/codex") return 0

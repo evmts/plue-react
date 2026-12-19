@@ -14,6 +14,7 @@ import { execution, owner, registration, Respond } from "./AgentSession.vibe"
 import { HttpEffect } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { Sessions, type Actor } from "../Actor.vibe"
+import { resolveCookieWith } from "../RunCredentials.vibe"
 import { FlowStarter } from "../Flows.vibe"
 import { PersonalModels } from "./Models.vibe"
 import * as Api from "./AgentApi.vibe"
@@ -72,7 +73,7 @@ const start = { op: "start", user: "gh:one", id, input: task }
 function client(actor?: Actor, connected = true, database: Layer.Layer<SqlClient.SqlClient> = Layer.effect(SqlClient.SqlClient, Effect.die("unexpected database access"))) {
   const starts: unknown[] = []
   const app = HttpEffect.toWebHandler(Api.make(database).pipe(
-    Effect.provideService(Sessions, { resolve: Effect.die("cookie only"), resolveCookie: Effect.succeed(Option.fromNullishOr(actor)) }),
+    Effect.provideService(Sessions, { resolve: Effect.die("cookie only"), resolveCookie: resolveCookieWith(Effect.succeed(Option.fromNullishOr(actor))) }),
     Effect.provideService(FlowStarter, { start: (flow, options) => Effect.sync(() => { starts.push([flow._tag, options]) }) }),
     Effect.provideService(PersonalModels, {
       openConnection: () => Effect.die("no provider selection by id"),
@@ -87,8 +88,8 @@ function client(actor?: Actor, connected = true, database: Layer.Layer<SqlClient
   ))
   return {
     starts,
-    post: (body: unknown, type = "application/json") => app(new Request("https://example.test" + Api.path, {
-      method: "POST", body: JSON.stringify(body), headers: { "content-type": type },
+    post: (body: unknown, type = "application/json", device = actor?.subject.id) => app(new Request("https://example.test" + Api.path, {
+      method: "POST", body: JSON.stringify(body), headers: { "content-type": type, cookie: "session=fixture", ...(device ? { "x-smithers-device-person": device } : {}) },
     })),
   }
 }
@@ -98,6 +99,8 @@ describe("session admission", () => {
     expect((await client().post(start)).status).toBe(401)
     expect((await client({ ...person, act: { kind: "agent", id: "run" } }).post(start)).status).toBe(403)
     const wrong = client(person)
+    expect((await wrong.post(start, "application/json", "")).status).toBe(401)
+    expect((await wrong.post(start, "application/json", "two")).status).toBe(401)
     for (const op of ["read", "start", "status"]) expect((await wrong.post({ ...start, op, user: "gh:other" })).status).toBe(403)
     expect(wrong.starts).toEqual([])
     const disconnected = client(person, false)

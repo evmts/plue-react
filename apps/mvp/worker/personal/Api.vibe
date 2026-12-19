@@ -1,3 +1,4 @@
+import * as ModelTiers from "../ModelTiers.vibe"
 import * as WriteAuthority from "../WriteAuthority.vibe"
 import { ShapeProxy } from "@smthrs/effect-electric"
 import { Classifier, Evaluator, ModelError, ModelEvent, ModelProxy, ModelRequest } from "@smthrs/model"
@@ -74,9 +75,17 @@ export const shapes = Metric.counter("smithers_personal_model_shape_requests", {
 /** How long a test's call may take, start to end. */
 export const TEST_WITHIN = Duration.seconds(30)
 
+// First connection for the Agents page. The host, active flag and empty
+// comparison list are server choices. Never replace a saved connection here.
+export const connectAgent = "/api/me/agent/connect"
+const setup = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Struct({
+  provider: Schema.Literals(["openai", "anthropic"]),
+  model: Schema.String,
+  key: Schema.String,
+})))
 /** Whether a path is one of the personal model routes. */
 export const handles = (path: string): boolean =>
-  path === PERSONAL_MODEL_ROUTE || path === PERSONAL_MODEL_TEST_ROUTE || path === PERSONAL_MODEL_SHAPE_ROUTE ||
+  path === connectAgent || path === PERSONAL_MODEL_ROUTE || path === PERSONAL_MODEL_TEST_ROUTE || path === PERSONAL_MODEL_SHAPE_ROUTE ||
   path === CODEX_LINK_ROUTE || path === JEV_ROUTE
 
 const PutBody = Schema.Struct({
@@ -92,6 +101,16 @@ const PutBody = Schema.Struct({
   known: Schema.optional(Schema.Array(Schema.String)),
 })
 const decodePut = Schema.decodeUnknownEffect(Schema.fromJsonString(PutBody))
+
+const firstConnection = (body: string) => effect {
+  const request = try setup(body)
+  const roles = try (ModelTiers.roleTiers |> Effect.orElseSucceed(%, () => ModelTiers.ROLE_TIERS))
+  const provider = request.provider === "openai"
+    ? { protocol: "openai-chat", baseUrl: "https://api.openai.com" }
+    : { protocol: "anthropic-messages", baseUrl: "https://api.anthropic.com" }
+  const models = request.model.trim() ? { [roles.agent.tier]: request.model.trim() } : {}
+  return { known: [], connections: [{ kind: "api_key", ...provider, models, key: request.key }] } satisfies typeof PutBody.Type
+}
 
 const decodeJudgment = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Struct({ state: Schema.Json, questions: Schema.Record(Schema.String, Schema.Json) })),
@@ -370,6 +389,7 @@ export const make = <E, R>(
     const keys = try SecretKeys
     const startedAt = try Clock.currentTimeMillis
     const path = request.url.split("?")[0]!
+    const connecting = path === connectAgent
     const op = path === PERSONAL_MODEL_TEST_ROUTE
       ? "test"
       : path === CODEX_LINK_ROUTE
@@ -385,11 +405,13 @@ export const make = <E, R>(
       return HttpServerResponse.jsonUnsafe({ code }, { status, headers: noStore })
     }
     const response = try ((effect {
-      const posted = op === "test" || op === "link" || op === "jev"
+      const posted = connecting || op === "test" || op === "link" || op === "jev"
       if (posted ? request.method !== "POST" : request.method !== "PUT" && request.method !== "DELETE") {
         return HttpServerResponse.empty({ status: 405, headers: { allow: posted ? "POST" : "PUT, DELETE" } })
       }
-      const actor = try sessions.resolve
+      if (connecting && (!sessions.resolveCookie || request.headers.authorization !== undefined ||
+          request.headers["content-type"]?.split(";")[0] !== "application/json")) return refuse(403, "forbidden")
+      const actor = try (connecting ? sessions.resolveCookie! : sessions.resolve)
       if (Option.isNone(actor)) return refuse(401, "authentication")
       const personId = actor.value.subject.id
       const executionId = try Effect.orDie(Effect.try(() => writeExecutionId(op === "delete" ? "delete" : "put", randomUuid())))
@@ -454,7 +476,7 @@ export const make = <E, R>(
         return body.failure.reason === "too_large" ? refuse(413, "too_large") : refuse(400, "invalid")
       }
       // A decoding failure would quote its input, the key: it is dropped whole.
-      const decoded = try (decodePut(body.success) |> Effect.option(%))
+      const decoded = try ((connecting ? firstConnection(body.success) : decodePut(body.success)) |> Effect.option(%))
       if (Option.isNone(decoded)) return refuse(400, "invalid")
       if (decoded.value.connections.some(({ id }) => id !== undefined && id !== "" && !UUID.test(id))) {
         return refuse(400, "invalid")

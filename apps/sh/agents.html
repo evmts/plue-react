@@ -33,7 +33,16 @@
     <p>Give an agent a task using your connected model. It can reason over text you provide in an isolated session. It has no access to files or external tools.</p>
     <p id="status" role="status">Checking your account…</p>
     <a class="action" id="login" href="/auth/github?returnTo=%2Fagents" hidden>Sign in with GitHub</a>
-    <p id="setup" hidden>In Smithers settings, open <strong>Your model</strong> and activate an API connection for your agent model. Reload this page when ready. <a href="/docs/settings/" target="_blank" rel="noreferrer">Model setup guide</a></p>
+    <form id="setup" autocomplete="off" hidden>
+      <h2>Connect your first model</h2>
+      <p>Use your own API account. Smithers encrypts the key for your account. Connecting makes no model call. Running tasks may incur provider charges.</p>
+      <label for="provider">Provider</label>
+      <select id="provider"><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option></select>
+      <label>Model ID (optional)<input id="model" maxlength="200" placeholder="Use the Smithers default for this provider" spellcheck="false" autocapitalize="none"></label>
+      <label>API key<input id="api-key" type="password" autocomplete="off" spellcheck="false" required maxlength="16384"></label>
+      <button id="connect" type="submit">Connect model</button>
+      <p>Already have a connection? This form leaves existing connections unchanged. <a href="/docs/settings/" target="_blank" rel="noreferrer">Model setup guide</a></p>
+    </form>
     <section id="workspace" hidden>
       <p id="identity"></p>
       <label>Saved agent<select id="profiles"></select></label>
