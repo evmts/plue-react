@@ -168,14 +168,14 @@ describe("flowsFor", () => {
   })
 })
 
-test("smithersai/smithers' own factory.json starts the gate on main, on merge-queue candidates and on every pull request", () => {
+test("the repository projects CI and gate on main and PRs, and only gate on merge-queue branches", () => {
   // The projection FACTORY.ts writes (`S.Factory`'s `triggers`), read as the webhook reads it on the default branch.
   const source = readFileSync(new URL("../../../../.smithers/factory.json", import.meta.url), "utf8")
   const triggers = Triggers.triggersOf(source)
-  expect(Triggers.flowsFor(triggers, push("main"))).toEqual(["gate"])
+  expect(Triggers.flowsFor(triggers, push("main"))).toEqual(["ci", "gate"])
   expect(Triggers.flowsFor(triggers, push("gate/stack-1"))).toEqual(["gate"])
-  expect(Triggers.flowsFor(triggers, pull("main"))).toEqual(["gate"])
-  expect(Triggers.flowsFor(triggers, pull("main", "synchronize"))).toEqual(["gate"])
+  expect(Triggers.flowsFor(triggers, pull("main"))).toEqual(["ci", "gate"])
+  expect(Triggers.flowsFor(triggers, pull("main", "synchronize"))).toEqual(["ci", "gate"])
   expect(Triggers.flowsFor(triggers, push("feature/x"))).toEqual([])
   expect(Triggers.flowsFor(triggers, push(null, "v1.0.0"))).toEqual([])
 
@@ -200,11 +200,22 @@ test("smithersai/smithers' own factory.json starts the gate on main, on merge-qu
       catchUp: "none",
       maxCatchUp: 0,
     },
+    {
+      on: "cron",
+      flow: "canary",
+      title: "Always-On 5-Minute Canary",
+      cron: "*/5 * * * *",
+      timezone: "UTC",
+      overlap: "skip",
+      catchUp: "none",
+      maxCatchUp: 0,
+    },
   ])
   expect(Triggers.manualFlows(triggers)).toEqual([
     { name: "landing-check", title: "Check landing readiness" },
     { name: "gardening", title: "Run Daily Gardening" },
     { name: "docs-freshness", title: "Run Docs Freshness" },
+    { name: "canary", title: "Run Always-On Canary" },
   ])
 })
 
