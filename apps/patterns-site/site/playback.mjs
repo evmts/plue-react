@@ -1,3 +1,5 @@
+import { liveDefinition } from "./live.mjs"
+import { liveModes, runLive } from "./live-play.mjs"
 import { caption, problem, walk } from "./flow.mjs"
 import { esc, icon } from "./icons.mjs"
 import { cached } from "./local-model.mjs"
@@ -78,7 +80,8 @@ export function openRun(flow, notify, download) {
   const dialog = document.querySelector("#playback")
   const find = selector => dialog.querySelector(selector)
   const nodes = [flow.trigger, ...walk(flow.steps)]
-  const modelSteps = nodes.some(s => ["agent", "output", "parallel", "branch", "repeat"].includes(s.kind))
+  const live = liveDefinition(flow)
+  const modelSteps = !live && nodes.some(s => ["agent", "output", "parallel", "branch", "repeat"].includes(s.kind))
   const conditions = nodes.some(s => ["branch", "repeat"].includes(s.kind))
   const t = flow.trigger
   const named = t.inputs ?? []
@@ -87,9 +90,9 @@ export function openRun(flow, notify, download) {
     <div id="run-setup">
       <p class="muted">${esc(flow.name)} · ${esc(caption(t))}</p>
       ${named.map(item => `<label>${esc(item.label)}<input data-run-input="${esc(item.key)}" required maxlength="12000" autocomplete="off"></label>`).join("")}
-      <label for="run-input">Trigger input${named.length ? " (optional)" : ""}</label>
-      <textarea id="run-input" maxlength="12000" rows="${named.length ? 3 : 5}" ${named.length ? "" : "autofocus"} placeholder="${esc(t.kind === "pull" ? "Paste a pull request and diff…" : t.kind === "push" ? "Paste pushed commits…" : t.text)}"></textarea>
-      <p class="muted">This runs once with your input. Tool blocks pause for results you supply. No external actions run.</p>
+      <label for="run-input">${live?.label ?? "Trigger input"}${named.length ? " (optional)" : ""}</label>
+      <textarea id="run-input" maxlength="${live?.maxLength ?? 12000}" rows="${live ? 2 : named.length ? 3 : 5}" ${named.length ? "" : "autofocus"} placeholder="${esc(t.kind === "pull" ? "Paste a pull request and diff…" : t.kind === "push" ? "Paste pushed commits…" : t.text)}"></textarea>
+      ${live ? liveModes() : '<p class="muted">This runs once with your input. Tool blocks pause for results you supply. No external actions run.</p>'}
       ${conditions ? '<label class="check"><input type="checkbox" id="manual-paths"> Choose paths and loop decisions myself</label>' : ""}
       ${modelSteps ? executionModes() : ""}
     </div>
@@ -104,10 +107,11 @@ export function openRun(flow, notify, download) {
   const trace = find("#trace"), status = find("#run-status"), setup = find("#run-setup")
   const start = find("#start-run"), stop = find("#stop-run"), input = find("#run-input")
   const rows = new Map(), events = []
-  let controller, mode = "local"
+  let controller, receipt, mode = live ? "browser" : "local"
   const apiFields = ["url", "model", "key"]
   const apiSettings = () => Object.fromEntries(apiFields.map(key => [key, find("#api-" + key).value.trim()]))
   function switchMode(next) {
+    if (mode === "cloud" && next !== "cloud") find("#cloud-token").value = ""
     mode = next
     status.textContent = ""
     for (const button of setup.querySelectorAll("[data-run-mode]")) {
@@ -118,10 +122,10 @@ export function openRun(flow, notify, download) {
     }
     if (conditions) find("#manual-paths").parentElement.hidden = mode === "dry"
   }
+  for (const button of setup.querySelectorAll("[data-run-mode]")) {
+    button.onclick = () => switchMode(button.dataset.runMode)
+  }
   if (modelSteps) {
-    for (const button of setup.querySelectorAll("[data-run-mode]")) {
-      button.onclick = () => switchMode(button.dataset.runMode)
-    }
     find("#try-dry").onclick = () => {
       switchMode("dry")
       find("[data-run-mode=dry]").focus()
@@ -183,6 +187,7 @@ export function openRun(flow, notify, download) {
     trace.replaceChildren()
     rows.clear()
     events.length = 0
+    receipt = undefined
     status.textContent = ""
     start.hidden = setup.hidden = false
     find(".foot").hidden = stop.hidden = true
@@ -204,6 +209,15 @@ export function openRun(flow, notify, download) {
       status.textContent = "Enter trigger input."
       return input.focus()
     }
+    if (live && mode === "cloud") {
+      const workspace = find("#cloud-workspace")
+      const token = find("#cloud-token")
+      const validWorkspace = /^cloud-[a-zA-Z0-9_-]{1,120}$/.test(workspace.value.trim())
+      if (!validWorkspace || !token.value.trim()) {
+        status.textContent = "Enter your running Cloud workspace ID and token."
+        return (validWorkspace ? token : workspace).focus()
+      }
+    }
     const api = mode === "api" ? apiSettings() : null
     const invalidUrl = api && (!/^https?:\/\//i.test(api.url) || !find("#api-url").checkValidity())
     if (api && (invalidUrl || !api.model)) {
@@ -217,10 +231,21 @@ export function openRun(flow, notify, download) {
     stop.hidden = false
     status.textContent = "Running…"
     try {
+      if (live && mode !== "dry") {
+        const host = mode === "cloud" ? "Smithers Cloud" : "This browser"
+        emit({ step: t, status: "done", text: input.value.trim() })
+        emit({ step: flow.steps[0], status: "running", text: host })
+        receipt = await runLive(live, input.value, mode, dialog, signal)
+        signal.throwIfAborted()
+        emit({ step: flow.steps[0], status: "done", text: host + " · " + receipt.executionId })
+        emit({ step: flow.steps.at(-1), status: "done", text: receipt.result })
+        status.textContent = "Completed · " + host
+        return
+      }
       const { execute } = await import("./smithers-runtime.mjs")
       const result = await play(flow, input.value, { signal, emit, ask, execute,
         mode, inputs, api, runModelStep,
-        stepThrough: mode === "dry" && find("#step-through").checked,
+        stepThrough: mode === "dry" && !!find("#step-through")?.checked,
         manual: !!find("#manual-paths")?.checked, cache: mode === "local" && !!find(".cache")?.checked })
       if (signal.aborted) return
       status.textContent = "Completed"
@@ -229,7 +254,10 @@ export function openRun(flow, notify, download) {
       if (mode !== "dry") final.querySelector("div").textContent = safeText(result)
       final.scrollIntoView({ block: "nearest" })
     } catch (e) {
-      status.textContent = signal.aborted ? "Stopped" : safeText(String(e?.message ?? e))
+      status.textContent = signal.aborted
+        ? mode === "cloud" ? "Stopped waiting. Check the workspace." : "Stopped"
+        : safeText(String(e?.message ?? e))
+      if (live && mode !== "dry" && !signal.aborted) emit({ step: flow.steps[0], status: "failed", text: status.textContent })
     } finally {
       controller.abort()
       if (!dialog.contains(start)) return
@@ -247,7 +275,7 @@ export function openRun(flow, notify, download) {
   stop.onclick = () => controller?.abort()
   find("#another-run").onclick = () => { reset(); input.focus() }
   find("#save-run").onclick = () => download(JSON.stringify({
-    flow: flow.name, status: status.textContent, events
+    flow: flow.name, status: status.textContent, events, receipt
   }, null, 2), "run.json", "application/json")
   find(".heading button").onclick = () => dialog.close()
   dialog.onclose = () => {
@@ -255,6 +283,12 @@ export function openRun(flow, notify, download) {
     controller?.abort()
     reset()
     dialog.replaceChildren()
+  }
+  if (live) {
+    // Warm the local engine as soon as Play opens. No input leaves the tab.
+    void import("./smithers-runtime.mjs").then(() => {
+      setup.dataset.runtime = "ready"
+    }, () => { setup.dataset.runtime = "unavailable" })
   }
   dialog.showModal()
   find("[data-run-input]")?.focus()

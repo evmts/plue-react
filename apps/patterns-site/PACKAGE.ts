@@ -67,6 +67,8 @@ const links = Smithers.NodeTest({
     Smithers.file("//apps/patterns-site/code-mode.mjs"),
     Smithers.file("//apps/patterns-site/session-core.mjs"),
     Smithers.file("//apps/patterns-site/worker-handler.mjs"),
+    Smithers.file("//apps/patterns-site/cloud-run.mjs"),
+    Smithers.glob("//apps/patterns-site/live/*.ts"),
     ...linked
   ]
 }).provide(sitePackage.apiReferenceSources)

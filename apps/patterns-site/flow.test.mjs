@@ -564,3 +564,20 @@ test("CLI supports --ts, --install, and --from-skill", () => {
   assert.equal(round.name, flow.name)
   assert.equal(round.steps.length, flow.steps.length)
 })
+
+test("only the exact live outline gets the executable TypeScript export", () => {
+  const flow = pattern("Simple workflow")
+  const source = readFileSync(new URL("./live/simple-workflow.ts", import.meta.url), "utf8")
+  assert.equal(exportTypeScript(roundtrip(flow)), source)
+  assert.match(source, /Greet\.toLayer\(/)
+  for (const edit of [
+    f => { f.steps[0].text = "Different request" },
+    f => { f.steps.pop() },
+    f => { f.trigger.inputs = [{ key: "extra", label: "Extra" }] },
+    f => { f.steps[1].key = "changed" }
+  ]) {
+    const draft = roundtrip(flow)
+    edit(draft)
+    assert.doesNotMatch(exportTypeScript(draft), /Greet\.toLayer\(/)
+  }
+})

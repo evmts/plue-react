@@ -100,3 +100,16 @@ export async function execute(steps, input, action, signal, initialValues = {}) 
   const result = await Effect.runPromise(program.execute({ id: crypto.randomUUID() }).pipe(Effect.provide(layer)), { signal })
   return JSON.parse(result).value
 }
+
+// Both the browser and a Smithers Cloud workspace import this bundle.
+import { liveRequest } from "./site/live-request.mjs"
+import { run as greet } from "./live/simple-workflow.ts"
+
+export async function runCatalog(id, input, signal) {
+  const request = liveRequest(id, input)
+  signal?.throwIfAborted()
+  switch (request.id) {
+    case "simple-workflow": return greet(request.input, signal)
+    default: throw new Error("Unknown flow.")
+  }
+}

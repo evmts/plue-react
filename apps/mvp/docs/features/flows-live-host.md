@@ -1,0 +1,58 @@
+# Run an installed catalog example
+
+Open [Simple workflow](https://flows.smithers.sh/?pattern=simple-workflow) and choose **Play**.
+Enter a name, such as Ada. Select **This browser** and **Start run**.
+The greeting is `Hello, Ada.`. Expand Greet for the execution ID.
+**Save run** downloads the result, host and execution ID.
+
+The browser downloads the Smithers runtime when you open Play. Once loaded,
+the example needs no server, model, account or key. Its engine runs in memory.
+Reloading the page discards that engine. Save a receipt before closing the tab.
+
+**Smithers Cloud** uses an existing running Cloud workspace, subject to its
+normal billing and access controls. Copy the workspace ID and a delegated
+Smithers token from the signed-in workspace's agent connection. Use only a
+workspace you trust. The input reaches that workspace as command data.
+The Flows worker forwards the bearer token to Smithers for this request.
+It does not put the token in the command, draft or receipt. The session
+continues until you stop it in [Cloud](https://smithers.sh/cloud).
+Stopping playback stops waiting for the result. The remote command has a
+25-second limit. A runtime change during deployment can cause a digest
+mismatch. Reload the editor and check the workspace before retrying.
+
+The installed program handles the original catalog definition. Editing
+instructions or adding blocks switches the draft back to the general
+[editor](patterns-studio.md). Dry runs remain previews. The TypeScript
+export of the installed example includes the action layer and a `run`
+function. The Markdown skill is a set of instructions.
+
+## Reproduce from a workspace with dependencies installed
+
+```sh
+cd apps/patterns-site
+node build.mjs
+printf 'Ada\n' | node run-catalog.mjs simple-workflow
+node --test flow.test.mjs links.test.mjs mcp.test.mjs live.test.mjs
+node --test browser.test.mjs mcp-browser.test.mjs
+```
+
+The browser test disconnects the network after loading the engine and checks
+two independent receipts. The runner test uses a local HTTP server and a
+separate Node process. It also checks that a different digest blocks execution.
+Testing the deployed Cloud boundary separately requires a running workspace.
+Verify that **Save run** includes the workspace, a new execution ID, duration
+and the same greeting. Never include the token in a screenshot or run report.
+
+## Implementation
+
+[Smithers libraries](../../../../docs/libraries.md) provides the flow,
+action, plan and engine APIs. A captured plan runs the same typed program
+in both hosts. The Cloud worker accepts an allowlisted ID and validated
+data, computes a digest from its own deployed asset, and submits a fixed
+Node launcher to the same authorized workspace execution path used by
+Smithers CI. The workspace verifies the bundle before importing it.
+
+[Browser receipt](flows-evidence/simple-workflow/run.json) ·
+[Desktop](flows-evidence/simple-workflow/browser.png) ·
+[Mobile](flows-evidence/simple-workflow/mobile.png) ·
+[Cloud setup](flows-evidence/simple-workflow/cloud.png)

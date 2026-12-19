@@ -1,0 +1,29 @@
+{
+  "flow": "Simple workflow",
+  "status": "Completed · This browser",
+  "events": [
+    {
+      "index": 0,
+      "name": "Start",
+      "status": "done",
+      "text": "Ada"
+    },
+    {
+      "index": 1,
+      "name": "Greet",
+      "status": "done",
+      "text": "This browser · 72e6793f-7af2-4c22-968e-6599ea3f47bb"
+    },
+    {
+      "index": 2,
+      "name": "Greeting",
+      "status": "done",
+      "text": "Hello, Ada."
+    }
+  ],
+  "receipt": {
+    "host": "browser",
+    "executionId": "72e6793f-7af2-4c22-968e-6599ea3f47bb",
+    "result": "Hello, Ada."
+  }
+}

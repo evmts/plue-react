@@ -207,7 +207,7 @@ export const recipes = {
     use("Evaluation harness", "Evaluate the patch against the benchmark's held-out tests."), result("Score", "Report the score and failed cases.")),
   "MCP as integration": input("An authorized MCP server and task.", use("MCP", "List the available permitted tools."),
     task("Choose tool", "Propose the least privileged tool and arguments."), ask("Approve the exact tool call."), use("MCP", "Execute only the approved call.")),
-  "Simple workflow": input("A name to greet.", task("Greet", "Write a one-sentence greeting using the supplied name."), result("Greeting", "Return the greeting verbatim.")),
+  "Simple workflow": input("A name to greet.", use("Smithers", "Return “Hello, {name}.” with the supplied name.", "Greet"), result("Greeting", "Return the greeting verbatim.")),
   "Subflow multi-output": input("A parent request and registered child flow.", use("Child flow", "Run the child and collect its typed result."),
     parallelWork("Read outputs", ["Draft", "Stats", "Decision"], "Extract the named field from the child result."), report()),
   "Chat log repro": input("A redacted, user-supplied transcript.", task("Decode", "Turn the transcript into ordered read-only conversation entries."),

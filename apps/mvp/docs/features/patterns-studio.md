@@ -1,6 +1,6 @@
 # Build a workflow in Smithers Flows
 
-Open [Smithers Flows](https://patterns.smithers.sh), choose **New flow** or a template,
+Open [Smithers Flows](https://flows.smithers.sh), choose **New flow** or a template,
 and name the flow. Choose a trigger, then drag steps onto a connector or a block.
 Dropping on a block inserts after it. The **+** buttons also work by keyboard
 or touch. Select a block to edit its instructions, move it with its contents,
@@ -91,8 +91,8 @@ named inputs, fill in each value. Additional freeform input is optional.
 The canvas marks the active steps. Expand a row to see the result.
 **Choose paths and loop decisions myself** overrides the model
 for routing. Approval requires a person's decision. Declining stops the run.
-For a tool block, run the authorized tool separately and paste its result.
-The editor has no shell, repository connection or publishing permissions.
+For an unbound tool block, run the authorized tool separately and paste its result.
+[Installed examples](flows-live-host.md) offer browser and Smithers Cloud execution.
 
 **Dry run (instant)** previews each resolved prompt without downloading a
 model. Choose paths yourself. Enable **Pause on model steps** to edit the

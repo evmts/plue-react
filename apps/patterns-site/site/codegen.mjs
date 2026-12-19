@@ -1,3 +1,5 @@
+import { liveDefinition } from "./live.mjs"
+import { sources as liveSources } from "./live-sources.mjs"
 // Compiles a validated Patterns flow into idiomatic Smithers TypeScript,
 // copy-paste per-agent install commands, and a ready-to-unzip skill archive.
 import { binding, formatHint, lanes, problem, skillName, walk } from "./flow.mjs"
@@ -152,6 +154,8 @@ export function exportTypeScript(flow) {
   const error = problem(flow)
   if (error) throw new Error(error)
 
+  const definition = liveDefinition(flow)
+  if (definition) return liveSources[definition.id]
   const slug = skillName(flow.name)
   const flowIdent = pascalCase(flow.name, "Workflow")
   const triggerRow = binding(flow)
