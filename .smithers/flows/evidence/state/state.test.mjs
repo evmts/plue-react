@@ -873,3 +873,131 @@ test('refreshing the same attempt upgrades a prior receipt without links using t
   assert.deepEqual(fresh.evidence[0].references, prior.references)
   assert.equal(stored.at, epoch)
 })
+
+const active = { ...run, status: 'in_progress' }
+const earlier = { ...active, id: 41, run_attempt: 3, head_sha: 'a'.repeat(40) }
+function concurrentRuns(rows, total, lookup, limit = 2) {
+  const calls = []
+  const source = githubWorkflow(info('ci'), async (url, signal) => {
+    calls.push(url)
+    if (url.includes('/workflows/')) return Response.json({ total_count: total, workflow_runs: rows })
+    return lookup(url, signal)
+  }, { ...workflowSpec, activity: 'in_progress', activityLimit: limit }, now)
+  return { calls, reader: createReader(options([source])) }
+}
+
+test('other active attempts keep their own SHA, timing and links separate from the newest failure', async () => {
+  const { reader, calls } = concurrentRuns([active, earlier], 9, async url => {
+    if (url.includes('/42/attempts/2/')) return Response.json({ total_count: 1, jobs: [job] })
+    return Response.json({ total_count: 1, jobs: [{
+      ...job, run_id: 41, run_attempt: 3, head_sha: earlier.head_sha, status: 'in_progress', conclusion: null,
+      steps: [{ name: 'Build', status: 'in_progress', started_at: '2025-12-31T23:45:00Z', conclusion: null }]
+    }] })
+  })
+  const result = await answer(reader)
+  assert.equal(result.verdict, 'unknown')
+  const [row] = result.evidence
+  assert.equal(row.subject, active.head_sha)
+  assert.match(row.detail, /Newest of 9 matching runs .*Build failed/)
+  assert.doesNotMatch(row.detail, /15 min/)
+  assert.deepEqual(row.references, [
+    { label: 'Failed job · Build', url: 'https://github.com/example/team/actions/runs/42/job/7' },
+    { label: 'Also running · aaaaaaaaaa · Build running since 2025-12-31T23:45:00Z (15 min)',
+      url: 'https://github.com/example/team/actions/runs/41/attempts/3' }
+  ])
+  assert.match(calls[0], /per_page=2&event=push&status=in_progress$/)
+  assert.ok(calls[2].endsWith('/runs/41/attempts/3/jobs?per_page=50'))
+  assert.deepEqual(await answer(reader), result)
+  assert.equal(calls.length, 3)
+  assert.doesNotMatch(JSON.stringify(result), /host\.invalid|do not echo/)
+})
+
+test('parallel job reads share a deadline and a missing sibling page cannot erase primary evidence', async () => {
+  for (const wrong of [true, false]) {
+    const signals = []
+    let resume
+    const pending = new Promise(resolve => { resume = resolve })
+    const { reader } = concurrentRuns([active, earlier], 2, async (url, signal) => {
+      signals.push(signal)
+      if (url.includes('/42/')) return pending
+      resume(Response.json({ total_count: 1, jobs: [job] }))
+      if (wrong) return Response.json({ total_count: 1, jobs: [job] })
+      throw new Error('do not echo')
+    })
+    const result = await answer(reader)
+    assert.equal(signals.length, 2)
+    assert.equal(signals[0], signals[1])
+    assert.match(result.headline, /Build failed/)
+    assert.equal(result.evidence[0].references[1].label, 'Also running · aaaaaaaaaa · Job detail unavailable')
+    assert.doesNotMatch(JSON.stringify(result), /do not echo/)
+  }
+})
+
+test('a bounded activity list validates every identity before any job request', async () => {
+  for (const activityLimit of [0, 1.5, 6, '2', null]) {
+    assert.throws(() => concurrentRuns([], 0, null, activityLimit), /Invalid workflow selector/)
+  }
+  assert.throws(() => actions({}, run, { ...workflowSpec, activityLimit: 3 }), /Invalid workflow selector/)
+  for (const invalid of [active, null, { ...earlier, run_attempt: 0 }, { ...earlier, head_repository: {} },
+    { ...earlier, head_branch: 'other' }, { ...earlier, status: 'queued' }, { ...earlier, conclusion: 'success' }]) {
+    const { reader, calls } = concurrentRuns([active, invalid], 2, null)
+    assert.equal((await answer(reader)).evidence[0].status, 'unavailable')
+    assert.equal(calls.length, 1)
+  }
+  for (const [rows, total] of [[[active], 2], [[active, earlier], 1], [[active, earlier], 0]]) {
+    const { reader, calls } = concurrentRuns(rows, total, null)
+    assert.equal((await answer(reader)).evidence[0].status, 'unavailable')
+    assert.equal(calls.length, 1)
+  }
+})
+
+test('a full page of failures has priority over extra workflow links', async () => {
+  const { reader } = concurrentRuns([active, earlier], 2, async url => {
+    const jobs = url.includes('/42/') ? Array.from({ length: 50 }, (_, i) => ({ ...job, id: i + 1 })) : []
+    return Response.json({ total_count: jobs.length, jobs })
+  })
+  const [row] = (await answer(reader)).evidence
+  assert.equal(row.status, 'pending')
+  assert.equal(row.references.length, 50)
+  assert.ok(row.references.every(ref => ref.url.includes('/runs/42/job/')))
+  assert.match(row.detail, /Newest of 2 matching runs/)
+})
+
+test('queued attempts preserve order and report partial job coverage without exposing unapproved labels', async () => {
+  const rows = [run, { ...earlier, status: 'queued' }, { ...run, id: 40 }]
+  const source = githubWorkflow(info('ci'), async url => {
+    if (url.includes('/workflows/')) return Response.json({ total_count: 3, workflow_runs: rows })
+    const jobs = url.includes('/41/') ? Array.from({ length: 50 }, (_, i) => ({
+      ...job, id: i + 1, run_id: 41, run_attempt: 3, head_sha: earlier.head_sha, conclusion: 'success'
+    })) : []
+    return Response.json({ total_count: jobs.length ? 53 : 0, jobs })
+  }, { ...workflowSpec, activity: 'queued', activityLimit: 5 }, now)
+  const [row] = (await answer(createReader(options([source])))).evidence
+  assert.equal(row.references.length, 2)
+  assert.match(row.references[0].label, /^Also queued · a{10} · First 50 of 53/)
+  assert.match(row.references[1].label, /^Also queued · b{10} · No jobs reported$/)
+  assert.doesNotMatch(JSON.stringify(row), /host\.invalid|do not echo/)
+})
+
+test('longest approved step fits a sibling link and a later refresh drops completed siblings', async () => {
+  const label = 'x'.repeat(64)
+  let at = epoch
+  const source = githubWorkflow(info('ci'), async url => {
+    const rows = at === epoch ? [active, earlier] : [active]
+    if (url.includes('/workflows/')) return Response.json({ total_count: rows.length, workflow_runs: rows })
+    if (url.includes('/42/')) return Response.json({ total_count: 0, jobs: [] })
+    return Response.json({ total_count: 1, jobs: [{
+      ...job, run_id: 41, run_attempt: 3, head_sha: earlier.head_sha, name: label, status: 'in_progress', conclusion: null,
+      steps: [{ name: label, status: 'in_progress', started_at: '2000-01-01T00:00:00Z', conclusion: null }]
+    }] })
+  }, { ...workflowSpec, jobs: [label], steps: [label], activity: 'in_progress', activityLimit: 5 }, () => at)
+  const reader = createReader({ ...options([source]), now: () => at })
+  const [row] = (await answer(reader)).evidence
+  const [reference] = row.references
+  assert.match(reference.label, /x{64} running since 2000-01-01/)
+  assert.ok(reference.label.length <= 160)
+  at++
+  const fresh = await answer(reader, true)
+  assert.equal(fresh.evidence[0].references, undefined)
+  assert.doesNotMatch(JSON.stringify(await answer(reader)), /Also running|41\/attempts/)
+})

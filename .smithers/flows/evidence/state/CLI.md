@@ -160,6 +160,15 @@ Set `activity` to `"queued"` or `"in_progress"` to inspect the newest run in
 that state. The summary reports when more runs match. Keep these views separate
 from release gates. An empty queue passes the queue check without a revision.
 
+When multiple runs can overlap, set `activityLimit` alongside `activity`.
+The default is one. A limit of five inspects up to five matching attempts in
+parallel under the same deadline. The subject, verdict and counts still refer
+to the newest run. Other attempts appear as **Also running** or **Also queued**
+in the evidence links with their own revision and a recognized step when
+available. A failed detail read leaves the attempt link intact. The first
+50 references fit, with the newest run's failure links taking priority.
+The host must allow the matching `per_page` value for this workflow query.
+
 The [reader](State.ts) accepts up to 32 required sources per topic. Independent
 reads run concurrently. Set `timeoutMs` to bound each read (default 8 seconds).
 Return a short detail, the original timestamp in Unix milliseconds, and one of
