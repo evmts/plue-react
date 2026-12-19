@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-223 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+224 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -42,6 +42,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📝 Documentation
 
+- format the GitHub workflow example in the state reader guide ([a6ef8e8161](https://github.com/smithersai/smithers/commit/a6ef8e81612ec1e537f7d4ed7f1a54e07ac4d5ef))
 - align preview installs and verify the generated coding flow before use ([0589c4d33d](https://github.com/smithersai/smithers/commit/0589c4d33d0ec746ca11150e295cbf75085532a0))
 
 ### 🧹 Chores
