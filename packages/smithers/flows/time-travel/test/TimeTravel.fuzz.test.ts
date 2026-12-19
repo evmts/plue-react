@@ -16,6 +16,7 @@ import {
   Arbitrary,
   Cause,
   Clock,
+  type Context,
   Duration,
   Effect,
   Exit,
@@ -3725,210 +3726,229 @@ describe("@smthrs/time-travel fuzz suite", () => {
           secondGeneration: Schema.Boolean
         })
       )
-      await runFuzz(
-        arb,
-        ({ memFailAt, childOwnerMatches, secondGeneration }) =>
-          Effect.gen(function*() {
-            const owner = makeOwner("ms", 400)
-            const childOwner = makeOwner("ms-c", 401)
-            const wrongChildOwner = makeOwner("ms-w", 402)
-            const frame = { lineageId: "r/root", seq: 0 }
+      // A database belongs to the whole property. Each execution, including
+      // shrink attempts, gets a distinct run tree and effect identity.
+      type Database = Layer.Success<typeof TestDatabase.layer>
+      let serial = 0
+      const exercise = (db: Context.Context<Database>, sqlStore: TimeTravelStore.Service) =>
+        runFuzz(
+          arb,
+          ({ memFailAt, childOwnerMatches, secondGeneration }) =>
+            Effect.gen(function*() {
+              const owner = makeOwner("ms", 400)
+              const childOwner = makeOwner("ms-c", 401)
+              const wrongChildOwner = makeOwner("ms-w", 402)
+              const frame = { lineageId: "r/root", seq: 0 }
 
-            // 1. MemoryTimeTravelStore failAt, append duplicate, layer, rebinding with cancel-requested cutoff
-            const failStore = MemoryTimeTravelStore.make({
-              records: [makePlainRecord("r", "r/root", 0)],
-              failAt: memFailAt
-            })
-            const callForFail = memFailAt === "recordSnapshot"
-              ? failStore.recordSnapshot({ runId: "r", frame, changeId: "c" })
-              : memFailAt === "writeAudit"
-              ? failStore.writeAudit({ id: "a", runId: "r", frame, status: "in_progress" })
-              : memFailAt === "updateAudit"
-              ? failStore.updateAudit("a", { status: "completed" })
-              : memFailAt === "archiveAndTruncate:start"
-              ? failStore.archiveAndTruncate("r", frame, [], owner)
-              : memFailAt === "nextForkId"
-              ? failStore.nextForkId("r", frame)
-              : memFailAt === "renewForkIntent"
-              ? failStore.renewForkIntent("c")
-              : memFailAt === "abandonForkIntents"
-              ? failStore.abandonForkIntents(100)
-              : memFailAt === "forgetForkIntent"
-              ? failStore.forgetForkIntent("c", 1)
-              : memFailAt === "createFork:start"
-              ? failStore.createFork("r", frame)
-              : failStore.recordReceipt({ id: "rc", auditId: "a", effectId: "e", receipt: {} })
-            const fErr = yield* Effect.flip(callForFail)
-            if (fErr.code !== "unknown") return false
+              // 1. MemoryTimeTravelStore failAt, append duplicate, layer, rebinding with cancel-requested cutoff
+              const failStore = MemoryTimeTravelStore.make({
+                records: [makePlainRecord("r", "r/root", 0)],
+                failAt: memFailAt
+              })
+              const callForFail = memFailAt === "recordSnapshot"
+                ? failStore.recordSnapshot({ runId: "r", frame, changeId: "c" })
+                : memFailAt === "writeAudit"
+                ? failStore.writeAudit({ id: "a", runId: "r", frame, status: "in_progress" })
+                : memFailAt === "updateAudit"
+                ? failStore.updateAudit("a", { status: "completed" })
+                : memFailAt === "archiveAndTruncate:start"
+                ? failStore.archiveAndTruncate("r", frame, [], owner)
+                : memFailAt === "nextForkId"
+                ? failStore.nextForkId("r", frame)
+                : memFailAt === "renewForkIntent"
+                ? failStore.renewForkIntent("c")
+                : memFailAt === "abandonForkIntents"
+                ? failStore.abandonForkIntents(100)
+                : memFailAt === "forgetForkIntent"
+                ? failStore.forgetForkIntent("c", 1)
+                : memFailAt === "createFork:start"
+                ? failStore.createFork("r", frame)
+                : failStore.recordReceipt({ id: "rc", auditId: "a", effectId: "e", receipt: {} })
+              const fErr = yield* Effect.flip(callForFail)
+              if (fErr.code !== "unknown") return false
 
-            const mem = MemoryTimeTravelStore.make({
-              records: [
-                makePlainRecord("r", "r/root", 0, EventTypes.runDecision, {
-                  state: { version: 1, flowName: "R", payload: {} }
-                }),
-                makePlainRecord("c", "c/root", 0, EventTypes.runDecision, {
-                  state: { version: 1, flowName: "C", payload: {} }
-                }),
-                makePlainRecord("c", "c/root", 1, EventTypes.runDecision, { decision: "cancel-requested" })
-              ],
-              edges: [{ parentRunId: "r", parentSeq: 0, childRunId: "c", kind: "child", attached: true }],
-              runStatuses: new Map([["r", "suspended"], ["c", "suspended"]])
-            })
-            // append + duplicate append -> throws invalid TimeTravelError synchronously
-            mem.append(makePlainRecord("r", "r/root", 1))
-            let dupThrewInvalid = false
-            try {
+              const mem = MemoryTimeTravelStore.make({
+                records: [
+                  makePlainRecord("r", "r/root", 0, EventTypes.runDecision, {
+                    state: { version: 1, flowName: "R", payload: {} }
+                  }),
+                  makePlainRecord("c", "c/root", 0, EventTypes.runDecision, {
+                    state: { version: 1, flowName: "C", payload: {} }
+                  }),
+                  makePlainRecord("c", "c/root", 1, EventTypes.runDecision, { decision: "cancel-requested" })
+                ],
+                edges: [{ parentRunId: "r", parentSeq: 0, childRunId: "c", kind: "child", attached: true }],
+                runStatuses: new Map([["r", "suspended"], ["c", "suspended"]])
+              })
+              // append + duplicate append -> throws invalid TimeTravelError synchronously
               mem.append(makePlainRecord("r", "r/root", 1))
-            } catch (err) {
-              dupThrewInvalid = err instanceof TimeTravelError.TimeTravelError && err.code === "invalid"
-            }
-            if (!dupThrewInvalid) return false
-            // missing audit update -> not_found
-            const missAudit = yield* Effect.flip(mem.updateAudit("missing-a", { status: "completed" }))
-            if (missAudit.code !== "not_found") return false
-            // override in memory -> not_found
-            const memOv = yield* Effect.flip(mem.createFork("r", frame, undefined, { stepKeyDigest: "s", result: 1 }))
-            if (memOv.code !== "not_found") return false
-            // rebinding with cancel-requested inbound cutoff in memory store
-            const rebFork = yield* mem.createFork("r", frame, undefined, undefined, {
-              payload: { p: 1 },
-              children: [{ from: "c", to: "c-fork", payload: { cp: 1 } }]
-            })
-            if (rebFork.runId.length === 0) return false
-            // existing childRunId -> invalid
-            const taken = yield* Effect.flip(mem.createFork("r", frame, "r"))
-            if (taken.code !== "invalid") return false
-            // MemoryTimeTravelStore.layer
-            const layerStore = yield* TimeTravelStore.TimeTravelStore.pipe(
-              Effect.provide(MemoryTimeTravelStore.layer())
-            )
-            if ((yield* layerStore.pendingAudits()).length !== 0) return false
+              let dupThrewInvalid = false
+              try {
+                mem.append(makePlainRecord("r", "r/root", 1))
+              } catch (err) {
+                dupThrewInvalid = err instanceof TimeTravelError.TimeTravelError && err.code === "invalid"
+              }
+              if (!dupThrewInvalid) return false
+              // missing audit update -> not_found
+              const missAudit = yield* Effect.flip(mem.updateAudit("missing-a", { status: "completed" }))
+              if (missAudit.code !== "not_found") return false
+              // override in memory -> not_found
+              const memOv = yield* Effect.flip(mem.createFork("r", frame, undefined, { stepKeyDigest: "s", result: 1 }))
+              if (memOv.code !== "not_found") return false
+              // rebinding with cancel-requested inbound cutoff in memory store
+              const rebFork = yield* mem.createFork("r", frame, undefined, undefined, {
+                payload: { p: 1 },
+                children: [{ from: "c", to: "c-fork", payload: { cp: 1 } }]
+              })
+              if (rebFork.runId.length === 0) return false
+              // existing childRunId -> invalid
+              const taken = yield* Effect.flip(mem.createFork("r", frame, "r"))
+              if (taken.code !== "invalid") return false
+              // MemoryTimeTravelStore.layer
+              const layerStore = yield* TimeTravelStore.TimeTravelStore.pipe(
+                Effect.provide(MemoryTimeTravelStore.layer())
+              )
+              if ((yield* layerStore.pendingAudits()).length !== 0) return false
 
-            // 2. SqlTimeTravelStore: standalone migrate, non-terminal attached childOwners fence, multi-gen archives, real SQL EffectBoundary settlement
-            const sqlOk = yield* Effect.gen(function*() {
-              yield* EngineMigrations.run
-              yield* SqlTimeTravelStore.migrate
-              const sql = yield* SqlClient.SqlClient
-              const sqlStore = yield* SqlTimeTravelStore.make
-              const nowMs = yield* Clock.currentTimeMillis
+              const sqlOk = yield* Effect.gen(function*() {
+                const id = "r-" + serial++
+                const child = id + "-child"
+                const boundary = id + "-eb"
+                const sqlFrame = { lineageId: id + "/root", seq: 0 }
+                const meta = JSON.stringify({ lineageId: sqlFrame.lineageId })
+                const sql = yield* SqlClient.SqlClient
+                const nowMs = yield* Clock.currentTimeMillis
 
-              yield* sql`
+                yield* sql`
                 INSERT INTO flows_runs
                   (run_id, status, created_at_ms, state_json, owner_host_id, owner_pid, owner_nonce, heartbeat_at_ms)
                 VALUES
-                  ('r', 'running', ${nowMs}, '{}', ${owner.hostId}, ${owner.pid}, ${owner.nonce}, ${nowMs}),
-                  ('c-live', 'running', ${nowMs}, '{}', ${childOwner.hostId}, ${childOwner.pid}, ${childOwner.nonce}, ${nowMs})
+                  (${id}, 'running', ${nowMs}, '{}', ${owner.hostId}, ${owner.pid}, ${owner.nonce}, ${nowMs}),
+                  (${child}, 'running', ${nowMs}, '{}', ${childOwner.hostId}, ${childOwner.pid}, ${childOwner.nonce}, ${nowMs})
               `
-              yield* sql`
+                yield* sql`
                 INSERT INTO flows_journal_events
                   (run_id, seq, event_id, source_id, source_seq, emitted_at_ms, event_type, payload_json, meta_json)
                 VALUES
-                  ('r', 0, 'r-0', 'src', 0, 0, ${EventTypes.runDecision}, '{"state":{"v":0}}', '{"lineageId":"r/root"}'),
-                  ('r', 1, 'r-1', 'src', 1, 0, ${EventTypes.attemptStarted}, '{"stepKeyDigest":"st","attempt":1}', '{"lineageId":"r/root"}'),
-                  ('c-live', 0, 'c-0', 'src', 0, 0, 't', '{}', '{"lineageId":"c/root"}')
+                  (${id}, 0, ${id + "-0"}, ${id}, 0, 0, ${EventTypes.runDecision}, '{"state":{"v":0}}', ${meta}),
+                  (${id}, 1, ${
+                  id + "-1"
+                }, ${id}, 1, 0, ${EventTypes.attemptStarted}, '{"stepKeyDigest":"st","attempt":1}', ${meta}),
+                  (${child}, 0, ${child + "-0"}, ${id}, 0, 0, 't', '{}', ${
+                  JSON.stringify({ lineageId: child + "/root" })
+                })
               `
-              yield* sql`
+                yield* sql`
                 INSERT INTO flows_attempts
                   (run_id, step_key_digest, attempt, state, started_at_ms, finished_at_ms, heartbeat_at_ms, outcome_json, meta_json)
                 VALUES
-                  ('r', 'st', 1, 'running', 0, NULL, 0, NULL, '{}')
+                  (${id}, 'st', 1, 'running', 0, NULL, 0, NULL, '{}')
               `
-              yield* sql`
+                yield* sql`
                 INSERT INTO flows_time_travel_edges (parent_run_id, parent_seq, child_run_id, kind, attached)
-                VALUES ('r', 1, 'c-live', 'child', 1)
+                VALUES (${id}, 1, ${child}, 'child', 1)
               `
 
-              const missingUpd = yield* Effect.flip(sqlStore.updateAudit("no-such-audit", { status: "completed" }))
-              if (missingUpd.code !== "not_found") return false
+                const missingUpd = yield* Effect.flip(sqlStore.updateAudit("no-such-audit", { status: "completed" }))
+                if (missingUpd.code !== "not_found") return false
 
-              const childMap = new Map([["c-live", childOwnerMatches ? childOwner : wrongChildOwner]])
-              const arch1 = yield* Effect.result(sqlStore.archiveAndTruncate("r", frame, [], owner, childMap))
-              if (!childOwnerMatches) {
-                if (!Result.isFailure(arch1) || arch1.failure.code !== "fence_lost") return false
-              } else {
-                if (!Result.isSuccess(arch1) || arch1.success.archived < 1) return false
-                if (!(yield* sqlStore.archivedAt("r", 1))) return false
-                if (!(yield* sqlStore.archivedAt("r", 1, 0))) return false
-                if (secondGeneration) {
-                  // Append another seq=1 and archive generation 1!
-                  yield* sql`
+                const childMap = new Map([[child, childOwnerMatches ? childOwner : wrongChildOwner]])
+                const arch1 = yield* Effect.result(sqlStore.archiveAndTruncate(id, sqlFrame, [], owner, childMap))
+                if (!childOwnerMatches) {
+                  if (!Result.isFailure(arch1) || arch1.failure.code !== "fence_lost") return false
+                } else {
+                  if (!Result.isSuccess(arch1) || arch1.success.archived < 1) return false
+                  if (!(yield* sqlStore.archivedAt(id, 1))) return false
+                  if (!(yield* sqlStore.archivedAt(id, 1, 0))) return false
+                  if (secondGeneration) {
+                    // Append another seq=1 and archive generation 1!
+                    yield* sql`
                     INSERT INTO flows_journal_events
                       (run_id, seq, event_id, source_id, source_seq, emitted_at_ms, event_type, payload_json, meta_json)
-                    VALUES ('r', 1, 'r-1-g2', 'src', 2, 0, 't', '{}', '{"lineageId":"r/root"}')
+                    VALUES (${id}, 1, ${id + "-1-g2"}, ${id}, 2, 0, 't', '{}', ${meta})
                   `
-                  const arch2 = yield* sqlStore.archiveAndTruncate("r", frame, [], owner)
-                  if (arch2.archived !== 1) return false
-                  if (!(yield* sqlStore.archivedAt("r", 1, 1))) return false
-                }
-              }
-
-              // Real SQL EffectBoundary.guard settlement + invalid description
-              yield* sql`INSERT INTO flows_runs (run_id, status, created_at_ms, state_json) VALUES ('r-eb', 'suspended', 0, '{}')`
-              const rs = yield* RunStore.make.pipe(Effect.provide(SqlConsensus.layer))
-              const ebExpected = { status: "suspended" as const, owner: null, heartbeatAtMs: null }
-              yield* rs.claim("r-eb", ebExpected, owner, 0)
-              yield* rs.activate("r-eb", owner, 0, ebExpected)
-              return yield* Effect.gen(function*() {
-                const realJournal = yield* Journal.Journal
-                const badDescErr = yield* Effect.flip(
-                  EffectBoundary.guard(
-                    {
-                      id: "",
-                      kind: "k",
-                      tier: "sealed",
-                      runId: "r-eb",
-                      lineageId: "r-eb/root",
-                      owner,
-                      sourceId: "eb-src",
-                      sourceSeq: 10
-                    },
-                    Effect.succeed("x")
-                  ).pipe(Effect.provideService(Journal.Journal, realJournal))
-                )
-                if (badDescErr.code !== "invalid") return false
-
-                // Real SQL ack-lost confirmation: succeeded commits, ack fails -> unknown conflicts -> confirms succeeded!
-                let droppedOnce = false
-                const ackLostJournal: Journal.Service = {
-                  ...realJournal,
-                  emitDurable: (input, holder) => {
-                    const status = (input.payload as { readonly effect: { readonly status: string } }).effect.status
-                    if (status === "succeeded" && !droppedOnce) {
-                      droppedOnce = true
-                      return realJournal.emitDurable(input, holder).pipe(
-                        Effect.andThen(
-                          Effect.fail(new Journal.JournalError({ code: "sink_failed", message: "ack lost" }))
-                        )
-                      )
-                    }
-                    return realJournal.emitDurable(input, holder)
+                    const arch2 = yield* sqlStore.archiveAndTruncate(id, sqlFrame, [], owner)
+                    if (arch2.archived !== 1) return false
+                    if (!(yield* sqlStore.archivedAt(id, 1, 1))) return false
                   }
                 }
-                const confirmed = yield* EffectBoundary.guard(
-                  {
-                    id: "eb-sql-1",
-                    kind: "mail.send",
-                    tier: "irreversible",
-                    runId: "r-eb",
-                    lineageId: "r-eb/root",
-                    owner,
-                    sourceId: "eb-src",
-                    sourceSeq: 20,
-                    idempotencyKey: "eb-ik-1"
-                  },
-                  Effect.succeed("confirmed-val")
-                ).pipe(Effect.provideService(Journal.Journal, ackLostJournal))
-                return confirmed === "confirmed-val"
-              }).pipe(
-                Effect.provide(
-                  SqlJournal.layer({ capacity: 16, overflow: "reject" }).pipe(Layer.provide(SqlConsensus.layer))
-                )
-              )
-            }).pipe(Effect.scoped, Effect.provide(TestDatabase.layer))
 
-            return sqlOk
-          }),
-        { seedOffset: 24, executions: sqlExecutions }
+                // Real SQL EffectBoundary.guard settlement + invalid description
+                yield* sql`INSERT INTO flows_runs (run_id, status, created_at_ms, state_json) VALUES (${boundary}, 'suspended', 0, '{}')`
+                const rs = yield* RunStore.make.pipe(Effect.provide(SqlConsensus.layer))
+                const ebExpected = { status: "suspended" as const, owner: null, heartbeatAtMs: null }
+                yield* rs.claim(boundary, ebExpected, owner, 0)
+                yield* rs.activate(boundary, owner, 0, ebExpected)
+                return yield* Effect.gen(function*() {
+                  const realJournal = yield* Journal.Journal
+                  const badDescErr = yield* Effect.flip(
+                    EffectBoundary.guard(
+                      {
+                        id: "",
+                        kind: "k",
+                        tier: "sealed",
+                        runId: boundary,
+                        lineageId: boundary + "/root",
+                        owner,
+                        sourceId: boundary + "-src",
+                        sourceSeq: 10
+                      },
+                      Effect.succeed("x")
+                    ).pipe(Effect.provideService(Journal.Journal, realJournal))
+                  )
+                  if (badDescErr.code !== "invalid") return false
+
+                  // Real SQL ack-lost confirmation: succeeded commits, ack fails -> unknown conflicts -> confirms succeeded!
+                  let droppedOnce = false
+                  const ackLostJournal: Journal.Service = {
+                    ...realJournal,
+                    emitDurable: (input, holder) => {
+                      const status = (input.payload as { readonly effect: { readonly status: string } }).effect.status
+                      if (status === "succeeded" && !droppedOnce) {
+                        droppedOnce = true
+                        return realJournal.emitDurable(input, holder).pipe(
+                          Effect.andThen(
+                            Effect.fail(new Journal.JournalError({ code: "sink_failed", message: "ack lost" }))
+                          )
+                        )
+                      }
+                      return realJournal.emitDurable(input, holder)
+                    }
+                  }
+                  const confirmed = yield* EffectBoundary.guard(
+                    {
+                      id: boundary + "-effect",
+                      kind: "mail.send",
+                      tier: "irreversible",
+                      runId: boundary,
+                      lineageId: boundary + "/root",
+                      owner,
+                      sourceId: boundary + "-src",
+                      sourceSeq: 20,
+                      idempotencyKey: boundary + "-key"
+                    },
+                    Effect.succeed("confirmed-val")
+                  ).pipe(Effect.provideService(Journal.Journal, ackLostJournal))
+                  return confirmed === "confirmed-val"
+                }).pipe(
+                  Effect.provide(
+                    SqlJournal.layer({ capacity: 16, overflow: "reject" }).pipe(Layer.provide(SqlConsensus.layer))
+                  )
+                )
+              }).pipe(Effect.scoped, Effect.provide(db))
+
+              return sqlOk
+            }),
+          { seedOffset: 24, executions: sqlExecutions }
+        )
+      await Effect.runPromise(
+        Effect.gen(function*() {
+          yield* EngineMigrations.run
+          yield* SqlTimeTravelStore.migrate
+          const store = yield* SqlTimeTravelStore.make
+          const db = yield* Effect.context<Database>()
+          yield* Effect.promise(() => exercise(db, store))
+        }).pipe(Effect.provide(TestDatabase.layer))
       )
     })
   })
