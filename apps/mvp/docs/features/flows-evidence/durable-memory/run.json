@@ -1,0 +1,35 @@
+{
+  "flow": "Durable memory",
+  "status": "Completed · This browser",
+  "events": [
+    {
+      "index": 0,
+      "name": "Start",
+      "status": "done",
+      "text": "{\"scope\":\"docs\",\"draft\":\"One step at a time.\"}"
+    },
+    {
+      "index": 1,
+      "name": "Recall",
+      "status": "done",
+      "text": "This browser · 075a1730-d25b-4f86-9b79-bf013d7df836"
+    },
+    {
+      "index": 2,
+      "name": "Count words",
+      "status": "done",
+      "text": "docs · 5 words"
+    },
+    {
+      "index": 3,
+      "name": "Retain",
+      "status": "done",
+      "text": "docs · 5 words\nPrevious best · none\nSaved best · 5"
+    }
+  ],
+  "receipt": {
+    "host": "browser",
+    "executionId": "075a1730-d25b-4f86-9b79-bf013d7df836",
+    "result": "docs · 5 words\nPrevious best · none\nSaved best · 5"
+  }
+}

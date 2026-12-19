@@ -34,7 +34,9 @@ export const definitions = [
   { id: "continue-as-new", name: "Continue-as-new", label: "Shipments with IDs and unit counts (JSON)", maxLength: 2048,
     sample: "[{\"id\":\"A\",\"units\":8},{\"id\":\"B\",\"units\":4},{\"id\":\"A\",\"units\":8},{\"id\":\"C\",\"units\":2}]" },
   { id: "durable-timer", name: "Durable timer", label: "Reminder in seconds and message (JSON)", maxLength: 2048,
-    sample: "{\"seconds\":1,\"message\":\"Take a break.\"}" }
+    sample: "{\"seconds\":1,\"message\":\"Take a break.\"}" },
+  { id: "durable-memory", name: "Durable memory", label: "Notebook (docs, news or journal) and draft (JSON)", maxLength: 2048,
+    sample: "{\"scope\":\"docs\",\"draft\":\"One step at a time.\"}" }
 ]
 
 export function liveRequest(id, input) {
