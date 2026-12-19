@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-235 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+237 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -32,6 +32,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 🐛 Bug fixes
 
+- **swebench:** invoke fixture scripts through Bash on Windows ([833bf1e8b9](https://github.com/smithersai/smithers/commit/833bf1e8b9dbc952a9132811ec27a8414636c796))
 - **ci:** resolve Turbo overrides against declared root tasks ([0221e1a9f5](https://github.com/smithersai/smithers/commit/0221e1a9f5f8f0d6fdd59946880cf76b86f6c4c1))
 - **build-cli:** preserve directory reads when strace resumes before the comma ([16bd380eda](https://github.com/smithersai/smithers/commit/16bd380eda79f11e398667de855bbd33a278d11d))
 - **database:** keep failed storage backends and test files visible in truncated CI logs ([3ff37907d1](https://github.com/smithersai/smithers/commit/3ff37907d1b220395a7cbf227e97f2c02efe294f))
@@ -58,6 +59,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- **test(kernel):** seed SQLite grant capacity in one transaction ([980707c5bc](https://github.com/smithersai/smithers/commit/980707c5bca5adce5c52c287a580913ad2662ceb))
 - **test(sandbox):** check native file creation under the caller's umask ([bd860501b8](https://github.com/smithersai/smithers/commit/bd860501b8594f08b7da0a519510aebda66a1f3f))
 - **test(sandbox):** exercise container conflicts and make upload fixtures deterministic ([13dc907de5](https://github.com/smithersai/smithers/commit/13dc907de5b40157bdba33fd2e58a99d88a9645b))
 - **test(engine-store):** cover waiting cursors and report interrupted matrix probes ([caee706c77](https://github.com/smithersai/smithers/commit/caee706c77551291c28b3140531e47e73cc34482))
