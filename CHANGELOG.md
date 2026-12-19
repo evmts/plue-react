@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-230 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+231 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -31,6 +31,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 🐛 Bug fixes
 
+- **build-cli:** preserve directory reads when strace resumes before the comma ([16bd380eda](https://github.com/smithersai/smithers/commit/16bd380eda79f11e398667de855bbd33a278d11d))
 - **database:** keep failed storage backends and test files visible in truncated CI logs ([3ff37907d1](https://github.com/smithersai/smithers/commit/3ff37907d1b220395a7cbf227e97f2c02efe294f))
 - **sandbox:** wait through the first clock tick when observing a running command ([f6b82c212b](https://github.com/smithersai/smithers/commit/f6b82c212b76e863ac355fb0619ddf1ef19d3525))
 - **sh:** keep sign-in returns local and verify terminal and storage behavior ([e025dfc036](https://github.com/smithersai/smithers/commit/e025dfc0363f3eb057a32c282b23184c0d4a3950))
