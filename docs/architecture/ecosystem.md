@@ -8,7 +8,7 @@ verified: 2026-12-18
 
 Smithers is a general-purpose platform for durable agent workflows, content-addressed build caching, and coding-factory automation. It works across languages, build systems, and repositories.
 
-This repository (`smithersai/smithers`) is the core monorepo. Companion repositories under `smithersai/*` provide the language layer, incremental CI workflows, VCS/sandbox coordination, and native terminal and browser runtime primitives.
+This repository (`smithersai/smithers`) is the core monorepo and contains the published [`smithers-ci` CLI](../../packages/ci/README.md). Companion repositories under `smithersai/*` provide the language layer, the Factory simulator, CI dispatch, VCS/sandbox coordination, and native terminal and browser runtime primitives.
 
 ## Product entry points
 
@@ -43,11 +43,12 @@ Core workflow engine & coding factory (this repository)
           +------------------------------+------------------------------+
           v                              v                              v
 Incremental CI & automation      VCS & sandbox hub          Agent runtime primitives & UI
-  smithersai/smithers-ci           smithersai/hub             smithersai/zmux (Zig PTY daemon)
-  (ci.smithers.sh, packages/ci)    (Layer 1 CitC VCS Hub)     smithersai/claude-p (headless Claude PTY)
+  packages/ci (smithers-ci CLI)    smithersai/hub             smithersai/zmux (Zig PTY daemon)
+  ci.smithers.sh                   (Layer 1 CitC VCS Hub)     smithersai/claude-p (headless Claude PTY)
   smithersai/action                                           smithersai/dangerouslyusebrowser (Dub)
   (GitHub Actions dispatch)                                   smithersai/ghostty-effect (WASM terminal)
-                                                              smithersai/webui, smithersai/smithers-fusions
+  smithersai/smithers-ci                                      smithersai/webui, smithersai/smithers-fusions
+  (Factory simulator)
 ```
 
 ## Repository map
@@ -68,7 +69,8 @@ Incremental CI & automation      VCS & sandbox hub          Agent runtime primit
 
 | Repository | Site / Docs | Role |
 | --- | --- | --- |
-| [`smithersai/smithers-ci`](https://github.com/smithersai/smithers-ci) | [ci.smithers.sh](https://ci.smithers.sh) | Kernel-recorded incremental CI (`smthrs-observe`, Linux 5.19+), replay benchmarking, generated cached GitHub Actions workflows, and Lighthouse backpressure. The `smithers-ci` npm CLI package also lives in [`packages/ci/`](../../packages/ci/README.md). |
+| [`packages/ci/`](../../packages/ci/README.md) | [ci.smithers.sh](https://ci.smithers.sh) | The published `smithers-ci` npm CLI supports kernel-recorded incremental CI (`smthrs-observe`, Linux 5.19+), predictive failure ordering, replay benchmarking, and cached GitHub Actions workflows. |
+| [`smithersai/smithers-ci`](https://github.com/smithersai/smithers-ci) | [GitHub](https://github.com/smithersai/smithers-ci) | Factory demo with simulated replay targets and Lighthouse audits. |
 | [`smithersai/action`](https://github.com/smithersai/action) | [GitHub](https://github.com/smithersai/action) | Official GitHub Action that dispatches repository workflows to Smithers Cloud and monitors their durable runs. |
 | [`smithersai/hub`](https://github.com/smithersai/hub) | [GitHub](https://github.com/smithersai/hub) | Platform-agnostic Layer 1 CitC VCS Hub and sandbox coordination layer in Effect v4 + VibeLang (content-addressed blobs, stacked changesets, overlays, Hub-to-Hub sync, and Lean 4 verified invariants). |
 
