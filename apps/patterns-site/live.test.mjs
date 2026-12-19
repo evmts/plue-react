@@ -63,6 +63,8 @@ test("Cloud runner downloads and executes the pinned browser artifact and reject
   assert.equal(TaskReceipt.result, "{\"red\":75,\"green\":115,\"blue\":255}")
   const OptionalStepReceipt = await run(hash, "optional-step", "{\"name\":\"Ada\",\"active\":true}")
   assert.equal(OptionalStepReceipt.result, "28 UTF-8 bytes\nJSON object · 2 keys")
+  const TryCatchFinallyReceipt = await run(hash, "try-catch-finally", "Caf%C3%A9%20%ZZ")
+  assert.equal(TryCatchFinallyReceipt.result, "Recovered · kept original: Caf%C3%A9%20%ZZ\nReader released once")
   await assert.rejects(run("0".repeat(64)), /Bundle changed/)
   assert.throws(() => parseExecution({ exitCode: 1, output: "private diagnostic" }), /Cloud execution failed/)
   assert.throws(() => parseExecution({ exitCode: 0, output: "{}", durationMs: 1 }), /Invalid Cloud result/)
@@ -179,4 +181,17 @@ test("Optional step · parse failure leaves the required byte count intact", asy
   assert.equal((await run("[1,2,3]")).result, "7 UTF-8 bytes\nJSON array · 3 items")
   assert.equal((await run("false")).result, "5 UTF-8 bytes\nJSON boolean")
   await assert.rejects(run("a".repeat(2049)))
+})
+
+test("Try / Catch / Finally · valid, malformed and concurrent inputs release separate readers", async () => {
+  const run = await exported("Try / Catch / Finally", "try-catch-finally")
+  const inputs = ["Caf%C3%A9", "100%", "%E0%A4", "λ%20x", "a+b"]
+  const receipts = await Promise.all(inputs.map(text => run(text)))
+  assert.deepEqual(receipts.map(r => r.result.split("\n")[0]), [
+    "Decoded · Café", "Recovered · kept original: 100%", "Recovered · kept original: %E0%A4",
+    "Decoded · λ x", "Decoded · a+b"
+  ])
+  for (const r of receipts) assert.match(r.result, /\nReader released once$/)
+  assert.equal(new Set(receipts.map(r => r.executionId)).size, inputs.length)
+  await assert.rejects(run("X".repeat(2049)))
 })
