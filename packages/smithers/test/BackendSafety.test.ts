@@ -320,8 +320,7 @@ const fixture = async (
   return { ...f, c, controller, requests }
 }
 
-// A real OpenSSH server, with ephemeral host and client keys. No replacement
-// executable or intercepted transport: the production SSH spawner runs ssh.
+// A real loopback OpenSSH server with ephemeral host and client keys.
 const sshServer = async (home: string, forcedCommand?: string) => {
   const key = join(home, "key")
   execFileSync("/usr/bin/ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", key])
@@ -368,6 +367,19 @@ const sshServer = async (home: string, forcedCommand?: string) => {
     hostKeys: [hostKey]
   }
   return { endpoint, receipt: { command: endpoint.command, host_keys: [{ known_hosts_line: hostKey }] } }
+}
+
+const sshFixture = async () => {
+  const home = await mkdtemp(join(tmpdir(), "smithers-backend-ssh-"))
+  cleanup.push(() => rm(home, { recursive: true, force: true }))
+  const { endpoint } = await sshServer(home)
+  // System SSH config can include files with unmapped owners in a sandbox.
+  // Keep the production host key checks and use only the fixture identity.
+  const bin = await mkdtemp(join(home, "ssh-bin-"))
+  const launcher = `#!/bin/sh\nexec /usr/bin/ssh -F /dev/null -o IdentitiesOnly=yes "$@"\n`
+  await writeFile(join(bin, "ssh"), launcher, { mode: 0o700 })
+  const c = new Client({ environment: { HOME: home, PATH: bin, SMITHERS_DISABLE_SYSTEM_KEYRING: "1" } })
+  return { c, endpoint }
 }
 
 describe("backend safety regressions", () => {
@@ -481,8 +493,7 @@ describe("backend safety regressions", () => {
   })
 
   it("streams SSH output without retaining copies of either channel", async () => {
-    const { c, home } = await fixture((_req, res) => res.end("{}"))
-    const { endpoint } = await sshServer(home)
+    const { c, endpoint } = await sshFixture()
     const bytes = 20 * 1024 * 1024
     let stdoutBytes = 0, stderrBytes = 0
     const streaming = new Client({
@@ -520,8 +531,7 @@ describe("backend safety regressions", () => {
   })
 
   it("bounds captured SSH output per channel and retains small results", async () => {
-    const { c, home } = await fixture((_req, res) => res.end("{}"))
-    const { endpoint } = await sshServer(home)
+    const { c, endpoint } = await sshFixture()
     const small = await remote(c, endpoint, "printf out; printf err >&2; exit 7")
     expect(small).toEqual({ code: 7, stdout: Buffer.from("out"), stderr: Buffer.from("err") })
     for (const channel of ["stdout", "stderr"]) {
