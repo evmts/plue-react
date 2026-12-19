@@ -57,6 +57,19 @@ describe("GitHub.Forks", () => {
     expect(forked.parent?.full_name).toBe("smithersai/smithers")
   })
 
+  test("omits the branch option by default and reports an ambiguous write without retrying", async () => {
+    const bodies: Array<unknown> = []
+    const layer = mockClient((_url, _method, body) => {
+      bodies.push(body)
+      return { status: 503, body: { message: "Unavailable" } }
+    })
+    const error = await Effect.runPromise(
+      GitHub.Forks.createFork("smithersai", "smithers").pipe(Effect.flip, Effect.provide(layer))
+    )
+    expect(bodies).toStrictEqual([{}])
+    expect(error.details).toMatchObject({ status: 503, outcomeUnknown: true })
+  })
+
   test("createFork rejects path traversal coordinates", async () => {
     const layer = mockClient(() => ({ status: 200, body: {} }))
     const exit = await Effect.runPromiseExit(

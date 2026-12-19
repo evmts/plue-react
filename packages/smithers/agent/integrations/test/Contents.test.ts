@@ -57,6 +57,22 @@ const failure = <A>(effect: Effect.Effect<A, IntegrationError, GitHubClient>): P
 
 const TEXT = "# Triage\n\nAccept bugs with steps — reject “support” questions. ✓\n".repeat(4)
 
+describe("isDirectory", () => {
+  it("distinguishes a directory at the requested ref from a missing path", async () => {
+    await startGitHub({ "release/1.x": { "docs/a b": [] } })
+    expect(await run(Contents.isDirectory("o", "r", "docs/a b", { ref: "release/1.x" }))).toBe(true)
+    expect(await run(Contents.isDirectory("o", "r", "docs/a b", { ref: "main" }))).toBe(false)
+  })
+
+  it("keeps file and provider errors distinct from absence", async () => {
+    const server = await startGitHub({ main: { readme: file("text"), unavailable: 503 } })
+    const read = (path: string) => failure(Contents.isDirectory("o", "r", path, { ref: "main" }))
+    expect((await read("readme")).reason).toBe("decode-failed")
+    expect((await read("unavailable")).details).toMatchObject({ status: 503, retryable: true })
+    expect(server.requests).toHaveLength(2)
+  })
+})
+
 describe("getText", () => {
   it.each(["docs/\uD800.md", "docs/\uDC00.md", "docs/\uD800x.md"])(
     "reports an unpaired surrogate as IntegrationError before any request (%j)",

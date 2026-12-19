@@ -34,6 +34,7 @@ describe("integration product scope", () => {
       "Contents",
       "Delegation",
       "DelegationPolicy",
+      "Forks",
       "GitDatabase",
       "GitHubClient",
       "IssueChanges",
