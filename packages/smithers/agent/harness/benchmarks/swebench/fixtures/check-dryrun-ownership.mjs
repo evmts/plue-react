@@ -24,7 +24,8 @@ import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join, resolve } from "node:path"
+import { delimiter, join, resolve } from "node:path"
+import { spawnScriptSync } from "./script-command.mjs"
 
 const root = resolve(import.meta.dirname, "..")
 const temporary = mkdtempSync(join(tmpdir(), "swebench-dryrun-ownership-"))
@@ -126,10 +127,10 @@ try {
   writeFileSync(join(bin, "docker"), "#!/bin/bash\nexit 1\n")
   chmodSync(join(bin, "docker"), 0o755)
   for (const dryRun of ["codex-backfill-dryrun.sh", "fullbench-dryrun.sh"]) {
-    const result = spawnSync(join(root, dryRun), [], {
+    const result = spawnScriptSync(join(root, dryRun), [], {
       encoding: "utf8",
       timeout: 60_000,
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: temporary }
+      env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, TMPDIR: temporary }
     })
     assert.equal(result.status, 1, `${dryRun}: ${result.stdout}${result.stderr}`)
     assert.match(result.stdout, /dryrun: could not pull alpine/)
@@ -142,7 +143,7 @@ try {
   // -------------------------------------------------------------------------
   if (process.argv.includes("--full")) {
     for (const dryRun of ["codex-backfill-dryrun.sh", "fullbench-dryrun.sh"]) {
-      const result = spawnSync(join(root, dryRun), [], { encoding: "utf8", timeout: 1_200_000 })
+      const result = spawnScriptSync(join(root, dryRun), [], { encoding: "utf8", timeout: 1_200_000 })
       assert.equal(result.status, 0, `${dryRun}: ${result.stdout}${result.stderr}`)
       survived(pids, `${dryRun}, run to completion`)
     }

@@ -23,6 +23,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
+import { spawnScriptSync } from "./script-command.mjs"
 
 const rig = resolve(import.meta.dirname, "..")
 const makePreds = join(rig, "lib/make-preds.mjs")
@@ -73,7 +74,7 @@ try {
   const evaluateRun = (ids, env) => {
     const runId = `check-make-preds-${process.pid}-${counter++}`
     runIds.push(runId)
-    const result = spawnSync(evaluate, [runId, ...ids], {
+    const result = spawnScriptSync(evaluate, [runId, ...ids], {
       encoding: "utf8",
       env: { ...process.env, SWB_ARTIFACT_ROOT: "", SWB_PATCHES: "", SWB_PATCH_SUFFIX: "", ...env, SWB_PREDS_ONLY: "1" }
     })
@@ -101,19 +102,19 @@ try {
   assert.equal(codex.preds[id].model_name_or_path, "codex-cli")
 
   // The roots evaluate.sh reads are the roots the run scripts write.
-  const roots = spawnSync(join(rig, "lib/run-paths.sh"), ["flows", "--roots"], {
+  const roots = spawnScriptSync(join(rig, "lib/run-paths.sh"), ["flows", "--roots"], {
     encoding: "utf8",
     env: { ...process.env, SWB_ARTIFACT_ROOT: artifacts }
   })
   assert.equal(roots.status, 0, roots.stderr)
   assert.match(roots.stdout, new RegExp(`^PATCH_ROOT=${artifacts}/patches$`, "mu"))
-  const perRun = spawnSync(join(rig, "lib/run-paths.sh"), ["flows", id], {
+  const perRun = spawnScriptSync(join(rig, "lib/run-paths.sh"), ["flows", id], {
     encoding: "utf8",
     env: { ...process.env, SWB_ARTIFACT_ROOT: artifacts }
   })
   assert.match(perRun.stdout, new RegExp(`^PATCH=${artifacts}/patches/${id}\\.patch$`, "mu"))
   assert.equal(
-    spawnSync(join(rig, "lib/run-paths.sh"), ["flows", "--roots", "r1"], { encoding: "utf8" }).status,
+    spawnScriptSync(join(rig, "lib/run-paths.sh"), ["flows", "--roots", "r1"], { encoding: "utf8" }).status,
     2,
     "--roots takes no run index"
   )

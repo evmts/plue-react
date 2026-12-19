@@ -48,8 +48,9 @@ import {
   writeFileSync
 } from "node:fs"
 import { tmpdir } from "node:os"
-import { join, resolve } from "node:path"
+import { delimiter, join, resolve } from "node:path"
 import { test } from "node:test"
+import { spawnScriptSync } from "./script-command.mjs"
 
 const root = resolve(import.meta.dirname, "..")
 const temporary = mkdtempSync(join(tmpdir(), "flows-swebench-lanes-"))
@@ -57,7 +58,7 @@ const temporary = mkdtempSync(join(tmpdir(), "flows-swebench-lanes-"))
 const jsonl = (path, rows) => writeFileSync(path, `${rows.map((row) => JSON.stringify(row)).join("\n")}\n`)
 
 const backfill = (fbDirectory, ...argv) =>
-  spawnSync(join(root, "codex-backfill.sh"), argv, {
+  spawnScriptSync(join(root, "codex-backfill.sh"), argv, {
     cwd: root,
     encoding: "utf8",
     env: { ...process.env, FB_DIR: fbDirectory }
@@ -324,7 +325,7 @@ switch (args[0]) {
     )
     const env = {
       ...process.env,
-      PATH: `${join(dir, "bin")}:${process.env.PATH}`,
+      PATH: `${join(dir, "bin")}${delimiter}${process.env.PATH}`,
       SWB_DATASET: join(dir, "swb-verified.json"),
       SMITHERS_WORKSPACE_JJ_EXPORT_BINARY: join(dir, "bin/smithers-jj-export"),
       SWB_CODEX_NETWORK: "sealed",
@@ -493,12 +494,12 @@ exit 3
       { mode: 0o755 }
     )
     const run = () =>
-      spawnSync(join(root, "codex-backfill.sh"), ["--one", "a__a-1"], {
+      spawnScriptSync(join(root, "codex-backfill.sh"), ["--one", "a__a-1"], {
         cwd: root,
         encoding: "utf8",
         env: {
           ...process.env,
-          PATH: `${join(dir, "bin")}:${process.env.PATH}`,
+          PATH: `${join(dir, "bin")}${delimiter}${process.env.PATH}`,
           FB_DIR: fbDirectory,
           SWB_ARTIFACT_ROOT: artifacts,
           SWB_EVAL_LOG_ROOT: join(dir, "eval-logs"),

@@ -37,6 +37,7 @@ import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { read } from "../lib/fullbench-manifest.mjs"
 import { population } from "../lib/rerun-queue.mjs"
+import { spawnScriptSync } from "./script-command.mjs"
 
 const root = resolve(import.meta.dirname, "..")
 const temporary = mkdtempSync(join(tmpdir(), "flows-swebench-run45-"))
@@ -132,7 +133,7 @@ try {
 
   const drive = (fb, extra = [], env = {}) => {
     mkdirSync(fb, { recursive: true })
-    return spawnSync(join(root, "run-45.sh"), ["--foreground", ...extra], {
+    return spawnScriptSync(join(root, "run-45.sh"), ["--foreground", ...extra], {
       encoding: "utf8",
       env: {
         ...process.env,
@@ -313,7 +314,7 @@ try {
   // -----------------------------------------------------------------------
   const detached = join(temporary, "fb-detached")
   mkdirSync(detached, { recursive: true })
-  const launch = spawnSync(join(root, "run-45.sh"), ["--limit", "2"], {
+  const launch = spawnScriptSync(join(root, "run-45.sh"), ["--limit", "2"], {
     encoding: "utf8",
     env: {
       ...process.env,
@@ -360,7 +361,7 @@ try {
   const derived = join(root, "fullbench", "rerun-check-run-45")
   rmSync(derived, { recursive: true, force: true })
   try {
-    const listed = spawnSync(join(root, "run-45.sh"), ["--lane", "check-run-45", "--list"], {
+    const listed = spawnScriptSync(join(root, "run-45.sh"), ["--lane", "check-run-45", "--list"], {
       encoding: "utf8",
       env: { ...process.env, FB_DIR: "", SWB_DATASET: dataset, SWB_RERUN_BASELINE: baseline }
     })
@@ -402,7 +403,7 @@ try {
   // -----------------------------------------------------------------------
   // Refusals.
   // -----------------------------------------------------------------------
-  const noBaseline = spawnSync(join(root, "run-45.sh"), ["--status"], {
+  const noBaseline = spawnScriptSync(join(root, "run-45.sh"), ["--status"], {
     encoding: "utf8",
     env: { ...process.env, FB_DIR: join(temporary, "fb-none"), SWB_RERUN_BASELINE: join(temporary, "nope.jsonl") }
   })

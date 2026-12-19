@@ -21,10 +21,10 @@
  * tokens and needs no docker.
  */
 import assert from "node:assert/strict"
-import { spawnSync } from "node:child_process"
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
+import { spawnScriptSync } from "./script-command.mjs"
 
 const root = resolve(import.meta.dirname, "..")
 if (!existsSync(join(root, ".venv-swb", "bin", "python"))) {
@@ -68,7 +68,7 @@ try {
     ].join("\n")
   )
 
-  const run = spawnSync(join(root, "lib", "prompt-bytes.sh"), [log], {
+  const run = spawnScriptSync(join(root, "lib", "prompt-bytes.sh"), [log], {
     encoding: "utf8",
     env: { ...process.env, SWB_DATASET: dataset }
   })
@@ -95,7 +95,7 @@ try {
   // zero; it is a question this script cannot answer, and it says so.
   const silent = join(temporary, "silent.log")
   writeFileSync(silent, "2026-08-22T08:05:15Z run-45: 0 of 3 already re-run\n")
-  const quiet = spawnSync(join(root, "lib", "prompt-bytes.sh"), [silent], {
+  const quiet = spawnScriptSync(join(root, "lib", "prompt-bytes.sh"), [silent], {
     encoding: "utf8",
     env: { ...process.env, SWB_DATASET: dataset }
   })

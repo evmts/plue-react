@@ -4,6 +4,13 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
+import { scriptCommand } from "./script-command.mjs"
+
+const script = String.raw`D:\test rig\lib\snapshot-base.sh`
+const argv = ["two words", "", "literal $value & more"]
+assert.deepEqual(scriptCommand(script, argv, "win32"), ["bash", ["D:/test rig/lib/snapshot-base.sh", ...argv]])
+assert.deepEqual(scriptCommand("./run-instance.sh", argv, "linux"), ["./run-instance.sh", argv])
+
 const root = resolve(import.meta.dirname, "..")
 const temporary = mkdtempSync(join(tmpdir(), "flows-swebench-rig-"))
 
@@ -71,10 +78,10 @@ try {
   assert.equal(valid.stdout, "abc123")
 
   // Windows needs Bash. Also verify the executable and shebang on POSIX.
-  const commands = [["bash", "./run-instance.sh"]]
-  if (process.platform !== "win32") commands.push([join(root, "run-instance.sh")])
-  for (const [command, ...args] of commands) {
-    const traversal = spawnSync(command, [...args, "../escape"], {
+  const commands = [scriptCommand("./run-instance.sh", ["../escape"], "win32")]
+  if (process.platform !== "win32") commands.push(scriptCommand(join(root, "run-instance.sh"), ["../escape"]))
+  for (const [command, args] of commands) {
+    const traversal = spawnSync(command, args, {
       cwd: root,
       encoding: "utf8",
       env: { ...process.env, SWB_DATASET: dataset }

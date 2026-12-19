@@ -16,7 +16,6 @@
  * Spends no tokens, needs no docker, needs no dataset, and runs no harness.
  */
 import assert from "node:assert/strict"
-import { spawnSync } from "node:child_process"
 import {
   chmodSync,
   existsSync,
@@ -29,6 +28,7 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
+import { spawnScriptSync } from "./script-command.mjs"
 
 const root = resolve(import.meta.dirname, "..")
 const temporary = mkdtempSync(join(tmpdir(), "flows-swebench-matrix-"))
@@ -125,7 +125,7 @@ exit 0
   chmodSync(stub, 0o755)
 
   const manifest = join(temporary, "matrix.json")
-  const driver = spawnSync(
+  const driver = spawnScriptSync(
     join(root, "run-matrix.sh"),
     ["flows", String(rounds), String(jobs)],
     {
@@ -239,7 +239,7 @@ exit 0
   )
   chmodSync(soloStub, 0o755)
 
-  const soloDriver = spawnSync(join(root, "run-matrix.sh"), ["flows", String(rounds), "3"], {
+  const soloDriver = spawnScriptSync(join(root, "run-matrix.sh"), ["flows", String(rounds), "3"], {
     encoding: "utf8",
     env: {
       ...process.env,
@@ -313,12 +313,12 @@ exit 0
     }
     delete env.SWB_CODEX_UNCONFINED
     if (optIn !== undefined) env.SWB_CODEX_UNCONFINED = optIn
-    const refused = spawnSync(join(root, "run-matrix.sh"), ["codex", "1", "1"], { encoding: "utf8", env })
+    const refused = spawnScriptSync(join(root, "run-matrix.sh"), ["codex", "1", "1"], { encoding: "utf8", env })
     assert.equal(refused.status, 2, `${refused.stdout}\n${refused.stderr}`)
     assert.match(refused.stderr, message)
     assert.equal(existsSync(refusedLedger), false, "no codex run started")
     assert.equal(existsSync(join(temporary, "refused-matrix.json")), false, "no manifest recorded")
-    const sample = spawnSync(join(root, "run-sample.sh"), ["codex", "1"], { encoding: "utf8", env })
+    const sample = spawnScriptSync(join(root, "run-sample.sh"), ["codex", "1"], { encoding: "utf8", env })
     assert.equal(sample.status, 2, `${sample.stdout}\n${sample.stderr}`)
     assert.match(sample.stderr, new RegExp(message.source.replace("run-matrix", "run-sample"), "u"))
   }

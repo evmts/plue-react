@@ -19,6 +19,7 @@ import { spawnSync } from "node:child_process"
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
+import { spawnScriptSync } from "./script-command.mjs"
 
 const root = resolve(import.meta.dirname, "..")
 
@@ -42,7 +43,7 @@ const names = [
 ]
 
 const paths = (harness, instance, index, base = root, cwd = root, env = {}) => {
-  const result = spawnSync(
+  const result = spawnScriptSync(
     join(base, "lib/run-paths.sh"),
     index === undefined ? [harness, instance] : [harness, instance, index],
     { encoding: "utf8", env: { ...process.env, ...env } }
@@ -65,7 +66,7 @@ const paths = (harness, instance, index, base = root, cwd = root, env = {}) => {
 }
 
 const refuses = (args, env = {}) => {
-  const result = spawnSync(join(root, "lib/run-paths.sh"), args, {
+  const result = spawnScriptSync(join(root, "lib/run-paths.sh"), args, {
     encoding: "utf8",
     env: { ...process.env, ...env }
   })
@@ -246,7 +247,7 @@ try {
       for (const separator of ["\n", "\r", "\r\n"]) {
         const args = [harness, instance, "r1"]
         args[field === "instance" ? 1 : 2] += `${separator}$(touch marker)`
-        const result = spawnSync(join(root, "lib/run-paths.sh"), args, { encoding: "utf8" })
+        const result = spawnScriptSync(join(root, "lib/run-paths.sh"), args, { encoding: "utf8" })
         const evaluated = spawnSync("bash", ["-c", "eval \"$1\"", "run-paths-fixture", result.stdout], {
           encoding: "utf8",
           cwd: scratch

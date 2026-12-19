@@ -18,18 +18,20 @@
  * (what the sphinx image does) and one that leaves it in the worktree.
  */
 import assert from "node:assert/strict"
-import { execFileSync, spawnSync } from "node:child_process"
+import { execFileSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { scriptCommand, spawnScriptSync } from "./script-command.mjs"
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, "..")
 const temporary = mkdtempSync(join(tmpdir(), "flows-swebench-capture-"))
 
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim()
-const run = (script, ...args) => execFileSync(join(root, script), args, { cwd: root, encoding: "utf8" }).trim()
+const run = (script, ...args) =>
+  execFileSync(...scriptCommand(join(root, script), args), { cwd: root, encoding: "utf8" }).trim()
 
 /** A testbed the way an official image ships one: a base commit, then churn. */
 const makeTestbed = (name, { commitChurn }) => {
@@ -177,13 +179,17 @@ try {
       if (phase === "capture") run("lib/snapshot-base.sh", work)
       const env = { ...process.env, ...install(work, helper) }
       if (phase === "snapshot") {
-        const result = spawnSync(join(root, "lib/snapshot-base.sh"), [work], { encoding: "utf8", env, timeout: 10_000 })
+        const result = spawnScriptSync(join(root, "lib/snapshot-base.sh"), [work], {
+          encoding: "utf8",
+          env,
+          timeout: 10_000
+        })
         if (result.status !== 0) failures.push(`${label}: snapshot exited ${result.status}: ${result.stderr}`)
         if (existsSync(marker)) failures.push(`${label}: helper executed on host during snapshot`)
       }
       writeFileSync(join(work, "src.py"), "value = 2\n")
       const patchPath = join(temporary, `${label}.patch`)
-      const result = spawnSync(join(root, "lib/capture-patch.sh"), [work, patchPath], {
+      const result = spawnScriptSync(join(root, "lib/capture-patch.sh"), [work, patchPath], {
         encoding: "utf8",
         env,
         timeout: 10_000
