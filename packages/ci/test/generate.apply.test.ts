@@ -5,7 +5,9 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { workflowPath, workspacePath } from "../src/generate/Render.ts"
+import { ciSteps } from "./generate/workflow.ts"
 
+const releaseVersion: string = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version
 const program = fileURLToPath(new URL("../bin/smithers-ci.mjs", import.meta.url))
 const generated = [workflowPath, workspacePath]
 
@@ -74,10 +76,21 @@ describe("the real program, applied twice", () => {
 
   it("writes byte-equal files the second time and accepts them with --check", () => {
     expect(apply()).toEqual(first)
-    expect(first[workflowPath]).toContain(
-      `node-version: 26\n      - name: Generated files are up to date\n        run: >-\n          npx --yes --prefix "\${{ runner.temp }}"\n          --package=smithers-ci@`
-    )
-    expect(first[workflowPath]).toMatch(/ apply --check\n      - uses: extractions\/setup-just@v3\n/)
+    // The runner folds YAML lines. Check the actual command, including its version and temporary prefix.
+    const workflow = first[workflowPath]
+    if (workflow === undefined) throw new Error(`Missing generated workflow at ${workflowPath}`)
+    const steps = ciSteps(workflow)
+    const node = steps.findIndex((step) => step.uses === "actions/setup-node@v4")
+    expect(node).toBeGreaterThanOrEqual(0)
+    expect(steps.slice(node, node + 3)).toEqual([
+      { uses: "actions/setup-node@v4", with: { "node-version": 26 } },
+      {
+        name: "Generated files are up to date",
+        run:
+          `npx --yes --prefix "\${{ runner.temp }}" --package=smithers-ci@${releaseVersion} smithers-ci apply --check`
+      },
+      { uses: "extractions/setup-just@v3" }
+    ])
     const check = run(root, process.execPath, [program, "apply", "--check"])
     expect(check.status, check.output).toBe(0)
   }, 180_000)
