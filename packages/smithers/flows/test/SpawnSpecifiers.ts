@@ -31,7 +31,7 @@ import { execFileSync } from "node:child_process"
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
 import * as ts from "typescript"
-import { findCompiler } from "vibelang/project"
+import { compilerCommand, findCompiler } from "vibelang/project"
 import { hasVibeDirective } from "vibelang/source"
 
 /**
@@ -110,7 +110,8 @@ let compiler: string | undefined
 export const typeScriptText = (source: string, path: string): string => {
   if (!/\.vibex?$/.test(path) && !hasVibeDirective(path, source)) return source
   compiler ??= findCompiler(import.meta.dirname)
-  const output = execFileSync(compiler, ["--ts-projection", path], {
+  const [command, args] = compilerCommand(compiler, ["--ts-projection", path])
+  const output = execFileSync(command, args, {
     input: source,
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024

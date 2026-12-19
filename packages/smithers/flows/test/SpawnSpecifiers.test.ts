@@ -23,7 +23,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
-import { afterAll, describe, expect, it } from "vitest"
+import { afterAll, describe, expect, it, vi } from "vitest"
 import { bindsSpawningModule, collectSources, fileBindsSpawningModule, sourceExtensions } from "./SpawnSpecifiers.ts"
 
 /**
@@ -226,6 +226,26 @@ describe("reading spawn bindings from the syntax tree", () => {
     // kind is load-bearing rather than tidy.
     const source = `import { spawn } from "node:child_process"\nexport const View = () => <div>{spawn.name}</div>\n`
     expect(bindsSpawningModule(source, "View.tsx")).toBe(true)
+  })
+
+  it("runs a JavaScript compiler launcher without relying on executable permissions or a shell", async () => {
+    const launcher = join(directory, "compiler with spaces.mjs")
+    writeFileSync(
+      launcher,
+      `import { readFileSync } from "node:fs"
+if (process.argv[2] !== "--ts-projection" || process.argv[3] !== "some file.vibe") process.exit(1)
+console.log(JSON.stringify({ text: readFileSync(0, "utf8") }))`
+    )
+    vi.stubEnv("VIBELANG_BINARY", launcher)
+    try {
+      vi.resetModules()
+      const reader = await import("./SpawnSpecifiers.ts")
+      expect(reader.bindsSpawningModule('import "node:child_process"', "some file.vibe")).toBe(true)
+    } finally {
+      vi.unstubAllEnvs()
+      vi.resetModules()
+      rmSync(launcher, { force: true })
+    }
   })
 
   it("defaults to TypeScript when no path is given", () => {

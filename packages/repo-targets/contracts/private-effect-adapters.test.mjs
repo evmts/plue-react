@@ -8,7 +8,7 @@ import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import test from "node:test"
-import { pathToFileURL } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
 import {
   buildPrivateEffectAdapters,
   privateEffectAdapters,
@@ -367,7 +367,7 @@ test("private adapter capture refuses wrong versions, undeclared external depend
 
 test("module resolution calls relocate the full adapter identity root and preserve opaque values", () =>
   fixture(async (directory) => {
-    const path = await syntheticOwner(directory)
+    const path = await syntheticOwner(join(directory, "owner with spaces"))
     const file = join(path, "dist/esm/resolution.js")
     await writeFile(
       join(path, "node_modules", adapters[0], "dist/index.d.ts"),
@@ -385,7 +385,7 @@ test("module resolution calls relocate the full adapter identity root and preser
     const cjsRoot = createRequire(join(path, "package.json"))(join(path, "dist/cjs/resolution.js")).root
     assert.equal(dirname(cjsRoot), join(path, "dist/vendor"))
     const output = await import(pathToFileURL(file))
-    assert.equal(dirname(new URL(output.root).pathname), join(path, "dist/vendor"))
+    assert.equal(dirname(fileURLToPath(output.root)), join(path, "dist/vendor"))
     assert.equal(output.value, "@effect/platform-node")
     assert.match(output.a, /vendor\/platform-node\.js$/)
     assert.match(output.b, /vendor\/platform-node\.js$/)

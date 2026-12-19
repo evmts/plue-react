@@ -21,7 +21,7 @@
  * Exits 0 when every name is the run's own and 1 naming each file that is not.
  */
 import { readdirSync, readFileSync } from "node:fs"
-import { join, relative } from "node:path"
+import { join, relative, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { isMain } from "../scripts/workspace-root.mjs"
 
@@ -45,7 +45,7 @@ export const configurations = (root) => {
       const path = join(directory, entry.name)
       if (entry.isDirectory()) {
         if (!skipped.has(entry.name)) walk(path)
-      } else if (configuration.test(entry.name)) found.push(relative(root, path))
+      } else if (configuration.test(entry.name)) found.push(relative(root, path).split(sep).join("/"))
     }
   }
   walk(root)
