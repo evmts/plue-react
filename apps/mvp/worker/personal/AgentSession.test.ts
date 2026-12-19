@@ -1,15 +1,45 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto"
 import { Agent } from "@smthrs/agent"
+import { FlowRuntime } from "@smthrs/flow"
+import { build } from "../test/flowHost.ts"
+import { serverUrl } from "../../db/TestDatabase.ts"
+import { readDatabase } from "../ExecutionHost.vibe"
 import { Engine } from "@smthrs/flows"
 import { Steering } from "@smthrs/harness"
 import { Model, ModelEvent } from "@smthrs/model"
-import { Effect, Layer, Option, Stream } from "effect"
+import { Context, Effect, Layer, Option, Stream } from "effect"
 import { describe, expect, it } from "vitest"
 import { execution, owner, registration, Respond } from "./AgentSession.vibe"
+
+import { HttpEffect } from "effect/http"
+import { SqlClient } from "effect/sql"
+import { Sessions, type Actor } from "../Actor.vibe"
+import { FlowStarter } from "../Flows.vibe"
+import { PersonalModels } from "./Models.vibe"
+import * as Api from "./AgentApi.vibe"
 
 const id = "be1edbd0-a35a-4a9c-9b48-0eeca3f7b0fc"
 const answer = "Agent: Review changes\nApproval: Ask reviewer\nOutput: Write release notes"
 const task = { task: "Plan a release", instructions: "Write for the editor", style: "concise", mode: "workflow" } as const
+
+function scripted(prompts: string[]) {
+  const model = Model.make({ stream: request => {
+    prompts.push(JSON.stringify({system: request.system, messages: request.messages}))
+    const cell = 'ctx.done(' + JSON.stringify(JSON.stringify({ answer })) + ')'
+    return Stream.fromIterable([
+      ModelEvent.ModelEvent.TextStart({ type: "text-start", id: "cell" }),
+      ModelEvent.ModelEvent.TextDelta({ type: "text-delta", id: "cell", text: "```cell\n" + cell + "\n```" }),
+      ModelEvent.ModelEvent.TextEnd({ type: "text-end", id: "cell" }),
+      ModelEvent.ModelEvent.Settle({ type: "settle", stopReason: "stop" }),
+    ])
+  } })
+  return registration({ model, route: { prepare: () => Effect.succeed({
+    routeId: "test", protocolId: "test", method: "POST" as const, url: "https://example.invalid", publicHeaders: {},
+    body: new TextEncoder().encode("{}"), bodyText: "{}",
+  }) } }).pipe(
+    Layer.provideMerge(Layer.merge(Agent.layerSandbox, Steering.layerNoop())),
+  )
+}
 
 describe("personal cloud agents", () => {
   it("binds the run to the cookie owner and excludes every shared seat", async () => {
@@ -23,21 +53,7 @@ describe("personal cloud agents", () => {
 
   it("applies the profile inside the real flow and completes with no machine or network tools", async () => {
     const prompts: string[] = []
-    const model = Model.make({ stream: request => {
-      prompts.push(JSON.stringify({system: request.system, messages: request.messages}))
-      const cell = 'ctx.done(' + JSON.stringify(JSON.stringify({ answer })) + ')'
-      return Stream.fromIterable([
-        ModelEvent.ModelEvent.TextStart({ type: "text-start", id: "cell" }),
-        ModelEvent.ModelEvent.TextDelta({ type: "text-delta", id: "cell", text: "```cell\n" + cell + "\n```" }),
-        ModelEvent.ModelEvent.TextEnd({ type: "text-end", id: "cell" }),
-        ModelEvent.ModelEvent.Settle({ type: "settle", stopReason: "stop" }),
-      ])
-    } })
-    const layer = registration({ model, route: { prepare: () => Effect.succeed({
-      routeId: "test", protocolId: "test", method: "POST" as const, url: "https://example.invalid", publicHeaders: {},
-      body: new TextEncoder().encode("{}"), bodyText: "{}",
-    }) } }).pipe(
-      Layer.provideMerge(Layer.merge(Agent.layerSandbox, Steering.layerNoop())),
+    const layer = scripted(prompts).pipe(
       Layer.provideMerge(Engine.FlowEngine.layerMemory),
       Layer.provideMerge(NodeCrypto.layer),
     )
@@ -51,20 +67,13 @@ describe("personal cloud agents", () => {
   })
 })
 
-import { HttpEffect } from "effect/http"
-import { SqlClient } from "effect/sql"
-import { Sessions, type Actor } from "../Actor.vibe"
-import { FlowStarter } from "../Flows.vibe"
-import { PersonalModels } from "./Models.vibe"
-import * as Api from "./AgentApi.vibe"
-
 const person: Actor = { subject: { kind: "person", id: "one" }, role: "guest" }
 const start = { op: "start", user: "gh:one", id, input: task }
-function client(actor?: Actor, connected = true) {
+function client(actor?: Actor, connected = true, database: Layer.Layer<SqlClient.SqlClient> = Layer.effect(SqlClient.SqlClient, Effect.die("unexpected database access"))) {
   const starts: unknown[] = []
-  const app = HttpEffect.toWebHandler(Api.make(Layer.effect(SqlClient.SqlClient, Effect.die("unexpected database access"))).pipe(
+  const app = HttpEffect.toWebHandler(Api.make(database).pipe(
     Effect.provideService(Sessions, { resolve: Effect.die("cookie only"), resolveCookie: Effect.succeed(Option.fromNullishOr(actor)) }),
-    Effect.provideService(FlowStarter, { start: (flow, options) => Effect.sync(() => { starts.push([flow.name, options]) }) }),
+    Effect.provideService(FlowStarter, { start: (flow, options) => Effect.sync(() => { starts.push([flow._tag, options]) }) }),
     Effect.provideService(PersonalModels, {
       openConnection: () => Effect.die("no provider selection by id"),
       open: (id, tier) => {
@@ -112,6 +121,28 @@ describe("session admission", () => {
     expect(response.status).toBe(202)
     expect(response.headers.get("cache-control")).toBe("no-store")
     expect(await response.json()).toEqual({ state: "starting" })
-    expect(api.starts).toEqual([[Respond.name, { executionId: execution("one", id), payload: task }]])
+    expect(api.starts).toEqual([["personal/Session", { executionId: execution("one", id), payload: task }]])
   })
 })
+
+it("reads the durable answer from Postgres only for its owner, even with the same request id", () =>
+  Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+    const prompts: string[] = []
+    const { context, engine } = yield* build(scripted(prompts))
+    const database = readDatabase((yield* serverUrl).toString(), engine.schema)
+    const flows = Context.get(context, FlowRuntime.FlowRuntime)
+    const executionId = execution(person.subject.id, id)
+    yield* flows.execute(Respond, { executionId, payload: task }).pipe(Effect.provide(context))
+    expect(yield* engine.status(executionId)).toBe("completed")
+    expect(prompts).toHaveLength(1)
+    const read = { op: "read", user: start.user, id }
+    yield* Effect.promise(async () => {
+      const response = await client(person, false, database).post(read)
+      expect(response.status).toBe(200)
+      expect(await response.json()).toEqual({ state: "completed", answer })
+      const other: Actor = { ...person, subject: { kind: "person", id: "two" } }
+      const outsider = await client(other, true, database).post({ ...read, user: "gh:two" })
+      expect(outsider.status).toBe(202)
+      expect(await outsider.json()).toEqual({ state: "starting" })
+    })
+  }))), 30000)

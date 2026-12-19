@@ -15,3 +15,9 @@ The scripted provider in AgentSession.test.ts exercises the actual engine
 and checks the profile the model receives. The browser test drives the
 two separate origins with a simulated session and provider. Hosted rollout
 and verification require the execution host and both API deployments first.
+
+The PostgreSQL regression test runs the durable host in a fresh engine schema,
+reads back the answer through the API and checks that another account with the
+same request ID sees no answer. The stored flow identifier is the registered
+tag, personal/Session. All six session tests and the targeted worker type
+check passed with an isolated local database and a scripted model.

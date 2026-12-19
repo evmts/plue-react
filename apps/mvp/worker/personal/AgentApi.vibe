@@ -50,7 +50,7 @@ export const make = <E, R>(database: Layer.Layer<SqlClient.SqlClient, E, R>) => 
         return unavailable()
       }
       const { run } = result.success
-      if (run.flowName !== Respond.name) return unavailable()
+      if (run.flowName !== Respond._tag) return unavailable()
       if (run.status !== "completed") return reply(200, { state: run.status })
       const output = answer(run.result?.text)
       if (Option.isNone(output) || run.result?.clipped) return reply(502, { code: "invalid_answer" })
