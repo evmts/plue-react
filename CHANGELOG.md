@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-229 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+230 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -55,6 +55,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- **test(engine-store):** cover waiting cursors and report interrupted matrix probes ([caee706c77](https://github.com/smithersai/smithers/commit/caee706c77551291c28b3140531e47e73cc34482))
 - **test(ci):** verify repeated replay mounts preserve outer file and directory exclusions ([ddead1f935](https://github.com/smithersai/smithers/commit/ddead1f935fafdaea7b41aed8ae964b1d92e6a83))
 - **evidence:** report overlapping GitHub workflow attempts under one deadline ([6bd14e678c](https://github.com/smithersai/smithers/commit/6bd14e678ccf8b6878466747969b20c6002659b5))
 - 🧪 repo-targets: resolve native temp path aliases before matching coverage counters ([dd1b03cf59](https://github.com/smithersai/smithers/commit/dd1b03cf59d583eb0a03d0c9008fc26d559d49bc))
