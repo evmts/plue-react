@@ -20,6 +20,7 @@
         "@smthrs/flow": "workspace:*",
         "@smthrs/flows": "workspace:*",
         "@smthrs/fuzz": "workspace:*",
+        "@smthrs/harness": "workspace:*",
         "@smthrs/journal": "workspace:*",
         "@smthrs/kernel": "workspace:*",
         "@smthrs/plan": "workspace:*",
@@ -179,6 +180,7 @@
         "@smthrs/fs": "workspace:*",
         "@smthrs/plan": "workspace:*",
         "@smthrs/platform-node": "workspace:*",
+        "@smthrs/ui": "workspace:*",
         "@smthrs/ui-styleguide": "workspace:*",
         "effect": "4.1.1",
         "vibelang": "0.0.13",
@@ -321,6 +323,7 @@
         "@smthrs/platform-node": "workspace:*",
         "@smthrs/run-store": "workspace:*",
         "@smthrs/sandbox": "workspace:*",
+        "@smthrs/ui": "workspace:*",
         "effect": "4.1.1",
         "vibelang-runtime": "0.0.16",
         "ws": "8.23.3",
@@ -556,6 +559,7 @@
         "@eslint/js": "9.39.5",
         "@smthrs/cli": "1.0.0",
         "@smthrs/fuzz": "workspace:*",
+        "@smthrs/ui": "workspace:*",
         "@types/node": "26.6.12",
         "@vitest/coverage-v8": "5.0.0",
         "cspell": "10.7.0",
@@ -3199,6 +3203,7 @@
         "@codemirror/lint": "6.9.8",
         "@codemirror/state": "6.7.6",
         "@codemirror/view": "6.44.3",
+        "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@e0ea92fc40",
         "@lezer/highlight": "1.2.5",
         "@smthrs/ui-css": "workspace:*",
         "@smthrs/ui-styleguide": "workspace:*",
@@ -3232,6 +3237,7 @@
         "quickjs-emscripten-core": "0.32.0",
         "react": "19.3.1",
         "react-dom": "19.3.1",
+        "tailwindcss": "4.3.3",
         "typescript": "~5.9.3",
         "vibelang": "0.0.13",
         "vibelang-unplugin": "0.0.13",
@@ -7585,6 +7591,8 @@
     "svgo": ["svgo@4.1.0", "", { "dependencies": { "commander": "11.1.0", "css-select": "6.0.0", "css-tree": "3.2.1", "css-what": "7.0.0", "csso": "5.0.5", "picocolors": "1.1.1", "sax": "1.6.1" }, "bin": { "svgo": "bin/svgo.js" } }, "sha512-bkxnTg1kSU0guhIBmibA6UUhrQmPVA1XsQLN+ylCd+UWzbnLkySOcXpyk1mrl05f+pcaCx2eHb+sp6BgMZWX+Q=="],
 
     "synckit": ["synckit@0.11.13", "", { "dependencies": { "@pkgr/core": "0.3.6" } }, "sha512-eNRKgb3z66Yp3D2CixVujOUvXLFUTij/zVnV8KRyvFdQwpz7I5DS8UfRkTeLzb64u+dkzDSdelE24izu+zSSUg=="],
+
+    "tailwindcss": ["tailwindcss@4.3.3", "", {}, "sha512-gOhV3P7ufE62QDGg1zVaTgCR+EtPv92k2nIhVcVKcLmxT1sUBsQGhnZj175j+MqRt4zLF7ic+sCYjfhxMxj7YQ=="],
 
     "tapable": ["tapable@2.3.3", "", {}, "sha512-uxc/zpqFg6x7C8vOE7lh6Lbda8eEL9zmVm/PLeTPBRhh1xCgdWaQ+J1CUieGpIfm2HdtsUpRv+HshiasBMcc6A=="],
 
