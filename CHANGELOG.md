@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-239 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+242 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -61,6 +61,9 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- **test(ci):** verify hosted installs, bounded failure reports and benchmark ordering ([24c3912348](https://github.com/smithersai/smithers/commit/24c39123481b3e703e6c01523d596ce41e508db7))
+- **test(harness):** preserve active zembed realms on invalid limit rejection ([4b9241c304](https://github.com/smithersai/smithers/commit/4b9241c3043182d3c151fcfb0a25168a9952fd74))
+- **test(engine-store):** batch matrix checks and verify timer reads and child exits ([43426916d5](https://github.com/smithersai/smithers/commit/43426916d5364456e898b3bed4c2a8ace12d80dd))
 - **test(kernel):** seed SQLite grant capacity in one transaction ([980707c5bc](https://github.com/smithersai/smithers/commit/980707c5bca5adce5c52c287a580913ad2662ceb))
 - **test(sandbox):** check native file creation under the caller's umask ([bd860501b8](https://github.com/smithersai/smithers/commit/bd860501b8594f08b7da0a519510aebda66a1f3f))
 - **test(sandbox):** exercise container conflicts and make upload fixtures deterministic ([13dc907de5](https://github.com/smithersai/smithers/commit/13dc907de5b40157bdba33fd2e58a99d88a9645b))
