@@ -2,6 +2,7 @@ import * as CellPlugin from "@smthrs/agent/CellPlugin"
 import * as SmithersPlugin from "@smthrs/agent/SmithersPlugin"
 import { describe, expect, it } from "bun:test"
 import { Effect } from "effect"
+import { spawnSync } from "node:child_process"
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -282,28 +283,33 @@ it("registers the Smithers plugin on every turn; list, run and inspect only with
 // `--llms` lists only the install's agent discovery (mvp.md Appendix B.6). The
 // local commands the coordinator teaches stay callable, so each must open its
 // own help; an unknown verb falls back to the root listing.
-it("teaches only smthrs verbs the real CLI resolves", async () => {
+describe("teaches only smthrs verbs the real CLI resolves", () => {
   const cli = join(import.meta.dir, "..", "..", "..", "packages", "smithers", "bin", "smithers.mjs")
-  const header = async (verb: string) => {
-    const child = Bun.spawn(["node", cli, ...verb.split(" ").slice(1), "--help"], { stdout: "pipe", stderr: "pipe" })
-    const [text, errors, code] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-      child.exited
-    ])
-    expect(code, verb + ": " + errors).toBe(0)
-    return text.split("\n")[0]!
-  }
   const verbs = SmithersPlugin.knowledge.cli.map((fact) => fact.name.replace(/ <.*$/, ""))
-  expect(verbs).toContain("smthrs flow start")
-  // Warm the source CLI's compile cache once. Starting every verb cold at
-  // the same time makes the children compile the same modules in parallel.
-  expect(await header("smthrs flow no-such-verb")).toStartWith("smthrs@")
-  const headers = await Effect.runPromise(
-    Effect.forEach(verbs, (verb) => Effect.promise(() => header(verb)), { concurrency: 2 })
-  )
-  for (const [index, verb] of verbs.entries()) expect(headers[index]).toStartWith(`${verb} — `)
-}, 60_000)
+  const header = (verb: string) => {
+    const child = spawnSync("node", [cli, ...verb.split(" ").slice(1), "--help"], {
+      encoding: "utf8",
+      timeout: 55_000,
+      killSignal: "SIGKILL"
+    })
+    if (child.error) throw child.error
+    expect(child.status, verb + ": " + child.stderr).toBe(0)
+    return child.stdout.split("\n")[0]!
+  }
+
+  // Warm the source CLI once. Keep each subsequent startup independently
+  // bounded so a slow runner or a longer verb list cannot exhaust one shared minute.
+  it("shows root help for an unknown verb", () => {
+    expect(verbs).toContain("smthrs flow start")
+    expect(header("smthrs flow no-such-verb")).toStartWith("smthrs@")
+  }, 60_000)
+
+  for (const verb of verbs) {
+    it(verb, () => {
+      expect(header(verb)).toStartWith(`${verb} — `)
+    }, 60_000)
+  }
+})
 
 it("accepts seat names in the delegate flow", async () => {
   const requests: Array<unknown> = []

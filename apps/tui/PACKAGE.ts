@@ -88,6 +88,9 @@ const check = Smithers.Typecheck({
 const unitTests = Smithers.NodeTest({
   runtime: Smithers.Runtime.Bun({ version: ">=1.4.0" }),
   runner: Smithers.testSuite(["./test"]),
+  // The hosted suite took 500s even with CLI help cut off at 60s. Leave
+  // room for the serial source CLI starts while bounding the whole suite.
+  timeout: "15m",
   srcs: sources,
   cwd
 }).provide(cli.nativeSources)
@@ -100,7 +103,9 @@ const unitTests = Smithers.NodeTest({
 const e2eTests = Smithers.NodeTest({
   runtime: Smithers.Runtime.Bun({ version: ">=1.4.0" }),
   runner: Smithers.testSuite(["./e2e"]),
-  timeout: "20m",
+  // On hosted Ubuntu, 212 passing cases alone took over 18 minutes before
+  // the last four files. Keep individual PTY deadlines and the 70m job cap.
+  timeout: "30m",
   exclusive: true,
   srcs: [
     ...sources,
