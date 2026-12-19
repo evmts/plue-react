@@ -4,7 +4,7 @@
 //! For coverage-guided libFuzzer campaigns on Linux, run `cargo +nightly fuzz run`.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 struct Rng(u64);
 
@@ -33,16 +33,24 @@ const NAMES: &[&str] = &[
     "a.txt",
     "binary.bin",
     "has spaces.md",
+    // Keep the same number of choices and RNG draws on each platform.
+    // Windows rejects double quotes and treats backslashes as separators.
+    #[cfg(not(windows))]
     "quote\"file.txt",
+    #[cfg(windows)]
+    "quote'file.txt",
+    #[cfg(not(windows))]
     "back\\slash.txt",
+    #[cfg(windows)]
+    "back/slash.txt",
     "unicode-日本語-🚀.txt",
     "nested/deep/file.rs",
     "nested/other.txt",
 ];
 
-fn read_tree(root: &Path) -> BTreeMap<String, Vec<u8>> {
+fn read_tree(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     let mut out = BTreeMap::new();
-    fn walk(base: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
+    fn walk(base: &Path, dir: &Path, out: &mut BTreeMap<PathBuf, Vec<u8>>) {
         let Ok(entries) = std::fs::read_dir(dir) else {
             return;
         };
@@ -54,17 +62,29 @@ fn read_tree(root: &Path) -> BTreeMap<String, Vec<u8>> {
             if path.is_dir() {
                 walk(base, &path, out);
             } else if path.is_file() {
-                let rel = path
-                    .strip_prefix(base)
-                    .unwrap()
-                    .to_string_lossy()
-                    .into_owned();
+                // Compare native path components, preserving literal backslashes on Unix.
+                let rel = path.strip_prefix(base).unwrap().to_path_buf();
                 out.insert(rel, std::fs::read(&path).unwrap());
             }
         }
     }
     walk(root, root, &mut out);
     out
+}
+
+#[test]
+fn every_generated_filename_round_trips_through_the_tree_oracle() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut expected = BTreeMap::new();
+    for (index, name) in NAMES.iter().enumerate() {
+        let path = temp.path().join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let bytes = index.to_string().into_bytes();
+        std::fs::write(&path, &bytes).unwrap();
+        expected.insert(PathBuf::from(*name), bytes);
+    }
+    assert_eq!(expected.len(), 8);
+    assert_eq!(read_tree(temp.path()), expected);
 }
 
 #[test]
@@ -85,14 +105,14 @@ fn fuzz_ops_state_machine_and_restore_oracle() {
         let root = temp.path().join("repo");
         flows_jj::ops::init(&root).expect("init");
 
-        let mut model: BTreeMap<String, Vec<u8>> = BTreeMap::new();
-        let mut snapshots: Vec<(String, String, BTreeMap<String, Vec<u8>>)> = Vec::new();
+        let mut model: BTreeMap<PathBuf, Vec<u8>> = BTreeMap::new();
+        let mut snapshots: Vec<(String, String, BTreeMap<PathBuf, Vec<u8>>)> = Vec::new();
         let steps = 8 + rng.usize(12);
 
         for step in 0..steps {
             match rng.usize(7) {
                 0 | 1 => {
-                    let rel = NAMES[rng.usize(NAMES.len())].to_owned();
+                    let rel = PathBuf::from(NAMES[rng.usize(NAMES.len())]);
                     let content = if rng.usize(2) == 0 {
                         format!("case={case} step={step} val={}\nline2\n", rng.next_u64())
                             .into_bytes()
@@ -107,7 +127,7 @@ fn fuzz_ops_state_machine_and_restore_oracle() {
                     model.insert(rel, content);
                 }
                 2 => {
-                    let rel = NAMES[rng.usize(NAMES.len())];
+                    let rel = Path::new(NAMES[rng.usize(NAMES.len())]);
                     let _ = std::fs::remove_file(root.join(rel));
                     model.remove(rel);
                 }
