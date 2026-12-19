@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-261 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+266 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -34,6 +34,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 🐛 Bug fixes
 
+- **sh:** pass the listening hub port to local sandboxes ([05b0006079](https://github.com/smithersai/smithers/commit/05b000607913e131ebafbefb0d93cc8e3c22bece))
 - **swebench:** invoke fixture scripts through Bash on Windows ([833bf1e8b9](https://github.com/smithersai/smithers/commit/833bf1e8b9dbc952a9132811ec27a8414636c796))
 - **ci:** resolve Turbo overrides against declared root tasks ([0221e1a9f5](https://github.com/smithersai/smithers/commit/0221e1a9f5f8f0d6fdd59946880cf76b86f6c4c1))
 - **build-cli:** preserve directory reads when strace resumes before the comma ([16bd380eda](https://github.com/smithersai/smithers/commit/16bd380eda79f11e398667de855bbd33a278d11d))
@@ -62,6 +63,10 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- **ci:** isolate the orphan cleanup fixture from target discovery ([fb286cd593](https://github.com/smithersai/smithers/commit/fb286cd59354a7a10d852098e44a4800acb7e0e4))
+- **ci:** resolve VibeLang launchers and normalize Windows paths in conformance checks ([e567c002b9](https://github.com/smithersai/smithers/commit/e567c002b9422f01fcf00569af3c208ac457e258))
+- Run Loop with bounded Smithers rounds and explicit exhaustion (#5484) ([97b697e407](https://github.com/smithersai/smithers/commit/97b697e4073bf549d7330bb8aacfee8d49e8b149))
+- Execute only the selected path in Branch (#5483) ([a42627cd0d](https://github.com/smithersai/smithers/commit/a42627cd0db944ab78591aa17cf8755b33dd80c8))
 - Run Parallel with three independent SHA-256 actions (#5482) ([a847fdf5e2](https://github.com/smithersai/smithers/commit/a847fdf5e2388b4dae0fa26ceadcd9c072c73a8a))
 - Run Sequence with ordered tag normalization and URL encoding (#5481) ([8215eaa50b](https://github.com/smithersai/smithers/commit/8215eaa50b568e6baa7a976720ed672c66a46257))
 - Separate recovered historical alerts from the active support queue without losing original delivery states ([f2327d6289](https://github.com/smithersai/smithers/commit/f2327d628911d6766c8e46aa064a46e6ce2e482e))
