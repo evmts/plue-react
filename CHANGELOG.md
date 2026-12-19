@@ -20,10 +20,11 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-227 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+228 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **evidence:** report completed workflow attempts and elapsed job times separately from release qualification ([da3401bafe](https://github.com/smithersai/smithers/commit/da3401bafe988bb5ef8f5c7b9b853437576ba264))
 - **patterns:** integrate live MCP Worker and Studio bridge with 208-pattern catalog ([5ab22bf8f7](https://github.com/smithersai/smithers/commit/5ab22bf8f7ad0ccc8adbc2aa2c5fa8362f393ab1))
 - **patterns:** unify Pattern library design system and add 52 workflow patterns ([fc3d21e055](https://github.com/smithersai/smithers/commit/fc3d21e055ea40bc7c8077ff0a2dd259ab052550))
 - **patterns:** edit, share, play and install skills in Studio ([5cf8c9f2b6](https://github.com/smithersai/smithers/commit/5cf8c9f2b60945dd6e6ea6a4ebc59d10c3522871))
