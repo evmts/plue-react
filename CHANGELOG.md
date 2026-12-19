@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-196 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+197 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -43,6 +43,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- Own SFS probes and daemon descendants through scoped processes and retain uncertain mounts ([574fa682de](https://github.com/smithersai/smithers/commit/574fa682de243d4c17c38601122d5429f5207dda))
 - Keep saved CI reports bound to the checkout and scope Git status to the CLI lifetime ([a60c804556](https://github.com/smithersai/smithers/commit/a60c804556c9d669f879126d3aa88bba0f5fbeba))
 - Check the pinned browser test command in the CI inventory ([6630117b33](https://github.com/smithersai/smithers/commit/6630117b339e7bfa0b6d8ba94e6698697bfd403d))
 - Verify run viewer privacy, byte limits and recovery after malformed events ([104a342135](https://github.com/smithersai/smithers/commit/104a342135139377e39e043d7dd8d4312d9778d6))
