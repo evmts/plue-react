@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-192 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+193 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -43,6 +43,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- Remove the redundant target planning type assertion flagged by pinned ESLint ([ecc6e87c71](https://github.com/smithersai/smithers/commit/ecc6e87c71891306fd2b2933fde48b7d96b4f49c))
 - Record the reviewed private npm and pnpm resolver declaration in smithers-ci ([0d1d97a85a](https://github.com/smithersai/smithers/commit/0d1d97a85ae4799cfe41c7a274ebfdc3f87188fb))
 - Exercise stalled journal retries after the full provider response drains ([ee05580c21](https://github.com/smithersai/smithers/commit/ee05580c21b27367fed1c0919106eb7bb73d555e))
 - Synchronize Bun dependencies for the harness and shared UI workspaces ([1d1182466c](https://github.com/smithersai/smithers/commit/1d1182466cc719a504e6e4dbd694a5cde97f3b4c))
