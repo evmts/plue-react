@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-211 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+212 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -43,6 +43,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- **ci:** bound Git probes and stop stalled workspace command groups after one hour ([2bad909f6c](https://github.com/smithersai/smithers/commit/2bad909f6c9a3813e857a55baa0aa7ffeaa9dd31))
 - **ci:** run the packed replay fixture on the local operating system ([66d45b93cf](https://github.com/smithersai/smithers/commit/66d45b93cf27eb74b883b99f4abfb12e3b6a2f0d))
 - **observe:** use spare workflow time for large job lists ([dbe8cd35b0](https://github.com/smithersai/smithers/commit/dbe8cd35b0c316eb80a9d30d3fa1f2cbf60fca6b))
 - **ci:** carry the installed root checks into offline replay fixtures ([66d8b34aa8](https://github.com/smithersai/smithers/commit/66d8b34aa8349075a8c153a8d5825c0805006af3))
