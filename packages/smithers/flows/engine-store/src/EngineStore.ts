@@ -630,8 +630,8 @@ const openStore = Effect.fnUntraced(function*(options: Options) {
   const deferred = yield* DeferredPersistence.make({
     owner,
     journalSource: options.journalSource,
-    scheduleResume: (flowName, executionId, reason, sourceId) =>
-      driver.scheduleResume(flowName, executionId, reason, sourceId),
+    scheduleResume: (flowName, executionId, reason, sourceId, ready) =>
+      driver.scheduleResume(flowName, executionId, reason, sourceId, ready),
     fireRetryPolicy: options.clockFireRetryPolicy
   })
   yield* Deferred.succeed(clocks, deferred)

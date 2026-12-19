@@ -44,7 +44,8 @@ export interface Dependencies {
     flowName: string,
     executionId: string,
     reason: ResumeReason,
-    sourceId?: string | undefined
+    sourceId?: string | undefined,
+    ready?: Effect.Effect<boolean> | undefined
   ) => Effect.Effect<void>
   /**
    * Redispatch policy for a durable clock whose fire failed. Defaults to
@@ -274,7 +275,15 @@ export const make = (
         yield* dependencies.scheduleResume(
           row.flowName,
           row.executionId,
-          reason
+          reason,
+          undefined,
+          // A recovery sweep can consume the wake while publication is in flight.
+          // Activation consumes all completed deferreds for this execution.
+          reason === "clock"
+            ? Effect.suspend(() =>
+              Effect.map(state.completedDeferreds(row.flowName, row.executionId), (pending) => pending.length > 0)
+            )
+            : undefined
         )
         return admission.completion._tag
       })

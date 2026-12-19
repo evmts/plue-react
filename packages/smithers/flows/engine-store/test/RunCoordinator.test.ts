@@ -6,6 +6,106 @@ const effect = <E>(name: string, body: () => Effect.Effect<void, E>) => it.effec
 
 describe("RunCoordinator", () => {
   effect(
+    "an idle completion wake releases a stale key and drains a ready key once",
+    () =>
+      Effect.scoped(Effect.gen(function*() {
+        let drains = 0
+        const coordinator = yield* RunCoordinator.make({
+          drain: () =>
+            Effect.sync(() => {
+              drains++
+            })
+        })
+        yield* coordinator.wakeIfCompleted("run", Effect.succeed(false))
+        yield* coordinator.join("run")
+        expect(drains).toBe(0)
+        expect((yield* coordinator.active).size).toBe(0)
+        yield* coordinator.wakeIfCompleted("run", Effect.succeed(true))
+        yield* coordinator.join("run")
+        expect(drains).toBe(1)
+        expect((yield* coordinator.active).size).toBe(0)
+      }))
+  )
+
+  effect(
+    "a completion during interruption starts one recovery drain after cleanup",
+    () =>
+      Effect.scoped(Effect.gen(function*() {
+        const started = yield* Deferred.make<void>()
+        const cleaning = yield* Deferred.make<void>()
+        const release = yield* Deferred.make<void>()
+        const recovered = yield* Deferred.make<void>()
+        let drains = 0
+        const coordinator = yield* RunCoordinator.make({
+          drain: () =>
+            Effect.gen(function*() {
+              drains++
+              if (drains > 1) {
+                yield* Deferred.succeed(recovered, undefined)
+                return
+              }
+              yield* Deferred.succeed(started, undefined)
+              return yield* Effect.never
+            }).pipe(
+              Effect.onInterrupt(() =>
+                Deferred.succeed(cleaning, undefined).pipe(Effect.andThen(Deferred.await(release)))
+              )
+            )
+        })
+        yield* coordinator.schedule("run")
+        yield* Deferred.await(started)
+        yield* coordinator.requestInterrupt("run")
+        yield* Deferred.await(cleaning)
+        // A stopped owner may have consumed the completion before being interrupted.
+        yield* coordinator.wakeIfCompleted("run", Effect.succeed(false))
+        yield* coordinator.wakeIfCompleted("run", Effect.succeed(false))
+        expect(drains).toBe(1)
+        yield* Deferred.succeed(release, undefined)
+        yield* Deferred.await(recovered)
+        yield* coordinator.join("run")
+        expect(drains).toBe(2)
+        expect((yield* coordinator.active).size).toBe(0)
+      }))
+  )
+
+  effect(
+    "rechecks all completions once after a drain and preserves independent wakes in either order",
+    () =>
+      Effect.scoped(Effect.gen(function*() {
+        for (const scenario of ["stale", "pending", "before", "after"]) {
+          const started = yield* Deferred.make<void>()
+          const parked = yield* Deferred.make<void>()
+          let drains = 0
+          let reads = 0
+          let pending = true
+          const coordinator = yield* RunCoordinator.make({
+            drain: () =>
+              Effect.gen(function*() {
+                drains++
+                yield* Deferred.succeed(started, undefined)
+                yield* Deferred.await(parked)
+                pending = scenario === "pending"
+              })
+          })
+          const ready = Effect.sync(() => {
+            reads++
+            return pending
+          })
+          yield* coordinator.schedule("run")
+          yield* Deferred.await(started)
+          if (scenario === "before") yield* coordinator.wake("run")
+          for (let i = 0; i < 100; i++) yield* coordinator.wakeIfCompleted("run", ready)
+          if (scenario === "after") yield* coordinator.wake("run")
+          expect(reads).toBe(0)
+          yield* Deferred.succeed(parked, undefined)
+          yield* coordinator.join("run")
+          expect(reads).toBe(scenario === "stale" || scenario === "pending" ? 1 : 0)
+          expect(drains).toBe(scenario === "stale" ? 1 : 2)
+        }
+      }))
+  )
+
+  effect(
     "reserves idle ownership before checking readiness and skips work that already parked",
     () =>
       Effect.scoped(Effect.gen(function*() {
@@ -351,7 +451,7 @@ describe("RunCoordinator", () => {
       expect(Array.from(yield* coordinator.active)).toEqual([])
     })))
 
-  effect("preserves a pending wake after an active drain fails", () =>
+  const afterFailure = (completion: boolean) =>
     Effect.scoped(Effect.gen(function*() {
       const firstStarted = yield* Deferred.make<void>()
       const firstGate = yield* Deferred.make<void>()
@@ -374,13 +474,18 @@ describe("RunCoordinator", () => {
 
       const running = yield* coordinator.run("run").pipe(Effect.forkChild)
       yield* Deferred.await(firstStarted)
-      yield* coordinator.wake("run")
+      if (completion) yield* coordinator.wakeIfCompleted("run", Effect.succeed(false))
+      else yield* coordinator.wake("run")
       yield* Deferred.succeed(firstGate, undefined)
       yield* Deferred.await(successorStarted)
       const exit = yield* Fiber.await(running)
       expect(Exit.isFailure(exit) && Cause.hasFails(exit.cause)).toBe(true)
       expect(runs).toBe(2)
-    })))
+    }))
+
+  effect("preserves a pending wake after an active drain fails", () => afterFailure(false))
+
+  effect("recovers even if the failed drain already consumed the completion", () => afterFailure(true))
 
   effect(
     "does not interrupt the owner when a joined waiter is interrupted",
@@ -653,6 +758,50 @@ describe("RunCoordinator resume lane", () => {
         yield* open("d")
         yield* Fiber.join(d)
         expect(started).toEqual(["a", "b", "c", "d"])
+        expect((yield* coordinator.active).size).toBe(0)
+      }))
+  )
+
+  effect(
+    "a stale completion frees the held slot for the next queued resumption",
+    () =>
+      Effect.scoped(Effect.gen(function*() {
+        const { coordinator, open, started } = yield* gated(1)
+        yield* coordinator.schedule("held", { resumed: true })
+        yield* coordinator.schedule("queued", { resumed: true })
+        yield* Effect.yieldNow
+        expect(started).toEqual(["held"])
+        yield* coordinator.wakeIfCompleted("held", Effect.succeed(false))
+        yield* open("held")
+        yield* coordinator.join("held")
+        yield* Effect.yieldNow
+        expect(started).toEqual(["held", "queued"])
+        yield* open("queued")
+        yield* coordinator.join("queued")
+        expect((yield* coordinator.active).size).toBe(0)
+      }))
+  )
+
+  effect(
+    "a completion promotes a queued run and checks for remaining work after it drains",
+    () =>
+      Effect.scoped(Effect.gen(function*() {
+        const { coordinator, open, started } = yield* gated(1)
+        yield* coordinator.schedule("held", { resumed: true })
+        yield* coordinator.schedule("queued", { resumed: true })
+        yield* Effect.yieldNow
+        expect(started).toEqual(["held"])
+        let pending = true
+        yield* coordinator.wakeIfCompleted("queued", Effect.sync(() => pending))
+        yield* Effect.yieldNow
+        expect(started).toEqual(["held", "queued"])
+        pending = false
+        yield* open("queued")
+        yield* coordinator.join("queued")
+        expect(started).toEqual(["held", "queued"])
+        expect([...(yield* coordinator.active)]).toEqual(["held"])
+        yield* open("held")
+        yield* coordinator.join("held")
         expect((yield* coordinator.active).size).toBe(0)
       }))
   )

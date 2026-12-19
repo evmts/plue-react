@@ -67,6 +67,7 @@ const route: FlowEngineLike.RouteResolver = { prepare: () => Effect.succeed(prep
  * asked for a cell, and the name of every clock the run armed.
  */
 interface Trace {
+  recovered?: Deferred.Deferred<void>
   rounds: number
   modelCalls: number
   readonly clocks: Array<string>
@@ -130,6 +131,9 @@ const promptClocks = (trace: Trace): DurableEngineState.Service => {
     scheduleClock: (row, owner) =>
       Effect.suspend(() => {
         trace.clocks.push(row.clockName)
+        if (trace.recovered !== undefined && new Set(trace.clocks).size === 2) {
+          Deferred.doneUnsafe(trace.recovered, Effect.void)
+        }
         return state.scheduleClock({ ...row, dueAtMs: row.dueAtMs - clockAdvance }, owner)
       })
   }
@@ -140,6 +144,10 @@ const durableEngine = (trace: Trace) =>
   EngineStore.layer({
     owner: { hostId: "durable-wait-host" },
     journalSource: "durable-wait-test",
+    // Hold the first clock notification until recovery has re-entered the
+    // body and scheduled the next clock. The completion is already durable.
+    requestResume: (_, reason) =>
+      reason === "clock" && trace.recovered !== undefined ? Deferred.await(trace.recovered) : Effect.void,
     isAlive: () => Effect.succeed(false)
   }).pipe(
     Layer.provide(Layer.succeed(Jj.Jj)(jj)),
@@ -297,12 +305,13 @@ ctx.done("waited " + waited.waitedSeconds)`
     expect(trace.modelCalls).toBe(1)
   }, 60_000)
 
-  it("waits again on the same clock rather than re-running the calls before it", async () => {
+  const twoWaits = async (overlapRecovery: boolean) => {
     // The wait sits behind a call the run has already paid for, which is where
     // the r96repl runs took it. The resumed round replays that call from its
     // recorded boundary and re-enters the wait, so the run reaches its answer
     // having issued each call exactly once.
     const trace = makeTrace()
+    if (overlapRecovery) trace.recovered = Deferred.makeUnsafe<void>()
     const outcome = await driveDurable(
       trace,
       Effect.gen(function*() {
@@ -337,5 +346,9 @@ ctx.done("waited " + (first.waitedSeconds + second.waitedSeconds))`
     expect(new Set(trace.clocks).size).toBe(2)
     expect(outcome.wakes).toEqual(["clock", "clock"])
     expect(trace.modelCalls).toBe(1)
-  }, 60_000)
+  }
+
+  it("waits again on the same clock rather than re-running the calls before it", () => twoWaits(false), 60_000)
+
+  it("does not replay a clock already consumed by recovery during publication", () => twoWaits(true), 60_000)
 })

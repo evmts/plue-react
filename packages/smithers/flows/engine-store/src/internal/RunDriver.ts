@@ -277,7 +277,8 @@ export interface Service {
     flowName: string,
     executionId: string,
     reason: ScheduledResumeReason,
-    sourceId?: string | undefined
+    sourceId?: string | undefined,
+    ready?: Effect.Effect<boolean> | undefined
   ) => Effect.Effect<void>
   readonly active: Effect.Effect<ReadonlySet<string>>
   /**
@@ -4883,14 +4884,15 @@ const scheduleResume = Effect.fn("FlowEngine.scheduleResume")((
   flowName: string,
   executionId: string,
   reason: ScheduledResumeReason,
-  sourceId?: string | undefined
+  sourceId?: string | undefined,
+  ready?: Effect.Effect<boolean>
 ) =>
   recordWake(driver, flowName, executionId, reason, sourceId).pipe(
     Effect.orDie,
     // A host can write a separate database. Release the engine transaction
     // before calling it, but record its request before publishing the wake.
     Effect.flatMap((scheduled) =>
-      scheduled === undefined ? Effect.void : publishWake(driver, executionId, reason, scheduled.parked)
+      scheduled === undefined ? Effect.void : publishWake(driver, executionId, reason, scheduled.parked, ready)
     )
   )
 )
@@ -4972,7 +4974,8 @@ const publishWake = (
   driver: Driver,
   executionId: string,
   reason: ScheduledResumeReason,
-  parked: boolean
+  parked: boolean,
+  ready?: Effect.Effect<boolean>
 ): Effect.Effect<void> =>
   (reason === "operator" || reason === "delegated"
     ? Effect.void
@@ -4983,7 +4986,9 @@ const publishWake = (
       Effect.andThen(
         driver.hosted
           ? driver.coordinator.wakeIfActive(executionId)
-          : driver.coordinator.wake(executionId)
+          : ready === undefined
+          ? driver.coordinator.wake(executionId)
+          : driver.coordinator.wakeIfCompleted(executionId, ready)
       ),
       Effect.andThen(driver.wakeBus.wake(executionId))
     )
@@ -5109,8 +5114,8 @@ const service = (driver: Driver): Service => ({
   interruptUnsafe,
   resume: (flow, executionId, options) => resume(driver, flow, executionId, options),
   resumeHosted: (flow, executionId, row) => resume(driver, flow, executionId, { poll: true }, { resumed: true }, row),
-  scheduleResume: (flowName, executionId, reason, sourceId) =>
-    scheduleResume(driver, flowName, executionId, reason, sourceId),
+  scheduleResume: (flowName, executionId, reason, sourceId, ready) =>
+    scheduleResume(driver, flowName, executionId, reason, sourceId, ready),
   active: active(driver),
   retainedRuns: retainedRuns(driver),
   reannounce: (executionId) => reannounce(driver, executionId),

@@ -70,6 +70,8 @@ export interface RunCoordinator<Key, E> {
    * @category operations
    */
   readonly wake: (key: Key, ask?: Ask) => Effect.Effect<void>
+  /** Coalesces checks of the same key-wide completion state, read once after any active drain settles. */
+  readonly wakeIfCompleted: (key: Key, ready: Effect.Effect<boolean>) => Effect.Effect<void>
   /** Coalesces a wake only into an active, non-stopping drain; never starts an idle key. */
   readonly wakeIfActive: (key: Key) => Effect.Effect<void>
   /**
@@ -86,7 +88,7 @@ export interface RunCoordinator<Key, E> {
 type Entry<E> = {
   readonly done: Deferred.Deferred<void, E>
   owner?: Fiber.Fiber<void, never>
-  pendingWake: boolean
+  pendingWake: Effect.Effect<boolean> | undefined
   stopping: boolean
   /** Waiting in the resume lane for a slot, with no drain started yet. */
   queued: boolean
@@ -132,9 +134,10 @@ export const make = <Key, E, R>(options: {
       })
     )
 
+    const unconditional = Effect.succeed(true)
     const makeEntry = (): Entry<E> => ({
       done: Deferred.makeUnsafe<void, E>(),
-      pendingWake: false,
+      pendingWake: undefined,
       stopping: false,
       queued: false,
       slot: false
@@ -166,19 +169,22 @@ export const make = <Key, E, R>(options: {
     }
 
     const settle = (key: Key, entry: Entry<E>, exit: Exit.Exit<void, E>): void => {
-      if (Exit.isSuccess(exit) && !entry.stopping && entry.pendingWake) {
-        entry.pendingWake = false
-        start(key, entry, true)
+      const pending = entry.pendingWake
+      if (Exit.isSuccess(exit) && !entry.stopping && pending !== undefined) {
+        entry.pendingWake = undefined
+        start(key, entry, true, pending)
         return
       }
 
-      const successor = entry.pendingWake ? makeEntry() : undefined
+      const successor = pending === undefined ? undefined : makeEntry()
       if (successor === undefined) active.delete(key)
       else {
         // The follow-up drains in the slot its predecessor held.
         successor.slot = entry.slot
         entry.slot = false
         active.set(key, successor)
+        // A failed or interrupted activation may already have consumed the
+        // completion without finishing its work. Preserve the recovery drain.
         start(key, successor, true)
       }
       releaseSlot(entry)
@@ -271,17 +277,29 @@ export const make = <Key, E, R>(options: {
       Effect.sync(() => {
         const entry = asked(key, ask)
         if (entry !== undefined) {
-          entry.pendingWake = true
+          entry.pendingWake = unconditional
           return
         }
 
         startIdle(key, undefined, ask)
       })
 
+    const wakeIfCompleted = (key: Key, ready: Effect.Effect<boolean>) =>
+      Effect.sync(() => {
+        const entry = asked(key, undefined)
+        if (entry === undefined) {
+          startIdle(key, ready)
+          return
+        }
+        // One check covers every completion for the key. An independent
+        // unconditional wake always wins, regardless of arrival order.
+        entry.pendingWake ??= ready
+      })
+
     const wakeIfActive = (key: Key): Effect.Effect<void> =>
       Effect.sync(() => {
         const entry = active.get(key)
-        if (entry !== undefined && !entry.stopping) entry.pendingWake = true
+        if (entry !== undefined && !entry.stopping) entry.pendingWake = unconditional
       })
 
     /**
@@ -301,7 +319,7 @@ export const make = <Key, E, R>(options: {
         const entry = active.get(key)
         if (entry?.owner === undefined) return Effect.void
         entry.stopping = true
-        entry.pendingWake = false
+        entry.pendingWake = undefined
         return Fiber.interrupt(entry.owner)
       })
 
@@ -312,7 +330,7 @@ export const make = <Key, E, R>(options: {
           const entry = active.get(key)
           if (entry?.owner === undefined) return
           entry.stopping = true
-          entry.pendingWake = false
+          entry.pendingWake = undefined
           entry.owner.interruptUnsafe(fiber.id)
         })
       )
@@ -324,6 +342,7 @@ export const make = <Key, E, R>(options: {
       schedule: Effect.fn("RunCoordinator.schedule")(schedule),
       scheduleIf: Effect.fn("RunCoordinator.scheduleIf")(scheduleIf),
       wake: Effect.fn("RunCoordinator.wake")(wake),
+      wakeIfCompleted: Effect.fn("RunCoordinator.wakeIfCompleted")(wakeIfCompleted),
       wakeIfActive: Effect.fn("RunCoordinator.wakeIfActive")(wakeIfActive),
       interrupt: Effect.fn("RunCoordinator.interrupt")(interrupt),
       requestInterrupt: Effect.fn("RunCoordinator.requestInterrupt")(requestInterrupt)
