@@ -66,10 +66,11 @@ export type GitRunner = (cwd: string, args: ReadonlyArray<string>) => string | u
 
 const defaultGitRunner: GitRunner = (cwd, args) => {
   try {
-    return execFileSync("git", gitArguments(["-c", "core.quotePath=false", ...args]), {
+    return execFileSync("git", gitArguments(["--no-optional-locks", "-c", "core.quotePath=false", ...args]), {
       cwd,
       encoding: "utf8",
       timeout: 5000,
+      killSignal: "SIGKILL",
       maxBuffer: MAX_GIT_BUFFER,
       stdio: ["ignore", "pipe", "ignore"]
     })

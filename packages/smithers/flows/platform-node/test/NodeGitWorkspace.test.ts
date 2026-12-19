@@ -15,6 +15,7 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { setTimeout as wait } from "node:timers/promises"
 import { describe, expect, it, onTestFinished } from "vitest"
 import { NodeGitWorkspace } from "../src/index.ts"
 import { operations } from "../src/internal/GitWorkspace.vibe"
@@ -233,6 +234,23 @@ describe.skipIf(unsupported)("trusted Git workspaces", () => {
     expect(host.workers("worker")).toBeUndefined()
     expect(local.inspect("worker").removable).toBe(true)
   })
+
+  it("stops a stalled command and its child before releasing the workspace lease", async ({ skip }) => {
+    const { cwd, local } = checkout()
+    const { path } = local.create("worker", "HEAD")
+    const engine = process.platform === "darwin" ? "/usr/bin/sandbox-exec" : "/usr/bin/bwrap"
+    if (!existsSync(engine) || isolated(path, ["/usr/bin/true"], 1) !== 0) return skip()
+    const runtime = { platform: process.platform, exists: existsSync, timeoutMs: 1000 }
+    expect(() => isolated(path, ["true"], 1, { ...runtime, timeoutMs: 0 })).toThrow(/timeout/)
+    const catalog = operations(openRepository(cwd), runtime)
+    local.start("worker", 1)
+    const script = "trap '' TERM; (sleep 2; echo leaked > leaked) & echo ready > started; wait"
+    expect(Effect.runSync(catalog.exec("worker", ["/bin/sh", "-c", script]))).toBe(124)
+    expect(readFileSync(join(path, "started"), "utf8")).toBe("ready\n")
+    local.stop("worker")
+    await wait(2200)
+    expect(existsSync(join(path, "leaked"))).toBe(false)
+  }, 20000)
 
   it("cleans up the macOS profile scratch directory if sandbox-exec disappears", () => {
     const { cwd, local } = checkout()

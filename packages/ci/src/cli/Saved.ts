@@ -185,12 +185,13 @@ export const nodeHost = {
   pid: process.pid,
   root: () => process.cwd(),
   revision: (cwd: string, env: Environment) =>
-    execFileSync("git", gitArguments(["rev-parse", "--verify", "HEAD^{commit}"]), {
+    execFileSync("git", gitArguments(["--no-optional-locks", "rev-parse", "--verify", "HEAD^{commit}"]), {
       cwd,
       env,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
-      timeout: 5000
+      timeout: 5000,
+      killSignal: "SIGKILL"
     }).trim(),
   runtime: () => [
     process.version,
@@ -251,12 +252,13 @@ const saveText = (file: string, bytes: string) => {
 
 const gitLine = (cwd: string, env: Environment, args: ReadonlyArray<string>): string | undefined => {
   try {
-    return execFileSync("git", gitArguments(args), {
+    return execFileSync("git", gitArguments(["--no-optional-locks", ...args]), {
       cwd,
       env,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
-      timeout: 5000
+      timeout: 5000,
+      killSignal: "SIGKILL"
     }).trim()
   } catch {
     return undefined

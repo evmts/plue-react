@@ -7,6 +7,7 @@ import {
   collectSources,
   fileBindsSpawningModule,
   scriptKind,
+  spawningModules,
   typeScriptText
 } from "../../smithers/flows/test/SpawnSpecifiers.ts"
 import { readWorkspaceInventory } from "./readWorkspaceInventory.ts"
@@ -231,6 +232,34 @@ describe("child-process containment conformance", () => {
       + "stdio ignored), outside a durable flow host."
     ],
     [
+      "ci/src/cli/Saved.ts",
+      "Local CLI supervisor. The benchmark must outlive the command that starts it. It restarts the same "
+      + "Node entry with private descriptors. The worker owns its SQLite lease and polls its stop file. "
+      + "The launcher has no durable process ledger. Git identity and status probes have five-second deadlines."
+    ],
+    [
+      "ci/src/predictive/BenchmarkCli.ts",
+      "Synchronous CLI report provenance. Only reads HEAD, with a five-second deadline and an unknown "
+      + "revision on failure. No job, workflow step or durable host runs here."
+    ],
+    [
+      "ci/src/predictive/Snapshot.ts",
+      "The local predictive CLI's default Git reader. Reads the index and Git objects with capped output "
+      + "and a five-second per-command deadline. A supplied GitRunner replaces this adapter."
+    ],
+    [
+      "smithers/flows/platform-node/src/internal/GitWorkspaceHost.ts",
+      "Native synchronous Git and copy-on-write operations on trusted local repositories. The workspace "
+      + "owns the catalog lease and staging cleanup. Git and cp each have a five-minute deadline. "
+      + "This host does not launch workspace commands or participate in a durable process ledger."
+    ],
+    [
+      "smithers/flows/platform-node/src/internal/GitWorkspaceSandbox.ts",
+      "Native launcher for the trusted local workspace. Only sandbox-exec or bubblewrap runs the command, "
+      + "with no direct fallback. The caller holds the workspace lock until exit and the launcher removes "
+      + "scratch in finally. A supervisor bounds the process group to one hour without a durable ledger."
+    ],
+    [
       "ci/src/cli/Restart.ts",
       "CLI bootstrap environment scrubber: re-executes smithers-ci with a minimal environment and "
       + "a bounded FIFO transfer helper before Effect runtime startup so replayed CI steps cannot "
@@ -335,6 +364,73 @@ describe("child-process containment conformance", () => {
     // deadline and outside the ledger. If it belongs there, add it above with
     // its ownership boundary and limitations; the reason is the review, not the entry.
     assert.deepEqual(importers.filter((id) => !allowed.has(id)), [])
+  })
+
+  // These local hosts have more specific boundaries than a file-level exemption. Pin the actual
+  // executables and require the deadline on every synchronous CLI Git probe, including provenance.
+  it("keeps local Git probes bounded and workspace launchers tied to their reviewed executables", () => {
+    const expected = new Map([
+      ["ci/src/cli/Saved.ts", [`execFileSync("git")`, "spawn(process.execPath)", `execFileSync("git")`]],
+      ["ci/src/predictive/BenchmarkCli.ts", [`execFileSync("git")`]],
+      ["ci/src/predictive/Snapshot.ts", [`execFileSync("git")`]],
+      ["smithers/flows/platform-node/src/internal/GitWorkspaceHost.ts", [
+        `execFileSync("/usr/bin/git")`,
+        `execFileSync("/bin/cp")`
+      ]],
+      ["smithers/flows/platform-node/src/internal/GitWorkspaceSandbox.ts", [
+        "spawnSync(process.execPath)",
+        "launch(engine)"
+      ]]
+    ])
+    for (const [id, reviewed] of expected) {
+      const text = readFileSync(join(packagesDir, id), "utf8")
+      const file = ts.createSourceFile(id, text, ts.ScriptTarget.Latest, true)
+      const calls: Array<string> = []
+      const bindings = new Set<string>()
+      const visit = (node: ts.Node): void => {
+        if (ts.isStringLiteralLike(node) && spawningModules.has(node.text)) {
+          // Require direct named imports. An alias, namespace or dynamic import
+          // would escape the call check below.
+          assert.ok(ts.isImportDeclaration(node.parent), id)
+          const clause = node.parent.importClause
+          assert.ok(clause && !clause.name && clause.namedBindings && ts.isNamedImports(clause.namedBindings), id)
+          for (const item of clause.namedBindings.elements) {
+            if (item.isTypeOnly) continue
+            assert.ok(!item.propertyName && reviewed.some((call) => call.startsWith(item.name.text + "(")), id)
+            bindings.add(item.name.text)
+          }
+        }
+        if (ts.isIdentifier(node) && bindings.has(node.text) && !ts.isImportSpecifier(node.parent)) {
+          assert.ok(ts.isCallExpression(node.parent) && node.parent.expression === node, id)
+        }
+        if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+          const name = node.expression.text
+          if (bindings.has(name) || name === "launch") {
+            calls.push(`${name}(${node.arguments[0]?.getText(file)})`)
+            if (name === "execFileSync" || name === "spawn") {
+              const options = node.arguments[2]
+              assert.ok(options && ts.isObjectLiteralExpression(options), id)
+              const properties = new Map(options.properties.map((p) => {
+                assert.ok(ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p), id)
+                return [p.name.getText(file), ts.isPropertyAssignment(p) ? p.initializer.getText(file) : ""] as const
+              }))
+              if (name === "spawn") {
+                assert.equal(properties.get("detached"), "true", id)
+                assert.equal(properties.get("stdio"), `["ignore", out, err]`, id)
+              } else {
+                const cli = id.startsWith("ci/")
+                if (cli) assert.ok(node.arguments[1]?.getText(file).startsWith(`gitArguments(["--no-optional-locks",`), id)
+                assert.equal(properties.get("timeout"), cli ? "5000" : "300_000", id)
+                assert.equal(properties.get("killSignal"), `"SIGKILL"`, id)
+              }
+            }
+          }
+        }
+        ts.forEachChild(node, visit)
+      }
+      visit(file)
+      assert.deepEqual(calls, reviewed, id)
+    }
   })
 
   // Parses every workspace source into a TypeScript AST, so the cost is

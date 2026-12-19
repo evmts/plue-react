@@ -96,6 +96,13 @@ describe("the saved worker's private files", () => {
 })
 
 describe("the saved replay", () => {
+  it.skipIf(process.platform === "win32")("stops an unresponsive Git identity probe", () => {
+    const root = directory()
+    const probe = join(root, "git")
+    writeFileSync(probe, "#!/bin/sh\ntrap '' TERM\nexec /bin/sleep 30\n", { mode: 0o700 })
+    expect(() => host.revision(root, { PATH: root })).toThrow(expect.objectContaining({ code: "ETIMEDOUT" }))
+  }, 15000)
+
   it("checkpoints the measured revision exactly once", async () => {
     const home = directory()
     const root = directory()

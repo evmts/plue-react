@@ -9222,7 +9222,7 @@
         "internal/EgressAgent.d.ts": "b09190b886b75bc80ce0b7422d3fba72ead17bba92afdf011a58b561de07e4a7",
         "internal/GitWorkspace.d.ts": "1bafd935c214a2bed402c13ac9ce3a2e0232afea0405f479d2e9d2c7e75c319a",
         "internal/GitWorkspaceHost.d.ts": "64bade7a00e0f498e556e815ce993e9755772a7f3a0b26553aebd3294e2fe43d",
-        "internal/GitWorkspaceSandbox.d.ts": "ca611fb868d685404f4c98bfb17c9d6f8d32bea3002cff8c5e803a806c2ea974",
+        "internal/GitWorkspaceSandbox.d.ts": "ffa9b8edca1c8cd28b55c1cd2a0fa2f4dca79a8cf3c1ab4dd65554e52f3a34e6",
         "internal/PipedProcess.d.ts": "3be3d730b8eb9b89615e670490c08191974c778205754716e579a5d1ddd471b4",
         "internal/ProcSnapshot.d.ts": "3a868ea4f23a0df2d5f5b846c7dcc925283f6f93fe000d3b087cc67c50ba4eb6",
         "internal/ProcessCleanup.d.ts": "cbf6b7c6049f00da6a1bb6232961a9b3612c5fde026bb3949ea21197841dfd6c",

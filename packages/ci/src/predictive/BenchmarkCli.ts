@@ -148,9 +148,11 @@ export const convertGhRunsFile = (params: {
 
 const resolveGitHead = (cwd: string): string => {
   try {
-    const out = execFileSync("git", gitArguments(["rev-parse", "--verify", "HEAD"]), {
+    const out = execFileSync("git", gitArguments(["--no-optional-locks", "rev-parse", "--verify", "HEAD"]), {
       cwd,
       encoding: "utf8",
+      timeout: 5000,
+      killSignal: "SIGKILL",
       stdio: ["ignore", "pipe", "ignore"]
     }).trim()
     return out

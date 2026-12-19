@@ -28,7 +28,17 @@ import { WorkspaceHostError } from "./WorkspaceHostError.ts"
 type View = NamedWorkspace.View
 
 const git = (cwd: string, args: ReadonlyArray<string>, index?: string, input?: Buffer): Buffer =>
-  execFileSync("/usr/bin/git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", ...args], {
+  execFileSync("/usr/bin/git", [
+    "-c",
+    "core.hooksPath=/dev/null",
+    "-c",
+    "core.fsmonitor=false",
+    "-c",
+    "maintenance.auto=false",
+    "-c",
+    "gc.auto=0",
+    ...args
+  ], {
     cwd,
     env: {
       PATH: "/usr/bin:/bin",
@@ -41,6 +51,8 @@ const git = (cwd: string, args: ReadonlyArray<string>, index?: string, input?: B
     },
     input,
     stdio: ["pipe", "pipe", "pipe"],
+    timeout: 300_000,
+    killSignal: "SIGKILL",
     maxBuffer: 128 * 1024 * 1024
   })
 
@@ -255,7 +267,7 @@ export const openRepository = (cwd: string, probe = volume) => {
       ...(mac ? [] : ["--reflink=always"]),
       join(baseDir, "tree") + "/.",
       path
-    ])
+    ], { timeout: 300_000, killSignal: "SIGKILL" })
     git(path, ["read-tree", base])
     writeFileSync(baseFile(name), base, { flag: "wx", mode: 0o600 })
   }
