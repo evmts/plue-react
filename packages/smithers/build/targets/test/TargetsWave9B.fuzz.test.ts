@@ -822,6 +822,7 @@ describe("@smthrs/targets Wave-9B: ToolBuild, SafeFs, GeneratedFile, Compose, In
               }
 
               if (input.mode === "syncdir-errors") {
+                // Exercise descriptor faults on every host. Windows skips directory sync.
                 const syncIo: SafeFs.DirectorySyncIo = {
                   open: async () => ({
                     sync: async () => {
@@ -832,7 +833,7 @@ describe("@smthrs/targets Wave-9B: ToolBuild, SafeFs, GeneratedFile, Compose, In
                     }
                   })
                 }
-                await expect(SafeFs.syncDirectory(root, syncIo)).rejects.toThrow(/sync fail/)
+                await expect(SafeFs.syncDirectory(root, syncIo, "linux")).rejects.toThrow(/sync fail/)
                 const syncIo2: SafeFs.DirectorySyncIo = {
                   open: async () => ({
                     sync: async () => {
@@ -843,7 +844,7 @@ describe("@smthrs/targets Wave-9B: ToolBuild, SafeFs, GeneratedFile, Compose, In
                     }
                   })
                 }
-                await expect(SafeFs.syncDirectory(root, syncIo2)).rejects.toThrow(/close-only fail/)
+                await expect(SafeFs.syncDirectory(root, syncIo2, "linux")).rejects.toThrow(/close-only fail/)
                 return true
               }
 

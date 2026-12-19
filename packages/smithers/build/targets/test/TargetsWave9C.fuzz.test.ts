@@ -356,15 +356,18 @@ else if (command === "rm" && mode !== "ok") {
         expect(baseEnv["CUSTOM_BASE"]).toBe("1")
         expect(baseEnv["PATH"]).toBe("/usr/bin")
 
-        const bigArgvExit = await Effect.runPromiseExit(
-          Exec.run({ workspaceRoot: root }, { ...baseExec, argv: ["echo", "a".repeat(2_000_000)] })
-        )
-        expect(Exit.isFailure(bigArgvExit)).toBe(true)
+        const maximum = 2 * 1024 * 1024
+        // Stay within the per-string limit. Only the command and variable names push the totals over 2 MiB.
+        const chunk = "x".repeat(maximum / 2)
+        const bigArgv = await Effect.runPromise(Effect.flip(
+          Exec.run({ workspaceRoot: root }, { ...baseExec, argv: ["echo", chunk, chunk] })
+        ))
+        expect(bigArgv).toMatchObject({ code: "invalid_payload", stderr: `exec argv exceeds ${maximum} bytes` })
 
-        const bigEnvExit = await Effect.runPromiseExit(
-          Exec.run({ workspaceRoot: root }, { ...baseExec, argv: ["echo", "ok"], env: { HUGE: "b".repeat(2_000_000) } })
-        )
-        expect(Exit.isFailure(bigEnvExit)).toBe(true)
+        const bigEnv = await Effect.runPromise(Effect.flip(
+          Exec.run({ workspaceRoot: root }, { ...baseExec, argv: ["echo", "ok"], env: { FIRST: chunk, SECOND: chunk } })
+        ))
+        expect(bigEnv).toMatchObject({ code: "invalid_payload", stderr: `exec environment exceeds ${maximum} bytes` })
 
         // win32 spawnShape for non-cmd .exe (line 1196)
         const fakeExe = NodePath.join(binDir, "tool.exe")
