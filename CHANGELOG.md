@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-185 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+186 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -43,6 +43,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- Run locked npm installs in macOS replay with the selected npm and a default system shell ([e0a1646929](https://github.com/smithersai/smithers/commit/e0a1646929906af54c38269ca8c807021a72bf80))
 - Import fast-check 5 by namespace and wait for property checks before tests finish ([649d740b9d](https://github.com/smithersai/smithers/commit/649d740b9d4f234b8d8cad69c308bf194e5183a0))
 - Account for the last nested Bun command retaining one shell on Linux ([d81458119d](https://github.com/smithersai/smithers/commit/d81458119d453dc0d5693c09b2f62e0f8c70136a))
 - Await fast-check samples and verify every generated input reaches the browser and directory tests ([b6b548c4ef](https://github.com/smithersai/smithers/commit/b6b548c4ef4f8511a1e9eb54c14ee2088f39b986))
