@@ -574,6 +574,33 @@ describe("reading a trace", () => {
     }
   })
 
+  it("records interleaved directory listings when strace resumes before the comma", () => {
+    // strace 6.19 on Ubuntu 26.04 can put the comma on the second line.
+    // Older traces put it on the first line. Each process can reuse the same fd number.
+    const trace = read([
+      "84 getdents64(4</w/one, two> <unfinished ...>",
+      // An overlapping call can finish first. The listing still began on line one.
+      "87 getdents64(6</w/one, two>, 0x55 /* 3 entries */, 32768) = 80",
+      "85 getdents64(4</w/empty> <unfinished ...>",
+      "86 getdents64(4</w/old>,  <unfinished ...>",
+      "85 <... getdents64 resumed>, 0x55 /* 0 entries */, 32768) = 0",
+      "86 <... getdents64 resumed>0x55 /* 2 entries */, 32768) = 48",
+      "84 <... getdents64 resumed>, 0x55 /* 3 entries */, 32768) = 80"
+    ].join("\n"))
+    expect(trace.refusals).toEqual([])
+    expect(paths(trace.listed)).toEqual(["/w/empty", "/w/old", "/w/one, two"])
+    expect(trace.listed.get("/w/one, two")).toBe(1)
+    // Never infer a path from an earlier use of the same descriptor.
+    const missing = read([
+      "84 getdents64(4</w/before>, 0x55 /* 3 entries */, 32768) = 80",
+      "84 getdents64(4 <unfinished ...>",
+      "84 <... getdents64 resumed>, 0x55 /* 0 entries */, 32768) = 0"
+    ].join("\n"))
+    expect(missing.refusals).toEqual([
+      "its trace does not name a directory it listed (getdents64, descriptor without a path, end of directory)"
+    ])
+  })
+
   // click's tests make a directory named with a newline. strace -y escapes a descriptor's path as it does a quoted
   // string, and `<` and `>` too; smthrs-observe writes it the same way (`\x3c` for `<`).
   it("reads the path of a descriptor as the tracer escapes it", () => {
@@ -1915,6 +1942,18 @@ describe("recording what a run read", () => {
     expect(stored).toEqual({ reads: [["bin/tool", "l:../src/a.txt", "-"], ["index", "-"]], lists: [], left: true })
     await Fs.rm(Path.join(root, "bin"), { recursive: true })
     expect(ObservedReads.changed(stored, root)).toBeUndefined()
+  })
+
+  it("invalidates a resumed directory read when the listing changes", async () => {
+    const { record, root, rows } = await setup()
+    const stored = rows(record([
+      `100 getdents64(3<${root}/src> <unfinished ...>`,
+      "100 <... getdents64 resumed>, 0x55 /* 4 entries */, 32768) = 100"
+    ]))
+    expect(stored).toEqual(rows(record([`100 getdents64(3<${root}/src>, 0x55 /* 4 entries */, 32768) = 100`])))
+    expect(ObservedReads.changed(stored, root)).toBeUndefined()
+    await Fs.writeFile(Path.join(root, "src", "c.txt"), "new")
+    expect(ObservedReads.changed(stored, root)).toBe("src gained or lost an entry")
   })
 
   it("holds each path the run found, each it found missing, and each listing", async () => {

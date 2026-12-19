@@ -2585,7 +2585,12 @@ const readTrace = (
             ? "end of directory"
             : "returned entries"
           refusals.add(`its trace does not name a directory it listed (${name}, ${descriptor}, ${outcome})`)
-        } else if (!own(path) && !hushed.has(pid)) first(listed, path, entered)
+        } else if (!own(path) && !hushed.has(pid)) {
+          // Overlapping listings can finish out of order. A later call must
+          // not move the first read past a change to the directory.
+          const previous = listed.get(path)
+          if (previous === undefined || entered < previous) listed.set(path, entered)
+        }
         return
       }
       case "execve":
@@ -3002,7 +3007,11 @@ const readTrace = (
         continue
       }
       entered = open.at
-      rest = open.text + rest.slice(resumed[0].length)
+      // strace 6.19 can resume with the comma after a descriptor. The
+      // space before <unfinished ...> belongs to the marker, not the fd.
+      // Preserve the separator when the comma was already on the first line.
+      const tail = rest.slice(resumed[0].length)
+      rest = (tail.startsWith(",") ? open.text.trimEnd() : open.text) + tail
       directoryRace(pid, open.text, false)
     } else if (!rest.endsWith("<unfinished ...>")) {
       directoryRace(pid, rest, true)
