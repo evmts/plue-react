@@ -1,4 +1,5 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
+import type { ExecutionContext } from "@cloudflare/workers-types"
 import { Context, Deferred, Effect } from "effect"
 import { expect, test } from "vitest"
 import { firstPaintBehind } from "./RequestBackground.vibe"
