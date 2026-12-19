@@ -18,6 +18,10 @@ const client = (path, body = 'dir=$1; shift 2; cd "$MINI_RUN_SRC/$dir" && exec "
   return path
 }
 
+// Exercise the same pinned release and digest lookup as the production bootstrap.
+const nodeVersion = readFileSync(new URL("../../../.node-version", import.meta.url), "utf8").trim().replace(/^v/, "")
+assert.match(nodeVersion, /^\d+\.\d+\.\d+$/)
+
 function fixture(t) {
   const directory = mkdtempSync(join(tmpdir(), "land-typecheck-"))
   const previousInbox = overrideInbox.path
@@ -35,7 +39,7 @@ function fixture(t) {
   for (const [key, value] of [["user.name", "Devx"], ["user.email", "devx@example.invalid"]]) jj(root, ["config", "set", "--repo", key, value])
   writeFileSync(join(root, "apps/mvp/package.json"), "{}\n")
   writeFileSync(join(root, "base.txt"), "base\n")
-  writeFileSync(join(root, ".node-version"), "26.5.0\n")
+  writeFileSync(join(root, ".node-version"), `${nodeVersion}\n`)
   writeFileSync(join(root, ".gitignore"), ".env\nnode_modules/\n")
   mkdirSync(join(root, ".github/scripts/ci"), { recursive: true })
   // Inject the bootstrap runner; the separate older-runtime case below runs the real helpers.
@@ -267,12 +271,12 @@ test("cfbox bootstraps a verified supported Node before installing and typecheck
   const bin = join(directory, "bin")
   client(join(bin, "uname"), '[ "$1" = -s ] && echo Linux || echo x86_64')
   client(join(bin, "node"), 'echo v24.0.0')
-  client(join(bin, "npm"), '[ "$(node --version)" = v26.5.0 ] || exit 91')
+  client(join(bin, "npm"), `[ "$(node --version)" = v${nodeVersion} ] || exit 91`)
   client(join(bin, "curl"), 'while [ "$1" != -o ]; do shift; done; : > "$2"')
   client(join(bin, "sha256sum"), 'cat >/dev/null')
-  const installedNode = '#!/bin/sh\ncase "$1" in --version) echo v26.5.0;; -p) echo pnpm@10.30.3;; *) exit 92;; esac\n'
+  const installedNode = `#!/bin/sh\ncase "$1" in --version) echo v${nodeVersion};; -p) echo pnpm@10.30.3;; *) exit 92;; esac\n`
   client(join(bin, "tar"), `mkdir -p .flows/cloud-tools/node/bin\ncat > .flows/cloud-tools/node/bin/node <<'NODE'\n${installedNode}NODE\nchmod +x .flows/cloud-tools/node/bin/node`)
-  client(join(bin, "pnpm"), '[ "$(node --version)" = v26.5.0 ] || { echo "unsupported Node" >&2; exit 93; }\nprintf "%s: pnpm %s\\n" "$PWD" "$*" >> "$PNPM_LOG"')
+  client(join(bin, "pnpm"), `[ "$(node --version)" = v${nodeVersion} ] || { echo "unsupported Node" >&2; exit 93; }\nprintf "%s: pnpm %s\\n" "$PWD" "$*" >> "$PNPM_LOG"`)
   process.env.SMITHERS_MINI_RUN = client(join(directory, "mini"), "exit 73")
   process.env.SMITHERS_LAT_RUN = client(join(directory, "lat"), "exit 124")
   const box = join(directory, "cfbox")
