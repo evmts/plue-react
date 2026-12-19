@@ -1,0 +1,10 @@
+[Unit]
+Description=Follow main for production deployments and releases
+
+[Timer]
+OnStartupSec=30s
+OnUnitInactiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

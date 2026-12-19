@@ -1,3 +1,4 @@
+import "./main-delivery.ts"
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { PublicationRefusal, rollout, type RolloutHost, type RolloutReceipt } from "../rollout/runtime.ts"

@@ -357,6 +357,10 @@ Leave `SESSION_SECRET` unset: Alchemy generates it once (`infra/SignIn.ts`) and 
 
 ### Deploy
 
+For automatic delivery, use the [deployment PR controller](../../../.smithers/flows/rollout/delivery.md).
+The app and its Astro docs share one rollout and verification step.
+The following steps also apply to manual recovery.
+
 1. From the repository root, run `pnpm --dir apps/mvp run deploy:install`. This frozen install includes the root build tooling and derives its filters from pnpm's workspace dependency graph and the declared build inputs in `.smithers/target-index.json`. It includes the CLI's bundled TUI workspace and the docs site's Astro dependencies. A bare `--filter @smthrs/mvp...` omits those build inputs. `node apps/mvp/infra/deploy/filter.mjs --check @smthrs/mvp...` demonstrates the omission; with no package arguments, `--check` validates the derived filter. `pnpm run deploy:check` in `apps/mvp` refuses missing dependencies before packing or publication.
 2. Set the credentials above. In `apps/mvp`, run `pnpm run deploy:preflight`. It checks Node, pnpm, npm, the running Docker engine, a usable Buildx builder, every installed deployment dependency, and required credential names (including those named by custom model configuration). Probes discard output and never print credential values. Missing prerequisites are reported together. Both `pnpm plan` and `pnpm run deploy` repeat this check before packing or starting Alchemy. `pnpm plan` shows what `pnpm run deploy` would create, update or run, and changes nothing.
 3. `pnpm run deploy` (`pnpm deploy` is pnpm's own command, not this script) asks before it changes anything; `pnpm run deploy --yes` doesn't, and a terminal that can't prompt needs it. It creates the Neon project, runs the migrations, then creates Hyperdrive, Electric's container and gateway, ChatApi and the site. It prints the site's URL.

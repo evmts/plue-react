@@ -1,0 +1,13 @@
+[Unit]
+Description=Reconcile GitHub main with production through Smithers
+ConditionPathExists=!%h/.config/smithers-delivery/paused
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/smithers-delivery
+Environment=GIT_TERMINAL_PROMPT=0
+Environment=GH_PROMPT_DISABLED=1
+UMask=0077
+ExecStart=/usr/bin/env node --import vibelang/register .smithers/flows/rollout/main.ts once %h/.local/state/smithers-delivery %h/.config/smithers-delivery/host.mjs
+TimeoutStartSec=3h
+KillMode=control-group
