@@ -80,12 +80,13 @@ it("follows the live SQLite projection and lets the keyboard inspect a blocked c
     await page.keyboard.press("Escape")
     await browserExpect(selected).toContainText(build)
     const files = page.getByRole("button", { name: "Files", exact: true })
-    const search = page.getByRole("searchbox")
+    const search = page.getByRole("searchbox", { name: "Find a file or folder" })
     await files.click()
     const picker = page.locator("input[type=file]")
     const load = (text: string) => picker.setInputFiles({
       name: "target-index.json", mimeType: "application/json", buffer: Buffer.from(text),
     })
+    await browserExpect(search).toHaveAttribute("data-slot", "input")
     await load("broken")
     await browserExpect(page.getByRole("alert")).toContainText("valid target-index.json")
     await load(JSON.stringify([

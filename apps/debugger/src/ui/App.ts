@@ -7,6 +7,7 @@
  */
 import { Command, Head, Subscription, UiSchema } from "@effect/ui"
 import { Html, HtmlCommand, HtmlSubscription } from "@effect/ui/html"
+import { button } from "@smthrs/ui/effect"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
@@ -482,7 +483,9 @@ export const App = Def.make({
             )
           ),
           field("Took", took(step.scheduledAtMs, step.settledAtMs)),
-          step.childRunId === null ? null : h.button.class("action").on("click", Message.SteppedInto()).children("Step into →")
+          step.childRunId === null ? null : h.div.class("sm-paper", "step-action").children(
+            button(h, "Step into →", { size: "sm", onClick: () => Message.SteppedInto() })
+          )
         )
       return h.section.class("inspector").children(
         h.div.class("tabs").children(tab("step", "Step"), tab("run", "Run"), tab("journal", "Journal")),
@@ -513,25 +516,22 @@ export const App = Def.make({
           h.span.class("meta").children(`${view.scriptId} r${view.revision}`),
           h.span.class("meta").children(short(view.rootRunId)),
           h.span.class("grow"),
-          h.div.class("actions").children(
-            h.button
-              .class("action")
-              .disabled(view.stack.length < 2)
-              .attr("title", "Step out (o, ←, Esc)")
-              .on("click", Message.SteppedOut())
-              .children("↑ Out"),
-            h.button
-              .class("action")
-              .disabled(step === undefined || step.childRunId === null)
-              .attr("title", "Step into (i, →)")
-              .on("click", Message.SteppedInto())
-              .children("↓ Into"),
-            h.button
-              .class("action")
-              .disabled(view.runId !== view.rootRunId)
-              .attr("title", "Run again with the same input (r)")
-              .on("click", Message.RequestedRerun())
-              .children("↻ Rerun")
+          h.div.class("actions", "sm-paper").children(
+            h.span.attr("title", "Step out (o, ←, Esc)").children(
+              button(h, "↑ Out", { size: "sm", variant: "outline", disabled: view.stack.length < 2, onClick: () => Message.SteppedOut() })
+            ),
+            h.span.attr("title", "Step into (i, →)").children(
+              button(h, "↓ Into", {
+                size: "sm", variant: "outline", disabled: step === undefined || step.childRunId === null,
+                onClick: () => Message.SteppedInto()
+              })
+            ),
+            h.span.attr("title", "Run again with the same input (r)").children(
+              button(h, "↻ Rerun", {
+                size: "sm", variant: "outline", disabled: view.runId !== view.rootRunId,
+                onClick: () => Message.RequestedRerun()
+              })
+            )
           )
         ),
         view.failure === null ? null : h.div.class("banner", "is-failed").attr("role", "alert").children(

@@ -6,7 +6,7 @@ p { margin: 0; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 /* --ring is a 22% tint made for soft halos. An outline that thin needs the solid brand to be seen. */
 :focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
-.action:focus-visible { outline-offset: 2px; }
+.actions .sui-button:focus-visible { outline-offset: 1px; }
 .tab:focus-visible { border-radius: var(--r-1) var(--r-1) 0 0; }
 button:disabled { opacity: 0.45; cursor: default; }
 h2 { position: sticky; top: 0; z-index: 1; background: var(--surface); margin: 0; padding: 8px 10px 4px; font-size: 10px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-faint); }
@@ -55,13 +55,10 @@ button.row:hover { background: var(--hover); }
 .pill.is-failed { background: var(--danger-soft); color: var(--danger); }
 .pill.is-running, .pill.is-pending { background: var(--info-soft); color: var(--info); }
 .pill.is-cancelled { background: var(--warning-soft); color: var(--warning); }
-.action { flex: none; padding: 3px 9px; border: 1px solid var(--text-faint); border-radius: var(--r-1); background: var(--surface); font-size: 11px; font-weight: 500; line-height: 1.45; white-space: nowrap; text-align: center; transition: background-color 0.12s, border-color 0.12s; }
-.action:hover:not(:disabled) { background: var(--hover); border-color: var(--text); }
-.action:active:not(:disabled) { background: var(--surface-2); }
-.action:disabled { border-color: var(--border-strong); }
-/* The inspector holds one action, the way into a child run: sized to its label, not stretched across the pane. */
-.fields .action { align-self: flex-start; padding: 4px 12px; border-color: var(--brand); background: var(--brand-soft); color: var(--brand); font-weight: 600; }
-.fields .action:hover:not(:disabled) { background: var(--surface); }
+.debugger .sm-paper { background: transparent; }
+.actions > span { flex: none; }
+.actions .sui-button { white-space: nowrap; font-size: 12px; }
+.step-action { align-self: flex-start; }
 .banner { overflow-wrap: anywhere; display: flex; gap: 8px; padding: 6px 10px; font: 11px var(--font-mono); }
 .banner.is-failed { background: var(--danger-soft); color: var(--danger); border-bottom: 1px solid var(--danger-border); box-shadow: inset 3px 0 0 var(--danger); }
 
@@ -126,7 +123,7 @@ button.row:hover { background: var(--hover); }
   }
   .side { border-right: 0; border-bottom: 1px solid var(--border-solid); }
   .detail { border-left: 0; border-top: 1px solid var(--border-solid); }
-  .row, .action, .tab { min-height: 32px; }
+  .row, .tab { min-height: 32px; }
   .crumbs { flex: 1 1 100%; }
   .bar { gap: 4px 6px; }
 }
@@ -138,12 +135,13 @@ button.row:hover { background: var(--hover); }
   .bar { padding: 8px 12px; }
   .bar .grow { display: none; }
   .bar .actions { flex-basis: 100%; box-sizing: content-box; }
-  .bar .action { flex: 1 0 auto; padding: 7px 8px; font-size: 12px; }
+  .actions > span { flex: 1 0 auto; }
+  .actions .sui-button, .step-action .sui-button { width: 100%; }
   .crumb { padding: 5px 8px; }
   .tabs { padding: 4px 6px 0; }
   .tab { flex: 1; padding: 8px 10px; font-size: 12px; text-align: center; }
   .fields { padding: 10px 12px; }
-  .fields .action { align-self: stretch; padding: 9px 12px; font-size: 12px; }
+  .step-action { align-self: stretch; }
   .line { grid-template-columns: 16px 30px minmax(0, 1fr); }
   .event { grid-template-columns: 52px minmax(0, 1fr); padding: 2px 12px; }
   .event .text { grid-column: 1 / -1; }
@@ -152,5 +150,4 @@ button.row:hover { background: var(--hover); }
 
 @media (prefers-reduced-motion: reduce) {
   .dot.is-running, .dot.is-waiting, .skeleton div { animation: none; }
-  .action { transition: none; }
 }

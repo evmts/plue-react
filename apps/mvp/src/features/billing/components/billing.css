@@ -12,6 +12,13 @@
   flex-wrap: wrap;
 }
 
+.billing-controls {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: calc(2 * var(--sm-space));
+}
+
 .billing-settings-head h2 {
   margin: 0;
   font-size: 1.05rem;
@@ -43,13 +50,13 @@
   flex-wrap: wrap;
   gap: 0.5rem;
   font-size: 0.85rem;
-  color: var(--text-muted);
+  color: var(--sm-muted);
 }
 
 .billing-note {
   margin: 0;
   font-size: 0.88rem;
-  color: var(--text-muted);
+  color: var(--sm-muted);
 }
 
 .billing-ledger {
@@ -68,7 +75,7 @@
   gap: 0.75rem;
   font-size: 0.88rem;
   padding: 0.4rem 0;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--sm-line);
 }
 
 .billing-ledger-row:last-child {
@@ -81,5 +88,5 @@
   gap: 0.6rem;
   align-items: flex-end;
   padding-top: 0.75rem;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--sm-line);
 }

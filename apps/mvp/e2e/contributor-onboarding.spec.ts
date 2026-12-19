@@ -23,7 +23,15 @@ test("settings keeps the ledger available without selling prepaid packs", async 
     await expect(billing).toBeVisible({ timeout: 30_000 })
     await expect(billing.getByRole("heading", { name: "Cloud compute & credits" })).toBeVisible()
     await expect(billing.getByText("Use your own agent locally for free", { exact: false })).toBeVisible()
-    const accountRes = await page.request.get("/api/billing/account")
+    const refresh = billing.getByRole("button", { name: "Refresh", exact: true })
+    await expect(refresh).toBeEnabled()
+    const mode = await page.evaluate(() =>
+      document.documentElement.dataset.theme ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"))
+    await expect(billing).toHaveAttribute("data-theme", mode)
+    const refreshed = page.waitForResponse(response => new URL(response.url()).pathname === "/api/billing/account")
+    await refresh.press("Enter")
+    const accountRes = await refreshed
+    await expect(refresh).toBeEnabled()
     expect(accountRes.status()).toBe(200)
     expect(await accountRes.json()).toMatchObject({ salesEnabled: false, stripeConfigured: false, packs: [], rates: [] })
     await expect(billing.locator(".billing-rates, .billing-packs, .billing-grant-form")).toHaveCount(0)

@@ -481,6 +481,9 @@ importers:
       '@smthrs/platform-node':
         specifier: workspace:*
         version: link:../../packages/smithers/flows/platform-node
+      '@smthrs/ui':
+        specifier: workspace:*
+        version: link:../../packages/smithers/ui
       '@smthrs/ui-styleguide':
         specifier: workspace:*
         version: link:../../packages/smithers/ui/ui-styleguide
@@ -843,6 +846,9 @@ importers:
       '@smthrs/sandbox':
         specifier: workspace:*
         version: link:../../packages/smithers/flows/sandbox
+      '@smthrs/ui':
+        specifier: workspace:*
+        version: link:../../packages/smithers/ui
       effect:
         specifier: 4.1.1
         version: 4.1.1(patch_hash=4a17bc9f99b9479cb68e3fa970a1c0f4a43386ac5960f7c43aba1d98a1af3e9c)

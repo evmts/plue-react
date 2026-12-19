@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Api from "./Api.ts"
 import { App, CommandsLayer } from "./App.ts"
+import "@smthrs/ui/design.css"
 import "./styles.css"
 import { themeCss } from "@smthrs/ui-styleguide"
 

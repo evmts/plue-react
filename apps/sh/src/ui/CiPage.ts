@@ -1,6 +1,8 @@
 import { Command, Subscription, UiSchema } from "@effect/ui"
 import { BrowserHost, Html, HtmlCommand, HtmlSubscription } from "@effect/ui/html"
 import { Effect, Layer, Schema, Stream } from "effect"
+import { button, field } from "@smthrs/ui/effect"
+import "@smthrs/ui/design.css"
 import { tokens } from "../../../../packages/ci/scripts/site/theme.ts"
 import license from "../../../../packages/ci/scripts/site/fonts/OFL.txt?url"
 import { CiRun, type CiResult } from "../protocol/CiRun.ts"
@@ -208,13 +210,15 @@ function inputPanel(h: H, model: Model, run: CiRun, current: CiResult, preset?: 
   const openFile = !preset ? h.label.class("ci-load").children("Open target index",
     h.input.attr("type", "file").attr("accept", ".json").value("")
       .on("change", ({ files }) => files[0] ? Message.Load({ file: files[0] }) : undefined)) : null
-  return h.section.class("ci-files").attr("aria-label", "Dependency files").children(
+  return h.section.class("ci-files", "sm-paper").attr("aria-label", "Dependency files").children(
     h.div.class("ci-tools").children(
       h.select.attr("aria-label", "Check").value(current.label)
         .on("change", ({ value }) => Message.CheckFiles({ label: value })).children(
           run.results.map(r => h.option.key(r.label).attr("value", r.label).children(r.label))),
-      h.input.attr("type", "search").attr("placeholder", "Find a file or folder").attr("aria-label", "Find a file or folder")
-        .value(model.query).on("input", ({ value }) => Message.Query({ value })),
+      field(h, {
+        type: "search", name: "ci-search", label: "Find a file or folder", placeholder: "Find a file or folder",
+        value: model.query, onInput: value => Message.Query({ value }),
+      }),
       h.label.children(h.input.attr("type", "checkbox").checked(model.indirect)
         .on("change", ({ checked }) => Message.Indirect({ checked })), "Include dependencies"),
       openFile,
@@ -235,7 +239,7 @@ function inputPanel(h: H, model: Model, run: CiRun, current: CiResult, preset?: 
               : button.attr("aria-pressed", String(row.path === selected?.path)).on("click", Message.Path({ path: row.path }))
                 .children(glyph(h, "file"), h.span(row.name))
           }),
-          rows.length > model.limit ? h.button.on("click", Message.More()).children("Show more") : null,
+          rows.length > model.limit ? button(h, "Show more", { size: "sm", onClick: () => Message.More() }) : null,
         ),
         h.div.class("ci-file-detail").children(
           h.div.class("ci-caption").children(selected ? "Input details" : "Selected check"),

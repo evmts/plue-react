@@ -1,7 +1,10 @@
 import { Badge, Button, Field, Input, Label, RelativeTime } from "@smthrs/ui"
+import { paperVars } from "@smthrs/ui/design"
+import "@smthrs/ui/design.css"
 import { useLiveQuery } from "@tanstack/react-db"
 import { useLocation } from "@tanstack/react-router"
 import type { FormEvent } from "react"
+import { useShownMode } from "../../theme/components/ThemeButton"
 import { formatUsd } from "../contract"
 import { useBillingOptional } from "./BillingContext"
 import "./billing.css"
@@ -31,6 +34,7 @@ function BillingSettingsInner({
 }) {
   const { queries, actions } = billing
   const { data: state } = useLiveQuery(queries.state)
+  const mode = useShownMode()
   const location = useLocation()
   const searchParams = new URLSearchParams(location.searchStr)
   const billingFlag = searchParams.get("billing")
@@ -65,10 +69,16 @@ function BillingSettingsInner({
   }
 
   return (
-    <section id="billing" className="billing-settings" aria-label="Cloud compute credits">
+    <section
+      id="billing"
+      className="billing-settings sm-paper"
+      data-theme={mode}
+      style={{ background: paperVars.surface }}
+      aria-label="Cloud compute credits"
+    >
       <div className="billing-settings-head">
         <h2>Cloud compute &amp; credits</h2>
-        <div style={{ display: "inline-flex", gap: "0.5rem", alignItems: "center" }}>
+        <div className="billing-controls">
           <Badge variant={badge.variant}>{badge.label}</Badge>
           <Button size="sm" variant="outline" disabled={loading} onClick={() => void actions.load()}>
             {loading ? "Refreshing…" : "Refresh"}

@@ -20,6 +20,7 @@
     "@smthrs/fs": "workspace:*",
     "@smthrs/plan": "workspace:*",
     "@smthrs/platform-node": "workspace:*",
+    "@smthrs/ui": "workspace:*",
     "@smthrs/ui-styleguide": "workspace:*",
     "effect": "4.1.1",
     "vibelang": "0.0.13",

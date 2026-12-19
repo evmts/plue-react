@@ -42,6 +42,7 @@
     "@smthrs/platform-node": "workspace:*",
     "@smthrs/run-store": "workspace:*",
     "@smthrs/sandbox": "workspace:*",
+    "@smthrs/ui": "workspace:*",
     "effect": "4.1.1",
     "vibelang-runtime": "0.0.16",
     "ws": "8.23.3"

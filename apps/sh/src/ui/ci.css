@@ -226,14 +226,25 @@ body:has(.ci) { margin: 0 }
 .ci-modes { margin-left: auto; padding: 3px; gap: 2px; border: 1px solid var(--line); background: var(--wash); border-radius: var(--r-2) }
 .ci-modes button { font-size: 14px; font-weight: 550; color: var(--muted); border: 0; padding: 7px 12px; border-radius: var(--r-1); background: none }
 .ci-modes button[aria-pressed=true] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 4px var(--shadow), 0 0 0 1px var(--line) }
-.ci-files { border-top: 1px solid var(--line); font-size: 14px }
+.ci-files.sm-paper {
+  --paper: var(--sm-paper);
+  --surface: var(--sm-surface);
+  --line: var(--sm-line);
+  --wash: var(--sm-wash);
+  --ink: var(--sm-ink);
+  --muted: var(--sm-muted);
+  --green: var(--sm-success);
+  --bad: var(--sm-danger);
+  border-top: 1px solid var(--sm-line);
+}
 .ci-tools { padding: 14px 20px; gap: 12px; flex-wrap: wrap; background: var(--wash); border-bottom: 1px solid var(--line) }
-.ci-tools select, .ci-tools input[type=search], .ci-load {
+.ci-tools select, .ci-load {
   min-width: 0; max-width: 100%; border: 1px solid var(--neutral); border-radius: var(--r-2); padding: 8px 10px;
   font: inherit; color: var(--ink); background: var(--surface);
 }
 .ci-tools select { flex: 1 1 180px; text-overflow: ellipsis }
-.ci-tools input[type=search] { flex: 2 1 180px }
+.ci-tools .sm-field { flex: 2 1 180px; min-width: 0 }
+.ci-tools .sm-field label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 .ci-tools input[type=search]::placeholder { color: var(--muted); opacity: 1 }
 .ci-modes button:focus-visible, .ci-tools :is(select, input):focus-visible, .ci-tree button:focus-visible, .ci-file-detail a:focus-visible { outline-offset: -2px }
 .ci-tools label { cursor: pointer }
@@ -246,8 +257,8 @@ body:has(.ci) { margin: 0 }
 .ci-browser { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr) }
 .ci-tree, .ci-file-detail { height: clamp(350px, 49dvh, 620px); overflow: auto; overscroll-behavior: contain; padding: 0 10px 12px; scroll-padding-top: 48px }
 .ci-caption { position: sticky; top: 0; padding: 14px 12px; justify-content: space-between; font-weight: 600; background: var(--paper) }
-.ci-tree button { width: 100%; background: none; border: 0; padding-block: 8px; padding-right: 12px; text-align: left; border-radius: var(--r-1) }
-.ci-tree button:hover { background: var(--wash) }
+.ci-tree button:not([data-slot]) { width: 100%; background: none; border: 0; padding-block: 8px; padding-right: 12px; text-align: left; border-radius: var(--r-1) }
+.ci-tree button:not([data-slot]):hover { background: var(--wash) }
 .ci-tree button[aria-pressed=true] { color: var(--green); background: var(--soft) }
 .ci-tree button[aria-pressed] .ci-glyph { margin-left: 24px }
 .ci-tree .ci-glyph { color: var(--muted) }

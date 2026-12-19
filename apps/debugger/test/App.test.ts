@@ -201,7 +201,7 @@ describe("App", () => {
       s.expect(HtmlLocator.role("alert")).toHaveText("The debugger is not answering")
     }))
 
-  it.effect("draws the source with the step's line current, and the keys move between frames", () =>
+  it.effect("keeps the current line and frame in sync across keyboard, inspector and toolbar actions", () =>
     Effect.gen(function*() {
       const s = yield* HtmlScene.make(App, {})
       arrive(s.resolve(LoadLists, lists), root)
@@ -215,5 +215,18 @@ describe("App", () => {
       s.fireDocument("keydown", { key: "Escape" }).expectExact(LoadView)
       arrive(s, root)
       s.expect(HtmlLocator.role("button", { name: "↑ Out" })).toBeDisabled()
+      const control = (name: string) => HtmlLocator.role("button", { name })
+      s.click(control("Step into →")).expectExact(LoadView)
+      arrive(s, child)
+      s.expect(control("↻ Rerun")).toBeDisabled()
+      s.click(control("↑ Out")).expectExact(LoadView)
+      arrive(s, root)
+      s.click(control("↓ Into")).expectExact(LoadView)
+      arrive(s, child)
+      s.click(control("↑ Out")).expectExact(LoadView)
+      arrive(s, root)
+      s.click(control("↻ Rerun")).expectExact(StartRun)
+      s.resolve(StartRun, Message.FailedStart({ message: "revision_busy: wait" }))
+      s.expect(HtmlLocator.role("alert")).toHaveText("revision_busy: wait")
     }))
 })
