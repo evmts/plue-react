@@ -1,6 +1,8 @@
 // Pure Fetch request handler for patterns.smithers.sh MCP + live studio sessions.
 // Kept free of `cloudflare:workers` imports so Node tests and Cloudflare Workers
 // execute the exact same router.
+import { runCloud } from "./cloud-run.mjs"
+import { liveRequest } from "./site/live-request.mjs"
 import { handleMcpBody } from "./mcp.mjs"
 import { generateSessionId, parseToken } from "./session-core.mjs"
 
@@ -341,6 +343,27 @@ async function handleSessionApi(request, env, url) {
 
 export async function handleRequest(request, env = {}) {
   const url = new URL(request.url)
+  if (url.pathname === "/api/flows/run") {
+    if (request.method !== "POST" || url.search || request.headers.get("origin") !== url.origin ||
+      request.headers.get("content-type") !== "application/json") return jsonResponse({}, 403)
+    const authorization = request.headers.get("authorization")
+    if (!authorization || !/^Bearer [a-zA-Z0-9._~-]{1,4096}$/.test(authorization)) return jsonResponse({}, 401)
+    if (!await checkLimit(env.SESSION_LIMIT, clientKey(request))) return jsonResponse({}, 429)
+    const raw = await readBodyBounded(request, 4096)
+    if (raw === null) return jsonResponse({}, 413)
+    let workspace, payload
+    try {
+      const body = JSON.parse(raw)
+      if (typeof body.workspace !== "string" || !/^cloud-[a-zA-Z0-9_-]{1,120}$/.test(body.workspace) ||
+        Object.keys(body).sort().join(",") !== "id,input,workspace") return jsonResponse({}, 400)
+      workspace = body.workspace
+      payload = liveRequest(body.id, body.input)
+    } catch { return jsonResponse({}, 400) }
+    try {
+      const result = await runCloud(env, authorization, workspace, payload, request.signal)
+      return jsonResponse(result.receipt ?? {}, result.status)
+    } catch { return jsonResponse({}, 502) }
+  }
   if (url.pathname === "/mcp" || url.pathname.startsWith("/mcp/s/")) {
     return handleMcpRequest(request, env, url)
   }

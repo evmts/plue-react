@@ -410,3 +410,25 @@ test("the canonical recovery document stays private and local after cutover", as
     assert.equal(response.headers.get("referrer-policy"), "no-referrer")
   }
 })
+
+test("Cloud execution rejects missing authority, foreign origins and unregistered programs before dispatch", async () => {
+  const origin = "https://flows.smithers.sh"
+  const headers = { origin, authorization: "Bearer invalid", "content-type": "application/json" }
+  const payload = { workspace: "cloud-session", id: "simple-workflow", input: "Ada" }
+  const post = async (body, changes = {}) => {
+    const response = await handleRequest(new Request(origin + "/api/flows/run", {
+      method: "POST", headers: { ...headers, ...changes }, body: JSON.stringify(body)
+    }))
+    assert.equal(response.headers.get("cache-control"), "no-store")
+    assert.equal(response.headers.get("access-control-allow-origin"), null)
+    assert.deepEqual(await response.json(), {})
+    return response.status
+  }
+  assert.equal(await post(payload, { authorization: "" }), 401)
+  assert.equal(await post(payload, { origin: "https://example.org" }), 403)
+  for (const change of [{ command: "invalid" }, { workspace: "preview" }, { workspace: "cloud-one/two" },
+    { id: "not-installed" }, { input: " " }, { input: "a".repeat(257) }]) {
+    assert.equal(await post({ ...payload, ...change }), 400)
+  }
+  assert.equal(await post({ ...payload, input: "a".repeat(5000) }), 413)
+})
