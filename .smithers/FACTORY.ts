@@ -10,6 +10,7 @@
 import { Smithers as S } from "@smthrs/targets"
 import { On, Trigger } from "@smthrs/triggers"
 import Canary from "./workflows/canary.ts"
+import Ci from "./workflows/ci.ts"
 import DocsFreshness from "./workflows/docs-freshness.ts"
 import Gardening from "./workflows/gardening.ts"
 import Gate from "./workflows/gate.vibe"
@@ -97,7 +98,12 @@ export const factory = S.Factory({
   // commit status smithers/gate (decision 0145, ruling GH-10): a push to main
   // or to a merge-queue candidate's gate/<name> branch, and every pull
   // request. The app reads these rows from .smithers/factory.json on main.
+  // The scoped hosted policy starts only ci. It checks the reviewed source
+  // against this revision and deduplicates deliveries for the same SHA.
+  hostedCi: 1,
   triggers: {
+    "ci-main": Trigger.bind({ flow: Ci, on: On.push({ branches: ["main"] }) }),
+    "ci-pull-request": Trigger.bind({ flow: Ci, on: On.pullRequest() }),
     "gate-push": Trigger.bind({ flow: Gate, on: On.push({ branches: ["main", "gate/**"] }) }),
     "gate-pull-request": Trigger.bind({ flow: Gate, on: On.pullRequest() }),
     "landing-check": Trigger.bind({ flow: LandingCheck, on: On.manual(), title: "Check landing readiness" }),

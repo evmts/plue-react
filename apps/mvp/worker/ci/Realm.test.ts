@@ -7,6 +7,7 @@ import { Effect } from "effect"
 import type { QuickJSSyncVariant } from "quickjs-emscripten-core"
 import { describe, expect, test } from "vitest"
 import { sourceText } from "../../../../packages/repo-targets/test-utils/source-readers.mjs"
+import * as Hosted from "./HostedPolicy.vibe"
 import * as Realm from "./Realm.vibe"
 import * as Triggers from "./Triggers.vibe"
 
@@ -204,7 +205,29 @@ export default Flow.make("ci", { body: (run) => Node.all({ ${jobs} }) })`
   })
 })
 
-// The repository's one gate: every runner plans .smithers/workflows/gate.vibe, and FACTORY.ts's trigger bindings name it.
+test("the repository binds reviewed workspace checks to Cloud on main and pull requests", async () => {
+  const manifest = readFileSync(new URL("../../../../.smithers/factory.json", import.meta.url), "utf8")
+  expect(Hosted.enabledBy(manifest)).toBe(true)
+  const triggers = Triggers.triggersOf(manifest)
+  const matches = (event: "push" | "pull_request", branch: string, action: string | null) =>
+    Triggers.flowsFor(triggers, { event, branch, tag: null, action }).filter(name => name === "ci")
+  expect(matches("push", "main", null)).toEqual(["ci"])
+  expect(matches("push", "topic", null)).toEqual([])
+  expect(matches("pull_request", "main", "opened")).toEqual(["ci"])
+  expect(matches("pull_request", "main", "synchronize")).toEqual(["ci"])
+  expect(matches("pull_request", "main", "closed")).toEqual([])
+  const source = readFileSync(new URL("../../../../.smithers/workflows/ci.ts", import.meta.url), "utf8")
+  const planned = await plan(source, "ci")
+  expect(planned._tag).toBe("planned")
+  if (planned._tag !== "planned") return
+  expect(Hosted.permitted(planned.jobs)).toBe(true)
+  expect(planned.jobs).toHaveLength(8)
+  expect(planned.jobs.map(job => job.steps.at(-1)?.run)).toEqual(
+    Array.from({ length: 8 }, (_, i) => `CI=true smthrs ci //... --shard ${i}/8 --ui plain`),
+  )
+})
+
+// The repository's app gate: every runner plans .smithers/workflows/gate.vibe, and FACTORY.ts's trigger bindings name it.
 const GATE = new URL("../../../../.smithers/workflows/gate.vibe", import.meta.url)
 
 test("plans this repository's own gate: 16 shards on the gate machine, then the coverage job that needs them all", async () => {

@@ -216,6 +216,19 @@ A repository says when its flows run in its plugin manifest, `.smithers/factory.
 
 ### Generated hosted CI
 
+For a repository with a typed factory, keep the existing declaration.
+Add `hostedCi: 1` to `S.Factory` and bind `ci` from `.smithers/workflows/ci.ts`
+to pushes or pull requests. The factory projection checks the file path
+and event before writing the opt-in. Regenerate the projection and target
+index. The [Smithers workspace](../../../../.smithers/FACTORY.ts) limits
+pushes to main and also checks pull requests. Its [generated workflow](../../../../.smithers/workflows/ci.ts)
+partitions the workspace graph across eight default job machines.
+
+Verify the commit SHA, all shard outcomes and the final `smithers/ci` status
+on both event types before retiring overlapping jobs. A received webhook
+can still be refused by admission. The hosted Linux graph alone gives no
+evidence about the native macOS and Windows suites or publishing.
+
 Run `smithers-ci setup --hosted` in the checkout, install the Smithers GitHub App and merge the generated files to the default branch. Existing Smithers workspaces receive `.smithers/factory.json` and `.smithers/workflows/ci.ts`. Plain JavaScript projects also receive `.smithers/WORKSPACE.smithers` for local reproduction. The manifest opts into hosted CI with `hostedCi: 1`. The workflow gives each distinct root `test`, `lint`, `typecheck` or `build` script its own job machine. For a Smithers workspace, setup chooses between two and eight machines based on the tracked package count. Each runs its share of `smthrs ci //...` plus dependencies from the same SHA. New labels enter that partition automatically. Rerun setup for review when the manager, script names or desired partition changes.
 
 Operators enable this path with `REPO_FLOWS=true`, explicit repository invitations in `REPO_FLOWS_HOSTED_CI_REPOSITORIES` and `REPO_FLOWS_HOSTED_CI_PER_HOUR` from 1 to 60. The latter defaults to zero. The hourly limit applies both to each repository and across all repositories of one installation. Each installation can have four runs marked `working` at once, with up to eight machines per run. Pending launches and runs awaiting settlement count against that cap. The deployment-wide [sandbox budget](sandbox-budgets.md) also applies to every machine wake. The host serializes reservation per installation while it checks capacity and commits the run with a private pending launch. It contacts the execution object only after commit. Pushes and pull requests for the same repository and SHA share one `hosted:ci:<digest>` execution and one quota slot. A full quota records `limited` and starts no run. Review `ci.start` if a commit has no status.
