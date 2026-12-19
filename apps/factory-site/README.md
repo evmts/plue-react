@@ -1,13 +1,39 @@
 # Smithers Factory
 
-The page shows how to build software from editable prompts. Its diagram compares
+<pre align="center">
+███████╗███╗   ███╗██╗████████╗██╗  ██╗███████╗██████╗ ███████╗
+██╔════╝████╗ ████║██║╚══██╔══╝██║  ██║██╔════╝██╔══██╗██╔════╝
+███████╗██╔████╔██║██║   ██║   ███████║█████╗  ██████╔╝███████╗
+╚════██║██║╚██╔╝██║██║   ██║   ██╔══██║██╔══╝  ██╔══██╗╚════██║
+███████║██║ ╚═╝ ██║██║   ██║   ██║  ██║███████╗██║  ██║███████║
+╚══════╝╚═╝     ╚═╝╚═╝   ╚═╝   ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝╚══════╝
+</pre>
+
+<p align="center"><strong>Build software from editable prompts.</strong></p>
+
+<p align="center">
+  <a href="https://factory.smithers.sh/">Factory</a> ·
+  <a href="../site/docs/app/pages/factory.md">Guide</a> ·
+  <a href="https://github.com/smithersai/apron-client-factory">Apron Relay</a> ·
+  <a href="#routing">Routing</a>
+</p>
+
+## Overview
+
+Smithers Factory saves the files each prompt produces. When you change an inbox rule, you can see which files need new code and which you can keep. The diagram compares
 [recorded Apron authoring runs](https://github.com/smithersai/apron-client-factory/blob/c5ea0859e6a79747bf8cd3bc4fbcc0657829b8d1/factory/authoring.json).
 Selecting a change reads the bundled comparison. Only the local terminal example
 builds an app, using the verified Swift records available today.
 
+## Quickstart
+
+Open [Factory](https://factory.smithers.sh/) and select **Inbox order**. The saved run rewrote the inbox and the file that connects it to the app. It reused the other five files byte for byte.
+
 Select a step to see its direct inputs and its output. The source link points
 to the matching ApronFactory.vibe revision. The opening copy button shares
 the same skill instructions as the starter section.
+
+## Build the site
 
 Each punched card in `plates.mjs` represents one recorded file. The run data
 in `build.mjs` drives the highlighting and the text equivalent. The static page

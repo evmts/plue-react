@@ -1,8 +1,26 @@
 # smithers-tui
 
-A minimal terminal coding agent over the Smithers cell harness.
+<pre align="center">
+███████╗███╗   ███╗██╗████████╗██╗  ██╗███████╗██████╗ ███████╗
+██╔════╝████╗ ████║██║╚══██╔══╝██║  ██║██╔════╝██╔══██╗██╔════╝
+███████╗██╔████╔██║██║   ██║   ███████║█████╗  ██████╔╝███████╗
+╚════██║██║╚██╔╝██║██║   ██║   ██╔══██║██╔══╝  ██╔══██╗╚════██║
+███████║██║ ╚═╝ ██║██║   ██║   ██║  ██║███████╗██║  ██║███████║
+╚══════╝╚═╝     ╚═╝╚═╝   ╚═╝   ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝╚══════╝
+</pre>
 
-[User guide](https://smithers.sh/docs/tui/)
+<p align="center"><strong>Inspect each flow call without leaving the terminal.</strong></p>
+
+<p align="center">
+  <a href="https://smithers.sh/docs/installation/">Installation</a> ·
+  <a href="#keys">Keys</a> ·
+  <a href="#commands">Commands</a> ·
+  <a href="#review-and-undo">Review and undo</a>
+</p>
+
+## Overview
+
+The Smithers terminal coding agent uses the cell harness to show how it reached an answer. You can inspect the program behind a turn before deciding which edits to keep.
 
 The agent has no tools. Each model turn writes a JavaScript cell that calls
 flows through `ctx.call`. The TUI shows what each cell did, one row per flow
@@ -10,6 +28,10 @@ call, then the result, ending `ctrl+o program · 11s`; Ctrl+O reveals the
 program in place: its code, arguments, printed output and timing. Keys and
 commands follow [pi](https://github.com/badlogic/pi-mono) where the cell
 harness has the same idea.
+
+## Quickstart
+
+From a checkout with workspace dependencies installed, run `bun run tui`. With a model configured, ask it to summarize this README. Press Ctrl+O after the turn to inspect the program.
 
 ```sh
 bun run tui [directory]          # from the repository root

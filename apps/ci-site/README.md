@@ -1,5 +1,27 @@
 # Smithers CI public site
 
+<pre align="center">
+███████╗███╗   ███╗██╗████████╗██╗  ██╗███████╗██████╗ ███████╗
+██╔════╝████╗ ████║██║╚══██╔══╝██║  ██║██╔════╝██╔══██╗██╔════╝
+███████╗██╔████╔██║██║   ██║   ███████║█████╗  ██████╔╝███████╗
+╚════██║██║╚██╔╝██║██║   ██║   ██╔══██║██╔══╝  ██╔══██╗╚════██║
+███████║██║ ╚═╝ ██║██║   ██║   ██║  ██║███████╗██║  ██║███████║
+╚══════╝╚═╝     ╚═╝╚═╝   ╚═╝   ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝╚══════╝
+</pre>
+
+<p align="center"><strong>Compare CI runs and see which checks ran again.</strong></p>
+
+<p align="center">
+  <a href="https://ci.smithers.sh">Live site</a> ·
+  <a href="../../packages/ci/README.md">CLI</a> ·
+  <a href="../../packages/ci/docs/">Guides</a> ·
+  <a href="#deployment">Deployment</a>
+</p>
+
+## Overview
+
+The public site pairs the same jobs across two timelines. Select a job to see where it spent time and which work Smithers reused.
+
 Effect UI renders the landing page and public CI docs at build time.
 Browser scripts copy prompts and highlight matching jobs on both timelines. The benchmark charts use the
 `@effect/ui` server renderer from the library catalog and native radio buttons.
@@ -9,6 +31,8 @@ The build also generates the sitemap, robots file and agent index. Edit the view
 The public `/ci` page links to the workspace viewer and quickstart. The
 `/pricing` page describes local use and sponsored trials. Both are static
 articles in `packages/ci/scripts/site` and use the same renderer as the guides.
+
+## Quickstart
 
 Run from the repository root with workspace dependencies installed.
 

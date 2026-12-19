@@ -1,6 +1,26 @@
 # Smithers script debugger
 
-A local proof of concept. A coding agent writes Smithers scripts in VibeLang
+<pre align="center">
+███████╗███╗   ███╗██╗████████╗██╗  ██╗███████╗██████╗ ███████╗
+██╔════╝████╗ ████║██║╚══██╔══╝██║  ██║██╔════╝██╔══██╗██╔════╝
+███████╗██╔████╔██║██║   ██║   ███████║█████╗  ██████╔╝███████╗
+╚════██║██║╚██╔╝██║██║   ██║   ██╔══██║██╔══╝  ██╔══██╗╚════██║
+███████║██║ ╚═╝ ██║██║   ██║   ██║  ██║███████╗██║  ██║███████║
+╚══════╝╚═╝     ╚═╝╚═╝   ╚═╝   ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝╚══════╝
+</pre>
+
+<p align="center"><strong>Follow a script from its source to the calls it made.</strong></p>
+
+<p align="center">
+  <a href="#start">Start</a> ·
+  <a href="#connect-an-agent">Connect an agent</a> ·
+  <a href="#commands">Commands</a> ·
+  <a href="#known-gaps">Known gaps</a>
+</p>
+
+## Overview
+
+This local proof of concept lets you trace a failed call back to the script that made it. A coding agent writes Smithers scripts in VibeLang
 over MCP, saves them, runs them on the durable engine and reads back real call
 frames. A switch turns on an Effect UI debugger for those same runs.
 
@@ -15,6 +35,8 @@ browser ── Effect UI ─────────┘        │
 ```
 
 ## Start
+
+Run from the repository root, then open `http://127.0.0.1:4317/` to inspect runs from a connected agent.
 
 ```sh
 pnpm install

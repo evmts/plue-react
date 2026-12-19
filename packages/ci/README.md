@@ -1,7 +1,26 @@
 # Smithers CI
 
-**CI that optimizes itself to your codebase.**
-Traces exact file inputs to reuse unchanged checks and learns from past PRs to run likely failures first—on your existing CI, with any coding agent.
+<pre align="center">
+███████╗███╗   ███╗██╗████████╗██╗  ██╗███████╗██████╗ ███████╗
+██╔════╝████╗ ████║██║╚══██╔══╝██║  ██║██╔════╝██╔══██╗██╔════╝
+███████╗██╔████╔██║██║   ██║   ███████║█████╗  ██████╔╝███████╗
+╚════██║██║╚██╔╝██║██║   ██║   ██╔══██║██╔══╝  ██╔══██╗╚════██║
+███████║██║ ╚═╝ ██║██║   ██║   ██║  ██║███████╗██║  ██║███████║
+╚══════╝╚═╝     ╚═╝╚═╝   ╚═╝   ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝╚══════╝
+</pre>
+
+<p align="center"><strong>CI that optimizes itself to your codebase.</strong></p>
+
+<p align="center">
+  <a href="https://ci.smithers.sh">Smithers CI</a> ·
+  <a href="docs/getting-started/quickstart.md">Quickstart</a> ·
+  <a href="#manual-setup">Manual setup</a> ·
+  <a href="docs/cloud.md">Cloud</a>
+</p>
+
+## Overview
+
+Smithers CI records which files each check reads so your existing CI can reuse passing results when those inputs match. It learns from past pull requests to run likely failures first, whichever coding agent you use.
 
 Smithers CI specializes in TypeScript projects and works with any CI—starting with TypeScript and expanding deeper optimizations to more ecosystems (Rust, Go, Python, Zig, Bazel, Swift).
 
@@ -11,7 +30,7 @@ Smithers CI specializes in TypeScript projects and works with any CI—starting 
 - **Bring your own agent:** Plugs into Claude Code, Codex, Cursor, OpenCode, Pi, Gemini CLI, Copilot, or Windsurf via MCP server or agent skill (`$smithers-ci`).
 - **Configure CI as code:** Type-safe CI pipelines in TypeScript (`PACKAGE.ts`) that run identically locally and in CI—no YAML.
 
-[Website and docs](https://ci.smithers.sh)
+## Quickstart
 
 For a local benchmark, use a trusted TypeScript repository on Linux with working bubblewrap and Node.js 26.4+. Fetch at least 11 first-parent commits for one warmup and ten measured commits.
 

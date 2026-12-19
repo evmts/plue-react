@@ -1,6 +1,30 @@
 # `smithers.sh` (`apps/sh`)
 
-Terminal-first sandbox client built with `@effect/ui`, a Cloudflare Worker, and a retained zmux shell in each container. The browser includes a text surface and an optional Ghostty adapter. The default build currently uses the text surface.
+<pre align="center">
+███████╗███╗   ███╗██╗████████╗██╗  ██╗███████╗██████╗ ███████╗
+██╔════╝████╗ ████║██║╚══██╔══╝██║  ██║██╔════╝██╔══██╗██╔════╝
+███████╗██╔████╔██║██║   ██║   ███████║█████╗  ██████╔╝███████╗
+╚════██║██║╚██╔╝██║██║   ██║   ██╔══██║██╔══╝  ██╔══██╗╚════██║
+███████║██║ ╚═╝ ██║██║   ██║   ██║  ██║███████╗██║  ██║███████║
+╚══════╝╚═╝     ╚═╝╚═╝   ╚═╝   ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝╚══════╝
+</pre>
+
+<p align="center"><strong>Reconnect to the same shell from your browser or CLI.</strong></p>
+
+<p align="center">
+  <a href="https://smithers.sh/app">Open a sandbox</a> ·
+  <a href="#cloud-access">Cloud access</a> ·
+  <a href="#commit-a-file-from-the-terminal">Commit a file</a> ·
+  <a href="#run-locally">Run locally</a>
+</p>
+
+## Overview
+
+Smithers keeps your shell running in a sandbox so you can reconnect after closing a tab. The terminal-first client is built with `@effect/ui`, a Cloudflare Worker, and a retained zmux shell in each container. The browser includes a text surface and an optional Ghostty adapter. The default build currently uses the text surface.
+
+## Quickstart
+
+With hosting access, sign in at [smithers.sh/app](https://smithers.sh/app). Run `pwd` in the empty sandbox. Reconnect to the same running session and look for the command and its output in the terminal snapshot.
 
 ## What it does
 
