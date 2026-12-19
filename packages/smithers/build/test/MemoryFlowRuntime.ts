@@ -77,7 +77,7 @@ export const layerMemory = (journal: Array<JournalEntry>): Layer.Layer<FlowRunti
             flows.set(
               flow._tag,
               (payload, executionId) =>
-                Effect.suspend(() => execute(payload as never, executionId)).pipe(
+                Effect.suspend(() => execute(payload, executionId)).pipe(
                   Effect.updateContext((input) => Context.merge(services, input) as Context.Context<any>)
                 )
             )

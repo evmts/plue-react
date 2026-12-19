@@ -472,7 +472,7 @@ const attenuateWith = (
  * @since 1.0.0-rc.0
  */
 export const current: Effect.Effect<CapabilitySet> = Effect.withFiber((fiber) =>
-  Effect.succeed(resolveFiberCeiling(fiber as unknown as InternalFiberShape))
+  Effect.succeed(resolveFiberCeiling(fiber))
 )
 
 /**

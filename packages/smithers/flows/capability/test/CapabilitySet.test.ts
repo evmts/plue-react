@@ -90,7 +90,8 @@ const check = <Ts extends [unknown, ...unknown[]]>(
   predicate: (...values: Ts) => boolean
 ): void => {
   FastCheck.assert(
-    FastCheck.property(...arbitraries, predicate),
+    // Keep the trailing fast-check execution context out of the generated values.
+    FastCheck.property(FastCheck.tuple<Ts>(...arbitraries), (values) => predicate(...values)),
     { numRuns: 200 }
   )
 }
