@@ -97,8 +97,14 @@ example, supply a host-owned `get` restricted to this repository's GitHub API.
 const ci = githubWorkflow(
   { id: "ci", label: "CI", owner: "Release engineering", ttlMs: 60_000 },
   get,
-  { repository: "example/project", branch: "main", file: "ci.yml", event: "push",
-    steps: ["Build", "Test"], jobs: ["tests (linux)", "tests (windows)"] }
+  {
+    repository: "example/project",
+    branch: "main",
+    file: "ci.yml",
+    event: "push",
+    steps: ["Build", "Test"],
+    jobs: ["tests (linux)", "tests (windows)"]
+  }
 )
 ```
 
