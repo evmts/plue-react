@@ -51,7 +51,7 @@ test.describe("smithers.sh E2E (runs locally pre-deploy AND against production p
     await expect(main.locator('a[href="https://ci.smithers.sh/"]')).toHaveCount(2)
     await expect(main.getByRole("link", { name: "Smithers CI", exact: true })).toHaveAttribute("href", "https://ci.smithers.sh/")
     await expect(ci).toHaveAttribute("href", "https://ci.smithers.sh/")
-    await expect(main.getByRole("link", { name: "Smithers Flows" })).toHaveAttribute("href", "https://patterns.smithers.sh/")
+    await expect(main.getByRole("link", { name: "Smithers Flows" })).toHaveAttribute("href", "https://flows.smithers.sh/")
     await expect(main.getByRole("link", { name: "Smithers Agents" })).toHaveAttribute("href", "/agents")
     await expect(main.getByRole("link", { name: "VibeLang" })).toHaveAttribute("href", "https://vibelang.sh/play")
     await expect(main.getByRole("link", { name: "Open Source" })).toHaveAttribute("href", "/open-source")

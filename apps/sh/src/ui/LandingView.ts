@@ -4,7 +4,7 @@ import type { Html } from "@effect/ui/html"
 
 const SOURCE_URL = "https://github.com/smithersai/smithers"
 export const CI_URL = "https://ci.smithers.sh/"
-export const FLOWS_STUDIO_URL = "https://patterns.smithers.sh/"
+export const FLOWS_STUDIO_URL = "https://flows.smithers.sh/"
 export const FLOWS_GUIDE_URL = "/docs/durable-flows/"
 
 export const LANDING_TAGLINE = "Optimizing agentic workflows"

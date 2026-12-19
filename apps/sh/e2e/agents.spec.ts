@@ -24,7 +24,7 @@ test("a saved profile plans an editable workflow through a separate origin witho
   await context.route("**/*", async route => {
     const request = route.request()
     const { origin, pathname } = new URL(request.url())
-    if (origin === "https://patterns.smithers.sh" && /^\/[\w.-]*$/.test(pathname)) {
+    if (origin === "https://flows.smithers.sh" && /^\/[\w.-]*$/.test(pathname)) {
       return route.fulfill({ path: resolve(root, "../patterns-site/site", pathname.slice(1) || "index.html") })
     }
     if (origin !== "https://smithers.sh") return route.abort()
@@ -54,7 +54,7 @@ test("a saved profile plans an editable workflow through a separate origin witho
   await expect(page.getByRole("status")).toContainText("saved")
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
   await page.setViewportSize({ width: 1250, height: 820 })
-  await page.goto("https://patterns.smithers.sh/")
+  await page.goto("https://flows.smithers.sh/")
   await page.locator('[data-action="generate"]:visible').first().click()
   await page.locator("#description").fill("On a push to main, prepare a release")
   const [popup] = await Promise.all([page.waitForEvent("popup"), page.locator("#use-cloud-agent").click()])
