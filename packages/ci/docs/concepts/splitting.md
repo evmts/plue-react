@@ -178,16 +178,20 @@ them:
 PATH="$PWD/node_modules/.bin:$PATH" npm run check:lint
 ```
 
-A script run this way gets the same environment, variable for variable, as it
-gets inside `npm run check`. This is tested with npm, pnpm, Yarn 1 and Bun. Two
-variables are a shell's own and are left as they fall:
+The tests compare the environments of the original and split commands with
+npm, pnpm, Yarn 1 and Bun. A split can change these details of the enclosing
+processes:
 
 - `SHLVL` counts shells. A step of a split runs under fewer, so where the
   script's shell is bash (Bun on any system; npm, pnpm and Yarn on macOS) it is
   lower by one for each script that ran around the step.
-- `_` names the program a shell last started. It differs only when the package
-  installs a package manager of its own: it then names that one, where inside
-  the whole script it names the machine's.
+- `_` names the program a shell last started. Yarn 1 can create a new
+  temporary path for its Node shim on every run. A package that installs its
+  own package manager can also see that program here instead of the one on
+  the machine.
+- Some Bun versions record the outer script and its working directory in
+  `BUN_INTERNAL_SCRIPTS_OF_COMMANDS`. Running a link directly omits the outer
+  script's entry.
 
 ### Why a script stays one step
 

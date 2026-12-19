@@ -29,7 +29,9 @@
  * put back. `SHLVL`, which counts shells, is lower where the script's shell
  * is bash, by one for each script that ran around the link. `_`, the program
  * a shell last started, names the package's own package manager when it
- * installs one, where inside the whole it names the machine's.
+ * installs one, where inside the whole it names the machine's. Some Bun
+ * versions also track the outer script in BUN_INTERNAL_SCRIPTS_OF_COMMANDS.
+ * Its entry is absent when the link runs directly.
  *
  * `&&` stops at the first failure. The links are steps that run in order
  * (`Step.inOrder`), so a link after a failed one does not run.

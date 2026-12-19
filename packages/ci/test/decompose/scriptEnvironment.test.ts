@@ -131,8 +131,13 @@ const searched = (path: string): ReadonlyArray<string> => [
 ]
 
 /** The environment a script was started with, with its search path as the directories searched. */
-const environmentOf = (dumps: string, name: string): Readonly<Record<string, unknown>> => {
+const environmentOf = (dumps: string, name: string, manager: Manager): Readonly<Record<string, unknown>> => {
   const { PATH, ...rest } = JSON.parse(readFileSync(join(dumps, `${name}.json`), "utf8")) as Record<string, string>
+  // Yarn Classic gives its Node shim a new temporary directory on each run.
+  // Keep the parent directory and executable identity in the comparison.
+  if (manager.name === "yarn" && rest["_"]) {
+    rest["_"] = rest["_"].replace(/\/yarn--\d+-[\d.]+\/node$/, "/yarn--run/node")
+  }
   return { ...rest, PATH: searched(PATH ?? "") }
 }
 
@@ -158,16 +163,16 @@ const runLinks = (links: ReadonlyArray<Script.Link>, cwd: string, dumps: string,
  * What differs between a script's environment inside the whole and in its
  * own step, as `name: whole | split`.
  *
- * Two things are left out, each for a reason a person can check:
+ * The comparison accounts for three differences:
  *
  * - Yarn puts its global directory before npm's `node-gyp` shims in a first
  *   run and after them in a run inside a script. Only `node-gyp` could be
  *   found in both, so for Yarn the directories are compared and their order
  *   is not.
- * - `SHLVL` counts shells. Bun starts every script under bash, which adds
- *   one, and a split has one shell fewer for each script that ran around the
- *   link. npm, pnpm and Yarn start scripts under `sh`, which on this system
- *   leaves the count alone: for them it is compared.
+ * - Bash counts the enclosing scripts in SHLVL, including when it runs
+ *   as /bin/sh on macOS. A split removes one or two enclosing scripts.
+ * - Bun can record the outer script in BUN_INTERNAL_SCRIPTS_OF_COMMANDS.
+ *   Compare the remaining records, including the link's own hooks.
  *
  * `besides` names more variables to leave out.
  */
@@ -178,12 +183,20 @@ const differences = (
   manager: Manager,
   besides: ReadonlyArray<string> = []
 ): ReadonlyArray<string> => {
-  const one = environmentOf(whole, name)
-  const other = environmentOf(split, name)
+  const one = environmentOf(whole, name, manager)
+  const other = environmentOf(split, name, manager)
   const settled = (value: unknown): unknown =>
     manager.name === "yarn" && Array.isArray(value) ? [...value].sort() : value
   // Where each run wrote is the test's own variable.
-  const own = [...(manager.name === "bun" ? ["DUMP", "SHLVL"] : ["DUMP"]), ...besides]
+  const own = ["DUMP", ...besides]
+  const depth = name === "types-a" || name === "types-b" ? 2 : 1
+  if (Number(one["SHLVL"]) - Number(other["SHLVL"]) === depth) own.push("SHLVL")
+  const chain = "BUN_INTERNAL_SCRIPTS_OF_COMMANDS"
+  if (manager.name === "bun" && typeof one[chain] === "string") {
+    const cwd = String(one["PWD"])
+    const outer = `${manager.script}:${Buffer.byteLength(cwd)}:${cwd}`
+    if (one[chain] === outer + (other[chain] ?? "")) own.push(chain)
+  }
   return [...new Set([...Object.keys(one), ...Object.keys(other)])].sort()
     .filter((key) => !own.includes(key))
     .filter((key) => JSON.stringify(settled(one[key])) !== JSON.stringify(settled(other[key])))
@@ -210,7 +223,7 @@ describe.each(managers)("a script chain run by $name", (manager) => {
       expect(orderOf(split)).toEqual(everyScript)
       for (const name of everyScript) expect(differences(whole, split, name, manager), name).toEqual([])
       // What the package manager gives a script is there in both: this is what a link run as a bare command would lose.
-      const lint = environmentOf(split, "lint")
+      const lint = environmentOf(split, "lint", manager)
       expect(lint["npm_lifecycle_event"]).toBe("lint")
       expect(lint["npm_package_name"]).toBe("fixture")
       expect(lint["PATH"] as ReadonlyArray<string>).toContain(join(root, "node_modules/.bin"))
