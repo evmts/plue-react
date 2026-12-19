@@ -114,6 +114,10 @@ step names appear. An unnamed failed step in an open job gets a generic
 label. If neither failure is present the link opens the run attempt.
 The run state and the job counts answer different questions. A queued run
 can have jobs already running. The breakdown covers only the inspected jobs.
+When several jobs have failed, the reader groups each by its first recognized
+failed step. Jobs without a match count as unclassified. The reader omits the
+breakdown if no step matches or the complete list would crowd out links or
+counts. A job still running stays outside this breakdown even if a step failed.
 For active steps without a failure, the reader shows the earliest valid UTC
 start it observed for each displayed label and whole minutes elapsed at the
 time of the read. Parallel jobs may have started later. A missing or future

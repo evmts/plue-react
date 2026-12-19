@@ -444,6 +444,44 @@ test('an unfinished workflow links the failing job without predicting the overal
   ])
 })
 
+test('groups completed failures once per job under reviewed labels only', async () => {
+  const jobs = [
+    job,
+    { ...job, id: 8, steps: [...job.steps].reverse().concat({ name: 'Tests, lint', conclusion: 'failure' }) },
+    { ...job, id: 9, steps: [{ name: 'Tests, lint', conclusion: 'timed_out' }] },
+    { ...job, id: 10, steps: [{ name: 'do not echo', conclusion: 'failure' }] },
+    { ...job, id: 11, status: 'in_progress', conclusion: null, steps: [
+      { name: 'Tests, lint', status: 'completed', conclusion: 'failure' }
+    ] }
+  ]
+  for (const order of [jobs, [...jobs].reverse()]) {
+    const { reader, calls } = actions({ total_count: jobs.length, jobs: order }, run, {
+      ...workflowSpec, steps: ['Build', 'Tests, lint']
+    })
+    const result = await answer(reader)
+    const [{ detail }] = result.evidence
+    assert.match(detail, /4 failed, 1 open/)
+    assert.match(detail, /Tests, lint failed · https:\/\/github.com\/example\/team\/actions\/runs\/42\/job\/11/)
+    assert.match(detail, /Failed jobs by step — 2 × Build \| 1 × Tests, lint \| 1 × \[unclassified\]$/)
+    assert.doesNotMatch(JSON.stringify(result), /do not echo|host\.invalid/)
+    assert.equal(calls.length, 2)
+    assert.equal(result.verdict, 'unknown')
+  }
+})
+
+test('keeps a grouped breakdown complete and limited to the inspected jobs', async () => {
+  const jobs = Array.from({ length: 50 }, (_, i) => ({ ...job, id: i + 1 }))
+  const result = await answer(actions({ total_count: 60, jobs }).reader)
+  assert.match(result.evidence[0].detail, /First 50 of 60 .*Failed jobs by step — 50 × Build$/)
+  const unnamed = await answer(actions({ total_count: 50, jobs }, run, { ...workflowSpec, steps: [] }).reader)
+  assert.doesNotMatch(unnamed.evidence[0].detail, /Failed jobs by step|Build|do not echo/)
+  const labels = jobs.map(({ id }) => 'Step ' + id)
+  const wide = jobs.map((row, i) => ({ ...row, steps: [{ name: labels[i], conclusion: 'failure' }] }))
+  const overflowing = await answer(actions({ total_count: 50, jobs: wide }, run, { ...workflowSpec, steps: labels }).reader)
+  assert.doesNotMatch(overflowing.evidence[0].detail, /Failed jobs by step/)
+  assert.match(overflowing.evidence[0].detail, /50 failed.*\/job\/1$/)
+})
+
 test('a queued run can have active jobs, with the oldest observed start per named step', async () => {
   const active = (id, started_at) => ({
     ...job, id, conclusion: null, status: 'in_progress',
@@ -588,7 +626,7 @@ test('no jobs, truncated pages, cancelled runs and all-green jobs cannot qualify
 
 test('workflow selection is fixed by the host and an empty queue has no release identity', async () => {
   for (const invalid of [{ repository: '../example' }, { file: '../other.yml' }, { branch: 'main?other' },
-    { event: 'pull_request' }, { activity: 'all' }, { steps: ['bad\nlabel'] }]) {
+    { event: 'pull_request' }, { activity: 'all' }, { steps: ['bad\nlabel'] }, { steps: ['bad | label'] }]) {
     assert.throws(() => actions(null, run, { ...workflowSpec, ...invalid }))
   }
   for (const row of [null, { ...run, head_branch: 'other' }, { ...run, head_repository: {} },

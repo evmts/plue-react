@@ -204,9 +204,9 @@ function jobSummary(
         // Keep the job open and its link available until GitHub concludes it.
         if (job.status === "in_progress" && step.status === "completed" && failed(step.conclusion)) {
           firstOpenFailure ??= job.id
-          if (label && !failedSteps.has(job.id)) failedSteps.set(job.id, label + " failed")
+          if (label && !failedSteps.has(job.id)) failedSteps.set(job.id, label)
         } else if (label && failed(job.conclusion) && failed(step.conclusion)) {
-          if (!failedSteps.has(job.id)) failedSteps.set(job.id, label + " failed")
+          if (!failedSteps.has(job.id)) failedSteps.set(job.id, label)
         } else if (label && job.status === "in_progress" && step.status === "in_progress" && step.conclusion == null) {
           const name = label + " running"
           activeSteps.set(job.id, name)
@@ -222,14 +222,31 @@ function jobSummary(
     (total > ids.size ? "First " + ids.size + " of " + total : total + (total === 1 ? " job" : " jobs")) +
     " · " + passed + " passed, " + failures.length + " failed, " + openJobs + " open, " +
     (ids.size - passed - failures.length - openJobs) + " other"
+  // Attribute each completed failure to its first recognized failing step.
+  // A failed step in a still-running job belongs only to the open-job link.
+  const groups = new Map<string, number>()
+  let unnamed = 0
+  for (const id of failures) {
+    const step = failedSteps.get(id)
+    if (step) groups.set(step, (groups.get(step) ?? 0) + 1)
+    else unnamed++
+  }
+  const breakdown = [...groups].sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1))
+    .map(([step, count]) => count + " × " + step)
+  if (unnamed) breakdown.push(unnamed + " × [unclassified]")
+  const grouped = failures.length > 1 && groups.size ? "Failed jobs by step — " + breakdown.join(" | ") : undefined
+  const failureLabel = (id: number) => {
+    const step = failedSteps.get(id)
+    return step ? step + " failed" : undefined
+  }
   const first = failures[0] ?? firstOpenFailure
   const open = firstOpenFailure === undefined ? undefined : {
     id: firstOpenFailure,
-    label: failedSteps.get(firstOpenFailure) ?? "Step failed in open job"
+    label: failureLabel(firstOpenFailure) ?? "Step failed in open job"
   }
   // Do not place a step from a different job beside the primary link.
   const labels = first === undefined ? [...new Set(activeSteps.values())] : [
-    first === open?.id ? open.label : failedSteps.get(first),
+    first === open?.id ? open.label : failureLabel(first),
     activeSteps.get(first)
   ].filter((s): s is string => s !== undefined)
   const waiting = openJobs - running - queued
@@ -244,7 +261,7 @@ function jobSummary(
     const elapsed = Math.floor((at - start) / 60000)
     return label + " since " + new Date(start).toISOString().replace(".000Z", "Z") + " (" + elapsed + " min)"
   })
-  return { first, counts, activity, extra: open?.id !== first ? open : undefined, labels: visible }
+  return { first, counts, activity, grouped, extra: open?.id !== first ? open : undefined, labels: visible }
 }
 
 /**
@@ -263,7 +280,7 @@ export function githubWorkflow(
     !/^[\w-]{1,39}\/[\w-][\w.-]{0,99}$/.test(repository) || !/^[\w-][\w.-]{0,90}\.ya?ml$/.test(file) ||
     !/^[\w-][\w./-]{0,149}$/.test(branch) || !["push", "workflow_dispatch"].includes(event) ||
     (activity !== undefined && activity !== "queued" && activity !== "in_progress") ||
-    steps.some((s) => !/^[\w .()/+-]{1,48}$/.test(s))
+    steps.some((s) => !/^[\w .(),/+-]{1,48}$/.test(s))
   ) throw new TypeError("Invalid workflow selector")
   const repo = "https://github.com/" + repository
   const api = "https://api.github.com/repos/" + repository + "/actions"
@@ -334,6 +351,10 @@ export function githubWorkflow(
     // Preserve the primary and secondary failure links under the detail limit.
     if (summary?.activity && [...detail, summary.activity].join(" · ").length <= 512) {
       detail.splice(1, 0, summary.activity)
+    }
+    // All groups must fit together. Never truncate counts or displace links.
+    if (summary?.grouped && [...detail, summary.grouped].join(" · ").length <= 512) {
+      detail.push(summary.grouped)
     }
     return {
       at,
