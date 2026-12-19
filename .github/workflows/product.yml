@@ -37,7 +37,8 @@ jobs:
           end
 
           def readme(path, usage, h1: true)
-            text = read(path).gsub(/^ {0,3}(`{3,}|~{3,}).*?^ {0,3}\1[ \t]*$/m, "example")
+            source = read(path)
+            text = source.gsub(/^ {0,3}(`{3,}|~{3,}).*?^ {0,3}\1[ \t]*$/m, "example")
             mark = text[%r{<pre align="center">.*?</pre>}m]
             digest = "b698d21ffd5f61d0be0d3d5dae460de7f6ff1088bb38eb617ab0eb60b331547e"
             abort "#{path}: wordmark" unless Digest::SHA256.hexdigest(mark.to_s) == digest && text.scan(mark).one?
@@ -45,12 +46,21 @@ jobs:
             abort "#{path}: H1" if h1 && !(titles.one? && text.index(titles.first) < text.index(mark))
             intro, *sections = text.partition(mark).last.split(/^## /)
             tagline = %r{<p align="center"><strong>\s*[^<\s][^<]*</strong></p>}
-            row = intro[%r{\A\s*#{tagline}\s*<p align="center">(.*?)</p>}m, 1]
+            header = %r{\A\s*#{tagline}\s*<p align="center">(.*?)</p>}m
+            row = intro[header, 1]
             links = row.to_s.scan(%r{<a href="([^"\s]+)">[^<\s][^<]*</a>}).uniq
             abort "#{path}: tagline or links" unless intro.scan(tagline).one? && links.size >= 2
             overview = sections.shift.to_s
             abort "#{path}: Overview" unless overview.match?(/\AOverview\s*\n\s*\S/)
-            abort "#{path}: usage" unless sections.any? { |s| s.match?(/\A(?:#{usage})[ \t]*\n\s*\S/i) }
+            return if sections.any? { |s| s.match?(/\A(?:#{usage})[ \t]*\n\s*\S/i) }
+            if path == "packages/ci/README.md"
+              preview = source.partition(mark).last.split(/^## /, 2).first.sub(header, "")
+              context, example = preview.split(/(?=^ {0,3}(?:`{3,}|~{3,}))/, 2)
+              anchor = %r{\A\s*<a id="quickstart"></a>[ \t]*\n\s*[^<\n]*\b(?i:local preview)\b.*[ \t]+\w+}
+              command = /\A```(?:sh|bash)[ \t]*\n\s*(?:bunx|npx) smithers-ci@\d+\.\d+\.\d+[\w.-]* --commits [1-9]\d*\s*^```[ \t]*$/
+              return if context.to_s.match?(anchor) && example.to_s.match?(command)
+            end
+            abort "#{path}: usage"
           end
 
           def native_ci(path)

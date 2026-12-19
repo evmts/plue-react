@@ -50,6 +50,28 @@ end
 
 # Exercise the same view and integration checks with isolated files.
 definitions = script.split("\n", 2).last.split(/^repo = ENV/).first
+Dir.mktmpdir("preview-", Dir.pwd) do |dir|
+  path = "packages/ci/README.md"
+  preview = File.read(path)
+  command = /^bunx smithers-ci@.*$/
+  cases = {
+    "guided preview" => [preview, nil],
+    "broken anchor" => [preview.sub('id="quickstart"', 'id="other"'), "usage"],
+    "missing context" => [preview.sub(/^Try the .*$/, ""), "usage"],
+    "missing example" => [preview.sub(/^```sh\n.*?^```$/m, ""), "usage"],
+    "empty example" => [preview.sub(command, " "), "usage"],
+    "comment only" => [preview.sub(command, "# run CI"), "usage"],
+    "empty Overview" => [preview.sub(/## Overview\n.*?(?=^## )/m, "## Overview\n"), "Overview"]
+  }
+  FileUtils.mkdir_p(File.join(dir, File.dirname(path)))
+  cases.each do |label, (content, failure)|
+    File.write(File.join(dir, path), content)
+    check("ruby - <<'RUBY'\n#{definitions}\nreadme('#{path}', 'Quickstart')\nRUBY", label, dir, failure)
+  end
+  File.write(File.join(dir, "README.md"), preview)
+  check("ruby - <<'RUBY'\n#{definitions}\nreadme('README.md', 'Quickstart')\nRUBY", "other README", dir, "usage")
+end
+
 Dir.mktmpdir("views-", Dir.pwd) do |dir|
   path = "apps/sh/src/ui/New.tsx"
   FileUtils.mkdir_p(File.join(dir, File.dirname(path)))
