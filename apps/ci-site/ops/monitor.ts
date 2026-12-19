@@ -1,4 +1,4 @@
-import { parkedBatches } from "./parked.ts"
+import { mailBacklog, parkedBatches } from "./parked.ts"
 import { receiptId, receiptKey } from "../receipt.ts"
 import { cloudChecks, probes } from "../checks.ts"
 import type { Mail } from "./flow.ts"
@@ -574,8 +574,7 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
        FROM notices`,
       Number(Boolean(enabled && webhook && env.ALERT_EMAIL_TO && env.CI_STATUS.get)), now - day
     ).toArray()[0]
-    const queued = count("ci_mail WHERE status!='accepted'")
-    const review = count("ci_mail WHERE status='review'")
+    const { queued, review, oldest, statuses } = mailBacklog(sql, now)
     const failed = sql
       .exec<{ k: string }>("SELECT k FROM ci_state WHERE k LIKE 'state:%' AND v='failed'")
       .toArray()
@@ -583,9 +582,6 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
     const totals = sql.exec<{ attempted: number; accepted: number }>(
       "SELECT coalesce(sum(attempts),0) attempted, count(*) FILTER (WHERE status='accepted') accepted FROM ci_mail"
     ).toArray()[0]
-    const oldest = sql.exec<{ at: number }>(
-      "SELECT e.at FROM ci_events e JOIN ci_mail m ON e.batch=m.id WHERE m.status!='accepted' ORDER BY e.at LIMIT 1"
-    ).toArray()[0]?.at
     const sender = {
       configured, held: !enabled, verified: mailMode === "live", ...totals,
       lastAttemptAt: Number(read("last-attempt")) || null,
@@ -614,9 +610,6 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
     const lastReport = sql
       .exec<EventRow>("SELECT id,at,kind,detail FROM ci_events WHERE kind='daily' ORDER BY at DESC LIMIT 1")
       .toArray()[0]
-    const statuses = sql
-      .exec<{ status: string; n: number }>("SELECT status, count(*) n FROM ci_mail GROUP BY status")
-      .toArray()
     const checks = sql
       .exec<{ name: string; ok: number; ms: number }>("SELECT name,ok,ms FROM ci_checks WHERE at=? ORDER BY name", now)
       .toArray()

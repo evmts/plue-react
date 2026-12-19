@@ -67,7 +67,12 @@ The observer’s private heartbeat lists the oldest 50 parked mail batches under
 Each row counts events, mirrored events, human inquiries or bugs, and alerts
 with a later confirmed delivery for the same check. A later delivery does
 not establish delivery of the earlier alert. Review ambiguous attempts in
-the private inbox before retrying. The public status page excludes this data.
+the private inbox before retrying. The active count separates mirrored alert-only
+batches older than a day that were rejected or never started. Every check in
+the batch must be passing now with at least three samples and no failures in
+the past five minutes. The original rows remain in the parked list. The
+`historical-` prefix records recovery, never mail delivery. A stale or failed
+probe brings the batch back into review. The public status page excludes this data.
 
 ## CI availability
 

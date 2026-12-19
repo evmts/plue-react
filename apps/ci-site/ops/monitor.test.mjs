@@ -693,3 +693,35 @@ test("private review accounts for stale batches without disclosing payloads or r
   assert.doesNotMatch(JSON.stringify(parked), /private|hidden|secret/)
   assert.equal(emails.size, 0)
 })
+
+test("recovered alerts leave active review only with current evidence for every event", async t => {
+  const { tick, db, stream, emails, env } = fixture(t)
+  const put = env.STREAM.put
+  env.STREAM.put = async (k, v) => {
+    if (k.startsWith("event:")) throw Error("mirror unavailable")
+    await put(k, v)
+  }
+  const run = tick(now)
+  const mail = db.prepare("INSERT INTO ci_mail(id,status,started) VALUES(?,?,?)")
+  const event = db.prepare("INSERT INTO ci_events(id,at,kind,detail,mirrored,batch) VALUES(?,?,?,'test',?,?)")
+  for (const [i, kind] of ["incident","recovery","inquiry","bug","daily","npm","incident","incident","incident"].entries()) {
+    const at = i === 7 ? now - minute : now - 2 * day + i
+    mail.run(String(i), i === 0 || i === 8 ? "review" : "rejected", i === 8 ? at : 0)
+    event.run("state:probe:" + at, at, kind, i === 6 ? 0 : 1, String(i))
+  }
+  event.run("state:other:1", 1, "incident", 1, "1")
+  const sample = db.prepare("INSERT INTO ci_checks VALUES(?,?,?,1)")
+  for (const offset of [2, 1, 0]) sample.run(now - minute * offset, "probe", 1)
+  await run.delivery()
+  assert.equal(stream.get("heartbeat").queued, 8)
+  assert.equal(stream.get("heartbeat").review, 1)
+  assert.equal(stream.get("heartbeat").statuses.find(s => s.status === "historical-review").n, 1)
+  for (const offset of [2, 1, 0]) sample.run(now - minute * offset, "other", 1)
+  await run.delivery()
+  assert.equal(stream.get("heartbeat").queued, 7)
+  assert.equal(stream.get("heartbeat").parked.length, 9)
+  sample.run(now + minute, "probe", 0)
+  await tick(now + minute).delivery()
+  assert.equal(stream.get("heartbeat").queued, 9)
+  assert.equal(emails.size, 0)
+})
