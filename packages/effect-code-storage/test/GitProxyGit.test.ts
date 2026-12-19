@@ -16,9 +16,11 @@ test("a real git clone then fetch negotiates gzip after 100 commits through a sc
   const root = await mkdtemp(join(tmpdir(), "git-proxy-"))
   const repository = join(root, "remote")
   const guest = join(root, "guest")
+  // Detached Git maintenance can still write guest/.git/info while cleanup
+  // removes it. Keep the fixture's commits and fetch free of background work.
+  const config = ["-c", "maintenance.auto=false", "-c", "user.name=test", "-c", "user.email=test@example.com"]
   const git = async (cwd: string, ...args: Array<string>) =>
-    (await execute("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", ...args], { cwd })).stdout
-      .trim()
+    (await execute("git", [...config, ...args], { cwd })).stdout.trim()
   const requests: Array<{ encoding: string | undefined; status: number }> = []
   const failures: Array<unknown> = []
   const server = createServer(async (req, res) => {
