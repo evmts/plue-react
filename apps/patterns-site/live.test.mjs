@@ -43,6 +43,8 @@ test("Cloud runner downloads and executes the pinned browser artifact and reject
   assert.equal(race.lanes[Object.keys(decoders).indexOf(format)], "Winner")
   const restored = await run(hash, "hedging-first-to-succeed", encoded)
   assert.equal(restored.result, original)
+  const quorum = await run(hash, "quorum-k-of-n-join", JSON.stringify({ limitMs: 20, A: [25], B: [20], C: [10] }))
+  assert.deepEqual(quorum.lanes, ["failed", "Quorum member", "Quorum member"])
   assert.equal(restored.lanes[Object.keys(decoders).indexOf(format)], "Winner")
   await assert.rejects(run("0".repeat(64)), /Bundle changed/)
   assert.throws(() => parseExecution({ exitCode: 1, output: "private diagnostic" }), /Cloud execution failed/)
@@ -83,4 +85,17 @@ test("Hedging accepts each actual archive type and refuses invalid, oversized or
   for (const data of ["%", gzipSync("a".repeat(3073)).toString("base64"), gzipSync(Buffer.from([255])).toString("base64")]) {
     await assert.rejects(run(data), error => /decoder/.test(String(error)))
   }
+})
+
+test("Quorum accepts two measurements, honors the p95 boundary and stops on two failures", async () => {
+  const run = await exported("Quorum (k-of-n join)", "quorum-k-of-n-join")
+  const samples = { limitMs: 100, A: [101], B: [101, ...Array(19).fill(100)], C: [99] }
+  const receipt = await run(JSON.stringify(samples))
+  assert.deepEqual(receipt.lanes, ["failed", "Quorum member", "Quorum member"])
+  assert.match(receipt.result, /B · 100 ms from 20 samples/)
+  assert.match(receipt.result, /C · 99 ms from 1 sample$/)
+  const allPass = await run(JSON.stringify({ ...samples, A: [42] }))
+  assert.equal(allPass.lanes.filter(value => value === "Quorum member").length, 2)
+  await assert.rejects(run(JSON.stringify({ ...samples, C: [101] })), error => /Quorum impossible/.test(String(error)))
+  for (const A of [[], [-1], ["100"], Array(501).fill(1)]) await assert.rejects(run(JSON.stringify({ ...samples, A })))
 })

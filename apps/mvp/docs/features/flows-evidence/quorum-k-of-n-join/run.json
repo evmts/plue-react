@@ -1,0 +1,52 @@
+{
+  "flow": "Quorum (k-of-n join)",
+  "status": "Completed · This browser",
+  "events": [
+    {
+      "index": 0,
+      "name": "Start",
+      "status": "done",
+      "text": "{\"limitMs\":100,\"A\":[120,80,90],\"B\":[60,50,75],\"C\":[90,87,82]}"
+    },
+    {
+      "index": 2,
+      "name": "Sample A",
+      "status": "failed",
+      "text": "failed"
+    },
+    {
+      "index": 3,
+      "name": "Sample B",
+      "status": "done",
+      "text": "Quorum member"
+    },
+    {
+      "index": 4,
+      "name": "Sample C",
+      "status": "done",
+      "text": "Quorum member"
+    },
+    {
+      "index": 1,
+      "name": "Quorum lanes",
+      "status": "done",
+      "text": "This browser · a0967e9e-01fc-466b-9090-99577b518072"
+    },
+    {
+      "index": 5,
+      "name": "Quorum result",
+      "status": "done",
+      "text": "Quorum reached · p95 ≤ 100 ms\nB · 75 ms from 3 samples\nC · 90 ms from 3 samples"
+    }
+  ],
+  "receipt": {
+    "host": "browser",
+    "executionId": "a0967e9e-01fc-466b-9090-99577b518072",
+    "result": "Quorum reached · p95 ≤ 100 ms\nB · 75 ms from 3 samples\nC · 90 ms from 3 samples",
+    "lanes": [
+      "failed",
+      "Quorum member",
+      "Quorum member"
+    ]
+  }
+}

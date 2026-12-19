@@ -1084,3 +1084,22 @@ test("Hedging recovers the archive on a backup lane and rejects invalid data off
   assert.match(await page.locator("#run-status").textContent(), /decoder/)
   assert.doesNotMatch(await page.locator("#trace").textContent(), /Recovered/)
 })
+
+test("Quorum runs the p95 gate offline and refuses two breaches", async t => {
+  const page = await open(t)
+  await page.goto(new URL("/?pattern=quorum-k-of-n-join", url).href)
+  await page.waitForFunction(() => document.querySelector("#name").value === "Quorum (k-of-n join)")
+  await action(page, "play")
+  await page.waitForSelector('#run-setup[data-runtime="ready"]')
+  await page.context().setOffline(true)
+  await page.locator("#start-run").click()
+  await page.waitForFunction(() => document.querySelector("#run-status").textContent === "Completed · This browser")
+  assert.equal(await page.locator("#trace details:last-child div").textContent(),
+    "Quorum reached · p95 ≤ 100 ms\nB · 75 ms from 3 samples\nC · 90 ms from 3 samples")
+  await page.locator("#another-run").click()
+  await page.locator("#run-input").fill(JSON.stringify({ limitMs: 5, A: [6], B: [2], C: [8] }))
+  await page.locator("#start-run").click()
+  await page.waitForSelector('#trace details[data-status="failed"]')
+  assert.match(await page.locator("#run-status").textContent(), /Quorum impossible/)
+  assert.doesNotMatch(await page.locator("#trace").textContent(), /Quorum reached/)
+})
