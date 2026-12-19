@@ -118,9 +118,12 @@ const readJson = <T>(request: Request): Effect.Effect<T, Error> =>
     catch: () => new Error("Invalid JSON request body"),
   })
 
-/** Only relative same-origin paths are valid OAuth redirect destinations; reject `//host`, `/\host`, and CR/LF. */
+/**
+ * Only relative same-origin paths are valid OAuth redirect destinations; reject `//host`, `/\host`,
+ * and CR/LF/tab. URL parsers drop all three characters, so `/<tab>/host` would resolve to `//host`.
+ */
 export const safeReturnPath = (raw: string | null | undefined): string =>
-  typeof raw === "string" && raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/\\") && !/[\r\n]/.test(raw)
+  typeof raw === "string" && raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/\\") && !/[\r\n\t]/.test(raw)
     ? raw
     : "/app"
 
