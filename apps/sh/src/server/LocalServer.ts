@@ -111,6 +111,8 @@ export interface LocalServerOptions {
 
 export const startLocalServer = async (options: LocalServerOptions = {}) => {
   const port = options.port ?? Number(process.env.PORT ?? 8787)
+  // The port sandboxes are told to reach: the requested one until listen reports the bound one.
+  let boundPort = port
   const host = options.host ?? process.env.HOST ?? "127.0.0.1"
   const ownDataDir = options.dataDir === undefined
   const dataDir = options.dataDir ?? mkdtempSync(join(tmpdir(), "smithers-sh-sandboxes-"))
@@ -232,7 +234,7 @@ export const startLocalServer = async (options: LocalServerOptions = {}) => {
       reconcilePrevious(sandboxId)
       const cwd = workspaceOf(sandboxId)
       mkdirSync(cwd, { recursive: true })
-      const owned = await spawnOwned(sandboxId, { command: "/bin/sh", cwd, stdin: "pipe", env: { ...process.env, TERM: "xterm-256color", SMITHERS_SANDBOX_ID: sandboxId, SMITHERS_HUB_URL: `http://${host}:${port}` } })
+      const owned = await spawnOwned(sandboxId, { command: "/bin/sh", cwd, stdin: "pipe", env: { ...process.env, TERM: "xterm-256color", SMITHERS_SANDBOX_ID: sandboxId, SMITHERS_HUB_URL: `http://${host}:${boundPort}` } })
       const input = await Effect.runPromise(Queue.bounded<Uint8Array>(256))
       const state: LocalPtySession = { coordinator: null as unknown as SandboxSessionCoordinator, process: owned.handle, input, cwd, scrollback: `\x1b[1;32msmithers.sh\x1b[0m local sandbox \x1b[36m${sandboxId}\x1b[0m (${cwd})\r\n`, cols: 120, rows: 36 }
       // Keep the three producers independent across interleaved reads and
@@ -362,7 +364,7 @@ export const startLocalServer = async (options: LocalServerOptions = {}) => {
     exec: (sandboxId, command, timeoutMs = 15_000) => Effect.tryPromise({
       try: async () => {
         const started = Date.now(), session = await getOrCreateSession(sandboxId)
-        const owned = await spawnOwned(sandboxId, { command: "/bin/sh", args: ["-c", command], cwd: session.cwd, env: { ...process.env, SMITHERS_SANDBOX_ID: sandboxId, SMITHERS_HUB_URL: `http://${host}:${port}` } })
+        const owned = await spawnOwned(sandboxId, { command: "/bin/sh", args: ["-c", command], cwd: session.cwd, env: { ...process.env, SMITHERS_SANDBOX_ID: sandboxId, SMITHERS_HUB_URL: `http://${host}:${boundPort}` } })
         try {
           const chunks: Uint8Array[] = []
           const collect = (stream: typeof owned.handle.stdout) => Stream.runForEach(stream, (bytes) => Effect.sync(() => { chunks.push(bytes) }))
@@ -552,6 +554,7 @@ export const startLocalServer = async (options: LocalServerOptions = {}) => {
     server.listen(port, host, () => {
       const addr = server.address()
       const actualPort = typeof addr === "object" && addr ? addr.port : port
+      boundPort = actualPort
       resolve({
         server,
         url: `http://${host}:${actualPort}`,
