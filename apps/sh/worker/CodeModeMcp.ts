@@ -47,6 +47,8 @@ export interface CitcMcpBridge {
     readonly actor: string
     readonly hubUrl: string
   }
+  /** The storage preparation the HTTP open route runs for this same user. */
+  readonly ensureSandbox?: (sandbox: Sandbox) => Effect.Effect<void, ForbiddenError | HubTransportError>
 }
 
 interface SdkDocEntry {
@@ -646,7 +648,10 @@ export const handleCodeModeMcp = (
               isRecord(input["filter"]) ? (input["filter"] as { org?: string; repo?: string; kind?: "empty" | "repo" }) : undefined,
             )
           case "sandboxes/open":
-            return hub.openSandbox(user, input["req"] as { kind: "empty" | "repo"; org?: string; repo?: string; branch?: string })
+            // Like POST /api/sandboxes/open: an opened sandbox has storage before anything forks it.
+            return hub.openSandbox(user, input["req"] as { kind: "empty" | "repo"; org?: string; repo?: string; branch?: string }).pipe(
+              Effect.tap((sandbox) => citc?.ensureSandbox ? citc.ensureSandbox(sandbox) : Effect.void),
+            )
           case "sandboxes/get":
             return hub.getSandboxForUser(user, String(input["sandboxId"] ?? ""))
           case "sandboxes/fork": {

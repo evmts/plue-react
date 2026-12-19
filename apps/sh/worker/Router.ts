@@ -482,6 +482,7 @@ export const handleRequest = (
               hubUrl: `${url.origin}/api/hub`,
             }
           },
+          ensureSandbox: (sandbox: import("../src/protocol/Schemas.ts").Sandbox) => deps.citc!.ensureSandbox(user.login, sandbox),
         }
         : undefined
       const rpcResp = yield* handleCodeModeMcp(
