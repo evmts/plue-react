@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-231 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+233 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -56,6 +56,8 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- **test(sandbox):** check native file creation under the caller's umask ([bd860501b8](https://github.com/smithersai/smithers/commit/bd860501b8594f08b7da0a519510aebda66a1f3f))
+- **test(sandbox):** exercise container conflicts and make upload fixtures deterministic ([13dc907de5](https://github.com/smithersai/smithers/commit/13dc907de5b40157bdba33fd2e58a99d88a9645b))
 - **test(engine-store):** cover waiting cursors and report interrupted matrix probes ([caee706c77](https://github.com/smithersai/smithers/commit/caee706c77551291c28b3140531e47e73cc34482))
 - **test(ci):** verify repeated replay mounts preserve outer file and directory exclusions ([ddead1f935](https://github.com/smithersai/smithers/commit/ddead1f935fafdaea7b41aed8ae964b1d92e6a83))
 - **evidence:** report overlapping GitHub workflow attempts under one deadline ([6bd14e678c](https://github.com/smithersai/smithers/commit/6bd14e678ccf8b6878466747969b20c6002659b5))
