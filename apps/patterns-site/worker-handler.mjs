@@ -350,8 +350,19 @@ export async function handleRequest(request, env = {}) {
   // Keep session traffic on its original origin, including token-bearing MCP URLs.
   // A cutover is enabled only after verifying the new hostname and assets.
   if (request.method === "GET" || request.method === "HEAD") {
+    // Cloudflare Assets canonicalizes .html to the extensionless path. Local
+    // drafts must still be readable on the original origin after cutover.
+    if (["/recover", "/recover/", "/recover.html"].includes(url.pathname)) {
+      if (!env.ASSETS) return new Response("Not found", { status: 404, headers: SECURITY_HEADERS })
+      const res = await env.ASSETS.fetch(request)
+      const headers = new Headers(res.headers)
+      headers.set("Cache-Control", "no-store, no-transform")
+      headers.set("Referrer-Policy", "no-referrer")
+      headers.set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+      return new Response(res.body, { status: res.status, headers })
+    }
     if (url.hostname === "patterns.smithers.sh" && env.FLOWS_SITE_DOMAIN === "flows.smithers.sh"
-      && !url.searchParams.has("session") && url.pathname !== "/recover.html"
+      && !url.searchParams.has("session")
       && !/\.(?:mjs|css|woff2|svg)$/.test(url.pathname)) {
       url.hostname = env.FLOWS_SITE_DOMAIN
       url.protocol = "https:"

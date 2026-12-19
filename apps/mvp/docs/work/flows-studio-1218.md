@@ -12,3 +12,6 @@ Enable FLOWS_STUDIO_ENABLED on the docs router after deploying the studio.
 Verify the root with and without a query, all assets, a draft, MCP and a deep
 docs URL before setting FLOWS_SITE_DOMAIN on the original Worker. Allow the
 previous one-hour 301 to expire. Disable the legacy redirect first to roll back.
+
+Cloudflare canonicalizes /recover.html to /recover. Keep both on the old
+origin and verify the download with a sample draft in a fresh browser.

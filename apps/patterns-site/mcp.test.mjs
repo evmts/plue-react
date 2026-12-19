@@ -396,3 +396,17 @@ test("legacy links move only after activation, preserving paths and queries, exc
     assert.equal((await handleRequest(new Request(origin + path), env)).headers.get("location"), null)
   }
 })
+
+test("the canonical recovery document stays private and local after cutover", async () => {
+  for (const pathname of ["/recover.html", "/recover", "/recover/"]) {
+    const response = await handleRequest(new Request("https://patterns.smithers.sh" + pathname), {
+      FLOWS_SITE_DOMAIN: "flows.smithers.sh",
+      ASSETS: { fetch: () => new Response("local", { headers: { "Cache-Control": "public" } }) }
+    })
+    assert.equal(await response.text(), "local")
+    assert.equal(response.headers.get("location"), null)
+    assert.equal(response.headers.get("cache-control"), "no-store, no-transform")
+    assert.match(response.headers.get("content-security-policy"), /default-src 'none'/)
+    assert.equal(response.headers.get("referrer-policy"), "no-referrer")
+  }
+})
