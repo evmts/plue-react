@@ -1,3 +1,4 @@
+import { installedPin } from "./public-install.mjs"
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
@@ -19,7 +20,7 @@ test("the built landing shows the launch thesis and two quickstarts", () => {
   assert.match(page, /<span>fix\.ts<\/span>/)
   assert.match(page, /Action\.make\(/)
   assert.match(page, /implementationVersion/)
-  assert.match(page, /npx --yes smithers-ci@1\.0\.0-rc\.28 --commits 10\b/)
+  assert.match(page, new RegExp("npx --yes smithers-ci@" + installedPin().replaceAll(".", "\\.") + " --commits 10\\b"))
   assert.equal([...page.matchAll(/<button[^>]*data-copy-example/g)].length, 2)
   assert.doesNotMatch(page, /smthrs@next|codebase maintainer agent/)
   const buttons = [...page.matchAll(/<a class="landing-button[^"]*" href="([^"]+)"[^>]*>([^<]+)<\/a>/g)]

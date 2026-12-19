@@ -105,7 +105,7 @@ export const Request = Schema.Struct({
   commitsToMeasure: Schema.optionalKey(Schema.Int),
   /** Evaluator persona agent identifier (default: `"codex-astra"`). */
   evaluatorAgent: Schema.optionalKey(Schema.NonEmptyString),
-  /** Published `smithers-ci` package spec (default: `"smithers-ci@1.0.0-rc.25"`). */
+  /** Published `smithers-ci` package spec (defaults to the public install). */
   smithersCiPackage: Schema.optionalKey(Schema.NonEmptyString),
   /** Smithers CI Cloud fork `sandboxId` (falls back to `SMITHERS_CLOUD_SANDBOX_ID`). */
   cloudSandboxId: Schema.optionalKey(Schema.NonEmptyString),

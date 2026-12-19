@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 /** Check built links, assets, redirects, and URLs emitted outside the site. */
+import { installedPin } from "./public-install.mjs"
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { dirname, join, relative, resolve, sep } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
@@ -114,7 +115,7 @@ export function checkLandingActions(root) {
   if (!html.includes("implementationVersion") || !html.includes("Flow.make(")) {
     failures.push("index.html: missing the versioned SDK example")
   }
-  if (!/npx --yes smithers-ci@1\.0\.0-rc\.28 --commits 10\b/.test(html)) {
+  if (!new RegExp("npx --yes smithers-ci@" + installedPin().replaceAll(".", "\\.") + " --commits 10\\b").test(html)) {
     failures.push("index.html: missing the CI replay command")
   }
   return failures

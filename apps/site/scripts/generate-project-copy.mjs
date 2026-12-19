@@ -125,10 +125,10 @@ In the five-case experiment in [How Smithers Flows work](./packages/smithers/flo
 [Smithers CI](https://ci.smithers.sh) is fast, correct CI that optimizes itself to your codebase, tracing exact file inputs to reuse unchanged checks and learning from past PRs to run likely failures first on your existing CI. Try the local preview in a trusted TypeScript checkout on Linux with working bubblewrap, Git, Node.js 26.15.1 and your project’s tools.
 
 \`\`\`bash
-bunx smithers-ci@1.0.0-rc.28 --commits 10
+bunx smithers-ci@${cliVersion} --commits 10
 \`\`\`
 
-Keep the preview version pinned. If npm resolves \`latest\` to \`0.0.0\`, that package has no executable. Use \`npx smithers-ci@1.0.0-rc.28 --commits 10\` with npm.
+Keep the preview version pinned. If npm resolves \`latest\` to \`0.0.0\`, that package has no executable. Use \`npx smithers-ci@${cliVersion} --commits 10\` with npm.
 
 A full run needs at least 11 first-parent commits. Smithers uses one for warmup and measures the next ten. Check [which jobs ran](./packages/ci/docs/getting-started/quickstart.md) and whether their results agree before comparing times. Replay exits \`1\` on a mismatch. A short check can take longer to record than to run again. The [benchmarks](./packages/ci/docs/about/benchmarks.md) cover specific workloads, including warm offline checks on WhatsABI and a simulation with four workers. Keep your existing checks required while comparing workflows.
 

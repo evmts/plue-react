@@ -1,10 +1,8 @@
 # Prerelease status
 
-## 1.0.0-rc.28 preview · December 19, 2026
+## Current install
 
-Keep the version pins. The default npm versions checked on December 19,
-`smithers-ci@0.0.0` and `@smthrs/cli@0.35.0`, lacked executable entries.
-The stable release is still in qualification.
+Use the exact commands below. See [live status](https://ci.smithers.sh/status) for default npm and hosted availability.
 
 ### Try Smithers CI on Linux
 
@@ -41,7 +39,7 @@ npx smthrs targets
 npx smthrs flow plan hello
 ```
 
-Expect `1.0.0-rc.28`, a `//:sources` target and a plan for `hello`. This
+Expect the installed version, a `//:sources` target and a plan for `hello`. This
 checks workspace discovery and planning without starting a model run.
 
 ## Historical release evidence

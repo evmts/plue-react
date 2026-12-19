@@ -1,3 +1,4 @@
+import { installedPin } from "./public-install.mjs"
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
@@ -7,8 +8,8 @@ const page = (name) => read(`../docs/app/pages/${name}.md`)
 
 test("the CI guides start with free Linux replay and keep Cloud access invitation-only", () => {
   const guide = page("quickstart")
-  const inventory = "npx --yes smithers-ci@1.0.0-rc.28 inventory"
-  const replay = "npx --yes smithers-ci@1.0.0-rc.28 --commits 10"
+  const inventory = `npx --yes smithers-ci@${installedPin()} inventory`
+  const replay = `npx --yes smithers-ci@${installedPin()} --commits 10`
   const steps = ["bwrap --ro-bind / / true", "git rev-list --first-parent --count --max-count=11 HEAD", inventory, replay]
   const benchmark = read("../../../packages/ci/docs/getting-started/quickstart.md")
   for (const [i, step] of steps.entries()) {
@@ -20,7 +21,7 @@ test("the CI guides start with free Linux replay and keep Cloud access invitatio
     assert.match(text, /Linux/)
     assert.match(text, /bubblewrap/)
     assert.match(text, /free.*no signup/i)
-    assert.match(text, /smithers-ci@1\.0\.0-rc\.28 --commits 10/)
+    assert.ok(text.includes(`smithers-ci@${installedPin()} --commits 10`))
     assert.match(text, /invite-only.*private waitlist.*https:\/\/ci\.smithers\.sh\/invite/i)
     assert.doesNotMatch(text, /Hosted Sandbox Preview|Open a sandbox|Sign in with GitHub|smithers-ci@1\.0\.0-rc\.23/)
   }

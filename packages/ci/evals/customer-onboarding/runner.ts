@@ -471,7 +471,7 @@ export const parseRunnerArgs = (argv: ReadonlyArray<string>): RunnerOptions | "h
   let mbpHost = DEFAULT_MBP_HOST
   let outDir: string | undefined
   let commitsToMeasure = 10
-  let smithersCiPackage = "smithers-ci@1.0.0-rc.25"
+  let smithersCiPackage = "smithers-ci@1.0.0-rc.28"
 
   const requireValue = (flag: string, next: string | undefined): string => {
     if (next === undefined || next.startsWith("--")) {
