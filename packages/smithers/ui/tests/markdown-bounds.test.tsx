@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { ItemConversation } from "../src/item-conversation/ItemConversation";
 import { Markdown, markdownBlockParser } from "../src/primitives/markdown";
 
@@ -157,8 +157,8 @@ describe("Markdown traversal bounds", () => {
     expect(performance.now() - started).toBeLessThan(30_000);
   }, 35_000);
 
-  test("nested quote and HTML variations retain their text with bounded structure", () => {
-    fc.assert(fc.property(
+  test("nested quote and HTML variations retain their text with bounded structure", async () => {
+    await fc.assert(fc.property(
       fc.integer({ min: 0, max: 256 }),
       fc.integer({ min: 0, max: 256 }),
       fc.constantFrom("b", "em", "code"),

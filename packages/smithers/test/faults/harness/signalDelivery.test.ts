@@ -1,5 +1,5 @@
 import type { ControlSchema } from "@smthrs/control"
-import fc from "fast-check"
+import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
 import { signalDelivery } from "./signalDelivery.ts"
 
@@ -23,8 +23,8 @@ describe("subscriber workload boundary", () => {
     expect(delivery.snapshot()).toEqual({ identities: delivery.expected, cursor: 501 })
   })
 
-  it("never substitutes unrelated history for a missing signal, at any position", () => {
-    fc.assert(fc.property(fc.integer({ min: 1, max: 100 }), fc.nat(), (count, seed) => {
+  it("never substitutes unrelated history for a missing signal, at any position", async () => {
+    await fc.assert(fc.property(fc.integer({ min: 1, max: 100 }), fc.nat(), (count, seed) => {
       const missing = seed % count
       const delivery = signalDelivery("run-1", count)
       for (let index = 0; index < count; index++) {
@@ -37,8 +37,8 @@ describe("subscriber workload boundary", () => {
     }))
   })
 
-  it("accepts every complete workload, including actor-scoped identities", () => {
-    fc.assert(fc.property(fc.integer({ min: 1, max: 100 }), (count) => {
+  it("accepts every complete workload, including actor-scoped identities", async () => {
+    await fc.assert(fc.property(fc.integer({ min: 1, max: 100 }), (count) => {
       const delivery = signalDelivery("run-1", count)
       for (let index = 0; index < count; index++) {
         delivery.observe({

@@ -18,8 +18,8 @@ const loginArb = fc.stringMatching(/^[a-zA-Z0-9][a-zA-Z0-9-]{0,30}$/)
 const keyArb = fc.stringMatching(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,40}$/).filter((k) => !k.includes(".."))
 
 describe("ExecutionTrust property invariants (fast-check)", () => {
-  test("untrusted contributors can NEVER gain trusted cache writes, merge gate eligibility, or trusted token minting", () => {
-    fc.assert(
+  test("untrusted contributors can NEVER gain trusted cache writes, merge gate eligibility, or trusted token minting", async () => {
+    await fc.assert(
       fc.property(nonMaintainerRoleArb, (role) => {
         const trust = classifyExecutionTrust({
           role,
@@ -38,8 +38,8 @@ describe("ExecutionTrust property invariants (fast-check)", () => {
     )
   })
 
-  test("untrusted callers are ALWAYS refused cache and canonical mythical writes, and ALWAYS isolated for audit-report and wiki", () => {
-    fc.assert(
+  test("untrusted callers are ALWAYS refused cache and canonical mythical writes, and ALWAYS isolated for audit-report and wiki", async () => {
+    await fc.assert(
       fc.property(nonMaintainerRoleArb, namespaceArb, keyArb, loginArb, (role, namespace, key, login) => {
         const trust = classifyExecutionTrust({
           role,
@@ -85,8 +85,8 @@ describe("ExecutionTrust property invariants (fast-check)", () => {
     )
   })
 
-  test("Smithers-Ops ALWAYS refuses non-admin or agent-delegated writes regardless of namespace", () => {
-    fc.assert(
+  test("Smithers-Ops ALWAYS refuses non-admin or agent-delegated writes regardless of namespace", async () => {
+    await fc.assert(
       fc.property(namespaceArb, keyArb, loginArb, (namespace, key, login) => {
         const safeLogin = login.toLowerCase() === "roninjin10" ? "other-user" : login
         const nonAdmin: Actor = { subject: { kind: "person", id: `p-${safeLogin}` }, role: "maintainer", login: safeLogin }
@@ -121,8 +121,8 @@ describe("ExecutionTrust property invariants (fast-check)", () => {
     )
   })
 
-  test("trusted sandboxes and maintainers always receive consistent gate and cache rights", () => {
-    fc.assert(
+  test("trusted sandboxes and maintainers always receive consistent gate and cache rights", async () => {
+    await fc.assert(
       fc.property(roleArb, fc.boolean(), fc.boolean(), (role, isDeploymentAdmin, sandboxAttested) => {
         const trust = classifyExecutionTrust({ role, isDeploymentAdmin, sandboxAttested })
         const expectedTrusted = sandboxAttested || isDeploymentAdmin || role === "maintainer" || role === "admin"

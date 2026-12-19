@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url"
 import { runInNewContext } from "node:vm"
 import { build } from "esbuild"
 import ts from "typescript"
-import fc from "fast-check"
+import * as fc from "fast-check"
 import { describe, expect, test } from "vitest"
 import {
   capabilitiesOf,
@@ -146,8 +146,8 @@ const prompt = \`capabilities: ["fs:read"]\`;
     },
   )
 
-  test("adding arbitrary comment and string examples never changes a client flow's requirements", () => {
-    fc.assert(fc.property(
+  test("adding arbitrary comment and string examples never changes a client flow's requirements", async () => {
+    await fc.assert(fc.property(
       fc.constantFrom("node:fs", "bun:sqlite", "@smthrs/platform-node"),
       fc.constantFrom("fs:read", "proc:spawn", "net:get", "jj:status", "*"),
       fc.string(),

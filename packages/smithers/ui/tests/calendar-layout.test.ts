@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { layoutTimedEvents } from "../src/calendar/layoutTimedEvents";
 import type { CalendarEvent } from "../src/calendar/types";
 
@@ -39,8 +39,8 @@ describe("week event packing", () => {
     expect(layoutTimedEvents([], DAY)).toEqual([]);
   });
 
-  test("every generated overlap has separate columns without dropping events", () => {
-    fc.assert(fc.property(fc.array(fc.record({
+  test("every generated overlap has separate columns without dropping events", async () => {
+    await fc.assert(fc.property(fc.array(fc.record({
       start: fc.integer({ min: 0, max: 1400 }),
       duration: fc.integer({ min: 1, max: 600 }),
     }), { maxLength: 35 }), (input) => {

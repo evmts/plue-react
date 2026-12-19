@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { act, type ReactElement, type ReactNode } from "react";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Markdown, SMITHERS_UI_STYLE_ATTR } from "../src/index";
@@ -155,8 +155,8 @@ describe("Markdown (inline parse bounds)", () => {
       );
     });
 
-    test(`${variant} keeps malformed links literal and still finds following emphasis`, () => {
-      fc.assert(fc.property(
+    test(`${variant} keeps malformed links literal and still finds following emphasis`, async () => {
+      await fc.assert(fc.property(
         fc.array(fc.constantFrom("[", "![", "[![", "[a](", "![a](", "x", "("), { maxLength: 200 }),
         (parts) => {
           const prefix = "Before " + parts.join("") + " ";
@@ -168,10 +168,10 @@ describe("Markdown (inline parse bounds)", () => {
       ), { numRuns: 200, seed: 5021 });
     });
 
-    test(`${variant} preserves generated link labels and destinations`, () => {
+    test(`${variant} preserves generated link labels and destinations`, async () => {
       const label = fc.array(fc.constantFrom("a", "[", "(", ")", "!", "*", "`", " ", "&"), { minLength: 1, maxLength: 100 }).map((parts) => parts.join(""));
       const destination = fc.array(fc.constantFrom("a", "[", "]", "(", "!", "*", "`"), { maxLength: 100 }).map((parts) => "/docs/" + parts.join(""));
-      fc.assert(fc.property(label, destination, (label, href) => {
+      await fc.assert(fc.property(label, destination, (label, href) => {
         // Document flow collapses source whitespace before reading inline tokens.
         const visibleLabel = variant === "document" ? label.replace(/ +/g, " ") : label;
         expect(renderToStaticMarkup(<Markdown content={`Before [${label}](${href}) after`} variant={variant} />)).toBe(

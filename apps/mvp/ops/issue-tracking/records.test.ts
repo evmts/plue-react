@@ -79,8 +79,8 @@ describe("the issue-tracking import", () => {
     expect(scrubRecord({ title: "No key" })).toEqual({ title: "No key" })
   })
 
-  test("screens tokens from any 32-byte base64url payload throughout records", () => {
-    fc.assert(fc.property(fc.uint8Array({ minLength: 32, maxLength: 32 }), (bytes) => {
+  test("screens tokens from any 32-byte base64url payload throughout records", async () => {
+    await fc.assert(fc.property(fc.uint8Array({ minLength: 32, maxLength: 32 }), (bytes) => {
       const token = `smm_${Buffer.from(bytes).toString("base64url")}`
       const saved = { key: `lane:${token}`, title: `Use ${token}`, body: `_${token}_`, links: [{ ref: token, label: token }] }
       const screened = scrubRecord(saved)

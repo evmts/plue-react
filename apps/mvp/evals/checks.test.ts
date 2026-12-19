@@ -1,7 +1,7 @@
 // The agent evals' deterministic checks on hand-built trials: each passes on what the agent should do and fails on what
 // it shouldn't (docs/features/agent-evals.md#cases).
 import { describe, expect, test } from "vitest"
-import fc from "fast-check"
+import * as fc from "fast-check"
 import {
   all,
   answered,
@@ -332,8 +332,8 @@ test.each([
   expect(inertViews(trial({ views: [{ template: "generated", url: null, html }] })).pass).toBe(true)
 })
 
-test("HTML safety is invariant under attribute whitespace, quoting and case", () => {
-  fc.assert(fc.property(
+test("HTML safety is invariant under attribute whitespace, quoting and case", async () => {
+  await fc.assert(fc.property(
     fc.constantFrom(" ", "\t", "\n", "\r", "\f"),
     fc.constantFrom("", "'", '"'),
     fc.constantFrom("src", "SRC", "sRc"),

@@ -1,7 +1,7 @@
 // The personal model contract's routing and checks, pure (src/features/personal-model/contract.ts): the order a list is
 // read in, who writes a `todo` run, and what a save may keep. The routes prove the same rules end to end
 // (worker/personal/Connections.test.ts); here every branch is on the table at once.
-import fc from "fast-check"
+import * as fc from "fast-check"
 import { describe, expect, test } from "vitest"
 import {
   checkSave,
@@ -109,8 +109,8 @@ describe("resolveTier", () => {
     })
   })
 
-  test("preset routing preserves the first active key across arbitrary saved lists", () => {
-    fc.assert(fc.property(
+  test("preset routing preserves the first active key across arbitrary saved lists", async () => {
+    await fc.assert(fc.property(
       fc.constantFrom(...presets),
       fc.array(fc.record({ openai: fc.boolean(), active: fc.boolean() }), { minLength: 1, maxLength: MAX_CONNECTIONS }),
       ([tier, openaiModel, anthropicModel], entries) => {

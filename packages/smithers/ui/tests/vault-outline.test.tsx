@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { describe, expect, test } from "bun:test";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { renderToStaticMarkup } from "react-dom/server";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -71,12 +71,12 @@ describe("parseOutline", () => {
     }
   });
 
-  test("matches whitespace-separated heading extraction across bounded whitespace and hash combinations", () => {
+  test("matches whitespace-separated heading extraction across bounded whitespace and hash combinations", async () => {
     // Keep the bounded regex oracle's input short: its unbounded cost is the regression.
     const body = fc.array(fc.constantFrom("a", "x", "#", " ", "\t", "\u00a0"), {
       maxLength: 40,
     }).map((chars) => chars.join(""));
-    fc.assert(
+    await fc.assert(
       fc.property(fc.integer({ min: 1, max: 8 }), body, (depth, text) => {
         const markdown = "#".repeat(depth) + text;
         const match = /^(#{1,6})\s+(?:(#+)\s*$|(.*?)(?:\s+#+)?\s*$)/.exec(markdown);

@@ -56,8 +56,8 @@ describe("formatPartialJson", () => {
     expect(formatPartialJson(input)).toEqual({ text: expected, complete: true });
   });
 
-  test("preserves generated large integers and duplicate keys in their original order", () => {
-    fc.assert(fc.property(
+  test("preserves generated large integers and duplicate keys in their original order", async () => {
+    await fc.assert(fc.property(
       fc.bigInt({ min: 9007199254740993n, max: 10n ** 100n }),
       fc.string(),
       (id, label) => {
@@ -71,8 +71,8 @@ describe("formatPartialJson", () => {
     ), { numRuns: 200, seed: 5007 });
   });
 
-  test("formats generated JSON values without changing their meaning", () => {
-    fc.assert(fc.property(fc.jsonValue(), (value) => {
+  test("formats generated JSON values without changing their meaning", async () => {
+    await fc.assert(fc.property(fc.jsonValue(), (value) => {
       const result = formatPartialJson(JSON.stringify(value));
       expect(result.complete).toBe(true);
       expect(JSON.parse(result.text)).toEqual(value);

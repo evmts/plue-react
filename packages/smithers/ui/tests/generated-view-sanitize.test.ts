@@ -146,8 +146,8 @@ describe("sanitize, fuzzed", () => {
   // that differs from the output (foster parenting, say) is not a way in; the
   // property is that neither the copy nor a copy of its serialization holds
   // anything that runs, loads or navigates.
-  test("keeps nothing that runs, loads or navigates, even when its output is parsed again", () => {
-    fc.assert(
+  test("keeps nothing that runs, loads or navigates, even when its output is parsed again", async () => {
+    await fc.assert(
       fc.property(fc.array(hostileHtml, { maxLength: 4 }).map((parts) => parts.join("")), (html) => {
         const once = clean(html);
         const container = document.createElement("div");

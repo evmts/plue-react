@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import type { Diff, DiffFile } from "../src/diff";
 import {
   binaryBodyLabel,
@@ -120,9 +120,9 @@ describe("parseHunks reports a hunk cut short of its header's budget", () => {
 });
 
 describe("patch metadata stays outside hunk bodies", () => {
-  test("arbitrary added and deleted text preserves preamble metadata", () => {
+  test("arbitrary added and deleted text preserves preamble metadata", async () => {
     const text = fc.oneof(fc.constantFrom("-- /dev/null", "++ /dev/null", "-- note"), fc.stringMatching(/^[a-z -]{0,24}$/));
-    fc.assert(fc.property(
+    await fc.assert(fc.property(
       fc.constantFrom("modified", "renamed", "added", "deleted"),
       fc.array(fc.tuple(fc.constantFrom("+", "-"), text), { minLength: 1, maxLength: 20 }),
       (status, rows) => {

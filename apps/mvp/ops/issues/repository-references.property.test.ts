@@ -1715,8 +1715,8 @@ describe("round 7 Astra independent oracle regressions", () => {
       expect(violations(`${owner}/hidden`, source).includes(`${owner}/hidden`)).toBe(valid)
     }), params)
   }, TEST_TIMEOUT)
-  test("generated duplicate members preserve private and public occurrences", () => {
-    fc.assert(fc.property(fc.constantFrom("url", "forced", "public"), fc.boolean(), fc.constantFrom("plain", "percent", "fullwidth"), (kind, first, encoding) => {
+  test("generated duplicate members preserve private and public occurrences", async () => {
+    await fc.assert(fc.property(fc.constantFrom("url", "forced", "public"), fc.boolean(), fc.constantFrom("plain", "percent", "fullwidth"), (kind, first, encoding) => {
       const value = kind === "forced" ? "stranger/ui" : `https://github.com/${kind === "public" ? "stranger/open" : "nobody/hidden"}`
       const members = [`"x":${JSON.stringify(value)}`, '"x":"ok"']
       const plain = `{${(first ? members : members.reverse()).join(",")}}`

@@ -4,7 +4,7 @@
 // Every test that writes searches what was recorded for the key, the bodies, the private names and the answers' words.
 import { Data, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
-import fc from "fast-check"
+import * as fc from "fast-check"
 import { beforeEach, describe, expect, test } from "vitest"
 import {
   ANSWERS_MAX,
@@ -248,8 +248,8 @@ describe("POST /api/repos/<owner>/<name>/feeds", () => {
     expect(await documents()).toEqual([])
   })
 
-  test("NUL validation follows decoded strings and keys across escape spellings", () => {
-    fc.assert(fc.property(
+  test("NUL validation follows decoded strings and keys across escape spellings", async () => {
+    await fc.assert(fc.property(
       fc.array(fc.constantFrom("x", "\\", "u0000", "\u0000", '"'), { maxLength: 30 }),
       fc.integer({ min: 0, max: 5 }),
       (pieces, depth) => {

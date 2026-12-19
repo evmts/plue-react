@@ -3,7 +3,7 @@ import { afterEach, expect, test } from "bun:test";
 import { act, type ComponentProps, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { Markdown } from "../src/primitives/markdown";
 import { parseOutline } from "../src/vault/OutlineView";
 import { noteHref, pathFromHref, splitFrontmatter, wikilinksToMarkdown } from "../src/vault/wikilinks";
@@ -31,10 +31,10 @@ async function render(element: ReactElement) {
   await act(async () => root.render(element));
   return container;
 }
-test("outline preserves hashes belonging to the heading", () => {
+test("outline preserves hashes belonging to the heading", async () => {
   expect(parseOutline("# C#\n## F# and C#\n# Closing ###\n# ###").map((h) => h.text))
     .toEqual(["C#", "F# and C#", "Closing", ""]);
-  fc.assert(fc.property(fc.stringMatching(/^[A-Za-z]{1,20}$/), fc.integer({ min: 1, max: 8 }), (body, count) => {
+  await fc.assert(fc.property(fc.stringMatching(/^[A-Za-z]{1,20}$/), fc.integer({ min: 1, max: 8 }), (body, count) => {
     const text = body + "#".repeat(count);
     expect(parseOutline("# " + text)[0]?.text).toBe(text);
     expect(parseOutline("# " + text + " ###")[0]?.text).toBe(text);
