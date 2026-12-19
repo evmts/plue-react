@@ -4,7 +4,7 @@ import { execFile } from "node:child_process"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { createServer } from "node:http"
-import { gunzipSync, inflateSync, inflateRawSync } from "node:zlib"
+import { gunzipSync, inflateSync, inflateRawSync, gzipSync, deflateSync, deflateRawSync } from "node:zlib"
 import { test } from "node:test"
 import { promisify } from "node:util"
 import { bundle } from "./build.mjs"
@@ -17,8 +17,8 @@ test("Cloud runner downloads and executes the pinned browser artifact and reject
   const server = createServer((_request, response) => response.end(bytes))
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
   t.after(() => server.close())
-  const input = "Ada ' \" $HOME & 李"
-  const run = async (digest, id = "simple-workflow") => {
+  const original = "Ada ' \" $HOME & 李"
+  const run = async (digest, id = "simple-workflow", input = original) => {
     const command = cloudCommand({ id, input }, digest)
     assert.ok(!command.includes(input))
     const match = command.match(/^\/usr\/bin\/timeout 25s \/usr\/local\/bin\/node --input-type=module -e '([^']+)' ([a-f0-9]{64}) ([A-Za-z0-9+/=]+)$/)
@@ -28,6 +28,7 @@ test("Cloud runner downloads and executes the pinned browser artifact and reject
     const { stdout } = await promisify(execFile)(process.execPath, ["--input-type=module", "-e", code, match[2], match[3]])
     return parseExecution({ exitCode: 0, durationMs: performance.now() - started, output: stdout })
   }
+  const input = original
   const receipt = await run(hash)
   assert.equal(receipt.result, "Hello, " + input + ".")
   assert.ok(receipt.durationMs > 0)
@@ -40,24 +41,46 @@ test("Cloud runner downloads and executes the pinned browser artifact and reject
   assert.equal(header, format + " · " + compressed.length + " bytes")
   assert.equal(race.lanes.filter(lane => lane === "Winner").length, 1)
   assert.equal(race.lanes[Object.keys(decoders).indexOf(format)], "Winner")
+  const restored = await run(hash, "hedging-first-to-succeed", encoded)
+  assert.equal(restored.result, original)
+  assert.equal(restored.lanes[Object.keys(decoders).indexOf(format)], "Winner")
   await assert.rejects(run("0".repeat(64)), /Bundle changed/)
   assert.throws(() => parseExecution({ exitCode: 1, output: "private diagnostic" }), /Cloud execution failed/)
   assert.throws(() => parseExecution({ exitCode: 0, output: "{}", durationMs: 1 }), /Invalid Cloud result/)
 })
 
-test("the exported Race program propagates a real compression limit failure", async () => {
+async function exported(name, slug) {
   const { build } = await import("esbuild")
   const { default: vibelang } = await import("vibelang-unplugin/esbuild")
   const { fileURLToPath } = await import("node:url")
   const { exportTypeScript } = await import("./site/codegen.mjs")
   const { patternFlow } = await import("./site/patterns.mjs")
-  const contents = exportTypeScript(patternFlow({ name: "Race (first to settle)" }))
-  assert.equal(contents, readFileSync(new URL("./live/race-first-to-settle.ts", import.meta.url), "utf8"))
+  const contents = exportTypeScript(patternFlow({ name }))
+  assert.equal(contents, readFileSync(new URL("./live/" + slug + ".ts", import.meta.url), "utf8"))
   const output = await build({
     stdin: { contents, loader: "ts", resolveDir: fileURLToPath(new URL(".", import.meta.url)) },
     plugins: [vibelang({ root: fileURLToPath(new URL("../../packages/smithers/flows/engine/", import.meta.url)) })],
     write: false, bundle: true, minify: true, platform: "browser", format: "esm"
   })
   const { run } = await import("data:text/javascript;base64," + Buffer.from(output.outputFiles[0].contents).toString("base64"))
+  return run
+}
+
+test("the exported Race program propagates a real compression limit failure", async () => {
+  const run = await exported("Race (first to settle)", "race-first-to-settle")
   await assert.rejects(run("first failure", undefined, 1), error => /byte limit/.test(String(error)))
+})
+
+test("Hedging accepts each actual archive type and refuses invalid, oversized or non-UTF-8 data", async () => {
+  const run = await exported("Hedging (first to succeed)", "hedging-first-to-succeed")
+  const text = "\ufeffHello λ 👋\n"
+  for (const [i, compress] of [gzipSync, deflateSync, deflateRawSync].entries()) {
+    const receipt = await run(compress(text).toString("base64"))
+    assert.equal(receipt.result, text)
+    assert.equal(receipt.lanes[i], "Winner")
+    assert.equal(receipt.lanes.filter(lane => lane === "Winner").length, 1)
+  }
+  for (const data of ["%", gzipSync("a".repeat(3073)).toString("base64"), gzipSync(Buffer.from([255])).toString("base64")]) {
+    await assert.rejects(run(data), error => /decoder/.test(String(error)))
+  }
 })

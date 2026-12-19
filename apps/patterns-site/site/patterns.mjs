@@ -100,9 +100,13 @@ const primitives = {
       raw: use("CompressionStream", "Compress the input with deflate-raw.", "deflate-raw")
     }, "Take the first settlement, including failure. Interrupt remaining work."),
     result("Winner", "Return the winning format, byte count and Base64 data.")),
-  "Hedging (first to succeed)": input("A latency-sensitive request and backup routes.",
-    parallelWork("Hedged attempts", ["Primary", "Hedge A", "Hedge B"], "Attempt the request independently and report success or transient error."),
-    result("First success", "Return the first successful result and ignore transient losing failures.")),
+  "Hedging (first to succeed)": input("Paste the Base64 archive from Race or try this sample.",
+    together("Hedged attempts", {
+      gzip: use("Decoder", "Decode the archive as gzip.", "gzip"),
+      deflate: use("Decoder", "Decode the archive as zlib-wrapped deflate.", "deflate"),
+      raw: use("Decoder", "Decode the archive as raw deflate.", "deflate-raw")
+    }, "Keep the first successful UTF-8 decode within 3072 bytes. Stop the remaining attempts."),
+    result("First success", "Return the recovered text verbatim.")),
   "Quorum (k-of-n join)": input("A decision requiring k-of-n independent confirmations.",
     parallelWork("Quorum lanes", ["Lane 1", "Lane 2", "Lane 3"], "Evaluate the request independently and return a typed verdict."),
     result("Quorum result", "Proceed once two of three lanes succeed; fail early if quorum becomes impossible.")),
