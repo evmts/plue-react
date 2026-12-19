@@ -106,6 +106,7 @@ export function openRun(flow, notify, download) {
       <button class="btn" id="another-run">Run again</button></div>`
   const trace = find("#trace"), status = find("#run-status"), setup = find("#run-setup")
   const start = find("#start-run"), stop = find("#stop-run"), input = find("#run-input")
+  if (live?.sample) input.value = live.sample
   const rows = new Map(), events = []
   let controller, receipt, mode = live ? "browser" : "local"
   const apiFields = ["url", "model", "key"]
@@ -244,7 +245,7 @@ export function openRun(flow, notify, download) {
           }
           for (const [i, list] of group.lists.entries()) {
             const text = receipt.lanes[i]
-            const phase = ["interrupted", "Not started"].includes(text) ? "stopped" : "done"
+            const phase = text === "failed" ? "failed" : ["interrupted", "Not started"].includes(text) ? "stopped" : "done"
             emit({ step: list[0], status: phase, text })
           }
         }

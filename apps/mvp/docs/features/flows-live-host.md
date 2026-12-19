@@ -75,3 +75,24 @@ A limit of one byte demonstrates a failed race.
 [Desktop](flows-evidence/race-first-to-settle/browser.png) ·
 [Mobile](flows-evidence/race-first-to-settle/mobile.png) ·
 [Cloud setup](flows-evidence/race-first-to-settle/cloud.png)
+
+## Recover an archive with hedged attempts
+
+Open [Hedging](https://flows.smithers.sh/?pattern=hedging-first-to-succeed).
+Use the sample or paste the Base64 line from a Race result. Three decoders
+attempt gzip, zlib-wrapped deflate and raw deflate. The first successful
+UTF-8 decode wins. A failed attempt leaves its siblings running. If every
+decoder fails, the run fails. Output is limited to 3,072 uncompressed bytes.
+
+For a command-line round trip, run these commands after building the site.
+
+```sh
+printf %s 'hello' | node run-catalog.mjs race-first-to-settle |
+  node -p 'JSON.parse(require("node:fs").readFileSync(0, "utf8")).result.split("\n")[1]' |
+  node run-catalog.mjs hedging-first-to-succeed
+```
+
+[Browser receipt](flows-evidence/hedging-first-to-succeed/run.json) ·
+[Desktop](flows-evidence/hedging-first-to-succeed/browser.png) ·
+[Mobile](flows-evidence/hedging-first-to-succeed/mobile.png) ·
+[Cloud setup](flows-evidence/hedging-first-to-succeed/cloud.png)

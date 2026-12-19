@@ -11,7 +11,7 @@ if (!id) {
     const receipt = await runCatalog(id, readFileSync(0, "utf8"))
     console.log(JSON.stringify(receipt))
   } catch (error) {
-    console.error(error.message)
+    console.error(String(error?.message ?? error))
     process.exitCode = 1
   }
 }

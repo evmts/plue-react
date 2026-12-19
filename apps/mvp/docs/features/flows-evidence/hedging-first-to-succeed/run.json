@@ -1,0 +1,52 @@
+{
+  "flow": "Hedging (first to succeed)",
+  "status": "Completed · This browser",
+  "events": [
+    {
+      "index": 0,
+      "name": "Start",
+      "status": "done",
+      "text": "C0pNzi9LLUpNUUgrys9VKEosV0hJTctJLEnVAwA="
+    },
+    {
+      "index": 2,
+      "name": "gzip",
+      "status": "failed",
+      "text": "failed"
+    },
+    {
+      "index": 3,
+      "name": "deflate",
+      "status": "failed",
+      "text": "failed"
+    },
+    {
+      "index": 4,
+      "name": "deflate-raw",
+      "status": "done",
+      "text": "Winner"
+    },
+    {
+      "index": 1,
+      "name": "Hedged attempts",
+      "status": "done",
+      "text": "This browser · b134cba0-fe8e-4eb1-b45e-bfe531d6479b"
+    },
+    {
+      "index": 5,
+      "name": "First success",
+      "status": "done",
+      "text": "Recovered from raw deflate."
+    }
+  ],
+  "receipt": {
+    "host": "browser",
+    "executionId": "b134cba0-fe8e-4eb1-b45e-bfe531d6479b",
+    "result": "Recovered from raw deflate.",
+    "lanes": [
+      "failed",
+      "failed",
+      "Winner"
+    ]
+  }
+}
