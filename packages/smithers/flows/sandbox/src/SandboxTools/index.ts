@@ -1030,12 +1030,19 @@ alive() {
   [ -f "$d/pid" ] && read -r pid at box id <"$d/pid" && [ "$pid" -gt 1 ] && [ "$(ident 1)" = "$box" ] &&
     kill -0 "$pid" 2>/dev/null && [ "$(ident "$pid")" = "$id" ]
 }
-if [ "$w" -gt 0 ]; then
+if [ "$w" -gt 0 ] && [ ! -f "$d/exit" ] && alive; then
+  # A whole-second clock can tick during the first probe. Only compare
+  # the deadline after a second of polling, never before the first sleep.
   end=$(($(date +%s) + w)); i=0
   while [ ! -f "$d/exit" ]; do
-    i=$((i + 1))
-    if [ $((i % 20)) -eq 1 ]; then { alive && [ "$(date +%s)" -lt "$end" ]; } || break; fi
-    sleep 0.05 2>/dev/null || sleep 1
+    if sleep 0.05 2>/dev/null; then
+      i=$((i + 1))
+      [ "$i" -lt 20 ] && continue
+    else
+      sleep 1
+    fi
+    i=0
+    [ "$(date +%s)" -lt "$end" ] && alive || break
   done
 fi
 if [ ! -f "$d/exit" ] && alive; then

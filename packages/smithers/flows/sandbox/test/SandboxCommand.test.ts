@@ -304,6 +304,27 @@ describe("SandboxTools.start, observe, collect and cancel", () => {
     slow
   )
 
+  it.live(
+    "observe waits the first second even when the clock ticks during the initial liveness check",
+    () =>
+      Effect.gen(function*() {
+        const box = machine()
+        const options = { key: keyOf(), callsDirectory: box.calls }
+        // Make the first two whole-second reads straddle a boundary without racing the host clock.
+        const bin = shims({
+          date: `now=$(${real("date")} +%s)
+if mkdir "$0.first" 2>/dev/null; then echo $((now - 1)); else echo "$now"; fi`
+        })
+        yield* box.inSession((session) => SandboxTools.start(session, { tool: "run", command: "sleep 30" }, options))
+        const [elapsed, observed] = yield* Effect.timed(
+          box.inSession((session) => SandboxTools.observe(withPath(session, bin), { ...options, waitMs: 1_000 }))
+        ).pipe(Effect.ensuring(box.inSession((session) => SandboxTools.cancel(session, options)).pipe(Effect.orDie)))
+        expect(observed.state).toBe("running")
+        expect(Duration.toMillis(elapsed)).toBeGreaterThan(900)
+      }),
+    slow
+  )
+
   it.effect("observe waits whole seconds, at most the tools' limit, and not at all unless asked", () =>
     Effect.gen(function*() {
       const asked: Array<string> = []
