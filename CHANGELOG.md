@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-191 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+192 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -43,6 +43,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- Record the reviewed private npm and pnpm resolver declaration in smithers-ci ([0d1d97a85a](https://github.com/smithersai/smithers/commit/0d1d97a85ae4799cfe41c7a274ebfdc3f87188fb))
 - Exercise stalled journal retries after the full provider response drains ([ee05580c21](https://github.com/smithersai/smithers/commit/ee05580c21b27367fed1c0919106eb7bb73d555e))
 - Synchronize Bun dependencies for the harness and shared UI workspaces ([1d1182466c](https://github.com/smithersai/smithers/commit/1d1182466cc719a504e6e4dbd694a5cde97f3b4c))
 - Separate running and queued jobs and show elapsed time for active workflow steps ([dfeaa76b5e](https://github.com/smithersai/smithers/commit/dfeaa76b5e81de60dc7352a258db5a14f782c88b))
