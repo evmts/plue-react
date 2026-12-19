@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-274 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+276 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -63,6 +63,8 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- **ci:** run customer CLI journeys and restore the target index gate ([1be446deaf](https://github.com/smithersai/smithers/commit/1be446deafa68b130f7db9006c24d3bedd560132))
+- Make the locked UI preview installable on registry-only Smithers Cloud jobs (#5490) ([06260dfc1f](https://github.com/smithersai/smithers/commit/06260dfc1f9c629c4af43fce39f706d49f77c3ca))
 - **ci:** preserve the generated runner compile cache under Vitest coverage ([d7b797b11d](https://github.com/smithersai/smithers/commit/d7b797b11de9717e93851a24f3e46984f488ec1c))
 - Run Try / Catch / Finally with scoped stream cleanup (#5489) ([345335bf2d](https://github.com/smithersai/smithers/commit/345335bf2d6be9e4ea96c8151813aaf4f0a3f0d2))
 - Run live Flows in the Smithers CI target and detect stale exports (#5488) ([da560db853](https://github.com/smithersai/smithers/commit/da560db8533541a7bdb4a533f2dc9a13115b2739))
