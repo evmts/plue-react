@@ -145,7 +145,8 @@ const repositoryIn = (root) => {
       "on: [push]",
       "jobs:",
       "  check:",
-      "    runs-on: ubuntu-latest",
+      // A local replay refuses workflows whose jobs all require a different OS.
+      `    runs-on: ${process.platform === "darwin" ? "macos-latest" : "ubuntu-latest"}`,
       "    steps:",
       "      - uses: actions/checkout@v4",
       "      - run: sh check.sh",
@@ -171,6 +172,8 @@ const checkReuse = (report, repository) => {
     assert.equal(commit.normal.ok, true)
     assert.deepEqual(commit.mismatches, [])
     assert.deepEqual(commit.baseline.counts, { hit: 0, ran: 1, failed: 0, skipped: 0 })
+    // Without a read recorder or declared inputs, reuse would be unsound.
+    if (process.platform === "darwin") assert.deepEqual(commit.normal.counts, commit.baseline.counts)
   }
   if (supportedLinux) {
     assert.equal(report.recorder?.name, "smthrs-observe", JSON.stringify(report.recorder))
@@ -329,7 +332,8 @@ for (const way of ways) {
       assert.match(await smithersCi("inventory"), /\$ sh check\.sh/)
     })
 
-    it(way.replays ? "reuses results only across documentation changes" : "refuses the replay and names Node", async () => {
+    const replay = supportedLinux ? "reuses results only across documentation changes" : "replays the four commits"
+    it(way.replays ? replay : "refuses the replay and names Node", async () => {
       if (!way.replays) {
         const result = await attempt("replay", "--commits", "2", "--json")
         assert.equal(result.status, 3, result.stderr)
