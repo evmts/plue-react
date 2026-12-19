@@ -1,0 +1,52 @@
+{
+  "flow": "Parallel",
+  "status": "Completed · This browser",
+  "events": [
+    {
+      "index": 0,
+      "name": "Start",
+      "status": "done",
+      "text": "{\"A\":\"alpha\",\"B\":\"bravo\",\"C\":\"charlie\"}"
+    },
+    {
+      "index": 2,
+      "name": "Digest A",
+      "status": "done",
+      "text": "5 bytes · 8.30–8.40 ms"
+    },
+    {
+      "index": 3,
+      "name": "Digest B",
+      "status": "done",
+      "text": "5 bytes · 8.30–8.40 ms"
+    },
+    {
+      "index": 4,
+      "name": "Digest C",
+      "status": "done",
+      "text": "7 bytes · 8.40–8.40 ms"
+    },
+    {
+      "index": 1,
+      "name": "Compute SHA-256",
+      "status": "done",
+      "text": "This browser · 838fe8d3-49c5-4827-b650-aa7dfc8875ca"
+    },
+    {
+      "index": 5,
+      "name": "Checksum manifest",
+      "status": "done",
+      "text": "A  8ed3f6ad685b959ead7022518e1af76cd816f8e8ec7ccdda1ed4018e8f2223f8\nB  f144a6907dc4284d1f9fe6a7d9b9ff53c02c1d07ba68f24d413d7ff7f757a782\nC  b9dd960c1753459a78115d3cb845a57d924b6877e805b08bd01086ccdf34433c"
+    }
+  ],
+  "receipt": {
+    "host": "browser",
+    "executionId": "838fe8d3-49c5-4827-b650-aa7dfc8875ca",
+    "result": "A  8ed3f6ad685b959ead7022518e1af76cd816f8e8ec7ccdda1ed4018e8f2223f8\nB  f144a6907dc4284d1f9fe6a7d9b9ff53c02c1d07ba68f24d413d7ff7f757a782\nC  b9dd960c1753459a78115d3cb845a57d924b6877e805b08bd01086ccdf34433c",
+    "lanes": [
+      "5 bytes · 8.30–8.40 ms",
+      "5 bytes · 8.30–8.40 ms",
+      "7 bytes · 8.40–8.40 ms"
+    ]
+  }
+}

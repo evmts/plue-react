@@ -133,3 +133,20 @@ Try `  Flows, C++, flows, R&D` in Play. The expected output is
 [Desktop](flows-evidence/sequence/browser.png) ·
 [Mobile](flows-evidence/sequence/mobile.png) ·
 [Cloud setup](flows-evidence/sequence/cloud.png)
+
+## [Parallel](https://flows.smithers.sh/?pattern=parallel)
+
+Three independent Web Crypto SHA-256 actions run under Node.all. Each lane reports its UTF-8 size and start and end times relative to dispatch. The joined manifest preserves input order, including duplicate content. The export test checks the result against Node crypto and rejects a missing lane.
+
+Try `{"A":"alpha","B":"bravo","C":"charlie"}` in Play. The expected output is
+
+```text
+A  8ed3f6ad685b959ead7022518e1af76cd816f8e8ec7ccdda1ed4018e8f2223f8
+B  f144a6907dc4284d1f9fe6a7d9b9ff53c02c1d07ba68f24d413d7ff7f757a782
+C  b9dd960c1753459a78115d3cb845a57d924b6877e805b08bd01086ccdf34433c
+```
+
+[Browser receipt](flows-evidence/parallel/run.json) ·
+[Desktop](flows-evidence/parallel/browser.png) ·
+[Mobile](flows-evidence/parallel/mobile.png) ·
+[Cloud setup](flows-evidence/parallel/cloud.png)

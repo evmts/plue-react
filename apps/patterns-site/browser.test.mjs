@@ -1115,3 +1115,16 @@ test("offline catalog · Sequence", async t => {
   await page.waitForFunction(() => document.querySelector("#run-status").textContent === "Completed · This browser")
   assert.equal(await page.locator("#trace details:last-child div").textContent(), "?tag=flows&tag=c%2B%2B&tag=r%26d")
 })
+
+test("offline catalog · Parallel", async t => {
+  const page = await open(t)
+  await page.goto(new URL("/?pattern=parallel", url).href)
+  await page.waitForFunction(() => document.querySelector("#name").value === "Parallel")
+  await action(page, "play")
+  await page.waitForSelector('#run-setup[data-runtime="ready"]')
+  await page.context().setOffline(true)
+  await page.locator("#start-run").click()
+  await page.waitForFunction(() => document.querySelector("#run-status").textContent === "Completed · This browser")
+  assert.equal(await page.locator("#trace details:last-child div").textContent(), "A  8ed3f6ad685b959ead7022518e1af76cd816f8e8ec7ccdda1ed4018e8f2223f8\nB  f144a6907dc4284d1f9fe6a7d9b9ff53c02c1d07ba68f24d413d7ff7f757a782\nC  b9dd960c1753459a78115d3cb845a57d924b6877e805b08bd01086ccdf34433c")
+  assert.equal(await page.locator('#trace details[data-status="done"]').count(), 6)
+})

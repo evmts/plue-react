@@ -5,8 +5,13 @@ const primitives = {
   "Sequence": input("Enter a comma-separated set of filters for a query string.",
     use("Normalize tags", "Trim, lowercase and deduplicate the tags in first-seen order."),
     result("Encode query", "Encode only the normalized tags as repeated tag parameters.")),
-  "Parallel": input("A job with three independent assignments.",
-    parallelWork("Parallel work", ["Worker A", "Worker B", "Worker C"], "Complete the corresponding assignment independently."), report()),
+  "Parallel": input("Supply three independent text inputs as A, B and C.",
+    together("Compute SHA-256", {
+      A: use("Digest A", "Hash the first UTF-8 string."),
+      B: use("Digest B", "Hash the second UTF-8 string."),
+      C: use("Digest C", "Hash the third UTF-8 string.")
+    }, "Wait for all three digests."),
+    result("Checksum manifest", "List every SHA-256 digest in source order.")),
   "Branch": input("An item to process and the validation rules.",
     choose("Valid input?", "Does the item satisfy every validation rule?", {
       Yes: task("Process item", "Process the validated item according to the request."),
