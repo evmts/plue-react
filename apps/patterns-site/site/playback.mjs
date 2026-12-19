@@ -82,7 +82,7 @@ export function openRun(flow, notify, download) {
   const nodes = [flow.trigger, ...walk(flow.steps)]
   const live = liveDefinition(flow)
   const modelSteps = !live && nodes.some(s => ["agent", "output", "parallel", "branch", "repeat"].includes(s.kind))
-  const conditions = nodes.some(s => ["branch", "repeat"].includes(s.kind))
+  const conditions = !live && nodes.some(s => ["branch", "repeat"].includes(s.kind))
   const t = flow.trigger
   const named = t.inputs ?? []
   dialog.innerHTML = `<div class="heading"><h2>Run flow</h2>
@@ -250,7 +250,13 @@ export function openRun(flow, notify, download) {
           }
         }
         emit({ step: group, status: "done", text: host + " · " + receipt.executionId })
-        emit({ step: flow.steps.at(-1), status: "done", text: receipt.result })
+        if (group.kind === "branch") {
+          const path = group.lists[receipt.branch]
+          if (path?.length !== 1) throw new Error("Missing branch result.")
+          emit({ step: path[0], status: "done", text: receipt.result })
+        } else {
+          emit({ step: flow.steps.at(-1), status: "done", text: receipt.result })
+        }
         status.textContent = "Completed · " + host
         return
       }

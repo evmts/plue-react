@@ -8,7 +8,9 @@ export const definitions = [
   { id: "sequence", name: "Sequence", label: "Comma-separated tags", maxLength: 2048,
     sample: "  Flows, C++, flows, R&D" },
   { id: "parallel", name: "Parallel", label: "Three UTF-8 strings (JSON)", maxLength: 2048,
-    sample: "{\"A\":\"alpha\",\"B\":\"bravo\",\"C\":\"charlie\"}" }
+    sample: "{\"A\":\"alpha\",\"B\":\"bravo\",\"C\":\"charlie\"}" },
+  { id: "branch", name: "Branch", label: "Publication date (YYYY-MM-DD)", maxLength: 2048,
+    sample: "2028-02-29" }
 ]
 
 export function liveRequest(id, input) {

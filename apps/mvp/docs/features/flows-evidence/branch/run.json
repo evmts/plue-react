@@ -1,0 +1,30 @@
+{
+  "flow": "Branch",
+  "status": "Completed · This browser",
+  "events": [
+    {
+      "index": 0,
+      "name": "Start",
+      "status": "done",
+      "text": "2028-02-29"
+    },
+    {
+      "index": 1,
+      "name": "Valid date?",
+      "status": "done",
+      "text": "This browser · 1d0a414f-9f74-4c78-bb9c-f46aa2a229e5"
+    },
+    {
+      "index": 2,
+      "name": "Format date",
+      "status": "done",
+      "text": "Tuesday, February 29, 2028"
+    }
+  ],
+  "receipt": {
+    "host": "browser",
+    "executionId": "1d0a414f-9f74-4c78-bb9c-f46aa2a229e5",
+    "result": "Tuesday, February 29, 2028",
+    "branch": 0
+  }
+}
