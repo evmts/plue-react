@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-290 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+294 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -64,6 +64,10 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- **ci:** bound each TUI help process and budget the full terminal suites ([6d874c0b68](https://github.com/smithersai/smithers/commit/6d874c0b68f5843ec25e9214ef68756f9e04071f))
+- Verify the repository Cloud CI plan through PostgreSQL admission and concurrent dispatch (#5503) ([f2178dce22](https://github.com/smithersai/smithers/commit/f2178dce22e7b7f1130f6349788874bc24a4601e))
+- Save and undo bookmarks once with Smithers Action.once (#5502) ([5e1f275662](https://github.com/smithersai/smithers/commit/5e1f2756620033ec792ea705d81cc0393153ee24))
+- Remember the longest draft across separate Smithers executions (#5501) ([6bbc69f49a](https://github.com/smithersai/smithers/commit/6bbc69f49ae23addf07f4d9e96153108f183b55f))
 - **ci:** isolate CLI authentication fixtures from the system keyring ([f42ee01b59](https://github.com/smithersai/smithers/commit/f42ee01b59f6e7d509a8a76e93665e55e1886e06))
 - Resume a durable Smithers timer at its original UTC deadline (#5500) ([c83dba2b8c](https://github.com/smithersai/smithers/commit/c83dba2b8ca603d77f95e7ea9ca33af68bfd2cf5))
 - Carry inventory across fresh Continue-as-new executions (#5499) ([b155df5dde](https://github.com/smithersai/smithers/commit/b155df5dde9a6a292974e741c3dab74a9cae33ac))
