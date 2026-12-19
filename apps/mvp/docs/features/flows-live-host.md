@@ -181,3 +181,18 @@ We need clearer notes.
 [Desktop](flows-evidence/loop/browser.png) ·
 [Mobile](flows-evidence/loop/mobile.png) ·
 [Cloud setup](flows-evidence/loop/cloud.png)
+
+## [Task](https://flows.smithers.sh/?pattern=task)
+
+Decode color accepts #RRGGBB and produces a schema-checked object with integer channels between 0 and 255. A downstream action accepts that object and serializes it. The tests cover both boundaries, mixed case, invalid digits, missing bytes and extra alpha data.
+
+Try `#4B73FF` in Play. The expected output is
+
+```text
+{"red":75,"green":115,"blue":255}
+```
+
+[Browser receipt](flows-evidence/task/run.json) ·
+[Desktop](flows-evidence/task/browser.png) ·
+[Mobile](flows-evidence/task/mobile.png) ·
+[Cloud setup](flows-evidence/task/cloud.png)

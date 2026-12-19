@@ -56,6 +56,8 @@ test("Cloud runner downloads and executes the pinned browser artifact and reject
   assert.deepEqual(LoopReceipt.rounds, ["5 words", "4 words"])
   assert.equal(LoopReceipt.exhausted, false)
   assert.equal(LoopReceipt.result, "Target met · 4 words\nWe need clearer notes.")
+  const TaskReceipt = await run(hash, "task", "#4B73FF")
+  assert.equal(TaskReceipt.result, "{\"red\":75,\"green\":115,\"blue\":255}")
   await assert.rejects(run("0".repeat(64)), /Bundle changed/)
   assert.throws(() => parseExecution({ exitCode: 1, output: "private diagnostic" }), /Cloud execution failed/)
   assert.throws(() => parseExecution({ exitCode: 0, output: "{}", durationMs: 1 }), /Invalid Cloud result/)
@@ -152,4 +154,15 @@ test("Loop · short drafts exit early and longer drafts exhaust exactly three ro
   assert.equal(long.result, "Limit reached · 2 words\nbasically clear")
   assert.equal(long.exhausted, true)
   await assert.rejects(run(JSON.stringify({ draft: "clear", limit: 0 })))
+})
+
+test("Task · typed byte fields survive the planned bind and malformed colors fail", async () => {
+  const run = await exported("Task", "task")
+  for (const [text, rgb] of [["#000000", [0, 0, 0]], ["#ff0040", [255, 0, 64]], ["#FFFFFF", [255, 255, 255]]]) {
+    const { red, green, blue } = JSON.parse((await run(text)).result)
+    assert.deepEqual([red, green, blue], rgb)
+  }
+  for (const invalid of ["#fff", "red", "#12345678", "#fg0000"]) {
+    await assert.rejects(run(invalid), error => /six hexadecimal digits/.test(String(error)))
+  }
 })
