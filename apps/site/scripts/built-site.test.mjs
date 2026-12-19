@@ -306,3 +306,18 @@ test("only terminal entry points can be linked as hosted onboarding pages", (t) 
     assert.equal(checkBuiltSite(root, [path]).failures.length, 1, path)
   }
 })
+
+test("ecosystem links in HTML and Markdown reach the directory served by the main site", (t) => {
+  const root = fixture(t, {
+    "docs/ecosystem/index.html": '<a href="https://smithers.sh/open-source">Directory</a>',
+    "docs/ecosystem.md": "[Directory](https://smithers.sh/open-source)"
+  })
+  const entry = readFileSync(new URL("../../sh/vite.config.ts", import.meta.url), "utf8")
+  assert.match(entry, /resolve\(\s*import\.meta\.dirname,\s*["']open-source\.html["']\s*\)/)
+  const page = readFileSync(new URL("../../sh/open-source.html", import.meta.url), "utf8")
+  assert.ok(page.includes("{{directory}}"))
+  assert.deepEqual(checkBuiltSite(root).failures, [])
+  for (const path of ["/open-sources", "/open-source/missing", "/open-source#missing"]) {
+    assert.equal(checkBuiltSite(root, [path]).failures.length, 1, path)
+  }
+})

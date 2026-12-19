@@ -58499,6 +58499,14 @@
       },
       {
         "kind": "file",
+        "path": "apps/sh/vite.config.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/open-source.html"
+      },
+      {
+        "kind": "file",
         "path": "apps/mvp/src/router.tsx"
       },
       {

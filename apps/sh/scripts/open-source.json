@@ -149,6 +149,11 @@
       "npm": "@smthrs/harness"
     },
     {
+      "path": "smithers/packages/smithers/agent/harness/benchmarks/swebench",
+      "name": "@smthrs/eval-swebench",
+      "description": "Run SWE-bench evaluations and generate scorecards."
+    },
+    {
       "path": "smithers/packages/smithers/agent/harness-detect",
       "name": "@smthrs/harness-detect",
       "description": "Detect the available coding agent."
