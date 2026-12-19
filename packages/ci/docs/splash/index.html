@@ -1330,7 +1330,7 @@ for (const replay of document.querySelectorAll(".replay-columns")) {
   }, { threshold: 0.5 })
   observer.observe(replay)
   motion.addEventListener("change", () => {
-    if (motion.matches) replay.getAnimations({ subtree: true }).forEach(animation => animation.cancel())
+    if (motion.matches) replay.getAnimations({ subtree: true }).forEach((animation) => animation.cancel())
   })
 }
 // Radio buttons and CSS own the plan. Replaying the same edit only replays its feedback.
