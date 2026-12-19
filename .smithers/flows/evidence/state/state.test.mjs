@@ -1001,3 +1001,102 @@ test('longest approved step fits a sibling link and a later refresh drops comple
   assert.equal(fresh.evidence[0].references, undefined)
   assert.doesNotMatch(JSON.stringify(await answer(reader)), /Also running|41\/attempts/)
 })
+
+function recent(rows, jobs, total = rows.length) {
+  const calls = []
+  const history = githubWorkflow(info('history'), async (url, signal) => {
+    calls.push(url)
+    if (url.includes('/workflows/')) return Response.json({ total_count: total, workflow_runs: rows })
+    return Response.json(await jobs(url, signal))
+  }, { ...workflowSpec, activity: 'completed', activityLimit: 5 }, now)
+  return { calls, reader: createReader(options([history])) }
+}
+
+const stopped = { ...run, status: 'completed', conclusion: 'cancelled' }
+const interrupted = {
+  ...job, conclusion: 'cancelled', started_at: '2025-12-31T18:00:00Z', completed_at: '2025-12-31T23:30:23Z',
+  steps: [{ name: 'Build', status: 'completed', conclusion: 'cancelled' }]
+}
+
+test('a completed window links older cancellations even when a newer dispatch passed', async () => {
+  const newer = { ...stopped, id: 51, conclusion: 'success', head_sha: 'c'.repeat(40) }
+  const { reader, calls } = recent([newer, stopped], () => ({ total_count: 2, jobs: [
+    { ...job, steps: job.steps.map(s => ({ ...s, status: 'completed' })) }, { ...interrupted, id: 9 }
+  ] }))
+  const result = await answer(reader)
+  assert.equal(result.verdict, 'unknown')
+  const [row] = result.evidence
+  assert.equal(row.subject, undefined)
+  assert.equal(row.status, 'partial')
+  assert.match(row.detail, /2 completed runs.*1 success.*1 cancelled/)
+  assert.deepEqual(calls, [
+    'https://api.github.com/repos/example/team/actions/workflows/ci.yml/runs?branch=main&per_page=5&event=push&status=completed',
+    'https://api.github.com/repos/example/team/actions/runs/42/attempts/2/jobs?per_page=50'
+  ])
+  const root = 'https://github.com/example/team/actions/runs/'
+  assert.deepEqual(row.references.map(r => r.url), [
+    root+'51/attempts/2', root+'42/attempts/2', root+'42/job/7', root+'42/job/9'
+  ])
+  assert.match(row.references[0].label, /cccccccccc · success/)
+  assert.match(row.references[2].label, /42 · Failed job · Build/)
+  assert.equal(row.references[3].label, '42 · Cancelled job · Build · job ran 330 min')
+  assert.doesNotMatch(JSON.stringify(row), /do not echo|host.invalid|timeout|timed out/i)
+})
+
+test('completed history never qualifies a release, even when empty or entirely successful', async () => {
+  for (const rows of [[], [{ ...stopped, conclusion: 'success' }]]) {
+    const { reader, calls } = recent(rows, () => assert.fail())
+    const result = await answer(reader)
+    assert.equal(result.verdict, 'unknown')
+    assert.equal(result.evidence[0].status, 'partial')
+    assert.equal(calls.length, 1)
+  }
+})
+
+test('completed windows validate every run before accessing any job page', async () => {
+  for (const invalid of [run, { ...stopped, conclusion: null }, { ...stopped, conclusion: 'unknown' },
+    { ...stopped, run_attempt: 0 }, { ...stopped, head_branch: 'elsewhere' }]) {
+    const { reader, calls } = recent([stopped, { ...invalid, id: 43 }], () => assert.fail())
+    assert.equal((await answer(reader)).evidence[0].status, 'unavailable')
+    assert.equal(calls.length, 1)
+  }
+})
+
+test('incomplete history pages keep only verified attempt data and never infer timeout from duration', async () => {
+  for (const invalid of [{ ...interrupted, run_attempt: 1 }, { ...interrupted, status: 'queued', conclusion: null }]) {
+    const { reader } = recent([stopped], () => ({ total_count: 1, jobs: [invalid] }))
+    const [row] = (await answer(reader)).evidence
+    assert.equal(row.references.length, 1)
+    assert.match(row.references[0].label, /Job detail unavailable/)
+  }
+  for (const stamp of ['2027-12-31T23:00:00Z', '2025-12-30T18:00:00Z', 'private text', null]) {
+    const { reader } = recent([stopped], () => ({ total_count: 1, jobs: [{ ...interrupted, completed_at: stamp }] }))
+    assert.equal((await answer(reader)).evidence[0].references[1].label, '42 · Cancelled job · Build')
+  }
+})
+
+test('large histories reserve a place for each attempt and disclose bounded diagnostics', async () => {
+  const rows = Array.from({length: 5}, (_, i) => ({ ...stopped, id: 10+i }))
+  const { reader } = recent(rows, url => {
+    const run_id = Number(url.split('/runs/')[1].split('/')[0])
+    return {total_count: 51, jobs: Array.from({length: 50}, (_, i) => ({ ...interrupted, run_id, id: 100*run_id+i }))}
+  }, 11)
+  const [row] = (await answer(reader)).evidence
+  assert.equal(row.references.length, 50)
+  assert.equal(row.references.filter(r => r.url.includes('/attempts/')).length, 5)
+  assert.match(row.detail, /5 of 11 completed runs/)
+  assert.match(row.references[0].label, /First 50 of 51.*9 of 50 job links/)
+})
+
+test('a rejected history job read cannot erase a sibling or copy provider error text', async () => {
+  const { reader } = recent([stopped, { ...stopped, id: 65 }], url => {
+    if (url.includes('/42/')) throw Error('do not echo')
+    return { total_count: 1, jobs: [{ ...interrupted, run_id: 65, completed_at: '2025-12-31T18:00:30Z' }] }
+  })
+  const result = await answer(reader)
+  const { references } = result.evidence[0]
+  assert.equal(references.length, 3)
+  assert.match(references[0].label, /Job detail unavailable/)
+  assert.equal(references[2].label, '65 · Cancelled job · Build · job ran under 1 min')
+  assert.doesNotMatch(JSON.stringify(result), /do not echo/)
+})

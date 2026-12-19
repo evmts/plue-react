@@ -169,6 +169,19 @@ available. A failed detail read leaves the attempt link intact. The first
 50 references fit, with the newest run's failure links taking priority.
 The host must allow the matching `per_page` value for this workflow query.
 
+To review recent outcomes, set `activity: "completed"` and `activityLimit: 5`.
+GitHub can list a later dispatch first even if an earlier run finished more
+recently. The summary counts only this window. Each attempt has its own link
+and workflow revision. Failed and cancelled runs include job links from
+the first 50 jobs, with the available links divided among the attempts.
+Durations use job timestamps rounded down to whole minutes. A cancellation
+alone does not establish a timeout. Check the linked job for its cause.
+
+History always returns `partial` without a revision to match, even if every
+run passed. Keep it in a separate topic. A missing job page leaves the
+attempt visible. If the workflow list itself is unavailable, the reader
+cannot establish which attempts to show.
+
 The [reader](State.ts) accepts up to 32 required sources per topic. Independent
 reads run concurrently. Set `timeoutMs` to bound each read (default 8 seconds).
 Return a short detail, the original timestamp in Unix milliseconds, and one of

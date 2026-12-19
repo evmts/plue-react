@@ -136,8 +136,8 @@ export type Workflow = {
   readonly file: string
   readonly branch: string
   readonly event: "push" | "workflow_dispatch"
-  /** Inspect open work separately. An empty queue never qualifies a revision. */
-  readonly activity?: "queued" | "in_progress"
+  /** Inspect open work or a completed window separately from release qualification. */
+  readonly activity?: "queued" | "in_progress" | "completed"
   /** For activity reads only. Include up to five matching attempts, newest first. Defaults to one. */
   readonly activityLimit?: number
   /** Host-owned labels. Never copy arbitrary job names or log content into a response. */
@@ -169,7 +169,8 @@ function jobSummary(
   revision: string,
   steps: ReadonlyArray<string>,
   names: ReadonlySet<string>,
-  at: number
+  at: number,
+  history: boolean
 ) {
   if (
     !object(page) || !Array.isArray(page.jobs) || !Number.isSafeInteger(page.total_count) ||
@@ -177,6 +178,7 @@ function jobSummary(
   ) return
   const ids = new Set<number>()
   const failures: Array<number> = []
+  const stopped: Array<{ id: number; label: string }> = []
   const failedSteps = new Map<number, string>()
   const activeSteps = new Map<number, string>()
   const oldest = new Map<string, number>()
@@ -191,6 +193,7 @@ function jobSummary(
       !object(job) || job.run_id !== run || job.run_attempt !== attempt || job.head_sha !== revision ||
       !positive(job.id) || ids.has(job.id)
     ) return
+    if (history && job.status !== "completed") return
     ids.add(job.id)
     if (typeof job.name === "string" && names.has(job.name)) reviewedNames.set(job.id, job.name)
     if (job.status === "completed") {
@@ -202,6 +205,24 @@ function jobSummary(
       openJobs++
       if (job.status === "in_progress") running++
       else if (job.status === "queued") queued++
+    }
+    if (history && (failed(job.conclusion) || job.conclusion === "cancelled")) {
+      const cancelled = job.conclusion === "cancelled"
+      const step = Array.isArray(job.steps) &&
+        job.steps.find((s) =>
+          object(s) && s.status === "completed" && (cancelled ? s.conclusion === "cancelled" : failed(s.conclusion)) &&
+          steps.some((label) => label === s.name)
+        )
+      const start = stepStart(job.started_at, at)
+      const end = stepStart(job.completed_at, at)
+      const duration = start !== undefined && end !== undefined && end >= start ?
+        "job ran " + (end - start < 60000 ? "under 1" : Math.floor((end - start) / 60000)) + " min" :
+        undefined
+      stopped.push({
+        id: job.id,
+        label: [cancelled ? "Cancelled job" : "Failed job", step ? step.name : reviewedNames.get(job.id), duration]
+          .filter(Boolean).join(" · ")
+      })
     }
     if (Array.isArray(job.steps)) {
       for (const step of job.steps) {
@@ -277,7 +298,16 @@ function jobSummary(
       failedSteps.get(id)
     ].filter(Boolean).join(" · ")
   }))
-  return { links, first, counts, activity, grouped, extra: open?.id !== first ? open : undefined, labels: visible }
+  return {
+    stopped,
+    links,
+    first,
+    counts,
+    activity,
+    grouped,
+    extra: open?.id !== first ? open : undefined,
+    labels: visible
+  }
 }
 
 /**
@@ -299,7 +329,7 @@ export function githubWorkflow(
   if (
     !/^[\w-]{1,39}\/[\w-][\w.-]{0,99}$/.test(repository) || !/^[\w-][\w.-]{0,90}\.ya?ml$/.test(file) ||
     !/^[\w-][\w./-]{0,149}$/.test(branch) || !["push", "workflow_dispatch"].includes(event) ||
-    (activity !== undefined && activity !== "queued" && activity !== "in_progress") ||
+    (activity !== undefined && activity !== "queued" && activity !== "in_progress" && activity !== "completed") ||
     !positive(activityLimit) || activityLimit > 5 || (!activity && activityLimit !== 1) ||
     [...steps, ...names].some((s) => typeof s !== "string" || !/^[\w .(),%/+-]{1,64}$/.test(s))
   ) throw new TypeError("Invalid workflow selector")
@@ -314,7 +344,9 @@ export function githubWorkflow(
     const page = await documentJson(await get(url, signal))
     const at = now()
     if (!object(page) || !Array.isArray(page.workflow_runs)) return
+    const history = activity === "completed"
     if (activity && page.total_count === 0 && !page.workflow_runs.length) {
+      if (history) return { at, status: "partial", detail: "No completed runs reported" }
       return { at, status: "pass", detail: activity === "queued" ? "No queued runs reported" : "No runs in progress" }
     }
     if (activity && !positive(page.total_count)) return
@@ -330,8 +362,11 @@ export function githubWorkflow(
         row.head_repository.full_name !== repository || row.path !== ".github/workflows/" + file ||
         row.head_branch !== branch || row.event !== event || !positive(row.id) || seen.has(row.id) ||
         typeof row.head_sha !== "string" || !/^[a-f0-9]{40}$/.test(row.head_sha) ||
-        (activity && (row.status !== activity || row.conclusion != null)) ||
-        (activityLimit > 1 && !positive(row.run_attempt))
+        (activity && row.status !== activity) ||
+        (activity && !history && row.conclusion != null) ||
+        (history && row.conclusion !== "success" && !failed(row.conclusion) &&
+          !otherResults.some((s) => s === row.conclusion)) ||
+        ((history || activityLimit > 1) && !positive(row.run_attempt))
       ) return
       seen.add(row.id)
       runs.push({
@@ -354,21 +389,60 @@ export function githubWorkflow(
     // erase the workflow list or another attempt's verified details.
     const elapsed = at - started
     const summaries: Array<ReturnType<typeof jobSummary>> = []
-    if (elapsed < 5500 && positive(attempt) && (failure || (!complete && known)) && !signal.aborted) {
+    if (elapsed < 5500 && positive(attempt) && (history || failure || (!complete && known)) && !signal.aborted) {
       const budget = Math.min(4000, Math.floor(7500 - elapsed))
       const detailSignal = AbortSignal.any([signal, AbortSignal.timeout(budget)])
       await Promise.all(runs.map(async (run, index) => {
-        if (!positive(run.attempt)) return
+        if (!positive(run.attempt) || (history && !failed(run.conclusion) && run.conclusion !== "cancelled")) return
         try {
           const jobs = await get(
             api + "/runs/" + run.id + "/attempts/" + run.attempt + "/jobs?per_page=50",
             detailSignal
           )
-          summaries[index] = jobSummary(await documentJson(jobs), run.id, run.attempt, run.subject, steps, names, at)
+          summaries[index] = jobSummary(
+            await documentJson(jobs),
+            run.id,
+            run.attempt,
+            run.subject,
+            steps,
+            names,
+            at,
+            history
+          )
         } catch {
           if (signal.aborted) throw new Error("Workflow read cancelled")
         }
       }))
+    }
+    if (history) {
+      // A window is context, never evidence that a particular release passed.
+      // Reserve space for each attempt, even if the first has 50 failures.
+      const references: Array<{ label: string; path: string }> = []
+      const counts = new Map<string, number>()
+      const limit = Math.floor(50 / runs.length) - 1
+      for (const [i, run] of runs.entries()) {
+        const result = String(run.conclusion)
+        counts.set(result, (counts.get(result) ?? 0) + 1)
+        const root = "/" + repository + "/actions/runs/" + run.id
+        const jobs = summaries[i]
+        const stopped = jobs?.stopped ?? []
+        const unavailable = failed(result) || result === "cancelled" ? "Job detail unavailable" : undefined
+        const label = [
+          "Run " + run.id,
+          run.subject.slice(0, 10),
+          result,
+          jobs?.counts ?? unavailable,
+          stopped.length > limit ? limit + " of " + stopped.length + " job links" : undefined
+        ].filter(Boolean).join(" · ")
+        references.push({ label, path: root + "/attempts/" + run.attempt })
+        for (const job of stopped.slice(0, limit)) {
+          references.push({ label: run.id + " · " + job.label, path: root + "/job/" + job.id })
+        }
+      }
+      const size = runs.length === page.total_count ? String(runs.length) : runs.length + " of " + page.total_count
+      const scope = size + " completed " + (page.total_count === 1 ? "run" : "runs")
+      const outcomes = [...counts].map(([result, n]) => n + " " + result)
+      return { at, status: "partial", detail: [scope, ...outcomes].join(" · "), references }
     }
     const summary = summaries[0]
     const root = repo + "/actions/runs/" + id
