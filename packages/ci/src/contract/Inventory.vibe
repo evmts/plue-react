@@ -1267,7 +1267,6 @@ const fallbackVerificationNames: ReadonlySet<string> = new Set([
 
 /** True when a job subset has at least one job with steps that can run without blockers or unmet needs. */
 const hasAnyRunnable = (subset: ReadonlyArray<Job>): boolean => {
-  if (subset.length === 0) return false
   const byId = new Map(subset.map((job) => [job.id, job]))
   const trees = treeOrder(subset)
   const prerequisites = new Map(subset.map((job) => [job.id, new Set(job.needs)]))
@@ -1361,12 +1360,12 @@ export const ciJobs = (inventory: Inventory): ReadonlyArray<Job> => {
   }
   // When triggered workflows are blocked by CI-platform features (not merely another OS or missing tool),
   // fall back to standard root `turbo.json` or `package.json` verification tasks if present.
-  const onlyMachineBlocked = triggeredSet.every((job) => {
-    const own = blockers(job)
-    return own.length > 0 && own.every((entry) =>
-      entry.feature === otherSystem || entry.feature === missingTool || entry.feature === failsHere
-    )
-  })
+  // A dependent with no blockers of its own still waits for its prerequisite.
+  // It must not turn a missing tool into permission to substitute a different check.
+  const reasons = triggeredSet.flatMap(blockers)
+  const onlyMachineBlocked = reasons.length > 0 && reasons.every((entry) =>
+    entry.feature === otherSystem || entry.feature === missingTool || entry.feature === failsHere
+  )
   if (!onlyMachineBlocked) {
     for (const fallbackSource of ["turbo", "package-json"] as const) {
       const candidates = jobs.filter((job) =>

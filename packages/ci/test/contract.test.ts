@@ -987,6 +987,30 @@ describe("contract changes, fourth round: what is CI, and splitting a step", () 
     expect(Inventory.ci(inventory([server])).jobs).toEqual([])
   })
 
+  it("keeps a blocked prerequisite visible instead of substituting an unrelated root test", () => {
+    const file = ".github/workflows/ci.yml"
+    const verify = job("ci.yml:verify", file, "github-actions", ["push"], ["ci.yml:prepare"])
+    const fallback = { ...job("package.json:test", "package.json", "package-json", []), name: "test" }
+    for (const feature of [Inventory.missingTool, Inventory.otherSystem, Inventory.failsHere]) {
+      const prepare = {
+        ...job("ci.yml:prepare", file, "github-actions", ["workflow_call"]),
+        unsupported: [{ feature, detail: "cannot run on this machine" }]
+      }
+      const input = inventory([verify, prepare, fallback])
+      expect(Inventory.ciJobs(input).map((entry) => entry.id), feature).toEqual([verify.id, prepare.id])
+      expect(Inventory.ci(input).jobs, feature).toEqual([])
+    }
+  })
+
+  it("skips a blocked Turbo fallback when a package check can replace unsupported platform work", () => {
+    const unsupported = [{ feature: Inventory.writePermission, detail: "requires write access" }]
+    const workflow = { ...job("ci.yml:verify", ".github/workflows/ci.yml", "github-actions", ["push"]), unsupported }
+    const turbo = { ...job("turbo.json:build", "turbo.json", "turbo", []), name: "build", unsupported }
+    const test = { ...job("package.json:test", "package.json", "package-json", []), name: "test" }
+    expect(Inventory.ciJobs(inventory([workflow, turbo, test]))).toEqual([test])
+    expect(Inventory.ciJobs(inventory([workflow, turbo]))).toEqual([workflow])
+  })
+
   it("falls back to root turbo/package CI entries when triggered GHA jobs have zero reproducible targets", () => {
     const blockedGha: Inventory.Job = {
       ...job("ci.yml:windows", ".github/workflows/ci.yml", "github-actions", ["push"]),
