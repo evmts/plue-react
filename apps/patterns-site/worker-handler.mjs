@@ -343,7 +343,7 @@ async function handleSessionApi(request, env, url) {
 
 export async function handleRequest(request, env = {}) {
   const url = new URL(request.url)
-  if (url.pathname === "/api/flows/run") {
+  if (url.pathname === "/api/sessions/cloud/run") {
     if (request.method !== "POST" || url.search || request.headers.get("origin") !== url.origin ||
       request.headers.get("content-type") !== "application/json") return jsonResponse({}, 403)
     const authorization = request.headers.get("authorization")

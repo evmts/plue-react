@@ -416,7 +416,7 @@ test("Cloud execution rejects missing authority, foreign origins and unregistere
   const headers = { origin, authorization: "Bearer invalid", "content-type": "application/json" }
   const payload = { workspace: "cloud-session", id: "simple-workflow", input: "Ada" }
   const post = async (body, changes = {}) => {
-    const response = await handleRequest(new Request(origin + "/api/flows/run", {
+    const response = await handleRequest(new Request(origin + "/api/sessions/cloud/run", {
       method: "POST", headers: { ...headers, ...changes }, body: JSON.stringify(body)
     }))
     assert.equal(response.headers.get("cache-control"), "no-store")
