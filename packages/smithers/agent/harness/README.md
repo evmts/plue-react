@@ -135,7 +135,13 @@ Import `make` or `layer` from `@smthrs/harness/ZembedSandbox`. Node uses the npm
 On workerd use `layer` from `@smthrs/harness/ZembedWorkerd` with a compiled WASM module.
 Other bundlers can supply their own compiled image with `makeWithModule(module)`.
 
-Each run holds one session. Host calls and workspace checkpoints share the ordered
+Each run holds one session. A sandbox normally shares one WebAssembly instance.
+If active sessions leave too little space for a new session, the sandbox can
+create one additional instance and reuse it across panels. Both use the same
+image and session limits. If neither has room, the new session fails to open.
+A running session stays on its original instance, including during rollback.
+
+Host calls and workspace checkpoints share the ordered
 Smithers journal. Every frame begins with a private in-memory VM snapshot.
 Ordinary JavaScript throws retain earlier mutations. Hard limits, stalled promises
 and cancellation restore the pre-frame VM. A completed external write stays

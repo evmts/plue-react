@@ -5,7 +5,7 @@
  */
 
 import { Effect, Layer } from "effect"
-import { Runtime } from "zembed"
+import { Errors, Runtime } from "zembed"
 import * as Cell from "./Cell.ts"
 import * as bytes from "./internal/bytes.ts"
 import * as printChannel from "./internal/printChannel.ts"
@@ -76,17 +76,47 @@ const guestFailure = (message: string): Cell.Outcome => {
   })
 }
 
-const open = (runtime: Runtime.Runtime, options: Sandbox.RealmOptions) =>
+// WASM memory belongs to the instance. At the TUI's 256 MiB heap size
+// the bundled image fits seven simultaneous sessions, while five workers
+// plus a three-member panel need eight. Only a new, unopened realm may
+// use the second instance. Never replay bootstrap, user code or calls.
+const allocator = (shared: Runtime.Runtime, overflow: Effect.Effect<Runtime.Runtime, Sandbox.SandboxError>) => {
+  let active = 0
+  return (config: { limits: { memoryBytes: number } }) =>
+    Effect.acquireRelease(
+      Effect.gen(function*() {
+        let runtime = shared
+        let session: Runtime.Session
+        try {
+          session = shared.sessions.open(config)
+        } catch (cause) {
+          if (active === 0 || !(cause instanceof Errors.HostError) || cause.code !== "out-of-memory") {
+            return yield* Effect.fail(failure(cause))
+          }
+          runtime = yield* overflow
+          session = yield* Effect.try({ try: () => runtime.sessions.open(config), catch: failure })
+        }
+        if (runtime === shared) active++
+        return { runtime, session }
+      }),
+      (owner) =>
+        Effect.sync(() => {
+          if (owner.runtime === shared) active--
+          owner.session.close()
+        })
+    )
+}
+
+const open = (allocate: ReturnType<typeof allocator>, options: Sandbox.RealmOptions) =>
   Effect.gen(function*() {
     // Sandbox.make validates and fills every supported limit before opening.
     const defaults = options.limits!
     const memoryBytes = defaults.memoryBytes!
     const config = { limits: { memoryBytes } }
-    let session = yield* Effect.try({ try: () => runtime.sessions.open(config), catch: failure })
-    yield* Effect.addFinalizer(() => Effect.sync(() => session.close()))
+    const owner = yield* allocate(config)
     const key = JSON.stringify(crypto.randomUUID())
     const control = (source: string) => {
-      const state = session.spawn({ source }).state
+      const state = owner.session.spawn({ source }).state
       if (state.status !== "done") throw new Error("Session control did not finish", { cause: state.error })
       return state.events[0]
     }
@@ -112,14 +142,14 @@ const open = (runtime: Runtime.Runtime, options: Sandbox.RealmOptions) =>
         let paused: number | undefined
         const remaining = () => total - ((paused ?? performance.now()) - start - excluded)
         const pauses = (flow: string) => limits.pauseTotalMsFor?.includes(flow) === true
-        const snapshot = yield* Effect.try({ try: () => session.snapshot(), catch: failure })
+        const snapshot = yield* Effect.try({ try: () => owner.session.snapshot(), catch: failure })
         // A hard stop invalidates a zembed session. Roll back VM state only.
         // Settled effects remain journaled and replay uses the recorded frontier.
         let commit = false
         const rollback = Effect.sync(() => {
           if (commit) return
-          session.close()
-          session = runtime.sessions.restore({ ...config, snapshot })
+          owner.session.close()
+          owner.session = owner.runtime.sessions.restore({ ...config, snapshot })
         })
         const run = Effect.gen(function*() {
           const catalog = evaluation.flows === undefined
@@ -192,7 +222,7 @@ const open = (runtime: Runtime.Runtime, options: Sandbox.RealmOptions) =>
           advance(() => {
             // One Smithers step is an interpreter poll, not one instruction.
             const maxChecks = limits.steps!
-            turn = session.spawn({ source, limits: { maxChecks, slice: 50000 } })
+            turn = owner.session.spawn({ source, limits: { maxChecks, slice: 50000 } })
             return turn.state
           })
           const outcome = yield* Sandbox.driveCell({
@@ -266,12 +296,20 @@ const open = (runtime: Runtime.Runtime, options: Sandbox.RealmOptions) =>
  * @category constructors
  * @since 1.0.0-rc.24
  */
-export const makeWithModule = (module?: WebAssembly.Module): Effect.Effect<Sandbox.Sandbox, Sandbox.SandboxError> =>
-  Effect.tryPromise({ try: () => Runtime.create({ sandbox: {}, ...(module ? { module } : {}) }), catch: failure }).pipe(
-    Effect.map((runtime) =>
-      Sandbox.make({ engineId: "zembed@0.6.0", capabilities, openRealm: (options) => open(runtime, options) })
-    )
-  )
+export const makeWithModule = (module?: WebAssembly.Module): Effect.Effect<Sandbox.Sandbox, Sandbox.SandboxError> => {
+  const fresh = Effect.tryPromise({
+    try: () => Runtime.create({ sandbox: {}, ...(module ? { module } : {}) }),
+    catch: failure
+  })
+  return Effect.gen(function*() {
+    const runtime = yield* fresh
+    // One lazily shared second image per sandbox. Concurrent opens share
+    // initialization, and exhausting both images remains an allocation error.
+    const overflow = yield* Effect.cached(fresh)
+    const allocate = allocator(runtime, overflow)
+    return Sandbox.make({ engineId: "zembed@0.6.0", capabilities, openRealm: (options) => open(allocate, options) })
+  })
+}
 
 /**
  * Load a trusted WASM asset supplied by the browser host.

@@ -4,7 +4,7 @@ import { once } from "node:events"
 import { readFile } from "node:fs/promises"
 import { createServer } from "node:http"
 import { createRequire } from "node:module"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import * as Cell from "../src/Cell.ts"
 import * as bridge from "../src/internal/zembedBridge.ts"
 import * as Sandbox from "../src/Sandbox.ts"
@@ -37,6 +37,36 @@ const run = (sources: ReadonlyArray<string>, limits?: Sandbox.Limits) =>
   }).pipe(Effect.scoped, Effect.runPromise)
 
 describe("zembed Code Mode", () => {
+  it("keeps five active workers and three panel member realms independent at the TUI heap limit", async () => {
+    const instances = vi.spyOn(WebAssembly, "instantiate")
+    try {
+      const sandbox = await Effect.runPromise(ZembedSandbox.make)
+      expect(instances).toHaveBeenCalledTimes(1)
+      const panel = Effect.gen(function*() {
+        const realms = []
+        for (let i = 0; i < 8; i++) {
+          const realm = yield* sandbox.openRealm!({ flows: {}, limits: { memoryBytes: 256 * 1024 * 1024 } })
+          yield* realm.evaluate({ frame: 0, cell: Cell.source(`var member = ${i}`), call: () => Effect.never })
+          realms.push(realm)
+        }
+        for (const [i, realm] of realms.entries()) {
+          const frame = yield* realm.evaluate({
+            frame: 1,
+            cell: Cell.source("ctx.done(member)"),
+            call: () => Effect.never
+          })
+          expect(frame.outcome).toMatchObject({ transition: { value: i } })
+        }
+      })
+      for (let repeat = 0; repeat < 3; repeat++) {
+        await Effect.runPromise(Effect.scoped(panel))
+        expect(instances).toHaveBeenCalledTimes(2)
+      }
+    } finally {
+      instances.mockRestore()
+    }
+  })
+
   it("loads the npm image when Bun exposes self without a browser location", () => {
     const result = execFileSync("bun", [
       "-e",
