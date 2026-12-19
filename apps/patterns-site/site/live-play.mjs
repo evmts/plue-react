@@ -27,7 +27,7 @@ export async function runLive(definition, rawInput, host, dialog, signal) {
   const token = dialog.querySelector("#cloud-token")
   const authorization = "Bearer " + token.value.trim()
   token.value = ""
-  const response = await fetch("/api/flows/run", {
+  const response = await fetch("/api/sessions/cloud/run", {
     method: "POST", redirect: "error", credentials: "omit", signal,
     headers: { authorization, "content-type": "application/json" },
     body: JSON.stringify({ ...payload, workspace })

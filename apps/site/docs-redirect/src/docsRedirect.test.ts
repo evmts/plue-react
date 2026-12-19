@@ -341,3 +341,18 @@ test("the Flows service handles the canvas, assets and MCP while keeping library
     expect(response.headers.get("location")).toStartWith(REPO)
   }
 })
+
+test("Flows forwards a Cloud run POST with its body intact", async () => {
+  const url = "https://flows.smithers.sh/api/sessions/cloud/run"
+  const body = JSON.stringify({ workspace: "cloud-session", id: "simple-workflow", input: "Ada" })
+  const request = new Request(url, { method: "POST", body, headers: { origin: new URL(url).origin } })
+  const { response, seen } = await run(request, {
+    FLOWS_STUDIO: { fetch: async incoming => new Response(await incoming.text(), {
+      headers: { "x-received-method": incoming.method, "x-received-url": incoming.url }
+    }) }
+  })
+  expect(seen).toEqual([])
+  expect(response.headers.get("x-received-method")).toBe("POST")
+  expect(response.headers.get("x-received-url")).toBe(url)
+  expect(await response.text()).toBe(body)
+})
