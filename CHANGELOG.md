@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-219 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+220 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -43,6 +43,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- **evidence:** link each verified failed job to its workflow attempt ([57db04a5a7](https://github.com/smithersai/smithers/commit/57db04a5a7240142411872fc1068c3e8bd7e1a88))
 - **ci:** verify supervised worktree launches and retain failed startup checks ([d459c7ebc5](https://github.com/smithersai/smithers/commit/d459c7ebc5195103680d19e2856c99874e1f37cc))
 - **targets:** exercise directory faults and aggregate exec limits across hosts ([945a269e19](https://github.com/smithersai/smithers/commit/945a269e191f5fc5bc648e94054614eb228dc792))
 - **ci:** resolve macOS install fixture paths and explain planner launch failures ([7ab94049de](https://github.com/smithersai/smithers/commit/7ab94049de699676052ec6301e394d672e589c02))
