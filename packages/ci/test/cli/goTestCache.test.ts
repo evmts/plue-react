@@ -149,6 +149,9 @@ const runner = (base: string, source: string) => {
         GITHUB_WORKSPACE: checkout,
         RUNNER_TEMP: join(base, "runner-temp"),
         RUNNER_OS: "Linux",
+        // Vitest disables Node's compile cache under V8 coverage. This child models the generated
+        // workflow, which explicitly carries compiled code between runs.
+        NODE_DISABLE_COMPILE_CACHE: undefined,
         NODE_COMPILE_CACHE: join(state, compiledCode),
         ...(mounts ? { SMTHRS_MACHINE_OWN_TMP: "required" } : {})
       }
