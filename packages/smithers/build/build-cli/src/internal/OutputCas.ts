@@ -163,6 +163,31 @@ export const hasFile = async (cas: string, digest: string): Promise<boolean> => 
   }
 }
 
+// A successful rename consumes the temporary. Only clean up after a failed
+// publication, and only after we have exclusively created our own file.
+const publishBlob = async (
+  cas: string,
+  digest: string,
+  write: (handle: Fs.FileHandle) => Promise<void>,
+  signal?: AbortSignal
+): Promise<void> => {
+  const temporary = Path.join(cas, digest + ".tmp-" + randomUUID())
+  const handle = await Fs.open(temporary, "wx", 0o600)
+  try {
+    try {
+      await write(handle)
+      await handle.sync()
+    } finally {
+      await handle.close()
+    }
+    signal?.throwIfAborted()
+    await Fs.rename(temporary, Path.join(cas, digest))
+  } catch (cause) {
+    await Fs.rm(temporary, { force: true })
+    throw cause
+  }
+}
+
 /** Publishes verified bytes atomically under their content identity.
  * @category artifacts
  * @since 1.0.0
@@ -177,20 +202,7 @@ export const writeBlob = async (
     throw new CasArtifactInvalid({ message: "CAS artifact failed verification" })
   }
   await Fs.mkdir(cas, { recursive: true })
-  const temporary = Path.join(cas, digest + ".tmp-" + randomUUID())
-  try {
-    const handle = await Fs.open(temporary, "wx", 0o600)
-    try {
-      await handle.writeFile(bytes)
-      await handle.sync()
-    } finally {
-      await handle.close()
-    }
-    signal?.throwIfAborted()
-    await Fs.rename(temporary, Path.join(cas, digest))
-  } finally {
-    await Fs.rm(temporary, { force: true })
-  }
+  await publishBlob(cas, digest, (handle) => handle.writeFile(bytes), signal)
 }
 
 const decodeIndex = (bytes: Uint8Array): ChunkIndex => {
@@ -482,7 +494,9 @@ export const hydrate = async (
   if (!fetchedDirect) return false
 
   const indexes = new Map<string, ChunkIndex>()
-  for (const file of files.values()) {
+  // Account in parallel under the same permits as downloads. All limits
+  // must still pass before any chunk is fetched or any file is assembled.
+  await visitAll(files.values(), limit, async (file) => {
     if (complete.has(file.digest) || file.index === undefined) {
       // A fetched blob was verified against its digest before it was written.
       budget.file(file.digest, (await Fs.lstat(Path.join(cas, file.digest))).size)
@@ -492,7 +506,8 @@ export const hydrate = async (
       budget.file(file.digest, index.size)
       for (const chunk of index.chunks) budget.reference(chunk.digest)
     }
-  }
+    return true
+  })
 
   const chunks = new Set<string>()
   for (const index of indexes.values()) for (const chunk of index.chunks) chunks.add(chunk.digest)
@@ -504,32 +519,22 @@ export const hydrate = async (
   if (!fetchedChunks) return false
 
   return visitAll(indexes, limit, async ([digest, index]) => {
-    const temporary = Path.join(cas, digest + ".tmp-" + randomUUID())
-    try {
-      const handle = await Fs.open(temporary, "wx", 0o600)
-      try {
-        const whole = createHash("sha256")
-        for (const chunk of index.chunks) {
-          // readBlob verifies the chunk's SHA-256 again; a chunk replaced on
-          // disk since it was fetched fails here.
-          const bytes = await readBlob(cas, chunk.digest)
-          if (bytes.length !== chunk.size) {
-            throw new CasArtifactInvalid({ message: "CAS chunk size differs from index" })
-          }
-          whole.update(bytes)
-          await handle.writeFile(bytes)
+    await publishBlob(cas, digest, async (handle) => {
+      const whole = createHash("sha256")
+      for (const chunk of index.chunks) {
+        // readBlob verifies the chunk's SHA-256 again; a chunk replaced on
+        // disk since it was fetched fails here.
+        const bytes = await readBlob(cas, chunk.digest)
+        if (bytes.length !== chunk.size) {
+          throw new CasArtifactInvalid({ message: "CAS chunk size differs from index" })
         }
-        if (whole.digest("hex") !== digest) {
-          throw new CasArtifactInvalid({ message: "assembled CAS file failed verification" })
-        }
-        await handle.sync()
-      } finally {
-        await handle.close()
+        whole.update(bytes)
+        await handle.writeFile(bytes)
       }
-      await Fs.rename(temporary, Path.join(cas, digest))
-    } finally {
-      await Fs.rm(temporary, { force: true })
-    }
+      if (whole.digest("hex") !== digest) {
+        throw new CasArtifactInvalid({ message: "assembled CAS file failed verification" })
+      }
+    })
     return true
   })
 }

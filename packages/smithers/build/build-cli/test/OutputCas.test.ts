@@ -121,7 +121,7 @@ describe("bounded output CAS", () => {
     await expect(hydrate(cas, fileOutput("a".repeat(64), index), async () => false)).rejects.toThrow("chunk size")
     expect((await Fs.readdir(cas)).some((name) => name.includes(".tmp-"))).toBe(false)
   })
-  it("cleans a complete assembly whose whole-file digest is wrong", async () => {
+  it.each([1, 4])("cleans a complete assembly whose whole-file digest is wrong (%i permits)", async (permits) => {
     const cas = await fresh()
     const bytes = Buffer.alloc(chunkBytes), digest = hash(bytes), last = hash(Buffer.alloc(1))
     await writeBlob(cas, digest, bytes)
@@ -131,7 +131,8 @@ describe("bounded output CAS", () => {
       size: chunkBytes + 1,
       chunks: [{ digest, size: chunkBytes }, { digest: last, size: 1 }]
     })
-    await expect(hydrate(cas, fileOutput("a".repeat(64), index), async () => false)).rejects.toThrow("assembled CAS")
+    await expect(hydrate(cas, fileOutput("a".repeat(64), index), async () => false, makeLimiter(permits))).rejects
+      .toThrow("assembled CAS")
     expect((await Fs.readdir(cas)).some((name) => name.includes(".tmp-"))).toBe(false)
   })
   it("skips following references after a missing index or whole blob", async () => {
@@ -317,7 +318,7 @@ for (const change of ["truncated", "grown"] as const) {
   })
 }
 
-it("refuses aggregate remote file amplification before downloading chunks or assembling files", async () => {
+it.each([1, 4])("enforces the byte budget before fetching chunks (%i permits)", async (permits) => {
   const cas = await fresh()
   const indexes = new Map<string, Buffer>()
   const files = Array.from({ length: 5 }, (_, n) => {
@@ -340,7 +341,7 @@ it("refuses aggregate remote file amplification before downloading chunks or ass
     }
     await writeBlob(cas, digest, bytes)
     return true
-  })).rejects.toThrow("total byte limit")
+  }, makeLimiter(permits))).rejects.toThrow("total byte limit")
   expect(chunks).toBe(0)
   expect((await Fs.readdir(cas)).sort()).toEqual([...indexes.keys()].sort())
 })
@@ -475,6 +476,33 @@ it("starts the lowest priority waiter first and keeps arrival order within a pri
   await held
   await Promise.all(queued)
   expect(order).toEqual(["publication", "first restore a", "first restore b", "late restore"])
+})
+
+it("uses the shared limit for file accounting after the downloads finish", async () => {
+  const cas = await fresh()
+  const files = Array.from({ length: 12 }, (_, n) => ({ path: String(n), digest: hash(Buffer.from(String(n))) }))
+  const bytes = new Map(files.map((file) => [file.digest, Buffer.from(file.path)]))
+  const limit = makeLimiter(3)
+  let downloaded = 0, active = 0, peak = 0
+  const restored = await hydrate(cas, { kind: "build", manifests: [], files }, async (digest) => {
+    await writeBlob(cas, digest, bytes.get(digest)!)
+    downloaded++
+    return true
+  }, (run) =>
+    limit(async () => {
+      if (downloaded < files.length) return run()
+      active++
+      peak = Math.max(peak, active)
+      try {
+        return await run()
+      } finally {
+        active--
+      }
+    }))
+  expect(restored).toBe(true)
+  expect(peak).toBe(3)
+  expect(active).toBe(0)
+  expect((await Fs.readdir(cas)).sort()).toEqual([...bytes.keys()].sort())
 })
 
 it("stops fetching after the first missing artifact of a concurrent restore", async () => {
