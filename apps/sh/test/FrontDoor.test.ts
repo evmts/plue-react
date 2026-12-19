@@ -1,3 +1,4 @@
+import { CopyPrompt, REPO_PROMPT } from "../src/ui/RepoPrompt.ts"
 import { HtmlLocator, HtmlScene } from "@effect/ui/html/testing"
 import { Effect } from "effect"
 import { readFileSync } from "node:fs"
@@ -28,6 +29,7 @@ describe("index.html for crawlers and link previews", () => {
     const root = indexHtml.slice(indexHtml.indexOf('<div id="root">'), indexHtml.indexOf("<script"))
     expect(root).toContain("Optimizing agentic workflows")
     expect(root).toContain(CI_DESCRIPTION)
+    expect(root).toContain(REPO_PROMPT)
     expect(root).toContain(`href="${CI_URL}"`)
     for (const { name, href, description } of PROJECTS) {
       expect(root).toContain(`href="${href}"`)
@@ -47,6 +49,8 @@ describe("landing page", () => {
         const scene = yield* HtmlScene.make(App, { route: AppRoute.Landing() })
         scene
           .resolve(LoadSession, AppMessage.SessionLoaded({ info }))
+          .expectMount(CopyPrompt())
+          .expect(HtmlLocator.role("button", { name: "Copy Prompt" })).toExist()
           .expect(HtmlLocator.role("heading", { name: "Smithers" })).toExist()
           .expect(HtmlLocator.role("main")).toHaveText(containing(CI_DESCRIPTION))
           .expect(HtmlLocator.role("link", { name: "Smithers CI" })).toHaveAttribute("href", CI_URL)

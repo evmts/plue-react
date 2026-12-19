@@ -1,0 +1,82 @@
+.repo-prompt {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 14px 24px;
+  padding: 12px 0 24px;
+  text-align: center;
+}
+
+.repo-prompt h2 { font-size: 18px; letter-spacing: -.02em; text-wrap: balance; }
+.repo-prompt .prompt { position: relative; }
+.repo-prompt button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-width: 232px;
+  min-height: 46px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 14px;
+  font: 520 15px var(--font-ui);
+  background: var(--landing-fg);
+  color: var(--landing-bg);
+  box-shadow: 0 1px 3px #0001, 0 1px 2px -1px #0002;
+  cursor: pointer;
+}
+.repo-prompt button:hover { background: color-mix(in srgb, var(--landing-fg) 86%, var(--landing-bg)); }
+.repo-prompt .agents { display: inline-flex; align-items: center; gap: 4px; }
+.repo-prompt .agents img { width: 20px; height: 20px; object-fit: contain; filter: brightness(0) invert(1); }
+@media (prefers-color-scheme: dark) {
+  .repo-prompt .agents img { filter: brightness(0); }
+}
+.repo-prompt .agents img:nth-child(3) { width: 16px; }
+.repo-prompt .agents img:last-child { width: 18px; }
+.repo-prompt .manual .agents { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .repo-prompt img { transition: transform .2s ease-out; }
+  .repo-prompt img:first-child { transform: rotate(-7deg); }
+  .repo-prompt img:last-child { transform: rotate(6deg); }
+  .repo-prompt button:is(:hover, :focus-visible) img:nth-child(odd) { transform: rotate(-12deg) translateY(1px); }
+  .repo-prompt button:is(:hover, :focus-visible) img:nth-child(even) { transform: rotate(10deg) translateY(-1px); }
+}
+.repo-prompt summary {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 40px);
+  padding: 8px 0;
+  font: 12px/16px var(--font-mono);
+  color: var(--landing-muted);
+  cursor: pointer;
+  list-style: none;
+}
+.repo-prompt summary::-webkit-details-marker { display: none; }
+.repo-prompt summary.copied { color: var(--landing-brand); }
+@media (hover: hover) {
+  .repo-prompt .prompt:not(:hover, :focus-within) details:not([open]) summary:not(.copied) { opacity: 0; }
+}
+.repo-prompt p {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 32px);
+  right: 0;
+  width: min(560px, 100vw - 40px);
+  padding: 18px 20px;
+  background: var(--landing-surface);
+  border: 1px solid var(--landing-border);
+  border-radius: 12px;
+  box-shadow: 0 8px 30px #0002;
+  font: 13px/1.6 var(--font-mono);
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 680px) {
+  .repo-prompt { flex-direction: column; }
+  .repo-prompt p { left: 50%; transform: translateX(-50%); }
+}

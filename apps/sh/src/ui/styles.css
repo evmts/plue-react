@@ -117,7 +117,7 @@ html:has(.landing, .sh-gate, .cloud) #root {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-auto-rows: minmax(126px, auto);
-  grid-template-rows: repeat(2, minmax(140px, auto)) auto;
+  grid-template-rows: repeat(2, minmax(140px, auto)) auto auto;
   gap: 16px;
 }
 
@@ -293,7 +293,10 @@ html:has(.landing, .sh-gate, .cloud) #root {
   .landing-top a { padding: 10px; }
 }
 
-.landing a:focus-visible,
+.repo-prompt-static { grid-column: 1 / -1; }
+.repo-prompt-static p { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.landing :is(a, button, summary):focus-visible,
 .sh-gate a:focus-visible,
 .sh-gate button:focus-visible {
   outline: 2px solid var(--landing-brand);

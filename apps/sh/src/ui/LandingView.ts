@@ -1,14 +1,15 @@
+import { renderRepoPrompt } from "./RepoPrompt.ts"
 import { cloudSalesEnabled } from "../protocol/CloudAccess.ts"
 import type { Html } from "@effect/ui/html"
 
 const SOURCE_URL = "https://github.com/smithersai/smithers"
-export const CI_URL = "https://ci.smithers.sh"
+export const CI_URL = "https://ci.smithers.sh/"
 export const PATTERNS_URL = "https://patterns.smithers.sh"
 export const FLOWS_GUIDE_URL = "/docs/durable-flows/"
 
 export const LANDING_TAGLINE = "Optimizing agentic workflows"
 export const LANDING_TITLE = `Smithers · ${LANDING_TAGLINE}`
-export const CI_DESCRIPTION = "CI that optimizes itself to your codebase. Traces exact file inputs to reuse unchanged checks and learns from past PRs to run likely failures first."
+export const CI_DESCRIPTION = "Reuse checks when their inputs haven’t changed. Run likely failures first based on past pull requests."
 
 /** The hosted sandbox preview's import envelope (README: 100 files, 4 MiB in total). */
 export const HOSTED_ENVELOPE = "Public GitHub repositories under 100 files and 4 MiB."
@@ -107,8 +108,9 @@ export const renderLanding = <Msg>(h: Html.H<Msg>) =>
         h.span.class("landing-label").children("Featured"),
         h.h2.children("Smithers CI"),
         h.p.children(CI_DESCRIPTION),
-        h.span.class("landing-open").children("ci.smithers.sh"),
+        h.span.class("landing-open").children("Explore Smithers CI"),
       ),
+      renderRepoPrompt(h),
       h.h2.class("landing-section").children("Smithers ecosystem"),
       PROJECTS.map(({ id, name, href, description, icon }) =>
         h.a.key(id).class("landing-project").attr("href", href).attr("target", "_self").attr("aria-label", name).children(
