@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-242 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+243 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -61,6 +61,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- **test(storage):** keep automatic Git maintenance out of proxy fixtures ([09f4f7e9e0](https://github.com/smithersai/smithers/commit/09f4f7e9e066e9523861bfb5d47dccb3be7332fc))
 - **test(ci):** verify hosted installs, bounded failure reports and benchmark ordering ([24c3912348](https://github.com/smithersai/smithers/commit/24c39123481b3e703e6c01523d596ce41e508db7))
 - **test(harness):** preserve active zembed realms on invalid limit rejection ([4b9241c304](https://github.com/smithersai/smithers/commit/4b9241c3043182d3c151fcfb0a25168a9952fd74))
 - **test(engine-store):** batch matrix checks and verify timer reads and child exits ([43426916d5](https://github.com/smithersai/smithers/commit/43426916d5364456e898b3bed4c2a8ace12d80dd))
