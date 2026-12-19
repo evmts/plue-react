@@ -1,4 +1,6 @@
 export const definitions = [
+  { id: "human-task", name: "Human task", label: "Issue to triage", maxLength: 480, requestLimit: 4096,
+    sample: "Investigate checkout delays" },
   { id: "human-approval", name: "Human approval", label: "Proposed note", maxLength: 480, requestLimit: 4096,
     sample: "Friday release notes are ready for review." },
   { id: "simple-workflow", name: "Simple workflow", label: "Name", maxLength: 256 },

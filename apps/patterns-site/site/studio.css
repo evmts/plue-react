@@ -644,6 +644,13 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
 #trace .review-note label { display: block; margin-top: 14px }
 #trace .review-note textarea { min-height: 60px }
 
+#trace .triage { display: grid; gap: 12px; margin-top: 8px }
+#trace .triage p { margin: 0; overflow-wrap: anywhere }
+#trace .triage label { display: grid; gap: 6px; font-size: 13px; font-weight: 550 }
+#trace .triage [role=alert] { color: #b64736 }
+#trace .triage [role=alert]:empty { display: none }
+#trace .triage .btn { justify-self: start }
+
 /* Library facets, tags and link actions */
 #guide .facets {
   display: flex;
