@@ -1,3 +1,4 @@
+import { parkedBatches } from "./parked.ts"
 import { receiptId, receiptKey } from "../receipt.ts"
 import { cloudChecks, probes } from "../checks.ts"
 import type { Mail } from "./flow.ts"
@@ -595,6 +596,7 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
     const writes = JSON.parse(read("write-errors") ?? "null")
     const heartbeat = {
       sender,
+      parked: parkedBatches(sql),
       waitlist,
       alertReceipts: { ...alertReceipts, source: webhook ? "webhook" : "api", readDenied: blockedUntil() > now },
       writeErrors: writes?.at === now ? writes : null,

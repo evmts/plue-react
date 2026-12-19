@@ -60,6 +60,15 @@ Previews use local samples. Submitting a form validates it locally.
 See the [CI design system](../mvp/docs/features/ci-component-playground.md)
 for the shared tokens, styles and instructions for adding examples.
 
+## Private delivery review
+
+The observer’s private heartbeat lists the oldest 50 parked mail batches under
+`parked`. Compare the total by status before assuming the list is complete.
+Each row counts events, mirrored events, human inquiries or bugs, and alerts
+with a later confirmed delivery for the same check. A later delivery does
+not establish delivery of the earlier alert. Review ambiguous attempts in
+the private inbox before retrying. The public status page excludes this data.
+
 ## CI availability
 
 The Worker renders `/status` with the catalog’s Effect UI HTML renderer and
