@@ -402,7 +402,9 @@ describe("HttpSandbox", () => {
       }
       const http = yield* client(HttpSandbox.serve({ provider: machines(), token })).acquire("fs-modes")
       const target = join(http.workdir, "tool")
-      writeFileSync(target, "old", { mode: 0o751 })
+      writeFileSync(target, "old")
+      // Set the existing mode after creation so the caller's umask cannot narrow it.
+      chmodSync(target, 0o751)
       yield* Sandbox.fileSystem(http).writeFileString("tool", "updated")
       expect(statSync(target).mode & 0o7777).toBe(0o751)
       expect(readFileSync(target, "utf8")).toBe("updated")
@@ -525,7 +527,7 @@ describe("HttpSandbox", () => {
             Effect.sync(() =>
               spawn("sh", [
                 "-c",
-                script.replaceAll("cat >&3", "printf ready; sleep 3019; cat >&3")
+                script.replaceAll("cat >&3", "printf ready; cat >&3")
               ], { cwd: session.workdir, detached: true, stdio: ["pipe", "pipe", "pipe"] })
             ),
             (child) =>
@@ -540,7 +542,9 @@ describe("HttpSandbox", () => {
             child.once("exit", () => reject(new Error("writer exited before readiness")))
           })
           child.stderr.resume()
-          child.stdin.end(content)
+          // Leave stdin open so the writer blocks under the lock. A sleep
+          // started just as the group is killed can outlive it and hold stdout open.
+          child.once("exit", () => child.stdin.destroy())
           yield* Effect.promise(() => ready).pipe(Effect.timeout("5 seconds"))
           process.kill(-child.pid!, "SIGKILL")
           yield* Effect.promise(() => closed)

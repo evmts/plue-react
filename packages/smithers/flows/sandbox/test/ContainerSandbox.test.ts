@@ -348,7 +348,9 @@ describe("ContainerSandbox", () => {
             label = args[args.indexOf("--label") + 1]!.split("=")[1]!
             return { exitCode: 125 }
           }
-          if (args[0] !== "container") return undefined
+          // Let the engine report the legacy name missing. Only the lookup
+          // after create has the requested fingerprint to vary one field at a time.
+          if (args[0] !== "container" || label === "") return undefined
           const held = {
             Config: {
               Image: change === "image" ? "other" : "img",
@@ -371,8 +373,13 @@ describe("ContainerSandbox", () => {
           }
         })
         const provider = ContainerSandbox.make({ spawner: fake.spawner, image: "img", workdir })
-        expect(yield* Effect.flip(Effect.scoped(provider.acquire("inspect")))).toMatchObject({ code: "unavailable" })
-        expect(fake.calls.some(({ args }) => ["start", "exec", "rm"].includes(args[0]!))).toBe(false)
+        const failure = yield* Effect.flip(Effect.scoped(provider.acquire("inspect")))
+        expect(failure.code).toBe("unavailable")
+        expect(label).not.toBe("")
+        expect(fake.calls.map(({ args }) => args[0])).toEqual(["container", "create", "container"])
+        expect(failure.message).toContain(
+          change === "json" ? "no verifiable configuration" : "does not match the requested configuration or owner"
+        )
       }
     }))
 
