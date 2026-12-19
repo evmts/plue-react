@@ -6,7 +6,9 @@ export const definitions = [
   { id: "quorum-k-of-n-join", name: "Quorum (k-of-n join)", label: "Latency samples (ms)", maxLength: 4096,
     sample: '{"limitMs":100,"A":[120,80,90],"B":[60,50,75],"C":[90,87,82]}' },
   { id: "sequence", name: "Sequence", label: "Comma-separated tags", maxLength: 2048,
-    sample: "  Flows, C++, flows, R&D" }
+    sample: "  Flows, C++, flows, R&D" },
+  { id: "parallel", name: "Parallel", label: "Three UTF-8 strings (JSON)", maxLength: 2048,
+    sample: "{\"A\":\"alpha\",\"B\":\"bravo\",\"C\":\"charlie\"}" }
 ]
 
 export function liveRequest(id, input) {

@@ -48,6 +48,8 @@ test("Cloud runner downloads and executes the pinned browser artifact and reject
   assert.equal(restored.lanes[Object.keys(decoders).indexOf(format)], "Winner")
   const SequenceReceipt = await run(hash, "sequence", "  Flows, C++, flows, R&D")
   assert.equal(SequenceReceipt.result, "?tag=flows&tag=c%2B%2B&tag=r%26d")
+  const ParallelReceipt = await run(hash, "parallel", "{\"A\":\"alpha\",\"B\":\"bravo\",\"C\":\"charlie\"}")
+  assert.equal(ParallelReceipt.result, "A  8ed3f6ad685b959ead7022518e1af76cd816f8e8ec7ccdda1ed4018e8f2223f8\nB  f144a6907dc4284d1f9fe6a7d9b9ff53c02c1d07ba68f24d413d7ff7f757a782\nC  b9dd960c1753459a78115d3cb845a57d924b6877e805b08bd01086ccdf34433c")
   await assert.rejects(run("0".repeat(64)), /Bundle changed/)
   assert.throws(() => parseExecution({ exitCode: 1, output: "private diagnostic" }), /Cloud execution failed/)
   assert.throws(() => parseExecution({ exitCode: 0, output: "{}", durationMs: 1 }), /Invalid Cloud result/)
@@ -107,4 +109,14 @@ test("Sequence · only distinct normalized tags reach the encoder", async () => 
   const receipt = await run(" A, a, , ice cream, ?&=, Β, β ")
   assert.deepEqual([...new URLSearchParams(receipt.result)], [["tag", "a"], ["tag", "ice cream"], ["tag", "?&="], ["tag", "β"]])
   await assert.rejects(run(", ,"), error => /at least one tag/.test(String(error)))
+})
+
+test("Parallel · checksums agree with Node across Unicode, empty and duplicate inputs", async () => {
+  const run = await exported("Parallel", "parallel")
+  const strings = { A: "λ", B: "", C: "λ" }
+  const { lanes, result } = await run(JSON.stringify(strings))
+  assert.equal(result, Object.entries(strings).map(([key, text]) =>
+    key + "  " + createHash("sha256").update(text).digest("hex")).join("\n"))
+  assert.deepEqual(lanes.map(line => line.split(" · ")[0]), ["2 bytes", "0 bytes", "2 bytes"])
+  await assert.rejects(run(JSON.stringify({ A: "a", B: "b" })))
 })
