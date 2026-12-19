@@ -11,6 +11,7 @@
  * Run it with `node --test packages/repo-targets/contracts/package-contract.test.mjs`.
  */
 import assert from "node:assert/strict"
+import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, it } from "node:test"
@@ -19,6 +20,7 @@ import {
   EXPECTED_EFFECT_VERSION as effectVersion,
   SUPPORTED_EFFECT_RANGE as effectRange
 } from "./check-single-effect-version.mjs"
+import { readLock } from "./check-lockfile-parity.mjs"
 import { retarget } from "../../../.smithers/flows/release/set-release-version.mjs"
 import { publicationManifest } from "../../../.smithers/flows/release/pack-release.mjs"
 import { libraryPackages } from "../scripts/workspace-packages.mjs"
@@ -355,7 +357,14 @@ describe("the workspace package contract", () => {
     // Workspace locking also covers private tooling. Consumer certification
     // installs the unchanged tarballs without these overrides.
     const planner = readFileSync(join(root, "pnpm-workspace.yaml"), "utf8")
-    assert.deepEqual(pnpmOverrides(planner), expected, "pnpm must pin the same versions as npm and Bun")
+    // pnpm reads the same preview tarball from the checkout on registry-only machines.
+    // Tie this single archive override to the exact upstream URL and Bun's locked bytes.
+    const preview = "@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@e0ea92fc40"
+    const archive = "patches/effect-ui-e0ea92fc40.tar.gz"
+    assert.deepEqual(pnpmOverrides(planner), { ...expected, [preview]: `file:${archive}` })
+    const [source, , integrity] = readLock().packages["@effect/ui"]
+    assert.equal(source, preview)
+    assert.equal("sha512-" + createHash("sha512").update(readFileSync(join(root, archive))).digest("base64"), integrity)
   })
 
   it("reads both planners' overrides in one spelling, past pnpm's comments", () => {

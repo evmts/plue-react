@@ -70,7 +70,7 @@ export const Attrs = Schema.Struct({
   ),
   /**
    * The hand-written pnpm workspace definition, the manifests it selects, and
-   * the patch files its `patchedDependencies` names. @default null
+   * its patch files and local tarball overrides. @default null
    */
   workspaceManifest: Schema.NullOr(Input.PnpmWorkspace).pipe(
     Schema.withConstructorDefault(Effect.succeed(null))

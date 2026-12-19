@@ -2,6 +2,20 @@
 
 Patch registrations and removal conditions live beside `patchedDependencies` in `pnpm-workspace.yaml`.
 
+## @effect/ui preview e0ea92fc40
+
+The four UI consumers use a [preview archive](https://pkg.pr.new/Effect-TS/ui/@effect/ui@e0ea92fc40).
+Smithers Cloud CI machines can reach npm but cannot download from the preview host.
+The exact pnpm override reads the unmodified archive from this directory. The workspace
+manifests and Bun lock retain the upstream URL. The archive includes its MIT license,
+also copied to [effect-ui-LICENSE](./effect-ui-LICENSE).
+
+Run `node --test packages/repo-targets/contracts/package-contract.test.mjs` to compare
+the local file's SHA-512 with the independent upstream pin in `bun.lock`.
+When updating the preview, verify the new archive against both upstream lockfiles
+before changing the override. Remove the archive, license copy, override and parity
+assertion when all four packages switch to a registry release.
+
 ## effect@4.1.1
 
 `effect@4.1.1.patch` corrects `Schema.Json`'s public type annotation in both shipped source and declarations. `JsonValueSchema` extends `Codec<Json>` and publishes the actual required readonly decoded/encoded key flags and a precise `Rebuild`. It retains Codec's other views. This type correction has no runtime or VibeLang compiler change.

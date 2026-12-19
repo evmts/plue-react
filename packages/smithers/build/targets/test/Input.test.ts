@@ -630,6 +630,38 @@ describe("Input.expandPnpmWorkspace", () => {
       ])
   })
 
+  it("declares local pnpm override archives exactly once, relative to the workspace file", async () => {
+    await write("sub/package.json", "{}\n")
+    await write("sub/member/package.json", "{}\n")
+    await write(
+      "sub/pnpm-workspace.yaml",
+      [
+        "packages: [member]",
+        "overrides:",
+        "  '@scope/ui@https://example.test/ui': file:patches/ui.tar.gz",
+        "  other: file:./patches/ui.tar.gz",
+        "  small: file:lib.tgz",
+        "  directory: file:local",
+        "  registry: 4.1.1",
+        "  external: https://example.test/lib.tgz"
+      ].join("\n")
+    )
+    expect(await Input.expandPnpmWorkspace(root, "", Input.pnpmWorkspace("//sub/pnpm-workspace.yaml")))
+      .toEqual([
+        "sub/lib.tgz",
+        "sub/member/package.json",
+        "sub/package.json",
+        "sub/patches/ui.tar.gz",
+        "sub/pnpm-workspace.yaml"
+      ])
+  })
+
+  it("refuses local tarball overrides that escape the workspace", async () => {
+    await write("pnpm-workspace.yaml", "packages: [member]\noverrides:\n  ui: file:../outside.tgz\n")
+    await expect(Input.expandPnpmWorkspace(root, "", Input.pnpmWorkspace("//pnpm-workspace.yaml")))
+      .rejects.toThrow(/declared input escapes the workspace/)
+  })
+
   it.each([
     ["a patch outside the workspace", "../outside.patch", /declared input escapes the workspace/],
     ["a non-string patch path", "7", /could not validate pnpm workspace/],

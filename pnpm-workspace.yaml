@@ -54,6 +54,9 @@ verifyDepsBeforeRun: false
 
 # Keep transitive prerelease adapters on the same tested Effect family.
 overrides:
+  # Hosted checks have registry-only egress. Keep the exact preview bytes in
+  # the workspace until @effect/ui is on npm. See patches/README.md.
+  "@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@e0ea92fc40": "file:patches/effect-ui-e0ea92fc40.tar.gz"
   # One Vitest 5.0.0 peer runtime: optional happy-dom must not create two copies
   # between @effect/vitest and a package's CLI (which loses the current suite).
   "vitest@5.0.0>happy-dom": "21.0.4"

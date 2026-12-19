@@ -1622,7 +1622,8 @@ export const listOutputFiles = async (
 
 const PnpmWorkspaceContents = Schema.Struct({
   packages: Schema.Array(Schema.NonEmptyString).check(Schema.isMinLength(1)),
-  patchedDependencies: Schema.optional(Schema.Record(Schema.String, Schema.NonEmptyString))
+  patchedDependencies: Schema.optional(Schema.Record(Schema.String, Schema.NonEmptyString)),
+  overrides: Schema.optional(Schema.Record(Schema.String, Schema.Unknown))
 })
 
 const yamlFailure = (path: string, action: string, cause: unknown): Error =>
@@ -1633,8 +1634,8 @@ const yamlFailure = (path: string, action: string, cause: unknown): Error =>
  *
  * Workspace package patterns are relative to the workspace file, including
  * pnpm's leading-`!` exclusions. The result includes the workspace file, its
- * adjacent root manifest, every matching member manifest, and every patch file
- * its `patchedDependencies` names (also relative to the workspace file). This
+ * adjacent root manifest, every matching member manifest, every patch file
+ * and local tarball overrides (also relative to the workspace file). This
  * makes one declaration both the membership source and the complete lockfile
  * input: pnpm records each patch's hash in the lockfile and applies it on
  * install, so a patch edit re-keys the install without a hand-kept list.
@@ -1703,8 +1704,11 @@ export const expandPnpmWorkspace = async (
   })
   const rootManifest = directory === "" ? "package.json" : `${directory}/package.json`
   const patches = Object.values(contents.patchedDependencies ?? {}).map((patch) => resolvePath(directory, patch))
+  const archives = Object.values(contents.overrides ?? {})
+    .filter((value): value is string => typeof value === "string" && /^file:.+\.(?:tgz|tar\.gz)$/i.test(value))
+    .map((value) => resolvePath(directory, value.slice("file:".length)))
   if (members.length === 0) throw new Error(`pnpm workspace ${path} matches no member manifest`)
-  return [...new Set([path, rootManifest, ...members, ...patches])].sort()
+  return [...new Set([path, rootManifest, ...members, ...patches, ...archives])].sort()
 }
 
 /**
