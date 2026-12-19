@@ -395,6 +395,7 @@ describe("ModuleMetadata", () => {
     ["// import { Schema } from \"effect\"\n", "{ value: Schema.String }"],
     ["const text = 'import { Schema } from \"effect\"';", "{ value: Schema.String }"],
     ["import type { Schema } from \"effect\";", "{ value: Schema.String }"],
+    ["function helper(Schema) { return Schema.String } import { Schema } from \"effect\";", "{ value: Schema.String }"],
     ["import { Schema } from \"effect\"; function helper(Schema) { return Schema.String }", "{ value: Schema.String }"],
     ["import { Schema } from \"effect\"; const Schema = fake;", "{ value: Schema.String }"],
     ["import { Schema } from \"effect\"; Schema.String = fake;", "{ value: Schema.String }"],

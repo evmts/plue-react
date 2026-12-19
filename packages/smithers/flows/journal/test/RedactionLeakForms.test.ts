@@ -590,6 +590,21 @@ describe("the bare-value scanner", () => {
     expect(Redaction.redact(text)).toBe(expected)
   })
 
+  it("keeps trailing whitespace after a single bare word", () => {
+    expect(Redaction.redact("status=ok password=example  \t")).toBe(`status=ok password=${Redaction.placeholder}  \t`)
+  })
+
+  it("redacts a container cut off inside an escaped string", () => {
+    const input = String.raw`status=ok password={ note: \"${leak}`
+    for (const redact of [Redaction.redact, Redaction.redactDiagnostic]) {
+      expect(redact(input)).toBe(`status=ok password=${Redaction.placeholder}`)
+    }
+  })
+
+  it("does not treat an apostrophe in a bare value as an opening quote", () => {
+    expect(Redaction.redact(`password=isn't-${leak} status=ok`)).toBe(`password=${Redaction.placeholder} status=ok`)
+  })
+
   it("redacts a value that ends the text with a stray quote", () => {
     expect(Redaction.redact(`password: ${leak}'`)).toBe(`password: ${Redaction.placeholder}`)
   })
