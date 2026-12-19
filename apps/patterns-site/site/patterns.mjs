@@ -93,9 +93,13 @@ const primitives = {
   "Workflow-owned UI": input("Live run state and controls to expose.",
     task("Describe panel", "Choose status fields and allowed controls for this run."),
     result("Browser view", "Produce the run's read-only HTML status panel and control declarations.")),
-  "Race (first to settle)": input("A task with three competing execution strategies.",
-    parallelWork("Race branches", ["Branch A", "Branch B", "Branch C"], "Attempt the task independently so the first branch to settle wins."),
-    result("Winner", "Keep the first settled branch's recorded outcome and note cancelled contenders.")),
+  "Race (first to settle)": input("Compress the same text three ways. The first outcome wins.",
+    together("Race branches", {
+      gzip: use("CompressionStream", "Compress the input with gzip.", "gzip"),
+      deflate: use("CompressionStream", "Compress the input with deflate.", "deflate"),
+      raw: use("CompressionStream", "Compress the input with deflate-raw.", "deflate-raw")
+    }, "Take the first settlement, including failure. Interrupt remaining work."),
+    result("Winner", "Return the winning format, byte count and Base64 data.")),
   "Hedging (first to succeed)": input("A latency-sensitive request and backup routes.",
     parallelWork("Hedged attempts", ["Primary", "Hedge A", "Hedge B"], "Attempt the request independently and report success or transient error."),
     result("First success", "Return the first successful result and ignore transient losing failures.")),

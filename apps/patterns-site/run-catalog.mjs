@@ -8,7 +8,7 @@ if (!id) {
   process.exitCode = 1
 } else {
   try {
-    const receipt = await runCatalog(id, readFileSync(0, "utf8").trim())
+    const receipt = await runCatalog(id, readFileSync(0, "utf8"))
     console.log(JSON.stringify(receipt))
   } catch (error) {
     console.error(error.message)

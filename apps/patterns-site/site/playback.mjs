@@ -176,11 +176,11 @@ export function openRun(flow, notify, download) {
       el.insertBefore(line, body)
     }
     body.textContent = phase === "waiting" || phase === "decision" ? "" : text
-    if (phase === "done" || phase === "decision" || phase === "failed") {
+    if (phase === "done" || phase === "decision" || phase === "failed" || phase === "stopped") {
       events.push({ index, name: step.name, status: phase, text })
     }
     mark()
-    if (phase === "done" && step !== nodes.at(-1) && mode !== "dry") el.open = false
+    if (phase === "done" && step !== nodes.at(-1) && mode !== "dry" && text !== "Winner") el.open = false
   }
   function reset() {
     document.querySelectorAll(".node[data-status]").forEach(e => e.removeAttribute("data-status"))
@@ -233,11 +233,22 @@ export function openRun(flow, notify, download) {
     try {
       if (live && mode !== "dry") {
         const host = mode === "cloud" ? "Smithers Cloud" : "This browser"
-        emit({ step: t, status: "done", text: input.value.trim() })
+        emit({ step: t, status: "done", text: input.value })
         emit({ step: flow.steps[0], status: "running", text: host })
         receipt = await runLive(live, input.value, mode, dialog, signal)
         signal.throwIfAborted()
-        emit({ step: flow.steps[0], status: "done", text: host + " · " + receipt.executionId })
+        const group = flow.steps[0]
+        if (group.kind === "parallel") {
+          if (!Array.isArray(receipt.lanes) || receipt.lanes.length !== group.lists.length) {
+            throw new Error("Missing lane results.")
+          }
+          for (const [i, list] of group.lists.entries()) {
+            const text = receipt.lanes[i]
+            const phase = ["interrupted", "Not started"].includes(text) ? "stopped" : "done"
+            emit({ step: list[0], status: phase, text })
+          }
+        }
+        emit({ step: group, status: "done", text: host + " · " + receipt.executionId })
         emit({ step: flow.steps.at(-1), status: "done", text: receipt.result })
         status.textContent = "Completed · " + host
         return

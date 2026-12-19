@@ -56,3 +56,22 @@ Smithers CI. The workspace verifies the bundle before importing it.
 [Desktop](flows-evidence/simple-workflow/browser.png) ·
 [Mobile](flows-evidence/simple-workflow/mobile.png) ·
 [Cloud setup](flows-evidence/simple-workflow/cloud.png)
+
+## Race three compressors
+
+Open [Race](https://flows.smithers.sh/?pattern=race-first-to-settle) and enter up to
+1,024 characters of text. Smithers starts gzip, deflate and raw deflate with
+the same UTF-8 input. The first settlement decides the run, including a
+failure. The goal is low latency. Compressed size does not decide the winner.
+
+The result includes the format, byte count and Base64 archive. The lane
+receipts distinguish interruption from an attempt that already finished.
+Leading spaces and trailing newlines count as input. For the CLI, use
+`printf %s 'Run the same job three ways.' | node run-catalog.mjs race-first-to-settle`.
+The exported program accepts an optional byte limit as its third argument.
+A limit of one byte demonstrates a failed race.
+
+[Browser receipt](flows-evidence/race-first-to-settle/run.json) ·
+[Desktop](flows-evidence/race-first-to-settle/browser.png) ·
+[Mobile](flows-evidence/race-first-to-settle/mobile.png) ·
+[Cloud setup](flows-evidence/race-first-to-settle/cloud.png)
