@@ -12,13 +12,15 @@ const HOUR_PX = 44;
 // America/Los_Angeles springs forward on 2026-03-08 (02:00 -> 03:00) and falls
 // back on 2026-11-01 (02:00 -> 01:00), so elapsed time and wall clock disagree
 // on both days. Bun re-reads process.env.TZ for Date and Intl on every call.
-const previousTz = process.env.TZ;
+// With no TZ in the environment, Bun starts tests in UTC. Deleting TZ
+// instead restores the host zone, leaving earlier Intl formatters and
+// later Date calls in different zones. Restore the effective zone explicitly.
+const previousTz = process.env.TZ ?? new Intl.DateTimeFormat().resolvedOptions().timeZone;
 beforeAll(() => {
   process.env.TZ = "America/Los_Angeles";
 });
 afterAll(() => {
-  if (previousTz === undefined) delete process.env.TZ;
-  else process.env.TZ = previousTz;
+  process.env.TZ = previousTz;
 });
 
 function wallClock(ms: number): string {

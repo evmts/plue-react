@@ -15,7 +15,7 @@ test("the generated presentation bundle and frame runtime match their sources", 
   expect(Object.keys(files)).toEqual(["src/presentation/bundle.generated.ts", "src/generated-view/runtime.generated.ts"]);
   for (const [path, contents] of Object.entries(files)) {
     const committed = await readFile(join(root, path), "utf8");
-    expect(committed === contents ? "current" : `${path} is stale: run \`node scripts/build-views.mjs\` in packages/smithers/ui`)
+    expect(committed === contents ? "current" : `${path} is stale: run \`node --import=vibelang/register scripts/build-views.mjs\` in packages/smithers/ui`)
       .toBe("current");
   }
 }, 60_000);

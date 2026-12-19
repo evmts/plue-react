@@ -837,7 +837,7 @@ is near the screen.
 | `loadPresentationBundle()` | `Promise<string>`: the presentation bundle a `PresentationRealm` loads, imported on first use |
 | `presentationComponents`, `presentationComponentNames` | the presentation subset, by the name a view imports, and its sorted names |
 
-`node scripts/build-views.mjs` regenerates `frameRuntime` and the presentation
+`node --import=vibelang/register scripts/build-views.mjs` regenerates `frameRuntime` and the presentation
 bundle; `tests/views-generated.test.ts` fails while either is stale.
 
 ## Templates: forms and issues
