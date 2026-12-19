@@ -117,6 +117,7 @@ import { run as runTryCatchFinally } from "./live/try-catch-finally.ts"
 import { run as runRetryWithBackoff } from "./live/retry-with-backoff.ts"
 import { run as runTimeoutAndFallback } from "./live/timeout-and-fallback.ts"
 import { run as runSubflow } from "./live/subflow.ts"
+import { run as runContinueAsNew } from "./live/continue-as-new.ts"
 import { run as quorum } from "./live/quorum-k-of-n-join.ts"
 import { run as hedge } from "./live/hedging-first-to-succeed.ts"
 import { run as race } from "./live/race-first-to-settle.ts"
@@ -126,6 +127,7 @@ export async function runCatalog(id, input, signal) {
   const request = liveRequest(id, input)
   signal?.throwIfAborted()
   switch (request.id) {
+    case "continue-as-new": return runContinueAsNew(request.input, signal)
     case "subflow": return runSubflow(request.input, signal)
     case "timeout-and-fallback": return runTimeoutAndFallback(request.input, signal)
     case "retry-with-backoff": return runRetryWithBackoff(request.input, signal)
