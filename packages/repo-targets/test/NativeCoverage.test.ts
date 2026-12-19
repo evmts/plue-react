@@ -6,6 +6,32 @@ import { dirname, join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { expect, it } from "vitest"
 
+// Vitest can write C:/... where node:path on Windows joins with backslashes.
+// Match the complete real path. Two entries for one file would split its counters.
+const coverageKey = (keys: ReadonlyArray<string>, path: string) => {
+  const normalize = (name: string) =>
+    /^[a-z]:[\\/]/i.test(name) ? name[0]!.toUpperCase() + name.slice(1).replaceAll("\\", "/") : name
+  const expected = normalize(path)
+  const matches = keys.filter((key) => normalize(key) === expected)
+  expect(matches, path).toHaveLength(1)
+  return matches[0]!
+}
+
+const coverageFor = (root: string) => {
+  const report = JSON.parse(readFileSync(join(root, "coverage/coverage-final.json"), "utf8"))
+  return (file: string) => report[coverageKey(Object.keys(report), join(root, file))]
+}
+
+it("matches one native coverage entry across Windows separators without merging files", () => {
+  const path = "d:\\work\\native.ts"
+  const key = "D:/work/native.ts"
+  expect(coverageKey(["D:/other/native.ts", key], path)).toBe(key)
+  expect(coverageKey([path], key)).toBe(path)
+  expect(() => coverageKey([key, path], path)).toThrow()
+  expect(() => coverageKey(["D:/other/native.ts"], path)).toThrow()
+  expect(() => coverageKey(["/work/a/b.ts"], "/work/a\\b.ts")).toThrow()
+})
+
 it("does not credit native tsx copies with Vite-transformed coverage", () => {
   // Coverage filenames use real paths, including through macOS TMPDIR aliases.
   const root = realpathSync(mkdtempSync(join(tmpdir(), "vitest-native-coverage-")))
@@ -53,9 +79,9 @@ it("executes native copies alongside one Vite copy", async () => {
       stdio: "pipe",
       env: { ...process.env, FORCE_COLOR: "0" }
     })
-    const coverage = JSON.parse(readFileSync(join(root, "coverage/coverage-final.json"), "utf8"))
+    const coverage = coverageFor(root)
     for (const name of ["native", "mixed", "plain"]) {
-      const file = coverage[join(root, name + (name === "plain" ? ".cjs" : ".ts"))]
+      const file = coverage(name + (name === "plain" ? ".cjs" : ".ts"))
       expect(file, name).toBeDefined()
       const functions = Object.entries(file.fnMap) as Array<[string, { loc: { start: { line: number } } }]>
       const never = functions.find(([, fn]) => fn.loc.start.line === 1)
@@ -128,8 +154,8 @@ it("takes one arm here and the other in a tsx child", () => {
       stdio: "pipe",
       env: { ...process.env, FORCE_COLOR: "0" }
     })
-    const coverage = JSON.parse(readFileSync(join(root, "coverage/coverage-final.json"), "utf8"))
-    let file = coverage[join(root, "declaration.ts")]
+    const coverage = coverageFor(root)
+    let file = coverage("declaration.ts")
     const hits = (line: number) =>
       (Object.entries(file.statementMap) as Array<[string, { start: { line: number } }]>)
         .filter(([, location]) => location.start.line === line).map(([id]) => file.s[id])
@@ -148,7 +174,7 @@ it("takes one arm here and the other in a tsx child", () => {
     expect(calls(7), "called in both").toEqual([2])
     expect(calls(3), "uncalled function").toEqual([0])
     expect(hits(4), "uncalled body").toEqual([0])
-    file = coverage[join(root, "only.ts")]
+    file = coverage("only.ts")
     expect(calls(1), "child-only call").toEqual([1])
     expect(calls(2), "child-only uncalled function").toEqual([0])
     expect(hits(3), "child-only statement").toEqual([1])
@@ -210,8 +236,8 @@ it("writes plainly here and through sinks in a tsx child", () => {
       stdio: "pipe",
       env: { ...process.env, FORCE_COLOR: "0" }
     })
-    const coverage = JSON.parse(readFileSync(join(root, "coverage/coverage-final.json"), "utf8"))
-    const file = coverage[join(root, "writer.ts")]
+    const coverage = coverageFor(root)
+    const file = coverage("writer.ts")
     const arms = (line: number) =>
       (Object.entries(file.branchMap) as Array<[string, { loc: { start: { line: number } } }]>)
         .filter(([, branch]) => branch.loc.start.line === line).map(([id]) => file.b[id])
@@ -272,8 +298,8 @@ it("calls one function here and another in a native child", () => {
       stdio: "pipe",
       env: { ...process.env, FORCE_COLOR: "0" }
     })
-    const coverage = JSON.parse(readFileSync(join(root, "coverage/coverage-final.json"), "utf8"))
-    const file = coverage[join(root, "shared.js")]
+    const coverage = coverageFor(root)
+    const file = coverage("shared.js")
     const hits = (line: number) =>
       (Object.entries(file.statementMap) as Array<[string, { start: { line: number } }]>)
         .filter(([, location]) => location.start.line === line).map(([id]) => file.s[id])
