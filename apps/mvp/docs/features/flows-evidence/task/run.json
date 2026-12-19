@@ -1,0 +1,29 @@
+{
+  "flow": "Task",
+  "status": "Completed · This browser",
+  "events": [
+    {
+      "index": 0,
+      "name": "Start",
+      "status": "done",
+      "text": "#4B73FF"
+    },
+    {
+      "index": 1,
+      "name": "Decode color",
+      "status": "done",
+      "text": "This browser · 1eb02e51-909d-4980-b15e-45d63589fe28"
+    },
+    {
+      "index": 2,
+      "name": "Typed output",
+      "status": "done",
+      "text": "{\"red\":75,\"green\":115,\"blue\":255}"
+    }
+  ],
+  "receipt": {
+    "host": "browser",
+    "executionId": "1eb02e51-909d-4980-b15e-45d63589fe28",
+    "result": "{\"red\":75,\"green\":115,\"blue\":255}"
+  }
+}

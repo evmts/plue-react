@@ -12,7 +12,9 @@ export const definitions = [
   { id: "branch", name: "Branch", label: "Publication date (YYYY-MM-DD)", maxLength: 2048,
     sample: "2028-02-29" },
   { id: "loop", name: "Loop", label: "Draft and word limit (JSON)", maxLength: 2048,
-    sample: "{\"draft\":\"We really just need clearer notes.\",\"limit\":4}" }
+    sample: "{\"draft\":\"We really just need clearer notes.\",\"limit\":4}" },
+  { id: "task", name: "Task", label: "Hex color (#RRGGBB)", maxLength: 32,
+    sample: "#4B73FF" }
 ]
 
 export function liveRequest(id, input) {

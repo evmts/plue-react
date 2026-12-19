@@ -1165,3 +1165,15 @@ test("offline catalog · Loop", async t => {
   await page.waitForFunction(() => document.querySelector("#run-status").textContent === "Limit reached · This browser")
   assert.match(await page.locator("#trace").textContent(), /Limit reached · 2 words/)
 })
+
+test("offline catalog · Task", async t => {
+  const page = await open(t)
+  await page.goto(new URL("/?pattern=task", url).href)
+  await page.waitForFunction(() => document.querySelector("#name").value === "Task")
+  await action(page, "play")
+  await page.waitForSelector('#run-setup[data-runtime="ready"]')
+  await page.context().setOffline(true)
+  await page.locator("#start-run").click()
+  await page.waitForFunction(() => document.querySelector("#run-status").textContent === "Completed · This browser")
+  assert.equal(await page.locator("#trace details:last-child div").textContent(), "{\"red\":75,\"green\":115,\"blue\":255}")
+})
