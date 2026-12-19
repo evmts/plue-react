@@ -202,6 +202,7 @@ export class SessionCore {
     if (!record) throw makeError("unauthorized", "Invalid or expired session.")
     const nextSecret = generateSecret()
     record.mcpTokenHash = await sha256Hex(nextSecret)
+    record.lastAgentActivityAt = null
     record.expiresAt = Date.now() + SESSION_TTL_MS
     await this.saveRecord(record)
     if (this.storage.setAlarm) await this.storage.setAlarm(record.expiresAt)

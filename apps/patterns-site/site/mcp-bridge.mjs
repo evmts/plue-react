@@ -17,69 +17,40 @@ export function mcpSnippet(clientId, origin, session) {
   const token = session?.mcpToken || null
   const sessionUrl = session?.mcpSessionUrl || (token ? `${cleanOrigin}/mcp/s/${token}` : endpoint)
 
-  if (!token) {
-    const headlessUrl = endpoint
-    switch (clientId) {
-      case "claude":
-        return {
-          note: "Headless mode: browse all 208 patterns, generate workflows, and export SKILL.md without a live browser session.",
-          code: `claude mcp add patterns --transport http ${headlessUrl}`
-        }
-      case "agy":
-        return {
-          note: "Compose and export workflows without a browser session.",
-          code: `agy mcp add --type http patterns ${headlessUrl}`
-        }
-      case "codex":
-        return {
-          note: "Compose and export workflows without a browser session.",
-          code: `codex mcp add patterns --url ${headlessUrl}`
-        }
-      case "cursor":
-        return {
-          note: "Add to .cursor/mcp.json for headless access to Smithers Flows.",
-          code: JSON.stringify({ mcpServers: { patterns: { url: headlessUrl } } }, null, 2)
-        }
-      default:
-        return {
-          note: "Streamable HTTP MCP 2025-11-25 (headless).",
-          code: `Endpoint: ${headlessUrl}\nProtocol: Streamable HTTP JSON-RPC 2.0 (POST)`
-        }
-    }
-  }
-
   switch (clientId) {
     case "claude":
       return {
-        note: "Run once in your terminal. Claude Code will inspect and edit this live canvas and control the studio UI.",
-        code: `claude mcp add patterns --transport http ${endpoint} --header "Authorization: Bearer ${token}"`
+        note: "Run this command for Claude Code.",
+        code: `claude mcp add patterns --transport http ${endpoint}` + (token ? ` --header "Authorization: Bearer ${token}"` : "")
       }
     case "agy":
       return {
-        note: "Run once in your terminal. Antigravity connects directly to this live Smithers Flows tab.",
+        note: "Run this command for Antigravity.",
         code: `agy mcp add --type http patterns ${sessionUrl}`
       }
     case "codex":
       return {
-        note: "Run once in your terminal. Codex connects directly to this live Smithers Flows tab.",
+        note: "Run this command for Codex.",
         code: `codex mcp add patterns --url ${sessionUrl}`
       }
     case "cursor":
       return {
-        note: "Add to .cursor/mcp.json to connect Cursor to this live Smithers Flows tab.",
+        note: "Merge this configuration into .cursor/mcp.json.",
         code: JSON.stringify({
           mcpServers: {
             patterns: {
               url: endpoint,
-              headers: { Authorization: `Bearer ${token}` }
+              headers: token ? { Authorization: `Bearer ${token}` } : undefined
             }
           }
         }, null, 2)
       }
     default:
       return {
-        note: "Streamable HTTP MCP 2025-11-25. Use Authorization: Bearer or the session URL. Headless endpoint is also available at " + endpoint + ".",
-        code: `Endpoint:    ${endpoint}\nHeader:      Authorization: Bearer ${token}\nSession URL: ${sessionUrl}`
+        note: "Use Streamable HTTP MCP.",
+        code: token
+          ? `Endpoint:    ${endpoint}\nHeader:      Authorization: Bearer ${token}\nSession URL: ${sessionUrl}`
+          : `Endpoint: ${endpoint}\nProtocol: Streamable HTTP JSON-RPC 2.0 (POST)`
       }
   }
 }
@@ -134,8 +105,7 @@ function readClaimFromLocation() {
 }
 
 export function connectPanel(state, clientId = "claude") {
-  const { status, session, error, lastAgentActivityAt } = state
-  const snippet = mcpSnippet(clientId, location.origin, session)
+  const { status, session, error, agentConnected } = state
   const tabs = MCP_CLIENTS.map(({ id, label }) =>
     `<button class="${id === clientId ? "current" : ""}" data-action="mcp-client-${id}">${esc(label)}</button>`
   ).join("")
@@ -146,7 +116,7 @@ export function connectPanel(state, clientId = "claude") {
     badgeText = "Connecting live session…"
     badgeClass = "connecting"
   } else if (status === "connected") {
-    badgeText = lastAgentActivityAt ? "Agent active on this tab" : "Live session ready · Waiting for agent"
+    badgeText = agentConnected ? "Agent connected" : "Waiting for agent"
     badgeClass = "live"
   } else if (status === "unavailable") {
     badgeText = "Live session bridge unavailable on this static host"
@@ -157,18 +127,28 @@ export function connectPanel(state, clientId = "claude") {
   }
 
   const actions = session
-    ? `${session.mcpToken ? `<button class="btn" data-action="copy" title="Copy">${icon("copy")}Copy</button>` : ""}
-       <button class="btn" data-action="mcp-rotate" title="Generate a fresh MCP token">${icon("refresh")}New token</button>
+    ? `<button class="btn" data-action="mcp-rotate" title="Generate a fresh MCP token">${icon("refresh")}New token</button>
        <button class="btn danger" data-action="mcp-disconnect" title="Disconnect and revoke this session">Disconnect</button>`
-    : `<button class="btn" data-action="copy" title="Copy">${icon("copy")}Copy</button>
-       <button class="btn primary" data-action="mcp-reconnect">${icon("plug")}Start live session</button>`
+    : `<button class="btn" data-action="mcp-reconnect">${icon("plug")}Start live session</button>`
 
-  return `<div class="heading"><h2>Connect agent (MCP)</h2><button data-action="close" title="Close" aria-label="Close">${icon("close")}</button></div>
-    <div class="mcp-status ${badgeClass}"><span class="dot" aria-hidden="true"></span><span>${esc(badgeText)}</span></div>
+  const heading = `<div class="heading"><h2>Connect agent (MCP)</h2><button data-action="close" title="Close" aria-label="Close">${icon("close")}</button></div>
+    <div class="mcp-status ${badgeClass}" role="status"><span class="dot" aria-hidden="true"></span><span>${esc(badgeText)}</span></div>`
+  if (!session && status === "connecting") return heading
+  if (session && !session.mcpToken) return `${heading}<div class="foot">${actions}</div>`
+
+  const { note, code } = mcpSnippet(clientId, location.origin, session)
+  const prompt = session
+    ? `Connect to this Smithers Flows tab via MCP. Keep the token private. ${note}\n\n${code}\n\nCall get_studio_state to confirm the connection and tell me the flow name. Ask before editing or running the flow.`
+    : `Set up the headless Smithers Flows MCP server. ${note}\n\n${code}\n\nCall list_patterns to confirm the connection.`
+  return `${heading}
     <div class="tabs">${tabs}</div>
-    <p>${esc(snippet.note)}</p>
-    <pre tabindex="0">${esc(snippet.code)}</pre>
-    <p class="muted mcp-caps">Ask your agent to use <code>author_flow</code> to build a workflow in JavaScript. Have it show you the draft before applying it to this canvas. Connected agents can also edit and run flows. Undo restores the previous draft.</p>
+    <p class="mcp-instruction">Copy the prompt and paste it into your coding agent.</p>
+    <p>${session ? "Only share it with a trusted agent. The token lets it edit and run this flow." : "Headless mode gives your agent access to the catalog without connecting to this tab."}</p>
+    <button class="btn primary" data-action="copy" title="Copy prompt">${icon("copy")}Copy prompt</button>
+    <details>
+      <summary>View prompt</summary>
+      <pre tabindex="0">${esc(prompt)}</pre>
+    </details>
     <div class="foot">${actions}</div>`
 }
 
@@ -186,7 +166,10 @@ export function createMcpBridge(controller, onStatusChange) {
   let closingIntentionally = false
 
   function snapshot() {
-    return { status, session, error, lastAgentActivityAt, connected: status === "connected" }
+    // An agent-created tab is already paired. Browser-created tabs wait for the first tool call.
+    const connected = status === "connected"
+    const agentConnected = connected && Boolean(lastAgentActivityAt || session?.mcpToken === null)
+    return { status, session, error, lastAgentActivityAt, connected, agentConnected }
   }
 
   function emitStatus() {
@@ -244,7 +227,7 @@ export function createMcpBridge(controller, onStatusChange) {
       if (msg.type === "ready") {
         retryAttempt = 0
         status = "connected"
-        lastAgentActivityAt = msg.lastAgentActivityAt ?? lastAgentActivityAt
+        lastAgentActivityAt = msg.lastAgentActivityAt ?? null
         if (msg.syncFlow) {
           controller.applySyncedFlow(msg.syncFlow, msg.syncSelectedNodeIndex ?? null)
         }
@@ -291,6 +274,7 @@ export function createMcpBridge(controller, onStatusChange) {
       if (closingIntentionally) return
       if (event.code === 4000 || event.code === 4001 || event.code === 4003) {
         session = null
+        lastAgentActivityAt = null
         writeStoredSession(null)
         status = "idle"
         error = event.code === 4003 ? "Session expired." : null
@@ -340,6 +324,7 @@ export function createMcpBridge(controller, onStatusChange) {
         return null
       }
       const created = await response.json()
+      lastAgentActivityAt = null
       session = created
       writeStoredSession(session)
       openSocket()
@@ -372,6 +357,7 @@ export function createMcpBridge(controller, onStatusChange) {
       return createSession()
     }
     const rotated = await response.json()
+    lastAgentActivityAt = null
     session = {
       ...session,
       mcpToken: rotated.mcpToken,

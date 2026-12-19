@@ -61,6 +61,9 @@ export function skillFiles({ current, load, modal, popup, notify, reportIssue })
       button.innerHTML = icon("check") + "Copied"
     } catch {
       if (!pre.isConnected) return
+      const details = pre.closest("details")
+      if (details) details.open = true
+      pre.focus()
       getSelection().selectAllChildren(pre)
       button.innerHTML = icon("copy") + "Press ⌘/Ctrl+C"
     }

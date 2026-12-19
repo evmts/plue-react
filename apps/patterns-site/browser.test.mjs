@@ -824,7 +824,7 @@ test("topic, trigger, category and search compose, copy a permalink and reset on
 
 test("headers, controls and dialogs fit narrow and wide screens in both themes", async t => {
   const page = await open(t)
-  for (const width of [1400, 1100, 980, 390, 320]) {
+  for (const width of [1400, 1100, 980, 471, 390, 320]) {
     await page.setViewportSize({ width, height: width < 600 ? 680 : 880 })
     for (const colorScheme of ["light", "dark"]) {
       await page.emulateMedia({ colorScheme })
@@ -842,6 +842,7 @@ test("headers, controls and dialogs fit narrow and wide screens in both themes",
         assert.deepEqual(overflow, [0, 0], selector + " at " + width + " in " + colorScheme)
       }
       await check("#top")
+      assert.match(await page.locator('[data-action="connect"]').innerText(), /MCP/)
       const header = await page.locator("#top").boundingBox()
       const name = await page.locator("#name").boundingBox()
       assert.ok(name.y + name.height <= header.height)

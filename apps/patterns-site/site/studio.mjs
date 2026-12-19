@@ -237,11 +237,15 @@ function refreshConnectDialog(state = mcpBridge?.getState()) {
   if (!state) return
   const btn = $('[data-action="connect"]')
   if (btn) {
-    btn.classList.toggle("connected", state.connected)
-    btn.title = state.connected ? "Agent MCP session active" : "Connect agent (MCP)"
+    btn.classList.toggle("primary", !state.agentConnected)
+    btn.classList.toggle("connected", state.agentConnected)
+    btn.title = state.agentConnected ? "MCP agent connected" : "Connect MCP to your agent"
+    btn.setAttribute("aria-label", btn.title)
   }
   if (popup.open && popup.classList.contains("connect")) {
+    const focusedAction = document.activeElement?.dataset.action
     popup.innerHTML = connectPanel(state, mcpClient)
+    if (focusedAction) popup.querySelector(`[data-action="${focusedAction}"]`)?.focus()
   }
 }
 

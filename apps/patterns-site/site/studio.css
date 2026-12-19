@@ -175,7 +175,8 @@ dialog {
   box-shadow: 0 12px 64px #12241826; max-width: min(94vw, 720px); max-height: 90dvh; width: 395px;
 }
 dialog::backdrop { background: #0b241840; backdrop-filter: blur(3px) }
-dialog.preview, dialog.connect { width: 710px }
+dialog.preview { width: 710px }
+dialog.connect { width: 540px }
 dialog.picker { width: 330px }
 .options { gap: 9px }
 .options button { justify-content: flex-start; height: 45px; gap: 12px }
@@ -436,8 +437,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); 
   #library:not(.open) { display: none }
   #library { position: absolute; inset: 0 auto 0 0; width: min(290px, 92vw); box-shadow: 5px 0 25px #20382816 }
   .narrow { display: inline-flex !important }
+}
+@media (max-width: 1020px) {
   .brand { flex: 0; padding-left: 12px }
-  .brand span, [data-action=preview] span, [data-action=connect] span { display: none }
+  .brand span, [data-action=preview] span { display: none }
   #top .btn { padding-inline: 9px }
 }
 @media (max-width: 640px) {
@@ -460,9 +463,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); 
   .tools button[data-action=new] span { display: none }
   .tools .btn { padding-inline: 8px }
   dialog { padding: 16px }
-}
-@media (max-width: 385px) {
-  #top .primary span { display: none }
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -543,11 +543,11 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
 @media (max-width: 760px) {
   [data-action=play] span { display: none }
 }
-@media (max-width: 470px) {
+@media (max-width: 500px) {
   #top { gap: 4px; padding-inline: 10px }
   #top .brand svg { width: 74px }
   #top .btn { padding-inline: 6px; gap: 5px }
-  #top .primary span { display: none }
+  #top [data-action=export] span { display: none }
   .history button[title] { min-width: 28px }
 }
 @media (max-width: 375px) {
@@ -719,6 +719,13 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
   .named-inputs small, .foot [role=alert], #trace [data-status=failed] small { color: #f29a90 }
 }
 [data-action=connect] { position: relative }
+[data-action=connect].connected .connect-label { display: none }
+@media (max-width: 850px) {
+  .connect-label { display: none }
+}
+@media (max-width: 420px) {
+  #top [data-action=connect] svg { display: none }
+}
 [data-action=connect].connected { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)) }
 [data-action=connect].connected::after {
   content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
@@ -732,5 +739,9 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
 .mcp-status.live { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)) }
 .mcp-status.live .dot { background: var(--accent) }
 .mcp-status.connecting .dot { background: #ab7410 }
-.connect .mcp-caps { margin-top: 12px }
-.connect .foot .danger { margin-right: auto }
+.connect .tabs { flex-wrap: wrap; row-gap: 0 }
+.connect .mcp-instruction { color: var(--ink); font-weight: 600; font-size: 15px; text-wrap: balance; margin-bottom: 4px }
+.connect [data-action=copy] { margin-block: 16px 12px; width: 100% }
+.connect summary { cursor: pointer; color: var(--accent); font-weight: 550; font-size: 13px; padding-block: 4px }
+.connect pre { max-height: 32dvh; margin-bottom: 0 }
+.connect .foot { border-top: 1px solid var(--line); padding-top: 16px; justify-content: space-between }

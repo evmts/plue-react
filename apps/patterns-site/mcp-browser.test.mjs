@@ -197,14 +197,30 @@ test("agent connects to live browser studio via MCP, authors workflows, controls
   await page.goto(host.url)
   await page.waitForSelector("#world .node")
 
-  // User clicks MCP in top bar to start a live session.
-  await page.locator('[data-action="connect"]').click()
+  // Opening a session alone does not mean the agent has connected.
+  const connect = page.locator('[data-action="connect"]')
+  const setup = page.locator('[data-action="connect"].primary')
+  assert.ok(await setup.isVisible())
+  assert.equal(await connect.innerText(), "Connect MCP")
+  await connect.click()
   await page.locator("#popup.connect .mcp-status.live").waitFor()
-  assert.ok(await page.locator('[data-action="connect"].connected').isVisible())
-
-  const snippet = await page.locator("#popup.connect pre").textContent()
+  assert.ok(await setup.isVisible())
+  const prompt = page.locator("#popup.connect pre")
+  assert.ok(await prompt.isHidden())
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+  await page.getByRole("button", { name: "Copy prompt" }).click()
+  await page.getByRole("button", { name: "Copied" }).waitFor()
+  const snippet = await page.evaluate(() => navigator.clipboard.readText())
+  assert.ok(snippet.includes("get_studio_state"))
+  assert.ok(await prompt.isHidden())
+  const toggle = page.locator("#popup.connect summary")
+  await toggle.press("Enter")
+  assert.ok(await prompt.isVisible())
+  assert.ok(await prompt.textContent() === snippet)
+  await toggle.press("Space")
+  assert.ok(await prompt.isHidden())
   const tokenMatch = snippet.match(/Bearer (pms_[a-f0-9]{24}\.[A-Za-z0-9_-]+)/)
-  assert.ok(tokenMatch, "Expected Bearer token in Claude Code snippet: " + snippet)
+  assert.ok(tokenMatch, "Expected Bearer token in Claude Code prompt")
   const token = tokenMatch[1]
 
   // Switch client tabs in the Connect dialog and verify Antigravity snippet shows /mcp/s/<token>.
@@ -216,6 +232,8 @@ test("agent connects to live browser studio via MCP, authors workflows, controls
   const state = await callTool(host.url, "get_studio_state", {}, { token })
   assert.equal(state.isError, false)
   assert.equal(state.payload.browserConnected, true)
+  assert.ok(await page.locator('[data-action="connect"].connected').isVisible())
+  assert.ok(await setup.isHidden())
   assert.equal(state.payload.name, "Pull request review")
 
   const program = { code: 'return flow("Evidence", ["Logs", "Tests"].map(name => block("agent", name)))' }
@@ -291,6 +309,8 @@ test("agent connects to live browser studio via MCP, authors workflows, controls
   }, token)
   const newToken = (await page.locator("#popup.connect pre").textContent()).match(/Bearer (pms_[a-f0-9]{24}\.[A-Za-z0-9_-]+)/)[1]
   assert.notEqual(newToken, token)
+  assert.ok(await setup.isVisible())
+  assert.ok(await prompt.isHidden())
 
   const staleRes = await mcpCall(host.url, "ping", {}, { token })
   assert.equal(staleRes.status, 401)
@@ -304,6 +324,26 @@ test("agent connects to live browser studio via MCP, authors workflows, controls
   await page.waitForFunction(() => !document.querySelector('[data-action="connect"]')?.classList.contains("connected"))
   const afterDisconnect = await mcpCall(host.url, "ping", {}, { token: newToken })
   assert.equal(afterDisconnect.status, 401)
+  assert.ok(await setup.isVisible())
+})
+
+test("on mobile, clipboard denial opens and selects the chosen MCP prompt", async t => {
+  const page = await browser.newPage({ viewport: { width: 320, height: 640 }, colorScheme: "dark" })
+  t.after(() => page.close())
+  await page.context().grantPermissions([])
+  await page.goto(host.url)
+  await page.locator('[data-action="connect"]').click()
+  await page.locator("#popup.connect .mcp-status.live").waitFor()
+  const prompt = page.locator("#popup.connect pre")
+  for (const [client, match] of [["cursor", ".cursor/mcp.json"], ["http", "Streamable HTTP"], ["codex", "codex mcp add"]]) {
+    await page.locator(`[data-action="mcp-client-${client}"]`).click()
+    assert.ok(await prompt.isHidden())
+    assert.ok((await prompt.textContent()).includes(match))
+  }
+  await page.getByRole("button", { name: "Copy prompt" }).click()
+  await prompt.waitFor()
+  assert.ok(await prompt.evaluate(el => getSelection().toString() === el.textContent))
+  assert.ok(await page.locator("#popup").evaluate(el => el.scrollWidth <= el.clientWidth))
 })
 
 test("agent-first create_studio_session opens preloaded workflow in browser and drives a live playback run via MCP", async t => {

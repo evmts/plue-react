@@ -41,7 +41,13 @@ shared flows. Opening a link preserves the local draft until an edit.
 
 ## Build with code
 
-Connect a coding agent with **MCP**. Both the headless endpoint and a live
+Choose **Connect MCP** (**MCP** on small screens), select your coding agent,
+then choose **Copy prompt** and paste it into the agent’s chat. **View prompt**
+reveals the full instructions and private token. Only share it with an agent
+you trust to edit and run this flow. The button stays highlighted until the
+agent uses the session. **New token** invalidates the previous prompt.
+
+Both the headless endpoint and a live
 session offer `author_flow`. It runs JavaScript in a fresh QuickJS realm with
 no host tools. Return a draft built with `flow(name, steps, trigger?)` and
 `block(kind, name, fields?)`. Use `list_block_types` to inspect fields.
