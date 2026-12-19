@@ -98,7 +98,7 @@ frame.onload = () => {
   const doc = frame.contentDocument
   if (!doc?.body) return
   if (doc.body.dataset.sample === "buttons") {
-    doc.addEventListener("click", event => {
+    doc.addEventListener("click", (event) => {
       const button = event.target.closest("button")
       if (button) doc.querySelector("output").textContent = button.textContent + " selected"
     })

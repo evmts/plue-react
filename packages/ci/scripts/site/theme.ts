@@ -1,4 +1,4 @@
-import { paperTokens, type PaperRole } from "@smthrs/ui/design"
+import { type PaperRole, paperTokens } from "@smthrs/ui/design"
 
 const { light, dark, common } = paperTokens
 const scope = ":where(.home, .guide, .ci, .response, .lab)"
