@@ -1,0 +1,13 @@
+import { Html, HtmlServer } from "@effect/ui/html"
+import type { View } from "@effect/ui"
+
+/** Static documentation and previews. Interactive clients use the same builders in their view. */
+export effect function renderPaper(view: (h: Html.H<never>) => View.Content<never>) {
+  const page = Html.component({ name: "Paper", model: Schema.Struct({}), message: Schema.Never }).make({
+    init: () => ({}),
+    update: $ => $.model,
+    view: h => h.main.class("sm-paper sm-grid").children(view(h))
+  })
+  const result = try HtmlServer.renderToHtml(page, {}, { static: true })
+  return result.html
+}

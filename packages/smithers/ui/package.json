@@ -7,7 +7,9 @@
   "private": true,
   "description": "Shared shadcn-anatomy component library for Smithers UIs. Radix primitives + CVA variant APIs styled with the ui-styleguide theme tokens, shipped as CSS-in-TS strings so components bundle through the gateway's Bun.build and follow light/dark (prefers-color-scheme and data-theme) with zero configuration.",
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./design/paper.css"
+  ],
   "exports": {
     "./markdown": {
       "types": "./src/primitives/markdown.tsx",
@@ -104,16 +106,23 @@
     "./adapters/code-editor": {
       "types": "./src/adapters/code-editor/index.tsx",
       "default": "./src/adapters/code-editor/index.tsx"
-    }
+    },
+    "./design": "./src/design/tokens.ts",
+    "./design.css": "./design/paper.css",
+    "./effect": "./src/design/effect.ts",
+    "./effect/server": "./src/design/server.vibe"
   },
   "files": [
-    "src/"
+    "src/",
+    "design/"
   ],
   "scripts": {
     "check": "vibelang -p tsconfig.json --noEmit && vibelang -p tsconfig.test.json --noEmit",
     "test": "bun test tests",
     "screenshots:timeline": "bun tests/timeline-screenshots.browser.ts",
-    "test:browser": "bun test browser"
+    "test:browser": "bun test browser",
+    "design:build": "node design/build.mjs",
+    "design:check": "node design/build.mjs --check"
   },
   "dependencies": {
     "@smthrs/ui-css": "workspace:*",
@@ -140,7 +149,8 @@
     "yjs": "13.6.33",
     "@lezer/highlight": "1.2.5",
     "y-protocols": "1.0.7",
-    "@smthrs/views": "workspace:*"
+    "@smthrs/views": "workspace:*",
+    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@e0ea92fc40"
   },
   "peerDependencies": {
     "react": "^19.2.8",
@@ -165,6 +175,7 @@
     "quickjs-emscripten-core": "0.32.0",
     "happy-dom": "21.0.4",
     "vibelang": "0.0.13",
-    "vibelang-unplugin": "0.0.13"
+    "vibelang-unplugin": "0.0.13",
+    "tailwindcss": "4.3.3"
   }
 }

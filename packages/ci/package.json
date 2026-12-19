@@ -115,6 +115,7 @@
     "vibelang": "0.0.13",
     "vibelang-vite": "0.0.13",
     "vitest": "5.0.0",
+    "@smthrs/ui": "workspace:*",
     "@smthrs/fuzz": "workspace:*"
   },
   "smthrs": {

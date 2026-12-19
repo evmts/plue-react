@@ -1,36 +1,13 @@
 /** @jsxImportSource react */
 import { cloneElement, isValidElement, type ComponentProps, type KeyboardEvent, type MouseEvent, type ReactElement } from "react";
-import { cva, type VariantProps } from "class-variance-authority";
+import type { VariantProps } from "class-variance-authority";
 import { Slot } from "radix-ui";
 import { cn } from "@smthrs/ui-css";
 import { LoadingBar } from "./loading";
 import { useInjectUiCss } from "./styles";
 
-export const buttonVariants = cva("sui-button", {
-  variants: {
-    variant: {
-      /** The house primary recipe: tinted brand surface + brand text. */
-      default: "sui-button-default",
-      /** shadcn's filled look: solid brand background. */
-      solid: "sui-button-solid",
-      secondary: "sui-button-secondary",
-      outline: "sui-button-outline",
-      ghost: "sui-button-ghost",
-      destructive: "sui-button-destructive",
-      link: "sui-button-link",
-    },
-    size: {
-      sm: "sui-button-sm",
-      default: "",
-      lg: "sui-button-lg",
-      icon: "sui-button-icon-size",
-    },
-  },
-  defaultVariants: {
-    variant: "default",
-    size: "default",
-  },
-});
+import { buttonVariants } from "./design/variants";
+export { buttonVariants };
 
 export type ButtonProps = ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {

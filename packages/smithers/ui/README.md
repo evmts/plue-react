@@ -1,5 +1,10 @@
 # @smthrs/ui
 
+[Smithers Paper](design/README.md) provides scoped Tailwind CSS, typed tokens,
+Effect UI components and static exports for docs. Existing React hosts can opt
+in on a single surface.
+
+
 **Documentation:** https://ui.smithers.sh
 
 Shared component library for Smithers UIs: shadcn component anatomy (compound

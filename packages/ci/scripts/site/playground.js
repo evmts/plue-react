@@ -44,7 +44,7 @@ function size(device) {
 function showTokens() {
   const doc = frame.contentDocument
   if (!doc?.body) return
-  const css = frame.contentWindow.getComputedStyle(doc.body)
+  const css = frame.contentWindow.getComputedStyle(doc.querySelector(".sm-paper") ?? doc.body)
   for (const button of doc.querySelectorAll("[data-token]")) {
     button.lastElementChild.textContent = css.getPropertyValue(button.dataset.token).trim()
   }
@@ -97,9 +97,29 @@ function preview() {
 frame.onload = () => {
   const doc = frame.contentDocument
   if (!doc?.body) return
+  if (doc.body.dataset.sample === "buttons") {
+    doc.addEventListener("click", event => {
+      const button = event.target.closest("button")
+      if (button) doc.querySelector("output").textContent = button.textContent + " selected"
+    })
+  }
+  if (doc.body.dataset.sample === "paper") {
+    const form = doc.querySelector("form")
+    const input = form.elements.namedItem("branch")
+    const clear = () => {
+      input.removeAttribute("aria-invalid")
+      input.removeAttribute("aria-describedby")
+      doc.querySelector(".sm-error")?.remove()
+    }
+    input.addEventListener("input", clear)
+    form.addEventListener("reset", clear)
+  }
   doc.addEventListener("submit", (event) => {
     event.preventDefault()
-    notify("Valid form · Nothing was sent")
+    if (doc.body.dataset.sample === "paper") {
+      const fields = new FormData(event.target)
+      notify(fields.get("scope") + " checks · " + fields.get("branch") + " · Preview only")
+    } else notify("Valid form · Nothing was sent")
   })
   doc.addEventListener("click", (event) => {
     const link = event.target.closest("a")

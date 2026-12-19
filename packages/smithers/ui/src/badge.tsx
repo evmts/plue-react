@@ -1,29 +1,12 @@
 /** @jsxImportSource react */
 import type { ComponentProps } from "react";
-import { cva, type VariantProps } from "class-variance-authority";
+import type { VariantProps } from "class-variance-authority";
 import { Slot } from "radix-ui";
 import { cn } from "@smthrs/ui-css";
 import { useInjectUiCss } from "./styles";
 
-export const badgeVariants = cva("sui-badge", {
-  variants: {
-    variant: {
-      /** Brand-tinted pill (the styleguide `.pill` recipe). */
-      default: "sui-badge-default",
-      /** Quiet chip on a subtle wash. */
-      secondary: "sui-badge-secondary",
-      outline: "sui-badge-outline",
-      /** Status tints shadcn lacks; StatusPill maps onto these. */
-      success: "sui-badge-success",
-      warning: "sui-badge-warning",
-      destructive: "sui-badge-destructive",
-      muted: "sui-badge-muted",
-    },
-  },
-  defaultVariants: {
-    variant: "default",
-  },
-});
+import { badgeVariants } from "./design/variants";
+export { badgeVariants };
 
 export type BadgeProps = ComponentProps<"span"> &
   VariantProps<typeof badgeVariants> & {

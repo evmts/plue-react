@@ -20,3 +20,14 @@
 @media (max-width: 760px) {
   .specimen .circuit { margin-inline: 0; margin-bottom: 44px }
 }
+body.paper { margin: 0 }
+.paper .sm-paper { display: grid; place-items: center; min-height: 100vh; padding: clamp(12px,5vw,36px); box-sizing: border-box }
+.paper .sm-paper > * { width: min(100%,460px); min-width: 0 }
+.paper .settings { display: grid; gap: 16px }
+.paper .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+.paper .sui-card-description, .paper output { font: 13px var(--sm-mono); color: var(--sm-muted) }
+.paper .swatches { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit,minmax(min(100%,116px),1fr)) }
+.paper .swatches button { text-align: left; display: grid; gap: 4px; background: var(--sm-surface); border: 1px solid var(--sm-line); border-radius: var(--sm-control); padding: 8px; color: inherit; cursor: pointer; font: 12px var(--sm-mono); overflow-wrap: anywhere }
+.paper .swatches button:hover { border-color: var(--sm-brand) }
+.paper .swatches i { height: 28px; box-shadow: inset 0 0 0 1px var(--sm-line); border-radius: 3px }
+.paper .swatches small { color: var(--sm-muted); font-size: 11px }

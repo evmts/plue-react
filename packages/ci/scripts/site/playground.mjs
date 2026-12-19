@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+import { paperExamples, paperSample } from "./playground-paper.mjs"
 import { build as bundle } from "esbuild"
 import { join } from "node:path"
 import { asset, illustrations, renderView, layers, sheet } from "./shell.mjs"
@@ -18,7 +20,8 @@ async function viewer() {
   const result = await bundle({
     entryPoints: [join(import.meta.dirname, "../../../../apps/sh/test/ci/example.ts")],
     bundle: true, minify: true, write: false, outdir: "dist",
-    loader: { ".woff2": "dataurl", ".txt": "dataurl" }
+    define: { "import.meta.env.SH_CLOUD_SALES": "undefined" },
+    loader: { ".svg": "dataurl", ".woff2": "dataurl", ".txt": "dataurl" }
   })
   const file = extension => result.outputFiles.find(item => item.path.endsWith(extension)).text
   return { js: file(".js"), css: file(".css") }
@@ -71,6 +74,7 @@ function catalog(prompt) {
       help: "Sample availability data. Switch between complete, failed and missing checks.",
       variants: { Passing: "passing", Degraded: "degraded", Unknown: "unknown" },
       file: "status.ts", usage: "await renderStatus(snapshot)" },
+    ...paperExamples,
     { id: "prompt", title: "Prompt actions", group: "Interface", icon: "copy",
       help: "Preview or copy the current onboarding prompt. The guide uses a compact panel.",
       variants: { Homepage: "home", Guide: "guide" }, script: "copy",
@@ -102,6 +106,7 @@ function catalog(prompt) {
 }
 
 async function sample(item, value) {
+  if (item.surface === "paper") return paperSample(item, value)
   if (item.id === "run") return { body: '<div id="root"></div>', surface: "run" }
   if (item.id === "replay") {
     await import("vibelang/register")
@@ -200,7 +205,8 @@ export async function playground(prompt, generated) {
   const sheets = Object.fromEntries([...new Set(Object.values(layers).flat())].map(name => [name, sheet(name)]))
   sheets["instrument.css"] += "\n" + repositoryStyles
   const { fonts, tokens, ...styles } = sheets
-  const data = JSON.stringify({ examples, layers, styles, viewer: await viewer(), samples: asset("samples.css") })
+  styles.paper = readFileSync(new URL(import.meta.resolve("@smthrs/ui/design.css")), "utf8")
+  const data = JSON.stringify({ examples, layers: { ...layers, paper: ["fonts", "paper"] }, styles, viewer: await viewer(), samples: asset("samples.css") })
     .replaceAll("<", "\\u003c")
   const html = await renderView("CIPlayground", h => shell(h, items))
   return `<!doctype html>

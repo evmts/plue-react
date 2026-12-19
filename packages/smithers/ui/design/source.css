@@ -1,0 +1,92 @@
+/* Compile only the utilities used below. No preflight or host theme. */
+.sm-paper {
+  background: var(--sm-paper);
+  color: var(--sm-ink);
+  font: 14px/1.5 var(--sm-sans);
+  overflow-wrap: anywhere;
+}
+.sm-paper.sm-grid, .sm-paper .sm-grid {
+  background-image: linear-gradient(var(--sm-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--sm-line) 1px, transparent 1px);
+  background-size: var(--sm-grid) var(--sm-grid);
+}
+.sm-paper :where(code, kbd, pre) { font-family: var(--sm-mono) }
+.sm-paper :focus-visible { outline: 3px solid var(--sm-focus); outline-offset: 3px }
+.sm-paper [data-slot] { @apply box-border min-w-[0px]; }
+.sm-paper .sui-card {
+  @apply grid;
+  gap: 20px; padding: clamp(16px, 4vw, 24px);
+  border: 1px solid var(--sm-line); border-radius: var(--sm-card);
+  background: var(--sm-surface); color: var(--sm-ink);
+  box-shadow: 0 2px 4px #2a32260a, 0 1px 1px #2a322608;
+}
+.sm-paper .sui-card-header {
+  @apply grid items-start;
+  grid-template-columns: minmax(0,1fr) auto; gap: 4px 12px;
+}
+.sm-paper .sui-card-title { margin: 0; font: 580 21px/1.25 var(--sm-sans); letter-spacing: -.035em }
+.sm-paper .sui-card-action { grid-area: 1 / 2; justify-self: end }
+.sm-paper .sui-card-description { grid-column: 1/-1; margin: 0; color: var(--sm-muted) }
+.sm-paper .sui-card-content { @apply grid; gap: 16px }
+.sm-paper .sui-card-footer { @apply flex items-center flex-wrap; gap: 8px }
+.sm-paper .sui-button, .sm-paper .sui-input, .sm-paper .sui-textarea {
+  font: inherit; color: var(--sm-ink); background: var(--sm-surface);
+  border: 1px solid var(--sm-rule); border-radius: var(--sm-control);
+  min-height: 38px; padding: 7px 12px;
+}
+.sm-paper .sui-button {
+  @apply inline-flex items-center justify-center cursor-pointer;
+  font-weight: 540; gap: 8px; text-decoration: none;
+}
+.sm-paper .sui-button-solid, .sm-paper .sui-button-destructive {
+  background: var(--sm-brand); border-color: transparent; color: var(--sm-onBrand);
+}
+.sm-paper .sui-button-destructive { background: var(--sm-danger) }
+.sm-paper .sui-button-default {
+  color: var(--sm-brand); border-color: transparent;
+  background: color-mix(in srgb,var(--sm-surface) 91%,var(--sm-brand));
+}
+.sm-paper .sui-button-secondary { background: var(--sm-wash); border-color: transparent }
+.sm-paper .sui-button-ghost, .sm-paper .sui-button-link { background: transparent; border-color: transparent }
+.sm-paper .sui-button-link { color: var(--sm-brand); text-decoration: underline; text-underline-offset: 3px }
+.sm-paper .sui-button-sm { min-height: 32px; padding: 4px 10px; font-size: 13px }
+.sm-paper .sui-button-lg { min-height: 48px; padding-inline: 20px }
+.sm-paper .sui-button-icon-size { width: var(--sm-target); padding: 0 }
+.sm-paper .sui-button:hover:not(:disabled,[aria-disabled=true]) { box-shadow: inset 0 0 0 2px currentColor }
+.sm-paper :is(.sui-button,.sui-input,.sui-textarea):is(:disabled,[aria-disabled=true]) {
+  @apply cursor-not-allowed; opacity: .58;
+}
+.sm-paper .sui-badge {
+  @apply inline-flex items-center;
+  font: 570 12px/1.5 var(--sm-sans); color: var(--sm-brand);
+  border-radius: 999px; padding: 3px 9px;
+  background: color-mix(in srgb,var(--sm-surface) 92%,currentColor);
+}
+.sm-paper .sui-badge-secondary { color: var(--sm-ink) }
+.sm-paper .sui-badge-muted { color: var(--sm-muted) }
+.sm-paper .sui-badge-outline { color: var(--sm-ink); background: transparent; border: 1px solid var(--sm-line) }
+.sm-paper .sui-badge-success { color: var(--sm-success) }
+.sm-paper .sui-badge-warning { color: var(--sm-warning) }
+.sm-paper .sui-badge-destructive { color: var(--sm-danger) }
+.sm-paper .sm-field { @apply grid; gap: 6px; font-weight: 520 }
+.sm-paper .sui-input, .sm-paper .sui-textarea { width: 100%; font-weight: 400 }
+.sm-paper [aria-invalid=true] { border-color: var(--sm-danger) }
+.sm-paper .sm-error { color: var(--sm-danger); font-size: 13px }
+.sm-paper .sm-segment { @apply flex flex-wrap; border: 0; margin: 0; padding: 4px; background: var(--sm-wash); border-radius: 9px }
+.sm-paper .sm-segment legend { padding: 0 0 6px; font-weight: 520 }
+.sm-paper .sm-segment label { @apply relative grow cursor-pointer text-center; }
+.sm-paper .sm-segment input { @apply absolute inset-[0px] cursor-pointer opacity-0; margin: 0; width: 100%; height: 100% }
+.sm-paper .sm-segment span { @apply block; padding: 7px 10px; border-radius: var(--sm-control) }
+.sm-paper .sm-segment input:checked + span {
+  background: var(--sm-surface); color: var(--sm-brand); font-weight: 600;
+  box-shadow: 0 1px 3px #13262121; outline: 1px solid var(--sm-line);
+}
+.sm-paper .sm-segment input:focus-visible + span { outline: 3px solid var(--sm-focus); outline-offset: 1px }
+@media (forced-colors: active) {
+  .sm-paper .sm-segment input:checked + span { text-decoration: underline }
+}
+@media (pointer: coarse), (max-width: 480px) {
+  .sm-paper :is(.sui-button,.sui-input,.sm-segment span) { min-height: var(--sm-target); box-sizing: border-box }
+  .sm-paper .sui-input { font-size: 16px }
+  .sm-paper .sm-segment span { padding-block: 12px }
+}
