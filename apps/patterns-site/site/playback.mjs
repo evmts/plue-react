@@ -1,3 +1,4 @@
+import { runTimer, setupTimer } from "./live-timer.mjs"
 import { runReview, setupReview } from "./live-review.mjs"
 import { liveDefinition } from "./live.mjs"
 import { liveModes, runLive } from "./live-play.mjs"
@@ -83,7 +84,8 @@ export function openRun(flow, notify, download) {
   const nodes = [flow.trigger, ...walk(flow.steps)]
   const live = liveDefinition(flow)
   const modelSteps = !live && nodes.some(s => ["agent", "output", "parallel", "branch", "repeat"].includes(s.kind))
-  const reviewing = ["human-approval", "human-task", "wait-for-signal"].includes(live?.id)
+  const timer = live?.id === "durable-timer"
+  const reviewing = timer || ["human-approval", "human-task", "wait-for-signal"].includes(live?.id)
   const conditions = !live && nodes.some(s => ["branch", "repeat"].includes(s.kind))
   const t = flow.trigger
   const named = t.inputs ?? []
@@ -113,7 +115,8 @@ export function openRun(flow, notify, download) {
   let controller, receipt, mode = live ? "browser" : "local"
   function refreshReview() {
     setup.querySelector(".review-summary")?.remove()
-    void setupReview(setup, start, input, status, live.id)
+    if (timer) void setupTimer(setup, start, input, status)
+    else void setupReview(setup, start, input, status, live.id)
   }
   if (reviewing) refreshReview()
   const apiFields = ["url", "model", "key"]
@@ -244,7 +247,7 @@ export function openRun(flow, notify, download) {
         emit({ step: t, status: "done", text: input.value })
         emit({ step: flow.steps[0], status: "running", text: host })
         if (reviewing) {
-          receipt = await runReview({ definition: live, text: input.value, mode, dialog, signal, status,
+          receipt = await (timer ? runTimer : runReview)({ definition: live, text: input.value, mode, dialog, signal, status, start,
             steps: flow.steps, emit, rows })
           status.textContent = "Completed · " + host
           return

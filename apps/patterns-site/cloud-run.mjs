@@ -26,9 +26,13 @@ export function cloudCommand(request, digest) {
 export function parseExecution(value) {
   if (value?.exitCode !== 0 || !Number.isFinite(value.durationMs) || value.durationMs < 0 ||
     typeof value.output !== "string" || value.output.length > 24576) throw new Error("Cloud execution failed.")
-  const { executionId, childExecutionId, result, lanes, branch, rounds, exhausted } = JSON.parse(value.output)
+  const { executionId, childExecutionId, timer, result, lanes, branch, rounds, exhausted } = JSON.parse(value.output)
   if (typeof executionId !== "string" || !/^[0-9a-f-]{36}$/.test(executionId) || typeof result !== "string") {
     throw new Error("Invalid Cloud result.")
+  }
+  if (timer !== undefined && (!Number.isSafeInteger(timer?.until) || timer.until < 0 ||
+    !Number.isSafeInteger(timer.firedAt) || timer.firedAt < timer.until || timer.firedAt > 8640000000000000)) {
+    throw new Error("Invalid timer receipt.")
   }
   if (childExecutionId !== undefined &&
     (typeof childExecutionId !== "string" || !/^[a-f0-9]{64}$/.test(childExecutionId))) {
@@ -47,6 +51,7 @@ export function parseExecution(value) {
   }
   return {
     executionId, result, durationMs: value.durationMs,
+    ...(timer ? { timer: { until: timer.until, firedAt: timer.firedAt } } : {}),
     ...(childExecutionId ? { childExecutionId } : {}),
     ...(rounds ? { rounds, exhausted } : {}),
     ...(lanes ? { lanes } : {}), ...(branch !== undefined ? { branch } : {})

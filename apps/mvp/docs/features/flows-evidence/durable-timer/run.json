@@ -1,0 +1,39 @@
+{
+  "flow": "Durable timer",
+  "status": "Completed · This browser",
+  "events": [
+    {
+      "index": 0,
+      "name": "Start",
+      "status": "done",
+      "text": "{\"seconds\":1,\"message\":\"Take a break.\"}"
+    },
+    {
+      "index": 1,
+      "name": "Prepare wait",
+      "status": "done",
+      "text": "0381c9de-1b46-4c60-b0cb-feadc1306e9d · due 2026-12-19T16:53:02.895Z"
+    },
+    {
+      "index": 2,
+      "name": "Smithers timer",
+      "status": "done",
+      "text": "Woke at 2026-12-19T16:53:02.902Z"
+    },
+    {
+      "index": 3,
+      "name": "Reminder",
+      "status": "done",
+      "text": "Take a break."
+    }
+  ],
+  "receipt": {
+    "host": "browser",
+    "executionId": "0381c9de-1b46-4c60-b0cb-feadc1306e9d",
+    "result": "Take a break.",
+    "timer": {
+      "until": 1797699182895,
+      "firedAt": 1797699182902
+    }
+  }
+}
