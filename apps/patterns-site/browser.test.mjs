@@ -1433,3 +1433,27 @@ test("offline catalog · Timeout and fallback", async t => {
   assert.equal(await page.locator("#trace details:last-child div").textContent(), "Exact edit distance · 3")
   assert.doesNotMatch(await page.locator("#trace").textContent(), /Fallback/)
 })
+
+test("zoom after opening the inspector survives the pending canvas resize", async t => {
+  const page = await open(t)
+  const shot = await page.evaluate(async () => {
+    document.querySelector('[data-action="deselect"]')?.click()
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+    const canvas = document.querySelector("#canvas")
+    const value = () => document.querySelector("#percent").textContent
+    const before = canvas.clientWidth
+    document.querySelector('[data-node="1"]').click()
+    const after = canvas.clientWidth
+    document.querySelector('[data-action="in"]').click()
+    const requested = value()
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+    return { before, after, requested, displayed: value() }
+  })
+  assert.ok(shot.after < shot.before)
+  assert.equal(shot.displayed, shot.requested)
+  await page.setViewportSize({ width: 1040, height: 530 })
+  await page.waitForFunction(previous => document.querySelector("#percent").textContent !== previous, shot.requested)
+  const fitted = await page.locator("#percent").textContent()
+  await action(page, "fit")
+  assert.equal(await page.locator("#percent").textContent(), fitted)
+})
