@@ -9242,6 +9242,7 @@
         "internal/VibeBundler.d.ts": "0f927bd260e432bb1c1bd906a5897783496a637e9c6833c17761730f85276768",
         "internal/WindowsIdentity.d.ts": "6cf0de558c48795f4c6f461f247a4a40f1210175158177e0f265cc4877d26945",
         "internal/WindowsProcessJob.d.ts": "38cc9880a48af2c6144886058624f8317b2e1b35a803c2ed34ffa95176d69400",
+        "internal/WorkspaceHostError.d.ts": "078ffe9108021c7aa1f4adff77a9f401cf3233dc4b4322cae33ae1d1e10897ad",
         "../vendor/cjs/node-shared/NodeAddressResolver.d.ts": "51107011d7c3e68ed2635b16bb93174fdfd4c519825303855322bb18bdc61674",
         "../vendor/cjs/node-shared/NodeChildProcessSpawner.d.ts": "3c26f0cb3a308cc23df21e13c2035466b864c1d2a896dedf3e5340e01b1377d1",
         "../vendor/cjs/node-shared/NodeClusterSocket.d.ts": "a715e1bd05f92ebba252eef2ca02463fc3448098573db685f621fbf2a9cc8f8e",

@@ -16,3 +16,7 @@ remain the same. The reviewed counts did not change.
 All four checks for raw errors and 50 workspace tests passed. The occupied
 mount case verifies both the public failure and the underlying filesystem
 cause. The mount directory and its backing view are preserved.
+
+The declaration check now records the new private WorkspaceHostError module.
+The package blocks internal imports. All 163 existing declaration fingerprints
+and the public exports are unchanged.
