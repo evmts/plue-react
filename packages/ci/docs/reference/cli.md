@@ -5,11 +5,10 @@ description: "Find commands, flags, exit codes and environment variables for Smi
 
 The examples with a bare `smithers-ci` assume you already have that command
 on your PATH. For a one-off run, use the [quickstart](../getting-started/quickstart.md).
-Keep the version pin. If npm’s `latest` tag points to `0.0.0`, that bootstrap
-package has no executable.
+Keep the version pin. If npm’s `latest` package has no executable, use the exact package shown here.
 
 From the source checkout, `node packages/ci/bin/smithers-ci.mjs --version` prints
-the package version. The published RC23 launcher lacks this flag.
+the package version. For a registry install, record the version in your install command.
 
 Run `smithers-ci [command] [flags]` from anywhere in a Git checkout.
 Smithers finds the repository root and works on the whole project.
@@ -188,7 +187,7 @@ Leave out `--job` and `--variant`. Use `--targets` to restrict the run.
 ### One matrix variant
 
 Copy every key and value from one variant in `inventory --json`. For example, with
-the job's Node 22 first on `PATH`, launch the CLI through Node 26.4 or newer.
+the job's Node 22 first on `PATH`, launch the CLI through Node 26.15.1.
 
 ```sh
 "$NODE26" "$CLI" replay --job ci.yml:test --variant node=22 --variant os=ubuntu-latest --no-apply-check
@@ -501,7 +500,7 @@ elapsed time. After a full commit, Smithers estimates the remaining time from
 the pace of completed commits. A skip, retry or overrun can make the estimate
 unavailable. The next update still arrives in ten seconds.
 
-The published CLI at `1.0.0-rc.23` can print a qualified ratio, for example
+Some reports include a qualified ratio, for example
 `over 2 of 3 jobs`. Check coverage and versions before using
 any comparison. For partial runs, use only the times of the work that ran.
 The main branch labels these totals **Totals for replayed work only** and

@@ -32,7 +32,23 @@ export function installedPin(dir = root) {
   return pin
 }
 
-export function projections(dir, pin) {
+// Only onboarding recommendations follow the repository runtime. Platform
+// minimums, example matrix jobs and release evidence have separate meanings.
+const onboarding = new Set([
+  "packages/ci/README.md", "packages/ci/docs/README.md", "packages/ci/docs/getting-started/quickstart.md",
+  "packages/ci/docs/reference/cli.md", "packages/ci/docs/splash/index.html", "packages/ci/scripts/npm-readme.md",
+  "packages/ci/scripts/site/onboarding-prompt.md"
+])
+const runtimeCopy = (path, text, runtime) => {
+  if (onboarding.has(path)) return text.replace(/\b(Node(?:\.js)? )\d+\.\d+\.\d+\b/g, (_, prefix) => prefix + runtime)
+  if (path.startsWith("apps/site/")) {
+    return text.replace(/(bubblewrap.{0,40}Node\.js )\d+\.\d+(?:\.\d+)?(?: or newer)?/g, (_, prefix) => prefix + runtime)
+  }
+  return text
+}
+
+export function projections(dir, pin, runtime = readFileSync(join(root, ".node-version"), "utf8").trim()) {
+  if (!/^\d+\.\d+\.\d+$/.test(runtime)) throw Error("Invalid Node release")
   if (!exact.test(pin)) throw Error("Invalid public version")
   const changes = new Map()
   for (const path of new Set(globSync(paths, { cwd: dir }))) {
@@ -40,7 +56,8 @@ export function projections(dir, pin) {
     if (!lstatSync(file).isFile()) throw Error("Unexpected install destination " + path)
     const original = readFileSync(file, "utf8")
     const [active, ...history] = original.split("## Historical release evidence")
-    const text = [active.replace(spec, (_, prefix) => prefix + pin), ...history].join("## Historical release evidence")
+    const copy = runtimeCopy(path.replaceAll("\\", "/"), active, runtime)
+    const text = [copy.replace(spec, (_, prefix) => prefix + pin), ...history].join("## Historical release evidence")
     if (text !== original) changes.set(path, text)
   }
   return changes

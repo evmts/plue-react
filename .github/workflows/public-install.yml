@@ -9,6 +9,7 @@ on:
   push:
     branches: [main]
     paths:
+      - ".node-version"
       - "apps/site/**"
       - "packages/ci/**"
       - "packages/smithers/**.md"
@@ -35,12 +36,14 @@ jobs:
       - name: Reconcile successful releases and retry delayed npm propagation daily
         if: github.event_name != 'push'
         run: node apps/site/scripts/public-install.mjs --refresh
+      - name: Reconcile checked-in runtime guidance on main
+        if: github.event_name == 'push'
+        run: node apps/site/scripts/public-install.mjs --write
       - name: Check generated commands
         run: |
           node apps/site/scripts/public-install.mjs
           node --test apps/site/scripts/public-install.test.mjs apps/site/scripts/quickstart-accuracy.test.mjs
       - name: Land changed projections on the tested base
-        if: github.event_name != 'push'
         run: |
           git diff --check
           if git diff --quiet; then exit 0; fi

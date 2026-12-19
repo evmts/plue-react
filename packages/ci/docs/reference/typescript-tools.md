@@ -8,7 +8,6 @@ The examples use `import { Smithers as S } from "@smthrs/targets"`.
 For a configured project, [run affected checks](../getting-started/affected.md)
 to see what an edit changes.
 
-Target layers and `.provide()` are available from `1.0.0-rc.24` onward.
 Use matching versions of `@smthrs/targets` and `@smthrs/build-cli`.
 
 ## Build and test

@@ -520,7 +520,7 @@ The runner first restores records, manifests, a small index and the compile cach
 
 ## Cooperative builds and runner archive cache
 
-These options require code added after `1.0.0-rc.23`. Use matching builds of
+Use matching builds of
 `smithers-ci` and `smthrs`. Check that the generated workflow contains
 `SMITHERS_COBUILD_CONTEXT` before enabling cooperation. For separate runners,
 the shared cache service also needs the [lease migration](https://github.com/smithersai/smithers/blob/main/packages/smithers/build/infra/README.md).
@@ -656,10 +656,8 @@ every job left out with the matching
 | `services`        | starts service containers                                                           |
 | `needs`           | needs a job that is left out                                                        |
 
-The published CLI at `1.0.0-rc.23` can group several checkout options under
-`checks out something other than the commit being replayed`. The main branch
-identifies more of the requested checkout options and describes which matrix
-variants did not run.
+If you see `checks out something other than the commit being replayed`,
+inspect the checkout options and confirm which matrix variants ran.
 
 For a matrix that spans systems, the report lists the variants left out.
 A run on macOS can cover Mac variants. Windows variants stay in GitHub Actions.

@@ -21,7 +21,7 @@ Measure how Smithers CI performs on this repository’s actual history. Check th
    - Distinguish required credentials from optional cache/coverage uploads.
    - If tests require secrets or unclear access, stop before setup, list secret names only, explain how to verify in original CI, and offer a comparison PR plan on a trusted branch. Never substitute offline tests for required services.
 4. Detect the package manager from manifest/lockfile and keep existing workspace settings.
-5. Require isolated Linux with working `bubblewrap`, Git, and Node.js 26.4+ (use a Linux VM on macOS/Windows; stop if isolation is unavailable). Check free space on the checkout and temporary volumes. Allow space for dependencies and build outputs. Replay reserves the greater of 5 GB or 2% of the disk. Stop if space is insufficient.
+5. Require isolated Linux with working `bubblewrap`, Git, and Node.js 26.15.1 (use a Linux VM on macOS/Windows; stop if isolation is unavailable). Check free space on the checkout and temporary volumes. Allow space for dependencies and build outputs. Replay reserves the greater of 5 GB or 2% of the disk. Stop if space is insufficient.
 
 ## 2. Inventory & Benchmark (10 Commits)
 
@@ -30,7 +30,7 @@ Measure how Smithers CI performs on this repository’s actual history. Check th
    npx --yes smithers-ci@1.0.0-rc.28 inventory
    ```
    - If the repo enforces `pnpm` or `npx` reports `EBADDEVENGINES`, use `pnpm dlx` instead.
-   - If `dlx` fails on a workspace override or a job needs a different Node version, install into an outside temp dir (`npm install --no-audit --no-fund --prefix "$tool" smithers-ci@1.0.0-rc.28`) and invoke `"$tool/node_modules/smithers-ci/bin/smithers-ci.mjs"` directly with Node 26.4+ (putting the job's Node first on `PATH` when one version fits all selected jobs).
+   - If `dlx` fails on a workspace override or a job needs a different Node version, install into an outside temp dir (`npm install --no-audit --no-fund --prefix "$tool" smithers-ci@1.0.0-rc.28`) and invoke `"$tool/node_modules/smithers-ci/bin/smithers-ci.mjs"` directly with Node 26.15.1 (putting the job's Node first on `PATH` when one version fits all selected jobs).
 2. Check every CI job and dependency. Unsupported `uses` lines block that job; unsupported host-action lines alone do not. Do not replace blocked workflow jobs with standalone package scripts. If nothing can run and there are no Smithers workspace targets, stop and explain why.
 3. Install only missing tools and prerequisites not installed by the workflow, then run:
    ```sh

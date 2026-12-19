@@ -7,7 +7,7 @@ Smithers maintains your codebase. It turns issues into tested changes for you to
 
 ## Run Smithers CI on Linux
 
-Run CI locally or on a self-hosted runner for free. No signup or global install is required. Use Linux with working bubblewrap, Git, Node.js 26.4 or newer and your project's tools. On macOS or Windows, use a Linux VM or runner.
+Run CI locally or on a self-hosted runner for free. No signup or global install is required. Use Linux with working bubblewrap, Git, Node.js 26.15.1 and your project's tools. On macOS or Windows, use a Linux VM or runner.
 
 Only replay a TypeScript repository and history you trust. Follow the [quickstart](/docs/quickstart/) to check bubblewrap and confirm you have 11 first-parent commits. Inspect the jobs before replaying them.
 
@@ -254,7 +254,7 @@ https://smithers.sh/docs/
 
 [Smithers CI](https://ci.smithers.sh) replays recent commits to show which checks it can reuse. Local and self-hosted runs are free and require no signup.
 
-[Start the Linux quickstart](https://smithers.sh/docs/quickstart/) with a TypeScript repository and history you trust. Replay executes repository commands. You need working bubblewrap, Git, Node.js 26.4 or newer, your project's tools and at least 11 first-parent commits. With Bun installed, run `bunx smithers-ci@1.0.0-rc.28 --commits 10` for one warmup and ten measurements.
+[Start the Linux quickstart](https://smithers.sh/docs/quickstart/) with a TypeScript repository and history you trust. Replay executes repository commands. You need working bubblewrap, Git, Node.js 26.15.1, your project's tools and at least 11 first-parent commits. With Bun installed, run `bunx smithers-ci@1.0.0-rc.28 --commits 10` for one warmup and ten measurements.
 
 Smithers Cloud is invite-only. [Join the private waitlist](https://ci.smithers.sh/invite) to request access. A request does not grant access.
 
@@ -305,7 +305,7 @@ Run Smithers CI locally or on a self-hosted Linux runner for free. No signup or 
 
 ## Check your environment
 
-Use Linux with working bubblewrap, Git, Node.js 26.4 or newer and the tools your project uses in CI. On macOS or Windows, use a Linux VM or runner.
+Use Linux with working bubblewrap, Git, Node.js 26.15.1 and the tools your project uses in CI. On macOS or Windows, use a Linux VM or runner.
 
 Replay executes repository commands in temporary copies. Start in a clean TypeScript checkout whose code and history you trust. For untrusted code, follow the [isolated workflow](https://ci.smithers.sh/docs/about/untrusted).
 
