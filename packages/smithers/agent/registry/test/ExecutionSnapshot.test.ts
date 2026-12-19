@@ -5,6 +5,7 @@ import * as NodePath from "@effect/platform-node/NodePath"
 import { Flow } from "@smthrs/flow"
 import { Node } from "@smthrs/plan"
 import { Effect, FileSystem, Layer, Path, Schema } from "effect"
+import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 import * as Descriptor from "../src/Descriptor.ts"
@@ -29,8 +30,8 @@ const flow = Flow.make("snapshot", {
 const fixture = Effect.gen(function*() {
   const fs = yield* FileSystem.FileSystem
   const root = yield* fs.makeTempDirectoryScoped({ prefix: "smithers-pinned-source-" })
-  const entry = `${root}/flows/snapshot/flow.ts`
-  const helper = `${root}/flows/snapshot/helper.ts`
+  const entry = join(root, "flows", "snapshot", "flow.ts")
+  const helper = join(root, "flows", "snapshot", "helper.ts")
   yield* fs.makeDirectory(`${root}/flows/snapshot`, { recursive: true })
   yield* fs.writeFileString(entry, source)
   yield* fs.writeFileString(helper, "export const value = \"approved\"")
@@ -174,8 +175,9 @@ describe("durable execution snapshots", () => {
         prefix: ".snapshot-checkout-"
       })
       yield* fs.makeDirectory(`${branch}/flows/snapshot`, { recursive: true })
-      yield* fs.writeFileString(`${branch}/flows/snapshot/flow.ts`, "throw 'BRANCH_IMPORT_CANARY'")
-      yield* fs.writeFileString(`${branch}/flows/snapshot/helper.ts`, "throw 'BRANCH_HELPER_CANARY'")
+      yield* fs.writeFileString(join(branch, "flows", "snapshot", "flow.ts"), "throw 'BRANCH_IMPORT_CANARY'")
+      const branchHelper = join(branch, "flows", "snapshot", "helper.ts")
+      yield* fs.writeFileString(branchHelper, "throw 'BRANCH_HELPER_CANARY'")
       yield* fs.writeFileString(`${branch}/pnpm-lock.yaml`, "lockfileVersion: edited-branch")
       const snapshots = yield* Snapshot.makeFileSystem({ root })
       const restored = yield* snapshots.restore(digest)
@@ -193,11 +195,11 @@ describe("durable execution snapshots", () => {
       const reloaded = yield* Executable.fromDescriptor(executable.descriptor, { ...options, snapshots })
       expect(reloaded.descriptor).toEqual(executable.descriptor)
       expect(reloaded.flow._tag).toBe(executable.flow._tag)
-      expect(reloaded.source!.entry).toBe(`${branch}/flows/snapshot/flow.ts`)
+      expect(reloaded.source!.entry).toBe(join(branch, "flows", "snapshot", "flow.ts"))
       expect(new TextDecoder().decode(reloaded.source!.bytes)).toBe(source)
-      expect(new TextDecoder().decode(reloaded.source!.modules.get(`${branch}/flows/snapshot/helper.ts`)!.bytes))
+      expect(new TextDecoder().decode(reloaded.source!.modules.get(branchHelper)!.bytes))
         .toBe("export const value = \"approved\"")
-      const index = `${root}/.flows/executions/${digest}.json`
+      const index = join(root, ".flows", "executions", `${digest}.json`)
       yield* fs.writeFileString(index, "\"" + "0".repeat(64) + "\"")
       const missing = yield* snapshots.restore(digest).pipe(Effect.flip)
       expect(missing.code).toBe("missing")
@@ -239,7 +241,7 @@ describe("durable execution snapshots", () => {
     async (mode) => {
       await run(Effect.gen(function*() {
         const { fs, root, entry, digest, executable } = yield* fixture
-        const index = `${root}/.flows/executions/${digest}.json`
+        const index = join(root, ".flows", "executions", `${digest}.json`)
         yield* fs.writeFileString(entry, "throw 'UNAPPROVED_SOURCE_MUST_NOT_RUN'")
         if (mode === "missing") {
           const blob = JSON.parse(yield* fs.readFileString(index)) as string
@@ -408,7 +410,7 @@ describe("durable execution snapshots", () => {
   it("re-pins identical verified bytes after terminal collection removed its manifest object", async () => {
     await run(Effect.gen(function*() {
       const { fs, root, digest, executable } = yield* fixture
-      const index = `${root}/.flows/executions/${digest}.json`
+      const index = join(root, ".flows", "executions", `${digest}.json`)
       const blob = JSON.parse(yield* fs.readFileString(index)) as string
       yield* fs.remove(`${root}/.flows/objects/${blob.slice(0, 2)}/${blob}`)
       const fresh = yield* Snapshot.makeFileSystem({ root })
@@ -421,7 +423,7 @@ describe("durable execution snapshots", () => {
   it("two fresh services admit the same closure concurrently without replacing its index", async () => {
     await run(Effect.gen(function*() {
       const { fs, root, digest, executable } = yield* fixture
-      const index = `${root}/.flows/executions/${digest}.json`
+      const index = join(root, ".flows", "executions", `${digest}.json`)
       const original = yield* fs.readFileString(index)
       yield* fs.remove(index)
       const first = yield* Snapshot.makeFileSystem({ root })
@@ -438,7 +440,7 @@ describe("durable execution snapshots", () => {
     async (mode) => {
       await run(Effect.gen(function*() {
         const { fs, root, entry, helper, executable, digest } = yield* fixture
-        const index = `${root}/.flows/executions/${digest}.json`
+        const index = join(root, ".flows", "executions", `${digest}.json`)
         yield* fs.remove(index)
         const modules = new Map(executable.source!.modules)
         const filename = mode === "entry" ? entry : helper
@@ -463,7 +465,7 @@ describe("durable execution snapshots", () => {
     async (mode) => {
       await run(Effect.gen(function*() {
         const { fs, root, digest, executable } = yield* fixture
-        const index = `${root}/.flows/executions/${digest}.json`
+        const index = join(root, ".flows", "executions", `${digest}.json`)
         const blob = JSON.parse(yield* fs.readFileString(index)) as string
         const object = `${root}/.flows/objects/${blob.slice(0, 2)}/${blob}`
         if (mode === "missing-index") yield* fs.remove(index)

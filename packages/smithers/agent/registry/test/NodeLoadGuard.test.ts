@@ -28,7 +28,7 @@ interface Site {
 
 const site = Effect.acquireRelease(
   Effect.sync((): Site => {
-    const base = realpathSync(mkdtempSync(join(tmpdir(), "smithers-load-guard-")))
+    const base = realpathSync.native(mkdtempSync(join(tmpdir(), "smithers-load-guard-")))
     const root = join(base, "project", ".smithers", "flows")
     const target = join(base, "target")
     const module = (file: string) => {

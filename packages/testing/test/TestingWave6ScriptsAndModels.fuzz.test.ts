@@ -905,7 +905,7 @@ describe("Wave-6 testing scripts, models, server, CLI, process table & CLI drive
       Math.min(ioExecs, 10),
       (s) =>
         Effect.gen(function*() {
-          // ProcessTable real POSIX query on current pid
+          // Use the native process table for the real query.
           const selfRow = ProcessTable.query({ columns: ["pid", "comm"], pid: process.pid })
           expect(selfRow).toContain(String(process.pid))
           // Invalid pid rejected
@@ -921,12 +921,16 @@ describe("Wave-6 testing scripts, models, server, CLI, process table & CLI drive
             signal: null,
             ...(error === undefined ? {} : { error })
           })
-          expect(ProcessTable.query({ columns: ["pid"], pid: 999999 }, fakeSpawn(1, ""))).toBe("")
-          expect(() => ProcessTable.query({ columns: ["pid"] }, fakeSpawn(1, "", "perm"))).toThrow()
-          expect(() => ProcessTable.query({ columns: ["pid"] }, fakeSpawn(0, "", "", new Error("enoent")))).toThrow()
+          const posix: ProcessTable.Query = { columns: ["pid"], platform: "linux" }
+          expect(ProcessTable.query({ ...posix, pid: 999999 }, fakeSpawn(1, ""))).toBe("")
+          expect(() => ProcessTable.query(posix, fakeSpawn(1, "", "perm"))).toThrow("ps failed")
+          expect(() => ProcessTable.query(posix, fakeSpawn(0, "", "", new Error("enoent")))).toThrow("enoent")
 
           // ProcessTable Windows query path via platform: "win32"
           expect(() => ProcessTable.query({ columns: ["pgid"], platform: "win32" }, fakeSpawn(0, "1"))).toThrow()
+          const selected: ProcessTable.Query = { columns: ["pid"], pid: 999999, platform: "win32" }
+          expect(ProcessTable.query(selected, fakeSpawn(0, ""))).toBe("")
+          expect(() => ProcessTable.query(selected, fakeSpawn(1, ""))).toThrow("Windows process query failed")
           const winOut = ProcessTable.query(
             { columns: ["pid", "ppid", "stat", "comm", "args", "rss", "lstart"], pid: 42, platform: "win32" },
             fakeSpawn(0, "42 1 S node node.exe 1024 Mon")

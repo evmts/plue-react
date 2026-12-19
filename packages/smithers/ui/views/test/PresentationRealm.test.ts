@@ -415,10 +415,11 @@ describe("PresentationRealm reports what a module got wrong", () => {
   })
 
   it("only as primitive strings: an accessor behind the error runs inside the render's budget, and a coercion trap never runs", async () => {
-    const limited = (body: string) =>
-      withRealm((realm) => failure(realm.render({ module: unchecked(compiled(body)), props: {}, state: null })), {
+    const limitedModule = (source: string) =>
+      withRealm((realm) => failure(realm.render({ module: unchecked(source), props: {}, state: null })), {
         limits: { steps: 200 }
       }).then(described)
+    const limited = (body: string) => limitedModule(compiled(body))
     const started = Date.now()
     // A getter that never returns is the module's own code: the step limit stops it. The realm has no `Proxy`,
     // so an accessor is the only trap a module can put behind a property.
@@ -441,10 +442,14 @@ describe("PresentationRealm reports what a module got wrong", () => {
         "throw { toString() { while (true) {} }, valueOf() { while (true) {} }, message: { toString() { while (true) {} } } }"
       )
     ).toMatchObject({ reason: "render_failed", detail: "The module threw a value with no message" })
-    expect(await limited("throw { get message() { throw new Error('trap') } }")).toMatchObject({
+    // Throw from the factory to exercise the realm's own fallback. React 19.3 reads
+    // the message of a component error first and propagates the getter's error.
+    const throwingGetter = "throw { get message() { throw new Error('trap') } }"
+    expect(await limitedModule(throwingGetter)).toMatchObject({
       reason: "render_failed",
       detail: "The module threw a value with no message"
     })
+    expect(await limited(throwingGetter)).toMatchObject({ reason: "render_failed", detail: "Error: trap" })
     expect(await limited("throw { name: '', message: 'nameless' }")).toMatchObject({
       reason: "render_failed",
       detail: "nameless"

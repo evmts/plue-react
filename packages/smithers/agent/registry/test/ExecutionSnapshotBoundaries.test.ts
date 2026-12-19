@@ -8,6 +8,7 @@ import { Flow } from "@smthrs/flow"
 import { Node } from "@smthrs/plan"
 import { Deferred, Effect, Fiber, FileSystem, Layer, Logger, Path, PlatformError, Schema } from "effect"
 import * as EffectDigest from "effect/crypto/Digest"
+import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import { describe, expect, it } from "vitest"
 import * as Descriptor from "../src/Descriptor.ts"
@@ -45,8 +46,8 @@ const fixture = (lockfiles = false, aliased = false) =>
     const path = yield* Path.Path
     const crypto = yield* EffectDigest.Digest
     const root = yield* fs.makeTempDirectoryScoped({ prefix: "smithers-snapshot-boundaries-" })
-    const entry = `${root}/flows/snapshot/flow.ts`
-    const helper = `${root}/flows/snapshot/helper.ts`
+    const entry = join(root, "flows", "snapshot", "flow.ts")
+    const helper = join(root, "flows", "snapshot", "helper.ts")
     yield* fs.makeDirectory(path.dirname(entry), { recursive: true })
     yield* fs.writeFileString(entry, aliased ? aliasedSource : source)
     yield* fs.writeFileString(helper, "export const value = \"approved\"")
@@ -70,7 +71,7 @@ const fixture = (lockfiles = false, aliased = false) =>
     const store = ArtifactStore.makeFileSystem(fs, path, { directory: `${root}/.flows/objects` })
     const snapshots = yield* Snapshot.makeFileSystem({ root, store })
     yield* snapshots.pin(executable)
-    const index = `${root}/.flows/executions/${digest}.json`
+    const index = join(root, ".flows", "executions", `${digest}.json`)
     const blob: string = JSON.parse(yield* fs.readFileString(index))
     const manifest: Manifest = JSON.parse(new TextDecoder().decode(
       yield* store.get(blob).pipe(Effect.provideService(EffectDigest.Digest, crypto))
@@ -140,7 +141,7 @@ describe("execution snapshot admission boundaries", () => {
   it("measures a lockfile retired during read as absent", async () => {
     await run(Effect.gen(function*() {
       const { fs, root, executable, index, blob, manifest, digest } = yield* fixture()
-      const lockfile = `${root}/pnpm-lock.yaml`
+      const lockfile = join(root, "pnpm-lock.yaml")
       yield* fs.writeFileString(lockfile, "retiring lockfile")
       yield* fs.remove(index)
       // Retire at the real read boundary; all other filesystem operations remain real.
@@ -340,7 +341,7 @@ describe("execution snapshot admission boundaries", () => {
   it.each(["valid", "invalid"] as const)("verifies %s measured MDX compilation at admission", async (mode) => {
     await run(Effect.gen(function*() {
       const { root, executable } = yield* fixture()
-      const entry = `${root}/flows/snapshot/flow.mdx`
+      const entry = join(root, "flows", "snapshot", "flow.mdx")
       const text = mode === "valid" ? "# Approved prompt" : "<Unclosed>"
       const bytes = new TextEncoder().encode(text)
       const descriptor = new Descriptor.FlowDescriptor({
@@ -401,7 +402,7 @@ describe("execution snapshot admission boundaries", () => {
       // Prose that spells an import is not a module: nothing in it is a link.
       const text = "Read the helper:\nimport \"./helper.ts\"\n"
       const bytes = new TextEncoder().encode(text)
-      const prompt = `${root}/flows/snapshot/SKILL.md`
+      const prompt = join(root, "flows", "snapshot", "SKILL.md")
       const descriptor = new Descriptor.FlowDescriptor({
         ...executable.descriptor,
         body: new Descriptor.BodyRefMarkdown({
@@ -442,7 +443,7 @@ describe("execution snapshot admission boundaries", () => {
     await run(Effect.gen(function*() {
       const { fs, root, entry, helper, executable, manifest, publish } = yield* fixture()
       // A manifest moved, consistently, to a directory the descriptor never named. Every digest still matches.
-      const moved = (file: string) => file.replace(`${root}/flows/snapshot`, `${root}/elsewhere`)
+      const moved = (file: string) => file.replace(join(root, "flows", "snapshot"), join(root, "elsewhere"))
       manifest.entry = moved(entry)
       manifest.modules = Object.fromEntries(Object.entries(manifest.modules).map(([file, blob]) => [moved(file), blob]))
       manifest.compiled = Object.fromEntries(
@@ -585,7 +586,7 @@ describe("execution snapshot admission boundaries", () => {
   it("refuses denied publication lease acquisition without replacing retained admission", async () => {
     await run(Effect.gen(function*() {
       const { fs, root, executable, digest, index, blob } = yield* fixture()
-      const lock = `${root}/.flows/executions/${digest}.lock`
+      const lock = join(root, ".flows", "executions", `${digest}.lock`)
       const failing = FileSystem.FileSystem.of({
         ...fs,
         writeFileString: (path, value, options) =>
@@ -703,7 +704,7 @@ describe("execution snapshot admission boundaries", () => {
     await run(Effect.gen(function*() {
       const { fs, root, digest, executable, index, blob } = yield* fixture()
       yield* fs.remove(index)
-      const executions = `${root}/.flows/executions`
+      const executions = join(root, ".flows", "executions")
       const events: Array<string> = []
       const denials: Array<PlatformError.PlatformError> = []
       const warnings: Array<unknown> = []
@@ -715,7 +716,7 @@ describe("execution snapshot admission boundaries", () => {
         open: (path, options) =>
           Effect.sync(() => events.push(`open ${path}`)).pipe(Effect.andThen(fs.open(path, options))),
         remove: (path, options) => {
-          if (!path.startsWith(`${executions}/.snapshot-`)) return fs.remove(path, options)
+          if (!path.startsWith(join(executions, ".snapshot-"))) return fs.remove(path, options)
           const denial = denied("remove", path)
           denials.push(denial)
           return Effect.fail(denial)
@@ -737,7 +738,7 @@ describe("execution snapshot admission boundaries", () => {
       const published = events.indexOf(`link ${index}`)
       expect(published).toBeGreaterThanOrEqual(0)
       expect(events.slice(published)).toEqual(
-        expect.arrayContaining([`open ${executions}`, `open ${root}/.flows`, `open ${root}`])
+        expect.arrayContaining([`open ${executions}`, `open ${join(root, ".flows")}`, `open ${root}`])
       )
     }))
   })
@@ -748,12 +749,12 @@ describe("execution snapshot admission boundaries", () => {
       await run(Effect.gen(function*() {
         const { fs, root, digest, executable, index, blob } = yield* fixture()
         yield* fs.remove(index)
-        const executions = `${root}/.flows/executions`
-        const parent = mode === "flat" ? executions : `${executions}/foreign`
+        const executions = join(root, ".flows", "executions")
+        const parent = mode === "flat" ? executions : join(executions, "foreign")
         const keep = `${parent}/keep`
         yield* fs.makeDirectory(parent, { recursive: true })
         yield* fs.writeFileString(keep, "kept")
-        const temporary = `${parent}/.snapshot-temporary`
+        const temporary = join(parent, ".snapshot-temporary")
         const warnings: Array<unknown> = []
         // A host FileSystem need not allocate temporaries with mkdtemp. This double creates a real
         // file directly in the store (flat) or in a directory it does not own (foreign); the rest stays real.
@@ -806,7 +807,7 @@ describe("execution snapshot admission boundaries", () => {
       const failing = FileSystem.FileSystem.of({
         ...fs,
         makeDirectory: (path, options) =>
-          path.endsWith("/executions")
+          path === join(root, ".flows", "executions")
             ? Effect.fail(denied("makeDirectory", path)) :
             fs.makeDirectory(path, options)
       })

@@ -1033,7 +1033,9 @@ mod tests {
         assert_eq!(error.code, crate::error::ErrorCode::Unknown);
         assert!(error.message.contains("working copy"));
         assert!(error.message.contains("stale"));
-        assert!(error.message.contains(root.to_str().unwrap()));
+        // The workspace resolves platform-specific aliases in the input path.
+        let resolved = workspace.workspace_root().display().to_string();
+        assert!(error.message.contains(&resolved), "{error}");
         assert_eq!(
             std::fs::read(root.join("keep.txt")).unwrap(),
             b"still on disk\n"

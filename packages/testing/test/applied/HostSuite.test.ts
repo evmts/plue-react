@@ -6,7 +6,7 @@ import * as ChildProcess from "effect/process/ChildProcess"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
 import * as NodeFs from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { describe, expect, it } from "vitest"
 import * as HostSuite from "../../src/HostSuite.ts"
 
@@ -45,12 +45,46 @@ const cleanupCase = (host: HostSuite.HostBundle, declared = profile) =>
   )!
     .run
 
+// The browser volume expects ENOTDIR. Windows also reports ENOENT for a
+// write through a file. Only translate it when the parent is a real file.
+const volumeWriteError = async (path: string, error: unknown) => {
+  if (typeof error !== "object" || error === null || !("code" in error) || error.code !== "ENOENT") return error
+  const parent = await NodeFs.lstat(dirname(path)).catch(() => undefined)
+  return parent?.isFile() ? Object.assign(new Error("Not a directory", { cause: error }), { code: "ENOTDIR" }) : error
+}
+
 describe("HostSuite scratch ownership", () => {
+  it("distinguishes Windows missing-parent errors from writes through a file", async () => {
+    const directory = await NodeFs.mkdtemp(join(tmpdir(), "host-suite-parent-"))
+    try {
+      const missing = { code: "ENOENT" }
+      const denied = { code: "EACCES" }
+      const parent = join(directory, "parent")
+      const child = join(parent, "child")
+      expect(await volumeWriteError(child, missing)).toBe(missing)
+      await NodeFs.writeFile(parent, "owned")
+      expect(await volumeWriteError(child, missing)).toMatchObject({ code: "ENOTDIR", cause: missing })
+      expect(await volumeWriteError(child, denied)).toBe(denied)
+    } finally {
+      await NodeFs.rm(directory, { recursive: true, force: true })
+    }
+  })
+
   it("round-trips through a real owned directory and removes it", async () => {
     const directory = await NodeFs.mkdtemp(join(tmpdir(), "host-suite-owned-"))
     const scratch = join(directory, "scratch")
     try {
-      expect(await Effect.runPromise(outcome(scratchCase(BrowserFileSystem.make(NodeFs), scratch)))).toBe("passed")
+      const fs = BrowserFileSystem.make({
+        ...NodeFs,
+        writeFile: async (path, data, options) => {
+          try {
+            await NodeFs.writeFile(path, data, options)
+          } catch (error) {
+            throw await volumeWriteError(path, error)
+          }
+        }
+      })
+      expect(await Effect.runPromise(outcome(scratchCase(fs, scratch)))).toBe("passed")
       expect(await NodeFs.readdir(directory)).toEqual([])
       await expect(NodeFs.stat(scratch)).rejects.toMatchObject({ code: "ENOENT" })
     } finally {

@@ -700,13 +700,27 @@ operation.username = "flows"
         );
     }
 
+    // Windows forbids C0 controls in file names. Exercise the same quoting
+    // path on every host with a legal C1 control, and real newlines on Unix.
+    #[test]
+    fn git_diff_quotes_control_bytes_in_file_names() {
+        check_quoted_file("control\u{9b}2J", "control\\302\\2332J");
+    }
+
+    #[cfg(unix)]
     #[test]
     fn git_diff_quotes_a_file_name_that_would_forge_headers() {
+        check_quoted_file(
+            "evil\ndiff --git x y\n\u{1b}[2J",
+            "evil\\ndiff --git x y\\n\\033[2J",
+        );
+    }
+
+    fn check_quoted_file(name: &str, escaped: &str) {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("repo");
         crate::ops::init(&root).unwrap();
         let first = crate::ops::snapshot(&root, Some("first")).unwrap();
-        let name = "evil\ndiff --git x y\n\u{1b}[2J";
         std::fs::write(root.join(name), "payload\n").unwrap();
         let second = crate::ops::snapshot(&root, Some("second")).unwrap();
         let (store, trees) = committed_trees(&root, &[&first.commit_id, &second.commit_id]);
@@ -723,19 +737,15 @@ operation.username = "flows"
             "{diff}"
         );
         assert!(
-            diff.starts_with(
-                "diff --git \"a/evil\\ndiff --git x y\\n\\033[2J\" \"b/evil\\ndiff --git x y\\n\\033[2J\"\n"
-            ),
+            diff.starts_with(&format!("diff --git \"a/{escaped}\" \"b/{escaped}\"\n")),
             "{diff}"
         );
-        assert!(
-            diff.contains("+++ \"b/evil\\ndiff --git x y\\n\\033[2J\"\n"),
-            "{diff}"
-        );
+        assert!(diff.contains(&format!("+++ \"b/{escaped}\"\n")), "{diff}");
 
         let status = crate::ops::status(&root).unwrap();
         assert!(!status.contains('\u{1b}'), "{status:?}");
         assert_eq!(status.lines().count(), 3, "{status}");
+        assert_eq!(status.lines().nth(1).unwrap(), format!("A \"{escaped}\""));
     }
 
     #[test]
