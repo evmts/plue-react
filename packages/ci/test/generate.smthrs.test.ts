@@ -18,6 +18,9 @@ import { observes } from "./cli/repo.ts"
 const cli = fileURLToPath(new URL("../../smithers/bin/smithers.mjs", import.meta.url))
 const slow = 600_000
 const prefix = "//:"
+// A target requesting observed reads must run unstored without a recorder.
+// Declared-input targets still exercise their own cache on confined hosts.
+const observedRepeat = observes ? "hit" : "ran"
 
 const fixture = (name: string): InventoryDocument =>
   Schema.decodeUnknownSync(Inventory)(JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8")))
@@ -151,9 +154,9 @@ describe("generated files under the real smthrs", () => {
       const statuses = (name: string) => Object.fromEntries(execute(root, name).statuses)
       expect(statuses("first")).toEqual({ "justfile-build-1": "ran", "justfile-test-1": "ran" })
       // A clean checkout. Where reads are recorded, neither recipe runs: the build would write what the test read.
-      // Elsewhere the build runs again before the test's verdict is replayed.
+      // Without a recorder both commands run again.
       rmSync(join(root, "out"), { recursive: true })
-      expect(statuses("second")).toEqual({ "justfile-build-1": observes ? "hit" : "ran", "justfile-test-1": "hit" })
+      expect(statuses("second")).toEqual({ "justfile-build-1": observedRepeat, "justfile-test-1": observedRepeat })
       expect(existsSync(join(root, "out"))).toBe(!observes)
     } finally {
       rmSync(root, { recursive: true, force: true })
@@ -204,16 +207,16 @@ describe("generated files under the real smthrs", () => {
       // The job's steps ran on its machine: nothing was left in the checkout, as in a clean one.
       expect(existsSync(join(root, "made"))).toBe(false)
       const second = execute(root, "second")
-      expect(second.statuses.get("good-1")).toBe(observes ? "hit" : "ran")
-      expect(second.statuses.get("good-2")).toBe(observes ? "hit" : "ran")
-      expect(second.statuses.get("good-3")).toBe("hit")
+      expect(second.statuses.get("good-1")).toBe(observedRepeat)
+      expect(second.statuses.get("good-2")).toBe(observedRepeat)
+      expect(second.statuses.get("good-3")).toBe(observedRepeat)
 
       // The last step reads a changed file and runs. Where reads are recorded, no step before it runs; elsewhere
       // both run again. The job's machine holds what its steps made, and the checkout nothing.
       writeFileSync(join(root, "input.txt"), "changed\n")
       const third = execute(root, "third")
-      expect(third.statuses.get("good-1")).toBe(observes ? "hit" : "ran")
-      expect(third.statuses.get("good-2")).toBe(observes ? "hit" : "ran")
+      expect(third.statuses.get("good-1")).toBe(observedRepeat)
+      expect(third.statuses.get("good-2")).toBe(observedRepeat)
       expect(third.statuses.get("good-3")).toBe("failed")
       expect(existsSync(join(root, "made"))).toBe(false)
     } finally {
@@ -284,7 +287,7 @@ describe("generated files under the real smthrs", () => {
         expect(status, detail).toBe(expected === "failed" ? 1 : 0)
       }
       checkLast("first", "ran")
-      checkLast("second", "hit")
+      checkLast("second", observedRepeat)
       writeFileSync(join(root, "input.txt"), "changed\n")
       checkLast("third", "failed")
     } finally {
@@ -412,12 +415,12 @@ describe("generated files under the real smthrs", () => {
       const statuses = (name: string) => Object.fromEntries(execute(root, name).statuses)
       // Held to `packages/a/**`, the step could not read `dist/out`: git ignores it, so no input names it.
       expect(statuses("first")).toEqual({ "ci-1": "ran", "ci-2-a": "ran", "ci-2-b": "ran" })
-      expect(statuses("second")).toEqual({ "ci-1": observes ? "hit" : "ran", "ci-2-a": "hit", "ci-2-b": "hit" })
+      expect(statuses("second")).toEqual({ "ci-1": observedRepeat, "ci-2-a": observedRepeat, "ci-2-b": observedRepeat })
       // The file the build read changes. A key made of `packages/a/**` would not: the step would hit, and pass stale.
       // The other package's step read neither file. Where its reads are recorded it is answered from the cache;
       // elsewhere it runs on every change.
       writeFileSync(join(root, "config/value"), "bad\n")
-      expect(statuses("third")).toEqual({ "ci-1": "ran", "ci-2-a": "failed", "ci-2-b": observes ? "hit" : "ran" })
+      expect(statuses("third")).toEqual({ "ci-1": "ran", "ci-2-a": "failed", "ci-2-b": observedRepeat })
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
@@ -605,7 +608,7 @@ jobs:
       // One cache directory, the same command: only the versions in the text differ.
       expect(runLeg(node20, "leg-20")).toEqual([[`${prefix}ci.yml-test-1--20`, "ran"]])
       expect(runLeg(node22, "leg-22")).toEqual([[`${prefix}ci.yml-lint-1`, "ran"]])
-      expect(runLeg(node18, "leg-18-again")).toEqual([[`${prefix}ci.yml-test-1--18`, "hit"]])
+      expect(runLeg(node18, "leg-18-again")).toEqual([[`${prefix}ci.yml-test-1--18`, observedRepeat]])
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
@@ -619,17 +622,21 @@ jobs:
     const without = repository(inventory, sources)
     try {
       expect(execute(first, "first").statuses.get("check-1")).toBe("ran")
-      // Traced reads need their record in the content store. A host without tracing keys this check on
-      // the whole checkout, so an identical checkout can reuse the verdict from the entry alone.
-      cpSync(join(stateOf(first), "cache"), join(stateOf(without), "cache"), { recursive: true })
-      expect(execute(without, "without").statuses.get("check-1")).toBe(observes ? "ran" : "hit")
+      // An entry alone proves nothing without the recorded reads in the content store.
+      const restore = (root: string, kept: string) => {
+        const saved = join(stateOf(first), kept)
+        // Unstored runs may leave no directory. Restore anything they did leave.
+        if (observes || existsSync(saved)) cpSync(saved, join(stateOf(root), kept), { recursive: true })
+      }
+      restore(without, "cache")
+      const missing = execute(without, "without")
+      expect(missing.statuses.get("check-1")).toBe("ran")
+      if (!observes) expect(missing.output).toContain("this host cannot record what it reads")
       writeFileSync(join(without, "input.txt"), "different\n")
       expect(execute(without, "changed").statuses.get("check-1")).toBe("failed")
       // What `actions/cache` saves on one runner and restores on the next: the results, from outside the checkout.
-      for (const kept of observes ? ["cache", contentStore] : ["cache"]) {
-        cpSync(join(stateOf(first), kept), join(stateOf(second), kept), { recursive: true })
-      }
-      expect(execute(second, "second").statuses.get("check-1")).toBe("hit")
+      for (const kept of ["cache", contentStore]) restore(second, kept)
+      expect(execute(second, "second").statuses.get("check-1")).toBe(observedRepeat)
     } finally {
       rmSync(without, { recursive: true, force: true })
       rmSync(first, { recursive: true, force: true })
