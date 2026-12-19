@@ -1534,8 +1534,13 @@ const issueClaim = Smithers.NodeTest({
  */
 const evidenceBindings = Smithers.NodeTest({
   // Bindings name argv files relative to the checkout root, so the suite runs there.
-  runner: Smithers.testRunner([Smithers.file("//.smithers/flows/evidence/check-bindings.test.mjs")]),
+  runner: Smithers.testRunner([
+    Smithers.file("//.smithers/flows/evidence/check-bindings.test.mjs"),
+    Smithers.file("//.smithers/flows/evidence/state/state.test.mjs"),
+    Smithers.file("//.smithers/flows/evidence/state/cli.test.mjs")
+  ]),
   srcs: [
+    Smithers.glob("//.smithers/flows/evidence/state/*.{mjs,ts}"),
     Smithers.glob("//.smithers/flows/evidence/*.mjs"),
     Smithers.file("//.smithers/flows/evidence/check-commands.json")
   ]

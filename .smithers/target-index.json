@@ -5652,6 +5652,19 @@
         "path": ".smithers/flows/evidence/check-bindings.test.mjs"
       },
       {
+        "kind": "file",
+        "path": ".smithers/flows/evidence/state/state.test.mjs"
+      },
+      {
+        "kind": "file",
+        "path": ".smithers/flows/evidence/state/cli.test.mjs"
+      },
+      {
+        "kind": "glob",
+        "pattern": ".smithers/flows/evidence/state/*.{mjs,ts}",
+        "exclude": []
+      },
+      {
         "kind": "glob",
         "pattern": ".smithers/flows/evidence/*.mjs",
         "exclude": []
@@ -55442,6 +55455,10 @@
       {
         "kind": "file",
         "path": "apps/patterns-site/mcp.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/code-mode.mjs"
       },
       {
         "kind": "file",

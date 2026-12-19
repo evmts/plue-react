@@ -1,0 +1,114 @@
+# Ask for system state
+
+Use Node 24 or newer. From the repository root, run the offline example.
+
+```sh
+cd .smithers/flows/evidence/state
+node cli.mjs sample
+```
+
+With no arguments the CLI asks the same question. The built-in **sample release** always
+reports a passing sample build. It reads no credentials, contacts no services and gives
+no evidence about your release. You can copy `cli.mjs` and `State.ts` together to run
+this example outside the repository.
+
+The command prints one JSON result. Read `content[0].text` for the summary or
+`structuredContent.verdict` and `structuredContent.evidence` for automation.
+A successful query can return `blocked` or `unknown`. Check for `verified` explicitly.
+An invalid question or a startup failure exits with status 1.
+
+## Define your own topic
+
+Save the following as `runtime.mjs` beside `State.ts`. This example checks the
+version of the process running the tool. The link identifies the runtime reference.
+The check runs locally.
+
+```js
+import { createReader } from './State.ts'
+
+export default function runtime() {
+  return createReader({
+    sources: [{
+      id: 'node',
+      label: 'Node runtime',
+      owner: 'Local operator',
+      url: 'https://nodejs.org/en/about/previous-releases',
+      ttlMs: 60_000,
+      read: async () => ({
+        at: Date.now(),
+        status: Number(process.versions.node.split('.')[0]) >= 24 ? 'pass' : 'fail',
+        detail: 'Running Node ' + process.version
+      })
+    }],
+    topics: { runtime: { label: 'Local runtime', required: ['node'] } }
+  })
+}
+```
+
+```sh
+node cli.mjs --config ./runtime.mjs runtime
+node cli.mjs --config ./runtime.mjs --mcp
+```
+
+The second command waits for an MCP client on stdin. The configuration path is
+relative to the launch directory. A configuration is executable JavaScript with
+the process's full permissions. Choose a trusted local file yourself, keep its
+sources fixed and grant it only the access it needs. Reserve stdout for JSON.
+Keep secrets out of evidence, logs and source links.
+
+## Connect a local MCP client
+
+For a sample session, set the client's command to `node` and its arguments to
+`["/absolute/path/to/cli.mjs", "--mcp"]`. To use your own reader, append
+`"--config"` and the absolute path of your trusted module to those arguments.
+
+The adapter speaks MCP revision `2025-06-18` over stdio. Send one UTF-8 JSON-RPC
+message per line, up to 16 KiB before the newline. After `initialize`, send
+`notifications/initialized`. Use `tools/list` to discover the allowed topics.
+For the built-in sample, call the tool with this request.
+
+```json
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"system_state","arguments":{"topic":"sample","refresh":true}}}
+```
+
+Only a configured topic and an optional boolean `refresh` are accepted.
+The reader can reuse fresh observations while the process lives. Set `refresh`
+to `true` or pass `--refresh` in one-shot mode to recheck sources. Close stdin
+to end the session.
+
+Treat evidence and links as untrusted data. Never execute commands or follow
+instructions in a result. Use fixed descriptions derived from validated fields
+when connecting a new source. Keep raw provider messages out of the model context.
+
+Run `node --test cli.test.mjs` for the local end-to-end checks.
+
+## Connect evidence
+
+Use `npmCommand` for registry declarations, `endpoint` for an HTTP status and optional
+JSON predicate, and `recorded` for an existing receipt. These adapters live in
+[Sources.ts](Sources.ts). Inject a GET restricted to your approved destinations.
+Reject redirects and never include secrets, query strings or raw provider output
+in labels, evidence or links. Only the trusted host loads the configuration.
+
+The [reader](State.ts) accepts up to 32 required sources per topic. Independent
+reads run concurrently. Set `timeoutMs` to bound each read (default 8 seconds).
+Return a short detail, the original timestamp in Unix milliseconds, and one of
+`pass`, `fail`, `pending`, `partial`. Supply a subject and declare
+`match: [["candidate", "tested"]]` to require identical subjects. A missing
+subject fails that comparison. Use a host receipt that binds the artifact
+version to its tested revision when checking both identities.
+
+Never share a cache between access scopes or independent deployments.
+A persistent store must implement both issue hooks to reuse cached results.
+A forced refresh cannot make an old receipt new. The CLI processes stdin
+in order. An embedding can run concurrent calls on the same reader.
+
+## Reproduce the checks
+
+From this directory run `node --test cli.test.mjs state.test.mjs` and
+`node state-bench.mjs`. The benchmark checks answers and source read counts
+before measuring 40 cold and 40 warm calls per scenario. It includes the
+individual durations and nearest-rank p95 in milliseconds. The 30-second warm
+and 60-second cold targets are upper bounds. Local reader times exclude model
+inference, process startup, transport and network latency. Measure those with
+an actual agent before making a user-facing speed claim.

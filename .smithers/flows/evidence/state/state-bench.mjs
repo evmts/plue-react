@@ -1,0 +1,89 @@
+/**
+ * Run with Node 24+ from the repository root:
+ *   node .smithers/flows/evidence/state/state-bench.mjs > state-timings.json
+ *
+ * This measures reader.call in one local process, excluding construction, setup,
+ * assertions and serialization. Cold means empty history. Warm repeats the
+ * question on that reader, including retries for missing or stale evidence.
+ * No production data, network, persistent store, process startup or MCP transport.
+ */
+import assert from 'node:assert/strict'
+import { performance } from 'node:perf_hooks'
+import { createReader } from './State.ts'
+import { recorded } from './Sources.ts'
+
+const at = Date.UTC(2026, 0, 1)
+const ttlMs = 60_000
+const samples = 40
+const budgetMs = { cold: 60_000, warm: 30_000 }
+const cases = [
+  { name: 'matching', verdict: 'verified', status: 'pass' },
+  { name: 'wide', verdict: 'verified', status: 'pass', size: 32 },
+  { name: 'different revision', verdict: 'unknown', status: 'pass', conflict: true },
+  { name: 'failed check', verdict: 'blocked', status: 'fail' },
+  { name: 'pending check', verdict: 'unknown', status: 'pending' },
+  { name: 'expired', verdict: 'unknown', status: 'stale', retry: true },
+  { name: 'missing', verdict: 'unknown', status: 'unavailable', retry: true, conflict: true },
+  { name: 'deadline', verdict: 'unknown', status: 'timeout', retry: true, conflict: true }
+]
+
+function trial(scenario) {
+  const ids = Array.from({ length: scenario.size ?? 2 }, (_, i) => 'check' + i)
+  const calls = ids.map(() => 0)
+  const sources = ids.map((id, i) => recorded({
+    id, label: id, owner: 'operations', url: 'https://example.org/' + id, ttlMs
+  }, async signal => {
+    calls[i]++
+    const good = { at, status: 'pass', detail: id, subject: 'revision-a' }
+    if (i > 0) return good
+    switch (scenario.name) {
+      case 'different revision': return { ...good, subject: 'revision-b' }
+      case 'failed check': return { ...good, status: 'fail' }
+      case 'pending check': return { ...good, status: 'pending' }
+      case 'expired': return { ...good, at: at - ttlMs }
+      case 'missing': return undefined
+      case 'deadline': return new Promise(resolve => signal.addEventListener('abort', () => resolve(undefined)))
+      default: return good
+    }
+  }))
+  const reader = createReader({
+    sources, now: () => at, timeoutMs: 10,
+    topics: { release: { label: 'Release', required: ids, match: [ids] } }
+  })
+  return async phase => {
+    const start = performance.now()
+    const answer = await reader.call({ topic: 'release' })
+    const elapsed = performance.now() - start
+    const context = scenario.name + ' ' + phase
+    assert.equal(answer.isError, false, context)
+    const { verdict, conflicts, evidence, headline } = answer.structuredContent
+    assert.equal(verdict, scenario.verdict, context)
+    assert.ok(headline.includes(scenario.verdict), context)
+    assert.deepEqual(conflicts, scenario.conflict ? [ids] : [], context)
+    assert.deepEqual(evidence.map(item => item.id), ids, context)
+    assert.deepEqual(evidence.map(item => item.status), ids.map((_, i) => i ? 'pass' : scenario.status), context)
+    assert.deepEqual(calls, ids.map((_, i) => !i && phase === 'warm' && scenario.retry ? 2 : 1), context)
+    assert.ok(Number.isFinite(elapsed) && elapsed >= 0)
+    return elapsed
+  }
+}
+
+const results = []
+for (const scenario of cases) {
+  const times = { cold: [], warm: [] }
+  for (let i = 0; i < samples; i++) {
+    const run = trial(scenario)
+    times.cold.push(await run('cold'))
+    times.warm.push(await run('warm'))
+  }
+  for (const [phase, ms] of Object.entries(times)) {
+    const p95 = ms.toSorted((a, b) => a - b)[Math.ceil(ms.length * 0.95) - 1]
+    results.push({
+      scenario: scenario.name, phase, p95, withinBudget: p95 <= budgetMs[phase], ms
+    })
+  }
+}
+console.log(JSON.stringify({
+  node: process.version, platform: process.platform, arch: process.arch, samples, budgetMs, results
+}))
+if (results.some(result => !result.withinBudget)) process.exitCode = 1

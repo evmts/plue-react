@@ -1,0 +1,402 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { createReader } from './State.ts'
+import { documentJson, endpoint, npmCommand, recorded } from './Sources.ts'
+
+const epoch = Date.UTC(2026, 0, 1)
+const now = () => epoch
+const info = id => ({
+  id, label: id.toUpperCase(), owner: 'ops', url: 'https://example.org/' + id, ttlMs: 100, next: 'check ' + id
+})
+const pass = (at = epoch) => ({ at, status: 'pass', detail: 'ready' })
+const source = (id, value = pass()) => recorded(info(id), async () => value)
+const options = (sources, match) => ({
+  now, sources, topics: { release: { label: 'Release', required: sources.map(s => s.id), match } }
+})
+async function answer(reader, refresh = false, topic = 'release') {
+  const result = await reader.call({ topic, refresh })
+  assert.equal(result.isError, false, JSON.stringify(result.content))
+  const { structuredContent: data, content } = result
+  assert.equal(content[0].type, 'text')
+  assert.ok(content[0].text.startsWith(data.headline))
+  return data
+}
+
+test('the advertised choices are the only questions that can read evidence', async () => {
+  let reads = 0
+  const reader = createReader(options([recorded(info('one'), async () => {
+    reads++
+    return pass()
+  })]))
+  const { name, annotations, inputSchema } = reader.tool('status')
+  assert.equal(name, 'status')
+  assert.equal(annotations.readOnlyHint, true)
+  assert.equal(annotations.destructiveHint, false)
+  assert.deepEqual(inputSchema.required, ['topic'])
+  assert.equal(inputSchema.additionalProperties, false)
+  assert.deepEqual(inputSchema.properties.topic.enum, ['release'])
+  for (const input of [
+    null, [], 1, {}, { topic: 1 }, { topic: 'absent' }, { topic: 'constructor' },
+    { topic: 'release', refresh: 'false' }, { topic: 'release', url: 'unlisted' }
+  ]) {
+    const result = await reader.call(input)
+    assert.equal(result.isError, true)
+    assert.equal(result.structuredContent, undefined)
+    assert.doesNotMatch(result.content[0].text, /unlisted/)
+  }
+  assert.equal(reads, 0)
+  assert.equal((await reader.call({ topic: 'release' })).structuredContent.verdict, 'verified')
+  assert.equal(reads, 1)
+})
+
+test('rejects ambiguous rosters, missing members, invalid deadlines and unusable links at construction', () => {
+  const one = source('one')
+  const base = options([one])
+  for (const timeoutMs of [0, 1.5, 55_001]) assert.throws(() => createReader({ ...base, timeoutMs }))
+  for (const update of [
+    { id: 'A' }, { label: '\n' }, { owner: '' }, { ttlMs: 0 }, { next: ' ' },
+    { url: 'http://example.org' }, { url: 'https://example.org/?a=b' }, { url: 'https://user@example.org' }
+  ]) assert.throws(() => createReader(options([{ ...one, ...update }])))
+  const roster = Array.from({ length: 129 }, (_, i) => source('s' + i))
+  assert.throws(() => createReader(options([one, one])))
+  assert.throws(() => createReader(options(roster)), RangeError)
+  assert.throws(() => createReader(options(roster.slice(0, 33))))
+  assert.throws(() => createReader({ ...base, topics: {} }))
+  for (const topic of [
+    { required: [] }, { required: ['missing'] }, { required: ['one', 'one'] },
+    { match: [['one']] }, { match: [['one', 'one']] }, { match: [['one', 'other']] }
+  ]) {
+    assert.throws(() => createReader({ ...base, topics: { release: { ...base.topics.release, ...topic } } }))
+  }
+})
+
+// Exhaust the two-source verdict table. Every failing pair and identity is printed for replay.
+test('fresh failures block even with other gaps, and only matching fresh passes verify', async () => {
+  const states = ['pass', 'fail', 'pending', 'partial', 'stale', 'unavailable']
+  const make = (id, status, subject) => status === 'unavailable'
+    ? recorded(info(id), async () => undefined)
+    : source(id, { ...pass(), ...(status === 'stale' ? { at: epoch - 100 } : { status }), subject })
+  for (const a of states) for (const b of states) for (const subject of ['rev', 'other', undefined]) {
+    const label = JSON.stringify([a, b, subject])
+    const group = [['a', 'b']]
+    const reader = createReader(options([make('a', a, 'rev'), make('b', b, subject)], group))
+    const result = await answer(reader)
+    const blocked = [a, b].includes('fail')
+    const conflict = subject !== 'rev' || [a, b].includes('unavailable')
+    const verified = a === 'pass' && b === 'pass' && !conflict
+    assert.equal(result.verdict, blocked ? 'blocked' : verified ? 'verified' : 'unknown', label)
+    assert.deepEqual(result.conflicts, conflict ? group : [], label)
+    assert.deepEqual(result.evidence.map(e => e.status), [a, b], label)
+    assert.ok(result.headline.includes([a, b].filter(x => x === 'pass').length + '/2 checks passed'), label)
+    for (const item of result.evidence) {
+      assert.equal(item.next, item.status === 'pass' ? undefined : 'check ' + item.id, label)
+    }
+  }
+})
+
+test('a cached answer expires exactly at the producer TTL, including time spent reading peers', async () => {
+  let time = epoch
+  let reads = 0
+  const one = recorded(info('one'), async () => {
+    reads++
+    return pass()
+  })
+  const reader = createReader({ ...options([one]), now: () => time })
+  const first = await answer(reader)
+  time += 99
+  assert.equal((await answer(reader)).evidence[0].ageMs, 99)
+  assert.equal(reads, 1)
+  time++
+  const stale = await answer(reader)
+  assert.equal(reads, 2)
+  assert.equal(stale.verdict, 'unknown')
+  assert.equal(stale.evidence[0].observedAt, first.asOf)
+  assert.equal(stale.evidence[0].status, 'stale')
+  assert.equal(stale.evidence[0].ageMs, 100)
+  assert.match(stale.evidence[0].detail, /Last known: ready/)
+  time = epoch
+  const peer = recorded(info('two'), async () => {
+    time += 100
+    return pass(time)
+  })
+  const joined = await answer(createReader({ ...options([one, peer]), now: () => time }))
+  assert.deepEqual(joined.evidence.map(e => e.status), ['stale', 'pass'])
+})
+
+test('concurrent topics share only active reads in the same reader and retain declared order', async () => {
+  const gate = Promise.withResolvers()
+  const reads = []
+  const sources = ['one', 'two', 'other'].map(id => recorded(info(id), async () => {
+    reads.push(id)
+    if (id === 'one') await gate.promise
+    return pass()
+  }))
+  const topics = {
+    release: { label: 'Release', required: ['one', 'two'] },
+    build: { label: 'Build', required: ['one'] }
+  }
+  const reader = createReader({ now, sources, topics })
+  const calls = [answer(reader), answer(reader, true, 'build'), answer(reader)]
+  await Promise.resolve()
+  assert.deepEqual(reads, ['one', 'two'])
+  gate.resolve()
+  const [both, single, replay] = await Promise.all(calls)
+  assert.deepEqual(both.evidence.map(e => e.id), ['one', 'two'])
+  assert.deepEqual(single.evidence.map(e => e.id), ['one'])
+  assert.deepEqual(both, replay)
+  await answer(createReader({ now, sources, topics }), false, 'build')
+  assert.deepEqual(reads, ['one', 'two', 'one'])
+})
+
+test('a deadline aborts the source and a late result cannot replace a successful retry', async () => {
+  const late = Promise.withResolvers()
+  let signal
+  const delayed = recorded(info('slow'), async current => {
+    if (signal) return pass(epoch - 1)
+    signal = current
+    return late.promise
+  })
+  const reader = createReader({ ...options([delayed, source('fast')]), timeoutMs: 10 })
+  const result = await answer(reader)
+  assert.equal(signal.aborted, true)
+  assert.equal(result.verdict, 'unknown')
+  assert.deepEqual(result.evidence.map(e => e.status), ['timeout', 'pass'])
+  const retry = await answer(reader)
+  assert.equal(retry.verdict, 'verified')
+  late.resolve({ ...pass(), status: 'fail' })
+  await late.promise
+  assert.deepEqual(await answer(reader), retry)
+})
+
+test('invalid observations never replace prior evidence or disclose raw data', async () => {
+  const previous = pass(epoch - 1)
+  const writes = []
+  const history = { last: () => previous, record: (...args) => writes.push(args) }
+  for (const patch of [
+    { at: 0 }, { at: epoch + 1 }, { at: epoch - 0.5 }, { status: 'green' },
+    { detail: ' ' }, { detail: 'raw\ndata' }, { detail: 'x'.repeat(513) },
+    { subject: 'x'.repeat(161) }, { subject: 'hidden\u200b' }
+  ]) {
+    const reader = createReader({ ...options([source('a', { ...pass(), ...patch })]), history })
+    const result = await answer(reader, true)
+    assert.equal(result.verdict, 'unknown')
+    assert.equal(result.evidence[0].status, 'invalid')
+    assert.equal(result.evidence[0].detail, 'Last known: ready')
+  }
+  assert.deepEqual(writes, [])
+  const receipt = { ...pass(), detail: 'x'.repeat(512), subject: 'y'.repeat(160) }
+  const reader = createReader({ ...options([source('a', { ...receipt, extra: 'omitted' })]), history })
+  assert.equal((await answer(reader, true)).verdict, 'verified')
+  assert.deepEqual(writes, [['a', receipt]])
+})
+
+test('history read and write faults yield a tool error without exposing store diagnostics', async () => {
+  const fail = () => { throw new Error('internal detail') }
+  for (const history of [{ last: fail }, { last: () => undefined, record: fail }]) {
+    const result = await createReader({ ...options([source('a')]), history }).call({ topic: 'release' })
+    assert.equal(result.isError, true)
+    assert.match(result.content[0].text, /store/)
+    assert.doesNotMatch(JSON.stringify(result), /internal detail/)
+  }
+})
+
+test('seeded refresh histories preserve monotonic receipts and retry every failed refresh', async () => {
+  // Each seed starts from an empty reader. A failing message identifies the shortest prefix to replay.
+  for (const seed of [7, 29, 20261218, 0x5eed]) {
+    let state = seed
+    let at = epoch - 90
+    let incoming = pass(at)
+    let reads = 0
+    const reader = createReader(options([recorded(info('a'), async () => {
+      reads++
+      return incoming
+    })]))
+    await answer(reader)
+    for (let step = 0; step < 64; step++) {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+      const [value, expected] = [
+        [pass(at + 1), 'pass'], [pass(at), 'pass'], [pass(at - 1), 'older'],
+        [{ ...pass(at), status: 'fail' }, 'conflict'], [{ ...pass(at), subject: 'other' }, 'conflict'],
+        [{ ...pass(at), detail: 'changed' }, 'conflict'], [undefined, 'unavailable'], [pass(epoch + 1), 'invalid']
+      ][state >>> 29]
+      if (value?.at === at + 1) at++
+      incoming = value
+      const context = 'seed ' + seed + ', step ' + step
+      const result = await answer(reader, true)
+      assert.equal(result.evidence[0].status, expected, context)
+      assert.equal(result.evidence[0].observedAt, new Date(at).toISOString(), context)
+      assert.equal(result.verdict, expected === 'pass' ? 'verified' : 'unknown', context)
+      const before = reads
+      incoming = pass(at)
+      assert.equal((await answer(reader)).verdict, 'verified', context)
+      assert.equal(reads - before, expected === 'pass' ? 0 : 1, context)
+    }
+  }
+})
+
+test('JSON reads count bytes across chunks and reject broken or oversized documents', async () => {
+  const bytes = new TextEncoder().encode('"📦"')
+  const limit = 512 * 1024
+  const body = extra => new Response(new ReadableStream({
+    start(stream) {
+      stream.enqueue(new Uint8Array(limit - bytes.length + extra).fill(32))
+      for (const byte of bytes) stream.enqueue(Uint8Array.of(byte))
+      stream.close()
+    }
+  }))
+  assert.equal(await documentJson(body(0)), '📦')
+  await assert.rejects(documentJson(body(1)))
+  await assert.rejects(documentJson(new Response(Uint8Array.of(34, 0xff, 34))))
+  await assert.rejects(documentJson(new Response(null, { status: 204 })))
+  await assert.rejects(documentJson(new Response('private-fragment')), error => {
+    assert.doesNotMatch(error.message, /private-fragment/)
+    return true
+  })
+})
+
+test('the registry adapter distinguishes declared commands, missing bins and unreliable replies', async () => {
+  const name = '@tools/package'
+  const version = '1.0.0-rc.1+build.3'
+  const manifest = { name, version, bin: { run: 'cli.mjs' } }
+  const read = async (patch, command = 'run', tag = 'next') => {
+    let requested
+    const get = async (url, signal) => {
+      requested = { url, signal }
+      return Response.json({ ...manifest, ...patch })
+    }
+    const registry = npmCommand(info('registry'), get, name, command, tag, now)
+    const result = await answer(createReader(options([registry])))
+    assert.equal(requested.url, 'https://registry.npmjs.org/@tools%2fpackage/' + tag)
+    assert.ok(requested.signal instanceof AbortSignal)
+    return result.evidence[0]
+  }
+  assert.equal((await read({}, 'run', version)).subject, version)
+  assert.equal((await read({ bin: 'cli.mjs' }, 'package')).status, 'pass')
+  for (const bin of ['cli.mjs', null, [], { run: ' ' }, { run: true }]) {
+    assert.equal((await read({ bin })).status, 'fail')
+  }
+  for (const patch of [
+    { name: 'other' }, { version: null }, { version: '01.2.3' },
+    { version: '1.2.3-..' }, { version: '1.2.3-01' }, { version: '1.2.3+' + 'a'.repeat(160) }
+  ]) {
+    assert.equal((await read(patch)).status, 'unavailable', JSON.stringify(patch))
+  }
+  assert.equal((await read({}, 'run', '1.0.0')).status, 'unavailable')
+  for (const args of [['bad name', 'run'], [name, 'bad command'], [name, 'run', 'bad/tag']]) {
+    assert.throws(() => npmCommand(info('registry'), async () => Response.json(manifest), ...args))
+  }
+})
+
+test('unused response streams close on missing packages, failed reads and status-only checks', async () => {
+  const closed = []
+  const reply = status => async () => new Response(new ReadableStream({
+    cancel() { closed.push(status) }
+  }), { status })
+  const reader = createReader(options([
+    npmCommand(info('missing'), reply(404), 'tools', 'run', 'latest', now),
+    npmCommand(info('offline'), reply(503), 'tools', 'run', 'latest', now),
+    endpoint(info('refusal'), reply(401), 401, undefined, now),
+    endpoint(info('unexpected'), reply(200), 401, undefined, now)
+  ]))
+  const result = await answer(reader)
+  assert.equal(result.verdict, 'blocked')
+  assert.deepEqual(result.evidence.map(e => e.status), ['fail', 'unavailable', 'pass', 'fail'])
+  assert.deepEqual(closed.sort(), [200, 401, 404, 503])
+})
+
+test('HTTP body checks distinguish invalid content from a missing observation', async () => {
+  const ready = data => data.ready === true
+  const reader = createReader(options([
+    endpoint(info('yes'), async () => Response.json({ ready: true }), 200, ready, now),
+    endpoint(info('no'), async () => Response.json({ ready: false }), 200, ready, now),
+    endpoint(info('bad'), async () => new Response('private-fragment'), 200, ready, now),
+    endpoint(info('down'), async () => { throw new Error('private-fragment') }, 200, ready, now)
+  ]))
+  const result = await reader.call({ topic: 'release' })
+  assert.deepEqual(result.structuredContent.evidence.map(e => e.status), ['pass', 'fail', 'unavailable', 'unavailable'])
+  assert.doesNotMatch(JSON.stringify(result), /private-fragment/)
+})
+
+test('a failed refresh survives reopening history until the source confirms its last receipt', async () => {
+  const receipts = new Map()
+  const issues = new Set()
+  const history = {
+    last: id => receipts.get(id),
+    record: (id, value) => receipts.set(id, value),
+    blocked: id => issues.has(id),
+    markIssue: (id, blocked) => blocked ? issues.add(id) : issues.delete(id)
+  }
+  let reads = 0
+  const read = recorded(info('a'), async () => {
+    reads++
+    if (reads === 2 || reads === 3) throw new Error('unavailable')
+    return pass()
+  })
+  const reopen = () => createReader({ ...options([read]), history })
+  const initial = reopen()
+  const first = await answer(initial)
+  assert.equal((await answer(initial, true)).verdict, 'unknown')
+  assert.equal((await answer(reopen())).evidence[0].status, 'unavailable')
+  assert.equal(reads, 3)
+  assert.deepEqual(await answer(reopen()), first)
+  assert.deepEqual(await answer(reopen()), first)
+  assert.equal(reads, 4)
+})
+
+test('default clocks date a live observation and expose ownership and provenance in both views', async () => {
+  const about = { ...info('service'), ttlMs: 60_000 }
+  const service = endpoint(about, async () => new Response(null, { status: 204 }), 204)
+  const reader = createReader({
+    sources: [service],
+    topics: { status: { label: 'Status', required: ['service'] } }
+  })
+  const before = Date.now()
+  const result = await reader.call({ topic: 'status' })
+  const { asOf, verdict, evidence: [item] } = result.structuredContent
+  assert.equal(verdict, 'verified')
+  assert.ok(Date.parse(item.observedAt) >= before)
+  assert.ok(Date.parse(asOf) <= Date.now())
+  assert.equal(item.ageMs, Date.parse(asOf) - Date.parse(item.observedAt))
+  assert.equal(item.owner, about.owner)
+  assert.equal(item.url, about.url)
+  for (const field of [item.owner, item.url, item.observedAt, item.detail]) {
+    assert.ok(result.content[0].text.includes(field), field)
+  }
+})
+
+test('a slower view cannot contradict an already completed refresh', async () => {
+  for (const later of ['fail', 'offline']) {
+    const pause = Promise.withResolvers()
+    let value = pass(epoch - 1)
+    const reader = createReader({
+      now,
+      sources: [
+        recorded(info('revision'), async () => value),
+        recorded(info('build'), async () => pause.promise)
+      ],
+      topics: {
+        ci: { label: 'CI', required: ['revision'] },
+        release: { label: 'Release', required: ['revision', 'build'] }
+      }
+    })
+    assert.equal((await answer(reader, false, 'ci')).verdict, 'verified')
+    const slow = answer(reader)
+    value = later === 'fail' ? { ...pass(), status: 'fail' } : undefined
+    const fast = await answer(reader, true, 'ci')
+    pause.resolve(pass())
+    assert.equal((await slow).verdict, fast.verdict)
+    assert.notEqual(fast.verdict, 'verified')
+  }
+})
+
+
+test('a store without issue persistence cannot revive a pass after a restart', async () => {
+  const history = {last: () => pass(), record: () => assert.fail()}
+  const reader = createReader({...options([recorded(info('a'),async()=>undefined)]), history})
+  assert.equal((await answer(reader)).evidence[0].status, 'unavailable')
+})
+
+test('signed-out endpoints must match the expected JSON refusal', async () => {
+  const reader = createReader(options([endpoint(info('login'), async()=>Response.json({error:'signed out'},{status:401}),401,x=>x.error==='signed out',now)]))
+  assert.equal((await answer(reader)).verdict,'verified')
+})
