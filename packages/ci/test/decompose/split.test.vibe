@@ -566,33 +566,44 @@ it.layer(Layer.mergeAll(NodeServices.layer, WebCrypto.layer))("split", (it) => {
     expect(after.map((step) => step.inputs)).toEqual([[...pnpmOutside, "packages/ui/**"].sort()])
   })
 
+  // Each 65-component candidate takes 34 offsets of 32 comparisons. Sixty-four
+  // siblings exceed the shared 65,536 budget without exceeding the host's path limit.
+  const mixedPattern = ["**", "s*", ...Array<string>(30).fill("s"), "unit*", "**"].join("/")
+  const parent = Array<string>(64).fill("s").join("/")
+  const leaves = Array.from({ length: 64 }, (_, index) => "unit" + index)
+
   it.effect("keeps the original step when mixed wildcard discovery of ignored manifests exhausts its budget", () => effect {
-    const pattern = ["**", "src*", ...Array<string>(254).fill("src"), "unit", "**"].join("/")
-    const directory = [...Array<string>(520).fill("src"), "unit"].join("/")
     const root = try repository({
-      ".gitignore": "/src/\n",
-      "package.json": JSON.stringify({ workspaces: ["packages/*", pattern] }),
+      ".gitignore": "/s/\n",
+      "package.json": JSON.stringify({ workspaces: ["packages/*", mixedPattern] }),
       "packages/a/package.json": manifest("a", { test: "node -e 0" })
     })
     const before = ci([step("s", "npm run test --workspaces")])
     const scoped = byId(try splitStatic(root, before))
     expect(scoped["s"]?.inputs).toEqual(["*", "packages/*", "packages/a/**"])
     const fs = try FileSystem.FileSystem
-    try fs.makeDirectory(root + "/" + directory, { recursive: true })
-    try fs.writeFileString(root + "/" + directory + "/package.json", manifest("unit"))
+    // No ignored leaf matches. Discovery must still stop when comparison work runs out.
+    for (const name of leaves) {
+      const directory = root + "/" + parent + "/other-" + name
+      try fs.makeDirectory(directory, { recursive: true })
+      try fs.writeFileString(directory + "/package.json", manifest(name))
+      // Sixty leaves cost 65,280 comparisons. The ignored siblings alone must not widen the step.
+      if (name === "unit59") expect(byId(try splitStatic(root, before))["s"]?.inputs).toEqual(scoped["s"]?.inputs)
+    }
     expect(try splitStatic(root, before)).toEqual(before)
   })
 
   it.effect("keeps a package-manager directory filter whole when its mixed wildcard exceeds the budget", () => effect {
-    const pattern = ["**", "src*", ...Array<string>(254).fill("src"), "unit", "**"].join("/")
-    const directory = [...Array<string>(520).fill("src"), "unit"].join("/")
     const root = try repository({
-      "package.json": JSON.stringify({ workspaces: ["src/**"] }),
-      [directory + "/package.json"]: manifest("unit", { test: "node -e 0" })
+      "package.json": JSON.stringify({ workspaces: ["s/**"] }),
+      ...Object.fromEntries(leaves.map((name) => [
+        parent + "/" + name + "/package.json",
+        manifest(name, { test: "node -e 0" })
+      ]))
     })
-    const selects = ci([step("s", "bun run --filter 'unit' test")])
-    expect(byId(try splitStatic(root, selects))["s"]?.inputs).toContain(directory + "/**")
-    const before = ci([step("s", `bun run --filter './${pattern}' test`)])
+    const selects = ci([step("s", "bun run --filter 'unit0' test")])
+    expect(byId(try splitStatic(root, selects))["s"]?.inputs).toContain(parent + "/unit0/**")
+    const before = ci([step("s", `bun run --filter './${mixedPattern}' test`)])
     expect(try splitStatic(root, before)).toEqual(before)
   })
 
