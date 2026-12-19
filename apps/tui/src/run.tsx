@@ -67,8 +67,12 @@ try {
   process.exit(1)
 }
 
-const available = await tuiRuntime.runPromise(Models.detect(process.env))
-const seat = values.model ?? (replay === undefined ? available.defaultSeat : `replay:${replay}`)
+// Resolve --model first. A print replay needs neither provider logins nor an account pool lookup.
+const requestedSeat = values.model ?? (replay === undefined ? undefined : `replay:${replay}`)
+const available: Models.Available = values.print !== undefined && requestedSeat?.startsWith("replay:")
+  ? { models: [], defaultSeat: requestedSeat, workerSeat: requestedSeat, environment: process.env }
+  : await tuiRuntime.runPromise(Models.detect(process.env))
+const seat = requestedSeat ?? available.defaultSeat
 if (seat === undefined) {
   console.error("No model is available. Run `codex login` for the ChatGPT subscription, or set a provider API key.")
   process.exit(1)

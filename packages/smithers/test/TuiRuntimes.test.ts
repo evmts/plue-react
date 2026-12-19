@@ -9,7 +9,7 @@
  * `SMITHERS_TUI_APPROVE`, which only the TUI parses.
  */
 import { spawnSync } from "node:child_process"
-import { mkdtempSync, rmSync } from "node:fs"
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -31,17 +31,29 @@ afterEach(() => {
 const print = (environment: Record<string, string>, args: ReadonlyArray<string> = []) => {
   const root = mkdtempSync(join(tmpdir(), "smithers-tui-e2e-"))
   staged.push(root)
-  return spawnNodeSync([bin, "tui", root, "-p", "Reply with the single word pong", ...args], {
+  // An offline replay must never ask an installed Claude CLI about the operator's login.
+  const probe = join(root, "login-probed")
+  if (process.platform !== "win32") {
+    writeFileSync(join(root, "claude"), "#!/bin/sh\n: > \"$HOME/login-probed\"\nexit 1\n", { mode: 0o700 })
+  }
+  const result = spawnNodeSync([bin, "tui", root, "-p", "Reply with the single word pong", ...args], {
     encoding: "utf8",
     timeout: 120_000,
     env: {
-      HOME: process.env["HOME"] ?? root,
+      HOME: root,
+      SMITHERS_AUTH_FILE: join(root, "auth.json"),
+      SMITHERS_DISABLE_SYSTEM_KEYRING: "1",
       NODE_OPTIONS: process.env["NODE_OPTIONS"] ?? "",
       SMITHERS_TUI_REPLAY: fixture,
       SMITHERS_TUI_SESSION_DIR: join(root, ".sessions"),
-      ...environment
+      ...environment,
+      PATH: [root, environment.PATH].join(delimiter)
     }
   })
+  if (result.error) throw result.error
+  expect(result.signal).toBeNull()
+  expect(existsSync(probe), "offline replay launched Claude").toBe(false)
+  return result
 }
 
 describe("smthrs tui -p on each runtime", () => {
@@ -66,28 +78,50 @@ describe("smthrs tui -p on each runtime", () => {
       environment: () => ({ PATH: process.env["PATH"] ?? "", SMITHERS_BUN: bun! })
     }
   ]
+  it.skipIf(!nodeHasFfi)("uses an explicit replay model ahead of the recording in the environment", () => {
+    const result = print({ PATH: nodePath, SMITHERS_TUI_REPLAY: fixture + ".missing" }, [
+      "--model",
+      `replay:${fixture}`
+    ])
+    expect(result.status, result.stderr).toBe(0)
+    expect(result.stdout.trim()).toBe("pong")
+  }, 150_000)
+
+  // Each invocation starts a fresh CLI and the Node path rebuilds the TUI.
+  // Give each child its own deadline and a distinct failure in CI.
   for (const runtime of runtimes) {
-    it.skipIf(runtime.skip)(
-      `forwards approval modes and retains the TUI's headless refusal under ${runtime.name}`,
-      () => {
-        const environment = runtime.environment()
-        const denied = print(environment, ["--approve", "deny"])
+    describe.skipIf(runtime.skip)(`approval modes under ${runtime.name}`, { timeout: 150_000 }, () => {
+      it("forwards --approve deny", () => {
+        const denied = print(runtime.environment(), ["--approve", "deny"])
         expect(denied.status, denied.stderr).toBe(0)
         expect(denied.stdout.trim()).toBe("pong")
-        const ask = print(environment, ["--approve", "ask"])
+      })
+
+      it("refuses --approve ask in print mode", () => {
+        const ask = print(runtime.environment(), ["--approve", "ask"])
         expect(ask.status).toBe(1)
         expect(ask.stderr).toContain("--approve ask needs the interactive TUI")
         expect(ask.stdout).toBe("")
-        const configured = print({ ...environment, SMITHERS_TUI_APPROVE: "ask" })
+      })
+
+      it("refuses SMITHERS_TUI_APPROVE=ask in print mode", () => {
+        const configured = print({ ...runtime.environment(), SMITHERS_TUI_APPROVE: "ask" })
         expect(configured.status).toBe(1)
         expect(configured.stderr).toContain("SMITHERS_TUI_APPROVE=ask needs the interactive TUI")
-        const overridden = print({ ...environment, SMITHERS_TUI_APPROVE: "ask" }, ["--approve", "deny"])
+        expect(configured.stdout).toBe("")
+      })
+
+      it("prefers --approve deny over SMITHERS_TUI_APPROVE=ask", () => {
+        const overridden = print({ ...runtime.environment(), SMITHERS_TUI_APPROVE: "ask" }, ["--approve", "deny"])
         expect(overridden.status, overridden.stderr).toBe(0)
-        const invalid = print(environment, ["--approve", "sometimes"])
-        expect(invalid.status).not.toBe(0)
+        expect(overridden.stdout.trim()).toBe("pong")
+      })
+
+      it("rejects an unknown approval mode", () => {
+        const invalid = print(runtime.environment(), ["--approve", "sometimes"])
+        expect(invalid.status).toBeGreaterThan(0)
         expect(invalid.stdout).toContain("approve")
-      },
-      150_000
-    )
+      })
+    })
   }
 })
