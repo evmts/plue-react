@@ -55,7 +55,8 @@ const links = Smithers.NodeTest({
   runner: Smithers.testRunner([
     Smithers.file("//apps/patterns-site/links.test.mjs"),
     Smithers.file("//apps/patterns-site/flow.test.mjs"),
-    Smithers.file("//apps/patterns-site/mcp.test.mjs")
+    Smithers.file("//apps/patterns-site/mcp.test.mjs"),
+    Smithers.file("//apps/patterns-site/live.test.mjs")
   ]),
   cache: false,
   srcs: [
@@ -68,6 +69,8 @@ const links = Smithers.NodeTest({
     Smithers.file("//apps/patterns-site/session-core.mjs"),
     Smithers.file("//apps/patterns-site/worker-handler.mjs"),
     Smithers.file("//apps/patterns-site/cloud-run.mjs"),
+    Smithers.file("//apps/patterns-site/build.mjs"),
+    Smithers.file("//apps/patterns-site/runtime.mjs"),
     Smithers.glob("//apps/patterns-site/live/*.ts"),
     ...linked
   ]

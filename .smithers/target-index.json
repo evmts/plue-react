@@ -55593,6 +55593,10 @@
         "path": "apps/patterns-site/mcp.test.mjs"
       },
       {
+        "kind": "file",
+        "path": "apps/patterns-site/live.test.mjs"
+      },
+      {
         "kind": "glob",
         "pattern": "apps/patterns-site/site/**",
         "exclude": []
@@ -55624,6 +55628,23 @@
       {
         "kind": "file",
         "path": "apps/patterns-site/worker-handler.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/cloud-run.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/build.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/runtime.mjs"
+      },
+      {
+        "kind": "glob",
+        "pattern": "apps/patterns-site/live/*.ts",
+        "exclude": []
       },
       {
         "kind": "file",
