@@ -22,7 +22,7 @@ import {
   parseCoordinatorEvent,
   workerTag
 } from "./CoordinatorProtocol.ts"
-import { noProgress } from "./Failures.ts"
+import { noProgress, plannerExit } from "./Failures.ts"
 import { pastLimit } from "./Process.vibe"
 import { defaultStall, exitOrStall, exitStoppingStalled, type StallLimit, type Watch, watchFor } from "./Stall.vibe"
 import { failure } from "./Summary.vibe"
@@ -410,6 +410,6 @@ export effect function planViaCoordinator(
   if (try Ref.get(watch.stalled)) throw failure("command-failed", `smthrs ci --plan: ${noProgress(stall.minutes)}`)
   if (ran.timedOut) throw failure("command-failed", `smthrs ci --plan: ${pastLimit(limit)}`)
   if (ran.exceededLimit) throw failure("command-failed", "smthrs ci --plan exceeded the plan size limit")
-  if (ran.exitCode !== 0) throw failure("command-failed", `smthrs ci --plan exited ${ran.exitCode}`)
+  if (ran.exitCode !== 0) throw failure("command-failed", plannerExit(ran.exitCode))
   return ran.text
 }

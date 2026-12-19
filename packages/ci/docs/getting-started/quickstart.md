@@ -532,6 +532,15 @@ First failure at adbc881:
 
 For a missing tool, install it and run the benchmark again.
 
+If the failing step is `(install)` and the message starts with
+`smthrs ci --plan exited`, the package install may have succeeded. The number
+comes from the planning step. For `126`, check that the installed launcher is
+executable and that its links and scripts resolve inside the replay checkout.
+A launcher that points back to your development checkout can work locally
+and fail in isolation. For `127`, check the command and its interpreter on
+the replay `PATH`. Keep isolation enabled. Retry on Linux with working
+bubblewrap before drawing conclusions about cache reuse.
+
 If `pnpm install` ends with `. prepare: Failed`, check the preceding script
 output. A Git hook installer such as Lefthook can refuse to run because
 Smithers sets `core.hooksPath` to prevent pushes during replay. Leave that

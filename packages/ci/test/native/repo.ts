@@ -1,6 +1,6 @@
 /** Real git repositories that already build with Smithers build, for the tests. */
 import { execFileSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { gitArguments } from "../../src/replay/Git.vibe"
@@ -27,8 +27,12 @@ export const git = (root: string, ...args: ReadonlyArray<string>): string =>
     }
   })
 
-/** A fresh directory under the system temp directory. */
-export const temporary = (prefix: string): string => mkdtempSync(join(tmpdir(), `smithers-ci-native-${prefix}-`))
+/**
+ * Use the physical path as native replay does before confinement. On macOS
+ * /var/folders is an alias and sandbox rules match /private/var/folders.
+ */
+export const temporary = (prefix: string): string =>
+  mkdtempSync(join(realpathSync(tmpdir()), `smithers-ci-native-${prefix}-`))
 
 /** Writes `files` under `root` and commits them; returns the commit. */
 export const commit = (root: string, subject: string, files: Readonly<Record<string, string>>): string => {

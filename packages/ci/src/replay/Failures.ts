@@ -56,10 +56,31 @@ const sampleLimit = 4000
  * @since 0.1.0
  */
 export const reasonOutputLimit = 64_000
+/** The exit code a shell gives for a program it found but could not execute. */
+const cannotExecute = 126
 /** The exit code a shell gives for a program it cannot find. */
 const notFound = 127
 const noOutput = "it printed nothing"
 const noReason = "no reason was given"
+
+/**
+ * Suggest checks for shell launch failures without printing repository output
+ * or assuming the planner could not have returned the same code itself.
+ *
+ * @throws {never}
+ * @category errors
+ * @since 0.1.0
+ */
+export const plannerExit = (code: number): string => {
+  const status = `smthrs ci --plan exited ${code}`
+  if (code === cannotExecute) {
+    return status + ". Check execute permissions and keep the launcher and its dependencies inside the replay checkout."
+  }
+  if (code === notFound) {
+    return status + ". Check that the launcher and its interpreter are installed and on the replay PATH."
+  }
+  return status
+}
 
 /**
  * The first line of a text that says something, without control characters,

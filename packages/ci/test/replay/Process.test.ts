@@ -87,7 +87,19 @@ describe("planner output", () => {
   it("reads only complete stdout from a successful planner", async () => {
     expect(await onNode(plan("console.error('note'); console.log('{}')"))).toBe("{}\n")
     const failed = await onNode(Effect.flip(plan("console.log('{}'); process.exitCode = 2")))
-    expect(failed.message).toMatch(/exited 2/)
+    expect(failed.message).toBe("smthrs ci --plan exited 2")
+  })
+
+  it.each(
+    [
+      [126, "Check execute permissions and keep the launcher and its dependencies inside the replay checkout."],
+      [127, "Check that the launcher and its interpreter are installed and on the replay PATH."]
+    ] as const
+  )("gives a private, actionable hint for planner exit %s", async (code, hint) => {
+    const failed = await onNode(Effect.flip(plan(
+      `console.error('private stderr'); console.log('private stdout'); process.exitCode = ${code}`
+    )))
+    expect(failed.message).toBe(`smthrs ci --plan exited ${code}. ${hint}`)
   })
 
   it("applies the stall limit to a planner and to an output stream that stays open after exit", async () => {

@@ -5,7 +5,7 @@ import * as PlatformError from "effect/PlatformError"
 import { ChildProcessSpawner, make as makeSpawner } from "effect/process/ChildProcessSpawner"
 import type { Redacted } from "effect/Redacted"
 import * as Schema from "effect/Schema"
-import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import {
@@ -157,9 +157,27 @@ describe("install", { timeout: 300_000 }, () => {
     expect(configs).toEqual([join(work.guard, "npmrc"), undefined, undefined])
   })
 
+  it.runIf(process.platform === "darwin")("resolves an aliased temporary root before confinement", () => {
+    const parent = checkout({})
+    const alias = join(parent, "alias")
+    const physical = join(parent, "physical")
+    mkdirSync(physical)
+    symlinkSync(physical, alias)
+    const previous = process.env.TMPDIR
+    try {
+      process.env.TMPDIR = alias
+      expect(dirname(checkout({}))).toBe(physical)
+    } finally {
+      if (previous === undefined) delete process.env.TMPDIR
+      else process.env.TMPDIR = previous
+    }
+  })
+
   it.runIf(process.platform === "darwin")("installs the locked workspace with the macOS replay profile", async () => {
     const root = checkout(ownFiles())
     const work = checkout({})
+    expect(root).toBe(realpathSync(root))
+    expect(work).toBe(realpathSync(work))
     const result = await onNode(Effect.scoped(Effect.gen(function*() {
       const places = yield* confine(work, () => ({ refusal: "macOS", mac: true }), () => Effect.void, [], false, {
         PATH: process.env["PATH"]

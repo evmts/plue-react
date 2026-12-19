@@ -12,7 +12,7 @@ import { type ChildProcessHandle, ChildProcessSpawner, ProcessId } from "effect/
 import { type Confined, held } from "./Confine.vibe"
 import { type Count, uncounted } from "./Cpu.ts"
 import { noPushUrl, stepEnvironment } from "./Environment.ts"
-import { noProgress, reasonOutputLimit, signalExit, type StepOutput } from "./Failures.ts"
+import { noProgress, plannerExit, reasonOutputLimit, signalExit, type StepOutput } from "./Failures.ts"
 import {
   defaultStall,
   exitOrStall,
@@ -220,7 +220,7 @@ export effect function planOutput(
   if (try Ref.get(watch.stalled)) throw failure("command-failed", `smthrs ci --plan: ${noProgress(stall.minutes)}`)
   if (Option.isNone(waited)) throw failure("command-failed", `smthrs ci --plan: ${pastLimit(limit)}`)
   const output = waited.value
-  if (output.exitCode !== 0) throw failure("command-failed", `smthrs ci --plan exited ${output.exitCode}`)
+  if (output.exitCode !== 0) throw failure("command-failed", plannerExit(output.exitCode))
   if (output.text.length > max) throw failure("command-failed", "smthrs ci --plan exceeded the plan size limit")
   return output.text
 }

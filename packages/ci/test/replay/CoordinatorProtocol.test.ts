@@ -574,8 +574,11 @@ describe("Coordinator.vibe edge branches", () => {
             process.stdout.write(JSON.stringify({ tag, type: "chunk", id: msg.id, stream: "stdout", data: "1234567890" }) + "\\n")
             process.stdout.write(JSON.stringify({ tag, type: "chunk", id: msg.id, stream: "stderr", data: "abcdefghij" }) + "\\n")
             process.stdout.write(JSON.stringify({ tag, type: "done", id: msg.id, exitCode: 0, dispatchMs: 1, durationMs: 5 }) + "\\n")
-          } else if (action === "exit2") {
-            process.stdout.write(JSON.stringify({ tag, type: "done", id: msg.id, exitCode: 2, dispatchMs: 1, durationMs: 2 }) + "\\n")
+          } else if (action === "exit2" || action === "exit126" || action === "exit127") {
+            for (const stream of ["stdout", "stderr"]) {
+              process.stdout.write(JSON.stringify({ tag, type: "chunk", id: msg.id, stream, data: "private" }) + "\\n")
+            }
+            process.stdout.write(JSON.stringify({ tag, type: "done", id: msg.id, exitCode: Number(action.slice(4)), dispatchMs: 1, durationMs: 2 }) + "\\n")
           } else if (action === "huge") {
             process.stdout.write(JSON.stringify({ tag, type: "chunk", id: msg.id, stream: "stdout", data: "a".repeat(200) }) + "\\n")
             process.stdout.write(JSON.stringify({ tag, type: "chunk", id: msg.id, stream: "stdout", data: "b".repeat(200) }) + "\\n")
@@ -829,7 +832,15 @@ describe("Coordinator.vibe edge branches", () => {
         const c6 = yield* openCoordinator([process.execPath, "-e", mockWorkerScript, "ok"], dir, {})
         expect(yield* planViaCoordinator(c6!, dir, ["ok"], {}, "5 seconds")).toBe("1234567890")
         const exitFail = yield* Effect.flip(planViaCoordinator(c6!, dir, ["exit2"], {}, "5 seconds"))
-        expect(exitFail.message).toContain("exited 2")
+        expect(exitFail.message).toBe("smthrs ci --plan exited 2")
+        const denied = yield* Effect.flip(planViaCoordinator(c6!, dir, ["exit126"], {}, "5 seconds"))
+        expect(denied.message).toBe(
+          "smthrs ci --plan exited 126. Check execute permissions and keep the launcher and its dependencies inside the replay checkout."
+        )
+        const absent = yield* Effect.flip(planViaCoordinator(c6!, dir, ["exit127"], {}, "5 seconds"))
+        expect(absent.message).toBe(
+          "smthrs ci --plan exited 127. Check that the launcher and its interpreter are installed and on the replay PATH."
+        )
         const timeoutFail = yield* Effect.flip(
           planViaCoordinator(c6!, dir, ["hang"], {}, "80 millis", { minutes: 10, table: staticTable })
         )

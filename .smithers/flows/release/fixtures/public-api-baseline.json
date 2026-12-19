@@ -13486,7 +13486,7 @@
         "replay/Disk.d.ts": "d1b4d7edad926ad586739c98cc7b24a238a4d7a1ba5dcbc2090200e4cb4804cf",
         "replay/DiskSpace.d.ts": "33b543f7565cb4c1ab0ed20465545d1f562bac23c2a8b9c2d6a9430c3b2cbf2c",
         "replay/Environment.d.ts": "5faa638f95aea7e96e90e0a86017a068211dde202d833f12dfb2d4ffe04c83e8",
-        "replay/Failures.d.ts": "1d7115b28f16e915029c71f59becfbf5500cdad3c56fa2cb5c031b6c18d5bbdb",
+        "replay/Failures.d.ts": "35b496e9d6b219bb91ddcf8d7a626d822a922e9d391110a627d1cc77b93f4d74",
         "replay/Git.d.ts": "0bad7aec3e2f7862bccd96f6c3eb75480348f29074f5018569b49a51d60311b9",
         "replay/GitArguments.d.ts": "1d52bb406af79d24404f67344b02268989799083d87d77c32f28dcd666847418",
         "replay/History.d.ts": "8fb2e846d898f7f136bdf34efa102c9e78a0064f23e9c582c7c98e2c984faa4a",
