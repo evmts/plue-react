@@ -1011,6 +1011,33 @@ describe("contract changes, fourth round: what is CI, and splitting a step", () 
     expect(Inventory.ciJobs(inventory([workflow, turbo]))).toEqual([workflow])
   })
 
+  it("reports blocked jobs from both the workflow and the root checks exactly once", () => {
+    const file = ".github/workflows/ci.yml"
+    const unsupported = [{ feature: Inventory.writePermission, detail: "may write id-token" }]
+    const prepare = { ...job("ci.yml:prepare", file, "github-actions", ["push"]), unsupported }
+    const verify = job("ci.yml:verify", file, "github-actions", ["push"], [prepare.id])
+    const build = { ...job("package.json:build", "package.json", "package-json", []), name: "build" }
+    const test = { ...job("package.json:test", "package.json", "package-json", []), name: "test", unsupported }
+    const input = inventory([prepare, verify, build, test])
+    expect(Inventory.ci(input).jobs.map((entry) => entry.id)).toEqual([build.id])
+    expect(Inventory.notReplayed(input)).toEqual([
+      { job: prepare.id, reasons: unsupported },
+      {
+        job: verify.id,
+        reasons: [{ feature: Inventory.needsLeftOut, detail: "ci.yml:verify needs ci.yml:prepare, which is not replayed" }]
+      },
+      { job: test.id, reasons: unsupported }
+    ])
+
+    // A shared blocked prerequisite belongs to both graphs, but has one entry in the report.
+    const shared = inventory([{ ...verify, needs: [test.id] }, build, test])
+    expect(Inventory.notReplayed(shared).map((entry) => entry.job)).toEqual([verify.id, test.id])
+
+    const partial = inventory([prepare, { ...verify, needs: [] }, build, test])
+    expect(Inventory.ci(partial).jobs.map((entry) => entry.id)).toEqual([verify.id])
+    expect(Inventory.notReplayed(partial)).toEqual([{ job: prepare.id, reasons: unsupported }])
+  })
+
   it("falls back to root turbo/package CI entries when triggered GHA jobs have zero reproducible targets", () => {
     const blockedGha: Inventory.Job = {
       ...job("ci.yml:windows", ".github/workflows/ci.yml", "github-actions", ["push"]),
@@ -1029,6 +1056,9 @@ describe("contract changes, fourth round: what is CI, and splitting a step", () 
     expect(Inventory.ciJobs(withTurboCi).map((entry) => entry.id)).toEqual(["turbo.json:build", "turbo.json:ci"])
     expect(Inventory.ci(withTurboCi).jobs.map((entry) => entry.id)).toEqual(["turbo.json:build"])
 
+    const omitted = [{ job: blockedGha.id, reasons: Inventory.blockers(blockedGha) }]
+    expect(Inventory.notReplayed(withTurboCi)).toEqual(omitted)
+
     // Without a `ci` entry, falls back to standard root package.json verification scripts (excluding deploy/dev).
     const pkgBuild = {
       ...job("package.json:build", "package.json", "package-json", [], [], ["pnpm run build"]),
@@ -1043,6 +1073,7 @@ describe("contract changes, fourth round: what is CI, and splitting a step", () 
       name: "deploy"
     }
     const withPkgFallback = inventory([blockedGha, pkgBuild, pkgLint, pkgDeploy])
+    expect(Inventory.withStaticExclusions(withPkgFallback).staticExclusions).toEqual(omitted)
     expect(Inventory.ciJobs(withPkgFallback).map((entry) => entry.id)).toEqual([
       "package.json:build",
       "package.json:lint"

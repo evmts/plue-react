@@ -1329,7 +1329,13 @@ const hasAnyRunnable = (subset: ReadonlyArray<Job>): boolean => {
  * @category accessors
  * @since 0.1.0
  */
-export const ciJobs = (inventory: Inventory): ReadonlyArray<Job> => {
+export const ciJobs = (inventory: Inventory): ReadonlyArray<Job> => selection(inventory).jobs
+
+// A root check can replace the work we run, but it cannot stand in for a workflow in a coverage report.
+const selection = (inventory: Inventory): {
+  readonly jobs: ReadonlyArray<Job>
+  readonly replaced?: ReadonlyArray<Job>
+} => {
   const jobs = inventory.jobs.filter((job) => job.file !== generatedWorkflow || job.generated === false)
   const byId = new Map(jobs.map((job) => [job.id, job]))
   const expandNeeds = (seeds: ReadonlyArray<Job>): ReadonlyArray<Job> => {
@@ -1349,14 +1355,14 @@ export const ciJobs = (inventory: Inventory): ReadonlyArray<Job> => {
   const entries = jobs.filter((job) =>
     job.triggers.length === 0 && !job.file.includes("/") && job.id.slice(job.id.indexOf(":") + 1) === ciEntry
   )
-  if (triggered.length === 0) return expandNeeds(entries)
+  if (triggered.length === 0) return { jobs: expandNeeds(entries) }
   const triggeredSet = expandNeeds(triggered)
-  if (hasAnyRunnable(triggeredSet)) return triggeredSet
+  if (hasAnyRunnable(triggeredSet)) return { jobs: triggeredSet }
   // Non-GHA CI fallback: when triggered workflows have 0 reproducible jobs,
   // onboard from a root `ci` entry (such as `turbo.json` tasks tagged `"ci"`).
   if (entries.length > 0) {
     const entrySet = expandNeeds(entries)
-    if (hasAnyRunnable(entrySet)) return entrySet
+    if (hasAnyRunnable(entrySet)) return { jobs: entrySet, replaced: triggeredSet }
   }
   // When triggered workflows are blocked by CI-platform features (not merely another OS or missing tool),
   // fall back to standard root `turbo.json` or `package.json` verification tasks if present.
@@ -1376,11 +1382,11 @@ export const ciJobs = (inventory: Inventory): ReadonlyArray<Job> => {
       )
       if (candidates.length > 0) {
         const candidateSet = expandNeeds(candidates)
-        if (hasAnyRunnable(candidateSet)) return candidateSet
+        if (hasAnyRunnable(candidateSet)) return { jobs: candidateSet, replaced: triggeredSet }
       }
     }
   }
-  return triggeredSet
+  return { jobs: triggeredSet }
 }
 
 /**
@@ -1409,10 +1415,11 @@ export const needsLeftOut = "needs"
  * no step is run by nobody: it is listed as left out (`noCommand`) when it had host actions, and is in neither list
  * when it only groups other jobs.
  */
-const sort = (
-  inventory: Inventory
+const sort = (inventory: Inventory) => sortJobs(ciJobs(inventory))
+
+const sortJobs = (
+  jobs: ReadonlyArray<Job>
 ): { readonly kept: ReadonlyArray<Job>; readonly left: ReadonlyArray<NotReplayed> } => {
-  const jobs = ciJobs(inventory)
   const byId = new Map(jobs.map((job) => [job.id, job]))
   const trees = treeOrder(jobs)
   const prerequisites = new Map(jobs.map((job) => [job.id, new Set(job.needs)]))
@@ -1527,7 +1534,14 @@ export const ci = (inventory: Inventory): Ci => asCi({ ...inventory, jobs: sort(
  * @category accessors
  * @since 0.1.0
  */
-export const notReplayed = (inventory: Inventory): ReadonlyArray<NotReplayed> => sort(inventory).left
+export const notReplayed = (inventory: Inventory): ReadonlyArray<NotReplayed> => {
+  const { jobs, replaced } = selection(inventory)
+  const left = sortJobs(jobs).left
+  // Keep the graphs separate so a fallback can never satisfy a workflow prerequisite.
+  if (replaced === undefined) return left
+  const selected = new Set(jobs.map((job) => job.id))
+  return [...sortJobs(replaced).left.filter((entry) => !selected.has(entry.job)), ...left]
+}
 
 /**
  * The variables left empty in the jobs `ci` keeps (`Step.withheld`), each

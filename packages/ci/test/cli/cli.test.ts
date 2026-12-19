@@ -716,6 +716,36 @@ describe.concurrent("smithers-ci with a faulty part or host", () => {
     }
   })
 
+  it("names the blocked workflow when apply falls back to a root script", async () => {
+    const root = scratch()
+    git(root, "init", "--quiet", "--initial-branch=main")
+    commit(root, "blocked workflow", {
+      ".github/workflows/ci.yml": [
+        "on: push",
+        "jobs:",
+        "  verify:",
+        "    permissions: { contents: write }",
+        "    runs-on: ubuntu-latest",
+        "    steps: [{run: echo blocked}]",
+        "  followup:",
+        "    needs: verify",
+        "    runs-on: ubuntu-latest",
+        "    steps: [{run: echo downstream}]"
+      ].join("\n"),
+      "package.json": JSON.stringify({ scripts: { test: "echo ok" } })
+    })
+    const applied = await runIn(["apply"], root, parts)
+    expect(applied.code, applied.stderr).toBe(exitCodes.ok)
+    const targets = read(`${root}/.smithers/WORKSPACE.smithers`)
+    expect(targets).toContain("package.json:test")
+    expect(targets).not.toContain("echo blocked")
+    const notes = read(`${root}/.smithers/ci/NOT-REPRODUCED.txt`)
+    expect(notes).toContain("ci.yml:verify: not in this workflow: may write to the repository")
+    expect(notes).toContain("ci.yml:followup: not in this workflow: needs ci.yml:verify, which is not replayed")
+    const checked = await runIn(["apply", "--check"], root, parts)
+    expect(checked.code, checked.stdout + checked.stderr).toBe(exitCodes.ok)
+  })
+
   it("predicts apply with live triggers while replaying a representative pull request", async () => {
     const root = scratch()
     git(root, "init", "--quiet", "--initial-branch=main")
