@@ -323,6 +323,14 @@ describe("BrowserRuntime over OPFS", () => {
 })
 
 describe("BrowserRuntime.serve", () => {
+  // Wake runs in the leader's scope. Closing the leader on a timer can interrupt
+  // it even after a tab has received a reply. Wait for its own observation.
+  const waitForWake = (telemetry: ReturnType<typeof Telemetry.make>, outcome: string) =>
+    Effect.gen(function*() {
+      const seen = () => telemetry.lines("browser.runtime.wake").some((line) => line.annotations.outcome === outcome)
+      while (!seen()) yield* Effect.sleep("10 millis")
+    }).pipe(Effect.timeout("10 seconds"))
+
   it.live("leads only while it holds the lock: a second leader waits, then takes over", () =>
     Effect.gen(function*() {
       const name = Engines.name()
@@ -448,7 +456,8 @@ describe("BrowserRuntime.serve", () => {
         yield* Engines.leader(name, Engines.engine(name, database, next), [Steps])
         expect(yield* engine.result(Steps, "released")).toEqual(Exit.succeed(`${sentinel}:three`))
         expect(next.ran).toEqual([`${sentinel}:two`, `${sentinel}:three`])
-        yield* Effect.sleep("50 millis")
+        yield* waitForWake(telemetry, "settled")
+        yield* waitForWake(telemetry, "unknown-flow")
       }).pipe(Effect.scoped)
     ).pipe(Effect.andThen(Effect.sync(() => {
       expect(telemetry.count(BrowserRuntime.wakes, { outcome: "settled" })).toBe(1)
@@ -507,7 +516,7 @@ describe("BrowserRuntime.serve", () => {
           name,
           Layer.merge(Engines.engine(name, database, Engines.steps()), failingDriver)
         )
-        yield* Effect.sleep("200 millis")
+        yield* waitForWake(telemetry, "failed")
         yield* Engines.close(second)
 
         const unlisted = Layer.succeed(RunCatalogRead.RunCatalogRead)({
@@ -518,6 +527,7 @@ describe("BrowserRuntime.serve", () => {
         // Requests are still answered.
         const missing = yield* engine.result(Steps, "never-started").pipe(Effect.flip)
         expect(missing).toMatchObject({ request: "Poll" })
+        yield* waitForWake(telemetry, "unlisted")
       }).pipe(Effect.scoped)
     ).pipe(Effect.andThen(Effect.sync(() => {
       expect(telemetry.count(BrowserRuntime.wakes, { outcome: "failed" })).toBe(1)

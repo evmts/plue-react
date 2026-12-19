@@ -61,7 +61,10 @@ const reviewJsdocAgainstCode = ReviewJsdocAgainstCode({ cwd: "packages/smithers/
  * in the browser, so the Node `test` target measures coverage.
  */
 const browserTest = Smithers.Shell.Test({
-  shell: "cd packages/smithers/flows/platform-browser && npx vitest run --config vitest.browser.config.ts",
+  // Git Bash can resolve the npx shim outside the checkout on Windows. Start
+  // the package's pinned Vitest entry directly, without a shell shim or download.
+  shell:
+    "cd packages/smithers/flows/platform-browser && node ./node_modules/vitest/vitest.mjs run --config vitest.browser.config.ts",
   data: [
     lib,
     Smithers.glob("src/**/*.ts"),
