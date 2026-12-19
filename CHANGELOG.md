@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0-rc.29 -->
 
-299 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+303 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -34,6 +34,9 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 🐛 Bug fixes
 
+- **ci:** stabilize the replay, illustrate Cloud reuse and remove the empty header jump ([8a6c44f52b](https://github.com/smithersai/smithers/commit/8a6c44f52bddc681e6b299c9d4882212675fbda8))
+- **sh:** curate maintained open source projects and show weekly npm totals ([296b6a8f6a](https://github.com/smithersai/smithers/commit/296b6a8f6a9f3e42b05c629000206cd902df332d))
+- **ci:** pin default Node and pnpm setup actions to commits ([bb463f9b67](https://github.com/smithersai/smithers/commit/bb463f9b67f707daa059a8953e530865c7001deb))
 - **ci:** report blocked workflows when root checks take over ([67875312a3](https://github.com/smithersai/smithers/commit/67875312a372fb7b38dc41577432f884e3c4741e))
 - **ci:** stabilize workspace inputs on first apply ([30a1c3e930](https://github.com/smithersai/smithers/commit/30a1c3e93001ff69a8aaa2ab2a629fb8442a4d4f))
 - **tui:** keep print replays offline and isolate approval checks ([b95daf36af](https://github.com/smithersai/smithers/commit/b95daf36af8c5217dcfc22c36c4b03e0f047fe4d))
@@ -67,6 +70,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- Restore the Fail fast Reuse work headline and use the CI tagline on both homepages ([2520e56a4e](https://github.com/smithersai/smithers/commit/2520e56a4e08a3ea1f4857b7ba00f3bcc0b061ce))
 - **ci:** keep MCP test processes in the owning run’s scratch and compile caches ([465696b17c](https://github.com/smithersai/smithers/commit/465696b17c65157dfa70bdd6f4e2922f235a2c98))
 - **ci:** isolate loopback SSH tests from runner configuration ([6a646e01e2](https://github.com/smithersai/smithers/commit/6a646e01e20536d591195416501453397caac190))
 - **ci:** bound each TUI help process and budget the full terminal suites ([6d874c0b68](https://github.com/smithersai/smithers/commit/6d874c0b68f5843ec25e9214ef68756f9e04071f))
