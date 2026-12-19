@@ -103,12 +103,14 @@ export async function execute(steps, input, action, signal, initialValues = {}) 
 
 // Both the browser and a Smithers Cloud workspace import this bundle.
 import { liveRequest } from "./site/live-request.mjs"
+import { run as race } from "./live/race-first-to-settle.ts"
 import { run as greet } from "./live/simple-workflow.ts"
 
 export async function runCatalog(id, input, signal) {
   const request = liveRequest(id, input)
   signal?.throwIfAborted()
   switch (request.id) {
+    case "race-first-to-settle": return race(request.input, signal)
     case "simple-workflow": return greet(request.input, signal)
     default: throw new Error("Unknown flow.")
   }

@@ -430,5 +430,5 @@ test("Cloud execution rejects missing authority, foreign origins and unregistere
     { id: "not-installed" }, { input: " " }, { input: "a".repeat(257) }]) {
     assert.equal(await post({ ...payload, ...change }), 400)
   }
-  assert.equal(await post({ ...payload, input: "a".repeat(5000) }), 413)
+  assert.equal(await post({ ...payload, input: "a".repeat(9000) }), 413)
 })

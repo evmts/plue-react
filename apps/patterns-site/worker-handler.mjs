@@ -349,7 +349,7 @@ export async function handleRequest(request, env = {}) {
     const authorization = request.headers.get("authorization")
     if (!authorization || !/^Bearer [a-zA-Z0-9._~-]{1,4096}$/.test(authorization)) return jsonResponse({}, 401)
     if (!await checkLimit(env.SESSION_LIMIT, clientKey(request))) return jsonResponse({}, 429)
-    const raw = await readBodyBounded(request, 4096)
+    const raw = await readBodyBounded(request, 8192)
     if (raw === null) return jsonResponse({}, 413)
     let workspace, payload
     try {

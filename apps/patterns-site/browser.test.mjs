@@ -1037,3 +1037,31 @@ test("Simple workflow runs offline in the real engine and saves a fresh, local r
   assert.equal(ids.size, 2)
   assert.deepEqual(requests, [])
 })
+
+test("Race keeps the first settlement and produces a real lossless archive offline", async t => {
+  const page = await open(t)
+  await page.goto(new URL("/?pattern=race-first-to-settle", url).href)
+  await page.waitForFunction(() => document.querySelector("#name").value === "Race (first to settle)")
+  await action(page, "play")
+  await page.waitForSelector('#run-setup[data-runtime="ready"]')
+  await page.context().setOffline(true)
+  const input = "  hello λ 👋\n".repeat(20)
+  await page.locator("#run-input").fill(input)
+  await page.locator("#start-run").click()
+  await page.waitForFunction(() => document.querySelector("#run-status").textContent === "Completed · This browser")
+  const [file] = await Promise.all([page.waitForEvent("download"), page.locator("#save-run").click()])
+  const { receipt, events } = JSON.parse(readFileSync(await file.path(), "utf8"))
+  const [header, data] = receipt.result.split("\n")
+  const format = header.split(" ")[0]
+  const restored = await page.evaluate(async ({ format, data }) => {
+    const bytes = Uint8Array.from(atob(data), ch => ch.charCodeAt(0))
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format))
+    return new Response(stream).text()
+  }, { format, data })
+  assert.equal(restored, input)
+  assert.deepEqual(events.filter(e => e.text === "Winner").map(e => e.name), [format])
+  assert.equal(receipt.lanes.length, 3)
+  assert.deepEqual(events.filter(e => e.status === "stopped").map(e => e.text),
+    receipt.lanes.filter(lane => ["interrupted", "Not started"].includes(lane)))
+  assert.equal(await page.locator("#trace details").count(), 6)
+})

@@ -1,0 +1,52 @@
+{
+  "flow": "Race (first to settle)",
+  "status": "Completed · This browser",
+  "events": [
+    {
+      "index": 0,
+      "name": "Start",
+      "status": "done",
+      "text": "Run the same job three ways."
+    },
+    {
+      "index": 2,
+      "name": "gzip",
+      "status": "done",
+      "text": "Winner"
+    },
+    {
+      "index": 3,
+      "name": "deflate",
+      "status": "stopped",
+      "text": "interrupted"
+    },
+    {
+      "index": 4,
+      "name": "deflate-raw",
+      "status": "stopped",
+      "text": "interrupted"
+    },
+    {
+      "index": 1,
+      "name": "Race branches",
+      "status": "done",
+      "text": "This browser · 37f80325-6564-4c3d-a983-b822f7dc17ed"
+    },
+    {
+      "index": 5,
+      "name": "Winner",
+      "status": "done",
+      "text": "gzip · 48 bytes\nH4sIAAAAAAAAEwsqzVMoyUhVKE7MTVXIyk9SKMkoSk1VKE+sLNYDAFVms/IcAAAA"
+    }
+  ],
+  "receipt": {
+    "host": "browser",
+    "executionId": "37f80325-6564-4c3d-a983-b822f7dc17ed",
+    "result": "gzip · 48 bytes\nH4sIAAAAAAAAEwsqzVMoyUhVKE7MTVXIyk9SKMkoSk1VKE+sLNYDAFVms/IcAAAA",
+    "lanes": [
+      "Winner",
+      "interrupted",
+      "interrupted"
+    ]
+  }
+}

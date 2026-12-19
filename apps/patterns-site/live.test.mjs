@@ -4,6 +4,7 @@ import { execFile } from "node:child_process"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { createServer } from "node:http"
+import { gunzipSync, inflateSync, inflateRawSync } from "node:zlib"
 import { test } from "node:test"
 import { promisify } from "node:util"
 import { bundle } from "./build.mjs"
@@ -17,8 +18,8 @@ test("Cloud runner downloads and executes the pinned browser artifact and reject
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
   t.after(() => server.close())
   const input = "Ada ' \" $HOME & 李"
-  const run = async digest => {
-    const command = cloudCommand({ id: "simple-workflow", input }, digest)
+  const run = async (digest, id = "simple-workflow") => {
+    const command = cloudCommand({ id, input }, digest)
     assert.ok(!command.includes(input))
     const match = command.match(/^\/usr\/bin\/timeout 25s \/usr\/local\/bin\/node --input-type=module -e '([^']+)' ([a-f0-9]{64}) ([A-Za-z0-9+/=]+)$/)
     assert.ok(match)
@@ -30,7 +31,33 @@ test("Cloud runner downloads and executes the pinned browser artifact and reject
   const receipt = await run(hash)
   assert.equal(receipt.result, "Hello, " + input + ".")
   assert.ok(receipt.durationMs > 0)
+  const race = await run(hash, "race-first-to-settle")
+  const [header, encoded] = race.result.split("\n")
+  const format = header.split(" ")[0]
+  const compressed = Buffer.from(encoded, "base64")
+  const decoders = { gzip: gunzipSync, deflate: inflateSync, "deflate-raw": inflateRawSync }
+  assert.equal(decoders[format](compressed).toString(), input)
+  assert.equal(header, format + " · " + compressed.length + " bytes")
+  assert.equal(race.lanes.filter(lane => lane === "Winner").length, 1)
+  assert.equal(race.lanes[Object.keys(decoders).indexOf(format)], "Winner")
   await assert.rejects(run("0".repeat(64)), /Bundle changed/)
   assert.throws(() => parseExecution({ exitCode: 1, output: "private diagnostic" }), /Cloud execution failed/)
   assert.throws(() => parseExecution({ exitCode: 0, output: "{}", durationMs: 1 }), /Invalid Cloud result/)
+})
+
+test("the exported Race program propagates a real compression limit failure", async () => {
+  const { build } = await import("esbuild")
+  const { default: vibelang } = await import("vibelang-unplugin/esbuild")
+  const { fileURLToPath } = await import("node:url")
+  const { exportTypeScript } = await import("./site/codegen.mjs")
+  const { patternFlow } = await import("./site/patterns.mjs")
+  const contents = exportTypeScript(patternFlow({ name: "Race (first to settle)" }))
+  assert.equal(contents, readFileSync(new URL("./live/race-first-to-settle.ts", import.meta.url), "utf8"))
+  const output = await build({
+    stdin: { contents, loader: "ts", resolveDir: fileURLToPath(new URL(".", import.meta.url)) },
+    plugins: [vibelang({ root: fileURLToPath(new URL("../../packages/smithers/flows/engine/", import.meta.url)) })],
+    write: false, bundle: true, minify: true, platform: "browser", format: "esm"
+  })
+  const { run } = await import("data:text/javascript;base64," + Buffer.from(output.outputFiles[0].contents).toString("base64"))
+  await assert.rejects(run("first failure", undefined, 1), error => /byte limit/.test(String(error)))
 })
