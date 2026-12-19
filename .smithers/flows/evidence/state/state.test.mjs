@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createReader } from './State.ts'
-import { documentJson, endpoint, npmCommand, recorded } from './Sources.ts'
+import { documentJson, endpoint, githubWorkflow, npmCommand, recorded } from './Sources.ts'
 
 const epoch = Date.UTC(2026, 0, 1)
 const now = () => epoch
@@ -399,4 +399,145 @@ test('a store without issue persistence cannot revive a pass after a restart', a
 test('signed-out endpoints must match the expected JSON refusal', async () => {
   const reader = createReader(options([endpoint(info('login'), async()=>Response.json({error:'signed out'},{status:401}),401,x=>x.error==='signed out',now)]))
   assert.equal((await answer(reader)).verdict,'verified')
+})
+
+const workflowSpec = { repository: 'example/team', branch: 'main', event: 'push', file: 'ci.yml', steps: ['Build'] }
+const run = {
+  id: 42, run_attempt: 2, head_branch: 'main', head_sha: 'b'.repeat(40), event: 'push', path: '.github/workflows/ci.yml',
+  status: 'queued', conclusion: null, head_repository: { full_name: workflowSpec.repository }
+}
+const job = {
+  run_attempt: 2, run_id: 42, head_sha: run.head_sha, id: 7, status: 'completed', conclusion: 'failure',
+  name: 'do not echo', html_url: 'https://host.invalid/', steps: [
+    { name: 'Build', conclusion: 'failure' }, { name: 'do not echo', conclusion: 'failure' }
+  ]
+}
+function actions(response, row = run, spec = workflowSpec) {
+  const calls = []
+  const source = githubWorkflow(info('ci'), async url => {
+    calls.push(url)
+    if (url.includes('/workflows/')) return Response.json({
+      total_count: row ? 1 : 0, workflow_runs: row ? [row] : []
+    })
+    if (typeof response === 'function') return response()
+    return Response.json(response)
+  }, spec, now)
+  return { calls, reader: createReader(options([source])) }
+}
+
+test('an unfinished workflow links the failing job without predicting the overall result', async () => {
+  const { reader, calls } = actions({ total_count: 4, jobs: [
+    job, { ...job, id: 9, conclusion: 'success' }, { ...job, id: 10, status: 'queued', conclusion: null },
+    { ...job, id: 11, conclusion: 'cancelled' }
+  ] })
+  const result = await answer(reader)
+  assert.equal(result.verdict, 'unknown')
+  assert.equal(result.evidence[0].status, 'pending')
+  assert.equal(result.evidence[0].subject, run.head_sha)
+  assert.match(result.headline, /1 passed, 1 failed, 1 open, 1 other · Build failed/)
+  assert.ok(result.headline.includes('https://github.com/example/team/actions/runs/42/job/7'))
+  assert.doesNotMatch(JSON.stringify(result), /do not echo|host\.invalid/)
+  assert.deepEqual(await answer(reader), result)
+  assert.deepEqual(calls, [
+    'https://api.github.com/repos/example/team/actions/workflows/ci.yml/runs?branch=main&per_page=1&event=push',
+    'https://api.github.com/repos/example/team/actions/runs/42/attempts/2/jobs?per_page=50'
+  ])
+})
+
+test('foreign, duplicate, incomplete and previous-attempt jobs cannot change the run verdict', async () => {
+  for (const page of [
+    ...[{ run_attempt: 1 }, { head_sha: 'c'.repeat(40) }, { run_id: 41 }, { id: -1 }, { status: 'unknown' },
+      { conclusion: 'private-provider-text' }].map(fields => ({ total_count: 1, jobs: [{ ...job, ...fields }] })),
+    { total_count: 2, jobs: [job, job] }, { total_count: 2, jobs: [job] }, {}, null
+  ]) {
+    const result = await answer(actions(page).reader)
+    assert.equal(result.verdict, 'unknown')
+    assert.match(result.headline, /Job detail unavailable/)
+    assert.doesNotMatch(JSON.stringify(result), /private-provider-text|\/job\/7/)
+  }
+  const outage = () => { throw Error('private-provider-text') }
+  const result = await answer(actions(outage, { ...run, status: 'completed', conclusion: 'failure' }).reader)
+  assert.equal(result.verdict, 'blocked')
+  assert.match(result.headline, /Job detail unavailable/)
+  assert.doesNotMatch(JSON.stringify(result), /private-provider-text/)
+})
+
+test('no jobs, truncated pages, cancelled runs and all-green jobs cannot qualify an open workflow', async () => {
+  const jobs = Array.from({ length: 50 }, (_, i) => ({ ...job, id: i + 1, conclusion: 'success' }))
+  const result = await answer(actions({ total_count: 51, jobs }).reader)
+  assert.match(result.headline, /First 50 of 51/)
+  assert.equal(result.verdict, 'unknown')
+  assert.match((await answer(actions({ total_count: 0, jobs: [] }).reader)).headline, /No jobs reported/)
+  for (const conclusion of ['cancelled', 'skipped', 'neutral', 'success', null]) {
+    const { reader, calls } = actions(null, { ...run, status: 'completed', conclusion })
+    assert.equal((await answer(reader)).verdict, conclusion === 'success' ? 'verified' : 'unknown')
+    assert.equal(calls.length, 1)
+  }
+})
+
+test('workflow selection is fixed by the host and an empty queue has no release identity', async () => {
+  for (const invalid of [{ repository: '../example' }, { file: '../other.yml' }, { branch: 'main?other' },
+    { event: 'pull_request' }, { activity: 'all' }, { steps: ['bad\nlabel'] }]) {
+    assert.throws(() => actions(null, run, { ...workflowSpec, ...invalid }))
+  }
+  for (const row of [null, { ...run, head_branch: 'other' }, { ...run, head_repository: {} },
+    { ...run, event: 'pull_request' }, { ...run, path: 'other' }, { ...run, id: '42' }]) {
+    const { reader, calls } = actions(null, row)
+    assert.equal((await answer(reader)).evidence[0].status, 'unavailable')
+    assert.equal(calls.length, 1)
+  }
+  const { reader, calls } = actions(null, null, { ...workflowSpec, activity: 'in_progress' })
+  const [empty] = (await answer(reader)).evidence
+  assert.equal(empty.subject, undefined)
+  assert.match(empty.detail, /No runs in progress/)
+  assert.ok(calls[0].endsWith('&status=in_progress'))
+})
+
+test('an advisory failure on the open attempt is superseded by the final workflow outcome', async () => {
+  let done = false, at = epoch
+  const clock = () => at
+  const spec = { ...workflowSpec, activity: 'queued' }
+  const active = actions({ total_count: 1, jobs: [{
+    ...job, status: 'in_progress', conclusion: null, steps: [{ name: 'Build', status: 'in_progress' }]
+  }] }, run, spec)
+  assert.match((await answer(active.reader)).headline, /Build running/)
+  const source = githubWorkflow(info('ci'), async url => {
+    if (url.includes('/workflows/')) {
+      return Response.json({ workflow_runs: [done ? { ...run, status: 'completed', conclusion: 'success' } : run] })
+    }
+    return Response.json({ total_count: 1, jobs: [job] })
+  }, workflowSpec, clock)
+  const reader = createReader({ ...options([source]), now: clock })
+  assert.match((await answer(reader)).headline, /pending.*1 failed/)
+  done = true
+  at++
+  const final = await answer(reader, true)
+  assert.equal(final.verdict, 'verified')
+  assert.doesNotMatch(JSON.stringify(final), /1 failed/)
+})
+
+test('no queued runs cannot certify a matching revision', async () => {
+  const empty = githubWorkflow(info('queue'), async () => Response.json({ total_count: 0, workflow_runs: [] }),
+    { ...workflowSpec, activity: 'queued' }, now)
+  const main = source('main', { ...pass(), subject: run.head_sha })
+  const reader = createReader(options([main, empty], [['main', 'queue']]))
+  assert.equal((await answer(reader)).verdict, 'unknown')
+})
+
+test('a job timeout preserves a completed failure and a caller cancellation stops the read', async () => {
+  let cancellations = 0
+  const source = githubWorkflow(info('ci'), async (url, signal) => {
+    if (url.includes('/workflows/')) {
+      return Response.json({ workflow_runs: [{ ...run, status: 'completed', conclusion: 'failure' }] })
+    }
+    return new Promise((_, reject) => {
+      signal.addEventListener('abort', () => { cancellations++; reject(Error('cancelled')) }, { once: true })
+    })
+  }, workflowSpec, now)
+  const result = await answer(createReader(options([source])))
+  assert.equal(result.verdict, 'blocked')
+  assert.match(result.headline, /Job detail unavailable/)
+  const expired = await answer(createReader({ ...options([source]), timeoutMs: 30 }))
+  assert.equal(expired.evidence[0].status, 'timeout')
+  assert.equal(cancellations, 2)
 })

@@ -130,3 +130,148 @@ export function recorded(info: About, obtain: (signal: AbortSignal) => Promise<R
     }
   }
 }
+
+export type Workflow = {
+  readonly repository: string
+  readonly file: string
+  readonly branch: string
+  readonly event: "push" | "workflow_dispatch"
+  /** Inspect open work separately. An empty queue never qualifies a revision. */
+  readonly activity?: "queued" | "in_progress"
+  /** Host-owned labels. Never copy arbitrary job names or log content into a response. */
+  readonly steps?: ReadonlyArray<string>
+}
+
+const positive = (n: unknown): n is number => Number.isSafeInteger(n) && Number(n) > 0
+const failed = (v: unknown) =>
+  v === "failure" || v === "timed_out" || v === "action_required" || v === "startup_failure"
+const openStates = ["queued", "in_progress", "requested", "waiting", "pending"]
+const otherResults = ["cancelled", "skipped", "stale", "neutral"]
+
+// Use the attempt endpoint. A rerun can change the outcome without changing
+// the run ID or the revision. Untrusted names, URLs and annotations stay out.
+function jobSummary(
+  page: unknown,
+  run: number,
+  attempt: number,
+  revision: string,
+  steps: ReadonlyArray<string>
+) {
+  if (
+    !object(page) || !Array.isArray(page.jobs) || !Number.isSafeInteger(page.total_count) ||
+    page.jobs.length !== Math.min(50, Number(page.total_count))
+  ) return
+  const ids = new Set<number>()
+  const failures: number[] = []
+  const labels = new Set<string>()
+  let passed = 0
+  let running = 0
+  for (const job of page.jobs) {
+    if (
+      !object(job) || job.run_id !== run || job.run_attempt !== attempt || job.head_sha !== revision ||
+      !positive(job.id) || ids.has(job.id)
+    ) return
+    ids.add(job.id)
+    if (job.status === "completed") {
+      if (failed(job.conclusion)) failures.push(job.id)
+      else if (job.conclusion === "success") passed++
+      else if (!otherResults.some((value) => job.conclusion === value)) return
+    } else if (!openStates.some((value) => job.status === value) || job.conclusion != null) return
+    else running++
+    if (Array.isArray(job.steps)) {
+      for (const step of job.steps) {
+        if (!object(step)) continue
+        const label = steps.find((value) => value === step.name)
+        if (label && (failed(step.conclusion) && failed(job.conclusion) || step.status === "in_progress")) {
+          labels.add(label + (failed(step.conclusion) ? " failed" : " running"))
+        }
+      }
+    }
+  }
+  const total = Number(page.total_count)
+  const counts = ids.size === 0 ?
+    "No jobs reported" :
+    (total > ids.size ? "First " + ids.size + " of " + total : total + " jobs") +
+    " · " + passed + " passed, " + failures.length + " failed, " + running + " open, " +
+    (ids.size - passed - failures.length - running) + " other"
+  return { first: failures[0], counts, labels: [...labels].slice(0, 2) }
+}
+
+/**
+ * Observe one workflow. Job evidence can reveal failure while the overall
+ * run is queued. Only a completed successful workflow can pass a release gate.
+ */
+export function githubWorkflow(
+  info: Omit<About, "url">,
+  get: Get,
+  config: Workflow,
+  now = Date.now
+): Source {
+  const { repository, file, branch, event, activity } = config
+  const steps = [...(config.steps ?? [])]
+  if (
+    !/^[\w-]{1,39}\/[\w-][\w.-]{0,99}$/.test(repository) || !/^[\w-][\w.-]{0,90}\.ya?ml$/.test(file) ||
+    !/^[\w-][\w.\/-]{0,149}$/.test(branch) || !["push", "workflow_dispatch"].includes(event) ||
+    (activity !== undefined && activity !== "queued" && activity !== "in_progress") ||
+    steps.some((s) => !/^[\w .()/+-]{1,48}$/.test(s))
+  ) throw new TypeError("Invalid workflow selector")
+  const repo = "https://github.com/" + repository
+  const api = "https://api.github.com/repos/" + repository + "/actions"
+  const path = "/workflows/" + file
+  const url = api + path + "/runs?branch=" + encodeURIComponent(branch) + "&per_page=1&event=" + event +
+    (activity ? "&status=" + activity : "")
+  return recorded({ ...info, url: repo + "/actions" + path }, async (signal) => {
+    const page = await documentJson(await get(url, signal))
+    const at = now()
+    if (!object(page) || !Array.isArray(page.workflow_runs)) return
+    if (activity && page.total_count === 0 && !page.workflow_runs.length) {
+      return { at, status: "pass", detail: activity === "queued" ? "No queued runs reported" : "No runs in progress" }
+    }
+    const row: unknown = page.workflow_runs[0]
+    if (
+      page.workflow_runs.length !== 1 || !object(row) || !object(row.head_repository) ||
+      row.head_repository.full_name !== repository || row.path !== ".github/workflows/" + file ||
+      row.head_branch !== branch || row.event !== event || !positive(row.id) ||
+      typeof row.head_sha !== "string" || !/^[a-f0-9]{40}$/.test(row.head_sha) ||
+      (activity && row.status !== activity)
+    ) return
+    const { id, head_sha: subject, run_attempt: attempt } = row
+    const complete = row.status === "completed"
+    const result = complete ? row.conclusion : row.status
+    const success = complete && result === "success"
+    const failure = complete && failed(result)
+    const known = success || failure || (complete ? otherResults : openStates).some((s) => result === s)
+    let summary: ReturnType<typeof jobSummary>
+    if (positive(attempt) && (failure || (!complete && known)) && !signal.aborted) {
+      try {
+        // Keep detail collection short so a slow secondary endpoint does
+        // not consume the reader's whole deadline. The host GET honors abort.
+        const detailSignal = AbortSignal.any([signal, AbortSignal.timeout(2000)])
+        const jobs = await get(api + "/runs/" + id + "/attempts/" + attempt + "/jobs?per_page=50", detailSignal)
+        summary = jobSummary(await documentJson(jobs), id, attempt, subject, steps)
+      } catch {
+        // A failed detail request cannot erase an observed workflow failure.
+        if (signal.aborted) throw new Error("Workflow read cancelled")
+      }
+    }
+    const root = repo + "/actions/runs/" + id
+    const link = summary?.first ?
+      root + "/job/" + summary.first :
+      positive(attempt)
+      ? root + "/attempts/" + attempt
+      : root
+    const base = "Run " + id + " on " + subject.slice(0, 10) + " · " + (known ? String(result) : "unverified")
+    const detail = [base, ...(summary ? [summary.counts] : !complete || failure ? ["Job detail unavailable"] : [])]
+    for (const label of summary?.labels ?? []) {
+      if ([...detail, label, link].join(" · ").length <= 512) detail.push(label)
+    }
+    return {
+      at,
+      subject,
+      // A failed job might be advisory. Its outcome is evidence for triage,
+      // while the final workflow conclusion controls qualification.
+      status: success ? "pass" : failure ? "fail" : "pending",
+      detail: [...detail, link].join(" · ")
+    }
+  })
+}

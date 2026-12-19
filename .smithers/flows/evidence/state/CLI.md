@@ -90,6 +90,29 @@ JSON predicate, and `recorded` for an existing receipt. These adapters live in
 Reject redirects and never include secrets, query strings or raw provider output
 in labels, evidence or links. Only the trusted host loads the configuration.
 
+Use `githubWorkflow` to check a GitHub Actions workflow on one branch. For
+example, supply a host-owned `get` restricted to this repository's GitHub API.
+
+```js
+const ci = githubWorkflow(
+  { id: "ci", label: "CI", owner: "Release engineering", ttlMs: 60_000 },
+  get,
+  { repository: "example/project", branch: "main", file: "ci.yml", event: "push", steps: ["Build", "Test"] }
+)
+```
+
+For an open or failed run the reader checks the first 50 jobs of that exact
+attempt, with a two-second abort signal for the extra request. Failed jobs
+appear immediately. The run stays pending until GitHub reports its outcome
+because a job may be advisory. Only a completed successful run can pass. The summary
+links to the first failed job or the run and shows only configured step names.
+Match its full SHA to your independent branch source. A dispatch SHA alone
+cannot identify an artifact built from a different checkout.
+
+Set `activity` to `"queued"` or `"in_progress"` to inspect the newest run in
+that state, even when newer commits are waiting. Keep those views separate
+from release gates. An empty queue passes the queue check without a revision.
+
 The [reader](State.ts) accepts up to 32 required sources per topic. Independent
 reads run concurrently. Set `timeoutMs` to bound each read (default 8 seconds).
 Return a short detail, the original timestamp in Unix milliseconds, and one of
