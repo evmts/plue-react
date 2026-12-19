@@ -42,9 +42,9 @@ export async function runLive(definition, rawInput, host, dialog, signal) {
     }
     throw new Error(messages[response.status] ?? "Cloud run failed. Check the workspace and runtime version.")
   }
-  const { result, executionId, childExecutionId, durationMs, lanes, branch, rounds, exhausted } = await response.json()
+  const { result, executionId, childExecutionId, timer, durationMs, lanes, branch, rounds, exhausted } = await response.json()
   if (typeof result !== "string" || typeof executionId !== "string" || !Number.isFinite(durationMs)) {
     throw new Error("Missing Cloud execution receipt.")
   }
-  return { host, workspace, result, executionId, childExecutionId, durationMs, lanes, branch, rounds, exhausted }
+  return { host, workspace, result, executionId, childExecutionId, timer, durationMs, lanes, branch, rounds, exhausted }
 }

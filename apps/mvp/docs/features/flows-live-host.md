@@ -376,3 +376,20 @@ Try `[{"id":"A","units":8},{"id":"B","units":4},{"id":"A","units":8},{"id":"C","
 [Desktop](flows-evidence/continue-as-new/browser.png) ·
 [Mobile](flows-evidence/continue-as-new/mobile.png) ·
 [Cloud setup](flows-evidence/continue-as-new/cloud.png)
+
+## [Durable timer](https://flows.smithers.sh/?pattern=durable-timer)
+
+Play saves one reminder in IndexedDB before running Sleep.action against its absolute UTC deadline. Closing the tab leaves the wait resumable. Reopen the example and select Resume timer to continue with the same ID and deadline. If the deadline passed while the page was closed, the reminder runs on resume. This example does not wake a closed browser. Local waits support 1 to 86,400 seconds. Select Smithers Cloud for a wait of up to 15 seconds, including the remaining time of a saved timer, so the execution fits the bounded workspace command. Stop keeps the pending timer. Use Discard timer to delete it. Two tabs cannot hold the same timer lock.
+
+Try `{"seconds":1,"message":"Take a break."}` in Play. The expected output is
+
+```text
+Take a break.
+```
+
+[Browser receipt](flows-evidence/durable-timer/run.json) ·
+[Desktop](flows-evidence/durable-timer/browser.png) ·
+[Mobile](flows-evidence/durable-timer/mobile.png) ·
+[Cloud setup](flows-evidence/durable-timer/cloud.png)
+
+[Waiting state](flows-evidence/durable-timer/pending.png)

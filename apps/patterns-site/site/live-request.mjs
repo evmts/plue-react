@@ -32,7 +32,9 @@ export const definitions = [
   { id: "subflow", name: "Subflow", label: "Article and reading speed (JSON)", maxLength: 2048,
     sample: "{\"child\":\"word-count\",\"text\":\"One small step for a new reader.\",\"wordsPerMinute\":120}" },
   { id: "continue-as-new", name: "Continue-as-new", label: "Shipments with IDs and unit counts (JSON)", maxLength: 2048,
-    sample: "[{\"id\":\"A\",\"units\":8},{\"id\":\"B\",\"units\":4},{\"id\":\"A\",\"units\":8},{\"id\":\"C\",\"units\":2}]" }
+    sample: "[{\"id\":\"A\",\"units\":8},{\"id\":\"B\",\"units\":4},{\"id\":\"A\",\"units\":8},{\"id\":\"C\",\"units\":2}]" },
+  { id: "durable-timer", name: "Durable timer", label: "Reminder in seconds and message (JSON)", maxLength: 2048,
+    sample: "{\"seconds\":1,\"message\":\"Take a break.\"}" }
 ]
 
 export function liveRequest(id, input) {
