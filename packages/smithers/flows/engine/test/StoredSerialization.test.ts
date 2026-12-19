@@ -29,7 +29,7 @@ const value: FastCheck.Arbitrary<Value> = FastCheck.record({
   name: FastCheck.string()
 })
 
-const samples = FastCheck.sample(value, {
+const samples = await FastCheck.sample(value, {
   numRuns: Number(process.env.FC_NUM_RUNS ?? 25),
   ...(process.env.FC_SEED === undefined ? {} : { seed: Number(process.env.FC_SEED) })
 })
@@ -72,6 +72,7 @@ describe("action results through each RpcSerialization", () => {
   for (const [name, serialization] of serializers) {
     effect(`round-trip successes and typed failures under ${name}`, () =>
       Effect.gen(function*() {
+        expect(samples.length).toBeGreaterThan(0)
         for (let index = 0; index < samples.length; index++) {
           const succeeded = yield* Round.execute({ index, fail: false }, { executionId: `ok-${index}` })
           expect(succeeded).toEqual(samples[index])

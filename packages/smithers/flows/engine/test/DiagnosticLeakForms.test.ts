@@ -146,7 +146,7 @@ const placement: FastCheck.Arbitrary<{ readonly value: unknown; readonly leaks: 
 
 describe("renderDiagnostic under random secret placements", () => {
   it("never renders the secret and always marks where it was", () => {
-    FastCheck.assert(
+    return FastCheck.assert(
       FastCheck.property(placement, ({ leaks, value }) => {
         expectRedacted(renderDiagnostic(value), ...leaks)
       }),

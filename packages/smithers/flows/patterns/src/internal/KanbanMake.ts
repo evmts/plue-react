@@ -435,7 +435,7 @@ const declare = <R = never>(options: MakeOptions<R>, legacyTag: string | undefin
           const board = Node.map(
             Node.succeed(outcomes),
             Node.capture(captures, (settled) =>
-              completionBoard(settled as ReadonlyArray<unknown>, ids, names, wire))
+              completionBoard(settled, ids, names, wire))
           )
           if (onComplete === undefined) return board
           return Node.bindPlanned(

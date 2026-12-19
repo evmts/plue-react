@@ -170,7 +170,7 @@ export const all = <const Nodes extends Readonly<Record<string, Node.Any>>>(
       Node.capture({ batch, members: Object.keys(members) }, (reference) =>
         Node.andThen(
           Node.succeed(reference),
-          visit(batch + 1, [...carried, reference as Planned.Planned<Readonly<Record<string, unknown>>>])
+          visit(batch + 1, [...carried, reference])
         ))
     )
   }
