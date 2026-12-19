@@ -72,7 +72,8 @@ const suite = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/test/notes.test.ts"),
     Smithers.file("//.smithers/flows/test/report-ci-bug.test.ts"),
     Smithers.file("//.smithers/flows/test/telegram-inbox.test.ts"),
-    Smithers.file("//.smithers/flows/evals/repo-prompt/suite.test.ts")
+    Smithers.file("//.smithers/flows/evals/repo-prompt/suite.test.ts"),
+    Smithers.file("//.smithers/flows/evals/customer-journeys/suite.test.ts")
   ]),
   srcs: [
     sources,
@@ -83,7 +84,24 @@ const suite = Smithers.NodeTest({
     Smithers.file("//apps/bug-worker/src/bugReportSchema.ts"),
     Smithers.file("//apps/bug-worker/package.json"),
     repoAdvice,
-    Smithers.file("//apps/sh/index.html")
+    Smithers.file("//apps/sh/index.html"),
+    // Shipped guidance read by the customer journey tests.
+    Smithers.file("//.agents/skills/smithers-ci/SKILL.md"),
+    Smithers.file("//.agents/skills/smithers-factory/SKILL.md"),
+    Smithers.file("//apps/site/public/docs/commands.md"),
+    Smithers.file("//apps/site/public/docs/factory.md"),
+    Smithers.file("//apps/site/public/docs/flows.md"),
+    Smithers.file("//apps/site/public/docs/local-quickstart.md"),
+    Smithers.file("//apps/site/public/docs/quickstart.md"),
+    Smithers.file("//apps/site/public/llms.txt"),
+    Smithers.file("//packages/ci/docs/README.md"),
+    Smithers.file("//packages/ci/docs/cheat-sheet.md"),
+    Smithers.file("//packages/ci/docs/cloud.md"),
+    Smithers.file("//packages/ci/docs/concepts/modes.md"),
+    Smithers.file("//packages/ci/docs/getting-started/agents.md"),
+    Smithers.file("//packages/ci/docs/getting-started/quickstart.md"),
+    Smithers.file("//packages/ci/docs/reference/cli.md"),
+    Smithers.file("//packages/ci/scripts/site/onboarding-prompt.md")
   ],
   cwd
 }).provide(automationModules)

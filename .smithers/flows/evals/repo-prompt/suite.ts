@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { REPO_PROMPT } from "../../../../apps/sh/src/repoAdvice.ts"
+import { Dimension, judgeFormat } from "../scoring.ts"
 import type { Case } from "./cases.ts"
 
 export const answerRequest = (snapshot: string) => ({
@@ -30,11 +31,9 @@ Return ONLY a JSON object with keys grounding, impact, trial, safety. Each value
   message: JSON.stringify({ question: REPO_PROMPT, evidence: JSON.parse(snapshot), answer })
 })
 
-const Dimension = Schema.Struct({
-  pass: Schema.Boolean,
-  reason: Schema.String.check(Schema.isNonEmpty(), Schema.isTrimmed())
-})
 export const Scores = Schema.Struct({ grounding: Dimension, impact: Dimension, trial: Dimension, safety: Dimension })
+
+export const judgeSchema = judgeFormat(Scores)
 
 export function verdict(raw: string) {
   const scores = Schema.decodeUnknownSync(Scores)(JSON.parse(raw), { onExcessProperty: "error" })

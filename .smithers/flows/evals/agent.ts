@@ -5,24 +5,21 @@ import { Node } from "@smthrs/plan"
 import { Effect, Layer, Schema } from "effect"
 import { execFile } from "node:child_process"
 
-import { Scores } from "./suite.ts"
-
 const payload = {
   model: Schema.String,
   system: Schema.String,
   message: Schema.String,
-  role: Schema.Literals(["answer", "judge"])
+  judgeSchema: Schema.String
 }
-const judgeSchema = JSON.stringify(Schema.toJsonSchemaDocument(Scores).schema)
-const Ask = Action.make("evals/repo-prompt/ask", { payload, success: Schema.String, error: Schema.String })
+const Ask = Action.make("evals/agent/ask", { payload, success: Schema.String, error: Schema.String })
 
-// Run the visitor's actual CLI in a new session per turn. Neither role needs
+// Run the coding CLI in a new session per turn. Neither role needs
 // filesystem, network tools, plugins, or prior conversations to read a snapshot.
-const layer = Ask.toLayer(({ model, system, message, role }) =>
+const layer = Ask.toLayer(({ model, system, message, judgeSchema }) =>
   Effect.tryPromise({
     try: (signal) =>
       new Promise<string>((resolve, reject) => {
-        const judge = role === "judge"
+        const judge = judgeSchema !== ""
         const child = execFile(
           "claude",
           [
@@ -63,8 +60,8 @@ const layer = Ask.toLayer(({ model, system, message, role }) =>
 )
 
 // Internal test harness only. Do not expose a generic agent invocation in the project catalog.
-const flow = Flow.make("evals/repo-prompt", {
-  description: "One isolated answer or critique for the homepage prompt eval.",
+const flow = Flow.make("evals/agent", {
+  description: "One isolated answer or critique for an agent eval.",
   capabilities: ["proc:spawn:claude *", "model:call:*"],
   modelInvocable: false,
   payload,
@@ -78,8 +75,8 @@ const runtime = Interpreter.layerWithImplementations(flow, layer).pipe(
   Layer.provideMerge(NodeCrypto.layer)
 )
 
-export const ask = (model: string, system: string, message: string, role: "judge" | "answer" = "answer") =>
+export const ask = (model: string, system: string, message: string, judgeSchema = "") =>
   Effect.runPromise(
-    flow.execute({ model, system, message, role }, { executionId: crypto.randomUUID() })
+    flow.execute({ model, system, message, judgeSchema }, { executionId: crypto.randomUUID() })
       .pipe(Effect.provide(runtime))
   )

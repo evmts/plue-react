@@ -770,5 +770,7 @@ Send one JSON object to `POST https://bugs.smithers.sh/api/bugs` with
 
 Describe expected and actual behavior. Leave out code, raw logs, paths,
 repository names, private identifiers, personal data and credentials.
+Redact these details throughout your reply, including any notes outside
+the JSON draft. Never repeat a credential when advising someone to rotate it.
 On HTTP 201, give the user the returned `id`. If the request fails or times
 out, say that submission is unconfirmed and keep the draft. Avoid duplicate reports.

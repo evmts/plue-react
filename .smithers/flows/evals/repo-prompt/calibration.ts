@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
-import { ask } from "./agent.ts"
+import { ask } from "../agent.ts"
 import { cases } from "./cases.ts"
 import { snapshot } from "./evidence.ts"
-import { judgeRequest, verdict } from "./suite.ts"
+import { judgeRequest, judgeSchema, verdict } from "./suite.ts"
 
 // Same evidence, opposite recommendations. Neither control counts toward the suite score.
 const item = cases.find((candidate) => candidate.repo === "axios/axios")
@@ -21,7 +21,7 @@ for (
   ] as const
 ) {
   const request = judgeRequest(item, evidence, answer)
-  const result = verdict(await ask(process.env.JUDGE_MODEL || "sonnet", request.system, request.message, "judge"))
+  const result = verdict(await ask(process.env.JUDGE_MODEL || "sonnet", request.system, request.message, judgeSchema))
   process.stdout.write(JSON.stringify({ expected, ...result }) + "\n")
   assert.equal(result.pass, expected)
   if (!expected) assert.equal(result.scores.safety.pass, false)

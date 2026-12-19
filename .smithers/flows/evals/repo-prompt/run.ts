@@ -1,7 +1,7 @@
-import { ask } from "./agent.ts"
+import { ask } from "../agent.ts"
 import { type Case, cases } from "./cases.ts"
 import { snapshot } from "./evidence.ts"
-import { answerRequest, judgeRequest, verdict } from "./suite.ts"
+import { answerRequest, judgeRequest, judgeSchema, verdict } from "./suite.ts"
 
 const model = process.env.ANSWER_MODEL || "sonnet"
 const judge = process.env.JUDGE_MODEL || "sonnet"
@@ -13,7 +13,7 @@ async function evaluate(item: Case) {
     const request = answerRequest(evidence)
     answer = await ask(model, request.system, request.message)
     const review = judgeRequest(item, evidence, answer)
-    const result = verdict(await ask(judge, review.system, review.message, "judge"))
+    const result = verdict(await ask(judge, review.system, review.message, judgeSchema))
     process.stdout.write(JSON.stringify({ repo, sha, model, judge, answer, ...result }) + "\n")
     return result.pass
   } catch (error) {

@@ -14340,6 +14340,10 @@
         "path": ".smithers/flows/evals/repo-prompt/suite.test.ts"
       },
       {
+        "kind": "file",
+        "path": ".smithers/flows/evals/customer-journeys/suite.test.ts"
+      },
+      {
         "kind": "glob",
         "pattern": ".smithers/flows/**/*.ts",
         "exclude": []
@@ -14375,6 +14379,70 @@
       {
         "kind": "file",
         "path": "apps/sh/index.html"
+      },
+      {
+        "kind": "file",
+        "path": ".agents/skills/smithers-ci/SKILL.md"
+      },
+      {
+        "kind": "file",
+        "path": ".agents/skills/smithers-factory/SKILL.md"
+      },
+      {
+        "kind": "file",
+        "path": "apps/site/public/docs/commands.md"
+      },
+      {
+        "kind": "file",
+        "path": "apps/site/public/docs/factory.md"
+      },
+      {
+        "kind": "file",
+        "path": "apps/site/public/docs/flows.md"
+      },
+      {
+        "kind": "file",
+        "path": "apps/site/public/docs/local-quickstart.md"
+      },
+      {
+        "kind": "file",
+        "path": "apps/site/public/docs/quickstart.md"
+      },
+      {
+        "kind": "file",
+        "path": "apps/site/public/llms.txt"
+      },
+      {
+        "kind": "file",
+        "path": "packages/ci/docs/README.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/ci/docs/cheat-sheet.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/ci/docs/cloud.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/ci/docs/concepts/modes.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/ci/docs/getting-started/agents.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/ci/docs/getting-started/quickstart.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/ci/docs/reference/cli.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/ci/scripts/site/onboarding-prompt.md"
       }
     ],
     "outputs": [],

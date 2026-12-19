@@ -59,8 +59,11 @@ bun run build --plan
 
 For existing jobs, add one `--workflow=FILE` per approved read-only workflow to
 each setup invocation. Use the basename, for example `--workflow=checks.yml`.
-The first preview exits 1 for pending edits. Exit 4 means a conflict. Keep
-existing scripts until their behavior has been mapped. Review and commit the
+The first preview exits 1 for pending edits. On exit 4, report the conflicting
+file and stop for owner review. Leave it untouched. Do not suggest a manual
+merge, an overwrite or a package manager switch.
+
+Keep existing scripts until their behavior has been mapped. Review and commit the
 tool lock with the declarations. Keep generated state out of version control
 by ignoring the `.flows` directory at the target repository root. Use existing
 jobs when present. Connect the generated setup action before the workspace
