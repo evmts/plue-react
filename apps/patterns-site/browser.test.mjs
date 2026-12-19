@@ -1614,3 +1614,45 @@ test("offline catalog · Durable memory", async t => {
   assert.match(await next("docs", "Last"), /Previous best · 9/)
   await reopened.close()
 })
+
+test("offline catalog · Idempotent side effects", async t => {
+  const page = await open(t)
+  await page.goto(new URL("/?pattern=idempotent-side-effects", url).href)
+  await page.waitForFunction(() => document.querySelector("#name").value === "Idempotent side effects")
+  await action(page, "play")
+  await page.waitForSelector('#run-setup[data-runtime="ready"]')
+  await page.context().setOffline(true)
+  await page.locator("#start-run").click()
+  await page.waitForFunction(() => document.querySelector("#run-status").textContent === "Completed · This browser")
+  assert.equal(await page.locator("#trace details:last-child div").textContent(), "bookmark/guide · saved\nhttps://smithers.sh/")
+  const check = () => page.evaluate(async () => {
+    const { runCatalog } = await import("./smithers-runtime.mjs")
+    const run = action => runCatalog("idempotent-side-effects", JSON.stringify({
+      id: "guide", url: "https://smithers.sh/", action
+    }))
+    const counts = () => new Promise((resolve, reject) => {
+      const open = indexedDB.open("smithers.examples.bookmarks", 1)
+      open.onerror = () => reject(open.error)
+      open.onsuccess = () => {
+        const db = open.result
+        const tx = db.transaction(["bookmarks", "receipts"])
+        const bookmarks = tx.objectStore("bookmarks").count()
+        const receipts = tx.objectStore("receipts").count()
+        tx.oncomplete = () => resolve([bookmarks.result, receipts.result])
+        tx.onabort = () => reject(tx.error)
+        db.close()
+      }
+    })
+    const saved = await run("save")
+    const before = await counts()
+    const undone = await Promise.all([run("undo"), run("undo")])
+    const replay = await run("save")
+    return [before, await counts(), saved.result, undone[0].result, replay.result]
+  })
+  const [before, after, saved, undone, replay] = await check()
+  assert.deepEqual(before, [1, 1])
+  assert.deepEqual(after, [0, 2])
+  assert.match(saved, /saved/)
+  assert.match(undone, /undone/)
+  assert.equal(replay, undone)
+})

@@ -113,6 +113,14 @@ test("Cloud runner downloads and executes the pinned browser artifact and reject
   const recalled = await run(hash, "durable-memory", JSON.stringify({ scope: "docs", draft: "Next" }))
   assert.notEqual(recalled.executionId, DurableMemoryReceipt.executionId)
   assert.equal(recalled.result, "docs · 1 word\nPrevious best · 5\nSaved best · 5")
+  const IdempotentSideEffectsReceipt = await run(hash, "idempotent-side-effects", "{\"id\":\"guide\",\"url\":\"https://smithers.sh/\",\"action\":\"save\"}")
+  assert.equal(IdempotentSideEffectsReceipt.result, "bookmark/guide · saved\nhttps://smithers.sh/")
+  const bookmark = action => run(hash, "idempotent-side-effects",
+    JSON.stringify({ id: "guide", url: "https://smithers.sh/", action }))
+  assert.equal((await bookmark("save")).result, IdempotentSideEffectsReceipt.result)
+  const reversed = await bookmark("undo")
+  assert.equal(reversed.result, "bookmark/guide · undone\nhttps://smithers.sh/")
+  assert.equal((await bookmark("save")).result, reversed.result)
   await assert.rejects(run("0".repeat(64)), /Bundle changed/)
   assert.throws(() => parseExecution({ exitCode: 1, output: "private diagnostic" }), /Cloud execution failed/)
   assert.throws(() => parseExecution({ exitCode: 0, output: "{}", durationMs: 1 }), /Invalid Cloud result/)
@@ -431,4 +439,36 @@ test("Durable memory · retains only measured counts within each notebook", asyn
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test("Idempotent side effects · adopts previous writes, rejects conflicting edits and never resurrects an undone bookmark", async () => {
+  const run = await exported("Idempotent side effects", "idempotent-side-effects")
+  const dir = mkdtempSync(join(tmpdir(), "flows-bookmarks-"))
+  try {
+    const invoke = (action, url = "https://example.org", id = "notes") =>
+      run(JSON.stringify({ action, id, url }), undefined, dir)
+    await assert.rejects(invoke("undo"))
+    for (const url of ["javascript:alert(1)", "file:///etc", "https://name:pass@example.org"]) {
+      await assert.rejects(invoke("save", url))
+    }
+    const writes = await Promise.all([invoke("save"), invoke("save")])
+    assert.notEqual(writes[0].executionId, writes[1].executionId)
+    assert.equal(writes[0].result, writes[1].result)
+    await assert.rejects(invoke("save", "https://example.com"))
+    await assert.rejects(invoke("undo", "https://example.com"))
+    const { DatabaseSync } = await import("node:sqlite")
+    const read = () => {
+      const db = new DatabaseSync(join(dir, ".smithers-bookmarks.sqlite"))
+      try {
+        return ["bookmarks", "receipts"].map(table => db.prepare("SELECT COUNT(*) AS n FROM " + table).get().n)
+      } finally { db.close() }
+    }
+    assert.deepEqual(read(), [1, 1])
+    assert.match((await invoke("undo")).result, /undone/)
+    assert.match((await invoke("undo")).result, /undone/)
+    assert.match((await invoke("save")).result, /undone/)
+    assert.deepEqual(read(), [0, 2])
+    assert.match((await invoke("save", "https://example.org", "other")).result, /saved/)
+    assert.deepEqual(read(), [1, 3])
+  } finally { rmSync(dir, { recursive: true, force: true }) }
 })

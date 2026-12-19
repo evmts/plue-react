@@ -120,6 +120,7 @@ import { run as runSubflow } from "./live/subflow.ts"
 import { run as runContinueAsNew } from "./live/continue-as-new.ts"
 import { run as runDurableTimer } from "./live/durable-timer.ts"
 import { run as runDurableMemory } from "./live/durable-memory.ts"
+import { run as runIdempotentSideEffects } from "./live/idempotent-side-effects.ts"
 import { run as quorum } from "./live/quorum-k-of-n-join.ts"
 import { run as hedge } from "./live/hedging-first-to-succeed.ts"
 import { run as race } from "./live/race-first-to-settle.ts"
@@ -129,6 +130,7 @@ export async function runCatalog(id, input, signal) {
   const request = liveRequest(id, input)
   signal?.throwIfAborted()
   switch (request.id) {
+    case "idempotent-side-effects": return runIdempotentSideEffects(request.input, signal)
     case "durable-memory": return runDurableMemory(request.input, signal)
     case "durable-timer": return runDurableTimer(request.input, signal)
     case "continue-as-new": return runContinueAsNew(request.input, signal)

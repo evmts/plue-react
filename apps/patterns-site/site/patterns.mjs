@@ -82,9 +82,10 @@ const primitives = {
     task("Allocate", "Split the limits across both tasks. Require host enforcement before dispatch."),
     parallelWork("Budgeted work", ["Task A", "Task B"], "Complete your part within its assigned limits and report actual usage."),
     result("Usage", "Compare total usage to the limits and flag incomplete work.")),
-  "Idempotent side effects": input("An authorized operation and a stable request ID.",
-    task("Derive key", "Derive one key from the request ID and operation and record its compensation."),
-    use("Mutation host", "Reuse the prior receipt if present. Otherwise apply once under the key and store its receipt."), report()),
+  "Idempotent side effects": input("Enter an ID, HTTPS URL and save or undo.",
+    use("Derive key", "Use a stable key for this request. A new URL needs a new ID."),
+    use("Mutation host", "Save the bookmark once. Undo removes it and records the reversal."),
+    result("Receipt", "Show the stored bookmark or the recorded reversal.")),
   "Stage caching": input("A pure analysis and its source inputs.",
     use("Cache", "Look up the hash of the inputs, parameters and analysis version."),
     choose("Cache hit?", "Is a complete matching result available?", {
