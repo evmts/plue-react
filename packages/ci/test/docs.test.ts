@@ -335,7 +335,7 @@ describe("every docs page", () => {
   const registryCommands =
     /\b(?:bunx|npx(?: --yes)?|pnpm dlx|npm install --no-audit --no-fund --prefix "\$tool") smithers-ci(?![\w-])(?:@([\w-]+(?:\.[\w-]+)*))?/g
 
-  it("uses the same published version for registry commands while latest is the bootstrap package", () => {
+  it("uses the same published version for registry commands", () => {
     const [example] = read("docs/getting-started/quickstart.md").matchAll(registryCommands)
     const version = example?.[1]
     expect(version).toMatch(/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/)
@@ -350,7 +350,7 @@ describe("every docs page", () => {
     const guide = "docs/getting-started/quickstart.md"
     for (const page of [guide, "docs/README.md", "docs/reference/cli.md", "README.md", "scripts/npm-readme.md"]) {
       const intro = read(page).slice(0, 1800)
-      expect(intro, page).toContain("`0.0.0`")
+      expect(intro, page).toContain("Keep the version pin")
       expect(intro, page).toContain("no executable")
       expect(intro, page).toContain("`latest`")
     }

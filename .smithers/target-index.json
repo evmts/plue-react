@@ -15234,6 +15234,10 @@
       },
       {
         "kind": "file",
+        "path": ".smithers/workflows/ci.ts"
+      },
+      {
+        "kind": "file",
         "path": ".smithers/workflows/docs-freshness.ts"
       },
       {

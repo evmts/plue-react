@@ -26,7 +26,7 @@ Try the **local preview** in a trusted TypeScript repository on Linux with worki
 bunx smithers-ci@1.0.0-rc.28 --commits 10
 ```
 
-With npm, run `npx smithers-ci@1.0.0-rc.28 --commits 10`. Keep the version pin. If `latest` resolves to `0.0.0`, that bootstrap package has no executable. Check [which jobs ran](docs/getting-started/quickstart.md) and confirm the results agree before comparing times.
+With npm, run `npx smithers-ci@1.0.0-rc.28 --commits 10`. Keep the version pin. If npm’s `latest` package has no executable, use the exact package shown here. Check [which jobs ran](docs/getting-started/quickstart.md) and confirm the results agree before comparing times.
 
 Leave room for the replay and its temporary copies. Smithers reserves 5 GB or 2% of the disk, whichever is larger.
 

@@ -162,6 +162,7 @@ worktrees/
 !/.smithers/workflows/
 /.smithers/workflows/*
 !/.smithers/workflows/ci.tsx
+!/.smithers/workflows/ci.ts
 # The tiered backpressure checks (plan tree M0) and the Obsidian plan tree are source.
 !/.smithers/workflows/fast-check.ts
 !/.smithers/workflows/medium-check.ts

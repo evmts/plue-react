@@ -658,6 +658,7 @@ export const Lifecycle = Object.freeze({
 export const Declaration = Schema.TaggedStruct("FactoryDeclaration", {
   /** One line, shown on the repository card. */
   summary: Summary,
+  hostedCi: Schema.optionalKey(Schema.Literal(1)),
   /** The flows the repository presents, in declaration order. */
   flows: Schema.Array(Flow.Declaration),
   /** The Dispatcher table. */
@@ -717,6 +718,8 @@ export type RuleOptions =
  * @since 1.0.0
  */
 export interface FactoryOptions {
+  /** Request generated CI on an invited host. The host independently checks installation, quota and plan. */
+  readonly hostedCi?: 1 | undefined
   readonly summary: string
   readonly flows?: ReadonlyArray<Flow.Declaration> | undefined
   readonly on?: Readonly<Record<string, RuleOptions>> | undefined
@@ -773,6 +776,7 @@ export const Factory = (options: FactoryOptions): Declaration => {
     options,
     new Set([
       "summary",
+      "hostedCi",
       "flows",
       "on",
       "github",
@@ -826,6 +830,7 @@ export const Factory = (options: FactoryOptions): Declaration => {
   return Home.freezeDeep(Home.decode("Factory", Declaration, {
     _tag: "FactoryDeclaration",
     summary: plain["summary"],
+    ...(plain["hostedCi"] === undefined ? {} : { hostedCi: plain["hostedCi"] }),
     flows,
     on,
     github,
@@ -912,6 +917,7 @@ export const GithubProjection = Schema.Struct({
 export const Projection = Schema.Struct({
   /** Present with `contributes`: the plugin manifest version a host reads triggers from. */
   apiVersion: Schema.optionalKey(Schema.Literal(1)),
+  hostedCi: Schema.optionalKey(Schema.Literal(1)),
   summary: Summary,
   flows: Schema.Array(FlowCatalog.Row),
   on: Schema.Array(Rule),
@@ -947,10 +953,22 @@ export const renderProjection = (declaration: Declaration, catalog: ReadonlyArra
   checkSchedulePayloads(declaration, catalog)
   checkTriggerFlows(declaration, catalog)
   const triggers = Object.entries(declaration.triggers ?? {})
+  if (declaration.hostedCi === 1) {
+    const bound = triggers.some(([id, binding]) => {
+      const row = Trigger.manifestRow(id, binding)
+      return row.flow === "ci" && (row.on === "github.push" || row.on === "github.pull_request")
+    })
+    if (!bound || !catalog.some((flow) => flow.id === "ci" && flow.path === ".smithers/workflows/ci.ts")) {
+      throw new FlowCatalog.FlowCatalogError({
+        message: "Hosted CI requires a push or pull request binding to ci in .smithers/workflows/ci.ts"
+      })
+    }
+  }
   return `${
     JSON.stringify(
       Schema.encodeSync(Projection)({
         ...(triggers.length === 0 ? {} : { apiVersion: 1 as const }),
+        ...(declaration.hostedCi === undefined ? {} : { hostedCi: declaration.hostedCi }),
         summary: declaration.summary,
         flows: catalog,
         on: rules(declaration),

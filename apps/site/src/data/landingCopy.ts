@@ -106,7 +106,7 @@ console.log(\`\${ran} of \${planned.length} steps ran\`)`,
     label: "smithers-ci",
     filename: "Linux shell",
     code: "npx --yes smithers-ci@1.0.0-rc.28 --commits 10",
-    note: "Free local and self-hosted CI with no signup. Use a trusted TypeScript checkout and history on Linux with working bubblewrap, Git and Node.js 26.4+. Allow at least 11 first-parent commits for one warmup and ten measurements. Check job coverage and agreement before comparing times.",
+    note: "Free local and self-hosted CI with no signup. Use a trusted TypeScript checkout and history on Linux with working bubblewrap, Git and Node.js 26.15.1+. Allow at least 11 first-parent commits for one warmup and ten measurements. Check job coverage and agreement before comparing times.",
     href: "https://ci.smithers.sh/docs/getting-started/quickstart"
   },
   docs: { label: "Docs", href: "/docs/installation/" },

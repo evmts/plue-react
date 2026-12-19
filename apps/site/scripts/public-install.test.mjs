@@ -40,6 +40,15 @@ test("public install commands match and the next refresh preserves historical ev
   const dir = mkdtempSync(join(tmpdir(), "install-pin-"))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   assert.deepEqual([...projections(root, current).keys()], [])
+  const runtime = projections(root, current, "99.9.9")
+  for (const path of ["packages/ci/scripts/site/onboarding-prompt.md", "packages/ci/docs/getting-started/quickstart.md",
+    "apps/site/docs/app/pages/quickstart.md", "apps/site/public/llms-full.txt", "packages/ci/README.md"]) {
+    assert.ok(runtime.get(path)?.includes("99.9.9"), path)
+  }
+  const llms = "apps/site/public/llms-full.txt"
+  const floor = readFileSync(join(root, llms), "utf8").match(/Node [\d.]+\+ & jj/)?.[0]
+  assert.ok(floor && runtime.get(llms).includes(floor))
+  assert.throws(() => projections(root, current, "lts/*"))
   const changed = projections(root, next)
   for (const path of [
     "apps/site/src/data/project.json", "apps/site/public/docs/local-quickstart.md",

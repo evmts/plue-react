@@ -59,16 +59,19 @@ test("Effect UI renders the public docs, matching copy and reachable local links
   const bin = '"$tool/node_modules/smithers-ci/bin/smithers-ci.mjs"'
   assert.match(prompt, /workspace override.*temporary directory \$tool outside the repo/)
   assert.ok(prompt.includes(install) && prompt.indexOf(install) < prompt.indexOf(inventory))
-  assert.ok(prompt.includes("absolute path to Node 26.4+ followed by " + bin))
+  assert.match(prompt, /absolute path to Node \d+\.\d+\.\d+ followed by /)
+  assert.ok(prompt.includes(" followed by " + bin))
   assert.match(prompt, /job’s Node first on PATH if one version fits all selected jobs/)
   assert.ok(quickstart.includes('(cd "$tool" &amp;&amp; ' + install + ')'))
   assert.ok(quickstart.includes("cli=" + bin))
   for (const args of ["inventory", "--commits 10 --json"]) {
     assert.ok(quickstart.includes('"$launcher" "$cli" ' + args))
   }
-  assert.ok(quickstart.includes("Version <code>1.0.0-rc.23</code> can still print a speedup for a partial run"))
-  assert.match(quickstart, /1\.0\.0-rc\.24<\/code> preview, <code>"comparison": null<\/code> in the JSON\s+report rules out a speedup claim/)
-  assert.match(quickstart, /1\.0\.0-rc\.24<\/code> preview warns when the shallow boundary\s+hides the warmup commit/)
+  assert.ok(quickstart.includes("Ignore any speedup printed for a partial run"))
+  assert.match(quickstart, /<code>"comparison": null<\/code> in the JSON\s+report rules out a speedup claim/)
+  assert.ok(quickstart.includes("A shallow boundary can hide the warmup commit"))
+  assert.ok(pages.get("docs/troubleshooting.html").includes("no executable"))
+  assert.ok(quickstart.includes('href="/docs/troubleshooting"'))
   assert.ok(quickstart.includes("The disk can still fill between checks."))
   assert.ok(quickstart.includes("A low-space stop returns exit code 4."))
   assert.match(prompt, /dependencies, reusable workflows, containers and services/)

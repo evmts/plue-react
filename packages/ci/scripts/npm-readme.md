@@ -7,8 +7,7 @@ On macOS or Windows, use a Linux VM. Check the [quickstart](https://ci.smithers.
 bunx smithers-ci@1.0.0-rc.28 --commits 10
 ```
 
-Keep the version pin. If npm’s `latest` tag points to `0.0.0`, that bootstrap
-package has no executable.
+Keep the version pin. If npm’s `latest` package has no executable, use the exact package shown here.
 
 A full run needs at least 11 first-parent commits. Smithers uses the oldest of those 11
 for warmup and measures the next ten.
@@ -27,7 +26,7 @@ Review `.smithers/ci/NOT-REPRODUCED.txt` if present. A successful `apply` can
 omit jobs and their dependents. Keep existing checks required until you’ve
 compared coverage and outcomes.
 
-`npx smithers-ci@1.0.0-rc.28 --commits 10` works the same way. Use Git and Node.js 26.4 or newer for the tested setup.
+`npx smithers-ci@1.0.0-rc.28 --commits 10` works the same way. Use Git and Node.js 26.15.1 for the tested setup.
 
 The default replay measures caching. [Predictive test selection](https://github.com/smithersai/smithers/blob/main/packages/ci/docs/fast-mode.md)
 is a separate experiment. Compare its missed failures and elapsed time on your own history before changing any checks.

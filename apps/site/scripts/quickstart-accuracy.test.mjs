@@ -25,7 +25,7 @@ test("the CI guides start with free Linux replay and keep Cloud access invitatio
     assert.match(text, /invite-only.*private waitlist.*https:\/\/ci\.smithers\.sh\/invite/i)
     assert.doesNotMatch(text, /Hosted Sandbox Preview|Open a sandbox|Sign in with GitHub|smithers-ci@1\.0\.0-rc\.23/)
   }
-  assert.match(guide, /Node\.js 26\.4/)
+  assert.ok(guide.includes("Node.js " + read("../../../.node-version").trim()))
   assert.match(guide, /history you trust/)
   assert.match(page("self-host"), /Homebrew host package is unreleased/)
   assert.match(page("local-quickstart"), /Linux VM or runner/)

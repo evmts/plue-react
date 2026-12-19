@@ -368,6 +368,7 @@ const docsTextTest = Smithers.Shell.Test({
     Smithers.file("//packages/smithers/flows/flow/src/DurableClock.ts"),
     Smithers.file("scripts/check-built-site.mjs"),
     Smithers.file("scripts/public-install.mjs"),
+    Smithers.file("//.node-version"),
     Smithers.file("src/data/project.json"),
     Smithers.file("scripts/built-site.test.mjs"),
     Smithers.file("//apps/sh/vite.config.ts"),

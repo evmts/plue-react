@@ -6,7 +6,7 @@ Run Smithers CI locally or on a self-hosted Linux runner for free. No signup or 
 
 ## Check your environment
 
-Use Linux with working bubblewrap, Git, Node.js 26.4 or newer and the tools your project uses in CI. On macOS or Windows, use a Linux VM or runner.
+Use Linux with working bubblewrap, Git, Node.js 26.15.1 and the tools your project uses in CI. On macOS or Windows, use a Linux VM or runner.
 
 Replay executes repository commands in temporary copies. Start in a clean TypeScript checkout whose code and history you trust. For untrusted code, follow the [isolated workflow](https://ci.smithers.sh/docs/about/untrusted).
 
