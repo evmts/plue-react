@@ -5,7 +5,16 @@ import { join } from "node:path"
 import { test, type TestContext } from "node:test"
 import { affected, cursor, drain, enqueue, exclusive, type Job, order, stacks } from "../rollout/delivery.ts"
 import { deploy, type Lease, type Production, reconcile } from "../rollout/production.ts"
-import { approved, branch, manifest, nextCandidate, propose, review } from "../rollout/proposal.ts"
+import {
+  approved,
+  branch,
+  draft,
+  manifest,
+  nextCandidate,
+  prepareCandidate,
+  propose,
+  review
+} from "../rollout/proposal.ts"
 import { assertHistory, fetchMain, git, github, publication, publish, repo } from "../rollout/source.ts"
 
 function fixture(t: TestContext) {
@@ -285,5 +294,84 @@ test("a newer fix replaces a failed desired deployment and runs before the waiti
     enqueue(db, second, [{ ...job, sha: second }])
     const results = await drain(root, db, async () => "verified")
     assert.deepEqual(results.map(({ target, sha }) => [target, sha]), [["mvp", second], ["redirects", sha]])
+  })
+})
+
+test("draft review opens one GitHub PR without a host, delivery cursor change or tag", async (t) => {
+  const state = fixture(t)
+  const root = join(state, "source")
+  const remote = join(state, "remote")
+  git(state, "init", "--bare", remote)
+  git(state, "init", "-b", "main", root)
+  git(root, "config", "user.name", "Smithers publisher")
+  git(root, "config", "user.email", "publisher@example.org")
+  git(root, "remote", "add", "origin", remote)
+  function commit(name: string) {
+    git(root, "add", ".")
+    git(root, "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", name)
+    git(root, "push", "origin", "HEAD:refs/heads/main")
+    return git(root, "rev-parse", "HEAD")
+  }
+  const base = commit("baseline")
+  mkdirSync(join(root, "apps/mvp"), { recursive: true })
+  const app = join(root, "apps/mvp/README.md")
+  writeFileSync(app, "docs")
+  const source = commit("docs")
+  let pr: { number: number; state: string; draft: boolean; body: string } | undefined
+  let writes = 0
+  const request = (path: string, ...args: string[]) => {
+    if (path.startsWith("pulls?")) return pr ? [pr] : []
+    assert.equal(path, "pulls")
+    assert.ok(args.includes("draft=true"))
+    writes++
+    pr = { number: 13, state: "open", draft: true, body: args.find((arg) => arg.startsWith("body="))! }
+    return pr
+  }
+  await exclusive(state, async (db) => {
+    enqueue(db, base, [])
+    const attempt = () => draft(root, state, base, source, db, request)
+    assert.deepEqual(await attempt(), { action: "opened", number: 13 })
+    assert.equal(await attempt(), "current")
+    assert.ok(pr)
+    pr.draft = false
+    assert.equal(await attempt(), "in-review")
+    pr.state = "closed"
+    assert.equal(await attempt(), "held")
+    assert.equal(writes, 1)
+    assert.equal(cursor(db), base)
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM jobs").get()?.n, 0)
+    assert.equal(git(root, "ls-remote", "--tags", "origin"), "")
+    const ref = "refs/heads/" + branch(base)
+    git(root, "fetch", "origin", ref)
+    assert.equal(git(root, "show", "-s", "--format=%ae", "FETCH_HEAD"), "publisher@example.org")
+    git(root, "checkout", "FETCH_HEAD", "--", manifest)
+    const merged = commit("release: deploy mvp")
+    const linked = {
+      merged_at: "2026-12-19",
+      merge_commit_sha: merged,
+      head: { ref: branch(base), sha: git(root, "rev-parse", "FETCH_HEAD"), repo: { full_name: repo } },
+      base: { ref: "main", repo: { full_name: repo } }
+    }
+    assert.equal(await draft(root, state, base, merged, db, () => [linked]), "awaiting-delivery")
+    assert.equal(cursor(db), base)
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM jobs").get()?.n, 0)
+    mkdirSync(join(root, "packages/ci"), { recursive: true })
+    writeFileSync(join(root, "packages/ci/package.json"), JSON.stringify({ version: release.version }))
+    const changed = commit("change package")
+    enqueue(db, merged, [{ ...release, sha: merged }])
+    assert.equal(await draft(root, state, merged, changed, db, request), "awaiting-release")
+    const plan = propose(root, merged, changed)!
+    const calls: string[][] = []
+    const run = async (_: string, args: string[]) => {
+      calls.push(args)
+      return ""
+    }
+    await prepareCandidate(root, plan, true, run)
+    assert.ok(calls.some((a) => a[1]?.endsWith("set-release-version.mjs") && a.includes("--check")))
+    assert.ok(calls.some((a) => a[1]?.endsWith("generate-changelog.mjs") && a.includes("--check")))
+    assert.ok(!calls.some((a) => a[1]?.endsWith("cut-release.mjs")))
+    await prepareCandidate(root, { ...plan, npm: "1.0.0-rc.30" }, true, run)
+    assert.deepEqual(calls.at(-1), ["node", ".smithers/flows/release/cut-release.mjs", "1.0.0-rc.30"])
+    await assert.rejects(prepareCandidate(root, { ...plan, npm: "1.0.0" }, true, run), /Expected an RC/)
   })
 })

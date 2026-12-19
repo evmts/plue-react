@@ -43,6 +43,35 @@ A conflicting tag stops publication. If publication failed, follow the
 [archive procedure](../release/release-resume.md) on the same tag and
 source. Never move tags or rebuild a partially published candidate.
 
+## Open a draft before activating the production runner
+
+The `review` command fetches GitHub main and needs Git and GitHub CLI
+access to push the proposal branch and write a PR. Use a trusted checkout,
+a configured Git author and an absolute state directory outside the repo.
+For an initial preview, use a known first-parent comparison commit such as
+the last release. Keep preview state separate from production. A release
+tag alone says nothing about which revision each service is running.
+
+```sh
+runner=.smithers/flows/rollout/main.ts
+preview="$HOME/.local/state/smithers-preview"
+node --import vibelang/register "$runner" plan "$BASE_SHA"
+node --import vibelang/register "$runner" init "$preview" "$BASE_SHA"
+node --import vibelang/register "$runner" review "$preview"
+```
+
+Run `init` only once. Repeat `review` to refresh the same draft as main
+advances. It leaves ready and closed PRs alone. A merged proposal waits
+for delivery. Review never imports a private adapter, enqueues jobs,
+advances the cursor, merges the PR or pushes tags.
+
+When main already carries the selected RC, draft preparation checks the
+version roster and frozen pnpm and Bun lockfiles and refreshes the changelog.
+It rejects other tracked changes. Run the full release gates before marking
+the draft ready. Verify the production baseline matches the proposal and
+switch to the private controller below before merging. Stop any independent
+preview loop when production takes over.
+
 ## Install on the private host
 
 Use a dedicated, full clone of the canonical repository at

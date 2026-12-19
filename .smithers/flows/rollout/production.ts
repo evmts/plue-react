@@ -112,6 +112,14 @@ export async function checkout(
   try {
     git(root, "clone", "--shared", "--no-checkout", "--", root, cwd)
     git(cwd, "remote", "set-url", "origin", git(root, "remote", "get-url", "origin"))
+    if (job.target === "proposal" || job.target === "npm") {
+      // Local checkout identity is not inherited by a clone. Avoid defaulting to
+      // the build machine's hostname on a public commit or annotated tag.
+      const author = /^(.+) <([^<>]+)> /.exec(git(root, "var", "GIT_AUTHOR_IDENT"))
+      if (!author || !author[1] || !author[2] || author[2].endsWith(".local")) throw new Error("Set a Git identity")
+      git(cwd, "config", "user.name", author[1])
+      git(cwd, "config", "user.email", author[2])
+    }
     git(cwd, "checkout", "--detach", job.sha)
     if (git(cwd, "rev-parse", "HEAD") !== job.sha) throw new Error("Checkout mismatch")
     if (job.target === "mvp") {
