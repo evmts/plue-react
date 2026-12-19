@@ -67,6 +67,11 @@ it.each([false, true])("serializes cache bodies across processes (dead owner: %s
       await first.wait("result:result\n")
     }
     await second.wait("result:result\n")
+    // The result line precedes normal process exit. Let the leaders finish
+    // before teardown signals their groups, retaining the crash and timeout paths.
+    await Promise.all([first.exited, second.exited])
+    if (!crash) expect(first.child.exitCode).toBe(0)
+    expect(second.child.exitCode).toBe(0)
     expect(await readFile(counter, "utf8")).toBe(crash ? "first\nsecond\n" : "first\n")
     expect(second.output().includes("body-started\n")).toBe(crash)
   } finally {

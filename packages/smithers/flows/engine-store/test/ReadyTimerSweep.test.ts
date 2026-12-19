@@ -62,6 +62,20 @@ const seed = (
     }
   })
 
+it.effect("lists only waiting runs with unconsumed completions when no page is requested", () =>
+  withCrypto(
+    Effect.gen(function*() {
+      const state = yield* DurableEngineState.DurableEngineState
+      yield* seed("a-ready", "ready")
+      yield* seed("b-absent", "absent")
+      yield* seed("c-consumed", "consumed")
+      const waiting = (hasCompletion: boolean) =>
+        state.waitingRuns({ hasCompletion }).pipe(Effect.map((rows) => rows.map((row) => row.runId)))
+      expect(yield* waiting(false)).toEqual(["a-ready", "b-absent", "c-consumed"])
+      expect(yield* waiting(true)).toEqual(["a-ready"])
+    }).pipe(Effect.scoped, Effect.provide(stores))
+  ))
+
 it.effect("recovers two ready timers with one completion read per candidate and leaves unready timers parked", () =>
   withCrypto(
     Effect.gen(function*() {
@@ -71,18 +85,27 @@ it.effect("recovers two ready timers with one completion read per candidate and 
       for (const id of ["a-ready", "b-ready"]) yield* seed(id, "ready")
       yield* seed("c-absent", "absent")
       yield* seed("d-consumed", "consumed")
+      // Tag reads by the real timer page. PostgreSQL may finish the two
+      // queries on different turns of the event loop while the clock advances.
+      let sweep = 0
       const queries: Array<{
-        readonly at: number
+        readonly sweep: number
         readonly executionId: string | undefined
         readonly ids: ReadonlyArray<string>
       }> = []
       const observed: DurableEngineState.Service = {
         ...state,
+        waitingRunsPage: (filter) =>
+          state.waitingRunsPage(filter).pipe(Effect.tap(() =>
+            Effect.sync(() => {
+              if (filter?.reason === "timer") sweep++
+            })
+          )),
         completedDeferreds: (flowName, executionId) =>
           Effect.gen(function*() {
-            const at = yield* Clock.currentTimeMillis
+            const page = sweep
             const rows = yield* state.completedDeferreds(flowName, executionId)
-            queries.push({ at, executionId, ids: rows.map((row) => row.executionId) })
+            queries.push({ sweep: page, executionId, ids: rows.map((row) => row.executionId) })
             return rows
           })
       }
@@ -104,15 +127,18 @@ it.effect("recovers two ready timers with one completion read per candidate and 
       expect(executions.size).toBe(0)
       yield* TestClock.adjust("1 second")
       yield* TestDatabase.until(Effect.gen(function*() {
+        // A ready run may finish while the driver is still reading the
+        // remaining parked timers. Keep those reads on the first tick.
         return (yield* runs.get("a-ready")).status === "completed" &&
-          (yield* runs.get("b-ready")).status === "completed"
+          (yield* runs.get("b-ready")).status === "completed" &&
+          queries.some((query) => query.executionId === "d-consumed")
       }))
       // R1-Fable-D1-024: one indexed read per candidate on the page, never
       // the flow's whole completion set.
       expect(queries.every((query) => query.executionId !== undefined)).toBe(true)
-      const firstAt = queries[0]!.at
+      expect(sweep).toBe(1)
       // The drive of a woken run reads its own completions as well.
-      expect([...new Set(queries.filter((query) => query.at === firstAt).flatMap((query) => query.ids))].sort())
+      expect([...new Set(queries.filter((query) => query.sweep === 1).flatMap((query) => query.ids))].sort())
         .toEqual(["a-ready", "b-ready"])
       for (const id of ["a-ready", "b-ready"]) {
         expect(yield* runs.get(id)).toMatchObject({ status: "completed", owner: null, claim: null })
@@ -121,15 +147,18 @@ it.effect("recovers two ready timers with one completion read per candidate and 
           exit: { _tag: "Success", value: "done" }
         })
       }
-      // Wait for a subsequent real adapter sweep, advancing only the test clock.
+      // Wait for the second timer page, then stop the clock and wait
+      // for both reads on that page. A later sweep cannot fill a gap.
       yield* TestDatabase.until(Effect.gen(function*() {
-        if (queries.some((query) => query.at > firstAt)) return true
+        if (sweep >= 2) return true
         yield* TestClock.adjust("1 second")
         return false
       }))
-      const later = queries.filter((query) => query.at > firstAt)
+      const secondPage = () => queries.filter((query) => query.sweep === 2)
+      yield* TestDatabase.until(Effect.sync(() => secondPage().length >= 2))
+      const later = secondPage()
       expect(later.every((query) => query.ids.length === 0)).toBe(true)
-      expect([...new Set(later.map((query) => query.executionId))].sort()).toEqual(["c-absent", "d-consumed"])
+      expect(later.map((query) => query.executionId).sort()).toEqual(["c-absent", "d-consumed"])
       expect([...executions.entries()].sort()).toEqual([["a-ready", 1], ["b-ready", 1]])
       for (const id of ["c-absent", "d-consumed"]) {
         expect(yield* runs.get(id)).toMatchObject({ status: "suspended", owner: null, claim: null })
