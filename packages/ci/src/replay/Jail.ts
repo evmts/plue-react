@@ -637,17 +637,18 @@ export const jailed = (
   ]
 
 /**
- * A standalone pnpm on the operator's PATH can run offline. Expose its
+ * Resolve the first npm or pnpm on the operator's PATH. Expose its
  * installed program only, never a general tools directory or user cache.
  * @throws {never}
  * @since 1.0.0
  * @category resolution
  */
-export function pnpmTool(search: string | undefined): string | undefined {
+export function packageManagerTool(search: string | undefined, command: "npm" | "pnpm"): string | undefined {
   for (const dir of search?.split(":") ?? []) {
     if (!dir.startsWith("/")) continue
     try {
-      const binary = realpathSync(join(dir, "pnpm"))
+      const binary = realpathSync(join(dir, command))
+      if (command === "npm") return binary.endsWith("/node_modules/npm/bin/npm-cli.js") ? binary : undefined
       if (!/\/node_modules\/pnpm\/bin\/pnpm\.[cm]js$/.test(binary)) return undefined
       return binary
     } catch {

@@ -201,7 +201,9 @@ export effect function installEach(
     const manager = names.includes("package.json") ? managerFor(names) : undefined
     if (manager === undefined) continue
     const [command, ...args] = held(place, [checkout], manager.command)
-    const environment = stepEnvironment(place.daemon, place)
+    const environment = stepEnvironment(place.mac !== undefined && manager.command[0] === "npm"
+      ? { ...place.daemon, npm_config_userconfig: path.join(place.guard, "npmrc") }
+      : place.daemon, place)
     const ran = runStep(command, args, cwd, environment, limit, stall, count)
       catch () => ({ timedOut: false, stalled: false, exitCode: 127 })
     if (ran.stalled) return commandStopped(manager.command, directory, noProgress(stall.minutes))

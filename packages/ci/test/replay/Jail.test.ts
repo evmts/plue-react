@@ -64,7 +64,7 @@ import {
   installOf,
   jailed,
   keyringFilter,
-  pnpmTool,
+  packageManagerTool,
   type Probe,
   probe,
   probeWith,
@@ -628,12 +628,33 @@ describe("macOS replay", () => {
     const missing = directory("missing")
     const other = directory("other")
     file(join(other, "pnpm"))
-    expect(pnpmTool(undefined)).toBeUndefined()
-    expect(pnpmTool(`.:relative:${missing}`)).toBeUndefined()
+    expect(packageManagerTool(undefined, "pnpm")).toBeUndefined()
+    expect(packageManagerTool(`.:relative:${missing}`, "pnpm")).toBeUndefined()
     for (const extension of ["cjs", "mjs"]) {
       const { bin, executable } = standalone(directory("tools"), extension)
-      expect(pnpmTool(`relative:${missing}:${bin}`)).toBe(executable)
-      expect(pnpmTool(`${other}:${bin}`)).toBeUndefined()
+      expect(packageManagerTool(`relative:${missing}:${bin}`, "pnpm")).toBe(executable)
+      expect(packageManagerTool(`${other}:${bin}`, "pnpm")).toBeUndefined()
+    }
+  })
+
+  it("shares only the selected npm package outside the checkout", async () => {
+    const tools = directory("npm-tools")
+    const install = join(tools, "node_modules", "npm")
+    const binary = file(join(install, "bin", "npm-cli.js"))
+    symlinkSync(binary, join(tools, "npm"))
+    const first = directory("wrapper")
+    file(join(first, "npm"))
+    expect(packageManagerTool(first + ":" + tools, "npm")).toBeUndefined()
+    const run = (checkout: string): Promise<Places> =>
+      scoped(confine(directory("work"), probeMac, () => Effect.void, [], false, { PATH: tools }, checkout))
+    const external = await run(directory("checkout"))
+    expect(readlinkSync(join(external.baseline.guard, "npm"))).toBe(binary)
+    expect(external.baseline.mac).toContain(install)
+    expect(external.baseline.mac).not.toContain(tools)
+    for (const checkout of [tools, install, join(install, "bin")]) {
+      const local = await run(checkout)
+      expect(existsSync(join(local.baseline.guard, "npm"))).toBe(false)
+      expect(local.baseline.mac).not.toContain(install)
     }
   })
 

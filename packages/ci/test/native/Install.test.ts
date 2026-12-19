@@ -20,6 +20,7 @@ import {
   readInstalls,
   smthrsBin
 } from "../../src/native/index.vibe"
+import { confine } from "../../src/replay/Confine.vibe"
 import { makePlace } from "../replay/place.ts"
 import { brokenInstall, ownFiles } from "./own.ts"
 import { temporary } from "./repo.ts"
@@ -46,8 +47,8 @@ const place = () => {
   return made_
 }
 
-const onNode = <A, R>(work: Effect.Effect<A, never, R>) =>
-  Effect.runPromise(Effect.provide(work, NodeServices.layer) as Effect.Effect<A>)
+const onNode = <A, E, R>(work: Effect.Effect<A, E, R>) =>
+  Effect.runPromise(Effect.provide(work, NodeServices.layer) as Effect.Effect<A, E>)
 
 describe("the install rules", () => {
   it("picks the package manager from the lockfile", () => {
@@ -132,6 +133,29 @@ describe("install", { timeout: 300_000 }, () => {
     const root = checkout(ownFiles())
     expect(await onNode(install(root, "WORKSPACE.ts", place()))).toEqual({ ok: true, smthrs: join(root, smthrsBin) })
     expect(existsSync(join(root, "node_modules/@smthrs/targets/package.json"))).toBe(true)
+  })
+
+  it.runIf(process.platform === "darwin")("installs the locked workspace with the macOS replay profile", async () => {
+    const root = checkout(ownFiles())
+    const work = checkout({})
+    const result = await onNode(Effect.scoped(Effect.gen(function*() {
+      const places = yield* confine(work, () => ({ refusal: "macOS", mac: true }), () => Effect.void, [], false, {
+        PATH: process.env["PATH"]
+      }, root)
+      const installed = yield* install(root, "WORKSPACE.ts", places.baseline)
+      // A project can still select its own shell. A shell that always fails must fail this install.
+      const shell = join(root, "project-shell")
+      writeFileSync(shell, "#!/bin/sh\n: > used-project-shell\nexit 17\n", { mode: 0o755 })
+      writeFileSync(join(root, ".npmrc"), `script-shell=${shell}\n`)
+      const overridden = yield* install(root, "WORKSPACE.ts", places.baseline)
+      return { installed, overridden }
+    })))
+    expect(result.installed).toEqual({ ok: true, smthrs: join(root, smthrsBin) })
+    expect(existsSync(join(root, "used-project-shell"))).toBe(true)
+    expect(result.overridden).toEqual({
+      ok: false,
+      reason: "npm ci --no-audit --no-fund exited 17 in the repository root"
+    })
   })
 
   it("installs under .smithers when the workspace file is there, and finds smthrs there first", async () => {

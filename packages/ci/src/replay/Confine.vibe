@@ -36,7 +36,7 @@ import {
   keyringFilter,
   type Link,
   type Mask,
-  pnpmTool,
+  packageManagerTool,
   type Probe,
   replayRoot,
   temporaryOf,
@@ -323,10 +323,17 @@ export effect function confine(
       // Shell steps use the same developer tool as inventory. The Apple launcher
       // cannot discover a developer directory in the offline replay profile.
       try installMacGit(guard, macProgram("git"))
-      const pnpm = pnpmTool(environment["PATH"])
-      if (pnpm !== undefined && (repository === undefined || !pnpm.startsWith(repository + "/"))) {
-        mac.push(path.dirname(path.dirname(pnpm)))
-        try fs.symlink(pnpm, path.join(guard, "pnpm"))
+      // npm looks for sh in every ancestor's .bin directory, including paths outside the replay.
+      // Provide a default under the read-only guard. A project's own .npmrc still takes precedence.
+      try fs.writeFileString(path.join(guard, "npmrc"), "script-shell=/bin/sh\n")
+      // Hosted Node installs its tools outside the system directories. Share only the selected package.
+      for (const command of ["npm", "pnpm"] as const) {
+        const binary = packageManagerTool(environment["PATH"], command)
+        if (binary === undefined) continue
+        const install = path.dirname(path.dirname(binary))
+        if (repository !== undefined && (install === repository || install.startsWith(repository + "/") || repository.startsWith(install + "/"))) continue
+        mac.push(install)
+        try fs.symlink(binary, path.join(guard, command))
       }
       for (const program of programs) {
         if (!path.isAbsolute(program) || !program.endsWith("/bin/smithers.mjs")) continue
