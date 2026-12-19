@@ -1103,3 +1103,15 @@ test("Quorum runs the p95 gate offline and refuses two breaches", async t => {
   assert.match(await page.locator("#run-status").textContent(), /Quorum impossible/)
   assert.doesNotMatch(await page.locator("#trace").textContent(), /Quorum reached/)
 })
+
+test("offline catalog · Sequence", async t => {
+  const page = await open(t)
+  await page.goto(new URL("/?pattern=sequence", url).href)
+  await page.waitForFunction(() => document.querySelector("#name").value === "Sequence")
+  await action(page, "play")
+  await page.waitForSelector('#run-setup[data-runtime="ready"]')
+  await page.context().setOffline(true)
+  await page.locator("#start-run").click()
+  await page.waitForFunction(() => document.querySelector("#run-status").textContent === "Completed · This browser")
+  assert.equal(await page.locator("#trace details:last-child div").textContent(), "?tag=flows&tag=c%2B%2B&tag=r%26d")
+})

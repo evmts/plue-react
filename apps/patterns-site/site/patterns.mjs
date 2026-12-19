@@ -2,9 +2,9 @@ import { task, use, ask, result, loop, choose, together, input, scheduled, pull,
 import { recipes } from "./recipes.mjs"
 
 const primitives = {
-  "Sequence": input("A goal, material to work on and success criteria.",
-    task("Work", "Apply the requested transformation, keeping all required constraints."),
-    result("Finish", "Return the transformed material and show how it meets the criteria.")),
+  "Sequence": input("Enter a comma-separated set of filters for a query string.",
+    use("Normalize tags", "Trim, lowercase and deduplicate the tags in first-seen order."),
+    result("Encode query", "Encode only the normalized tags as repeated tag parameters.")),
   "Parallel": input("A job with three independent assignments.",
     parallelWork("Parallel work", ["Worker A", "Worker B", "Worker C"], "Complete the corresponding assignment independently."), report()),
   "Branch": input("An item to process and the validation rules.",
