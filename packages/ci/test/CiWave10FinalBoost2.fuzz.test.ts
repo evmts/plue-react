@@ -361,12 +361,12 @@ describe("packages/ci Wave 10 FinalBoost2: Replay blocked dependent job & unsupp
             yield* Process.git(repo, ["config", "user.email", "ci@test.local"])
             yield* Process.git(repo, ["config", "user.name", "CI"])
 
-            // Commit 1: unsupported / empty ci.json so Replay.vibe hits `unsupported` on older commit (L1381-1382)
+            // Replay should omit the older commit with unsupported CI.
             fs.writeFileSync(nodePath.join(repo, "ci.json"), JSON.stringify({ unsupported: true }))
             yield* Process.git(repo, ["add", "-A"])
             yield* Process.git(repo, ["commit", "-m", "c1-unsupported"])
 
-            // Commit 2: 3 jobs: okA (passes), okB (passes), failPre (fails), blockedPost (needs: [failPre] -> hits L1238-1239!)
+            // Three independent jobs pass. A failed prerequisite blocks the fifth job.
             const mkJob = (id: string, cmd: string, needs: ReadonlyArray<string> = []): Job => ({
               id,
               source: "github-actions",
@@ -375,7 +375,7 @@ describe("packages/ci Wave 10 FinalBoost2: Replay blocked dependent job & unsupp
               needs,
               triggers: ["push"],
               matrix: [],
-              runsOn: "ubuntu-latest",
+              runsOn: process.platform === "darwin" ? "macos-latest" : "ubuntu-latest",
               steps: [{ id: `${id}_s0`, command: cmd, cwd: "", env: {}, secrets: [] }],
               unsupported: []
             })
@@ -437,7 +437,16 @@ describe("packages/ci Wave 10 FinalBoost2: Replay blocked dependent job & unsupp
             Effect.provide(Layer.mergeAll(NodeServices.layer, TestParts.options, plentyDisk, silentProgress))
           )
         )
-        expect(rep.commits.length).toBeGreaterThanOrEqual(1)
+        expect(rep.commits).toHaveLength(1)
+        expect(rep.commits[0]).toMatchObject({
+          commit: head,
+          jobs: { replayed: 3, total: 5 },
+          notReplayed: expect.arrayContaining([
+            expect.objectContaining({ job: "failPre", reasons: [expect.objectContaining({ feature: "fails-here" })] }),
+            expect.objectContaining({ job: "blockedPost", reasons: [expect.objectContaining({ feature: "needs" })] })
+          ]),
+          mismatches: []
+        })
         const repNoTrial = await Effect.runPromise(
           Replay.run(
             { root: repo, commits: 1, modes: ["normal"], warm: false, trial: false },
@@ -449,7 +458,14 @@ describe("packages/ci Wave 10 FinalBoost2: Replay blocked dependent job & unsupp
             Effect.provide(Layer.mergeAll(NodeServices.layer, TestParts.options, plentyDisk, silentProgress))
           )
         )
-        expect(repNoTrial.commits.length).toBe(1)
+        expect(repNoTrial.commits).toHaveLength(1)
+        expect(repNoTrial.commits[0]).toMatchObject({
+          commit: head,
+          jobs: { replayed: 5, total: 5 },
+          baseline: { counts: { failed: 1, skipped: 1 } },
+          normal: { counts: { failed: 1, skipped: 1 } },
+          mismatches: []
+        })
       })
     },
     180_000
