@@ -1,6 +1,7 @@
 import { SfsWorkspace } from "@smthrs/sandbox"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
+import * as Scope from "effect/Scope"
 import { execFileSync } from "node:child_process"
 import { existsSync, readdirSync } from "node:fs"
 import * as Fs from "node:fs/promises"
@@ -9,7 +10,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { setImmediate as nextTurn } from "node:timers/promises"
 import { expect, it, type TestContext } from "vitest"
-import { execute } from "../src/internal/SfsProcess.js"
+import { execute, launch } from "../src/internal/SfsProcess.js"
 import * as NodeSfsWorkspace from "../src/NodeSfsWorkspace.js"
 
 const posix = it.skipIf(process.platform === "win32").concurrent
@@ -46,6 +47,62 @@ const checkout = async (onTestFinished: TestContext["onTestFinished"]) => {
     })))
   return { root, stateDir, sourceDir, executable, install, startFailure }
 }
+
+// A mount can only be discarded after the entire supervisor scope closes.
+// A clean exit is insufficient if a later cleanup step fails or hangs.
+const readyCommand = ["-e", "console.log(JSON.stringify({ ready: true, ctlPort: 4321 }))"]
+
+posix("reports an uncertain stop when teardown fails after a clean daemon exit", async ({ expect }) => {
+  const scope = Scope.makeUnsafe()
+  let entered = false
+  await Effect.runPromise(Scope.addFinalizer(
+    scope,
+    Effect.sync(() => {
+      entered = true
+      throw new Error("teardown failed")
+    })
+  ))
+  const daemon = launch(process.execPath, readyCommand, scope)
+  let stopped: boolean
+  try {
+    expect((await daemon.ready).ctlPort).toBe(4321)
+  } finally {
+    stopped = await daemon.stop()
+  }
+  expect(stopped).toBe(false)
+  expect(entered).toBe(true)
+})
+
+posix("bounds a stalled stop without interrupting the remaining finalizer", async ({ expect }) => {
+  const scope = Scope.makeUnsafe()
+  const release = Promise.withResolvers<void>()
+  const finished = Promise.withResolvers<boolean>()
+  let entered = false
+  await Effect.runPromise(Scope.addFinalizer(
+    scope,
+    Effect.promise(async (signal) => {
+      entered = true
+      await release.promise
+      finished.resolve(!signal.aborted)
+    })
+  ))
+  const daemon = launch(process.execPath, readyCommand, scope)
+  // Even a failed startup owns the scope until stop. Always release the
+  // finalizer, including when the shutdown assertions fail.
+  const [ready] = await Promise.allSettled([daemon.ready])
+  try {
+    const start = performance.now()
+    const stopped = await daemon.stop()
+    expect(ready).toMatchObject({ status: "fulfilled", value: { ctlPort: 4321 } })
+    expect(stopped).toBe(false)
+    // Allow for timer rounding at the seven-second deadline.
+    expect(performance.now() - start).toBeGreaterThanOrEqual(6900)
+    expect(entered).toBe(true)
+  } finally {
+    release.resolve()
+  }
+  expect(await finished.promise).toBe(true)
+})
 
 posix("cleans failed daemon starts and surfaces the original transport error", async ({ onTestFinished }) => {
   const { stateDir, install, startFailure } = await checkout(onTestFinished)

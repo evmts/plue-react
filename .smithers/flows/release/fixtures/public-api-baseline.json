@@ -9236,7 +9236,7 @@
         "internal/RegularFile.d.ts": "bd824f995d87dd83b94efe6ccbe617565ebf00a92372bf19e37e9923dd9b72bd",
         "internal/SandboxedFlowGuest.d.ts": "40d6276bcb786694d3df6e2d0af1a97afddf9c435da38beed6b6237f7d585ebc",
         "internal/ScopedProcessServices.d.ts": "548ac482d51d673d51226147dabad8dfa1b390891d1040a14c2a00ce6fc37ed4",
-        "internal/SfsProcess.d.ts": "2e27e96c5ff70042de71c8191e29ef76b92d68b68eb91e2658ab120d2acf48f4",
+        "internal/SfsProcess.d.ts": "2b89556452c020cd7d7ef7152293cb7b008dfa07885980e857f3145f29551acf",
         "internal/SfsWorkspace.d.ts": "55715f3fc06f75ae76e1cf036fd1be17673ca287762743584ed39b0e41890dc2",
         "internal/Stall.d.ts": "69dc2a0fd720b5e506e57e8a133bbeae16614d49d7ed25e78c8ede7d704cf6df",
         "internal/SupervisorProgram.d.ts": "a2f77e4d9c9cfc1275cbe094b2f259cf55645439a32a2c7e34423665ccfa59b8",

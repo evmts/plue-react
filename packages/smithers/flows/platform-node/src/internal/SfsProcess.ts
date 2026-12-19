@@ -57,12 +57,17 @@ interface Ready {
 }
 
 /** The workspace owns this scope from launch through mount teardown, including
- * every failure between activation and receipt of the ready record.
+ * every failure between activation and receipt of the ready record. A caller
+ * supplying a fresh scope transfers its ownership, including all finalizers,
+ * to the daemon. Never pass a shared scope.
  * @category commands
  * @since 1.0.0
  */
-export const launch = (command: string, args: ReadonlyArray<string>) => {
-  const scope = Scope.makeUnsafe()
+export const launch = (
+  command: string,
+  args: ReadonlyArray<string>,
+  scope: Scope.Closeable = Scope.makeUnsafe()
+) => {
   const graceMs = 5000
   let activated = false
   const ready = pending<Ready>()
