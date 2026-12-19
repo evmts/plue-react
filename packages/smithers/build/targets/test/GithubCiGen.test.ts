@@ -1858,6 +1858,29 @@ describe("a platform matrix", () => {
   const withMatrixJob = (job: unknown, requiredJobs: ReadonlyArray<string> = []): never =>
     attrsOf({ ...goldenAttrs, gates: [], requiredJobs, jobs: [job] })
 
+  it("adds the full FFmpeg tools to the macOS path before terminal tests only when declared", () => {
+    const media = CiToolchain.Needs({ runtimes: [node], apt: CiToolchain.Apt({ packages: ["ffmpeg"] }) })
+    const rendered = render(withMatrixJob({ ...matrixJob, toolchain: media }))
+    const install = rendered.indexOf("brew install --quiet ffmpeg-full")
+    expect(rendered).toContain("elif [ \"$RUNNER_OS\" = macOS ]; then")
+    expect(install).toBeGreaterThan(rendered.indexOf("elif [ \"$RUNNER_OS\" = macOS ]; then"))
+    expect(rendered).toContain("media_bin=\"$(brew --prefix ffmpeg-full)/bin\"")
+    expect(rendered.indexOf("\"$media_bin/ffmpeg\" -version")).toBeGreaterThan(install)
+    expect(rendered.indexOf("\"$media_bin/ffprobe\" -version")).toBeGreaterThan(install)
+    const path = rendered.indexOf("\"$media_bin\" >> \"$GITHUB_PATH\"")
+    expect(path).toBeGreaterThan(install)
+    expect(path).toBeLessThan(rendered.indexOf("Package test targets"))
+    const { matrix, matrixNameSuffix, ...single } = matrixJob
+    for (const runsOn of ["macos-latest", "windows-latest", "ubuntu-latest"]) {
+      const output = render(withMatrixJob({ ...single, runsOn, toolchain: media }))
+      expect(output.includes("ffmpeg-full")).toBe(runsOn === "macos-latest")
+    }
+    const noMedia = CiToolchain.Needs({ runtimes: [node], apt: CiToolchain.Apt({ packages: ["strace"] }) })
+    const mac = render(withMatrixJob({ ...single, runsOn: "macos-latest", toolchain: noMedia }))
+    expect(mac).not.toContain("ffmpeg-full")
+    expect(render(withMatrixJob(matrixJob))).not.toContain("ffmpeg-full")
+  })
+
   it("prepares FFmpeg and ffprobe before Windows terminal tests only when declared", () => {
     const media = CiToolchain.Needs({ runtimes: [node], apt: CiToolchain.Apt({ packages: ["ffmpeg"] }) })
     const rendered = render(withMatrixJob({ ...matrixJob, toolchain: media }))

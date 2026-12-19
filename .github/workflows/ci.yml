@@ -1249,6 +1249,12 @@ jobs:
             choco install ffmpeg --yes --no-progress
             ffmpeg -version
             ffprobe -version
+          elif [ "$RUNNER_OS" = macOS ]; then
+            HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install --quiet ffmpeg-full
+            media_bin="$(brew --prefix ffmpeg-full)/bin"
+            "$media_bin/ffmpeg" -version
+            "$media_bin/ffprobe" -version
+            echo "$media_bin" >> "$GITHUB_PATH"
           fi
         shell: "bash"
       - name: "Package test targets"
@@ -1461,6 +1467,12 @@ jobs:
             choco install ffmpeg --yes --no-progress
             ffmpeg -version
             ffprobe -version
+          elif [ "$RUNNER_OS" = macOS ]; then
+            HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install --quiet ffmpeg-full
+            media_bin="$(brew --prefix ffmpeg-full)/bin"
+            "$media_bin/ffmpeg" -version
+            "$media_bin/ffprobe" -version
+            echo "$media_bin" >> "$GITHUB_PATH"
           fi
         shell: "bash"
       - name: "Install PostgreSQL"

@@ -1175,9 +1175,14 @@ export const toolchainSteps = (attrs: Attrs, job: Job): ReadonlyArray<RenderedSt
     })
   }
   if (needs.apt !== undefined) {
-    // The script detects its runner. Windows needs both terminal media tools
-    // before Vitest starts, including the ffprobe binary absent from Playwright.
-    // That needs the script to reach a POSIX shell: GitHub runs `run:` under
+    // Terminal tests need both FFmpeg and ffprobe. The full Homebrew formula
+    // supplies drawtext and fontconfig and is keg-only, so expose its bin
+    // directory to subsequent steps without linking it into the runner.
+    const media = needs.apt.packages.includes("ffmpeg")
+    const needsMedia = (platform: "windows-" | "macos-") =>
+      media && (job.matrix?.some((row) => row.os.startsWith(platform)) || job.runsOn?.startsWith(platform))
+
+    // The install script detects the runner in a POSIX shell. GitHub runs steps under
     // pwsh on Windows, which rejects `if command -v` as a parse error before
     // the guard can decide anything, so the step names bash, which every
     // hosted image ships.
@@ -1222,13 +1227,22 @@ export const toolchainSteps = (attrs: Attrs, job: Job): ReadonlyArray<RenderedSt
         }`,
         ...sandboxSetup,
         ...(needs.apt.packages.includes("openssh-server") ? ["  sudo install -d -m 0755 /run/sshd"] : []),
-        ...(needs.apt.packages.includes("ffmpeg") &&
-            (job.matrix?.some((row) => row.os.startsWith("windows-")) || job.runsOn?.startsWith("windows-"))
+        ...(needsMedia("windows-")
           ? [
             "elif [ \"$RUNNER_OS\" = Windows ]; then",
             "  choco install ffmpeg --yes --no-progress",
             "  ffmpeg -version",
             "  ffprobe -version"
+          ]
+          : []),
+        ...(needsMedia("macos-")
+          ? [
+            "elif [ \"$RUNNER_OS\" = macOS ]; then",
+            "  HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install --quiet ffmpeg-full",
+            "  media_bin=\"$(brew --prefix ffmpeg-full)/bin\"",
+            "  \"$media_bin/ffmpeg\" -version",
+            "  \"$media_bin/ffprobe\" -version",
+            "  echo \"$media_bin\" >> \"$GITHUB_PATH\""
           ]
           : []),
         "fi"
