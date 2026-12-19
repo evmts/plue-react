@@ -266,11 +266,12 @@ const isInertSetup = (words: ReadonlyArray<string>): boolean => {
 }
 
 const isReadOnlyPrefixCommand = (words: ReadonlyArray<string>): boolean => {
-  if (isInertSetup(words)) return true
   const [head, second, third] = words
-  if (head === undefined) return true
+  if (head === undefined || isInertSetup(words)) return true
   if (readOnlyNoArgCommands.has(head)) return true
-  if (readOnlyVersionTools.has(head) && words.length === 2 && versionFlags.has(second ?? "")) return true
+  if (second !== undefined && words.length === 2 && readOnlyVersionTools.has(head) && versionFlags.has(second)) {
+    return true
+  }
   if (head === "command" && second === "-v" && words.length >= 3) return true
   if (readOnlyInspectCommands.has(head)) return true
   if (head === "pnpm" && second === "store" && third === "path" && words.length === 3) return true

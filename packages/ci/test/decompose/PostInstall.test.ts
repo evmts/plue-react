@@ -35,6 +35,27 @@ const job = (id: string, steps: ReadonlyArray<Step>, extra: Partial<Job> = {}): 
 })
 
 describe("inspectInstallStep", () => {
+  it("requires every install to disable scripts when workspace membership must stay fixed", () => {
+    expect(inspectInstallStep(step("i", "nub i --ignore-scripts"), true)).toEqual({ ok: true, managers: ["nub"] })
+    expect(inspectInstallStep(step("i", "nub i --ignore-scripts && npm ci"), true)).toMatchObject({
+      ok: false,
+      reason: "unsupported-command",
+      detail: "install hooks can change workspace membership"
+    })
+  })
+
+  it("checks each line alongside an Actions output append", () => {
+    const append = "echo \"store=$(pnpm store path)\" >> \"$GITHUB_OUTPUT\""
+    expect(isBenignPrefixStep(step("p", "CI=1"))).toBe(true)
+    expect(isBenignPrefixStep(step("p", "node --version\n" + append))).toBe(true)
+    expect(isBenignPrefixStep(step("p", "node change.js\n" + append))).toBe(false)
+    expect(isBenignPrefixStep(step("p", "# example > log"))).toBe(false)
+    expect(isBenignPrefixStep(step("p", "pwd", { cwd: "nested" }))).toBe(false)
+    expect(isBenignPrefixStep(step("p", "__store=$SMITHERS_CI_CACHE_STORE", {
+      env: { SMITHERS_CI_CACHE_KEY: "deps" }
+    }))).toBe(true)
+  })
+
   it("accepts verified root package-manager install commands and inert setup lines", () => {
     const valid: ReadonlyArray<readonly [command: string, managers: ReadonlyArray<string>, cwd?: string]> = [
       ["pnpm install --frozen-lockfile", ["pnpm"]],

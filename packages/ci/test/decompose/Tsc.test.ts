@@ -33,6 +33,11 @@ const pkg = (name: string, directory: string): Package => ({
 
 describe("extractTscInvocation", () => {
   it("recognizes direct and package-manager-executed tsc and vibelang commands", () => {
+    for (const prefix of [["nub", "exec"], ["nub", "exec", "--node"], ["nub", "x"]]) {
+      expect(extractTscInvocation([...prefix, "tsc", "--noEmit"])).toEqual({ compiler: "tsc", args: ["--noEmit"] })
+      expect(extractTscInvocation(prefix)).toBeUndefined()
+      expect(extractTscInvocation([...prefix, "other", "tsc"])).toBeUndefined()
+    }
     expect(extractTscInvocation([])).toBeUndefined()
     expect(extractTscInvocation(["tsc", "--noEmit"])).toEqual({ compiler: "tsc", args: ["--noEmit"] })
     expect(extractTscInvocation(["./node_modules/.bin/tsc", "-p", "."])).toEqual({

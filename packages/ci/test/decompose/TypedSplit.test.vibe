@@ -549,6 +549,15 @@ it.layer(Layer.mergeAll(NodeServices.layer, WebCrypto.layer))("post-install spli
       const nestedDash = inspect(step("nd", "pnpm run test:nested-dash"))
       expect(nestedDash.recognized).toMatchObject({ kind: "vitest", passWithNoTests: true })
 
+      for (const verb of ["run", "run-script"]) {
+        const nub = inspect(step("nub", "nub " + verb + " test:leaf -- --bail 2"))
+        expect(nub.wrapper).toEqual({ manager: "nub", script: "test:leaf" })
+        expect(nub.recognized).toMatchObject({ kind: "vitest", bail: 2 })
+      }
+      for (const command of ["nub", "nub run", "nub run -r test:leaf", "nub install"]) {
+        expect(inspect(step("nub", command)).wrapper).toBeUndefined()
+      }
+
       // Rejected tsc & vitest through script wrappers
       expect(inspect(step("tb", "pnpm run tsc:bad")).diagnostics.map((d) => d.code)).toContain("tsc-watch-mode")
       expect(inspect(step("vb", "pnpm run vitest:bad")).diagnostics.map((d) => d.code)).toContain("vitest-watch-mode")

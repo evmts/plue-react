@@ -643,7 +643,6 @@ export const vp = (
 
   const opts = subcommand === "test" ? vpTestOptions : vpCheckOptions
   let args: ReadonlyArray<string> = []
-  let hasDoubleDash = false
   let at = 1
   if (subcommand === "test" && words[at] === "run") {
     kept.push("run")
@@ -652,7 +651,6 @@ export const vp = (
   for (; at < words.length;) {
     const word = words[at] as string
     if (word === "--") {
-      hasDoubleDash = true
       args = words.slice(at + 1)
       break
     }
@@ -685,7 +683,7 @@ export const vp = (
       subcommand,
       ...names.map((name) => `--filter=${name}`),
       ...kept,
-      ...(args.length === 0 ? [] : hasDoubleDash ? ["--", ...args] : args)
+      ...(args.length === 0 ? [] : ["--", ...args])
     ]
   }
 }

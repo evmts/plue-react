@@ -386,6 +386,16 @@ describe("decide: pnpm, Bun and npm", () => {
     expect(plan(plain, "pnpm --filter app run test --file=../lone/x")).toEqual(whole)
   })
 
+  it("keeps the whole run when an exclusion exhausts the directory comparison budget", () => {
+    const directory = [...Array<string>(520).fill("src"), "unit"].join("/")
+    const exclude = ["**", "src*", ...Array<string>(254).fill("src"), "unit", "**"].join("/")
+    const repo = {
+      files: { ...plain.files, [directory + "/package.json"]: manifest("deep", { test: "node --test" }) }
+    }
+    expect(plan(repo, "pnpm --filter '!./packages/docs' run test").kind).toBe("split")
+    expect(plan(repo, "pnpm --filter '!./" + exclude + "' run test")).toEqual(whole)
+  })
+
   it("limits a run to the packages its filters select", () => {
     expect(Object.keys(parts(plan(plain, "pnpm --filter 'l*' run test")))).toEqual(["lib", "lone"])
     expect(Object.keys(parts(plan(plain, "pnpm --filter './**' run test")))).toEqual(["app", "lib", "lone"])

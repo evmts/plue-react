@@ -375,6 +375,9 @@ describe("vp (Vite+)", () => {
     expect(at("vp test -C packages/a")).toMatchObject({
       selection: { kind: "directory", directory: "packages/a" }
     })
+    expect(at("vp run api...#test")).toBeUndefined()
+    expect(at("vp run -F api... test")).toBeUndefined()
+    expect(at("vp test -F api...")).toBeUndefined()
     expect(at("vp run test extra -- bad")).toBeUndefined()
     expect(at("vp test -r -C packages/a")).toBeUndefined()
     expect(at("vp test -- ../outside")).toBeUndefined()
@@ -429,6 +432,9 @@ describe("nx", () => {
     expect(at("nx run-many -t test --parallel --configuration=ci")?.render([]).join(" ")).toBe(
       "nx run-many --target=test --parallel --configuration=ci"
     )
+    expect(at("nx run-many -t bad/task")).toBeUndefined()
+    expect(at("nx run-many -t test --exclude ../out")).toBeUndefined()
+    expect(at("nx run-many -t test --projects api...")).toBeUndefined()
     expect(at("nx run-many -t test --parallel=bad")).toBeUndefined()
     expect(at("nx run-many -t")).toBeUndefined()
     expect(at("nx run-many -t test --configuration")).toBeUndefined()
@@ -462,6 +468,7 @@ describe("nx", () => {
     }))
     expect(cfg?.targetDefaults.get("build")).toEqual({ dependsOn: ["^build"] })
     expect(cfg?.targetDefaults.get("plain")).toEqual({ dependsOn: [] })
+    expect(readNxConfig("{}")?.targetDefaults.size).toBe(0)
     expect(readNxConfig("not json")).toBeUndefined()
   })
 
@@ -507,6 +514,14 @@ describe("recognize", () => {
     expect(read?.runner).toBe("nub")
     expect(read?.tasks).toEqual(["build"])
     expect(read?.render(["zod"]).join(" ")).toBe("nub run --filter zod build")
+    expect(at("nub run -r build")?.selection).toEqual({ kind: "all" })
+    expect(rendered("nub run -F web --silent test --bail", ["web"])).toBe("nub run --filter web --silent test --bail")
+    for (const flag of ["-C", "--dir", "--cwd"]) {
+      expect(at("nub " + flag + " packages/a test")?.selection).toEqual({ kind: "directory", directory: "packages/a" })
+    }
+    expect(at("nub run -r -C packages/a test")).toBeUndefined()
+    expect(at("nub run -F api... test")).toBeUndefined()
+    expect(at("nub run")).toBeUndefined()
     expect(at("nub install --frozen-lockfile")).toBeUndefined()
   })
 })

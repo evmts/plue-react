@@ -24,6 +24,11 @@ const step = (command: string, extra: Partial<Step> = {}): Step => ({
 
 describe("extractVitestInvocation", () => {
   it("recognizes direct and package-manager-executed Vitest commands", () => {
+    for (const prefix of [["nub", "exec"], ["nub", "exec", "--node"], ["nub", "x"]]) {
+      expect(extractVitestInvocation([...prefix, "vitest", "run"])).toEqual(["run"])
+      expect(extractVitestInvocation(prefix)).toBeUndefined()
+      expect(extractVitestInvocation([...prefix, "other", "vitest"])).toBeUndefined()
+    }
     expect(extractVitestInvocation([])).toBeUndefined()
     expect(extractVitestInvocation(["vitest", "run"])).toEqual(["run"])
     expect(extractVitestInvocation(["./node_modules/.bin/vitest", "run"])).toEqual(["run"])
