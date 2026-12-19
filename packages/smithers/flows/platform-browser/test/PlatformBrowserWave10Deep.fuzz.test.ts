@@ -601,20 +601,26 @@ describe("PlatformBrowser Wave 10 deep fuzzing", () => {
                       port: channel.port2
                     })
                   )
-                  yield* Effect.sleep("20 millis")
-                  channel.port2.start()
                   try {
-                    const replies: Array<any> = []
-                    channel.port1.addEventListener("message", (ev) => replies.push(ev.data))
-                    yield* Effect.sleep("15 millis")
-                    channel.port1.postMessage({
-                      _tag: "Request",
+                    // program starts its port after installing its listener. Messages
+                    // posted before then stay queued until it is ready to answer.
+                    const refusal = yield* Effect.callback<unknown>((resume) => {
+                      channel.port1.addEventListener("message", (event) => resume(Effect.succeed(event.data)), {
+                        once: true
+                      })
+                      channel.port1.postMessage({
+                        _tag: "Request",
+                        id: 1,
+                        method: "diagnostics",
+                        params: { path: "/a.ts" }
+                      })
+                    }).pipe(Effect.timeout("5 seconds"))
+                    expect(refusal).toMatchObject({
+                      _tag: "Refuse",
                       id: 1,
                       method: "diagnostics",
-                      params: { path: "/a.ts" }
+                      code: "invalid_input"
                     })
-                    yield* Effect.sleep("25 millis")
-                    expect(replies.some((r) => r._tag === "Refuse" && r.id === 1)).toBe(true)
 
                     // Open then trigger compiler defect
                     channel.port1.postMessage({ _tag: "Open", paths: ["src/a.ts"] })

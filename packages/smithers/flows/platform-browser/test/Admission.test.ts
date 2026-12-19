@@ -50,6 +50,7 @@ const reload = (cut: ReadonlyArray<string>) =>
 
     const ran: Array<string> = []
     const release = yield* Deferred.make<void>()
+    const saturated = yield* Deferred.make<void>()
     const background = { running: 0, most: 0 }
     const step = (label: string) =>
       Effect.gen(function*() {
@@ -57,13 +58,16 @@ const reload = (cut: ReadonlyArray<string>) =>
         if (!label.startsWith("bg-")) return label
         background.running++
         background.most = Math.max(background.most, background.running)
+        if (background.running === resumeConcurrency) yield* Deferred.succeed(saturated, undefined)
         yield* Deferred.await(release)
         background.running--
         return label
       })
     yield* Engines.leader(name, host(step))
-    // Once the leader answers a request it has listed and begun what it resumes.
+    // A list response does not mean every resumed step has entered its barrier.
+    // Start the foreground run only when it must compete with a full backlog.
     yield* engine.list({ limit: 1 })
+    yield* Deferred.await(saturated)
     return { engine, ran, background, release: Deferred.succeed(release, undefined) }
   })
 
@@ -108,6 +112,7 @@ describe("BrowserRuntime admission", () => {
       Effect.gen(function*() {
         const reloaded = yield* reload([...backgroundIds, "fg"])
         const { engine, background } = reloaded
+        expect(reloaded.ran.some((label) => label.startsWith("fg:"))).toBe(false)
         // Starting a run the store holds is a no-op for its payload; it drives the run now.
         yield* engine.start(Steps, { executionId: "fg", payload: { prefix: "fg" } })
         expect(yield* engine.result(Steps, "fg")).toEqual(Exit.succeed("fg:three"))
