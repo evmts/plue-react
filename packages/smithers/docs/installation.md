@@ -7,7 +7,7 @@ sidebar:
 
 ## Install the CLI
 
-Install the pinned release candidate of `@smthrs/cli` to get the `smthrs` command.
+Install the pinned release candidate of `@smthrs/cli` to get the `smthrs` command. Keep the version in the command. The older `0.35.0` package has no CLI executable.
 
 **Prerequisites:**
 - **Node.js 22.19.0 or later.** Download from [nodejs.org](https://nodejs.org/en/download) (on Apple Silicon Macs, choose macOS ARM64), open a new terminal, and verify with `node --version`.
@@ -22,7 +22,7 @@ brew install jj jq
 Install `@smthrs/cli` globally and check the `smthrs` binary version:
 
 ```bash
-npm install -g @smthrs/cli@1.0.0-rc.23
+npm install -g @smthrs/cli@1.0.0-rc.28
 smthrs --version
 ```
 
@@ -42,7 +42,7 @@ To check for newer releases or upgrade:
 
 ```bash
 smthrs update                  # read-only check against npm next/latest tags (prefers next)
-npm install -g @smthrs/cli@1.0.0-rc.23  # install the documented preview
+npm install -g @smthrs/cli@1.0.0-rc.28  # install the documented preview
 ```
 
 ### Runtime dependencies
@@ -95,10 +95,13 @@ Target commands (`smthrs targets`, `build`, `test`, `lint`, `ci`) evaluate `WORK
 Install locally in the workspace:
 
 ```bash
-npm install --save-dev @smthrs/cli@1.0.0-rc.23 @smthrs/targets@1.0.0-rc.23
+npm install --save-dev @smthrs/cli@1.0.0-rc.28 @smthrs/targets@1.0.0-rc.28
 npx smthrs init hello
 npx smthrs targets
+npx smthrs flow plan hello
 ```
+
+The starter lists `//:sources`. Planning the `hello` flow lets you review its actions before running a model.
 
 See the [first-target tutorial](https://github.com/smithersai/smithers/blob/main/packages/smithers/build/docs/getting-started/first-build.md) for planning, execution, and cache reuse.
 

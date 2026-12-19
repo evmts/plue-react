@@ -44,8 +44,15 @@ function validateCommands(text, commands) {
       }
     }
     const args = shipped.schema?.args
-    assert.ok(positional.length >= (args?.required?.length ?? 0), `${command}: missing argument`)
-    assert.ok(positional.length <= Object.keys(args?.properties ?? {}).length, `${command}: unexpected argument`)
+    // The manifest describes parsed arguments. A variadic input with a default
+    // of [] is present after parsing even when the user supplies no values.
+    const names = Object.keys(args?.properties ?? {})
+    const last = names.at(-1)
+    const tail = args?.properties?.[last]
+    const optionalRest = tail?.type === "array" && Array.isArray(tail.default) && tail.default.length === 0
+    const required = (args?.required ?? []).filter(name => !optionalRest || name !== last)
+    assert.ok(positional.length >= required.length, `${command}: missing argument`)
+    assert.ok(optionalRest || positional.length <= names.length, `${command}: unexpected argument`)
   }
 }
 
@@ -76,6 +83,14 @@ test("all documented CLI commands and arguments exist in the source CLI", async 
   validateCommands(installation, shipped)
   assert.ok(appPages.length > 0, "the app docs must have pages")
   for (const name of appPages) validateCommands(read(`apps/site/docs/app/pages/${name}`), shipped)
+})
+
+test("planning requires a flow name but accepts zero or more input fields", () => {
+  const { commands } = JSON.parse(read("apps/site/src/data/cli-commands.json"))
+  validateCommands("`smthrs flow plan coding`", commands)
+  validateCommands("`smthrs flow plan greet name=A number=2`", commands)
+  assert.throws(() => validateCommands("`smthrs flow plan`", commands), /missing argument/)
+  assert.throws(() => validateCommands("`smthrs flow plan greet --invented`", commands), /has no --invented/)
 })
 
 test("command guard rejects invented commands, flags and invalid positional arguments", () => {
@@ -195,7 +210,9 @@ test("the public installation entry gives the current npm path before planned ho
   const canonical = read("packages/smithers/docs/installation.md")
   const requiredNode = JSON.parse(read("packages/smithers/package.json")).engines.node.replace(">=", "")
   assert.ok(cli.includes(`Node.js ${requiredNode} or later`), "Node requirement must match the published CLI")
-  for (const command of ["brew install jj jq", "npm install -g @smthrs/cli@1.0.0-rc.23", "smthrs --version"]) {
+  const { cli: install } = JSON.parse(read("apps/site/src/data/project.json")).install
+  assert.match(install, /^npm install -g @smthrs\/cli@\d+\.\d+\.\d+(?:-rc\.\d+)?$/)
+  for (const command of ["brew install jj jq", install, "smthrs --version"]) {
     assert.ok(cli.includes(command), `missing prerequisite or install command: ${command}`)
     assert.ok(canonical.includes(command), `command differs from canonical installation: ${command}`)
   }
@@ -204,6 +221,33 @@ test("the public installation entry gives the current npm path before planned ho
   assert.match(cli, /https:\/\/github.com\/smithersai\/smithers\/blob\/main\/packages\/smithers\/docs\/guides\/change-code\.md/)
   assert.ok(installation.indexOf("## Install the CLI") < installation.indexOf("## Mac host (planned)"))
   assert.doesNotMatch(cli, /host start|smithersai\/tap/)
+})
+
+test("the CLI install, diagrams and active prerelease instructions agree on the preview", () => {
+  const { cli } = JSON.parse(read("apps/site/src/data/project.json")).install
+  const version = cli.split("@").at(-1)
+  const current = read("PRERELEASE.md").split("## Historical release evidence")[0]
+  for (const path of [
+    "README.md", "packages/smithers/README.md", "packages/smithers/docs/README.md",
+    "packages/smithers/docs/guides/change-code.md", "apps/site/docs/app/pages/local-quickstart.md",
+    "apps/site/docs/app/diagrams/install-paths.txt", "apps/site/docs/app/diagrams/install-paths.svg"
+  ]) assert.ok(read(path).includes(cli), path)
+  const flows = `@smthrs/flows@${version} effect@4.1.1`
+  assert.ok(read("apps/site/docs/reference/api/index.mdx").includes(`npm install ${flows}`))
+  const runtime = `@smthrs/platform-node@${version} ${flows}`
+  for (const path of [
+    "README.md", "apps/site/src/data/landingCopy.ts", "packages/smithers/flows/docs/README.md",
+    "packages/smithers/flows/docs/installation.md", "packages/smithers/flows/docs/quickstart.md",
+    "packages/smithers/flows/docs/concepts/how-it-works.md",
+    "packages/smithers/flows/docs/guides/change-a-flow-and-keep-the-work.md"
+  ]) assert.ok(read(path).includes(runtime), path)
+  const local = `npm install --save-dev @smthrs/cli@${version} @smthrs/targets@${version}`
+  assert.ok(read("packages/smithers/docs/installation.md").includes(local))
+  assert.ok(current.includes(local))
+  const inventory = installation.match(/npx --yes smithers-ci@[^ ]+ inventory/)?.[0]
+  assert.ok(inventory && current.includes(inventory))
+  assert.match(current, /Linux/)
+  assert.match(current, /bubblewrap/)
 })
 
 test("MCP doctor help describes the smoke test instead of registration", async () => {

@@ -1,21 +1,57 @@
 # Prerelease status
 
-## 1.0.0-rc.23 — status as of 2026-12-17
+## 1.0.0-rc.28 preview · December 19, 2026
 
-Install the verified preview with its exact version.
+Keep the version pins. The default npm versions checked on December 19,
+`smithers-ci@0.0.0` and `@smthrs/cli@0.35.0`, lacked executable entries.
+The stable release is still in qualification.
+
+### Try Smithers CI on Linux
+
+Use a trusted TypeScript project with Git, working bubblewrap, Node.js
+26.15.1 and the project’s build tools. Follow the
+[Linux quickstart](packages/ci/docs/getting-started/quickstart.md) to check
+isolation and history. Inspect the jobs before replaying them.
 
 ```sh
-npm install -g @smthrs/cli@1.0.0-rc.23
-smthrs --version
+npx --yes smithers-ci@1.0.0-rc.28 inventory
 ```
 
-For CI replay, use `npx --yes smithers-ci@1.0.0-rc.23` and follow the
-[CI quickstart](packages/ci/docs/getting-started/quickstart.md) for prerequisites.
+With at least 11 first-parent commits and the job dependencies installed,
+replay ten commits after the warmup.
+
+```sh
+npx --yes smithers-ci@1.0.0-rc.28 --commits 10
+```
+
+Local and self-hosted runs need no Cloud account. Smithers Cloud is on a
+[private waitlist](https://ci.smithers.sh/invite).
+
+### Try the coding CLI
+
+In a fresh npm project, install the CLI and Targets together so the workspace
+and CLI resolve the same runtime. See [installation](packages/smithers/docs/installation.md)
+for prerequisites and the global CLI option.
+
+```sh
+npm install --save-dev @smthrs/cli@1.0.0-rc.28 @smthrs/targets@1.0.0-rc.28
+npx smthrs --version
+npx smthrs init hello
+npx smthrs targets
+npx smthrs flow plan hello
+```
+
+Expect `1.0.0-rc.28`, a `//:sources` target and a plan for `hello`. This
+checks workspace discovery and planning without starting a model run.
+
+## Historical release evidence
+
+### 1.0.0-rc.23 — status as of 2026-12-17
+
+The December 17 instructions pinned `@smthrs/cli` and `smithers-ci` to rc.23.
 At the audit, `smithers-ci@latest` resolved to the 0.0.0 bootstrap and
 `smthrs@next` resolved to rc.16. Release candidates use the preview channel.
 RC24 was tested from packed artifacts and remained unpublished.
-
-## Historical release evidence
 
 ### 1.0.0-rc.12 — 2026-10-16
 

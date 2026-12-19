@@ -22,7 +22,7 @@ That is what we are building in this tutorial. You will create a tiny Node proje
 Install the `@smthrs/cli` package from npm (which provides the `smthrs` binary) and run `smthrs doctor` before touching any code:
 
 ```sh
-npm install -g @smthrs/cli@1.0.0-rc.23
+npm install -g @smthrs/cli@1.0.0-rc.28
 smthrs --version
 smthrs doctor
 ```
@@ -60,7 +60,7 @@ Generate a starter coding flow inside the repository:
 smthrs generate flow coding
 ```
 
-This creates `.smithers/flows/coding/flow.ts` and adds `.flows/` to `.gitignore`. The generated file already sets both `seat` and `model` to `"openai:gpt-6-sol"`. Keep those defaults for Codex, and keep credentials out of source files.
+This creates `.smithers/flows/coding/flow.ts` and adds `.flows/` to `.gitignore`. The generated values depend on your environment. Open the file and set both `seat` and `model` to `"openai:gpt-6-sol"` for this Codex walkthrough. Keep credentials out of source files.
 
 Now tell Smithers to route OpenAI seats through your local ChatGPT/Codex login and clear any API keys from this shell:
 
@@ -76,6 +76,14 @@ A: Smithers picks your Codex subscription cleanly when `SMITHERS_OPENAI_AUTH=cha
 **Q: Why does the flow live inside `.smithers/flows/` instead of my home directory?**
 A: Because a flow is part of your repository's engineering contract. Committing `.smithers/flows/coding/flow.ts` lets teammates and CI run the same typed flow.
 :::
+
+Check the plan before starting the agent. Planning loads your local flow and shows the actions it requests without calling the model.
+
+```sh
+smthrs flow plan coding
+```
+
+Look for `flow: coding` and review the requested permissions. Resolve any errors before starting the run.
 
 ## Step 4. Launch the coding agent
 

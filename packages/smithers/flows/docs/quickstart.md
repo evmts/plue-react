@@ -35,7 +35,7 @@ compensable steps or time-travel forks.
 ```bash
 mkdir flows-quickstart && cd flows-quickstart
 npm init -y && npm pkg set type=module
-npm install @smthrs/platform-node@1.0.0-rc.23 @smthrs/flows@1.0.0-rc.23 effect@4.1.1
+npm install @smthrs/platform-node@1.0.0-rc.28 @smthrs/flows@1.0.0-rc.28 effect@4.1.1
 mkdir -p workspace && echo "the note" > workspace/note.txt
 ```
 
@@ -44,11 +44,11 @@ Why these three packages?
 - `@smthrs/flows`: the platform-independent engine and authoring APIs (imports
   no `node:*` code).
 - `@smthrs/platform-node`: the Node host (`NodeRuntime`) and SQLite driver.
-- `effect`: imported directly by your code. Smithers 1.0 declares peer
-  `effect@4.1.1` in this release candidate.
+- `effect`: imported directly by your code. The peer range is `^4.1.1`. This
+  walkthrough uses `effect@4.1.1`.
 
 > **Using pnpm 11?** Replace `npm install` with
-> `pnpm add @smthrs/platform-node@1.0.0-rc.23 @smthrs/flows@1.0.0-rc.23 effect@4.1.1`
+> `pnpm add @smthrs/platform-node@1.0.0-rc.28 @smthrs/flows@1.0.0-rc.28 effect@4.1.1`
 > (pnpm 11 holds dist-tags behind a 24-hour maturity window) and run
 > `pnpm approve-builds esbuild`. See [Installation](./installation.md).
 

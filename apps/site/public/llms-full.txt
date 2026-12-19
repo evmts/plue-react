@@ -29,7 +29,7 @@ For coding flows, use the separate `@smthrs/cli` package. You can skip this sect
 
 ```text
 [AVAILABLE NOW] CLI from npm (1.0):
-  Node 22.19+ & jj, jq --> npm install -g @smthrs/cli@1.0.0-rc.23 --> smthrs --version & smthrs doctor
+  Node 22.19+ & jj, jq --> npm install -g @smthrs/cli@1.0.0-rc.28 --> smthrs --version & smthrs doctor
 
 [PLANNED] Mac Host via Homebrew (setup order):
   1. Address -> 2. GitHub App -> 3. Owner sign-in -> 4. Repository -> 5. Model access
@@ -43,7 +43,7 @@ On macOS with Homebrew:
 
 ```bash
 brew install jj jq
-npm install -g @smthrs/cli@1.0.0-rc.23
+npm install -g @smthrs/cli@1.0.0-rc.28
 smthrs --version
 ```
 
@@ -117,7 +117,7 @@ Run a coding agent locally on your own subscription, inspect every changed line,
 Require Node.js 22.19.0 or later and Jujutsu (`jj`); see [Installation](https://github.com/smithersai/smithers/blob/main/packages/smithers/docs/installation.md) for platform instructions. Install the `@smthrs/cli` npm package to get the `smthrs` binary:
 
 ```bash
-npm install -g @smthrs/cli@1.0.0-rc.23
+npm install -g @smthrs/cli@1.0.0-rc.28
 smthrs --version
 ```
 
@@ -484,7 +484,7 @@ _The local coding loop: smthrs runs the coding agent durably through SQLite and 
 Install the `@smthrs/cli` package from npm (which provides the `smthrs` binary) and run `smthrs doctor` before touching any code:
 
 ```sh
-npm install -g @smthrs/cli@1.0.0-rc.23
+npm install -g @smthrs/cli@1.0.0-rc.28
 smthrs --version
 smthrs doctor
 ```
@@ -522,7 +522,7 @@ Generate a starter coding flow inside the repository:
 smthrs generate flow coding
 ```
 
-This creates `.smithers/flows/coding/flow.ts` and adds `.flows/` to `.gitignore`. The generated file already sets both `seat` and `model` to `"openai:gpt-6-sol"`. Keep those defaults for Codex, and keep credentials out of source files.
+This creates `.smithers/flows/coding/flow.ts` and adds `.flows/` to `.gitignore`. The generated values depend on your environment. Open the file and set both `seat` and `model` to `"openai:gpt-6-sol"` for this Codex walkthrough. Keep credentials out of source files.
 
 Now tell Smithers to route OpenAI seats through your local ChatGPT/Codex login and clear any API keys from this shell:
 
@@ -538,6 +538,14 @@ A: Smithers picks your Codex subscription cleanly when `SMITHERS_OPENAI_AUTH=cha
 **Q: Why does the flow live inside `.smithers/flows/` instead of my home directory?**
 A: Because a flow is part of your repository's engineering contract. Committing `.smithers/flows/coding/flow.ts` lets teammates and CI run the same typed flow.
 :::
+
+Check the plan before starting the agent. Planning loads your local flow and shows the actions it requests without calling the model.
+
+```sh
+smthrs flow plan coding
+```
+
+Look for `flow: coding` and review the requested permissions. Resolve any errors before starting the run.
 
 ## Step 4. Launch the coding agent
 
@@ -1284,10 +1292,10 @@ Packages marked **workspace-private** link to contributor references and cannot 
 Install the full 1.0 release-candidate engine barrel from npm at the pinned preview version:
 
 ```bash
-npm install @smthrs/flows@1.0.0-rc.23 effect@4.1.1
+npm install @smthrs/flows@1.0.0-rc.28 effect@4.1.1
 ```
 
-Install any individual published package the same way (`npm install @smthrs/<name>@1.0.0-rc.23 effect@4.1.1`).
+Install any individual published package the same way (`npm install @smthrs/<name>@1.0.0-rc.28 effect@4.1.1`).
 
 ## Reading these pages
 

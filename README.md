@@ -36,7 +36,7 @@ Zero build step on Node.js 22.19+ (using the published release candidate and its
 ```bash
 mkdir fix && cd fix
 npm init -y && npm pkg set type=module
-npm install @smthrs/platform-node@1.0.0-rc.23 @smthrs/flows@1.0.0-rc.23 effect@4.1.1
+npm install @smthrs/platform-node@1.0.0-rc.28 @smthrs/flows@1.0.0-rc.28 effect@4.1.1
 ```
 
 Copy `fix.ts` and the real `workspace/math.test.mjs` test file from [Change a flow and keep the work](./packages/smithers/flows/docs/guides/change-a-flow-and-keep-the-work.md):
@@ -102,7 +102,7 @@ The libraries install from npm; start with the
 ([Installation](https://smithers.sh/docs/installation/#install-the-cli)):
 
 ```bash
-npm install -g @smthrs/cli@1.0.0-rc.23
+npm install -g @smthrs/cli@1.0.0-rc.28
 ```
 
 ## Get started

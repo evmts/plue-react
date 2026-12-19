@@ -21,7 +21,7 @@ Run a coding agent locally on your own subscription, inspect every changed line,
 Require Node.js 22.19.0 or later and Jujutsu (`jj`); see [Installation](../installation.md) for platform instructions. Install the `@smthrs/cli` npm package to get the `smthrs` binary:
 
 ```bash
-npm install -g @smthrs/cli@1.0.0-rc.23
+npm install -g @smthrs/cli@1.0.0-rc.28
 smthrs --version
 ```
 
