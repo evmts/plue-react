@@ -46,7 +46,8 @@ import {
   machine as jobPlace,
   type Places,
   plannerRuntime,
-  reading
+  reading,
+  withVisible
 } from "../../src/replay/Confine.vibe"
 import {
   containerPrograms,
@@ -747,6 +748,40 @@ describe("confine", () => {
     tmp: realpathSync("/var/tmp"),
     caches: [],
     tools: { reads, links: [], homes: [] }
+  })
+
+  it("reapplies only the outer exclusions after restoring a visible tool directory", async () => {
+    const home = directory("tools-home")
+    const tools = join(home, "tools")
+    const folder = join(tools, "data")
+    const nested = join(folder, "nested")
+    const file = join(tools, "info")
+    mkdirSync(nested, { recursive: true })
+    writeFileSync(file, "")
+    // Discover the child first and the equal-length siblings in reverse order.
+    const asked = () => ({ ...temporaryJail(home, [tools])(), hidden: [nested, file, folder] })
+    const places = await scoped(confine(directory("tools-work"), asked, () => Effect.void, [], false, {}))
+    expect(places.normal.jail?.masks[0]?.masked).toEqual([
+      { path: folder, directory: true },
+      { path: file, directory: false }
+    ])
+    const visible = withVisible(places.normal, [tools])
+    const argv = held(visible, ["/copy"], ["true"])
+    // Both binds need the exclusions. Other visible mounts can precede the second set.
+    const exclusions = ["--tmpfs", folder, "--remount-ro", folder, "--ro-bind", "/dev/null", file]
+    const first = argv.indexOf(tools)
+    const last = argv.lastIndexOf(tools)
+    expect(argv.slice(first - 1, first + 2)).toEqual(["--ro-bind", tools, tools])
+    expect(argv.slice(first + 2, first + 2 + exclusions.length)).toEqual(exclusions)
+    const sealedHome = argv.lastIndexOf(home)
+    expect(sealedHome).toBeGreaterThan(first + 1 + exclusions.length)
+    expect(last).toBeGreaterThan(sealedHome)
+    expect(argv.slice(last - 2, last + 1)).toEqual(["--ro-bind", tools, tools])
+    const again = argv.indexOf(folder, last + 1) - 1
+    expect(again).toBeGreaterThan(last)
+    expect(argv.slice(again, again + exclusions.length)).toEqual(exclusions)
+    expect(again + exclusions.length).toBeLessThan(argv.indexOf("/copy"))
+    expect(argv).not.toContain(nested)
   })
 
   it.skipIf(process.platform !== "linux")("stages just the running keeper when its install is masked", async () => {
