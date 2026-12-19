@@ -47,15 +47,16 @@ export const candidateVersion = (entries) => {
 export const releasePackageManager =
   JSON.parse(readFileSync(resolve(import.meta.dirname, "../../../package.json"), "utf8")).packageManager
 const stores = new Map()
-/** Reuse the workspace's package cache from external consumers without linking its dependencies. */
+/** Cache settings for installs run inside a disposable consumer directory. */
 export const consumerCacheFlags = (manager, workspace = repoRoot, { offline = true } = {}) => {
-  // `--prefer-offline` answers a tag or a range from metadata cached on an
-  // earlier day. An install that must see what the registry serves now passes
-  // `offline: false`: it reads fresh metadata and still reuses package bytes.
+  // npm and pnpm can answer a tag or range from yesterday's metadata.
+  // Request fresh metadata with `offline: false` while reusing package bytes.
   const metadata = offline ? ["--prefer-offline"] : []
   if (manager === "npm") return metadata
-  // Bun keeps one global package cache and reads no workspace store.
-  if (manager === "bun") return []
+  // Bun 1.4.1 reuses same-version tarballs across distinct loopback
+  // registries. Keep its cache inside the disposable consumer so a fixture
+  // or previous build cannot stand in for the candidate being tested.
+  if (manager === "bun") return ["--cache-dir", ".bun-cache"]
   if (manager !== "pnpm") throw new Error(`Unsupported release package manager: ${manager}`)
   if (!stores.has(workspace)) {
     const store = execFileSync("pnpm", ["store", "path"], { cwd: workspace, encoding: "utf8" }).trim()

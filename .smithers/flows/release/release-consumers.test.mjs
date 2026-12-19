@@ -418,11 +418,12 @@ test("consumer requests resolve against a stable-only candidate registry", async
       )
     }
     execFileSync("tar", ["-czf", join(root, "effect.tgz"), "-C", join(root, "effect"), "package"])
-    registry = await releaseRegistry(root, [...entries, {
+    const roster = [...entries, {
       name: "effect",
       version: EXPECTED_EFFECT_VERSION,
       filename: "effect.tgz"
-    }])
+    }]
+    registry = await releaseRegistry(root, roster)
     // All package bytes, including the minimal Effect identity fixture, come
     // from loopback. No existing publication or external install is needed.
     restoreRegistry = useRegistry(registry.url)
@@ -443,6 +444,19 @@ test("consumer requests resolve against a stable-only candidate registry", async
       assert.equal(installed.manager, manager)
       assert.equal(installed.effectCopies.length, 1)
     }
+    // A rebuilt candidate can have the same name and version as the previous
+    // fixture. Require a module that only exists in the second tarball.
+    restoreRegistry()
+    await registry.close()
+    registry = undefined
+    writeFileSync(join(root, "database/package/rebuilt.js"), "export const rebuilt = true\n")
+    execFileSync("tar", ["-czf", join(root, "database.tgz"), "-C", join(root, "database"), "package"])
+    registry = await releaseRegistry(root, roster)
+    restoreRegistry = useRegistry(registry.url)
+    await runConsumerProfile({
+      ...profiles[0],
+      imports: [...profiles[0].imports, "@smthrs/database/rebuilt.js"]
+    }, "bun", registry.url, { runtime: true })
   } finally {
     restoreRegistry()
     await registry?.close()
