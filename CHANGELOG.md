@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-283 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+290 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -64,6 +64,13 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- **ci:** isolate CLI authentication fixtures from the system keyring ([f42ee01b59](https://github.com/smithersai/smithers/commit/f42ee01b59f6e7d509a8a76e93665e55e1886e06))
+- Resume a durable Smithers timer at its original UTC deadline (#5500) ([c83dba2b8c](https://github.com/smithersai/smithers/commit/c83dba2b8ca603d77f95e7ea9ca33af68bfd2cf5))
+- Carry inventory across fresh Continue-as-new executions (#5499) ([b155df5dde](https://github.com/smithersai/smithers/commit/b155df5dde9a6a292974e741c3dab74a9cae33ac))
+- Estimate reading time with a separately executed Smithers subflow (#5498) ([d0e24ccf5f](https://github.com/smithersai/smithers/commit/d0e24ccf5f870c6050b602bbb298f27969e97a49))
+- Keep explicit Flows zoom through a delayed inspector resize (#5497) ([202fa92011](https://github.com/smithersai/smithers/commit/202fa92011670b3e435f38b816aa7b58cbce2e8e))
+- Stop an expired text comparison before running the fallback (#5496) ([7cdd501737](https://github.com/smithersai/smithers/commit/7cdd501737b531c05a2fe1bdd49d0be801ad4c21))
+- Supply offline Linux tools for Smithers Cloud workspace checks (#5495) ([2bad924baa](https://github.com/smithersai/smithers/commit/2bad924baa6f248a1ae2a4ee374b1938a591b0e2))
 - **ci:** retain storage matrix phase and elapsed time in truncated job logs ([1e952a532b](https://github.com/smithersai/smithers/commit/1e952a532b718771eb7dab854ba250104f4b094a))
 - **test(sh):** verify repository publication, replication and workspace recovery ([396ce5507c](https://github.com/smithersai/smithers/commit/396ce5507cd40093d5f66303828e42b0e6e7ec2d))
 - Run Retry with backoff against a contended journal stream (#5494) ([bc2bf6126a](https://github.com/smithersai/smithers/commit/bc2bf6126abb685536a199b05745032528b8807f))
