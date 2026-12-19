@@ -598,6 +598,7 @@ describe("@smthrs/cli Wave-6B Deep Backend Stack, Session, Auth, Workspaces, Egr
         const env: Record<string, string | undefined> = {
           HOME: homeDir,
           XDG_CONFIG_HOME: join(homeDir, ".config"),
+          SMITHERS_DISABLE_SYSTEM_KEYRING: "1",
           PATH: `${binDir}:${process.env["PATH"] ?? ""}`,
           SMITHERS_API_ORIGIN: server.origin,
           SMITHERS_TOKEN: "sma_valid_1234567890"
@@ -622,6 +623,7 @@ describe("@smthrs/cli Wave-6B Deep Backend Stack, Session, Auth, Workspaces, Egr
         await expect(auth["auth login"]!(c, {}, { admin: true, ttl: "1m" })).rejects.toThrow()
         const loggedIn: any = await auth["auth login"]!(c, {}, { "with-token": true })
         expect(loggedIn.status).toBe("logged_in")
+        expect(loggedIn.token_source).toBe("smithers_auth_file")
 
         // auth status (200, 401, 500, logged-out)
         state.authUserStatus = 200

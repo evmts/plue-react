@@ -198,6 +198,7 @@ describe("@smthrs/cli Wave-8D Deep Backend, HostService, SSH, Checklist, Agents,
         const env = {
           HOME: dir,
           XDG_CONFIG_HOME: join(dir, "xdg"),
+          SMITHERS_DISABLE_SYSTEM_KEYRING: "1",
           SMITHERS_API_ORIGIN: origin,
           SMITHERS_TOKEN: "sma_test_token_123"
         }
@@ -252,7 +253,7 @@ describe("@smthrs/cli Wave-8D Deep Backend, HostService, SSH, Checklist, Agents,
           "Session saveConfig/config works"
         )
         await sess.save(origin, "sma_session_token_abc", { username: "alice" })
-        assertInv(sess.record(origin) !== undefined, "Session save/record works")
+        assertInv(sess.record(origin)?.token === "sma_session_token_abc", "Session saves to the isolated auth file")
         const resolvedTok = await sess.resolve(origin)
         const reqTok = await sess.require(origin)
         assertInv(
@@ -1348,23 +1349,18 @@ exit 0
         const sessEnv = {
           HOME: dir,
           XDG_CONFIG_HOME: sessXdg,
+          SMITHERS_DISABLE_SYSTEM_KEYRING: "1",
           SMITHERS_API_ORIGIN: origin
         }
         const fileSess = new SessionMod.Session(sessEnv)
-        try {
-          fileSess.saveConfig({ api_origin: origin } as never)
-        } catch {
-          // ignore
-        }
-        await fileSess.save(origin, "tok-file-stored-123").catch(() => {})
-        const resTok = await fileSess.resolve(origin).catch(() => undefined)
-        assertInv(resTok === undefined || typeof resTok === "object", "Session file resolve exercised")
-        try {
-          const id = fileSess.credentialIdentity(origin)
-          fileSess.invalidateCredential(origin, id)
-        } catch {
-          // ignore
-        }
+        fileSess.saveConfig({ api_origin: origin })
+        await fileSess.save(origin, "tok-file-stored-123")
+        const resTok = await fileSess.resolve(origin)
+        assertInv(
+          resTok?.source === "smithers_auth_file" && resTok.token === "tok-file-stored-123",
+          "Session resolves the saved file token"
+        )
+        fileSess.invalidateCredential(origin, fileSess.credentialIdentity(origin))
 
         // 10. SSH.remote timeout kill & huge stdout limit (L178-219)
         const slowSsh = join(fakeBinDir, "ssh")
