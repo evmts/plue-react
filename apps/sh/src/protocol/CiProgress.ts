@@ -25,7 +25,7 @@ export function progress(text: string, initial?: ReadonlyArray<CiResult>): CiRes
         for (const { label, needs } of event.plan) {
           if (!valid(label) || (needs !== undefined && (!Array.isArray(needs) || !needs.every(valid)))) return
           const prevEdges = seen.get(label)?.needs?.length ?? 0
-          edges += (needs?.length ?? 0) - prevEdges
+          if (needs !== undefined) edges += needs.length - prevEdges
           if (edges > 8192 || (!seen.has(label) && seen.size >= 2000)) return
           seen.set(label, { ...(seen.get(label) ?? { label, status: "waiting" }), ...(needs ? { needs } : {}) })
         }
