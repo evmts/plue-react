@@ -18,7 +18,7 @@ const samples = 40
 const budgetMs = { cold: 60_000, warm: 30_000 }
 const cases = [
   { name: 'matching', verdict: 'verified', status: 'pass' },
-  { name: 'overview', verdict: 'blocked', status: 'fail', size: 32 },
+  { name: 'overview', verdict: 'blocked', status: 'fail', size: 40 },
   { name: 'wide', verdict: 'verified', status: 'pass', size: 32 },
   { name: 'different revision', verdict: 'unknown', status: 'pass', conflict: true },
   { name: 'failed check', verdict: 'blocked', status: 'fail' },
@@ -48,11 +48,15 @@ function trial(scenario) {
       default: return good
     }
   }))
+  // The widest overview spans two overlapping topics. Each remains within
+  // its own 32-source limit. Shared reads must still happen only once.
+  const release = ids.slice(0, 32)
+  const preview = ids.slice(Math.max(1, ids.length - 32))
   const reader = createReader({
     sources, now: () => at, timeoutMs: 10,
     topics: {
-      release: { label: 'Release', required: ids, match: [ids] },
-      preview: { label: 'Preview', required: ids.slice(1) }
+      release: { label: 'Release', required: release, match: [release] },
+      preview: { label: 'Preview', required: preview }
     },
     overviews: { overview: { label: 'What can ship?', topics: ['preview', 'release'] } }
   })
@@ -71,7 +75,7 @@ function trial(scenario) {
     assert.equal(verdict, scenario.verdict, context)
     assert.ok(headline.includes(scenario.verdict), context)
     assert.deepEqual(conflicts, scenario.conflict ? [ids] : [], context)
-    const order = scenario.name === 'overview' ? [...ids.slice(1), ids[0]] : ids
+    const order = scenario.name === 'overview' ? [...new Set([...preview, ...release])] : ids
     assert.deepEqual(evidence.map(item => item.id), order, context)
     assert.deepEqual(evidence.map(item => item.status), order.map(id => id === ids[0] ? scenario.status : 'pass'), context)
     assert.deepEqual(calls, ids.map((_, i) => !i && phase === 'warm' && scenario.retry ? 2 : 1), context)

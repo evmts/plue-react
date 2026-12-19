@@ -444,6 +444,18 @@ test('an unfinished workflow links the failing job without predicting the overal
   ])
 })
 
+test('percentage thresholds in long reviewed step names link only exact matches', async () => {
+  const label = 'Require 100% coverage'.padEnd(64, 'A')
+  const spec = { ...workflowSpec, steps: [label] }
+  const read = name => answer(actions({ total_count: 1, jobs: [
+    { ...job, steps: [{ name, conclusion: 'failure' }] }
+  ] }, run, spec).reader)
+  assert.ok((await read(label)).headline.includes(label + ' failed · https://github.com/example/team/actions/runs/42/job/7'))
+  for (const name of [label + 'x', label.slice(0, -1)]) {
+    assert.ok(!(await read(name)).headline.includes('Require 100%'))
+  }
+})
+
 test('groups completed failures once per job under reviewed labels only', async () => {
   const jobs = [
     job,
@@ -626,7 +638,7 @@ test('no jobs, truncated pages, cancelled runs and all-green jobs cannot qualify
 
 test('workflow selection is fixed by the host and an empty queue has no release identity', async () => {
   for (const invalid of [{ repository: '../example' }, { file: '../other.yml' }, { branch: 'main?other' },
-    { event: 'pull_request' }, { activity: 'all' }, { steps: ['bad\nlabel'] }, { steps: ['bad | label'] }]) {
+    { event: 'pull_request' }, { activity: 'all' }, { steps: ['bad\nlabel'] }, { steps: ['bad | label'] }, { steps: ['A'.repeat(65)] }]) {
     assert.throws(() => actions(null, run, { ...workflowSpec, ...invalid }))
   }
   for (const row of [null, { ...run, head_branch: 'other' }, { ...run, head_repository: {} },
@@ -775,8 +787,11 @@ test('overviews cannot introduce an unknown topic, nested question, duplicate, c
     assert.throws(() => createReader({ ...base, overviews: { view: { label: 'Overview', topics } } }))
   }
   assert.throws(() => createReader({ ...base, overviews: { first: { label: 'Overview', topics: ['first', 'second'] } } }))
-  const sources = Array.from({ length: 33 }, (_, i) => source('item' + i))
+  const sources = Array.from({ length: 41 }, (_, i) => source('item' + i))
   const ids = sources.map(s => s.id)
+  assert.throws(() => createReader({
+    sources, topics: { a: { label: 'A', required: ids.slice(0, 33) } }
+  }), /Invalid topic/)
   assert.throws(() => createReader({
     sources, topics: { a: { label: 'A', required: ids.slice(0, 32) }, b: { label: 'B', required: ids.slice(32) } },
     overviews: { view: { label: 'Overview', topics: ['a', 'b'] } }

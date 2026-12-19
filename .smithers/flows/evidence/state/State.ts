@@ -185,7 +185,7 @@ export function createReader(options: Options) {
       view.topics.some((id) => !topics.has(id))
     ) throw new TypeError("Invalid overview or missing topic")
     const required = [...new Set(view.topics.flatMap((id) => topics.get(id)!.required))]
-    if (required.length > 32) throw new RangeError("Too many overview sources")
+    if (required.length > 40) throw new RangeError("Too many overview sources")
     views.set(key, { label: view.label, topics: [...view.topics], required })
   }
   if (topics.size + views.size > 64) throw new RangeError("Invalid topic count")

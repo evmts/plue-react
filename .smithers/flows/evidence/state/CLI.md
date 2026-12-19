@@ -101,6 +101,11 @@ const ci = githubWorkflow(
 )
 ```
 
+Configure exact step names of up to 64 characters in the host allowlist.
+Letters and digits must be ASCII. Spaces and the characters `_ . ( ) , % / + -`
+are also supported. A failure can still link to its job when the step name is
+unrecognized. The reader omits unrecognized names from its output.
+
 For an open or failed run the reader checks the first 50 jobs of that exact
 attempt. It skips the extra request if the initial read took 5.5 seconds or
 longer. Otherwise job details get up to four seconds, with the detail request
@@ -165,7 +170,7 @@ those IDs in the shared `evidence` array. An overview has no combined verdict.
 A successful preview cannot approve a stable release.
 
 Only the host defines overviews. Each can name two to eight distinct ordinary
-topics in this scope with up to 32 distinct sources in total. There are at most
+topics in this scope with up to 40 distinct sources in total. There are at most
 64 questions including overviews.
 
 ## Reproduce the checks

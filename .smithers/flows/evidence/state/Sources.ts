@@ -280,7 +280,7 @@ export function githubWorkflow(
     !/^[\w-]{1,39}\/[\w-][\w.-]{0,99}$/.test(repository) || !/^[\w-][\w.-]{0,90}\.ya?ml$/.test(file) ||
     !/^[\w-][\w./-]{0,149}$/.test(branch) || !["push", "workflow_dispatch"].includes(event) ||
     (activity !== undefined && activity !== "queued" && activity !== "in_progress") ||
-    steps.some((s) => !/^[\w .(),/+-]{1,48}$/.test(s))
+    steps.some((s) => !/^[\w .(),%/+-]{1,64}$/.test(s))
   ) throw new TypeError("Invalid workflow selector")
   const repo = "https://github.com/" + repository
   const api = "https://api.github.com/repos/" + repository + "/actions"
