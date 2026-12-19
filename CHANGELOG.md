@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-202 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+203 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -43,6 +43,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- Use native symlink targets and portable jj path fixtures across Windows drives ([4f25269c83](https://github.com/smithersai/smithers/commit/4f25269c83fe56c701a994944adcfbe32aef90a4))
 - Cover the GitHub Forks export, ambiguous writes and directory lookups ([cd38d8fd5b](https://github.com/smithersai/smithers/commit/cd38d8fd5b30523aa43e6171bc357a9c23e7c42d))
 - Support ES2022 consumers of SFS daemon readiness and shutdown ([a67a42358e](https://github.com/smithersai/smithers/commit/a67a42358ee69c14919a62b3f9d53b0d1ab72012))
 - Verify macOS replay npm settings on every native test host ([f47ab2123f](https://github.com/smithersai/smithers/commit/f47ab2123f382f860d497e8354694c80f7579cac))
