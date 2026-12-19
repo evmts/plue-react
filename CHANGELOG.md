@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0-rc.29 -->
 
-298 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+299 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -34,6 +34,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 🐛 Bug fixes
 
+- **ci:** report blocked workflows when root checks take over ([67875312a3](https://github.com/smithersai/smithers/commit/67875312a372fb7b38dc41577432f884e3c4741e))
 - **ci:** stabilize workspace inputs on first apply ([30a1c3e930](https://github.com/smithersai/smithers/commit/30a1c3e93001ff69a8aaa2ab2a629fb8442a4d4f))
 - **tui:** keep print replays offline and isolate approval checks ([b95daf36af](https://github.com/smithersai/smithers/commit/b95daf36af8c5217dcfc22c36c4b03e0f047fe4d))
 - **sh:** prepare storage when agents open sandboxes ([d868fe1efe](https://github.com/smithersai/smithers/commit/d868fe1efe2be7aa7deae902a23870ce654a8e99))
