@@ -108,7 +108,9 @@ function camera() {
   mcpBridge?.notifyState()
 }
 
+let zoomViewport
 function fit() {
+  zoomViewport = undefined
   const w = canvas.clientWidth, h = canvas.clientHeight
   scale = Math.max(.35, Math.min(1, (w - 16) / view.w, (h - 132) / view.h))
   tx = (w - view.w * scale) / 2
@@ -121,6 +123,7 @@ function zoom(value, x = canvas.clientWidth / 2, y = canvas.clientHeight / 2) {
   tx = x - (x - tx) * next / scale
   ty = y - (y - ty) * next / scale
   scale = next
+  zoomViewport = { width: canvas.clientWidth, height: canvas.clientHeight }
   camera()
 }
 
@@ -873,7 +876,13 @@ mcpBridge = createMcpBridge({
   executeCommand: executeStudioCommand
 }, refreshConnectDialog)
 refreshConnectDialog()
-new ResizeObserver(() => { paint(); fit() }).observe(canvas)
+new ResizeObserver(() => {
+  paint()
+  // Opening the inspector can queue a resize before a user or agent sets zoom.
+  // Only refit if the dimensions have changed since that explicit command.
+  if (zoomViewport?.width === canvas.clientWidth && zoomViewport.height === canvas.clientHeight) return
+  fit()
+}).observe(canvas)
 
 async function openLink() {
   const href = location.href
