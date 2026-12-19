@@ -24,23 +24,23 @@ version of the process running the tool. The link identifies the runtime referen
 The check runs locally.
 
 ```js
-import { createReader } from './State.ts'
+import { createReader } from "./State.ts"
 
 export default function runtime() {
   return createReader({
     sources: [{
-      id: 'node',
-      label: 'Node runtime',
-      owner: 'Local operator',
-      url: 'https://nodejs.org/en/about/previous-releases',
+      id: "node",
+      label: "Node runtime",
+      owner: "Local operator",
+      url: "https://nodejs.org/en/about/previous-releases",
       ttlMs: 60_000,
       read: async () => ({
         at: Date.now(),
-        status: Number(process.versions.node.split('.')[0]) >= 24 ? 'pass' : 'fail',
-        detail: 'Running Node ' + process.version
+        status: Number(process.versions.node.split(".")[0]) >= 24 ? "pass" : "fail",
+        detail: "Running Node " + process.version
       })
     }],
-    topics: { runtime: { label: 'Local runtime', required: ['node'] } }
+    topics: { runtime: { label: "Local runtime", required: ["node"] } }
   })
 }
 ```
@@ -67,7 +67,7 @@ message per line, up to 16 KiB before the newline. After `initialize`, send
 `notifications/initialized`. Use `tools/list` to discover the allowed topics.
 For the built-in sample, call the tool with this request.
 
-```json
+```jsonl
 {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"system_state","arguments":{"topic":"sample","refresh":true}}}
 ```
 
