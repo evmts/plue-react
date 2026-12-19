@@ -90,6 +90,27 @@ JSON predicate, and `recorded` for an existing receipt. These adapters live in
 Reject redirects and never include secrets, query strings or raw provider output
 in labels, evidence or links. Only the trusted host loads the configuration.
 
+### Check command names in npm metadata
+
+Pass one command name or a nonempty list of distinct names. The reader checks
+every name against the same registry response, even when the tag moves. A
+missing alias fails the check and the response lists which names were present.
+Long summaries show counts to fit the 512-character receipt limit.
+A string-valued `bin` declares only the package's unscoped name.
+
+```js
+const cli = npmCommand(
+  { id: "cli", label: "Default CLI", owner: "Release engineering", ttlMs: 120_000 },
+  get, "@example/tool", ["tool", "tool-cli"], "latest"
+)
+```
+
+Use a separate source with an exact version for a preview. Keep the two
+channels in separate decisions. For each channel, match the version to an
+independent clean-install receipt before claiming that the commands run.
+
+### Check GitHub Actions
+
 Use `githubWorkflow` to check a GitHub Actions workflow on one branch. For
 example, supply a host-owned `get` restricted to this repository's GitHub API.
 

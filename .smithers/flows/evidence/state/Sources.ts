@@ -46,13 +46,16 @@ export function npmCommand(
   info: Omit<About, "url">,
   get: Get,
   name: string,
-  command: string,
+  command: string | ReadonlyArray<string>,
   tag = "latest",
   now = Date.now
 ): Source {
   const part = /^[a-z0-9][a-z0-9_.-]*$/
+  const commands = typeof command === "string" ? [command] : Array.isArray(command) ? [...command] : []
   if (
-    !/^(@[a-z0-9][a-z0-9_.-]*\/)?[a-z0-9][a-z0-9_.-]*$/.test(name) || !part.test(command) ||
+    !/^(@[a-z0-9][a-z0-9_.-]*\/)?[a-z0-9][a-z0-9_.-]*$/.test(name) || commands.length === 0 ||
+    commands.some((item) => typeof item !== "string" || !part.test(item)) ||
+    new Set(commands).size !== commands.length ||
     !(version(tag) || /^[a-z][a-z0-9-]*$/.test(tag))
   ) throw new TypeError("Invalid package or command")
   const url = "https://registry.npmjs.org/" + name.replace("/", "%2f") + "/" + tag
@@ -71,17 +74,27 @@ export function npmCommand(
         (version(tag) && pkg.version !== tag)
       ) throw new TypeError("Unexpected package")
       const bin = pkg.bin
-      const entry = object(bin) && Object.hasOwn(bin, command) ?
-        bin[command]
-        : name.split("/").at(-1) === command && typeof bin === "string"
-        ? bin
-        : undefined
-      const found = typeof entry === "string" && entry.trim().length > 0
+      const declared: Array<string> = []
+      const missing: Array<string> = []
+      for (const item of commands) {
+        const entry = object(bin) && Object.hasOwn(bin, item) ?
+          bin[item]
+          : name.split("/").at(-1) === item && typeof bin === "string"
+          ? bin
+          : undefined
+        if (typeof entry === "string" && entry.trim().length > 0) declared.push(item)
+        else missing.push(item)
+      }
+      const summary: Array<string> = []
+      if (declared.length) summary.push("declares " + declared.join(", "))
+      if (missing.length) summary.push("lacks " + missing.join(", "))
+      const detail = name + "@" + pkg.version + " " + summary.join(" · ")
       return {
         at: now(),
-        status: found ? "pass" : "fail",
+        status: missing.length ? "fail" : "pass",
         subject: pkg.version,
-        detail: name + "@" + pkg.version + (found ? " declares " : " lacks ") + command
+        // Keep the receipt usable even when a manifest has many aliases.
+        detail: detail.length <= 512 ? detail : declared.length + "/" + commands.length + " required commands declared"
       }
     }
   }

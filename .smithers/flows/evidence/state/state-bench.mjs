@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict'
 import { performance } from 'node:perf_hooks'
 import { createReader } from './State.ts'
-import { recorded } from './Sources.ts'
+import { npmCommand, recorded } from './Sources.ts'
 
 const at = Date.UTC(2026, 0, 1)
 const ttlMs = 60_000
@@ -22,6 +22,7 @@ const cases = [
   { name: 'wide', verdict: 'verified', status: 'pass', size: 32 },
   { name: 'different revision', verdict: 'unknown', status: 'pass', conflict: true },
   { name: 'failure links', verdict: 'unknown', status: 'pending' },
+  { name: 'missing CLI alias', verdict: 'blocked', status: 'fail' },
   { name: 'failed check', verdict: 'blocked', status: 'fail' },
   { name: 'pending check', verdict: 'unknown', status: 'pending' },
   { name: 'expired', verdict: 'unknown', status: 'stale', retry: true },
@@ -36,7 +37,7 @@ function trial(scenario) {
     id, label: id, owner: 'operations', url: 'https://example.org/' + id, ttlMs
   }, async signal => {
     calls[i]++
-    const good = { at, status: 'pass', detail: id, subject: 'revision-a' }
+    const good = { at, status: 'pass', detail: id, subject: scenario.name === 'missing CLI alias' ? '1.0.0' : 'revision-a' }
     if (i > 0) return good
     switch (scenario.name) {
       case 'different revision': return { ...good, subject: 'revision-b' }
@@ -51,6 +52,12 @@ function trial(scenario) {
       default: return good
     }
   }))
+  if (scenario.name === 'missing CLI alias') {
+    sources[0] = npmCommand({ id: ids[0], label: 'CLI', owner: 'release', ttlMs }, async () => {
+      calls[0]++
+      return Response.json({ name: 'tool', version: '1.0.0', bin: { tool: 'bin.js' } })
+    }, 'tool', ['tool', 'tool-cli'], 'latest', () => at)
+  }
   // The widest overview spans two overlapping topics. Each remains within
   // its own 32-source limit. Shared reads must still happen only once.
   const release = ids.slice(0, 32)
@@ -81,6 +88,9 @@ function trial(scenario) {
     const order = scenario.name === 'overview' ? [...new Set([...preview, ...release])] : ids
     assert.deepEqual(evidence.map(item => item.id), order, context)
     assert.deepEqual(evidence.map(item => item.status), order.map(id => id === ids[0] ? scenario.status : 'pass'), context)
+    if (scenario.name === 'missing CLI alias') {
+      assert.equal(evidence[0].detail, 'tool@1.0.0 declares tool · lacks tool-cli')
+    }
     if (scenario.name === 'failure links') {
       assert.deepEqual(evidence[0].references, Array.from({ length: 50 }, (_, j) => ({
         label: 'Failed job ' + j, url: 'https://example.org/jobs/' + j

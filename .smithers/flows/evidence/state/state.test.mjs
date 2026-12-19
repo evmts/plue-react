@@ -287,6 +287,50 @@ test('the registry adapter distinguishes declared commands, missing bins and unr
   }
 })
 
+test('all required commands are checked against one registry response, even across a moving tag', async () => {
+  const name = '@tools/package'
+  const wanted = ['run', 'runner']
+  let calls = 0
+  const get = async () => {
+    calls++
+    return Response.json({ name, version: '2.0.' + calls, bin: calls === 1
+      ? { run: 'bin.js', runner: ' ' } : { runner: 'bin.js', run: 'bin.js' } })
+  }
+  const adapter = npmCommand(info('registry'), get, name, wanted, 'latest', now)
+  wanted.pop()
+  const first = await adapter.read(new AbortController().signal)
+  assert.equal(calls, 1)
+  assert.equal(first.status, 'fail')
+  assert.equal(first.subject, '2.0.1')
+  assert.equal(first.detail, '@tools/package@2.0.1 declares run · lacks runner')
+  const second = await adapter.read(new AbortController().signal)
+  assert.equal(calls, 2)
+  assert.equal(second.status, 'pass')
+  assert.equal(second.detail, '@tools/package@2.0.2 declares run, runner')
+})
+
+test('string bins expose only the package command and malformed requirements fail before a request', async () => {
+  const name = '@tools/package'
+  const get = async () => Response.json({ name, version: '1.0.0', bin: 'main.js' })
+  const registry = npmCommand(info('registry'), get, name, ['package', 'run'], 'latest', now)
+  const row = (await answer(createReader(options([registry])))).evidence[0]
+  assert.equal(row.status, 'fail')
+  assert.equal(row.detail, '@tools/package@1.0.0 declares package · lacks run')
+  for (const bad of [[], ['run', 'run'], ['run', ''], ['run', 'a b'], ['run', 1], Array(2), null, 23]) {
+    assert.throws(() => npmCommand(info('registry'), get, name, bad), TypeError)
+  }
+})
+
+test('a long command list keeps its verdict and version within the receipt budget', async () => {
+  const commands = Array.from({ length: 100 }, (_, i) => 'tool-' + i)
+  const get = async () => Response.json({ name: 'tools', version: '1.0.0', bin: { 'tool-0': 'main.js' } })
+  const registry = npmCommand(info('registry'), get, 'tools', commands, 'latest', now)
+  const row = (await answer(createReader(options([registry])))).evidence[0]
+  assert.equal(row.status, 'fail')
+  assert.equal(row.subject, '1.0.0')
+  assert.equal(row.detail, '1/100 required commands declared')
+})
+
 test('unused response streams close on missing packages, failed reads and status-only checks', async () => {
   const closed = []
   const reply = status => async () => new Response(new ReadableStream({
