@@ -43,8 +43,9 @@ const customerOnboardingEvalInputs = Smithers.Filegroup({
   srcs: customerOnboardingEvalFiles
 })
 
+const repoAdvice = Smithers.file("//apps/sh/src/repoAdvice.ts")
 const check = Smithers.Typecheck({
-  srcs: [sources],
+  srcs: [sources, repoAdvice],
   tsconfig: Smithers.file("tsconfig.json"),
   buildMode: false,
   incremental: false,
@@ -70,7 +71,8 @@ const suite = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/test/alchemy-rollout.test.ts"),
     Smithers.file("//.smithers/flows/test/notes.test.ts"),
     Smithers.file("//.smithers/flows/test/report-ci-bug.test.ts"),
-    Smithers.file("//.smithers/flows/test/telegram-inbox.test.ts")
+    Smithers.file("//.smithers/flows/test/telegram-inbox.test.ts"),
+    Smithers.file("//.smithers/flows/evals/repo-prompt/suite.test.ts")
   ]),
   srcs: [
     sources,
@@ -79,7 +81,9 @@ const suite = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/claude-sync/tsconfig.json"),
     Smithers.file("//.smithers/flows/rollout/refuse-unqualified.mjs"),
     Smithers.file("//apps/bug-worker/src/bugReportSchema.ts"),
-    Smithers.file("//apps/bug-worker/package.json")
+    Smithers.file("//apps/bug-worker/package.json"),
+    repoAdvice,
+    Smithers.file("//apps/sh/index.html")
   ],
   cwd
 }).provide(automationModules)
@@ -109,7 +113,8 @@ const lint = Smithers.EsLint({
     Smithers.file("//packages/testing/PACKAGE.ts"),
     Smithers.file("//packages/rpc/src/FlowAuthoring.ts"),
     Smithers.file("//packages/smithers/flows/engine-store/test/Sha256.ts"),
-    ...customerOnboardingEvalFiles
+    ...customerOnboardingEvalFiles,
+    repoAdvice
   ],
   maxWarnings: 0,
   fix: false,

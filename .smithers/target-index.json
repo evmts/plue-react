@@ -3527,6 +3527,10 @@
       },
       {
         "kind": "file",
+        "path": "apps/sh/src/repoAdvice.ts"
+      },
+      {
+        "kind": "file",
         "path": ".smithers/flows/tsconfig.json"
       }
     ],
@@ -6415,6 +6419,10 @@
       {
         "kind": "file",
         "path": "packages/ci/evals/customer-onboarding/aggregate.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/src/repoAdvice.ts"
       }
     ],
     "outputs": [],
@@ -14328,6 +14336,10 @@
         "path": ".smithers/flows/test/telegram-inbox.test.ts"
       },
       {
+        "kind": "file",
+        "path": ".smithers/flows/evals/repo-prompt/suite.test.ts"
+      },
+      {
         "kind": "glob",
         "pattern": ".smithers/flows/**/*.ts",
         "exclude": []
@@ -14355,6 +14367,14 @@
       {
         "kind": "file",
         "path": "apps/bug-worker/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/src/repoAdvice.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/sh/index.html"
       }
     ],
     "outputs": [],

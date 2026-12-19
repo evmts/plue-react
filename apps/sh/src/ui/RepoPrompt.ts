@@ -5,13 +5,10 @@ import claude from "../../../../packages/ci/scripts/site/tools/claude-code.svg"
 import openai from "../../../../packages/ci/scripts/site/tools/openai.svg"
 import pi from "../../../../packages/ci/scripts/site/tools/pi.svg"
 import opencode from "../../../../packages/ci/scripts/site/tools/opencode.svg"
+import { question, REPO_PROMPT } from "../repoAdvice.ts"
 import "./repoPrompt.css"
 
-const question = "How could Smithers help this repo?"
-export const REPO_PROMPT = `${question}
-Give read-only advice. Don't install anything, edit files, or upload repo contents.
-Inspect local workflows and scripts. Consult https://smithers.sh/llms.txt. Consider Smithers CI first, then other Smithers tools if they fit better.
-Cite specific files for one concrete before-and-after example. Suggest the smallest worthwhile trial and how to judge it. If nothing fits, say why.`
+export { REPO_PROMPT }
 
 // Match the CI site's copy.js, scoped to each landing page mount.
 export const CopyPrompt = Mount.make("CopyPrompt", {}, (root: HTMLDivElement) =>
