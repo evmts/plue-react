@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-249 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+251 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -62,6 +62,8 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- **ci:** keep durations and absorbed steps together during grouping ([7b7d803783](https://github.com/smithersai/smithers/commit/7b7d803783d7a2470096e25edeeea448a0f29aff))
+- **sh:** evaluate homepage advice on 12 pinned repos and ask for concrete reuse evidence ([e577c87226](https://github.com/smithersai/smithers/commit/e577c87226ce6cbd165ca86497a18ce06be93a73))
 - **ci:** keep blocked prerequisites visible when choosing fallback checks ([6ce9342540](https://github.com/smithersai/smithers/commit/6ce9342540f50a175390a10d463bde6e78bf8a5b))
 - **ci:** cover workspace selection and simplify runner argument handling ([91b7c8d3a0](https://github.com/smithersai/smithers/commit/91b7c8d3a088062e7cadf18a834f961c3a62f3fb))
 - **ci:** verify saved failure reports on detached checkouts ([5827748142](https://github.com/smithersai/smithers/commit/5827748142e460810194dc32b27992547d4f300a))
