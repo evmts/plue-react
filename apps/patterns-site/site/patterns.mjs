@@ -12,10 +12,10 @@ const primitives = {
       C: use("Digest C", "Hash the third UTF-8 string.")
     }, "Wait for all three digests."),
     result("Checksum manifest", "List every SHA-256 digest in source order.")),
-  "Branch": input("An item to process and the validation rules.",
-    choose("Valid input?", "Does the item satisfy every validation rule?", {
-      Yes: task("Process item", "Process the validated item according to the request."),
-      No: result("Return errors", "List invalid fields and the correction needed for each.")
+  "Branch": input("Supply a calendar date in YYYY-MM-DD format.",
+    choose("Valid date?", "Does this exact day exist on the UTC calendar?", {
+      Yes: result("Format date", "Write the date with its weekday in English."),
+      No: result("Return errors", "Explain whether the syntax or the calendar day is invalid.")
     })),
   "Loop": input("An initial draft and a definition of done.",
     loop("Improve draft", "The review passes.", [task("Revise", "Address the outstanding feedback in the draft."), review()]), verdict()),

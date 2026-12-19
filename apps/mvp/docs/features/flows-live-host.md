@@ -150,3 +150,18 @@ C  b9dd960c1753459a78115d3cb845a57d924b6877e805b08bd01086ccdf34433c
 [Desktop](flows-evidence/parallel/browser.png) ·
 [Mobile](flows-evidence/parallel/mobile.png) ·
 [Cloud setup](flows-evidence/parallel/cloud.png)
+
+## [Branch](https://flows.smithers.sh/?pattern=branch)
+
+Node.branch evaluates a UTC calendar date and schedules exactly one typed action. A valid date is formatted with its weekday. Invalid syntax and impossible dates get distinct diagnostics. The trace and downloaded receipt identify the selected path. The browser test runs both paths offline and checks that the other action is absent.
+
+Try `2028-02-29` in Play. The expected output is
+
+```text
+Tuesday, February 29, 2028
+```
+
+[Browser receipt](flows-evidence/branch/run.json) ·
+[Desktop](flows-evidence/branch/browser.png) ·
+[Mobile](flows-evidence/branch/mobile.png) ·
+[Cloud setup](flows-evidence/branch/cloud.png)
