@@ -60,3 +60,26 @@ cold starts, registry access and the host's tracing and namespace support
 before rollout. Preserve the previous digest for rollback. This extension
 does not enable repository dispatch, grant capabilities or provide native
 macOS, Windows, Rust or Docker-in-Docker coverage.
+
+## Dispatch verification
+
+With the local test Postgres running, from `apps/mvp` run
+
+```sh
+node node_modules/vitest/vitest.mjs run worker/ci/Hosted.test.ts \
+  worker/ci/HostedPolicy.test.ts worker/ci/Realm.test.ts \
+  worker/ci/Dispatch.test.ts worker/ci/Triggers.test.ts \
+  --coverage.enabled=false --maxWorkers=1 --reporter=verbose
+```
+
+The [local run](evidence/smithers-cloud-repo-ci/dispatch.png) passed 88 tests
+on PostgreSQL 17.11. The repository manifest selects both `ci` and `gate`
+for main and pull requests. A merge-queue branch selects only `gate`.
+Generated hosted admission selects only `ci` for the invited test repository.
+
+The test uses the checked-in manifest and workflow with the test GitHub
+installation. Concurrent push and pull request events for one commit return
+one execution ID, use one quota slot and send one launch request without
+repository secrets. QuickJS plans the frozen install and all eight checks.
+The launch adapter records requests locally. Production admission, machine
+execution and status delivery still require separate verification.

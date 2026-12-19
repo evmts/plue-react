@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import wasmfile from "@jitl/quickjs-wasmfile-release-sync"
 import { RetryPolicy } from "@smthrs/flow"
 import { QuickJSVariant } from "@smthrs/harness"
@@ -31,9 +32,9 @@ beforeEach(async () => {
   await runtime.runPromise(Effect.flatMap(SqlClient.SqlClient, sql => sql`DELETE FROM runs WHERE execution IS NOT NULL`))
 })
 
-async function fixture() {
+async function fixture(source = files) {
   const github = scriptedGitHub(REPOSITORY.owner, REPOSITORY.name)
-  const sha = github.push("main", files)
+  const sha = github.push("main", source)
   const { services } = await githubServices(runtime, github)
   const starts: Array<RepoFlow.RunRequest> = []
   const hosted: Hosted.Policy = { perHour: 1, mayAct: (id) => id === REPOSITORY.id }
@@ -151,6 +152,40 @@ test("carries the reviewed source and signed binding through durable dispatch", 
     hosted: { installationId: INSTALLATION_ID, digest: Effect.runSync(Hosted.digest(files[".smithers/workflows/ci.ts"]!)) },
   }])
 }, 60_000)
+
+test("the repository projection admits only ci and launches one reviewed eight-shard plan per commit", async () => {
+  const source = Object.fromEntries([".smithers/factory.json", ".smithers/workflows/ci.ts"].map(path =>
+    [path, readFileSync(new URL("../../../../" + path, import.meta.url), "utf8")]))
+  const { request, pull, settings, sha, remember, starts, plan } = await fixture(source)
+  const hosted = await Effect.runPromise(Dispatch.hostedSettings.pipe(
+    Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown({
+      REPO_FLOWS_HOSTED_CI_PER_HOUR: "0",
+      REPO_FLOWS_HOSTED_CI_SCOPED_PER_HOUR: "1",
+      REPO_FLOWS_HOSTED_CI_REPOSITORIES: repository.full_name,
+    })),
+  ))
+  const impl = Dispatch.steps({ ...settings, hosted })
+  await remember()
+  const id = Effect.runSync(Hosted.runId(request.repo, sha))
+  const attempts = await Promise.all([request, pull].map(async event => {
+    const matched = await runtime.runPromise(impl.match({ request: event }))
+    expect(matched).toMatchObject({ outcome: "matched", flows: ["ci"], hosted: { installationId: INSTALLATION_ID } })
+    return runtime.runPromise(impl.start({ ...matched, request: event }))
+  }))
+  expect(attempts).toEqual([[id], [id]])
+  expect(starts).toHaveLength(1)
+  expect(starts[0]).toMatchObject({ run: id, sha, secrets: false, flow: "ci" })
+  const planned = await plan(starts[0]!, hosted)
+  expect(planned._tag).toBe("planned")
+  if (planned._tag !== "planned") return
+  expect(Hosted.permitted(planned.jobs)).toBe(true)
+  expect(planned.jobs.map(job => job.steps.map(step => step.run))).toEqual(
+    Array.from({ length: 8 }, (_, i) => [
+      "CI=true pnpm install --frozen-lockfile",
+      `CI=true smthrs ci //... --shard ${i}/8 --ui plain`,
+    ]),
+  )
+})
 
 test("deduplicates a push and PR under concurrent admission and atomically bounds starts", async () => {
   const { request, pull, impl, sha, remember, starts, plan } = await fixture()
