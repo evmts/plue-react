@@ -17,8 +17,11 @@ const primitives = {
       Yes: result("Format date", "Write the date with its weekday in English."),
       No: result("Return errors", "Explain whether the syntax or the calendar day is invalid.")
     })),
-  "Loop": input("An initial draft and a definition of done.",
-    loop("Improve draft", "The review passes.", [task("Revise", "Address the outstanding feedback in the draft."), review()]), verdict()),
+  "Loop": input("Enter a draft and a positive word limit.",
+    loop("Trim draft", "Stop once the word count is within the limit.", [
+      use("Revise and count", "Remove one standalone filler word (really, just, very or basically) if needed. Count again.")
+    ], 3),
+    result("Final draft", "Show the edited draft, word count and whether it meets the limit.")),
   "Human approval": input("A proposed operation and its scope.",
     task("Prepare", "Show the exact intended changes, consequences and reversal plan."),
     ask("Approve this exact operation? On denial, leave everything unchanged."),

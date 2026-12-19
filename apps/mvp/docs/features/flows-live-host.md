@@ -165,3 +165,19 @@ Tuesday, February 29, 2028
 [Desktop](flows-evidence/branch/browser.png) ·
 [Mobile](flows-evidence/branch/mobile.png) ·
 [Cloud setup](flows-evidence/branch/cloud.png)
+
+## [Loop](https://flows.smithers.sh/?pattern=loop)
+
+Each round removes at most one standalone filler word when the draft exceeds its word limit. The action measures the result and the engine hands the edited draft to the next round via Flow.to. The trace shows every word count. Reaching the three-round cap with an oversized draft reports Limit reached and preserves the draft.
+
+Try `{"draft":"We really just need clearer notes.","limit":4}` in Play. The expected output is
+
+```text
+Target met · 4 words
+We need clearer notes.
+```
+
+[Browser receipt](flows-evidence/loop/run.json) ·
+[Desktop](flows-evidence/loop/browser.png) ·
+[Mobile](flows-evidence/loop/mobile.png) ·
+[Cloud setup](flows-evidence/loop/cloud.png)

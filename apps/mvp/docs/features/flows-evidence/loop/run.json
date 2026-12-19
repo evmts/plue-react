@@ -1,0 +1,46 @@
+{
+  "flow": "Loop",
+  "status": "Completed · This browser",
+  "events": [
+    {
+      "index": 0,
+      "name": "Start",
+      "status": "done",
+      "text": "{\"draft\":\"We really just need clearer notes.\",\"limit\":4}"
+    },
+    {
+      "index": 2,
+      "name": "Revise and count",
+      "status": "done",
+      "text": "Round 1 · 5 words"
+    },
+    {
+      "index": 2,
+      "name": "Revise and count",
+      "status": "done",
+      "text": "Round 2 · 4 words"
+    },
+    {
+      "index": 1,
+      "name": "Trim draft",
+      "status": "done",
+      "text": "This browser · b80e0b47-7cd0-4865-a796-161854d7eb56"
+    },
+    {
+      "index": 3,
+      "name": "Final draft",
+      "status": "done",
+      "text": "Target met · 4 words\nWe need clearer notes."
+    }
+  ],
+  "receipt": {
+    "host": "browser",
+    "executionId": "b80e0b47-7cd0-4865-a796-161854d7eb56",
+    "result": "Target met · 4 words\nWe need clearer notes.",
+    "rounds": [
+      "5 words",
+      "4 words"
+    ],
+    "exhausted": false
+  }
+}
