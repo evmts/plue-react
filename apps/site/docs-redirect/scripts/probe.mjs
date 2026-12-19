@@ -30,6 +30,12 @@ let failures = 0
 for (const [url, slug, path] of cases) {
   try {
     const response = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(15000) })
+    if (slug === "flows" && path === "/" && process.env.FLOWS_STUDIO_ENABLED === "true") {
+      assert.equal(response.status, 200)
+      assert.match(await response.text(), /<title>Smithers Flows/)
+      console.log(`PASS ${url} -> Flows`)
+      continue
+    }
     assert.equal(response.status, 301, `status ${response.status}`)
     const location = expectedLocation(slug, path)
     assert.equal(response.headers.get("location"), location, "location")

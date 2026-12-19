@@ -112,7 +112,7 @@ const word = value => typeof value === "string" && value.trim().length > 0
 // This also bounds restored and imported drafts before recursive rendering.
 export function readDraft(raw) {
   const flow = JSON.parse(raw)
-  const invalid = () => { throw new Error("Choose a valid Patterns draft.") }
+  const invalid = () => { throw new Error("Choose a valid Smithers Flows draft.") }
   if (typeof flow?.name !== "string" || !Array.isArray(flow.steps)) invalid()
   if (flow.skill !== undefined) {
     if (!flow.skill || typeof flow.skill !== "object" || Array.isArray(flow.skill)) invalid()

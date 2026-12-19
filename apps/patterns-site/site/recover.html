@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Recover a Patterns draft · Smithers Flows</title>
+<style>
+  :root { color-scheme: light dark; font: 16px/1.5 system-ui; background: light-dark(#f6f6ef,#151c19); color: light-dark(#212923,#edf3ea) }
+  main { margin: 12vh auto; max-width: 32rem; padding: 20px }
+  h1 { line-height: 1.15; letter-spacing: -.04em }
+  button { font: inherit; background: #156348; color: white; padding: 10px 16px; border: 0; border-radius: 8px; cursor: pointer }
+</style>
+</head>
+<body>
+<main>
+<h1>Recover a Patterns draft</h1>
+<p>Use the browser and profile where you last edited your flow. Download the draft, then open <strong>Templates → Open draft</strong> in Smithers Flows. Your original stays in this browser.</p>
+<button hidden>Download draft</button>
+<p role="status"></p>
+</main>
+<script>
+const statusLine = document.querySelector("[role=status]")
+const button = document.querySelector("button")
+try {
+  const draft = localStorage.getItem("smithers.patterns.draft.v1")
+  if (!draft) statusLine.textContent = "No saved draft in this browser."
+  else {
+    button.hidden = false
+    button.onclick = () => {
+      const link = document.createElement("a")
+      link.href = URL.createObjectURL(new Blob([draft], { type: "application/json" }))
+      link.download = "patterns-draft.json"
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+    }
+  }
+} catch {
+  statusLine.textContent = "Allow local storage in this browser to recover the draft."
+}
+</script>
+</body>
+</html>

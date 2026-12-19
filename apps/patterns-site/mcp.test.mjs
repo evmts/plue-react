@@ -358,3 +358,41 @@ test("session API enforces same-origin, bearer auth, token rotation, revocation,
   const badToken = await rpc(env, { jsonrpc: "2.0", id: 1, method: "ping" }, { token: "invalid-token" })
   assert.equal(badToken.status, 401)
 })
+
+test("code mode composes custom nested drafts in an isolated, bounded realm", async () => {
+  const code = `
+    const roles = ["Legal", "Finance", "Operations"]
+    return flow("Vendor renewal", [
+      block("parallel", "Review", {
+        labels: roles,
+        lists: roles.map(role => [block("agent", role, {role, text: "Review the renewal for " + role})])
+      }),
+      block("approve", "Sign off"),
+      block("output", "Memo")
+    ], block("schedule", "Every weekday"))`
+  const result = await callTool({}, "author_flow", { code })
+  assert.equal(result.isError, false, JSON.stringify(result.payload))
+  assert.equal(result.payload.flow.steps[0].lists[2][0].role, "Operations")
+  assert.match(result.payload.typescript, /Flow\.make/)
+  assert.equal(result.payload.appliedToStudio, false)
+  for (const program of ["", "return {}", "while (true) {}", "return process.env", "return fetch('/')", 'return flow("Empty", [])']) {
+    assert.equal((await callTool({}, "author_flow", { code: program })).isError, true)
+  }
+  assert.equal((await callTool({}, "author_flow", { code, applyToStudio: true })).isError, true)
+})
+
+test("legacy links move only after activation, preserving paths and queries, excluding session and recovery requests", async () => {
+  const origin = "https://patterns.smithers.sh"
+  const original = new Request(origin + "/?pattern=Friday%20update&x=1&x=2")
+  assert.equal((await handleRequest(original)).headers.get("location"), null)
+  const env = { FLOWS_SITE_DOMAIN: "flows.smithers.sh" }
+  for (const path of ["/", "/?pattern=Friday%20update&x=1&x=2", "/guide/steps?tab=all", "//other.test/path"]) {
+    const result = await handleRequest(new Request(origin + path), env)
+    assert.equal(result.status, 307)
+    assert.equal(result.headers.get("location"), "https://flows.smithers.sh" + path)
+    assert.equal(result.headers.get("cache-control"), "no-store")
+  }
+  for (const path of ["/recover.html", "/?session=123", "/mcp", "/mcp/s/token", "/api/sessions", "/studio.mjs"]) {
+    assert.equal((await handleRequest(new Request(origin + path), env)).headers.get("location"), null)
+  }
+})

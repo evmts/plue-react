@@ -1,0 +1,14 @@
+---
+title: Make Flows a hands-on library editor with code-mode MCP
+owner: Codex
+status: done
+updated: 2026-12-18
+area: patterns-site
+links: [../../../patterns-site/mcp.mjs, ../features/patterns-studio.md]
+---
+
+The studio keeps its existing Worker, session namespace and client identifiers.
+Enable FLOWS_STUDIO_ENABLED on the docs router after deploying the studio.
+Verify the root with and without a query, all assets, a draft, MCP and a deep
+docs URL before setting FLOWS_SITE_DOMAIN on the original Worker. Allow the
+previous one-hour 301 to expire. Disable the legacy redirect first to roll back.

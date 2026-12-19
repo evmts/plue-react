@@ -218,6 +218,17 @@ test("agent connects to live browser studio via MCP, authors workflows, controls
   assert.equal(state.payload.browserConnected, true)
   assert.equal(state.payload.name, "Pull request review")
 
+  const program = { code: 'return flow("Evidence", ["Logs", "Tests"].map(name => block("agent", name)))' }
+  const preview = await callTool(host.url, "author_flow", program, { token })
+  assert.equal(preview.payload.appliedToStudio, false)
+  assert.equal(await page.locator("#name").inputValue(), "Pull request review")
+  const applied = await callTool(host.url, "author_flow", { ...program, applyToStudio: true }, { token })
+  assert.equal(applied.payload.appliedToStudio, true)
+  assert.equal(await page.locator("#name").inputValue(), "Evidence")
+  assert.equal(await page.locator("#world .node").count(), 3)
+  await page.locator('[data-action="undo"]').click()
+  assert.equal(await page.locator("#name").inputValue(), "Pull request review")
+
   // Agent creates a workflow from a natural-language description and updates the live canvas!
   const created = await callTool(host.url, "create_workflow", {
     description: "Every Friday at 09:00 UTC, review open issues and summarize commits in parallel, then ask for approval, then return a team digest."
@@ -287,7 +298,9 @@ test("agent connects to live browser studio via MCP, authors workflows, controls
   assert.equal(freshRes.status, 200)
 
   // User disconnects: session is revoked and MCP rejects further calls.
+  const revoked = page.waitForResponse(response => response.request().method() === "DELETE")
   await page.locator('[data-action="mcp-disconnect"]').click()
+  assert.ok((await revoked).ok())
   await page.waitForFunction(() => !document.querySelector('[data-action="connect"]')?.classList.contains("connected"))
   const afterDisconnect = await mcpCall(host.url, "ping", {}, { token: newToken })
   assert.equal(afterDisconnect.status, 401)

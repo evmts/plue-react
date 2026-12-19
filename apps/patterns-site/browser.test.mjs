@@ -983,3 +983,22 @@ if (!process.env.PATTERNS_URL) {
     assert.doesNotMatch(readFileSync(await file.path(), "utf8"), /test-reflected-secret|reflection-test|127\.0\.0\.1/)
   })
 }
+
+test("draft recovery downloads only the old local draft without contacting a server", async t => {
+  if (process.env.PATTERNS_URL) return t.skip("Recovery is served on the legacy origin")
+  const page = await browser.newPage()
+  t.after(() => page.close())
+  const requests = []
+  page.on("request", req => requests.push(req.url()))
+  await page.goto(url + "/recover.html")
+  assert.match(await page.locator("[role=status]").innerText(), /No saved draft/)
+  await page.evaluate(() => {
+    localStorage.setItem("smithers.patterns.draft.v1", '{"name":"Private draft"}')
+    sessionStorage.setItem("smithers.patterns.mcp.v1", "session-only")
+  })
+  await page.reload()
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button").click()])
+  assert.equal(readFileSync(await download.path(), "utf8"), '{"name":"Private draft"}')
+  assert.deepEqual(requests, [url + "/recover.html", url + "/recover.html"])
+  assert.equal(await page.evaluate(() => localStorage.getItem("smithers.patterns.draft.v1")), '{"name":"Private draft"}')
+})

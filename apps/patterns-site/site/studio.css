@@ -81,6 +81,9 @@ aside { background: var(--surface); padding: 21px 20px 0; overflow-y: auto; scro
 .lookup input { padding-left: 35px; padding-right: 30px; font-size: 13px; height: 37px; color: var(--ink); background: var(--paper) }
 .lookup kbd { position: absolute; right: 10px; font: 12px/18px Geist; width: 18px; text-align: center; border: 1px solid var(--line); border-radius: 4px; background: var(--field) }
 .lookup input:not(:placeholder-shown) + kbd { display: none }
+.learn { margin-top: 14px; color: var(--muted); font-size: 13px }
+.recover { color: var(--accent); font-size: 12px; padding: 10px 0 }
+.learn a { display: block; margin-top: 6px; color: var(--accent) }
 #palette { flex: 1; padding-bottom: 20px }
 #palette section, .choices section { display: grid; gap: 8px; margin-top: 19px }
 :is(#palette,.choices) h3 { text-transform: uppercase; color: var(--muted); font-size: 10.5px; font-weight: 650; letter-spacing: .11em; padding-bottom: 2px }

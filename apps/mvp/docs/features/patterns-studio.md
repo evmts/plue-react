@@ -1,10 +1,10 @@
-# Build a Smithers skill in Patterns
+# Build a workflow in Smithers Flows
 
-Open [Patterns](https://patterns.smithers.sh), choose **New flow** or a template,
+Open [Smithers Flows](https://patterns.smithers.sh), choose **New flow** or a template,
 and name the flow. Choose a trigger, then drag steps onto a connector or a block.
 Dropping on a block inserts after it. The **+** buttons also work by keyboard
 or touch. Select a block to edit its instructions, move it with its contents,
-duplicate it or remove it. Search **Patterns** for any of the 156 examples.
+duplicate it or remove it. Search **Patterns** for any of the 208 examples.
 Filter by category, topic and trigger together. **Approval-gated** finds
 patterns that ask for a decision, whatever starts them. **Copy link** shares
 the original example. **Open flow** replaces the
@@ -38,6 +38,30 @@ and lists. Undo restores a replaced draft during the current session.
 **Share** copies a URL containing the whole draft in its fragment. Anyone
 with the link can read it. Keep credentials and private material out of
 shared flows. Opening a link preserves the local draft until an edit.
+
+## Build with code
+
+Connect a coding agent with **MCP**. Both the headless endpoint and a live
+session offer `author_flow`. It runs JavaScript in a fresh QuickJS realm with
+no host tools. Return a draft built with `flow(name, steps, trigger?)` and
+`block(kind, name, fields?)`. Use `list_block_types` to inspect fields.
+
+```js
+return flow("Review a change", [
+  ...["Tests", "Docs"].map(name => block("agent", name, { text: "Review " + name })),
+  block("approve", "Review findings"),
+  block("output", "Summary")
+])
+```
+
+The result includes the draft and TypeScript. Review it before setting
+`applyToStudio` to true on a connected session. This changes the canvas in
+one undoable edit. **Play** runs the flow separately. Implement your actions
+before using the exported TypeScript in a project.
+
+To move a local draft, open **Recover a Patterns draft** in the original
+browser, download the JSON, then choose **Templates → Open draft**. Session
+credentials stay in the original tab.
 
 ## Generate an editable draft
 

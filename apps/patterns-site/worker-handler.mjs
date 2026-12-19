@@ -144,7 +144,7 @@ async function handleMcpRequest(request, env, url) {
   const { token, invalidFormat } = extractMcpToken(request, url.pathname)
   if (invalidFormat) {
     return jsonResponse(
-      { code: "unauthorized", message: "Malformed Patterns MCP session token." },
+      { code: "unauthorized", message: "Malformed Flows MCP session token." },
       401,
       CORS_HEADERS
     )
@@ -169,7 +169,7 @@ async function handleMcpRequest(request, env, url) {
     })
     if (!verify.ok) {
       return jsonResponse(
-        { code: "unauthorized", message: "Invalid, revoked, or expired Patterns MCP session token." },
+        { code: "unauthorized", message: "Invalid, revoked, or expired Flows MCP session token." },
         401,
         CORS_HEADERS
       )
@@ -346,6 +346,19 @@ export async function handleRequest(request, env = {}) {
   }
   if (url.pathname === "/api/sessions" || url.pathname.startsWith("/api/sessions/")) {
     return handleSessionApi(request, env, url)
+  }
+  // Keep session traffic on its original origin, including token-bearing MCP URLs.
+  // A cutover is enabled only after verifying the new hostname and assets.
+  if (request.method === "GET" || request.method === "HEAD") {
+    if (url.hostname === "patterns.smithers.sh" && env.FLOWS_SITE_DOMAIN === "flows.smithers.sh"
+      && !url.searchParams.has("session") && url.pathname !== "/recover.html"
+      && !/\.(?:mjs|css|woff2|svg)$/.test(url.pathname)) {
+      url.hostname = env.FLOWS_SITE_DOMAIN
+      url.protocol = "https:"
+      url.port = ""
+      return new Response(null, { status: 307, headers: { ...SECURITY_HEADERS, Location: url.href } })
+    }
+    if (env.ASSETS) return env.ASSETS.fetch(request)
   }
   return new Response("Not found", { status: 404, headers: SECURITY_HEADERS })
 }

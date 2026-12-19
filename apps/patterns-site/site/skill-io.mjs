@@ -107,7 +107,7 @@ export function skillFiles({ current, load, modal, popup, notify, reportIssue })
       load(draft)
     } catch {
       popup.close()
-      notify("Choose a valid Patterns JSON draft or SKILL.md under 4 MB.")
+      notify("Choose a valid Smithers Flows JSON draft or SKILL.md under 4 MB.")
     }
   }
 

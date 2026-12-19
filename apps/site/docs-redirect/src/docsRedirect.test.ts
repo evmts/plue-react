@@ -328,3 +328,16 @@ describe("the map, the routes and the package list agree", () => {
     expect(decide(new URL("https://a.b.smithers.sh/"))).toEqual({ kind: "pass" })
   })
 })
+
+test("the Flows service handles the canvas, assets and MCP while keeping library docs and other hosts", async () => {
+  const env = { FLOWS_STUDIO: { fetch: async (request: Request) => new Response(request.url) } }
+  for (const path of ["/?pattern=build", "/studio.mjs", "/fonts/Geist.woff2", "/mcp", "/api/sessions/1/ws"]) {
+    const url = "https://flows.smithers.sh" + path
+    expect(await (await run(new Request(url), env)).response.text()).toBe(url)
+  }
+  for (const url of ["https://flows.smithers.sh/quickstart/", "https://engine.smithers.sh/"]) {
+    const { response } = await run(new Request(url), env)
+    expect(response.status).toBe(301)
+    expect(response.headers.get("location")).toStartWith(REPO)
+  }
+})

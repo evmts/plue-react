@@ -33,6 +33,7 @@ export const UNCLAIMED_MARKER = "smithers-unclaimed=docs-redirect"
 export const UNKNOWN_SLUGS_TXT_MARKER = "txt-marker"
 
 export interface DocsRedirectEnv {
+  readonly FLOWS_STUDIO?: { fetch(request: Request): Promise<Response> }
   readonly DOCS_REDIRECT_ZONE?: string
   readonly UNKNOWN_SLUGS?: string
 }
@@ -156,7 +157,16 @@ const passThrough = (request: Request): Effect.Effect<Response, never, Transport
 
 export const handleDocsRedirect = (request: Request, env: DocsRedirectEnv): Effect.Effect<Response, never, Transport> =>
   Effect.gen(function* () {
-    const decision = decide(new URL(request.url), env.DOCS_REDIRECT_ZONE && `.${env.DOCS_REDIRECT_ZONE}`)
+    const url = new URL(request.url)
+    const studio = env.FLOWS_STUDIO
+    if (studio && url.hostname === "flows." + (env.DOCS_REDIRECT_ZONE ?? "smithers.sh") &&
+      (["/", "/index.html", "/mcp"].includes(url.pathname) ||
+       /^\/(?:api\/sessions(?:\/|$)|mcp\/s\/|fonts\/|[a-z-]+\.(?:mjs|svg|css)$)/.test(url.pathname))) {
+      return yield* Effect.tryPromise(() => studio.fetch(request)).pipe(
+        Effect.catch(() => Effect.succeed(new Response("Flows unavailable", { status: 503 })))
+      )
+    }
+    const decision = decide(url, env.DOCS_REDIRECT_ZONE && `.${env.DOCS_REDIRECT_ZONE}`)
     if (decision.kind === "redirect") return permanent(decision.location)
     if (decision.kind === "unknown-slug" && env.UNKNOWN_SLUGS === UNKNOWN_SLUGS_TXT_MARKER &&
       (yield* isUnclaimed(decision.hostname))) return permanent(README_URL)

@@ -75,6 +75,7 @@
     "@smthrs/engine-store": "workspace:*",
     "@smthrs/flow": "workspace:*",
     "@smthrs/flows": "workspace:*",
+    "@smthrs/harness": "workspace:*",
     "@smthrs/journal": "workspace:*",
     "@smthrs/kernel": "workspace:*",
     "@smthrs/plan": "workspace:*",

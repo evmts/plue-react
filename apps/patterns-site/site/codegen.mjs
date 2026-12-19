@@ -175,7 +175,7 @@ export function exportTypeScript(flow) {
 
   const lines = [
     `/**`,
-    ` * ${flow.name.trim()} — exported from Smithers Patterns.`,
+    ` * ${flow.name.trim().replaceAll("*/", "* /")} — exported from Smithers Flows.`,
     ` * Durable plan using @smthrs/flow, @smthrs/plan, and @smthrs/triggers.`,
     ` */`,
     `import { Action, Flow } from "@smthrs/flow"`,
@@ -210,7 +210,7 @@ export function exportTypeScript(flow) {
       lines.push(`})`)
       lines.push(``)
     } else if (step.kind === "parallel") {
-      lines.push(`/** Join (${lanes(step).join(", ")}): ${promptDoc} */`)
+      lines.push(`/** Join (${lanes(step).join(", ").replaceAll("*/", "* /")}): ${promptDoc} */`)
       lines.push(`export const ${meta.id}Join = Action.make(${JSON.stringify(meta.actionTag + "-join")}, {`)
       lines.push(`  payload: { state: FlowState, results: Schema.Record(Schema.String, Schema.String) },`)
       lines.push(`  success: ${schemaForStep(step)}`)
@@ -224,7 +224,7 @@ export function exportTypeScript(flow) {
       lines.push(`})`)
       lines.push(``)
     } else {
-      const roleNote = step.role ? ` (${step.role.trim()})` : ""
+      const roleNote = step.role ? ` (${step.role.trim().replaceAll("*/", "* /")})` : ""
       lines.push(`/** ${step.kind}${roleNote}: ${promptDoc} */`)
       lines.push(`export const ${meta.id} = Action.make(${JSON.stringify(meta.actionTag)}, {`)
       lines.push(`  payload: { state: FlowState, instruction: Schema.String },`)

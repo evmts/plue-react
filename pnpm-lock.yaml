@@ -96,6 +96,9 @@ importers:
       '@smthrs/fuzz':
         specifier: workspace:*
         version: link:packages/fuzz
+      '@smthrs/harness':
+        specifier: workspace:*
+        version: link:packages/smithers/agent/harness
       '@smthrs/journal':
         specifier: workspace:*
         version: link:packages/smithers/flows/journal

@@ -1,4 +1,4 @@
-// Live browser-to-MCP session bridge and Connect Agent panel for Patterns Studio.
+// Live browser-to-MCP session bridge and Connect Agent panel for Smithers Flows.
 import { esc, icon } from "./icons.mjs"
 
 const STORAGE_KEY = "smithers.patterns.mcp.v1"
@@ -18,7 +18,7 @@ export function mcpSnippet(clientId, origin, session) {
   const sessionUrl = session?.mcpSessionUrl || (token ? `${cleanOrigin}/mcp/s/${token}` : endpoint)
 
   if (!token) {
-    const headlessUrl = "https://patterns.smithers.sh/mcp"
+    const headlessUrl = endpoint
     switch (clientId) {
       case "claude":
         return {
@@ -27,17 +27,17 @@ export function mcpSnippet(clientId, origin, session) {
         }
       case "agy":
         return {
-          note: "Headless mode on patterns.smithers.sh.",
+          note: "Compose and export workflows without a browser session.",
           code: `agy mcp add --type http patterns ${headlessUrl}`
         }
       case "codex":
         return {
-          note: "Headless mode on patterns.smithers.sh.",
+          note: "Compose and export workflows without a browser session.",
           code: `codex mcp add patterns --url ${headlessUrl}`
         }
       case "cursor":
         return {
-          note: "Add to .cursor/mcp.json for headless access to patterns.smithers.sh.",
+          note: "Add to .cursor/mcp.json for headless access to Smithers Flows.",
           code: JSON.stringify({ mcpServers: { patterns: { url: headlessUrl } } }, null, 2)
         }
       default:
@@ -56,17 +56,17 @@ export function mcpSnippet(clientId, origin, session) {
       }
     case "agy":
       return {
-        note: "Run once in your terminal. Antigravity connects directly to this live Patterns Studio tab.",
+        note: "Run once in your terminal. Antigravity connects directly to this live Smithers Flows tab.",
         code: `agy mcp add --type http patterns ${sessionUrl}`
       }
     case "codex":
       return {
-        note: "Run once in your terminal. Codex connects directly to this live Patterns Studio tab.",
+        note: "Run once in your terminal. Codex connects directly to this live Smithers Flows tab.",
         code: `codex mcp add patterns --url ${sessionUrl}`
       }
     case "cursor":
       return {
-        note: "Add to .cursor/mcp.json to connect Cursor to this live Patterns Studio tab.",
+        note: "Add to .cursor/mcp.json to connect Cursor to this live Smithers Flows tab.",
         code: JSON.stringify({
           mcpServers: {
             patterns: {
@@ -168,7 +168,7 @@ export function connectPanel(state, clientId = "claude") {
     <div class="tabs">${tabs}</div>
     <p>${esc(snippet.note)}</p>
     <pre tabindex="0">${esc(snippet.code)}</pre>
-    <p class="muted mcp-caps">Connected agents can inspect and edit blocks, insert any of the 208 patterns, control the canvas and dialogs, run flows, and export SKILL.md. Every edit can be undone.</p>
+    <p class="muted mcp-caps">Ask your agent to use <code>author_flow</code> to build a workflow in JavaScript. Have it show you the draft before applying it to this canvas. Connected agents can also edit and run flows. Undo restores the previous draft.</p>
     <div class="foot">${actions}</div>`
 }
 

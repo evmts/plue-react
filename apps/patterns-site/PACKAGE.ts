@@ -64,6 +64,7 @@ const links = Smithers.NodeTest({
     Smithers.file("//apps/patterns-site/catalog-data.mjs"),
     Smithers.file("//apps/patterns-site/export.mjs"),
     Smithers.file("//apps/patterns-site/mcp.mjs"),
+    Smithers.file("//apps/patterns-site/code-mode.mjs"),
     Smithers.file("//apps/patterns-site/session-core.mjs"),
     Smithers.file("//apps/patterns-site/worker-handler.mjs"),
     ...linked

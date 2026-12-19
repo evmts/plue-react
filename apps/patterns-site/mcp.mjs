@@ -1,6 +1,6 @@
 // Streamable HTTP MCP 2025-11-25 JSON-RPC 2.0 handler for patterns.smithers.sh.
 // Works both headlessly (catalog + workflow creation/export + live session minting)
-// and bound to a live Patterns Studio browser session (full UI control + live editing).
+// and bound to a live Flows browser session (full UI control + live editing).
 import { catalog } from "./catalog-data.mjs"
 import { readDraft } from "./site/flow.mjs"
 import { patternFlow } from "./site/patterns.mjs"
@@ -19,7 +19,8 @@ export const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "202
 export const LATEST_PROTOCOL_VERSION = PROTOCOL_VERSIONS[0]
 
 export const SERVER_INFO = {
-  name: "smithers-patterns",
+  name: "smithers-patterns", // Stable MCP identifier for existing clients.
+  title: "Smithers Flows",
   version: "1.0.0"
 }
 
@@ -66,8 +67,22 @@ const POSITION_PROPS = {
 
 const HEADLESS_TOOLS = [
   {
+    name: "author_flow",
+    description: "Compose a new Smithers workflow in isolated JavaScript. Return flow(name, steps, trigger?) using block(kind, name, fields?). Use list_block_types for fields. Nested branch, parallel and repeat blocks take lists of steps in fields.lists. Example: return flow('Triage', ['Risk', 'Effort'].map(name => block('agent', name, {text: 'Estimate ' + name}))) . No imports, network or host calls. Returns the editable draft and Smithers TypeScript without running it. Set applyToStudio to true to replace the connected canvas.",
+    inputSchema: {
+      type: "object",
+      required: ["code"],
+      properties: {
+        code: { type: "string", minLength: 1, maxLength: 16384 },
+        applyToStudio: { type: "boolean", default: false }
+      },
+      additionalProperties: false
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false }
+  },
+  {
     name: "list_patterns",
-    description: "Browse or search the 208 orchestration patterns on patterns.smithers.sh (primitives, composites, and use-case recipes).",
+    description: "Browse or search the 208 orchestration patterns in Smithers Flows (primitives, composites, and use-case recipes).",
     inputSchema: {
       type: "object",
       properties: {
@@ -176,7 +191,7 @@ const HEADLESS_TOOLS = [
 
 const CREATE_SESSION_TOOL = {
   name: "create_studio_session",
-  description: "Create a live Patterns Studio session and return a browser studioUrl plus MCP session credentials so a person can open the canvas and watch your agent build and control the UI live.",
+  description: "Create a live Flows session and return a browser studioUrl plus MCP session credentials so a person can open the canvas and watch your agent build and control the UI live.",
   inputSchema: {
     type: "object",
     properties: {
@@ -193,7 +208,7 @@ const CREATE_SESSION_TOOL = {
 const SESSION_TOOLS = [
   {
     name: "get_studio_state",
-    description: "Read the live Patterns Studio state: current workflow draft, indexed block list (0 = trigger, 1..N = steps), selected block, open dialog, camera zoom/pan, undo/redo availability, and playback run status.",
+    description: "Read the live Flows state: current workflow draft, indexed block list (0 = trigger, 1..N = steps), selected block, open dialog, camera zoom/pan, undo/redo availability, and playback run status.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true, idempotentHint: true }
   },
@@ -369,7 +384,7 @@ const SESSION_TOOLS = [
   },
   {
     name: "ui_control",
-    description: "Control the live Patterns Studio browser UI: select/deselect blocks, undo/redo, zoom/pan the canvas, open/close dialogs (pattern guide, templates, composer, skill preview, trigger manifest, playback runner), filter the block library, show notifications, or drive a live workflow run.",
+    description: "Control the live Flows browser UI: select/deselect blocks, undo/redo, zoom/pan the canvas, open/close dialogs (pattern guide, templates, composer, skill preview, trigger manifest, playback runner), filter the block library, show notifications, or drive a live workflow run.",
     inputSchema: {
       type: "object",
       required: ["action"],
@@ -448,13 +463,13 @@ export function listResources(hasSession) {
       {
         uri: "patterns://session/state",
         name: "Live studio state",
-        description: "Current live Patterns Studio state including flow, nodes, selection, dialog, and camera.",
+        description: "Current live Flows state including flow, nodes, selection, dialog, and camera.",
         mimeType: "application/json"
       },
       {
         uri: "patterns://session/flow",
         name: "Current workflow draft",
-        description: "The editable Patterns workflow draft JSON currently loaded in the studio.",
+        description: "The editable Smithers workflow draft JSON currently loaded in the studio.",
         mimeType: "application/json"
       },
       {
@@ -474,15 +489,15 @@ export function negotiateVersion(requested) {
 
 function instructions(hasSession) {
   if (hasSession) {
-    return "Connected to a live Smithers Patterns Studio session (patterns.smithers.sh). " +
+    return "Connected to a live Smithers Flows session. " +
       "Call get_studio_state to inspect the open workflow and block indices (0 = trigger, 1..N = steps). " +
-      "Use create_workflow, add_block, update_block, move_block, connect_output, insert_pattern, and ui_control " +
+      "Use author_flow to compose workflows in JavaScript, or create_workflow, add_block, update_block, move_block, connect_output, insert_pattern, and ui_control " +
       "to build workflows and control the browser UI live. Every mutation is undoable in the UI."
   }
-  return "Smithers Patterns MCP server (patterns.smithers.sh). " +
-    "Browse the 208-pattern catalog (list_patterns, get_pattern), author and validate workflows (create_workflow, validate_workflow), " +
+  return "Smithers Flows MCP server. " +
+    "Browse the 208-pattern catalog (list_patterns, get_pattern), author and validate workflows (author_flow for JavaScript, create_workflow, validate_workflow), " +
     "and export runnable SKILL.md files (export_skill). Call create_studio_session to mint a live browser canvas URL you can control in real time, " +
-    "or click Connect in patterns.smithers.sh to attach to an existing browser tab."
+    "or click Connect in Smithers Flows to attach to an existing browser tab."
 }
 
 function okResult(payload) {
@@ -568,6 +583,19 @@ async function callTool(name, rawArgs, deps) {
       return okResult(created)
     }
 
+    if (name === "author_flow") {
+      if (args.applyToStudio === true && !deps.hasSession) {
+        return errResult("missing_session", "Connect to a studio before applying a draft.")
+      }
+      const { author } = await import("./code-mode.mjs")
+      const { exportTypeScript } = await import("./site/codegen.mjs")
+      const flow = await author(args.code)
+      const typescript = exportTypeScript(flow)
+      const apply = args.applyToStudio === true
+      if (apply) await deps.callSession("set_workflow", { flow })
+      return okResult({ appliedToStudio: apply, flow, typescript })
+    }
+
     if (name === "create_workflow") {
       const flow = buildWorkflow(args, allCards)
       const apply = deps.hasSession && args.applyToStudio !== false
@@ -616,7 +644,7 @@ async function callTool(name, rawArgs, deps) {
       if (!deps.hasSession) {
         return errResult(
           "session_required",
-          `Tool "${name}" requires a live studio session. Click Connect in patterns.smithers.sh or call create_studio_session first.`
+          `Tool "${name}" requires a live studio session. Click Connect in Smithers Flows or call create_studio_session first.`
         )
       }
       const response = await deps.callSession(name, args)
