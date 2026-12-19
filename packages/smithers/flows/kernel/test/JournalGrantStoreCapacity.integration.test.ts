@@ -496,11 +496,11 @@ describe("JournalGrantStore capacity during concurrent durable writes", () => {
       // Seed valid durable envelope events with many signatures but only 16
       // distinct predicates, so this boundary exercises signatures alone.
       const predicates = Array.from({ length: 16 }, (_, index) => pattern(`signature-seed-${index}`))
-      let seeded = 0
-      for (let a = 0; a < predicates.length && seeded < maximumRules - 1; a += 1) {
-        for (let b = a + 1; b < predicates.length && seeded < maximumRules - 1; b += 1) {
-          for (let c = b + 1; c < predicates.length && seeded < maximumRules - 1; c += 1) {
-            for (let d = c + 1; d < predicates.length && seeded < maximumRules - 1; d += 1) {
+      const seeds: Array<Input> = []
+      for (let a = 0; a < predicates.length && seeds.length < maximumRules - 1; a += 1) {
+        for (let b = a + 1; b < predicates.length && seeds.length < maximumRules - 1; b += 1) {
+          for (let c = b + 1; c < predicates.length && seeds.length < maximumRules - 1; c += 1) {
+            for (let d = c + 1; d < predicates.length && seeds.length < maximumRules - 1; d += 1) {
               const event = new EnvelopeGrant({
                 eventType: "flows.kernel.grant.envelope.v1",
                 runId: options.runId,
@@ -510,7 +510,7 @@ describe("JournalGrantStore capacity during concurrent durable writes", () => {
               })
               const payload = encode(event)
               if (payload._tag === "Failure") throw new Error("valid envelope failed encoding")
-              yield* journal.emitDurableUnfenced(
+              seeds.push(
                 new Input({
                   runId: options.runId as never,
                   sourceId: options.sourceId as never,
@@ -518,12 +518,16 @@ describe("JournalGrantStore capacity during concurrent durable writes", () => {
                   payload: payload.success
                 })
               )
-              seeded += 1
             }
           }
         }
       }
-      expect(seeded).toBe(maximumRules - 1)
+      // Seed the fixture in one SQLite transaction to avoid 1,023 commits
+      // on Windows. Keep the competing writes below in separate transactions.
+      const receipts = yield* journal.transact(Effect.forEach(seeds, (input) => journal.emitDurableUnfenced(input)))
+      expect(receipts).toHaveLength(maximumRules - 1)
+      expect(receipts.every((receipt) => receipt._tag === "Accepted")).toBe(true)
+
       const firstEntered = yield* Deferred.make<void>()
       const secondEntered = yield* Deferred.make<void>()
       const release = yield* Deferred.make<void>()
