@@ -177,7 +177,7 @@ export function createReader(options: Options) {
   const sources = new Map(options.sources.map((source) => [source.id, source]))
   validate(options, sources, timeoutMs)
   const topics = new Map(Object.entries(options.topics))
-  const views = new Map<string, { label: string; topics: string[]; required: string[] }>()
+  const views = new Map<string, Overview & { readonly required: ReadonlyArray<string> }>()
   for (const [key, view] of Object.entries(options.overviews ?? {})) {
     if (
       !validKey(key) || topics.has(key) || !plain(view.label, 120) || !Array.isArray(view.topics) ||
