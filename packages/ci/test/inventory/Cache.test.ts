@@ -112,6 +112,46 @@ const forget = (repo: Repository): void => {
 // exact key, cache-hit is true". actions/cache README, "Outputs": `cache-hit` is `false` for a restore key, and
 // the action sets none when nothing was found.
 describe("a cache step", () => {
+  it("uses hyphenated names in cache keys without exporting them to restore or save", () => {
+    const workflow = steps(
+      `      - uses: actions/cache@v3
+        env:
+          cache-name: modules
+          PORTABLE: keep
+        with:
+          path: node_modules
+          key: build-\${{ env.cache-name }}-\${{ hashFiles('lock.txt') }}`,
+      "      - run: mkdir -p node_modules && echo ok > node_modules/installed"
+    )
+    const repo = withWorkflow(workflow, { "lock.txt": "one" })
+    const job = jobOf(repo)
+    expect(job.unsupported).toEqual([])
+    expect(job.steps).toHaveLength(3)
+    for (const step of [job.steps[0]!, job.steps[2]!]) {
+      expect(step.env).not.toHaveProperty("cache-name")
+      expect(step.env).toHaveProperty("PORTABLE", "keep")
+    }
+    expect(run(repo)[0]).toMatch(/^Cache not found for input keys: build-modules-[0-9a-f]{64}$/)
+    expect(saved(repo)).toHaveLength(1)
+    rmSync(join(repo.root, "node_modules"), { recursive: true })
+    expect(run(repo)[0]).toMatch(/Cache restored from key: build-modules-[0-9a-f]{64}$/)
+  })
+
+  it("still reports a literal secret under a non-shell name on a cache action", () => {
+    const repo = withWorkflow(steps(
+      `      - uses: actions/cache@v4
+        env:
+          cache-name_TOKEN: sample-value
+        with:
+          path: node_modules
+          key: modules`,
+      "      - run: echo ok"
+    ))
+    const job = jobOf(repo)
+    expect(job.unsupported.map((entry) => entry.feature)).toContain("secret-value")
+    expect(JSON.stringify(job)).not.toContain("sample-value")
+  })
+
   it("restores nothing the first time, saves after the job's steps, and restores it at the next run", () => {
     const repo = withWorkflow(building, { "lock.txt": "one\n" })
     const job = jobOf(repo)

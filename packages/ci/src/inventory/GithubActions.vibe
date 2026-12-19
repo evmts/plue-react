@@ -730,6 +730,9 @@ const addRun = (
     if (name === "SMITHERS_CI_ENV_INPUTS" && text === undefined) {
       return note(job, "expression", `${where} must list literal names in SMITHERS_CI_ENV_INPUTS`)
     }
+    // Cache actions have already resolved their inputs from the Actions env context. Their
+    // internal scripts need no non-shell names such as cache-name. Still let addStep flag secrets.
+    if (context.store && text !== undefined && !identifier.test(name) && !isLiteralSecret(name, text)) continue
     if (text !== undefined) fixedEnv.set(name, text)
     else if (identifier.test(name)) decided.push([name, entry, env.own.has(name)])
     else return note(job, "expression", `${where} sets ${name}, a name a shell cannot hold, while the job runs`)
