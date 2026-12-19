@@ -7,7 +7,6 @@
  * @since 1.0.0
  */
 
-import { execFileSync } from "node:child_process"
 import { createHash, randomUUID } from "node:crypto"
 import {
   closeSync,
@@ -24,9 +23,10 @@ import {
   rmSync,
   writeFileSync
 } from "node:fs"
-import { basename, dirname, isAbsolute, join, normalize, sep } from "node:path"
+import { basename, delimiter, dirname, isAbsolute, join, normalize, sep } from "node:path"
 import type * as Executor from "../Executor.ts"
 import * as OutputStream from "../OutputStream.ts"
+import * as ContainedProcess from "./ContainedProcess.ts"
 
 const maxLocalRuns = 50
 const maxTargets = 500
@@ -102,21 +102,52 @@ const saveAtomic = (file: string, bytes: string): void => {
   renameSync(part, file)
 }
 
-const gitLine = (
+// One bounded status read keeps the revision and working tree together.
+// Failed or cancelled reads must not turn into a claim of a clean checkout.
+const gitContext = async (
   cwd: string,
-  env: Readonly<Record<string, string | undefined>>,
-  args: ReadonlyArray<string>
-): string | undefined => {
+  environment: Readonly<Record<string, string | undefined>>,
+  signal: AbortSignal | undefined
+) => {
+  const unknown = { head: null, branch: null, dirty: undefined }
+  const ceiling = dirname(cwd)
+  if (signal?.aborted || ceiling.includes(delimiter)) return unknown
+  let output = ""
   try {
-    return execFileSync("git", ["--no-pager", ...args], {
+    const code = await ContainedProcess.run({
+      command: "git",
+      args: ["--no-pager", "--no-optional-locks", "status", "--porcelain=v2", "--branch", "--no-ahead-behind"],
       cwd,
-      env,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-      timeout: 5000
-    }).trim()
+      // Keep normal repository discovery, but never ascend into a parent checkout.
+      environment: {
+        ...environment,
+        GIT_DIR: undefined,
+        GIT_WORK_TREE: undefined,
+        GIT_COMMON_DIR: undefined,
+        GIT_INDEX_FILE: undefined,
+        GIT_CEILING_DIRECTORIES: ceiling
+      },
+      signal,
+      timeoutMs: 5000,
+      maxOutputBytes: 1024 * 1024,
+      fatalUtf8: true,
+      stdout: (text) => {
+        output += text
+      },
+      stderr: () => {}
+    })
+    if (code !== 0) return unknown
   } catch {
-    return undefined
+    return unknown
+  }
+  const lines = output.split(/\r?\n/)
+  const oid = lines.find((line) => line.startsWith("# branch.oid "))?.slice("# branch.oid ".length)
+  const ref = lines.find((line) => line.startsWith("# branch.head "))?.slice("# branch.head ".length)
+  if (!oid || !ref || (oid !== "(initial)" && !commitPattern.test(oid))) return unknown
+  return {
+    head: oid === "(initial)" ? null : oid,
+    branch: ref === "(detached)" ? null : ref,
+    dirty: lines.some((line) => line !== "" && !line.startsWith("# "))
   }
 }
 
@@ -164,33 +195,31 @@ const pruneLocalRuns = (base: string, keep = maxLocalRuns): void => {
  * @category persistence
  * @since 1.0.0
  */
-export const saveExecutionSummary = (options: {
+export const saveExecutionSummary = async (options: {
   readonly workspaceRoot: string
   readonly workspaceName?: string | undefined
   readonly summary: Executor.Summary
   readonly environment: Readonly<Record<string, string | undefined>>
+  readonly signal?: AbortSignal | undefined
   readonly finishedAt?: number | undefined
   readonly maxRuns?: number | undefined
-}): string | undefined => {
+}): Promise<string | undefined> => {
   const { environment, summary } = options
   if (environment["SMITHERS_CI_SUPPRESS_SAVED_REPORT"] === "1" || environment["SMITHERS_CI_SAVE_REPORT"] === "0") {
     return undefined
   }
   try {
     const root = checkoutOf(options.workspaceRoot)
-    if (root === undefined) return undefined
+    if (root === undefined || storeDir(root, environment) === undefined) return undefined
+    const finishedAt = Math.max(0, Math.round(options.finishedAt ?? Date.now()))
+    const { head, branch, dirty } = await gitContext(root, environment, options.signal)
+    // Recheck the private store after yielding to Git, before any writes.
     const base = storeDir(root, environment)
     if (base === undefined) return undefined
 
     const redact = OutputStream.redactor(environment)
-    const finishedAt = Math.max(0, Math.round(options.finishedAt ?? Date.now()))
     const durationMs = Math.max(0, Math.round(summary.durationMs))
     const startedAt = Math.max(0, finishedAt - durationMs)
-    const rawHead = gitLine(root, environment, ["rev-parse", "--verify", "HEAD^{commit}"])
-    const head = rawHead !== undefined && commitPattern.test(rawHead) ? rawHead : null
-    const branch = gitLine(root, environment, ["symbolic-ref", "--short", "HEAD"]) || null
-    const statusOutput = gitLine(root, environment, ["status", "--porcelain"])
-    const dirty = statusOutput !== undefined && statusOutput.length > 0
     const workspaceName = redact(options.workspaceName || basename(root))
     const command = redact(summary.verb || "ci")
     const id = randomUUID().replaceAll("-", "")

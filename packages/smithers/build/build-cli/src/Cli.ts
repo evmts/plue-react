@@ -1712,7 +1712,8 @@ const executeWithResults = async <A extends Outcome>(
     const failed = await writeResults(results, judged, config, execution)
     if (failed !== undefined) return context.error({ code, exitCode: 1, message: failed })
   }
-  SavedReport.saveExecutionSummary({
+  await SavedReport.saveExecutionSummary({
+    signal: config.signal,
     workspaceRoot: execution.index.root,
     workspaceName: execution.index.workspace.name,
     summary: judged,
