@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-188 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+189 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -43,6 +43,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- Separate running and queued jobs and show elapsed time for active workflow steps ([dfeaa76b5e](https://github.com/smithersai/smithers/commit/dfeaa76b5e81de60dc7352a258db5a14f782c88b))
 - Wait for browser wake events before shutdown and run pinned Vitest directly ([2e93edf299](https://github.com/smithersai/smithers/commit/2e93edf299f00b1c04f0a0489f9073ae3a9e32ba))
 - Cover supervisor socket paths and stabilize macOS and disk replay tests ([1cc457e504](https://github.com/smithersai/smithers/commit/1cc457e50474f3d910308a087ef400e78b6fb8b5))
 - Run locked npm installs in macOS replay with the selected npm and a default system shell ([e0a1646929](https://github.com/smithersai/smithers/commit/e0a1646929906af54c38269ca8c807021a72bf80))
