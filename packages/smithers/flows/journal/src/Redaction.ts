@@ -458,7 +458,7 @@ const bareValueEnd = (
         !nameBefore.test(text.slice(Math.max(start, end - 256), end))
       if (closesString || (!scope.header && inner === undefined && stack.length > 0)) break
       // A quote between two word characters is an apostrophe (`it's`).
-      if (depth === 0 && /\w/.test(text[end - 1] ?? "") && /\w/.test(text[end + 1] ?? "")) {
+      if (depth === 0 && /\w/.test(text.charAt(end - 1)) && /\w/.test(text.charAt(end + 1))) {
         end++
         continue
       }

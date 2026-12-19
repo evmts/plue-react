@@ -12,6 +12,7 @@ import * as DeferredPersistence from "../src/internal/DeferredPersistence.ts"
 import * as RunDriver from "../src/internal/RunDriver.ts"
 import * as Migrations from "../src/Migrations.ts"
 import * as TestStores from "../src/test/TestStores.ts"
+import * as WakeBus from "../src/WakeBus.ts"
 import { opaqueHandlerBody } from "./fixtures/OpaqueHandlerBody.ts"
 import { withCrypto } from "./Sha256.ts"
 
@@ -31,7 +32,12 @@ const sqliteStores = Layer.mergeAll(
   RunStore.layer,
   DurableEngineState.layer
 ).pipe(Layer.provideMerge(Layer.provideMerge(Migrations.layer, TestDatabase.sqliteLayer)))
-const seed = (id: string, completion: "ready" | "absent" | "consumed", flowName: string = flow._tag, event = false) =>
+const seed = (
+  id: string,
+  completion: "ready" | "absent" | "consumed",
+  flowName: string = flow._tag,
+  reason: "timer" | "event" | "quarantine" | "approval" = "timer"
+) =>
   Effect.gen(function*() {
     const runs = yield* RunStore.RunStore
     const state = yield* DurableEngineState.DurableEngineState
@@ -45,7 +51,7 @@ const seed = (id: string, completion: "ready" | "absent" | "consumed", flowName:
     })
     yield* runs.create(id, json)
     expect(yield* runs.claimAndOwn(id, yield* runs.get(id), owner, 0)).toMatchObject({ _tag: "Activated" })
-    expect(yield* state.park(id, event ? { reason: "event" } : { reason: "timer", wakeAt: 0 }, owner)).toMatchObject({
+    expect(yield* state.park(id, reason === "timer" ? { reason, wakeAt: 0 } : { reason }, owner)).toMatchObject({
       _tag: "Parked"
     })
     expect(yield* runs.transitionOwned(id, owner, "suspended", json)).toMatchObject({ _tag: "Transitioned" })
@@ -481,11 +487,122 @@ it.effect("an already registered worker recovers an event committed without a lo
         engine: Effect.succeed({} as FlowRuntime.FlowRuntime["Service"])
       })
       yield* driver.register(flow, () => Effect.succeed("done"))
-      yield* seed("event", "ready", flow._tag, true)
-      yield* seed("consumed", "consumed", flow._tag, true)
-      yield* seed("waiting", "absent", flow._tag, true)
+      yield* seed("event", "ready", flow._tag, "event")
+      yield* seed("consumed", "consumed", flow._tag, "event")
+      yield* seed("waiting", "absent", flow._tag, "event")
       yield* TestClock.adjust("10 seconds")
       expect((yield* runs.get("event")).status).toBe("completed")
       for (const id of ["consumed", "waiting"]) expect((yield* runs.get(id)).status).toBe("suspended")
+    }).pipe(Effect.scoped, Effect.provide(sqliteStores))
+  ))
+
+it.effect("rechecks event rows and their completions after selecting the page", () =>
+  withCrypto(
+    Effect.gen(function*() {
+      const runs = yield* RunStore.RunStore
+      const state = yield* DurableEngineState.DurableEngineState
+      let selected: ReadonlyArray<string> = []
+      const reads: Array<string | undefined> = []
+      const observed: DurableEngineState.Service = {
+        ...state,
+        waitingRunsPage: (filter) =>
+          state.waitingRunsPage(filter).pipe(
+            Effect.tap(({ rows }) =>
+              Effect.gen(function*() {
+                if (filter.reason !== "event" || rows.length === 0 || selected.length !== 0) return
+                selected = rows.map((row) => row.runId)
+                // A rival settles one run and consumes another completion after
+                // the page read, before the sweep can act on its cursors.
+                const rival = { hostId: "event-rival", pid: 3, nonce: "rival" }
+                const before = yield* runs.get("a-settled")
+                expect(yield* runs.claimAndOwn("a-settled", before, rival, yield* Clock.currentTimeMillis))
+                  .toMatchObject({ _tag: "Activated" })
+                expect(yield* runs.transitionOwned("a-settled", rival, "completed"))
+                  .toMatchObject({ _tag: "Transitioned" })
+                expect(
+                  yield* state.consumeDeferred({
+                    flowName: flow._tag,
+                    executionId: "b-consumed",
+                    deferredName: "clock-b-consumed"
+                  }, yield* Clock.currentTimeMillis)
+                ).toBe(true)
+              })
+            ),
+            Effect.orDie
+          ),
+        completedDeferreds: (name, id) =>
+          state.completedDeferreds(name, id).pipe(Effect.tap(() => Effect.sync(() => reads.push(id))))
+      }
+      const driver = yield* RunDriver.make({
+        owner: { hostId: "receiver", pid: 2, nonce: "event-page" },
+        journalSource: "event-page",
+        isAlive: () => Effect.succeed(false),
+        engine: Effect.succeed({} as FlowRuntime.FlowRuntime["Service"])
+      }).pipe(Effect.provideService(DurableEngineState.DurableEngineState, observed))
+      const executed: Array<string> = []
+      yield* driver.register(flow, (_, id) =>
+        Effect.sync(() => {
+          executed.push(id)
+          return "done"
+        }))
+      const candidates = ["a-settled", "b-consumed", "c-ready"]
+      for (const id of candidates) yield* seed(id, "ready", flow._tag, "event")
+      yield* TestClock.adjust("1 second")
+      yield* TestDatabase.until(Effect.map(runs.get("c-ready"), (row) => row.status === "completed"))
+      expect(selected).toEqual(candidates)
+      expect([...new Set(reads)].sort()).toEqual(["b-consumed", "c-ready"])
+      expect(executed).toEqual(["c-ready"])
+      expect((yield* runs.get("a-settled")).status).toBe("completed")
+      expect((yield* runs.get("b-consumed")).status).toBe("suspended")
+      expect(yield* state.completedDeferreds(flow._tag, "b-consumed")).toEqual([])
+    }).pipe(Effect.scoped, Effect.provide(sqliteStores))
+  ))
+
+it.effect("does not reannounce a settled child's recorded wake to a quarantined parent", () =>
+  withCrypto(
+    Effect.gen(function*() {
+      const runs = yield* RunStore.RunStore
+      const state = yield* DurableEngineState.DurableEngineState
+      yield* seed("a-quarantined", "absent", flow._tag, "quarantine")
+      yield* seed("b-eligible", "absent", flow._tag, "approval")
+      const owner = { hostId: "child-worker", pid: 3, nonce: "settled" }
+      yield* runs.create("child", (yield* runs.get("a-quarantined")).stateJson)
+      expect(yield* runs.claimAndOwn("child", yield* runs.get("child"), owner, 0)).toMatchObject({ _tag: "Activated" })
+      expect(yield* runs.transitionOwned("child", owner, "completed")).toMatchObject({ _tag: "Transitioned" })
+      const deferredName = "@smthrs/engine/parent-settled/child"
+      for (const executionId of ["a-quarantined", "b-eligible"]) {
+        yield* state.recordRunParent("child", executionId)
+        yield* state.completeDeferred({
+          flowName: flow._tag,
+          executionId,
+          deferredName,
+          exit: { _tag: "Success", value: null },
+          completedAtMs: 0
+        })
+      }
+      // The sweep visits parents serially. Confirm the quarantined parent came
+      // first so the eligible wake proves the previous visit finished.
+      // An unconsumed wake may legitimately be announced again on a later tick.
+      const checked = new Set<string>()
+      const announced = new Set<string>()
+      const observed: DurableEngineState.Service = {
+        ...state,
+        runChildren: (id) => state.runChildren(id).pipe(Effect.tap(() => Effect.sync(() => void checked.add(id))))
+      }
+      yield* RunDriver.make({
+        owner: { hostId: "receiver", pid: 2, nonce: "quarantine" },
+        journalSource: "quarantined-parent",
+        isAlive: () => Effect.succeed(false),
+        wakeBus: WakeBus.makeNoop({ wake: (id) => Effect.sync(() => void announced.add(id)) }),
+        engine: Effect.die("No flow should execute during wake repair")
+      }).pipe(Effect.provideService(DurableEngineState.DurableEngineState, observed))
+      yield* TestClock.adjust("1 second")
+      yield* TestDatabase.until(Effect.sync(() => announced.has("b-eligible")))
+      expect([...checked]).toEqual(["a-quarantined", "b-eligible"])
+      expect([...announced]).toEqual(["b-eligible"])
+      expect((yield* runs.get("a-quarantined")).status).toBe("suspended")
+      expect(Option.getOrThrow(yield* state.waiting("a-quarantined")).reason).toBe("quarantine")
+      expect((yield* state.completedDeferreds(flow._tag, "a-quarantined")).map((row) => row.deferredName))
+        .toEqual([deferredName])
     }).pipe(Effect.scoped, Effect.provide(sqliteStores))
   ))

@@ -609,6 +609,13 @@ describe("the bare-value scanner", () => {
     expect(Redaction.redact(`password: ${leak}'`)).toBe(`password: ${Redaction.placeholder}`)
   })
 
+  it("distinguishes a word apostrophe from the final quote in the same log line", () => {
+    const input = `password=isn't-${leak}, status=ok, token=${leak}'`
+    for (const redact of [Redaction.redact, Redaction.redactDiagnostic]) {
+      expect(redact(input)).toBe(`password=${Redaction.placeholder}, status=ok, token=${Redaction.placeholder}`)
+    }
+  })
+
   it("closes a quoted value at its undoubled quote when only a separator precedes the next name", () => {
     const text = `password="${leak}\\\\", token="second-synthetic"`
     const out = String(Redaction.redact(text))
