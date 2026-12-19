@@ -1,76 +1,89 @@
-/*
- * Smithers branding for the Starlight documentation at /docs.
- *
- * The palette is `paper`, the product UI's default, mapped onto
- * Starlight's own variables. Starlight carries its dark values on bare `:root` and its light
- * values on `:root[data-theme='light']`, so this file follows that shape: the
- * dark block is the base and the light block overrides it.
- *
- * The gray ramp runs light-to-dark in dark mode and dark-to-light in light
- * mode, the way Starlight's own ramp does, because every surface in the theme
- * is derived from it: `--sl-color-bg` is `--sl-color-black`, the nav and
- * sidebar sit on gray-6, hairlines on gray-5, and body text on gray-2.
- */
-
+/* Paper tokens from apps/bazel-site/sync-paper.mjs */
 :root,
 ::backdrop {
-	/* Type: the product UI's pairing, Inter for prose and IBM Plex Mono for code. */
-	--sl-font: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-	--sl-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-
-	/* paper · dark */
-	--sl-color-white: #fffefa;
-	--sl-color-gray-1: #ece7db;
-	--sl-color-gray-2: #ece7db; /* --text */
-	--sl-color-gray-3: #a8a193; /* --text-muted */
-	--sl-color-gray-4: #a39c8e;
-	--sl-color-gray-5: #293532; /* --surface-2 */
-	--sl-color-gray-6: #131b1a; /* --surface */
-	--sl-color-gray-7: #101917;
-	--sl-color-black: #0d1514; /* --bg */
-
-	--sl-color-accent-low: #183e37;
-	--sl-color-accent: #45c4b2; /* --brand */
-	--sl-color-accent-high: #ece7db;
-
-	--sl-color-bg-nav: var(--sl-color-gray-6);
-	--sl-color-bg-sidebar: var(--sl-color-gray-6);
-	--sl-color-bg-inline-code: rgb(236 231 219 / 8%); /* --inline-code-bg */
-
-	/* The aside hues, taken from the palette's semantic colors. */
-	--sl-color-green: #7fbfb3; /* --success */
-	--sl-color-orange: #f0c169; /* --warning */
-	--sl-color-red: #d97757; /* --danger */
-	--sl-color-blue: #82a8b8; /* --info */
-	--sl-color-purple: #45c4b2; /* --brand */
+	--sm-sans: Geist, system-ui, sans-serif;
+	--sm-mono: GeistMono, "Geist Mono", ui-monospace, monospace;
+	--sm-space: 4px;
+	--sm-control: 6px;
+	--sm-card: 10px;
+	--sm-target: 44px;
+	--sm-grid: 24px;
+	--sm-paper: #0d1514;
+	--sm-surface: #15201e;
+	--sm-wash: #1e2b28;
+	--sm-ink: #ece7db;
+	--sm-muted: #b5b2a7;
+	--sm-line: #354440;
+	--sm-rule: #82968f;
+	--sm-brand: #45c4b2;
+	--sm-onBrand: #0d1514;
+	--sm-focus: #75baff;
+	--sm-success: #4cdeb0;
+	--sm-warning: #ffb185;
+	--sm-danger: #ff8585;
+	--sm-run: #b099ff;
+	--sm-ran: #a3c5e8;
 }
 
 :root[data-theme="light"],
 [data-theme="light"] ::backdrop {
-	/* paper · light */
-	--sl-color-white: #211d18;
-	--sl-color-gray-1: #211d18;
-	--sl-color-gray-2: #211d18; /* --text */
-	--sl-color-gray-3: #665f54; /* --text-muted */
-	--sl-color-gray-4: #676054;
-	--sl-color-gray-5: #e4ddcf;
-	--sl-color-gray-6: #efeae0; /* --surface-2 */
-	--sl-color-gray-7: #fffefa;
-	--sl-color-black: #f7f4ee; /* --bg */
+	--sm-paper: #f7f4ee;
+	--sm-surface: #fffefa;
+	--sm-wash: #f0efe7;
+	--sm-ink: #211d18;
+	--sm-muted: #665f54;
+	--sm-line: #dedfd8;
+	--sm-rule: #89877d;
+	--sm-brand: #0f766e;
+	--sm-onBrand: #fffefa;
+	--sm-focus: #1565cf;
+	--sm-success: #007454;
+	--sm-warning: #9f481c;
+	--sm-danger: #bc3036;
+	--sm-run: #6140cb;
+	--sm-ran: #34597d;
+}
+/* End Paper tokens */
 
+/* Starlight defaults to dark. Its explicit light selection wins even on dark devices. */
+:root,
+::backdrop {
+	--sl-font: "Inter", var(--sm-sans);
+	--sl-font-mono: "IBM Plex Mono", var(--sm-mono);
+	--sl-color-white: var(--sm-ink);
+	--sl-color-gray-1: var(--sm-ink);
+	--sl-color-gray-2: var(--sm-ink);
+	--sl-color-gray-3: var(--sm-muted);
+	--sl-color-gray-4: var(--sm-muted);
+	--sl-color-gray-5: var(--sm-line);
+	--sl-color-gray-6: var(--sm-wash);
+	--sl-color-gray-7: var(--sm-surface);
+	--sl-color-black: var(--sm-paper);
+	--sl-color-accent-low: color-mix(in srgb, var(--sm-brand) 18%, var(--sm-paper));
+	--sl-color-accent: var(--sm-brand);
+	--sl-color-accent-high: var(--sm-ink);
+	--sl-color-bg-nav: var(--sm-surface);
+	--sl-color-bg-sidebar: var(--sm-surface);
+	--sl-color-bg-inline-code: color-mix(in srgb, var(--sm-ink) 8%, transparent);
+	--sl-color-green: var(--sm-success);
+	--sl-color-orange: var(--sm-warning);
+	--sl-color-red: var(--sm-danger);
+	--sl-color-blue: var(--sm-ran);
+	--sl-color-purple: var(--sm-run);
+}
+
+:root[data-theme="light"],
+[data-theme="light"] ::backdrop {
+	--sl-color-bg-sidebar: var(--sm-paper);
 	--sl-color-accent-low: #e2efea;
-	--sl-color-accent: #0f766e; /* --brand */
 	--sl-color-accent-high: #0b5b57;
+	--sl-color-bg-inline-code: rgb(33 29 24 / 6%);
+}
 
-	--sl-color-bg-nav: var(--sl-color-gray-7);
-	--sl-color-bg-sidebar: var(--sl-color-bg);
-	--sl-color-bg-inline-code: rgb(33 29 24 / 6%); /* --inline-code-bg */
-
-	--sl-color-green: #0b5b57; /* --success */
-	--sl-color-orange: #8c5a08; /* --warning */
-	--sl-color-red: #a4442a; /* --danger */
-	--sl-color-blue: #3c6879; /* --info */
-	--sl-color-purple: #0f766e; /* --brand */
+:focus-visible { outline-color: var(--sm-focus); }
+.sl-markdown-content :is(h2, h3), h1#_top {
+	letter-spacing: -0.025em;
+	text-wrap: balance;
 }
 
 /* The site title reads as a wordmark rather than as body copy. */
@@ -116,9 +129,9 @@ img.hero-anim {
 	margin-block-end: 0;
 	overflow: hidden;
 	border: 1px solid var(--sl-color-gray-5);
-	border-radius: 0.75rem;
+	border-radius: var(--sm-card);
 	background: var(--sl-color-gray-6);
-	box-shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 8px 24px rgb(0 0 0 / 12%);
+	box-shadow: 0 2px 4px rgb(0 0 0 / 6%);
 }
 .sl-markdown-content figure.docs-shot > img {
 	width: 100%;
@@ -169,7 +182,7 @@ img.hero-anim {
 	overflow-x: auto;
 	padding: 1.25rem;
 	border: 1px solid var(--sl-color-gray-5);
-	border-radius: 0.75rem;
+	border-radius: var(--sm-card);
 	background: var(--sl-color-gray-7);
 }
 .docs-diagram .diagram-canvas svg {

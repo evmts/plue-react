@@ -97,7 +97,7 @@ test("the recorded run comparison works without scripts and fits small screens",
   const page = await browser.newPage({ javaScriptEnabled: false, colorScheme: "dark" })
   await page.goto(origin)
   assert.equal(await page.locator("button:visible").count(), 0)
-  for (const width of [1320, 1024, 761, 600, 390, 320]) {
+  for (const width of [1320, 1024, 900, 781, 761, 600, 390, 320]) {
     await page.setViewportSize({ width, height: 840 })
     await page.locator("input").first().focus()
     for (const [i, [changed, result]] of [
@@ -112,6 +112,13 @@ test("the recorded run comparison works without scripts and fits small screens",
       if (i) await page.keyboard.press("ArrowRight")
       const report = page.locator(".report:visible")
       assert.equal(await report.count(), 1)
+      const graph = await page.locator(".step-graph").boundingBox()
+      const controls = await page.locator(".controls").boundingBox()
+      assert.ok(
+        controls.x + controls.width <= graph.x || graph.y + graph.height <= controls.y ||
+          controls.y + controls.height <= graph.y,
+        "The saved run controls and workflow must not overlap at " + width
+      )
       assert.equal(await report.locator(".score span").textContent(), result)
       assert.equal(await report.locator(".score b").textContent(), 7 - changed.length + " cached")
       assert.equal(await report.locator(".sr span").count(), 7)

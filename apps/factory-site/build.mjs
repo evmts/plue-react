@@ -1,3 +1,4 @@
+import { paperTokens } from "../../packages/smithers/ui/src/design/tokens.ts"
 import { mark, plates } from "./plates.mjs"
 import { execFileSync } from "node:child_process"
 import { parsePage, siteBody } from "../site/scripts/sync-app-docs.mjs"
@@ -26,8 +27,11 @@ node factory/generate.mjs --product .vibe/mine.json --build --preview`
 
 // From recorded Apron authoring runs.
 const source = apron + "/blob/c5ea0859e6a79747bf8cd3bc4fbcc0657829b8d1/factory/authoring.json"
-function button(h, id, label) {
-  return h.button
+function button(h, id, label, primary = false) {
+  const control = primary
+    ? h.button.class("sui-button sui-button-solid").attr("data-slot", "button")
+    : h.button
+  return control
     .attr("type", "button")
     .attr("data-copy-target", id)
     .attr("hidden", "")
@@ -169,7 +173,12 @@ function comparison(h) {
                     h.p.children(result),
                     h.div
                       .class("score")
-                      .children(h.b.children(7 - changed.length + " cached"), h.span.children(status)),
+                      .children(
+                        h.b.class("sui-badge sui-badge-success")
+                          .attr("data-slot", "badge")
+                          .children(7 - changed.length + " cached"),
+                        h.span.children(status)
+                      ),
                     h.span
                       .class("sr")
                       .children(
@@ -256,11 +265,11 @@ function view(h) {
               .class("opening")
               .children(
                 h.h1.children("Edit the ", h.em.children("prompt"), " that wrote the code."),
-                h.p.class("lead").children("Choose a saved change to see which files Smithers generated and which it reused. No model calls run here."),
+                h.p.class("lead").children("Smithers Factory builds apps from prompts in Git. Choose a saved Apron change to see which files Smithers generated and which it reused. No model calls run here."),
                 h.div
                   .class("links prompt")
                   .children(
-                    button(h, "prompt", "Copy skill prompt"),
+                    button(h, "prompt", "Copy skill prompt", true),
                     h.a
                       .class("preview-link")
                       .attr("href", docs)
@@ -441,14 +450,15 @@ export async function build() {
     .replace("{{mark}}", mark)
     .replace("{{plates}}", () => plates(files))
     .replaceAll("{{copy}}", asset("copy.svg"))
+  const paper = readFileSync(join(import.meta.dirname, "../../packages/smithers/ui/design/paper.css"), "utf8")
   const css = readFileSync(join(import.meta.dirname, "factory.css"), "utf8")
   return `<!doctype html>
-<html lang="en"><head>
+<html lang="en" class="sm-paper"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f8f7f2" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#181916" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="${paperTokens.light.paper}" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="${paperTokens.dark.paper}" media="(prefers-color-scheme: dark)">
 <title>Smithers Factory · Build software from editable prompts</title>
 <meta name="description" content="${lead}">
 <meta property="og:title" content="Smithers Factory · Build software from editable prompts">
@@ -456,7 +466,7 @@ export async function build() {
 <meta property="og:url" content="https://factory.smithers.sh/">
 <link rel="canonical" href="https://factory.smithers.sh/">
 <link rel="icon" href="data:image/svg+xml,${encodeURIComponent(mark.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ').replace("var(--signal)", "#ff6637"))}">
-<style>${typography()}\n${readingFont()}\n${css}\n${plateStyles()}</style>
+<style>${typography()}\n${readingFont()}\n${paper}\n${css}\n${plateStyles()}</style>
 </head>
 <body id="top">${body}<script>${asset("copy.js")}
 window.addEventListener("smithers:copy_fallback", () => {

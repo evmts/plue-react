@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="sm-paper">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -18,18 +18,312 @@
   <meta name="twitter:title" content="Smithers for Bazel engineers">
   <meta name="twitter:description" content="How Smithers builds and runs CI/CD for engineers who know Bazel: PACKAGE.ts, WORKSPACE.ts, durable Effect flows, kernel-recorded inputs, and split-trust remote caching.">
   <meta name="twitter:image" content="https://bazel.smithers.sh/og.png">
+  <style id="smithers-paper">
+/*! tailwindcss v4.3.3 | MIT License | https://tailwindcss.com */
+.sm-paper {
+  color-scheme: light;
+  --sm-sans: Geist, system-ui, sans-serif;
+  --sm-mono: GeistMono, "Geist Mono", ui-monospace, monospace;
+  --sm-space: 4px;
+  --sm-control: 6px;
+  --sm-card: 10px;
+  --sm-target: 44px;
+  --sm-grid: 24px;
+  --sm-paper: #f7f4ee;
+  --sm-surface: #fffefa;
+  --sm-wash: #f0efe7;
+  --sm-ink: #211d18;
+  --sm-muted: #665f54;
+  --sm-line: #dedfd8;
+  --sm-rule: #89877d;
+  --sm-brand: #0f766e;
+  --sm-onBrand: #fffefa;
+  --sm-focus: #1565cf;
+  --sm-success: #007454;
+  --sm-warning: #9f481c;
+  --sm-danger: #bc3036;
+  --sm-run: #6140cb;
+  --sm-ran: #34597d;
+}
+.sm-paper[data-theme=dark] {
+  color-scheme: dark;
+  --sm-paper: #0d1514;
+  --sm-surface: #15201e;
+  --sm-wash: #1e2b28;
+  --sm-ink: #ece7db;
+  --sm-muted: #b5b2a7;
+  --sm-line: #354440;
+  --sm-rule: #82968f;
+  --sm-brand: #45c4b2;
+  --sm-onBrand: #0d1514;
+  --sm-focus: #75baff;
+  --sm-success: #4cdeb0;
+  --sm-warning: #ffb185;
+  --sm-danger: #ff8585;
+  --sm-run: #b099ff;
+  --sm-ran: #a3c5e8;
+}
+@media (prefers-color-scheme: dark) {
+  .sm-paper:not([data-theme=light]) {
+    color-scheme: dark;
+    --sm-paper: #0d1514;
+    --sm-surface: #15201e;
+    --sm-wash: #1e2b28;
+    --sm-ink: #ece7db;
+    --sm-muted: #b5b2a7;
+    --sm-line: #354440;
+    --sm-rule: #82968f;
+    --sm-brand: #45c4b2;
+    --sm-onBrand: #0d1514;
+    --sm-focus: #75baff;
+    --sm-success: #4cdeb0;
+    --sm-warning: #ffb185;
+    --sm-danger: #ff8585;
+    --sm-run: #b099ff;
+    --sm-ran: #a3c5e8;
+  }
+}
+.sm-paper {
+  background: var(--sm-paper);
+  color: var(--sm-ink);
+  font: 14px/1.5 var(--sm-sans);
+  overflow-wrap: anywhere;
+}
+.sm-paper.sm-grid, .sm-paper .sm-grid {
+  background-image: linear-gradient(var(--sm-line) 1px, transparent 1px), linear-gradient(90deg, var(--sm-line) 1px, transparent 1px);
+  background-size: var(--sm-grid) var(--sm-grid);
+}
+.sm-paper :where(code, kbd, pre) {
+  font-family: var(--sm-mono);
+}
+.sm-paper :focus-visible {
+  outline: 3px solid var(--sm-focus);
+  outline-offset: 3px;
+}
+.sm-paper [data-slot] {
+  box-sizing: border-box;
+  min-width: 0px;
+}
+.sm-paper .sui-card {
+  display: grid;
+  gap: 20px;
+  padding: clamp(16px, 4vw, 24px);
+  border: 1px solid var(--sm-line);
+  border-radius: var(--sm-card);
+  background: var(--sm-surface);
+  color: var(--sm-ink);
+  box-shadow: 0 2px 4px #2a32260a, 0 1px 1px #2a322608;
+}
+.sm-paper .sui-card-header {
+  display: grid;
+  align-items: flex-start;
+  grid-template-columns: minmax(0,1fr) auto;
+  gap: 4px 12px;
+}
+.sm-paper .sui-card-title {
+  margin: 0;
+  font: 580 21px/1.25 var(--sm-sans);
+  letter-spacing: -.035em;
+}
+.sm-paper .sui-card-action {
+  grid-area: 1 / 2;
+  justify-self: end;
+}
+.sm-paper .sui-card-description {
+  grid-column: 1/-1;
+  margin: 0;
+  color: var(--sm-muted);
+}
+.sm-paper .sui-card-content {
+  display: grid;
+  gap: 16px;
+}
+.sm-paper .sui-card-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sm-paper .sui-button, .sm-paper .sui-input, .sm-paper .sui-textarea {
+  font: inherit;
+  color: var(--sm-ink);
+  background: var(--sm-surface);
+  border: 1px solid var(--sm-rule);
+  border-radius: var(--sm-control);
+  min-height: 38px;
+  padding: 7px 12px;
+}
+.sm-paper .sui-button {
+  display: inline-flex;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  font-weight: 540;
+  gap: 8px;
+  text-decoration: none;
+}
+.sm-paper .sui-button-solid, .sm-paper .sui-button-destructive {
+  background: var(--sm-brand);
+  border-color: transparent;
+  color: var(--sm-onBrand);
+}
+.sm-paper .sui-button-destructive {
+  background: var(--sm-danger);
+}
+.sm-paper .sui-button-default {
+  color: var(--sm-brand);
+  border-color: transparent;
+  background: var(--sm-surface);
+  @supports (color: color-mix(in lab, red, red)) {
+    background: color-mix(in srgb,var(--sm-surface) 91%,var(--sm-brand));
+  }
+}
+.sm-paper .sui-button-secondary {
+  background: var(--sm-wash);
+  border-color: transparent;
+}
+.sm-paper .sui-button-ghost, .sm-paper .sui-button-link {
+  background: transparent;
+  border-color: transparent;
+}
+.sm-paper .sui-button-link {
+  color: var(--sm-brand);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sm-paper .sui-button-sm {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 13px;
+}
+.sm-paper .sui-button-lg {
+  min-height: 48px;
+  padding-inline: 20px;
+}
+.sm-paper .sui-button-icon-size {
+  width: var(--sm-target);
+  padding: 0;
+}
+.sm-paper .sui-button:hover:not(:disabled,[aria-disabled=true]) {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+.sm-paper :is(.sui-button,.sui-input,.sui-textarea):is(:disabled,[aria-disabled=true]) {
+  cursor: not-allowed;
+  opacity: .58;
+}
+.sm-paper .sui-badge {
+  display: inline-flex;
+  align-items: center;
+  font: 570 12px/1.5 var(--sm-sans);
+  color: var(--sm-brand);
+  border-radius: 999px;
+  padding: 3px 9px;
+  background: var(--sm-surface);
+  @supports (color: color-mix(in lab, red, red)) {
+    background: color-mix(in srgb,var(--sm-surface) 92%,currentColor);
+  }
+}
+.sm-paper .sui-badge-secondary {
+  color: var(--sm-ink);
+}
+.sm-paper .sui-badge-muted {
+  color: var(--sm-muted);
+}
+.sm-paper .sui-badge-outline {
+  color: var(--sm-ink);
+  background: transparent;
+  border: 1px solid var(--sm-line);
+}
+.sm-paper .sui-badge-success {
+  color: var(--sm-success);
+}
+.sm-paper .sui-badge-warning {
+  color: var(--sm-warning);
+}
+.sm-paper .sui-badge-destructive {
+  color: var(--sm-danger);
+}
+.sm-paper .sm-field {
+  display: grid;
+  gap: 6px;
+  font-weight: 520;
+}
+.sm-paper .sui-input, .sm-paper .sui-textarea {
+  width: 100%;
+  font-weight: 400;
+}
+.sm-paper [aria-invalid=true] {
+  border-color: var(--sm-danger);
+}
+.sm-paper .sm-error {
+  color: var(--sm-danger);
+  font-size: 13px;
+}
+.sm-paper .sm-segment {
+  display: flex;
+  flex-wrap: wrap;
+  border: 0;
+  margin: 0;
+  padding: 4px;
+  background: var(--sm-wash);
+  border-radius: 9px;
+}
+.sm-paper .sm-segment legend {
+  padding: 0 0 6px;
+  font-weight: 520;
+}
+.sm-paper .sm-segment label {
+  position: relative;
+  flex-grow: 1;
+  cursor: pointer;
+  text-align: center;
+}
+.sm-paper .sm-segment input {
+  position: absolute;
+  inset: 0px;
+  cursor: pointer;
+  opacity: 0%;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+}
+.sm-paper .sm-segment span {
+  display: block;
+  padding: 7px 10px;
+  border-radius: var(--sm-control);
+}
+.sm-paper .sm-segment input:checked + span {
+  background: var(--sm-surface);
+  color: var(--sm-brand);
+  font-weight: 600;
+  box-shadow: 0 1px 3px #13262121;
+  outline: 1px solid var(--sm-line);
+}
+.sm-paper .sm-segment input:focus-visible + span {
+  outline: 3px solid var(--sm-focus);
+  outline-offset: 1px;
+}
+@media (forced-colors: active) {
+  .sm-paper .sm-segment input:checked + span {
+    text-decoration: underline;
+  }
+}
+@media (pointer: coarse), (max-width: 480px) {
+  .sm-paper :is(.sui-button,.sui-input,.sm-segment span) {
+    min-height: var(--sm-target);
+    box-sizing: border-box;
+  }
+  .sm-paper .sui-input {
+    font-size: 16px;
+  }
+  .sm-paper .sm-segment span {
+    padding-block: 12px;
+  }
+}
+</style>
   <style>
     :root {
-      color-scheme: light dark;
-      --bg: #f7f4ee;
-      --surface: #fffefa;
-      --surface-2: #efeae0;
-      --text: #211d18;
-      --muted: #5d564c;
-      --faint: #787065;
-      --border: rgba(33, 29, 24, 0.12);
-      --border-strong: rgba(33, 29, 24, 0.20);
-      --brand: #0f766e;
+      --border-strong: color-mix(in srgb, var(--sm-rule) 35%, var(--sm-line));
       --code-bg: #171c1b;
       --code-text: #ece8de;
       --code-muted: #8fa19c;
@@ -37,28 +331,12 @@
       --code-str: #e9c46a;
       --code-fn: #a5d6ff;
       --code-cm: #819490;
-      --font-ui: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
     @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #0d1514;
-        --surface: #131f1e;
-        --surface-2: #1a2927;
-        --text: #ece7db;
-        --muted: #aba69a;
-        --faint: #818780;
-        --border: rgba(236, 231, 219, 0.12);
-        --border-strong: rgba(236, 231, 219, 0.20);
-        --brand: #45c4b2;
-        --code-bg: #080e0d;
-      }
+      :root { --code-bg: #080e0d; }
     }
     * { box-sizing: border-box; }
-    html {
-      background: var(--bg);
-      color: var(--text);
-      font-family: var(--font-ui);
+    html.sm-paper {
       font-size: 16px;
       -webkit-font-smoothing: antialiased;
     }
@@ -67,15 +345,13 @@
       line-height: 1.65;
     }
     a {
-      color: var(--brand);
+      color: var(--sm-brand);
       text-decoration: underline;
       text-underline-offset: 3px;
       text-decoration-thickness: 1px;
     }
     a:hover { text-decoration-thickness: 2px; }
-    code, pre { font-family: var(--font-mono); }
-    :focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; border-radius: 3px; }
-
+    code, pre { font-family: var(--sm-mono); }
     .page {
       width: min(700px, calc(100% - 36px));
       margin-inline: auto;
@@ -89,34 +365,21 @@
       justify-content: space-between;
       gap: 16px;
       padding: 20px 0;
-      border-bottom: 1px solid var(--border);
+      border-bottom: 1px solid var(--sm-line);
     }
-    .mark {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      color: var(--text);
-      font-weight: 600;
-      font-size: 15px;
-      text-decoration: none;
-      letter-spacing: -0.01em;
-    }
-    .mark img {
-      width: 22px;
-      height: 22px;
-      border-radius: 5px;
-      display: block;
-    }
+    .mark { display: flex; color: var(--sm-ink); }
+    .mark svg { width: 136px; height: auto; fill: currentColor; }
     .nav {
       display: flex;
       gap: 18px;
+      flex-wrap: wrap;
       font-size: 14px;
     }
     .nav a {
-      color: var(--muted);
+      color: var(--sm-muted);
       text-decoration: none;
     }
-    .nav a:hover { color: var(--text); }
+    .nav a:hover { color: var(--sm-ink); }
 
     /* Typography */
     header {
@@ -124,19 +387,20 @@
     }
     h1 {
       margin: 0 0 16px;
-      font-size: clamp(28px, 5vw, 38px);
+      font-size: clamp(34px, 6vw, 48px);
       font-weight: 650;
-      letter-spacing: -0.03em;
+      letter-spacing: -0.045em;
+      text-wrap: balance;
       line-height: 1.15;
     }
     h2 {
       margin: 44px 0 14px;
-      font-size: 21px;
+      font-size: 24px;
       font-weight: 650;
       letter-spacing: -0.02em;
       line-height: 1.25;
       padding-top: 20px;
-      border-top: 1px solid var(--border);
+      border-top: 1px solid var(--sm-line);
     }
     h3 {
       margin: 26px 0 8px;
@@ -147,16 +411,17 @@
     }
     p {
       margin: 0 0 16px;
-      color: var(--text);
+      color: var(--sm-ink);
     }
     p.lead {
-      font-size: 17px;
-      color: var(--muted);
+      font-size: 18px;
+      text-wrap: pretty;
+      color: var(--sm-muted);
       line-height: 1.6;
     }
     p code, li code, td code {
       font-size: 0.86em;
-      background: var(--surface-2);
+      background: var(--sm-wash);
       padding: 1px 5px;
       border-radius: 4px;
     }
@@ -165,8 +430,8 @@
     .table-wrap {
       margin: 18px 0 8px;
       border: 1px solid var(--border-strong);
-      border-radius: 8px;
-      background: var(--surface);
+      border-radius: var(--sm-card);
+      background: var(--sm-surface);
       overflow-x: auto;
       -webkit-overflow-scrolling: touch;
     }
@@ -180,27 +445,27 @@
       text-align: left;
       font-size: 12px;
       font-weight: 600;
-      color: var(--muted);
+      color: var(--sm-muted);
       padding: 10px 14px;
       border-bottom: 1px solid var(--border-strong);
-      background: var(--surface-2);
+      background: var(--sm-wash);
     }
     td {
       padding: 10px 14px;
       vertical-align: top;
-      border-bottom: 1px solid var(--border);
+      border-bottom: 1px solid var(--sm-line);
     }
     tr:last-child td { border-bottom: 0; }
     td.col-bazel {
-      font-family: var(--font-mono);
+      font-family: var(--sm-mono);
       font-size: 12.5px;
-      color: var(--muted);
+      color: var(--sm-muted);
       white-space: nowrap;
     }
     td.col-smithers {
-      font-family: var(--font-mono);
+      font-family: var(--sm-mono);
       font-size: 12.5px;
-      color: var(--brand);
+      color: var(--sm-brand);
       white-space: nowrap;
       font-weight: 500;
     }
@@ -210,7 +475,7 @@
       margin: 18px 0 22px;
       background: var(--code-bg);
       color: var(--code-text);
-      border-radius: 8px;
+      border-radius: var(--sm-card);
       overflow: hidden;
       border: 1px solid var(--border-strong);
     }
@@ -220,7 +485,7 @@
       justify-content: space-between;
       gap: 12px;
       padding: 8px 14px;
-      font-family: var(--font-mono);
+      font-family: var(--sm-mono);
       font-size: 12px;
       color: var(--code-muted);
       border-bottom: 1px solid rgba(255, 255, 255, 0.09);
@@ -239,17 +504,12 @@
     .fn { color: var(--code-fn); }
     .cm { color: var(--code-cm); }
 
-    .copy-btn {
-      font-family: var(--font-mono);
-      font-size: 11px;
+    .sm-paper .copy-btn {
+      font-family: var(--sm-mono);
       color: var(--code-text);
       background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      border-radius: 5px;
-      padding: 3px 9px;
-      cursor: pointer;
+      border-color: var(--code-muted);
     }
-    .copy-btn:hover { background: rgba(255, 255, 255, 0.15); }
 
     /* Pipeline steps (readable on both phone and desktop) */
     ol.pipeline {
@@ -257,8 +517,8 @@
       margin: 18px 0 24px;
       padding: 0;
       border: 1px solid var(--border-strong);
-      border-radius: 8px;
-      background: var(--surface);
+      border-radius: var(--sm-card);
+      background: var(--sm-surface);
       counter-reset: stage;
     }
     ol.pipeline li {
@@ -267,24 +527,24 @@
       grid-template-columns: 28px 1fr;
       gap: 10px;
       padding: 12px 14px;
-      border-bottom: 1px solid var(--border);
+      border-bottom: 1px solid var(--sm-line);
       font-size: 14.5px;
       line-height: 1.5;
     }
     ol.pipeline li:last-child { border-bottom: 0; }
     ol.pipeline li::before {
       content: counter(stage) ".";
-      font-family: var(--font-mono);
+      font-family: var(--sm-mono);
       font-size: 13px;
       font-weight: 600;
-      color: var(--brand);
+      color: var(--sm-brand);
     }
     ol.pipeline strong {
       font-weight: 600;
-      color: var(--text);
+      color: var(--sm-ink);
     }
     ol.pipeline span {
-      color: var(--muted);
+      color: var(--sm-muted);
     }
 
     /* Lists */
@@ -300,24 +560,26 @@
     footer {
       margin-top: 48px;
       padding-top: 20px;
-      border-top: 1px solid var(--border);
+      border-top: 1px solid var(--sm-line);
       font-size: 14px;
-      color: var(--faint);
+      color: var(--sm-muted);
       display: flex;
       flex-wrap: wrap;
       gap: 10px 18px;
     }
     footer a {
-      color: var(--muted);
+      color: var(--sm-muted);
       text-decoration: none;
     }
     footer a:hover {
-      color: var(--brand);
+      color: var(--sm-brand);
       text-decoration: underline;
     }
 
     /* Mobile: stack table cleanly so nothing clips or forces horizontal scrolling */
     @media (max-width: 620px) {
+      .top { flex-direction: column; align-items: start; }
+      .nav { gap: 8px 14px; }
       .page { width: calc(100% - 32px); }
       header { padding: 28px 0 8px; }
       h2 { margin-top: 34px; }
@@ -325,7 +587,7 @@
       .table-wrap tbody tr {
         display: block;
         padding: 12px 14px;
-        border-bottom: 1px solid var(--border);
+        border-bottom: 1px solid var(--sm-line);
       }
       .table-wrap tbody tr:last-child { border-bottom: 0; }
       .table-wrap td {
@@ -345,7 +607,7 @@
       }
       .table-wrap td:last-child {
         font-size: 14px;
-        color: var(--text);
+        color: var(--sm-ink);
       }
     }
   </style>
@@ -353,9 +615,10 @@
 <body>
   <div class="page">
     <nav class="top" aria-label="Primary">
-      <a class="mark" href="https://smithers.sh/">
-        <img src="favicon.svg" alt="" width="22" height="22">
-        <span>Smithers</span>
+      <a class="mark" href="https://smithers.sh/" aria-label="Smithers">
+<!-- wordmark -->
+<svg viewBox="0 0 630 108" aria-hidden="true"><path d="M0 0h10v18H0zM10 0h10v18H10zM20 0h10v18H20zM30 0h10v18H30zM40 0h10v18H40zM50 0h10v18H50zM60 0h10v18H60zM70 5h9v13H77V7H70zM70 11h4v7H72v-5H70zM80 0h10v18H80zM90 0h10v18H90zM100 0h10v18H100zM110 5h9v13H117V7H110zM110 11h4v7H112v-5H110zM150 0h10v18H150zM160 0h10v18H160zM170 0h10v18H170zM180 5h9v13H187V7H180zM180 11h4v7H182v-5H180zM190 0h10v18H190zM200 0h10v18H200zM210 5h9v13H217V7H210zM210 11h4v7H212v-5H210zM220 0h10v18H220zM230 0h10v18H230zM240 0h10v18H240zM250 0h10v18H250zM260 0h10v18H260zM270 0h10v18H270zM280 0h10v18H280zM290 0h10v18H290zM300 5h9v13H307V7H300zM300 11h4v7H302v-5H300zM310 0h10v18H310zM320 0h10v18H320zM330 5h9v13H337V7H330zM330 11h4v7H332v-5H330zM360 0h10v18H360zM370 0h10v18H370zM380 5h9v13H387V7H380zM380 11h4v7H382v-5H380zM390 0h10v18H390zM400 0h10v18H400zM410 0h10v18H410zM420 0h10v18H420zM430 0h10v18H430zM440 0h10v18H440zM450 0h10v18H450zM460 5h9v13H467V7H460zM460 11h4v7H462v-5H460zM470 0h10v18H470zM480 0h10v18H480zM490 0h10v18H490zM500 0h10v18H500zM510 0h10v18H510zM520 0h10v18H520zM530 5h9v13H537V7H530zM530 11h4v7H532v-5H530zM550 0h10v18H550zM560 0h10v18H560zM570 0h10v18H570zM580 0h10v18H580zM590 0h10v18H590zM600 0h10v18H600zM610 0h10v18H610zM620 5h9v13H627V7H620zM620 11h4v7H622v-5H620zM0 18h10v18H0zM10 18h10v18H10zM22 23h8v2H24v11H22zM27 29h3v2H29v5H27zM30 23h10v2H30zM30 29h10v2H30zM40 23h10v2H40zM40 29h10v2H40zM50 23h10v2H50zM50 29h10v2H50zM60 23h10v2H60zM60 29h10v2H60zM77 18h2v13H70v-2h7zM72 18h2v7H70V23h2zM80 18h10v18H80zM90 18h10v18H90zM100 18h10v18H100zM110 18h10v18H110zM120 23h9v13H127V25H120zM120 29h4v7H122v-5H120zM140 18h10v18H140zM150 18h10v18H150zM160 18h10v18H160zM170 18h10v18H170zM182 18h2v18H182zM187 18h2v18H187zM190 18h10v18H190zM200 18h10v18H200zM212 18h2v18H212zM217 18h2v18H217zM222 18h2v11h6v2H222zM227 18h2v5h1v2H227zM230 23h10v2H230zM230 29h10v2H230zM240 23h10v2H240zM240 29h10v2H240zM250 18h10v18H250zM260 18h10v18H260zM272 23h8v2H274v11H272zM277 29h3v2H279v5H277zM280 23h10v2H280zM280 29h10v2H280zM290 23h10v2H290zM290 29h10v2H290zM307 18h2v13H300v-2h7zM302 18h2v7H300V23h2zM310 18h10v18H310zM320 18h10v18H320zM332 18h2v18H332zM337 18h2v18H337zM360 18h10v18H360zM370 18h10v18H370zM382 18h2v18H382zM387 18h2v18H387zM390 18h10v18H390zM400 18h10v18H400zM412 23h8v2H414v11H412zM417 29h3v2H419v5H417zM420 23h10v2H420zM420 29h10v2H420zM430 23h10v2H430zM430 29h10v2H430zM440 23h10v2H440zM440 29h10v2H440zM450 23h10v2H450zM450 29h10v2H450zM467 18h2v13H460v-2h7zM462 18h2v7H460V23h2zM470 18h10v18H470zM480 18h10v18H480zM492 23h8v2H494v11H492zM497 29h3v2H499v5H497zM500 23h10v2H500zM500 29h10v2H500zM510 23h10v2H510zM510 29h10v2H510zM520 18h10v18H520zM530 18h10v18H530zM540 23h9v13H547V25H540zM540 29h4v7H542v-5H540zM550 18h10v18H550zM560 18h10v18H560zM572 23h8v2H574v11H572zM577 29h3v2H579v5H577zM580 23h10v2H580zM580 29h10v2H580zM590 23h10v2H590zM590 29h10v2H590zM600 23h10v2H600zM600 29h10v2H600zM610 23h10v2H610zM610 29h10v2H610zM627 18h2v13H620v-2h7zM622 18h2v7H620V23h2zM0 36h10v18H0zM10 36h10v18H10zM20 36h10v18H20zM30 36h10v18H30zM40 36h10v18H40zM50 36h10v18H50zM60 36h10v18H60zM70 41h9v13H77V43H70zM70 47h4v7H72v-5H70zM80 36h10v18H80zM90 36h10v18H90zM102 41h8v2H104v11H102zM107 47h3v2H109v5H107zM110 36h10v18H110zM120 36h10v18H120zM130 36h10v18H130zM140 36h10v18H140zM152 41h8v2H154v11H152zM157 47h3v2H159v5H157zM160 36h10v18H160zM170 36h10v18H170zM182 36h2v18H182zM187 36h2v18H187zM190 36h10v18H190zM200 36h10v18H200zM212 36h2v18H212zM217 36h2v18H217zM250 36h10v18H250zM260 36h10v18H260zM272 36h2v18H272zM277 36h2v18H277zM310 36h10v18H310zM320 36h10v18H320zM330 36h10v18H330zM340 36h10v18H340zM350 36h10v18H350zM360 36h10v18H360zM370 36h10v18H370zM382 36h2v18H382zM387 36h2v18H387zM390 36h10v18H390zM400 36h10v18H400zM410 36h10v18H410zM420 36h10v18H420zM430 36h10v18H430zM440 41h9v13H447V43H440zM440 47h4v7H442v-5H440zM470 36h10v18H470zM480 36h10v18H480zM490 36h10v18H490zM500 36h10v18H500zM510 36h10v18H510zM520 36h10v18H520zM532 41h8v2H534v11H532zM537 47h3v2H539v5H537zM547 36h2v13H540v-2h7zM542 36h2v7H540V41h2zM550 36h10v18H550zM560 36h10v18H560zM570 36h10v18H570zM580 36h10v18H580zM590 36h10v18H590zM600 36h10v18H600zM610 36h10v18H610zM620 41h9v13H627V43H620zM620 47h4v7H622v-5H620zM2 54h2v11h6v2H2zM7 54h2v5h1v2H7zM10 59h10v2H10zM10 65h10v2H10zM20 59h10v2H20zM20 65h10v2H20zM30 59h10v2H30zM30 65h10v2H30zM40 59h10v2H40zM40 65h10v2H40zM50 54h10v18H50zM60 54h10v18H60zM72 54h2v18H72zM77 54h2v18H77zM80 54h10v18H80zM90 54h10v18H90zM102 54h2v18H102zM107 54h2v18H107zM112 54h2v11h6v2H112zM117 54h2v5h1v2H117zM120 54h10v18H120zM130 54h10v18H130zM142 59h8v2H144v11H142zM147 65h3v2H149v5H147zM157 54h2v13H150v-2h7zM152 54h2v7H150V59h2zM160 54h10v18H160zM170 54h10v18H170zM182 54h2v18H182zM187 54h2v18H187zM190 54h10v18H190zM200 54h10v18H200zM212 54h2v18H212zM217 54h2v18H217zM250 54h10v18H250zM260 54h10v18H260zM272 54h2v18H272zM277 54h2v18H277zM310 54h10v18H310zM320 54h10v18H320zM332 59h8v2H334v11H332zM337 65h3v2H339v5H337zM340 59h10v2H340zM340 65h10v2H340zM350 59h10v2H350zM350 65h10v2H350zM360 54h10v18H360zM370 54h10v18H370zM382 54h2v18H382zM387 54h2v18H387zM390 54h10v18H390zM400 54h10v18H400zM412 59h8v2H414v11H412zM417 65h3v2H419v5H417zM420 59h10v2H420zM420 65h10v2H420zM430 59h10v2H430zM430 65h10v2H430zM447 54h2v13H440v-2h7zM442 54h2v7H440V59h2zM470 54h10v18H470zM480 54h10v18H480zM492 59h8v2H494v11H492zM497 65h3v2H499v5H497zM500 59h10v2H500zM500 65h10v2H500zM510 59h10v2H510zM510 65h10v2H510zM520 54h10v18H520zM530 54h10v18H530zM540 59h9v13H547V61H540zM540 65h4v7H542v-5H540zM552 54h2v11h6v2H552zM557 54h2v5h1v2H557zM560 59h10v2H560zM560 65h10v2H560zM570 59h10v2H570zM570 65h10v2H570zM580 59h10v2H580zM580 65h10v2H580zM590 59h10v2H590zM590 65h10v2H590zM600 54h10v18H600zM610 54h10v18H610zM622 54h2v18H622zM627 54h2v18H627zM0 72h10v18H0zM10 72h10v18H10zM20 72h10v18H20zM30 72h10v18H30zM40 72h10v18H40zM50 72h10v18H50zM60 72h10v18H60zM72 72h2v18H72zM77 72h2v18H77zM80 72h10v18H80zM90 72h10v18H90zM102 72h2v18H102zM107 72h2v18H107zM122 72h2v11h6v2H122zM127 72h2v5h1v2H127zM130 77h10v2H130zM130 83h10v2H130zM147 72h2v13H140v-2h7zM142 72h2v7H140V77h2zM160 72h10v18H160zM170 72h10v18H170zM182 72h2v18H182zM187 72h2v18H187zM190 72h10v18H190zM200 72h10v18H200zM212 72h2v18H212zM217 72h2v18H217zM250 72h10v18H250zM260 72h10v18H260zM272 72h2v18H272zM277 72h2v18H277zM310 72h10v18H310zM320 72h10v18H320zM332 72h2v18H332zM337 72h2v18H337zM360 72h10v18H360zM370 72h10v18H370zM382 72h2v18H382zM387 72h2v18H387zM390 72h10v18H390zM400 72h10v18H400zM410 72h10v18H410zM420 72h10v18H420zM430 72h10v18H430zM440 72h10v18H440zM450 72h10v18H450zM460 77h9v13H467V79H460zM460 83h4v7H462v-5H460zM470 72h10v18H470zM480 72h10v18H480zM492 72h2v18H492zM497 72h2v18H497zM520 72h10v18H520zM530 72h10v18H530zM542 72h2v18H542zM547 72h2v18H547zM550 72h10v18H550zM560 72h10v18H560zM570 72h10v18H570zM580 72h10v18H580zM590 72h10v18H590zM600 72h10v18H600zM610 72h10v18H610zM622 72h2v18H622zM627 72h2v18H627zM2 90h2v11h6v2H2zM7 90h2v5h1v2H7zM10 95h10v2H10zM10 101h10v2H10zM20 95h10v2H20zM20 101h10v2H20zM30 95h10v2H30zM30 101h10v2H30zM40 95h10v2H40zM40 101h10v2H40zM50 95h10v2H50zM50 101h10v2H50zM60 95h10v2H60zM60 101h10v2H60zM77 90h2v13H70v-2h7zM72 90h2v7H70V95h2zM82 90h2v11h6v2H82zM87 90h2v5h1v2H87zM90 95h10v2H90zM90 101h10v2H90zM107 90h2v13H100v-2h7zM102 90h2v7H100V95h2zM162 90h2v11h6v2H162zM167 90h2v5h1v2H167zM170 95h10v2H170zM170 101h10v2H170zM187 90h2v13H180v-2h7zM182 90h2v7H180V95h2zM192 90h2v11h6v2H192zM197 90h2v5h1v2H197zM200 95h10v2H200zM200 101h10v2H200zM217 90h2v13H210v-2h7zM212 90h2v7H210V95h2zM252 90h2v11h6v2H252zM257 90h2v5h1v2H257zM260 95h10v2H260zM260 101h10v2H260zM277 90h2v13H270v-2h7zM272 90h2v7H270V95h2zM312 90h2v11h6v2H312zM317 90h2v5h1v2H317zM320 95h10v2H320zM320 101h10v2H320zM337 90h2v13H330v-2h7zM332 90h2v7H330V95h2zM362 90h2v11h6v2H362zM367 90h2v5h1v2H367zM370 95h10v2H370zM370 101h10v2H370zM387 90h2v13H380v-2h7zM382 90h2v7H380V95h2zM392 90h2v11h6v2H392zM397 90h2v5h1v2H397zM400 95h10v2H400zM400 101h10v2H400zM410 95h10v2H410zM410 101h10v2H410zM420 95h10v2H420zM420 101h10v2H420zM430 95h10v2H430zM430 101h10v2H430zM440 95h10v2H440zM440 101h10v2H440zM450 95h10v2H450zM450 101h10v2H450zM467 90h2v13H460v-2h7zM462 90h2v7H460V95h2zM472 90h2v11h6v2H472zM477 90h2v5h1v2H477zM480 95h10v2H480zM480 101h10v2H480zM497 90h2v13H490v-2h7zM492 90h2v7H490V95h2zM522 90h2v11h6v2H522zM527 90h2v5h1v2H527zM530 95h10v2H530zM530 101h10v2H530zM547 90h2v13H540v-2h7zM542 90h2v7H540V95h2zM552 90h2v11h6v2H552zM557 90h2v5h1v2H557zM560 95h10v2H560zM560 101h10v2H560zM570 95h10v2H570zM570 101h10v2H570zM580 95h10v2H580zM580 101h10v2H580zM590 95h10v2H590zM590 101h10v2H590zM600 95h10v2H600zM600 101h10v2H600zM610 95h10v2H610zM610 101h10v2H610zM627 90h2v13H620v-2h7zM622 90h2v7H620V95h2z"/></svg>
+<!-- /wordmark -->
       </a>
       <div class="nav">
         <a href="https://smithers.sh/docs/reference/api/build/">Build manual</a>
@@ -367,13 +630,12 @@
     <header>
       <h1>Smithers for Bazel engineers</h1>
       <p class="lead">
-        Smithers has a Bazel-style build and CI system written in TypeScript on Effect. Packages declare targets in <code>PACKAGE.ts</code>, the workspace declares its toolchain once in <code>.smithers/WORKSPACE.ts</code>, and every target compiles to a durable flow that the same engine plans, sandboxes, and caches locally and in CI.
+        Smithers uses the same build graph locally and in CI. Declare targets in <code>PACKAGE.ts</code> and the toolchain in <code>.smithers/WORKSPACE.ts</code>. Smithers turns each target into a durable Effect flow so it can reuse previous results when the inputs match.
       </p>
     </header>
 
     <main>
       <h2>How the concepts map</h2>
-      <p>If you already use Bazel, the table below maps each piece to its Smithers equivalent:</p>
 
       <div class="table-wrap">
         <table>
@@ -535,7 +797,7 @@
       <figure class="code">
         <figcaption>
           <span>shell</span>
-          <button type="button" class="copy-btn" id="copy-cli">Copy</button>
+          <button type="button" class="copy-btn sui-button sui-button-sm" data-slot="button" id="copy-cli">Copy</button>
         </figcaption>
         <pre id="cli-code"><code><span class="cm"># Inspect the graph and cache keys without running tools</span>
 smthrs query 'deps(//packages/app:lib)'
@@ -548,7 +810,7 @@ smthrs affected test //packages/... --base main
 
 <span class="cm"># Use trusted TypeScript history on Linux with working bubblewrap.
 # Keep 11 first-parent commits for one warmup and ten measurements.</span>
-bunx smithers-ci@1.0.0-rc.23 --commits 10</code></pre>
+bunx smithers-ci@1.0.0-rc.28 --commits 10</code></pre>
       </figure>
     </main>
 
