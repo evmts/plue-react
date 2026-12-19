@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-251 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+261 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -62,6 +62,16 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- Run Parallel with three independent SHA-256 actions (#5482) ([a847fdf5e2](https://github.com/smithersai/smithers/commit/a847fdf5e2388b4dae0fa26ceadcd9c072c73a8a))
+- Run Sequence with ordered tag normalization and URL encoding (#5481) ([8215eaa50b](https://github.com/smithersai/smithers/commit/8215eaa50b568e6baa7a976720ed672c66a46257))
+- Separate recovered historical alerts from the active support queue without losing original delivery states ([f2327d6289](https://github.com/smithersai/smithers/commit/f2327d628911d6766c8e46aa064a46e6ce2e482e))
+- Route Smithers Cloud runs through the Flows service binding (#5480) ([3cd697fc2c](https://github.com/smithersai/smithers/commit/3cd697fc2c3f4cf0bd6389d544295e6e1f75572d))
+- Show parked notification counts and later confirmed alerts privately without retries ([625f9c3ec5](https://github.com/smithersai/smithers/commit/625f9c3ec5ea11ca1f00a73c902b0298025844b9))
+- Refresh public Smithers install commands from a consistent npm release ([cb48dc57a9](https://github.com/smithersai/smithers/commit/cb48dc57a92baf79b1d3c947b3d9352474ab4619))
+- Settle a real two-of-three latency gate through Node.quorum (#5479) ([f9afac2bb6](https://github.com/smithersai/smithers/commit/f9afac2bb62d7d6af25a16b9d101ba8f0571bf16))
+- Run Hedging with real concurrent archive decoders and first-success selection (#5478) ([9f68751da8](https://github.com/smithersai/smithers/commit/9f68751da8e3f2dcebc9a3f38d2c0c7d2be58f67))
+- Run competing compressors through the native first-settled Race flow (#5477) ([8be5d7295a](https://github.com/smithersai/smithers/commit/8be5d7295ab3bb0c00ed088f09dba719a11901ea))
+- Run Simple workflow in the browser or an existing Smithers Cloud workspace (#5476) ([4d9d2c5ee4](https://github.com/smithersai/smithers/commit/4d9d2c5ee45e13611b1b1cc13335b731632a845b))
 - **ci:** keep durations and absorbed steps together during grouping ([7b7d803783](https://github.com/smithersai/smithers/commit/7b7d803783d7a2470096e25edeeea448a0f29aff))
 - **sh:** evaluate homepage advice on 12 pinned repos and ask for concrete reuse evidence ([e577c87226](https://github.com/smithersai/smithers/commit/e577c87226ce6cbd165ca86497a18ce06be93a73))
 - **ci:** keep blocked prerequisites visible when choosing fallback checks ([6ce9342540](https://github.com/smithersai/smithers/commit/6ce9342540f50a175390a10d463bde6e78bf8a5b))
