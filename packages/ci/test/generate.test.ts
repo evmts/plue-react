@@ -52,6 +52,8 @@ import { compiledCode as replayed } from "../src/replay/index.vibe"
 import { ciSteps, smthrsRun } from "./generate/workflow.ts"
 
 const launcher = "npx --yes --prefix \"${{ runner.temp }}\""
+const nodeAction = "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020"
+const pnpmAction = "pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1"
 const releaseVersion: string = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version
 
 const fixture = (name: string): InventoryDocument =>
@@ -315,9 +317,9 @@ describe("files", () => {
     // cache: a pull request that changes the repository's shape fails here, before anything else runs.
     expect(stepsOf(content(generate(document), workflowPath)).slice(0, 4)).toEqual([
       { uses: checkoutAction, with: { "persist-credentials": false } },
-      { uses: "actions/setup-node@v4", with: { "node-version": 26 } },
+      { uses: nodeAction, with: { "node-version": 26 } },
       { name: "Generated files are up to date", run: check },
-      { uses: "pnpm/action-setup@v4", with: { version: "9.0.0" } }
+      { uses: pnpmAction, with: { version: "9.0.0" } }
     ])
     // A URL apply was given is in the workflow, so the check is given it too, as one word whatever it holds.
     const url = "https://cache.example.com/a b/it's?x=$HOME#c"
@@ -1858,6 +1860,33 @@ describe("the workspace and workflow", () => {
     expect(compiledCode).toBe(replayed)
   })
 
+  it("pins default Node and pnpm actions even when an older generated workflow used tags", () => {
+    const generated = generate(inventory([job("ci.yml:check", [step("t:1", "pnpm test")])], {
+      toolchains: [
+        { name: "node", source: ".nvmrc", version: "22" },
+        { name: "pnpm", source: "package.json", version: "9.0.0" },
+        { name: "node", source: workflowPath, action: "actions/setup-node@v4" },
+        { name: "pnpm", source: workflowPath, action: "pnpm/action-setup@v4" }
+      ]
+    }))
+    const steps = ciSteps(content(generated, workflowPath))
+    const uses = steps.flatMap((step) => typeof step.uses === "string" ? [step.uses] : [])
+    expect(uses.filter((ref) => ref === nodeAction)).toHaveLength(2)
+    expect(uses).toContain(pnpmAction)
+    for (const ref of uses) expect(ref).toMatch(/@[0-9a-f]{40}$/)
+  })
+
+  it("lets the repository's pnpm pin win over repeated tags from a previous apply", () => {
+    const pin = "0977fd99725f1db4007ccb2928dbb4e90d06cc86"
+    const previous = { name: "pnpm", source: workflowPath, action: "pnpm/action-setup@v4" }
+    const own = { name: "pnpm", source: ".github/workflows/ci.yml", action: `pnpm/action-setup@${pin}` }
+    const current = { ...previous, action: pnpmAction }
+    expect(actionRefs([previous, previous, current, current, own]).get("pnpm/action-setup")).toBe(pin)
+    expect(actionRefs([{ ...own, source: workflowPath }]).get("pnpm/action-setup")).toBe(pin)
+    expect(actionRefs([{ ...own, source: workflowPath, action: "oven-sh/setup-bun@v2" }]).get("oven-sh/setup-bun"))
+      .toBe("v2")
+  })
+
   it("pins each setup action where the repository's own jobs pin it", () => {
     // eliza's Bun pin check refuses any oven-sh/setup-bun that is not at a reviewed commit, and read the generated
     // workflow's `@v2` as a violation. The generated workflow now uses each action at the ref the CI's jobs use most.
@@ -1884,6 +1913,7 @@ describe("the workspace and workflow", () => {
     expect(workflow).toContain(`      - uses: ${bun}\n        with:\n          bun-version: 1.4.2\n`)
     expect(workflow).not.toContain("oven-sh/setup-bun@v2")
     // smithers-ci's own Node is set up with the same action, so it is pinned the same way.
+    expect(workflow).not.toContain(nodeAction)
     expect(workflow).not.toContain("actions/setup-node@v4")
     expect(workflow.split(`uses: ${node}`).length - 1).toBe(2)
     // An action no job of the repository uses is written as smithers-ci knows it.
@@ -1910,7 +1940,7 @@ describe("the workspace and workflow", () => {
       ]
     }))
     expect(content(generated, workflowPath)).toContain(
-      `      - uses: actions/setup-node@v4\n        with:\n          node-version: 20\n`
+      `      - uses: ${nodeAction}\n        with:\n          node-version: 20\n`
     )
     expect(content(generated, notesPath)).toContain(
       "- node: ci.yml:test sets it up with no version smithers-ci can read, so its steps run with node 20 (.nvmrc).\n"
@@ -1938,7 +1968,7 @@ describe("the workspace and workflow", () => {
     }))
     const workflow = content(generated, workflowPath)
     expect(workflow).toContain(`      - uses: oven-sh/setup-bun@v2\n      - uses: actions/setup-go@v5\n`)
-    expect(workflow).toContain(`          go-version: >-\n            1.22\n      - uses: actions/setup-node@v4\n`)
+    expect(workflow).toContain(`          go-version: >-\n            1.22\n      - uses: ${nodeAction}\n`)
     expect(workflow).toContain(`          node-version: 18\n`)
     expect(workflow).toContain(`          version: 0.14.0\n`)
     expect(content(generated, notesPath).split("\n").filter((line) => line.startsWith("- "))).toEqual([
@@ -1962,10 +1992,10 @@ describe("the workspace and workflow", () => {
     }))
     expect(second).toEqual(first)
     const steps = ciSteps(content(first, workflowPath))
-    const node = steps.findIndex((step) => step.uses === "actions/setup-node@v4")
+    const node = steps.findIndex((step) => step.uses === nodeAction)
     expect(node).toBeGreaterThanOrEqual(0)
     expect(steps.slice(node, node + 3)).toEqual([
-      { uses: "actions/setup-node@v4", with: { "node-version": 26 } },
+      { uses: nodeAction, with: { "node-version": 26 } },
       {
         name: "Generated files are up to date",
         run: `${launcher} --package=smithers-ci@${releaseVersion} smithers-ci apply --check`
@@ -2253,7 +2283,7 @@ describe("tool versions", () => {
     }))
     const workflow = content(generated, workflowPath)
     expect(workflow).toContain(`          python-version: >-\n            3.12\n`)
-    expect(workflow).toContain("      - uses: pnpm/action-setup@v4\n      - uses: actions/setup-python@v5\n")
+    expect(workflow).toContain(`      - uses: ${pnpmAction}\n      - uses: actions/setup-python@v5\n`)
     expect(workflow).toContain(`# ruby (${file}) has no known setup action.`)
     expect(include(generated)).toEqual([
       { os: "ubuntu-latest", leg: 1, tools: "node 18, python 3.12, ruby 18", "version-node": 18 },

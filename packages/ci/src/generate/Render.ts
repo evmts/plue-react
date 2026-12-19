@@ -204,14 +204,18 @@ export const contentStore = "cas"
 // The limit a baseline step has, which is GitHub's for a job; the build's own default is 30 minutes.
 const stepTimeout = `${stepTimeoutHours}h`
 
+// Use the v4 commits by default, including for the Node that runs the generated-file check.
+const setupNode = "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020"
+const setupPnpm = "pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1"
+
 const setupActions: ReadonlyMap<string, { readonly uses: string; readonly input: string }> = new Map([
   ["biome", { uses: "biomejs/setup-biome@v2", input: "version" }],
   ["bun", { uses: "oven-sh/setup-bun@v2", input: "bun-version" }],
   ["deno", { uses: "denoland/setup-deno@v2", input: "deno-version" }],
   ["go", { uses: "actions/setup-go@v5", input: "go-version" }],
   ["just", { uses: "extractions/setup-just@v3", input: "just-version" }],
-  ["node", { uses: "actions/setup-node@v4", input: "node-version" }],
-  ["pnpm", { uses: "pnpm/action-setup@v4", input: "version" }],
+  ["node", { uses: setupNode, input: "node-version" }],
+  ["pnpm", { uses: setupPnpm, input: "version" }],
   ["python", { uses: "actions/setup-python@v5", input: "python-version" }],
   ["rust", { uses: "dtolnay/rust-toolchain@stable", input: "toolchain" }],
   ["zig", { uses: "mlugg/setup-zig@v2", input: "version" }]
@@ -652,7 +656,13 @@ const step = (entries: ReadonlyArray<Yaml.Entry>, comments: ReadonlyArray<string
  */
 export const actionRefs = (toolchains: ReadonlyArray<Toolchain>): ReadonlyMap<string, string> => {
   const counts = new Map<string, Map<string, number>>()
-  for (const { action } of toolchains) {
+  for (const { action, source } of toolchains) {
+    // The generated Node and pnpm defaults must not outvote the repository's own refs.
+    // Keep other pins, even when the workflow they came from has since been removed.
+    if (
+      source === workflowPath &&
+      (action === "actions/setup-node@v4" || action === "pnpm/action-setup@v4" || action === setupNode || action === setupPnpm)
+    ) continue
     const at = action === undefined ? -1 : action.lastIndexOf("@")
     if (action === undefined || at <= 0) continue
     const name = action.slice(0, at)
@@ -1203,7 +1213,7 @@ const renderWorkflow = (
     // smithers-ci runs on this Node. A repository that sets up its own Node gets its version in the next
     // steps.
     step([
-      Yaml.entry("uses", pinned("actions/setup-node@v4", refs)),
+      Yaml.entry("uses", pinned(setupNode, refs)),
       Yaml.entry("with", Yaml.mapping([Yaml.entry("node-version", 26)]))
     ]),
     upToDate(cache, allowDocker)

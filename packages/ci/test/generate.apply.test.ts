@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { workflowPath, workspacePath } from "../src/generate/Render.ts"
 import { ciSteps } from "./generate/workflow.ts"
 
+const nodeAction = "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020"
 const releaseVersion: string = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version
 const program = fileURLToPath(new URL("../bin/smithers-ci.mjs", import.meta.url))
 const generated = [workflowPath, workspacePath]
@@ -79,11 +80,14 @@ describe("the real program, applied twice", () => {
     // The runner folds YAML lines. Check the actual command, including its version and temporary prefix.
     const workflow = first[workflowPath]
     if (workflow === undefined) throw new Error(`Missing generated workflow at ${workflowPath}`)
+    // A generated workflow from an earlier release must not preserve its own mutable tag.
+    writeFileSync(join(root, workflowPath), workflow.replace(nodeAction, "actions/setup-node@v4"))
+    expect(apply()).toEqual(first)
     const steps = ciSteps(workflow)
-    const node = steps.findIndex((step) => step.uses === "actions/setup-node@v4")
+    const node = steps.findIndex((step) => step.uses === nodeAction)
     expect(node).toBeGreaterThanOrEqual(0)
     expect(steps.slice(node, node + 3)).toEqual([
-      { uses: "actions/setup-node@v4", with: { "node-version": 26 } },
+      { uses: nodeAction, with: { "node-version": 26 } },
       {
         name: "Generated files are up to date",
         run:
