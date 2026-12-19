@@ -1,4 +1,6 @@
 export const definitions = [
+  { id: "wait-for-signal", name: "Wait for signal", label: "Event topic", maxLength: 64, requestLimit: 4096,
+    sample: "build.ready" },
   { id: "human-task", name: "Human task", label: "Issue to triage", maxLength: 480, requestLimit: 4096,
     sample: "Investigate checkout delays" },
   { id: "human-approval", name: "Human approval", label: "Proposed note", maxLength: 480, requestLimit: 4096,

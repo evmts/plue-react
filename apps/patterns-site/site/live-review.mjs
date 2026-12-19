@@ -1,76 +1,50 @@
+import { pendingState } from "./pending-state.mjs"
+import { notifySignal, runSignal } from "./signal-inbox.mjs"
 import { triageForm } from "./triage.mjs"
 import { runLive } from "./live-play.mjs"
 
-// One read/write transaction per change. Two tabs can display the same pending
-// proposal, but only one may settle it. No credentials or workspace IDs persist.
-function reviewState(id, change) {
-  return new Promise((resolve, reject) => {
-    const open = indexedDB.open("smithers.examples.reviews", 1)
-    open.onupgradeneeded = () => open.result.createObjectStore("reviews")
-    open.onerror = () => reject(open.error)
-    open.onsuccess = () => {
-      const db = open.result
-      const tx = db.transaction("reviews", change ? "readwrite" : "readonly")
-      const store = tx.objectStore("reviews")
-      const read = store.get(id)
-      let state, error
-      read.onsuccess = () => {
-        state = read.result ?? {}
-        if (!change) return
-        try {
-          state = change(state)
-          store.put(state, id)
-        } catch (cause) {
-          error = cause
-          tx.abort()
-        }
-      }
-      tx.oncomplete = () => resolve(state)
-      tx.onabort = () => reject(error ?? tx.error)
-      db.close()
-    }
-  })
-}
-
 export async function setupReview(setup, start, input, status, id) {
   const task = id === "human-task"
+  const waiting = id === "wait-for-signal"
+  const label = pending => waiting ? pending ? "Resume wait" : "Start wait"
+    : task ? pending ? "Resume task" : "Start task"
+    : pending ? "Resume review" : "Review note"
   start.disabled = true
   const summary = document.createElement("div")
   summary.className = "review-summary"
   setup.querySelector(".modes").before(summary)
   try {
-    const { pending, note, last } = await reviewState(id)
-    if (pending) {
-      input.value = pending.text
-      input.readOnly = true
-      start.textContent = task ? "Resume task" : "Resume review"
-    } else {
-      input.readOnly = false
-      start.textContent = task ? "Start task" : "Review note"
-    }
+    const { pending, note, last } = await pendingState(id)
+    if (pending) input.value = pending.text
+    input.readOnly = Boolean(pending)
+    start.textContent = label(pending)
     const line = text => {
       const p = document.createElement("p")
       p.textContent = text
       summary.append(p)
     }
-    if (task) {
-      line(pending ? "Task pending on this device. Resume to complete the form."
+    if (task || waiting) {
+      if (waiting) {
+        if (!pending) line("Use a topic like build.ready. This browser keeps one wait until it finishes or you discard it.")
+        else line((pending.event ? "Signal received · " : "Listening · ") + pending.executionId)
+      } else line(pending ? "Task pending on this device. Resume to complete the form."
         : "The issue stays in this browser until the form is completed or discarded.")
       if (pending) {
         const discard = document.createElement("button")
         discard.type = "button"
         discard.className = "btn"
-        discard.textContent = "Discard task"
+        discard.textContent = waiting ? "Discard wait" : "Discard task"
         discard.onclick = async () => {
           try {
-            await reviewState(id, current => {
+            await pendingState(id, current => {
               if (current.pending?.executionId !== pending.executionId) throw stale()
               return {}
             })
             input.readOnly = false
-            start.textContent = "Start task"
+            if (waiting) notifySignal(pending.executionId)
+            start.textContent = label(false)
             summary.replaceChildren()
-            status.textContent = "Task discarded."
+            status.textContent = waiting ? "Wait discarded." : "Task discarded."
           } catch (error) { status.textContent = error.message }
         }
         summary.append(discard)
@@ -89,7 +63,7 @@ export async function setupReview(setup, start, input, status, id) {
         clear.textContent = "Delete local record"
         clear.onclick = async () => {
           try {
-            await reviewState(id, current => {
+            await pendingState(id, current => {
               if (current.pending || current.last?.executionId !== last?.executionId) throw stale()
               return {}
             })
@@ -143,14 +117,18 @@ export async function runReview({ definition, text, mode, dialog, signal, status
   const [prepare, approval, save] = steps
   const id = definition.id
   const engine = await import("./smithers-runtime.mjs")
-  const previous = await reviewState(id)
+  const waiting = id === "wait-for-signal"
+  if (waiting && !/^[A-Za-z][A-Za-z0-9._-]{0,63}$/.test(text)) {
+    throw new Error("Start with a letter. Use letters, digits, dots, hyphens or underscores.")
+  }
+  const previous = await pendingState(id)
   let { pending, note } = previous
   if (!pending) {
     const parked = await engine.runCatalog(id, JSON.stringify({ text }), signal)
     const result = JSON.parse(parked.result)
     if (result.status !== "pending") throw new Error("The review did not pause.")
     pending = { executionId: parked.executionId, digest: result.digest, text }
-    await reviewState(id, current => {
+    await pendingState(id, current => {
       signal.throwIfAborted()
       if (current.pending || current.last?.executionId !== previous.last?.executionId) throw stale()
       return { ...current, pending }
@@ -158,7 +136,7 @@ export async function runReview({ definition, text, mode, dialog, signal, status
   }
   if (pending.text !== text) throw stale()
   const { executionId, digest } = pending
-  const settle = commit => reviewState(id, current => {
+  const settle = commit => pendingState(id, current => {
     signal.throwIfAborted()
     if (current.pending?.executionId !== executionId || current.pending.digest !== digest || current.pending.text !== text) {
       throw stale()
@@ -166,8 +144,14 @@ export async function runReview({ definition, text, mode, dialog, signal, status
     return commit(current)
   })
   const task = id === "human-task"
-  emit({ step: prepare, status: "done", text: (task ? "Task · " : "Review · ") + executionId })
+  emit({ step: prepare, status: "done", text: (waiting ? "Wait · " : task ? "Task · " : "Review · ") + executionId })
   emit({ step: approval, status: "waiting", text: "" })
+  if (waiting) {
+    const receipt = await runSignal({ pending, row: rows.get(approval), status, definition, mode, dialog, signal, settle })
+    emit({ step: approval, status: "done", text: "Received · " + text })
+    emit({ step: save, status: "done", text: receipt.result })
+    return receipt
+  }
   if (task) {
     status.textContent = "Waiting for triage"
     const answer = await triageForm(rows.get(approval), text, mode, engine, signal)

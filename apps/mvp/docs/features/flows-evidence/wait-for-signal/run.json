@@ -1,0 +1,35 @@
+{
+  "flow": "Wait for signal",
+  "status": "Completed · This browser",
+  "events": [
+    {
+      "index": 0,
+      "name": "Start",
+      "status": "done",
+      "text": "build.ready"
+    },
+    {
+      "index": 1,
+      "name": "Subscribe",
+      "status": "done",
+      "text": "Wait · 98b650fa-e0a7-48c8-abcb-0774651a1bb5"
+    },
+    {
+      "index": 2,
+      "name": "Signal inbox",
+      "status": "done",
+      "text": "Received · build.ready"
+    },
+    {
+      "index": 3,
+      "name": "Resume",
+      "status": "done",
+      "text": "{\n  \"topic\": \"build.ready\",\n  \"message\": \"Release candidate 42\"\n}"
+    }
+  ],
+  "receipt": {
+    "host": "browser",
+    "executionId": "98b650fa-e0a7-48c8-abcb-0774651a1bb5",
+    "result": "{\n  \"topic\": \"build.ready\",\n  \"message\": \"Release candidate 42\"\n}"
+  }
+}

@@ -82,6 +82,12 @@ test("Cloud runner downloads and executes the pinned browser artifact and reject
   const triaged = await run(hash, "human-task", JSON.stringify({ text: issue, submission }))
   assert.equal(triaged.executionId, task.executionId)
   assert.deepEqual(JSON.parse(triaged.result), { issue, ...answer })
+  const topic = "build.ready"
+  const wait = await run(hash, "wait-for-signal", JSON.stringify({ text: topic }))
+  const delivery = { executionId: wait.executionId, digest: JSON.parse(wait.result).digest, topic, message: "Done λ" }
+  const signaled = await run(hash, "wait-for-signal", JSON.stringify({ text: topic, delivery }))
+  assert.equal(signaled.executionId, wait.executionId)
+  assert.deepEqual(JSON.parse(signaled.result), { topic, message: delivery.message })
   await assert.rejects(run("0".repeat(64)), /Bundle changed/)
   assert.throws(() => parseExecution({ exitCode: 1, output: "private diagnostic" }), /Cloud execution failed/)
   assert.throws(() => parseExecution({ exitCode: 0, output: "{}", durationMs: 1 }), /Invalid Cloud result/)
@@ -250,4 +256,23 @@ test("Human task · invalid fields cannot answer another issue or produce a type
     assert.equal(receipt.executionId, executionId)
     assert.deepEqual(JSON.parse(receipt.result), { issue: text, ...valid })
   }
+})
+
+test("Wait for signal · only the deferred for this execution and topic resolves", async () => {
+  const run = await exported("Wait for signal", "wait-for-signal")
+  const text = "release_1.ready"
+  const { executionId, result } = await run(JSON.stringify({ text }))
+  const { status, digest } = JSON.parse(result)
+  assert.equal(status, "pending")
+  const delivery = { executionId, digest, topic: text, message: "✓" }
+  const resume = changes => run(JSON.stringify({ text, delivery: { ...delivery, ...changes } }))
+  for (const invalid of [{ topic: "other" }, { executionId: crypto.randomUUID() }, { digest: "bad" }]) {
+    await assert.rejects(resume(invalid), /Unmatched signal/)
+  }
+  await assert.rejects(resume({ message: " " }))
+  await assert.rejects(resume({ message: "x".repeat(481) }))
+  await assert.rejects(run(JSON.stringify({ text: "invalid topic" })))
+  const receipt = await resume({})
+  assert.equal(receipt.executionId, executionId)
+  assert.deepEqual(JSON.parse(receipt.result), { topic: text, message: delivery.message })
 })
