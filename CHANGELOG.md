@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-296 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+297 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -34,6 +34,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 🐛 Bug fixes
 
+- **tui:** keep print replays offline and isolate approval checks ([b95daf36af](https://github.com/smithersai/smithers/commit/b95daf36af8c5217dcfc22c36c4b03e0f047fe4d))
 - **sh:** prepare storage when agents open sandboxes ([d868fe1efe](https://github.com/smithersai/smithers/commit/d868fe1efe2be7aa7deae902a23870ce654a8e99))
 - **sh:** pass the listening hub port to local sandboxes ([05b0006079](https://github.com/smithersai/smithers/commit/05b000607913e131ebafbefb0d93cc8e3c22bece))
 - **swebench:** invoke fixture scripts through Bash on Windows ([833bf1e8b9](https://github.com/smithersai/smithers/commit/833bf1e8b9dbc952a9132811ec27a8414636c796))
