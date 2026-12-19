@@ -661,7 +661,8 @@ export const actionRefs = (toolchains: ReadonlyArray<Toolchain>): ReadonlyMap<st
     // Keep other pins, even when the workflow they came from has since been removed.
     if (
       source === workflowPath &&
-      (action === "actions/setup-node@v4" || action === "pnpm/action-setup@v4" || action === setupNode || action === setupPnpm)
+      (action === "actions/setup-node@v4" || action === "pnpm/action-setup@v4" || action === setupNode ||
+        action === setupPnpm)
     ) continue
     const at = action === undefined ? -1 : action.lastIndexOf("@")
     if (action === undefined || at <= 0) continue

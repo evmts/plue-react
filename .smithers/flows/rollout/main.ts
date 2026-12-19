@@ -3,7 +3,7 @@ import { isAbsolute, resolve, sep } from "node:path"
 import { pathToFileURL } from "node:url"
 import { cursor, drain, enqueue, exclusive } from "./delivery.ts"
 import { type Production, production } from "./production.ts"
-import { approved, propose, review } from "./proposal.ts"
+import { approved, draft, propose, review } from "./proposal.ts"
 import { assertHistory, fetchMain } from "./source.ts"
 
 async function main() {
@@ -14,8 +14,11 @@ async function main() {
     process.stdout.write(JSON.stringify({ tip, proposal: propose(root, value, tip) ?? null }, null, 2) + "\n")
     return
   }
-  if (!value || !isAbsolute(value) || !adapter || !["init", "once"].includes(mode ?? "")) {
-    throw new Error("Usage: plan BASE_SHA | init /state BASE_SHA | once /state /private/host.mjs")
+  if (
+    !value || !isAbsolute(value) ||
+    (mode === "review" ? adapter !== undefined : !adapter || !["init", "once"].includes(mode ?? ""))
+  ) {
+    throw new Error("Usage: plan BASE_SHA | init /state BASE_SHA | review /state | once /state /private/host.mjs")
   }
   process.umask(0o077)
   mkdirSync(value, { recursive: true })
@@ -25,6 +28,13 @@ async function main() {
   await exclusive(state, async (db) => {
     const previous = cursor(db)
     const tip = fetchMain(root)
+    if (mode === "review") {
+      if (!previous) throw new Error("Missing explicit delivery baseline")
+      const result = await draft(root, state, previous, tip, db)
+      process.stdout.write(JSON.stringify({ tip, result }) + "\n")
+      return
+    }
+    if (!adapter) throw new Error("Missing baseline or adapter")
     if (mode === "init") {
       if (previous) throw new Error("Delivery cursor already initialized")
       assertHistory(root, adapter, tip)

@@ -1024,7 +1024,10 @@ describe("contract changes, fourth round: what is CI, and splitting a step", () 
       { job: prepare.id, reasons: unsupported },
       {
         job: verify.id,
-        reasons: [{ feature: Inventory.needsLeftOut, detail: "ci.yml:verify needs ci.yml:prepare, which is not replayed" }]
+        reasons: [{
+          feature: Inventory.needsLeftOut,
+          detail: "ci.yml:verify needs ci.yml:prepare, which is not replayed"
+        }]
       },
       { job: test.id, reasons: unsupported }
     ])

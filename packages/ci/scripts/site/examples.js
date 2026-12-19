@@ -56,6 +56,6 @@ for (const replay of document.querySelectorAll(".replay-columns")) {
   }, { threshold: 0.5 })
   observer.observe(replay)
   motion.addEventListener("change", () => {
-    if (motion.matches) replay.getAnimations({ subtree: true }).forEach(animation => animation.cancel())
+    if (motion.matches) replay.getAnimations({ subtree: true }).forEach((animation) => animation.cancel())
   })
 }

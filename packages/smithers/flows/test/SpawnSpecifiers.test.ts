@@ -240,7 +240,7 @@ console.log(JSON.stringify({ text: readFileSync(0, "utf8") }))`
     try {
       vi.resetModules()
       const reader = await import("./SpawnSpecifiers.ts")
-      expect(reader.bindsSpawningModule('import "node:child_process"', "some file.vibe")).toBe(true)
+      expect(reader.bindsSpawningModule("import \"node:child_process\"", "some file.vibe")).toBe(true)
     } finally {
       vi.unstubAllEnvs()
       vi.resetModules()
