@@ -1,0 +1,41 @@
+{
+  "flow": "Human approval",
+  "status": "Completed · This browser",
+  "events": [
+    {
+      "index": 0,
+      "name": "Start",
+      "status": "done",
+      "text": "Friday release notes are ready for review."
+    },
+    {
+      "index": 1,
+      "name": "Prepare review",
+      "status": "done",
+      "text": "Review · 41728981-a56a-411b-8547-52886fd1b87a"
+    },
+    {
+      "index": 2,
+      "name": "Human approval",
+      "status": "done",
+      "text": "approved · Reviewed on this device"
+    },
+    {
+      "index": 3,
+      "name": "Local note",
+      "status": "done",
+      "text": "Approved · saved in this browser\nFriday release notes are ready for review."
+    }
+  ],
+  "receipt": {
+    "host": "browser",
+    "executionId": "41728981-a56a-411b-8547-52886fd1b87a",
+    "result": "Approved · saved in this browser\nFriday release notes are ready for review.",
+    "decision": {
+      "status": "approved",
+      "digest": "e41a2c4ba0aeaea4d764f208487d9c48a34c71aaad6f36ff080bc8c9a886fd12",
+      "comment": "Reviewed on this device",
+      "executionId": "41728981-a56a-411b-8547-52886fd1b87a"
+    }
+  }
+}

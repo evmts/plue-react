@@ -234,3 +234,30 @@ Reader released once
 [Desktop](flows-evidence/try-catch-finally/browser.png) ·
 [Mobile](flows-evidence/try-catch-finally/mobile.png) ·
 [Cloud setup](flows-evidence/try-catch-finally/cloud.png)
+
+## [Human approval](https://flows.smithers.sh/?pattern=human-approval)
+
+Smithers parks on a HumanTask confirmation. This browser stores the exact proposal and execution ID in IndexedDB. Review can continue after closing Play or reloading. An approval replaces one local note, while a denial leaves the previous note in place. Concurrent or stale answers cannot overwrite a later review. Smithers Cloud replays the same parked task with the decision before the browser commits a note.
+
+Choose Play, then Review note. Add a comment and choose Approve and save. Run again to review a replacement, deny it and check that the prior note remains. Delete local record clears the note and the latest decision. Pending proposals stay in this browser until resolved. Only use sample data on a shared device.
+
+With Cloud selected, the browser parks the task locally first. After a decision, the workspace runs the same task under the original execution ID and answers it. Only the browser has access to the note. The CLI and exported TypeScript produce the decision receipt without modifying browser storage.
+
+```sh
+node --input-type=module <<'JS'
+import { runCatalog } from "./site/smithers-runtime.mjs"
+const text = "Friday release notes are ready for review."
+const execute = data => runCatalog("human-approval", JSON.stringify(data))
+const { executionId, result } = await execute({ text })
+const { digest, status } = JSON.parse(result)
+console.log(executionId, status)
+console.log(await execute({ text, decision: { executionId, digest, approved: false, comment: "Please revise" } }))
+JS
+```
+
+[Pending review](flows-evidence/human-approval/pending.png)
+
+[Browser receipt](flows-evidence/human-approval/run.json) ·
+[Desktop](flows-evidence/human-approval/browser.png) ·
+[Mobile](flows-evidence/human-approval/mobile.png) ·
+[Cloud setup](flows-evidence/human-approval/cloud.png)

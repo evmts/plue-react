@@ -65,6 +65,16 @@ test("Cloud runner downloads and executes the pinned browser artifact and reject
   assert.equal(OptionalStepReceipt.result, "28 UTF-8 bytes\nJSON object · 2 keys")
   const TryCatchFinallyReceipt = await run(hash, "try-catch-finally", "Caf%C3%A9%20%ZZ")
   assert.equal(TryCatchFinallyReceipt.result, "Recovered · kept original: Caf%C3%A9%20%ZZ\nReader released once")
+  const text = "Approve $HOME ' λ"
+  const review = await run(hash, "human-approval", JSON.stringify({ text }))
+  const { status, digest } = JSON.parse(review.result)
+  assert.equal(status, "pending")
+  for (const approved of [false, true]) {
+    const decision = { digest, executionId: review.executionId, approved, comment: "Signed off" }
+    const resumed = await run(hash, "human-approval", JSON.stringify({ text, decision }))
+    assert.equal(resumed.executionId, review.executionId)
+    assert.deepEqual(JSON.parse(resumed.result), { status: approved ? "approved" : "denied", digest, comment: decision.comment })
+  }
   await assert.rejects(run("0".repeat(64)), /Bundle changed/)
   assert.throws(() => parseExecution({ exitCode: 1, output: "private diagnostic" }), /Cloud execution failed/)
   assert.throws(() => parseExecution({ exitCode: 0, output: "{}", durationMs: 1 }), /Invalid Cloud result/)
@@ -194,4 +204,21 @@ test("Try / Catch / Finally · valid, malformed and concurrent inputs release se
   for (const r of receipts) assert.match(r.result, /\nReader released once$/)
   assert.equal(new Set(receipts.map(r => r.executionId)).size, inputs.length)
   await assert.rejects(run("X".repeat(2049)))
+})
+
+test("Human approval · the exported task suspends and binds the answer to the text and execution", async () => {
+  const run = await exported("Human approval", "human-approval")
+  const text = "∆ release\n\n"
+  const receipt = await run(JSON.stringify({ text }))
+  const { status, digest } = JSON.parse(receipt.result)
+  assert.equal(status, "pending")
+  const decision = { executionId: receipt.executionId, digest, approved: false, comment: "Please revise" }
+  const reply = await run(JSON.stringify({ text, decision }))
+  assert.equal(reply.executionId, receipt.executionId)
+  assert.deepEqual(JSON.parse(reply.result), { status: "denied", digest, comment: "Please revise" })
+  await assert.rejects(run(JSON.stringify({ text: text.trim(), decision })), /different proposal/)
+  await assert.rejects(run(JSON.stringify({ text, decision: { ...decision, executionId: crypto.randomUUID() } })), /different proposal/)
+  await assert.rejects(run(JSON.stringify({ text, decision: { ...decision, approved: "false" } })))
+  await assert.rejects(run(JSON.stringify({ text, decision: { ...decision, comment: "a".repeat(129) } })))
+  for (const invalid of [" ", "a".repeat(481)]) await assert.rejects(run(JSON.stringify({ text: invalid })))
 })

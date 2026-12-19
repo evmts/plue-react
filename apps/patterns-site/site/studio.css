@@ -634,6 +634,15 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
 #trace details > .question { max-height: none }
 #trace .question p { max-height: 32dvh }
 #trace .question textarea { display: block }
+#trace .review-note { white-space: normal; overflow: visible }
+#trace .review-note > p:first-of-type, .review-summary {
+  background: var(--paper); border: 1px solid var(--line); border-radius: 9px; padding: 12px
+}
+.review-summary { display: grid; gap: 8px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere }
+.review-summary p { margin: 0 }
+.review-summary .btn { justify-self: start }
+#trace .review-note label { display: block; margin-top: 14px }
+#trace .review-note textarea { min-height: 60px }
 
 /* Library facets, tags and link actions */
 #guide .facets {

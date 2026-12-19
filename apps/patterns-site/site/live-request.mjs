@@ -1,4 +1,6 @@
 export const definitions = [
+  { id: "human-approval", name: "Human approval", label: "Proposed note", maxLength: 480, requestLimit: 4096,
+    sample: "Friday release notes are ready for review." },
   { id: "simple-workflow", name: "Simple workflow", label: "Name", maxLength: 256 },
   { id: "race-first-to-settle", name: "Race (first to settle)", label: "Text to compress", maxLength: 1024 },
   { id: "hedging-first-to-succeed", name: "Hedging (first to succeed)", label: "Base64 archive", maxLength: 4608,
@@ -23,7 +25,7 @@ export const definitions = [
 
 export function liveRequest(id, input) {
   const item = definitions.find(entry => entry.id === id)
-  if (!item || typeof input !== "string" || !input.trim() || input.length > item.maxLength) {
+  if (!item || typeof input !== "string" || !input.trim() || input.length > (item.requestLimit ?? item.maxLength)) {
     throw new Error("Invalid flow or input.")
   }
   return { id, input: id === "simple-workflow" ? input.trim() : input }
