@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-222 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+223 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -35,6 +35,10 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 - stream workspace downloads through the tar 8 input API ([63745e7661](https://github.com/smithersai/smithers/commit/63745e76612d33ca58dac325d10d8720f53ffd1d))
 - keep the CI declaration compiler and VibeLang plugins on 0.0.13 ([21fb75b9c6](https://github.com/smithersai/smithers/commit/21fb75b9c6bd796233d779d1b486e4a0ca78a748))
 - require the patched Node 26.15.1 toolchain and release smoke runtime ([6a74b1dbad](https://github.com/smithersai/smithers/commit/6a74b1dbad9319ea82da04a38221e810f3099c5d))
+
+### ⚡ Performance
+
+- **build:** bound parallel cache accounting and clean up only failed writes ([5037a3cad7](https://github.com/smithersai/smithers/commit/5037a3cad7f22766c22ffda33fe7c5f6670ed051))
 
 ### 📝 Documentation
 
