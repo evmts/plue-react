@@ -24,7 +24,10 @@ import { commit, node, program, project, removeProjects, run, write } from "./pr
 
 const scratch: Array<string> = []
 const temporary = (): string => {
-  const directory = mkdtempSync(join(tmpdir(), "smithers-ci-clean-tree-"))
+  // The generated CI uses the default machine socket under HOME. A macOS runner's
+  // TMPDIR alone can consume most of the 103-byte socket path budget.
+  const base = process.platform === "darwin" ? "/private/tmp" : tmpdir()
+  const directory = mkdtempSync(join(base, "smithers-ci-clean-tree-"))
   scratch.push(directory)
   return directory
 }

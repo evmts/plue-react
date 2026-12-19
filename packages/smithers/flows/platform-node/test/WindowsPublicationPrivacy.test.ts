@@ -40,7 +40,9 @@ describe("owner-private publication", () => {
           expect(yield* Effect.promise(() => readFile(file, "utf8"))).toBe("first\nsecond\n")
           assertPrivatePath(file)
           const broad = join(root, "broad")
-          yield* Effect.promise(() => writeFile(broad, "retained", { mode: 0o644 }))
+          yield* Effect.promise(() => writeFile(broad, "retained"))
+          // Creation respects umask. Set the fixture's intended mode even under 0077.
+          if (process.platform !== "win32") yield* Effect.promise(() => chmod(broad, 0o644))
           expect((yield* Effect.exit(owner.append(broad, "secret")))._tag).toBe("Failure")
           expect(yield* Effect.promise(() => readFile(broad, "utf8"))).toBe("retained")
           expect((yield* Effect.exit(owner.append(join(root, "missing", "turns"), "secret")))._tag).toBe("Failure")

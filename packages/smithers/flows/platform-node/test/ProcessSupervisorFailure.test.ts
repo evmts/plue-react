@@ -613,6 +613,35 @@ describe("failed process preparation", () => {
     }
   })
 
+  it.skipIf(process.platform === "win32")("uses only short private macOS replay roots for native sockets", () => {
+    // Stop at allocation so this also checks the macOS choice on Linux, without
+    // creating directories or opening a socket on the simulated platform.
+    const platform = Object.getOwnPropertyDescriptor(process, "platform")!
+    const previous = process.env.TMPDIR
+    const replay = "/private/tmp/smithers-ci-A1b2C3"
+    const observed: Array<string> = []
+    const stop = new Error("observed prefix")
+    const native = {
+      ...Supervisor.controlNative,
+      mkdtemp: ((prefix: string) => {
+        observed.push(prefix)
+        throw stop
+      }) as typeof Fs.mkdtempSync
+    }
+    try {
+      for (const [host, tmp] of [["linux", replay], ["darwin", replay + "-long"], ["darwin", replay]] as const) {
+        Object.defineProperty(process, "platform", { ...platform, value: host })
+        process.env.TMPDIR = tmp
+        expect(() => new Supervisor.Control("native", 1000, native)).toThrow(stop)
+      }
+    } finally {
+      Object.defineProperty(process, "platform", platform)
+      if (previous === undefined) delete process.env.TMPDIR
+      else process.env.TMPDIR = previous
+    }
+    expect(observed).toEqual(["/tmp/sm-p-", "/tmp/sm-p-", replay + "/sm-p-"])
+  })
+
   for (const transport of ["native", "tls"] as const) {
     for (const step of ["directory", "permissions", "server", "request-server", "listening"] as const) {
       it.skipIf(process.platform === "win32" && transport === "native")(

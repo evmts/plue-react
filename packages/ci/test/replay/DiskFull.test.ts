@@ -51,7 +51,7 @@ const replay = async (
   root: string,
   commits: number,
   free: number,
-  counted: ReadonlyArray<string>,
+  counted: ReadonlyArray<string> | ((sampled: number) => boolean),
   jobs = 2,
   taken: (since: (way: string) => number | undefined) => number = () => 0,
   trial = false,
@@ -59,6 +59,7 @@ const replay = async (
 ): Promise<Outcome> => {
   const said: Array<string> = []
   const folders: Array<string> = []
+  let sampled = 0
   let way = ""
   // When each way was first said to start.
   const started = new Map<string, number>()
@@ -79,7 +80,14 @@ const replay = async (
         })
     }),
     Layer.succeed(WorkDirectory, { at: (directory) => Effect.sync(() => void folders.push(directory)) }),
-    smallDisk(free, () => counted.includes(way), () => taken((name) => started.get(name)))
+    smallDisk(
+      free,
+      () => typeof counted === "function" ? counted(sampled) : counted.includes(way),
+      () => taken((name) => started.get(name)),
+      (bytes) => {
+        sampled = bytes
+      }
+    )
   )
   const start = Date.now()
   const result = await Effect.runPromise(
@@ -181,7 +189,10 @@ describe("a replay on a disk its jobs would fill", () => {
     const step = `if [ "$(git log -1 --format=%s)" = two ]; then ${ballast(7000)}; sleep 600; fi`
     const root = track(makeSmallRepository([job("grow", step)]))
     commitTwo(root)
-    const { result, ms } = await replay(root, 2, gb(9), ["baseline", "normal"])
+    // The emergency stops the job immediately, so its files can disappear before
+    // the independent allocation sampler sees them. Charge this disk only once
+    // the sampler has measured the real ballast. The stop must retain that peak.
+    const { result, ms } = await replay(root, 2, gb(9), (sampled) => sampled === gb(7))
     const report = result as ReplayReport
     expect(report.commits.map((commit) => commit.baseline.ok)).toEqual([true])
     expect(report.stopped).toMatch(stoppedHere)

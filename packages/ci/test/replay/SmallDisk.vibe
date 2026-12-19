@@ -25,14 +25,22 @@ export const ballastScale = 1_000_000
  * A 100 GB disk, which leaves 5 GB free, with `free` bytes free before the replay writes anything. Each byte of a
  * file named `ballast` under the replay's folder takes a megabyte of it while `counting` says so, and is all a
  * replay holds there. `taken` is what else fills it, as another program does, at each moment.
+ * `sampled` lets a test schedule a change in free space after an allocation has actually been measured.
  */
-export const smallDisk = (free: number, counting: () => boolean, taken: () => number = () => 0) =>
+export const smallDisk = (
+  free: number,
+  counting: () => boolean,
+  taken: () => number = () => 0,
+  sampled?: (bytes: number) => void
+) =>
   Layer.succeed(DiskSpace, {
     effect space(path: string) {
       const ballast = counting() ? try promise(() => ballastUnder(path)) : 0
       return { free: free - ballast * ballastScale - taken(), total: 100 * gigabyte }
     },
     effect held(path: string) {
-      return (try promise(() => ballastUnder(path))) * ballastScale
+      const bytes = (try promise(() => ballastUnder(path))) * ballastScale
+      sampled?.(bytes)
+      return bytes
     }
   })

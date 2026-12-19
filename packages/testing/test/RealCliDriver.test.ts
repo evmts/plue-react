@@ -53,6 +53,11 @@ describe("isolated real CLI driver", () => {
       expect(output.env.XDG_CONFIG_HOME).toBe(`${value.driver.home}/config`)
       const allowedKeys = new Set(Object.keys(value.driver.env))
       if (process.platform === "win32") allowedKeys.add("SystemRoot")
+      // CoreFoundation can add this even when Node starts with an empty environment.
+      if (process.platform === "darwin" && Object.hasOwn(output.env, "__CF_USER_TEXT_ENCODING")) {
+        expect(output.env.__CF_USER_TEXT_ENCODING).toMatch(/^0x[0-9a-f]+:0x[0-9a-f]+:0x[0-9a-f]+$/i)
+        allowedKeys.add("__CF_USER_TEXT_ENCODING")
+      }
       expect(Object.keys(output.env).filter((key) => !allowedKeys.has(key))).toEqual([])
     } finally {
       if (previous === undefined) delete process.env.SMTHRS_AMBIENT_MARKER
