@@ -107,9 +107,13 @@ const primitives = {
       raw: use("Decoder", "Decode the archive as raw deflate.", "deflate-raw")
     }, "Keep the first successful UTF-8 decode within 3072 bytes. Stop the remaining attempts."),
     result("First success", "Return the recovered text verbatim.")),
-  "Quorum (k-of-n join)": input("A decision requiring k-of-n independent confirmations.",
-    parallelWork("Quorum lanes", ["Lane 1", "Lane 2", "Lane 3"], "Evaluate the request independently and return a typed verdict."),
-    result("Quorum result", "Proceed once two of three lanes succeed; fail early if quorum becomes impossible.")),
+  "Quorum (k-of-n join)": input("Provide a millisecond limit and three sets of observed latencies.",
+    together("Quorum lanes", {
+      A: use("p95", "Check the nearest-rank p95 of A against limitMs.", "Sample A"),
+      B: use("p95", "Check the nearest-rank p95 of B against limitMs.", "Sample B"),
+      C: use("p95", "Check the nearest-rank p95 of C against limitMs.", "Sample C")
+    }, "Settle on two passing sets. Stop if two fail."),
+    result("Quorum result", "Report the two qualifying readings and sample counts.")),
   "Priority & concurrency scheduling": input("Ready work items with priorities and concurrency caps.",
     task("Schedule", "Order items by lexical priority while capping concurrent step and agent slots."),
     parallelWork("Scheduled lanes", ["High", "Normal"], "Execute only the items assigned to your priority lane within the concurrency cap."), report()),

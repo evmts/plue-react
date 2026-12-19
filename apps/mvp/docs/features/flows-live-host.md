@@ -96,3 +96,25 @@ printf %s 'hello' | node run-catalog.mjs race-first-to-settle |
 [Desktop](flows-evidence/hedging-first-to-succeed/browser.png) ·
 [Mobile](flows-evidence/hedging-first-to-succeed/mobile.png) ·
 [Cloud setup](flows-evidence/hedging-first-to-succeed/cloud.png)
+
+## Decide a latency quorum
+
+Open [Quorum](https://flows.smithers.sh/?pattern=quorum-k-of-n-join).
+Paste a JSON object with `limitMs` and three sample arrays named `A`, `B`
+and `C`. Each array holds 1–500 nonnegative latency measurements in
+milliseconds. The whole input must fit in 4,096 characters.
+
+Each action sorts one array and compares the nearest-rank 95th percentile
+with the inclusive limit. The plan returns two qualifying readings as soon
+as they are available. Two breaches make a quorum impossible. This example
+evaluates supplied measurements and makes no network probes.
+
+```sh
+printf %s '{"limitMs":100,"A":[120,80,90],"B":[60,50,75],"C":[90,87,82]}' |
+  node run-catalog.mjs quorum-k-of-n-join
+```
+
+[Browser receipt](flows-evidence/quorum-k-of-n-join/run.json) ·
+[Desktop](flows-evidence/quorum-k-of-n-join/browser.png) ·
+[Mobile](flows-evidence/quorum-k-of-n-join/mobile.png) ·
+[Cloud setup](flows-evidence/quorum-k-of-n-join/cloud.png)
