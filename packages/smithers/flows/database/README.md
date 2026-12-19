@@ -154,3 +154,7 @@ and cancellation scenarios, including opening a Node-created database in Bun and
 vice versa. A browser-safe import alone does not prove durable browser execution.
 
 Test fixtures can use `TestSchemas.schemaName(prefix)` from the root export for an ASCII `<prefix>_<epoch-seconds>_<32 hex>` identity, at most 63 bytes. Hyphens in caller prefixes normalize to underscores before truncation; the generated name always matches the reaper’s exact pattern. A timestamped `SMITHERS_POSTGRES_SCHEMA` preserves that timestamp and random suffix when selecting each store, using its sanitized basename as the prefix (lowercase ASCII, at most 19 characters; other names are refused). Legacy configured prefixes keep their existing mapping. Repository Vitest bootstrap reaps only local fixtures older than two hours, skips locked relations, and bounds cleanup; scope finalizers still own normal teardown.
+
+### Reading storage test failures
+
+Look for `Storage matrix failed` at the end of the build log. Each line identifies SQLite, PostgreSQL or the merge step. Coverage runs list up to five failed test files per backend when Vitest writes its report. A missing file list can mean the process exited before reporting. The merge can repeat a backend failure, so check the backend first. Temporary reports are removed with the test workspace.

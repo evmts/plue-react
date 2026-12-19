@@ -50,7 +50,7 @@ for (const [fails, preserve] of [[false, false], [true, false], [false, true]]) 
       writeFileSync(
         join(root, "case.test.js"),
         `import { test, expect } from 'vitest'; import {value} from './value.js'; test('matrix', () => expect(value).toBe(${
-          fails ? 2 : 1
+          fails ? "(process.env.SMITHERS_TEST_PG_URL ? 2 : 1)" : 1
         }));`
       )
       // Deliberately no globalSetup: Vitest's mergeReports never initializes it.
@@ -85,7 +85,13 @@ for (const [fails, preserve] of [[false, false], [true, false], [false, true]]) 
       assert.match(result.stdout, /Storage matrix: sqlite/)
       assert.match(result.stdout, /Storage matrix: postgres/)
       if (preserve) assert.equal(existsSync(join(root, "published", "coverage-final.json")), true)
-      if (fails) assert.match(result.stdout + result.stderr, /expected 1 to be 2/)
+      if (fails) {
+        assert.match(result.stdout + result.stderr, /expected 1 to be 2/)
+        // The build transcript retains the last 80 lines after truncation.
+        const tail = result.stderr.trim().split("\n").slice(-80).join("\n")
+        assert.match(tail, /Storage matrix failed \(postgres\) — case\.test\.js/)
+        assert.doesNotMatch(tail, /Storage matrix failed \(sqlite\)/)
+      }
       assert.deepEqual(readdirSync(scratch), [], "the real merge must write inside the matrix's cleanup scope")
     } finally {
       rmSync(root, { recursive: true, force: true })

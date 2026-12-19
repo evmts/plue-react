@@ -1,10 +1,10 @@
 /** Run an owning package's existing suite on SQLite and a real PostgreSQL server. */
 import { spawn, spawnSync } from "node:child_process"
 import { randomBytes } from "node:crypto"
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { createServer } from "node:net"
 import { tmpdir, userInfo } from "node:os"
-import { join } from "node:path"
+import { join, relative } from "node:path"
 
 const children = new Set()
 let interrupted
@@ -41,6 +41,26 @@ const port = () => new Promise((resolve, reject) => {
     server.close((error) => error ? reject(error) : resolve(value))
   })
 })
+// The build log can omit everything between the first 200 and last 80 lines.
+// Keep failed files with their backend, without printing assertion data or test titles.
+const failedFiles = async (report) => {
+  if (!report) return ""
+  try {
+    const { testResults } = JSON.parse(await readFile(report, "utf8"))
+    const failed = testResults.filter((test) => test.status === "failed")
+    const files = failed
+      .map((test) => relative(process.cwd(), test.name).replaceAll("\\", "/"))
+      .filter((name) => /^[a-zA-Z0-9_./@ \[\]-]{1,160}$/.test(name) && !name.split("/").includes(".."))
+      .slice(0, 5)
+    if (!failed.length) return ""
+    if (!files.length) return ` — ${failed.length} failed file(s), paths omitted`
+    const other = failed.length - files.length
+    return " — " + files.join(", ") + (other ? ` (+${other} more)` : "")
+  } catch {
+    // A worker can exit before writing its report. Preserve the original failure.
+    return ""
+  }
+}
 let directory
 let data
 let reports
@@ -91,10 +111,13 @@ try {
   const coverage = !process.argv.includes("--coverage.enabled=false")
   if (coverage) reports = await mkdtemp(join(tmpdir(), "smithers-sql-reports-"))
 
+  const summary = []
   for (const backend of ["sqlite", "postgres"]) {
+    const report = coverage ? join(reports, backend + ".json") : undefined
     console.log(`\nStorage matrix: ${backend}\n`)
     try {
       await run(process.execPath, coverage ? [...args,
+        "--reporter=json", `--outputFile.json=${report}`,
         "--reporter=default", "--reporter=blob", `--outputFile.blob=${join(reports, "blobs", backend + ".json")}`,
         `--coverage.reportsDirectory=${join(reports, "coverage-" + backend)}`,
         ...coverageParts.map((part) => `--coverage.thresholds.${part}=0`)
@@ -103,15 +126,21 @@ try {
         SMITHERS_BACKEND: "sqlite",
         ...(backend === "postgres" ? { SMITHERS_TEST_PG_URL: url } : {})
       })
-    } catch (error) { failures.push(error) }
+    } catch (error) {
+      failures.push(error)
+      summary.push(`Storage matrix failed (${backend})${await failedFiles(report)}`)
+    }
   }
   if (coverage) {
     try {
       await run(process.execPath, [args[0], `--merge-reports=${join(reports, "blobs")}`, ...coverageOptions, "--coverage.enabled=true",
         `--coverage.reportsDirectory=${publishedReports ?? join(reports, "merged")}`], environment)
-    } catch (error) { failures.push(error) }
+    } catch (error) {
+      failures.push(error)
+      summary.push("Storage matrix failed (merge)")
+    }
   }
-  if (failures.length) throw new AggregateError(failures, "Storage matrix failed")
+  if (failures.length) throw new AggregateError(failures, summary.join("\n"))
 } catch (error) {
   if (!interrupted) throw error
 } finally {
