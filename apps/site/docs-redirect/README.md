@@ -23,8 +23,9 @@ https://flows.smithers.sh/
 | Unit and workerd tests | `src/docsRedirect.test.ts`, `src/docsRedirect.workerd.test.ts` |
 | Live acceptance probe (12 URLs: 301, exact Location, target 200) | `node apps/site/docs-redirect/scripts/probe.mjs` |
 
-It lives beside the site in `apps/site/docs-redirect` and deploys on its own; no
-workflow deploys it. It moved here from the retired `apps/server` on 2026-10-21.
+The redirect Worker deploys independently of the site through the
+[deployment PR controller](../../../.smithers/flows/rollout/delivery.md).
+It moved here from the retired `apps/server` on 2026-10-21.
 
 ## Design
 
