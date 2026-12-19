@@ -1,7 +1,8 @@
 import assert from "node:assert/strict"
 import { spawnSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { join, resolve } from "node:path"
+import { mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { isAbsolute, join, relative, resolve, sep } from "node:path"
 import { test } from "node:test"
 import { createVitest } from "vitest/node"
 
@@ -24,14 +25,15 @@ const wedged = (pids, detached) => `
 
 for (const detached of [false, true]) {
   test(`a run kills the ${detached ? "detached " : ""}child of a worker Vitest had to SIGKILL`, async () => {
-    const parent = resolve(".cache")
-    mkdirSync(parent, { recursive: true })
-    const root = mkdtempSync(join(parent, "vitest-orphan-"))
+    const root = mkdtempSync(join(realpathSync(tmpdir()), "vitest-orphan-"))
     const pids = join(root, "child.pid")
     const previousExitCode = process.exitCode
     let runner
     let child
     try {
+      const path = relative(realpathSync(new URL("../../../", import.meta.url)), realpathSync(root))
+      assert.ok(path === ".." || path.startsWith(`..${sep}`) || isAbsolute(path), "test fixtures must stay outside workspace discovery")
+      symlinkSync(resolve("node_modules"), join(root, "node_modules"), "junction")
       writeFileSync(join(root, "case.test.js"), wedged(pids, detached))
       runner = await createVitest("test", {
         config: false,
