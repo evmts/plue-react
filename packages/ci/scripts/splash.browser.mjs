@@ -41,28 +41,32 @@ test("Effect UI renders the public docs, matching copy and reachable local links
   assert.match(prompt, /Report cache hits.*baseline\.counts.*normal\.counts.*warmup/)
   assert.match(prompt, /missing counts as unknown.*zero/)
   assert.match(prompt, /Keep the raw JSON outside the checkout/)
-  const replay = prompt.match(/npx --yes (smithers-ci@[^ ]+) --commits 10 --json\b/)
-  assert.ok(replay)
-  const inventory = "npx --yes " + replay[1] + " inventory"
-  const stages = ["If tests require secrets, stop before setup", inventory, "Install only", replay[0]]
+  const install = 'npm install --no-audit --no-fund --prefix "$tool" "smithers-ci@$preview"'
+  const bin = '"$tool/node_modules/smithers-ci/bin/smithers-ci.mjs"'
+  const stages = [
+    "If tests require secrets, stop before setup",
+    "npm view smithers-ci@next version",
+    'npm view "smithers-ci@$preview" engines.node',
+    install,
+    '"$launcher" "$cli" --version',
+    '"$launcher" "$cli" inventory --json',
+    "Install only",
+    '"$launcher" "$cli" --commits 10 --json'
+  ]
   for (const [i, stage] of stages.entries()) {
     assert.ok(prompt.includes(stage), stage)
     if (i) assert.ok(prompt.indexOf(stages[i - 1]) < prompt.indexOf(stage), stage)
   }
-  assert.match(prompt, /EBADDEVENGINES for pnpm, replace npx --yes with pnpm dlx in both commands/)
+  assert.doesNotMatch(prompt, /smithers-ci@(?!next\b|\$preview\b)|Node(?:\.js)? (?:v?\d+)/i)
+  assert.ok(prompt.includes("cli=" + bin))
+  assert.match(prompt, /job’s Node and package manager first on PATH.*separate environments.*matrix rows/)
   const quickstart = pages.get("docs/getting-started/quickstart.html")
-  for (const command of [inventory, replay[0]]) {
-    const pnpm = command.replace("npx --yes", "pnpm dlx")
-    assert.ok(quickstart.includes(pnpm), pnpm)
+  const manual = quickstart.match(/npx --yes (smithers-ci@\d+[^ ]*) inventory/)[1]
+  for (const args of ["inventory", "--commits 10 --json"]) {
+    assert.ok(quickstart.includes("pnpm dlx " + manual + " " + args))
+    assert.ok(quickstart.includes("npx --yes " + manual + " " + args))
   }
-  const install = 'npm install --no-audit --no-fund --prefix "$tool" ' + replay[1]
-  const bin = '"$tool/node_modules/smithers-ci/bin/smithers-ci.mjs"'
-  assert.match(prompt, /workspace override.*temporary directory \$tool outside the repo/)
-  assert.ok(prompt.includes(install) && prompt.indexOf(install) < prompt.indexOf(inventory))
-  assert.match(prompt, /absolute path to Node \d+\.\d+\.\d+ followed by /)
-  assert.ok(prompt.includes(" followed by " + bin))
-  assert.match(prompt, /job’s Node first on PATH if one version fits all selected jobs/)
-  assert.ok(quickstart.includes('(cd "$tool" &amp;&amp; ' + install + ')'))
+  assert.ok(quickstart.includes('(cd "$tool" &amp;&amp; ' + install.replace('"smithers-ci@$preview"', manual) + ')'))
   assert.ok(quickstart.includes("cli=" + bin))
   for (const args of ["inventory", "--commits 10 --json"]) {
     assert.ok(quickstart.includes('"$launcher" "$cli" ' + args))
@@ -76,7 +80,7 @@ test("Effect UI renders the public docs, matching copy and reachable local links
   assert.ok(quickstart.includes("A low-space stop returns exit code 4."))
   assert.match(prompt, /dependencies, reusable workflows, containers and services/)
   assert.match(prompt, /optional cache or coverage/)
-  assert.match(prompt, /inventory in the repo.*unsupported uses line blocks that job.*unsupported host-action line alone does not/)
+  assert.match(prompt, /inventory --json in the repo.*unsupported uses line blocks that job.*unsupported host-action line alone does not/)
   assert.match(prompt, /standalone package scripts cannot replace blocked jobs.*If no job can run.*stop/)
   assert.match(quickstart, /unsupported uses<\/code> blocks the job/)
   assert.match(quickstart, /unsupported host-action<\/code> alone does not block the job/)
@@ -89,7 +93,7 @@ test("Effect UI renders the public docs, matching copy and reachable local links
   const launch = pages.get("blog/launch.html")
   assert.match(launch, /Linux with working bubblewrap/)
   // The launch article shows the terminal form. The agent requests the same sample as JSON.
-  assert.ok(launch.includes("npx --yes " + replay[1] + " --commits 10"))
+  assert.ok(launch.includes("npx --yes " + manual + " --commits 10"))
   assert.doesNotMatch(launch, /Zero Stale Passes|any Linux or macOS/i)
   assert.match(index["llms.txt"], /https:\/\/ci\.smithers\.sh\/docs\/getting-started\/quickstart\)/)
   assert.doesNotMatch(index["llms.txt"], /internal|undefined/)
@@ -362,7 +366,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.equal(await page.locator("#prompt-try-now").textContent(), instructions)
   for (const part of ["trust this repository", "stop before cloning, setup, or execution", "If tests require secrets",
     "Never substitute offline tests", "trusted branch", "Linux", "bubblewrap", "macOS", "https://ci.smithers.sh/llms.txt",
-    "npx --yes smithers-ci@", "Keep my checkout untouched", "mismatches", "Only with my explicit approval",
+    "smithers-ci@next", "Keep my checkout untouched", "mismatches", "Only with my explicit approval",
     "https://bugs.smithers.sh/api/bugs", "omit code, file paths, logs, identifiers, and secrets", "no speedup ratio"]) {
     assert.ok(instructions.includes(part), part)
   }
@@ -371,6 +375,16 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.equal(await preview.isVisible(), true)
   assert.equal(await page.locator(".prompt").count(), 2)
   assert.equal(await page.locator("#bun-setup").count(), 0)
+  assert.doesNotMatch(instructions, /smithers-ci@(?!next\b|\$preview\b)|Node(?:\.js)? (?:v?\d+)/i)
+  assert.equal(instructions.match(/smithers-ci@next/g)?.length, 1)
+  assert.equal(instructions.split(': "${tool:?missing tool directory}" "${preview:?missing preview}"').length, 3)
+  assert.ok(instructions.includes('If your agent starts a new shell, restore the recorded values before continuing. Never resolve the tag again.'))
+  assert.ok(instructions.includes(`launcher=$(cd "$tool" && node -p 'process.execPath')`))
+  assert.ok(instructions.includes('"$launcher" "$cli" inventory --json'))
+  assert.ok(instructions.includes('"$launcher" "$cli" --commits 10 --json'))
+  assert.match(instructions, /job's Node and exact package manager first on PATH.*baseline and Smithers/)
+  assert.match(instructions, /separate environments.*--variant key=value.*--no-apply-check/)
+  assert.match(instructions, /Never silently use the launcher's Node.*whole-CI speedup/)
   assert.match(instructions, /Detect the package manager from manifest\/lockfile/)
   assert.doesNotMatch(instructions, /smithers-bun|bun-workspace-setup/)
   await toggle.click()

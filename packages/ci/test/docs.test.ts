@@ -335,8 +335,8 @@ describe("every docs page", () => {
   const registryCommands =
     /\b(?:bunx|npx(?: --yes)?|pnpm dlx|npm install --no-audit --no-fund --prefix "\$tool") smithers-ci(?![\w-])(?:@([\w-]+(?:\.[\w-]+)*))?/g
 
-  it("uses the same published version for registry commands", () => {
-    const [example] = read("docs/getting-started/quickstart.md").matchAll(registryCommands)
+  it("uses the same published version for manual registry commands", () => {
+    const [example] = read("docs/getting-started/quickstart.md").split("## Run it")[1]!.matchAll(registryCommands)
     const version = example?.[1]
     expect(version).toMatch(/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/)
     for (const page of [...pages, "README.md", "docs/splash/index.html", "scripts/npm-readme.md"]) {
@@ -382,13 +382,17 @@ describe("every docs page", () => {
 
   it("checks every launcher in the copied prompt before setup and replay", () => {
     const prompt = read("docs/getting-started/quickstart.md").match(/^> (Benchmark .+)$/m)![1]!
-    const commands = [...prompt.matchAll(registryCommands)]
-    expect(commands.map(([command]) => command.split(" smithers-ci@")[0])).toEqual([
-      "npm install --no-audit --no-fund --prefix \"$tool\"",
-      "npx --yes",
-      "npx --yes"
-    ])
-    expect(prompt.slice(0, commands[0]!.index)).toContain("stop before cloning, setup or execution")
+    for (const copy of [prompt, read("scripts/site/onboarding-prompt.md")]) {
+      expect(copy).toContain(': "${tool:?missing tool directory}" "${preview:?missing preview}"')
+      expect(copy).toContain('If your agent starts a new shell, restore the recorded values before continuing. Never resolve the tag again.')
+      expect(copy.match(/smithers-ci@next/g)).toHaveLength(1)
+      expect(copy).toContain('npm view "smithers-ci@$preview" engines.node')
+      expect(copy).toContain('npm install --no-audit --no-fund --prefix "$tool" "smithers-ci@$preview"')
+      expect(copy).toContain('"$launcher" "$cli" inventory --json')
+      expect(copy).toContain('"$launcher" "$cli" --commits 10 --json')
+      expect(copy).not.toMatch(/smithers-ci@\d|Node(?:\.js)? \d/)
+      expect(copy.slice(0, copy.indexOf("npm view"))).toMatch(/stop before cloning, setup,? or execution/)
+    }
     expect(read("docs/README.md")).toContain(prompt)
     expect(read("docs/getting-started/quickstart.md").match(/pnpm dlx smithers-ci@/g)).toHaveLength(2)
   })
