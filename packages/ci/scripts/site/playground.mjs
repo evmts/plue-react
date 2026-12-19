@@ -100,7 +100,7 @@ function catalog(prompt) {
       view: (h, mode) => mode === "invite" ? invitation(h) : inquiry(h), usage: "inquiry(h)", inviteUsage: "invitation(h)" },
     { id: "tokens", title: "Design tokens", group: "Foundations", icon: "palette",
       help: "Select a token to copy its CSS variable. Values follow the preview theme.",
-      variants: { Product: "home", Guide: "guide" }, view: foundations, file: "packages/ci/src/report/Theme.ts",
+      variants: { Product: "home", Guide: "guide" }, view: foundations, file: "theme.ts",
       usage: "color: var(--ink);\nbackground: var(--surface);\nborder-radius: var(--r-2);" }
   ]
 }

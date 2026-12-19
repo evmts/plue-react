@@ -31,8 +31,8 @@ export function illustrations(html, earlyPercent) {
 
 // Load only the layers a surface uses. The playground combines the same
 // layers in its iframe without embedding each font once per component.
-const base = ["tokens", "style.css", "controls.css"]
-const product = [...base, "fonts", "brand.css"]
+const base = ["tokens", "style.css", "controls.css", "fonts"]
+const product = [...base, "brand.css"]
 const guide = [...base, "guide.css", "diagrams.css"]
 export const layers = {
   home: [...product, "home.css", "diagrams.css"],

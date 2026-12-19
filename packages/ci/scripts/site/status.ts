@@ -87,7 +87,7 @@ ${responseStyles}
 h2 { font-size: 1.2rem; margin: 0; color: var(--warning) }
 .passing, .component-passing { color: var(--green) }
 .degraded, .component-degraded { color: var(--bad) }
-code { display: block; margin-top: .35rem; font-size: .9rem; overflow-wrap: anywhere }
+code { display: block; margin-top: .35rem; font: .9rem var(--mono); overflow-wrap: anywhere }
 table { border-collapse: collapse; width: 100%; text-align: left; font-variant-numeric: tabular-nums }
 th, td { padding: .65rem .25rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere }
 tbody th { font-weight: 400 }

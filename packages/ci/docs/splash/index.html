@@ -16,28 +16,33 @@
 
 :where(.home, .guide, .ci, .response, .lab) {
   color-scheme: light dark;
-  --sans: Geist, system-ui, sans-serif;
-  --mono: GeistMono, ui-monospace, Menlo, monospace;
-  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px;
-  --r-1: 6px; --r-2: 8px; --r-3: 12px; --r-full: 999px;
+  --sans: Geist, system-ui, sans-serif; --mono: GeistMono, "Geist Mono", ui-monospace, monospace;
+  --space-1: 4px; --space-2: calc(2 * var(--space-1)); --space-3: calc(3 * var(--space-1));
+  --space-4: calc(4 * var(--space-1)); --space-5: calc(5 * var(--space-1)); --space-6: calc(6 * var(--space-1));
+  --r-1: 6px; --r-2: var(--space-2); --r-3: 10px; --r-full: 999px;
   --target: 44px;
-  --paper: #fff; --surface: #fff; --wash: #fafafa;
-  --ink: #111113; --muted: #626268; --lead: #535359;
-  --rule: #c5c7ca; --line: #e7e7ea; --focus: #1570ef;
-  --green: #007956; --fill: #059669; --soft: #ecfdf5;
+
+  --paper: #f7f4ee; --surface: #fffefa; --wash: #f0efe7;
+  --ink: #211d18; --muted: #665f54; --line: #dedfd8;
+  --rule: #89877d; --focus: #1565cf; --green: #007454;
   --bad: #bc3036; --warning: #9f481c; --run: #6140cb; --ran: #34597d;
-  --shadow: #16283c14;
+  --lead: color-mix(in srgb, var(--ink) 70%, var(--muted));
+  --fill: var(--green); --soft: color-mix(in srgb, var(--green) 8%, var(--surface));
+  --shadow: color-mix(in srgb, #0d1514 12%, transparent);
 }
-@media (prefers-color-scheme:dark) {
+@media (prefers-color-scheme: dark) {
   :where(.home, .guide, .ci, .response, .lab) {
-    --paper: #080808; --surface: #101011; --wash: #0c0c0d;
-    --ink: #fafafa; --muted: #aaaab1; --lead: #b4b4bb;
-    --rule: #47474b; --line: #29292c; --focus: #75baff;
-    --green: #4cdeb0; --fill: #11aa7d; --soft: #072f24;
-    --bad: #ff8585; --warning: #ffb185; --run: #b099ff; --ran: #a3c5e8;
-    --shadow: #0007;
+  --paper: #0d1514; --surface: #15201e; --wash: #1e2b28;
+  --ink: #ece7db; --muted: #b5b2a7; --line: #354440;
+  --rule: #82968f; --focus: #75baff; --green: #4cdeb0;
+  --bad: #ff8585; --warning: #ffb185; --run: #b099ff; --ran: #a3c5e8;
   }
 }
+.guide {
+  --panel: #15201e; --on-panel: #ece7db;
+  --panel-action: #f0efe7; --panel-ink: #211d18;
+}
+.guide .panel-action:focus-visible { outline-color: #75baff }
 :where(.home, .guide, .ci, .response, .lab) :focus-visible {
   outline: 3px solid var(--focus); outline-offset: var(--space-1)
 }
@@ -47,7 +52,7 @@ body {
   margin: 0 auto;
   background: var(--paper);
   color: var(--ink);
-  font: 17px/1.5 "Helvetica Neue", Arial, sans-serif;
+  font: 17px/1.5 var(--sans);
 }
 a, summary { color: var(--green); text-underline-offset: 4px }
 header, nav, footer, .logo, button:not([hidden], .action) {
@@ -105,7 +110,7 @@ code { font: .88em var(--mono); overflow-wrap: anywhere }
 /* Native controls keep their keyboard, validation and no-script behavior. */
 .action:not([hidden]) {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
-  padding: 0 var(--space-5); min-height: var(--target); border-radius: var(--r-2);
+  padding: 0 var(--space-5); min-height: var(--target); border-radius: var(--r-1);
   border: 1px solid var(--rule); background: var(--surface); color: var(--ink);
   font: 540 14px/1.4 var(--sans); text-decoration: none; cursor: pointer
 }
@@ -114,8 +119,8 @@ code { font: .88em var(--mono); overflow-wrap: anywhere }
 .action.primary:hover { background: color-mix(in srgb,var(--ink) 86%,var(--paper)) }
 .action:disabled { cursor: progress; opacity: .75 }
 .field {
-  display: block; margin-top: var(--space-2); width: 100%; padding: 11px 14px;
-  background: var(--surface); border: 1px solid var(--muted); border-radius: var(--r-2);
+  display: block; margin-top: var(--space-2); width: 100%; min-height: var(--target); padding: 11px 14px;
+  background: var(--surface); border: 1px solid var(--muted); border-radius: var(--r-1);
   color: var(--ink); font: 400 16px/1.45 var(--sans)
 }
 textarea.field { resize: vertical }
@@ -293,8 +298,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
 .home .prompt details { margin: 0 }
 .home .prompt summary::-webkit-details-marker { display: none }
 .home .prompt summary, .home .prompt button:not([hidden]), .home .preview-link {
-  font-weight: 520; border-radius: 14px;
-  height: 46px; white-space: nowrap;
+  font-weight: 520; border-radius: var(--r-1);
+  height: var(--target); white-space: nowrap;
   box-shadow: 0 1px 3px #0001, 0 1px 2px -1px #0002
 }
 .home .prompt button:not([hidden]) { gap: 14px; min-width: 232px }

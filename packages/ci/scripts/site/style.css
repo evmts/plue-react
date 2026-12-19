@@ -3,7 +3,7 @@ body {
   margin: 0 auto;
   background: var(--paper);
   color: var(--ink);
-  font: 17px/1.5 "Helvetica Neue", Arial, sans-serif;
+  font: 17px/1.5 var(--sans);
 }
 a, summary { color: var(--green); text-underline-offset: 4px }
 header, nav, footer, .logo, button:not([hidden], .action) {

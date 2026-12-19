@@ -16,8 +16,8 @@
 .home .prompt details { margin: 0 }
 .home .prompt summary::-webkit-details-marker { display: none }
 .home .prompt summary, .home .prompt button:not([hidden]), .home .preview-link {
-  font-weight: 520; border-radius: 14px;
-  height: 46px; white-space: nowrap;
+  font-weight: 520; border-radius: var(--r-1);
+  height: var(--target); white-space: nowrap;
   box-shadow: 0 1px 3px #0001, 0 1px 2px -1px #0002
 }
 .home .prompt button:not([hidden]) { gap: 14px; min-width: 232px }

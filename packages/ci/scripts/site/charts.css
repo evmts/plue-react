@@ -29,7 +29,7 @@
 .timing-bar i {
   position: absolute; top: 50%; right: 0; transform: translateY(-50%);
   background: var(--baseline); color: var(--paper); box-shadow: 0 0 0 3px var(--paper);
-  border-radius: 50%; width: 22px; text-align: center; font: bold 14px/22px Arial, sans-serif
+  border-radius: 50%; width: 22px; text-align: center; font: bold 14px/22px var(--sans)
 }
 .fail .timing-bar i { font-size: 18px }
 .timing-lane + .timing-lane i { background: var(--signal) }
@@ -46,7 +46,7 @@
 .repository-picker { font-size: 14px; color: var(--muted); flex-wrap: wrap }
 .repository-picker select {
   max-width: 100%; font-weight: 500; font-family: inherit; font-size: 15px;
-  height: 42px; color: var(--ink); background: var(--paper); cursor: pointer;
+  height: var(--target); color: var(--ink); background: var(--paper); cursor: pointer;
   border: 1px solid var(--line); border-radius: var(--r-1); padding: 0 10px
 }
 .repository-result, .mean-result { display: none }
@@ -56,7 +56,7 @@
 .reuse-section .instrument { margin-bottom: 0 }
 .choice { display: flex; justify-content: end; align-items: center; font-size: 14px; color: var(--muted) }
 .choice > span { margin-right: 12px }
-.choice label span { display: block; border-radius: var(--r-1); line-height: 42px; width: 44px; font-family: var(--mono);
+.choice label span { display: block; border-radius: var(--r-1); line-height: var(--target); width: var(--target); font-family: var(--mono);
   text-align: center; background: color-mix(in srgb, var(--muted) 7%,transparent); color: var(--ink) }
 .choice label:hover span { background: var(--line) }
 .choice input:checked + span { font-weight: bold; color: var(--paper); background: var(--green) }

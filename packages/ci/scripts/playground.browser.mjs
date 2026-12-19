@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { paperTokens } from "@smthrs/ui/design"
 import { chromium } from "playwright"
 import { build, indexes } from "./site/build.mjs"
 
@@ -44,7 +45,7 @@ test("preview production components offline, switch states, copy, and restore a 
   await page.keyboard.press("ArrowRight")
   await preview.locator('[data-edit="profile.ts"]').waitFor()
   await page.selectOption("#theme", "dark")
-  assert.equal(await tone(), "#080808")
+  assert.equal(await tone(), paperTokens.dark.paper)
   assert.ok(await preview.locator('[data-edit="profile.ts"]').isVisible())
   await page.click("#phone")
   assert.equal(await page.locator("iframe").evaluate(el => el.clientWidth), 390)
@@ -95,7 +96,7 @@ test("preview production components offline, switch states, copy, and restore a 
   await preview.locator('[data-token="--ink"]').click()
   await page.waitForFunction(async () => await navigator.clipboard.readText() === "var(--ink)")
   await page.selectOption("#theme", "light")
-  assert.equal(await tone(), "#fff")
+  assert.equal(await tone(), paperTokens.light.paper)
   await page.click("#copy")
   await page.waitForFunction(async () => (await navigator.clipboard.readText()).startsWith("color: var(--ink)"))
   await open("schedule")
@@ -180,5 +181,5 @@ test("Paper controls keep native keyboard behavior and live state across schemes
   await frame.getByRole("button", { name: "Outline" }).press("Enter")
   await frame.getByText("Outline selected").waitFor()
   await page.locator('nav a[href="#paper-tokens"]').click()
-  await frame.locator('[data-token="--sm-paper"]').getByText("#0d1514").waitFor()
+  await frame.locator('[data-token="--sm-paper"]').getByText(paperTokens.dark.paper).waitFor()
 })

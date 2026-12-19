@@ -1,7 +1,7 @@
 /* Native controls keep their keyboard, validation and no-script behavior. */
 .action:not([hidden]) {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
-  padding: 0 var(--space-5); min-height: var(--target); border-radius: var(--r-2);
+  padding: 0 var(--space-5); min-height: var(--target); border-radius: var(--r-1);
   border: 1px solid var(--rule); background: var(--surface); color: var(--ink);
   font: 540 14px/1.4 var(--sans); text-decoration: none; cursor: pointer
 }
@@ -10,8 +10,8 @@
 .action.primary:hover { background: color-mix(in srgb,var(--ink) 86%,var(--paper)) }
 .action:disabled { cursor: progress; opacity: .75 }
 .field {
-  display: block; margin-top: var(--space-2); width: 100%; padding: 11px 14px;
-  background: var(--surface); border: 1px solid var(--muted); border-radius: var(--r-2);
+  display: block; margin-top: var(--space-2); width: 100%; min-height: var(--target); padding: 11px 14px;
+  background: var(--surface); border: 1px solid var(--muted); border-radius: var(--r-1);
   color: var(--ink); font: 400 16px/1.45 var(--sans)
 }
 textarea.field { resize: vertical }
