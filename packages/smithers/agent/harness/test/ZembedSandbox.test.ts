@@ -37,6 +37,31 @@ const run = (sources: ReadonlyArray<string>, limits?: Sandbox.Limits) =>
   }).pipe(Effect.scoped, Effect.runPromise)
 
 describe("zembed Code Mode", () => {
+  it("rejects an invalid heap limit without opening an overflow runtime or disturbing a live realm", async () => {
+    const instances = vi.spyOn(WebAssembly, "instantiate")
+    try {
+      await Effect.gen(function*() {
+        const sandbox = yield* ZembedSandbox.make
+        // A safe integer for Sandbox, one past zembed's maximum unsigned 32-bit limit.
+        const invalid = () => sandbox.openRealm!({ flows: {}, limits: { memoryBytes: 2 ** 32 } })
+        const expected = { code: "runtime_failed", cause: { code: "invalid-limit" } }
+        expect(yield* Effect.flip(invalid())).toMatchObject(expected)
+        const realm = yield* sandbox.openRealm!({ flows: {} })
+        yield* realm.evaluate({ frame: 0, cell: Cell.source("var saved = 42"), call: () => Effect.never })
+        expect(yield* Effect.flip(invalid())).toMatchObject(expected)
+        const frame = yield* realm.evaluate({
+          frame: 1,
+          cell: Cell.source("ctx.done(saved)"),
+          call: () => Effect.never
+        })
+        expect(frame.outcome).toMatchObject({ transition: { value: 42 } })
+      }).pipe(Effect.scoped, Effect.runPromise)
+      expect(instances).toHaveBeenCalledTimes(1)
+    } finally {
+      instances.mockRestore()
+    }
+  })
+
   it("keeps five active workers and three panel member realms independent at the TUI heap limit", async () => {
     const instances = vi.spyOn(WebAssembly, "instantiate")
     try {
