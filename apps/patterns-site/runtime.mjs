@@ -114,6 +114,7 @@ import { run as runLoop } from "./live/loop.ts"
 import { run as runTask } from "./live/task.ts"
 import { run as runOptionalStep } from "./live/optional-step.ts"
 import { run as runTryCatchFinally } from "./live/try-catch-finally.ts"
+import { run as runRetryWithBackoff } from "./live/retry-with-backoff.ts"
 import { run as quorum } from "./live/quorum-k-of-n-join.ts"
 import { run as hedge } from "./live/hedging-first-to-succeed.ts"
 import { run as race } from "./live/race-first-to-settle.ts"
@@ -123,6 +124,7 @@ export async function runCatalog(id, input, signal) {
   const request = liveRequest(id, input)
   signal?.throwIfAborted()
   switch (request.id) {
+    case "retry-with-backoff": return runRetryWithBackoff(request.input, signal)
     case "wait-for-signal": return runWait(request.input, signal)
     case "human-task": return runHumanTask(request.input, signal)
     case "human-approval": return runHumanApproval(request.input, signal)
