@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-267 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+274 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -63,6 +63,13 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- **ci:** preserve the generated runner compile cache under Vitest coverage ([d7b797b11d](https://github.com/smithersai/smithers/commit/d7b797b11de9717e93851a24f3e46984f488ec1c))
+- Run Try / Catch / Finally with scoped stream cleanup (#5489) ([345335bf2d](https://github.com/smithersai/smithers/commit/345335bf2d6be9e4ea96c8151813aaf4f0a3f0d2))
+- Run live Flows in the Smithers CI target and detect stale exports (#5488) ([da560db853](https://github.com/smithersai/smithers/commit/da560db8533541a7bdb4a533f2dc9a13115b2739))
+- Keep required output when Optional step fails (#5487) ([256c7b77ff](https://github.com/smithersai/smithers/commit/256c7b77ffed0372859ead529f91c1585ac4b8b4))
+- **evals:** exercise 55 customer tasks and fix CLI, redaction and conflict guidance ([b64d269238](https://github.com/smithersai/smithers/commit/b64d269238e9d5c8b3f2bccc2721876ded3b8d0f))
+- Merge remote-tracking branch 'origin/main' into codex/flows-task (#5486) ([385d1f72da](https://github.com/smithersai/smithers/commit/385d1f72da832fc650263602fddc643aea5d0e12))
+- Opt the Smithers workspace into generated Smithers Cloud CI (#5485) ([07a003c34e](https://github.com/smithersai/smithers/commit/07a003c34ef61dd3787804c83a0f3aa6e407d431))
 - **ci:** generate runtime guidance, retire stale preview references and restore troubleshooting ([193824de26](https://github.com/smithersai/smithers/commit/193824de261334a9e7ed7b122e815e9868309ab6))
 - **ci:** isolate the orphan cleanup fixture from target discovery ([fb286cd593](https://github.com/smithersai/smithers/commit/fb286cd59354a7a10d852098e44a4800acb7e0e4))
 - **ci:** resolve VibeLang launchers and normalize Windows paths in conformance checks ([e567c002b9](https://github.com/smithersai/smithers/commit/e567c002b9422f01fcf00569af3c208ac457e258))
