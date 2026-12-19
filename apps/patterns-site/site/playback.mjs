@@ -274,7 +274,7 @@ export function openRun(flow, notify, download) {
           }
         }
         emit({ step: group, status: receipt.exhausted ? "stopped" : "done", text: host + " · " + receipt.executionId })
-        if (live.id === "durable-memory") {
+        if (live.id === "durable-memory" || live.id === "idempotent-side-effects") {
           emit({ step: flow.steps[1], status: "done", text: receipt.result.split("\n", 1)[0] })
         }
         if (live.id === "subflow") {

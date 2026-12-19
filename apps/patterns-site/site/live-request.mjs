@@ -36,7 +36,9 @@ export const definitions = [
   { id: "durable-timer", name: "Durable timer", label: "Reminder in seconds and message (JSON)", maxLength: 2048,
     sample: "{\"seconds\":1,\"message\":\"Take a break.\"}" },
   { id: "durable-memory", name: "Durable memory", label: "Notebook (docs, news or journal) and draft (JSON)", maxLength: 2048,
-    sample: "{\"scope\":\"docs\",\"draft\":\"One step at a time.\"}" }
+    sample: "{\"scope\":\"docs\",\"draft\":\"One step at a time.\"}" },
+  { id: "idempotent-side-effects", name: "Idempotent side effects", label: "Bookmark ID, HTTPS URL and action (save or undo)", maxLength: 2048,
+    sample: "{\"id\":\"guide\",\"url\":\"https://smithers.sh/\",\"action\":\"save\"}" }
 ]
 
 export function liveRequest(id, input) {

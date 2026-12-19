@@ -1,0 +1,35 @@
+{
+  "flow": "Idempotent side effects",
+  "status": "Completed · This browser",
+  "events": [
+    {
+      "index": 0,
+      "name": "Start",
+      "status": "done",
+      "text": "{\"id\":\"guide\",\"url\":\"https://smithers.sh/\",\"action\":\"save\"}"
+    },
+    {
+      "index": 1,
+      "name": "Derive key",
+      "status": "done",
+      "text": "This browser · 3c087d48-5d35-4a65-9a5e-8cf2fa096d22"
+    },
+    {
+      "index": 2,
+      "name": "Mutation host",
+      "status": "done",
+      "text": "bookmark/guide · saved"
+    },
+    {
+      "index": 3,
+      "name": "Receipt",
+      "status": "done",
+      "text": "bookmark/guide · saved\nhttps://smithers.sh/"
+    }
+  ],
+  "receipt": {
+    "host": "browser",
+    "executionId": "3c087d48-5d35-4a65-9a5e-8cf2fa096d22",
+    "result": "bookmark/guide · saved\nhttps://smithers.sh/"
+  }
+}

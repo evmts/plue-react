@@ -410,3 +410,19 @@ Saved best · 5
 [Desktop](flows-evidence/durable-memory/browser.png) ·
 [Mobile](flows-evidence/durable-memory/mobile.png) ·
 [Cloud setup](flows-evidence/durable-memory/cloud.png)
+
+## [Idempotent side effects](https://flows.smithers.sh/?pattern=idempotent-side-effects)
+
+A bookmark write uses the same request key for the Smithers action and the storage transaction. Reusing an ID for a different URL fails. Change save to undo to remove the bookmark and record its reversal. A later save with that ID returns the reversal and cannot restore the deleted bookmark. Choose a new ID to save it again. This example keeps its own bookmark list. It never opens the URL. Browser data lives in IndexedDB. On Node and in a Cloud workspace, the database is .smithers-bookmarks.sqlite in the working directory. Use public HTTPS addresses because the receipt retains the normalized URL even after removal.
+
+Try `{"id":"guide","url":"https://smithers.sh/","action":"save"}` in Play. The expected output is
+
+```text
+bookmark/guide · saved
+https://smithers.sh/
+```
+
+[Browser receipt](flows-evidence/idempotent-side-effects/run.json) ·
+[Desktop](flows-evidence/idempotent-side-effects/browser.png) ·
+[Mobile](flows-evidence/idempotent-side-effects/mobile.png) ·
+[Cloud setup](flows-evidence/idempotent-side-effects/cloud.png)
