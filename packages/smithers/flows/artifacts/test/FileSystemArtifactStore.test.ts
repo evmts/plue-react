@@ -915,7 +915,7 @@ describe("Node filesystem publication security", () => {
     Effect.scoped(Effect.gen(function*() {
       const fs = yield* FileSystem.FileSystem
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "artifacts-g1-collision-" })
-      const victim = `${root}/victim`
+      const victim = hostPath.join(root, "victim")
       yield* fs.writeFileString(victim, "unrelated data")
       const attempts: Array<string> = []
       const hostile = {
@@ -1162,16 +1162,17 @@ describe("Node filesystem publication security", () => {
       const fs = yield* FileSystem.FileSystem
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "artifacts-g1-orphans-" })
       const directory = `${root}/objects`
-      const outside = `${root}/outside`
+      const outside = hostPath.join(root, "outside")
+      const stale = hostPath.join(outside, "old.tmp-dead")
       yield* fs.makeDirectory(outside)
       yield* fs.makeDirectory(`${directory}/bb`, { recursive: true })
-      yield* fs.writeFileString(`${outside}/old.tmp-dead`, "keep")
-      yield* fs.utimes(`${outside}/old.tmp-dead`, new Date(0), new Date(0))
+      yield* fs.writeFileString(stale, "keep")
+      yield* fs.utimes(stale, new Date(0), new Date(0))
       yield* fs.symlink(outside, `${directory}/aa`)
-      yield* fs.symlink(`${outside}/old.tmp-dead`, `${directory}/bb/link.tmp-dead`)
+      yield* fs.symlink(stale, `${directory}/bb/link.tmp-dead`)
       yield* ArtifactStore.makeFileSystem(fs, hostPath, { directory }).put(bytes(artifact))
-      expect(yield* fs.readFileString(`${outside}/old.tmp-dead`)).toBe("keep")
-      expect(yield* fs.readLink(`${directory}/bb/link.tmp-dead`)).toBe(`${outside}/old.tmp-dead`)
+      expect(yield* fs.readFileString(stale)).toBe("keep")
+      expect(yield* fs.readLink(`${directory}/bb/link.tmp-dead`)).toBe(stale)
     })).pipe(Effect.provide(NodeFileSystem.layer), withCrypto))
 })
 

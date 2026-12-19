@@ -539,9 +539,8 @@ describe.skipIf(!jjInstalled)("NodeJj", () => {
 
       const root = yield* run(Effect.flatMap(Jj, (jj) => jj.root!(nested)))
 
-      // `realpath` because a temp directory on macOS is reached through a
-      // symlink and jj answers with the resolved path.
-      expect(root).toBe(realpathSync(repository))
+      // jj expands both macOS temp symlinks and Windows short directory names.
+      expect(root).toBe(realpathSync.native(repository))
     }))
 
   it.effect("undoes one change and reports the paths it touched", () =>
@@ -604,7 +603,7 @@ describe.skipIf(!jjInstalled)("NodeJj", () => {
       const file = join(repository, "named-by-an-agent.txt")
       yield* Effect.promise(() => writeFile(file, "x\n"))
 
-      expect(yield* run(Effect.flatMap(Jj, (jj) => jj.root!(file)))).toBe(realpathSync(repository))
+      expect(yield* run(Effect.flatMap(Jj, (jj) => jj.root!(file)))).toBe(realpathSync.native(repository))
     }))
 
   it.effect("forwards a lane name and path that begin with a hyphen as positionals", () =>
@@ -666,14 +665,16 @@ describe.skipIf(!jjInstalled)("NodeJj", () => {
       expect([...result.reverted].sort()).toEqual(["nested-revert/inner.txt", "top.txt"])
     }))
 
-  it.effect("reports a reverted path containing a newline as one path", () =>
+  it.effect("reports a reverted path containing a line break as one path", () =>
     Effect.gen(function*() {
+      // Windows forbids LF in a filename. Keep a single path across a Unicode line separator there.
+      const filename = process.platform === "win32" ? "line\u2028break.txt" : "line\nbreak.txt"
       commitWorkingCopy("before newline name")
-      yield* Effect.promise(() => writeFile(join(repository, "line\nbreak.txt"), "a\n"))
+      yield* Effect.promise(() => writeFile(join(repository, filename), "a\n"))
       const changeId = commitWorkingCopy("newline name")
 
       const result = yield* run(Effect.flatMap(Jj, (jj) => jj.revert!(changeId)))
 
-      expect(result.reverted).toEqual(["line\nbreak.txt"])
+      expect(result.reverted).toEqual([filename])
     }))
 })

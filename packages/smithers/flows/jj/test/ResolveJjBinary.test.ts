@@ -10,7 +10,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { delimiter, join, relative } from "node:path"
+import { delimiter, join } from "node:path"
 import * as Resolve from "../src/node/resolveJjBinary.ts"
 
 const staged = <A>(use: (directory: string) => A): A => {
@@ -21,6 +21,21 @@ const staged = <A>(use: (directory: string) => A): A => {
     rmSync(directory, { recursive: true, force: true })
   }
 }
+
+// A Windows checkout and the system temp directory can be on different drives.
+// Use a real relative entry even there. Restore cwd before staged removes the tree.
+const stagedBin = (check: (bin: string) => void) =>
+  staged((directory) => {
+    const previous = process.cwd()
+    try {
+      process.chdir(directory)
+      const bin = join(process.cwd(), "bin")
+      mkdirSync(bin)
+      check(bin)
+    } finally {
+      process.chdir(previous)
+    }
+  })
 
 const write = (file: string, mode: number): string => {
   writeFileSync(file, "#!/bin/sh\nexit 0\n")
@@ -42,20 +57,21 @@ describe("resolveJjBinary", () => {
     }))
 
   it("returns an absolute host path for a relative override", () =>
-    staged((directory) => {
-      const binary = write(join(directory, process.platform === "win32" ? "jj.exe" : "jj"), 0o755)
-      expect(Resolve.resolveJjBinary({ environment: { SMITHERS_JJ_PATH: relative(process.cwd(), binary) } }).path)
+    stagedBin((directory) => {
+      const name = process.platform === "win32" ? "jj.exe" : "jj"
+      const binary = write(join(directory, name), 0o755)
+      expect(Resolve.resolveJjBinary({ environment: { SMITHERS_JJ_PATH: join("bin", name) } }).path)
         .toBe(binary)
     }))
 
   it("skips a relative PATH entry instead of resolving it against the working directory", () =>
-    staged((directory) => {
+    stagedBin((directory) => {
       // `NodeJj.layer` treats the process working directory as the repository
       // and agents write files there. With `.` or `bin` on PATH ahead of the
       // real jj, the resolver selected `./jj` and the host ran what an agent
       // wrote. The entry is relative, holds an executable jj, and must lose.
       const binary = write(join(directory, process.platform === "win32" ? "jj.exe" : "jj"), 0o755)
-      const entry = relative(process.cwd(), directory)
+      const entry = "bin"
       expect(Resolve.resolveJjBinary({ environment: { PATH: entry } })).toMatchObject({
         path: "jj",
         source: "path",
@@ -68,7 +84,12 @@ describe("resolveJjBinary", () => {
   it("keeps a non-executable override authoritative and explains why it fails", () =>
     staged((directory) => {
       const binary = write(join(directory, "jj"), 0o644)
-      const resolved = Resolve.resolveJjBinary({ environment: { SMITHERS_JJ_PATH: binary }, platform: "linux" })
+      // Windows does not implement the POSIX execute bit. Model the failed access probe there.
+      const resolved = Resolve.resolveJjBinary({
+        environment: { SMITHERS_JJ_PATH: binary },
+        platform: "linux",
+        executable: process.platform === "win32" ? () => false : undefined
+      })
 
       expect(resolved.source).toBe("env")
       expect(resolved.executable).toBe(false)
