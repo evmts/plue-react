@@ -2,7 +2,7 @@ import { spawn } from "node:child_process"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { createServer } from "node:http"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { basename, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { expect, it } from "vitest"
 
@@ -140,8 +140,11 @@ it("selects MCP only from option roles through real CLI, HTTP and stdin lifetime
     const gitTrace = (await readFile(join(root, "git-trace.jsonl"), "utf8")).trim().split("\n").map((line) =>
       JSON.parse(line)
     )
-    expect(gitTrace.find((event) => event.event === "start" && event.argv?.[1] === "clone")?.argv)
-      .toEqual(["git", "clone", root, join(root, "copy"), "--mcp"])
+    // Apple Git records its resolved executable path in argv[0]. Check the
+    // program name separately and keep every forwarded argument exact.
+    const clone = gitTrace.find((event) => event.event === "start" && event.argv?.[1] === "clone")
+    expect(basename(clone?.argv[0] ?? "")).toMatch(/^git(?:\.exe)?$/)
+    expect(clone?.argv.slice(1)).toEqual(["clone", root, join(root, "copy"), "--mcp"])
     expect(requests.length).toBe(beforeClone)
     const literalRegistration = await run(["mcp", "add", "--format=json", "--", "--mcp"])
     expect(literalRegistration.code, literalRegistration.stdout + literalRegistration.stderr).toBe(1)
