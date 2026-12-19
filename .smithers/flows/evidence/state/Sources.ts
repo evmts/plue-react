@@ -148,6 +148,14 @@ const failed = (v: unknown) =>
 const openStates = ["queued", "in_progress", "requested", "waiting", "pending"]
 const otherResults = ["cancelled", "skipped", "stale", "neutral"]
 
+// Only display a canonical GitHub UTC timestamp. Missing or future times
+// leave the state visible without inventing a duration or exposing raw text.
+function stepStart(value: unknown, at: number): number | undefined {
+  if (typeof value !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(value)) return
+  const time = Date.parse(value)
+  if (time <= at && new Date(time).toISOString() === value.slice(0, -1) + ".000Z") return time
+}
+
 // Use the attempt endpoint. A rerun can change the outcome without changing
 // the run ID or the revision. Untrusted names, URLs and annotations stay out.
 function jobSummary(
@@ -155,7 +163,8 @@ function jobSummary(
   run: number,
   attempt: number,
   revision: string,
-  steps: ReadonlyArray<string>
+  steps: ReadonlyArray<string>,
+  at: number
 ) {
   if (
     !object(page) || !Array.isArray(page.jobs) || !Number.isSafeInteger(page.total_count) ||
@@ -165,9 +174,12 @@ function jobSummary(
   const failures: Array<number> = []
   const failedSteps = new Map<number, string>()
   const activeSteps = new Map<number, string>()
+  const oldest = new Map<string, number>()
   let firstOpenFailure: number | undefined
   let passed = 0
+  let openJobs = 0
   let running = 0
+  let queued = 0
   for (const job of page.jobs) {
     if (
       !object(job) || job.run_id !== run || job.run_attempt !== attempt || job.head_sha !== revision ||
@@ -179,7 +191,11 @@ function jobSummary(
       else if (job.conclusion === "success") passed++
       else if (!otherResults.some((value) => job.conclusion === value)) return
     } else if (!openStates.some((value) => job.status === value) || job.conclusion != null) return
-    else running++
+    else {
+      openJobs++
+      if (job.status === "in_progress") running++
+      else if (job.status === "queued") queued++
+    }
     if (Array.isArray(job.steps)) {
       for (const step of job.steps) {
         if (!object(step)) continue
@@ -192,7 +208,10 @@ function jobSummary(
         } else if (label && failed(job.conclusion) && failed(step.conclusion)) {
           if (!failedSteps.has(job.id)) failedSteps.set(job.id, label + " failed")
         } else if (label && job.status === "in_progress" && step.status === "in_progress" && step.conclusion == null) {
-          activeSteps.set(job.id, label + " running")
+          const name = label + " running"
+          activeSteps.set(job.id, name)
+          const time = stepStart(step.started_at, at)
+          if (time !== undefined) oldest.set(name, Math.min(oldest.get(name) ?? time, time))
         }
       }
     }
@@ -201,8 +220,8 @@ function jobSummary(
   const counts = ids.size === 0 ?
     "No jobs reported" :
     (total > ids.size ? "First " + ids.size + " of " + total : total + (total === 1 ? " job" : " jobs")) +
-    " · " + passed + " passed, " + failures.length + " failed, " + running + " open, " +
-    (ids.size - passed - failures.length - running) + " other"
+    " · " + passed + " passed, " + failures.length + " failed, " + openJobs + " open, " +
+    (ids.size - passed - failures.length - openJobs) + " other"
   const first = failures[0] ?? firstOpenFailure
   const open = firstOpenFailure === undefined ? undefined : {
     id: firstOpenFailure,
@@ -213,7 +232,19 @@ function jobSummary(
     first === open?.id ? open.label : failedSteps.get(first),
     activeSteps.get(first)
   ].filter((s): s is string => s !== undefined)
-  return { first, counts, extra: open?.id !== first ? open : undefined, labels: labels.slice(0, 2) }
+  const waiting = openJobs - running - queued
+  const activity = openJobs === 0 ?
+    undefined :
+    "Open jobs " + running + " running, " + queued + " queued" + (waiting ? ", " + waiting + " waiting or pending" : "")
+  // Group parallel matrix jobs by the configured label. Never attach a
+  // different job's timing to a failure link.
+  const visible = labels.slice(0, 2).map((label) => {
+    const start = first === undefined ? oldest.get(label) : undefined
+    if (start === undefined) return label
+    const elapsed = Math.floor((at - start) / 60000)
+    return label + " since " + new Date(start).toISOString().replace(".000Z", "Z") + " (" + elapsed + " min)"
+  })
+  return { first, counts, activity, extra: open?.id !== first ? open : undefined, labels: visible }
 }
 
 /**
@@ -271,7 +302,7 @@ export function githubWorkflow(
         // not consume the reader's whole deadline. The host GET honors abort.
         const detailSignal = AbortSignal.any([signal, AbortSignal.timeout(2000)])
         const jobs = await get(api + "/runs/" + id + "/attempts/" + attempt + "/jobs?per_page=50", detailSignal)
-        summary = jobSummary(await documentJson(jobs), id, attempt, subject, steps)
+        summary = jobSummary(await documentJson(jobs), id, attempt, subject, steps, at)
       } catch {
         // A failed detail request cannot erase an observed workflow failure.
         if (signal.aborted) throw new Error("Workflow read cancelled")
@@ -299,6 +330,10 @@ export function githubWorkflow(
     if (summary?.extra) {
       const extra = summary.extra.label + " · " + root + "/job/" + summary.extra.id
       if ([...detail, extra].join(" · ").length <= 512) detail.push(extra)
+    }
+    // Preserve the primary and secondary failure links under the detail limit.
+    if (summary?.activity && [...detail, summary.activity].join(" · ").length <= 512) {
+      detail.splice(1, 0, summary.activity)
     }
     return {
       at,

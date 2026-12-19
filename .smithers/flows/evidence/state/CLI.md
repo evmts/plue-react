@@ -112,6 +112,15 @@ job when no job has failed yet. When both kinds fail, the first open failure get
 its own link if space permits. The job stays in the open count. Only configured
 step names appear. An unnamed failed step in an open job gets a generic
 label. If neither failure is present the link opens the run attempt.
+The run state and the job counts answer different questions. A queued run
+can have jobs already running. The breakdown covers only the inspected jobs.
+For active steps without a failure, the reader shows the earliest valid UTC
+start it observed for each displayed label and whole minutes elapsed at the
+time of the read. Parallel jobs may have started later. A missing or future
+timestamp leaves the label alone. A long-running step alone cannot establish
+that work has stopped. Failure links take priority over timing and counts
+when space is limited.
+
 Match its full SHA to your independent branch source. A dispatch SHA alone
 cannot identify an artifact built from a different checkout.
 

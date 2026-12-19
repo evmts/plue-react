@@ -444,6 +444,52 @@ test('an unfinished workflow links the failing job without predicting the overal
   ])
 })
 
+test('a queued run can have active jobs, with the oldest observed start per named step', async () => {
+  const active = (id, started_at) => ({
+    ...job, id, conclusion: null, status: 'in_progress',
+    steps: [{ name: 'Build', status: 'in_progress', conclusion: null, started_at }]
+  })
+  const jobs = [
+    active(7, '2025-12-31T23:59:59Z'), active(8, '2025-12-31T22:45:00Z'),
+    { ...job, id: 9, status: 'queued', conclusion: null }, { ...job, id: 10, status: 'waiting', conclusion: null },
+    { ...job, id: 11, status: 'pending', conclusion: null }, { ...job, id: 12, conclusion: 'success' }
+  ]
+  for (const order of [jobs, [...jobs].reverse()]) {
+    const { reader, calls } = actions({ total_count: jobs.length, jobs: order })
+    const result = await answer(reader)
+    const [{ status, detail }] = result.evidence
+    assert.equal(status, 'pending')
+    assert.match(detail, /queued · Open jobs 2 running, 1 queued, 2 waiting or pending · 6 jobs · 1 passed, 0 failed, 5 open, 0 other/)
+    assert.match(detail, /Build running since 2025-12-31T22:45:00Z \(75 min\)/)
+    assert.doesNotMatch(detail, /23:59|do not echo|host\.invalid/)
+    assert.equal(calls.length, 2)
+    assert.equal(result.verdict, 'unknown')
+  }
+})
+
+test('missing, invalid, future or undisclosed step times never leak or imply an elapsed interval', async () => {
+  for (const started_at of [undefined, null, 1, '2025-02-31T10:10:00Z', '2026-01-01T00:00:01Z',
+    '2025-12-30T10:10:10Z private', '2025-12-30', '2025-12-30T10:10:10Z\n']) {
+    const steps = [
+      { name: 'Build', status: 'in_progress', started_at },
+      { name: 'do not echo', status: 'in_progress', started_at: '2025-12-15T20:20:20Z' }
+    ]
+    const result = await answer(actions({ total_count: 1, jobs: [
+      { ...job, status: 'in_progress', conclusion: null, steps }
+    ] }).reader)
+    assert.match(result.headline, /Build running/)
+    assert.doesNotMatch(result.headline, /since |private|do not echo|2025-|2026-/)
+  }
+})
+
+test('step timing never displaces job failure links and does not cross jobs', async () => {
+  const active = { ...job, id: 8, conclusion: null, status: 'in_progress',
+    steps: [{ name: 'Build', status: 'in_progress', started_at: '2025-12-31T22:45:00Z' }] }
+  const result = await answer(actions({ total_count: 2, jobs: [active, job] }).reader)
+  assert.match(result.headline, /Build failed · https:\/\/github.com\/example\/team\/actions\/runs\/42\/job\/7/)
+  assert.doesNotMatch(result.headline, /Build running|since /)
+})
+
 test('a failed step is visible before its job ends without predicting the verdict', async () => {
   const open = { ...job, status: 'in_progress', conclusion: null }
   const spec = { ...workflowSpec, steps: ['Compile', 'Test', 'Changelog'] }
