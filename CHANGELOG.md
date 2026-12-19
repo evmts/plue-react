@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0 -->
 
-225 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+226 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -30,6 +30,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 🐛 Bug fixes
 
+- **sandbox:** wait through the first clock tick when observing a running command ([f6b82c212b](https://github.com/smithersai/smithers/commit/f6b82c212b76e863ac355fb0619ddf1ef19d3525))
 - **sh:** keep sign-in returns local and verify terminal and storage behavior ([e025dfc036](https://github.com/smithersai/smithers/commit/e025dfc0363f3eb057a32c282b23184c0d4a3950))
 - **sh:** keep retained dependencies charged when a CI plan omits needs ([8b0955655a](https://github.com/smithersai/smithers/commit/8b0955655a1329a90947afda6dd3f810604aa333))
 - stream workspace downloads through the tar 8 input API ([63745e7661](https://github.com/smithersai/smithers/commit/63745e76612d33ca58dac325d10d8720f53ffd1d))
