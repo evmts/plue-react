@@ -3,6 +3,7 @@ import { WorkspaceSources } from "@smthrs/repo-targets"
 import { Smithers } from "@smthrs/targets"
 import { existsSync, readdirSync } from "node:fs"
 import { Package as mvpPackage } from "../../apps/mvp/PACKAGE.ts"
+import { Package as ciPackage } from "../../packages/ci/PACKAGE.ts"
 import { Package as repoTargetsPackage } from "../../packages/repo-targets/PACKAGE.ts"
 import { libraryPackages, repoRoot } from "../../packages/repo-targets/scripts/workspace-packages.mjs"
 import { Package as testingPackage } from "../../packages/testing/PACKAGE.ts"
@@ -475,6 +476,16 @@ const codingNative = Smithers.Shell.Test({
   data: [...codingSources, ...codingDependencies],
   timeout: "45m"
 })
+
+// These fixtures spawn the checkout CLI in disposable Git repositories.
+// Keep them separate from the model-free guide checks and exercise the installed tools on every run.
+const customerJourneyCli = Smithers.NodeTest({
+  runtime: node,
+  runner: Smithers.testRunner([Smithers.file("//.smithers/flows/evals/customer-journeys/cli.test.ts")]),
+  srcs: [Smithers.glob("evals/customer-journeys/*.ts")],
+  cwd,
+  cache: false
+}).provide(ciPackage.cliSources)
 
 // The target index runs this inventory before accepting a declaration set.
 const testCoverage = Smithers.NodeTest({
@@ -1697,6 +1708,7 @@ export const Package = Smithers.Package({
     fmt,
     repository,
     suite,
+    customerJourneyCli,
     recording,
     issueSweep,
     issueSweepRunner,

@@ -7,6 +7,17 @@ const cwd = "packages/ci"
 // The sources of the workspace packages this one loads: the build, the type-check, the suite and the lint read them.
 const sources = WorkspaceSources({ cwd })
 
+// The customer journey tests run the checkout launcher without building a distribution.
+const cliSources = Smithers.Filegroup({
+  cwd,
+  srcs: [
+    Smithers.glob("bin/*.mjs"),
+    Smithers.glob("src/**/*.{ts,vibe}"),
+    Smithers.file("package.json"),
+    Smithers.file("tsconfig.json")
+  ]
+}).provide(...Object.values(sources))
+
 // test/cache hosts the cache from the Terraform module's migrations and service, which belong to Smithers build.
 const cacheModule = Smithers.Filegroup({
   srcs: [Smithers.glob("terraform/modules/cache/**")],
@@ -286,6 +297,7 @@ export const Package = Smithers.Package({
     cacheModule,
     check,
     circular,
+    cliSources,
     docs,
     docsFiles,
     fmt,

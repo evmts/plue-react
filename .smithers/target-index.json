@@ -5520,6 +5520,34 @@
     }
   },
   {
+    "label": "//.smithers/flows:customerJourneyCli",
+    "package": ".smithers/flows",
+    "name": "customerJourneyCli",
+    "rule": "NodeTest",
+    "kinds": [
+      "test"
+    ],
+    "cacheable": false,
+    "inputs": [
+      {
+        "kind": "file",
+        "path": ".smithers/flows/evals/customer-journeys/cli.test.ts"
+      },
+      {
+        "kind": "glob",
+        "pattern": ".smithers/flows/evals/customer-journeys/*.ts",
+        "exclude": []
+      }
+    ],
+    "outputs": [],
+    "dependencies": [
+      "//packages/ci:cliSources"
+    ],
+    "source": {
+      "file": ".smithers/flows/PACKAGE.ts"
+    }
+  },
+  {
     "label": "//.smithers/flows:customerOnboardingEval",
     "package": ".smithers/flows",
     "name": "customerOnboardingEval",
@@ -7270,6 +7298,10 @@
       {
         "kind": "file",
         "path": "packages/ci/docs/splash/index.html"
+      },
+      {
+        "kind": "file",
+        "path": "packages/ci/docs/troubleshooting.md"
       },
       {
         "kind": "file",
@@ -58622,6 +58654,18 @@
       },
       {
         "kind": "file",
+        "path": "apps/site/scripts/public-install.mjs"
+      },
+      {
+        "kind": "file",
+        "path": ".node-version"
+      },
+      {
+        "kind": "file",
+        "path": "apps/site/src/data/project.json"
+      },
+      {
+        "kind": "file",
         "path": "apps/site/scripts/built-site.test.mjs"
       },
       {
@@ -63027,6 +63071,92 @@
     ],
     "outputs": [],
     "dependencies": [],
+    "source": {
+      "file": "packages/ci/PACKAGE.ts"
+    }
+  },
+  {
+    "label": "//packages/ci:cliSources",
+    "package": "packages/ci",
+    "name": "cliSources",
+    "rule": "Filegroup",
+    "kinds": [],
+    "cacheable": true,
+    "inputs": [
+      {
+        "kind": "glob",
+        "pattern": "packages/ci/bin/*.mjs",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/ci/src/**/*.{ts,vibe}",
+        "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "packages/ci/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/ci/tsconfig.json"
+      }
+    ],
+    "outputs": [],
+    "dependencies": [
+      "//packages/ci:sources-packages-errors",
+      "//packages/ci:sources-packages-fuzz",
+      "//packages/ci:sources-packages-smithers",
+      "//packages/ci:sources-packages-smithers-agent",
+      "//packages/ci:sources-packages-smithers-agent-evals",
+      "//packages/ci:sources-packages-smithers-agent-harness",
+      "//packages/ci:sources-packages-smithers-agent-integrations",
+      "//packages/ci:sources-packages-smithers-agent-memory",
+      "//packages/ci:sources-packages-smithers-agent-model",
+      "//packages/ci:sources-packages-smithers-agent-plugin",
+      "//packages/ci:sources-packages-smithers-agent-registry",
+      "//packages/ci:sources-packages-smithers-agent-scorers",
+      "//packages/ci:sources-packages-smithers-agent-std",
+      "//packages/ci:sources-packages-smithers-agent-triggers",
+      "//packages/ci:sources-packages-smithers-app-core",
+      "//packages/ci:sources-packages-smithers-build",
+      "//packages/ci:sources-packages-smithers-build-build-cli",
+      "//packages/ci:sources-packages-smithers-build-targets",
+      "//packages/ci:sources-packages-smithers-control",
+      "//packages/ci:sources-packages-smithers-flows",
+      "//packages/ci:sources-packages-smithers-flows-artifacts",
+      "//packages/ci:sources-packages-smithers-flows-canonical",
+      "//packages/ci:sources-packages-smithers-flows-capability",
+      "//packages/ci:sources-packages-smithers-flows-core",
+      "//packages/ci:sources-packages-smithers-flows-crypto",
+      "//packages/ci:sources-packages-smithers-flows-database",
+      "//packages/ci:sources-packages-smithers-flows-engine",
+      "//packages/ci:sources-packages-smithers-flows-engine-store",
+      "//packages/ci:sources-packages-smithers-flows-flow",
+      "//packages/ci:sources-packages-smithers-flows-jj",
+      "//packages/ci:sources-packages-smithers-flows-journal",
+      "//packages/ci:sources-packages-smithers-flows-kernel",
+      "//packages/ci:sources-packages-smithers-flows-keys",
+      "//packages/ci:sources-packages-smithers-flows-observability",
+      "//packages/ci:sources-packages-smithers-flows-patterns",
+      "//packages/ci:sources-packages-smithers-flows-plan",
+      "//packages/ci:sources-packages-smithers-flows-plan-store",
+      "//packages/ci:sources-packages-smithers-flows-platform-bun",
+      "//packages/ci:sources-packages-smithers-flows-platform-node",
+      "//packages/ci:sources-packages-smithers-flows-run-store",
+      "//packages/ci:sources-packages-smithers-flows-sandbox",
+      "//packages/ci:sources-packages-smithers-flows-step-cache",
+      "//packages/ci:sources-packages-smithers-flows-sync",
+      "//packages/ci:sources-packages-smithers-flows-time-travel",
+      "//packages/ci:sources-packages-smithers-gateway",
+      "//packages/ci:sources-packages-smithers-mcp",
+      "//packages/ci:sources-packages-smithers-migrate",
+      "//packages/ci:sources-packages-smithers-notifications",
+      "//packages/ci:sources-packages-smithers-ui",
+      "//packages/ci:sources-packages-smithers-ui-ui-css",
+      "//packages/ci:sources-packages-smithers-ui-ui-styleguide",
+      "//packages/ci:sources-packages-smithers-ui-views"
+    ],
     "source": {
       "file": "packages/ci/PACKAGE.ts"
     }

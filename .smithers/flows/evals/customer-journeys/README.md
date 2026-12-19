@@ -4,7 +4,7 @@ Use this suite when editing a customer prompt, guide, skill, CLI command or agen
 
 ## Run from the repository root
 
-Use Node 24 or later with the workspace dependencies installed. The first command is part of the flows test suite. The second runs the local CI CLI with Git in disposable directories. Both work without model credentials.
+Use the repository’s Node version and install workspace dependencies. The flows suite runs the first command. The `//.smithers/flows:customerJourneyCli` target runs the second against the local CLI in disposable Git repositories. Neither requires model credentials.
 
 ```sh
 node --test .smithers/flows/evals/customer-journeys/suite.test.ts
