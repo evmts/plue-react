@@ -84,6 +84,11 @@ for (const [fails, preserve] of [[false, false], [true, false], [false, true]]) 
       assert.equal(result.status === 0, !fails, `${result.stdout}\n${result.stderr}`)
       assert.match(result.stdout, /Storage matrix: sqlite/)
       assert.match(result.stdout, /Storage matrix: postgres/)
+      // The CLI retains a separate stderr tail even when test output fills stdout.
+      assert.match(result.stderr, /Storage matrix sqlite passed after \d+ms/)
+      assert.match(result.stderr, fails ? /Storage matrix postgres failed after \d+ms/ : /Storage matrix postgres passed after \d+ms/)
+      assert.match(result.stderr, /Storage matrix merge (passed|failed) after \d+ms/)
+      assert.doesNotMatch(result.stderr, /postgres:\/\//)
       if (preserve) assert.equal(existsSync(join(root, "published", "coverage-final.json")), true)
       if (fails) {
         assert.match(result.stdout + result.stderr, /expected 1 to be 2/)
@@ -153,6 +158,9 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
       assert.equal(sent, true, output)
       assert.equal(status, signal === "SIGINT" ? 130 : 143, output)
       assert.match(output, /Storage matrix interrupted by/)
+      assert.match(output, /Storage matrix sqlite started/)
+      assert.match(output, /Storage matrix sqlite interrupted after \d+ms/)
+      assert.doesNotMatch(output, /Storage matrix (postgres|merge) started/)
       assert.throws(() => process.kill(postgres, 0), { code: "ESRCH" })
       assert.deepEqual(readdirSync(root).sort(), ["case.test.js", "node_modules", "package.json", "vitest.config.js"])
     } finally {

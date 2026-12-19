@@ -33,6 +33,24 @@ const run = (command, args, env = process.env) => new Promise((resolve, reject) 
     code === 0 && !interrupted ? resolve() : reject(new Error(`${command} exited ${code ?? signal ?? interrupted}`))
   })
 })
+// Test output can fill the captured stdout tail before a timeout. Keep the active
+// phase on stderr even if the runner is killed before Vitest writes its report.
+// Only fixed phase labels and monotonic elapsed time belong here, never args or URLs.
+const runPhase = async (phase, args, env) => {
+  const start = performance.now()
+  const elapsed = () => Math.round(performance.now() - start)
+  console.error(`Storage matrix ${phase} started`)
+  const progress = setInterval(() => console.error(`Storage matrix ${phase} running for ${elapsed()}ms`), 60_000)
+  try {
+    await run(process.execPath, args, env)
+    console.error(`Storage matrix ${phase} passed after ${elapsed()}ms`)
+  } catch (error) {
+    console.error(`Storage matrix ${phase} ${interrupted ? "interrupted" : "failed"} after ${elapsed()}ms`)
+    throw error
+  } finally {
+    clearInterval(progress)
+  }
+}
 const port = () => new Promise((resolve, reject) => {
   const server = createServer()
   server.on("error", reject)
@@ -113,10 +131,11 @@ try {
 
   const summary = []
   for (const backend of ["sqlite", "postgres"]) {
+    if (interrupted) break
     const report = coverage ? join(reports, backend + ".json") : undefined
     console.log(`\nStorage matrix: ${backend}\n`)
     try {
-      await run(process.execPath, coverage ? [...args,
+      await runPhase(backend, coverage ? [...args,
         "--reporter=json", `--outputFile.json=${report}`,
         "--reporter=default", "--reporter=blob", `--outputFile.blob=${join(reports, "blobs", backend + ".json")}`,
         `--coverage.reportsDirectory=${join(reports, "coverage-" + backend)}`,
@@ -131,9 +150,9 @@ try {
       summary.push(`Storage matrix failed (${backend})${await failedFiles(report)}`)
     }
   }
-  if (coverage) {
+  if (coverage && !interrupted) {
     try {
-      await run(process.execPath, [args[0], `--merge-reports=${join(reports, "blobs")}`, ...coverageOptions, "--coverage.enabled=true",
+      await runPhase("merge", [args[0], `--merge-reports=${join(reports, "blobs")}`, ...coverageOptions, "--coverage.enabled=true",
         `--coverage.reportsDirectory=${publishedReports ?? join(reports, "merged")}`], environment)
     } catch (error) {
       failures.push(error)
