@@ -16,7 +16,9 @@ export const definitions = [
   { id: "task", name: "Task", label: "Hex color (#RRGGBB)", maxLength: 32,
     sample: "#4B73FF" },
   { id: "optional-step", name: "Optional step", label: "Text or JSON", maxLength: 2048,
-    sample: "{\"name\":\"Ada\",\"active\":true}" }
+    sample: "{\"name\":\"Ada\",\"active\":true}" },
+  { id: "try-catch-finally", name: "Try / Catch / Finally", label: "Percent-encoded text", maxLength: 2048,
+    sample: "Caf%C3%A9%20%ZZ" }
 ]
 
 export function liveRequest(id, input) {

@@ -58,11 +58,9 @@ const primitives = {
   "Continue-as-new": input("The current run and its remaining work.",
     task("Carry state", "Summarize completed IDs, open work and the next cursor."),
     use("Smithers", "Close the old run and continue once with that state. Preserve completed work.")),
-  "Try / Catch / Finally": input("A fallible operation and its cleanup requirements.",
-    use("Operation", "Attempt the work and capture either success or the error as data."),
-    choose("Outcome", "Did the operation finish cleanly?", {
-      Success: task("Keep result", "Retain the successful result."), Error: task("Catch", "Record the error and apply the authorized recovery policy.")
-    }), use("Cleanup", "Release any acquired resources for either outcome."), report()),
+  "Try / Catch / Finally": input("Enter percent-encoded text to decode.",
+    use("Try and recover", "Read a stream and decode its text. If an escape is malformed, keep the original."),
+    result("Finally", "Release the reader on every exit and verify the stream is unlocked.")),
   "Optional step": input("Enter text, optionally a JSON document.",
     use("Measure and inspect", "Measure the UTF-8 bytes. Isolate the JSON parser so invalid syntax cannot erase the measurement."),
     result("Continue", "Report the byte count with either a JSON summary or a parser diagnostic.")),

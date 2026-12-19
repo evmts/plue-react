@@ -1,0 +1,29 @@
+{
+  "flow": "Try / Catch / Finally",
+  "status": "Completed · This browser",
+  "events": [
+    {
+      "index": 0,
+      "name": "Start",
+      "status": "done",
+      "text": "Caf%C3%A9%20%ZZ"
+    },
+    {
+      "index": 1,
+      "name": "Try and recover",
+      "status": "done",
+      "text": "This browser · 165418fb-77a3-4ffe-a45f-b273001294e2"
+    },
+    {
+      "index": 2,
+      "name": "Finally",
+      "status": "done",
+      "text": "Recovered · kept original: Caf%C3%A9%20%ZZ\nReader released once"
+    }
+  ],
+  "receipt": {
+    "host": "browser",
+    "executionId": "165418fb-77a3-4ffe-a45f-b273001294e2",
+    "result": "Recovered · kept original: Caf%C3%A9%20%ZZ\nReader released once"
+  }
+}

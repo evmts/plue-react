@@ -218,3 +218,19 @@ JSON object · 2 keys
 The uncached `//apps/patterns-site:links` target runs the catalog, editor, MCP and live program tests. From the repository root, run `node --test apps/patterns-site/{links,flow,mcp,live}.test.mjs` to repeat those checks. Tests compile the runtime in memory and serve it over loopback to the same Node command the Worker sends to Cloud. This verifies execution and bundle integrity locally. Confirm hosted admission separately on the commit's `smithers/ci` status.
 
 When changing a program, run `node apps/patterns-site/build.mjs` and commit the generated source module. A stale export fails CI before a test can rewrite it.
+
+## [Try / Catch / Finally](https://flows.smithers.sh/?pattern=try-catch-finally)
+
+Play reads percent-encoded text from a stream. A typed decoding failure reaches Node.catch, which preserves the original. Effect.acquireUseRelease scopes the reader to the workflow, including interruption. A run only reports cleanup after checking that the lock was released exactly once.
+
+Try `Caf%C3%A9%20%ZZ` in Play. The expected output is
+
+```text
+Recovered · kept original: Caf%C3%A9%20%ZZ
+Reader released once
+```
+
+[Browser receipt](flows-evidence/try-catch-finally/run.json) ·
+[Desktop](flows-evidence/try-catch-finally/browser.png) ·
+[Mobile](flows-evidence/try-catch-finally/mobile.png) ·
+[Cloud setup](flows-evidence/try-catch-finally/cloud.png)
