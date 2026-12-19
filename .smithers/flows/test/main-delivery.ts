@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test, type TestContext } from "node:test"
@@ -312,6 +312,8 @@ test("draft review opens one GitHub PR without a host, delivery cursor change or
     git(root, "push", "origin", "HEAD:refs/heads/main")
     return git(root, "rev-parse", "HEAD")
   }
+  // Use the actual source allowlist so draft creation exercises the same Git staging rules as main.
+  copyFileSync(new URL("../../../.gitignore", import.meta.url), join(root, ".gitignore"))
   const base = commit("baseline")
   mkdirSync(join(root, "apps/mvp"), { recursive: true })
   const app = join(root, "apps/mvp/README.md")

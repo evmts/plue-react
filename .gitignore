@@ -150,6 +150,7 @@ worktrees/
 !/.smithers/factory.json
 !/.smithers/home.json
 !/.smithers/front-door.json
+!/.smithers/deployment.json
 !/.smithers/target-index.json
 !/.smithers/environment.nix
 !/.smithers/memory-thresholds.json
