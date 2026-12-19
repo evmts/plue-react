@@ -369,6 +369,7 @@ describe("a step that only installs packages", () => {
     "port install jq",
     "sudo gpg --version",
     "dnf install @development",
+    "sh",
     "sh -c"
   ])("%s is more than that", (command) => {
     expect(installsOf(command)).toBeUndefined()

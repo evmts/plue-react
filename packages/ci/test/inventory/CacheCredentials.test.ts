@@ -41,6 +41,27 @@ describe("the credentials of a remote build cache", () => {
     }
   })
 
+  it("detects read-only secrets at each environment scope before clearing them", () => {
+    const env = { BUILD_CACHE_READ_TOKEN: "${{ secrets.BUILD_CACHE_READ_TOKEN }}" }
+    expect(hasStrippedCacheAuth({ env }, {})).toBe(true)
+    expect(hasStrippedCacheAuth({}, { env })).toBe(true)
+    expect(hasStrippedCacheAuth({}, { steps: [{ env }] })).toBe(true)
+
+    const cleared = { BUILD_CACHE_READ_TOKEN: "" }
+    const workflow = { env, jobs: { build: { env, steps: [{ env }] } } }
+    const build = { env: cleared, steps: [{ env: cleared }] }
+    expect(leaveCacheEmpty(workflow)).toEqual({ env: cleared, jobs: { build } })
+    expect(hasStrippedCacheAuth({ env: cleared }, build)).toBe(false)
+  })
+
+  it("ignores malformed entries, non-secret values and unrelated action inputs", () => {
+    expect(hasStrippedCacheAuth(null, null)).toBe(false)
+    expect(hasStrippedCacheAuth({}, { env: { BUILD_CACHE_READ_TOKEN: false } })).toBe(false)
+    expect(hasStrippedCacheAuth({}, {
+      steps: [null, { with: { enabled: true, token: "${{ secrets.NPM_TOKEN }}" } }]
+    })).toBe(false)
+  })
+
   it("strips read-only cache credentials in step with: inputs while leaving write/other secrets intact", () => {
     const workflow = {
       on: "pull_request",

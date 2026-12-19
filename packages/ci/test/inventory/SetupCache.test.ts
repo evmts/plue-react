@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
 import type { Job } from "../../src/contract/Inventory.vibe"
 import { variables } from "../../src/inventory/Cache.vibe"
-import { before, lockVariable, setupCache } from "../../src/inventory/SetupCache.vibe"
+import { before, lockVariable, resolveStaticEnvExpression, setupCache } from "../../src/inventory/SetupCache.vibe"
 import { jobsOf, type Repository, repository, runJob } from "./run.ts"
 
 const file = ".github/workflows/ci.yml"
@@ -451,6 +451,13 @@ describe("setupCache", () => {
       "cache-dependency-path": "it's/{a}/${{ matrix.dir }}/${{matrix.lock}}"
     })
     expect(cache?.lock).toBe("${{ hashFiles(format('it''s/{{a}}/{0}/{1}', matrix.dir, matrix.lock)) }}")
+  })
+
+  it("interpolates only fully resolved cache inputs", () => {
+    expect(resolveStaticEnvExpression("pnpm")).toBe("pnpm")
+    expect(resolveStaticEnvExpression("p${{ env.MANAGER || 'npm' }}")).toBe("pnpm")
+    expect(resolveStaticEnvExpression("p${{ matrix.manager }}")).toBeUndefined()
+    expect(resolveStaticEnvExpression("p${{ env.MANAGER || }}")).toBeUndefined()
   })
 
   it("evaluates static conditional cache expressions on setup-node and supports setup-vp and wevm pnpm caches", () => {

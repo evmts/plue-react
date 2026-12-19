@@ -521,6 +521,61 @@ describe("readSetup", () => {
     }
   })
 
+  it("reads an exact Node pin from a setup-vp manifest and declines unresolved files", () => {
+    const setup = (text?: string) =>
+      readSetup(
+        "voidzero-dev/setup-vp@v1",
+        { "node-version-file": "package.json" },
+        (file) => file === "package.json" ? text : undefined
+      )
+    expect(readSetup("voidzero-dev/setup-vp@v1", { "node-version-file": "package.json" })?.problem)
+      .toBe("reads its tool version from a file (node-version-file)")
+    for (
+      const manifest of [
+        { volta: { node: "v22.18.0" } },
+        { engines: { node: ">=20" }, devEngines: { runtime: { name: "node", version: "22.18.0" } } }
+      ]
+    ) {
+      expect(setup(JSON.stringify(manifest))).toEqual({
+        tools: [{ name: "vp" }, { name: "node", version: "22.18.0" }]
+      })
+    }
+    for (
+      const text of [
+        undefined,
+        "{",
+        "null",
+        JSON.stringify({ engines: { node: 22 } }),
+        JSON.stringify({ devEngines: { runtime: { name: "bun", version: "1.2.3" } } })
+      ]
+    ) {
+      expect(setup(text)).toEqual({
+        tools: [{ name: "vp" }],
+        problem: "reads its tool version from a file (node-version-file)"
+      })
+    }
+  })
+
+  it("declines malformed or case-colliding inputs before planning a pnpm composite install", () => {
+    const uses = "wevm/actions/.github/actions/pnpm@v1"
+    for (const inputs of ["skip-cache", { "skip-cache": true, "SKIP-CACHE": false }]) {
+      expect(readSetup(uses, inputs, () => JSON.stringify({ packageManager: "pnpm@10.0.0" }))).toEqual({
+        tools: [],
+        problem: "requires valid skip-cache and an exact Node version"
+      })
+    }
+  })
+
+  it("keeps setup-vp install defaults without a lockfile and rejects malformed install YAML", () => {
+    const setup = (inputs: unknown) => readSetup("voidzero-dev/setup-vp@v1", inputs, () => undefined)
+    expect(setup({ run_install: true })?.command).toBe("vp install")
+    expect(setup({ "run-install": { args: [] } })?.command).toBe("vp install")
+    expect(setup({ "run-install": "args: [" })).toEqual({
+      tools: [{ name: "vp" }],
+      problem: "installs packages with unmodeled run-install options"
+    })
+  })
+
   it("reads voidzero-dev/setup-vp with package.json node pin and safe run-install options", () => {
     const files = new Map([
       ["package.json", JSON.stringify({ engines: { node: "26.14.0" } })],
@@ -562,6 +617,8 @@ describe("readSetup", () => {
     })
     for (
       const bad of [
+        { cache: "pnpm" },
+        { "run-install": true, run_install: false },
         { "working-directory": "apps/web" },
         { "registry-url": "https://npm.pkg.github.com" },
         { "always-auth": true },
