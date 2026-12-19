@@ -491,17 +491,20 @@ const coalesceShortSteps = (
 
 // A job's steps in order, with the steps split from one step kept together. Steps split from a command that ran
 // its parts in order (`Step.inOrder`) stay apart: each follows the one before it, and does not run when that failed.
-const groupsOf = (steps: ReadonlyArray<Step>): ReadonlyArray<ReadonlyArray<Step>> => {
-  const groups: Array<Array<Step>> = []
-  for (const step of steps) {
+const groupsOf = <A>(items: ReadonlyArray<A>, stepOf: (item: A) => Step): ReadonlyArray<ReadonlyArray<A>> => {
+  const groups: Array<Array<A>> = []
+  let previous: Step | undefined
+  for (const item of items) {
+    const step = stepOf(item)
     const last = groups.at(-1)
     const beside =
       step.from !== undefined &&
       step.inOrder !== true &&
-      last?.[0]?.inOrder !== true &&
-      last?.[0]?.from === step.from
-    if (last !== undefined && beside) last.push(step)
-    else groups.push([step])
+      previous?.inOrder !== true &&
+      previous?.from === step.from
+    if (last !== undefined && beside) last.push(item)
+    else groups.push([item])
+    previous = step
   }
   return groups
 }
@@ -539,7 +542,7 @@ const aloneOf = (job: Job, variant: Variant): string => {
 const heldThroughout = (job: Job): boolean => {
   let first = true
   let known = true
-  for (const group of groupsOf(job.steps)) {
+  for (const group of groupsOf(job.steps, (step) => step)) {
     for (const step of group) {
       const free = step.runner === undefined || (first && !readsCommit(step))
       const scoped = first || known
@@ -918,8 +921,7 @@ export const planSteps = (
       // True while every step that ran before in this working tree names what it reads and what it writes.
       let known = upstream.every((tail) => tail.known)
       const coalesced = coalesceShortSteps(job, durations, minWrapMs)
-      const coalescedMeta = new Map(coalesced.map((entry) => [entry.step, entry]))
-      for (const group of groupsOf(coalesced.map((entry) => entry.step))) {
+      for (const group of groupsOf(coalesced, (entry) => entry.step)) {
         // Steps split from one step each follow the step before them, never each other.
         const made: Array<Draft> = []
         // What an earlier step left in this working tree, these steps can read. Their own inputs stand for all
@@ -930,10 +932,9 @@ export const planSteps = (
         // step can stand for an equal step of another such job. Steps split from one step are kept apart. On a
         // machine a step is its job's alone, as each job of a workflow installs and builds for itself.
         const own = machine === undefined && job.source === "github-actions" && group.length === 1 &&
-          group[0]?.from === undefined
-        for (const step of group) {
+          group[0]?.step.from === undefined
+        for (const { step, durationMs, absorbed } of group) {
           const alone = !(sharesTree && previous.length > 0)
-          const meta = coalescedMeta.get(step)
           const draft = draftOf(
             job,
             step,
@@ -947,8 +948,8 @@ export const planSteps = (
             machine,
             versions,
             held,
-            meta?.durationMs,
-            meta?.absorbed ?? []
+            durationMs,
+            absorbed
           )
           if (draft === undefined) continue
           drafts.set(draft.label, draft)

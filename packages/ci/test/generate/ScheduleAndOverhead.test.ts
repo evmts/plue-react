@@ -14,7 +14,7 @@ import type { Ci, Inventory, Job, Step } from "../../src/contract/Inventory.vibe
 import { labelsOf, path as targetMapPath, TargetMap } from "../../src/contract/TargetMap.vibe"
 import { files } from "../../src/generate/index.vibe"
 import { legsPath, packagePath, workflowPath } from "../../src/generate/Render.ts"
-import { defaultMinWrapMs, planSteps } from "../../src/generate/Steps.vibe"
+import { defaultMinWrapMs, planSteps, readDuration } from "../../src/generate/Steps.vibe"
 import { smthrsRun } from "./workflow.ts"
 
 const step = (id: string, command: string, extra: Partial<Step> = {}): Step => ({
@@ -155,6 +155,31 @@ describe("parallel fan-out for read-only post-install split packages", () => {
 })
 
 describe("short-step overhead guard (minWrapMs)", () => {
+  it("accepts only finite nonnegative own durations, including an explicit zero", () => {
+    const record = { zero: 0, negative: -1, invalid: NaN, unbounded: Infinity }
+    expect(readDuration(record, "zero")).toBe(0)
+    for (const key of ["missing", "negative", "invalid", "unbounded", "constructor"]) {
+      expect(readDuration(record, key), key).toBeUndefined()
+    }
+  })
+
+  it("keeps combined time unknown and compares environment values independently of key order", () => {
+    const doc = inventory([job("ci", [
+      step("start", "echo start", { env: { CI: "1", MODE: "test" } }),
+      step("verify", "pnpm test", { env: { MODE: "test", CI: "1" } }),
+      step("finish", "echo finish", { env: { CI: "1", MODE: "test" } }),
+      step("other", "echo other", { env: { CI: "1", MODE: "production" } })
+    ])])
+    const plan = Result.getOrThrow(planSteps(doc, true, { durations: { start: 10, finish: 15, other: 10 } }))
+    expect(plan.targets).toHaveLength(2)
+    const [combined, other] = plan.targets
+    expect(combined?.durationMs).toBeUndefined()
+    expect(combined?.script).toMatch(/echo start[\s\S]*pnpm test[\s\S]*echo finish/)
+    expect(combined?.script).not.toContain("echo other")
+    expect(other?.durationMs).toBe(10)
+    expect(other?.script).toContain("echo other")
+  })
+
   it("coalesces adjacent sub-3s steps into neighboring targets while preserving every step in TargetMap", () => {
     expect(defaultMinWrapMs).toBe(3000)
     const doc = inventory([
