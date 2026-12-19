@@ -1,6 +1,9 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
+import * as PlatformError from "effect/PlatformError"
+import { ChildProcessSpawner, make as makeSpawner } from "effect/process/ChildProcessSpawner"
+import type { Redacted } from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
@@ -133,6 +136,25 @@ describe("install", { timeout: 300_000 }, () => {
     const root = checkout(ownFiles())
     expect(await onNode(install(root, "WORKSPACE.ts", place()))).toEqual({ ok: true, smthrs: join(root, smthrsBin) })
     expect(existsSync(join(root, "node_modules/@smthrs/targets/package.json"))).toBe(true)
+  })
+
+  it("uses the guard's npmrc only for npm installs under the macOS profile", async () => {
+    const work = place()
+    const mac = { ...work, mac: [] }
+    const configs: Array<string | Redacted<string> | undefined> = []
+    const denied = PlatformError.systemError({ _tag: "PermissionDenied", module: "test", method: "spawn" })
+    const capture = makeSpawner((command) => {
+      if (command._tag === "StandardCommand") configs.push(command.options.env?.["npm_config_userconfig"])
+      return Effect.fail(denied)
+    })
+    const attempt = (lock: string, profile: typeof work) => {
+      const root = checkout({ "package.json": "{}", [lock]: "" })
+      return onNode(Effect.provideService(installEach(root, [""], profile), ChildProcessSpawner, capture))
+    }
+    await attempt("package-lock.json", mac)
+    await attempt("package-lock.json", work)
+    await attempt("pnpm-lock.yaml", mac)
+    expect(configs).toEqual([join(work.guard, "npmrc"), undefined, undefined])
   })
 
   it.runIf(process.platform === "darwin")("installs the locked workspace with the macOS replay profile", async () => {
