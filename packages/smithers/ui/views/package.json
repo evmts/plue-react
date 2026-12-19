@@ -1,7 +1,7 @@
 {
   "name": "@smthrs/views",
   "type": "module",
-  "version": "1.0.0",
+  "version": "1.0.0-rc.29",
   "license": "MIT",
   "smthrs": {
     "group": "agent"
@@ -73,9 +73,9 @@
   },
   "dependencies": {
     "@babel/parser": "8.1.8",
-    "@smthrs/crypto": "1.0.0",
-    "@smthrs/flow": "1.0.0",
-    "@smthrs/harness": "1.0.0",
+    "@smthrs/crypto": "1.0.0-rc.29",
+    "@smthrs/flow": "1.0.0-rc.29",
+    "@smthrs/harness": "1.0.0-rc.29",
     "sucrase": "3.35.1",
     "quickjs-emscripten-core": "0.32.0"
   },

@@ -8,7 +8,7 @@ are history, not the release that carries it.
 
 ## [Unreleased]
 
-## [1.0.0] - 2026-12-18
+## [1.0.0-rc.29] - 2026-12-19
 
 ### Changed
 

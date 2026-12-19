@@ -1,7 +1,7 @@
 {
   "name": "@smthrs/notifications",
   "type": "module",
-  "version": "1.0.0",
+  "version": "1.0.0-rc.29",
   "license": "MIT",
   "smthrs": {
     "group": "agent"
@@ -190,15 +190,15 @@
     "coverage": "vitest --coverage"
   },
   "dependencies": {
-    "@smthrs/canonical": "1.0.0",
-    "@smthrs/crypto": "1.0.0",
-    "@smthrs/journal": "1.0.0"
+    "@smthrs/canonical": "1.0.0-rc.29",
+    "@smthrs/crypto": "1.0.0-rc.29",
+    "@smthrs/journal": "1.0.0-rc.29"
   },
   "devDependencies": {
     "@effect/language-service": "0.87.5",
     "@effect/vitest": "4.1.1",
     "@eslint/js": "9.39.5",
-    "@smthrs/database": "1.0.0",
+    "@smthrs/database": "1.0.0-rc.29",
     "@types/node": "26.6.12",
     "@vitest/coverage-v8": "5.0.0",
     "dprint": "0.67.1",
