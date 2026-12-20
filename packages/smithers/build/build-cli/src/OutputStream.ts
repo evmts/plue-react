@@ -69,6 +69,28 @@ const knownSecrets = (
     : new RegExp(values.map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g")
 }
 
+// Only index redacted, evicted Vitest rows. Keep relative test paths, never
+// assertion text, test names, absolute paths or whole discarded lines.
+const omittedFailures = () => {
+  const names = new Set<string>()
+  let size = 0
+  let full = false
+  const add = (line: string) => {
+    if (full) return
+    const row = line.trimStart()
+    const match = /^(FAIL|❯) +((?:tests?|src)[/\\][\w./\\-]+\.(?:test|spec)\.(?:[cm]?[jt]sx?|vibe))(?=\s)/.exec(row)
+    if (!match) return
+    const name = match[2]!.replaceAll("\\", "/")
+    if (name.includes("..") || names.has(name)) return
+    if (match[1] === "❯" && !/^ +\(\d+ tests? \| [1-9]\d* failed\b/.test(row.slice(match[0].length))) return
+    size += name.length + 2
+    if (names.size >= 32 || size > 1500) full = true
+    else names.add(name)
+  }
+  const summary = () => [...names, ...(full ? ["…"] : [])].join(", ")
+  return { add, summary }
+}
+
 /**
  * Complete lines are redacted before truncation or display, including split secrets
  * and values spanning lines (a PEM block, a `util.inspect` concatenation).
@@ -102,6 +124,7 @@ export const make = (options: {
   let closed = false
   // The newest lines past the limit, in the order they arrived, and how many older ones were let go.
   const last: Array<readonly ["stdout" | "stderr", string]> = []
+  const failures = { stdout: omittedFailures(), stderr: omittedFailures() }
   let unseen = 0
   const emit = (stream: "stdout" | "stderr", redacted: () => ReadonlyArray<string>): void => {
     try {
@@ -119,7 +142,8 @@ export const make = (options: {
         }
         last.push([stream, text])
         if (last.length > lastLines) {
-          last.shift()
+          const [pipe, dropped] = last.shift()!
+          failures[pipe].add(dropped)
           unseen += 1
         }
       }
@@ -132,8 +156,13 @@ export const make = (options: {
     // The redactor owns the line still arriving: it holds a value that spans
     // lines until it closes and bounds an overlong line itself.
     const redactor = Redaction.lineRedactor(rules)
-    const consume = (text: string): void => {
-      const segments = strip(text).split("\n")
+    // Color codes can straddle writes, even in the middle of a known secret.
+    // Carry only an unfinished CSI prefix, bounded independently on each pipe.
+    let pending = ""
+    const consume = (text: string, final = false): void => {
+      const joined = pending + text
+      pending = final ? "" : /\u001b(?:\[[0-9;:?]{0,62})?$/.exec(joined.slice(-64))?.[0] ?? ""
+      const segments = strip(joined.slice(0, joined.length - pending.length)).split("\n")
       const last = segments.pop()!
       for (const segment of segments) emit(stream, () => redactor.line(segment))
       if (last !== "") redactor.part(last)
@@ -143,7 +172,7 @@ export const make = (options: {
         if (!closed) consume(decoder.write(chunk))
       },
       close: () => {
-        consume(decoder.end())
+        consume(decoder.end(), true)
         emit(stream, redactor.flush)
       }
     }
@@ -162,6 +191,15 @@ export const make = (options: {
       const first = kept[0]
       try {
         if (first !== undefined && unseen > 0) {
+          for (const stream of ["stdout", "stderr"] as const) {
+            const files = failures[stream].summary()
+            if (files === "") continue
+            try {
+              options.write(stream, `… failed test files in omitted output: ${files}\n`)
+            } catch {
+              // A closed pipe must not suppress the other pipe's summary or the tail.
+            }
+          }
           options.write(first[0], `… ${unseen} more lines not shown; the last ${kept.length} follow\n`)
         }
         for (const [stream, text] of kept) options.write(stream, text)

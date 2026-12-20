@@ -22,6 +22,12 @@ Quiet output still prints every failed target on standard error, with its captur
 command diagnostic, including the stdout and stderr tails. Repeated warning limits do not
 suppress failures. Use `--verbose` to stream tool output while a command runs.
 
+For long commands the live view keeps the first 200 lines and the last 80.
+When Vitest failures fall between them, look above the omitted line count for
+a list of failed test files. Each tool stream lists up to 32 distinct relative
+test paths under `test/`, `tests/` or `src/`. An ellipsis means more paths
+did not fit. Captured output and the target result stay unchanged.
+
 The CLI writes to two streams and never mixes them.
 
 **Standard output belongs to the structured envelope.** incur prints the

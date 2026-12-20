@@ -83,6 +83,89 @@ describe("bounded live subprocess output", () => {
     expect(lines.join("")).not.toContain(secret)
   })
 
+  it("keeps failed suite paths from the omitted middle on their original pipes without test details", () => {
+    const lines: Array<string> = []
+    const observer = OutputStream.make({
+      maximumLines: 1,
+      lastLines: 2,
+      environment: { API_TOKEN: "private-value" },
+      write: (stream, text) => lines.push(`${stream}:${text}`)
+    })
+    observer.onStdout(Buffer.from("start\n\u001b[31m ❯ test/flow/Trans"))
+    observer.onStdout(Buffer.from("form.test.ts (5 tests | 2 failed | 1 skipped) 12ms\u001b[0m\n"))
+    observer.onStdout(
+      Buffer.from(" FAIL  test/Report.test.ts > private test title\n FAIL  test/Report.test.ts > next\n")
+    )
+    observer.onStderr(Buffer.from(" FAIL  test\\WasiPreview1.test.ts > file operation\n"))
+    observer.onStderr(Buffer.from(" FAIL  test/private-value.test.ts > redacted\n"))
+    observer.onStdout(Buffer.from(" FAIL  /outside.test.ts\n FAIL  ../outside.test.ts\n"))
+    observer.onStdout(Buffer.from(" ❯ test/ok.test.ts (2 tests | 1 skipped) 5ms\n"))
+    observer.onStderr(Buffer.from("more output\n FAIL  test/tail.test.ts\nend\n"))
+    expect(lines).toHaveLength(2)
+    observer.close()
+    observer.close()
+    expect(lines.slice(2)).toEqual([
+      "stdout:… failed test files in omitted output: test/flow/Transform.test.ts, test/Report.test.ts\n",
+      "stderr:… failed test files in omitted output: test/WasiPreview1.test.ts\n",
+      "stderr:… 9 more lines not shown; the last 2 follow\n",
+      "stderr: FAIL  test/tail.test.ts\n",
+      "stderr:end\n"
+    ])
+  })
+
+  it("handles byte-split color codes before redacting and recognizing a failed file", () => {
+    const lines: Array<string> = []
+    const observer = OutputStream.make({
+      maximumLines: 1,
+      lastLines: 1,
+      environment: { API_TOKEN: "private-value" },
+      write: (_, text) => lines.push(text)
+    })
+    const bytes = Buffer.from(
+      "private-\u001b[31mvalue\u001b[0m\n ❯ \u001b[1;31mtest/file.test.ts\u001b[0m (1 test | 1 failed)\n"
+    )
+    for (const byte of bytes) observer.onStdout(Buffer.from([byte]))
+    observer.onStdout(Buffer.from("end\u001b"))
+    observer.close()
+    expect(lines[0]).toBe("[REDACTED]\n")
+    expect(lines[2]).toBe("… failed test files in omitted output: test/file.test.ts\n")
+    expect(lines.at(-1)).toBe("end\n")
+  })
+
+  it("bounds the failure list and reports when additional names do not fit", () => {
+    const lines: Array<string> = []
+    const observer = OutputStream.make({ maximumLines: 0, lastLines: 1, write: (_, line) => lines.push(line) })
+    for (let i = 0; i < 100; i++) observer.onStdout(Buffer.from(` FAIL  test/${i}.spec.ts > reason\n`))
+    observer.onStdout(Buffer.from("end\n"))
+    observer.close()
+    expect(lines).toHaveLength(4)
+    expect(lines[1]).toContain("test/31.spec.ts, …")
+    expect(lines[1]).not.toContain("test/32.spec.ts")
+    expect(lines[3]).toBe("end\n")
+  })
+
+  it("preserves the tail when a summary write fails and clips long lists at a file boundary", () => {
+    const lines: Array<string> = []
+    const observer = OutputStream.make({
+      maximumLines: 0,
+      lastLines: 1,
+      write: (stream, line) => {
+        if (stream === "stderr") throw new Error("pipe closed")
+        lines.push(line)
+      }
+    })
+    const directory = "nested/".repeat(100)
+    observer.onStdout(Buffer.from("begin\n"))
+    observer.onStderr(Buffer.from(" FAIL  test/failure.test.ts\n"))
+    for (const file of ["a", "b", "c"]) observer.onStdout(Buffer.from(` FAIL  test/${directory}${file}.test.ts\n`))
+    observer.onStdout(Buffer.from("tail\n"))
+    observer.close()
+    expect(lines[1]).toBe(
+      `… failed test files in omitted output: test/${directory}a.test.ts, test/${directory}b.test.ts, …\n`
+    )
+    expect(lines.at(-1)).toBe("tail\n")
+  })
+
   it("keeps a writer that fails on the last lines from failing the close", () => {
     const lines: Array<string> = []
     const observer = OutputStream.make({
