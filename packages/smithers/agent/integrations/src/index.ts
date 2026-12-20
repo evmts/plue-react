@@ -1,5 +1,5 @@
 /**
- * GitHub and Telegram adapters over
+ * Connector workflows and GitHub and Telegram adapters over
  * the Smithers control plane, and OpenAPI operation bindings.
  *
  * Import a provider through its own subpath (`@smthrs/integrations/github`)
@@ -31,3 +31,9 @@ export * as OpenApi from "./OpenApi.ts"
  * @since 1.0.0
  */
 export * as Telegram from "./telegram.ts"
+
+/**
+ * @category constructors
+ * @since 1.0.0
+ */
+export * as Connectors from "./Connectors.ts"

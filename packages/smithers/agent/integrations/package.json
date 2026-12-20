@@ -6,7 +6,7 @@
   "smthrs": {
     "group": "agent"
   },
-  "description": "GitHub and Telegram adapters over the Smithers control plane",
+  "description": "Provider actions and durable connector workflows for Smithers",
   "homepage": "https://github.com/smithersai/smithers",
   "repository": {
     "type": "git",
@@ -71,6 +71,7 @@
     "./github/Sync": "./src/github/Sync.ts",
     "./index": "./src/index.ts",
     "./OpenApi": "./src/OpenApi.ts",
+    "./Connectors": "./src/Connectors.ts",
     "./core/migrations/0001_integration_cursors": null,
     "./github/Webhook": null,
     "./github/ListenerRegistry": null,
@@ -427,6 +428,16 @@
         "require": {
           "types": "./dist/cjs/OpenApi.d.ts",
           "default": "./dist/cjs/OpenApi.js"
+        }
+      },
+      "./Connectors": {
+        "import": {
+          "types": "./dist/esm/Connectors.d.ts",
+          "default": "./dist/esm/Connectors.js"
+        },
+        "require": {
+          "types": "./dist/cjs/Connectors.d.ts",
+          "default": "./dist/cjs/Connectors.js"
         }
       },
       "./core/migrations/0001_integration_cursors": null,

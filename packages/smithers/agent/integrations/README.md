@@ -1,9 +1,13 @@
 # @smthrs/integrations
 
-GitHub and Telegram adapters over the Smithers control plane. Shared channels, cursors,
+Provider actions and durable workflows over the Smithers control plane. Shared channels, cursors,
 source stores, and durable delivery receipts remain available for host integrations.
 
 Release scope and compatibility are defined in the [library support policy](https://github.com/smithersai/smithers/blob/main/RELEASE_SUPPORT.md).
+
+## Connector actions
+
+[Use the fifty connector workflows](docs/guides/connectors.md) with account-bound Effect services, code mode and reusable offline fixtures. Each service starts with one operation. The host supplies authorized connections.
 
 ## GitHub
 
