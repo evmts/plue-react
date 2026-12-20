@@ -31,10 +31,15 @@ initializing SQLite. No added library is needed (Node's built-in SQLite, existin
 canary state/transport modules).
 
 GitHub Actions serializes full runs without cancelling active runs. It restores
-only the latest completed trusted main run's state artifact, including failed runs,
+the last trusted main run’s state artifact, including runs with failed probes,
 and uploads the updated database even when probes or notifications fail. Filtered
 manual diagnostic runs use a separate queue and never restore or upload alert state.
-The next full run skips diagnostics when finding the last state owner. State artifacts retain seven days.
+The next full run skips diagnostics when finding the last state owner. For a
+single attempt, it also logs and passes over a cancellation with zero jobs or
+a failed restore where both the probe and outbox upload were skipped. GitHub
+must confirm the full job list. A retry, an interrupted job or a run that
+entered the suite remains a possible writer even when no artifact is found.
+Skipping nonwriters cannot establish first use. State artifacts last seven days.
 Missing or expired state after adoption fails closed. First adoption (no previous
 trusted run, or a previous workflow without the durable outbox) initializes state
 automatically. After adoption, manually dispatch `bootstrap_state=true` only after

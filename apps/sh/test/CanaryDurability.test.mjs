@@ -98,6 +98,49 @@ test('manual diagnostics cannot become the latest state owner or mask a failed s
   assert.throws(() => previousRun({}, repo))
 })
 
+test('the last state owner survives queue cancellations and failed restores but never a possible writer', async () => {
+  const { stateOwner } = await import('../src/canary/previous-run.mjs')
+  const repo = 'owner/monitor'
+  const prior = {
+    head_repository: { full_name: repo }, head_branch: 'main', event: 'schedule',
+    id: 41, run_attempt: 1, status: 'completed', conclusion: 'success'
+  }
+  const failed = { ...prior, id: 42, conclusion: 'failure' }
+  const cancelled = { ...prior, id: 43, conclusion: 'cancelled' }
+  const diagnostic = { ...prior, id: 44, event: 'workflow_dispatch', display_title: 'Canary diagnostics' }
+  const page = (...runs) => ({ total_count: runs.length, workflow_runs: runs })
+  const restore = { name: 'Restore durable state from trusted main run', conclusion: 'failure' }
+  const suite = { name: 'Run shared canary suite', conclusion: 'skipped' }
+  const upload = { name: 'Preserve durable outbox even on probe or delivery failure', conclusion: 'skipped' }
+  const job = {
+    name: 'always-on canary (external vantage)', run_id: 42, run_attempt: 1,
+    status: 'completed', conclusion: 'failure', steps: [restore, suite, upload]
+  }
+  const jobs = (...entries) => ({ total_count: entries.length, jobs: entries })
+  const history = new Map([[43, jobs()], [42, jobs(job)]])
+  const owner = runs => stateOwner(runs, repo, id => history.get(id))
+  assert.equal(owner(page(diagnostic, cancelled, failed, prior)), 41)
+  assert.equal(owner(page(diagnostic)), null)
+  assert.equal(owner(page(cancelled)), 43)
+  assert.throws(() => owner({ ...page(cancelled), total_count: 101 }), /incomplete/)
+  assert.equal(owner(page({ ...cancelled, run_attempt: 2 }, prior)), 43)
+  history.set(43, jobs({ ...job, run_id: 43, conclusion: 'cancelled' }))
+  assert.equal(owner(page(cancelled, prior)), 43)
+  for (const entries of [
+    jobs(), jobs(job, job), jobs({ ...job, run_id: 19 }), jobs({ ...job, run_attempt: 2 }),
+    jobs({ ...job, steps: [restore, suite] }),
+    jobs({ ...job, steps: [restore, suite, suite, upload] }),
+    jobs({ ...job, steps: [restore, { ...suite, conclusion: 'failure' }, upload] }),
+    jobs({ ...job, steps: [restore, suite, { ...upload, conclusion: 'success' }] }),
+    jobs({ ...job, steps: [{ ...restore, conclusion: 'success' }, suite, upload] })
+  ]) {
+    history.set(42, entries)
+    assert.equal(owner(page(failed, prior)), 42)
+  }
+  history.set(42, { total_count: 2, jobs: [job] })
+  assert.throws(() => owner(page(failed, prior)), /Incomplete canary job history/)
+})
+
 test('history reports the entire backlog even when only the newest alert is requested', async t => {
   const db = new DatabaseSync(':memory:'); t.onTestFinished(() => db.close())
   const core = new CanaryMonitorCore(adapter(db), { CANARY_FAIL_THRESHOLD: '1', CANARY_REPEAT_ALERT_AFTER_MS: '10000' },
