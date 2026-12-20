@@ -33,12 +33,6 @@ type Value = string | typeof env | typeof runtime | typeof either | typeof globa
 const mayBeEnv = (value: Value) => value === env || value === either
 const mayBeRuntime = (value: Value) => value === runtime || value === either
 
-const mergeAliases = (left: Value, right: Value): Value => {
-  if (typeof left !== "symbol") return typeof right === "symbol" ? right : undefined
-  if (left === globalObj || right === globalObj) return left === right ? globalObj : undefined
-  return typeof right === "symbol" && left !== right ? either : left
-}
-
 const assignsAlias = (node: ts.Node): node is ts.BinaryExpression =>
   ts.isBinaryExpression(node) && (
     node.operatorToken.kind === ts.SyntaxKind.EqualsToken ||
@@ -65,6 +59,16 @@ const reads = (source: ts.SourceFile, add: (name: string) => void, uncertain: ()
   ]
   const varScopes = [moduleScope]
   const bindingScope = (name: string) => scopes.findLast((scope) => scope.has(name))
+  const mergeAliases = (left: Value, right: Value): Value => {
+    if (typeof left !== "symbol") return typeof right === "symbol" ? right : undefined
+    // An alternative global object can lead to a second .process or .Bun
+    // lookup. Neither the runtime nor the environment alone represents it.
+    if (left === globalObj || right === globalObj) {
+      if (typeof right === "symbol" && left !== right) uncertain()
+      return globalObj
+    }
+    return typeof right === "symbol" && left !== right ? either : left
+  }
   const resolve = (node: ts.Node): Value => {
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text
     if (ts.isIdentifier(node)) return bindingScope(node.text)?.get(node.text)
@@ -106,13 +110,9 @@ const reads = (source: ts.SourceFile, add: (name: string) => void, uncertain: ()
     if (ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword) return runtime
     if (
       ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) && node.expression.text === "require" &&
+      ((ts.isIdentifier(node.expression) && node.expression.text === "require") ||
+        node.expression.kind === ts.SyntaxKind.ImportKeyword) &&
       node.arguments.length === 1 && processModule(node.arguments[0]!)
-    ) return runtime
-    if (
-      ts.isAwaitExpression(node) && ts.isCallExpression(node.expression) &&
-      node.expression.expression.kind === ts.SyntaxKind.ImportKeyword &&
-      node.expression.arguments.length === 1 && processModule(node.expression.arguments[0]!)
     ) return runtime
     if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
       const target = resolve(node.expression)
@@ -155,8 +155,7 @@ const reads = (source: ts.SourceFile, add: (name: string) => void, uncertain: ()
         if (mayBeEnv(value) || mayBeRuntime(value)) uncertain()
         continue
       }
-      if (ts.isShorthandPropertyAssignment(entry)) {
-        if (!ts.isIdentifier(entry.name)) continue
+      if (ts.isShorthandPropertyAssignment(entry) && ts.isIdentifier(entry.name)) {
         if (mayBeEnv(value)) add(entry.name.text)
         const nested = mergeAliases(
           mayBeRuntime(value) && entry.name.text === "env" ? env : undefined,
@@ -189,11 +188,12 @@ const reads = (source: ts.SourceFile, add: (name: string) => void, uncertain: ()
       else if (mayBeEnv(nested) || mayBeRuntime(nested)) uncertain()
     }
   }
+  // walk records the parent before visiting each child. Expressions and
+  // assignment patterns are always below the SourceFile root.
   const isAssignmentTarget = (node: ts.Node): boolean => {
     let cur = node
     for (;;) {
-      const parent = parents.get(cur)
-      if (parent === undefined) return false
+      const parent = parents.get(cur)!
       if (
         (ts.isParenthesizedExpression(parent) && parent.expression === cur) ||
         (ts.isObjectLiteralExpression(parent)) ||
@@ -211,8 +211,7 @@ const reads = (source: ts.SourceFile, add: (name: string) => void, uncertain: ()
     }
   }
   const isNonValueNode = (node: ts.Node): boolean => {
-    const parent = parents.get(node)
-    if (parent === undefined) return false
+    const parent = parents.get(node)!
     if (
       (ts.isVariableDeclaration(parent) || ts.isParameterDeclaration(parent) || ts.isBindingElement(parent) ||
         ts.isFunctionDeclaration(parent) || ts.isClassDeclaration(parent) || ts.isMethodDeclaration(parent) ||
@@ -236,8 +235,7 @@ const reads = (source: ts.SourceFile, add: (name: string) => void, uncertain: ()
     return isAssignmentTarget(node)
   }
   const safeParent = (node: ts.Expression): boolean => {
-    const parent = parents.get(node)
-    if (parent === undefined) return false
+    const parent = parents.get(node)!
     if (ts.isPrefixUnaryExpression(parent) && parent.operator === ts.SyntaxKind.ExclamationToken) {
       return parent.operand === node
     }
@@ -270,8 +268,7 @@ const reads = (source: ts.SourceFile, add: (name: string) => void, uncertain: ()
       return false
     }
     if (ts.isVariableDeclaration(parent) && parent.initializer === node) {
-      const list = parents.get(parent)
-      const stmt = list === undefined ? undefined : parents.get(list)
+      const stmt = parents.get(parents.get(parent)!)
       if (stmt !== undefined && ts.isVariableStatement(stmt) && hasExportModifier(stmt)) return false
       return ts.isIdentifier(parent.name) || ts.isObjectBindingPattern(parent.name)
     }

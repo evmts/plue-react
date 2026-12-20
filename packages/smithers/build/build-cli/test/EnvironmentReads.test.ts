@@ -93,6 +93,20 @@ describe("environment dependencies in observed source", () => {
 
   it.each([
     "const { env: { SHA } } = process",
+    "let env; ({ env = process.env } = options); env.SHA",
+    "let rest; ({ ...rest } = options); const copy = { ...rest }; process.env.SHA",
+    "let item; for (item of items) use(item); process.env.SHA",
+    "const label = 'ok'; export { label }; process.env.SHA",
+    "const proc = await import('node:process'); proc.env.SHA",
+    "const { env } = await import('process'); env.SHA",
+    "const vars = other ?? process.env; vars.SHA",
+    "const vars = other || process.env; vars.SHA",
+    "const vars = useBun ? Bun.env : process.env; vars.SHA",
+    "const g = flag ? globalThis : globalThis.globalThis; g.process.env.SHA",
+    "function inspect(vars = process.env) { if (vars) check(vars.SHA) }",
+    "function inspect({ env } = process) { return env.SHA }",
+    "const { vars = process.env } = options; while (vars) { check(vars.SHA); break }",
+    "for (let vars = process.env; vars; ) { check(vars.SHA); break }",
     "const { ['env']: { SHA: ref = '' } } = require('node:process')",
     "let SHA; ({ SHA } = process.env)",
     "const out = {}; ({ SHA: out.ref } = process.env)",
@@ -111,7 +125,7 @@ describe("environment dependencies in observed source", () => {
     "let proc = require('process'); let vars = proc.env; vars.SHA",
     "let proc; proc = process; proc.env.SHA",
     "let ref; ({ env: { ['SHA']: ref } = {} } = Bun)"
-  ])("tracks only the destructured variable in %s", (source) => {
+  ])("tracks only the selected variable in %s", (source) => {
     const { result } = record({ "check.ts": source })
     expect(result.variables).toEqual([["SHA", Reads.heldAs("a")]])
   })
@@ -211,10 +225,11 @@ describe("environment dependencies in observed source", () => {
 
   it("stops parsing once a batch or an uncertain read captures every name", () => {
     const batches: Array<number> = []
-    const collect = () => EnvironmentReads.collect(["SHA", "MORE"], (inputs) => {
-      batches.push(inputs.length)
-      return parseModules(inputs)
-    })
+    const collect = () =>
+      EnvironmentReads.collect(["SHA", "MORE"], (inputs) => {
+        batches.push(inputs.length)
+        return parseModules(inputs)
+      })
     const first = collect()
     const text = Buffer.from("process.env.SHA; process.env.MORE")
     for (let n = 0; n < 130; n++) first.source(n + ".js", text)
@@ -257,12 +272,20 @@ describe("environment dependencies in observed source", () => {
   const allVariables = ["MISSING", "MORE", "SHA", "SHA_LONG", "UNRELATED"]
 
   it.each([
+    ["mixed global and process aliases", "const g = flag ? globalThis : process; g.env?.SHA"],
+    ["mixed environment and global aliases", "const vars = flag ? process.env : globalThis; vars.SHA"],
+    ["named export of environment", "const vars = process.env; export { vars as values }"],
+    ["named export of process", "import proc from 'process'; export { proc }"],
+    ["dynamic process binding", "const { [key]: value } = process"],
+    ["process passed to a binary expression", "const name = process.env + suffix"],
+    ["unresolved nested target", "({ env: holder.vars } = process)"],
     ["dynamic bracket read", "const k = getKey(); process.env[k]"],
     ["dynamic template index", "import proc, { cwd } from 'node:process'; proc.env[`prefix_${cwd()}`]"],
     ["computed non-constant index", "const [first] = ['MORE']; process.env[first + suffix]"],
     ["dynamic for..of loop", "const keys = []; for (const key of keys) process.env[key]"],
     ["dynamic in check", "const k = getKey(); if (k in process.env) use()"],
     ["dynamic destructuring key", "const k = getKey(); const { [k]: v } = process.env; void v"],
+    ["object rest on process", "const { ...rest } = process; use(rest)"],
     ["object rest on process.env", "const { SHA, ...rest } = process.env; void [SHA, rest]"],
     ["object rest assignment on import.meta.env", "let ref, others; ({ SHA: ref, ...others } = import.meta.env)"],
     ["object spread from process.env", "const copy = { ...process.env }; void copy"],
