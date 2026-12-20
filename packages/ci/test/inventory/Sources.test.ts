@@ -314,9 +314,25 @@ describe("readToolFile", () => {
 
   it("reads every tool in .tool-versions", () => {
     expect(readToolFile(".tool-versions", "# pins\nnodejs 22.1.0 # lts\n\nzig\nbun 1.3.0\n")).toEqual([
-      { name: "nodejs", source: ".tool-versions", version: "22.1.0" },
+      { name: "node", source: ".tool-versions", version: "22.1.0" },
       { name: "bun", source: ".tool-versions", version: "1.3.0" }
     ])
+  })
+
+  it("only maps an unambiguous numeric nodejs pin to Node", () => {
+    const ambiguous = [
+      "node system",
+      "node 16 18",
+      "nodejs system",
+      "nodejs 16..20",
+      "nodejs 16.20.2 18.0.0",
+      "nodejs 16.20.2\nnodejs 18.0.0",
+      "nodejs 16.20.2\nnode 18.0.0",
+      "node 18.0.0\nnodejs 16.20.2"
+    ]
+    for (const input of ambiguous) {
+      expect(readToolFile(".tool-versions", input)).toEqual([])
+    }
   })
 })
 

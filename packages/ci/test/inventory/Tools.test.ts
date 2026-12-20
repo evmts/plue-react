@@ -69,7 +69,8 @@ describe("what answers for a tool", () => {
       readToolFile("build.zig.zon", "// .minimum_zig_version = \"old\"\n.{ .minimum_zig_version = \"0.15\" }")[0]
         ?.version
     ).toBe("0.15")
-    expect(readToolFile(".tool-versions", "./tool 1\nnode ref:main\nnode 22.0\n")).toEqual([
+    expect(readToolFile(".tool-versions", "node ref:main\nnode 22.0\n")).toEqual([])
+    expect(readToolFile(".tool-versions", "./tool 1\nruby ref:main\nnode 22.0\n")).toEqual([
       { name: "node", version: "22.0", source: ".tool-versions" }
     ])
   })
@@ -207,6 +208,12 @@ describe("onMachine", () => {
   it("leaves an inventory as it is when the machine has every tool at the version asked for", () => {
     const read = inventory([job("test")], [tool("node", "test", "26.x"), tool("uv", "test")])
     expect(onMachine(read, "linux", have({ node: "26.5.0", uv: "0.9.7" }))).toEqual(read)
+  })
+
+  it("flags unverifiable Node pins without inventing a version for an empty selector", () => {
+    const read = inventory([job("test")], [tool("node", "test", "20"), tool("node", "test", " ")])
+    const marked = onMachine(read, "linux", have({ node: undefined }))
+    expect(marked.toolVersions).toEqual([{ job: "ci.yml:test", tool: "node", asked: "20", found: "unknown" }])
   })
 
   it("marks a job that sets up a tool the machine lacks with what to install", () => {

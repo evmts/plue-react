@@ -38,11 +38,27 @@ const readers: ReadonlyMap<string, readonly [tool: string, read: (text: string) 
  */
 export const toolFiles: ReadonlyArray<string> = [...readers.keys(), ".tool-versions"]
 
-const readToolVersions = (text: string): ReadonlyArray<Toolchain> =>
-  text.split("\n").flatMap((line) => {
-    const [name, version] = line.replace(/#.*/, "").trim().split(/\s+/)
-    return name && version && /^[\w.+-]+$/.test(name) && /^[\w.+-]+$/.test(version) ? [{ name, source: ".tool-versions", version }] : []
+/**
+ * Numeric pins accepted by both repository defaults and setup actions.
+ *
+ * @category constants
+ * @since 1.0.0
+ */
+export const numericVersion = /^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){0,2}$/
+
+const readToolVersions = (text: string): ReadonlyArray<Toolchain> => {
+  const rows = text.split("\n").map((line) => line.replace(/#.*/, "").trim().split(/\s+/))
+  const nodes = rows.filter(([name]) => name === "node" || name === "nodejs")
+  return rows.flatMap(([name, version, fallback]) => {
+    if (!name || !version || !/^[\w.+-]+$/.test(name) || !/^[\w.+-]+$/.test(version)) return []
+    // asdf calls Node "nodejs". A duplicate or a fallback list does not select one runtime.
+    if (name === "nodejs" || name === "node") {
+      if (nodes.length !== 1 || fallback !== undefined || !numericVersion.test(version)) return []
+      return [{ name: "node", source: ".tool-versions", version }]
+    }
+    return [{ name, source: ".tool-versions", version }]
   })
+}
 
 /**
  * The tools one root file pins. It must be a file named in {@link toolFiles}.

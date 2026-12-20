@@ -295,7 +295,15 @@ export const onMachine = (
           continue
         }
       }
-      if (version === undefined) continue
+      if (version === undefined) {
+        // Keep ordinary diagnostics runnable, but never count an unverified Node pin as a match.
+        if (name === "node") {
+          for (const wanted of asked) {
+            if (wanted.trim()) versions.push({ job: job.id, tool: name, asked: wanted, found: "unknown" })
+          }
+        }
+        continue
+      }
       for (const wanted of asked) {
         if (differs(wanted, version)) versions.push({ job: job.id, tool: name, asked: wanted, found: version })
       }

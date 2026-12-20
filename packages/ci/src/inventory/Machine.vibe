@@ -71,7 +71,9 @@ const limitOutput = (bytes: number) => `(exec -a head "$head" -c ${bytes})`
 effect function printed(probe: Probe, program: string, executable: string, tool: string) {
   if (probe.head === undefined) return ""
   const spawner = try ChildProcessSpawner
-  const line = `${runProgram}${invoke} 2>&1 | ${limitOutput(4096)}`
+  // Java reports its version on stderr. A failed shim can print the version it could not find there too.
+  const redirect = program === "node" ? "2>/dev/null" : "2>&1"
+  const line = `set -o pipefail; ${runProgram}out=$(${invoke} ${redirect} | ${limitOutput(4096)}) && printf "%s" "$out"`
   const args = program === "docker" ? [tool, "version"] : [versionFlag.get(program) ?? "--version"]
   return timeout(spawner.string(shell(probe, line, [program, executable, probe.head, ...args])), probe.patience) catch () => ""
 }
@@ -84,7 +86,11 @@ effect function find(probe: Probe, tool: string, canProbe: boolean): (Found | un
     const there = probe.search.program(program)
     if (there === undefined) continue
     if (!versioned.has(program) && tool !== "buildx" && tool !== "compose") return { program }
-    return { program, version: versionIn(try printed(probe, program, there, tool)) }
+    // Directory-sensitive shims can select a different Node in the checkout than in the neutral probe directory.
+    if (program === "node" && /(?:\/shims\/|\/(?:mise|asdf|volta-shim)$)/.test(there)) return { program }
+    const output = try printed(probe, program, there, tool)
+    const version = program === "node" ? /^v?(\d+\.\d+\.\d+)$/.exec(output.trim())?.[1] : versionIn(output)
+    return { program, version }
   }
   return undefined
 }

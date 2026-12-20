@@ -39,6 +39,7 @@
 import { unwrapVendoredAction } from "../contract/Inventory.vibe"
 import { parseYaml } from "./Actions.vibe"
 import { resolveStaticEnvExpression, setupCache } from "./SetupCache.vibe"
+import { numericVersion } from "./Toolchains.vibe"
 import { actionInputs, asScalar, isRecord } from "./Values.vibe"
 
 /**
@@ -446,8 +447,6 @@ export const projectNodePin = (uses: string, inputs: unknown): string | undefine
   const disabled = given["package-manager-cache"]
   return keys.length === 2 && (disabled === false || disabled === "false") ? path : undefined
 }
-
-const numericVersion = /^(?:0|[1-9]\d{0,5})(?:\.(?:0|[1-9]\d{0,5})){0,2}$/
 
 const packageJsonNodeVersion = (text: string): string | undefined => {
   let manifest: unknown

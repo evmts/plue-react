@@ -47,6 +47,7 @@ import {
   workflowPath,
   workspacePath
 } from "../src/generate/Render.ts"
+import { readToolFile } from "../src/inventory/Toolchains.vibe"
 import { isTrustedGeneratedDeclaration } from "../src/replay/CoordinatorTrust.ts"
 import { compiledCode as replayed } from "../src/replay/index.vibe"
 import { ciSteps, smthrsRun } from "./generate/workflow.ts"
@@ -2113,6 +2114,30 @@ describe("tool versions", () => {
     (parseYaml(content(generated, workflowPath)) as {
       readonly jobs: { readonly ci: { readonly strategy: { readonly matrix: { readonly include?: unknown } } } }
     }).jobs.ci.strategy.matrix.include
+
+  it("uses an asdf nodejs pin for the project unless the job sets up its own Node", () => {
+    const root = readToolFile(".tool-versions", "nodejs 16.20.2\n")
+    const workflow = content(generate(inventory([lint], { toolchains: root })), workflowPath)
+    const versions = [...workflow.matchAll(/node-version: (.+)/g)].map((match) => match[1])
+    expect(versions).toHaveLength(2)
+    expect(versions[1]).toBe("16.20.2")
+    const setup = workflow.indexOf("Keep the CLI on its own Node")
+    expect(setup).toBeGreaterThan(workflow.indexOf("apply --check"))
+    expect(setup).toBeLessThan(workflow.indexOf("node-version: 16.20.2"))
+    const jobSetup = generate(inventory([lint], { toolchains: [...root, pinned(lint.id, "20")] }))
+    expect(content(jobSetup, workflowPath)).toContain("          node-version: 20\n")
+    expect(content(jobSetup, workflowPath)).not.toContain("node-version: 16.20.2")
+  })
+
+  it("never guesses a project Node version from conflicting asdf entries", () => {
+    const ambiguous = ["nodejs 16.20.2\nnode 18", "node 18\nnodejs 16.20.2", "node 16 18"]
+    for (const text of ambiguous) {
+      const toolchains = readToolFile(".tool-versions", text)
+      const workflow = content(generate(inventory([lint], { toolchains })), workflowPath)
+      expect(workflow.match(/node-version:/g)).toHaveLength(1)
+      expect(workflow).not.toContain("Keep the CLI on its own Node")
+    }
+  })
 
   it("runs each matrix variant under its own version, on its own machine, with its own key", () => {
     const generated = generate(inventory([test], { toolchains: [matrixNode] }))

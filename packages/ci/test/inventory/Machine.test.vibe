@@ -119,15 +119,57 @@ it.layer(NodeServices.layer, { excludeTestServices: true })("an inventory read f
       const inventory = { ...base, toolchains: tools.map((name) => ({ ...base.toolchains[0]!, name, version: "9" })) }
       const bin = try toolbox({
         docker: 'script:case "$1 $2" in "buildx version") echo 1.2;; "compose version") echo 2.3;; esac',
-        node: 'script:if [ "$PWD" = / ]; then echo 3.4; fi',
+        node: 'script:if [ "$PWD" = / ]; then echo v3.4.0; fi',
         zig: "version:0.15",
-        java: 'script:if [ "$1" = -version ]; then echo 21.0; fi',
+        java: 'script:if [ "$1" = -version ]; then echo 21.0 >&2; fi',
         just: "script:printf '%05000d' 0; echo v7.8"
       })
       const here = try onThisMachine(inventory, { host: "linux", path: bin })
       try Effect.try(() => expect(here.toolVersions?.map((entry) => [entry.tool, entry.found])).toEqual([
-        ["buildx", "1.2"], ["compose", "2.3"], ["node", "3.4"], ["zig", "0.15"], ["java", "21.0"]
+        ["buildx", "1.2"], ["compose", "2.3"], ["node", "3.4.0"], ["zig", "0.15"], ["java", "21.0"]
       ]))
+    })
+
+  it.effect("does not treat a failed version query's diagnostic as an installed version", () =>
+    effect {
+      const root = try repository({ ".github/workflows/ci.yml": `
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: "16" }
+      - run: node --version
+` })
+      const inventory = try read(root)
+      const matching = try toolbox({ node: "script:echo v16.20.2; exit 1" })
+      const different = try toolbox({ node: "script:echo 'Requires Node v22.19.0'; exit 2" })
+      const warning = try toolbox({ node: "script:echo 'requested v16.20.2' >&2; echo v24.0.0" })
+      const noisy = try toolbox({ node: "script:echo 'requested v16.20.2'; echo v24.0.0" })
+      const actual = try onThisMachine(inventory, { host: "linux", path: warning }, root, true)
+      const uncertain = try onThisMachine(inventory, { host: "linux", path: noisy }, root, true)
+      const fs = try FileSystem.FileSystem
+      const path = try Path.Path
+      const bin = try toolbox({ node: "v16.20.2" })
+      const shims = path.join(bin, "shims")
+      try fs.makeDirectory(shims)
+      try fs.rename(path.join(bin, "node"), path.join(shims, "node"))
+      const shim = try onThisMachine(inventory, { host: "linux", path: shims + ":" + bin }, root, true)
+      const strict = try onThisMachine(inventory, { host: "linux", path: matching }, root, true)
+      const ordinary = try onThisMachine(inventory, { host: "linux", path: different }, root)
+      try Effect.try(() => {
+        expect(notReplayed(strict)).toEqual([
+          { job: "ci.yml:test", reasons: [{ feature: missingTool, detail: "node 16 (PATH has unknown)" }] }
+        ])
+        expect(notReplayed(uncertain)).toEqual(notReplayed(strict))
+        expect(notReplayed(actual)).toEqual([
+          { job: "ci.yml:test", reasons: [{ feature: missingTool, detail: "node 16 (PATH has 24.0.0)" }] }
+        ])
+        expect(notReplayed(shim)).toEqual(notReplayed(strict))
+        expect(ordinary.toolVersions).toEqual([{ job: "ci.yml:test", tool: "node", asked: "16", found: "unknown" }])
+        expect(notReplayed(ordinary)).toEqual([])
+      })
     })
 
   it.effect("reads for this machine: its own system, and the tools on its own PATH", () =>
@@ -189,7 +231,7 @@ jobs:
       })
     })
 
-  it.effect("runs the job when the machine cannot be asked, and gives no version it did not read", () =>
+  it.effect("keeps the job but flags an unverified Node pin when the machine cannot be asked", () =>
     effect {
       const inventory = try read(try repository({ ".github/workflows/ci.yml": workflow }))
       const path = try toolbox(tools)
@@ -197,7 +239,9 @@ jobs:
       const deaf = { ...real, exitCode: () => fail(cannot("exitCode")), string: () => fail(cannot("string")) }
       provide ChildProcessSpawner = deaf {
         const here = try onThisMachine(inventory, { host: "linux", path })
-        try Effect.try(() => expect(here).toEqual(inventory))
+        try Effect.try(() => expect(here).toEqual({
+          ...inventory, toolVersions: [{ job: "ci.yml:build", tool: "node", asked: "22.x", found: "unknown" }]
+        }))
       }
     })
 
@@ -216,8 +260,8 @@ jobs:
       const path = try toolbox({ node: "script:/bin/sleep 3; echo v26.5.0" })
       const here = try onThisMachine(inventory, { host: "linux", path, patience: "200 millis" })
       try Effect.try(() => {
-        // Node is on the machine, so its job runs; no version was read for it, so none is compared.
-        expect(here.toolVersions).toBeUndefined()
+        // The job can still run as a diagnostic. The missing version must remain visible.
+        expect(here.toolVersions).toEqual([{ job: "ci.yml:build", tool: "node", asked: "22.x", found: "unknown" }])
         expect(notReplayed(here)).toEqual([])
       })
     })
