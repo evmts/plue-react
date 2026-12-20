@@ -23,6 +23,7 @@ import {
   machinePath,
   type Machine,
   neededTools,
+  nodeVersionIn,
   onMachine,
   programsOf,
   runsOn,
@@ -89,7 +90,7 @@ effect function find(probe: Probe, tool: string, canProbe: boolean): (Found | un
     // Directory-sensitive shims can select a different Node in the checkout than in the neutral probe directory.
     if (program === "node" && /(?:\/shims\/|\/(?:mise|asdf|volta-shim)$)/.test(there)) return { program }
     const output = try printed(probe, program, there, tool)
-    const version = program === "node" ? /^v?(\d+\.\d+\.\d+)$/.exec(output.trim())?.[1] : versionIn(output)
+    const version = program === "node" ? nodeVersionIn(output) : versionIn(output)
     return { program, version }
   }
   return undefined

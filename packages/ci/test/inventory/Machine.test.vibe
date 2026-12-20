@@ -130,6 +130,31 @@ it.layer(NodeServices.layer, { excludeTestServices: true })("an inventory read f
       ]))
     })
 
+  it.effect("checks the full Node prerelease printed by a successful probe", () =>
+    effect {
+      const root = try repository({ ".github/workflows/ci.yml": `
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: "v27.0.0-alpha.0.4.0" }
+      - run: node --version
+` })
+      const inventory = try read(root)
+      const exact = try toolbox({ node: "v27.0.0-alpha.0.4.0" })
+      const noisy = try toolbox({ node: "v27.0.0-alpha.0.4.0 missing" })
+      const match = try onThisMachine(inventory, { host: "linux", path: exact }, root, true)
+      const unknown = try onThisMachine(inventory, { host: "linux", path: noisy }, root)
+      try Effect.try(() => {
+        expect(notReplayed(match)).toEqual([])
+        expect(unknown.toolVersions).toEqual([
+          { job: "ci.yml:build", tool: "node", asked: "v27.0.0-alpha.0.4.0", found: "unknown" }
+        ])
+      })
+    })
+
   it.effect("does not treat a failed version query's diagnostic as an installed version", () =>
     effect {
       const root = try repository({ ".github/workflows/ci.yml": `

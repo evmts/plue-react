@@ -203,9 +203,11 @@ jobs that require this conditional setup.
 
 The baseline and normal mode run the same variant and its prerequisite jobs.
 The filter installs nothing. For the selected job and its prerequisites, every
-explicit setup version must be a numeric version or a wildcard such as `22.x`
-that matches the tool initially on PATH. Node and Bun setup actions must
-supply a version. Prerequisites keep their matrices,
+explicit setup version must match the tool initially on PATH. Use a numeric
+version or a wildcard such as `22.x`. For a Node prerelease, specify its exact
+version including the prerelease suffix, with or without the leading `v`.
+A stable version or wildcard cannot match a prerelease. Node and Bun setup
+actions must supply a version. Prerequisites keep their matrices,
 so conflicting requirements block the run. Check axes without setup actions and
 any PATH changes made by workflow steps separately. Run this in the foreground.
 A saved job cannot resume a variant selection. A missing or ambiguous

@@ -317,6 +317,42 @@ describe("Node probes for a selected row", () => {
   const found = have({ node: "22.19.0" })
   const requested = (value?: string) =>
     inventory([job("test", { matrix: [{ n: "22" }] })], [tool("node", "test", value)])
+  it("requires an exact prerelease pin in both ordinary and selected Node jobs", () => {
+    const version = "27.0.0-alpha.0.4.0"
+    const alpha = have({ node: version })
+    const matrix = inventory([job("test", { matrix: [{ n: version }] })], [tool("node", "test", "${{ matrix.n }}")])
+    expect(onMachine(matrix, "linux", alpha)).toEqual(matrix)
+    expect(onMachine(matrix, "linux", alpha, true)).toEqual(matrix)
+    expect(onMachine(matrix, "linux", found).toolVersions).toEqual([
+      { job: "ci.yml:test", tool: "node", asked: version, found: "22.19.0" }
+    ])
+    for (const wanted of [version, `v${version}`]) {
+      const read = requested(wanted)
+      expect(onMachine(read, "linux", alpha)).toEqual(read)
+      expect(onMachine(read, "linux", alpha, true)).toEqual(read)
+    }
+    for (
+      const [wanted, actual] of [
+        ["27", version],
+        ["27.x", version],
+        ["27.0.0", version],
+        [version, "27.0.0"],
+        [`=${version}`, "27.0.0"],
+        [`= v${version}`, "27.0.0"],
+        [version, "27.0.0-alpha.0.4.1"],
+        ["^27.0.0-alpha.0", version],
+        ["latest", version]
+      ] as const
+    ) {
+      const read = requested(wanted)
+      const node = have({ node: actual })
+      expect(onMachine(read, "linux", node).toolVersions).toEqual([
+        { job: "ci.yml:test", tool: "node", asked: wanted, found: actual }
+      ])
+      expect(onMachine(read, "linux", node, true).jobs[0]?.unsupported[0]?.feature).toBe(missingTool)
+    }
+  })
+
   it("accepts a known matching Node and refuses mismatches, missing versions and unresolved ranges", () => {
     for (const value of ["22", "22.x", "22.X", "22.*", "v22", "22.19.0", "${{ matrix.n }}"]) {
       expect(onMachine(requested(value), "linux", found, true).jobs[0]?.unsupported).toEqual([])

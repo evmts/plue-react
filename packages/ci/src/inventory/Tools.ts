@@ -109,6 +109,16 @@ export const programsOf = (tool: string): ReadonlyArray<string> => programs.get(
  */
 export const versionIn = (printed: string): string | undefined => /\d+\.\d+(?:\.\d+)*/.exec(printed)?.[0]
 
+/**
+ * A complete Node version line, retaining any prerelease identifiers.
+ *
+ * @category accessors
+ * @since 0.1.0
+ * @throws {never}
+ */
+export const nodeVersionIn = (printed: string): string | undefined =>
+  /^v?(\d+\.\d+\.\d+(?:-[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?)$/.exec(printed.trim())?.[1]
+
 const older = (have: ReadonlyArray<number>, want: ReadonlyArray<number>): boolean => {
   for (const [index, number] of want.entries()) {
     const had = have[index] ?? 0
@@ -138,6 +148,14 @@ export const differs = (asked: string, found: string): boolean => {
   const nonzero = want.findIndex((part) => part !== 0)
   const caret = nonzero === -1 ? want.length : nonzero + 1
   return unlike(match[1] === "^" ? caret : 2) || older(have, want)
+}
+
+const mismatch = (tool: string, asked: string, found: string, strict: boolean): boolean => {
+  // A prerelease must be requested exactly. A stable range cannot prove a match.
+  if (tool === "node" && (found.includes("-") || /^(?:=\s*)?v?\d+\.\d+\.\d+-/.test(asked.trim()))) {
+    return nodeVersionIn(asked) !== found
+  }
+  return (strict && !/^v?\d+(?:\.\d+)?(?:\.(?:\d+|[xX*]))?$/.test(asked.trim())) || differs(asked, found)
 }
 
 const systemNames: Readonly<Record<string, string>> = { linux: "Linux", darwin: "macOS", win32: "Windows" }
@@ -283,10 +301,7 @@ export const onMachine = (
         const versionsHere = requests.flatMap(({ version }) =>
           version !== undefined || name === "node" || name === "bun" ? [version ?? ""] : []
         )
-        const bad = versionsHere.find((wanted) =>
-          version === undefined ||
-          !/^v?\d+(?:\.\d+)?(?:\.(?:\d+|[xX*]))?$/.test(wanted.trim()) || differs(wanted, version)
-        )
+        const bad = versionsHere.find((wanted) => version === undefined || mismatch(name, wanted, version, true))
         if (bad !== undefined) {
           missing.push({
             feature: missingTool,
@@ -305,7 +320,9 @@ export const onMachine = (
         continue
       }
       for (const wanted of asked) {
-        if (differs(wanted, version)) versions.push({ job: job.id, tool: name, asked: wanted, found: version })
+        if (mismatch(name, wanted, version, false)) {
+          versions.push({ job: job.id, tool: name, asked: wanted, found: version })
+        }
       }
     }
     return missing.length === 0 ? job : { ...job, unsupported: [...job.unsupported, ...missing] }
