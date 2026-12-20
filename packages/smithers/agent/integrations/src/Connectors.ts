@@ -7,19 +7,31 @@ import { Action, Flow, Interpreter } from "@smthrs/flow"
 import { Effect, Layer, Schema } from "effect"
 import { examples, operations } from "./connectors/Catalog.ts"
 import type { Fields, Operation } from "./connectors/Contract.ts"
+import { admit, Connections } from "./connectors/Http.ts"
 import { Connectors, Failure } from "./connectors/Service.ts"
+import { type Connection, ConnectionId } from "./core/Connection.ts"
 
 export { examples, operations }
 export type { Example, Fields, Operation, Reply, Request } from "./connectors/Contract.ts"
+export { type Account, admit, Connections, transport } from "./connectors/Http.ts"
 export { Connectors, Failure, Host, layer, mockHost } from "./connectors/Service.ts"
 
 const Data = Schema.Record(Schema.String, Schema.Json)
+/** What code mode may supply. */
 const Input = Schema.Struct({ input: Data })
+/** What is journaled: the receipt names its `Core.Connection` by id, never the credential. */
+const Call = Schema.Struct({ connection: ConnectionId, input: Data })
 const Problem = Schema.Struct({
   reason: Schema.String,
   outcomeUnknown: Schema.Boolean,
   retryable: Schema.Boolean,
   retryAfterMillis: Schema.optionalKey(Schema.Number)
+})
+const problem = (error: Failure): typeof Problem.Type => ({
+  reason: error.reason,
+  outcomeUnknown: error.outcomeUnknown,
+  retryable: error.retryable,
+  ...(error.retryAfterMillis === undefined ? {} : { retryAfterMillis: error.retryAfterMillis })
 })
 
 // Journal and code mode share a JSON boundary. Binary actions carry an array of octets.
@@ -45,43 +57,56 @@ const declare = (op: Operation, index: number) => {
     Object.keys(examples[index]!.input).join(", ")
   }.`
   const action = Action.make(`integrations/${op.service}/${op.name}`, {
-    payload: Input,
+    payload: Call,
     success: Data,
     error: Problem,
     tier,
     implementationVersion: "1"
   })
-  const implementation = action.toLayer(({ input }) =>
+  const implementation = action.toLayer(({ connection, input }) =>
     Effect.gen(function*() {
       const client = yield* Connectors
-      const output = yield* client.run(op.service, input)
+      const output = yield* client.run(op.service, input, connection)
       return yield* Effect.try({
         try: () => result(output),
         catch: () => new Failure("invalid-reply", { outcomeUnknown: write })
       })
-    }).pipe(Effect.mapError((error) => ({
-      reason: error.reason,
-      outcomeUnknown: error.outcomeUnknown,
-      retryable: error.retryable,
-      ...(error.retryAfterMillis === undefined ? {} : { retryAfterMillis: error.retryAfterMillis })
-    }))), { implementationVersion: "1" })
+    }).pipe(Effect.mapError(problem)), { implementationVersion: "1" })
   const workflow = Flow.make(name, {
     description,
-    payload: Input,
+    payload: Call,
     success: Data,
     error: Problem,
     effects,
     body: (payload) => action.call(payload)
   })
   const registration = Layer.merge(implementation, Interpreter.layer(workflow))
-  // Host supplies an opaque, account-scoped durable identity. It never comes from the model.
-  const execute = (args: typeof Input.Type, executionId: string) => workflow.execute(args, { executionId })
-  const binding = (scope: string) => ({
+  const execute = (args: typeof Call.Type, executionId: string) => workflow.execute(args, { executionId })
+  // The connection is fixed here and the principal comes from the host context: code mode supplies
+  // `input` only. Admission runs before the engine can replay a receipt.
+  const binding = (connection: string) => ({
     flow: { name, description, input: Input, output: Data, effects, capabilities },
-    handler: (args: typeof Input.Type, call: { readonly identity: unknown }) =>
-      execute(args, JSON.stringify([scope, name, call.identity]))
+    handler: (args: typeof Input.Type, call?: { readonly identity?: unknown }) =>
+      Effect.gen(function*() {
+        const { principal } = yield* Connections
+        const plan = yield* Effect.try({
+          try: () => op.request(args.input),
+          catch: () => new Failure("invalid-input")
+        })
+        yield* admit(connection, op.service, plan)
+        const identity = yield* Effect.try({
+          try: () => JSON.stringify(call?.identity),
+          catch: () => new Failure("denied")
+        })
+        // Without the host's call identity every call would share one execution and its first receipt.
+        if (identity === undefined || identity === "null") return yield* Effect.fail(new Failure("denied"))
+        return JSON.stringify([principal, connection, name, identity])
+      }).pipe(
+        Effect.mapError(problem),
+        Effect.flatMap((executionId) => execute({ connection, input: args.input }, executionId))
+      )
   })
-  return { name, action, workflow, registration, execute, binding }
+  return { name, service: op.service, action, workflow, registration, execute, binding }
 }
 
 /**
@@ -92,12 +117,16 @@ const declare = (op: Operation, index: number) => {
 export const workflows = operations.map(declare)
 
 /**
- * Descriptors for FlowBinding.make. Scope must identify the authenticated principal and account.
+ * Descriptors for FlowBinding.make: one per connection whose provider is a catalog service. A set
+ * holds one connection per provider, so code mode cannot choose between accounts.
  * @category conversions
  * @since 1.0.0
  */
-export const toBindings = (scope: string) => {
-  if (!scope.trim()) throw new Error("Missing connector account scope")
-  return workflows.map((entry) => entry.binding(scope))
+export const toBindings = (connections: ReadonlyArray<Pick<Connection, "id" | "provider">>) => {
+  if (new Set(connections.map((connection) => connection.provider)).size !== connections.length) {
+    throw new Error("A connector binding set holds one connection per provider")
+  }
+  return connections.flatMap((connection) =>
+    workflows.filter((entry) => entry.service === connection.provider).map((entry) => entry.binding(connection.id))
+  )
 }
-export { type Account, Connections, transport } from "./connectors/Http.ts"

@@ -11,7 +11,23 @@ import type { Fields, Reply } from "../src/connectors/Contract.ts"
 import { Connectors, Failure, layer, mockHost } from "../src/connectors/Service.ts"
 import { startFixture } from "./Fixture.ts"
 
-const run = (service: string, input: Fields) => Effect.flatMap(Connectors, (client) => client.run(service, input))
+// One stored connection per service, named after it, usable by the sample principal.
+const run = (service: string, input: Fields) =>
+  Effect.flatMap(Connectors, (client) => client.run(service, input, service))
+const grant = {
+  principal: "sample-principal",
+  connection: (id: string) =>
+    Effect.succeed({
+      id,
+      provider: id,
+      label: "",
+      credential: { id: "credential", name: "sample" },
+      scopes: [],
+      personal: false,
+      containers: ["*"]
+    }),
+  authorize: () => Effect.succeed(true)
+}
 const attempt = (service: string, input: Fields, reply: Reply | Failure) => {
   const mock = mockHost({ script: { [service]: [reply] } })
   return Effect.runPromise(
@@ -73,9 +89,14 @@ it("executes each bound action through the durable engine and reuses the same re
   const registrations = workflows.map((w) => w.registration).reduce((a, b) => Layer.merge(a, b))
   const live = registrations.pipe(
     Layer.provideMerge(Action.layerImplementations),
-    Layer.provideMerge(Layer.mergeAll(FlowEngine.layerMemory, layer.pipe(Layer.provide(mock.layer)), NodeCrypto.layer))
+    Layer.provideMerge(Layer.mergeAll(
+      FlowEngine.layerMemory,
+      layer.pipe(Layer.provide(mock.layer)),
+      NodeCrypto.layer,
+      Layer.succeed(Connections, { ...grant, resolve: () => Effect.fail(new Failure("denied")) })
+    ))
   )
-  const bindings = toBindings("sample-account")
+  const bindings = toBindings(operations.map((op) => ({ id: op.service, provider: op.service })))
   await Effect.runPromise(
     Effect.gen(function*() {
       for (const [index, binding] of bindings.entries()) {
@@ -109,24 +130,25 @@ it("runs real loopback exchanges through the Effect client, with isolated report
       Effect.gen(function*() {
         const client = yield* HttpClient.HttpClient
         return {
-          resolve: (service: string) =>
+          ...grant,
+          resolve: ({ provider }: { readonly provider: string }) =>
             Effect.succeed({
               client,
               baseUrl: server.origin,
               approve: () =>
                 Effect.sync(() => {
-                  approvals.push(service)
+                  approvals.push(provider)
                   return true
                 })
             }),
-          report: (service: string) =>
+          report: ({ provider }: { readonly provider: string }) =>
             Effect.sync(() => {
-              ports.push(service)
+              ports.push(provider)
               return examples[current]!.reply
             }),
-          verifiedEvent: (service: string) =>
+          verifiedEvent: ({ provider }: { readonly provider: string }) =>
             Effect.sync(() => {
-              ports.push(service)
+              ports.push(provider)
               return examples[current]!.reply
             })
         }
@@ -181,6 +203,7 @@ it("denies every unapproved write and missing non-HTTP port without sending", as
       Effect.gen(function*() {
         const client = yield* HttpClient.HttpClient
         const network = Layer.succeed(Connections, {
+          ...grant,
           resolve: () => Effect.succeed({ client, baseUrl: server.origin })
         })
         for (const [index, op] of operations.entries()) {
@@ -285,6 +308,7 @@ it("preserves ambiguous write outcomes on a dropped, malformed or oversized prov
       Effect.gen(function*() {
         const client = yield* HttpClient.HttpClient
         const connection = Layer.succeed(Connections, {
+          ...grant,
           resolve: () =>
             Effect.succeed({
               client,

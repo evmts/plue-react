@@ -91,7 +91,7 @@ export const operations: ReadonlyArray<Operation> = [
     }
   },
   // Input: exactly one of meetingId (latest occurrence) or occurrenceUuid (a particular session).
-  // Output: canDownload, topic?, meetingUuid?, downloadUrl? (temporary), restrictionReason? (e.g. "NOT_READY"),
+  // Output: canDownload, topic?, meetingUuid?, restrictionReason? (e.g. "NOT_READY"),
   // transcriptCreatedTime?.
   {
     service: "zoom",
@@ -110,7 +110,6 @@ export const operations: ReadonlyArray<Operation> = [
         canDownload,
         ...put("topic", text(body["meeting_topic"])),
         ...put("meetingUuid", text(body["meeting_id"])),
-        ...put("downloadUrl", text(body["download_url"])),
         ...put("restrictionReason", text(body["download_restriction_reason"])),
         ...put("transcriptCreatedTime", text(body["transcript_created_time"]))
       }

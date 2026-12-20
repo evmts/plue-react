@@ -1,7 +1,7 @@
 /**
  * Shared Effect services for `@smthrs/integrations` connectors.
  *
- * `Host` performs one exchange against an account the host has already bound (URLs, credentials and
+ * `Host` performs one exchange on the connection a call names (its record, URLs, credentials and
  * write approval live behind that trusted boundary). `Connectors` runs pure catalog operations on top.
  */
 import { Context, Effect, Layer } from "effect"
@@ -48,16 +48,19 @@ export class Failure extends Error {
   }
 }
 
-/** Trusted boundary: executes one request on the host-bound account, approving writes itself. */
+/** Trusted boundary: executes one request on the named connection, approving writes itself. */
 export class Host extends Context.Service<Host, {
-  /** Fails with `unavailable` when no reply was obtained and `denied` when approval is refused. */
-  readonly exchange: (service: string, request: Request) => Effect.Effect<Reply, Failure>
+  /**
+   * `connection` is a `Core.Connection` id. Fails with `unavailable` when no reply was obtained and
+   * `denied` when the connection or the approval is refused.
+   */
+  readonly exchange: (service: string, request: Request, connection: string) => Effect.Effect<Reply, Failure>
 }>()("@smthrs/integrations/Connectors/Host") {}
 
 /** Runs catalog operations by service name. */
 export class Connectors extends Context.Service<Connectors, {
-  /** Validates `input`, performs exactly one exchange and decodes a 2xx reply. */
-  readonly run: (service: string, input: Fields) => Effect.Effect<Fields, Failure>
+  /** Validates `input`, performs exactly one exchange on `connection` and decodes a 2xx reply. */
+  readonly run: (service: string, input: Fields, connection: string) => Effect.Effect<Fields, Failure>
 }>()("@smthrs/integrations/Connectors") {}
 
 /** No usable reply: reads may retry a lost response; writes and events have an unknown outcome. */
@@ -96,7 +99,7 @@ export const layerFrom = (ops: ReadonlyArray<Operation>): Layer.Layer<Connectors
         else index.set(op.service, op)
         seen.add(op.service)
       }
-      const run = (service: string, input: Fields): Effect.Effect<Fields, Failure> =>
+      const run = (service: string, input: Fields, connection: string): Effect.Effect<Fields, Failure> =>
         Effect.gen(function*() {
           const op = index.get(service)
           if (op === undefined) return yield* Effect.fail(new Failure("unknown-service"))
@@ -104,7 +107,7 @@ export const layerFrom = (ops: ReadonlyArray<Operation>): Layer.Layer<Connectors
             try: () => op.request(obj(input)),
             catch: () => new Failure("invalid-input")
           })
-          const reply = yield* host.exchange(service, request).pipe(
+          const reply = yield* host.exchange(service, request, connection).pipe(
             Effect.mapError((e) => (e.reason === "unavailable" ? fault(op, "unavailable") : new Failure(e.reason, e)))
           )
           const failure = yield* Effect.try({

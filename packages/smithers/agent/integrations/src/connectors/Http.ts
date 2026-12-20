@@ -1,18 +1,19 @@
 /**
- * Account-bound transport for the connector actions. The trusted host selects a
- * client per service, including scoped egress, authentication and API version
+ * Connection-bound transport for the connector actions. The trusted host selects a
+ * client per `Core.Connection`, including scoped egress, authentication and API version
  * headers. Flow input cannot select an origin, a credential or an HTTP verb.
  * @since 1.0.0
  */
 import { Context, Effect, Layer, Stream } from "effect"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
+import { ANY_CONTAINER, type Authorize, type Connection, containersAllowed } from "../core/Connection.ts"
 import { forCredentials, isSecureEndpoint } from "../core/CredentialHttp.ts"
 import { operations } from "./Catalog.ts"
 import { check, obj, type Reply, type Request, str } from "./Contract.ts"
 import { Failure, Host } from "./Service.ts"
 
-/** Each connection is resolved under the principal of the current execution. */
+/** The transport of one admitted connection. */
 export interface Account {
   readonly baseUrl: string
   readonly client: HttpClient.HttpClient
@@ -22,12 +23,49 @@ export interface Account {
   readonly timeoutMillis?: number
 }
 
-/** Only a verified delivery or a parameterized read-only report can enter the non-HTTP port. */
+/**
+ * The host's `Core.Connection` records, for one authenticated principal. A payload or a journal
+ * entry only names a connection id: the record, the principal and the decision all come from here.
+ * Only a verified delivery or a parameterized read-only report can enter the non-HTTP port.
+ */
 export class Connections extends Context.Service<Connections, {
-  readonly resolve: (service: string) => Effect.Effect<Account, Failure>
-  readonly report?: (service: string, request: Request) => Effect.Effect<Reply, Failure>
-  readonly verifiedEvent?: (service: string, request: Request) => Effect.Effect<Reply, Failure>
+  /** The principal this context serves. It never comes from flow input. */
+  readonly principal: string
+  /** The stored record for an id, never a caller's copy. */
+  readonly connection: (id: string) => Effect.Effect<Connection, Failure>
+  /** The host's decision; `Core.Connection.personalPolicy` is its fail-closed shape. */
+  readonly authorize: Authorize
+  /** Trusted mapping from a complete provider operation to its authorized container. Refuse ambiguous targets. */
+  readonly target?: (connection: Connection, request: Request) => Effect.Effect<string, Failure>
+  /** Runs only for an admitted connection, as `Core.Connection.resolveSecret` orders it. */
+  readonly resolve: (connection: Connection) => Effect.Effect<Account, Failure>
+  readonly report?: (connection: Connection, request: Request) => Effect.Effect<Reply, Failure>
+  readonly verifiedEvent?: (connection: Connection, request: Request) => Effect.Effect<Reply, Failure>
 }>()("@smthrs/integrations/Connectors/Connections") {}
+
+/**
+ * The stored connection `id` names, once this context's principal may use it for `service`.
+ * Everything else is `denied`, before any credential, journal receipt or provider is touched.
+ */
+export const admit = (id: string, service: string, plan?: Request): Effect.Effect<Connection, Failure, Connections> =>
+  Effect.gen(function*() {
+    const host = yield* Connections
+    const connection = yield* host.connection(id)
+    if (
+      !host.principal.trim() || connection.id !== id || connection.provider !== service || !connection.containers.length
+    ) {
+      return yield* Effect.fail(new Failure("denied"))
+    }
+    const allowed = yield* Effect.mapError(host.authorize(host.principal, connection), () => new Failure("denied"))
+    if (allowed !== true) return yield* Effect.fail(new Failure("denied"))
+    if (host.target && plan) {
+      const target = yield* host.target(connection, plan)
+      if (!target.trim() || !containersAllowed(connection, target)) return yield* Effect.fail(new Failure("denied"))
+    } else if (!connection.containers.includes(ANY_CONTAINER)) {
+      return yield* Effect.fail(new Failure("denied"))
+    }
+    return connection
+  })
 
 const build = (account: Account, plan: Request) => {
   const base = new URL(account.baseUrl)
@@ -93,16 +131,26 @@ export const transport = Layer.effect(
   Host,
   Effect.gen(function*() {
     const connections = yield* Connections
-    const dispatch = (service: string, plan: Request): Effect.Effect<Reply, Failure> => {
+    const dispatch = (service: string, plan: Request, id: string): Effect.Effect<Reply, Failure> => {
       const operation = operations.find((item) => item.service === service)
       if (!operation) return Effect.fail(new Failure("unknown-service"))
-      if (plan.method === "EVENT") {
-        return connections.verifiedEvent?.(service, plan) ?? Effect.fail(new Failure("denied"))
-      }
-      if (plan.method === "REPORT") return connections.report?.(service, plan) ?? Effect.fail(new Failure("denied"))
-      return Effect.flatMap(
-        connections.resolve(service),
-        (account) => exchange(account, plan, operation.kind === "write")
+      return admit(id, service, plan).pipe(
+        Effect.provideService(Connections, connections),
+        Effect.flatMap((connection): Effect.Effect<Reply, Failure> => {
+          if (plan.method === "EVENT") {
+            return connections.verifiedEvent?.(connection, plan) ?? Effect.fail(new Failure("denied"))
+          }
+          if (plan.method === "REPORT") {
+            return connections.report?.(connection, plan) ?? Effect.fail(new Failure("denied"))
+          }
+          return Effect.flatMap(
+            connections.resolve(connection),
+            (account) =>
+              connection.apiBaseUrl !== undefined && account.baseUrl !== connection.apiBaseUrl
+                ? Effect.fail(new Failure("denied"))
+                : exchange(account, plan, operation.kind === "write")
+          )
+        })
       )
     }
     return { exchange: dispatch }
