@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest"
 import type { Ci, Inventory, Job, Step } from "../../src/contract/Inventory.vibe"
 import { labelsOf, path as targetMapPath, TargetMap } from "../../src/contract/TargetMap.vibe"
 import { files } from "../../src/generate/index.vibe"
-import { legsPath, packagePath, workflowPath } from "../../src/generate/Render.ts"
+import { legsPath, packagePath, renderFiles, workflowPath } from "../../src/generate/Render.ts"
 import { defaultMinWrapMs, planSteps, readDuration } from "../../src/generate/Steps.vibe"
 import { smthrsRun } from "./workflow.ts"
 
@@ -371,5 +371,54 @@ describe("short-step overhead guard (minWrapMs)", () => {
       planSteps(continuationDoc, true, { durations: { "ci:cont": 10, "ci:after": 10_000 } })
     )
     expect(contPlan.targets.map((target) => target.label)).toEqual(["ci-cont", "ci-after"])
+  })
+})
+
+describe("rendering script and matrix boundaries", () => {
+  it("renders an empty target selection without scheduling cache publication", () => {
+    const doc = inventory([job("only", [step("only", "echo ok")])])
+    const plan = Result.getOrThrow(planSteps(doc))
+    const generated = Result.getOrThrow(
+      renderFiles(doc, { ...plan, targets: [] }, undefined, () => planSteps(doc, false))
+    )
+    expect(packageTargetOrder(generated.find((file) => file.path === packagePath)!.content)).toEqual([])
+    expect(generated.find((file) => file.path === workflowPath)!.content).not.toContain("cache-publish:")
+  })
+
+  it("preserves an empty command and every copy of an overlapping line beside a shared script", () => {
+    const doc = inventory(["empty", "repeat", "shared"].map((name) => job(name, [step(name, `echo ${name}`)])))
+    const plan = Result.getOrThrow(planSteps(doc))
+    const line = "echo " + "x".repeat(60) + "\n"
+    const shared = "echo " + "y".repeat(220) + "\n"
+    const scripts = ["", line.repeat(4) + shared, shared]
+    const targets = plan.targets.map((target, index) => ({ ...target, script: scripts[index]! }))
+    const generated = Result.getOrThrow(renderFiles(doc, { ...plan, targets }, undefined, () => planSteps(doc, false)))
+    const source = generated.find((file) => file.path === packagePath)!.content
+    expect(source).toContain(`const _s0 = ${JSON.stringify(shared)}`)
+    expect(source.match(/^  shell: .+$/gm)).toEqual([
+      "  shell: \"\",",
+      `  shell: [${JSON.stringify(line.repeat(4))}, _s0].join(""),`,
+      "  shell: _s0,"
+    ])
+  })
+
+  it("keeps unranked leg entries in order after scheduled work and publishes only ranked checks", () => {
+    const doc = inventory(
+      ["one", "two"].map((id) =>
+        job(id, [step(id, `echo ${id}`, { inputs: ["src/**"], from: id })], { runsOn: "ubuntu-latest" })
+      )
+    )
+    const plan = Result.getOrThrow(planSteps(doc))
+    const [first, second] = plan.targets.map((target) => target.label)
+    const labels = ["orphan-a", second!, "orphan-b", first!]
+    const legs = [{ id: "1", runner: "ubuntu-latest", name: "", toolchains: [], labels }]
+    const generated = Result.getOrThrow(renderFiles(doc, { ...plan, legs }, undefined, () => planSteps(doc, false)))
+    const entries = generated.find((file) => file.path === legsPath)!.content
+    expect(entries.trim().split("\n").slice(-4)).toEqual(
+      [first, second, "orphan-a", "orphan-b"].map((name) => `1 //:${name}`)
+    )
+    const publish = generated.find((file) => file.path === workflowPath)!.content.split("  cache-publish:")[1]
+    expect(publish).toContain(`'//:${first}' '//:${second}'`)
+    expect(publish).not.toContain("orphan")
   })
 })

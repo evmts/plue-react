@@ -1927,3 +1927,196 @@ jobs:
     expect(byId.get("ci.yml:test-unit")?.needs).toEqual(["ci.yml:coverage-nix"])
   })
 })
+
+describe("replaying workflow action boundaries", () => {
+  const retry = (inputs: string) =>
+    jobOf(withSteps(`      - uses: nick-fields/retry@v3
+${inputs === "" ? "" : `        with: ${inputs}`}`))
+
+  it.each([
+    ["", "requires a mapping of inputs"],
+    ["{ retry_on: timeout, command: pnpm test }", "unmodeled retry_on"],
+    ["{ command: '  ' }", "requires a command"],
+    ["{ command: pnpm test, timeout_minutes: -1 }", "timeout_minutes"]
+  ])("rejects invalid retry settings before scheduling the command (%s)", (inputs, reason) => {
+    const job = retry(inputs)
+    expect(details(job).join(" ")).toContain(reason)
+    expect(job.steps).toEqual([])
+  })
+
+  it("preserves the retry working directory and flags best-effort commands and secret inputs", () => {
+    const job = retry(
+      "{ command: pnpm test, shell: bash, working_directory: web, retry_on: any, continue_on_error: false }"
+    )
+    expect(job.steps).toMatchObject([{ command: "pnpm test", cwd: "web" }])
+    expect(job.unsupported).toEqual([])
+    expect(features(retry("{ command: pnpm test, continue_on_error: true }"))).toContain("continue-on-error")
+    expect(details(retry("{ command: pnpm test, max_attempts: '${{ secrets.COUNT }}' }")).join(" ")).toContain("COUNT")
+    expect(features(retry("{ command: pnpm test, retry_on: error, shell: fish }"))).toContain("shell")
+  })
+
+  it("retains retry outcome conditions without inventing action outputs", () => {
+    const job = jobOf(withSteps(`      - id: try
+        if: hashFiles('package.json') != ''
+        uses: nick-fields/retry@v3
+        with: { command: pnpm test }
+      - if: steps.try.outcome == 'success'
+        run: echo passed
+      - run: echo \${{ steps.try.outputs.unavailable }}`))
+    expect(job.steps.map((step) => step.command)).toEqual(["pnpm test", "echo passed"])
+    expect(features(job)).toContain("expression")
+  })
+
+  it("recognizes only declared map filters and keeps unknown gate outputs unresolved", () => {
+    const source = `
+on: push
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    outputs:
+      touched: \${{ steps.changed.outputs['Web'] }}
+      other: \${{ steps.changed.outputs.missing }}
+      decorated: prefix-\${{ steps.changed.outputs.web }}
+    steps:
+      - id: changed
+        uses: dorny/paths-filter@v3
+        with:
+          filters: { Web: ['web/**'] }
+      - if: steps.changed.outputs.web == 'true'
+        run: echo changed
+  test:
+    needs: audit
+    if: needs.audit.outputs.touched == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: pnpm test
+`
+    expect(jobOf(source, "ci.yml:audit").steps.map((step) => step.command)).toEqual(["echo changed"])
+    expect(features(jobOf(source))).toContain("trigger-filter")
+    expect(features(jobOf(source.replace("audit.outputs.touched", "audit.outputs.other")))).toContain("condition")
+    expect(features(jobOf(source.replace("audit.outputs.touched", "audit.outputs.decorated")))).toContain("condition")
+    const repeated = source.replace(
+      "if: needs.audit.outputs.touched == 'true'",
+      "if: needs.audit.outputs.touched && needs.audit.outputs.touched"
+    )
+    expect(details(jobOf(repeated)).filter((line) => line.includes("evaluates needs.audit."))).toHaveLength(1)
+    for (const unknown of ["needs.audit.result", "needs.missing.outputs.touched"]) {
+      expect(features(jobOf(source.replace("needs.audit.outputs.touched", unknown)))).toContain("condition")
+    }
+    expect(
+      features(
+        jobOf(source.replace("if: steps.changed.outputs.web", "if: steps.changed.outputs.unknown"), "ci.yml:audit")
+      )
+    ).toContain("condition")
+    const blocked = source.replace("echo changed", "echo ${{ secrets.WEB }}")
+    expect(jobOf(blocked).needs).toEqual([])
+    expect(details(jobOf(blocked)).join(" ")).toContain("decoupled")
+  })
+
+  it.each(["{}", "'{}'", "'['", "'[]'", "false"])("rejects unreadable path filters (%s)", (filters) => {
+    const job = jobOf(withSteps(`      - uses: dorny/paths-filter@v3
+        with:
+          token: \${{ secrets.TOKEN }}
+          filters: ${filters}`))
+    expect(details(job).join(" ")).toContain("no readable filters")
+    expect(details(job).join(" ")).toContain("TOKEN")
+  })
+
+  it.each([
+    ["Detect changes", "prepare", "start", true],
+    ["Prepare", "Find paths", "start", true],
+    ["Prepare", "Setup", "check_diff", true],
+    ["Prepare", "Setup", "start", false]
+  ])("uses gate hints from %s / %s / %s only when present", (name, step, id, gated) => {
+    const job = jobOf(`on: push
+jobs:
+  audit:
+    name: ${name}
+    runs-on: ubuntu-latest
+    outputs:
+      inert: \${{ steps.${id}.outputs.inert }}
+    steps:
+      - id: ${id}
+        name: ${step}
+        uses: actions/checkout@v4
+  test:
+    needs: audit
+    if: needs.audit.outputs.inert != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: pnpm test`)
+    expect(features(job).includes("condition")).toBe(!gated)
+    expect(details(job).some((line) => line.includes("conservatively as 'false'"))).toBe(gated)
+  })
+
+  it("does not record a setup version when its expression evaluates to empty text", () => {
+    const workflow = read(withSteps(
+      `      - run: echo preparing
+      - uses: actions/setup-node@v4
+        with: { node-version: "\${{ env.NODE_PIN }}" }
+      - run: node test.js`,
+      "    env: { NODE_PIN: \"\" }"
+    ))
+    expect(workflow.toolchains.map((tool) => [tool.name, tool.version])).toEqual([["node", undefined]])
+  })
+
+  it("blocks an id-token job that reads an OIDC request URL from a step environment", () => {
+    const job = jobOf(withSteps(
+      `      - run: node test.js
+        env: { URL: "$ACTIONS_ID_TOKEN_REQUEST_URL" }
+      - uses: codecov/codecov-action@v5
+        with: { use_oidc: true }`,
+      "    permissions: { id-token: write }"
+    ))
+    expect(features(job)).toContain("write-permission")
+  })
+
+  it("keeps write permissions visible for missing workflows and malformed jobs", () => {
+    for (const declaration of ["uses: ./.github/workflows/missing.yml", "steps: false"]) {
+      const job = jobOf(`on: push
+jobs:
+  test:
+    permissions: { id-token: write }
+    ${declaration}`)
+      expect(features(job)).toContain("write-permission")
+    }
+  })
+
+  it("retains a called job's write restriction and only drops a fully Windows matrix prerequisite", () => {
+    const jobs = (os: string, runner = "runs-on: ${{ matrix.os }}") =>
+      readWorkflow(
+        file,
+        `
+on: push
+jobs:
+  build:
+    permissions: { id-token: write }
+    uses: ./.github/workflows/build.yml
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - run: pnpm test
+`,
+        {
+          read: (path) =>
+            path === ".github/workflows/build.yml" ?
+              `
+on: workflow_call
+jobs:
+  binary:
+    strategy: { matrix: { os: [${os}] } }
+    ${runner}
+    steps:
+      - run: pnpm build
+` :
+              undefined
+        }
+      ).jobs
+    expect(jobs("windows-2022", "").find((job) => job.name === "test")?.needs).toEqual(["ci.yml:build"])
+    const windows = jobs("windows-2022, windows-2025")
+    expect(features(windows[0]!)).toContain("write-permission")
+    expect(windows.find((job) => job.name === "test")?.needs).toEqual([])
+    expect(jobs("windows-2022, ubuntu-latest").find((job) => job.name === "test")?.needs).toEqual(["ci.yml:build"])
+  })
+})

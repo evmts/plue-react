@@ -148,6 +148,7 @@ describe("failure reproduction", () => {
     expect(await reproduce(["--json", "--json"], root, diagnostic)).toBe(2)
     expect(await reproduce([revision, revision], root, diagnostic)).toBe(2)
     expect(await reproduce(["-f"], root, diagnostic)).toBe(2)
+    expect(await reproduce(["", "--json"], root, diagnostic)).toBe(2)
     const repeat = await run("reproduce", "--json")
     expect(repeat.code, repeat.stderr).toBe(1)
     expect(JSON.parse(repeat.stdout)).toMatchObject({

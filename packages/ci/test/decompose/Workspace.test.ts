@@ -314,6 +314,7 @@ describe("scanner", () => {
     expect(scan(`{"scripts":{"build":"pnpm --filter web build && cd web/x"}}`, true).names).toEqual(["web"])
     expect(scan(`"webpack" 'my-web' "web.config"`, false).names).toEqual([])
     expect(scan("`api.v2`", false).names).toEqual(["api.v2"])
+    expect(scan(`web/sub is a path`, false).names).toEqual([])
     expect(scan(`web is the first word`, false).names).toEqual([])
     expect(scan(`web is the first word`, true).names).toEqual(["web"])
   })

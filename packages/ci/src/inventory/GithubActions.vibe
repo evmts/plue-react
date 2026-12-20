@@ -1098,12 +1098,10 @@ const inertGateOutputs: ReadonlySet<string> = new Set([
 
 const gateJobHint = /(?:change|diff|inert|filter|detect|paths|skip)/i
 
-const looksLikeGateJob = (jobKey: string, rawJob: Record<string, unknown>): boolean => {
-  if (gateJobHint.test(jobKey) || (typeof rawJob["name"] === "string" && gateJobHint.test(rawJob["name"]))) {
+const looksLikeGateJob = (jobKey: string, name: unknown, steps: ReadonlyArray<unknown>): boolean => {
+  if (gateJobHint.test(jobKey) || (typeof name === "string" && gateJobHint.test(name))) {
     return true
   }
-  const steps = rawJob["steps"]
-  if (!Array.isArray(steps)) return false
   return steps.some((step) =>
     isRecord(step) && (
       (typeof step["uses"] === "string" && gateJobHint.test(step["uses"])) ||
@@ -1133,7 +1131,7 @@ const collectGateNeeds = (
       const keys = pathsFilterKeys(step["with"])
       if (keys !== undefined) filterSteps.set(step["id"].toLowerCase(), new Set(keys))
     }
-    const isGate = looksLikeGateJob(jobKey, rawJob)
+    const isGate = looksLikeGateJob(jobKey, rawJob["name"], rawJob["steps"])
     const outputs = new Map<string, string>()
     for (const [outName, rawExpr] of Object.entries(rawJob["outputs"])) {
       const lowerOut = outName.toLowerCase()
@@ -1145,7 +1143,8 @@ const collectGateNeeds = (
           : /^steps\.([A-Za-z_][\w-]*)\.outputs(?:\.([\w-]+)|\[\s*'([^']+)'\s*\])$/i.exec(expr.trim())
         if (match !== null) {
           const stepId = (match[1] as string).toLowerCase()
-          const filterKey = (match[2] ?? match[3] ?? "").toLowerCase()
+          // The pattern requires either a dotted key or a quoted key.
+          const filterKey = (match[2] ?? match[3]!).toLowerCase()
           if (filterSteps.get(stepId)?.has(filterKey) === true) {
             outputs.set(lowerOut, "true")
             continue
