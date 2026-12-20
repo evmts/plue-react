@@ -11,10 +11,12 @@ import * as ExecSandbox from "@smthrs/targets/ExecSandbox"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
+import { spawnSync } from "node:child_process"
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { afterAll, describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { shell } from "../../src/contract/Inventory.vibe"
 import type { Failure } from "../../src/contract/Parts.vibe"
 import { ReplayReport, StepFailure } from "../../src/contract/ReplayReport.vibe"
 import { TargetResult } from "../../src/contract/RunRecord.vibe"
@@ -81,6 +83,23 @@ describe("a command that could not be started", () => {
     expect(couldNotStart({ ...failed, exitCode: 126 })).toBe(true)
     expect(couldNotStart({ status: "failed" })).toBe(true)
     expect(couldNotStart({ ...failed, exitCode: 1 })).toBe(false)
+    const missing = {
+      ...failed,
+      exitCode: 1,
+      command: "\"$HOME/kept/tool\"",
+      error: "bash: /tmp/home/job/kept/tool: No such file or directory\n"
+    }
+    expect(couldNotStart(missing)).toBe(true)
+    expect(couldNotStart({ ...missing, command: "$HOME/kept/tool --version" })).toBe(true)
+    expect(couldNotStart({ ...missing, command: "true < \"$HOME/kept/tool\"" })).toBe(false)
+    expect(couldNotStart({ ...missing, command: "\"$HOME/kept/tool\" < /missing/kept/tool" })).toBe(false)
+    expect(couldNotStart({ ...missing, command: "$HOME/other/tool" })).toBe(false)
+    expect(couldNotStart({ ...missing, command: "$HOME/../kept/tool" })).toBe(false)
+    expect(couldNotStart({ ...missing, exitCode: 2 })).toBe(false)
+    expect(couldNotStart({ ...failed, exitCode: 1, command: "$HOME/kept/tool" })).toBe(false)
+    expect(couldNotStart({ ...missing, status: "ran" })).toBe(false)
+    expect(couldNotStart({ ...missing, error: missing.error.replace("bash:", "cat:") })).toBe(false)
+    expect(couldNotStart({ ...missing, error: "other output\n" + missing.error })).toBe(false)
     expect(couldNotStart({ status: "ran", exitCode: 127 })).toBe(false)
     expect(couldNotStart({ status: "ran" })).toBe(false)
   })
@@ -206,7 +225,16 @@ describe("the links a step's home starts with", () => {
 })
 
 describe("a step that starts a tool kept in a directory of the home it is not given", () => {
-  const far = job("far", "\"$HOME/kept/tool\"")
+  const command = "\"$HOME/kept/tool\""
+  // Compare with a direct invocation in another empty home. Apple's Bash 3.2 returns 1, newer Bash returns 127.
+  let missingExit: number | null
+  beforeAll(() => {
+    missingExit = spawnSync(shell[0], [...shell.slice(1), command], {
+      env: { PATH: process.env["PATH"], HOME: directory("empty") }
+    }).status
+    expect([1, 127]).toContain(missingExit)
+  })
+  const far = job("far", command)
   const mostFail = [job("ok", "true"), far, job("gone", "\"$HOME/nowhere/tool\""), job("bad", "exit 1")]
   const replayed = async (
     environment: Readonly<Record<string, string | undefined>>,
@@ -239,8 +267,8 @@ describe("a step that starts a tool kept in a directory of the home it is not gi
     program(join(home, "kept", "tool"), "echo tool")
     const { failures } = await replayed({ HOME: home, PATH: process.env["PATH"] })
     expect(failures.map((failure) => [failure.step, failure.exitCode, failure.fix])).toEqual([
-      [expect.stringContaining("far"), 127, putOnPath("kept/tool")],
-      [expect.stringContaining("gone"), 127, undefined],
+      [expect.stringContaining("far"), missingExit, putOnPath("kept/tool")],
+      [expect.stringContaining("gone"), missingExit, undefined],
       [expect.stringContaining("bad"), 1, undefined]
     ])
     expect(failures[0]?.reason).toContain("/kept/tool")
@@ -267,8 +295,8 @@ describe("a step that starts a tool kept in a directory of the home it is not gi
   it("says nothing more for a person whose variables name no home", async () => {
     const { failures } = await replayed({ PATH: process.env["PATH"] })
     expect(failures.map((failure) => [failure.exitCode, failure.fix])).toEqual([
-      [127, undefined],
-      [127, undefined],
+      [missingExit, undefined],
+      [missingExit, undefined],
       [1, undefined]
     ])
   }, 300_000)

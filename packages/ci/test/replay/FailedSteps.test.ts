@@ -9,7 +9,7 @@ import { afterAll, describe, expect, it } from "vitest"
 import type { Failure, ReplayParts, ReplayRequest } from "../../src/contract/Parts.vibe"
 import type { ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { Options, run } from "../../src/replay/index.vibe"
-import { job, linkTargets, makeSmallRepository, smthrs } from "./fixture.ts"
+import { job, linkTargets, makeSmallRepository, planner } from "./fixture.ts"
 import { options, parts } from "./TestParts.vibe"
 
 const created: Array<string> = []
@@ -174,7 +174,7 @@ describe("what a failure says", () => {
     // ran past it in a check run (its machine was made slowly), and the replay then had no step that passed.
     const root = track(makeSmallRepository([job("ok", "sh a.sh"), job("slow", "sleep 60")]))
     const limited = Layer.succeed(Options, {
-      smthrs: [smthrs],
+      smthrs: planner,
       reruns: 0,
       prepare: (directory) => Effect.sync(() => linkTargets(directory)),
       stepTimeout: "15 seconds"

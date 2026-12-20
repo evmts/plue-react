@@ -218,7 +218,7 @@ export const gitFails = (subcommand: string) => Layer.effect(ChildProcessSpawner
   const real = try ChildProcessSpawner
   // git is given `noUpkeep` before its own arguments.
   const runs = (words: ReadonlyArray<string>): boolean =>
-    words[words.indexOf("git") + 1 + noUpkeep.length] === subcommand
+    words.some((word, index) => (word === "git" || word.endsWith("/git")) && words[index + 1 + noUpkeep.length] === subcommand)
   return makeSpawner((process) =>
     process._tag === "StandardCommand" && runs([process.command, ...process.args.map(String)])
       ? real.spawn(ChildProcess.make("sh", ["-c", "echo 'fatal: bad object' >&2; exit 128"]))

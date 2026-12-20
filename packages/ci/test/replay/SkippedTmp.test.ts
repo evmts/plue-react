@@ -1,5 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import * as Effect from "effect/Effect"
+import * as FileSystem from "effect/FileSystem"
 import * as Layer from "effect/Layer"
 import { mkdirSync, readdirSync } from "node:fs"
 import { join } from "node:path"
@@ -25,18 +26,24 @@ describe("a replay's temporary directory", () => {
     const outside = temporary("skipped-tmp")
     made.push(root, outside)
     git(root, "init", "--quiet", "--initial-branch=main")
+    const runner = process.platform === "darwin" ? "macos-latest" : "ubuntu-latest"
     commit(root, "first", {
-      ".github/workflows/ci.yml": "on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: true\n"
+      ".github/workflows/ci.yml": `on: push\njobs:\n  a:\n    runs-on: ${runner}\n    steps:\n      - run: echo ok\n`
     })
     const under = join(outside, ".cache", "tmp")
     mkdirSync(under, { recursive: true })
     const outcome = await spawn(bin, ["replay", "--commits", "1"], root, { ...process.env, TMPDIR: under })
-    expect(outcome.code).toBe(exitCodes.unsupported)
-    expect(outcome.stderr).toContain(
-      `is under a directory named .cache, where tools such as Biome skip a project's own configuration files, so a ` +
-        `check the CI passes could fail here. Set TMPDIR to a directory with no part named .cache, .git, .hg, ` +
-        `.output, .svn, .yarn, node_modules.`
-    )
+    if (process.platform === "darwin") {
+      // A macOS replay uses its own short path in /private/tmp regardless of TMPDIR.
+      expect(outcome.code, outcome.stderr).toBe(exitCodes.ok)
+    } else {
+      expect(outcome.code).toBe(exitCodes.unsupported)
+      expect(outcome.stderr).toContain(
+        `is under a directory named .cache, where tools such as Biome skip a project's own configuration files, so a ` +
+          `check the CI passes could fail here. Set TMPDIR to a directory with no part named .cache, .git, .hg, ` +
+          `.output, .svn, .yarn, node_modules.`
+      )
+    }
     // It left no directory of its own behind.
     expect(readdirSync(under).filter((name) => name.startsWith("smithers-ci-"))).toEqual([])
   })
@@ -47,23 +54,27 @@ describe("a replay's temporary directory", () => {
     made.push(outside, root)
     const under = join(outside, ".cache", "tmp")
     mkdirSync(under, { recursive: true })
-    const before = process.env["TMPDIR"]
-    process.env["TMPDIR"] = under
-    try {
-      const failure = await Effect.runPromise(
-        Effect.flip(
-          run({ root, commits: 1, modes: ["normal"] }, parts("none") as unknown as ReplayParts<never>).pipe(
-            Effect.provide(Layer.provideMerge(options as never, NodeServices.layer))
-          ) as Effect.Effect<unknown, Failure>
-        )
+    // Exercise the guard even on machines that deliberately ignore TMPDIR.
+    const inCache = Layer.effect(
+      FileSystem.FileSystem,
+      Effect.map(FileSystem.FileSystem, (real) => ({
+        ...real,
+        makeTempDirectory: (settings?: Parameters<typeof real.makeTempDirectory>[0]) =>
+          real.makeTempDirectory(
+            settings?.prefix === "smithers-ci-replay-" ? { ...settings, directory: under } : settings
+          )
+      }))
+    )
+    const failure = await Effect.runPromise(
+      Effect.flip(
+        run({ root, commits: 1, modes: ["normal"] }, parts("none") as unknown as ReplayParts<never>).pipe(
+          Effect.provide(Layer.provideMerge(options as never, Layer.provideMerge(inCache, NodeServices.layer)))
+        ) as Effect.Effect<unknown, Failure>
       )
-      expect(failure).toMatchObject({ code: "unsupported", part: "replay" })
-      expect(failure.message).toContain(`${under}/smithers-ci-replay-`)
-      expect(failure.message).toContain("is under a directory named .cache")
-    } finally {
-      if (before === undefined) delete process.env["TMPDIR"]
-      else process.env["TMPDIR"] = before
-    }
+    )
+    expect(failure).toMatchObject({ code: "unsupported", part: "replay" })
+    expect(failure.message).toContain(`${under}/smithers-ci-replay-`)
+    expect(failure.message).toContain("is under a directory named .cache")
     expect(readdirSync(under).filter((name) => name.startsWith("smithers-ci-"))).toEqual([])
   })
 

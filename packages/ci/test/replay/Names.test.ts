@@ -35,8 +35,17 @@ const latin1 = Buffer.from("caf\xe9.txt", "latin1")
 /** A real repository whose second commit adds a file named by `name`'s bytes. */
 const holding = (name: Buffer): string => {
   const root = track(makeSmallRepository([job("runs", "sh a.sh")]))
-  writeFileSync(Buffer.concat([Buffer.from(`${root}/`), name]), "ok\n")
-  git(root, "add", "-A")
+  if (process.platform === "darwin" && name.equals(latin1)) {
+    // APFS refuses the name. Store its exact bytes in Git without a checkout.
+    const oid = execFileSync("git", ["hash-object", "-w", "--stdin"], { cwd: root, input: "ok\n" }).toString().trim()
+    execFileSync("git", ["update-index", "-z", "--index-info"], {
+      cwd: root,
+      input: Buffer.concat([Buffer.from(`100644 ${oid}\t`), name, Buffer.from([0])])
+    })
+  } else {
+    writeFileSync(Buffer.concat([Buffer.from(`${root}/`), name]), "ok\n")
+    git(root, "add", "-A")
+  }
   git(root, "commit", "--quiet", "-m", "two")
   return root
 }
@@ -63,8 +72,10 @@ describe("a name that is not UTF-8", () => {
     const root = holding(latin1)
     expect(notUtf8(listing(root))).toBe("\"caf\\351.txt\"")
     // What git showed gives the file's own bytes back.
-    const onDisk = readdirSync(root, { encoding: "buffer" }).find((name) => name.includes(0xe9))
-    expect(Buffer.from(bytesOf(notUtf8(listing(root)) as string))).toEqual(onDisk)
+    const raw = execFileSync("git", ["ls-tree", "-rz", "--name-only", "HEAD"], { cwd: root })
+    expect(raw.toString("latin1").split("\0")).toContain(latin1.toString("latin1"))
+    expect(Buffer.from(bytesOf(notUtf8(listing(root)) as string))).toEqual(latin1)
+    if (process.platform !== "darwin") expect(readdirSync(root, { encoding: "buffer" })).toContainEqual(latin1)
   })
 
   it("is not a name with a newline or with letters outside ASCII, which are UTF-8", () => {
@@ -105,8 +116,12 @@ describe("a replay", { timeout: 600_000 }, () => {
     )
     expect(failed).toEqual({ code: "unsupported", message: unreadableName("\"caf\\351.txt\"", head), part: "replay" })
     // The commit before the replayed ones is where the first run starts: a name there is found too.
-    rmSync(Buffer.concat([Buffer.from(`${root}/`), latin1]))
-    git(root, "add", "-A")
+    if (process.platform === "darwin") {
+      git(root, "read-tree", "HEAD^")
+    } else {
+      rmSync(Buffer.concat([Buffer.from(`${root}/`), latin1]))
+      git(root, "add", "-A")
+    }
     git(root, "commit", "--quiet", "-m", "three")
     expect(await replay(root, 1).then(() => undefined, (cause: Failure) => cause.message)).toBe(
       unreadableName("\"caf\\351.txt\"", head)

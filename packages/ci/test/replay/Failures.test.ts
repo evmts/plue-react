@@ -30,6 +30,7 @@ import {
   makeEmptyDirectory,
   makeEmptyRepository,
   makeSmallRepository,
+  planner,
   recordingSmthrs,
   smthrs
 } from "./fixture.ts"
@@ -450,7 +451,15 @@ describe("a replay that cannot run", () => {
 
   it("reports a git command that fails, with what git said", async () => {
     const root = track(makeSmallRepository(passing))
-    const failure = await failureOf(replay(root, {}, {}, gitFails("clean") as never))
+    const host = Layer.merge(
+      gitFails("clean"),
+      Layer.succeed(Options, {
+        smthrs: planner,
+        reruns: 0,
+        prepare: (directory) => Effect.sync(() => linkTargets(directory))
+      })
+    )
+    const failure = await failureOf(replay(root, {}, {}, host as never))
     expect(failure).toEqual({
       code: "command-failed",
       part: "replay",

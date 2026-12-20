@@ -8,6 +8,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "n
 import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import { parse as parseYaml } from "yaml"
+import { exitCodes } from "../../src/contract/Command.vibe"
 import type { ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { bin, commit, git, remove, spawn, temporary } from "../cli/repo.ts"
 
@@ -102,13 +103,20 @@ describe.concurrent("a replay on a machine with docker", () => {
     expect(existsSync(log)).toBe(false)
   }, replayLimit)
 
-  it("replays the job with --allow-docker, and its steps start the machine's docker", async () => {
-    const { env } = machine()
+  it("respects the machine's confinement policy with --allow-docker", async () => {
+    const { env, log } = machine()
     const root = repository({
       ".github/workflows/ci.yml": workflow(["docker compose up -d", "sh build.sh"]),
       "build.sh": "docker info\n",
       "test.sh": "exit 0\n"
     })
+    if (process.platform === "darwin") {
+      const outcome = await spawn(bin, ["--commits", "1", "--no-apply-check", "--json", "--allow-docker"], root, env)
+      expect(outcome.code).toBe(exitCodes.failed)
+      expect(outcome.stderr).toContain("macOS replay is offline and cannot grant access to a container daemon")
+      expect(existsSync(log)).toBe(false)
+      return
+    }
     const report = await replay(root, env, "--allow-docker")
     expect(report.notReplayed ?? []).toEqual([])
     // Every step passed: the two that start docker reached the machine's own, in the baseline and as targets.

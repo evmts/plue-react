@@ -18,13 +18,22 @@ const notStarted: ReadonlySet<number> = new Set([126, 127])
 /**
  * True for a failed result whose command could not be started: it exited as
  * a shell does for one, or it has no exit code at all, as a target whose
- * program Smithers build did not find.
+ * program Smithers build did not find. Bash 3.2 exits with 1 for a missing
+ * absolute command and for failed redirections. Require a direct invocation
+ * of the missing tool under HOME before suggesting a PATH change.
  *
  * @category accessors
  * @since 0.1.0
  */
-export const couldNotStart = (result: Pick<TargetResult, "exitCode" | "status">): boolean =>
-  result.status === "failed" && (result.exitCode === undefined || notStarted.has(result.exitCode))
+export const couldNotStart = (result: Pick<TargetResult, "exitCode" | "status" | "error" | "command">): boolean => {
+  if (result.status !== "failed") return false
+  if (result.exitCode === undefined || notStarted.has(result.exitCode)) return true
+  if (result.exitCode !== 1 || result.command === undefined || /[<>;&|()`\r\n]/.test(result.command)) return false
+  const tool = /^("?)\$HOME\/([\w.+-]+(?:\/[\w.+-]+)*)\1(?:\s|$)/.exec(result.command)?.[2]
+  if (tool === undefined || tool.split("/").includes("..")) return false
+  const path = /^bash: (\/[^:\r\n]+): No such file or directory$/.exec(result.error?.trim() ?? "")?.[1]
+  return path?.endsWith("/" + tool) === true
+}
 
 /** A directory nothing is in. */
 const nowhere = "/nonexistent/smithers-ci"

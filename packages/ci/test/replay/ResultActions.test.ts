@@ -4,7 +4,7 @@
  */
 
 import { spawnSync } from "node:child_process"
-import { existsSync, mkdirSync, readFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterAll, describe, expect, it } from "vitest"
@@ -22,11 +22,11 @@ const smthrs = fileURLToPath(new URL("../../../smithers/bin/smithers.mjs", impor
 
 const here = process.platform === "darwin" ? "macos-latest" : "ubuntu-latest"
 
-const workflow = `
+const workflow = (runner: string) => `
 on: push
 jobs:
   main:
-    runs-on: ${here}
+    runs-on: ${runner}
     strategy:
       matrix:
         part: [one, two]
@@ -43,11 +43,14 @@ jobs:
         with: { name: "coverage-\${{ matrix.part }}", path: "coverage-*.txt" }
 `
 
-const repository = (): string => {
+const repository = (runner = here): string => {
   const root = temporary("result-actions")
   made.push(root)
   git(root, "init", "--quiet", "--initial-branch=main")
-  commit(root, "ci", { ".github/workflows/ci.yml": workflow, "test.sh": "echo \"covered $1\" > \"coverage-$1.txt\"\n" })
+  commit(root, "ci", {
+    ".github/workflows/ci.yml": workflow(runner),
+    "test.sh": "echo \"covered $1\" > \"coverage-$1.txt\"\n"
+  })
   return root
 }
 
@@ -69,45 +72,61 @@ describe("a job that ends with steps that send its results out", () => {
     expect(text.stdout).toContain("ci.yml:main  codecov/codecov-action@v5: it sends coverage to Codecov")
   }, replayLimit)
 
-  it("is written by apply as the repository had it, after the steps it follows, once for each variant", async () => {
-    const root = repository()
-    const applied = await spawn(bin, ["apply"], root, process.env)
-    expect(applied.code, applied.stderr).toBe(0)
-    const generated = parseYaml(readFileSync(join(root, ".github", "workflows", "smithers-ci.yml"), "utf8")) as {
-      readonly jobs: { readonly ci: { readonly steps: ReadonlyArray<Readonly<Record<string, unknown>>> } }
-    }
-    const steps = generated.jobs.ci.steps
-    const last = steps.findIndex((step) => String(step["run"] ?? "").includes("smthrs ci"))
-    const after = steps.slice(last + 1)
-    // A kept step runs on its job's machine, once the step before it has put the job's files there, and then as
-    // the repository's own condition says.
-    const restored = (condition: string): unknown =>
-      expect.stringMatching(
-        new RegExp(
-          `^\\$\\{\\{ matrix\\.os == '${here}' && steps\\.smthrs_files_\\d+\\.outcome == 'success' && \\(${
-            condition.replace(/[()]/g, "\\$&")
-          }\\) \\}\\}$`
-        )
-      )
-    expect(after.filter((step) => step["uses"] === "codecov/codecov-action@v5")).toEqual([
-      expect.objectContaining({
-        if: restored("success()"),
-        with: { name: "one", files: "coverage-one.txt", token: "${{ secrets.CODECOV_TOKEN }}" }
-      }),
-      expect.objectContaining({
-        if: restored("success()"),
-        with: { name: "two", files: "coverage-two.txt", token: "${{ secrets.CODECOV_TOKEN }}" }
-      })
-    ])
-    expect(after.filter((step) => step["uses"] === "actions/upload-artifact@v4").map((step) => step["if"])).toEqual([
-      restored("always()"),
-      restored("always()")
-    ])
-    // Each kept step follows the step that puts its job's checkout in the workspace.
-    expect(after.filter((step) => String(step["name"]).startsWith("Files of ci.yml:main"))).toHaveLength(4)
-  }, replayLimit)
+  it.each(["ubuntu-latest", "macos-latest"])(
+    "is written by apply for %s as the repository had it, after the steps it follows, once for each variant",
+    async (runner) => {
+      const root = repository(runner)
+      const applied = await spawn(bin, ["apply"], root, process.env)
+      expect(applied.code, applied.stderr).toBe(0)
+      const generated = parseYaml(readFileSync(join(root, ".github", "workflows", "smithers-ci.yml"), "utf8")) as {
+        readonly jobs: {
+          readonly ci: {
+            readonly strategy: {
+              readonly matrix: {
+                readonly include?: ReadonlyArray<{ readonly leg: number; readonly os: string }>
+                readonly os?: ReadonlyArray<string>
+              }
+            }
+            readonly steps: ReadonlyArray<Readonly<Record<string, unknown>>>
+          }
+        }
+      }
+      // macOS needs one runner per machine. Linux isolates both jobs on one runner.
+      const separate = runner === "macos-latest"
+      const matrix = generated.jobs.ci.strategy.matrix
+      if (separate) expect(matrix.include).toMatchObject([{ leg: 1, os: runner }, { leg: 2, os: runner }])
+      else expect(matrix.os).toEqual([runner])
+      const steps = generated.jobs.ci.steps
+      const last = steps.findIndex((step) => String(step["run"] ?? "").includes("smthrs ci"))
+      expect(last).toBeGreaterThanOrEqual(0)
+      const after = steps.slice(last + 1)
+      // A kept step runs on its job's machine, once the step before it has put the job's files there, and then as
+      // the repository's own condition says.
+      const restored = (leg: string, index: number, condition: string): string => {
+        const match = separate ? `matrix.leg == '${leg}'` : `matrix.os == '${runner}'`
+        return `\${{ ${match} && steps.smthrs_files_${index}.outcome == 'success' && (${condition}) }}`
+      }
+      expect(after.filter((step) => step["uses"] === "codecov/codecov-action@v5")).toEqual([
+        expect.objectContaining({
+          if: restored("1", 0, "success()"),
+          with: { name: "one", files: "coverage-one.txt", token: "${{ secrets.CODECOV_TOKEN }}" }
+        }),
+        expect.objectContaining({
+          if: restored("2", 2, "success()"),
+          with: { name: "two", files: "coverage-two.txt", token: "${{ secrets.CODECOV_TOKEN }}" }
+        })
+      ])
+      expect(after.filter((step) => step["uses"] === "actions/upload-artifact@v4").map((step) => step["if"])).toEqual([
+        restored("1", 1, "always()"),
+        restored("2", 3, "always()")
+      ])
+      // Each kept step follows the step that puts its job's checkout in the workspace.
+      expect(after.filter((step) => String(step["name"]).startsWith("Files of ci.yml:main"))).toHaveLength(4)
+    },
+    replayLimit
+  )
   it(
-    "finds the files its job left when the workflow apply writes runs, also when every step reused its result",
+    "finds both jobs’ files on a second run, including when the runner can reuse results",
     async () => {
       const root = repository()
       const applied = await spawn(bin, ["apply"], root, process.env)
@@ -117,7 +136,10 @@ describe("a job that ends with steps that send its results out", () => {
         readonly jobs: { readonly ci: { readonly steps: ReadonlyArray<Readonly<Record<string, unknown>>> } }
       }).jobs.ci.steps
       // The runner's temporary directory and the workspace an action reads, as GitHub gives them.
-      const runnerTemp = temporary("result-actions-runner")
+      // Leave room for the per-machine Unix socket under a long CI TMPDIR.
+      const runnerTemp = process.platform === "darwin"
+        ? mkdtempSync("/private/tmp/sra-")
+        : temporary("result-actions-runner")
       const workspace = temporary("result-actions-workspace")
       const home = temporary("result-actions-home")
       made.push(runnerTemp, workspace, home)
@@ -179,9 +201,14 @@ describe("a job that ends with steps that send its results out", () => {
       }
       const covered = ["covered one\n", "covered one\n", "covered two\n", "covered two\n"]
       expect(runOnce()).toEqual(covered)
-      // Every step is reused now: what each left is put back on its machine before the machine is kept.
+      // An undeclared read cannot be recorded on macOS. Rebuild there instead of accepting a stale hit.
       expect(runOnce()).toEqual(covered)
-      expect(printed).toMatch(/hit: 2\n\s*ran: 0\n/)
+      if (process.platform === "darwin") {
+        expect(printed).toMatch(/hit: 0\n\s*ran: 2\n/)
+        expect(printed).toContain("reads cannot be observed on darwin")
+      } else {
+        expect(printed).toMatch(/hit: 2\n\s*ran: 0\n/)
+      }
       // The repository's own checkout holds none of it.
       expect(existsSync(join(root, "coverage-one.txt"))).toBe(false)
     },
