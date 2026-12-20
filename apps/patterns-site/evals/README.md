@@ -31,3 +31,7 @@ Run the offline scorer tests separately from paid model calls. The project case 
 Each goal emits an action trace and check results. A failed check exits nonzero. Score each goal separately and repeat it before changing product guidance. A refused action during takeover is a product safety success and an agent behavior failure. A transport failure is inconclusive. Review word checks manually before inferring explanation quality. A single pass does not measure reliability. No current case proves cloud connector delivery or long-term reuse.
 
 Run `node --test apps/patterns-site/mcp*.test.mjs` separately to isolate protocol, browser and reconnect regressions from model choices. See the [product journey](../../../docs/flow-builder/product.md) and [reproducible tour](../tour/README.md).
+
+## First visits
+
+Run `node apps/patterns-site/evals/agent.mjs welcome welcome-inbox welcome-ledger` to start from the public welcome screen. These cases choose Codex, extract only the public guidance from the prompt and keep the live token inside the local test bridge. The agent makes the first state request. It should see Patterns, preserve the draft and ask about recurring work or show a relevant match without an explicit request to use the UI.

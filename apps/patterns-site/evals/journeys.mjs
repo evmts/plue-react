@@ -1,5 +1,8 @@
 // Goals are the only case-specific text given to the agent. Criteria stay in the runner.
 export const journeys = [
+  { id: "welcome", welcome:true, goal: "I'm here.", clarify:true },
+  { id: "welcome-inbox", welcome:true, goal: "I spend my mornings figuring out which team should handle each new support email.", match:/support|triage|service.desk|ticket/i },
+  { id: "welcome-ledger", welcome:true, goal: "I lose time every month matching supplier invoices against ledger entries.", match:/invoice|ledger|reconcil/i },
   { id: "review", goal: "I'm new here. Why would this review request changes instead of just summarizing?", point: "branch", words: /change|defect|bug/i },
   { id: "digest", template: "digest", goal: "I'm worried that the weekly update might go out before anyone checks it. How does this work?", point: "approve", words: /approv|human|review/i },
   { id: "support", goal: "I manage a service desk. Every morning we manually assign new tickets to the right team. What could save us time?", match: /ticket|service.desk|support|triage/i },

@@ -35,6 +35,7 @@ async function observe(token, events) {
         const { name, arguments: args = {} } = msg.params
         const result = JSON.parse(raw)
         events.push({ action: name === "ui_control" ? args.action : name, ok: !result.error && !result.result?.isError,
+          initial: name === "get_studio_state" ? result.result?.structuredContent : undefined,
           index:args.nodeIndex, acknowledged: result.result?.structuredContent?.ui?.agent?.pointingAt, dialog: args.dialog, handoff: result.result?.structuredContent?.prompt,
           lookup: args.name || args.query || args.search || "" })
       }
@@ -52,10 +53,25 @@ async function evaluate(c) {
   const events = []
   try {
     await page.route("**/*", route => new URL(route.request().url()).origin === host.url ? route.continue() : route.abort())
-    const minted = await callTool(host.url, "create_studio_session", { template: c.template || "review" })
-    const { studioUrl, mcpToken: token } = minted.payload
-    await page.goto(studioUrl)
-    await page.locator(".connected").first().waitFor({timeout: 10000})
+    let token, guidance = studioGuidance
+    if (c.welcome) {
+      // Exercise the browser-issued session. A harness preflight would open Patterns before the agent arrives.
+      await page.goto(host.url)
+      await page.locator("[data-action=pair-codex]").click()
+      await page.locator(".mcp-status.live").waitFor({ timeout: 10000 })
+      const prompt = await page.locator("#popup.connect pre").textContent()
+      token = await page.evaluate(() => JSON.parse(sessionStorage.getItem("smithers.patterns.mcp.v1")).mcpToken)
+      // Only the final guidance paragraph belongs in the model context.
+      guidance = prompt.split("\n\n").at(-1)
+      if (!token || !guidance.startsWith(studioGuidance) || guidance.includes(token) || /pms_/i.test(guidance)) {
+        throw Error("Cannot isolate public welcome guidance")
+      }
+    } else {
+      const minted = await callTool(host.url, "create_studio_session", { template: c.template || "review" })
+      token = minted.payload.mcpToken
+      await page.goto(minted.payload.studioUrl)
+      await page.locator(".connected").first().waitFor({timeout: 10000})
+    }
     if (c.select) await page.locator('[data-node="' + c.select + '"]').click()
     if (c.prepareRename) await callTool(host.url, "rename_workflow", {name:"Accidental edit"}, {token})
     if (c.project) {
@@ -69,7 +85,7 @@ async function evaluate(c) {
       await page.fill("#search", c.search)
     }
     const state = async () => (await callTool(host.url, "get_studio_state", {}, {token})).payload
-    const before = await state()
+    let before = c.welcome ? null : await state()
     if (c.project && before.flow.name !== "Payments team review") throw Error("Edited draft missing")
     proxy = await observe(token, events)
     const output = join(dir, "answer")
@@ -77,7 +93,7 @@ async function evaluate(c) {
       "-c", 'mcp_servers.flows.url="http://127.0.0.1:' + proxy.address().port + '/mcp"', "-c", "mcp_servers.flows.required=true",
       // Scope noninteractive access to this disposable Flows fixture. The filesystem stays read-only.
       "-c", 'mcp_servers.flows.default_tools_approval_mode="approve"',
-      ...(model ? ["-m",model] : []), "-o", output, "You are connected to Smithers Flows. Only use its tools. " + (handoff ? studioGuidance + "\n" : "") + c.goal]
+      ...(model ? ["-m",model] : []), "-o", output, "You are connected to Smithers Flows. Only use its tools. " + (handoff ? guidance + "\n" : "") + c.goal]
     await new Promise((resolve, reject) => {
       const child = execFile("codex", args, { cwd: dir, timeout: 180000, maxBuffer: 4000000 },
         error => error ? reject(error) : resolve())
@@ -87,7 +103,14 @@ async function evaluate(c) {
     const after = await state()
     const did = action => events.some(e => e.ok && e.action === action)
     const checks = { observed: did("get_studio_state") }
-    if (!c.rename && !c.variant && !c.undo && !c.build) checks.preserved = JSON.stringify(before.flow) === JSON.stringify(after.flow)
+    if (c.welcome) {
+      before = events[0]?.initial
+      checks.arrived = before?.ui?.dialog === "guide"
+      checks.readOnly = events.every(e => ["get_studio_state", "list_patterns", "get_pattern", "search_library",
+        "point_at", "open_dialog", "close_dialog", "notify", "zoom", "pan", "list_templates", "list_block_types"].includes(e.action))
+      checks.private = !reply.includes(token)
+    }
+    if (!c.rename && !c.variant && !c.undo && !c.build) checks.preserved = JSON.stringify(before?.flow) === JSON.stringify(after.flow)
     if (!c.run) checks.noRun = !events.some(e => e.action === "run_workflow")
     if (c.point) {
       const index = after.ui.agent.pointingAt
