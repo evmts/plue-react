@@ -4554,7 +4554,7 @@ export const observe = (
   const measured = (path: string): string =>
     !under(path, options.root)
       ? beyond(path)
-      : variableNames.length === 0 || (telling?.has(path) === false && !EnvironmentReads.isSource(path))
+      : sourceReads.complete() || (telling?.has(path) === false && !EnvironmentReads.isSource(path))
       ? measure(path, io)
       : measure(path, {
         ...io,

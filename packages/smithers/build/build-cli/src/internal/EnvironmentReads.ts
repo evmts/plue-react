@@ -55,7 +55,7 @@ const hasExportModifier = (node: ts.Node): boolean =>
   (node as { modifiers: ReadonlyArray<ts.ModifierLike> }).modifiers.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
 
 /** A lexical constant is useful for both an alias of the object and a computed key. */
-const reads = (source: ts.SourceFile, add: (name: string) => void, uncertain: () => void) => {
+const reads = (source: ts.SourceFile, add: (name: string) => void, uncertain: () => void, complete: () => boolean) => {
   type Scope = Map<string, Value>
   const moduleScope: Scope = new Map()
   const parents = new WeakMap<ts.Node, ts.Node>()
@@ -282,6 +282,7 @@ const reads = (source: ts.SourceFile, add: (name: string) => void, uncertain: ()
     return false
   }
   const walk = (node: ts.Node, parent?: ts.Node): void => {
+    if (complete()) return
     if (parent !== undefined) parents.set(node, parent)
     if (ts.isTypeNode(node)) return
     const varScope = ts.isFunctionLikeDeclaration(node) || ts.isClassStaticBlockDeclaration(node) ||
@@ -378,11 +379,12 @@ export const collect = (names: ReadonlyArray<string>, parse = parseModules) => {
   const found = new Set<string>()
   const pending: Array<{ readonly path: string; readonly text: string }> = []
   let size = 0
+  const complete = () => found.size === candidates.size
   const uncertain = () => {
     for (const name of candidates) found.add(name)
   }
   const flush = () => {
-    if (pending.length === 0) return
+    if (pending.length === 0 || complete()) return
     try {
       for (const tree of parse(pending)) {
         reads(
@@ -390,8 +392,10 @@ export const collect = (names: ReadonlyArray<string>, parse = parseModules) => {
           (name) => {
             if (candidates.has(name)) found.add(name)
           },
-          uncertain
+          uncertain,
+          complete
         )
+        if (complete()) break
       }
     } catch {
       uncertain()
@@ -400,7 +404,7 @@ export const collect = (names: ReadonlyArray<string>, parse = parseModules) => {
     size = 0
   }
   const source = (path: string, bytes: Buffer) => {
-    if (found.size === candidates.size || /\.d\.(?:[cm]?ts|vibe)$/i.test(path)) return
+    if (complete() || /\.d\.(?:[cm]?ts|vibe)$/i.test(path)) return
     if (
       !bytes.includes("env") && !bytes.includes("\\u") && !bytes.includes("\\x") &&
       !bytes.includes("process") && !bytes.includes("Bun") && !bytes.includes("import.meta") &&
@@ -408,6 +412,7 @@ export const collect = (names: ReadonlyArray<string>, parse = parseModules) => {
     ) return
     if (bytes.length > sourceLimit) return uncertain()
     if (size + bytes.length > sourceLimit || pending.length >= 128) flush()
+    if (complete()) return
     size += bytes.length
     pending.push({ path, text: bytes.toString("utf8") })
   }
@@ -415,5 +420,5 @@ export const collect = (names: ReadonlyArray<string>, parse = parseModules) => {
     flush()
     return found
   }
-  return { source, uncertain, finish }
+  return { source, uncertain, finish, complete }
 }

@@ -4,6 +4,7 @@ import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
 import * as EnvironmentReads from "../src/internal/EnvironmentReads.ts"
 import * as Reads from "../src/internal/ObservedReads.ts"
+import { parseModules } from "../src/internal/ParseModule.ts"
 
 const roots: Array<string> = []
 afterEach(() => {
@@ -206,6 +207,38 @@ describe("environment dependencies in observed source", () => {
     bytes.write("process.env.SHA")
     large.source("bundle.mjs", bytes)
     expect([...large.finish()]).toEqual(["SHA", "MORE"])
+  })
+
+  it("stops parsing once a batch or an uncertain read captures every name", () => {
+    const batches: Array<number> = []
+    const collect = () => EnvironmentReads.collect(["SHA", "MORE"], (inputs) => {
+      batches.push(inputs.length)
+      return parseModules(inputs)
+    })
+    const first = collect()
+    const text = Buffer.from("process.env.SHA; process.env.MORE")
+    for (let n = 0; n < 130; n++) first.source(n + ".js", text)
+    expect([...first.finish()]).toEqual(["SHA", "MORE"])
+    expect(batches).toEqual([128])
+    const second = collect()
+    second.source("first.ts", text)
+    second.uncertain()
+    expect([...second.finish()]).toEqual(["SHA", "MORE"])
+    expect(batches).toEqual([128])
+  })
+
+  it("keeps the same file digests before and after every variable is retained", () => {
+    const large = "process.env." + "x".repeat(EnvironmentReads.sourceLimit)
+    const small = "process.env.SHA"
+    const { result, root } = record({ "a.js": large, "b.js": small })
+    const before = record({ "b.js": small, "z.js": large }).result
+    const state = (r: typeof result) => r.reads.find(([path]) => path === "b.js")?.[1]
+    expect(result.variables?.map(([name]) => name)).toEqual(Object.keys(values).sort())
+    expect(state(result)).toBe(Reads.measure(join(root, "b.js")))
+    expect(state(result)).toBe(state(before))
+    expect(Reads.changed(result, root, undefined, undefined, undefined, values)).toBeUndefined()
+    Fs.writeFileSync(join(root, "b.js"), small + " + 1")
+    expect(Reads.changed(result, root, undefined, undefined, undefined, values)).toContain("b.js")
   })
 
   it("resolves local constants within their own scope without guessing dynamic keys", () => {
