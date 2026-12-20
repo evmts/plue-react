@@ -62,9 +62,9 @@ test("moving a group preserves its contents, refuses cycles, and changes export 
   assert.deepEqual(flow.steps, [condition, agent])
   assert.ok(insert(agent, { list: yes, index: 1 }, flow.steps))
   const { markdown } = exportSkill(flow)
-  assert.ok(markdown.indexOf("Request changes") < markdown.indexOf(agent.name))
+  assert.ok(markdown.indexOf("Draft requested changes") < markdown.indexOf(agent.name))
   assert.ok(markdown.indexOf(agent.name) < markdown.indexOf("**No**"))
-  assert.deepEqual(yes.map(s => s.name), ["Request changes", "Review changes"])
+  assert.deepEqual(yes.map(s => s.name), ["Draft requested changes", "Review changes"])
 })
 
 test("bounded repeats enclose an entire parallel group and its join stays outside the final path", () => {
@@ -583,4 +583,39 @@ test("only the exact live outline gets the executable TypeScript export", () => 
     edit(draft)
     assert.doesNotMatch(exportTypeScript(draft), /Greet\.toLayer\(/)
   }
+})
+
+test("renaming keeps an installed program, changing its behavior or claiming another program does not", () => {
+  const flow = pattern("Human approval")
+  const original = exportTypeScript(flow)
+  flow.name = "Release approval"
+  assert.equal(exportTypeScript(flow), original)
+  flow.name = "Simple workflow"
+  assert.doesNotMatch(exportTypeScript(flow), /export async function run\(/)
+  flow.name = "Release approval"
+  flow.steps[1].text = "Publish the note"
+  assert.doesNotMatch(exportTypeScript(flow), /export async function run\(/)
+})
+
+test("drafts surface unsupported events and keep required approvals before sends", () => {
+  assert.equal(exportSkill(pattern("CI failure doctor")).trigger.on, "manual")
+  assert.throws(() => describe("When CI fails, fetch the job log"), /Unsupported trigger/)
+  assert.throws(() => describe("When a new lead arrives in HubSpot, notify sales"), /Unsupported trigger/)
+  const flow = describe("Every Monday, collect issues and wait for my OK before sending to Slack")
+  assert.deepEqual(flow.steps.map(s => s.kind), ["tool", "approve", "tool", "output"])
+  assert.throws(() => proposal(flow, "Tool: Send to Slack"), /approval/)
+  const split = describe("Fetch issues from GitHub and messages from Slack in parallel")
+  assert.deepEqual(split.steps[0].lists.map(path => path[0].role), ["GitHub", "Slack"])
+})
+
+test("imported skill identity and activation text survive a different heading and remain safe paths", () => {
+  const flow = importSkill("---\nname: check-ci\ndescription: Investigate CI failures only.\n---\n# Investigate logs\nRead the failure.")
+  const output = exportSkill(roundtrip(flow))
+  assert.equal(output.name, "check-ci")
+  assert.equal(output.trigger.flow, "check-ci")
+  assert.match(output.markdown, /description: "Investigate CI failures only\."/)
+  assert.match(exportTypeScript(flow), /Flow.make\("check-ci"/)
+  assert.deepEqual(exportSkill(importSkill(output.markdown)), output)
+  flow.skill.slug = "../bad"
+  assert.throws(() => roundtrip(flow))
 })

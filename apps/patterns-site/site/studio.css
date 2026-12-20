@@ -628,7 +628,8 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
 .modes button { font-size: 12px; padding: 7px 4px; flex: 1 1 auto; line-height: 1.35; white-space: normal; color: var(--muted) }
 .modes button:hover { color: var(--ink) }
 .modes button[aria-pressed=true] { color: var(--accent); background: var(--surface); box-shadow: var(--shadow); font-weight: 620 }
-.modes:has([data-run-mode=mcp]) { display: grid; grid-template-columns: 1fr 1fr }
+#sample-diff { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; margin: 0 }
+.modes:has([data-run-mode=mcp], [data-run-mode=sample]) { display: grid; grid-template-columns: 1fr 1fr }
 #try-dry { justify-self: start; color: var(--accent); white-space: normal; text-align: left; font-size: 13px; padding-block: 3px }
 #try-dry:hover { text-decoration: underline; background: none }
 #trace details > .question { max-height: none }

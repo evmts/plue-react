@@ -20,7 +20,8 @@ Stopping playback stops waiting for the result. The remote command has a
 25-second limit. A runtime change during deployment can cause a digest
 mismatch. Reload the editor and check the workspace before retrying.
 
-The installed program handles the original catalog definition. Editing
+Filter by **Runs in browser** to find installed examples. Changing only
+the display title keeps the original program and its catalog identity. Editing
 instructions or adding blocks switches the draft back to the general
 [editor](patterns-studio.md). Dry runs remain previews. The TypeScript
 export of the installed example includes the action layer and a `run`

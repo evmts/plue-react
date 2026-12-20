@@ -41,8 +41,8 @@ export const templates = {
       block("branch", "Issues found?", {
         text: "Did the review identify any issues that require changes?",
         lists: [
-          [block("output", "Request changes", { text: "Draft a review listing each blocking issue and a concrete fix. Do not post it." })],
-          [block("output", "Summarize review", { text: "Summarize the changes, checks performed and residual risk. Do not approve or merge the pull request." })]
+          [block("output", "Draft requested changes", { text: "Draft a review listing each blocking issue and a concrete fix. Do not post it." })],
+          [block("output", "Summarize review", { text: "Summarize only the supplied review. Add no new findings. Identify unverified checks. Do not approve or merge the pull request." })]
         ]
       })
     ]
@@ -116,7 +116,9 @@ export function readDraft(raw) {
   if (typeof flow?.name !== "string" || !Array.isArray(flow.steps)) invalid()
   if (flow.skill !== undefined) {
     if (!flow.skill || typeof flow.skill !== "object" || Array.isArray(flow.skill)) invalid()
-    const { allowedTools, capabilities, model, disableModelInvocation } = flow.skill
+    const { allowedTools, capabilities, model, disableModelInvocation, slug, description } = flow.skill
+    if (slug !== undefined && (!word(slug) || skillName(slug) !== slug)) invalid()
+    if (description !== undefined && (!word(description) || description.length > 1024 || /[\r\n]/.test(description))) invalid()
     if (allowedTools !== undefined && (typeof allowedTools !== "string" || allowedTools.length > 500 || /[\r\n]/.test(allowedTools))) invalid()
     if (capabilities !== undefined && (!Array.isArray(capabilities) || capabilities.length > 32 ||
       capabilities.some(c => typeof c !== "string" || !word(c) || c.length > 80 || /[\r\n]/.test(c)))) invalid()
@@ -302,8 +304,8 @@ export function skillName(name) {
 }
 
 // The public @smthrs/triggers Trigger.ManifestRow shape for contributes.triggers.
-export function binding({ name, trigger: t }) {
-  const base = { flow: skillName(name), title: name.trim() }
+export function binding({ name, trigger: t, skill }) {
+  const base = { flow: skillName(skill?.slug ?? name), title: name.trim() }
   switch (t.kind) {
     case "pull": return { ...base, on: "github.pull_request", branches: [t.text], actions: [t.event] }
     case "push": return { ...base, on: "github.push", branches: [t.text] }
@@ -374,13 +376,18 @@ function instructions(list, referenced, indent = "") {
   return lines
 }
 
+export function defaultDescription(flow) {
+  const when = start(flow.trigger)
+  const rawDescription = `Run ${flow.name.trim()} ${when}`.replace(/[<>\s]+/g, " ").trim()
+  return [...rawDescription].slice(0, 900).join("").trim()
+}
+
 export function exportSkill(flow) {
   const error = problem(flow)
   if (error) throw new Error(error)
   const when = start(flow.trigger)
-  const name = skillName(flow.name)
-  const rawDescription = `Run ${flow.name.trim()} ${when}`.replace(/[<>\s]+/g, " ").trim()
-  const description = [...rawDescription].slice(0, 900).join("").trim()
+  const name = skillName(flow.skill?.slug ?? flow.name)
+  const description = flow.skill?.description ?? defaultDescription(flow)
   const trigger = binding(flow)
   const referenced = new Set()
   for (const step of walk(flow.steps)) {

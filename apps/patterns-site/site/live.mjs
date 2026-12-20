@@ -1,15 +1,17 @@
 import { definitions } from "./live-request.mjs"
 import { patternFlow } from "./patterns.mjs"
 
-// A title alone must never turn an edited or imported draft into executable code.
-// Compare the whole definition, including the trigger, nested paths and output keys.
+// Match every field except the display title. A changed instruction, key,
+// trigger, permission or path must never inherit an installed implementation.
 const canonical = value => JSON.stringify(value, (_, item) =>
   item && typeof item === "object" && !Array.isArray(item)
     ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]]))
     : item)
-const originals = new Map(definitions.map(entry => [entry.name, canonical(patternFlow(entry))]))
+const signature = ({ name, ...program }) => canonical(program)
+const programs = new Map(definitions.map(entry => [signature(patternFlow(entry)), entry]))
 
 export function liveDefinition(flow) {
-  const item = definitions.find(entry => entry.name === flow.name)
-  return item && originals.get(flow.name) === canonical(flow) ? item : undefined
+  const program = programs.get(signature(flow))
+  // Never present one installed program under another program's name.
+  if (program && !definitions.some(entry => entry !== program && entry.name === flow.name)) return program
 }

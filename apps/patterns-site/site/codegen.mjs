@@ -156,7 +156,7 @@ export function exportTypeScript(flow) {
 
   const definition = liveDefinition(flow)
   if (definition) return liveSources[definition.id]
-  const slug = skillName(flow.name)
+  const slug = skillName(flow.skill?.slug ?? flow.name)
   const triggerRow = binding(flow)
   const namedInputs = flow.trigger.inputs ?? []
 

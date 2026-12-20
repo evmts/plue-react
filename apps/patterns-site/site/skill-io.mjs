@@ -1,3 +1,4 @@
+import { liveDefinition } from "./live.mjs"
 import { exportTypeScript, installCommand, installTargets, skillBundleZip } from "./codegen.mjs"
 import { diagnose, exportSkill, readDraft } from "./flow.mjs"
 import { importSkill } from "./import-skill.mjs"
@@ -34,7 +35,7 @@ export function skillFiles({ current, load, modal, popup, notify, reportIssue })
       trigger: () => JSON.stringify(output.trigger, null, 2)
     }
     if (tab === "export") download(output.markdown, "SKILL.md", "text/markdown")
-    modal(preview(output, active, contents[active](), target, tab === "export" && "Downloaded SKILL.md"), "preview")
+    modal(preview(output, active, contents[active](), target, tab === "export" && "Downloaded SKILL.md", liveDefinition(flow)), "preview")
     if (switching) find(switchingTarget ? ".pills [aria-pressed=true]" : ".tabs .current").focus()
   }
 

@@ -5,7 +5,7 @@ import { liveModes, runLive } from "./live-play.mjs"
 import { caption, problem, walk } from "./flow.mjs"
 import { esc, icon } from "./icons.mjs"
 import { cached } from "./local-model.mjs"
-import { play } from "./run.mjs"
+import { isReviewStarter, play, reviewExamples } from "./run.mjs"
 
 const cacheOption = () => `<label class="check"><input type="checkbox" class="cache" ${cached === undefined ? "" : "disabled"} ${cached ? "checked" : ""}> ${cached === undefined ? "Keep model on this device for future visits" : cached ? "Model cached on this device" : "Model in memory for this tab"}</label>`
 
@@ -14,20 +14,27 @@ export const modelNotice = () => `<p class="muted">Model steps run on this devic
 
 const apiStorageKey = "smithers.patterns.api.v1"
 
-function executionModes() {
+function executionModes(review) {
   const connected = typeof window.__smithersMcp?.runStep === "function"
   return `<div class="modes" role="group" aria-label="Run mode">
-      <button data-run-mode="local" aria-pressed="true">On-device AI</button>
-      <button data-run-mode="dry" aria-pressed="false">Dry run (instant)</button>
+      ${review ? '<button data-run-mode="sample" aria-pressed="false">Sample test</button>' : ""}
+      <button data-run-mode="dry" aria-pressed="true">Dry run (instant)</button>
+      <button data-run-mode="local" aria-pressed="false">On-device AI</button>
       <button data-run-mode="api" aria-pressed="false">API / Ollama</button>
       ${connected ? '<button data-run-mode="mcp" aria-pressed="false">Connected agent</button>' : ""}
     </div>
-    <div data-mode-panel="local">
+    ${review ? `<div data-mode-panel="sample" hidden>
+      <label>Example change<select id="sample-case">${reviewExamples.map((item, i) =>
+        `<option value="${i}">${esc(item.label)}</option>`).join("")}</select></label>
+      <pre id="sample-diff"></pre>
+      <p class="muted">Runs one built-in subtotal test on this example. No AI or GitHub access. Nothing is posted.</p>
+    </div>` : ""}
+    <div data-mode-panel="local" hidden>
       ${modelNotice()}
       <button id="try-dry">Or test instantly with Dry run (no download)</button>
     </div>
-    <div data-mode-panel="dry" hidden>
-      <p class="muted">Preview resolved prompts and choose paths. No download or model calls.</p>
+    <div data-mode-panel="dry">
+      <p class="muted">Simulated outputs. Inspect the prompts and choose each path. No model calls or downloads.</p>
       <label class="check"><input type="checkbox" id="step-through"> Pause on model steps to customize mock output</label>
     </div>
     <div data-mode-panel="api" hidden>
@@ -89,16 +96,20 @@ export function openRun(flow, notify, download) {
   const conditions = !live && nodes.some(s => ["branch", "repeat"].includes(s.kind))
   const t = flow.trigger
   const named = t.inputs ?? []
+  const review = isReviewStarter(flow)
+  const notice = live ? "Installed program · " + live.name : t.kind === "manual"
+    ? "One run with your input." : "Trigger inactive. This runs once here."
   dialog.innerHTML = `<div class="heading"><h2>Run flow</h2>
     <button aria-label="Close run" title="Close run">${icon("close")}</button></div>
     <div id="run-setup">
       <p class="muted">${esc(flow.name)} · ${esc(caption(t))}</p>
+      <p class="muted">${esc(notice)}${!live && nodes.some(s => s.kind === "tool") ? " You supply tool results." : ""}</p>
       ${named.map(item => `<label>${esc(item.label)}<input data-run-input="${esc(item.key)}" required maxlength="12000" autocomplete="off"></label>`).join("")}
       <label for="run-input">${live?.label ?? "Trigger input"}${named.length ? " (optional)" : ""}</label>
       <textarea id="run-input" maxlength="${live?.maxLength ?? 12000}" rows="${live ? 2 : named.length ? 3 : 5}" ${named.length ? "" : "autofocus"} placeholder="${esc(t.kind === "pull" ? "Paste a pull request and diff…" : t.kind === "push" ? "Paste pushed commits…" : t.text)}"></textarea>
-      ${live ? liveModes() : '<p class="muted">This runs once with your input. Tool blocks pause for results you supply. No external actions run.</p>'}
-      ${conditions ? '<label class="check"><input type="checkbox" id="manual-paths"> Choose paths and loop decisions myself</label>' : ""}
-      ${modelSteps ? executionModes() : ""}
+      ${live ? liveModes() : ""}
+      ${conditions ? `<label class="check"><input type="checkbox" id="manual-paths" ${review ? "checked" : ""}> Choose paths and loop decisions myself</label>` : ""}
+      ${modelSteps ? executionModes(review) : ""}
     </div>
     <div class="run-controls">
       <strong role="status" id="run-status"></strong>
@@ -111,8 +122,14 @@ export function openRun(flow, notify, download) {
   const trace = find("#trace"), status = find("#run-status"), setup = find("#run-setup")
   const start = find("#start-run"), stop = find("#stop-run"), input = find("#run-input")
   if (live?.sample) input.value = live.sample
+  if (review) {
+    const select = find("#sample-case")
+    const showDiff = () => { find("#sample-diff").textContent = reviewExamples[select.value].diff }
+    select.onchange = showDiff
+    showDiff()
+  }
   const rows = new Map(), events = []
-  let controller, receipt, mode = live ? "browser" : "local"
+  let controller, receipt, mode = live ? "browser" : review ? "sample" : modelSteps ? "dry" : "manual"
   function refreshReview() {
     setup.querySelector(".review-summary")?.remove()
     if (timer) void setupTimer(setup, start, input, status)
@@ -131,12 +148,17 @@ export function openRun(flow, notify, download) {
     for (const panel of setup.querySelectorAll("[data-mode-panel]")) {
       panel.hidden = panel.dataset.modePanel !== mode
     }
-    if (conditions) find("#manual-paths").parentElement.hidden = mode === "dry"
+    if (conditions) find("#manual-paths").parentElement.hidden = mode === "dry" || mode === "sample"
+    if (review) {
+      input.hidden = find('label[for="run-input"]').hidden = mode === "sample"
+      start.innerHTML = icon("play") + (mode === "sample" ? "Run sample test" : "Start run")
+    }
   }
   for (const button of setup.querySelectorAll("[data-run-mode]")) {
     button.onclick = () => switchMode(button.dataset.runMode)
   }
   if (modelSteps) {
+    switchMode(mode)
     find("#try-dry").onclick = () => {
       switchMode("dry")
       find("[data-run-mode=dry]").focus()
@@ -191,7 +213,7 @@ export function openRun(flow, notify, download) {
       events.push({ index, name: step.name, status: phase, text })
     }
     mark()
-    if (phase === "done" && step !== nodes.at(-1) && mode !== "dry" && text !== "Winner") el.open = false
+    if (phase === "done" && step !== nodes.at(-1) && mode !== "dry" && mode !== "sample" && text !== "Winner") el.open = false
   }
   function reset() {
     document.querySelectorAll(".node[data-status]").forEach(e => e.removeAttribute("data-status"))
@@ -216,7 +238,8 @@ export function openRun(flow, notify, download) {
       }
       inputs[item.key] = field.value
     }
-    if (!named.length && !input.value.trim()) {
+    const runInput = mode === "sample" ? reviewExamples[find("#sample-case").value].diff : input.value
+    if (!named.length && !runInput.trim()) {
       status.textContent = "Enter trigger input."
       return input.focus()
     }
@@ -240,7 +263,7 @@ export function openRun(flow, notify, download) {
     const { signal } = controller
     setup.hidden = start.hidden = true
     stop.hidden = false
-    status.textContent = "Running…"
+    status.textContent = mode === "dry" ? "Dry run · Simulated" : "Running…"
     try {
       if (live && mode !== "dry") {
         const host = mode === "cloud" ? "Smithers Cloud" : "This browser"
@@ -294,12 +317,13 @@ export function openRun(flow, notify, download) {
         return
       }
       const { execute } = await import("./smithers-runtime.mjs")
-      const result = await play(flow, input.value, { signal, emit, ask, execute,
+      const result = await play(flow, runInput, { signal, emit, ask, execute,
         mode, inputs, api, runModelStep,
         stepThrough: mode === "dry" && !!find("#step-through")?.checked,
         manual: !!find("#manual-paths")?.checked, cache: mode === "local" && !!find(".cache")?.checked })
       if (signal.aborted) return
-      status.textContent = "Completed"
+      status.textContent = mode === "sample" ? "Completed · Sample test" : mode === "dry" ? "Completed · Dry run (simulated)" :
+        mode === "manual" ? "Completed" : "Completed · Check model output"
       const final = rows.get(flow.steps.at(-1))
       final.open = true
       if (mode !== "dry") final.querySelector("div").textContent = safeText(result)
@@ -325,9 +349,9 @@ export function openRun(flow, notify, download) {
     }
   }
   stop.onclick = () => controller?.abort()
-  find("#another-run").onclick = () => { reset(); if (reviewing) refreshReview(); input.focus() }
+  find("#another-run").onclick = () => { reset(); if (reviewing) refreshReview(); (mode === "sample" ? find("#sample-case") : input).focus() }
   find("#save-run").onclick = () => download(JSON.stringify({
-    flow: flow.name, status: status.textContent, events, receipt
+    flow: flow.name, mode, status: status.textContent, events, receipt
   }, null, 2), "run.json", "application/json")
   find(".heading button").onclick = () => dialog.close()
   dialog.onclose = () => {

@@ -1,4 +1,5 @@
 // Job-to-be-done topic and trigger classification for the Patterns catalog.
+import { liveDefinition } from "./live.mjs"
 import { walk } from "./flow.mjs"
 import { patternFlow } from "./patterns.mjs"
 
@@ -17,7 +18,8 @@ export const TRIGGER_FILTERS = [
   { key: "manual", label: "Manual" },
   { key: "github", label: "GitHub" },
   { key: "schedule", label: "Scheduled" },
-  { key: "approval", label: "Approval-gated" }
+  { key: "approval", label: "Approval-gated" },
+  { key: "installed", label: "Runs in browser" }
 ]
 
 function inferTopic(card, sectionKey) {
@@ -44,5 +46,5 @@ export function tagCard(card, sectionKey) {
   const triggerGroup = (triggerKind === "pull" || triggerKind === "push") ? "github" : triggerKind
   const hasApproval = [...walk(flow.steps)].some(step => step.kind === "approve")
   const topic = inferTopic(card, sectionKey)
-  return { topic, triggerKind, triggerGroup, hasApproval }
+  return { topic, triggerKind, triggerGroup, hasApproval, installed: !!liveDefinition(flow) }
 }

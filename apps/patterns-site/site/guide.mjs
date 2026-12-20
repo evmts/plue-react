@@ -15,9 +15,10 @@ export function library(guide, cards) {
   const entries = [...guide.querySelectorAll(".card")].map(el => {
     const tags = tagCard(cards[el.dataset.index], el.dataset.kind)
     const triggers = [tags.triggerGroup]
+    if (tags.installed) triggers.push("installed")
     if (tags.hasApproval) triggers.push("approval")
     el.querySelector(".badges").innerHTML = [tags.topic, ...triggers].map(key =>
-      `<span>${esc(labels.get(key))}</span>`).join("")
+      `<span>${esc(labels.get(key))}</span>`).join("") + (tags.installed ? "" : "<span>Skill draft</span>")
     el.querySelector("[data-pattern=link]").innerHTML = icon("link", 15) + "Copy link"
     return { el, topic: tags.topic, triggers }
   })

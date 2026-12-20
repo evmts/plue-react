@@ -1,4 +1,4 @@
-import { block, days, problem, readDraft } from "./flow.mjs"
+import { block, days, problem, readDraft, walk } from "./flow.mjs"
 import { patternFlow } from "./patterns.mjs"
 import { complete } from "./local-model.mjs"
 
@@ -43,6 +43,9 @@ function extractTrigger(description) {
     }
     return { text: clean(tail).replace(/^then\s+/i, ""), trigger }
   }
+  if (/^(?:when|whenever|every|each|on)\s/i.test(description) || /\b(?:each|every) (?:pr|pull request)\b/i.test(description)) {
+    throw new Error("Unsupported trigger. Use a GitHub push, pull request or UTC schedule, or remove the event to start manually.")
+  }
   return { text: description, trigger: block("manual", "Start") }
 }
 
@@ -64,13 +67,19 @@ function parse(text) {
       [simple(clean(yes))], [no ? simple(no) : output("Report that the condition was not met.")]
     ] })]
   }
+  const wait = text.match(/^(.+?)(?:,\s*(?:and\s+)?|\s+and\s+)wait for (?:my|our|human) (?:ok|approval|sign[ -]?off) before (.+)$/i)
+  if (wait) return [...parse(wait[1]), ...parse("Ask for approval before " + wait[2])]
   const parallel = /\bin parallel\b|\bconcurrently\b|\bat the same time\b/i
   if (parallel.test(text)) {
     const items = clean(text.replace(parallel, "")).split(/\s*,\s*(?:and\s+)?|\s+and\s+|\s*\+\s*/i).filter(Boolean)
     if (items.length > 6) throw new Error("Use up to six parallel paths at a time.")
     if (items.length >= 2) return [block("parallel", "Work in parallel", {
       labels: items.map((_, i) => "Path " + (i + 1)),
-      lists: items.map(item => [simple(item)])
+      lists: items.map(item => {
+        const verb = items[0].match(/^(fetch|collect|search)\b/i)
+        return [simple(verb && !/^(?:fetch|collect|search)\b/i.test(item) && /\bfrom\b/i.test(item)
+          ? verb[0] + " " + item : item)]
+      })
     })]
   }
   const repeat = text.match(/^(?:repeat\s+)?(.+?)\s+until\s+(.+?)(?:,?\s+up to\s+(\d+)\s+times)?$/i)
@@ -146,6 +155,9 @@ export function proposal(seed, text) {
   }
   if (!steps.length) throw new Error("No usable plan returned. Uncheck local AI for a quick draft or shorten your request.")
   if (steps.at(-1).kind !== "output") steps.push(output("Return the final result with supporting evidence."))
+  if ([...walk(seed.steps)].some(s => s.kind === "approve") && !steps.some(s => s.kind === "approve")) {
+    throw new Error("The proposed plan omitted a requested approval. Use the quick draft or add an explicit Approval step.")
+  }
   return validate({ name: steps[0].name, trigger: seed.trigger, steps })
 }
 

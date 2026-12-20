@@ -87,6 +87,7 @@ export function templatePanel() {
 
 export function importPanel() {
   return heading("Import SKILL.md") + `
+    <p>Review the converted steps before installing. Only the Markdown file and supported settings are imported. Keep companion files separately.</p>
     <div class="config"><label>Paste SKILL.md
       <textarea id="skill-import-text" rows="12" spellcheck="false" placeholder="# My skill" autofocus></textarea>
     </label></div>
@@ -99,6 +100,8 @@ export function skillPanel(skill = {}) {
   return heading("Skill settings") + `
     <form id="skill-settings" autocomplete="off">
       <div class="config">
+        ${field("slug", "Skill name", "Generate from flow title", 64)}
+        ${field("description", "Activation description", "Generate from trigger", 1024)}
         ${field("allowedTools", "Allowed tools", "e.g. Read Grep Glob", 500)}
         ${field("capabilities", "Capabilities", "e.g. fs.read, git.read", 2624)}
         ${field("model", "Preferred model", "e.g. claude-sonnet-4-6", 120)}
@@ -117,17 +120,17 @@ const tabs = {
   typescript: ["code", "Smithers TS"], trigger: ["bolt", "Trigger"]
 }
 
-export function preview({ name, trigger }, active, text, target, status) {
+export function preview({ name, trigger }, active, text, target, status, live) {
   const host = trigger.on !== "manual"
   const install = active === "install"
   const hints = {
-    preview: `Save as <code>${esc(name)}/SKILL.md</code> in your agent’s skills folder.${host ? " Use <b>Trigger</b> to connect the host trigger." : ""}`,
+    preview: `Save as <code>${esc(name)}/SKILL.md</code> in your agent’s skills folder.${host ? " Trigger inactive until registered on a host." : ""}`,
     trigger: "Add this row to <code>contributes.triggers</code> on your Smithers host. Exporting leaves the trigger inactive.",
-    typescript: `Save as <code>.smithers/flows/${esc(name)}/flow.ts</code> and provide the action implementations.`,
+    typescript: live ? `Installed program · ${esc(live.name)}. Includes its action implementations and <code>run</code>.` : `Save as <code>.smithers/flows/${esc(name)}/flow.ts</code> and provide the action implementations.`,
     install: `<div class="pills" role="group" aria-label="Install target">
       ${Object.entries(installTargets).map(([key, spec]) =>
         `<button data-action="install-target-${key}" aria-pressed="${key === target}">${spec.label}</button>`).join("")}
-      </div><p>Writes to <code>${esc(installTargets[target].dir(name))}/SKILL.md</code></p>`
+      </div><p>Writes or replaces <code>${esc(installTargets[target].dir(name))}/SKILL.md</code></p>`
   }
   const filename = active === "trigger" ? "trigger" : active === "typescript" ? "flow.ts" : "SKILL.md"
   return heading("Export skill") + `<div class="tabs" role="tablist" aria-label="Export format">

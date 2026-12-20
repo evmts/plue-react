@@ -261,7 +261,12 @@ const actions = {
     const form = $("#skill-settings")
     const data = new FormData(form)
     const skill = {}
-    for (const name of ["allowedTools", "model"]) {
+    const slug = data.get("slug").trim()
+    if (slug && skillName(slug) !== slug) {
+      form.querySelector("[role=alert]").textContent = "Use lowercase letters, numbers and single hyphens for the skill name."
+      return form.elements.slug.focus()
+    }
+    for (const name of ["slug", "description", "allowedTools", "model"]) {
       const value = data.get(name).trim()
       if (value) skill[name] = value
     }

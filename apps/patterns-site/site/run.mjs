@@ -1,5 +1,29 @@
-import { formatHint, lanes, problem, resolve } from "./flow.mjs"
+import { formatHint, lanes, problem, resolve, templates } from "./flow.mjs"
 import { complete } from "./local-model.mjs"
+
+// Only these built-in examples have executable checks. Never interpret pasted
+// code or apply these answers to an edited workflow.
+export const reviewExamples = [
+  { label: "Arithmetic regression", diff: "cart.ts\n- return price * quantity\n+ return price + quantity",
+    subtotal: (price, quantity) => price + quantity },
+  { label: "Harmless rename", diff: "cart.ts\n- const a = price * quantity\n- return a\n+ const total = price * quantity\n+ return total",
+    subtotal: (price, quantity) => {
+      const total = price * quantity
+      return total
+    } }
+]
+export const isReviewStarter = flow => JSON.stringify(flow) === JSON.stringify(templates.review())
+
+function sampleCheck(flow, input) {
+  const sample = reviewExamples.find(example => example.diff === input)
+  if (!sample || !isReviewStarter(flow)) throw new Error("Sample checks only run on the original example.")
+  const actual = sample.subtotal(7, 3)
+  const failed = actual !== 21
+  const evidence = "Sample test · subtotal(7, 3) expected 21, got " + actual + "."
+  return { evidence, choice: failed ? 0 : 1, result: evidence + (failed
+    ? " Draft feedback for cart.ts: restore multiplication instead of addition. Nothing was posted."
+    : " The rename passed this one check. No PR was approved.") }
+}
 
 async function completeApi({ system, prompt, api, signal, progress }) {
   const base = (api?.url || "").trim().replace(/\/+$/, "")
@@ -63,6 +87,7 @@ export async function play(flow, input, {
   }
   const effectiveInput = input.trim() || Object.entries(cleanedInputs).map(([k, v]) => `${k}: ${v}`).join("\n")
   if (!effectiveInput) throw new Error("Provide trigger input for this run.")
+  const sample = mode === "sample" ? sampleCheck(flow, effectiveInput) : undefined
   const event = (step, status, text) => emit({ step, status, text })
   const pass = new Map()
   signal.throwIfAborted()
@@ -116,7 +141,9 @@ export async function play(flow, input, {
         progress("Evaluating condition…")
         const useManual = manual || mode === "dry"
         let choice
-        if (useManual) {
+        if (sample) {
+          choice = sample.choice
+        } else if (useManual) {
           choice = await pause(message, labels)
         } else {
           const raw = await infer({
@@ -135,6 +162,7 @@ export async function play(flow, input, {
         event(step, "decision", label)
         return { ...state, choice }
       }
+      if (sample) return done(kind === "agent" ? sample.evidence : sample.result)
       const data = phase === "join" ? parts.map((v, i) => lanes(step)[i] + "\n" + v).join("\n\n") : state.value
       const system = "You are " + (role || "an assistant") + ". Process supplied data only. You have no outside tools. Never claim external actions, research or tests were performed. Be concise."
       const prompt = "Data:\n" + data + "\n\nTask:\n" + taskText

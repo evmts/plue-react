@@ -33,7 +33,10 @@ The browser keeps one local draft. **Templates → Save draft** downloads
 editable JSON. Use **Open draft** or drop a JSON draft or Markdown file on
 the canvas. **Import SKILL.md** also accepts pasted text. Check the resulting
 blocks before using a third-party skill. Studio infers steps from its headings
-and lists. Undo restores a replaced draft during the current session.
+and lists. **Skill settings** preserves a valid imported skill name and
+single-line description independently of the display title. Keep the original
+file for other metadata and keep companion files separately. Undo restores a
+replaced draft during the current session.
 
 **Share** copies a URL containing the whole draft in its fragment. Anyone
 with the link can read it. Keep credentials and private material out of
@@ -94,7 +97,14 @@ for routing. Approval requires a person's decision. Declining stops the run.
 For an unbound tool block, run the authorized tool separately and paste its result.
 [Installed examples](flows-live-host.md) offer browser and Smithers Cloud execution.
 
-**Dry run (instant)** previews each resolved prompt without downloading a
+The original pull request starter opens in **Sample test**. Compare the
+subtotal regression with the harmless rename. Both use fixed inputs and
+show the expected and actual result before routing the review. This check
+never executes pasted code, calls a model or posts to GitHub. To review
+your own input, choose a model and verify its decisions. For the CI failure
+doctor, paste a failed run manually. Opening a draft registers no events.
+
+General drafts open in **Dry run (instant)**. It previews each resolved prompt without downloading a
 model. Choose paths yourself. Enable **Pause on model steps** to edit the
 simulated output passed to later steps.
 
@@ -103,7 +113,7 @@ the base URL and model, plus a key if required. These settings stay in
 session storage for this tab and are excluded from saved drafts and run
 downloads. **Connected agent** appears when a host provides model execution.
 
-The default **On-device AI** uses Qwen 2.5 0.5B Instruct. Allow about
+The optional **On-device AI** uses Qwen 2.5 0.5B Instruct. Allow about
 492 MB for the model download plus working memory. The first model step downloads
 pinned weights from Hugging Face and integrity-checked wllama from jsDelivr.
 Select **Keep model** before the first use to cache weights across visits.

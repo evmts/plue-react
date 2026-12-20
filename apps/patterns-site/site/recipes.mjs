@@ -224,11 +224,12 @@ export const recipes = {
     use("Observability", "Pull the stack trace, breadcrumbs and suspect commits."),
     task("Write failing test", "Author the smallest regression test that reproduces the stack trace."),
     loop("Fix and verify", "The regression test and affected suite both pass.", [changes(), test()], 4), pr()),
-  "CI failure doctor": push(
-    use("CI logs", "Fetch failing job logs, exit codes and the triggering commit diff."),
+  "CI failure doctor": input("Paste a failed CI run URL, commit and failing check.",
+    use("CI logs", "Fetch the failed job logs, exit codes and triggering commit diff. If unavailable, stop and ask for the missing evidence."),
     choose("Infra flake?", "Is the failure caused by transient infrastructure rather than the diff?", {
       Yes: result("Recommend rerun", "Explain the flake signature and recommend a safe rerun."),
-      No: [changes(), test(), pr()]
+      No: [changes(), test(), pr()],
+      Uncertain: result("Investigate", "Explain the missing evidence. Do not rerun or change code.")
     })),
   "Feature flag cleanup bot": scheduled("Find expired feature flags at 100% rollout and prepare cleanup PRs.", [
     use("Flag inventory", "List feature flags that have been fully rolled out past their expiry date."),
