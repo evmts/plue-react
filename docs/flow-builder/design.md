@@ -1,3 +1,46 @@
+# Smithers Flows interaction design
+
+**Target experience · December 19, 2026.** Follow the [product journey](product.md) and [availability boundary](README.md). Preserve the existing canvas and put detail behind a deliberate selection.
+
+## What the person sees
+
+| Moment | Default | On request |
+| --- | --- | --- |
+| First visit | Connect your agent, one-click prompt copy, manual exploration | Client-specific setup, private prompt, connection recovery |
+| Waiting | Where to paste and whether the agent has joined | Retry, change client or revoke access |
+| Connected | Patterns opens with one suggested outcome and its reason | Browse categories, filter by available tools, inspect alternatives |
+| Guided tour | A soft glow, agent label and short explanation on the current step | Follow a different branch, pause the tour or edit by hand |
+| Ready | Sample or real input, destination and missing connections | Per-step reads, writes, cost and environment |
+| Running | Active path and one short progress line | Live step output, elapsed time, actor, tool, inputs and logs |
+| Waiting | Who or what is needed and the next decision | Evidence, consequences of approval or denial and retry options |
+| Idle | Last result, time and whether a future trigger is active | Prior runs, comparisons, evaluation cases and full output |
+| Failed or stopped | Last useful result and the affected step | What changed externally, unresolved work and safe continuation |
+
+## Keep attention on the work
+
+Use a labeled outline for the agent's pointer, a separate selection for the person and a status badge for execution. A pointer never changes data, starts execution or counts as approval. Neither pointing nor following the run should steal the user's active selection. Support keyboard navigation and reduced motion. Every color cue needs a text equivalent.
+
+Keep the default view quiet. Prefer an icon and short factual label when sufficient. For verbose work, a small fast model such as Haiku can summarize the last few seconds in a single sentence. Aim for a five-second window during activity. Suppress repeats and stop refreshing idle text. An approval, failure or completion takes priority immediately. Use recorded events for status and counts. If summarization is unavailable or inappropriate for private content, show the factual status alone.
+
+For example, “Eight checks reused. Two running. One needs your approval.” Selecting the waiting block shows the proposed action and the evidence needed to decide. Full logs stay accessible without taking over the canvas.
+
+## Inspect a step over time
+
+1. Open the current output first. During execution, show new output in place. Between runs, retain the last known output with its timestamp, run and environment. Mark a never-run step explicitly.
+2. Distinguish **ran now**, **reused**, **skipped**, **simulated**, **waiting** and **failed**. A reused output points back to the run that actually produced it. An unselected branch is skipped, never a successful check.
+3. Explain content-based reuse in user terms. Show which input or instruction changed and which dependent results need refreshing. For example, changing the summary wording can reuse unchanged evidence while regenerating the summary. Preserve prior results for comparison. Never replay a consequential action just to inspect history.
+4. Let a person select two runs to compare inputs, paths, results and observed effects. Redact credentials and restricted connector data. History and output access follow the viewer's permissions.
+
+## Turn a result into an evaluation
+
+From any step or completed run, offer **Save as an eval**. Confirm the input to retain, remove private material, name the expected branch or output and specify any forbidden side effect. Offer a contrasting case. A useful pair for triage is a complete report and a report with no reproduction details.
+
+Compare the baseline and candidate on the same cases. Label the agent, environment and evidence source. Show changed outcomes first. Keep execution completion, correct routing, output quality and external effects separate. A correct branch can still yield a misleading response.
+
+Let users inspect saved evidence cheaply. Use fresh attempts for reliability or model comparisons, with cost shown first. A cache hit cannot count as another observation. Use mock destinations for repeat tests unless real actions were separately authorized. An agent can suggest cases and walk through differences. The person can create, inspect and rerun the same cases by hand.
+
+---
+
 # Flow Builder & Monitor — Design
 
 > Superseded on 2026-10-20 by `apps/mvp/docs/rulings.md` (FLOW-4; decision 0014). Kept as prior art.

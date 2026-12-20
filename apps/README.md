@@ -14,7 +14,7 @@ The applications in this repository, as pnpm workspace members (`apps/*` in
 | [`apps/maintainer-site/`](maintainer-site/README.md) | `@smthrs/maintainer-site` | The maintainers' local site: the decision queue, work board, docs knowledge base, and e2e GIFs. |
 | [`apps/bug-worker/`](bug-worker/README.md) | `@smthrs/bug-worker` | The `bug.smithers.sh` intake that `smthrs bug` and `/demo` post to. |
 | `apps/bazel-site/` | — | The static `bazel.smithers.sh` explainer for Bazel engineers. |
-| `apps/patterns-site/` | — | The static `patterns.smithers.sh` page. |
+| `apps/patterns-site/` | — | [Smithers Flows](https://flows.smithers.sh/) and its Patterns library. See the [product brief](../docs/flow-builder/README.md). |
 | [`apps/vibelang/`](vibelang/AGENTS.md) | `@smthrs/vibelang-site` | The VibeLang coding factory app (`vibelang.smithers.sh`) with Lean 4 reference specs. |
 
 ## Ecosystem context

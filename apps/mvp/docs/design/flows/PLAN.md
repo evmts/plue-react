@@ -1,5 +1,7 @@
 # Flows UI: build plan
 
+> For the public Smithers Flows experience, use the [current product journey](../../../../../docs/flow-builder/product.md). This earlier proposal describes the in-app flow views.
+
 Status: proposed, 2026-10-20. Nothing here is built. The design is the [mock](flows-ui.html); what it borrows, and from where, is in [RESEARCH.md](RESEARCH.md). Screenshots of each state, light and dark, desktop and phone, are in `screenshots/<state>-<theme>-<device>.png`.
 
 **In one sentence:** ship the run view first, because the journal already records each run's graph; then the editor, whose canvas is drawn from `Flow.make` source and whose every edit is a source edit; both as first-party plugins on decision 0017's public interface.

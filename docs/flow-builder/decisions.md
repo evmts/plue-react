@@ -1,5 +1,7 @@
 # Flow Builder & Monitor — Decisions
 
+> The current [product direction](README.md) and [product rulings](../../apps/mvp/docs/rulings.md) govern Smithers Flows. This log preserves earlier decisions.
+
 > Superseded on 2026-10-20 by `apps/mvp/docs/rulings.md` (FLOW-4; decision 0014). Kept as prior art.
 
 Append-only decision log. Each entry: the decision, who made it, the reasoning,

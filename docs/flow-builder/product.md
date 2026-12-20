@@ -1,3 +1,42 @@
+# Smithers Flows product journey
+
+**Product direction · December 19, 2026.** See [scope and current availability](README.md). The journey below defines what to build. It takes precedence over the earlier standalone builder mock for this product.
+
+## Before anyone arrives
+
+Maintain a broad, categorized [Patterns library](catalog-research.md). Cover both everyday jobs and advanced work that only makes sense for a particular user. Every featured pattern needs an example, expected result, required access and a clear first action. A connected agent can discover the whole collection a category at a time and retrieve the detail it needs.
+
+## First visit
+
+1. **Connect your agent.** Show the benefit first. The agent can help choose a useful flow, explain it on the canvas and run it with the user. Offer a single copy action for the selected agent. Show where to paste the prompt, who gains control of this tab and how to disconnect. Never expose a private token in a shared draft or run.
+2. **Open Patterns on connection.** Confirm the agent actually reached this canvas. Copying the prompt is still a waiting state. Keep manual browsing available if the agent is absent. When reconnecting to active work, preserve it and offer to resume instead of replacing it.
+3. **Offer one relevant job.** Let the agent use permitted project context, its own memory when available, the current conversation and existing connectors. Give one reason and a concrete result to expect. If context is thin, ask the user to choose a category or identify something they did twice recently. Keep other categories one click away. Do not require a profile, GitHub or CI for every user.
+4. **Open the selected pattern on the existing canvas.** Retain the familiar blocks, paths and editing controls. The agent explains the outcome, then points to each step as it describes the input, decision and consequence. Let the user interrupt, inspect a different block, skip the tour or take over.
+5. **Try it.** Explain what each connector reads or changes, which access is already available and which steps need the user's environment. Offer a simulation with example data alongside a real run with the required connections. Ask only for access needed for the chosen path. Let someone change a sample and see the other branch. A simulation cannot post, pay, deploy or otherwise change an external service.
+6. **Make it repeatable.** Keep the useful flow, inputs and result history available for the next occurrence. Offer a fresh run, a comparison or an evaluation from the selected example. Activating future events is a separate explicit action.
+
+## One shared run
+
+Smithers provides tools through its code mode MCP server. The user's agent can compose and invoke those tools, while Smithers runs hosted work in cloud sandbox containers using connections the user authorizes. A connected GitHub account lets Smithers perform the permitted GitHub operations in the cloud. The user may also bring connectors available through the agent.
+
+A connection can expose different capabilities. When supported, a step can call back to the connected agent, use an authorized agent tool or invoke Claude Code in a suitable terminal. Show which environment will do the work. Never assume that connecting an editor grants terminal access, exposes private memory, or makes every local capability callable from the cloud.
+
+The user and agent share the same inputs, permissions, approvals, decisions and results. A click can continue work begun in chat. The agent can pick up after a manual step without starting a second run. Either may inspect, pause or stop within the same permissions. Identify the actor on consequential decisions. A request to explain a step grants no permission to run it.
+
+If the agent leaves, independent cloud work can continue. Pause only the steps that require the unavailable environment or a person. Show the exact missing capability, what finished and what will resume. Never silently move work to another account or substitute sample data in a live run.
+
+## Three acceptance journeys
+
+- **A maintainer** connects from a repository after a failed check. The agent recommends failure diagnosis, highlights the missing-evidence branch and explains GitHub access. The maintainer tries sample logs first, then supplies real logs. The person approves a rerun and the agent continues on the same run. No second rerun is triggered.
+- **A 3D artist** working with Three.js sees an asset-loading investigation ahead of generic review examples. A sample scene demonstrates the result. The person selects their own scene, inspects the largest asset and saves a loading budget as an evaluation. No repository connection is required for the sample.
+- **A new user with no context** chooses meeting follow-up. The agent walks through the example transcript and pauses at ticket creation. A mock run creates no tickets. A real run shows destination and owners for confirmation. Declining stops creation and leaves the proposed actions available.
+
+## Return visit
+
+Open the last useful result with its date and source. Distinguish a running job, an idle saved flow and an active schedule. A person can rerun with fresh input, see which steps were reused, compare a change against a saved case and drill down without the agent present. See [the canvas states](design.md).
+
+---
+
 # Flow Builder & Monitor — Product
 
 > Superseded on 2026-10-20 by `apps/mvp/docs/rulings.md` (FLOW-4; decision 0014). Kept as prior art.

@@ -1,5 +1,9 @@
 # Run an installed catalog example
 
+This guide covers installed examples. For general drafts and simulated inputs, see [the editor guide](patterns-studio.md). For planned cloud connectors, guided execution, history and evaluations, see [the product direction](../../../../docs/flow-builder/README.md).
+
+While a run is open, follow the active block and expand a step to inspect its output. Save the run before closing the panel if you need the evidence later. A browser program, simulated path and cloud execution provide different evidence. Connecting an agent alone does not move a run to the cloud.
+
 Open [Simple workflow](https://flows.smithers.sh/?pattern=simple-workflow) and choose **Play**.
 Enter a name, such as Ada. Select **This browser** and **Start run**.
 The greeting is `Hello, Ada.`. Expand Greet for the execution ID.

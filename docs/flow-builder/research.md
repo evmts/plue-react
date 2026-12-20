@@ -1,5 +1,7 @@
 # Flow Builder & Monitor — External Research
 
+> For the current research program, source priorities, use cases and selection criteria, see [Patterns research and selection](catalog-research.md). The comparative work below is historical.
+
 > Superseded on 2026-10-20 by `apps/mvp/docs/rulings.md` (FLOW-4; decision 0014). Kept as prior art.
 
 **Purpose.** Prior art for the visual flow builder and run monitor we are adding to

@@ -1,0 +1,23 @@
+# Smithers Flows
+
+**Connect the agent you already use, find a recurring job worth doing and watch it run on a canvas you both control.** Flows is the cloud workflow builder and runner. Patterns is its library. The agent is the usual driver. Every step is also available by pointing and clicking.
+
+This is the product direction agreed on December 19, 2026. It applies to [Smithers Flows](https://flows.smithers.sh/) and complements [the product rulings](../../apps/mvp/docs/rulings.md). It does not change the separate personal-flow or repository authoring rules.
+
+| Question | Read |
+| --- | --- |
+| What should a new user experience? | [Product journey](product.md) |
+| What should the user see during execution? | [Canvas and interaction states](design.md) |
+| How do we find and recommend useful workflows? | [Pattern research and selection](catalog-research.md) |
+| What can I try today? | [Editor and agent guide](../../apps/mvp/docs/features/patterns-studio.md) and [installed example guide](../../apps/mvp/docs/features/flows-live-host.md) |
+| Where did the options come from? | [Prior research](research.md) and [decision history](decisions.md) |
+
+## What counts as success
+
+The first useful moment is a result the person recognizes as relevant to their work. The stronger signal is choosing the same flow again with new input. Count the first useful result and repeat use separately. Distinguish demonstrations, real runs and reused results. A connected agent, an opened diagram and an exported file each tell us something different from a job completed.
+
+## Current boundary
+
+The editor already supports a live agent session, manual editing, pattern insertion, simulated runs, model responses and step inspection. Some examples have installed programs. That count measures browser readiness only. A chosen trigger, exported skill or live editor connection alone does not activate a schedule, grant access to a service or make the user's local tools available to Smithers.
+
+Connection-first entry, personalized suggestions, synchronized pointing, consistent cloud connector coverage, persistent step histories and creating evaluations from results below are product requirements. Use the guides for current availability. Do not present a planned path as an available control.

@@ -1,5 +1,7 @@
 # Flow builder & monitor — mock
 
+> Historical prototype. See the [current interaction design](../design.md) for the agent connection, guided canvas and run history.
+
 Open `flow-builder.html`. One self-contained file, no network, no server.
 
 ```

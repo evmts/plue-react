@@ -24,7 +24,7 @@ Use the [deployment tests](../../apps/site/scripts/deployment.test.mjs) and each
 | Terminal agent | [smithers-tui](../../apps/tui/README.md) | React and OpenTUI on Bun or Node. The [terminal tests](../../apps/tui/README.md#tests) cover the local client. |
 | Bazel guide | [Smithers for Bazel engineers](../../apps/bazel-site/README.md) | Static HTML on a Worker. `links.test.mjs` checks links and the CLI example against the CI README. |
 | Script debugger | [Local proof of concept](../../apps/debugger/README.md) | Node, SQLite, MCP and optional Effect UI. Run the [debugger tests](../../apps/debugger/README.md#test) locally. |
-| Smithers Flows | [Visual editor](https://patterns.smithers.sh/) · [guide](../../apps/site/docs/app/pages/flows.md) | `apps/patterns-site` loads the browser engine on demand. Its link and browser suites cover the catalog and editor. |
+| Smithers Flows | [Visual editor](https://flows.smithers.sh/) · [guide](../../apps/mvp/docs/features/patterns-studio.md) · [product direction](../flow-builder/README.md) | `apps/patterns-site` loads the browser engine on demand. Its link and browser suites cover the catalog and editor. |
 
 The [applications index](../../apps/README.md) also lists internal tools, service Workers and the VibeLang reference app. A deployed example, a local prototype and a supported hosted service have different access requirements.
 

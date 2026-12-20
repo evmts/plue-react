@@ -392,7 +392,7 @@ Code outside the pnpm workspace:
   operations. `packages/smithers/flows/jj-wasm` compiles the `Jj` operations to
   WebAssembly for the browser.
 - `apps/bazel-site` is the static bazel.smithers.sh explainer for Bazel engineers.
-- `apps/patterns-site` is the static patterns.smithers.sh site.
+- `apps/patterns-site` serves [Smithers Flows](https://flows.smithers.sh/) and its [Patterns library](flow-builder/README.md).
 
 Opening memory and skill selection uses the `@smthrs/memory` entry above:
 `Opening.Sources`, `Opening.layerSources`, and `Opening.select`. Hosts inject
