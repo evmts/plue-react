@@ -65,6 +65,11 @@ try {
     const imageIndex = readFileSync(join(work, ".git", "index"))
     const captureBase = run("lib/snapshot-base.sh", work)
     assert.match(captureBase, /^[0-9a-f]{40}$/, `${label}: capture base is a commit`)
+    assert.equal(
+      git(work, "rev-parse", "--verify", "refs/flows/capture-base^{commit}"),
+      captureBase,
+      `${label}: the capture ref and commit survive private Git directory cleanup`
+    )
     assert.deepEqual(
       readFileSync(join(work, ".git", "index")),
       imageIndex,

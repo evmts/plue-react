@@ -5,10 +5,45 @@
 # Keep the private Git directory outside the bind mount and discard it on exit.
 WORK="$(cd "$WORK" && pwd -P)"
 CAPTURE_GIT="$(mktemp -d /tmp/swebench-capture-git.XXXXXX)"
-trap 'rm -rf "$CAPTURE_GIT"' EXIT
+if [[ "$OSTYPE" == msys* ]]; then
+  # Git Bash can implement ln -s by copying the directory. The snapshot
+  # would then disappear with the private Git directory. Native junctions
+  # share the objects and refs without requiring symlink privileges.
+  # Use the private directory as cwd so cleanup never relies on MSYS
+  # rewriting a /tmp argument to the right native drive and directory.
+  capture_remove_private_git() {
+    (
+      cd "$CAPTURE_GIT" || exit 1
+      MSYS2_ARG_CONV_EXCL='*' node -e '
+        const fs = require("node:fs")
+        for (const name of ["objects", "refs"]) {
+          try { fs.unlinkSync(name) }
+          catch (error) { if (error.code !== "ENOENT") throw error }
+        }
+      '
+    ) || return 1
+    rm -rf "$CAPTURE_GIT"
+  }
+  trap capture_remove_private_git EXIT
+  capture_source="$WORK/.git"
+  if command -v cygpath >/dev/null; then
+    capture_source="$(cygpath -m "$capture_source")"
+  fi
+  (
+    cd "$CAPTURE_GIT" || exit 1
+    MSYS2_ARG_CONV_EXCL='*' node -e '
+      const fs = require("node:fs")
+      for (const name of ["objects", "refs"]) {
+        fs.symlinkSync(process.argv[1] + "/" + name, name, "junction")
+      }
+    ' "$capture_source"
+  )
+else
+  trap 'rm -rf "$CAPTURE_GIT"' EXIT
+  ln -s "$WORK/.git/objects" "$CAPTURE_GIT/objects"
+  ln -s "$WORK/.git/refs" "$CAPTURE_GIT/refs"
+fi
 cp "$WORK/.git/HEAD" "$CAPTURE_GIT/HEAD"
-ln -s "$WORK/.git/objects" "$CAPTURE_GIT/objects"
-ln -s "$WORK/.git/refs" "$CAPTURE_GIT/refs"
 if [ -f "$WORK/.git/packed-refs" ]; then
   cp "$WORK/.git/packed-refs" "$CAPTURE_GIT/packed-refs"
 fi
