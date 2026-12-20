@@ -25,7 +25,7 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 <!-- commits:1.0.0-rc.29 -->
 
-318 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+319 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -72,6 +72,7 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 ### 📝 Documentation
 
+- define agent-led Smithers Flows, shared runs and pattern discovery ([4905ba0418](https://github.com/smithersai/smithers/commit/4905ba04182336964d855ef386832c7c0b7efdb5))
 - **state:** format the multi-command registry example ([d57f4f680c](https://github.com/smithersai/smithers/commit/d57f4f680ce47f38a49f42ccec60a8fdc371d638))
 - format the GitHub workflow example in the state reader guide ([a6ef8e8161](https://github.com/smithersai/smithers/commit/a6ef8e81612ec1e537f7d4ed7f1a54e07ac4d5ef))
 - align preview installs and verify the generated coding flow before use ([0589c4d33d](https://github.com/smithersai/smithers/commit/0589c4d33d0ec746ca11150e295cbf75085532a0))
