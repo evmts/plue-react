@@ -25,7 +25,7 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 <!-- commits:1.0.0-rc.29 -->
 
-321 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+322 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -84,6 +84,7 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 ### 📦 Other changes
 
+- **test(build-cli):** exercise declaration boundaries, fallback and upstream changes ([0af58eaa62](https://github.com/smithersai/smithers/commit/0af58eaa627073e0e26e865ccc6ee2d608fa4542))
 - **test(build-cli):** cover scoped cache hits, plugin reuse and partial CPU samples ([0c5c1c063b](https://github.com/smithersai/smithers/commit/0c5c1c063b404bd3b8a93e33d7dbac0385fe53de))
 - **test(targets):** make five build fixtures portable to Windows ([3f898b7fb9](https://github.com/smithersai/smithers/commit/3f898b7fb900f4c39b48ba42bb3b2cf364897068))
 - **test(ci):** verify host tool access and offline replay isolation on macOS ([bce82b87ce](https://github.com/smithersai/smithers/commit/bce82b87ce306e18579dcb99aac55cb61b31494e))
