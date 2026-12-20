@@ -10,9 +10,10 @@ import * as Path from "effect/Path"
 import * as ChildProcess from "effect/process/ChildProcess"
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import * as Stream from "effect/Stream"
+import { execFileSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { basename, join } from "node:path"
 import { afterAll, describe, expect, it, vi } from "vitest"
 import { sandboxInstanceTypes } from "../sandbox-instances.ts"
 import { makeSandboxService, type SandboxWorkerEnv } from "../SandboxService.ts"
@@ -21,12 +22,25 @@ import { makeSandboxService, type SandboxWorkerEnv } from "../SandboxService.ts"
 // The Cloudflare Sandbox SDK slice `CloudflareSandbox` takes, as a fake: the
 // binding resolution, the base64 file framing and the FILE_NOT_FOUND error
 // shape are the vendor's; every command underneath is a real `sh -c` and every
-// file a real file. Paths are real: the service's workdir and the client's
-// process directory both live under this suite's root.
+// file a real file. A space in the host path catches accidental reuse as the
+// client's process directory, which must be a plain POSIX path in the guest.
 // -----------------------------------------------------------------------------
 
-const root = realpathSync(mkdtempSync(join(tmpdir(), "smithers-sandbox-service-")))
+const root = realpathSync.native(mkdtempSync(join(tmpdir(), "smithers sandbox-service-")))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
+
+// The HTTP protocol and shell see POSIX paths. Only the SDK's local file
+// operations and the native spawn cwd need the host spelling (including /tmp).
+const guestRoot = execFileSync("sh", ["-c", "pwd -P"], { cwd: root, encoding: "utf8" }).trimEnd()
+const hostPath = (path: string) =>
+  process.platform === "win32"
+    ? execFileSync("sh", ["-c", 'cygpath -w -- "$1"', "sh", path], { encoding: "utf8" }).trimEnd()
+    : path
+
+// Allocate the process directory in the shell's /tmp, even when the native
+// temp path has a drive letter, a short name or spaces.
+const processes = mkdtempSync(join(hostPath("/tmp"), "smithers-processes-"))
+afterAll(() => rmSync(processes, { recursive: true, force: true }))
 
 const spawner = Effect.runSync(
   Effect.gen(function*() {
@@ -41,7 +55,11 @@ const runSh = (command: string, cwd: string | undefined, env: Record<string, str
     Effect.scoped(
       Effect.gen(function*() {
         const child = yield* spawner.spawn(
-          ChildProcess.make("sh", ["-c", command], { cwd, env: env ?? {}, extendEnv: true })
+          ChildProcess.make("sh", ["-c", command], {
+            cwd: cwd === undefined ? undefined : hostPath(cwd),
+            env: env ?? {},
+            extendEnv: true
+          })
         )
         const [stdout, stderr, exitCode] = yield* Effect.all([
           Stream.mkString(Stream.decodeText(child.stdout)),
@@ -71,11 +89,11 @@ const sdk: CloudflareSandbox.Sdk<FakeBinding> = {
   getSandbox: (binding, id, options) => {
     binding.resolutions.push({ id, options })
     return {
-      mkdir: async (path, mkdirOptions) => mkdirSync(path, { recursive: mkdirOptions?.recursive === true }),
-      writeFile: async (path, content) => writeFileSync(path, Buffer.from(content, "base64")),
+      mkdir: async (path, mkdirOptions) => mkdirSync(hostPath(path), { recursive: mkdirOptions?.recursive === true }),
+      writeFile: async (path, content) => writeFileSync(hostPath(path), Buffer.from(content, "base64")),
       readFile: async (path) => {
         try {
-          return { content: readFileSync(path).toString("base64") }
+          return { content: readFileSync(hostPath(path)).toString("base64") }
         } catch {
           throw new FileNotFound(`missing ${path}`)
         }
@@ -94,7 +112,7 @@ const sdk: CloudflareSandbox.Sdk<FakeBinding> = {
       },
       destroy: async () => {
         binding.destroyed.push(id)
-        rmSync(workdir, { recursive: true, force: true })
+        rmSync(join(root, "workspace"), { recursive: true, force: true })
       }
     }
   }
@@ -112,7 +130,7 @@ const bindings = () => {
   return { env, large: large!, small: small! }
 }
 
-const workdir = join(root, "workspace")
+const workdir = guestRoot + "/workspace"
 const worker = makeSandboxService({ sdk, workdir })
 
 /** An `HttpClient` whose network is the Worker's `fetch` in this process. */
@@ -130,7 +148,7 @@ const providerOf = (env: SandboxWorkerEnv<FakeBinding>, options: Partial<HttpSan
     url: "https://sandbox.test",
     token,
     client: clientOf(env),
-    processDirectory: join(root, "processes"),
+    processDirectory: "/tmp/" + basename(processes),
     pollInterval: "5 millis",
     ...options
   })
@@ -169,6 +187,8 @@ describe("sandbox service", () => {
 
     expect(outcome.session.remoteId).toMatch(/^standard-4-/)
     expect(outcome.session.workdir).toBe(workdir)
+    expect(workdir.startsWith("/")).toBe(true)
+    expect(realpathSync.native(hostPath(guestRoot))).toBe(root)
     expect(outcome.stdout).toBe("hello from the host\n")
     expect(outcome.stderr).toBe("warning\n")
     expect(outcome.exitCode).toBe(3)
