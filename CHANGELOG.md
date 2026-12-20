@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0-rc.29 -->
 
-315 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+317 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -77,6 +77,8 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- **test(ci):** verify host tool access and offline replay isolation on macOS ([bce82b87ce](https://github.com/smithersai/smithers/commit/bce82b87ce306e18579dcb99aac55cb61b31494e))
+- Open Flows examples directly in offline browser checks to avoid cancelling the homepage load ([99e68c98cd](https://github.com/smithersai/smithers/commit/99e68c98cde26b465b020a8f8707b8714316f149))
 - Make the first Flows run verifiable and label what drafts can execute ([124a3f9c3b](https://github.com/smithersai/smithers/commit/124a3f9c3b3d23dca98f19eec86445d32810be3c))
 - Run generated Flows with concrete data, unique action identities and enforced denials ([7c2895e3df](https://github.com/smithersai/smithers/commit/7c2895e3dfff182df968889bb3355f7cd8c9414b))
 - **test(ci):** cover replay gates, retry outcomes and ranked workflow rendering ([b580493c39](https://github.com/smithersai/smithers/commit/b580493c39758a6a1f92be6598093347b3bc1799))
