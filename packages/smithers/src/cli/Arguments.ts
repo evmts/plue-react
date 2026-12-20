@@ -41,6 +41,29 @@ const switches = new Set([
 ])
 
 /**
+ * `flow start <flow> --ui` monitors the run it starts. The bare flag, written
+ * after the flow, selects the one settlement watch that already feeds
+ * RunProgress, locally and against `--remote`. `--ui plain`, `--ui tty`,
+ * `--ui=...`, a `--ui` that is another option's value, every other command and
+ * every word after `--` are returned unchanged. `cli` supplies the command's
+ * declared arities, so an option value is never read as the flag.
+ * @category parsing
+ * @since 1.0.0
+ */
+export const monitorArguments = (args: ReadonlyArray<string>, cli: object): ReadonlyArray<string> => {
+  const at = args.indexOf("--ui")
+  if (at === -1 || at !== args.lastIndexOf("--ui")) return args
+  const next = args[at + 1]
+  if (next !== undefined && (!next.startsWith("-") || next === "--")) return args
+  const parsed = Argv.parse(args.slice(0, at + 1), cli)
+  const [group, verb, flow] = Argv.words(parsed)
+  if (group !== "flow" || verb !== "start" || flow === undefined || parsed.options.get("--ui") !== true) return args
+  const rest = [...args.slice(0, at), ...args.slice(at + 1)]
+  if (!Argv.parse(rest, cli).options.has("--wait")) rest.splice(at, 0, "--wait")
+  return rest
+}
+
+/**
  * Accept --root for target commands while preserving the published --workspace schema.
  * Durable commands keep --root unchanged, and arguments after -- are never rewritten.
  * @category parsing

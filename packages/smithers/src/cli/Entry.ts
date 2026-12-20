@@ -10,7 +10,7 @@ import * as Redaction from "@smthrs/journal/Redaction"
 import { type Context, Effect } from "effect"
 import { makeCli } from "../Cli.ts"
 import * as Failure from "../internal/Failure.ts"
-import { normalizeArguments } from "./Arguments.ts"
+import { monitorArguments, normalizeArguments } from "./Arguments.ts"
 import * as Argv from "./Argv.ts"
 import { cacheFromLogin } from "./McpRemote.ts"
 
@@ -98,7 +98,8 @@ const runMain = async (
         if (!mcp) exit(code)
       }
     })
-    const parsed = Argv.parse(normalizeArguments(host.argv), cli)
+    const monitored = monitorArguments(host.argv, cli)
+    const parsed = Argv.parse(normalizeArguments(monitored), cli)
     mcp = parsed.mcp
     Object.assign(
       presentation,
@@ -110,7 +111,7 @@ const runMain = async (
           ? parsed.audience
           : undefined,
         silent: parsed.silent || parsed.quiet,
-        verbose: parsed.verbose,
+        verbose: monitored !== host.argv || parsed.verbose,
         formatExplicit: parsed.json || parsed.format !== undefined,
         mcp
       })
