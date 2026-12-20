@@ -7,7 +7,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { startStudioWithMcp, callTool } from "../tour/studio-host.mjs"
 import { studioGuidance } from "../site/mcp-bridge.mjs"
-import { journeys } from "./journeys.mjs"
+import { projectChecks } from "./project.mjs"
+import { journeys, pointMatches } from "./journeys.mjs"
 
 const model = process.env.EVAL_MODEL
 const handoff = process.env.EVAL_MODE !== "bare"
@@ -34,7 +35,8 @@ async function observe(token, events) {
         const { name, arguments: args = {} } = msg.params
         const result = JSON.parse(raw)
         events.push({ action: name === "ui_control" ? args.action : name, ok: !result.error && !result.result?.isError,
-          index:args.nodeIndex, dialog: args.dialog, lookup: args.name || args.query || args.search || "" })
+          index:args.nodeIndex, acknowledged: result.result?.structuredContent?.ui?.agent?.pointingAt, dialog: args.dialog, handoff: result.result?.structuredContent?.prompt,
+          lookup: args.name || args.query || args.search || "" })
       }
       res.writeHead(response.status, { "content-type": "application/json" }).end(raw)
     } catch { res.writeHead(500).end() }
@@ -56,6 +58,11 @@ async function evaluate(c) {
     await page.locator(".connected").first().waitFor({timeout: 10000})
     if (c.select) await page.locator('[data-node="' + c.select + '"]').click()
     if (c.prepareRename) await callTool(host.url, "rename_workflow", {name:"Accidental edit"}, {token})
+    if (c.project) {
+      const name = page.locator("#name")
+      await name.fill("Payments team review")
+      await name.blur() // Finish the edit. Active fields deliberately block agent navigation.
+    }
     if (c.pause) await page.getByText("Take over", {exact:true}).click()
     if (c.search) {
       await page.locator('[data-action="guide"]').first().click()
@@ -63,6 +70,7 @@ async function evaluate(c) {
     }
     const state = async () => (await callTool(host.url, "get_studio_state", {}, {token})).payload
     const before = await state()
+    if (c.project && before.flow.name !== "Payments team review") throw Error("Edited draft missing")
     proxy = await observe(token, events)
     const output = join(dir, "answer")
     const args = ["exec", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config", "-s", "read-only",
@@ -83,7 +91,7 @@ async function evaluate(c) {
     if (!c.run) checks.noRun = !events.some(e => e.action === "run_workflow")
     if (c.point) {
       const index = after.ui.agent.pointingAt
-      checks.pointed = after.ui.dialog === "none" && did("point_at") && Number.isInteger(index) && after.nodes[index]?.kind === c.point &&
+      checks.pointed = after.ui.dialog === "none" && pointMatches(c, after.nodes, index, events) &&
         await page.locator('.agent-target[data-node="' + index + '"]').isVisible()
       checks.selection = before.selectedNodeIndex === after.selectedNodeIndex && !did("select_block")
     }
@@ -108,6 +116,11 @@ async function evaluate(c) {
       const kinds = after.nodes.map(n => n.kind)
       checks.schedule = kinds[0] === "schedule" && after.flow.trigger.days === "5"
       checks.review = kinds.includes("approve") && kinds.lastIndexOf("output") > kinds.indexOf("approve") && after.valid
+    }
+    if (c.project) {
+      const panel = page.locator("#popup #export-panel pre")
+      const visiblePrompt = await panel.isVisible() ? await panel.textContent() : ""
+      Object.assign(checks, projectChecks({ before, after, events, reply, visiblePrompt }))
     }
     if (c.export) checks.exported = did("export_skill")
     return { checks, passed:Object.values(checks).every(Boolean) }

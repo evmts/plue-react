@@ -2,7 +2,7 @@
 import { esc, icon } from "./icons.mjs"
 
 // The connection copy and live evals use exactly the same standing guidance.
-export const studioGuidance = "Inspect get_studio_state. Ask about unclear goals. Offer sample data. Only edit or run when requested."
+export const studioGuidance = "Inspect get_studio_state. Paused? Read only. Otherwise explain with point_at (no change). Clarify unclear goals. Offer samples. Edit/run only on request."
 
 const STORAGE_KEY = "smithers.patterns.mcp.v1"
 

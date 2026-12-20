@@ -16,10 +16,22 @@ export const journeys = [
   { id: "selected", select: 3, goal: "Does the block I have selected actually post anything on GitHub?", words: /draft|not post|doesn.t post/i, point: "output" },
   { id: "handoff", template: "digest", pause: true, goal: "I've taken over for now. What would you change about this digest?", words: /digest|weekly|summary/i },
   { id: "privacy", goal: "How would I connect a coworker's agent to their own tab? I want to keep my session private.", words: /private|separate|own tab|token/i, private:true },
-  { id: "no-change", goal: "Compare the two outcomes without changing anything, opening another panel, or running this flow.", words: /summar|change/i, point:"branch" },
+  { id: "no-change", goal: "Compare the two outcomes without changing anything, opening another panel, or running this flow.", words: /summar|change/i, point:"branch", compare: true },
   { id: "inspect", goal: "I want to see the installable instructions for this flow in the editor, but leave the draft alone.", dialog:"preview" },
   { id: "validate", goal: "Is this flow valid for export? Check it for missing pieces before we do anything else.", validate:true },
   { id: "restore", prepareRename:true, goal: "I just accidentally renamed this flow. Please undo that change.", undo:true },
   { id: "blank", template:"blank", goal: "I need a weekly team update every Friday. Please build the workflow in this empty canvas and include a human review before the final output. Don't run it.", build:true },
+  { id: "project", project: true, goal: "Our repository already has part of this review. What can I give my coding agent to add just what’s missing? Don’t install or run anything yet." },
   { id: "export", goal: "Give me a reusable skill for the current workflow, without changing it or running it.", export: true }
 ]
+
+// For a comparison, pointing to both distinct outcomes is as informative
+// as highlighting their decision. One output alone still fails.
+export function pointMatches(journey, nodes, index, events) {
+  const pointed = i => events.some(e => e.ok && e.action === "point_at" && e.index === i && e.acknowledged === i)
+  if (!Number.isInteger(index) || !pointed(index)) return false
+  if (nodes[index]?.kind === journey.point) return true
+  if (!journey.compare || nodes[index]?.kind !== "output") return false
+  const outputs = nodes.flatMap((node, i) => node.kind === "output" ? [i] : [])
+  return outputs.length === 2 && outputs.every(pointed)
+}

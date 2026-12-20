@@ -387,7 +387,7 @@ const SESSION_TOOLS = [
   },
   {
     name: "ui_control",
-    description: "Control the shared canvas. Explain with point_at (keeps selection). Show recommendations with open_dialog guide and search. Respect takeover.",
+    description: "Control the shared canvas. Explain with point_at (keeps selection). Show recommendations with open_dialog guide and search. Respect takeover. Show project handoffs with open_dialog prompt.",
     inputSchema: {
       type: "object",
       required: ["action"],
