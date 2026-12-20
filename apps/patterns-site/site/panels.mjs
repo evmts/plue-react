@@ -116,14 +116,16 @@ export function linkPanel(url) {
 }
 
 const tabs = {
-  preview: ["file", "SKILL.md"], install: ["upload", "Install"],
+  prompt: ["plus", "Add to project"], preview: ["file", "SKILL.md"], install: ["upload", "Install"],
   typescript: ["code", "Smithers TS"], trigger: ["bolt", "Trigger"]
 }
 
-export function preview({ name, trigger }, active, text, target, status, live) {
+export function preview({ name, trigger }, active, text, target, status, live, facts = []) {
   const host = trigger.on !== "manual"
   const install = active === "install"
+  const prompt = active === "prompt"
   const hints = {
+    prompt: `Paste this into your agent to install a skill that calls the workflow. Review changes before the agent starts a trigger.`,
     preview: `Save as <code>${esc(name)}/SKILL.md</code> in your agent’s skills folder.${host ? " Trigger inactive until registered on a host." : ""}`,
     trigger: "Add this row to <code>contributes.triggers</code> on your Smithers host. Exporting leaves the trigger inactive.",
     typescript: live ? `Installed program · ${esc(live.name)}. Includes its action implementations and <code>run</code>.` : `Save as <code>.smithers/flows/${esc(name)}/flow.ts</code> and provide the action implementations.`,
@@ -140,13 +142,15 @@ export function preview({ name, trigger }, active, text, target, status, live) {
     </div>
     <div role="tabpanel" id="export-panel" aria-labelledby="tab-${active}">
       ${install ? hints.install : `<p>${hints[active]}</p>`}
+      ${prompt ? `<ul class="facts" aria-label="In this prompt">${facts.map(fact => `<li>${esc(fact)}</li>`).join("")}</ul>` : ""}
       <pre tabindex="0">${esc(text)}</pre>
       ${install && typeof window.__smithersMcp?.installSkill === "function" ? button("mcp-install", "box", "Install to workspace") : ""}
     </div>
     <div class="foot">
       <span class="export-status" role="status">${status ? icon("check", 15) + esc(status) : ""}</span>
-      ${install ? "" : button("copy", "copy", "Copy")}
+      ${install || prompt ? "" : button("copy", "copy", "Copy")}
       ${install || active === "preview" ? button("download-zip", "box", "Download ZIP") : ""}
-      ${install ? button("copy", "copy", "Copy command", "btn primary") : button("download", "download", "Download " + filename, "btn primary")}
+      ${prompt ? button("copy", "copy", "Copy prompt", "btn primary") :
+        install ? button("copy", "copy", "Copy command", "btn primary") : button("download", "download", "Download " + filename, "btn primary")}
     </div>`
 }

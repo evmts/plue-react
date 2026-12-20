@@ -74,7 +74,7 @@ remote|Author with code|The author_flow tool builds a draft and TypeScript from 
 handoff|Take over and resume|The agent can highlight a step without taking the inspector. Take over pauses agent commands until you resume.
 revoke|Revoke access|New token invalidates the previous setup prompt. Disconnect revokes the session. Start live session creates a fresh connection.
 mobile|Use touch layouts and dark mode|On narrow screens Blocks opens a drawer. Compact controls, settings and the insert picker work at phone width. Colors follow system appearance. The recording uses a 390-pixel viewport.
-markdown|Preview, copy and download|Preview shows the exported SKILL.md. Export skill also downloads it directly. The format tabs support arrow keys, Home and End. Copy and download act on the current format.
+markdown|Preview, copy and download|Preview shows the exported SKILL.md. Export opens Add to project. Copy the prompt to reuse existing workflows, or switch to Markdown to download SKILL.md. The format tabs support arrow keys, Home and End. Copy and download act on the current format.
 install|Choose an installation destination|Claude Code uses .claude/skills, Codex uses .agents/skills, Antigravity uses .agent/skills and Smithers uses skills. Inspect the command before running it. Existing files may be replaced.
 bundle|Export Smithers TS|Download or copy flow.ts. General plans need implemented actions and validation in the destination environment. The tour checks the export, without compiling the generated plan.
 bundle|Export a trigger manifest|Download a manual, GitHub push, pull request or UTC cron row. Register it on a host under contributes.triggers with the matching skill name. Exporting leaves triggers inactive.

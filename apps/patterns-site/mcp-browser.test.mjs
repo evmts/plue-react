@@ -146,6 +146,12 @@ test("agent connects to live browser studio via MCP, authors workflows, controls
   assert.equal(exported.payload.name, "friday-engineering-digest")
   assert.equal(exported.payload.trigger.cron, "0 9 * * 5")
 
+  const handoff = await callTool(host.url, "export_skill", {format: "prompt"}, { token })
+  const opened = await callTool(host.url, "ui_control", {action: "open_dialog", dialog: "prompt"}, { token })
+  assert.equal(opened.isError, false)
+  assert.equal(await page.locator("#popup pre").textContent(), handoff.payload.prompt)
+  await page.keyboard.press("Escape")
+
   // User rotates the token in the Connect dialog: old token stops working, new token works.
   await page.locator('[data-action="connect"]').click()
   await page.locator('[data-action="mcp-client-claude"]').click()

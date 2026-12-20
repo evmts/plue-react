@@ -619,6 +619,8 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
 .preview .heading, .preview .tabs, .preview .foot, .preview .btn { flex-shrink: 0 }
 .preview pre { margin: 14px 0 0; min-height: 80px }
 .preview [data-action=mcp-install] { margin-top: 12px; align-self: start }
+.facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none }
+.facts li { border: 1px solid var(--line); border-radius: 99px; padding: 3px 10px; font-size: 12px; font-weight: 540; color: var(--accent) }
 .export-status { min-width: 0; overflow-wrap: anywhere }
 .pills { display: flex; flex-wrap: wrap; gap: 5px }
 .preview .pills { margin-bottom: 10px }
@@ -724,6 +726,7 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
   .tabs svg { display: none }
   .draft-actions, .preview .foot { display: grid; grid-template-columns: auto auto }
   .draft-actions [data-action=import-skill], .preview .foot .export-status, .preview .foot:has([data-action=download-zip]) [data-action=download] { grid-column: 1 / -1; margin: 0 }
+  .preview .foot .primary[data-action=copy]:nth-child(2):last-child { grid-column: 1 / -1 }
   .preview .foot, .draft-actions { justify-content: stretch }
   .preview .foot .btn { padding-inline: 8px; gap: 5px; font-size: 12px }
   #playback { padding-inline: 16px }

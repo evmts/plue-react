@@ -1,9 +1,9 @@
-// node apps/patterns-site/export.mjs draft.json [--trigger | --ts | --install <target>]
-// node apps/patterns-site/export.mjs - --describe [--draft | --trigger | --ts | --install <target>]
-// node apps/patterns-site/export.mjs SKILL.md --from-skill [--draft | --ts | --trigger]
+// node apps/patterns-site/export.mjs draft.json [--prompt | --trigger | --ts | --install <target>]
+// node apps/patterns-site/export.mjs - --describe [--draft | --prompt | --trigger | --ts | --install <target>]
+// node apps/patterns-site/export.mjs SKILL.md --from-skill [--draft | --prompt | --ts | --trigger]
 import { readFileSync } from "node:fs"
 import { readCatalog } from "./catalog.mjs"
-import { exportTypeScript, installCommand, installTargets } from "./site/codegen.mjs"
+import { exportTypeScript, installCommand, installPrompt, installTargets } from "./site/codegen.mjs"
 import { exportSkill, readDraft } from "./site/flow.mjs"
 import { describe } from "./site/generate.mjs"
 import { importSkill } from "./site/import-skill.mjs"
@@ -12,9 +12,10 @@ const source = process.argv[2]
 if (!source || source === "-h" || source === "--help") {
   process.stderr.write(
     "Usage:\n" +
-    "  node apps/patterns-site/export.mjs <draft.json | -> [--trigger | --ts | --install claude|codex|antigravity|smithers]\n" +
-    "  node apps/patterns-site/export.mjs <description.txt | -> --describe [--draft | --trigger | --ts | --install <target>]\n" +
-    "  node apps/patterns-site/export.mjs <SKILL.md | -> --from-skill [--draft | --trigger | --ts]\n"
+    "  node apps/patterns-site/export.mjs <draft.json | -> [--prompt | --trigger | --ts | --install claude|codex|antigravity|smithers]\n" +
+    "  node apps/patterns-site/export.mjs <description.txt | -> --describe [--draft | --prompt | --trigger | --ts | --install <target>]\n" +
+    "  node apps/patterns-site/export.mjs <SKILL.md | -> --from-skill [--draft | --prompt | --trigger | --ts]\n" +
+    "  --prompt prints the Add to project prompt to paste into a coding agent.\n"
   )
   process.exit(source ? 0 : 1)
 }
@@ -38,6 +39,8 @@ if (options.has("--draft")) {
   process.stdout.write(JSON.stringify(flow, null, 2) + "\n")
 } else if (options.has("--ts")) {
   process.stdout.write(exportTypeScript(flow))
+} else if (options.has("--prompt")) {
+  process.stdout.write(installPrompt(flow))
 } else {
   const skill = exportSkill(flow)
   if (installTarget) {

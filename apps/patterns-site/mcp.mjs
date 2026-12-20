@@ -1,6 +1,7 @@
 // Streamable HTTP MCP 2025-11-25 JSON-RPC 2.0 handler for patterns.smithers.sh.
 // Works both headlessly (catalog + workflow creation/export + live session minting)
 // and bound to a live Flows browser session (full UI control + live editing).
+import { installPrompt } from "./site/install-prompt.mjs"
 import { matchesTask } from "./site/search.mjs"
 import { catalog } from "./catalog-data.mjs"
 import { readDraft } from "./site/flow.mjs"
@@ -178,10 +179,11 @@ const HEADLESS_TOOLS = [
   },
   {
     name: "export_skill",
-    description: "Compile a workflow draft (or the current live studio workflow) into a runnable Smithers SKILL.md document and contributes.triggers manifest row.",
+    description: "Export skill instructions and a trigger description, or request a project installation prompt. This never installs or runs anything.",
     inputSchema: {
       type: "object",
       properties: {
+        format: { type: "string", enum: ["skill", "prompt"] },
         flow: { type: "object", description: "Optional workflow draft JSON. Omit inside a live session to export the current studio flow." }
       },
       additionalProperties: false
@@ -423,7 +425,7 @@ const SESSION_TOOLS = [
         ty: { type: "number", description: "For pan: absolute canvas translateY." },
         dialog: {
           type: "string",
-          enum: ["guide", "templates", "composer", "preview", "trigger", "playback", "none"],
+          enum: ["guide", "templates", "composer", "prompt", "preview", "install", "typescript", "trigger", "playback", "none"],
           description: "For open_dialog."
         },
         search: { type: "string", description: "For open_dialog 'guide': prefill the pattern search box." },
@@ -633,15 +635,16 @@ async function callTool(name, rawArgs, deps) {
     }
 
     if (name === "export_skill") {
+      const render = flow => args.format === "prompt" ? { prompt: installPrompt(flow) } : exportWorkflowSkill(flow)
       if (args.flow !== undefined) {
         const flow = normalizeFlow(args.flow)
-        return okResult(exportWorkflowSkill(flow))
+        return okResult(render(flow))
       }
       if (!deps.hasSession) {
         return errResult("missing_flow", "Provide a flow argument in headless mode, or connect to a live studio session.")
       }
       const state = await deps.callSession("get_studio_state", {})
-      return okResult(exportWorkflowSkill(state.flow))
+      return okResult(render(state.flow))
     }
 
     if (SESSION_ONLY_TOOL_NAMES.has(name)) {

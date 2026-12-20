@@ -1,6 +1,6 @@
 import { liveDefinition } from "./live.mjs"
-import { exportTypeScript, installCommand, installTargets, skillBundleZip } from "./codegen.mjs"
-import { diagnose, exportSkill, readDraft } from "./flow.mjs"
+import { exportTypeScript, flowManifest, installCommand, installPrompt, installTargets, skillBundleZip } from "./codegen.mjs"
+import { diagnose, exportSkill, readDraft, walk } from "./flow.mjs"
 import { importSkill } from "./import-skill.mjs"
 import { icon } from "./icons.mjs"
 import { importPanel, linkPanel, preview } from "./panels.mjs"
@@ -17,6 +17,19 @@ export function download(contents, filename, mime) {
   setTimeout(() => URL.revokeObjectURL(url), 30000)
 }
 
+const count = (n, noun) => `${n} ${noun}${n === 1 ? "" : "s"}`
+
+function facts(flow) {
+  const { trigger, uses } = flowManifest(flow)
+  const refs = Object.values(uses).reduce((n, value) => n + (Array.isArray(value) ? value.length : 1), 0)
+  return [
+    count([...walk(flow.steps)].length, "step"),
+    trigger.on === "manual" ? "Manual trigger" : "Trigger stays inactive",
+    refs ? `${refs} reusable ${refs === 1 ? "dependency" : "dependencies"}` : "",
+    "No code bundled"
+  ].filter(Boolean)
+}
+
 export function skillFiles({ current, load, modal, popup, notify, reportIssue }) {
   let output, active, target = "claude", copyTimer
   const find = selector => popup.querySelector(selector)
@@ -27,15 +40,16 @@ export function skillFiles({ current, load, modal, popup, notify, reportIssue })
     if (issue) return reportIssue(issue)
     const switching = popup.open
     output = exportSkill(flow)
-    active = tab === "export" ? "preview" : tab
+    // Export opens the prompt to copy. Files are only saved on request.
+    active = tab === "export" ? "prompt" : tab
     const contents = {
+      prompt: () => installPrompt(flow),
       preview: () => output.markdown,
       install: () => installCommand(output, target),
       typescript: () => exportTypeScript(flow),
       trigger: () => JSON.stringify(output.trigger, null, 2)
     }
-    if (tab === "export") download(output.markdown, "SKILL.md", "text/markdown")
-    modal(preview(output, active, contents[active](), target, tab === "export" && "Downloaded SKILL.md", liveDefinition(flow)), "preview")
+    modal(preview(output, active, contents[active](), target, "", liveDefinition(flow), active === "prompt" ? facts(flow) : []), "preview")
     if (switching) find(switchingTarget ? ".pills [aria-pressed=true]" : ".tabs .current").focus()
   }
 
@@ -60,6 +74,7 @@ export function skillFiles({ current, load, modal, popup, notify, reportIssue })
     try {
       await navigator.clipboard.writeText(pre.textContent)
       button.innerHTML = icon("check") + "Copied"
+      if (active === "prompt") find(".export-status")?.replaceChildren("Paste it into your coding agent")
     } catch {
       if (!pre.isConnected) return
       const details = pre.closest("details")
@@ -139,7 +154,7 @@ export function skillFiles({ current, load, modal, popup, notify, reportIssue })
           find("[role=alert]").textContent = error.message
         }
       },
-      ...Object.fromEntries(["export", "preview", "trigger", "install", "typescript"].map(tab => [tab, () => show(tab)])),
+      ...Object.fromEntries(["export", "prompt", "preview", "trigger", "install", "typescript"].map(tab => [tab, () => show(tab)])),
       ...Object.fromEntries(Object.keys(installTargets).map(key => ["install-target-" + key, () => {
         target = key
         show("install", true)

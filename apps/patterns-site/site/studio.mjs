@@ -675,7 +675,7 @@ function activeDialogName() {
   if (popup.open) {
     if (popup.classList.contains("connect")) return "connect"
     if (popup.classList.contains("picker")) return "picker"
-    if (popup.classList.contains("preview")) return popup.querySelector('[data-action="trigger"].current') ? "trigger" : "preview"
+    if (popup.classList.contains("preview")) return popup.querySelector(".tabs .current")?.dataset.action ?? "preview"
     for (const panel of ["skill-panel", "import-panel", "link-panel"]) {
       if (popup.classList.contains(panel)) return panel
     }
@@ -873,7 +873,7 @@ async function executeStudioCommand(command, args = {}) {
           }
           return getStudioState()
         }
-        if (dialog === "preview" || dialog === "trigger") {
+        if (["prompt", "preview", "install", "typescript", "trigger"].includes(dialog)) {
           const issue = problem(flow)
           if (issue) throw new Error(issue)
           actions[dialog]()

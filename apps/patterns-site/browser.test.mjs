@@ -1,6 +1,7 @@
 // Run with node --test apps/patterns-site/browser.test.mjs. Set PATTERNS_URL
 // to exercise the same tests against a deployed copy in fresh browser contexts.
 import assert from "node:assert/strict"
+import { installPrompt } from "./site/install-prompt.mjs"
 import { readFileSync } from "node:fs"
 import { createServer } from "node:http"
 import { after, before, test } from "node:test"
@@ -60,6 +61,11 @@ async function open(t, width) {
 }
 
 const action = (page, key) => page.locator(`[data-action="${key}"]:visible`).first().click()
+const downloadSkill = async page => {
+  await action(page, "export")
+  await page.locator("#tab-preview").click()
+  return download(page, "download")
+}
 const download = async (page, key) => {
   const [file] = await Promise.all([page.waitForEvent("download"), action(page, key)])
   return { filename: file.suggestedFilename(), contents: readFileSync(await file.path(), "utf8") }
@@ -83,7 +89,7 @@ test("edit and persist a branch, preview and download the actual skill and trigg
     flow: "pr-price-review", title: "PR: price review", on: "github.pull_request", actions: ["synchronize"], branches: ["release/*"]
   })
   await page.keyboard.press("Escape")
-  assert.deepEqual(await download(page, "export"), { filename: "SKILL.md", contents: content })
+  assert.deepEqual(await downloadSkill(page), { filename: "SKILL.md", contents: content })
 })
 
 test("drag from library, reorder, undo and redo, prevent dropping a control inside itself", async t => {
@@ -190,7 +196,7 @@ test("open a real scheduled pattern, edit it, export it and undo the replacement
   assert.equal(parallel.lists.length, 3)
   for (const source of ["GitHub", "Linear", "Slack"]) assert.ok(JSON.stringify(parallel).includes(source))
   assert.equal((await page.locator(".node").count()), 1 + [...walk(friday.steps)].length)
-  assert.deepEqual(await download(page, "export"), { filename: "SKILL.md", contents: exportSkill(friday).markdown })
+  assert.deepEqual(await downloadSkill(page), { filename: "SKILL.md", contents: exportSkill(friday).markdown })
   await page.keyboard.press("Escape")
   await action(page, "undo")
   assert.deepEqual(await draft(page), original)
@@ -222,7 +228,7 @@ test("insert all pattern steps at the chosen slot and undo them together", async
   const parallel = [...walk(inserted.steps.slice(0, added))].find(step => step.kind === "parallel")
   assert.equal(parallel.lists.length, 3)
   assert.equal(await page.locator(".node").count(), 1 + [...walk(inserted.steps)].length)
-  assert.deepEqual(await download(page, "export"), { filename: "SKILL.md", contents: exportSkill(inserted).markdown })
+  assert.deepEqual(await downloadSkill(page), { filename: "SKILL.md", contents: exportSkill(inserted).markdown })
   await page.keyboard.press("Escape")
   await action(page, "undo")
   assert.deepEqual(await draft(page), original)
@@ -272,7 +278,7 @@ test("wire an output by dragging, undo it and insert a reference at the text cur
   assert.equal(undone.steps[1].text, "Before  after")
   await action(page, "redo")
   assert.deepEqual(await draft(page), inserted)
-  assert.deepEqual(await download(page, "export"), { filename: "SKILL.md", contents: exportSkill(inserted).markdown })
+  assert.deepEqual(await downloadSkill(page), { filename: "SKILL.md", contents: exportSkill(inserted).markdown })
 })
 
 async function prepareRun(page, steps, input, manual = true) {
@@ -520,8 +526,8 @@ test("two human decisions in a parallel group can be answered independently and 
 
 test("export confirms download, keeps Copy icon, selects broken blocks and flags invalid connections on canvas", async t => {
   const page = await open(t)
-  // Export skill downloads and shows confirmation status
-  const file = await download(page, "export")
+  // An explicit file choice downloads and shows confirmation status
+  const file = await downloadSkill(page)
   assert.equal(file.filename, "SKILL.md")
   assert.match(await page.locator("#popup .export-status").textContent(), /Downloaded SKILL\.md/)
   assert.equal(await page.locator("#notice").isVisible(), false)
@@ -575,7 +581,7 @@ test("export tabs copy exact artifacts, switch install targets and download the 
   const flow = await draft(page)
   const output = exportSkill(flow), ts = exportTypeScript(flow)
   await action(page, "preview")
-  assert.deepEqual(await page.getByRole("tab").allInnerTexts(), ["SKILL.md", "Install", "Smithers TS", "Trigger"])
+  assert.deepEqual(await page.getByRole("tab").allInnerTexts(), ["Add to project", "SKILL.md", "Install", "Smithers TS", "Trigger"])
   assert.equal(await page.locator(".tabs .dot").count(), 1)
   assert.equal(await previewText(page), output.markdown)
   const [zip] = await Promise.all([page.waitForEvent("download"), action(page, "download-zip")])
@@ -598,6 +604,8 @@ test("export tabs copy exact artifacts, switch install targets and download the 
   assert.deepEqual(await download(page, "download"), { filename: "flow.ts", contents: ts })
   await page.getByRole("tab", { name: "Smithers TS" }).press("ArrowRight")
   assert.equal(await previewText(page), JSON.stringify(output.trigger, null, 2))
+  await page.keyboard.press("ArrowRight")
+  assert.equal(await previewText(page), installPrompt(flow))
   await page.keyboard.press("ArrowRight")
   assert.equal(await previewText(page), output.markdown)
 })
@@ -1695,4 +1703,25 @@ test("the first run checks two fixed diffs without a model and labels sample evi
   assert.equal(await page.isChecked("#manual-paths"), true)
   assert.equal(await page.inputValue("#run-input"), "")
   assert.deepEqual(requests, [new URL("./smithers-runtime.mjs", url).href])
+})
+
+test("Add to project copies the edited prompt without downloading or changing the draft", async t => {
+  for (const width of [390, 1400]) {
+    const page = await open(t, width)
+    await grantClipboard(page)
+    await page.locator("#name").fill("Weekly customer review")
+    const before = await draft(page)
+    let downloads = 0
+    page.on("download", () => { downloads++ })
+    await action(page, "export")
+    assert.equal(await previewText(page), installPrompt(before))
+    assert.equal(await page.locator("#tab-prompt").getAttribute("aria-selected"), "true")
+    await page.getByRole("button", {name: "Copy prompt"}).click()
+    await page.getByText("Paste it into your coding agent", {exact: true}).waitFor()
+    assert.equal(await clipboard(page), installPrompt(before))
+    assert.equal(downloads, 0)
+    assert.equal(await page.locator("#popup").evaluate(el => el.scrollWidth <= el.clientWidth + 1), true)
+    await page.keyboard.press("Escape")
+    assert.deepEqual(await draft(page), before)
+  }
 })

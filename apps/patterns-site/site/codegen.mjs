@@ -1,7 +1,8 @@
 import { liveDefinition } from "./live.mjs"
 import { sources as liveSources } from "./live-sources.mjs"
 // Compiles a validated Patterns flow into idiomatic Smithers TypeScript,
-// copy-paste per-agent install commands, and a ready-to-unzip skill archive.
+// an "Add to project" prompt, copy-paste per-agent install commands, and a
+// ready-to-unzip skill archive.
 import { binding, formatHint, lanes, problem, skillName, walk } from "./flow.mjs"
 
 export const installTargets = {
@@ -25,6 +26,8 @@ export function installCommand(exported, target = "claude") {
   const body = exported.markdown.endsWith("\n") ? exported.markdown : exported.markdown + "\n"
   return `mkdir -p ${shellQuote(dir)} && cat <<'${eof}' > ${shellQuote(file)}\n${body}${eof}\n`
 }
+
+export { installPrompt, flowManifest } from "./install-prompt.mjs"
 
 // Pure zero-dependency uncompressed (STORE) ZIP builder with IEEE CRC-32.
 const crcTable = new Uint32Array(256)

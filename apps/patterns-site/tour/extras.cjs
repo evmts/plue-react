@@ -99,7 +99,7 @@ require("./rec.cjs")(async () => {
       "markdown",
       "Preview and export the skill",
       "SKILL.md  /  the prompt your agent will read",
-      "Open Preview to read the actual skill, including its activation details and numbered instructions. Copy grabs the text. Export skill downloads the same Markdown directly. The file describes a procedure. Your agent still needs the right tools and permissions."
+      "Open Preview to read the actual skill, including its activation details and numbered instructions. Copy grabs the text. Export opens Add to project. Copy this prompt into your agent to reuse existing workflows. Choose the Markdown tab to download the instructions. The file describes a procedure. Your agent still needs the right tools and permissions."
     )
     await a("preview")
     await snap("#popup pre")
@@ -108,7 +108,12 @@ require("./rec.cjs")(async () => {
     await a("copy")
     await snap(act("copy"))
     await esc()
-    await dl(act("export"), "SKILL.md")
+    await a("export")
+    await snap("#popup pre")
+    await a("copy")
+    await snap(act("copy"))
+    await loc("#tab-preview").click()
+    await dl(act("download"), "SKILL.md")
     await snap(".export-status")
     chapter(
       "install",
