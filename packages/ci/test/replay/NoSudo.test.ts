@@ -3,11 +3,17 @@
  * are programs the test puts first on `PATH`. A replay never runs the one, and only asks the other what it has.
  */
 
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import * as Effect from "effect/Effect"
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
+import { ci, notReplayed } from "../../src/contract/Inventory.vibe"
 import type { ReplayReport } from "../../src/contract/ReplayReport.vibe"
+import { read } from "../../src/inventory/index.vibe"
+import { onThisMachine } from "../../src/inventory/Machine.vibe"
 import { bin, commit, git, remove, spawn, temporary } from "../cli/repo.ts"
+import { offlineMac } from "./place.ts"
 
 const made: Array<string> = []
 afterAll(() => made.forEach(remove))
@@ -29,6 +35,21 @@ const repository = (files: Readonly<Record<string, string>>): string => {
 const replayLimit = 540_000
 
 const runner = process.platform === "darwin" ? "macos-latest" : "ubuntu-latest"
+
+// The first inventory can ask the host's dpkg. A later read of the copy is
+// confined, so the offline macOS profile cannot query that external program.
+const inventory = (root: string, env: NodeJS.ProcessEnv) =>
+  Effect.runPromise(
+    read(root).pipe(
+      Effect.flatMap((raw) => onThisMachine(raw, { host: process.platform, path: env["PATH"] }, root)),
+      Effect.provide(NodeServices.layer)
+    )
+  )
+
+const missing = (packages: string) => [{
+  job: "ci.yml:build",
+  reasons: [{ feature: "changes-machine", detail: `install ${packages} with apt-get to replay this job` }]
+}]
 
 const workflow = (build: ReadonlyArray<string>): string => `
 on: push
@@ -74,30 +95,36 @@ describe.concurrent("a replay on a machine with sudo", () => {
       "build.sh": "exit 0\n",
       "test.sh": "exit 0\n"
     })
+    expect(notReplayed(await inventory(root, env))).toEqual(missing("fish"))
     const report = await replay(root, env)
-    expect(report.notReplayed).toEqual([{
-      job: "ci.yml:build",
-      reasons: [{ feature: "changes-machine", detail: "install fish with apt-get to replay this job" }]
-    }])
+    expect(report.notReplayed).toEqual(missing(offlineMac(env) ? "zsh and fish" : "fish"))
     expect(report.commits[0]?.mismatches).toEqual([])
     expect(existsSync(log)).toBe(false)
   }, replayLimit)
 
-  it("replays a job whose packages are all there, without the install", async () => {
+  it("runs the build without installing only when replay can verify every package", async () => {
     const { env, log } = machine(["zsh", "fish"])
     const root = repository({
       ".github/workflows/ci.yml": workflow(["sudo apt-get update", "sudo apt-get install -y zsh fish", "sh build.sh"]),
       "build.sh": "exit 0\n",
       "test.sh": "exit 0\n"
     })
+    const offline = offlineMac(env)
+    const host = await inventory(root, env)
+    expect(notReplayed(host)).toEqual([])
+    expect(ci(host).jobs.flatMap((job) => job.steps.map((step) => step.command)).sort()).toEqual([
+      "sh build.sh",
+      "sh test.sh"
+    ])
     const report = await replay(root, env)
-    expect(report.notReplayed ?? []).toEqual([])
+    expect(report.notReplayed ?? []).toEqual(offline ? missing("zsh and fish") : [])
     expect(report.commits[0]?.baseline.ok).toBe(true)
     expect(report.commits[0]?.normal.ok).toBe(true)
     expect(report.commits[0]?.mismatches).toEqual([])
-    // `build.sh` and `test.sh` ran; the two steps that install did not.
-    expect(report.commits[0]?.baseline.counts).toEqual({ hit: 0, ran: 2, failed: 0, skipped: 0 })
-    expect(report.commits[0]?.normal.counts).toEqual({ hit: 0, ran: 2, failed: 0, skipped: 0 })
+    // Only test.sh runs if build.sh needs packages that replay cannot verify.
+    const counts = { hit: 0, ran: offline ? 1 : 2, failed: 0, skipped: 0 }
+    expect(report.commits[0]?.baseline.counts).toEqual(counts)
+    expect(report.commits[0]?.normal.counts).toEqual(counts)
     expect(existsSync(log)).toBe(false)
   }, replayLimit)
 
@@ -162,7 +189,7 @@ jobs:
     expect(existsSync(log)).toBe(false)
   }, replayLimit)
 
-  it("replays when every job installs what is there, and says apply has nothing to write", async () => {
+  it("requires package evidence even when every job installs a package already on the host", async () => {
     const { env, log } = machine(["zsh"])
     const root = repository({
       ".github/workflows/ci.yml": `
@@ -176,9 +203,17 @@ jobs:
 `,
       "build.sh": "exit 0\n"
     })
+    const host = await inventory(root, env)
+    expect(ci(host).jobs.map((job) => job.steps.map((step) => step.command))).toEqual([["sh build.sh"]])
     const outcome = await spawn(bin, ["--commits", "1", "--no-apply-check"], root, env)
-    expect(outcome.code).toBe(0)
-    expect(outcome.stdout).toContain("smithers-ci apply would write nothing")
+    if (offlineMac(env)) {
+      expect(outcome.code).toBe(3)
+      expect(outcome.stderr).toContain("0 of 1 CI job can be reproduced on this machine")
+      expect(outcome.stderr).toContain("install zsh with apt-get to replay this job")
+    } else {
+      expect(outcome.code).toBe(0)
+      expect(outcome.stdout).toContain("smithers-ci apply would write nothing")
+    }
     expect(existsSync(log)).toBe(false)
     const applied = await spawn(bin, ["apply"], root, env)
     expect(applied.code).toBe(3)

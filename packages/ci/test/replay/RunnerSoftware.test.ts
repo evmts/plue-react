@@ -12,10 +12,12 @@ import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import { runnerSoftware } from "../../src/contract/Inventory.vibe"
 import type { ReplayReport } from "../../src/contract/ReplayReport.vibe"
+import { quote } from "../../src/inventory/Runner.ts"
 import { softwareEnvironment } from "../../src/replay/Environment.ts"
 import { probe } from "../../src/replay/Jail.ts"
 import { bin, commit, git, observes, remove, spawnWith, temporary } from "../cli/repo.ts"
 import { linkTargets, smthrs } from "./fixture.ts"
+import { offlineMac } from "./place.ts"
 
 const made: Array<string> = []
 afterAll(() => made.forEach(remove))
@@ -35,21 +37,33 @@ jobs:
           JAVA_HOME: /the/step/own
 `
 
-const check = [
-  "[ -f \"$ANDROID_HOME/platforms/android-36/android.jar\" ] || { echo 'no Android platform' >&2; exit 1; }",
-  "[ \"$ANDROID_SDK_ROOT\" = \"$ANDROID_HOME\" ] || { echo 'no SDK root' >&2; exit 1; }",
-  "[ -z \"${CONDA+set}\" ] || { echo 'a variable this machine does not set' >&2; exit 1; }",
-  "cat src.txt",
-  ""
-].join("\n")
+// A runner variable points at a host path. Only the Linux profile mounts runner SDKs.
+// On macOS the offline profile exposes neither the external SDK nor a linked JDK.
+const offline = offlineMac()
+const android = (sdk: string) => [
+  `[ "$ANDROID_HOME" = ${quote(sdk)} ] || { echo 'wrong SDK path' >&2; exit 1; }`,
+  sdk !== "" && offline
+    ? `[ ! -e "$ANDROID_HOME/platforms/android-36/android.jar" ] || { echo 'saw the host SDK' >&2; exit 1; }`
+    : `[ -f "$ANDROID_HOME/platforms/android-36/android.jar" ] || { echo 'no Android platform' >&2; exit 1; }`
+]
 
-/** What a step checks of software kept in the person's home: it is there, and what lies beside it is not. */
-const inHome = (beside: string): string =>
+const check = (sdk: string): string =>
   [
-    "[ -f \"$ANDROID_HOME/platforms/android-36/android.jar\" ] || { echo 'no Android platform' >&2; exit 1; }",
-    "[ -f \"$JAVA_HOME/bin/javac\" ] || { echo 'no Java through its link' >&2; exit 1; }",
-    // With no jail on this machine a step reads the home as the person does.
-    ...("refusal" in probe() ? [] : [`[ ! -e ${beside} ] || { echo 'saw the home' >&2; exit 1; }`]),
+    ...android(sdk),
+    "[ \"$ANDROID_SDK_ROOT\" = \"$ANDROID_HOME\" ] || { echo 'no SDK root' >&2; exit 1; }",
+    "[ -z \"${CONDA+set}\" ] || { echo 'a variable this machine does not set' >&2; exit 1; }",
+    "cat src.txt",
+    ""
+  ].join("\n")
+
+const inHome = (sdk: string, current: string, beside: string): string =>
+  [
+    ...android(sdk),
+    `[ "$JAVA_HOME" = ${quote(current)} ] || { echo 'wrong Java path' >&2; exit 1; }`,
+    offline
+      ? `[ ! -e "$JAVA_HOME/bin/javac" ] || { echo 'saw the host JDK' >&2; exit 1; }`
+      : `[ -f "$JAVA_HOME/bin/javac" ] || { echo 'no Java through its link' >&2; exit 1; }`,
+    ...(!offline && "refusal" in probe() ? [] : [`[ ! -e ${quote(beside)} ] || { echo 'saw the home' >&2; exit 1; }`]),
     "cat src.txt",
     ""
   ].join("\n")
@@ -63,7 +77,7 @@ describe("the software a runner comes with", () => {
     mkdirSync(join(sdk, "platforms", "android-36"), { recursive: true })
     writeFileSync(join(sdk, "platforms", "android-36", "android.jar"), "")
     git(root, "init", "--quiet", "--initial-branch=main")
-    commit(root, "base", { ".github/workflows/ci.yml": workflow, "check.sh": check, "src.txt": "one\n" })
+    commit(root, "base", { ".github/workflows/ci.yml": workflow, "check.sh": check(sdk), "src.txt": "one\n" })
     commit(root, "a source change", { "src.txt": "two\n" })
 
     const outcome = await spawnWith(bin, ["--commits", "2", "--no-apply-check", "--json", "--no-trial"], root, {
@@ -84,7 +98,7 @@ describe("the software a runner comes with", () => {
     expect(outcome.code).toBe(0)
   }, 900_000)
 
-  it("reaches it in the person's home, through a link too, and nothing beside it", async () => {
+  it("respects the file boundary for an SDK, a linked JDK and a private sibling", async () => {
     const root = temporary("replay-software-home")
     const kept = realpathSync(mkdtempSync(join(homedir(), ".replay-software-")))
     made.push(root, kept)
@@ -103,7 +117,7 @@ describe("the software a runner comes with", () => {
     git(root, "init", "--quiet", "--initial-branch=main")
     commit(root, "base", {
       ".github/workflows/ci.yml": workflow.replace(/\n {6}- run: test "\$JAVA_HOME"[^]*$/, "\n"),
-      "check.sh": inHome(beside),
+      "check.sh": inHome(sdk, current, beside),
       "src.txt": "one\n"
     })
 
@@ -126,7 +140,7 @@ describe("the software a runner comes with", () => {
     const root = temporary("replay-no-software")
     made.push(root)
     git(root, "init", "--quiet", "--initial-branch=main")
-    commit(root, "base", { ".github/workflows/ci.yml": workflow, "check.sh": check, "src.txt": "one\n" })
+    commit(root, "base", { ".github/workflows/ci.yml": workflow, "check.sh": check(""), "src.txt": "one\n" })
 
     const outcome = await spawnWith(bin, ["--commits", "1", "--no-apply-check", "--json", "--no-trial"], root, {
       ANDROID_HOME: "",

@@ -10,9 +10,9 @@ import type { Failure, ReplayParts, ReplayRequest } from "../../src/contract/Par
 import type { ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { path as targetMapPath } from "../../src/contract/TargetMap.vibe"
 import { Options, run } from "../../src/replay/index.vibe"
-import { job, linkTargets, makeEmptyDirectory, makeSmallRepository, smthrs } from "./fixture.ts"
-import { unconfined } from "./place.ts"
-import { options, parts } from "./TestParts.vibe"
+import { job, linkTargets, makeEmptyDirectory, makeSmallRepository, planner, smthrs } from "./fixture.ts"
+import { offlineMac, unconfined } from "./place.ts"
+import { options, parts, profileFiles } from "./TestParts.vibe"
 
 const created: Array<string> = []
 const track = (root: string): string => {
@@ -170,13 +170,15 @@ describe("a baseline step", () => {
     // ran past it in a check run, and the replay then had no step that passed.
     const root = track(makeSmallRepository([job("slow", "sleep 60"), job("ok", "sh a.sh")]))
     const limited = Layer.succeed(Options, {
-      smthrs: [smthrs],
+      smthrs: planner,
       reruns: 0,
       prepare: (directory) => Effect.sync(() => linkTargets(directory)),
       stepTimeout: "15 seconds"
     })
-    const [commit] = (await replay(root, {}, {}, limited as never)).commits
+    const overrides = offlineMac() ? { files: profileFiles } : {}
+    const [commit] = (await replay(root, overrides, {}, limited as never)).commits
     expect(commit?.baseline.counts).toEqual({ hit: 0, ran: 1, failed: 1, skipped: 0 })
+    expect(commit?.baseline.failures).toMatchObject([{ step: "slow0", exitCode: 124 }])
     // Stopped at 15 seconds, well before the 60 the step would sleep.
     expect(commit?.baseline.wallMs).toBeLessThan(50_000)
     expect(commit?.mismatches).toEqual([{ label: "//:slow0_0", mode: "normal", baseline: "fail", got: "pass" }])

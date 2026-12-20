@@ -76,7 +76,7 @@ interface Planned {
   readonly text: string
 }
 
-const plan = (inventory: Inventory): ReadonlyArray<Planned> => {
+const plan = (inventory: Inventory, render: typeof declaration): ReadonlyArray<Planned> => {
   const jobs = inventory.jobs
   const lastOf = (job: Job): ReadonlyArray<string> =>
     variantsOf(job).flatMap((_, index) => job.steps.slice(-1).map((step) => name(step, index)))
@@ -87,7 +87,7 @@ const plan = (inventory: Inventory): ReadonlyArray<Planned> => {
         const before = job.steps.slice(Math.max(0, position - 1), position).map((other) => name(other, index))
         const id = name(step, index)
         const deps = position === 0 ? needed : before
-        return { id, job: job.id, step: step.id, variant, text: declaration(step, variant, id, deps) }
+        return { id, job: job.id, step: step.id, variant, text: render(step, variant, id, deps) }
       })
     )
   })
@@ -96,9 +96,10 @@ const plan = (inventory: Inventory): ReadonlyArray<Planned> => {
 /** The generated files. `mapped` chooses the steps the target map names. */
 export const generated = (
   inventory: Inventory,
-  mapped: (entry: { readonly step: string }) => boolean = () => true
+  mapped: (entry: { readonly step: string }) => boolean = () => true,
+  render: typeof declaration = declaration
 ): ReadonlyArray<GeneratedFile> => {
-  const planned = plan(inventory)
+  const planned = plan(inventory, render)
   const targets = planned.filter(mapped).map((entry) => ({
     label: `//:${entry.id}`,
     job: entry.job,
@@ -121,6 +122,22 @@ export const generated = (
 
 export effect function files(inventory: Inventory) {
   return generated(inventory)
+}
+
+/** Two small fixtures run inside the macOS replay profile. A ToolBuild would
+ * try to start a second seatbelt sandbox inside it. Use shell checks there,
+ * still under the outer profile and with the same declared fixture files. */
+export effect function profileFiles(inventory: Inventory) {
+  return generated(inventory, () => true, (step, variant, id, deps) => {
+    const command = withVariant(step, variant).command
+    const script = command === "sh a.sh" ? "a.sh" : "ci.json"
+    return `const ${id} = S.Shell.Test({
+  shell: ${JSON.stringify(command)},
+  data: [S.file(${JSON.stringify(`//${script}`)})],
+  sandbox: "none",
+  observe: true
+})${deps.length === 0 ? "" : `.provide(${deps.join(", ")})`}`
+  })
 }
 
 /** One row per target that executed. */

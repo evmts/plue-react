@@ -4,6 +4,14 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { Confined, Way } from "../../src/replay/Confine.vibe"
 import { hooksDirectory } from "../../src/replay/Environment.ts"
+import { probeWith } from "../../src/replay/Jail.ts"
+
+/** Match the profile a replay chooses with this environment, including operator overrides. */
+export const offlineMac = (env: NodeJS.ProcessEnv = process.env): boolean => {
+  if (process.platform !== "darwin") return false
+  const access = probeWith(env)
+  return "mac" in access && access.mac === true
+}
 
 /** Why the tests that watch a step through a file outside its copy run it with no jail. */
 export const watched = "the test reads what a step wrote outside its copy"

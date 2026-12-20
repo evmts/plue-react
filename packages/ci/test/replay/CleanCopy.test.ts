@@ -16,8 +16,9 @@ import { afterAll, describe, expect, it } from "vitest"
 import type { Failure, ReplayParts } from "../../src/contract/Parts.vibe"
 import type { ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { compiledCode, Options, run } from "../../src/replay/index.vibe"
-import { job, linkTargets, makeSmallRepository, smthrs } from "./fixture.ts"
-import { keepingWork, parts } from "./TestParts.vibe"
+import { job, linkTargets, makeSmallRepository, planner } from "./fixture.ts"
+import { offlineMac } from "./place.ts"
+import { keepingWork, parts, profileFiles } from "./TestParts.vibe"
 
 const made: Array<string> = []
 afterAll(() => {
@@ -58,13 +59,16 @@ describe("a replay's copy of the repository", () => {
 
     // The machine decides whether steps run in a jail: where they do, the cache beside the copy is still written.
     const host = Layer.succeed(Options, {
-      smthrs: [smthrs],
+      smthrs: planner,
       reruns: 0,
       prepare: (directory: string) => Effect.sync(() => linkTargets(directory))
     })
     const kept: Array<string> = []
+    const base = parts("none")
+    const offline = offlineMac()
+    const checks = offline ? { ...base, files: profileFiles } : base
     const report = await Effect.runPromise(
-      run({ root, commits: 2, modes: ["normal", "fast"] }, parts("none") as unknown as ReplayParts<never>).pipe(
+      run({ root, commits: 2, modes: ["normal", "fast"] }, checks as unknown as ReplayParts<never>).pipe(
         Effect.provide(Layer.provideMerge(host, Layer.provideMerge(keepingWork(kept), NodeServices.layer)))
       ) as Effect.Effect<ReplayReport, Failure>
     )
@@ -75,8 +79,10 @@ describe("a replay's copy of the repository", () => {
       expect(commit.baseline, commit.commit).toMatchObject({ ok: true, counts: { ran: 2, failed: 0 } })
       expect(commit.normal, commit.commit).toMatchObject({ ok: true, counts: { failed: 0 } })
     }
-    // The second commit changes no file a step reads: normal mode reuses what the first commit stored beside it.
-    expect(report.commits[1]?.normal.counts.hit).toBeGreaterThan(0)
+    // The second commit changes no declared input. The macOS shell checks
+    // must run again because that profile has no read recorder.
+    if (offline) expect(report.commits[1]?.normal.counts).toEqual({ hit: 0, ran: 2, failed: 0, skipped: 0 })
+    else expect(report.commits[1]?.normal.counts.hit).toBeGreaterThan(0)
 
     expect(kept).toHaveLength(1)
     const work = kept[0] as string

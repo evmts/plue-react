@@ -706,6 +706,12 @@ with working bubblewrap. A temporary copy alone cannot isolate a command.
 | Linux without working bubblewrap | Refuses replay                                        | An unconfined command could reach host files, processes and sockets with your permissions.                                                       |
 | macOS                            | Runs commands under an offline `sandbox-exec` profile | The profile restricts file access and denies network access. The planner can use designated local Unix sockets. Replay refuses `--allow-docker`. |
 
+On macOS, a step can see an SDK path in `ANDROID_HOME` or `JAVA_HOME` even
+when the offline profile blocks access to the files. Setting a variable or
+linking to an SDK in your home directory does not grant access. If the job
+depends on a host SDK, use a Linux machine with working bubblewrap
+where the job can read the SDK.
+
 Set `SMITHERS_CI_REQUIRE_JAIL=1` to require the Linux jail. Replay stops
 if it cannot start, including on macOS. The operator override
 `SMITHERS_CI_ALLOW_UNCONFINED=1` can allow commands to run without
@@ -787,11 +793,16 @@ the original command in both modes.
 `pnpm add -g`, `bun add -g` and `yarn global add` write under the step's own
 home directory, so they can run without leaving files in your home.
 
-**Packages you already have.** A step that does nothing but install named
-packages does not stop its job when every one of them is on your machine. The
+**Packages you already have.** For a step that only installs named packages,
 replay asks the package manager (`dpkg -s`, `rpm -q`, `brew list`, `pacman -Q`,
-`apk info -e`), skips the step in the baseline and in every mode, and replays
-the job. With a package missing, the report says what to install:
+`apk info -e`) which packages are installed. If it can verify every package,
+it skips the install in the baseline and in every mode and replays the job.
+
+If a package is missing or the query fails, replay leaves out the job. On
+macOS, the offline profile can prevent a check in the replay copy from
+running a package manager that works in your terminal. If the package is already
+installed, check whether the package manager is available inside the
+replay environment before acting on this message.
 
 ```text
 ci.yml:build  changes-machine (install fish with apt-get to replay this job)
