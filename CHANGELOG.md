@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0-rc.29 -->
 
-305 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+307 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -34,6 +34,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 🐛 Bug fixes
 
+- **ci:** match workflow runtimes and resolve the current preview once ([4d9d9703a6](https://github.com/smithersai/smithers/commit/4d9d9703a64efa8672de358ea25ca7e857c73450))
 - **ci:** resolve cache keys without exporting non-shell names ([86f4d5cefd](https://github.com/smithersai/smithers/commit/86f4d5cefd26096dbca722244094d3ce5eaa4a56))
 - **ci:** stabilize the replay, illustrate Cloud reuse and remove the empty header jump ([8a6c44f52b](https://github.com/smithersai/smithers/commit/8a6c44f52bddc681e6b299c9d4882212675fbda8))
 - **sh:** curate maintained open source projects and show weekly npm totals ([296b6a8f6a](https://github.com/smithersai/smithers/commit/296b6a8f6a9f3e42b05c629000206cd902df332d))
@@ -71,6 +72,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- **test(site):** verify manual pins and single preview lookups separately ([201d944f07](https://github.com/smithersai/smithers/commit/201d944f077b3a338e17e0e27098975f422daddc))
 - **test(ci):** compare replay checkout listings inside the macOS sandbox ([7f0db77724](https://github.com/smithersai/smithers/commit/7f0db7772475655a5d07543ac23e7c95f602fa9a))
 - Restore the Fail fast Reuse work headline and use the CI tagline on both homepages ([2520e56a4e](https://github.com/smithersai/smithers/commit/2520e56a4e08a3ea1f4857b7ba00f3bcc0b061ce))
 - **ci:** keep MCP test processes in the owning run’s scratch and compile caches ([465696b17c](https://github.com/smithersai/smithers/commit/465696b17c65157dfa70bdd6f4e2922f235a2c98))
