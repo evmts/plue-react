@@ -25,10 +25,11 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 <!-- commits:1.0.0-rc.29 -->
 
-325 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+327 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **patterns-site:** share canvas guidance, preserve variants and replay agent journeys ([33ee881d1e](https://github.com/smithersai/smithers/commit/33ee881d1ea4ca701f4a8e608db26bd41b1ed74f))
 - **ci:** report uncovered functions, branches and statements by location ([d514a95337](https://github.com/smithersai/smithers/commit/d514a95337639d5144a2ac68e6547deec1403d4a))
 - **state:** verify all required CLI aliases from a single npm manifest ([cadbe987a9](https://github.com/smithersai/smithers/commit/cadbe987a94f84fc563f3e2c7b6a11819687acd3))
 - **evidence:** distinguish release timeout notices from elapsed job time ([01c8defc8b](https://github.com/smithersai/smithers/commit/01c8defc8b098627910ae8241e6d8598096344b8))
@@ -75,6 +76,7 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 ### 📝 Documentation
 
+- **flow-builder:** specify fifty connector actions and acceptance cases ([f355366d0b](https://github.com/smithersai/smithers/commit/f355366d0b9dd46a13e508386b6e29405840ed78))
 - define agent-led Smithers Flows, shared runs and pattern discovery ([4905ba0418](https://github.com/smithersai/smithers/commit/4905ba04182336964d855ef386832c7c0b7efdb5))
 - **state:** format the multi-command registry example ([d57f4f680c](https://github.com/smithersai/smithers/commit/d57f4f680ce47f38a49f42ccec60a8fdc371d638))
 - format the GitHub workflow example in the state reader guide ([a6ef8e8161](https://github.com/smithersai/smithers/commit/a6ef8e81612ec1e537f7d4ed7f1a54e07ac4d5ef))
