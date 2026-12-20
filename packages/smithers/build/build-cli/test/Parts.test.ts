@@ -127,6 +127,21 @@ describe("the time before a program's first run", () => {
   })
 })
 
+it("measures only planning CPU when the request started without a CPU sample", () => {
+  const { clocks: read, state } = clocks(undefined)
+  const measured = Parts.withRequestTiming(() => {
+    state.now = 12
+    state.cpu = 300
+    Parts.commandBegan(read)
+    state.now = 19
+    state.cpu = 302
+    const ledger = Parts.ledger(read)
+    Parts.beforeRun(ledger, read)
+    return ledger.of(undefined)
+  }, read)
+  expect(measured).toEqual({ ms: { start: 12, plan: 7 }, cpuMs: { plan: 2 } })
+})
+
 it("isolates overlapping requests and excludes a warm worker's previous wall and CPU time", async () => {
   const request = async (start: number) => {
     const { clocks: read, state } = clocks(500)

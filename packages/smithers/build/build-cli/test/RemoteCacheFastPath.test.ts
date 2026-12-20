@@ -22,6 +22,7 @@ import {
   openCache,
   remoteTransferConcurrency
 } from "../src/Cache.ts"
+import { scoped } from "../src/internal/PeerCache.ts"
 import {
   defaultAdaptiveRestoreOptions,
   endpointIdentifier,
@@ -317,6 +318,41 @@ describe("endpoint-scoped transport pooling and fast concurrency slow-start", ()
 })
 
 describe("per-caller outputsPresent verified workspace fast path", () => {
+  it("keeps peer keys on the wire and returns the same result the caller verified", async () => {
+    const key = "peer-result"
+    const blob = Buffer.from("artifact")
+    const entry = buildResult(`peer/${key}`, [digestOf(blob)])
+    remoteEntry(entry, [blob])
+    const events: Array<CacheTelemetryEvent> = []
+    const { cache, warnings } = await open(await workspace(), {
+      telemetry: { enabled: true, onEvent: (event) => events.push(event) }
+    })
+    expect(scoped(cache, undefined)).toBe(cache)
+    const peer = scoped(cache, "peer")
+    const seen: Array<CachedResult> = []
+    const hit = await peer.get(key, {
+      outputsPresent: async (candidate) => {
+        seen.push(candidate)
+        return candidate.key === key
+      }
+    })
+    expect(hit).toEqual({ ...entry, key })
+    expect(seen).toHaveLength(1)
+    expect(hit).toBe(seen[0])
+    expect(exchanges.map((request) => request.path)).toEqual([`/ac/${encodeURIComponent(entry.key)}`])
+    expect(await cache.get(key)).toBeNull()
+
+    const cost = { key, durationMs: 42, label: entry.label }
+    peer.recordExecutionCost?.(cost)
+    const silent = scoped({ ...cache, recordExecutionCost: undefined }, "peer")
+    silent.recordExecutionCost?.(cost)
+    expect(events.filter((event) => event.kind === "execution_recorded")).toMatchObject([
+      { ...cost, key: entry.key }
+    ])
+    expect(cost.key).toBe(key)
+    expect(warnings).toEqual([])
+  })
+
   it("skips remote CAS hydration when outputsPresent resolves true on a remote metadata hit", async () => {
     const blobs = [Buffer.from("artifact-1"), Buffer.from("artifact-2")]
     const digests = blobs.map(digestOf)

@@ -53,6 +53,16 @@ it("separates private metadata by deployment and repository with stable cross-ma
   expect(() => scope("https://name:password@example.com", repo)).toThrow()
 })
 
+it("requires an endpoint and a reader before connecting, including opt-in discovery", () => {
+  const host = { peer: true, read: () => " ", write: () => "writer" }
+  expect(connection(undefined, endpoint, repo, {})).toBeUndefined()
+  expect(connection(host, undefined, repo, {})).toBeUndefined()
+  expect(connection({ ...host, write: () => undefined }, endpoint, repo, {})).toBeUndefined()
+  const peer = connection(host, undefined, repo, { SMITHERS_CACHE_DISCOVERY: "1" })
+  expect(peer?.endpoint).toBe("https://build.smithers.sh")
+  expect(peer?.readToken()).toBe("writer")
+})
+
 it("separates accounts on a shared disk while retaining the same remote action key after login rotation", async () => {
   const directory = await mkdtemp(join(tmpdir(), "peer-accounts-"))
   const key = "d".repeat(64)

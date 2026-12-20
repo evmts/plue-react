@@ -77,6 +77,7 @@ describe("the plugins a configuration pins", () => {
       unpinned
     )
     expect(DprintPlugins.pins(config({ plugins: "not a list" }))).toBe(unpinned)
+    expect(DprintPlugins.pins(config({ plugins: [{ url: typescript.url, sha256: typescript.sha256 }] }))).toBe(unpinned)
   })
 })
 
@@ -89,9 +90,24 @@ describe("making sure the pinned plugins are kept", () => {
     expect(kept).toBe(NodePath.join(root, ".flows", "dprint-plugins", `${typescript.sha256}.wasm`))
     expect(NodeFs.readFileSync(kept, "utf8")).toBe(typescriptBytes)
     expect(NodeFs.readFileSync(DprintPlugins.file(root, ".flows", json.sha256), "utf8")).toBe(jsonBytes)
-    // A plugin already kept with the pinned bytes is not fetched again.
-    await DprintPlugins.ensure({ root, cacheDirectory: ".flows", plugins: [typescript, json], transport })
+    // Verify the files, then reuse their digests while unchanged.
+    const reuse = () => DprintPlugins.ensure({ root, cacheDirectory: ".flows", plugins: [typescript, json], transport })
+    await reuse()
+    await reuse()
     expect(requests.sort()).toEqual([json.url, typescript.url])
+  })
+
+  it("leaves a directory at the pinned path intact and refuses to fetch over it", async () => {
+    const { root } = workspace()
+    const { transport, requests } = serving({ [typescript.url]: typescriptBytes })
+    const kept = DprintPlugins.file(root, ".flows", typescript.sha256)
+    NodeFs.mkdirSync(kept, { recursive: true })
+    const marker = NodePath.join(kept, "keep")
+    NodeFs.writeFileSync(marker, "untouched")
+    await expect(DprintPlugins.ensure({ root, cacheDirectory: ".flows", plugins: [typescript], transport })).rejects
+      .toMatchObject({ code: "ERR_FS_EISDIR" })
+    expect(NodeFs.readFileSync(marker, "utf8")).toBe("untouched")
+    expect(requests).toEqual([])
   })
 
   it("keeps nothing whose bytes do not hash to the pin", async () => {
