@@ -9,6 +9,7 @@ This is the product direction agreed on December 19, 2026. It applies to [Smithe
 | What should a new user experience? | [Product journey](product.md) |
 | What should the user see during execution? | [Canvas and interaction states](design.md) |
 | How do we find and recommend useful workflows? | [Pattern research and selection](catalog-research.md) |
+| What should each connector do and how do we check it? | [Fifty connector specifications](connectors.md) |
 | What can I try today? | [Editor and agent guide](../../apps/mvp/docs/features/patterns-studio.md) and [installed example guide](../../apps/mvp/docs/features/flows-live-host.md) |
 | Where did the options come from? | [Prior research](research.md) and [decision history](decisions.md) |
 
