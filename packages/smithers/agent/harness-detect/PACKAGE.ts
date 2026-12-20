@@ -36,6 +36,19 @@ const securityReview = Smithers.SecurityReview({
       paths: ["src/Detectors.ts", "src/Detect.ts", "src/internal/Read.ts"]
     },
     {
+      id: "selection-codes-only",
+      title: "Selection answers with harness ids, codes and variable names, and never spends unasked",
+      threat:
+        "A workflow or onboarding caller receives an account identity or path, or is routed onto a pay-per-use credential nobody authorized.",
+      lookFor: [
+        "A HarnessSelection or HarnessReadiness field copied from a row's account, binary or version.",
+        "A metered credential selected without `allowMetered === true`, or a subscription without `personal === true`.",
+        "A bound harness replaced by a candidate, or an absent evidence field treated as verified.",
+        "selectHarnessWith reading the host before checking the request's trigger."
+      ],
+      paths: ["src/Select.ts"]
+    },
+    {
       id: "probe-env-allowlist",
       title: "Version probes see only PROBE_ENV_KEYS plus NO_COLOR; model-list probes add only their listCredentials",
       threat:

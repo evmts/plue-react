@@ -75,12 +75,61 @@ interface HarnessHost {
   readonly readText: (path: string) => string | null
   /** `<binary> --version`, or null when it fails or exceeds the host's timeout. */
   readonly version: (binary: string) => Promise<string | null>
+  /** Facts the adapter already holds; read only by `selectHarnessWith`. */
+  readonly evidence?: HarnessEvidenceTable
 }
 ```
 
 Four reads and one probe. Nothing in the table reaches past them, so a test
 host is a record of fixtures and a production host is thirty lines of
 `node:fs`.
+
+## Selecting a harness
+
+Selection runs only when onboarding or a workflow asks for it. A request
+without a `trigger` returns `not-requested` and reads nothing.
+
+```ts
+import { selectHarnessWith, SUBSCRIPTION_HARNESS_IDS } from "@smthrs/harness-detect"
+
+const selection = await selectHarnessWith(host, {
+  trigger: "workflow", // or "onboarding"
+  candidates: SUBSCRIPTION_HARNESS_IDS, // the workflow's own order
+  personal: true, // this is the account owner's machine
+  allowMetered: false // pay-per-use credentials need this set to true
+})
+```
+
+`selectHarness(request, harnesses, evidence?)` is the same choice over rows
+you already hold. This function is pure. The host version probes only requested
+candidates through the injected host. Neither function contacts a provider.
+Treat an unverified result as a suggestion. Check access before launching.
+Report a missing required adapter as `supported: false` and exhausted credits
+as `quota: "exhausted"`. Both block selection.
+
+- **Order.** A ready subscription, an unverified subscription, a ready metered
+  credential, an unverified metered credential; ties keep the candidate order.
+  Only a Claude Code or Codex sign-in is a subscription. It wins even when an
+  API key is also set, and `withholdEnv` names the key variables the launcher
+  drops so the subscription is what runs.
+- **Bound.** With `bound` set, only that harness is assessed. It is never
+  replaced.
+- **Spending.** A metered credential is `metered-not-authorized` unless the
+  request sets `allowMetered`. A subscription is `subscription-personal-only`
+  unless the request sets `personal`.
+- **Evidence.** A row is a local signal. The adapter states what it has
+  observed in `host.evidence`: `supported`, `account` (`active`, `expired`,
+  `signed-out`), `billing` (`subscription`, `metered`), `scope` (`granted`,
+  `missing`), `reachable`, and `quota` (`available`, `exhausted`,
+  `rate-limited`). Anything absent is reported as unknown and the selection is
+  `verified: false`.
+- **Answer.** `selected` or `needs-input`, with one readiness entry per
+  candidate: `blockers` (`unsupported`, `not-installed`, `signed-out`,
+  `expired`, `scope-missing`, `unreachable`, `quota-exhausted`, `rate-limited`,
+  `subscription-personal-only`, `metered-not-authorized`) and `unknowns`
+  (`signal-only`, `billing-unknown`, `scope-unknown`, `reachability-unknown`,
+  `quota-unknown`). It holds harness ids, codes and variable names only.
+  Nothing is retried; the caller decides what to do with a blocker.
 
 ## Example
 
@@ -163,6 +212,12 @@ allowlist is shared so every adapter drops the same things.
 | Export                                           | What it is                                                          |
 | ------------------------------------------------ | ------------------------------------------------------------------- |
 | `detectHarnessesWith(host)`                      | The whole table: one `Harness` row per contract id, in order        |
+| `selectHarnessWith(host, request)`               | Detect, then select, only for a triggered request                   |
+| `selectHarness(request, harnesses, evidence?)`   | The choice over rows and adapter evidence                           |
+| `SUBSCRIPTION_HARNESS_IDS`                       | The harnesses whose sign-in is a personal subscription              |
+| `HarnessEvidence`, `HarnessEvidenceTable`        | What an adapter has observed about a harness                        |
+| `HarnessSelectionRequest`, `HarnessSelection`    | The selection request and answer                                    |
+| `HarnessReadiness`                               | One candidate's credential, state, blockers and unknowns            |
 | `HarnessHost`                                    | The injected host interface                                         |
 | `HarnessId`                                      | One of `HARNESS_IDS`                                                |
 | `DETECTORS`                                      | The table itself: binary, launch argv, model table, sign-in signal  |

@@ -23,7 +23,7 @@ export {
 export type { Detector, HarnessModels, Signal } from "./Detectors.ts"
 export { sanitizeDisplayText } from "./DisplayText.ts"
 export { findBinary, harnessCandidateDirs } from "./HarnessHost.ts"
-export type { HarnessHost, HarnessId } from "./HarnessHost.ts"
+export type { HarnessEvidence, HarnessEvidenceTable, HarnessHost, HarnessId } from "./HarnessHost.ts"
 export {
   modelProbeEnv,
   parseVersionLine,
@@ -32,3 +32,11 @@ export {
   VERSION_MAX_LENGTH,
   VERSION_TIMEOUT_MS
 } from "./Probe.ts"
+export { selectHarness, selectHarnessWith, SUBSCRIPTION_HARNESS_IDS } from "./Select.ts"
+export type {
+  HarnessReadiness,
+  HarnessSelection,
+  HarnessSelectionRequest,
+  ReadinessBlocker,
+  ReadinessUnknown
+} from "./Select.ts"

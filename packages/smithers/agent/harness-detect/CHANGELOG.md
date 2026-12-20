@@ -30,6 +30,11 @@
 
 ### Added
 
+- `selectHarness` and `selectHarnessWith` choose a harness for onboarding or a
+  workflow on request: subscription first, a bound harness never replaced,
+  metered credentials only when the request allows them, and unknowns reported
+  as codes. `HarnessHost.evidence` carries what the adapter has observed.
+
 - Extracted harness detection from `apps/app/src/bun/Harnesses.ts` into this
   package with the same public surface: `detectHarnessesWith`, `HarnessHost`,
   `DETECTORS`, `harnessCandidateDirs`, `findBinary`, `decodeJwtClaims`,

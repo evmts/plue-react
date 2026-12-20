@@ -150,6 +150,12 @@ export interface Detector {
   readonly binary: string
   readonly launch: ReadonlyArray<string>
   readonly models?: HarnessModels
+  /**
+   * Present when this row's `signed-in` is a personal subscription: the
+   * metered API-key variables a launcher withholds so the subscription is
+   * what runs.
+   */
+  readonly subscriptionKeys?: ReadonlyArray<string>
   readonly signal: (host: HarnessHost) => Signal
 }
 
@@ -167,6 +173,7 @@ export const DETECTORS: ReadonlyArray<Detector> = [
     launch: ["claude"],
     /* `claude --help`: "--model <model> … an alias for the latest model (e.g. 'fable', 'opus', or 'sonnet') or a model's full name (e.g. 'claude-fable-5')". */
     models: { flag: ["--model"], suggestions: ["claude-fable-5", "fable", "opus", "sonnet"] },
+    subscriptionKeys: ["ANTHROPIC_API_KEY"],
     signal: (host) => {
       const { join } = hostPath(host)
       const configDir = envDir(host, "CLAUDE_CONFIG_DIR", join(host.home, ".claude"))
@@ -193,6 +200,7 @@ export const DETECTORS: ReadonlyArray<Detector> = [
     launch: ["codex"],
     /* `codex --help`: "-m, --model <MODEL>"; the ids are the seats apps/tui/src/models.ts routes Codex to. */
     models: { flag: ["-m"], suggestions: ["gpt-6.1-sol", "gpt-6-sol", "gpt-6-luna"] },
+    subscriptionKeys: ["OPENAI_API_KEY"],
     signal: (host) => {
       const { join } = hostPath(host)
       const auth = readJson(host, join(envDir(host, "CODEX_HOME", join(host.home, ".codex")), "auth.json"))

@@ -7,7 +7,7 @@
 import type { Harness } from "@smthrs/rpc/LocalApp"
 import { type Detector, DETECTORS, type Signal } from "./Detectors.ts"
 import { findBinary } from "./HarnessHost.ts"
-import type { HarnessHost } from "./HarnessHost.ts"
+import type { HarnessHost, HarnessId } from "./HarnessHost.ts"
 import { isAbsoluteHostPath } from "./internal/Read.ts"
 import { parseVersionLine } from "./Probe.ts"
 
@@ -20,7 +20,7 @@ const readSignal = (detector: Detector, host: HarnessHost): Signal => {
 }
 
 /**
- * Every harness id, in contract order, whether installed or not.
+ * All harnesses in contract order, limited to the requested ids when supplied.
  *
  * A row with no binary is `unavailable` and is never probed, even when its
  * credentials are on disk. Version probes for the installed binaries run in
@@ -35,9 +35,14 @@ const readSignal = (detector: Detector, host: HarnessHost): Signal => {
  * @category detection
  * @since 0.1.0
  */
-export const detectHarnessesWith = async (host: HarnessHost): Promise<Array<Harness>> => {
+export const detectHarnessesWith = async (
+  host: HarnessHost,
+  only?: ReadonlyArray<HarnessId>
+): Promise<Array<Harness>> => {
+  const detectors = only === undefined ? DETECTORS : DETECTORS.filter((detector) => only.includes(detector.id))
+  if (detectors.length === 0) return []
   const signalHost = isAbsoluteHostPath(host, host.home) ? host : { ...host, isFile: () => false, readText: () => null }
-  const found = DETECTORS.map((detector) => ({ detector, binary: findBinary(detector.binary, host) }))
+  const found = detectors.map((detector) => ({ detector, binary: findBinary(detector.binary, host) }))
   const versions = await Promise.all(
     found.map(async ({ binary }) => {
       if (binary === null) return null

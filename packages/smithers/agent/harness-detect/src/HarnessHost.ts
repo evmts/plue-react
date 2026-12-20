@@ -26,6 +26,34 @@ import { hostPath, isAbsoluteHostPath } from "./internal/Read.ts"
 export type HarnessId = (typeof HARNESS_IDS)[number]
 
 /**
+ * What a host adapter already knows about one harness beyond its files.
+ *
+ * Detection reads local signals; these are the adapter's observed facts. An
+ * absent or unrecognized field is unknown, never assumed good or bad.
+ * `billing: "metered"` marks a sign-in that bills per use. `quota` separates
+ * a known zero balance (`exhausted`) from a temporary `rate-limited`.
+ *
+ * @category models
+ * @since 0.1.0
+ */
+export interface HarnessEvidence {
+  readonly supported?: boolean
+  readonly account?: "active" | "expired" | "signed-out"
+  readonly billing?: "subscription" | "metered"
+  readonly scope?: "granted" | "missing"
+  readonly reachable?: boolean
+  readonly quota?: "available" | "exhausted" | "rate-limited"
+}
+
+/**
+ * Adapter evidence by harness id.
+ *
+ * @category models
+ * @since 0.1.0
+ */
+export type HarnessEvidenceTable = Readonly<Partial<Record<HarnessId, HarnessEvidence>>>
+
+/**
  * Every host read detection performs.
  *
  * A caller supplies one implementation per runtime: a Bun or Node adapter
@@ -46,6 +74,8 @@ export interface HarnessHost {
   readonly readText: (path: string) => string | null
   /** `<binary> --version`, or null when it fails or exceeds the host's timeout. */
   readonly version: (binary: string) => Promise<string | null>
+  /** Facts the adapter already holds; read only by `selectHarnessWith`. */
+  readonly evidence?: HarnessEvidenceTable
 }
 
 /**
