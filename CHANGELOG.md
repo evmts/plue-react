@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0-rc.29 -->
 
-311 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+312 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -34,6 +34,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 🐛 Bug fixes
 
+- **ci:** clarify matrix guidance and preserve workflow cache metadata across calls ([44390e03d0](https://github.com/smithersai/smithers/commit/44390e03d0642d82ce59216661da360ddac2dad4))
 - **ci:** verify job binaries and prepare Corepack before replay ([269a438e86](https://github.com/smithersai/smithers/commit/269a438e86eeca86b05d2bd87b9a4a3cbc9b6766))
 - **ci:** respect asdf Node pins and verify the reported job runtime ([d527595a9f](https://github.com/smithersai/smithers/commit/d527595a9fc09418c6ebab6dece58872c383d14e))
 - **ci:** match workflow runtimes and resolve the current preview once ([4d9d9703a6](https://github.com/smithersai/smithers/commit/4d9d9703a64efa8672de358ea25ca7e857c73450))
