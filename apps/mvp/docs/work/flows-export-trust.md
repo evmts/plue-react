@@ -21,3 +21,8 @@ The editor suite passed 129 tests, including mobile and desktop playback.
 All 208 catalog exports type-checked on TypeScript 5.9 and 6.0. All 21 installed
 examples ran with their implementations and kept them after a title change.
 The substitute actions exercise control flow without contacting external tools.
+
+Browser checks open example URLs directly. Loading the homepage first
+and then immediately navigating away interrupted its page-load beacon
+before the example loaded. The checks still report failed requests and
+run the installed examples offline.

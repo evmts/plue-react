@@ -31,7 +31,9 @@ after(async () => {
   server.close()
 })
 
-async function open(t, width = 1400) {
+// Tests with a direct catalog URL should only navigate once. Leaving the
+// home page immediately can abort its requests before an example even loads.
+async function createPage(t, width = 1400) {
   const page = await browser.newPage({
     viewport: { width, height: 880 },
     hasTouch: width < 600,
@@ -47,6 +49,11 @@ async function open(t, width = 1400) {
     await page.close()
     assert.deepEqual(errors, [])
   })
+  return page
+}
+
+async function open(t, width) {
+  const page = await createPage(t, width)
   await page.goto(url)
   await page.waitForSelector("#world .node")
   return page
@@ -1010,7 +1017,7 @@ test("draft recovery downloads only the old local draft without contacting a ser
 })
 
 test("Simple workflow runs offline in the real engine and saves a fresh, local receipt", async t => {
-  const page = await open(t)
+  const page = await createPage(t)
   await page.goto(new URL("/?pattern=simple-workflow", url).href)
   await page.waitForFunction(() => document.querySelector("#name").value === "Simple workflow")
   await action(page, "play")
@@ -1044,7 +1051,7 @@ test("Simple workflow runs offline in the real engine and saves a fresh, local r
 })
 
 test("Race keeps the first settlement and produces a real lossless archive offline", async t => {
-  const page = await open(t)
+  const page = await createPage(t)
   await page.goto(new URL("/?pattern=race-first-to-settle", url).href)
   await page.waitForFunction(() => document.querySelector("#name").value === "Race (first to settle)")
   await action(page, "play")
@@ -1072,7 +1079,7 @@ test("Race keeps the first settlement and produces a real lossless archive offli
 })
 
 test("Hedging recovers the archive on a backup lane and rejects invalid data offline", async t => {
-  const page = await open(t)
+  const page = await createPage(t)
   await page.goto(new URL("/?pattern=hedging-first-to-succeed", url).href)
   await page.waitForFunction(() => document.querySelector("#name").value === "Hedging (first to succeed)")
   await action(page, "play")
@@ -1091,7 +1098,7 @@ test("Hedging recovers the archive on a backup lane and rejects invalid data off
 })
 
 test("Quorum runs the p95 gate offline and refuses two breaches", async t => {
-  const page = await open(t)
+  const page = await createPage(t)
   await page.goto(new URL("/?pattern=quorum-k-of-n-join", url).href)
   await page.waitForFunction(() => document.querySelector("#name").value === "Quorum (k-of-n join)")
   await action(page, "play")
@@ -1110,7 +1117,7 @@ test("Quorum runs the p95 gate offline and refuses two breaches", async t => {
 })
 
 test("offline catalog · Sequence", async t => {
-  const page = await open(t)
+  const page = await createPage(t)
   await page.goto(new URL("/?pattern=sequence", url).href)
   await page.waitForFunction(() => document.querySelector("#name").value === "Sequence")
   await action(page, "play")
@@ -1122,7 +1129,7 @@ test("offline catalog · Sequence", async t => {
 })
 
 test("offline catalog · Parallel", async t => {
-  const page = await open(t)
+  const page = await createPage(t)
   await page.goto(new URL("/?pattern=parallel", url).href)
   await page.waitForFunction(() => document.querySelector("#name").value === "Parallel")
   await action(page, "play")
@@ -1135,7 +1142,7 @@ test("offline catalog · Parallel", async t => {
 })
 
 test("offline catalog · Branch", async t => {
-  const page = await open(t)
+  const page = await createPage(t)
   await page.goto(new URL("/?pattern=branch", url).href)
   await page.waitForFunction(() => document.querySelector("#name").value === "Branch")
   await action(page, "play")
@@ -1154,7 +1161,7 @@ test("offline catalog · Branch", async t => {
 })
 
 test("offline catalog · Loop", async t => {
-  const page = await open(t)
+  const page = await createPage(t)
   await page.goto(new URL("/?pattern=loop", url).href)
   await page.waitForFunction(() => document.querySelector("#name").value === "Loop")
   await action(page, "play")
@@ -1172,7 +1179,7 @@ test("offline catalog · Loop", async t => {
 })
 
 test("offline catalog · Task", async t => {
-  const page = await open(t)
+  const page = await createPage(t)
   await page.goto(new URL("/?pattern=task", url).href)
   await page.waitForFunction(() => document.querySelector("#name").value === "Task")
   await action(page, "play")
@@ -1184,7 +1191,7 @@ test("offline catalog · Task", async t => {
 })
 
 test("offline catalog · Optional step", async t => {
-  const page = await open(t)
+  const page = await createPage(t)
   await page.goto(new URL("/?pattern=optional-step", url).href)
   await page.waitForFunction(() => document.querySelector("#name").value === "Optional step")
   await action(page, "play")
@@ -1201,7 +1208,7 @@ test("offline catalog · Optional step", async t => {
 })
 
 test("offline catalog · Try / Catch / Finally", async t => {
-  const page = await open(t)
+  const page = await createPage(t)
   await page.goto(new URL("/?pattern=try-catch-finally", url).href)
   await page.waitForFunction(() => document.querySelector("#name").value === "Try / Catch / Finally")
   await action(page, "play")
@@ -1226,7 +1233,7 @@ async function openApproval(page) {
 }
 
 test("offline catalog · Human approval preserves a pending review across reload and a denial leaves the saved note alone", async t => {
-  const page = await open(t, 390)
+  const page = await createPage(t, 390)
   await openApproval(page)
   const context = page.context()
   const text = "<img src=invalid> & Δ\nsecond line"
@@ -1297,7 +1304,7 @@ test("offline catalog · Human approval rejects a stale tab after another tab de
 })
 
 test("offline catalog · Human task restores the issue after reload and keeps invalid answers open", async t => {
-  const page = await open(t, 390)
+  const page = await createPage(t, 390)
   const playTask = async () => {
     await page.goto(new URL("/?pattern=human-task", url).href)
     await page.waitForFunction(() => document.querySelector("#name").value === "Human task")
@@ -1403,7 +1410,7 @@ test("offline catalog · Wait for signal retains one correlated event across clo
 })
 
 test("offline catalog · Retry with backoff", async t => {
-  const page = await open(t)
+  const page = await createPage(t)
   await page.goto(new URL("/?pattern=retry-with-backoff", url).href)
   await page.waitForFunction(() => document.querySelector("#name").value === "Retry with backoff")
   await action(page, "play")
@@ -1421,7 +1428,7 @@ test("offline catalog · Retry with backoff", async t => {
 })
 
 test("offline catalog · Timeout and fallback", async t => {
-  const page = await open(t)
+  const page = await createPage(t)
   await page.goto(new URL("/?pattern=timeout-and-fallback", url).href)
   await page.waitForFunction(() => document.querySelector("#name").value === "Timeout and fallback")
   await action(page, "play")
@@ -1464,7 +1471,7 @@ test("zoom after opening the inspector survives the pending canvas resize", asyn
 })
 
 test("offline catalog · Subflow", async t => {
-  const page = await open(t)
+  const page = await createPage(t)
   await page.goto(new URL("/?pattern=subflow", url).href)
   await page.waitForFunction(() => document.querySelector("#name").value === "Subflow")
   await action(page, "play")
@@ -1480,7 +1487,7 @@ test("offline catalog · Subflow", async t => {
 })
 
 test("offline catalog · Continue-as-new", async t => {
-  const page = await open(t)
+  const page = await createPage(t)
   await page.goto(new URL("/?pattern=continue-as-new", url).href)
   await page.waitForFunction(() => document.querySelector("#name").value === "Continue-as-new")
   await action(page, "play")
@@ -1496,7 +1503,7 @@ test("offline catalog · Continue-as-new", async t => {
 })
 
 test("offline catalog · Durable timer", async t => {
-  const page = await open(t)
+  const page = await createPage(t)
   await page.goto(new URL("/?pattern=durable-timer", url).href)
   await page.waitForFunction(() => document.querySelector("#name").value === "Durable timer")
   await action(page, "play")
@@ -1562,7 +1569,7 @@ test("offline catalog · Durable timer resumes after close, rejects duplicate ta
 })
 
 test("offline catalog · Durable timer refuses long Cloud commands without sending or keeping credentials", async t => {
-  const page = await open(t)
+  const page = await createPage(t)
   await page.goto(new URL("/?pattern=durable-timer", url).href)
   await page.waitForFunction(() => document.querySelector("#name").value === "Durable timer")
   await action(page, "play")
@@ -1621,7 +1628,7 @@ test("offline catalog · Durable memory", async t => {
 })
 
 test("offline catalog · Idempotent side effects", async t => {
-  const page = await open(t)
+  const page = await createPage(t)
   await page.goto(new URL("/?pattern=idempotent-side-effects", url).href)
   await page.waitForFunction(() => document.querySelector("#name").value === "Idempotent side effects")
   await action(page, "play")
