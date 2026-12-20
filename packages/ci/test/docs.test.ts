@@ -383,17 +383,19 @@ describe("every docs page", () => {
   it("checks every launcher in the copied prompt before setup and replay", () => {
     const prompt = read("docs/getting-started/quickstart.md").match(/^> (Benchmark .+)$/m)![1]!
     for (const copy of [prompt, read("scripts/site/onboarding-prompt.md")]) {
-      expect(copy).toContain(': "${tool:?missing tool directory}" "${preview:?missing preview}"')
-      expect(copy).toContain('If your agent starts a new shell, restore the recorded values before continuing. Never resolve the tag again.')
+      expect(copy).toContain(": \"${tool:?missing tool directory}\" \"${preview:?missing preview}\"")
+      expect(copy).toContain(
+        "If your agent starts a new shell, restore the recorded values before continuing. Never resolve the tag again."
+      )
       expect(copy).toContain("Use the actual Node binary ahead of version-manager shims.")
       expect(copy).toContain("node -p 'process.execPath'")
       expect(copy).toMatch(/corepack enable.*private tools directory.*Keep the original enable step in both modes/)
       expect(copy).toContain("Avoid a global shim downloading another version during every step.")
       expect(copy.match(/smithers-ci@next/g)).toHaveLength(1)
-      expect(copy).toContain('npm view "smithers-ci@$preview" engines.node')
-      expect(copy).toContain('npm install --no-audit --no-fund --prefix "$tool" "smithers-ci@$preview"')
-      expect(copy).toContain('"$launcher" "$cli" inventory --json')
-      expect(copy).toContain('"$launcher" "$cli" --commits 10 --json')
+      expect(copy).toContain("npm view \"smithers-ci@$preview\" engines.node")
+      expect(copy).toContain("npm install --no-audit --no-fund --prefix \"$tool\" \"smithers-ci@$preview\"")
+      expect(copy).toContain("\"$launcher\" \"$cli\" inventory --json")
+      expect(copy).toContain("\"$launcher\" \"$cli\" --commits 10 --json")
       expect(copy).not.toMatch(/smithers-ci@\d|Node(?:\.js)? \d/)
       expect(copy.slice(0, copy.indexOf("npm view"))).toMatch(/stop before cloning, setup,? or execution/)
     }
