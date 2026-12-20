@@ -25,7 +25,7 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 <!-- commits:1.0.0-rc.29 -->
 
-317 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+318 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -39,6 +39,7 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 ### 🐛 Bug fixes
 
+- **ci:** verify exact Node prereleases without matching stable versions ([13d21f0bca](https://github.com/smithersai/smithers/commit/13d21f0bcad40066e3dba7c2b6514ac6d69faa22))
 - **ci:** diagnose missing home tools on macOS and verify platform-specific replay behavior ([b6f4cf3cd4](https://github.com/smithersai/smithers/commit/b6f4cf3cd4956e385670c46f31ac1fb4779bcb78))
 - **ci:** clarify matrix guidance and preserve workflow cache metadata across calls ([44390e03d0](https://github.com/smithersai/smithers/commit/44390e03d0642d82ce59216661da360ddac2dad4))
 - **ci:** verify job binaries and prepare Corepack before replay ([269a438e86](https://github.com/smithersai/smithers/commit/269a438e86eeca86b05d2bd87b9a4a3cbc9b6766))
