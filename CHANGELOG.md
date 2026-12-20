@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0-rc.29 -->
 
-312 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+315 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -34,6 +34,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 🐛 Bug fixes
 
+- **ci:** diagnose missing home tools on macOS and verify platform-specific replay behavior ([b6f4cf3cd4](https://github.com/smithersai/smithers/commit/b6f4cf3cd4956e385670c46f31ac1fb4779bcb78))
 - **ci:** clarify matrix guidance and preserve workflow cache metadata across calls ([44390e03d0](https://github.com/smithersai/smithers/commit/44390e03d0642d82ce59216661da360ddac2dad4))
 - **ci:** verify job binaries and prepare Corepack before replay ([269a438e86](https://github.com/smithersai/smithers/commit/269a438e86eeca86b05d2bd87b9a4a3cbc9b6766))
 - **ci:** respect asdf Node pins and verify the reported job runtime ([d527595a9f](https://github.com/smithersai/smithers/commit/d527595a9fc09418c6ebab6dece58872c383d14e))
@@ -76,6 +77,8 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- Make the first Flows run verifiable and label what drafts can execute ([124a3f9c3b](https://github.com/smithersai/smithers/commit/124a3f9c3b3d23dca98f19eec86445d32810be3c))
+- Run generated Flows with concrete data, unique action identities and enforced denials ([7c2895e3df](https://github.com/smithersai/smithers/commit/7c2895e3dfff182df968889bb3355f7cd8c9414b))
 - **test(ci):** cover replay gates, retry outcomes and ranked workflow rendering ([b580493c39](https://github.com/smithersai/smithers/commit/b580493c39758a6a1f92be6598093347b3bc1799))
 - **test(site):** verify manual pins and single preview lookups separately ([201d944f07](https://github.com/smithersai/smithers/commit/201d944f077b3a338e17e0e27098975f422daddc))
 - **test(ci):** compare replay checkout listings inside the macOS sandbox ([7f0db77724](https://github.com/smithersai/smithers/commit/7f0db7772475655a5d07543ac23e7c95f602fa9a))
