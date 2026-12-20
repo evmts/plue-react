@@ -127,13 +127,17 @@ test("Cloud runner downloads and executes the pinned browser artifact and reject
 })
 
 async function exported(name, slug) {
-  const { build } = await import("esbuild")
-  const { default: vibelang } = await import("vibelang-unplugin/esbuild")
-  const { fileURLToPath } = await import("node:url")
   const { exportTypeScript } = await import("./site/codegen.mjs")
   const { patternFlow } = await import("./site/patterns.mjs")
   const contents = exportTypeScript(patternFlow({ name }))
   assert.equal(contents, readFileSync(new URL("./live/" + slug + ".ts", import.meta.url), "utf8"))
+  return compileProgram(contents)
+}
+
+async function compileProgram(contents) {
+  const { build } = await import("esbuild")
+  const { default: vibelang } = await import("vibelang-unplugin/esbuild")
+  const { fileURLToPath } = await import("node:url")
   const output = await build({
     stdin: { contents, loader: "ts", resolveDir: fileURLToPath(new URL(".", import.meta.url)) },
     plugins: [vibelang({ root: fileURLToPath(new URL("../../packages/smithers/flows/engine/", import.meta.url)) })],
@@ -471,4 +475,52 @@ test("Idempotent side effects · adopts previous writes, rejects conflicting edi
     assert.match((await invoke("save", "https://example.org", "other")).result, /saved/)
     assert.deepEqual(read(), [1, 3])
   } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+test("edited TypeScript runs on Smithers, resolves actual values and stops on denial", async () => {
+  const { exportTypeScript } = await import("./site/codegen.mjs")
+  const { block } = await import("./site/flow.mjs")
+  const flow = {
+    name: "Schema",
+    trigger: block("manual", "Start", { inputs: [{ key: "repo", label: "Repository" }] }),
+    steps: [
+      block("parallel", "Collect", { key: "facts", lists: [
+        [block("tool", "Read", { text: "Get {{repo}}" })],
+        [block("tool", "Read", { text: "Inspect {{input}}" })]
+      ] }),
+      block("approve", "Confirm", { text: "Publish {{facts}}?" }),
+      block("output", "Publish", { text: "Send {{facts}}" })
+    ]
+  }
+  const run = await compileProgram(exportTypeScript(flow) + `
+    import { Interpreter } from "@smthrs/flow"
+    import { FlowEngine } from "@smthrs/engine"
+    import * as Effect from "effect/Effect"
+    import * as Layer from "effect/Layer"
+    import * as Digest from "effect/crypto/Digest"
+    import * as SecureRandom from "effect/crypto/SecureRandom"
+    export async function run(approved) {
+      const log = []
+      const actions = Layer.mergeAll(
+        Read.toLayer(({ instruction }) => Effect.succeed(instruction)),
+        Read2.toLayer(({ instruction }) => Effect.succeed(instruction)),
+        CollectJoin.toLayer(({ results }) => Effect.succeed(results.a + " + " + results.b)),
+        Confirm.toLayer(({ request }) => Effect.sync(() => { log.push(request); return { approved } })),
+        Publish.toLayer(({ instruction }) => Effect.sync(() => { log.push(instruction); return instruction }))
+      )
+      const runtime = Interpreter.layerWithImplementations(Schema2, actions).pipe(
+        Layer.provideMerge(FlowEngine.layerMemory),
+        Layer.provideMerge(Layer.merge(Digest.layerWebCrypto, SecureRandom.layerWebCrypto))
+      )
+      const result = await Effect.runPromise(Schema2.execute({ input: "diff", repo: "demo" },
+        { executionId: crypto.randomUUID() }).pipe(Effect.provide(runtime), Effect.match({
+          onSuccess: output => ({ output }), onFailure: error => ({ error })
+        })))
+      return { log, ...result }
+    }
+  `)
+  const question = "Publish Get demo + Inspect diff?"
+  const sent = "Send Get demo + Inspect diff"
+  assert.deepEqual(await run(false), { log: [question], error: "Approval declined." })
+  assert.deepEqual(await run(true), { log: [question, sent], output: sent })
 })

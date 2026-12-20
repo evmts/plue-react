@@ -126,9 +126,9 @@ function camelCase(value, fallback = "value") {
 }
 
 function schemaForStep(step) {
-  const items = (step.fields ?? "").split(",").map(s => s.trim()).filter(Boolean)
+  const items = [...new Set((step.fields ?? "").split(",").map(s => s.trim()).filter(Boolean))]
   if (step.format === "json" && items.length) {
-    const fields = items.map(k => `${JSON.stringify(k)}: Schema.String`).join(", ")
+    const fields = items.map(k => `[${JSON.stringify(k)}]: Schema.String`).join(", ")
     return `Schema.Struct({ ${fields} })`
   }
   if (step.format === "verdict" && items.length) {
@@ -157,12 +157,12 @@ export function exportTypeScript(flow) {
   const definition = liveDefinition(flow)
   if (definition) return liveSources[definition.id]
   const slug = skillName(flow.name)
-  const flowIdent = pascalCase(flow.name, "Workflow")
   const triggerRow = binding(flow)
   const namedInputs = flow.trigger.inputs ?? []
 
   // Allocate unique action identifiers for every step in traversal order
-  const usedIds = new Set([flowIdent, "FlowState", "trigger"])
+  const usedIds = new Set(["Action", "Flow", "Node", "On", "Trigger", "Schema", "FlowState", "JSON", "Object", "String", "Error"])
+  const usedTags = new Set()
   const stepMeta = new Map()
   const uniqueId = (base, fallback) => {
     let name = pascalCase(base, fallback), n = 2
@@ -171,9 +171,14 @@ export function exportTypeScript(flow) {
     return name
   }
 
+  const flowIdent = uniqueId(flow.name, "Workflow")
   for (const step of walk(flow.steps)) {
-    const id = uniqueId(step.name, "Step")
-    const actionTag = `${slug}/${skillName(step.name)}`
+    const suffix = step.kind === "repeat" ? "Check" : step.kind === "parallel" ? "Join" : ""
+    const id = uniqueId(step.name + (suffix ? " " + suffix : ""), "Step")
+    const base = `${slug}/${skillName(step.name)}${suffix ? "-" + suffix.toLowerCase() : ""}`
+    let actionTag = base, n = 2
+    while (usedTags.has(actionTag)) actionTag = base + "-" + n++
+    usedTags.add(actionTag)
     stepMeta.set(step, { id, actionTag })
   }
 
@@ -181,6 +186,7 @@ export function exportTypeScript(flow) {
     `/**`,
     ` * ${flow.name.trim().replaceAll("*/", "* /")} — exported from Smithers Flows.`,
     ` * Durable plan using @smthrs/flow, @smthrs/plan, and @smthrs/triggers.`,
+    ` * Provide each exported action with .toLayer before running. Register the trigger separately.`,
     ` */`,
     `import { Action, Flow } from "@smthrs/flow"`,
     `import { Node } from "@smthrs/plan"`,
@@ -191,7 +197,6 @@ export function exportTypeScript(flow) {
     `  value: Schema.String,`,
     `  values: Schema.Record(Schema.String, Schema.String)`,
     `})`,
-    `type FlowState = typeof FlowState.Type`,
     ``
   ]
 
@@ -203,19 +208,19 @@ export function exportTypeScript(flow) {
       lines.push(`/** Condition: ${promptDoc} */`)
       lines.push(`export const ${meta.id} = Action.make(${JSON.stringify(meta.actionTag)}, {`)
       lines.push(`  payload: { state: FlowState, options: Schema.Array(Schema.String) },`)
-      lines.push(`  success: Schema.Struct({ choice: Schema.Number, state: FlowState })`)
+      lines.push(`  success: Schema.Struct({ choice: Schema.Literals([${step.lists.map((_, i) => i).join(", ")}]), state: FlowState })`)
       lines.push(`})`)
       lines.push(``)
     } else if (step.kind === "repeat") {
       lines.push(`/** Stop condition (up to ${step.limit} passes): ${promptDoc} */`)
-      lines.push(`export const ${meta.id}Check = Action.make(${JSON.stringify(meta.actionTag + "-check")}, {`)
+      lines.push(`export const ${meta.id} = Action.make(${JSON.stringify(meta.actionTag)}, {`)
       lines.push(`  payload: { state: FlowState, pass: Schema.Number },`)
       lines.push(`  success: Schema.Struct({ stop: Schema.Boolean, state: FlowState })`)
       lines.push(`})`)
       lines.push(``)
     } else if (step.kind === "parallel") {
       lines.push(`/** Join (${lanes(step).join(", ").replaceAll("*/", "* /")}): ${promptDoc} */`)
-      lines.push(`export const ${meta.id}Join = Action.make(${JSON.stringify(meta.actionTag + "-join")}, {`)
+      lines.push(`export const ${meta.id} = Action.make(${JSON.stringify(meta.actionTag)}, {`)
       lines.push(`  payload: { state: FlowState, results: Schema.Record(Schema.String, Schema.String) },`)
       lines.push(`  success: ${schemaForStep(step)}`)
       lines.push(`})`)
@@ -244,14 +249,28 @@ export function exportTypeScript(flow) {
   const bind = (sourceExpr, label, param, bodyExpr) =>
     `Node.bindPlanned(${sourceExpr}, ${cap(label, param, bodyExpr)})`
 
-  function saveStateExpr(stateVar, resultVar, step) {
-    const serialized = (step.format === "json" || step.format === "verdict") && (step.fields ?? "").trim()
-      ? `JSON.stringify(${resultVar})`
-      : resultVar
-    if (step.key) {
-      return `Node.succeed<FlowState>({ value: ${serialized}, values: { ...${stateVar}.values, ${JSON.stringify(step.key)}: ${serialized} } })`
-    }
-    return `Node.succeed<FlowState>({ value: ${serialized}, values: ${stateVar}.values })`
+  // A planned value can travel in a payload, but spreading or stringifying
+  // it here would inspect a placeholder. Node.map receives the real data.
+  const map = (source, label, param, body) =>
+    `Node.map(${source}, ${cap(label, param, body)})`
+
+  function actionWithText(meta, field, text) {
+    if (!text.includes("{{")) return `${meta.id}.call({ state, ${field}: ${JSON.stringify(text)} })`
+    const resolved = map("Node.succeed(state)", meta.id + "Resolve", "current: typeof FlowState.Type",
+      `${JSON.stringify(text)}.replace(/{{([a-zA-Z0-9_-]+)}}/g, (_, key: string) => current.values[key])`)
+    return bind(resolved, meta.id + "Input", field, `${meta.id}.call({ state, ${field} })`)
+  }
+
+  function saveStateExpr(step) {
+    const value = schemaForStep(step) === "Schema.String" ? "result" : "JSON.stringify(result)"
+    const values = step.key ? `{ ...state.values, ${JSON.stringify(step.key)}: value }` : "state.values"
+    return map("Node.succeed({ state, result })", stepMeta.get(step).id + "Save", "{ state, result }",
+      `{ const value = ${value}; return { value, values: ${values} } }`)
+  }
+
+  function saveOutput(source, step) {
+    return step.key ? map(source, stepMeta.get(step).id + "Save", "out",
+      `({ value: out.value, values: { ...out.values, ${JSON.stringify(step.key)}: out.value } })`) : source
   }
 
   function emitSequence(list, inputExpr, indent) {
@@ -259,15 +278,21 @@ export function exportTypeScript(flow) {
     for (const step of list) {
       const meta = stepMeta.get(step)
       if (step.kind === "parallel") {
+        const keys = new Set()
         const laneEntries = step.lists.map((sub, i) => {
-          const laneKey = camelCase(lanes(step)[i], `path${i + 1}`)
+          const base = camelCase(lanes(step)[i], `path${i + 1}`)
+          let laneKey = base, n = 2
+          while (keys.has(laneKey)) laneKey = base + n++
+          keys.add(laneKey)
           const laneExpr = emitSequence(sub, `Node.succeed(state)`, indent + "    ")
           return `${indent}    ${JSON.stringify(laneKey)}: ${laneExpr}`
         })
         const allExpr = `Node.all({\n${laneEntries.join(",\n")}\n${indent}  })`
-        const joinCall = `${meta.id}Join.call({ state, results: Object.fromEntries(Object.entries(settled).map(([k, v]) => [k, v.value])) })`
-        const joinStep = bind(joinCall, meta.id + "Done", "joined", saveStateExpr("state", "joined", step))
-        const afterAll = bind(allExpr, meta.id + "Join", "settled", `\n${indent}    ${joinStep}`)
+        const results = map(allExpr, meta.id + "Results", "settled",
+          "Object.fromEntries(Object.entries(settled).map(([k, v]) => [k, v.value]))")
+        const joinCall = `${meta.id}.call({ state, results })`
+        const joinStep = bind(joinCall, meta.id + "Done", "result", saveStateExpr(step))
+        const afterAll = bind(results, meta.id + "Join", "results", `\n${indent}    ${joinStep}`)
         expr = bind(expr, meta.id, "state", `\n${indent}  ${afterAll}`)
       } else if (step.kind === "branch") {
         const labels = lanes(step)
@@ -282,16 +307,14 @@ export function exportTypeScript(flow) {
         }
         const decideCall = `${meta.id}.call({ state, options: ${JSON.stringify(labels)} })`
         const choiceExpr = emitChoice(0, indent + "    ")
-        const afterBranch = step.key
-          ? bind(choiceExpr, meta.id + "Save", "out", `Node.succeed({ value: out.value, values: { ...out.values, ${JSON.stringify(step.key)}: out.value } })`)
-          : choiceExpr
+        const afterBranch = saveOutput(choiceExpr, step)
         const routed = bind(decideCall, meta.id + "Route", "route", `\n${indent}    ${afterBranch}`)
         expr = bind(expr, meta.id, "state", `\n${indent}  ${routed}`)
       } else if (step.kind === "repeat") {
         const limit = Number(step.limit)
         function emitRound(pass, srcExpr, pad) {
           const bodyExpr = emitSequence(step.lists[0], srcExpr, pad + "  ")
-          const checkCall = `${meta.id}Check.call({ state: afterPass, pass: ${pass} })`
+          const checkCall = `${meta.id}.call({ state: afterPass, pass: ${pass} })`
           if (pass >= limit) {
             const finalCheck = bind(checkCall, meta.id + "End" + pass, "checked", `Node.succeed(checked.state)`)
             return bind(bodyExpr, meta.id + "P" + pass, "afterPass", `\n${pad}  ${finalCheck}`)
@@ -305,19 +328,20 @@ export function exportTypeScript(flow) {
           return bind(bodyExpr, meta.id + "P" + pass, "afterPass", `\n${pad}  ${gated}`)
         }
         const loopExpr = emitRound(1, expr, indent)
-        expr = step.key
-          ? bind(loopExpr, meta.id + "Save", "out", `Node.succeed({ value: out.value, values: { ...out.values, ${JSON.stringify(step.key)}: out.value } })`)
-          : loopExpr
+        expr = saveOutput(loopExpr, step)
       } else if (step.kind === "approve") {
-        const call = `${meta.id}.call({ state, request: ${JSON.stringify(step.text.trim())} })`
-        const gateBody = `{\n${indent}    if (!decision.approved) throw new Error("Approval declined.")\n${indent}    return ${saveStateExpr("state", "typeof decision.note === \"string\" ? decision.note : state.value", step)}\n${indent}  }`
-        const gated = bind(call, meta.id + "Gate", "decision", gateBody)
+        const call = actionWithText(meta, "request", step.text.trim())
+        const approved = saveOutput("Node.succeed(state)", step)
+        const gated = `Node.branch(${call}, {\n` +
+          `${indent}    if: ${cap(meta.id + "Gate", "decision", "decision.approved")},\n` +
+          `${indent}    then: () => ${approved},\n` +
+          `${indent}    else: () => Node.fail("Approval declined.")\n${indent}  })`
         expr = bind(expr, meta.id, "state", `\n${indent}  ${gated}`)
       } else {
         const hint = formatHint(step)
         const instruction = [step.text.trim(), hint].filter(Boolean).join(" ")
-        const call = `${meta.id}.call({ state, instruction: ${JSON.stringify(instruction)} })`
-        const done = bind(call, meta.id + "Done", "result", saveStateExpr("state", "result", step))
+        const call = actionWithText(meta, "instruction", instruction)
+        const done = bind(call, meta.id + "Done", "result", saveStateExpr(step))
         expr = bind(expr, meta.id, "state", `\n${indent}  ${done}`)
       }
     }
@@ -337,11 +361,12 @@ export function exportTypeScript(flow) {
   lines.push(payloadFields.join(",\n"))
   lines.push(`  },`)
   lines.push(`  success: Schema.String,`)
-  lines.push(`  body: (payload) => {`)
-  lines.push(`    const initial = Node.succeed<FlowState>({ value: payload.input, values: ${initValues} })`)
+  if ([...stepMeta.keys()].some(step => step.kind === "approve")) lines.push(`  error: Schema.String,`)
+  lines.push(`  body: Node.capture({ version: "studio/2", actions: ${JSON.stringify([...usedTags])} }, payload => {`)
+  lines.push(`    const initial = Node.succeed({ value: payload.input, values: ${initValues} })`)
   lines.push(`    const finalState = ${emitSequence(flow.steps, "initial", "    ")}`)
   lines.push(`    return ${bind("finalState", "finish", "state", "Node.succeed(state.value)")}`)
-  lines.push(`  }`)
+  lines.push(`  })`)
   lines.push(`})`)
   lines.push(``)
   lines.push(`export const trigger = Trigger.bind({`)

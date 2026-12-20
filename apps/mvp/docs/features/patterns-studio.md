@@ -116,6 +116,21 @@ The trace stays separate from saved drafts and skills. Parallel paths share
 a single local inference context, so their model calls queue. A run expanding
 past 512 actions is refused before work starts.
 
+## Run the exported TypeScript
+
+**Preview → Smithers TS** exports a plan. For a general draft, bind the
+exported actions with `.toLayer` and supply the resulting layer to the
+Smithers interpreter. Register an event or schedule on your host separately.
+An installed example includes its implementation. See the
+[installed example guide](flows-live-host.md) for its entry point.
+
+The exporter uses the [Smithers flow and plan libraries](../../../../docs/libraries.md).
+Captured callbacks defer result formatting, reference substitution and
+parallel joins until the engine has the data. A branch must return one of
+its declared option indices. An approval must return an explicit boolean.
+Declining fails that path before its next action. Connect the approval
+action to a real reviewer before enabling writes.
+
 ## Run the skill
 
 **Preview** shows exactly what **Export skill** downloads. Put the downloaded

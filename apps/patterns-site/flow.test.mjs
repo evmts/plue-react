@@ -476,6 +476,9 @@ test("all catalog patterns round-trip through SKILL.md import, Smithers TS codeg
       const ts = exportTypeScript(flow)
       assert.match(ts, /Flow\.make\(/, card.name)
       assert.match(ts, /Trigger\.bind\(/, card.name)
+      const tags = [...ts.matchAll(/Action\.make\("([^"]+)"/g)].map(match => match[1])
+      assert.equal(new Set(tags).size, tags.length, card.name)
+      assert.doesNotMatch(ts, /export const (Schema|Node|Flow|Action|Trigger|On) =/, card.name)
 
       const tagged = tagCard(card, section.key)
       assert.ok(TOPICS.some(t => t.key === tagged.topic), card.name)
