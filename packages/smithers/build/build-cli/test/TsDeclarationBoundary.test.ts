@@ -239,6 +239,182 @@ describe("TsDeclarationManifest and TsDeclarationBoundary invariants", () => {
     expect(inspect()).toMatchObject({ ok: false, reason: expect.stringContaining("manifest-symlink-or-nonregular") })
   })
 
+  it("rejects broken configuration chains and malformed project references before reuse", async () => {
+    const root = await makeTempDir("smithers-decl-chain-")
+    const config = "lib/tsconfig.json"
+    const inspect = () => TsDeclarationBoundary.inspectProducerTsconfig(root, config, { requireDeclaration: true })
+    const reject = async (value: unknown, reason: string) => {
+      await writeFile(root, config, JSON.stringify(value))
+      expect.soft(inspect(), reason).toEqual({ ok: false, reason: `producer-tsconfig-${reason}` })
+    }
+    expect(inspect()).toEqual({ ok: false, reason: "producer-tsconfig-unreadable" })
+    await Fs.mkdir(Path.join(root, config), { recursive: true })
+    expect(inspect()).toEqual({ ok: false, reason: "producer-tsconfig-unreadable" })
+    await Fs.rmdir(Path.join(root, config))
+    await reject([], "unreadable")
+    await reject({ extends: ["./base", false] }, "invalid-extends")
+    await reject({ extends: "./tsconfig.json" }, "extends-cycle")
+    await reject({ extends: "../absent" }, "unresolved-extends:../absent")
+    await reject({ extends: "absent-package" }, "unresolved-extends:absent-package")
+    await reject({ compilerOptions: [] }, "invalid-compilerOptions")
+    await reject({ vibe: true }, "invalid-vibe")
+    await reject({ files: [3] }, "invalid-files")
+    await reject({ references: {} }, "invalid-references")
+    await reject({ references: [null] }, "invalid-references")
+    await reject({ references: [{ path: "../other" }, { path: 3 }] }, "invalid-references")
+    await reject({ compilerOptions: { tsBuildInfoFile: "build.info" } }, "tsBuildInfoFile")
+
+    await writeFile(root, "node_modules/shared/base.json", JSON.stringify({ compilerOptions: { incremental: true } }))
+    await writeFile(
+      root,
+      "lib/emit.json",
+      JSON.stringify({ compilerOptions: { incremental: false, declaration: true } })
+    )
+    await reject({ extends: ["./emit", "shared/base.json"] }, "incremental")
+    await writeFile(
+      root,
+      config,
+      JSON.stringify({ extends: ["shared/base", "./emit"], references: [{ path: "../other" }] })
+    )
+    expect(inspect()).toEqual({ ok: true })
+
+    for (let i = 13; i > 0; i--) {
+      await writeFile(
+        root,
+        `lib/${i}.json`,
+        JSON.stringify(i === 13 ? { compilerOptions: { declaration: true } } : { extends: `./${i + 1}` })
+      )
+    }
+    await writeFile(root, config, JSON.stringify({ extends: "./2" }))
+    expect(inspect()).toEqual({ ok: true })
+    await reject({ extends: "./1" }, "extends-too-deep")
+  })
+
+  it("refuses source fallbacks when a manifest is absent, malformed or points outside declaration output", async () => {
+    const root = await makeTempDir("smithers-decl-fallback-")
+    const manifest = "lib/package.json"
+    const inspect = () => TsDeclarationManifest.inspectProducerManifest(root, "lib", ["lib/dist"], manifest)
+    expect(inspect()).toMatchObject({ ok: true, digest: "none" })
+    await writeFile(root, "lib/index.ts", "export const value = 1")
+    expect(inspect()).toMatchObject({ ok: false, reason: "source-root-index:index.ts" })
+    await Fs.unlink(Path.join(root, "lib/index.ts"))
+    await Fs.mkdir(Path.join(root, manifest))
+    expect(inspect()).toMatchObject({ ok: false, reason: "manifest-symlink-or-nonregular:lib/package.json" })
+    await Fs.rmdir(Path.join(root, manifest))
+    await writeFile(root, manifest, "{")
+    expect(inspect()).toMatchObject({ ok: false, reason: "manifest-unreadable:lib/package.json" })
+    const reject = async (value: unknown, reason: string) => {
+      await writeFile(root, manifest, JSON.stringify(value))
+      expect.soft(inspect(), reason).toMatchObject({ ok: false, reason })
+    }
+    await reject([], "manifest-invalid-json:lib/package.json")
+    await reject({ types: 1 }, "manifest-invalid-field:types")
+    await reject({ typings: "./src/index.ts" }, "source-first-manifest:typings:./src/index.ts")
+    await reject({ main: "./runtime.js" }, "manifest-target-outside-declarations:main:./runtime.js")
+    await reject({ types: "../other/index.d.ts" }, "manifest-target-outside-declarations:types:../other/index.d.ts")
+    await reject(
+      { exports: ["./dist/index.d.ts", "../../outside.js"] },
+      "manifest-target-escapes-package:../../outside.js"
+    )
+    await reject({ exports: false }, "manifest-invalid-exports")
+    await reject({ typesVersions: { "*": { "*": ["src/*.ts"] } } }, "source-first-manifest:src/*.ts")
+    await reject({ typesVersions: { "*": ["legacy/*"] } }, "manifest-typesVersions-outside-declarations:legacy/*")
+    await reject({ typesVersions: { "*": { "*": ["*"] } } }, "manifest-typesVersions-outside-declarations:*")
+    await reject({ typesVersions: true }, "manifest-invalid-typesVersions")
+    const nested = (depth: number): unknown => depth === 0 ? "./dist/index.d.ts" : [nested(depth - 1)]
+    await writeFile(root, manifest, JSON.stringify({ typesVersions: nested(8), exports: nested(12) }))
+    expect(inspect()).toMatchObject({ ok: true, presentPath: manifest })
+    await reject({ typesVersions: nested(9) }, "manifest-typesVersions-too-deep")
+    await reject({ exports: nested(13) }, "manifest-exports-too-deep")
+    await writeFile(
+      root,
+      manifest,
+      JSON.stringify({
+        types: "./dist/index.d.ts",
+        main: "./runtime.js",
+        exports: { ".": [null, "./dist/index.d.ts"], "./package.json": "./package.json" },
+        typesVersions: { "*": { "*": ["dist/*"] } }
+      })
+    )
+    expect(inspect()).toMatchObject({ ok: true, presentPath: manifest })
+  })
+
+  it("requires declaration siblings for JavaScript output and propagates an unclosed upstream", async () => {
+    const root = await makeTempDir("smithers-decl-siblings-")
+    const options = {
+      workspaceRoot: root,
+      label: "//lib:build",
+      packageDir: "lib",
+      outDirs: ["lib/dist"],
+      mode: "tsc-emit"
+    } as const
+    const digest = TsDeclarationSurface.digestClosedDeclarationUnit
+    expect(digest({ ...options, packageDir: "." }).reason).toBe("root-package-producer-not-isolated")
+    expect(digest({ ...options, outDirs: [] }).reason).toBe("no-output-directories")
+    expect(digest(options).reason).toBe("missing-output-dir:lib/dist")
+    await writeFile(root, "lib/dist/out.js.map", "{}")
+    expect(digest(options).reason).toBe("no-declarations-emitted")
+    await writeFile(root, "lib/dist/out.mjs", "export const value = 1")
+    await writeFile(root, "lib/dist/sub/out.cjs", "module.exports = 1")
+    const missing = digest(options)
+    expect(missing).toMatchObject({
+      closed: false,
+      reason: "missing-declaration-for-js:lib/dist/out.mjs",
+      missingDeclarationForJs: ["lib/dist/out.mjs", "lib/dist/sub/out.cjs"]
+    })
+    await writeFile(root, "lib/dist/out.d.mts", "export declare const value: number")
+    await writeFile(root, "lib/dist/sub/out.d.cts", "declare const n: number; export = n")
+    const closed = digest(options)
+    expect(closed.closed).toBe(true)
+    expect(closed.boundaryFiles).toEqual(["lib/dist/out.d.mts", "lib/dist/sub/out.d.cts"])
+    expect(digest({ ...options, outDirs: ["lib/dist/out.d.mts"] }).fileCount).toBe(1)
+    expect(digest({ ...options, mode: "dts-only" }).reason).toBe("unexpected-file-in-output:lib/dist/out.js.map")
+    await writeFile(root, "app/dist/index.d.ts", "export {}")
+    const app = { ...options, label: "//app:build", packageDir: "app", outDirs: ["app/dist"] }
+    const downstream = digest({
+      ...app,
+      upstreamDependencies: [{ label: options.label, unit: missing }]
+    })
+    expect(downstream).toMatchObject({
+      closed: false,
+      reason: "unclosed-upstream-declaration://lib:build:missing-declaration-for-js:lib/dist/out.mjs"
+    })
+    const recovered = digest({ ...app, upstreamDependencies: [{ label: options.label, unit: closed }] })
+    expect(recovered.closed).toBe(true)
+    expect(recovered.boundaryFiles).toEqual(["app/dist/index.d.ts", ...closed.boundaryFiles])
+    await Fs.unlink(Path.join(root, "lib/dist/out.d.mts"))
+    expect(TsDeclarationSurface.measureBoundaryFiles(root, closed)).toEqual({
+      ok: false,
+      reason: "missing-boundary-file:lib/dist/out.d.mts"
+    })
+  })
+
+  it("keeps the same declaration key when two independent upstream units arrive in reverse order", async () => {
+    const root = await makeTempDir("smithers-decl-order-")
+    const unit = (
+      name: string,
+      upstreamDependencies: ReadonlyArray<TsDeclarationSurface.UpstreamDependencyUnit> = []
+    ) =>
+      TsDeclarationSurface.digestClosedDeclarationUnit({
+        workspaceRoot: root,
+        label: `//${name}:lib`,
+        packageDir: name,
+        outDirs: [`${name}/dist`],
+        mode: "dts-only",
+        upstreamDependencies
+      })
+    for (const name of ["a", "b", "app"]) {
+      await writeFile(root, `${name}/dist/index.d.ts`, `export declare const ${name}: number`)
+    }
+    const a = { label: "//a:lib", unit: unit("a") }
+    const b = { label: "//b:lib", unit: unit("b") }
+    const original = unit("app", [a, b])
+    expect(original.closed).toBe(true)
+    expect(unit("app", [b, a])).toEqual(original)
+    await writeFile(root, "a/dist/index.d.ts", "export declare const changed: number")
+    expect(unit("app", [b, { ...a, unit: unit("a") }]).digest).not.toBe(original.digest)
+  })
+
   it("rejects unsafe consumer/producer tsconfigs and exposed producer dirs, JS files, or links", async () => {
     const root = await makeTempDir("smithers-decl-tsconfig-")
     const unit = {
@@ -275,6 +451,25 @@ describe("TsDeclarationManifest and TsDeclarationBoundary invariants", () => {
         include: ["src"]
       })
     )
+    expect(verify()).toEqual({ ok: true })
+
+    expect(verify({ unit: { ...unit, closed: false } })).toEqual({ ok: false, reason: "producer-unit-not-closed" })
+    expect(verify({ consumerTsconfigRel: undefined })).toEqual({ ok: false, reason: "consumer-missing-tsconfig" })
+    expect(verify({ consumerExposedLinks: [{ path: "packages/base/link", target: "../app" }] })).toEqual({
+      ok: false,
+      reason: "consumer-exposes-producer-link:packages/base/link"
+    })
+
+    await writeFile(
+      root,
+      baseTsconfig,
+      JSON.stringify({
+        files: ["${configDir}/src/index.ts"],
+        references: [{ path: "../base" }]
+      })
+    )
+    expect(verify()).toEqual({ ok: false, reason: "consumer-tsconfig-references-escape:../base->packages/base" })
+    await writeFile(root, baseTsconfig, JSON.stringify({ files: ["${configDir}/src/index.ts"] }))
     expect(verify()).toEqual({ ok: true })
 
     // The snapshot and native paths apply the same default include and last-wins settings.

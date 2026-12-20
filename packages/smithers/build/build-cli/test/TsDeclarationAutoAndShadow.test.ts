@@ -329,7 +329,8 @@ describe("TsDeclarationBoundary declaration-emit inspection and TsDeclarationEli
       label: "//packages/base:fgB",
       rule: "Filegroup",
       packagePath: "packages/base",
-      dependencies: [fgShared.label]
+      // Both the direct path and the path through A reach the same internal input.
+      dependencies: [fgDiamondA.label, fgShared.label]
     })
     const fgWithOutDir = fakeNode({
       label: "//packages/base:fgOutDir",
@@ -1275,6 +1276,45 @@ describe("TsDeclarationExports and TsDeclarationShadow invariants", () => {
       expect(hazardous.modules["self-rec.d.ts"]!.exports["Node"]).toBeDefined()
     }
   )
+
+  it("reports repeated missing re-exports once and retains unresolved type imports", () => {
+    const path = "index.d.ts"
+    const surface = TsDeclarationExports.extractDeclarationExportSurface([{
+      path,
+      text: [
+        "export type Local = import(\"../outside.js\").Value;",
+        "export { Missing as A } from \"../outside.js\";",
+        "export { Missing as B } from \"../outside.js\";"
+      ].join("\n")
+    }])
+    expect(surface.modules[path]!.exports["Local"]!.referencedImports).toEqual([
+      { specifier: "../outside.js", importedName: "Value" }
+    ])
+    expect(surface.hazards.filter((hazard) => hazard.kind === "unresolved-reexport")).toEqual([
+      { kind: "unresolved-reexport", file: path, detail: "../outside.js#Missing" }
+    ])
+  })
+
+  it("refuses a named-export shortcut when neither producer snapshot has a manifest", () => {
+    const producerLabel = "//packages/base:lib"
+    const snapshot = (digest: string) => ({
+      unit: { digest, closed: true, files: [], transitiveProducerLabels: [producerLabel] },
+      producerPackageDir: "packages/base",
+      manifestText: undefined,
+      producerFiles: []
+    })
+    const evaluation = TsDeclarationShadow.evaluateNamedExportShadow({
+      consumerLabel: "//packages/app:check",
+      producerLabel,
+      baseline: snapshot("before"),
+      candidate: snapshot("after"),
+      consumerFiles: [],
+      actualCompilerOutcomeChanged: false
+    })
+    expect(evaluation.hazards.map((hazard) => hazard.kind)).toContain("missing-package-name")
+    expect(evaluation.guardedOutcome).toBe("conservative-miss")
+    expect(evaluation.shadowAuthorizesHit).toBe(false)
+  })
 
   it("extracts consumer named imports and flags every unsafe consumer import pattern", () => {
     expect(TsDeclarationConsumerDemand.extractConsumerImportDemand([], "@acme/base")).toEqual({
