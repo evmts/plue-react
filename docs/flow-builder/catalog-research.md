@@ -4,6 +4,14 @@
 
 The catalog answers two different questions. What recurring jobs have people found useful? Which one is worth trying for this person, right now? Maintain broad coverage before a visitor arrives. At connection time, let the visitor's agent narrow the choices using context it already has permission to use.
 
+## Count goals, methods and sources separately
+
+Group by category, then by the result the person wants. Within a workflow, retain variants when inputs, connectors, approvals or the method meaningfully change. Group repeated descriptions of the same method under that variant. Retain each original source and any evidence of actual use. Routing a support ticket and drafting an answer have different outcomes. Routing by queue and routing by account owner are variants of the same goal.
+
+Rank the family once. Estimate likely reach across roles, value per use and frequency separately. Give repeated use by independent operators a large boost. Count an organization once per goal even when a case study, fork and template all describe it. Label unverified leads, estimates and verified examples separately. Keep editorial priority separate from adoption. An agent should still choose the best match for a particular user, including a specialist variant that ranks low overall.
+
+For connector planning, count distinct families that mention a service and inspect the proposed read or write. A mention alone does not establish customer demand. A sample response must never imply that an external action took place.
+
 ## Start with evidence, then look for gaps
 
 The December walkthrough found 208 cards, of which 95 were use cases. Of 21 installed browser examples, only one was a use case, a greeting. These numbers describe the editor at the time of review, not the coverage of Smithers Cloud. In a deliberately challenging sample, all 16 titles found the intended card but only five of 16 task phrases did. For example, searching for “weekly digest” missed Friday update bot. Preserve the titles and add the language people use for the job.

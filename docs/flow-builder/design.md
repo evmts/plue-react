@@ -16,6 +16,14 @@
 | Idle | Last result, time and whether a future trigger is active | Prior runs, comparisons, evaluation cases and full output |
 | Failed or stopped | Last useful result and the affected step | What changed externally, unresolved work and safe continuation |
 
+## Point without taking over
+
+Keep the agent's labeled outline independent of the person's selection and the execution badge. Preserve keyboard focus and zoom. A single activity strip identifies the agent action and offers **Take over**. While paused it offers **Resume agent**. The agent can read the shared state but cannot resume itself. Disconnect revokes access separately.
+
+Use the same visible terms for the person and the agent. Share the current panel, guide search and filters, result names, visible steps, selection and pending decision. Keep connection credentials, private account settings and drafts from unrelated families out of this view. An agent explaining a decision should leave that decision visible. If the person changes focus, follow the new context. Only the person can answer a human approval.
+
+Show the workflow origin, editable variant and draft changes in Templates. Keep the default screen quiet. A successful fork opens the new copy and leaves the parent available for comparison.
+
 ## Keep attention on the work
 
 Use a labeled outline for the agent's pointer, a separate selection for the person and a status badge for execution. A pointer never changes data, starts execution or counts as approval. Neither pointing nor following the run should steal the user's active selection. Support keyboard navigation and reduced motion. Every color cue needs a text equivalent.

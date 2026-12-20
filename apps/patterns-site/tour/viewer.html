@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>
+    Smithers Flows · Field guide
+  </title>
+  <style>@@STYLE@@</style>
+  <main>
+    <header>
+      <div><b>SMITHERS</b><span>Flows</span></div>
+      <nav>
+        <a href="Features.md">Field guide</a><a href="Flows.mp4">Open MP4</a
+        ><a href="https://flows.smithers.sh/" target="_blank" rel="noopener">Open Flows ↗</a>
+      </nav>
+    </header>
+    <section class="mast">
+      <h1>Inside Smithers Flows</h1>
+      <p>
+        Watch the @@DURATION@@ tour or jump to a control. The library includes @@SIZE@@ editable patterns, with @@INSTALLED@@
+        programs you can run in the browser.
+      </p>
+    </section>
+    <div class="layout">
+      <article>
+        <div id="stage">
+          <video controls playsinline preload="metadata" src="Flows.mp4" poster="Cover.jpg"></video
+          ><img id="clip" hidden alt="" />
+        </div>
+        <div class="line">
+          <small id="label"></small>
+          <div class="tools" id="tools"></div>
+        </div>
+        <h2 id="heading"></h2>
+        <p id="desc"></p>
+        <div id="features"></div>
+        <div class="note">
+          <b>Can a completed run be wrong?</b> Watch the model miss “apricot” in a three-word order, then see the same input
+          routed manually. <button id="mistake">Jump to @@ROUTE@@ →</button>
+        </div>
+        <details>
+          <summary>Follow along with the recorded files</summary>
+          <p>
+            Open a JSON file in Templates → Open draft. To test the release brief, supply “Atlas” as the project name and
+            pause on model steps to edit the response.
+          </p>
+          <nav style="flex-wrap: wrap">
+            <a href="examples/release-brief.json" download>Release brief</a
+            ><a href="examples/route.json" download>Routing test</a
+            ><a href="examples/compare-evidence.json" download>Two waiting tools</a
+            ><a href="examples/nested-checks.json" download>Repeat limit</a><a href="examples/review.zip">Skill bundle</a
+            ><a href="examples/browser-run.json" download>Run receipt</a>
+          </nav>
+        </details>
+        <details>
+          <summary>Recording notes and verification</summary>
+          <p>@@SCOPE@@</p>
+          <p>@@LIMITS@@</p>
+          <p>
+            All @@SIZE@@ patterns were opened and checked for an identical Markdown export after reimport. The
+            <a href="@@SOURCE@@">source snapshot</a> includes the editor, catalog and browser tests.
+          </p>
+        </details>
+      </article>
+      <aside>
+        <div class="options">
+          <div class="tabs">
+            <button data-tab="tour">Chapters</button><button data-tab="features">Features</button
+            ><button data-tab="patterns">Patterns</button>
+          </div>
+          <div class="fields">
+            <input type="search" placeholder="Search…" id="q" aria-label="Search guide" /><select
+              id="filter"
+              aria-label="Filter results"
+            ></select>
+          </div>
+          <div id="count"></div>
+        </div>
+        <div id="rows"></div>
+      </aside>
+    </div>
+    <footer>
+      <nav>
+        <a href="Flows.gif">Full GIF</a><a href="Features.csv">@@COUNT@@ feature entries</a
+        ><a href="Patterns.csv">Pattern directory</a><a href="Transcript.md">Transcript</a><a href="Flows.srt">Captions</a
+        ><a href="https://patterns.smithers.sh/recover.html">Recover an old draft ↗</a>
+      </nav>
+    </footer>
+  </main>
+  <script>
+    const [seq, patterns] = @@DATA@@,
+      samples = @@SAMPLES@@
+    const dialogue = @@CC@@
+    const $ = (s) => document.querySelector(s),
+      v = $("video"),
+      clip = $("#clip"),
+      rows = $("#rows"),
+      q = $("#q"),
+      f = $("#filter")
+    if (window.VTTCue) {
+      let tr = v.addTextTrack("captions", "English", "en")
+      tr.mode = "hidden"
+      dialogue.forEach(([a, b, t]) => {
+        let cue = new VTTCue(a, b, t)
+        cue.line = -5
+        tr.addCue(cue)
+      })
+    }
+    const features = seq.flatMap((s) => s.features.map(([a, b]) => ({ ...s, title: a, tip: b })))
+    const sets = { tour: seq, features, patterns }
+    let tab = "tour",
+      active = "",
+      mode = "video",
+      current = 0
+    function node(tag, txt, cl) {
+      let n = document.createElement(tag)
+      if (txt) n.textContent = txt
+      if (cl) n.className = cl
+      return n
+    }
+    function link(t, u, ext = false) {
+      let n = node("a", t, "pill")
+      n.href = u
+      if (ext) {
+        n.target = "_blank"
+        n.rel = "noopener"
+      }
+      $("#tools").append(n)
+    }
+    function button(t, fn) {
+      let n = node("button", t, "pill green")
+      n.onclick = fn
+      $("#tools").append(n)
+    }
+    function feature(a, b) {
+      let el = node("div", null, "feature")
+      el.append(node("strong", a), node("span", b))
+      $("#features").append(el)
+    }
+    function mark(scroll = false) {
+      for (let r of rows.children) {
+        let ok = r.dataset.key === active
+        r.classList.toggle("active", ok)
+        if (scroll && ok && tab === "tour") {
+          let b = r.getBoundingClientRect(),
+            w = rows.getBoundingClientRect()
+          if (b.bottom > w.bottom || b.top < w.top) rows.scrollTop += b.top - w.top - 80
+        }
+      }
+    }
+    function stage(url, title) {
+      v.hidden = !!url
+      clip.hidden = !url
+      if (url) {
+        v.pause()
+        clip.src = url
+        clip.alt = title
+      } else clip.removeAttribute("src")
+      $("#heading").textContent = title
+      $("#features").replaceChildren()
+      $("#tools").replaceChildren()
+    }
+    function chapter(s, asGif = false) {
+      active = s.key
+      current = s.num - 1
+      mode = asGif ? "gif" : "video"
+      let path = "clips/" + s.key + ".gif"
+      stage(asGif ? path : "", s.title)
+      $("#label").textContent = s.time + "  /  " + s.section + "  /  " + s.num + " of " + seq.length
+      $("#desc").textContent = s.speech
+      if (s.group === "live") {
+        let [label, input] = samples[s.key]
+        feature(label, input)
+        feature("Try it", s.tip)
+      } else s.features.forEach((pair) => feature(...pair))
+      button(asGif ? "Watch chapter" : "Loop GIF", () => (asGif ? play(s) : chapter(s, true)))
+      link("Open GIF", path, true)
+      if (s.group === "live") link("Open in Flows ↗", "https://flows.smithers.sh/?pattern=" + s.key, true)
+      mark(!asGif)
+    }
+    function topView() {
+      if (innerWidth <= 930 || $("#stage").getBoundingClientRect().top < 0) $("#stage").scrollIntoView({ block: "start" })
+    }
+    function play(s) {
+      chapter(s)
+      v.currentTime = s.start + 0.03
+      v.play().catch(() => {})
+      topView()
+    }
+    function pattern(t) {
+      active = t.id
+      mode = "pattern"
+      let file = "patterns/" + t.id + ".gif"
+      stage(file, t.name)
+      $("#label").textContent = t.section + " / " + (t.installed ? "Browser program" : "Skill draft")
+      $("#desc").textContent = t.description
+      feature("Trigger", t.trigger + " · " + t.triggerKind)
+      feature("Outline", t.order.join(" → "))
+      feature(
+        "What you can try",
+        t.installed
+          ? "The GIF shows the editor and skill. Watch the run to see the program execute."
+          : "Open the flow to edit the draft, rehearse the instructions in Play or export a skill. The catalog description states the intended task."
+      )
+      let s = seq.find((x) => x.key === t.id)
+      if (s) button("Watch run", () => play(s))
+      else button("Back to video", () => play(seq[current]))
+      link("Open GIF", file, true)
+      link("Open in Flows ↗", "https://flows.smithers.sh/?pattern=" + t.id, true)
+      mark()
+      topView()
+    }
+    function draw() {
+      let is = tab === "patterns",
+        term = q.value.trim().toLowerCase(),
+        n = 0
+      rows.replaceChildren()
+      sets[tab].forEach((t, i) => {
+        let title = is ? t.name : t.title,
+          info = is
+            ? (t.installed ? "Runs in browser" : "Skill draft") + " · " + t.topic
+            : tab === "tour"
+              ? t.section
+              : t.tip
+        let haystack = is
+          ? [t.name, t.description, t.section, t.topic, t.triggerKind, t.order]
+          : [t.title, t.tip, t.section, tab === "tour" ? t.speech : ""]
+        if (!haystack.join(" ").toLowerCase().includes(term)) return
+        if (
+          f.value &&
+          !(
+            f.value === t.section ||
+            (is && ((f.value === "installed" && t.installed) || (f.value === "approval" && t.hasApproval)))
+          )
+        )
+          return
+        n++
+        let r = node("button", null, "row")
+        r.dataset.key = is ? t.id : t.key
+        r.append(node("span", is ? String(i + 1).padStart(3, "0") : t.time, "time"))
+        let text = node("span")
+        text.append(node("b", title), node("em", info))
+        r.append(text)
+        r.onclick = () => {
+          if (is) pattern(t)
+          else if (tab === "features") {
+            chapter(seq[t.num - 1], true)
+            topView()
+          } else play(t)
+        }
+        rows.append(r)
+      })
+      if (!n) rows.append(node("p", "No matches. Clear the search or change the filter.", "row"))
+      $("#count").textContent =
+        n +
+        " of " +
+        sets[tab].length +
+        "  ·  " +
+        {
+          tour: "Select a chapter to play",
+          features: "Select a feature for its GIF",
+          patterns: "Select a pattern to inspect"
+        }[tab]
+      rows.scrollTop = 0
+      mark()
+    }
+    function switchTab(t) {
+      tab = t
+      q.value = ""
+      document.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.tab === t))
+      f.replaceChildren(new Option("All sections", ""))
+      if (t === "patterns") f.append(new Option("Runs in browser", "installed"), new Option("Approval-gated", "approval"))
+      for (let s of new Set(sets[t].map((x) => x.section))) f.add(new Option(s, s))
+      draw()
+    }
+    document.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => switchTab(b.dataset.tab)))
+    q.oninput = f.onchange = draw
+    $("#mistake").onclick = () => {
+      switchTab("tour")
+      play(seq.find((s) => s.key === "manual-path"))
+    }
+    v.ontimeupdate = () => {
+      if (mode !== "video") return
+      const s = seq.filter((a) => a.start <= v.currentTime + 0.01).pop()
+      if (s && s.key !== active) chapter(s)
+    }
+    switchTab("tour")
+    chapter(seq[0])
+  </script>
+</html>

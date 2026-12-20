@@ -1,6 +1,7 @@
 // Streamable HTTP MCP 2025-11-25 JSON-RPC 2.0 handler for patterns.smithers.sh.
 // Works both headlessly (catalog + workflow creation/export + live session minting)
 // and bound to a live Flows browser session (full UI control + live editing).
+import { matchesTask } from "./site/search.mjs"
 import { catalog } from "./catalog-data.mjs"
 import { readDraft } from "./site/flow.mjs"
 import { patternFlow } from "./site/patterns.mjs"
@@ -93,7 +94,7 @@ const HEADLESS_TOOLS = [
         },
         query: {
           type: "string",
-          description: "Optional substring search across pattern name and description."
+          description: "Search pattern titles, descriptions and common task phrases."
         },
         limit: {
           type: "integer",
@@ -208,7 +209,7 @@ const CREATE_SESSION_TOOL = {
 const SESSION_TOOLS = [
   {
     name: "get_studio_state",
-    description: "Read the live Flows state: current workflow draft, indexed block list (0 = trigger, 1..N = steps), selected block, open dialog, camera zoom/pan, undo/redo availability, and playback run status.",
+    description: "Inspect flow, indexed blocks, selection, guide results, agent control, variants and playback. Index 0 is the trigger.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true, idempotentHint: true }
   },
@@ -384,7 +385,7 @@ const SESSION_TOOLS = [
   },
   {
     name: "ui_control",
-    description: "Control the live Flows browser UI: select/deselect blocks, undo/redo, zoom/pan the canvas, open/close dialogs (pattern guide, templates, composer, skill preview, trigger manifest, playback runner), filter the block library, show notifications, or drive a live workflow run.",
+    description: "Control the shared canvas. Explain with point_at (keeps selection). Show recommendations with open_dialog guide and search. Respect takeover.",
     inputSchema: {
       type: "object",
       required: ["action"],
@@ -392,6 +393,10 @@ const SESSION_TOOLS = [
         action: {
           type: "string",
           enum: [
+            "point_at",
+            "save_current",
+            "save_variant",
+            "open_variant",
             "select_block",
             "undo",
             "redo",
@@ -407,7 +412,9 @@ const SESSION_TOOLS = [
           ],
           description: "UI action to perform."
         },
-        nodeIndex: { type: ["integer", "null"], description: "For select_block: block index (0..N) or null to deselect." },
+        nodeIndex: { type: ["integer", "null"], description: "For point_at or select_block: block index (0..N) or null to deselect." },
+        variantName: { type: "string", minLength: 1, maxLength: 80, description: "Required for save_variant to fork a named local copy. Optional for save_current to update or name the current variant. Built-ins are never overwritten." },
+        variantId: { type: "string", description: "For open_variant: an ID from ui.variants.items in the current workflow family." },
         mode: { type: "string", enum: ["in", "out", "reset", "fit", "set"], description: "For zoom." },
         scale: { type: "number", minimum: 0.25, maximum: 2, description: "For zoom mode 'set'." },
         dx: { type: "number", description: "For pan: horizontal delta in pixels." },
@@ -416,18 +423,18 @@ const SESSION_TOOLS = [
         ty: { type: "number", description: "For pan: absolute canvas translateY." },
         dialog: {
           type: "string",
-          enum: ["guide", "templates", "composer", "preview", "trigger", "playback", "connect", "none"],
+          enum: ["guide", "templates", "composer", "preview", "trigger", "playback", "none"],
           description: "For open_dialog."
         },
         search: { type: "string", description: "For open_dialog 'guide': prefill the pattern search box." },
         category: { type: "string", enum: ["all", "primitive", "composite", "recipe"], description: "For open_dialog 'guide': activate a category filter." },
         description: { type: "string", description: "For open_dialog 'composer': prefill the flow description. The person can then choose a saved Smithers agent, review the request and approve sending the plan back." },
         query: { type: "string", description: "For search_library: filter query for the left block library." },
-        message: { type: "string", description: "For notify: short status toast to show." },
+        message: { type: "string", description: "Optional short explanation for point_at, or status toast for notify." },
         input: { type: "string", description: "For run_workflow: trigger input text to run with." },
         manualPaths: { type: "boolean", description: "For run_workflow: pause for manual branch/repeat choices (default true)." },
         value: { type: "string", description: "For answer_run_prompt: text result to submit for a paused tool prompt." },
-        choice: { type: ["string", "integer"], description: "For answer_run_prompt: button label (e.g. 'Approve', 'Yes') or 0-based choice index." }
+        choice: { type: ["string", "integer"], description: "For answer_run_prompt: a unique button label or zero-based index is required for path choices. Only a person in the run panel can answer prompts marked requiresHuman." }
       },
       additionalProperties: false
     },
@@ -489,10 +496,7 @@ export function negotiateVersion(requested) {
 
 function instructions(hasSession) {
   if (hasSession) {
-    return "Connected to a live Smithers Flows session. " +
-      "Call get_studio_state to inspect the open workflow and block indices (0 = trigger, 1..N = steps). " +
-      "Use author_flow to compose workflows in JavaScript, or create_workflow, add_block, update_block, move_block, connect_output, insert_pattern, and ui_control " +
-      "to build workflows and control the browser UI live. Every mutation is undoable in the UI."
+    return "Shared canvas. Inspect get_studio_state. Explain with point_at. Show recommendations in the guide. Respect takeover and approvals."
   }
   return "Smithers Flows MCP server. " +
     "Browse the 208-pattern catalog (list_patterns, get_pattern), author and validate workflows (author_flow for JavaScript, create_workflow, validate_workflow), " +
@@ -526,7 +530,7 @@ function handleCatalogTool(name, args) {
     const limit = args.limit === undefined ? 50 : Math.min(200, Math.max(1, Number(args.limit)))
     const matches = allCards.filter(card => {
       if (category !== "all" && card.section !== category) return false
-      if (query && !(card.name + " " + card.description).toLowerCase().includes(query)) return false
+      if (query && !matchesTask(card, query, (card.name + " " + card.description).toLowerCase())) return false
       return true
     })
     return {

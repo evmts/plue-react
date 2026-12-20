@@ -15,6 +15,14 @@ Maintain a broad, categorized [Patterns library](catalog-research.md). Cover bot
 5. **Try it.** Explain what each connector reads or changes, which access is already available and which steps need the user's environment. Offer a simulation with example data alongside a real run with the required connections. Ask only for access needed for the chosen path. Let someone change a sample and see the other branch. A simulation cannot post, pay, deploy or otherwise change an external service.
 6. **Make it repeatable.** Keep the useful flow, inputs and result history available for the next occurrence. Offer a fresh run, a comparison or an evaluation from the selected example. Activating future events is a separate explicit action.
 
+## Adapt a workflow without losing the original
+
+Show one entry for each goal. For example, **Track commitments from meetings** might produce a draft recap or propose tickets after a person confirms the owners. Show the tradeoff and the required connectors before opening a variant. A user should be able to start from any version and return to the same goal in the library.
+
+Opening or touring a built-in leaves it intact. The first edit creates a personal variant. **Save current** updates the editable version. **Fork new variant** names a separate version with the current draft changes and keeps the parent at its last save. A changed name alone does not establish a new workflow goal. The person and agent share the same choices. Saving a version does not start a run, publish it or grant access. Retrying a run is a separate action.
+
+Test both directions. The person selects one block and the agent explains another without moving the inspector. Then the person takes over while the agent is midway through a change. The agent can observe the result but must wait for explicit resumption before making another edit. On reconnect, preserve both sides of a conflict and make the recovery path visible.
+
 ## One shared run
 
 Smithers provides tools through its code mode MCP server. The user's agent can compose and invoke those tools, while Smithers runs hosted work in cloud sandbox containers using connections the user authorizes. A connected GitHub account lets Smithers perform the permitted GitHub operations in the cloud. The user may also bring connectors available through the agent.

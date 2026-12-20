@@ -46,11 +46,16 @@ function executionModes(review) {
     ${connected ? '<p class="muted" data-mode-panel="mcp" hidden>Model steps send prompts to your connected agent.</p>' : ""}`
 }
 
-function question(parent, { message, choices, signal, placeholder, initialValue }) {
+function question(parent, { step, message, choices, signal, placeholder, initialValue }) {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted()
     const el = document.createElement("div")
     el.className = "question"
+    // Only opt in path choices, tool results and simulated model outputs.
+    // Approval and installed review prompts must stay with the human reviewer.
+    if (["branch", "repeat", "tool", "agent", "output", "parallel"].includes(step.kind)) {
+      el.dataset.agentAnswer = choices ? "choice" : "text"
+    }
     el.innerHTML = `<p>${esc(message)}</p>${choices ? "" :
       '<textarea rows="3" maxlength="12000" aria-label="Tool result" placeholder="Paste the authorized tool result…" required></textarea>'}<div></div>`
     const field = el.querySelector("textarea")

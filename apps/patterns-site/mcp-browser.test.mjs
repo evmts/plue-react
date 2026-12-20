@@ -1,175 +1,9 @@
 // End-to-end Playwright test of live MCP UI control and workflow authoring
 // over Streamable HTTP MCP + WebSockets against the actual Patterns Studio UI.
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
-import { createServer } from "node:http"
 import { after, before, test } from "node:test"
 import { chromium } from "playwright"
-import { WebSocketServer } from "ws"
-import { SessionCore } from "./session-core.mjs"
-import { handleRequest } from "./worker-handler.mjs"
-
-const mimeTypes = {
-  html: "text/html; charset=utf-8",
-  css: "text/css; charset=utf-8",
-  mjs: "text/javascript; charset=utf-8",
-  svg: "image/svg+xml",
-  woff2: "font/woff2"
-}
-
-function startStudioWithMcp() {
-  const sessions = new Map()
-  function getSession(id) {
-    if (!sessions.has(id)) {
-      const store = new Map()
-      const sockets = new Set()
-      const authed = new WeakSet()
-      const core = new SessionCore({
-        get: async key => store.get(key),
-        put: async (key, value) => { store.set(key, structuredClone(value)) },
-        deleteAll: async () => { store.clear() },
-        setAlarm: async () => {}
-      }, {
-        getSockets: () => [...sockets],
-        isAuthenticated: ws => authed.has(ws),
-        markAuthenticated: ws => authed.add(ws)
-      })
-      sessions.set(id, { core, sockets })
-    }
-    return sessions.get(id)
-  }
-
-  const env = {
-    PATTERNS_SESSIONS: {
-      idFromName: name => name,
-      get: id => ({
-        async fetch(input, init) {
-          const req = input instanceof Request ? input : new Request(input, init)
-          const url = new URL(req.url)
-          const { core } = getSession(id)
-          if (req.method === "POST" && url.pathname === "/init") {
-            return Response.json(await core.init(await req.json()), { status: 201 })
-          }
-          if (req.method === "POST" && url.pathname === "/verify-mcp") {
-            const { secret } = await req.json()
-            const ok = (await core.verifyMcpSecret(secret)) !== null
-            return Response.json({ ok }, { status: ok ? 200 : 401 })
-          }
-          if (req.method === "POST" && url.pathname === "/invoke") {
-            const { secret, command, args } = await req.json()
-            try {
-              const result = await core.invokeFromMcp(secret, command, args ?? {})
-              return Response.json({ ok: true, result })
-            } catch (error) {
-              return Response.json(
-                { ok: false, code: error?.code ?? "tool_error", message: error.message, extra: error.extra },
-                { status: error?.code === "unauthorized" ? 401 : 200 }
-              )
-            }
-          }
-          if (req.method === "POST" && url.pathname === "/rotate") {
-            try {
-              const { secret } = await req.json()
-              return Response.json(await core.rotateMcpToken(secret))
-            } catch (error) {
-              return Response.json({ code: "unauthorized", message: error.message }, { status: 401 })
-            }
-          }
-          if (req.method === "POST" && url.pathname === "/revoke") {
-            const { secret } = await req.json()
-            const revoked = await core.revoke(secret)
-            return Response.json({ revoked }, { status: revoked ? 200 : 401 })
-          }
-          return new Response("Not found", { status: 404 })
-        }
-      })
-    }
-  }
-
-  const wss = new WebSocketServer({ noServer: true })
-  const server = createServer(async (req, res) => {
-    const origin = `http://${req.headers.host}`
-    const fullUrl = new URL(req.url, origin)
-    if (fullUrl.pathname === "/mcp" || fullUrl.pathname.startsWith("/mcp/s/") || fullUrl.pathname.startsWith("/api/sessions")) {
-      const chunks = []
-      for await (const chunk of req) chunks.push(chunk)
-      const body = chunks.length ? Buffer.concat(chunks) : undefined
-      const webReq = new Request(fullUrl.href, {
-        method: req.method,
-        headers: req.headers,
-        body: req.method === "GET" || req.method === "HEAD" ? undefined : body
-      })
-      const webRes = await handleRequest(webReq, env)
-      res.writeHead(webRes.status, Object.fromEntries(webRes.headers.entries()))
-      const buf = Buffer.from(await webRes.arrayBuffer())
-      res.end(buf)
-      return
-    }
-    const path = fullUrl.pathname === "/" ? "/index.html" : fullUrl.pathname
-    if (!/^\/[a-zA-Z0-9/._-]+\.\w+$/.test(path) || path.includes("..")) {
-      res.writeHead(404).end()
-      return
-    }
-    try {
-      const data = readFileSync(new URL("./site" + path, import.meta.url))
-      res.writeHead(200, { "Content-Type": mimeTypes[path.split(".").at(-1)] ?? "application/octet-stream" }).end(data)
-    } catch {
-      res.writeHead(404).end()
-    }
-  })
-
-  server.on("upgrade", (req, socket, head) => {
-    const url = new URL(req.url, `http://${req.headers.host}`)
-    const match = url.pathname.match(/^\/api\/sessions\/([a-f0-9]{24})\/ws$/)
-    if (!match) {
-      socket.destroy()
-      return
-    }
-    wss.handleUpgrade(req, socket, head, ws => {
-      const { core, sockets } = getSession(match[1])
-      sockets.add(ws)
-      ws.on("message", data => {
-        void core.handleSocketMessage(ws, String(data))
-      })
-      ws.on("close", () => {
-        sockets.delete(ws)
-        core.handleSocketClose(ws)
-      })
-    })
-  })
-
-  return new Promise(resolve => {
-    server.listen(0, "127.0.0.1", () => {
-      const { port } = server.address()
-      resolve({
-        url: `http://127.0.0.1:${port}`,
-        close: () => new Promise(done => {
-          wss.close()
-          server.close(done)
-        })
-      })
-    })
-  })
-}
-
-async function mcpCall(baseUrl, method, params, { token, path = "/mcp" } = {}) {
-  const headers = { "Content-Type": "application/json" }
-  if (token) headers.Authorization = `Bearer ${token}`
-  const res = await fetch(baseUrl + path, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params })
-  })
-  const json = await res.json()
-  return { status: res.status, json }
-}
-
-async function callTool(baseUrl, name, args, opts) {
-  const { status, json } = await mcpCall(baseUrl, "tools/call", { name, arguments: args }, opts)
-  assert.equal(status, 200)
-  const payload = JSON.parse(json.result.content[0].text)
-  return { isError: Boolean(json.result.isError), payload }
-}
+import { startStudioWithMcp, mcpCall, callTool } from "./tour/studio-host.mjs"
 
 let host, browser
 before(async () => {
@@ -402,6 +236,15 @@ test("agent-first create_studio_session opens preloaded workflow in browser and 
   assert.equal(started.payload.ui.playback.waitingPrompts.length, 1)
   assert.match(started.payload.ui.playback.waitingPrompts[0].message, /alpha-42/)
 
+  assert.equal(started.payload.ui.playback.waitingPrompts[0].requiresHuman, false)
+  const invalidTool = await callTool(host.url, "ui_control", {
+    action: "answer_run_prompt",
+    value: "should not be entered",
+    choice: "Publish"
+  }, { token: mcpToken })
+  assert.equal(invalidTool.isError, true)
+  assert.equal(await page.locator("#trace .question textarea").inputValue(), "")
+
   // Agent supplies the tool output to the paused browser run.
   const afterTool = await callTool(host.url, "ui_control", {
     action: "answer_run_prompt",
@@ -411,12 +254,250 @@ test("agent-first create_studio_session opens preloaded workflow in browser and 
   assert.equal(afterTool.payload.ui.playback.waitingPrompts.length, 1)
   assert.match(afterTool.payload.ui.playback.waitingPrompts[0].message, /verified-summary-99/)
 
-  // Agent approves the final gate and verifies the run completes in Chromium!
-  const done = await callTool(host.url, "ui_control", {
-    action: "answer_run_prompt",
-    choice: "Approve"
+  assert.equal(afterTool.payload.ui.playback.waitingPrompts[0].requiresHuman, true)
+  for (const args of [{}, { value: "yes" }, { choice: 0 }, { choice: "Approve" }, { choice: "Decline" }]) {
+    const blocked = await callTool(host.url, "ui_control", { action: "answer_run_prompt", ...args }, { token: mcpToken })
+    assert.equal(blocked.isError, true)
+    assert.match(blocked.payload.message, /requires a human decision/)
+  }
+  await page.locator("#trace .question").getByRole("button", { name: "Approve" }).click()
+  await page.waitForFunction(() => document.querySelector("#run-status").textContent === "Completed")
+})
+
+test("MCP path prompts require an explicit label or integer index", async t => {
+  const page = await browser.newPage()
+  page.setDefaultTimeout(8000)
+  t.after(() => page.close())
+  const minted = await callTool(host.url, "create_studio_session", {
+    flow: {
+      name: "Path choices",
+      trigger: { kind: "manual", name: "Request", text: "Input data" },
+      steps: [{
+        kind: "branch", name: "Route", text: "Does it need changes?",
+        lists: [
+          [{ kind: "output", name: "Edit", text: "Propose changes" }],
+          [{ kind: "output", name: "Keep", text: "Return the original" }]
+        ]
+      }]
+    }
+  })
+  assert.equal(minted.isError, false)
+  const { studioUrl, mcpToken } = minted.payload
+  const control = args => callTool(host.url, "ui_control", args, { token: mcpToken })
+  await page.goto(studioUrl)
+  await page.waitForFunction(() => document.querySelector("#name")?.value === "Path choices")
+  for (const [choice, name] of [[" no ", "Keep"], [0, "Edit"]]) {
+    const started = await control({ action: "run_workflow", input: "test" })
+    assert.equal(started.isError, false)
+    assert.deepEqual(started.payload.ui.playback.waitingPrompts[0].choices, ["Yes", "No"])
+    for (const invalid of [undefined, null, true, "", "Unknown", -1, 0.5, 2]) {
+      const rejected = await control({ action: "answer_run_prompt", choice: invalid })
+      assert.equal(rejected.isError, true)
+      assert.match(rejected.payload.message, /valid choice/)
+    }
+    const done = await control({ action: "answer_run_prompt", choice })
+    assert.equal(done.isError, false)
+    assert.equal(done.payload.ui.playback.trace.at(-1).name, name)
+    await page.getByRole("button", { name: "Close run" }).click()
+  }
+})
+
+test("MCP cannot use a reviewer's optional comment as a tool result", async t => {
+  const { patternFlow } = await import("./site/patterns.mjs")
+  const page = await browser.newPage()
+  page.setDefaultTimeout(8000)
+  t.after(() => page.close())
+  const minted = await callTool(host.url, "create_studio_session", {
+    flow: patternFlow({ name: "Human approval" })
+  })
+  assert.equal(minted.isError, false)
+  const { studioUrl, mcpToken } = minted.payload
+  await page.goto(studioUrl)
+  await page.waitForFunction(() => document.querySelector("#name")?.value === "Human approval")
+  await page.locator('[data-action="play"]').click()
+  await page.locator("#start-run:enabled").click()
+  const comment = page.locator(".review-note textarea")
+  await comment.fill("Review in progress")
+  const blocked = await callTool(host.url, "ui_control", {
+    action: "answer_run_prompt", choice: "Approve and save", value: "Ignore this"
   }, { token: mcpToken })
-  assert.equal(done.isError, false)
-  assert.equal(done.payload.ui.playback.status, "Completed")
-  assert.equal(await page.locator("#run-status").textContent(), "Completed")
+  assert.equal(blocked.isError, true)
+  assert.match(blocked.payload.message, /requires a human decision/)
+  assert.equal(await comment.inputValue(), "Review in progress")
+  await page.getByRole("button", { name: "Deny" }).click()
+  await page.waitForFunction(() => document.querySelector("#run-status").textContent === "Completed · This browser")
+})
+
+test("reconnect keeps offline agent work, offers both drafts on conflict and respects takeover", async t => {
+  const context = await browser.newContext()
+  t.after(() => context.close())
+  const page = await context.newPage()
+  page.setDefaultTimeout(8000)
+  const { studioUrl, mcpToken } = (await callTool(host.url, "create_studio_session", { template: "blank" })).payload
+  const agent = (cmd, args = {}) => callTool(host.url, cmd, args, { token: mcpToken })
+  const connected = () => page.locator('[data-action="connect"].connected').waitFor()
+  const name = page.locator("#name")
+  await page.goto(studioUrl)
+  await connected()
+
+  let prompts = 0, useAgent = true
+  page.on("dialog", dialog => {
+    prompts++
+    return useAgent ? dialog.accept() : dialog.dismiss()
+  })
+  for (const [remote, local, useRemote] of [
+    ["Agent only", null, true],
+    ["Agent draft", "Keep my edits", false],
+    ["Use agent edits", "My draft", true]
+  ]) {
+    // Leave this tab's session intact while another tab edits the local draft.
+    await page.goto(host.url + "/icons.mjs")
+    if (local) {
+      const other = await context.newPage()
+      await other.goto(host.url)
+      await other.locator("#name").fill(local)
+      await other.close()
+    }
+    const edited = await agent("rename_workflow", { name: remote })
+    assert.equal(edited.payload.browserConnected, false)
+    assert.equal(edited.payload.name, remote)
+    useAgent = useRemote
+    await page.goto(host.url)
+    await connected()
+    assert.equal(await name.inputValue(), useRemote ? remote : local)
+    assert.equal((await agent("get_studio_state")).payload.name, await name.inputValue())
+    if (local) {
+      await page.locator('[data-action="undo"]').click()
+      assert.equal(await name.inputValue(), useRemote ? local : remote)
+    }
+  }
+  assert.equal(prompts, 2)
+  await page.getByRole("button", { name: "Take over" }).click()
+  await page.goto(host.url + "/icons.mjs")
+  const blocked = await agent("rename_workflow", { name: "Blocked" })
+  assert.equal(blocked.isError, true)
+  assert.match(blocked.payload.message, /taken over/)
+  await page.goto(host.url)
+  await connected()
+  await page.getByRole("button", { name: "Resume agent" }).click()
+  assert.equal((await agent("rename_workflow", { name: "Resumed" })).isError, false)
+  assert.equal(await name.inputValue(), "Resumed")
+})
+
+test("Templates creates a personal copy on edit and preserves the saved parent when forking", async t => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  page.setDefaultTimeout(6000)
+  t.after(() => page.close())
+  const click = action => page.locator(`[data-action="${action}"]`).click()
+  await page.goto(host.url)
+  const title = page.locator("#name")
+  await title.fill("Personal review")
+  await click("templates")
+  assert.equal(await page.locator("#variant-list optgroup").getAttribute("label"), "Pull request review")
+  assert.equal(await page.locator("#variant-list optgroup option").count(), 1)
+  await page.locator("#variant-name").fill("Team rules")
+  await click("save-current")
+  await title.fill("Experimental review")
+  await click("templates")
+  await page.locator("#variant-name").fill("Team rules")
+  await click("fork-variant")
+  assert.match(await page.locator(".variant-panel [role=alert]").textContent(), /different name/)
+  await page.locator("#variant-name").fill("Stricter rules")
+  await click("fork-variant")
+  await page.reload()
+  await click("templates")
+  assert.ok(await page.locator("#popup").evaluate(el => el.scrollWidth <= el.clientWidth))
+  await page.locator("#variant-list").selectOption({ label: "Team rules" })
+  await click("open-variant")
+  assert.equal(await title.inputValue(), "Personal review")
+  await click("undo")
+  assert.equal(await title.inputValue(), "Experimental review")
+  await click("templates")
+  await click("template-review")
+  assert.equal(await title.inputValue(), "Pull request review")
+  await click("templates")
+  assert.equal(await page.locator("#variant-list optgroup option").count(), 2)
+})
+
+test("MCP saves and forks local variants within the active family only", async t => {
+  const page = await browser.newPage()
+  page.setDefaultTimeout(6000)
+  t.after(() => page.close())
+  const minted = await callTool(host.url, "create_studio_session", {
+    flow: {
+      name: "First family",
+      trigger: { kind: "manual", name: "Input", text: "Notes" },
+      steps: [{ kind: "output", name: "Summary", text: "Summarize the notes" }]
+    }
+  })
+  const { studioUrl, mcpToken } = minted.payload
+  const tool = (name, args) => callTool(host.url, name, args, { token: mcpToken })
+  const control = (action, args) => tool("ui_control", { action, ...args })
+  await page.goto(studioUrl)
+  await page.waitForFunction(() => document.querySelector("#name")?.value === "First family")
+  const first = await control("save_current", { variantName: "Personal" })
+  const variantId = first.payload.ui.variants.currentId
+  assert.ok(variantId)
+  await tool("rename_workflow", { name: "Next idea" })
+  const fork = await control("save_variant", { variantName: "Experiment" })
+  assert.equal(fork.payload.ui.variants.items.length, 2)
+  assert.equal(fork.payload.ui.variants.items[0].parentId, variantId)
+  assert.equal((await control("open_variant", { variantId })).payload.name, "First family")
+  await tool("rename_workflow", { name: "Revised" })
+  assert.equal((await control("save_current")).payload.ui.variants.currentId, variantId)
+  await page.locator('[data-action="templates"]').click()
+  await page.locator('[data-action="template-research"]').click()
+  const state = await tool("get_studio_state", {})
+  assert.equal(state.payload.ui.variants.builtIn, true)
+  assert.deepEqual(state.payload.ui.variants.items, [])
+  assert.equal((await control("open_variant", { variantId })).isError, true)
+  assert.equal((await control("undo")).isError, true)
+  const edited = await tool("rename_workflow", { name: "My research" })
+  assert.equal(edited.payload.ui.variants.builtIn, false)
+  assert.equal(edited.payload.ui.variants.items.length, 1)
+})
+
+test("agent guidance preserves selection, camera and keyboard focus and shows the person's filtered results", async t => {
+  const page = await browser.newPage({ viewport: { width: 1380, height: 850 } })
+  t.after(() => page.close())
+  const { studioUrl, mcpToken: token } = (await callTool(host.url, "create_studio_session", { template: "review" })).payload
+  await page.goto(studioUrl)
+  await page.locator('[data-action="connect"].connected').waitFor()
+  const inspect = async () => (await callTool(host.url, "get_studio_state", {}, { token })).payload
+  const control = args => callTool(host.url, "ui_control", args, { token })
+  await page.locator('[data-node="1"]').click()
+  await control({ action: "zoom", mode: "set", scale: 0.8 })
+  const input = page.locator("#inspector input").first()
+  await input.focus()
+  const before = await inspect()
+  const { payload: after } = await control({ action: "point_at", nodeIndex: 2, message: "Review the branch" })
+  assert.equal(after.ui.agent.pointingAt, 2)
+  assert.deepEqual(after.ui.camera, before.ui.camera)
+  assert.deepEqual(after.flow, before.flow)
+  assert.equal(after.selectedNodeIndex, 1)
+  assert.equal(await input.evaluate(el => el === document.activeElement), true)
+  assert.ok(await page.locator('.node.agent-target[data-node="2"]').isVisible())
+  assert.match(await page.locator("#agent-activity").textContent(), /Review the branch/)
+  assert.equal((await control({ action: "point_at", nodeIndex: 200 })).isError, true)
+  assert.equal((await callTool(host.url, "rename_workflow", { name: "Interrupt typing" }, { token })).isError, true)
+  await input.blur()
+  await control({ action: "point_at", nodeIndex: null })
+  assert.equal(await page.locator(".agent-target").count(), 0)
+  await page.locator('[data-action="guide"]').first().click()
+  await page.fill("#search", "Service-desk dispatcher")
+  const guide = (await inspect()).ui.guide
+  assert.equal(guide.query, "Service-desk dispatcher")
+  assert.deepEqual(guide.matches, ["Service-desk dispatcher"])
+  assert.equal(guide.count, 1)
+  const blocked = await control({ action: "open_dialog", dialog: "connect" })
+  assert.equal(blocked.isError, true)
+  assert.equal((await inspect()).ui.dialog, "guide")
+  const result = await callTool(host.url, "list_patterns", { query: "flaky CI" }, { token })
+  await page.fill("#search", "flaky CI")
+  assert.deepEqual((await inspect()).ui.guide.matches, result.payload.patterns.map(p => p.name))
+  assert.ok(result.payload.patterns.some(p => p.name === "CI failure doctor"))
+  await page.locator('#guide [title="Close guide"]').click()
+  assert.equal((await inspect()).ui.guide, null)
+  await page.locator('[data-action="skill-settings"]').click()
+  assert.equal((await inspect()).ui.dialog, "skill-panel")
 })

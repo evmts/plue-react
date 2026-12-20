@@ -79,10 +79,10 @@ export function picker() {
   return heading("Insert step") + button("patterns", "book", "Insert pattern") + `<div class="choices">${palette("", true)}</div>`
 }
 
-export function templatePanel() {
+export function templatePanel(variants = "") {
   return heading("Templates and drafts") + button("guide", "book", "Browse all patterns") + `<div class="options">${Object.entries(templates).map(([key, make]) =>
     button("template-" + key, make().trigger.kind, key === "blank" ? "Blank flow" : make().name)
-  ).join("")}</div><div class="foot draft-actions">${button("import-skill", "file", "Import SKILL.md")}${button("save", "download", "Save draft")}${button("load", "upload", "Open draft")}</div>`
+  ).join("")}</div>${variants}<div class="foot draft-actions">${button("import-skill", "file", "Import SKILL.md")}${button("save", "download", "Save draft")}${button("load", "upload", "Open draft")}</div>`
 }
 
 export function importPanel() {

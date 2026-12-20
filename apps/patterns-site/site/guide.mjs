@@ -1,4 +1,5 @@
 import { TOPICS, TRIGGER_FILTERS, tagCard } from "./catalog-tags.mjs"
+import { matchesTask } from "./search.mjs"
 import { esc, icon } from "./icons.mjs"
 
 // Classify the catalog once, when the library first opens.
@@ -30,7 +31,7 @@ export function library(guide, cards) {
       el.hidden = (active.filter !== "all" && active.filter !== el.dataset.kind) ||
         (active.topic !== "all" && active.topic !== topic) ||
         (active.trigger !== "all" && !triggers.includes(active.trigger)) ||
-        !el.dataset.search.includes(query)
+        !matchesTask(cards[el.dataset.index], query, el.dataset.search)
       if (!el.hidden) visible++
     }
     for (const section of guide.querySelectorAll(".section")) {

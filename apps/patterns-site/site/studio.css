@@ -605,6 +605,13 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
 .import-panel textarea, .link-panel textarea { font: 13px/1.6 ui-monospace, monospace }
 .draft-actions { gap: 8px; justify-content: space-between }
 .draft-actions .btn { padding-inline: 10px; gap: 6px }
+.variant-panel { display: grid; gap: 12px; padding-block: 16px; border-block: 1px solid var(--line) }
+.variant-panel label { display: grid; gap: 6px; font-size: 13px; font-weight: 550 }
+.variant-panel .foot { margin: 0 }
+.variant-panel small:empty { display: none }
+.variant-panel small { color: var(--accent); overflow-wrap: anywhere }
+.variant-list { display: flex; align-items: center; gap: 8px }
+.variant-list select { min-width: 0; flex: 1; text-overflow: ellipsis }
 .draft-actions [data-action=import-skill] { color: var(--accent); margin-right: auto }
 .preview .foot { gap: 8px }
 .preview[open], #export-panel { display: flex; flex-direction: column }
@@ -762,3 +769,18 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
 .connect summary { cursor: pointer; color: var(--accent); font-weight: 550; font-size: 13px; padding-block: 4px }
 .connect pre { max-height: 32dvh; margin-bottom: 0 }
 .connect .foot { border-top: 1px solid var(--line); padding-top: 16px; justify-content: space-between }
+
+/* Agent guidance never consumes the user's selection ring or the run badge. */
+#agent-activity:not([hidden]) {
+  display: flex; align-items: center; gap: 10px; position: absolute; z-index: 4;
+  bottom: 62px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px);
+  width: max-content; padding: 5px 6px 5px 12px; border-radius: 12px;
+  background: #183c40; color: #fff; font-size: 13px; cursor: default;
+}
+#agent-activity span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
+#agent-activity button { flex: none; background: #e5fff5; color: #104239; border-radius: 8px; padding: 6px 9px }
+#world .node.agent-target { box-shadow: 0 0 0 3px #099983, 0 0 22px #0db49f80 }
+#world .node.agent-target::before {
+  content: "Agent"; position: absolute; left: 6px; top: -17px; border-radius: 6px;
+  background: #09695f; color: white; font: 600 12px/20px system-ui; padding: 0 7px;
+}

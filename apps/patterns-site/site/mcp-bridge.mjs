@@ -1,6 +1,9 @@
 // Live browser-to-MCP session bridge and Connect Agent panel for Smithers Flows.
 import { esc, icon } from "./icons.mjs"
 
+// The connection copy and live evals use exactly the same standing guidance.
+export const studioGuidance = "Inspect get_studio_state. Ask about unclear goals. Offer sample data. Only edit or run when requested."
+
 const STORAGE_KEY = "smithers.patterns.mcp.v1"
 
 export const MCP_CLIENTS = [
@@ -97,7 +100,7 @@ function readClaimFromLocation() {
       mcpEndpoint: `${location.origin}/mcp`,
       mcpSessionUrl: null,
       expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-      preferSession: true
+      pendingClaim: true
     }
   } catch {
     return null
@@ -138,7 +141,7 @@ export function connectPanel(state, clientId = "claude") {
 
   const { note, code } = mcpSnippet(clientId, location.origin, session)
   const prompt = session
-    ? `Connect to this Smithers Flows tab via MCP. Keep the token private. ${note}\n\n${code}\n\nCall get_studio_state to confirm the connection and tell me the flow name. Ask before editing or running the flow.`
+    ? `Connect to this Smithers Flows tab via MCP. Keep the token private. ${note}\n\n${code}\n\n${studioGuidance}`
     : `Set up the headless Smithers Flows MCP server. ${note}\n\n${code}\n\nCall list_patterns to confirm the connection.`
   return `${heading}
     <div class="tabs">${tabs}</div>
@@ -162,7 +165,6 @@ export function createMcpBridge(controller, onStatusChange) {
   let pingTimer = null
   let syncTimer = null
   let retryAttempt = 0
-  let preferSessionOnNextAuth = false
   let closingIntentionally = false
 
   function snapshot() {
@@ -207,16 +209,19 @@ export function createMcpBridge(controller, onStatusChange) {
 
     const socket = new WebSocket(wsUrl(session.sessionId))
     ws = socket
+    let draftAtAuth
 
     socket.addEventListener("open", () => {
       if (ws !== socket) return
+      const state = controller.getState()
+      draftAtAuth = JSON.stringify(state.flow)
       socket.send(JSON.stringify({
         type: "auth",
         token: session.browserToken,
-        preferSession: preferSessionOnNextAuth,
-        state: controller.getState()
+        preferSession: true,
+        claim: session.pendingClaim === true,
+        state
       }))
-      preferSessionOnNextAuth = false
     })
 
     socket.addEventListener("message", async event => {
@@ -226,11 +231,26 @@ export function createMcpBridge(controller, onStatusChange) {
 
       if (msg.type === "ready") {
         retryAttempt = 0
-        status = "connected"
         lastAgentActivityAt = msg.lastAgentActivityAt ?? null
-        if (msg.syncFlow) {
-          controller.applySyncedFlow(msg.syncFlow, msg.syncSelectedNodeIndex ?? null)
+        if (session.pendingClaim) {
+          delete session.pendingClaim
+          writeStoredSession(session)
         }
+        if (msg.syncFlow) {
+          const local = JSON.stringify(controller.getState().flow)
+          const differs = local !== JSON.stringify(msg.syncFlow)
+          const conflict = differs && (msg.syncConflict || local !== draftAtAuth)
+          if (conflict && !window.confirm(
+            "Both drafts changed while disconnected. Use the agent’s draft? Cancel keeps this tab’s draft. Undo restores the other version."
+          )) {
+            controller.keepLocalFlow(msg.syncFlow)
+          } else {
+            controller.applySyncedFlow(msg.syncFlow, msg.syncSelectedNodeIndex ?? null)
+          }
+          socket.send(JSON.stringify({ type: "state", syncVersion: msg.syncVersion, state: controller.getState() }))
+        }
+        status = "connected"
+        if (!msg.syncFlow && draftAtAuth !== JSON.stringify(controller.getState().flow)) notifyState()
         clearInterval(pingTimer)
         pingTimer = setInterval(() => {
           if (ws?.readyState === WebSocket.OPEN) {
@@ -390,20 +410,25 @@ export function createMcpBridge(controller, onStatusChange) {
     }
   }
 
-  function notifyState() {
-    if (!ws || ws.readyState !== WebSocket.OPEN) return
+  function notifyState(immediate = false) {
+    if (immediate && session) {
+      session.paused = controller.getState().ui.agent.paused
+      writeStoredSession(session)
+    }
+    if (status !== "connected" || !ws || ws.readyState !== WebSocket.OPEN) return
     clearTimeout(syncTimer)
-    syncTimer = setTimeout(() => {
+    const send = () => {
       if (ws?.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: "state", state: controller.getState() }))
       }
-    }, 60)
+    }
+    if (immediate) send()
+    else syncTimer = setTimeout(send, 60)
   }
 
   // Restore either a deep-linked agent session (#claim=...) or this tab's active session.
   const claimed = readClaimFromLocation()
   if (claimed) {
-    preferSessionOnNextAuth = true
     session = claimed
     writeStoredSession(session)
     openSocket()
@@ -411,6 +436,7 @@ export function createMcpBridge(controller, onStatusChange) {
     const stored = readStoredSession()
     if (stored) {
       session = stored
+      if (session.paused) controller.restorePause(true)
       openSocket()
     }
   }

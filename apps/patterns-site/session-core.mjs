@@ -90,6 +90,7 @@ function makeError(code, message, extra) {
 
 function defaultUi() {
   return {
+    agent: { paused: false },
     dialog: "none",
     camera: { scale: 1, tx: 0, ty: 0 },
     canUndo: false,
@@ -103,6 +104,7 @@ function sanitizeUi(input) {
   if (!input || typeof input !== "object") return defaultUi()
   const base = defaultUi()
   return {
+    agent: { paused: input.agent?.paused === true },
     dialog: typeof input.dialog === "string" ? input.dialog.slice(0, 32) : base.dialog,
     camera: input.camera && typeof input.camera === "object"
       ? {
@@ -267,17 +269,31 @@ export class SessionCore {
       }
       this.hooks.markAuthenticated?.(ws)
 
-      let syncFlow = null
-      let syncSelectedNodeIndex = null
-      if (record.agentVersion > 0 && msg.preferSession !== false) {
-        syncFlow = record.flow
-        syncSelectedNodeIndex = record.selectedNodeIndex
-        record.agentVersion = 0
-      } else if (msg.state?.flow) {
+      // A reconnect can carry a stale browser draft even when preferSession
+      // is false. Compare both flows with the last shared version. Selection
+      // changes alone must never replace a newer local draft.
+      let sync = null
+      if (record.agentVersion > 0) {
+        const remote = JSON.stringify(record.flow)
+        const local = JSON.stringify(msg.state?.flow)
+        const same = remote === local
+        if (same || !record.agentBaseHash || await sha256Hex(remote) !== record.agentBaseHash) {
+          sync = {
+            syncFlow: record.flow,
+            syncSelectedNodeIndex: record.selectedNodeIndex,
+            syncConflict: !same && !msg.claim && await sha256Hex(local) !== record.agentBaseHash,
+            syncVersion: record.agentVersion
+          }
+        }
+      }
+      // Keep the pending edit until the browser sends back its resolved
+      // state. The socket might close before the ready message arrives.
+      if (!sync && msg.state?.flow) {
         try {
           record.flow = readDraft(JSON.stringify(msg.state.flow))
           record.selectedNodeIndex = Number.isInteger(msg.state.selectedNodeIndex) ? msg.state.selectedNodeIndex : null
           record.ui = sanitizeUi(msg.state.ui)
+          record.agentVersion = 0
         } catch {}
       }
       record.expiresAt = Date.now() + SESSION_TTL_MS
@@ -286,7 +302,7 @@ export class SessionCore {
         type: "ready",
         sessionId: record.sessionId,
         lastAgentActivityAt: record.lastAgentActivityAt,
-        ...(syncFlow ? { syncFlow, syncSelectedNodeIndex } : {})
+        ...sync
       }))
       return
     }
@@ -304,6 +320,8 @@ export class SessionCore {
     if (msg.type === "state") {
       const record = await this.loadRecord()
       if (!record) return
+      if (record.agentVersion && msg.syncVersion !== record.agentVersion &&
+          JSON.stringify(msg.state?.flow) !== JSON.stringify(record.flow)) return
       if (msg.state?.flow) {
         try {
           record.flow = readDraft(JSON.stringify(msg.state.flow))
@@ -380,6 +398,10 @@ export class SessionCore {
     })
 
     if (command === "get_studio_state") return buildState()
+    if (record.ui.agent?.paused) {
+      throw makeError("agent_paused", "The person has taken over this tab. Wait for them to resume agent control.")
+    }
+    if (!record.agentVersion) record.agentBaseHash = await sha256Hex(JSON.stringify(record.flow))
 
     if (command === "ui_control") {
       const action = args?.action

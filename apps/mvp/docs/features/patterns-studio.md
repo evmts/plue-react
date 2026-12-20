@@ -50,6 +50,14 @@ replaced draft during the current session.
 with the link can read it. Keep credentials and private material out of
 shared flows. Opening a link preserves the local draft until an edit.
 
+## Guide, take over and save a variant
+
+The connected agent can point to a block without moving your selection. The label shows which step it means. **Take over** pauses agent control while you edit. **Resume agent** hands it back. Disconnect to revoke access. If both sides edited during a disconnect, choose which draft to use and recover the other with Undo.
+
+An edit to a built-in makes a personal copy in this browser. Open **Templates** to name it. **Save current** updates your version. **Fork new variant** starts another from your draft changes and keeps the previous save. Reopen saved variants from the list grouped by origin. Download a draft for a portable copy. Local variants do not automatically sync across devices.
+
+The agent can inspect the active family through `ui.variants` and use `save_current`, `save_variant` and `open_variant` through `ui_control`. It can use `point_at` for guidance and read the current guide filters and up to 20 matches. The live session shares the current workflow and waiting prompts. Use sample data where needed. A tool prompt can take a supplied result and branch prompts require an explicit choice. When `requiresHuman` is true the person must respond in the run panel. A supplied tool result alone does not prove an external service ran.
+
 ## Build with code
 
 Choose **Connect MCP** (**MCP** on small screens), select your coding agent,

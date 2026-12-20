@@ -1,9 +1,11 @@
+import { companion, guideView } from "./companion.mjs"
 import { compose } from "./composer.mjs"
 import { openRun } from "./playback.mjs"
 import { addInput, bindings, connect, editInput, highlight } from "./connections.mjs"
 import { connectPanel, createMcpBridge } from "./mcp-bridge.mjs"
 import { download, skillFiles } from "./skill-io.mjs"
 import { readUrlFlow } from "./share.mjs"
+import { originFor, variantsFor } from "./variants.mjs"
 import { library } from "./guide.mjs"
 import { patternFlow } from "./patterns.mjs"
 import { block, cloneStep, diagnose, insert, isTrigger, lanes, problem, readDraft, skillName, templates } from "./flow.mjs"
@@ -28,6 +30,7 @@ import { palette, picker, settings, skillPanel, templatePanel } from "./panels.m
 const $ = selector => document.querySelector(selector)
 const canvas = $("#canvas"), world = $("#world"), popup = $("#popup"), inspector = $("#inspector")
 const cards = JSON.parse($("#catalog-data").textContent).sections.flatMap(section => section.items)
+const agent = companion(canvas, () => mcpBridge?.notifyState(true))
 const compact = matchMedia("(max-width: 1100px)")
 const key = "smithers.patterns.draft.v1"
 let flow = templates.review(), restored = false
@@ -40,6 +43,7 @@ try {
 } catch {
   $("#saved").textContent = "Draft unavailable"
 }
+const variants = variantsFor(flow, restored)
 let selected = !compact.matches && !restored ? flow.steps[0] : null
 let view, target, moving, noticeTimer, gesture, openGuide, mcpBridge
 let mcpClient = "claude"
@@ -63,9 +67,16 @@ function notify(message, sticky = false) {
   if (!sticky) noticeTimer = setTimeout(() => { $("#notice").hidden = true }, 3800)
 }
 
-function persist() {
+function showDraftStatus() {
+  const { dirty } = variants.summary(flow)
+  $("#saved").innerHTML = icon("check", 15) + (dirty ? "Draft saved" : "Saved locally")
+  $("#saved").title = dirty ? "Use Templates to save changes to this variant or fork a new one." : ""
+}
+
+function persist(edited = true) {
   try {
     localStorage.setItem(key, JSON.stringify(flow))
+    variants.remember(flow, edited)
     // Reload the edited draft instead of replaying the original link.
     if (/^#(flow|pattern)=/.test(location.hash) || location.search.includes("pattern=")) {
       const url = new URL(location.href)
@@ -73,7 +84,7 @@ function persist() {
       url.searchParams.delete("pattern")
       window.history.replaceState(window.history.state, "", url)
     }
-    $("#saved").innerHTML = icon("check", 15) + "Saved locally"
+    showDraftStatus()
   } catch {
     $("#saved").textContent = "Unsaved"
     notify("Local storage unavailable. Save a draft from Templates.")
@@ -83,21 +94,26 @@ function persist() {
   mcpBridge?.notifyState()
 }
 
-function checkpoint(field, snapshot) {
+function checkpoint(field, snapshot, context = variants.context) {
   if (!field || field !== lastField) {
-    past.push(snapshot ?? JSON.stringify(flow))
+    past.push({ raw: snapshot ?? JSON.stringify(flow), context })
     if (past.length > 80) past.shift()
   }
   lastField = field
   future.length = 0
 }
 
-function history(from, to) {
+function history(from, to, viaAgent = false) {
   if (!from.length) return
-  to.push(JSON.stringify(flow))
+  if (viaAgent && from.at(-1).context.family !== variants.context.family) {
+    throw new Error("Only the person using this tab can switch workflow families through history.")
+  }
+  to.push({ raw: JSON.stringify(flow), context: variants.context })
   lastField = null
-  flow = readDraft(from.pop())
-  update(null)
+  const { raw, context } = from.pop()
+  flow = readDraft(raw)
+  variants.context = context
+  update(null, true, false)
 }
 
 function camera() {
@@ -131,6 +147,7 @@ function paint(refresh = true) {
   $('[data-action="skill-settings"]').classList.toggle("configured", !!flow.skill)
   view = draw(flow, selected, canvas.clientWidth < 580)
   world.innerHTML = view.html
+  agent.paint(view.nodes)
   if (refresh) highlight(flow, selected, view.nodes)
   $("#count").textContent = view.nodes.length + (view.nodes.length === 1 ? " block" : " blocks")
   if ($("#name").value !== flow.name) $("#name").value = flow.name
@@ -148,10 +165,10 @@ function select(step) {
   mcpBridge?.notifyState()
 }
 
-function update(step, refit = true) {
+function update(step, refit = true, edited = true) {
   paint(false)
   select(step)
-  persist()
+  persist(edited)
   if (refit) fit()
 }
 
@@ -199,11 +216,40 @@ function changeTrigger(kind) {
   add(block(kind))
 }
 
-function load(next) {
+function load(next, context = originFor(next)) {
   checkpoint()
+  variants.context = context
   flow = next
-  update(null)
+  update(null, true, false)
   notify("Flow opened. Undo restores your previous draft.")
+}
+
+function manageVariant(action, args, local = false) {
+  if (action === "open_variant") {
+    const saved = variants.open(args.variantId, local)
+    load(saved.flow, saved.context)
+  } else {
+    const previous = variants.context
+    const name = variants.save(flow, action === "save_variant", args.variantName)
+    if (previous.currentId !== variants.context.currentId) checkpoint(null, undefined, previous)
+    lastField = null
+    persist(false)
+    notify("Saved locally · " + name)
+  }
+  if (popup.open && popup.querySelector(".variant-panel")) popup.close()
+}
+
+function variantAction(action) {
+  return () => {
+    try {
+      manageVariant(action, {
+        variantName: $("#variant-name").value.trim() || undefined,
+        variantId: $("#variant-list")?.value
+      }, true)
+    } catch (error) {
+      $(".variant-panel [role=alert]").textContent = error.message
+    }
+  }
 }
 
 function reportIssue(issue) {
@@ -238,6 +284,7 @@ function openConnectDialog() {
 
 function refreshConnectDialog(state = mcpBridge?.getState()) {
   if (!state) return
+  agent.connected(state.agentConnected)
   const btn = $('[data-action="connect"]')
   if (btn) {
     btn.classList.toggle("primary", !state.agentConnected)
@@ -307,7 +354,10 @@ const actions = {
   reset: () => zoom(1),
   fit,
   new: () => load(templates.blank()),
-  templates: () => modal(templatePanel()),
+  templates: () => modal(templatePanel(variants.panel(flow))),
+  "save-current": variantAction("save_current"),
+  "fork-variant": variantAction("save_variant"),
+  "open-variant": variantAction("open_variant"),
   guide: () => browse(after(selected)),
   patterns: () => browse(target, true),
   extend: () => {
@@ -358,7 +408,7 @@ document.addEventListener("click", event => {
     if (pattern === "link") return files.copyPattern(card, el)
     const draft = patternFlow(card)
     $("#guide").close()
-    if (pattern === "open") return load(draft)
+    if (pattern === "open") return load(draft, originFor(draft, true))
     return add(draft.steps, target)
   }
   if (kind) {
@@ -384,7 +434,8 @@ document.addEventListener("click", event => {
   }
   if (action.startsWith("template-")) {
     popup.close()
-    return load(templates[action.slice(9)]())
+    const next = templates[action.slice(9)]()
+    return load(next, originFor(next, action !== "template-blank"))
   }
   if (action.startsWith("mcp-client-")) {
     mcpClient = action.slice(11)
@@ -625,6 +676,9 @@ function activeDialogName() {
     if (popup.classList.contains("connect")) return "connect"
     if (popup.classList.contains("picker")) return "picker"
     if (popup.classList.contains("preview")) return popup.querySelector('[data-action="trigger"].current') ? "trigger" : "preview"
+    for (const panel of ["skill-panel", "import-panel", "link-panel"]) {
+      if (popup.classList.contains(panel)) return panel
+    }
     return "templates"
   }
   return "none"
@@ -637,13 +691,14 @@ function playbackSnapshot() {
   const waitingPrompts = [...dialog.querySelectorAll("#trace .question")].map((el, index) => ({
     index,
     message: el.querySelector("p")?.textContent ?? "",
-    needsText: Boolean(el.querySelector("textarea")),
+    requiresHuman: !el.dataset.agentAnswer,
+    needsText: el.dataset.agentAnswer === "text",
     choices: [...el.querySelectorAll("button")].map(btn => btn.textContent ?? "")
   }))
   const trace = [...dialog.querySelectorAll("#trace details")].map(el => ({
     name: el.querySelector("summary b")?.textContent ?? "",
     status: el.dataset.status ?? "",
-    output: el.querySelector("div")?.textContent ?? ""
+    expanded: el.open
   }))
   return { open: true, status, waitingPrompts, trace }
 }
@@ -654,6 +709,11 @@ function getStudioState() {
     ...summarizeFlow(flow, selectedIndex !== null && selectedIndex >= 0 ? selectedIndex : null),
     ui: {
       dialog: activeDialogName(),
+      variants: variants.summary(flow),
+      agent: agent.state(view.nodes),
+      guide: guideView($("#guide"), cards),
+      inspector: inspector.hidden ? null : { nodeIndex: selectedIndex, field: inspector.contains(document.activeElement) ? document.activeElement.dataset.field ?? null : null },
+      visibleNodes: view.nodes.flatMap(({ x, y }, i) => x * scale + tx >= 0 && x * scale + tx <= canvas.clientWidth && y * scale + ty >= 0 && y * scale + ty <= canvas.clientHeight ? [i] : []),
       camera: { scale, tx, ty },
       canUndo: past.length > 0,
       canRedo: future.length > 0,
@@ -663,10 +723,37 @@ function getStudioState() {
   }
 }
 
-const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+// Resolve when the runner reaches a decision or settles. A slow run still returns
+// its actual in-progress state within the browser command deadline.
+function waitForPlayback() {
+  const dialog = $("#playback")
+  return new Promise(resolve => {
+    const observer = new MutationObserver(check)
+    const timeout = setTimeout(finish, 1800)
+    function finish() {
+      clearTimeout(timeout)
+      observer.disconnect()
+      resolve()
+    }
+    function check() {
+      if (!dialog.open || dialog.querySelector("#stop-run")?.hidden || dialog.querySelector("#trace .question")) finish()
+    }
+    observer.observe(dialog, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] })
+    check()
+  })
+}
 
 async function executeStudioCommand(command, args = {}) {
   if (command === "get_studio_state") return getStudioState()
+
+  agent.check()
+  const action = command === "ui_control" ? args.action : command
+  if (action !== "point_at") {
+    if (document.activeElement?.matches("#name, #variant-name, #inspector input, #inspector textarea") && !["notify", "zoom", "pan"].includes(action)) {
+      throw new Error("The person is editing a field. Wait for them to finish.")
+    }
+    agent.action(String(action).replaceAll("_", " "))
+  }
 
   if (command === "set_workflow") {
     const next = normalizeFlow(args.flow)
@@ -688,6 +775,7 @@ async function executeStudioCommand(command, args = {}) {
   }
 
   if (Object.hasOwn(mutators, command)) {
+    const focusIndex = document.activeElement?.dataset.node
     const outcome = mutators[command]()
     checkpoint()
     flow = outcome.flow
@@ -695,13 +783,22 @@ async function executeStudioCommand(command, args = {}) {
     const nextSelected = outcome.selectedNodeIndex !== null ? (view.nodes[outcome.selectedNodeIndex]?.step ?? null) : null
     select(nextSelected)
     persist()
-    fit()
+    if (focusIndex != null) world.querySelector('[data-node="' + focusIndex + '"]')?.focus({ preventScroll: true })
+    else if (!zoomViewport) fit()
     return { ...getStudioState(), ...outcome.meta }
   }
 
   if (command === "ui_control") {
     const act = args.action
     switch (act) {
+      case "save_variant":
+      case "save_current":
+      case "open_variant":
+        manageVariant(act, args)
+        return getStudioState()
+      case "point_at":
+        agent.point(view.nodes, args.nodeIndex, args.message)
+        return getStudioState()
       case "select_block": {
         if (args.nodeIndex === null || args.nodeIndex === undefined) {
           select(null)
@@ -715,12 +812,12 @@ async function executeStudioCommand(command, args = {}) {
       }
       case "undo": {
         if (!past.length) throw new Error("Nothing to undo.")
-        history(past, future)
+        history(past, future, true)
         return getStudioState()
       }
       case "redo": {
         if (!future.length) throw new Error("Nothing to redo.")
-        history(future, past)
+        history(future, past, true)
         return getStudioState()
       }
       case "zoom": {
@@ -745,13 +842,14 @@ async function executeStudioCommand(command, args = {}) {
         return getStudioState()
       }
       case "open_dialog": {
+        if (args.dialog === "connect") throw new Error("The person opens private connection settings from the toolbar.")
         document.querySelectorAll("dialog[open]").forEach(d => d.close())
         const dialog = args.dialog
         if (dialog === "none") return getStudioState()
         if (dialog === "guide") {
           browse(after(selected))
           if (typeof args.category === "string") {
-            const btn = document.querySelector(`#guide .filter[data-filter="${args.category}"]`)
+            const btn = [...document.querySelectorAll("#guide [data-filter]")].find(el => el.dataset.filter === args.category)
             btn?.click()
           }
           if (typeof args.search === "string") {
@@ -787,10 +885,6 @@ async function executeStudioCommand(command, args = {}) {
           actions.play()
           return getStudioState()
         }
-        if (dialog === "connect") {
-          openConnectDialog()
-          return getStudioState()
-        }
         throw new Error(`Unknown dialog "${dialog}".`)
       }
       case "search_library": {
@@ -817,40 +911,45 @@ async function executeStudioCommand(command, args = {}) {
         const manualBox = $("#playback #manual-paths")
         if (manualBox) manualBox.checked = args.manualPaths !== false
         $("#playback #start-run").click()
-        await wait(150)
+        await waitForPlayback()
         return getStudioState()
       }
       case "stop_run": {
         const stopBtn = $("#playback #stop-run")
         if (!stopBtn || stopBtn.hidden) throw new Error("No workflow run is currently active.")
         stopBtn.click()
-        await wait(60)
+        await waitForPlayback()
         return getStudioState()
       }
       case "answer_run_prompt": {
         const question = $("#playback #trace .question")
         if (!question) throw new Error("No workflow prompt is currently waiting for input.")
+        if (!question.dataset.agentAnswer) {
+          throw new Error("This prompt requires a human decision in the run panel.")
+        }
         const area = question.querySelector("textarea")
+        const buttons = [...question.querySelectorAll("button")]
+        let targetBtn
+        if (args.choice === undefined && area && buttons.length === 1) {
+          targetBtn = buttons[0]
+        } else if (Number.isInteger(args.choice) && buttons[args.choice]) {
+          targetBtn = buttons[args.choice]
+        } else if (typeof args.choice === "string" && args.choice.trim()) {
+          const wanted = args.choice.trim().toLowerCase()
+          const matches = buttons.filter(b => b.textContent.trim().toLowerCase() === wanted)
+          if (matches.length === 1) targetBtn = matches[0]
+        }
+        if (!targetBtn) {
+          throw new Error(`Provide a valid choice index or unique label. Available: ${buttons.map(b => b.textContent).join(", ")}.`)
+        }
         if (area) {
           if (typeof args.value !== "string" || !args.value.trim()) {
             throw new Error("Provide a non-empty value for the waiting tool prompt.")
           }
           area.value = args.value
         }
-        const buttons = [...question.querySelectorAll("button")]
-        let targetBtn = buttons[0]
-        if (typeof args.choice === "number") {
-          if (!buttons[args.choice]) throw new Error(`Invalid choice index ${args.choice}.`)
-          targetBtn = buttons[args.choice]
-        } else if (typeof args.choice === "string") {
-          const wanted = args.choice.trim().toLowerCase()
-          targetBtn = buttons.find(b => (b.textContent ?? "").trim().toLowerCase() === wanted)
-          if (!targetBtn) {
-            throw new Error(`Unknown choice "${args.choice}". Available: ${buttons.map(b => b.textContent).join(", ")}.`)
-          }
-        }
         targetBtn.click()
-        await wait(150)
+        await waitForPlayback()
         return getStudioState()
       }
       default:
@@ -863,18 +962,25 @@ async function executeStudioCommand(command, args = {}) {
 
 connect(() => ({ flow, selected, nodes: view.nodes }), checkpoint, update, notify)
 $("#palette").innerHTML = palette()
-if (restored) $("#saved").innerHTML = icon("check", 15) + "Saved locally"
+if (restored) showDraftStatus()
 paint()
 select(selected)
 mcpBridge = createMcpBridge({
   getState: getStudioState,
+  restorePause(paused) { agent.setPaused(paused) },
+  keepLocalFlow(agentFlow) {
+    checkpoint(null, JSON.stringify(agentFlow), originFor(agentFlow))
+    persist(false)
+    notify("Kept this draft. Undo restores the agent’s version.")
+  },
   applySyncedFlow(nextFlow, nextSelectedIndex) {
     checkpoint()
+    variants.context = originFor(nextFlow)
     flow = readDraft(JSON.stringify(nextFlow))
     paint(false)
     const targetStep = nextSelectedIndex !== null ? (view.nodes[nextSelectedIndex]?.step ?? null) : null
     select(targetStep)
-    persist()
+    persist(false)
     fit()
     notify("Connected to agent session. Undo restores your previous draft.")
   },
@@ -898,6 +1004,7 @@ async function openLink() {
     cancelMove()
     checkpoint()
     flow = linked.flow
+    variants.context = originFor(flow, linked.source === "pattern")
     // A visit alone should never overwrite the local draft. Edits save as usual.
     paint(false)
     select(null)

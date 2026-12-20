@@ -359,6 +359,64 @@ test("session API enforces same-origin, bearer auth, token rotation, revocation,
   assert.equal(badToken.status, 401)
 })
 
+test("reconnect replays offline agent edits until acknowledged and flags divergent drafts", async () => {
+  const { namespace, sessions } = createMemorySessionNamespace()
+  const env = { PATTERNS_SESSIONS: namespace }
+  const { payload } = await callTool(env, "create_studio_session", { template: "blank" })
+  const { core } = sessions.get(payload.sessionId)
+  const token = new URL(payload.studioUrl).hash.slice("#claim=".length)
+  const agent = (command, args) => callTool(env, command, args, { token: payload.mcpToken })
+  const original = (await core.loadRecord()).flow
+  const local = { ...original, name: "Local draft" }
+  const messages = []
+  const tab = { send: raw => messages.push(JSON.parse(raw)) }
+  const send = msg => core.handleSocketMessage(tab, JSON.stringify(msg))
+  async function reconnect(flow, claim = false) {
+    await send({ type: "auth", token, claim, preferSession: claim, state: { flow } })
+    return messages.shift()
+  }
+  const accept = (flow, syncVersion) => send({ type: "state", state: { flow }, syncVersion })
+
+  const first = await reconnect(local, true)
+  assert.deepEqual(first.syncFlow, original)
+  assert.equal(first.syncConflict, false)
+  await accept(original, first.syncVersion)
+
+  await agent("rename_workflow", { name: "Agent draft" })
+  await agent("ui_control", { action: "select_block", nodeIndex: 0 })
+  const ready = await reconnect(original)
+  assert.equal(ready.syncFlow.name, "Agent draft")
+  assert.equal(ready.syncSelectedNodeIndex, 0)
+  assert.equal(ready.syncConflict, false)
+  // Dropped ready frame and a stale camera update must not consume the edit.
+  await accept(original)
+  assert.deepEqual(await reconnect(original), ready)
+  const conflict = await reconnect(local)
+  assert.equal(conflict.syncConflict, true)
+  assert.deepEqual(conflict.syncFlow, ready.syncFlow)
+  await accept(local, conflict.syncVersion)
+  assert.equal((await core.loadRecord()).flow.name, "Local draft")
+  assert.equal((await reconnect(local)).syncFlow, undefined)
+
+  await agent("rename_workflow", { name: "Agent update" })
+  const update = await reconnect(local)
+  assert.equal(update.syncConflict, false)
+  await accept(update.syncFlow, update.syncVersion)
+  assert.equal((await reconnect(update.syncFlow)).syncFlow, undefined)
+  // An offline selection by itself never reverts edits in the tab.
+  await agent("ui_control", { action: "select_block", nodeIndex: 0 })
+  assert.equal((await reconnect(local)).syncFlow, undefined)
+  assert.deepEqual((await core.loadRecord()).flow, local)
+  await send({ type: "state", state: { flow: local, ui: { agent: { paused: true } } } })
+  assert.equal((await agent("get_studio_state", {})).payload.ui.agent.paused, true)
+  const denied = await agent("rename_workflow", { name: "Blocked while offline" })
+  assert.equal(denied.isError, true)
+  assert.match(denied.payload.message, /taken over/)
+  assert.deepEqual((await core.loadRecord()).flow, local)
+  await send({ type: "state", state: { flow: local, ui: { agent: { paused: false } } } })
+  assert.equal((await agent("rename_workflow", { name: "Resumed" })).isError, false)
+})
+
 test("code mode composes custom nested drafts in an isolated, bounded realm", async () => {
   const code = `
     const roles = ["Legal", "Finance", "Operations"]

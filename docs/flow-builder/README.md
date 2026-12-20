@@ -20,4 +20,6 @@ The first useful moment is a result the person recognizes as relevant to their w
 
 The editor already supports a live agent session, manual editing, pattern insertion, simulated runs, model responses and step inspection. Some examples have installed programs. That count measures browser readiness only. A chosen trigger, exported skill or live editor connection alone does not activate a schedule, grant access to a service or make the user's local tools available to Smithers.
 
-Connection-first entry, personalized suggestions, synchronized pointing, consistent cloud connector coverage, persistent step histories and creating evaluations from results below are product requirements. Use the guides for current availability. Do not present a planned path as an available control.
+The live editor also supports a separate agent pointer, takeover and named variants stored in this browser. See the [agent behavior evals](../../apps/patterns-site/evals/README.md) and [reproducible product tour](../../apps/patterns-site/tour/README.md).
+
+Connection-first entry, personalized suggestions, broad cloud connector coverage, persistent step histories and creating evaluations from results below are product requirements. Use the guides for current availability. Do not present a planned path as an available control.
