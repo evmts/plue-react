@@ -148,9 +148,13 @@ export const readBlob = async (
  * @category artifacts
  * @since 1.0.0
  */
-export const hasFile = async (cas: string, digest: string): Promise<boolean> => {
+export const hasFile = async (
+  cas: string,
+  digest: string,
+  maximumBytes = Number.MAX_SAFE_INTEGER
+): Promise<boolean> => {
   try {
-    const handle = await openBlob(cas, digest, Number.MAX_SAFE_INTEGER)
+    const handle = await openBlob(cas, digest, maximumBytes)
     try {
       const hashing = createHash("sha256")
       for await (const bytes of handle.createReadStream({ autoClose: false })) hashing.update(bytes)
@@ -168,11 +172,14 @@ export const hasFile = async (cas: string, digest: string): Promise<boolean> => 
 const publishBlob = async (
   cas: string,
   digest: string,
+  size: number,
   write: (handle: Fs.FileHandle) => Promise<void>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  rename = Fs.rename
 ): Promise<void> => {
   const temporary = Path.join(cas, digest + ".tmp-" + randomUUID())
   const handle = await Fs.open(temporary, "wx", 0o600)
+  let published = false
   try {
     try {
       await write(handle)
@@ -181,10 +188,19 @@ const publishBlob = async (
       await handle.close()
     }
     signal?.throwIfAborted()
-    await Fs.rename(temporary, Path.join(cas, digest))
-  } catch (cause) {
-    await Fs.rm(temporary, { force: true })
-    throw cause
+    try {
+      await rename(temporary, Path.join(cas, digest))
+      published = true
+    } catch (cause) {
+      // Windows can refuse replacement while a reader holds the winner open.
+      // Only a verified regular file can satisfy the competing publication.
+      if ((cause as NodeJS.ErrnoException).code !== "EPERM") throw cause
+      signal?.throwIfAborted()
+      if (!await hasFile(cas, digest, size)) throw cause
+      signal?.throwIfAborted()
+    }
+  } finally {
+    if (!published) await Fs.rm(temporary, { force: true })
   }
 }
 
@@ -196,13 +212,14 @@ export const writeBlob = async (
   cas: string,
   digest: string,
   bytes: Uint8Array,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  rename = Fs.rename
 ): Promise<void> => {
   if (!hex.test(digest) || bytes.byteLength > chunkBytes || hash(bytes) !== digest) {
     throw new CasArtifactInvalid({ message: "CAS artifact failed verification" })
   }
   await Fs.mkdir(cas, { recursive: true })
-  await publishBlob(cas, digest, (handle) => handle.writeFile(bytes), signal)
+  await publishBlob(cas, digest, bytes.byteLength, (handle) => handle.writeFile(bytes), signal, rename)
 }
 
 const decodeIndex = (bytes: Uint8Array): ChunkIndex => {
@@ -519,7 +536,7 @@ export const hydrate = async (
   if (!fetchedChunks) return false
 
   return visitAll(indexes, limit, async ([digest, index]) => {
-    await publishBlob(cas, digest, async (handle) => {
+    await publishBlob(cas, digest, index.size, async (handle) => {
       const whole = createHash("sha256")
       for (const chunk of index.chunks) {
         // readBlob verifies the chunk's SHA-256 again; a chunk replaced on

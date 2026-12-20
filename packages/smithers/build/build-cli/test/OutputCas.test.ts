@@ -61,6 +61,45 @@ describe("bounded output CAS", () => {
     expect(await hasFile(cas, digest)).toBe(false)
     await expect(readBlob(cas, digest)).rejects.toThrow("regular file")
   })
+  it("accepts a competing verified writer when Windows refuses to replace an open blob", async () => {
+    const cas = await fresh(), bytes = Buffer.from("hello"), digest = hash(bytes)
+    const refused = Object.assign(new Error("destination in use"), { code: "EPERM" })
+    const race: typeof Fs.rename = async () => {
+      await writeBlob(cas, digest, bytes)
+      throw refused
+    }
+    await writeBlob(cas, digest, bytes, new AbortController().signal, race)
+    expect(await readBlob(cas, digest)).toEqual(bytes)
+    expect(await Fs.readdir(cas)).toEqual([digest])
+
+    // A matching destination never excuses unrelated I/O errors or cancellation.
+    const io = Object.assign(new Error("I/O failure"), { code: "EIO" })
+    await expect(writeBlob(cas, digest, bytes, undefined, async () => {
+      throw io
+    })).rejects.toBe(io)
+    const controller = new AbortController()
+    await expect(writeBlob(cas, digest, bytes, controller.signal, async () => {
+      controller.abort(new Error("cancelled"))
+      throw refused
+    })).rejects.toThrow("cancelled")
+
+    const destination = Path.join(cas, digest)
+    const blocked = () =>
+      writeBlob(cas, digest, bytes, undefined, async () => {
+        throw refused
+      })
+    await Fs.writeFile(destination, "wrong")
+    await expect(blocked()).rejects.toBe(refused)
+    await Fs.writeFile(destination, "oversized")
+    await expect(blocked()).rejects.toBe(refused)
+    await Fs.unlink(destination)
+    await expect(blocked()).rejects.toBe(refused)
+    expect(await Fs.readdir(cas)).toEqual([])
+    await Fs.writeFile(Path.join(cas, "other"), bytes)
+    await Fs.symlink("other", destination)
+    await expect(blocked()).rejects.toBe(refused)
+    expect((await Fs.lstat(destination)).isSymbolicLink()).toBe(true)
+  })
   it("removes aborted and failed publication temporaries", async () => {
     const cas = await fresh(), bytes = Buffer.from("hello"), digest = hash(bytes)
     await expect(writeBlob(cas, digest, bytes, AbortSignal.abort(new Error("cancelled")))).rejects.toThrow("cancelled")
