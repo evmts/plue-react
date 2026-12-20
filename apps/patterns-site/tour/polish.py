@@ -19,9 +19,9 @@ for group in [
         k = s["key"]
         if k == "read":
             s["speech"] = (
-                "Can this review catch a broken subtotal before anyone posts a comment on GitHub? Let’s find out in Smithers Flows. Read from the orange trigger to the purple reviewer. The blue question decides which green response to draft."
+                "Choose your coding agent to get a recommendation, browse patterns, or explore a sample. Let’s check a pull request before posting anything on GitHub. Read from the orange trigger to the purple reviewer. The blue question decides which green response to draft."
             )
-            for shot, v in zip(s["shots"], [7.7, 1.1, 1.0, 1.1, 1.1, 1.0, 1.8]):
+            for shot, v in zip(s["shots"], [4.2, 1.5, 3.9, 1.1, 1.0, 1.1, 1.1, 1.0, 1.8]):
                 shot["w"] = v
         if k == "manual-path":
             s["speech"] = (

@@ -7,6 +7,8 @@ require("./rec.cjs")(async () => {
         "Follow a pull request from trigger to draft feedback",
         "Start with a very concrete question. Can this review catch a broken subtotal without posting anything to GitHub? In Smithers Flows, read from the orange trigger down through the purple reviewer. The blue question chooses which green answer to draft."
       )
+      await snap(act("pair-claude"), 3)
+      await c(btn("Explore the sample"))
       await snap(node(0), 1.1)
       await c(node(1))
       await snap(field("text"))
@@ -414,7 +416,10 @@ require("./rec.cjs")(async () => {
   for (let k of process.argv.slice(2)) {
     groupStart(k)
     await go()
-    await p.evaluate(() => localStorage.clear())
+    await p.evaluate((intro) => {
+      localStorage.clear()
+      if (!intro) localStorage.setItem("smithers.flows.welcome.v1", "seen")
+    }, k === "intro")
     await go()
     await sections[k]()
   }

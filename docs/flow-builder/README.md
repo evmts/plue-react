@@ -27,4 +27,6 @@ The live editor also supports a separate agent pointer, takeover and named varia
 
 **Export skill** opens **Add to project**. The editor, command line and MCP can produce the same prompt. The receiving agent performs the project changes. The [connector action guide](../../packages/smithers/agent/integrations/docs/guides/connectors.md) covers the first operation for each of fifty services. Hosts supply authorized connections. Listing an action does not establish live access.
 
-Connection-first entry, personalized suggestions, automatic agent selection in the editor, monitoring a remote run on the canvas, persistent step histories and creating evaluations from results are product goals. Check the guides for current availability.
+On a first visit, choose an agent, browse Patterns or explore the sample. After pairing through that welcome screen, the first live agent request opens Patterns. The prompt asks for a relevant suggestion or a question about recurring work.
+
+Reliable personalized suggestions, automatic agent selection in the editor, monitoring a remote run on the canvas, persistent step histories and creating evaluations from results are product goals. Check the guides for current availability.

@@ -179,7 +179,7 @@ const HEADLESS_TOOLS = [
   },
   {
     name: "export_skill",
-    description: "Export skill instructions and a trigger description, or request a project installation prompt. This never installs or runs anything.",
+    description: "Return skill and trigger data privately. Show project handoffs with ui_control open_dialog prompt. No install or run.",
     inputSchema: {
       type: "object",
       properties: {
@@ -387,7 +387,7 @@ const SESSION_TOOLS = [
   },
   {
     name: "ui_control",
-    description: "Control the shared canvas. Explain with point_at (keeps selection). Show recommendations with open_dialog guide and search. Respect takeover. Show project handoffs with open_dialog prompt.",
+    description: "Control the shared canvas. Explain with point_at (keeps selection). Show recommendations with open_dialog guide and search. Respect takeover.",
     inputSchema: {
       type: "object",
       required: ["action"],
@@ -426,7 +426,7 @@ const SESSION_TOOLS = [
         dialog: {
           type: "string",
           enum: ["guide", "templates", "composer", "prompt", "preview", "install", "typescript", "trigger", "playback", "none"],
-          description: "For open_dialog."
+          description: "preview = installable skill instructions (SKILL.md), install = commands, prompt = project handoff."
         },
         search: { type: "string", description: "For open_dialog 'guide': prefill the pattern search box." },
         category: { type: "string", enum: ["all", "primitive", "composite", "recipe"], description: "For open_dialog 'guide': activate a category filter." },

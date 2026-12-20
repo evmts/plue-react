@@ -208,9 +208,9 @@ require("./rec.cjs")(async () => {
         "session",
         "Pair a live session",
         "Claude Code, Antigravity, Codex, Cursor and HTTP",
-        "Here the actual session bridge runs locally. Choose a client and find the copy button. In a live session that prompt contains a private token. Only share it with a trusted client. Watch the connection indicator change when the local client reads the studio state."
+        "Here the actual session bridge runs locally. Choose a client and find the copy button. In a live session that prompt contains a private token. Only share it with a trusted client. When the agent first reads the canvas, Patterns opens. The agent can now recommend a recurring task."
       )
-      await a("connect")
+      await a("pair-claude")
       await p.waitForSelector(".mcp-status.live")
       for (let k of ["agy", "codex", "cursor", "http", "claude"]) await a("mcp-client-" + k)
       await snap(".mcp-status")
@@ -223,6 +223,8 @@ require("./rec.cjs")(async () => {
         await wait(240)
       }
       await tool("get_studio_state")
+      await snap("#guide #search", 2)
+      await esc()
       await snap(act("connect"), 1.5)
       chapter(
         "remote",

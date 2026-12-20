@@ -10,6 +10,12 @@ async function start() {
     permissions: ["clipboard-read", "clipboard-write"],
     colorScheme: "light"
   })
+  // Returning visits start on the canvas. Record first visits in the intro and live pairing chapters.
+  if (!process.argv[1].endsWith("/editor.cjs")) {
+    await p.addInitScript((pair) => {
+      if (!pair || location.hostname === "flows.smithers.sh") localStorage.setItem("smithers.flows.welcome.v1", "seen")
+    }, process.argv[2] === "mcp")
+  }
   p.setDefaultTimeout(10000)
   p.on("pageerror", (e) => {
     console.error("Page error", e.message)

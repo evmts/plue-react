@@ -2,7 +2,7 @@ import { companion, guideView } from "./companion.mjs"
 import { compose } from "./composer.mjs"
 import { openRun } from "./playback.mjs"
 import { addInput, bindings, connect, editInput, highlight } from "./connections.mjs"
-import { connectPanel, createMcpBridge } from "./mcp-bridge.mjs"
+import { connectPanel, createMcpBridge, welcomePanel } from "./mcp-bridge.mjs"
 import { download, skillFiles } from "./skill-io.mjs"
 import { readUrlFlow } from "./share.mjs"
 import { originFor, variantsFor } from "./variants.mjs"
@@ -46,7 +46,7 @@ try {
 const variants = variantsFor(flow, restored)
 let selected = !compact.matches && !restored ? flow.steps[0] : null
 let view, target, moving, noticeTimer, gesture, openGuide, mcpBridge
-let mcpClient = "claude"
+let mcpClient = "claude", pairing = false
 let scale = 1, tx = 0, ty = 0, lastField
 const past = [], future = []
 
@@ -278,7 +278,7 @@ function browse(slot, insertOnly = false) {
 }
 
 function openConnectDialog() {
-  modal(connectPanel(mcpBridge.getState(), mcpClient), "connect")
+  modal(connectPanel(mcpBridge.getState(), mcpClient, pairing), "connect")
   void mcpBridge.ensureSession()
 }
 
@@ -293,8 +293,13 @@ function refreshConnectDialog(state = mcpBridge?.getState()) {
     btn.setAttribute("aria-label", btn.title)
   }
   if (popup.open && popup.classList.contains("connect")) {
+    if (pairing && state.agentConnected) {
+      pairing = false
+      browse(after(selected))
+      return
+    }
     const focusedAction = document.activeElement?.dataset.action
-    popup.innerHTML = connectPanel(state, mcpClient)
+    popup.innerHTML = connectPanel(state, mcpClient, pairing)
     if (focusedAction) popup.querySelector(`[data-action="${focusedAction}"]`)?.focus()
   }
 }
@@ -436,6 +441,12 @@ document.addEventListener("click", event => {
     popup.close()
     const next = templates[action.slice(9)]()
     return load(next, originFor(next, action !== "template-blank"))
+  }
+  if (action.startsWith("pair-") && popup.classList.contains("welcome")) {
+    pairing = true
+    mcpClient = action.slice(5)
+    popup.addEventListener("close", () => { pairing = false }, { once: true })
+    return openConnectDialog()
   }
   if (action.startsWith("mcp-client-")) {
     mcpClient = action.slice(11)
@@ -1016,6 +1027,17 @@ async function openLink() {
   } catch {
     notify("Couldn’t open this flow link.")
   }
+}
+// A new visit never sends the draft anywhere until the person chooses an agent.
+// Keep deep links, restored sessions and returning editors in their existing context.
+if (!restored && !location.search && !location.hash && !mcpBridge.getState().session) {
+  const seen = "smithers.flows.welcome.v1"
+  try {
+    if (!localStorage.getItem(seen)) {
+      modal(welcomePanel(), "connect welcome")
+      localStorage.setItem(seen, "seen")
+    }
+  } catch { /* The canvas also works without persistent storage. */ }
 }
 window.addEventListener("hashchange", openLink)
 openLink()

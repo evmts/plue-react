@@ -1,10 +1,12 @@
 # Build a workflow in Smithers Flows
 
-This guide describes the available editor. For the planned connection-first experience, see the [Flows product journey](../../../../docs/flow-builder/product.md).
+This guide describes the available editor. For the wider product direction, see the [Flows product journey](../../../../docs/flow-builder/product.md).
 
 ## Start with your agent
 
-Open [Smithers Flows](https://flows.smithers.sh/), select **Connect MCP**, choose the client and copy the prompt into the agent you trust. Keep the prompt private. Have the agent confirm the open flow. Ask it to suggest a pattern for a recurring job and explain the input, decisions and required services before editing or running. Use **Patterns** to choose one yourself. The connection alone does not register events or grant GitHub access.
+On a first visit to [Smithers Flows](https://flows.smithers.sh/), choose your agent and copy the prompt into the client you trust. Patterns opens on its first live request. If you prefer to explore alone, choose **Browse patterns** or **Explore the sample**. Neither choice creates a session. Shared links and existing drafts open directly.
+
+Use **Connect MCP** on the toolbar to pair from the canvas. Keep the prompt private. Have the agent confirm the open flow. Ask it to suggest a pattern for a recurring job and explain the input, decisions and required services before editing or running. Use **Patterns** to choose one yourself. The connection alone does not register events or grant GitHub access.
 
 ## Start on the canvas
 

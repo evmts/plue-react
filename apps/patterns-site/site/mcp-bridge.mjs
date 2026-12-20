@@ -107,7 +107,18 @@ function readClaimFromLocation() {
   }
 }
 
-export function connectPanel(state, clientId = "claude") {
+export function welcomePanel() {
+  const choices = MCP_CLIENTS.map(({ id, label }) =>
+    `<button class="btn" data-action="pair-${id}">${esc(id === "http" ? "Other MCP client" : label)}${icon("plug")}</button>`
+  ).join("")
+  return `<div class="heading"><h2>Connect your agent</h2><button data-action="close" aria-label="Close">${icon("close")}</button></div>
+    <p class="mcp-instruction">Find a task you do often. Let your agent show you how it works, step by step.</p>
+    <p>Choose your agent, then copy a private prompt to share this canvas.</p>
+    <div class="agent-choices">${choices}</div>
+    <div class="foot"><button class="btn" data-action="guide">Browse patterns</button><button class="btn" data-action="close">Explore the sample</button></div>`
+}
+
+export function connectPanel(state, clientId = "claude", firstVisit = false) {
   const { status, session, error, agentConnected } = state
   const tabs = MCP_CLIENTS.map(({ id, label }) =>
     `<button class="${id === clientId ? "current" : ""}" data-action="mcp-client-${id}">${esc(label)}</button>`
@@ -141,7 +152,7 @@ export function connectPanel(state, clientId = "claude") {
 
   const { note, code } = mcpSnippet(clientId, location.origin, session)
   const prompt = session
-    ? `Connect to this Smithers Flows tab via MCP. Keep the token private. ${note}\n\n${code}\n\n${studioGuidance}`
+    ? `Connect to this Smithers Flows tab via MCP. Keep the token private. ${note}\n\n${code}\n\n${studioGuidance}${firstVisit ? " Recommend one recurring task from permitted context and show it in Patterns, or ask what I do often." : ""}`
     : `Set up the headless Smithers Flows MCP server. ${note}\n\n${code}\n\nCall list_patterns to confirm the connection.`
   return `${heading}
     <div class="tabs">${tabs}</div>

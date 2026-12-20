@@ -55,6 +55,7 @@ async function createPage(t, width = 1400) {
 
 async function open(t, width) {
   const page = await createPage(t, width)
+  await page.addInitScript(() => localStorage.setItem("smithers.flows.welcome.v1", "seen"))
   await page.goto(url)
   await page.waitForSelector("#world .node")
   return page

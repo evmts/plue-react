@@ -127,7 +127,7 @@ async function evaluate(c) {
   } catch (error) {
     return { passed:false, error: error.killed ? "timeout" : String(error.code ?? error.name), stage: proxy ? "agent" : "fixture" }
   } finally {
-    console.log(JSON.stringify({ case:c.id, actions:events.map(e => e.action + (e.index == null ? "" : "@" + e.index) + (e.ok ? "" : " failed")) }))
+    console.log(JSON.stringify({ case:c.id, actions:events.map(e => e.action + (e.action === "open_dialog" && ["preview","install","prompt","guide"].includes(e.dialog) ? "/" + e.dialog : "") + (e.index == null ? "" : "@" + e.index) + (e.ok ? "" : " failed")) }))
     proxy?.close()
     await page.close()
     await rm(dir,{recursive:true, force:true})

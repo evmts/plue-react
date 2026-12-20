@@ -1,3 +1,4 @@
+read|Choose a first step|Choose your agent to get a private connection prompt, browse Patterns or work directly with the example. Patterns opens after the first live agent request.
 read|Select a block|The inspector edits that block. Orange starts the flow, purple does work, amber pauses for approval, blue controls paths and green describes a result.
 read|Read the canvas|Connectors show execution order. Labeled paths rejoin below the group. The lower corner counts all blocks, including the trigger.
 read|Find related documentation|The wordmark opens Smithers. Learn about durable flows opens the engine guide. Pattern cards link to examples and references.

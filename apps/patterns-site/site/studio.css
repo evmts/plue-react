@@ -177,6 +177,11 @@ dialog {
 dialog::backdrop { background: #0b241840; backdrop-filter: blur(3px) }
 dialog.preview { width: 710px }
 dialog.connect { width: 540px }
+.welcome .agent-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(184px, 100%), 1fr)); gap: 8px; margin-block: 20px }
+.welcome .agent-choices .btn { justify-content: space-between; min-height: 42px }
+.welcome .agent-choices .btn:last-child { grid-column: 1 / -1 }
+.welcome .agent-choices svg { color: var(--accent) }
+.welcome .foot .btn { border: 0; color: var(--accent); box-shadow: none }
 dialog.picker { width: 330px }
 .options { gap: 9px }
 .options button { justify-content: flex-start; height: 45px; gap: 12px }
