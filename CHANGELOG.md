@@ -25,7 +25,7 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 <!-- commits:1.0.0-rc.29 -->
 
-324 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+325 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -39,6 +39,7 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 ### 🐛 Bug fixes
 
+- **build-cli:** retain failing test files in bounded live output ([6ba6d4065b](https://github.com/smithersai/smithers/commit/6ba6d4065b947039d2b73d2ce7290dacccca4ca8))
 - **swebench:** preserve patch capture refs across Git Bash cleanup ([5cad15e343](https://github.com/smithersai/smithers/commit/5cad15e343a1a5e9293dcac4b0d858f9ea22fc8f))
 - **sh:** preserve canary state across jobless cancellations and skipped probes ([f35313f5c7](https://github.com/smithersai/smithers/commit/f35313f5c7868a7da7f82eeca04e738631ae969a))
 - **ci:** verify exact Node prereleases without matching stable versions ([13d21f0bca](https://github.com/smithersai/smithers/commit/13d21f0bcad40066e3dba7c2b6514ac6d69faa22))
