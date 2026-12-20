@@ -25,10 +25,15 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 <!-- commits:1.0.0-rc.29 -->
 
-327 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+339 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **patterns-site:** guide first-time agent pairing into Patterns and distinguish project handoffs ([3ee9f2809f](https://github.com/smithersai/smithers/commit/3ee9f2809f257f83a3be568cac1e38706a4c8dd6))
+- **harness-detect:** select explicitly requested agents with subscription readiness evidence ([82320c6bf8](https://github.com/smithersai/smithers/commit/82320c6bf805d1f46848586529af81da80b01bf9))
+- **cli:** follow one durable flow start with the terminal UI ([9ecf38f928](https://github.com/smithersai/smithers/commit/9ecf38f928fc341cb0d054a55a680afe62188690))
+- **patterns-site:** share a reusable project install prompt across editor, MCP and CLI ([4c1d86efc9](https://github.com/smithersai/smithers/commit/4c1d86efc9345fe85a2d105b3f8b9ebda2b425fb))
+- **integrations:** expose fifty provider actions as durable workflows ([bd83e514a6](https://github.com/smithersai/smithers/commit/bd83e514a6e234addcd55f44e4c2714f22140f94))
 - **patterns-site:** share canvas guidance, preserve variants and replay agent journeys ([33ee881d1e](https://github.com/smithersai/smithers/commit/33ee881d1ea4ca701f4a8e608db26bd41b1ed74f))
 - **ci:** report uncovered functions, branches and statements by location ([d514a95337](https://github.com/smithersai/smithers/commit/d514a95337639d5144a2ac68e6547deec1403d4a))
 - **state:** verify all required CLI aliases from a single npm manifest ([cadbe987a9](https://github.com/smithersai/smithers/commit/cadbe987a94f84fc563f3e2c7b6a11819687acd3))
@@ -40,6 +45,8 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 ### 🐛 Bug fixes
 
+- **build-cli:** verify a competing cache writer on Windows rename refusal ([bc3fd4c163](https://github.com/smithersai/smithers/commit/bc3fd4c163a36e0b7a787991175ae99501ea61e3))
+- **integrations:** authorize stored connections and scoped targets before replay or dispatch ([a18030e8a0](https://github.com/smithersai/smithers/commit/a18030e8a0e9d9f4d312125e54657ead15170ad8))
 - **build-cli:** retain failing test files in bounded live output ([6ba6d4065b](https://github.com/smithersai/smithers/commit/6ba6d4065b947039d2b73d2ce7290dacccca4ca8))
 - **swebench:** preserve patch capture refs across Git Bash cleanup ([5cad15e343](https://github.com/smithersai/smithers/commit/5cad15e343a1a5e9293dcac4b0d858f9ea22fc8f))
 - **sh:** preserve canary state across jobless cancellations and skipped probes ([f35313f5c7](https://github.com/smithersai/smithers/commit/f35313f5c7868a7da7f82eeca04e738631ae969a))
@@ -76,6 +83,7 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 ### 📝 Documentation
 
+- **flow-builder:** describe agent connections, selection and project installation ([aeb4fdcf6f](https://github.com/smithersai/smithers/commit/aeb4fdcf6ffbeb4cb5be3678ea51ab13a83a218e))
 - **flow-builder:** specify fifty connector actions and acceptance cases ([f355366d0b](https://github.com/smithersai/smithers/commit/f355366d0b9dd46a13e508386b6e29405840ed78))
 - define agent-led Smithers Flows, shared runs and pattern discovery ([4905ba0418](https://github.com/smithersai/smithers/commit/4905ba04182336964d855ef386832c7c0b7efdb5))
 - **state:** format the multi-command registry example ([d57f4f680c](https://github.com/smithersai/smithers/commit/d57f4f680ce47f38a49f42ccec60a8fdc371d638))
@@ -89,6 +97,10 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 ### 📦 Other changes
 
+- **style(ci):** format the launcher guidance assertions for the drift gate ([70b79d0634](https://github.com/smithersai/smithers/commit/70b79d0634f8255c757920139cfaa855f5ebd427))
+- **test(build-infra):** separate guest shell paths from native sandbox fixture paths ([bb1d272dd0](https://github.com/smithersai/smithers/commit/bb1d272dd05298aaeafe890bba38303cd680cda9))
+- **test(patterns-site):** evaluate first visits from a real browser-issued agent connection ([0bd4eecd8a](https://github.com/smithersai/smithers/commit/0bd4eecd8ab2619b962d00508b1da3a7e90d8cd5))
+- **test(patterns-site):** verify proactive handoffs and respect canvas takeover ([ab5f2d7626](https://github.com/smithersai/smithers/commit/ab5f2d7626ffce725c60313dc2a315e68daddd0f))
 - **test(build-cli):** exercise declaration boundaries, fallback and upstream changes ([0af58eaa62](https://github.com/smithersai/smithers/commit/0af58eaa627073e0e26e865ccc6ee2d608fa4542))
 - **test(build-cli):** cover scoped cache hits, plugin reuse and partial CPU samples ([0c5c1c063b](https://github.com/smithersai/smithers/commit/0c5c1c063b404bd3b8a93e33d7dbac0385fe53de))
 - **test(targets):** make five build fixtures portable to Windows ([3f898b7fb9](https://github.com/smithersai/smithers/commit/3f898b7fb900f4c39b48ba42bb3b2cf364897068))
