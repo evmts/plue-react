@@ -18,6 +18,11 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 `CiToolchain.Node` release of `"26.4.0"` to `"26.15.1"`. Existing
 `Runtime.Node` declarations using `">=26.4.0"` remain valid.
 
+Factories can request hosted CI with `hostedCi: 1` when a push or pull
+request trigger runs `ci` from `.smithers/workflows/ci.ts`. Existing factories
+need no changes. The request does not grant access. Workspace installs now
+track local tarball overrides so replacing an archive invalidates the cache.
+
 <!-- commits:1.0.0-rc.29 -->
 
 317 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).

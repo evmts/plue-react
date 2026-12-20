@@ -56,7 +56,9 @@ describe("Smithers.Factory triggers", () => {
     const workflow = { ...row("ci", "ts"), path: ".smithers/workflows/ci.ts" }
     const text = Factory.renderProjection(Factory.Factory({ ...options, hostedCi: 1 }), [workflow])
     expect(Factory.parseProjection(text)).toMatchObject({ apiVersion: 1, hostedCi: 1 })
-    expect(Factory.renderProjection(Factory.Factory(options), [workflow])).not.toContain("hostedCi")
+    const local = Factory.renderProjection(Factory.Factory(options), [workflow])
+    expect(local).not.toContain("hostedCi")
+    expect(Factory.renderProjection(Factory.Factory({ ...options, hostedCi: undefined }), [workflow])).toBe(local)
     expect(() => Factory.Factory({ ...options, hostedCi: 2 as 1 })).toThrow()
     const unbound = Factory.Factory({ summary: "S.", hostedCi: 1 })
     expect(() => Factory.renderProjection(unbound, [workflow])).toThrow(/binding to ci/)
