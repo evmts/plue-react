@@ -1,5 +1,6 @@
 import * as Schema from "effect/Schema"
 import * as Issue from "effect/SchemaIssue"
+import * as NodePath from "node:path"
 import * as Vm from "node:vm"
 import { describe, expect, it } from "vitest"
 import * as Target from "../src/Target.ts"
@@ -60,8 +61,8 @@ describe("declaration diagnostics reject malformed issue data", () => {
       filename: "/virtual/PACKAGE.ts",
       lineOffset: -1
     })
-    expect(() => declare(make)).toThrow("ZeroLineProbe declaration at /virtual/PACKAGE.ts is invalid")
-    expect(() => declare(make)).toThrow("/virtual/PACKAGE.ts")
+    const location = NodePath.resolve("/virtual/PACKAGE.ts")
+    expect(() => declare(make)).toThrow(`ZeroLineProbe declaration at ${location} is invalid`)
   })
 })
 

@@ -794,7 +794,9 @@ describe("@smthrs/targets deep fuzz suite 2: Compose, ExecStage, SecretProxyTunn
     try {
       // Pure & host OS helpers
       const procs = await JobKeeper.processes()
-      expect(procs.size).toBeGreaterThan(0)
+      // Without a host uid, the keeper cannot attribute any process to this user.
+      if (process.getuid === undefined) expect(procs.size).toBe(0)
+      else expect(procs.get(process.pid)).toBe(process.ppid)
       const selfChildren = JobKeeper.childrenOf(process.pid)
       expect(Array.isArray(selfChildren)).toBe(true)
       const cmdLine = JobKeeper.commandLineOf(process.pid)

@@ -1030,21 +1030,33 @@ describe("@smthrs/targets Wave-9B: ToolBuild, SafeFs, GeneratedFile, Compose, In
         })
       ).toThrow(/not a regular file/)
 
-      // ExecStage.render & prepare cleanup on failure (lines 186-187, 207-222)
+      // Bubblewrap plans use slash-separated paths even when the fixture runs on Windows.
+      const stageRoot = root.split(NodePath.sep).join("/")
       const plan = {
-        argv: ["echo", "hi"],
-        cwd: root,
-        workspaceRoot: root,
-        reads: [f1],
-        writes: [] as ReadonlyArray<string>,
-        writeProtected: [] as ReadonlyArray<string>,
-        network: "none" as const,
-        mechanism: { _tag: "bubblewrap" as const, executable: "bwrap" },
-        tmp: root
-      } as never
+        cwd: stageRoot,
+        workspaceRoot: stageRoot,
+        reads: [f1.split(NodePath.sep).join("/")],
+        writes: [],
+        readDenies: [],
+        readOnly: [],
+        externalReads: [],
+        network: "none",
+        mechanism: { _tag: "bubblewrap", executable: "bwrap" },
+        tmp: stageRoot,
+        uid: process.getuid?.(),
+        gid: process.getgid?.()
+      } as const
+      // Observe cleanup directly without depending on a POSIX shell reaper.
+      const released: Array<string> = []
+      const io = {
+        ...ExecStage.liveIo,
+        reap: (holder: string) => () => {
+          released.push(holder)
+        }
+      }
       expect(() =>
         ExecStage.prepare(plan, {
-          ...ExecStage.liveIo,
+          ...io,
           link: () => {
             throw new Error("link boom")
           },
@@ -1052,18 +1064,26 @@ describe("@smthrs/targets Wave-9B: ToolBuild, SafeFs, GeneratedFile, Compose, In
             throw new Error("copy boom")
           }
         })
-      ).toThrow(/boom/)
+      ).toThrow(/copy boom/)
 
       const rendered = ExecStage.render(
         plan,
         (p) => ({
           argv: p.stage === undefined ? ["x".repeat(ExecStage.maximumCommandBytes + 10)] : ["echo", p.stage.directory]
-        })
+        }),
+        io
       )
-      expect(rendered.wrapped.argv[0]).toBe("echo")
-      rendered.prepared?.release()
+      try {
+        expect(rendered.wrapped.argv[0]).toBe("echo")
+        expect(rendered.prepared?.stage.files).toEqual(plan.reads)
+      } finally {
+        rendered.prepared?.release()
+      }
 
-      expect(() => ExecStage.render(plan, () => ({ argv: ["x".repeat(ExecStage.maximumCommandBytes + 10)] }))).toThrow()
+      const oversized = () => ({ argv: ["x".repeat(ExecStage.maximumCommandBytes + 10)] })
+      expect(() => ExecStage.render(plan, oversized, io)).toThrow()
+      expect(released).toHaveLength(3)
+      for (const holder of released) expect(NodeFs.existsSync(holder)).toBe(false)
     })
   })
 

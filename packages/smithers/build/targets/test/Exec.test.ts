@@ -620,8 +620,8 @@ describe("run", () => {
   })
 
   it("substitutes an outside cache directory as named, without the workspace check", async () => {
-    const climb = Array.from({ length: 64 }, () => "..").join("/")
-    const cacheDirectory = `${climb}${outside}`
+    const cacheDirectory = NodePath.relative(root, outside)
+    expect(cacheDirectory.startsWith(`..${NodePath.sep}`)).toBe(true)
     const exit = await run(
       { workspaceRoot: root, cacheDirectory },
       {

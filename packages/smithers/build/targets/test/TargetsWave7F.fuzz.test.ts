@@ -382,9 +382,7 @@ describe("@smthrs/targets Wave-7F: Secret, Cargo rules, DocsCheck stamps/evidenc
         await Fs.writeFile(NodePath.join(root, "pkg", "a.go"), "package pkg\nfunc A() int { return 2 }\n")
 
         // Fake claude CLI that emits >32KB stdout (grows ByteCapture) and >70KB invalid UTF-8 stderr (wraps TailCapture)
-        const binDir = NodePath.join(root, "fakebin")
-        await Fs.mkdir(binDir, { recursive: true })
-        const claudeStub = NodePath.join(binDir, "claude")
+        const claudeStub = NodePath.join(root, "claude.mjs")
         await Fs.writeFile(
           claudeStub,
           `#!${process.execPath}
@@ -396,53 +394,26 @@ process.stdout.write(JSON.stringify({ result: "[]" + pad }));
           { mode: 0o755 }
         )
 
-        const origPath = process.env["PATH"]
-        process.env["PATH"] = `${binDir}:${origPath ?? ""}`
-        try {
-          // Context glob matching 0 files -> LlmReviewError
-          const emptyCtx = await Effect.runPromise(
-            Effect.exit(
-              LlmLint.review(
-                { workspaceRoot: root, sensitiveEnv: [], executable: claudeStub },
-                {
-                  engine: "claude",
-                  model: "claude-sonnet-4-6",
-                  prompt: "Check code",
-                  scope: "changed",
-                  base: "HEAD",
-                  failOn: "error",
-                  context: [Input.glob("nonexistent/**/*.md")],
-                  include: [Input.glob("pkg/**/*.go")],
-                  rubric: "Check code",
-                  batchSize: 10
-                }
-              )
-            )
+        const review = (context: ReadonlyArray<Input.Glob>) =>
+          LlmLint.review(
+            { workspaceRoot: root, sensitiveEnv: [], executable: claudeStub },
+            {
+              engine: "claude",
+              model: "claude-sonnet-4-6",
+              prompt: "Check code",
+              scope: "changed",
+              base: "HEAD",
+              failOn: "error",
+              context,
+              include: [Input.glob("pkg/**/*.go")],
+              rubric: "Check code",
+              batchSize: 10
+            }
           )
-          expect(Exit.isFailure(emptyCtx)).toBe(true)
-
-          // Valid run exercising Go sibling discovery + ByteCapture buffer growth + invalid UTF-8 TailCapture wrap
-          const rep = await Effect.runPromise(
-            LlmLint.review(
-              { workspaceRoot: root, sensitiveEnv: [], executable: claudeStub },
-              {
-                engine: "claude",
-                model: "claude-sonnet-4-6",
-                prompt: "Check code",
-                scope: "changed",
-                base: "HEAD",
-                failOn: "error",
-                context: [],
-                include: [Input.glob("pkg/**/*.go")],
-                rubric: "Check code",
-                batchSize: 10
-              }
-            )
-          )
-          expect(rep.findings.length).toBe(0)
-        } finally {
-          process.env["PATH"] = origPath
-        }
+        const emptyCtx = await Effect.runPromiseExit(review([Input.glob("nonexistent/**/*.md")]))
+        expect(Exit.isFailure(emptyCtx)).toBe(true)
+        const rep = await Effect.runPromise(review([]))
+        expect(rep.findings.length).toBe(0)
 
         // Legacy RunRecord without elapsedMs + closeFinding on missing fingerprint
         const storeDir = NodePath.join(root, ".findings")
