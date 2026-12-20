@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0-rc.29 -->
 
-307 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+311 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -34,6 +34,8 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 🐛 Bug fixes
 
+- **ci:** verify job binaries and prepare Corepack before replay ([269a438e86](https://github.com/smithersai/smithers/commit/269a438e86eeca86b05d2bd87b9a4a3cbc9b6766))
+- **ci:** respect asdf Node pins and verify the reported job runtime ([d527595a9f](https://github.com/smithersai/smithers/commit/d527595a9fc09418c6ebab6dece58872c383d14e))
 - **ci:** match workflow runtimes and resolve the current preview once ([4d9d9703a6](https://github.com/smithersai/smithers/commit/4d9d9703a64efa8672de358ea25ca7e857c73450))
 - **ci:** resolve cache keys without exporting non-shell names ([86f4d5cefd](https://github.com/smithersai/smithers/commit/86f4d5cefd26096dbca722244094d3ce5eaa4a56))
 - **ci:** stabilize the replay, illustrate Cloud reuse and remove the empty header jump ([8a6c44f52b](https://github.com/smithersai/smithers/commit/8a6c44f52bddc681e6b299c9d4882212675fbda8))
@@ -57,6 +59,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### ⚡ Performance
 
+- **build:** stop scanning for environment names once all are retained ([fdc32a7fef](https://github.com/smithersai/smithers/commit/fdc32a7fef60f1504654e65214c476cdf26f8e38))
 - **build:** bound parallel cache accounting and clean up only failed writes ([5037a3cad7](https://github.com/smithersai/smithers/commit/5037a3cad7f22766c22ffda33fe7c5f6670ed051))
 
 ### 📝 Documentation
@@ -72,6 +75,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- **test(ci):** cover replay gates, retry outcomes and ranked workflow rendering ([b580493c39](https://github.com/smithersai/smithers/commit/b580493c39758a6a1f92be6598093347b3bc1799))
 - **test(site):** verify manual pins and single preview lookups separately ([201d944f07](https://github.com/smithersai/smithers/commit/201d944f077b3a338e17e0e27098975f422daddc))
 - **test(ci):** compare replay checkout listings inside the macOS sandbox ([7f0db77724](https://github.com/smithersai/smithers/commit/7f0db7772475655a5d07543ac23e7c95f602fa9a))
 - Restore the Fail fast Reuse work headline and use the CI tagline on both homepages ([2520e56a4e](https://github.com/smithersai/smithers/commit/2520e56a4e08a3ea1f4857b7ba00f3bcc0b061ce))
