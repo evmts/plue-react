@@ -41,7 +41,7 @@ test("public install commands match and the next refresh preserves historical ev
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   assert.deepEqual([...projections(root, current).keys()], [])
   const runtime = projections(root, current, "99.9.9")
-  for (const path of ["packages/ci/scripts/site/onboarding-prompt.md", "packages/ci/docs/getting-started/quickstart.md",
+  for (const path of ["packages/ci/scripts/npm-readme.md", "packages/ci/docs/reference/cli.md",
     "apps/site/docs/app/pages/quickstart.md", "apps/site/public/llms-full.txt", "packages/ci/README.md"]) {
     assert.ok(runtime.get(path)?.includes("99.9.9"), path)
   }
@@ -52,9 +52,31 @@ test("public install commands match and the next refresh preserves historical ev
   const changed = projections(root, next)
   for (const path of [
     "apps/site/src/data/project.json", "apps/site/public/docs/local-quickstart.md",
-    "packages/ci/scripts/site/onboarding-prompt.md", "packages/ci/docs/splash/index.html",
+    "packages/ci/docs/README.md", "packages/ci/docs/getting-started/quickstart.md",
     "apps/site/public/llms-full.txt", "packages/ci/evals/customer-onboarding/prompt.ts", "README.md"
   ]) assert.ok(changed.get(path)?.includes(next), path)
+  // Manual commands follow the published pin. Each agent prompt resolves one
+  // preview and checks the launcher separately from the workflow runtime.
+  function checkPreview(text, copies, path) {
+    assert.equal(text.match(/npm view smithers-ci@next version/g)?.length, copies, path)
+    assert.equal(text.match(/smithers-ci@next/g)?.length, copies, path)
+    assert.equal(text.match(/npm view "smithers-ci@\$preview" engines\.node/g)?.length, copies, path)
+    assert.equal(text.match(/--prefix "\$tool" "smithers-ci@\$preview"/g)?.length, copies, path)
+  }
+  for (const path of ["packages/ci/docs/README.md", "packages/ci/docs/getting-started/quickstart.md"]) {
+    assert.equal(runtime.has(path), false, path)
+    const updated = changed.get(path)
+    assert.ok(updated.includes(`npx --yes smithers-ci@${next} --commits 10`), path)
+    checkPreview(updated, 1, path)
+  }
+  for (const path of ["packages/ci/scripts/site/onboarding-prompt.md", "packages/ci/docs/splash/index.html"]) {
+    const original = readFileSync(join(root, path), "utf8")
+    const copies = path.endsWith(".html") ? 2 : 1
+    checkPreview(original, copies, path)
+    assert.doesNotMatch(original, /smithers-ci@(?:latest|v?\d)/, path)
+    assert.equal(changed.has(path), false, path)
+    assert.equal(runtime.has(path), false, path)
+  }
   for (const [path, text] of changed) {
     mkdirSync(dirname(join(dir, path)), { recursive: true })
     writeFileSync(join(dir, path), text)
