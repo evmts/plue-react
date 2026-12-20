@@ -20,7 +20,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 <!-- commits:1.0.0-rc.29 -->
 
-304 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+305 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -71,6 +71,7 @@ use 26.15.1 or later. In `@smthrs/targets`, change an exact
 
 ### 📦 Other changes
 
+- **test(ci):** compare replay checkout listings inside the macOS sandbox ([7f0db77724](https://github.com/smithersai/smithers/commit/7f0db7772475655a5d07543ac23e7c95f602fa9a))
 - Restore the Fail fast Reuse work headline and use the CI tagline on both homepages ([2520e56a4e](https://github.com/smithersai/smithers/commit/2520e56a4e08a3ea1f4857b7ba00f3bcc0b061ce))
 - **ci:** keep MCP test processes in the owning run’s scratch and compile caches ([465696b17c](https://github.com/smithersai/smithers/commit/465696b17c65157dfa70bdd6f4e2922f235a2c98))
 - **ci:** isolate loopback SSH tests from runner configuration ([6a646e01e2](https://github.com/smithersai/smithers/commit/6a646e01e20536d591195416501453397caac190))
