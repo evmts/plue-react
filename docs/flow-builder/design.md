@@ -1,6 +1,6 @@
 # Smithers Flows interaction design
 
-**Target experience · December 19, 2026.** Follow the [product journey](product.md) and [availability boundary](README.md). Preserve the existing canvas and put detail behind a deliberate selection.
+**Target experience · December 20, 2026.** Follow the [product journey](product.md) and [availability boundary](README.md). Preserve the existing canvas and put detail behind a deliberate selection.
 
 ## What the person sees
 
@@ -15,6 +15,24 @@
 | Waiting | Who or what is needed and the next decision | Evidence, consequences of approval or denial and retry options |
 | Idle | Last result, time and whether a future trigger is active | Prior runs, comparisons, evaluation cases and full output |
 | Failed or stopped | Last useful result and the affected step | What changed externally, unresolved work and safe continuation |
+
+## Choose an agent only when needed
+
+Offer discovery during onboarding and when a workflow explicitly asks Smithers to choose. For a named agent, check only that connection. Browsing Patterns, inspecting history or opening a draft should never scan the machine or spend credits.
+
+Filter by required tools, model, workspace, account and permissions first. Prefer an eligible subscription among the allowed choices. Show one suggestion with the account, location and billing source. Keep the other choices available. A cloud run can use a local agent. Show the location of the step that needs attention.
+
+| Evidence | What to show or do |
+| --- | --- |
+| No permitted local host, missing client or missing Claude Code adapter | Identify the missing connection or adapter. Offer setup or a permitted alternative. |
+| Saved account only, expired session or failed sign-in | Distinguish unverified access from confirmed sign-out. Recheck or sign in on the owning device. |
+| Signed in but missing model, tool, workspace or permission | Name the missing requirement. Do not broaden access or change accounts silently. |
+| Confirmed quota limit, exhausted credits or spending cap | Show the specific limit and any known reset time. Follow the workflow's recovery policy. |
+| Balance unavailable, stale evidence or a timed-out check | Show what remains unknown. Keep other results usable. Never assume zero or unlimited credit. |
+| More than one eligible account | Respect the saved choice. Ask before changing who pays or where data goes unless already authorized. |
+| Agent unavailable mid-run | Show the last completed step and the workflow's actual next action. Recheck the connection before resuming. |
+
+Test a laptop with both a subscription and an API key, a stale login beside a healthy account and a workflow pinned to an offline agent. Verify the displayed reason, the chosen identity and the absence of unauthorized calls. Keep account details and credentials out of shared drafts.
 
 ## Point without taking over
 

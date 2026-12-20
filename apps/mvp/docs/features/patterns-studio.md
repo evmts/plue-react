@@ -142,6 +142,35 @@ The trace stays separate from saved drafts and skills. Parallel paths share
 a single local inference context, so their model calls queue. A run expanding
 past 512 actions is refused before work starts.
 
+## Add a flow to your project
+
+Choose **Export skill → Add to project → Copy prompt**. Paste the prompt into
+the coding agent working in your project. This prompt describes the workflow
+and its dependencies. The separate **Connect MCP** prompt grants access to a
+live editor session. Keep that private.
+
+The installation prompt asks the agent to find existing workflows and tools,
+show conflicts before replacing edits and simulate the result. It asks for a
+small skill that invokes the workflow through code mode or the project's CLI.
+For the pull request example, check for `.claude/skills/pull-request-review/SKILL.md`
+in Claude Code or `.agents/skills/pull-request-review/SKILL.md` in Codex.
+Verify that the agent discovers the skill and resolves the workflow. If the
+same flow is already present, a second installation should leave it unchanged.
+Copying the prompt alone changes no files and activates no triggers.
+
+The [command-line exporter](../../../patterns-site/export.mjs) accepts
+`--prompt`. Over [MCP](../../../patterns-site/mcp.mjs), request `export_skill`
+with `format` set to `prompt`. Supply a draft in `flow` or omit it in a live
+session to use the open canvas. The default MCP result contains the skill
+and trigger description. The CLI defaults to Markdown.
+
+After installation, check the resolved name with `smthrs flow plan <name>`.
+When ready to run, use `smthrs flow start <name>` with the approved inputs.
+Use `smthrs runs logs <run-id> --follow` for that same run. For an authorized
+remote host, use the same `--remote` destination throughout. Check your
+[installed CLI](../../../../packages/smithers/README.md) before using
+`--ui`. A terminal display option alone does not open the Flows canvas.
+
 ## Run the exported TypeScript
 
 **Preview → Smithers TS** exports a plan. For a general draft, bind the
@@ -159,7 +188,7 @@ action to a real reviewer before enabling writes.
 
 ## Run the skill
 
-**Preview** shows exactly what **Export skill** downloads. Put the downloaded
+For the standalone instructions, choose **Preview → SKILL.md → Download SKILL.md**. Put the downloaded
 `SKILL.md` inside a folder matching its frontmatter name in your agent's skills
 directory. For Smithers, use a registered skill library, for example
 `skills/pull-request-review/SKILL.md` with
@@ -168,7 +197,8 @@ with the expected input. Supply any tools and permissions in the host. A skill
 does not grant itself permissions.
 
 Use **Install** to copy a command for Claude Code, Codex, Antigravity or
-Smithers. Check the destination before running it in the project directory.
+Smithers. This command can replace an existing file. Check the destination
+before running it in the project directory.
 A connected host can also offer **Install to workspace**. **Smithers TS**
 provides a typed `flow.ts` for implementing actions. **Download ZIP** packages
 the Markdown, TypeScript and any non-manual trigger together.
@@ -189,7 +219,7 @@ does not start a scheduler or subscribe to GitHub.
 
 The [editor](../../../patterns-site/site/studio.mjs) edits a nested outline
 of Markdown instructions. The [exporter](../../../patterns-site/site/flow.mjs)
-is shared with the command line. It targets the catalog's `@smthrs/core`
+and [installation prompt](../../../patterns-site/site/install-prompt.mjs) are shared with the command line. The exporter targets the catalog's `@smthrs/core`
 Markdown skill format, `@smthrs/registry` discovery and `@smthrs/triggers`
 manifest format. The existing static Worker serves native DOM controls and SVG
 connectors. The React canvas in `@smthrs/ui` provides presentation components
@@ -203,6 +233,7 @@ From the repository root, use Node and the workspace Playwright Chromium install
 ```sh
 node apps/patterns-site/build.mjs  # bundle before serving site/ locally
 echo 'Every Friday at 09:00 UTC, use the Check suite pattern' | node apps/patterns-site/export.mjs - --describe --draft > draft.json
+node apps/patterns-site/export.mjs draft.json --prompt
 node apps/patterns-site/export.mjs draft.json > SKILL.md
 node apps/patterns-site/export.mjs draft.json --trigger > trigger.json
 node --test apps/patterns-site/*.test.mjs

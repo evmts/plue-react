@@ -1,6 +1,6 @@
 # Smithers Flows product journey
 
-**Product direction · December 19, 2026.** See [scope and current availability](README.md). The journey below defines what to build. It takes precedence over the earlier standalone builder mock for this product.
+**Product direction · December 20, 2026.** See [scope and current availability](README.md). The journey below defines what to build. It takes precedence over the earlier standalone builder mock for this product.
 
 ## Before anyone arrives
 
@@ -23,15 +23,35 @@ Opening or touring a built-in leaves it intact. The first edit creates a persona
 
 Test both directions. The person selects one block and the agent explains another without moving the inspector. Then the person takes over while the agent is midway through a change. The agent can observe the result but must wait for explicit resumption before making another edit. On reconnect, preserve both sides of a conflict and make the recovery path visible.
 
+## Build up an agent over time
+
+Start with an agent the user trusts. Give that connection a name and show what it can do. The person can add a skill, attach a workflow, grant access to a specific repository or remove a permission independently. Through code mode over MCP, the agent can discover authorized workflows, call them and delegate work to another permitted agent. A skill can suggest when to use an action. Only the connection and host can grant access.
+
+Treat an agent as a connection like any other. Distinguish an agent that can drive the canvas from one that can also receive calls from a workflow. Use the existing adapter for that return path. Connecting a tab alone never exposes a laptop, terminal, private history or subscription credentials.
+
+For local Smithers runs, support the user's existing Codex login and signed-in Claude Code through its dedicated adapter. Prefer an eligible local subscription when the user asks Smithers to choose. Keep the Claude Code subscription local. For a hosted agent, offer a separately authorized compatible model endpoint and named account. Show the destination, permissions and billing source before enabling it. See [how to choose an agent](design.md#choose-an-agent-only-when-needed).
+
 ## One shared run
 
-Smithers provides tools through its code mode MCP server. The user's agent can compose and invoke those tools, while Smithers runs hosted work in cloud sandbox containers using connections the user authorizes. A connected GitHub account lets Smithers perform the permitted GitHub operations in the cloud. The user may also bring connectors available through the agent.
+A pull request review illustrates the three independent choices.
 
-A connection can expose different capabilities. When supported, a step can call back to the connected agent, use an authorized agent tool or invoke Claude Code in a suitable terminal. Show which environment will do the work. Never assume that connecting an editor grants terminal access, exposes private memory, or makes every local capability callable from the cloud.
+| Choice | Example |
+| --- | --- |
+| Where the workflow runs | Smithers Cloud keeps the run and its history. |
+| Which agent reasons about the change | A named connection sends the authorized diff to Claude Code on the maintainer's laptop. Only the agent call goes there. |
+| Where a tool acts | A separate sandbox uses the team's GitHub connection to submit the approved review. The agent's login grants no GitHub access. |
 
-The user and agent share the same inputs, permissions, approvals, decisions and results. A click can continue work begun in chat. The agent can pick up after a manual step without starting a second run. Either may inspect, pause or stop within the same permissions. Identify the actor on consequential decisions. A request to explain a step grants no permission to run it.
+The user and agent see the same decisions and results within their permissions. The person can approve in the canvas and the agent can continue in chat. Identify who made each decision. A request for an explanation never authorizes execution.
 
-If the agent leaves, independent cloud work can continue. Pause only the steps that require the unavailable environment or a person. Show the exact missing capability, what finished and what will resume. Never silently move work to another account or substitute sample data in a live run.
+If the laptop disconnects, follow the workflow's existing recovery rules. A step may wait, fail or use an explicitly permitted alternative. Independent work follows the plan. Surface the actual state and any decision required. The editor never invents a retry, switches to a paid account, substitutes samples or repeats an external write on its own.
+
+## Add a workflow to a project
+
+Keep each operation in one reusable Smithers action. A workflow can compose it with others or expose it alone. Code mode, an MCP tool and an installed skill should all invoke that same workflow with the same permissions and run history.
+
+The [installation prompt](../../apps/mvp/docs/features/patterns-studio.md#add-a-flow-to-your-project) asks the agent to resolve existing dependencies, adapt the integration to local conventions and install a small skill where that agent discovers it. The skill describes when to use it and how to invoke the workflow. Keep branching, approvals and recovery in the workflow. Adding an unchanged flow twice should leave one copy. If a local edit conflicts, show the difference before replacing it.
+
+The monitoring goal is one launch and one run. A request to open the UI should attach to that run, including on a configured remote host. If the host only offers logs, follow the run there. Closing the view must never cancel, restart or duplicate the work.
 
 ## Three acceptance journeys
 
