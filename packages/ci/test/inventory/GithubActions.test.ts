@@ -2008,6 +2008,17 @@ jobs:
         jobOf(source.replace("if: steps.changed.outputs.web", "if: steps.changed.outputs.unknown"), "ci.yml:audit")
       )
     ).toContain("condition")
+    const malformed = source.replace("{ Web: ['web/**'] }", "{}")
+    expect(features(jobOf(malformed))).toContain("condition")
+    expect(details(jobOf(malformed, "ci.yml:audit")).join(" ")).toContain("no readable filters")
+    const repeatedStep = source.replace(
+      "      - run: pnpm test",
+      `      - if: needs.audit.outputs.touched && needs.audit.outputs.touched
+        run: pnpm test`
+    )
+    expect(details(jobOf(repeatedStep)).filter((line) => line.includes("step 1 evaluates needs.audit."))).toHaveLength(
+      1
+    )
     const blocked = source.replace("echo changed", "echo ${{ secrets.WEB }}")
     expect(jobOf(blocked).needs).toEqual([])
     expect(details(jobOf(blocked)).join(" ")).toContain("decoupled")
@@ -2079,6 +2090,41 @@ jobs:
     permissions: { id-token: write }
     ${declaration}`)
       expect(features(job)).toContain("write-permission")
+    }
+  })
+
+  it("reuses a called workflow without losing or forwarding its cache credentials", () => {
+    const called = `on: workflow_call
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      BUILD_CACHE_READ_TOKEN: \${{ secrets.BUILD_CACHE_READ_TOKEN }}
+    steps:
+      - run: pnpm test`
+    const reads: string[] = []
+    const result = readWorkflow(
+      file,
+      `on: push
+permissions: { id-token: write }
+jobs:
+  first:
+    uses: ./.github/workflows/check.yml
+  second:
+    uses: ./.github/workflows/check.yml`,
+      {
+        read: (path) => {
+          reads.push(path)
+          return called
+        }
+      }
+    )
+    expect(reads).toEqual([".github/workflows/check.yml"])
+    const checks = result.jobs.filter((job) => job.id.endsWith("/check"))
+    expect(checks).toHaveLength(2)
+    for (const check of checks) {
+      expect(features(check)).not.toContain("write-permission")
+      expect(check.steps).toMatchObject([{ env: { BUILD_CACHE_READ_TOKEN: "" }, secrets: [] }])
     }
   })
 

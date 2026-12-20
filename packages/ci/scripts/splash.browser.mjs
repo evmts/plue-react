@@ -59,7 +59,7 @@ test("Effect UI renders the public docs, matching copy and reachable local links
   }
   assert.doesNotMatch(prompt, /smithers-ci@(?!next\b|\$preview\b)|Node(?:\.js)? (?:v?\d+)/i)
   assert.ok(prompt.includes("cli=" + bin))
-  assert.match(prompt, /job’s Node and package manager first on PATH.*separate environments.*matrix rows/)
+  assert.match(prompt, /job’s Node and package manager first on PATH.*separate environments.*matrix variants/)
   const quickstart = pages.get("docs/getting-started/quickstart.html")
   const manual = quickstart.match(/npx --yes (smithers-ci@\d+[^ ]*) inventory/)[1]
   for (const args of ["inventory", "--commits 10 --json"]) {

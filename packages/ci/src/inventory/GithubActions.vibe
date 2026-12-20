@@ -1228,7 +1228,6 @@ const decoupleNeeds = (
 }
 
 const resolveStaticInput = (text: string, reads: Expressions): string | undefined => {
-  if (!text.includes("${{")) return text
   const filled = fill(text, reads)
   if (filled.kind !== "ok") return undefined
   const resolved = textOf(filled.parts)
@@ -1753,6 +1752,14 @@ const matrixProblem = (matrix: Matrix): string | undefined => {
   return undefined
 }
 
+// Keep the original job mapping with its scrubbed copy, including on a second call to the same workflow.
+const workflowFile = (raw: unknown) => {
+  if (!isRecord(raw) || !isRecord(raw["jobs"])) return undefined
+  // leaveCacheEmpty preserves the workflow and jobs mappings, replacing only credential values.
+  const clean = leaveCacheEmpty(raw) as Record<string, unknown> & { readonly jobs: Record<string, unknown> }
+  return { raw, rawJobs: raw["jobs"], clean }
+}
+
 interface WorkflowContext {
   readonly file: string
   /** What starts the id of each job: `ci.yml:`, or the calling job's id and a slash. */
@@ -1767,8 +1774,8 @@ interface WorkflowContext {
   readonly writes: ReadonlyArray<string> | undefined
   readonly writeLimit?: ReadonlyArray<string> | undefined
   readonly path: ReadonlySet<string>
-  readonly calls: { count: number; readonly files: Map<string, unknown>; readonly rawFiles: Map<string, unknown> }
-  readonly rawWorkflow?: unknown
+  readonly calls: { count: number; readonly files: Map<string, ReturnType<typeof workflowFile>> }
+  readonly sourceFile: NonNullable<ReturnType<typeof workflowFile>>
   readonly env: Env
   readonly inputs: Context
   readonly defaults: RunDefaults
@@ -2019,10 +2026,7 @@ const readJob = (workflow: WorkflowContext, key: string, raw: unknown): Readonly
   if ("problem" in limit) {
     note(job, "expression", `${name} has a timeout-minutes a replay cannot keep: ${limit.problem}`)
   }
-  const rawJobs = isRecord(workflow.rawWorkflow) && isRecord(workflow.rawWorkflow["jobs"])
-    ? workflow.rawWorkflow["jobs"]
-    : undefined
-  const strippedCacheAuth = hasStrippedCacheAuth(workflow.rawWorkflow, rawJobs?.[key])
+  const strippedCacheAuth = hasStrippedCacheAuth(workflow.sourceFile.raw, workflow.sourceFile.rawJobs[key])
   const host = hostOfJob(job, matrix)
   const place = { job: key, workflow: workflow.name, file: workflow.file }
   const state: JobState = {
@@ -2138,16 +2142,15 @@ const readCalled = (
   if (workflow.depth >= 4 || workflow.path.has(key) || workflow.calls.count >= maxActions) return undefined
   workflow.calls.count += 1
   const files = workflow.calls.files
-  const rawFiles = workflow.calls.rawFiles
   if (!files.has(key)) {
     const text = workflow.facts.read?.(path, pinned)
     const parsed = text === undefined ? undefined : parseYaml(text)
     const rawValue = parsed !== undefined && "value" in parsed ? parsed.value : undefined
-    rawFiles.set(key, rawValue)
-    files.set(key, rawValue !== undefined ? leaveCacheEmpty(rawValue) : undefined)
+    files.set(key, workflowFile(rawValue))
   }
-  const called = files.get(key)
-  if (!isRecord(called) || !isRecord(called["jobs"])) return undefined
+  const sourceFile = files.get(key)
+  if (sourceFile === undefined) return undefined
+  const called = sourceFile.clean
   const on = called["on"]
   if (!readTriggers(on).triggers.includes("workflow_call")) return undefined
   const call = isRecord(on) ? on["workflow_call"] : undefined
@@ -2158,7 +2161,7 @@ const readCalled = (
     ...workflow,
     file: path,
     prefix: `${job.id}/`,
-    rawWorkflow: rawFiles.get(key),
+    sourceFile,
     // The calling workflow's variables do not reach a workflow it calls.
     env: withEnv(noEnv, called["env"], holder, "the workflow", expressions(outside(workflow), inputs), false),
     inputs,
@@ -2173,9 +2176,9 @@ const readCalled = (
     called: job.unsupported.filter((entry) => entry.feature === "condition" || entry.feature === "malformed-job")
       .map((entry) => [entry.feature, entry.detail.slice(entry.detail.indexOf(": ") + 2)] as const),
     depth: workflow.depth + 1,
-    gateNeeds: collectGateNeeds(called["jobs"] as Record<string, unknown>)
+    gateNeeds: collectGateNeeds(called.jobs)
   }
-  const rawCalledJobs = called["jobs"] as Record<string, unknown>
+  const rawCalledJobs = called.jobs
   const jobs = decoupleNeeds(
     Object.entries(rawCalledJobs).flatMap(([key, entry]) => inherit(readJob(context, key, entry), holder)),
     rawCalledJobs,
@@ -2223,10 +2226,9 @@ export const readWorkflow = (file: string, text: string, facts: Facts = {}): Par
   const parsed = parseYaml(text)
   if ("problem" in parsed) return fileProblem(file, "malformed-file", parsed.problem)
   // A remote build cache's credentials are left empty, as they are for a pull request from a fork.
-  const workflow = leaveCacheEmpty(parsed.value)
-  if (!isRecord(workflow) || !isRecord(workflow["jobs"])) {
-    return fileProblem(file, "malformed-file", "it has no jobs mapping")
-  }
+  const sourceFile = workflowFile(parsed.value)
+  if (sourceFile === undefined) return fileProblem(file, "malformed-file", "it has no jobs mapping")
+  const workflow = sourceFile.clean
   const { filters, release, triggers } = readTriggers(workflow["on"])
   const toolchains: Array<Toolchain> = []
   const holder = draft({ id: base, source, file, name: base })
@@ -2262,8 +2264,8 @@ export const readWorkflow = (file: string, text: string, facts: Facts = {}): Par
     release,
     writes: workflow["permissions"] === undefined ? undefined : writeScopes(workflow["permissions"]),
     path: new Set(["./" + file]),
-    calls: { count: 0, files: new Map(), rawFiles: new Map() },
-    rawWorkflow: parsed.value,
+    calls: { count: 0, files: new Map() },
+    sourceFile,
     env: withEnv(
       noEnv,
       workflow["env"],
