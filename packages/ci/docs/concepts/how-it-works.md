@@ -777,7 +777,12 @@ linux.yml:build  changes-machine (runs sudo install, sudo gpg and sudo tee; inst
 | Command                      | What it writes                | Replayed |
 | ---------------------------- | ----------------------------- | -------- |
 | `npm install -g`, `npm link` | npm's directory beside Node   | never    |
-| `corepack enable`            | `pnpm` and `yarn` beside Node | never    |
+| `corepack disable`           | removes package manager shims | never    |
+
+A job can run `corepack enable`, but it cannot write to the host’s tools
+directory during replay. Prepare the same shims beside Corepack in a private
+tools directory before replay. Verify the job finds them on PATH and keep
+the original command in both modes.
 
 `pnpm add -g`, `bun add -g` and `yarn global add` write under the step's own
 home directory, so they can run without leaving files in your home.

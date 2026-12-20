@@ -383,6 +383,8 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.ok(instructions.includes('"$launcher" "$cli" inventory --json'))
   assert.ok(instructions.includes('"$launcher" "$cli" --commits 10 --json'))
   assert.match(instructions, /job's Node and exact package manager first on PATH.*baseline and Smithers/)
+  assert.match(instructions, /actual Node binary ahead of version-manager shims.*node -p 'process.execPath'/)
+  assert.match(instructions, /corepack enable.*private tools directory.*Keep the original enable step in both modes/)
   assert.match(instructions, /separate environments.*--variant key=value.*--no-apply-check/)
   assert.match(instructions, /Never silently use the launcher's Node.*whole-CI speedup/)
   assert.match(instructions, /Detect the package manager from manifest\/lockfile/)

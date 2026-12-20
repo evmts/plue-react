@@ -385,6 +385,10 @@ describe("every docs page", () => {
     for (const copy of [prompt, read("scripts/site/onboarding-prompt.md")]) {
       expect(copy).toContain(': "${tool:?missing tool directory}" "${preview:?missing preview}"')
       expect(copy).toContain('If your agent starts a new shell, restore the recorded values before continuing. Never resolve the tag again.')
+      expect(copy).toContain("Use the actual Node binary ahead of version-manager shims.")
+      expect(copy).toContain("node -p 'process.execPath'")
+      expect(copy).toMatch(/corepack enable.*private tools directory.*Keep the original enable step in both modes/)
+      expect(copy).toContain("Avoid a global shim downloading another version during every step.")
       expect(copy.match(/smithers-ci@next/g)).toHaveLength(1)
       expect(copy).toContain('npm view "smithers-ci@$preview" engines.node')
       expect(copy).toContain('npm install --no-audit --no-fund --prefix "$tool" "smithers-ci@$preview"')
