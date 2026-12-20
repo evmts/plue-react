@@ -46,8 +46,13 @@ const checks: Readonly<Record<string, string>> = {
   cleanstatus: `test -z "$(git status --porcelain)"`,
   cleanignored: `test -z "$(git status --porcelain --ignored)"`,
   cleangit: `test -z "$(git clean -ndx)"`,
-  cleanfind:
-    `diff <(find . -path ./.git -prune -o -type f -print -o -type l -print | sed 's#^./##' | sort) <(git ls-files | sort)`,
+  // Process substitution makes diff reopen /dev/fd/*, which the macOS replay sandbox denies.
+  cleanfind: [
+    "set -o pipefail",
+    `actual=$(find . -path ./.git -prune -o -type f -print -o -type l -print | sed 's#^./##' | sort)`,
+    "tracked=$(git ls-files | sort)",
+    "test \"$actual\" = \"$tracked\""
+  ].join(" && "),
   // A directory with nothing in it is in no listing of files: none is left behind either.
   emptydirs: `test -z "$(find . -path ./.git -prune -o -type d -empty -print)"`,
   // What git keeps beside the files.
