@@ -1422,7 +1422,7 @@
         "internal/ObservedManifest.d.ts": "804025525daf55c86a71c8df83ee8be3e33f1092c1fdc6caea93764f8bf5c7da",
         "internal/ObservedOverlay.d.ts": "befed01742f0f674f3a803bf97bfaa8ea5d2b51e06c6784d2df3bcc7dbe7532c",
         "internal/ObservedReads.d.ts": "46e08b120eb68d9447c7105f7a55c0ed2a0591d2870e25fea2dabd259d3ba79c",
-        "internal/OutputCas.d.ts": "793ec5746657545ccc3ab487eb840b042f607dd5824800a2c29a0aec44bd1471",
+        "internal/OutputCas.d.ts": "e7f5e86b85fa2ac87d1df7856f37b00acc09f3e2582b5e66a09ddb75f2df5d0b",
         "internal/PackageOptions.d.ts": "fae76926fb33700ad5ccfb4c0efd9383e00228be9a13b43ce3ea2a29c2f5cde8",
         "internal/PackagePlanner.d.ts": "910cc40311ad100aae2ab9675afd20023aa10b41aa2b6e34e2c07ad99740da34",
         "internal/PackageRunner.d.ts": "fca6e7a173bf02a8fb2fb0c601fa28f0f71e2614fbb276494beb6245125b3a5a",
@@ -2533,7 +2533,7 @@
         "Verb.d.ts": "b669ffeec49419e0092ca5b7c99f66aa651786983a6e37e2ae0fda2da86b711e",
         "Version.d.ts": "561c7f33171bb936f43ee140dd2a6f1eae17fa2154634609b4a6a8107f777001",
         "bin.d.ts": "f6fffaa42a581e9b454b3b28c2ee3ab13ac5f98dc807e81160c682dba8a19cb2",
-        "cli/Arguments.d.ts": "465630547eff27c52e6ae2d1e7495f43ab92794b5b0aaced5a6c324dd600818f",
+        "cli/Arguments.d.ts": "d82c5815c6a761c61f03d28103fef822ee8982f7fdbc6465b93e90c84d9db070",
         "cli/Argv.d.ts": "19e448a8cdbdbb1b8d0afa4b316699ea05812d525e19e4fb4b2af3bc0f0399a7",
         "cli/Compatibility.d.ts": "31ea85295c7d3797d164206af0c69a5cf9e0d08010c3d5673330b27df7664b96",
         "cli/ControlBridge.d.ts": "d85ba5e11894eafcc31637bb875d4b9877b54580d5663f510442494a5fab1f24",
@@ -5913,6 +5913,16 @@
             "default": "./dist/cjs/OpenApi.js"
           }
         },
+        "./Connectors": {
+          "import": {
+            "types": "./dist/esm/Connectors.d.ts",
+            "default": "./dist/esm/Connectors.js"
+          },
+          "require": {
+            "types": "./dist/cjs/Connectors.d.ts",
+            "default": "./dist/cjs/Connectors.js"
+          }
+        },
         "./core/migrations/0001_integration_cursors": null,
         "./github/Webhook": null,
         "./github/ListenerRegistry": null,
@@ -5961,8 +5971,23 @@
         "./telegram/TelegramClient": null
       },
       "declarations": {
+        "Connectors.d.ts": "0169ecfd2f9ad24ee48bd25cd8afab21f6041b1be614660b8a7bb5ff419033db",
         "Environment.d.ts": "e7b1524437fb079abd4c03a42fe072e7a4213da804b1e6079e7d692eaffa2095",
         "OpenApi.d.ts": "a0f36a19c6dcb5f8b5fd70a2dd02916819152cd9efdae95586c98a7e65df757b",
+        "connectors/Catalog.d.ts": "925cf9de83c9512eda6912a4aa4cc35aafefd9c8669d2eeb4533aa7b26d98fb4",
+        "connectors/Collaboration.d.ts": "e89cea5fd5765971cad051367fb664e75d9d974457cf20672792b4a407d352bf",
+        "connectors/CommerceAndDesign.d.ts": "e89cea5fd5765971cad051367fb664e75d9d974457cf20672792b4a407d352bf",
+        "connectors/Contract.d.ts": "b69d162781a232ea51afed81e3bf4d260cff0f057e6e7843f34e1f5107fbb2e2",
+        "connectors/CustomerOperations.d.ts": "c75b59c79980198a3649569955c74799933d61fc7360519a264e8bec2d6ab221",
+        "connectors/DocumentsAndReview.d.ts": "e89cea5fd5765971cad051367fb664e75d9d974457cf20672792b4a407d352bf",
+        "connectors/EventsAndContacts.d.ts": "e89cea5fd5765971cad051367fb664e75d9d974457cf20672792b4a407d352bf",
+        "connectors/Http.d.ts": "cfdcb0df74b571b16fb1a2bee86d4396321e414d520c0b140d856b17e7d78ef3",
+        "connectors/Infrastructure.d.ts": "c75b59c79980198a3649569955c74799933d61fc7360519a264e8bec2d6ab221",
+        "connectors/Projects.d.ts": "e89cea5fd5765971cad051367fb664e75d9d974457cf20672792b4a407d352bf",
+        "connectors/Publishing.d.ts": "c75b59c79980198a3649569955c74799933d61fc7360519a264e8bec2d6ab221",
+        "connectors/RecordsAndSupport.d.ts": "c75b59c79980198a3649569955c74799933d61fc7360519a264e8bec2d6ab221",
+        "connectors/SchedulingAndMessaging.d.ts": "e89cea5fd5765971cad051367fb664e75d9d974457cf20672792b4a407d352bf",
+        "connectors/Service.d.ts": "34730f4be9e561fc5532835033882ce620abc1d22f76469b16cc87ece846c91a",
         "core.d.ts": "ba950cdd4b0d8031add2d614d84fde8987b09bafcca18ee7b2184e069e068283",
         "core/AccessToken.d.ts": "cbc05ec08db89bcff6152975e2440dfbaed311ff53a118ecdd4c4fa0ab53ffe4",
         "core/ActionFailure.d.ts": "7f17a8de294b997cbcc057bbf51f1d7511df3391e5cc0856da5e6629433cb192",
@@ -6022,7 +6047,7 @@
         "github/internal/WriteLock.d.ts": "96c75bb4b32ea29d680dbfc5dc9233e305d5bbe4157221adf1e088326b5184ca",
         "github/internal/proxyPolicy.d.ts": "3efaaa1cb5f5d1713491e3a48d7da74043b2548eef026472f7e71fc2c518b5d3",
         "github/internal/rateBudget.d.ts": "77e1f5e29bd183a99de21e3c0cab4d66a07b428e7c9ec66915b7377c5c7554c7",
-        "index.d.ts": "feb4fa57139375b9464329c69bcf214c20a30233855e9381bd191b0caca64d12",
+        "index.d.ts": "40f83e6d2ba75f433312a008643a1febe4b7da84ecd2bce7135536e7f776892c",
         "telegram.d.ts": "50623bf1950f014db99aa5788514fa955c37780975f4a0fbd2cac96995e3a1ad",
         "telegram/Payload.d.ts": "f827674989cbbb17fe1efe667407deb1b45360d38d481d84efadc611e872b516",
         "telegram/Source.d.ts": "1355fbf7e5972a8ec0dd413e85a2682454d3be4d7e86afa7291685c61b30de57"
