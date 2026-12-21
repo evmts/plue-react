@@ -31,7 +31,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-407 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+408 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -64,6 +64,7 @@ a sanitized failure message when one is available.
 
 ### 🐛 Bug fixes
 
+- **jj:** distinguish WASI directory errors and exercise POSIX semantics across test hosts ([096ffa5842](https://github.com/smithersai/smithers/commit/096ffa58422ce7d164a54d0165f79f5fa63300cc))
 - **build-cli:** fix PackageTree DT_UNKNOWN fallback, concurrent settle, and raw error count ([a21167566c](https://github.com/smithersai/smithers/commit/a21167566c1cf4d025ae1e55ee5465b776a4a273))
 - **testing:** keep fuzz inputs in the cache across Windows drives and sibling projects ([7370ebe166](https://github.com/smithersai/smithers/commit/7370ebe16693adda67309aa4880d091b2fcc9f4e))
 - **ci:** budget both storage backends in the engine-store test deadline ([9dc986fb14](https://github.com/smithersai/smithers/commit/9dc986fb14b6e633b3567a5977fc254d10d8b6d5))
