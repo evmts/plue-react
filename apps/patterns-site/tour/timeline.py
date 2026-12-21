@@ -1,4 +1,4 @@
-import json, wave, array, math, re, subprocess
+import json, wave, array, math, re, subprocess, os
 
 FPS = 15
 
@@ -48,11 +48,13 @@ if __name__ == "__main__":
     ]
     srt = 0
     with wave.open("narration.wav", "wb") as dest:
-        rate = 22050
+        rate = 24000
+        lead = round(0.34 * rate)
+        suffix = ".wav" if os.environ["TOUR_VOICE"].startswith("kokoro:") else ".aiff"
         dest.setparams((1, 2, rate, 0, "NONE", "not compressed"))
         for i, s in enumerate(seq):
             s["num"] = i + 1
-            name = "audio/" + s["key"] + ".aiff"
+            name = "audio/" + s["key"] + suffix
             pcm = array.array(
                 "h",
                 subprocess.check_output(
@@ -65,16 +67,16 @@ if __name__ == "__main__":
                         "-f",
                         "s16le",
                         "-ar",
-                        "22050",
+                        str(rate),
                         "-ac",
                         "1",
                         "pipe:1",
                     ]
                 ),
             )
-            # Preserve margin around Ava's first and last phonemes.
+            # Preserve margin around the narrator’s first and last phonemes.
             idx = [k for k, v in enumerate(pcm) if abs(v) > 45]
-            pcm = pcm[max(0, idx[0] - 2100) : idx[-1] + 2200]
+            pcm = pcm[max(0, idx[0] - rate // 10) : idx[-1] + rate // 10]
             speechlen = len(pcm) / rate
             t0 = frames / FPS
             length = math.ceil((speechlen + 1.08) * FPS)
@@ -91,7 +93,7 @@ if __name__ == "__main__":
             assert prev == length
             frames += length
             dest.writeframes(
-                bytes(2 * 7500) + pcm.tobytes() + bytes(2 * (length * rate // FPS - len(pcm) - 7500))
+                bytes(2 * lead) + pcm.tobytes() + bytes(2 * (length * rate // FPS - len(pcm) - lead))
             )
             chapters.extend(
                 [

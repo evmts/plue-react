@@ -10,16 +10,22 @@ Open `index.html` in the printed destination or play `Flows.mp4`. This is a fres
 
 ## One-time setup
 
-Use a trusted checkout with its normal workspace dependencies installed, Node 24, macOS Python 3.9 or later with a virtual environment, Git, curl and FFmpeg with libx264 and ffprobe. Install the English Ava Premium voice in macOS Accessibility settings, or select another installed English voice with `--voice Samantha`. The timing and captions follow the selected voice.
+Use a trusted checkout with its normal workspace dependencies installed, Node 24, macOS Python 3.12 with a virtual environment, Git, curl and FFmpeg with libx264 and ffprobe. The default narrator is Kokoro Heart. Speech synthesis runs locally. Timing and captions follow the new recording on every build.
 
 ```sh
 pnpm exec playwright install chromium
 python3 -m venv ../flows-tour-env
 source ../flows-tour-env/bin/activate
-python3 -m pip install Pillow==11.3.0
+python3 -m pip install Pillow==11.3.0 kokoro-onnx==0.4.7
 ```
 
-Activate the environment again in a new terminal. Playwright uses its bundled Chromium by default. Set `TOUR_CHROMIUM` to a compatible executable to reuse an existing browser. The first run downloads about 495 MB of model and inference assets. The build checks each SHA-256 digest before use. These files stay in `~/Library/Caches/smithers-flows-tour` unless overridden with `--cache`.
+Activate the environment again in a new terminal. Playwright uses its bundled Chromium by default. Set `TOUR_CHROMIUM` to a compatible executable to reuse an existing browser. The first run downloads about 850 MB of model, voice and inference assets. The build checks each SHA-256 digest before use. These files stay in `~/Library/Caches/smithers-flows-tour` unless overridden with `--cache`.
+
+## Narration
+
+The build uses [Kokoro ONNX model files v1.0](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0) and the `af_heart` voice at 0.98 speed. It caches clips by model, voice, speed and spoken text. Changing narration regenerates the affected clips. Delete the cache’s `narration` folder to regenerate every clip.
+
+Choose another US English voice with `--voice kokoro:af_bella`. To opt into system speech, pass an installed macOS voice such as `--voice Samantha`. Only the system option skips the Kokoro download and dependency.
 
 ## Reuse an existing browser runtime
 

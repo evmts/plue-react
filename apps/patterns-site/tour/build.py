@@ -11,6 +11,8 @@ import subprocess
 import sys
 import tempfile
 
+import voice
+
 HERE = Path(__file__).resolve().parent
 APP = HERE.parent
 CDN = "https://cdn.jsdelivr.net/npm/@wllama/wllama@2.4.0/esm/"
@@ -38,9 +40,9 @@ def digest(path):
     return h.hexdigest()
 
 
-def fetch(cache, offline):
+def fetch(cache, offline, assets):
     cache.mkdir(parents=True, exist_ok=True)
-    for name, (url, expected) in ASSETS.items():
+    for name, (url, expected) in assets.items():
         target = cache / name
         if not target.exists() and not offline:
             print("Downloading", name, flush=True)
@@ -165,7 +167,7 @@ def main():
     parser.add_argument("--cache", type=Path, default=Path.home() / "Library/Caches/smithers-flows-tour")
     parser.add_argument("--offline", action="store_true", help="Reject missing model assets")
     parser.add_argument("--runtime", type=Path, help="Existing smithers-runtime.mjs, skips bundling")
-    parser.add_argument("--voice", default="Ava (Premium)")
+    parser.add_argument("--voice", default=voice.DEFAULT, help="kokoro:af_heart (default) or an installed macOS voice")
     options = parser.parse_args()
     dest = options.destination.resolve()
     if dest.exists() or APP.parents[1] in dest.parents:
@@ -176,10 +178,19 @@ def main():
 
     if PIL.__version__ != "11.3.0":
         parser.error("Install Pillow 11.3.0 in the active Python environment")
-    for command in ("ffmpeg", "ffprobe", "say", "node", "curl", "git"):
+    neural = options.voice.startswith("kokoro:")
+    if neural:
+        from importlib.metadata import PackageNotFoundError, version
+
+        try:
+            if version("kokoro-onnx") != "0.4.7":
+                parser.error("Install kokoro-onnx==0.4.7 for neural narration")
+        except PackageNotFoundError:
+            parser.error("Install kokoro-onnx==0.4.7 for neural narration")
+    for command in ("ffmpeg", "ffprobe", "node", "curl", "git"):
         if not shutil.which(command):
             parser.error(f"{command} is required")
-    if not any(
+    if not neural and not any(
         line.startswith(options.voice + " ")
         for line in subprocess.check_output(["say", "-v", "?"], text=True).splitlines()
     ):
@@ -199,10 +210,15 @@ def main():
         runtime = APP / "site/smithers-runtime.mjs"
     runtime = runtime.resolve(strict=True)
     cache = options.cache.resolve()
-    fetch(cache, options.offline)
+    assets = ASSETS | voice.MODELS if neural else ASSETS
+    fetch(cache, options.offline, assets)
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=APP, text=True).strip()
     os.environ.update(
-        TOUR_SRC=str(HERE), TOUR_VOICE=options.voice, TOUR_COMMIT=commit, PYTHONDONTWRITEBYTECODE="1"
+        TOUR_SRC=str(HERE),
+        TOUR_VOICE=options.voice,
+        TOUR_CACHE=str(cache),
+        TOUR_COMMIT=commit,
+        PYTHONDONTWRITEBYTECODE="1",
     )
     os.environ["PATH"] = str(Path(sys.executable).parent) + os.pathsep + os.environ["PATH"]
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -222,7 +238,7 @@ def main():
                     source_sha256=source_hash(),
                     runtime_sha256=digest(runtime),
                     voice=options.voice,
-                    assets={k: v[1] for k, v in ASSETS.items()},
+                    assets={k: v[1] for k, v in assets.items()},
                 ),
                 indent=2,
             )
