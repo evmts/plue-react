@@ -251,6 +251,11 @@ The first command writes one SQLite observation per UTC five-minute interval.
 A provider setup exception gets one retry after 1.5 seconds. Check
 `providerReadAttempts` in history. The second failure preserves missing coverage.
 Individual probe failures and partial responses stand as observed.
+Check `provider.observerStatus` in the latest report or `observerStatus` in
+history. HTTP 401 or 403 means the collector could not read the heartbeat.
+Check the operator login and read access to the configured namespace.
+HTTP 200 still requires a fresh, valid heartbeat and delivery receipts.
+A missing status gives no evidence of delivery or failure.
 Exit 1 means open findings, including coverage gaps. A duplicate skips the
 write and preserves the previous verdict. A missing UTC slot opens a gap even
 when jitter makes the elapsed time shorter than ten minutes. A missing, future

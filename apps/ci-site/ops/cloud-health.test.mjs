@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { DatabaseSync } from "node:sqlite"
 import test from "node:test"
-import { assess, canary, deployment, live, metrics, probes, record, latest, providerRead } from "./cloud-health.mjs"
+import { assess, canary, deployment, heartbeatRead, live, metrics, probes, record, latest, providerRead } from "./cloud-health.mjs"
 
 const start = Date.parse("2026-12-18T05:00Z")
 const step = 300_000
@@ -45,6 +45,28 @@ function memory(t) {
   t.after(() => db.close())
   return db
 }
+
+test("heartbeat access failures retain only their HTTP status and never imply delivery", async () => {
+  const data = { at: start, checks, privateText: "do-not-retain" }
+  for (const status of [401, 403, 404, 429, 503, "401", 600, -1]) {
+    const read = async () => [401, 403, 404, 429, 503].includes(status)
+      ? Response.json(data, { status }) : { status, data }
+    const value = await heartbeatRead(read, () => start)
+    assert.deepEqual(value, { observerStatus: [401, 403, 404, 429, 503].includes(status) ? status : null, observer: null })
+  }
+  assert.deepEqual(await heartbeatRead(async () => { throw Error("do-not-retain") }), {
+    observerStatus: null, observer: null
+  })
+  for (const body of [null, "", "{broken", "x".repeat(512_001)]) {
+    assert.deepEqual(await heartbeatRead(async () => new Response(body)), { observerStatus: 200, observer: null })
+  }
+  const read = async () => new Response(JSON.stringify(data))
+  assert.deepEqual(await heartbeatRead(read, () => start + step), { observerStatus: 200, observer: null })
+  const current = await heartbeatRead(read, () => start)
+  assert.equal(current.observerStatus, 200)
+  assert.equal(current.observer.at, start)
+  assert.doesNotMatch(JSON.stringify(current), /do-not-retain/)
+})
 
 test("an HTTP success cannot hide stale, future, partial or duplicate samples", () => {
   for (const at of [start - step, start + 1, null, "today"]) assert.equal(probes({ at, checks }, start), null)

@@ -134,8 +134,11 @@ export function metrics(raw, workers) {
   }))
 }
 
-async function request(url, options = {}, kv = false) {
-  const res = await fetch(url, { ...options, signal: AbortSignal.timeout(10_000), redirect: "error", cache: "no-store" })
+function send(url, options = {}) {
+  return fetch(url, { ...options, signal: AbortSignal.timeout(10_000), redirect: "error", cache: "no-store" })
+}
+
+async function decode(res, kv = false) {
   if (res.status !== 200 || (!kv && !res.headers.get("content-type")?.includes("application/json"))) {
     await res.body?.cancel()
     return { status: res.status, data: null, json: res.headers.get("content-type")?.includes("application/json") === true }
@@ -150,7 +153,7 @@ async function request(url, options = {}, kv = false) {
   return { status: 200, data: JSON.parse(Buffer.concat(body).toString()) }
 }
 
-export async function live(name, read = request) {
+export async function live(name, read = async url => decode(await send(url))) {
   const start = performance.now()
   const { status, data, json } = await read(endpoints[name])
   const ms = Math.round(performance.now() - start)
@@ -158,6 +161,19 @@ export async function live(name, read = request) {
   const ok = name === "sessions" || name === "billing" ? status === 401 && json === true :
     status === 200 && data?.ok === true && (name !== "hub" || data.service === "smithers-sh")
   return { ok, status, ms }
+}
+
+// Retain only the status code when the private heartbeat cannot be read.
+// A successful HTTP response can still contain an expired or incomplete sample.
+export async function heartbeatRead(read, clock = Date.now) {
+  const response = await optional(read)
+  const code = response?.status
+  const observerStatus = Number.isInteger(code) && code >= 100 && code <= 599 ? code : null
+  const observer = response ? await optional(async () => {
+    const { data } = await decode(response, true)
+    return observerStatus === 200 ? probes(data, clock(), true) : null
+  }) : null
+  return { observerStatus, observer }
 }
 
 async function cloud(config, dir, now) {
@@ -171,10 +187,11 @@ async function cloud(config, dir, now) {
   })
   const { token } = JSON.parse(login.stdout)
   if (!token || typeof token !== "string") return null
-  const api = async (path, query) => (await request("https://api.cloudflare.com/client/v4/" + path, {
+  const providerResponse = (path, query) => send("https://api.cloudflare.com/client/v4/" + path, {
     method: query ? "POST" : "GET", headers: { authorization: "Bearer " + token, "content-type": "application/json" },
     body: query ? JSON.stringify({ query }) : undefined
-  }, path.endsWith("/values/heartbeat"))).data
+  })
+  const api = async (path, query) => (await decode(await providerResponse(path, query))).data
   const root = "accounts/" + account + "/"
   const from = now - 2 * interval
   const query = `{viewer{accounts(filter:{accountTag:"${account}"}){
@@ -182,13 +199,13 @@ async function cloud(config, dir, now) {
     datetime_lt:"${new Date(now).toISOString()}",scriptName_in:${JSON.stringify(roles.map(k => workers[k]))}}){
       dimensions{scriptName httpResponseStatus} sum{requests errors}
     }}}}`
-  const [observer, totals, deployments] = await Promise.all([
-    optional(async () => probes(await api(root + "storage/kv/namespaces/" + stream + "/values/heartbeat"), Date.now(), true)),
+  const [heartbeat, totals, deployments] = await Promise.all([
+    heartbeatRead(() => providerResponse(root + "storage/kv/namespaces/" + stream + "/values/heartbeat")),
     optional(async () => metrics(await api("graphql", query), workers)),
     Promise.all(roles.map(async role => [role, await optional(async () =>
       deployment(await api(root + "workers/scripts/" + workers[role] + "/deployments"), Date.now()))]))
   ])
-  return { observer, from, totals, deployments: Object.fromEntries(deployments) }
+  return { ...heartbeat, from, totals, deployments: Object.fromEntries(deployments) }
 }
 
 async function commits() {
@@ -428,7 +445,7 @@ if (import.meta.main) {
       for (const row of rows) {
         const { at, source, open, recovered, changed, provider, checks, hosted, missedSlots, worsened, providerReadAttempts } = JSON.parse(row.report)
         console.log(JSON.stringify({ at, head: source?.head, open, recovered, changed, missedSlots, worsened, providerReadAttempts, totals: provider?.totals,
-          mail: provider?.observer?.mail, hub: checks.hub, cloudApi: checks.cloudApi, sessions: checks.sessions, billing: checks.billing, cache: checks.cache, hosted }))
+          observerStatus: provider?.observerStatus, mail: provider?.observer?.mail, hub: checks.hub, cloudApi: checks.cloudApi, sessions: checks.sessions, billing: checks.billing, cache: checks.cache, hosted }))
       }
     } else {
       const report = record(db, await observe(dir))
