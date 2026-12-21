@@ -296,8 +296,19 @@ test("Bun measures real Node on PATH and omits an absent Node from the refusal",
     // and the one line it prints carries what the spawn returned.
     const silent = join(root, "silent-node")
     mkdirSync(silent)
-    writeFileSync(join(silent, "node"), "#!/bin/sh\nexit 0\n")
-    chmodSync(join(silent, "node"), 0o755)
+    if (process.platform === "win32") {
+      // Bun spawns node directly. A shell script without an extension looks like an absent Node on Windows.
+      writeFileSync(join(silent, "silent.js"), "process.exit(process.argv[2] === \"--version\" ? 0 : 2)\n")
+      const build = spawnSync(bun.path, ["build", "--compile", "./silent.js", "--outfile", "node.exe"], {
+        cwd: silent,
+        encoding: "utf8",
+        timeout: 30_000
+      })
+      assert.equal(build.status, 0, `${build.error?.message ?? ""} ${build.stderr}`)
+    } else {
+      writeFileSync(join(silent, "node"), "#!/bin/sh\nexit 0\n")
+      chmodSync(join(silent, "node"), 0o755)
+    }
     const silentNode = run({ bun: ">=1.0.0", node: ">=999.0.0" }, silent)
     assert.equal(silentNode.status, 0, silentNode.stderr)
     assert.equal(silentNode.stdout, "ran\n")

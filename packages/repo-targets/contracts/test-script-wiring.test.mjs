@@ -16,7 +16,7 @@
  */
 import assert from "node:assert/strict"
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
-import { join } from "node:path"
+import nativePath, { join, win32 } from "node:path"
 import { describe, it } from "node:test"
 
 import { parseWorkflow } from "../../../.smithers/flows/release/release-rehearsal.mjs"
@@ -183,11 +183,15 @@ describe("test-script wiring", () => {
   })
 })
 
+// Smithers.file labels use forward slashes on every runner.
+const suitePath = (base, entry, paths = nativePath) =>
+  paths.relative(base, paths.join(entry.parentPath, entry.name)).split(paths.sep).join("/")
+
 /** Every `*.test.*` file under `directory`, repository-relative. */
 const testFiles = (directory, extension) =>
   readdirSync(join(root, directory), { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name.endsWith(`.test${extension}`) && !entry.parentPath.includes("node_modules"))
-    .map((entry) => join(entry.parentPath, entry.name).slice(root.length + 1))
+    .map((entry) => suitePath(root, entry))
     .sort()
 
 /**
@@ -204,6 +208,11 @@ describe("test-file ownership", () => {
     .join("\n")
   const suites = ["packages/repo-targets/contracts", ".smithers/flows/evidence", ".smithers/flows/issue-claim", ".smithers/flows/release"]
     .flatMap((directory) => testFiles(directory, ".mjs"))
+
+  it("compares Windows suite paths with the repository labels in PACKAGE.ts", () => {
+    const entry = { parentPath: "D:\\checkout\\.smithers\\flows\\issue-claim", name: "issue-claim.test.mjs" }
+    assert.equal(suitePath("D:\\checkout", entry, win32), ".smithers/flows/issue-claim/issue-claim.test.mjs")
+  })
 
   it("finds the automation suites", () => {
     assert.ok(suites.includes(".smithers/flows/issue-claim/issue-claim.test.mjs"))
