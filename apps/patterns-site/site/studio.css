@@ -442,6 +442,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); 
   #library:not(.open) { display: none }
   #library { position: absolute; inset: 0 auto 0 0; width: min(290px, 92vw); box-shadow: 5px 0 25px #20382816 }
   .narrow { display: inline-flex !important }
+  #studio:has(#source[hidden]):is(:has(#inspector:not([hidden])), :has(#library.open))::after {
+    content: ""; position: absolute; inset: 0; z-index: 1; background: #0b241838;
+  }
 }
 @media (max-width: 1020px) {
   .brand { flex: 0; padding-left: 12px }
@@ -456,7 +459,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); 
   .filename { order: 5; width: 100%; margin-left: -4px }
   .filename input { max-width: none; font-size: 15px; flex: 1 }
   .history { border: none; gap: 0; padding: 0 }
-  .tools { top: 12px; left: 12px }
+  .tools { top: 12px; left: 12px; right: 12px }
   .zoom { bottom: 12px; left: 12px }
   #count { bottom: 18px; right: 12px }
   .preview .foot, .connect .foot { flex-wrap: wrap }
@@ -580,7 +583,7 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
   .tools [data-action=generate] span { display: none }
 }
 @media (max-width: 355px) {
-  .tools { gap: 4px; left: 7px }
+  .tools { gap: 4px; left: 7px; right: 7px }
   .tools .btn { padding-inline: 6px; gap: 4px }
 }
 
@@ -622,6 +625,14 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
 .preview[open], #export-panel { display: flex; flex-direction: column }
 #export-panel { min-height: 132px }
 .preview .heading, .preview .tabs, .preview .foot, .preview .btn { flex-shrink: 0 }
+.preview .tabs {
+  flex-wrap: nowrap; justify-content: flex-start; gap: clamp(14px, 3vw, 24px);
+  min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain;
+  scroll-padding-inline: 12px; scrollbar-width: none;
+}
+.preview .tabs::-webkit-scrollbar { display: none }
+.preview .tabs button { flex: 0 0 auto }
+.preview .tabs button:focus-visible { outline-offset: -2px }
 .preview pre { margin: 14px 0 0; min-height: 80px }
 .preview [data-action=mcp-install] { margin-top: 12px; align-self: start }
 .facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none }

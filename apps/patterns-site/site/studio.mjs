@@ -31,10 +31,24 @@ import { icon } from "./icons.mjs"
 import { palette, picker, settings, skillPanel, templatePanel } from "./panels.mjs"
 
 const $ = selector => document.querySelector(selector)
+const studio = $("#studio"), libraryEl = $("#library")
 const canvas = $("#canvas"), world = $("#world"), popup = $("#popup"), inspector = $("#inspector")
 const cards = JSON.parse($("#catalog-data").textContent).sections.flatMap(section => section.items)
 const agent = companion(canvas, () => mcpBridge?.notifyState(true))
 const compact = matchMedia("(max-width: 1100px)")
+const sheet = matchMedia("(max-width: 850px)")
+const focusableSelector = [
+  'a[href]:not([tabindex="-1"])',
+  'button:not([disabled]):not([tabindex="-1"])',
+  'input:not([disabled]):not([type="hidden"]):not([tabindex="-1"])',
+  'select:not([disabled]):not([tabindex="-1"])',
+  'textarea:not([disabled]):not([tabindex="-1"])',
+  'summary:not([tabindex="-1"])',
+  '[tabindex]:not([tabindex="-1"])'
+].join(",")
+let popupReturnFocus = null
+let inspectorReturnFocus = null, inspectorReturnIndex = -1
+let libraryReturnFocus = null
 const key = "smithers.patterns.draft.v1"
 let flow = templates.review(), restored = false
 try {
@@ -51,16 +65,71 @@ let selected = !compact.matches && !restored ? flow.steps[0] : null
 let view, target, moving, noticeTimer, gesture, openGuide, mcpBridge
 const sourcePanel = $("#source")
 const codeView = sourceView(sourcePanel, notify)
+function isVisible(el) {
+  return !!el && !el.hidden && !el.closest("[hidden],[inert]") && el.getClientRects().length > 0
+}
+
+function focusables(container) {
+  return [...container.querySelectorAll(focusableSelector)].filter(el => {
+    if (!isVisible(el)) return false
+    const closed = el.closest("details:not([open])")
+    if (closed && el.closest("summary")?.parentElement !== closed) return false
+    return true
+  })
+}
+
+function activeSheet() {
+  if (!sheet.matches || !sourcePanel.hidden || $("dialog[open]")) return null
+  if (!inspector.hidden) return inspector
+  if (libraryEl.classList.contains("open")) return libraryEl
+  return null
+}
+
+function setSheetRole(el, modalSheet) {
+  if (modalSheet) {
+    el.setAttribute("role", "dialog")
+    el.setAttribute("aria-modal", "true")
+  } else {
+    el.removeAttribute("role")
+    el.removeAttribute("aria-modal")
+  }
+}
+
+function syncStudioContainment() {
+  const codeOpen = !sourcePanel.hidden
+  const inspectorSheet = !codeOpen && sheet.matches && !inspector.hidden
+  const librarySheet = !codeOpen && sheet.matches && libraryEl.classList.contains("open")
+  canvas.inert = codeOpen || inspectorSheet || librarySheet
+  inspector.inert = codeOpen || librarySheet
+  libraryEl.inert = codeOpen || inspectorSheet || (sheet.matches && !librarySheet)
+  setSheetRole(inspector, inspectorSheet)
+  setSheetRole(libraryEl, librarySheet)
+}
+
+function focusSheet(el) {
+  const target =
+    el.querySelector('[data-action="deselect"], [data-action="close-library"]') ??
+    focusables(el)[0] ??
+    el
+  if (target === el && !el.hasAttribute("tabindex")) el.tabIndex = -1
+  if (isVisible(target) || target === el) target.focus({ preventScroll: true })
+}
+
 function showCode(open) {
   if (open === !sourcePanel.hidden) return
   sourcePanel.hidden = !open
-  for (const el of [canvas, inspector, $("#library")]) el.inert = open
+  syncStudioContainment()
   const activity = $("#agent-activity")
   if (open) {
     sourcePanel.append(activity)
     codeView.refresh(flow)
   } else canvas.append(activity)
-  $(open ? '[data-action="canvas"]' : '[data-action="code"]').focus({ preventScroll: true })
+  if (open) $('[data-action="canvas"]').focus({ preventScroll: true })
+  else {
+    const openSheet = activeSheet()
+    if (openSheet) focusSheet(openSheet)
+    else $('[data-action="code"]').focus({ preventScroll: true })
+  }
   mcpBridge?.notifyState(true)
 }
 let mcpClient = "claude", pairing = false
@@ -186,8 +255,66 @@ function paint(refresh = true) {
   if ($("#name").value !== flow.name) $("#name").value = flow.name
 }
 
-function select(step) {
+function restoreInspectorFocus(previousStep, previousIndex) {
+  const matchIndex = previousStep ? view.nodes.findIndex(n => n.step === previousStep) : -1
+  const returnEl = inspectorReturnFocus
+  inspectorReturnFocus = null
+  inspectorReturnIndex = -1
+  let target = null
+  if (matchIndex >= 0 && (!returnEl || returnEl.dataset?.node !== undefined || !returnEl.isConnected || !isVisible(returnEl))) {
+    target = world.querySelector(`[data-node="${matchIndex}"]`)
+  } else if (returnEl?.isConnected && isVisible(returnEl)) {
+    target = returnEl
+  } else if (previousIndex >= 0 && view.nodes.length) {
+    target = world.querySelector(`[data-node="${Math.min(previousIndex, view.nodes.length - 1)}"]`)
+  }
+  if (target && isVisible(target)) target.focus({ preventScroll: true })
+}
+
+function openLibrary(focusEl) {
+  const active = document.activeElement
+  if (!libraryEl.classList.contains("open")) {
+    libraryReturnFocus = active instanceof HTMLElement && active !== document.body && !libraryEl.contains(active) ? active : null
+  }
+  select(null)
+  libraryEl.classList.add("open")
+  syncStudioContainment()
+  if (sheet.matches) {
+    if (focusEl && isVisible(focusEl)) focusEl.focus({ preventScroll: true })
+    else focusSheet(libraryEl)
+  } else if (focusEl && isVisible(focusEl)) {
+    focusEl.focus({ preventScroll: true })
+  }
+}
+
+function closeLibrary(restoreFocus = false) {
+  const wasOpen = libraryEl.classList.contains("open")
+  const hadFocus = libraryEl.contains(document.activeElement)
+  libraryEl.classList.remove("open")
+  syncStudioContainment()
+  const target = libraryReturnFocus
+  libraryReturnFocus = null
+  if (!restoreFocus || !wasOpen || !sheet.matches) return
+  if (!hadFocus && document.activeElement && document.activeElement !== document.body) return
+  const fallback = target?.isConnected && isVisible(target) ? target : $('[data-action="library"]')
+  if (fallback && isVisible(fallback)) fallback.focus({ preventScroll: true })
+}
+
+function select(step, { restoreFocus = false } = {}) {
+  const wasHidden = inspector.hidden
+  const previousStep = selected
+  const foundPrevious = previousStep ? view.nodes.findIndex(n => n.step === previousStep) : -1
+  const previousIndex = foundPrevious >= 0 ? foundPrevious : inspectorReturnIndex
+  const hadInspectorFocus = inspector.contains(document.activeElement)
+  if (step && wasHidden) {
+    const active = document.activeElement
+    inspectorReturnFocus = active instanceof HTMLElement && active !== document.body &&
+      !inspector.contains(active) && !libraryEl.contains(active) ? active : null
+  }
   selected = step
+  if (step) {
+    inspectorReturnIndex = view.nodes.findIndex(n => n.step === step)
+  }
   inspector.hidden = !step
   inspector.innerHTML = step ? settings(step, bindings(flow, step, view.nodes)) : ""
   inspectRequirements(liveDefinition(flow))
@@ -195,22 +322,64 @@ function select(step) {
   for (const el of world.querySelectorAll("[data-node]")) {
     el.setAttribute("aria-pressed", String(view.nodes[el.dataset.node].step === step))
   }
-  $("#library").classList.remove("open")
+  libraryEl.classList.remove("open")
+  libraryReturnFocus = null
+  syncStudioContainment()
+  if (step) {
+    if (sheet.matches && sourcePanel.hidden && !$("dialog[open]") && (wasHidden || hadInspectorFocus || !inspector.contains(document.activeElement))) {
+      focusSheet(inspector)
+    }
+  } else if (restoreFocus && !wasHidden && sourcePanel.hidden && !$("dialog[open]")) {
+    restoreInspectorFocus(previousStep, previousIndex)
+  } else {
+    inspectorReturnFocus = null
+    inspectorReturnIndex = -1
+  }
   mcpBridge?.notifyState()
 }
 
-function update(step, refit = true, edited = true) {
+function update(step, refit = true, edited = true, options) {
   paint(false)
-  select(step)
+  select(step, options)
   persist(edited)
   if (refit) fit()
 }
 
-function modal(html, css = "") {
+function labelPopup() {
+  const heading = popup.querySelector(".heading :is(h1, h2), h1, h2, h3")
+  if (heading) {
+    heading.id ||= "popup-title"
+    popup.setAttribute("aria-labelledby", heading.id)
+    popup.removeAttribute("aria-label")
+  } else {
+    popup.removeAttribute("aria-labelledby")
+    popup.setAttribute("aria-label", "Dialog")
+  }
+}
+
+function focusPopup(preferred) {
+  const custom = typeof preferred === "string" ? popup.querySelector(preferred) : preferred
+  const target =
+    (isVisible(custom) ? custom : null) ??
+    [...popup.querySelectorAll("[autofocus]")].find(isVisible) ??
+    [...popup.querySelectorAll('.tabs [role="tab"][aria-selected="true"], .tabs .current')].find(isVisible) ??
+    focusables(popup).find(el => !el.matches('[data-action="close"]')) ??
+    popup.querySelector("#popup-title") ?? popup
+  if (target === popup || target.id === "popup-title") target.tabIndex = -1
+  target.focus({ preventScroll: true })
+}
+
+function modal(html, css = "", preferredFocus) {
   hideNotice()
+  if (!popup.open) {
+    const active = document.activeElement
+    popupReturnFocus = active instanceof HTMLElement && active !== document.body && !popup.contains(active) ? active : null
+  }
   popup.className = css
   popup.innerHTML = html
+  labelPopup()
   if (!popup.open) popup.showModal()
+  focusPopup(preferredFocus)
 }
 
 function choose(slot) {
@@ -333,8 +502,12 @@ function refreshConnectDialog(state = mcpBridge?.getState()) {
       return
     }
     const focusedAction = document.activeElement?.dataset.action
+    const hadFocus = popup.contains(document.activeElement)
     popup.innerHTML = connectPanel(state, mcpClient, pairing)
-    if (focusedAction) popup.querySelector(`[data-action="${focusedAction}"]`)?.focus()
+    labelPopup()
+    const next = focusedAction ? popup.querySelector(`[data-action="${focusedAction}"]`) : null
+    if (next && isVisible(next)) next.focus({ preventScroll: true })
+    else if (hadFocus || !popup.contains(document.activeElement)) focusPopup()
   }
 }
 
@@ -411,9 +584,9 @@ const actions = {
     update(selected)
   },
   close: button => button.closest("dialog").close(),
-  deselect: () => select(null),
-  library: () => { select(null); $("#library").classList.add("open") },
-  "close-library": () => $("#library").classList.remove("open"),
+  deselect: () => select(null, { restoreFocus: true }),
+  library: () => openLibrary(),
+  "close-library": () => closeLibrary(true),
   after: () => choose(after(selected)),
   move: () => {
     moving = view.nodes.find(n => n.step === selected)
@@ -426,7 +599,7 @@ const actions = {
     checkpoint()
     list.splice(index - 1, 1)
     notify("Block removed. Undo to restore.")
-    update(null)
+    update(null, true, true, { restoreFocus: true })
   },
   duplicate: () => add(cloneStep(flow, selected)),
   save: () => download(JSON.stringify(flow, null, 2), skillName(flow.name) + ".json", "application/json"),
@@ -599,20 +772,59 @@ document.addEventListener("keydown", event => {
     if (event.key === "Escape") showCode(false)
     return
   }
+  if (event.key === "Tab") {
+    const container = activeSheet()
+    if (container) {
+      const items = focusables(container)
+      if (!items.length) {
+        event.preventDefault()
+        return
+      }
+      const first = items[0], last = items.at(-1)
+      if (!container.contains(document.activeElement)) {
+        event.preventDefault()
+        ;(event.shiftKey ? last : first).focus({ preventScroll: true })
+        return
+      }
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus({ preventScroll: true })
+        return
+      }
+      if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus({ preventScroll: true })
+        return
+      }
+    }
+  }
   if (event.key === "Escape") {
     if (gesture) finish({ id: gesture.id, pointerId: gesture.id, type: "pointercancel" })
-    cancelMove()
-    select(null)
-    event.target.blur()
+    if (moving) cancelMove()
+    if (libraryEl.classList.contains("open")) {
+      event.preventDefault()
+      closeLibrary(true)
+      return
+    }
+    if (selected) {
+      event.preventDefault()
+      const restore = sheet.matches || inspector.contains(document.activeElement)
+      if (event.target instanceof HTMLElement && event.target.matches("input,textarea,select")) event.target.blur()
+      select(null, { restoreFocus: restore })
+      return
+    }
+    if (event.target instanceof HTMLElement && event.target !== document.body) event.target.blur()
+    return
   }
   if (event.target.matches("input,textarea,select")) {
     if (event.key === "Enter" && event.target.matches("input")) event.target.blur()
     return
   }
   if (event.key === "/") {
+    if (activeSheet() === inspector) return
     event.preventDefault()
-    if (getComputedStyle($("#library")).display === "none") actions.library()
-    $("#find").focus()
+    if (getComputedStyle(libraryEl).display === "none") openLibrary($("#find"))
+    else $("#find").focus()
   }
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z") {
     event.preventDefault()
@@ -718,6 +930,28 @@ for (const dialog of [popup, $("#guide")]) {
     if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) dialog.close()
   })
 }
+popup.addEventListener("close", () => {
+  const target = popupReturnFocus
+  popupReturnFocus = null
+  if (popup.open || !target?.isConnected) return
+  const active = document.activeElement
+  if (active && active !== document.body && !popup.contains(active)) return
+  const openDialog = $("dialog[open]")
+  if (openDialog && !openDialog.contains(target)) return
+  if (isVisible(target)) target.focus({ preventScroll: true })
+})
+studio.addEventListener("click", event => {
+  if (event.target !== studio) return
+  const openSheet = activeSheet()
+  if (openSheet === inspector) select(null, { restoreFocus: true })
+  else if (openSheet === libraryEl) closeLibrary(true)
+})
+sheet.addEventListener("change", () => {
+  if (!sheet.matches) libraryEl.classList.remove("open")
+  syncStudioContainment()
+  const openSheet = activeSheet()
+  if (openSheet && !openSheet.contains(document.activeElement)) focusSheet(openSheet)
+})
 
 function activeDialogName() {
   if ($("#guide")?.open) return "guide"

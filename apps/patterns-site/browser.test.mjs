@@ -855,10 +855,22 @@ test("headers, controls and dialogs fit narrow and wide screens in both themes",
           const root = document.documentElement
           const el = document.querySelector(selector)
           const rect = el.getBoundingClientRect()
+          const inHorizontalScroller = child => {
+            for (let node = child.parentElement; node && node !== el; node = node.parentElement) {
+              const style = getComputedStyle(node)
+              if ((style.overflowX === "auto" || style.overflowX === "scroll") && node.scrollWidth > node.clientWidth) {
+                const box = node.getBoundingClientRect()
+                return box.left >= rect.left - 1 && box.right <= rect.right + 1
+              }
+            }
+            return false
+          }
           return [root.scrollWidth - innerWidth, el.scrollWidth - el.clientWidth,
             ...[...el.querySelectorAll("button, input, select, textarea")].filter(child => {
               const box = child.getBoundingClientRect()
-              return box.width && (box.left < rect.left - 1 || box.right > rect.right + 1)
+              if (!box.width) return false
+              if (inHorizontalScroller(child) && child.matches('[role="tab"]:not([aria-selected="true"])')) return false
+              return box.left < rect.left - 1 || box.right > rect.right + 1
             }).map(child => child.title || child.id)]
         }, selector)
         assert.deepEqual(overflow, [0, 0], selector + " at " + width + " in " + colorScheme)
@@ -1885,4 +1897,313 @@ test("live progress counts completed steps and JSON results toggle safely to raw
   assert.equal(await body.locator("img").count(), 0)
   await page.getByRole("button", {name: "Show raw JSON"}).click()
   assert.equal(await body.textContent(), raw)
+})
+
+test("export and preview tabs do not collide at 320x568 and keep selected and focused tabs visible", async t => {
+  const page = await open(t, 320)
+  await page.setViewportSize({ width: 320, height: 568 })
+
+  const assertTabs = async expectedId => {
+    const metrics = await page.evaluate(() => {
+      const popup = document.querySelector("#popup")
+      const list = popup.querySelector(".tabs")
+      const listRect = list.getBoundingClientRect()
+      const popupRect = popup.getBoundingClientRect()
+      const tabs = [...list.querySelectorAll('[role="tab"]')]
+      const current = list.querySelector('[role="tab"][aria-selected="true"]')
+      const focused = document.activeElement?.matches('#popup .tabs [role="tab"]') ? document.activeElement : null
+      const inView = el => {
+        const r = el.getBoundingClientRect()
+        return r.left >= listRect.left - 1 && r.right <= listRect.right + 1
+      }
+      const rects = tabs.map(el => {
+        const r = el.getBoundingClientRect()
+        return {
+          id: el.id,
+          left: r.left,
+          right: r.right,
+          scrollWidth: el.scrollWidth,
+          clientWidth: el.clientWidth,
+          flexShrink: getComputedStyle(el).flexShrink
+        }
+      })
+      const collisions = []
+      for (let i = 1; i < rects.length; i++) {
+        if (rects[i].left < rects[i - 1].right + 1) collisions.push([rects[i - 1].id, rects[i].id])
+      }
+      return {
+        pageOverflow: document.documentElement.scrollWidth - innerWidth,
+        popupOverflow: popup.scrollWidth - popup.clientWidth,
+        listScrollable: list.scrollWidth > list.clientWidth,
+        listFitsPopup: listRect.left >= popupRect.left - 1 && listRect.right <= popupRect.right + 1,
+        shrunk: rects.filter(r => r.flexShrink !== "0" || r.scrollWidth > r.clientWidth + 1).map(r => r.id),
+        collisions,
+        currentId: current?.id ?? null,
+        currentVisible: current ? inView(current) : false,
+        focusedId: focused?.id ?? null,
+        focusedVisible: focused ? inView(focused) : null
+      }
+    })
+    assert.equal(metrics.pageOverflow, 0)
+    assert.equal(metrics.popupOverflow, 0)
+    assert.equal(metrics.listScrollable, true)
+    assert.equal(metrics.listFitsPopup, true)
+    assert.deepEqual(metrics.shrunk, [])
+    assert.deepEqual(metrics.collisions, [])
+    assert.equal(metrics.currentId, expectedId)
+    assert.equal(metrics.currentVisible, true)
+    if (metrics.focusedId) assert.equal(metrics.focusedVisible, true)
+  }
+
+  await action(page, "export")
+  await assertTabs("tab-prompt")
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "tab-prompt")
+
+  await page.keyboard.press("ArrowLeft")
+  await assertTabs("tab-trigger")
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "tab-trigger")
+
+  await page.keyboard.press("ArrowLeft")
+  await assertTabs("tab-typescript")
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "tab-typescript")
+
+  await page.keyboard.press("Home")
+  await assertTabs("tab-prompt")
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "tab-prompt")
+
+  await page.keyboard.press("ArrowRight")
+  await page.keyboard.press("ArrowRight")
+  await assertTabs("tab-install")
+  const otherTarget = Object.keys(installTargets).find(key => key !== "claude") ?? Object.keys(installTargets)[0]
+  await action(page, "install-target-" + otherTarget)
+  await assertTabs("tab-install")
+
+  await page.keyboard.press("Escape")
+  await action(page, "preview")
+  await assertTabs("tab-preview")
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "tab-preview")
+
+  // Focusing a scrolled-away tab brings it back into view.
+  await page.evaluate(() => {
+    const list = document.querySelector("#popup .tabs")
+    list.scrollLeft = list.scrollWidth
+    document.querySelector("#popup pre").focus()
+  })
+  await page.locator("#tab-preview").focus()
+  await assertTabs("tab-preview")
+  await page.keyboard.press("Escape")
+})
+
+test("popup dialogs expose accessible names and place initial focus inside content across flows", async t => {
+  const assertPopup = async (page, expectedName) => {
+    const info = await page.evaluate(() => {
+      const popup = document.querySelector("#popup")
+      const labelledBy = popup.getAttribute("aria-labelledby")
+      const labelEl = labelledBy ? document.getElementById(labelledBy) : null
+      const name = (labelEl?.textContent ?? popup.getAttribute("aria-label") ?? "").trim()
+      const active = document.activeElement
+      return {
+        open: popup.open,
+        name,
+        focusInside: popup.contains(active),
+        activeAction: active?.dataset?.action ?? null,
+        activeTag: active?.tagName ?? null
+      }
+    })
+    assert.equal(info.open, true)
+    assert.ok(info.name.length > 0)
+    if (expectedName) assert.equal(info.name, expectedName)
+    assert.equal(await page.getByRole("dialog", { name: info.name }).count(), 1)
+    assert.equal(info.focusInside, true)
+    assert.notEqual(info.activeAction, "close")
+    return info
+  }
+
+  // Fresh visit: welcome -> connect MCP (separate page so MCP session fetch cannot fail static server 404 checks)
+  const fresh = await browser.newPage({ viewport: { width: 1400, height: 880 } })
+  const pageErrors = []
+  fresh.on("pageerror", error => pageErrors.push(error.message))
+  t.after(async () => {
+    await fresh.close()
+    assert.deepEqual(pageErrors, [])
+  })
+  await fresh.goto(url)
+  await fresh.waitForSelector("#popup[open].welcome")
+  await assertPopup(fresh)
+  await fresh.locator('#popup [data-action^="pair-"]').first().click()
+  await fresh.waitForSelector("#popup[open].connect:not(.welcome)")
+  await assertPopup(fresh)
+  await fresh.keyboard.press("Escape")
+  await fresh.waitForSelector("#popup", { state: "hidden" })
+
+  await action(fresh, "connect")
+  await fresh.waitForSelector("#popup[open].connect")
+  await assertPopup(fresh)
+  await fresh.keyboard.press("Escape")
+  await fresh.waitForSelector("#popup", { state: "hidden" })
+  await fresh.waitForFunction(() => document.activeElement?.dataset?.action === "connect")
+
+  const page = await open(t)
+  await page.context().grantPermissions([])
+
+  await action(page, "templates")
+  await assertPopup(page, "Templates and drafts")
+  await action(page, "import-skill")
+  const importInfo = await assertPopup(page, "Import SKILL.md")
+  assert.equal(importInfo.activeTag, "TEXTAREA")
+  await page.keyboard.press("Escape")
+  await page.waitForSelector("#popup", { state: "hidden" })
+  await page.waitForFunction(() => document.activeElement?.dataset?.action === "templates")
+
+  await action(page, "skill-settings")
+  const skillInfo = await assertPopup(page, "Skill settings")
+  assert.equal(skillInfo.activeTag, "INPUT")
+  await page.keyboard.press("Escape")
+  await page.waitForSelector("#popup", { state: "hidden" })
+  await page.waitForFunction(() => document.activeElement?.dataset?.action === "skill-settings")
+
+  await action(page, "export")
+  const exportInfo = await assertPopup(page, "Export skill")
+  assert.equal(exportInfo.activeAction, "prompt")
+  await page.keyboard.press("Escape")
+  await page.waitForSelector("#popup", { state: "hidden" })
+  await page.waitForFunction(() => document.activeElement?.dataset?.action === "export")
+
+  await action(page, "share")
+  await page.waitForSelector("#popup[open] textarea[readonly]")
+  const shareInfo = await assertPopup(page, "Copy link")
+  assert.equal(shareInfo.activeTag, "TEXTAREA")
+  await page.keyboard.press("Escape")
+  await page.waitForSelector("#popup", { state: "hidden" })
+  await page.waitForFunction(() => document.activeElement?.dataset?.action === "share")
+})
+
+test("mobile sheets contain focus, restore focus on Escape, respect dialogs and source view, and preserve phone and desktop workflows", async t => {
+  const phone = await open(t, 320)
+  await phone.setViewportSize({ width: 320, height: 568 })
+  await phone.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+
+  const initialPhone = await phone.evaluate(() => {
+    const canvas = document.querySelector("#canvas")
+    const inspector = document.querySelector("#inspector")
+    const library = document.querySelector("#library")
+    const nodes = [...document.querySelectorAll("#world .node")]
+    const canvasRect = canvas.getBoundingClientRect()
+    const visibleNodes = nodes.filter(node => {
+      const r = node.getBoundingClientRect()
+      return r.width > 0 && r.height > 0 && r.bottom > canvasRect.top && r.top < canvasRect.bottom && r.right > canvasRect.left && r.left < canvasRect.right
+    })
+    return {
+      canvasInert: canvas.inert,
+      inspectorHidden: inspector.hidden,
+      libraryOpen: library.classList.contains("open"),
+      nodeCount: nodes.length,
+      visibleNodeCount: visibleNodes.length,
+      pageOverflow: document.documentElement.scrollWidth - innerWidth
+    }
+  })
+  assert.deepEqual(initialPhone, {
+    canvasInert: false,
+    inspectorHidden: true,
+    libraryOpen: false,
+    nodeCount: 5,
+    visibleNodeCount: 5,
+    pageOverflow: 0
+  })
+
+  await phone.locator('[data-node="1"]').click()
+  assert.deepEqual(await phone.evaluate(() => {
+    const canvas = document.querySelector("#canvas")
+    const inspector = document.querySelector("#inspector")
+    return {
+      hidden: inspector.hidden,
+      role: inspector.getAttribute("role"),
+      modal: inspector.getAttribute("aria-modal"),
+      canvasInert: canvas.inert,
+      focusInInspector: inspector.contains(document.activeElement),
+      focusInCanvas: canvas.contains(document.activeElement)
+    }
+  }), {
+    hidden: false,
+    role: "dialog",
+    modal: "true",
+    canvasInert: true,
+    focusInInspector: true,
+    focusInCanvas: false
+  })
+
+  await phone.keyboard.press("Shift+Tab")
+  assert.equal(await phone.evaluate(() => document.querySelector("#inspector").contains(document.activeElement)), true)
+  await phone.keyboard.press("Tab")
+  assert.equal(await phone.evaluate(() => document.querySelector("#inspector").contains(document.activeElement)), true)
+
+  // Dialog over mobile inspector: Escape closes only the dialog
+  await action(phone, "after")
+  await phone.waitForSelector("#popup[open]")
+  await phone.keyboard.press("Escape")
+  await phone.waitForSelector("#popup", { state: "hidden" })
+  assert.equal(await phone.locator("#inspector").isVisible(), true)
+  assert.equal(await phone.evaluate(() => document.querySelector("#canvas").inert), true)
+
+  // Editing Block name re-renders #world; Escape still returns focus to the block
+  await phone.getByLabel("Block name").fill("Check pull request")
+  await phone.keyboard.press("Escape")
+  assert.equal(await phone.locator("#inspector").isVisible(), false)
+  assert.deepEqual(await phone.evaluate(() => ({
+    canvasInert: document.querySelector("#canvas").inert,
+    role: document.querySelector("#inspector").getAttribute("role"),
+    activeNode: document.activeElement?.dataset?.node ?? null
+  })), { canvasInert: false, role: null, activeNode: "1" })
+
+  // Mobile library contains focus and Escape closes it even from the search input
+  await action(phone, "library")
+  assert.deepEqual(await phone.evaluate(() => {
+    const library = document.querySelector("#library")
+    const canvas = document.querySelector("#canvas")
+    return {
+      open: library.classList.contains("open"),
+      role: library.getAttribute("role"),
+      modal: library.getAttribute("aria-modal"),
+      canvasInert: canvas.inert,
+      focusInLibrary: library.contains(document.activeElement)
+    }
+  }), { open: true, role: "dialog", modal: "true", canvasInert: true, focusInLibrary: true })
+
+  await phone.keyboard.press("Shift+Tab")
+  assert.equal(await phone.evaluate(() => document.querySelector("#library").contains(document.activeElement)), true)
+  await phone.locator("#find").fill("agent")
+  await phone.keyboard.press("Escape")
+  assert.deepEqual(await phone.evaluate(() => {
+    const library = document.querySelector("#library")
+    return {
+      open: library.classList.contains("open"),
+      role: library.getAttribute("role"),
+      canvasInert: document.querySelector("#canvas").inert,
+      activeAction: document.activeElement?.dataset?.action ?? null
+    }
+  }), { open: false, role: null, canvasInert: false, activeAction: "library" })
+
+  // Source view on mobile: Escape closes source view and returns focus to Code button
+  await action(phone, "code")
+  assert.equal(await phone.locator("#source").isVisible(), true)
+  assert.equal(await phone.evaluate(() => document.querySelector("#canvas").inert), true)
+  await phone.keyboard.press("Escape")
+  assert.equal(await phone.locator("#source").isHidden(), true)
+  assert.equal(await phone.evaluate(() => document.querySelector("#canvas").inert), false)
+  assert.equal(await phone.evaluate(() => document.activeElement?.dataset?.action), "code")
+
+  // Desktop stays non-modal and leaves the library visible on Escape
+  const desktop = await open(t, 1280)
+  await desktop.locator('[data-node="1"]').click()
+  assert.deepEqual(await desktop.evaluate(() => ({
+    inspectorHidden: document.querySelector("#inspector").hidden,
+    inspectorRole: document.querySelector("#inspector").getAttribute("role"),
+    libraryRole: document.querySelector("#library").getAttribute("role"),
+    canvasInert: document.querySelector("#canvas").inert,
+    activeNode: document.activeElement?.dataset?.node ?? null
+  })), { inspectorHidden: false, inspectorRole: null, libraryRole: null, canvasInert: false, activeNode: "1" })
+  await desktop.keyboard.press("Escape")
+  assert.equal(await desktop.locator("#inspector").isVisible(), false)
+  assert.equal(await desktop.locator("#library").isVisible(), true)
+  assert.equal(await desktop.evaluate(() => document.querySelector("#canvas").inert), false)
 })

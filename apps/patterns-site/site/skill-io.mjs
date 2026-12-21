@@ -34,11 +34,14 @@ export function skillFiles({ current, load, modal, popup, notify, reportIssue })
   let output, active, target = "claude", copyTimer
   const find = selector => popup.querySelector(selector)
 
+  function revealTab(tab) {
+    tab?.scrollIntoView?.({ block: "nearest", inline: "nearest" })
+  }
+
   function show(tab, switchingTarget = false) {
     const flow = current()
     const issue = diagnose(flow)
     if (issue) return reportIssue(issue)
-    const switching = popup.open
     output = exportSkill(flow)
     // Export opens the prompt to copy. Files are only saved on request.
     active = tab === "export" ? "prompt" : tab
@@ -50,9 +53,19 @@ export function skillFiles({ current, load, modal, popup, notify, reportIssue })
       trigger: () => JSON.stringify(output.trigger, null, 2)
     }
     const manifest = active === "prompt" ? flowManifest(flow) : null
-    modal(preview(output, active, contents[active](), target, "", liveDefinition(flow), manifest ? facts(flow, manifest) : [], manifest), "preview")
-    if (switching) find(switchingTarget ? ".pills [aria-pressed=true]" : ".tabs .current").focus()
+    modal(
+      preview(output, active, contents[active](), target, "", liveDefinition(flow), manifest ? facts(flow, manifest) : [], manifest),
+      "preview",
+      switchingTarget ? ".pills [aria-pressed=true]" : ".tabs .current"
+    )
+    revealTab(find(".tabs .current"))
   }
+
+  popup.addEventListener("focusin", event => {
+    if (!popup.classList.contains("preview")) return
+    const tab = event.target.closest?.(".tabs [role=tab]")
+    if (tab) revealTab(tab)
+  })
 
   popup.addEventListener("keydown", event => {
     if (!event.target.matches("[role=tab]")) return
@@ -144,7 +157,6 @@ export function skillFiles({ current, load, modal, popup, notify, reportIssue })
       },
       "import-skill": () => {
         modal(importPanel(), "import-panel")
-        find("textarea").focus()
       },
       "apply-import-skill": () => {
         try {
