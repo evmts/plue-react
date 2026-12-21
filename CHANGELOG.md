@@ -23,12 +23,20 @@ request trigger runs `ci` from `.smithers/workflows/ci.ts`. Existing factories
 need no changes. The request does not grant access. Workspace installs now
 track local tarball overrides so replacing an archive invalidates the cache.
 
+In `@smthrs/integrations`, connector bindings now report the
+`irreversible` tier for reads, events and writes. Remove any `sealed`
+branch that only handles these bindings. A new run checks access again
+and reads fresh data. Use the binding’s `publicError` function to display
+a sanitized failure message when one is available.
+
 <!-- commits:1.0.0-rc.29 -->
 
-364 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+374 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **patterns-site:** inject run transports and trace host-reported cache hits ([5b5066cbbf](https://github.com/smithersai/smithers/commit/5b5066cbbf2ff2f739e08e37b3eacb15ae4591ed))
+- **patterns-site:** pick connector actions and recheck live access on resume ([b460e3377b](https://github.com/smithersai/smithers/commit/b460e3377bde49be7ecfc87a2193e8b740500f96))
 - **patterns-site:** extract reusable subflows and test triggers before activation ([d4a1854541](https://github.com/smithersai/smithers/commit/d4a185454150eb82d984e2a067cb36df546fce83))
 - **patterns-site:** inspect run history and evaluate recorded step outcomes ([3605b8a9f7](https://github.com/smithersai/smithers/commit/3605b8a9f7cf2181a6241b5e6c0bbabd27cd864e))
 - **patterns-site:** bind host services and per-step agents, add a human inbox ([c94c89c33e](https://github.com/smithersai/smithers/commit/c94c89c33e5f009db06880819e8717deae73f550))
@@ -52,6 +60,10 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 ### 🐛 Bug fixes
 
+- **patterns-site:** ask agents to read the canvas before responding ([39f6dc6af6](https://github.com/smithersai/smithers/commit/39f6dc6af62d15b5b18e06067e27150b4d6fc55c))
+- **integrations:** reject mismatched receipts and flag incomplete pipeline pages ([564373fb0e](https://github.com/smithersai/smithers/commit/564373fb0eeab0681388c450bbf9504027a123b2))
+- **patterns-site:** gate live runs and preserve subflow and session context ([2432f630f2](https://github.com/smithersai/smithers/commit/2432f630f2e4dce537004f44eb43a1cdff3cc2bc))
+- **integrations:** recheck access across runs and preserve uncertain outcomes ([38de14fa0f](https://github.com/smithersai/smithers/commit/38de14fa0fd76f1315469359f2b111fe9b3b2126))
 - **patterns-site:** reject stale writes and protect private run prompts ([bc68e55743](https://github.com/smithersai/smithers/commit/bc68e5574359606d7d1333a10fe1eb2cbee56ec8))
 - **patterns-site:** keep editor sheets and dialogs keyboard accessible ([9ea9234d8c](https://github.com/smithersai/smithers/commit/9ea9234d8ca92e34b5225cbc444822e97e3b1413))
 - **patterns-site:** allow local inference to finish during tour capture ([da8a9629e1](https://github.com/smithersai/smithers/commit/da8a9629e1c56f8b08580e54619820acccb791ec))
@@ -96,6 +108,7 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 ### ⚡ Performance
 
+- **patterns-site:** emit bounded Smithers loops for nested repeats ([afde1e700f](https://github.com/smithersai/smithers/commit/afde1e700f8599346fc09e89d082c3d7c303f36c))
 - **build:** stop scanning for environment names once all are retained ([fdc32a7fef](https://github.com/smithersai/smithers/commit/fdc32a7fef60f1504654e65214c476cdf26f8e38))
 - **build:** bound parallel cache accounting and clean up only failed writes ([5037a3cad7](https://github.com/smithersai/smithers/commit/5037a3cad7f22766c22ffda33fe7c5f6670ed051))
 
@@ -105,6 +118,7 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 ### 📝 Documentation
 
+- **patterns-site:** capture thirteen new walkthrough chapters ([6c6b12b900](https://github.com/smithersai/smithers/commit/6c6b12b90097c426ffdd0fd0b68a596cc9300682))
 - **flows:** map Smithers features to editor coverage and recommendations ([f34f4151f2](https://github.com/smithersai/smithers/commit/f34f4151f2f2d0936b1022d0ec846854127793f3))
 - **integrations:** document connector operations, request contracts and services ([b9dc05fbbb](https://github.com/smithersai/smithers/commit/b9dc05fbbb737adf49f4e501ce8b6aa4bb556db6))
 - **site:** route the integrations connector guide to its published source ([0306ff205c](https://github.com/smithersai/smithers/commit/0306ff205ca54f6fdb7f2175d11a6e018e836874))
@@ -122,6 +136,8 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 ### 📦 Other changes
 
+- **test(smithers-state):** model run ownership, write outcomes and offline handoffs in Lean ([fb1d6c4a7d](https://github.com/smithersai/smithers/commit/fb1d6c4a7dffbfc49c626f14bea1c0c8177ef4c7))
+- **style(patterns-site):** group live setup prompts and remove empty selectors ([010b99435a](https://github.com/smithersai/smithers/commit/010b99435a0990ab0eb42e15c59b9ecce0301745))
 - **test(repo-targets):** use native Windows paths for coverage and contract fixtures ([e6207e294a](https://github.com/smithersai/smithers/commit/e6207e294aa7c4304ffe76c4eee81677df5ecb3b))
 - **test(release):** verify connector exports, monitor aliases and CLI failure paths ([fc67e01a20](https://github.com/smithersai/smithers/commit/fc67e01a20f429608df1f680cbed99577fbcb8c4))
 - **test(targets):** exercise filesystem and review failures on Windows ([ab9d7aef0d](https://github.com/smithersai/smithers/commit/ab9d7aef0dda84526cbfe4ee830803d107e00010))
