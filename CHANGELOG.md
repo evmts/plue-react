@@ -31,7 +31,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-390 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+392 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -63,6 +63,8 @@ a sanitized failure message when one is available.
 
 ### 🐛 Bug fixes
 
+- **ci:** budget both storage backends in the engine-store test deadline ([9dc986fb14](https://github.com/smithersai/smithers/commit/9dc986fb14b6e633b3567a5977fc254d10d8b6d5))
+- **ci:** tighten onboarding prompt tool, platform and report checks ([438d857440](https://github.com/smithersai/smithers/commit/438d85744045721d3f739dcb9ffd5bdbb4706dfe))
 - **ci:** preserve the observer heartbeat HTTP status independently of mail delivery ([14aac65c96](https://github.com/smithersai/smithers/commit/14aac65c96a6e6dc750f8c9bb347c4c4253cd70e))
 - **patterns:** include the studio feature guide in the target index ([e8caa8a3ee](https://github.com/smithersai/smithers/commit/e8caa8a3ee33688400fc69883264f941ee25a6a2))
 - **state:** surface failed release jobs in successful dispatches ([f2074c14b3](https://github.com/smithersai/smithers/commit/f2074c14b3ed59e654f64c77a6aa8924d8a9e964))
