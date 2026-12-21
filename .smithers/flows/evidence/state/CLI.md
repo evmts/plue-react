@@ -137,8 +137,9 @@ Letters and digits must be ASCII. Spaces and the characters `_ . ( ) , % / + -`
 are also supported. A failure can still link to its job when the step name is
 unrecognized. The reader omits unrecognized names from its output.
 
-For an open or failed run the reader checks the first 50 jobs of that exact
-attempt. It skips the extra request if the initial read took 5.5 seconds or
+For open runs, failed runs and successful manual dispatches the reader
+checks the first 50 jobs of that exact attempt. It skips the extra request
+if the initial read took 5.5 seconds or
 longer. Otherwise job details get up to four seconds, with the detail request
 scheduled to abort by 7.5 seconds under the default eight-second deadline.
 An earlier caller cancellation still takes priority. Failed jobs appear
@@ -156,6 +157,13 @@ Jobs still running with a failed step follow separately. A link uses the
 checked run and job IDs. Job and step names appear only on exact matches with
 the host's `jobs` and `steps` lists. The reader never follows a job link or
 fetches logs. A missing list alone does not prove the jobs passed.
+
+For `workflow_dispatch`, GitHub can report success even when a job with
+`continue-on-error` failed. The reader keeps that conclusion visible and
+links failed or cancelled jobs. A successful dispatch stays partial unless
+the full job list is available, at least one job passed, and every other job
+passed or was skipped. This describes the workflow only. Verify the tested
+revision and required release gates separately.
 
 Other trusted adapters can return `references: [{ label: "Build", path: "/builds/42" }]`
 on a receipt. Paths resolve on the source origin and may contain letters, digits,
@@ -196,8 +204,9 @@ The host must allow the matching `per_page` value for this workflow query.
 To review recent outcomes, set `activity: "completed"` and `activityLimit: 5`.
 GitHub can list a later dispatch first even if an earlier run finished more
 recently. The summary counts only this window. Each attempt has its own link
-and workflow revision. Failed and cancelled runs include job links from
-the first 50 jobs, with the available links divided among the attempts.
+and workflow revision. Failed and cancelled runs and successful
+manual dispatches include interruption links from the first 50 jobs,
+with the available links divided among the attempts.
 Durations use job timestamps rounded down to whole minutes. A cancellation
 alone does not establish a timeout. Check the linked job for its cause.
 

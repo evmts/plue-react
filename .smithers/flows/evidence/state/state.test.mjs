@@ -1046,13 +1046,13 @@ test('longest approved step fits a sibling link and a later refresh drops comple
   assert.doesNotMatch(JSON.stringify(await answer(reader)), /Also running|41\/attempts/)
 })
 
-function recent(rows, jobs, total = rows.length, timeoutStep) {
+function recent(rows, jobs, total = rows.length, timeoutStep, event = 'push') {
   const calls = []
   const history = githubWorkflow(info('history'), async (url, signal) => {
     calls.push(url)
     if (url.includes('/workflows/')) return Response.json({ total_count: total, workflow_runs: rows })
     return Response.json(await jobs(url, signal))
-  }, { ...workflowSpec, activity: 'completed', activityLimit: 5, timeoutStep }, now)
+  }, { ...workflowSpec, event, activity: 'completed', activityLimit: 5, timeoutStep }, now)
   return { calls, reader: createReader(options([history])) }
 }
 
@@ -1061,6 +1061,51 @@ const interrupted = {
   ...job, conclusion: 'cancelled', started_at: '2025-12-31T18:00:00Z', completed_at: '2025-12-31T23:30:23Z',
   steps: [{ name: 'Build', status: 'completed', conclusion: 'cancelled' }]
 }
+
+const dispatch = { ...stopped, event: 'workflow_dispatch', conclusion: 'success' }
+const dispatchSpec = { ...workflowSpec, event: dispatch.event }
+const advisory = { ...job, steps: job.steps.map(s => ({ ...s, status: 'completed' })) }
+const built = { ...job, id: 8, conclusion: 'success', steps: [] }
+
+test('a successful dispatch exposes an advisory failure without certifying the release', async () => {
+  const { reader, calls } = actions({ total_count: 2, jobs: [built, advisory] }, dispatch, dispatchSpec)
+  const result = await answer(reader)
+  const [row] = result.evidence
+  assert.equal(result.verdict, 'unknown')
+  assert.equal(row.status, 'partial')
+  assert.match(row.detail, /success.*1 passed, 1 failed.*Build failed/)
+  assert.ok(calls[1].endsWith('/runs/42/attempts/2/jobs?per_page=50'))
+  assert.equal(row.references[0].url, 'https://github.com/example/team/actions/runs/42/job/7')
+  assert.doesNotMatch(JSON.stringify(row), /do not echo|host.invalid/)
+})
+
+test('dispatch success requires a complete job page with a pass and no interruptions', async () => {
+  for (const jobs of [[], [built, interrupted], [{ ...built, run_attempt: 1 }], [{ ...built, conclusion: 'skipped' }],
+    Array.from({ length: 50 }, (_, i) => ({ ...built, id: i + 1 }))]) {
+    const { reader } = actions({ total_count: jobs.length === 50 ? 51 : jobs.length, jobs }, dispatch, dispatchSpec)
+    const [row] = (await answer(reader)).evidence
+    assert.equal(row.status, 'partial')
+    if (jobs.includes(interrupted)) assert.match(row.references[0].label, /Cancelled job/)
+  }
+  const missing = actions(() => { throw Error('offline') }, dispatch, dispatchSpec)
+  const [row] = (await answer(missing.reader)).evidence
+  assert.equal(row.status, 'partial')
+  assert.match(row.detail, /success.*Job detail unavailable/)
+  const good = actions({ total_count: 2, jobs: [built, { ...job, conclusion: 'skipped', steps: [] }] }, dispatch, dispatchSpec)
+  assert.equal((await answer(good.reader)).evidence[0].status, 'pass')
+})
+
+test('dispatch history inspects successes independently and links their interrupted jobs', async () => {
+  const { reader } = recent([dispatch, { ...dispatch, id: 41 }], url => {
+    if (url.includes('/41/')) throw Error('offline')
+    return { total_count: 2, jobs: [built, advisory] }
+  }, 2, undefined, dispatch.event)
+  const [row] = (await answer(reader)).evidence
+  assert.equal(row.status, 'partial')
+  assert.match(row.references[0].label, /success.*1 passed, 1 failed/)
+  assert.match(row.references[1].label, /42 · Failed job · Build/)
+  assert.match(row.references[2].label, /41 .*success.*Job detail unavailable/)
+})
 
 test('a completed window links older cancellations even when a newer dispatch passed', async () => {
   const newer = { ...stopped, id: 51, conclusion: 'success', head_sha: 'c'.repeat(40) }

@@ -363,6 +363,8 @@ function jobSummary(
   }))
   return {
     stopped,
+    clean: passed > 0 && ids.size === total &&
+      page.jobs.every((job) => job.conclusion === "success" || job.conclusion === "skipped"),
     links,
     first,
     counts,
@@ -449,6 +451,10 @@ export function githubWorkflow(
     const complete = row.status === "completed"
     const result = complete ? row.conclusion : row.status
     const success = complete && result === "success"
+    // A reporting lane can fail under continue-on-error on a green dispatch.
+    const inspectSuccess = event === "workflow_dispatch" && success
+    const inspectHistory = (outcome: unknown) =>
+      failed(outcome) || outcome === "cancelled" || (event === "workflow_dispatch" && outcome === "success")
     const failure = complete && failed(result)
     const known = success || failure || (complete ? otherResults : openStates).some((s) => result === s)
     // Every attempt shares the same time budget. A missing job page cannot
@@ -456,11 +462,12 @@ export function githubWorkflow(
     const linkLimit = Math.floor(50 / runs.length) - 1
     const elapsed = at - started
     const summaries: Array<ReturnType<typeof jobSummary>> = []
-    if (elapsed < 5500 && positive(attempt) && (history || failure || (!complete && known)) && !signal.aborted) {
+    const inspectJobs = history || inspectSuccess || failure || (!complete && known)
+    if (elapsed < 5500 && positive(attempt) && inspectJobs && !signal.aborted) {
       const budget = Math.min(4000, Math.floor(7500 - elapsed))
       const detailSignal = AbortSignal.any([signal, AbortSignal.timeout(budget)])
       await Promise.all(runs.map(async (run, index) => {
-        if (!positive(run.attempt) || (history && !failed(run.conclusion) && run.conclusion !== "cancelled")) return
+        if (!positive(run.attempt) || (history && !inspectHistory(run.conclusion))) return
         try {
           const jobs = await get(
             api + "/runs/" + run.id + "/attempts/" + run.attempt + "/jobs?per_page=50",
@@ -474,7 +481,7 @@ export function githubWorkflow(
             steps,
             names,
             at,
-            history,
+            history || inspectSuccess,
             timeout
           )
           // Keep validated jobs if the optional lookup fails. Use the same
@@ -503,7 +510,7 @@ export function githubWorkflow(
         const root = "/" + repository + "/actions/runs/" + run.id
         const jobs = summaries[i]
         const stopped = jobs?.stopped ?? []
-        const unavailable = failed(result) || result === "cancelled" ? "Job detail unavailable" : undefined
+        const unavailable = inspectHistory(result) ? "Job detail unavailable" : undefined
         const label = [
           "Run " + run.id,
           run.subject.slice(0, 10),
@@ -535,7 +542,7 @@ export function githubWorkflow(
     const detail = [
       base,
       ...scope,
-      ...(summary ? [summary.counts] : !complete || failure ? ["Job detail unavailable"] : [])
+      ...(summary ? [summary.counts] : !complete || failure || inspectSuccess ? ["Job detail unavailable"] : [])
     ]
     for (const label of summary?.labels ?? []) {
       if ([...detail, label, link].join(" · ").length <= 512) detail.push(label)
@@ -555,7 +562,8 @@ export function githubWorkflow(
     }
     // Keep the newest run's failures first. A sibling's job counts and
     // outcome never enter the primary run's summary or release decision.
-    const references = (summary?.links ?? []).map((job) => ({
+    const links = inspectSuccess ? summary?.stopped : summary?.links
+    const references = (links ?? []).map((job) => ({
       label: job.label,
       path: "/" + repository + "/actions/runs/" + id + "/job/" + job.id
     }))
@@ -573,9 +581,9 @@ export function githubWorkflow(
     return {
       at,
       subject,
-      // A failed job might be advisory. Its outcome is evidence for triage,
-      // while the final workflow conclusion controls qualification.
-      status: success ? "pass" : failure ? "fail" : "pending",
+      // Preserve the official conclusion in the detail. An advisory failure
+      // warrants review without declaring the workflow itself failed.
+      status: inspectSuccess && !summary?.clean ? "partial" : success ? "pass" : failure ? "fail" : "pending",
       detail: detail.join(" · "),
       ...(references.length ? { references } : {})
     }
