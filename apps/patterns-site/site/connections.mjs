@@ -53,6 +53,7 @@ export function connect(current, checkpoint, update, notify) {
     const { flow, selected, nodes } = current()
     const from = bindKey ? flow.trigger : nodes[output ?? bind].step
     const to = node ? nodes[node.dataset.node].step : selected
+    if (to.kind === "tool" && to.role === "Subflow") return notify("Choose inputs when adding a subflow.")
     if (!sources(flow, to).includes(from)) return notify("Choose a later block on the same path.")
     const input = document.querySelector(field)
     const start = node ? to.text.length : input.selectionStart

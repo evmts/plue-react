@@ -1,5 +1,8 @@
 import { welcomePanel } from "./onboarding.mjs"
 import { decorate, openSetup } from "./setup.mjs"
+import { children, callPanel, subflowEditor } from "./subflow-editor.mjs"
+import { isSubflowRef } from "./subflows.mjs"
+import { openTriggerTest } from "./trigger-test.mjs"
 import { sourceView } from "./source-view.mjs"
 import { companion, guideView } from "./companion.mjs"
 import { compose } from "./composer.mjs"
@@ -15,7 +18,7 @@ import { readUrlFlow } from "./share.mjs"
 import { originFor, variantsFor } from "./variants.mjs"
 import { library } from "./guide.mjs"
 import { patternFlow } from "./patterns.mjs"
-import { block, cloneStep, diagnose, insert, isTrigger, lanes, problem, readDraft, skillName, templates } from "./flow.mjs"
+import { block, cloneStep, diagnose, insert, isTrigger, lanes, executableProblem as problem, readDraft, skillName, templates } from "./flow.mjs"
 import {
   applyAddBlock,
   applyConnectOutput,
@@ -27,6 +30,7 @@ import {
   applyRenameWorkflow,
   applySetTrigger,
   applyUpdateBlock,
+  indexNodes,
   normalizeFlow,
   summarizeFlow
 } from "./workflow-ops.mjs"
@@ -131,7 +135,7 @@ function showCode(open) {
   const activity = $("#agent-activity")
   if (open) {
     sourcePanel.append(activity)
-    codeView.refresh(flow)
+    codeView.refresh(resolved())
   } else canvas.append(activity)
   if (open) $('[data-action="canvas"]').focus({ preventScroll: true })
   else {
@@ -169,19 +173,24 @@ function showDraftStatus() {
 }
 
 const planWarning = "This edit switched to a generated plan. Bind the actions or undo to restore the installed program."
-let installed = liveDefinition(flow)
+function resolved() {
+  // Keep damaged drafts editable. Execution and exports reject unresolved calls.
+  try { return children.expand(flow) } catch { return flow }
+}
+
+let installed = liveDefinition(resolved())
 function inspectRequirements(program) {
   if (selected?.kind === "schedule") $("#schedule-preview").textContent = scheduleText(selected)
-  if (selected?.kind === "tool") $("#tool-binding").textContent = toolStatus(selected, program)
+  if (selected?.kind === "tool" && $("#tool-binding")) $("#tool-binding").textContent = toolStatus(selected, program)
 }
 
 function persist(edited = true) {
   const previous = installed
-  installed = liveDefinition(flow)
+  installed = liveDefinition(resolved())
   inspectRequirements(installed)
   if (edited && previous && !installed) notify(planWarning)
   if (installed && !previous && $("#notice").textContent === planWarning) hideNotice()
-  codeView.refresh(flow)
+  codeView.refresh(resolved())
   try {
     localStorage.setItem(key, JSON.stringify(flow))
     variants.remember(flow, edited)
@@ -254,11 +263,11 @@ function zoom(value, x = canvas.clientWidth / 2, y = canvas.clientHeight / 2) {
 }
 
 function paint(refresh = true) {
-  codeView.refresh(flow)
+  codeView.refresh(resolved())
   $('[data-action="skill-settings"]').classList.toggle("configured", !!flow.skill)
   view = draw(flow, selected, canvas.clientWidth < 580)
   world.innerHTML = view.html
-  if (!liveDefinition(flow)) decorate(flow, view.nodes, world)
+  if (!liveDefinition(resolved())) decorate(flow, view.nodes, world)
   agent.paint(view.nodes)
   if (refresh) highlight(flow, selected, view.nodes)
   $("#count").textContent = view.nodes.length + (view.nodes.length === 1 ? " block" : " blocks")
@@ -326,14 +335,14 @@ function select(step, { restoreFocus = false } = {}) {
     inspectorReturnIndex = view.nodes.findIndex(n => n.step === step)
   }
   inspector.hidden = !step
-  inspector.innerHTML = step ? settings(step, bindings(flow, step, view.nodes)) : ""
-  if (step) inspector.querySelector(".type-label").after(subscription(step))
-  if (step && !liveDefinition(flow) && !isTrigger(step.kind) && step.kind !== "approve") {
+  inspector.innerHTML = step ? settings(step, bindings(flow, step, view.nodes), isSubflowRef(step) ? callPanel(step) : "") : ""
+  if (step && !isSubflowRef(step)) inspector.querySelector(".type-label").after(subscription(step))
+  if (step && !liveDefinition(resolved()) && !isTrigger(step.kind) && step.kind !== "approve") {
     inspector.querySelector(".type-label").insertAdjacentHTML("afterend",
       '<button class="btn" data-action="assign">' + (step.kind === "tool" ? "Setup" : "Assign agent") + '</button>')
   }
-  if (step) inspector.insertAdjacentHTML("beforeend", '<button class="btn" data-action="step-history">Step history</button>')
-  inspectRequirements(liveDefinition(flow))
+  if (step && !isSubflowRef(step)) inspector.insertAdjacentHTML("beforeend", '<button class="btn" data-action="step-history">Step history</button>')
+  inspectRequirements(liveDefinition(resolved()))
   highlight(flow, step, view.nodes)
   for (const el of world.querySelectorAll("[data-node]")) {
     el.setAttribute("aria-pressed", String(view.nodes[el.dataset.node].step === step))
@@ -400,7 +409,7 @@ function modal(html, css = "", preferredFocus) {
 
 function choose(slot) {
   target = slot
-  modal(picker(), "picker")
+  modal(picker() + (children.list().length ? '<button class="btn" data-action="reuse-child">Reuse subflow</button>' : ""), "picker")
 }
 
 function after(step) {
@@ -472,7 +481,7 @@ function variantAction(action) {
 }
 
 function reportIssue(issue) {
-  if (issue.step && selected !== issue.step) select(issue.step)
+  if (issue.step && view.nodes.some(n => n.step === issue.step) && selected !== issue.step) select(issue.step)
   notify(issue.message)
   if (issue.field === "flow-name") {
     $("#name").focus()
@@ -527,11 +536,26 @@ function refreshConnectDialog(state = mcpBridge?.getState()) {
   }
 }
 
-const files = skillFiles({ client: () => mcpClient, current: () => flow, load, modal, popup, notify, reportIssue })
+const childEditor = subflowEditor({
+  modal, popup, current: () => flow,
+  apply(next, index) {
+    checkpoint()
+    flow = next
+    update(indexNodes(flow)[index].step)
+  }
+})
+const selectedIndex = () => view.nodes.findIndex(n => n.step === selected)
+const files = skillFiles({ client: () => mcpClient, current: () => children.expand(flow), load, modal, popup, notify, reportIssue })
 const actions = {
-  setup: () => openSetup(flow, paint),
-  assign: () => openSetup(flow, paint, selected),
+  setup: () => openSetup(children.expand(flow), paint),
+  assign: () => openSetup(children.expand(flow), paint, selected),
+  "test-trigger": () => openTriggerTest(() => children.expand(flow)),
   ...files.actions,
+  "convert-child": () => childEditor.convert(selectedIndex()),
+  "open-child": () => {
+    try { childEditor.open(selectedIndex()) } catch (error) { notify(error.message) }
+  },
+  "reuse-child": () => childEditor.reuse(target),
   code: () => showCode(true),
   canvas: () => showCode(false),
   connect: openConnectDialog,
@@ -572,17 +596,19 @@ const actions = {
   },
   generate: () => { hideNotice(); compose(cards, load) },
   inbox: showInbox,
-  "run-history": () => openHistory(flow, variants.context.family),
-  "step-history": () => openHistory(flow, variants.context.family, selected),
+  "run-history": () => openHistory(children.expand(flow), variants.context.family),
+  "step-history": () => openHistory(children.expand(flow), variants.context.family, selected),
   play: () => {
-    const issue = diagnose(flow)
+    let plain
+    try { plain = children.expand(flow) } catch (error) { return notify(error.message) }
+    const issue = diagnose(flow) ?? diagnose(plain)
     if (issue) return reportIssue(issue)
     hideNotice()
     select(null)
     const { family, currentId } = variants.context
     const { items, dirty } = variants.summary(flow)
     const variant = items.find(item => item.id === currentId)?.name
-    openRun(flow, notify, download, undefined, { family, variant: variant ? variant + (dirty ? " (edited)" : "") : flow.name })
+    openRun(plain, notify, download, undefined, { family, variant: variant ? variant + (dirty ? " (edited)" : "") : flow.name })
   },
   undo: () => history(past, future),
   redo: () => history(future, past),
@@ -626,9 +652,17 @@ const actions = {
     update(null, true, true, { restoreFocus: true })
   },
   duplicate: () => add(cloneStep(flow, selected)),
-  save: () => download(JSON.stringify(flow, null, 2), skillName(flow.name) + ".json", "application/json"),
+  save: () => download(JSON.stringify(children.expand(flow), null, 2), skillName(flow.name) + ".json", "application/json"),
   load: () => $("#import").click()
 }
+
+canvas.addEventListener("contextmenu", event => {
+  const index = Number(event.target.closest("[data-node]")?.dataset.node)
+  if (!index || moving) return
+  event.preventDefault()
+  select(view.nodes[index].step)
+  childEditor.convert(index)
+})
 
 document.addEventListener("click", event => {
   const el = event.target.closest("button")
@@ -639,7 +673,14 @@ document.addEventListener("click", event => {
     cancelMove()
     if (slot !== undefined) return add(source.step, view.slots[slot], source.list)
   }
-  if (node !== undefined) return select(view.nodes[node].step)
+  if (node !== undefined) {
+    const first = selectedIndex()
+    if (event.shiftKey && first > 0 && Number(node) > 0) {
+      if (view.nodes[first].list !== view.nodes[node].list) return notify("Choose adjacent steps on the same path.")
+      return childEditor.convert(Math.min(first, node), Math.max(first, node))
+    }
+    return select(view.nodes[node].step)
+  }
   if (slot !== undefined) return choose(view.slots[slot])
   if (pattern !== undefined) {
     const card = cards[el.closest("article").dataset.index]
@@ -704,7 +745,11 @@ document.addEventListener("click", event => {
     return update(selected, false)
   }
   if (action === "save-skill-settings") event.preventDefault()
-  actions[action](el)
+  try { actions[action](el) } catch (error) {
+    if (error.name !== "SubflowError") throw error
+    popup.close()
+    notify(error.message)
+  }
 })
 
 $("#import").onchange = event => {
@@ -1193,13 +1238,13 @@ async function executeStudioCommand(command, args = {}) {
           return getStudioState()
         }
         if (["prompt", "preview", "install", "typescript", "trigger"].includes(dialog)) {
-          const issue = problem(flow)
+          const issue = problem(children.expand(flow))
           if (issue) throw new Error(issue)
           actions[dialog]()
           return getStudioState()
         }
         if (dialog === "playback") {
-          const issue = problem(flow)
+          const issue = problem(children.expand(flow))
           if (issue) throw new Error(issue)
           actions.play()
           return getStudioState()
@@ -1219,7 +1264,7 @@ async function executeStudioCommand(command, args = {}) {
         return getStudioState()
       }
       case "run_workflow": {
-        const issue = problem(flow)
+        const issue = problem(children.expand(flow))
         if (issue) throw new Error(issue)
         const input = typeof args.input === "string" ? args.input.trim() : ""
         if (!input) throw new Error("Provide trigger input to run the workflow.")
@@ -1323,7 +1368,7 @@ async function openLink() {
     cancelMove()
     checkpoint()
     flow = linked.flow
-    installed = liveDefinition(flow)
+    installed = liveDefinition(resolved())
     variants.context = originFor(flow, linked.source === "pattern")
     // A visit alone should never overwrite the local draft. Edits save as usual.
     paint(false)

@@ -19,7 +19,7 @@ export function palette(query = "", stepsOnly = false) {
     '<p class="muted">No matching blocks</p>'
 }
 
-export function settings(step, outputs = "") {
+export function settings(step, outputs = "", call = "") {
   const { kind } = step
   const type = types[kind]
   const input = (key, title, attributes = 'type="text" maxlength="80"') =>
@@ -32,6 +32,7 @@ export function settings(step, outputs = "") {
       <div class="type-label ${type.color}"><span class="glyph">${icon(kind, 20)}</span>${type.label}</div>
       ${isTrigger(kind) ? select("kind", "Trigger", triggers) : ""}
       ${input("name", "Block name")}
+      ${call || `
       ${step.role !== undefined ? input("role", kind === "agent" ? "Agent role" : "Tool name") : ""}
       ${kind === "tool" ? '<p class="muted" id="tool-binding"></p>' : ""}
       ${kind === "pull" ? select("event", "Activity", events) : ""}
@@ -43,7 +44,8 @@ export function settings(step, outputs = "") {
       ${kind === "manual" ? namedInputs(step.inputs ?? []) : outputs}
       ${["agent", "output", "parallel", "tool"].includes(kind) ? select("format", "Expected output", formats) : ""}
       ${step.format && step.format !== "text" ? input("fields", formatLabels[step.format], 'type="text" maxlength="300"') : ""}
-      ${isTrigger(kind) && kind !== "manual" ? '<p class="muted">Connect this trigger on your Smithers host after export.</p>' : ""}
+      `}
+      ${isTrigger(kind) ? button("test-trigger", "bolt", "Test trigger") : ""}
       <div class="paths">${lanes(step).map((label, i) => `<div>
         ${kind === "repeat" ? button("lane-0", "plus", "Add inside repeat") :
           `<input aria-label="Path ${i+1} name" data-lane="${i}" maxlength="48" value="${esc(label)}">
@@ -54,7 +56,8 @@ export function settings(step, outputs = "") {
     </div>
     <div class="config-actions">
       ${button("after", "plus", "Add step after")}
-      ${isTrigger(kind) ? "" : `<div>${button("duplicate", "copy", "Duplicate")}${button("move", "move", "Move")}</div>
+      ${isTrigger(kind) ? "" : `
+        ${button("convert-child", "flow", "Convert to subflow")}<div>${button("duplicate", "copy", "Duplicate")}${button("move", "move", "Move")}</div>
         ${button("delete", "delete", "Delete block", "danger")}`}
     </div>`
 }

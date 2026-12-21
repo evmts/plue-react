@@ -270,6 +270,12 @@ export function diagnose(flow) {
 
 export const problem = flow => diagnose(flow)?.message
 
+// Local calls must be expanded before any engine or exporter sees them.
+export function executableProblem(flow) {
+  return problem(flow) ?? ([...walk(flow.steps)].some(step => step.kind === "tool" && step.role === "Subflow")
+    ? "Open this flow in its original browser to resolve local subflows." : undefined)
+}
+
 export function skillName(name) {
   const slug = name.normalize("NFKD").toLowerCase().replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-").slice(0, 64).replace(/^-|-$/g, "")
@@ -356,7 +362,7 @@ export function defaultDescription(flow) {
 }
 
 export function exportSkill(flow) {
-  const error = problem(flow)
+  const error = executableProblem(flow)
   if (error) throw new Error(error)
   const when = start(flow.trigger)
   const name = skillName(flow.skill?.slug ?? flow.name)

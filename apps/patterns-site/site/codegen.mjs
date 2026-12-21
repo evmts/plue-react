@@ -4,7 +4,7 @@ import { sources as liveSources } from "./live-sources.mjs"
 // Compiles a validated Patterns flow into idiomatic Smithers TypeScript,
 // an "Add to project" prompt, copy-paste per-agent install commands, and a
 // ready-to-unzip skill archive.
-import { binding, formatHint, lanes, problem, skillName, walk } from "./flow.mjs"
+import { binding, formatHint, lanes, executableProblem as problem, skillName, walk } from "./flow.mjs"
 
 export const installTargets = {
   claude: { label: "Claude Code", dir: name => `.claude/skills/${name}` },

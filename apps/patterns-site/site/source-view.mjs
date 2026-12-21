@@ -1,7 +1,7 @@
 // The same artifact as export. Never evaluate draft text or write it as markup.
 import { instructionChanges } from "./instruction-edit.mjs"
 import { exportTypeScript, instructionTemplate } from "./codegen.mjs"
-import { problem } from "./flow.mjs"
+import { executableProblem as problem } from "./flow.mjs"
 import { liveDefinition } from "./live.mjs"
 import { esc } from "./icons.mjs"
 import { download } from "./skill-io.mjs"
@@ -134,8 +134,8 @@ export function sourceView(panel, notify, current, commit) {
     const issue = problem(flow)
     const next = issue ? "" : exportTypeScript(flow)
     const label = issue || (liveDefinition(flow) ? "Implementation" : "Generated plan · Bind actions before running")
+    edit.disabled = !!issue || current().flow !== flow || !instructionTemplate(flow).fields.length
     if (source === next && status === label) return
-    edit.disabled = !!issue || !instructionTemplate(flow).fields.length
     source = next
     status = label
     line = null

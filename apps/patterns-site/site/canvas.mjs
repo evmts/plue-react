@@ -39,7 +39,7 @@ export function draw(flow, selected, compact = false) {
     pieces.push(`<button class="node ${types[kind].color}${compact ? " small" : ""}" data-node="${id}" style="left:${x-width/2}px;top:${y}px"
       aria-pressed="${step === selected}" aria-label="Edit ${esc(name)}" title="${esc(name)}">
       ${shape(list === null, width)}<span class="glyph">${icon(kind, 23)}</span>
-      <span class="lines"><b>${esc(name || types[kind].label)}</b><small>${esc(caption(step))}</small></span>
+      <span class="lines"><b>${esc(name || types[kind].label)}</b><small>${kind === "tool" && step.role === "Subflow" ? "Subflow" : esc(caption(step))}</small></span>
       ${list ? icon("grip", 16) : ""}
     </button>
     <button class="port ${types[kind].color}" draggable="true" data-output="${id}" style="left:${x+width/2}px;top:${y+41}px"

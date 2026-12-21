@@ -925,3 +925,13 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
   #run-history .record-list { max-height: 23dvh }
   #run-history .record-body, #run-history .heading { padding: 12px }
 }
+
+dialog.child-editor { width: 490px; overflow-wrap: anywhere }
+.child-editor .heading { gap: 12px; flex-wrap: wrap }
+.child-editor .heading button { display: inline-flex; align-items: center; gap: 4px; width: auto }
+.child-editor [role=alert]:empty, .child-editor [data-summary]:empty { display: none }
+.child-editor [role=alert] { color: var(--ink); border-left: 3px solid #bc5549; padding-left: 10px }
+.child-editor [data-summary] { background: var(--field); border-radius: 9px; padding: 14px; line-height: 1.7 }
+.child-editor section { display: grid; gap: 6px; overflow-wrap: anywhere }
+.child-editor [data-mapping] { display: grid; gap: 12px }
+#popup > [data-action=reuse-child] { width: 100%; margin-top: 12px }

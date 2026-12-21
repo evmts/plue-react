@@ -1,5 +1,5 @@
 import { bindingsFor } from "./readiness.mjs"
-import { formatHint, lanes, problem, resolve, templates } from "./flow.mjs"
+import { formatHint, lanes, executableProblem as problem, resolve, templates } from "./flow.mjs"
 import { complete } from "./local-model.mjs"
 
 // Only these built-in examples have executable checks. Never interpret pasted
