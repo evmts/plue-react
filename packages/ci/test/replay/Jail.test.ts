@@ -1171,6 +1171,20 @@ describe("confine", () => {
     expect(readdirSync(places.normal.home).sort()).toEqual([".gitconfig"])
   })
 
+  it("keeps the outer mask and its tool exclusions when the probed home no longer exists", async () => {
+    const parent = directory("homes")
+    const home = join(parent, "removed")
+    const tools = join(parent, "shared-tools")
+    const hidden = join(tools, "private")
+    mkdirSync(hidden, { recursive: true })
+    const asked = () => ({ ...temporaryJail(home, [tools])(), hidden: [parent, hidden] })
+    const places = await scoped(confine(directory("work"), asked, () => Effect.void, [], false, {}))
+    expect(places.normal.jail?.masks).toEqual([
+      { path: parent, directory: true, readable: [tools], masked: [{ path: hidden, directory: true }] }
+    ])
+    expect(existsSync(home)).toBe(false)
+  })
+
   it("hides a home that lies in another hidden directory once, with that directory", async () => {
     // A home inside the home of another user, as a program started with its own `HOME` has.
     const others = directory("others")
