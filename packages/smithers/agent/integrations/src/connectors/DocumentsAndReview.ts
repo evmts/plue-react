@@ -34,7 +34,7 @@ const a1 = (input: Fields): { readonly header: string; readonly data: string; re
   const from = str(m[1])
   const row = str(m[2])
   const to = str(m[3])
-  return { header: `${quoted}!${from}1:${to}1`, data: `${quoted}!${from}${row}:${to}${m[4] ?? ""}`, first: Number(row) }
+  return { header: `${quoted}!${from}1:${to}1`, data: `${quoted}!${from}${row}:${to}${m[4]}`, first: Number(row) }
 }
 
 /**

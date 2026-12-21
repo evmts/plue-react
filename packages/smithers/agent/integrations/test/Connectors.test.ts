@@ -8,7 +8,8 @@ import { toBindings, workflows } from "../src/Connectors.ts"
 import { Connections, transport } from "../src/Connectors.ts"
 import { examples, operations } from "../src/connectors/Catalog.ts"
 import type { Fields, Reply } from "../src/connectors/Contract.ts"
-import { Connectors, Failure, layer, mockHost } from "../src/connectors/Service.ts"
+import { Connectors, Failure, Host, layer, layerFrom, mockHost } from "../src/connectors/Service.ts"
+import { IntegrationError } from "../src/core/IntegrationError.ts"
 import { startFixture } from "./Fixture.ts"
 
 // One stored connection per service, named after it, usable by the sample principal.
@@ -717,4 +718,153 @@ it("sanitizes failed write and event errors through publicError to preserve outc
   expect(readBinding!.publicError({ reason: "unavailable", outcomeUnknown: false, retryable: true })).toBe(
     "unavailable (outcomeUnknown=false; retryable=true)."
   )
+})
+
+it("rejects duplicate registrations before calling the host, even when repeated three times", async () => {
+  const op = operations[0]!
+  const mock = mockHost()
+  const failure = await Effect.runPromise(
+    run(op.service, examples[0]!.input).pipe(
+      Effect.flip,
+      Effect.provide(layerFrom([op, op, op]).pipe(Layer.provide(mock.layer)))
+    )
+  )
+  expect(failure.reason).toBe("unknown-service")
+  expect(await Effect.runPromise(mock.calls)).toHaveLength(0)
+})
+
+it("compares binary request bodies by contents", async () => {
+  const service = operations[0]!.service
+  const sample = examples[0]!
+  const request = { ...sample.request, body: new Uint8Array([1, 2]) }
+  const mock = mockHost({ examples: [{ ...sample, request }] })
+  await Effect.runPromise(
+    Effect.gen(function*() {
+      const host = yield* Host
+      const send = (body: unknown) => host.exchange(service, { ...request, body }, service)
+      expect(yield* send(new Uint8Array([1, 2]))).toStrictEqual(sample.reply)
+      for (const body of [new Uint8Array([1, 3]), new Uint8Array([1]), [1, 2]]) {
+        expect((yield* Effect.flip(send(body))).reason).toBe("unscripted")
+      }
+    }).pipe(Effect.provide(mock.layer))
+  )
+})
+
+it("distinguishes rejected writes from rate limits and malformed provider status", async () => {
+  const service = "wordpress"
+  const input = { title: "Draft", content: "Text" }
+  const rejected = await attempt(service, input, { status: 422, body: null })
+  expect(rejected).toMatchObject({ reason: "rejected", retryable: false, outcomeUnknown: false })
+  for (const headers of [undefined, { "retry-after": "later" }]) {
+    const failure = await attempt(service, input, { status: 429, body: null, ...(headers ? { headers } : {}) })
+    expect(failure).toMatchObject({ reason: "rate-limited", retryable: true })
+    expect(failure.retryAfterMillis).toBeUndefined()
+  }
+  const bad: Reply = {
+    get status(): number {
+      throw new Error("unreadable status")
+    },
+    body: null
+  }
+  expect(await attempt(service, input, bad)).toMatchObject({
+    reason: "invalid-reply",
+    retryable: false,
+    outcomeUnknown: true
+  })
+})
+
+it("denies authorization errors before resolving credentials", async () => {
+  const accounts = Layer.succeed(Connections, {
+    ...grant,
+    authorize: () => Effect.fail(new IntegrationError("invalid-config", "policy unavailable")),
+    resolve: () => Effect.die("must not resolve credentials")
+  })
+  const failure = await Effect.runPromise(
+    run("stripe", { chargeId: "ch_1" }).pipe(
+      Effect.flip,
+      Effect.provide(layer.pipe(Layer.provide(transport), Layer.provide(accounts)))
+    )
+  )
+  expect(failure.reason).toBe("denied")
+})
+
+it("refuses unknown services and invalid response budgets before HTTP dispatch", async () => {
+  const server = await startFixture((_, response) => {
+    response.end("{}")
+  })
+  try {
+    await Effect.runPromise(
+      Effect.gen(function*() {
+        const client = yield* HttpClient.HttpClient
+        const exchange = (
+          service: string,
+          path: string,
+          budget: { maxBytes?: number; timeoutMillis?: number } = {}
+        ) => {
+          const accounts = Layer.succeed(Connections, {
+            ...grant,
+            resolve: () => Effect.succeed({ client, baseUrl: server.origin, ...budget })
+          })
+          return Effect.flatMap(Host, (host) => host.exchange(service, { method: "GET", path }, service)).pipe(
+            Effect.flip,
+            Effect.provide(transport.pipe(Layer.provide(accounts)))
+          )
+        }
+        expect((yield* exchange("missing", "/charges")).reason).toBe("unknown-service")
+        expect((yield* exchange("stripe", "relative")).reason).toBe("invalid-input")
+        expect((yield* exchange("stripe", "/charges", { maxBytes: 0 })).reason).toBe("denied")
+        expect((yield* exchange("stripe", "/charges", { timeoutMillis: -1 })).reason).toBe("denied")
+      }).pipe(Effect.provide(FetchHttpClient.layer))
+    )
+    expect(server.requests).toHaveLength(0)
+  } finally {
+    await server.close()
+  }
+})
+
+it("never falls back to a matching example after the scripted response has been consumed", async () => {
+  const service = operations[0]!.service
+  const sample = examples[0]!
+  const mock = mockHost({ script: { [service]: [sample.reply] } })
+  await Effect.runPromise(
+    Effect.gen(function*() {
+      const host = yield* Host
+      const send = host.exchange(service, sample.request, service)
+      expect(yield* send).toStrictEqual(sample.reply)
+      expect((yield* Effect.flip(send)).reason).toBe("unscripted")
+    }).pipe(Effect.provide(mock.layer))
+  )
+})
+
+it("keeps a write outcome unknown when its successful response cannot be journaled as JSON", async () => {
+  const index = workflows.findIndex((op) => op.service === "airtable")
+  const entry = workflows[index]!
+  const binding = entry.binding("airtable")
+  const input = examples[index]!.input
+  const args = Schema.decodeUnknownSync(binding.flow.input)({ input })
+  const body = { id: input.recordId, fields: { count: 1n } }
+  const mock = mockHost({ script: { airtable: [{ status: 200, body }] } })
+  const live = entry.registration.pipe(
+    Layer.provideMerge(Action.layerImplementations),
+    Layer.provideMerge(Layer.mergeAll(
+      FlowEngine.layerMemory,
+      layer.pipe(Layer.provide(mock.layer)),
+      NodeCrypto.layer,
+      Layer.succeed(Connections, { ...grant, resolve: () => Effect.fail(new Failure("denied")) })
+    ))
+  )
+  await Effect.runPromise(
+    Effect.gen(function*() {
+      const call = { identity: { session: "bad-json", ordinal: 1 } }
+      const failure = yield* Effect.flip(binding.handler(args, call))
+      expect(failure).toMatchObject({ reason: "invalid-reply", outcomeUnknown: true, retryable: false })
+      expect(yield* Effect.flip(binding.handler(args, call))).toEqual(failure)
+      expect(yield* mock.calls).toHaveLength(1)
+    }).pipe(Effect.provide(live), Effect.scoped)
+  )
+})
+
+it("does not expose unstructured errors on reads", () => {
+  const read = workflows.find((op) => op.service === "stripe")!.binding("stripe")
+  expect(read.publicError("private provider message")).toBeUndefined()
 })
