@@ -25,7 +25,7 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 <!-- commits:1.0.0-rc.29 -->
 
-347 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+348 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -105,6 +105,7 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 ### 📦 Other changes
 
+- **test(targets):** exercise filesystem and review failures on Windows ([ab9d7aef0d](https://github.com/smithersai/smithers/commit/ab9d7aef0dda84526cbfe4ee830803d107e00010))
 - **style(ci):** format the launcher guidance assertions for the drift gate ([70b79d0634](https://github.com/smithersai/smithers/commit/70b79d0634f8255c757920139cfaa855f5ebd427))
 - **test(build-infra):** separate guest shell paths from native sandbox fixture paths ([bb1d272dd0](https://github.com/smithersai/smithers/commit/bb1d272dd05298aaeafe890bba38303cd680cda9))
 - **test(patterns-site):** evaluate first visits from a real browser-issued agent connection ([0bd4eecd8a](https://github.com/smithersai/smithers/commit/0bd4eecd8ab2619b962d00508b1da3a7e90d8cd5))
