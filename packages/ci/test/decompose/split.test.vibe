@@ -27,7 +27,10 @@ effect function commit(root: string) {
 effect function repository(files: Readonly<Record<string, string>>) {
   const fs = try FileSystem.FileSystem
   const path = try Path.Path
-  const root = try fs.makeTempDirectoryScoped()
+  // The splitter resolves the checkout before reading it. Match that path in
+  // the file probes even when the system temp directory is a symlink.
+  const directory = try fs.makeTempDirectoryScoped()
+  const root = try fs.realPath(directory)
   for (const [name, text] of Object.entries(files)) {
     try fs.makeDirectory(path.dirname(path.join(root, name)), { recursive: true })
     try fs.writeFileString(path.join(root, name), text)
