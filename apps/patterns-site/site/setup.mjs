@@ -59,8 +59,12 @@ export function liveOptions(flow) {
   return snapshot(flow).options()
 }
 
-export function liveSummary(flow) {
+export function liveStatus(flow) {
   const { check, state } = snapshot(flow)
+  return { ready: check.ready, summary: liveSummary(check, state) }
+}
+
+function liveSummary(check, state) {
   if (!state.account) return "No host connected"
   if (!check.ready) return "Needs setup · " + reason(check.issues[0])
   const destinations = new Set([...check.agents.map(a => a.agent), ...check.tools.map(t => t.provider)])
@@ -182,7 +186,7 @@ export function openSetup(flow, changed, focusStep) {
       const agent = entries.find(item => item.id === pick?.agent && item.revision === pick.revision)
       field(section, key, "Assign agent", entries, agent?.id, item => {
         save(item && { agent: item.id, revision: item.revision })
-      }, key === "default" ? "Choose…" : "Use workflow default")
+      }, key === "default" ? "Choose…" : "Use default agent")
       if (!agent) return
       field(section, key + "-model", "Choose model", agent.models, pick.model, item => {
         pick.model = item?.id
@@ -193,7 +197,7 @@ export function openSetup(flow, changed, focusStep) {
         pick.effort, item => { pick.effort = item?.id })
     }
     if (need.agents.length) {
-      const section = group("Workflow default")
+      const section = group("Default agent")
       agentFields(section, "default", state.default, pick => { state.default = pick })
       if (!available.agents.length) add(section, "p", "No agents connected", "muted")
       connect(section, "Connect agent", "connectAgent")
@@ -226,13 +230,40 @@ export function openSetup(flow, changed, focusStep) {
   if (atStep) dialog.querySelector('[data-setting="' + atStep + '"]')?.focus()
 }
 
-export function decorate(flow, nodes, world) {
-  const state = assignments(flow, services().registry?.account)
-  const agents = new Set(needs(flow).agents)
-  const picks = new Map(outline(flow).filter(row => agents.has(row.at)).map(({ step }) =>
-    [step, state.steps.get(step) ?? state.default]))
+export function decorate(flow, nodes, world, original = step => step) {
+  const { state, check } = snapshot(flow)
+  const steps = new Map(outline(flow).map(({ at, step }) => [at, step]))
+  const missing = new Map()
+  for (const issue of check.issues) {
+    const step = steps.get(issue.at) ?? flow.trigger
+    missing.set(original(step), reason(issue))
+  }
+  const canvas = world.parentElement
+  if (!canvas.querySelector(".setup-live")) {
+    const button = document.createElement("button")
+    button.className = "btn setup-live"
+    button.dataset.action = "setup"
+    button.textContent = "Set up Live"
+    button.title = "Sample and dry runs work without setup."
+    canvas.append(button)
+  }
+  const picks = new Map(check.agents.map(({ at }) => {
+    const step = steps.get(at)
+    return [original(step), state.steps.get(step) ?? state.default]
+  }))
   for (const node of world.querySelectorAll("[data-node]")) {
-    const pick = picks.get(nodes[node.dataset.node]?.step)
+    const step = nodes[node.dataset.node]?.step
+    if (missing.has(step)) {
+      const label = "Live · " + missing.get(step)
+      node.title += " · " + label
+      node.setAttribute("aria-description", label)
+      const line = document.createElement("small")
+      line.className = "live-issue"
+      line.textContent = label
+      node.querySelector(".lines").append(line)
+      continue
+    }
+    const pick = picks.get(step)
     if (!pick) continue
     const fields = [pick.agent, pick.model, pick.effort].filter(Boolean)
     node.title += " · " + fields.join(" · ")

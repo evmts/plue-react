@@ -72,7 +72,7 @@ const variants = variantsFor(flow, restored)
 let selected = !compact.matches && !restored ? flow.steps[0] : null
 let view, target, moving, noticeTimer, gesture, openGuide, mcpBridge
 const sourcePanel = $("#source")
-const codeView = sourceView(sourcePanel, notify, () => ({ flow, selected }), changes => {
+const codeView = sourceView(sourcePanel, notify, () => ({ flow, selected, resolved }), changes => {
   checkpoint()
   for (const [step, text] of changes) step.text = text
   update(selected, false)
@@ -268,11 +268,12 @@ function zoom(value, x = canvas.clientWidth / 2, y = canvas.clientHeight / 2) {
 }
 
 function paint(refresh = true) {
-  codeView.refresh(resolved())
+  const plain = resolved()
+  codeView.refresh(plain)
   $('[data-action="skill-settings"]').classList.toggle("configured", !!flow.skill)
   view = draw(flow, selected, canvas.clientWidth < 580)
   world.innerHTML = view.html
-  if (!liveDefinition(resolved())) decorate(flow, view.nodes, world)
+  if (!liveDefinition(plain)) decorate(plain, view.nodes, world, children.original)
   agent.paint(view.nodes)
   if (refresh) highlight(flow, selected, view.nodes)
   $("#count").textContent = view.nodes.length + (view.nodes.length === 1 ? " block" : " blocks")
@@ -553,7 +554,10 @@ const selectedIndex = () => view.nodes.findIndex(n => n.step === selected)
 const files = skillFiles({ client: () => mcpClient, current: () => children.expand(flow), load, modal, popup, notify, reportIssue })
 const actions = {
   setup: () => openSetup(children.expand(flow), paint),
-  assign: () => openSetup(children.expand(flow), paint, selected),
+  assign: () => {
+    const plain = children.expand(flow)
+    openSetup(plain, paint, children.expandedStep(plain, selected))
+  },
   "test-trigger": () => openTriggerTest(() => children.expand(flow)),
   ...files.actions,
   "convert-child": () => childEditor.convert(selectedIndex()),
@@ -602,7 +606,10 @@ const actions = {
   generate: () => { hideNotice(); compose(cards, load) },
   inbox: showInbox,
   "run-history": () => openHistory(children.expand(flow), variants.context.family),
-  "step-history": () => openHistory(children.expand(flow), variants.context.family, selected),
+  "step-history": () => {
+    const plain = children.expand(flow)
+    return openHistory(plain, variants.context.family, children.expandedStep(plain, selected))
+  },
   play: () => {
     let plain
     try { plain = children.expand(flow) } catch (error) { return notify(error.message) }
@@ -613,7 +620,7 @@ const actions = {
     const { family, currentId } = variants.context
     const { items, dirty } = variants.summary(flow)
     const variant = items.find(item => item.id === currentId)?.name
-    openRun(plain, notify, download, undefined, { family, variant: variant ? variant + (dirty ? " (edited)" : "") : flow.name })
+    openRun(plain, notify, download, undefined, { family, refreshCanvas: paint, original: children.original, variant: variant ? variant + (dirty ? " (edited)" : "") : flow.name })
   },
   undo: () => history(past, future),
   redo: () => history(future, past),
@@ -1292,12 +1299,24 @@ async function executeStudioCommand(command, args = {}) {
       case "run_workflow": {
         const issue = problem(children.expand(flow))
         if (issue) throw new Error(issue)
-        const input = typeof args.input === "string" ? args.input.trim() : ""
-        if (!input) throw new Error("Provide trigger input to run the workflow.")
+        const named = flow.trigger.inputs ?? []
+        const { inputs = {}, input = "" } = args
+        if (typeof input !== "string" || (!named.length && !input.trim())) throw new Error("Provide trigger input to run the workflow.")
+        if (!inputs || typeof inputs !== "object" || Array.isArray(inputs)) throw new Error("Provide named inputs as an object.")
+        for (const key of Object.keys(inputs)) {
+          if (!named.some(item => item.key === key)) throw new Error(`Unknown trigger input “${key}”.`)
+        }
+        for (const { key } of named) {
+          const value = inputs[key]
+          if (!Object.hasOwn(inputs, key) || typeof value !== "string" || !value.trim() || value.length > 12000 || /[\r\n]/.test(value)) {
+            throw new Error(`Provide a nonblank single line of up to 12000 characters for “${key}”.`)
+          }
+        }
         document.querySelectorAll("dialog[open]").forEach(d => d.close())
         actions.play()
         const field = $("#playback #run-input")
-        field.value = input
+        field.value = input.trim()
+        for (const { key } of named) $(`#playback [data-run-input="${key}"]`).value = inputs[key]
         const manualBox = $("#playback #manual-paths")
         if (manualBox) manualBox.checked = args.manualPaths !== false
         const start = $("#playback #start-run")
@@ -1366,6 +1385,10 @@ mcpBridge = createMcpBridge({
     notify("Kept this draft. Undo restores the agent’s version.")
   },
   applySyncedFlow(nextFlow, nextSelectedIndex) {
+    if (JSON.stringify(nextFlow) === JSON.stringify(flow)) {
+      select(nextSelectedIndex === null ? null : view.nodes[nextSelectedIndex]?.step ?? null)
+      return
+    }
     checkpoint()
     variants.context = originFor(nextFlow)
     flow = readDraft(JSON.stringify(nextFlow))

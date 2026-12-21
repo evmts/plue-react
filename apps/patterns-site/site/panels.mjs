@@ -175,7 +175,7 @@ export function preview({ name, trigger }, active, text, target, status, live, f
   const install = active === "install"
   const prompt = active === "prompt"
   const hints = {
-    prompt: `Paste this into your agent to install a skill that calls the workflow. Review changes before the agent starts a trigger.`,
+    prompt: `Paste this into your agent at the project root to install a skill that calls the workflow. Review changes before the agent enables a trigger.`,
     preview: `Save as <code>${esc(name)}/SKILL.md</code> in your agent’s skills folder.${host ? " Trigger inactive until registered on a host." : ""}`,
     trigger: "Add this row to <code>contributes.triggers</code> on your Smithers host. Exporting leaves the trigger inactive.",
     typescript: live ? `Installed program · ${esc(live.name)}. Includes its action implementations and <code>run</code>.` : `Save as <code>.smithers/flows/${esc(name)}/flow.ts</code> and provide the action implementations.`,

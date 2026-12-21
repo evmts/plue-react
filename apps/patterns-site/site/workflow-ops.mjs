@@ -40,6 +40,7 @@ export function makeBlock(spec, expectTrigger = false) {
     }
   }
   if (spec.key !== undefined) fields.key = spec.key
+  if (expectTrigger && spec.inputs !== undefined) fields.inputs = spec.inputs
   if (spec.labels !== undefined) fields.labels = spec.labels
   const created = block(spec.kind, fields.name ?? types[spec.kind].label, fields)
   const expectedLanes = lanes(created).length

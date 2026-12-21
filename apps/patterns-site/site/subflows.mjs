@@ -133,8 +133,15 @@ export function extractSubflow(flow, { firstNodeIndex, lastNodeIndex = firstNode
 
 // Inlines every reference, recursively, into a plain draft that the existing
 // runtime and exporters accept. Throws instead of guessing a missing binding.
-export function expandSubflows(flow, load) {
+export function expandSubflows(flow, load, origins) {
   const parent = copy(flow)
+  // Pair the detached parent nodes before inlining changes outline positions.
+  // Child internals have no corresponding step on the parent canvas.
+  if (origins) {
+    origins.set(parent.trigger, flow.trigger)
+    const originals = walk(flow.steps)
+    for (const step of walk(parent.steps)) origins.set(step, originals.next().value)
+  }
   const taken = usedKeys(parent)
   let size = [...walk(parent.steps)].length
 
@@ -196,7 +203,8 @@ export function expandSubflows(flow, load) {
   }
 
   expand(parent.steps, [])
-  try { return copy(parent) } catch { fail("too-large", "Expanding sub-workflows produces a draft that is too large or too deep.") }
+  try { copy(parent) } catch { fail("too-large", "Expanding sub-workflows produces a draft that is too large or too deep.") }
+  return parent
 }
 
 export function listSubflowRefs(flow) {

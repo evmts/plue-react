@@ -56,7 +56,7 @@ export async function openHistory(flow, family, selected) {
     body.innerHTML = `<div class="record-tools">
       <button class="btn" data-runs aria-pressed="${!suite && !step}">Run history</button>
       <button class="btn" data-evals aria-pressed="${suite}">Evals (${store.evals.length})</button>
-      <small>${store.temporary ? "Storage unavailable · Recent changes only in this tab" : "On this device · Last 20 runs"}</small>
+      <small>${store.temporary ? "Storage unavailable · Runs and evals stay in this tab only" : "On this device · Last 20 runs"}</small>
       <button class="btn" data-clear>Clear history</button></div>
       <div class="record-pane" id="record-view"></div>`
     find("[data-runs]").onclick = () => { step = compare = null; suite = false; render() }
@@ -146,7 +146,7 @@ function showSuite(view, store, inspect) {
     view.textContent = "Choose Keep results before a run. Then choose Save as eval on a workflow or step."
     return
   }
-  view.innerHTML = `<p>Test results across recorded runs and variants. Only runs with matching trigger inputs are comparable.</p>` +
+  view.innerHTML = `<p>Check saved evals across recorded runs and variants. Only runs with matching trigger inputs are compared.</p>` +
     store.evals.map((item, i) => `<section class="record-card">
       <strong>${item.step ? "Step · " + esc(item.step.name) : "Workflow"} · Based on #${esc(item.number)}</strong>
       <p>${item.value ? "Contains “" + esc(item.value) + "”" : "Match original outcomes and outputs"}</p>

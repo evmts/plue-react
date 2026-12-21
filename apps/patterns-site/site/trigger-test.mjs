@@ -98,7 +98,7 @@ export function openTriggerTest(current) {
       return
     }
     try {
-      if (stale()) result.textContent = "This workflow changed. Reopen the trigger."
+      if (stale()) result.textContent = "This workflow changed. Reopen Test trigger."
       else if (problem(flow)) result.textContent = problem(flow)
       else {
         matched = publication.test(flow, input)

@@ -8,6 +8,7 @@ import { indexNodes } from "./workflow-ops.mjs"
 const prefix = "smithers.patterns.child.v1."
 export function childLibrary(storage) {
   const expansions = new WeakMap()
+  const originals = new WeakMap()
   function load(id) {
     if (!/^[a-f0-9]{32}$/.test(id)) return
     try {
@@ -29,15 +30,20 @@ export function childLibrary(storage) {
       } catch { /* Storage is optional until an explicit save. */ }
       return children
     },
+    original: step => originals.get(step) ?? step,
+    expandedStep(plain, step) {
+      return [plain.trigger, ...walk(plain.steps)].find(node => (originals.get(node) ?? node) === step)
+    },
     expand(flow) {
       if (![...walk(flow.steps)].some(isSubflowRef)) return flow
       // Revalidate storage on every use. Setup and playback share one
       // assignment identity only while the parent and resolved calls match.
-      const plain = expandSubflows(flow, load)
+      const plain = expandSubflows(flow, load, originals)
       const revision = JSON.stringify([flow, plain])
       const cached = expansions.get(flow)
-      if (cached?.revision === revision) return cached.plain
-      expansions.set(flow, { revision, plain })
+      const nodes = [flow.trigger, ...walk(flow.steps)]
+      if (cached?.revision === revision && nodes.every((node, i) => cached.nodes[i] === node)) return cached.plain
+      expansions.set(flow, { revision, plain, nodes })
       return plain
     },
     commit({ flow, child, id }) {
@@ -86,14 +92,14 @@ export function subflowEditor({ modal, popup, current, apply }) {
   const find = selector => popup.querySelector(selector)
   function dialog(title, body, label, prepare, preview) {
     const snapshot = JSON.stringify(current())
-    modal(`<div class="heading"><h2>${esc(title)}</h2><button data-action="close">${icon("close")}Open parent</button></div>
+    modal(`<div class="heading"><h2>${esc(title)}</h2><button data-action="close">${icon("close")}Close</button></div>
       <div class="config">${body}<section data-summary aria-live="polite"></section>
       <p role="alert"></p><button class="btn primary" data-confirm>${label}</button></div>`, "child-editor")
     const confirm = find("[data-confirm]")
     const alert = find('[role="alert"]')
     function check(save) {
       try {
-        if (JSON.stringify(current()) !== snapshot) throw new Error("This workflow changed. Read it again.")
+        if (JSON.stringify(current()) !== snapshot) throw new Error("This workflow changed. Reopen the editor.")
         const next = prepare()
         if (save) {
           children.commit(next)
@@ -137,7 +143,7 @@ export function subflowEditor({ modal, popup, current, apply }) {
     dialog(child.name, `<section>Inputs${mapping(call.inputs)}</section>
       ${instructions(child.steps, fields)}
       <strong>Output · ${esc(step.key || child.steps.at(-1).name)}</strong>
-      <small>Save a new local version for this call only. Other calls keep their original steps.</small>`,
+      <small>Saving creates a new local version for this call only. Other calls keep their original steps.</small>`,
       "Save subflow", () => {
         for (const input of popup.querySelectorAll("[data-instruction]")) fields[input.dataset.instruction].text = input.value
         const issue = problem(child)
@@ -167,7 +173,7 @@ export function subflowEditor({ modal, popup, current, apply }) {
         if (previous !== id) {
           previous = id
           find("[data-mapping]").innerHTML = params.map(param =>
-            `<label>${esc(param.label)}<select data-source><option value="">Choose output</option>${[
+            `<label>${esc(param.label)}<select data-source><option value="">Choose source</option>${[
               ...(draft.trigger.inputs ?? []).map(input => option(input.key, input.label, input.key === param.key)),
               ...prior.map((step, i) => option("@" + i, step.name, step.key === param.key))
             ].join("")}</select></label>`).join("")

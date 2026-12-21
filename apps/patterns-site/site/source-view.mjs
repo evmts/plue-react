@@ -21,8 +21,8 @@ function highlight(text) {
 
 const messages = {
   instructions: "Edit only instruction or request strings. No code runs here. Download to keep other changes.",
-  unsupported: "Canvas only applies edits to instruction or request strings. Download your draft to keep other changes.",
-  conflict: "The canvas changed. Download this draft or cancel to reload.",
+  unsupported: "Canvas only applies edits to instruction or request strings. Download flow.ts to keep other changes.",
+  conflict: "The canvas changed. Download flow.ts or cancel to reload.",
   discard: "Discard your TypeScript edits?"
 }
 
@@ -30,7 +30,7 @@ function setupMenu(current, notify) {
   const more = document.querySelector("#more")
   const menu = document.querySelector("#advanced")
   menu.querySelector("[data-source=download]").onclick = () => {
-    const { flow } = current()
+    const flow = current().resolved()
     const issue = problem(flow)
     if (issue) notify(issue)
     else download(exportTypeScript(flow), "flow.ts", "text/plain")

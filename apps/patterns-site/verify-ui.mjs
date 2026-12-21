@@ -78,3 +78,44 @@ for (const selected of [0, 1]) for (const other of [0, 1]) for (const decision o
 verify("Decisions bypass optional subscriptions and preserve the cap", deliveries, `(and
   (= (= delivered 1) (or (= decision 1) (and (= selected 1) (= other 0))))
   (= kept (ite (= count 50) 50 (+ count delivered))))`)
+
+// The host may accept a request and lose the reply. Exercise both a
+// confirmed and an ambiguous first call, then exhaustively vary the next
+// test, draft, and host outcome. No other draft can steal a pending receipt.
+import { templates } from "./site/flow.mjs"
+import { createPublication, exampleEvent } from "./site/trigger-policy.mjs"
+const cases = []
+const drafts = [templates.review(), templates.digest()]
+for (const prior of [0, 1, 2]) for (const tested of [0, 1, 2, 3]) {
+  for (const target of [0, 1]) for (const edited of [0, 1]) for (const reply of [0, 1, 2]) {
+    const publication = createPublication()
+    if (prior) {
+      publication.test(drafts[0], exampleEvent(drafts[0].trigger))
+      await publication.publish(drafts[0], { publish: () => prior === 1 ? "live" : null })
+        .catch(error => assert.equal(error.code, "unknown"))
+    }
+    if (tested) {
+      const draft = drafts[tested === 2 ? 1 : 0]
+      publication.test(draft, tested === 3 ? {} : exampleEvent(draft.trigger))
+    }
+    const next = structuredClone(drafts[target])
+    if (edited) next.name += " (edited)"
+    let calls = 0, success = 0
+    try {
+      await publication.publish(next, { publish() {
+        calls++
+        if (reply === 2) throw new Error("Interrupted")
+        return reply === 1 ? "receipt" : null
+      } })
+      success = 1
+    } catch (error) {
+      assert(["unconfirmed", "unknown", "changed", "duplicate", "untested"].includes(error.code))
+    }
+    cases.push({ prior, tested, target, edited, reply, calls, success })
+  }
+}
+verify("Activation requires a current matching test and a confirmed receipt", cases, `(and
+  (<= calls 1)
+  (= (= calls 1) (and (= tested (+ target 1)) (= edited 0)
+    (or (= prior 0) (and (= prior 2) (= target 0)))))
+  (= (= success 1) (and (= calls 1) (= reply 1))))`)

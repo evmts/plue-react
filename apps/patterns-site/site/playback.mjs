@@ -1,5 +1,5 @@
 import { inbox, refreshInbox } from "./inbox.mjs"
-import { liveOptions, liveSummary, openSetup } from "./setup.mjs"
+import { liveOptions, liveStatus, openSetup } from "./setup.mjs"
 import { beginHistory } from "./history-store.mjs"
 import { openHistory } from "./run-history.mjs"
 import { bindingsFor, toolStatus } from "./readiness.mjs"
@@ -229,15 +229,28 @@ export function openRun(flow, notify, download, hostServices, context = { family
     find("#tool-preflight ul").innerHTML = tools.map(step =>
       `<li><b>${esc(step.role.trim())}</b> · ${esc(toolStatus(step, false, bindings))}</li>`).join("")
   }
+  let providerTimer
   function refreshProviders() {
-    find("#live-summary").textContent = liveSummary(flow)
-    status.textContent = ""
+    if (mode !== "providers" || setup.hidden || !dialog.contains(start)) return
+    const { ready, summary } = liveStatus(flow)
+    const line = find("#live-summary")
+    if (line.textContent !== summary) line.textContent = summary
+    if (start.disabled === ready) {
+      start.disabled = !ready
+      status.textContent = ""
+    }
   }
   if (!live) find("#live-setup").onclick = () => openSetup(flow, refreshProviders)
   function switchMode(next) {
-    if (next === "providers") refreshProviders()
+    clearInterval(providerTimer)
+    if (mode === "providers") start.disabled = false
     if (mode === "cloud" && next !== "cloud") find("#cloud-token").value = ""
     mode = next
+    if (mode === "providers") {
+      refreshProviders()
+      // Host pairing can change without a registry event.
+      providerTimer = setInterval(refreshProviders, 500)
+    }
     showTools()
     status.textContent = ""
     for (const button of setup.querySelectorAll("[data-run-mode]")) {
@@ -324,7 +337,7 @@ export function openRun(flow, notify, download, hostServices, context = { family
     }
     if (phase === "done") {
       if (step !== t) completed++
-      inbox.record(flow, step, text, mode, decision)
+      inbox.record(flow, context.original?.(step) ?? step, text, mode, decision)
     }
     showProgress()
     const compact = !live && mode !== "dry" && mode !== "sample" && ["writing", "done"].includes(phase)
@@ -344,6 +357,7 @@ export function openRun(flow, notify, download, hostServices, context = { family
     receipt = undefined
     status.textContent = ""
     start.hidden = setup.hidden = false
+    refreshProviders()
     find(".foot").hidden = stop.hidden = true
     const option = find(".cache")?.closest("label")
     if (option && cached !== undefined) option.outerHTML = cacheOption()
@@ -504,11 +518,13 @@ export function openRun(flow, notify, download, hostServices, context = { family
   }, null, 2), "run.json", "application/json")
   find('[aria-label="Close run"]').onclick = () => dialog.close()
   dialog.onclose = () => {
+    clearInterval(providerTimer)
     prompts.disconnect()
     observer.disconnect()
     controller?.abort()
     reset()
     dialog.replaceChildren()
+    if (!live) context.refreshCanvas?.()
   }
   if (live) {
     // Warm the local engine as soon as Play opens. No input leaves the tab.

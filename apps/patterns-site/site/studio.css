@@ -864,6 +864,15 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
 #run-inbox { margin-left: auto; color: var(--ink) }
 .node.blocked[data-status=waiting]::after { content: "Blocked" }
 
+.lines .live-issue { color: var(--accent) }
+.setup-live { display: none; position: absolute; right: 20px; bottom: 20px; font-size: 12px }
+#world:has(.live-issue) ~ .setup-live { display: inline-flex }
+#world:has(.live-issue) ~ #count { right: 126px }
+body:has(#playback[open]) #canvas .setup-live { display: none }
+@media (max-width: 600px) {
+  .setup-live { right: 12px; bottom: 12px }
+  #world:has(.live-issue) ~ #count { display: none }
+}
 .provider-setup { width: 480px; overflow-wrap: anywhere }
 .provider-setup section { padding: 16px 0; border-bottom: 1px solid var(--line) }
 .provider-setup select { min-width: 0; max-width: 100% }

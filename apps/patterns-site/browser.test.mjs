@@ -2348,6 +2348,22 @@ test("Inbox on mobile preserves the installed review and records only the valida
   assert.match(await page.locator("#inbox details").textContent(), /Denied.*Keep the original/s)
 })
 
+test("Live needs setup before starting and dry runs stay available", async t => {
+  const page = await open(t, 390)
+  assert.match(await page.innerText("#world"), /Live · Choose a provider/)
+  await page.click(".setup-live")
+  await page.getByRole("button", { name: "Close setup" }).click()
+  await action(page, "play")
+  await page.click("[data-run-mode=providers]")
+  assert.equal(await page.isDisabled("#start-run"), true)
+  assert.match(await page.textContent("#live-summary"), /No host connected/)
+  await page.click("#live-setup")
+  await page.getByRole("button", { name: "Close setup" }).click()
+  assert.equal(await page.isDisabled("#start-run"), true)
+  await page.click("[data-run-mode=dry]")
+  assert.equal(await page.isEnabled("#start-run"), true)
+})
+
 test("Setup gates Live, then routes each model step to its assigned host and repository", async t => {
   const page = await open(t)
   await page.evaluate(() => {
@@ -2385,13 +2401,18 @@ test("Setup gates Live, then routes each model step to its assigned host and rep
   assert.match(await page.locator(".provider-setup").textContent(), /Ready for Live/)
   await page.getByRole("button", { name: "Close setup" }).click()
   await page.waitForSelector(".assigned")
+  assert.equal(await page.isVisible(".setup-live"), false)
   assert.doesNotMatch(await page.evaluate(() => JSON.stringify(localStorage)), /team\/repo|tiny/)
   await action(page, "play")
   await page.click("[data-run-mode=providers]")
   await page.fill("#run-input", "test")
   await page.uncheck("#manual-paths")
-  await page.evaluate(() => { window.__smithersProviders.registry.agents[1].paired = false })
-  await page.click("#start-run")
+  await page.evaluate(() => {
+    // Disconnect between the last readiness check and the click.
+    window.__smithersProviders.registry.agents[1].paired = false
+    document.querySelector("#start-run").click()
+  })
+  await page.waitForSelector("#start-run:disabled")
   assert.match(await page.textContent("#live-summary"), /Disconnected/)
   assert.deepEqual(await page.evaluate(() => window.calls), [])
   await page.evaluate(() => { window.__smithersProviders.registry.agents[1].paired = true })
@@ -2672,4 +2693,44 @@ for (const width of [390, 1280]) test("connector action picker preserves instruc
   const provider = page.locator('[data-setting="1"]')
   await provider.selectOption({ label: "workspace" })
   assert.equal(await provider.inputValue(), "0")
+})
+
+test("subflows preserve canvas assignments, subscriptions, step history and direct TypeScript download", async t => {
+  const page = await open(t)
+  const initial = await draft(page)
+  await page.click('[data-node="2"]')
+  await action(page, "convert-child")
+  await page.locator(".child-editor input").fill("Routing")
+  await page.click("[data-confirm]")
+  await page.click("#more")
+  const [direct] = await Promise.all([page.waitForEvent("download"), page.click("#advanced [data-source=download]")])
+  assert.equal(readFileSync(await direct.path(), "utf8"), exportTypeScript(initial))
+  await page.click("#more")
+  await action(page, "code")
+  assert.ok(await page.isDisabled("[data-source=edit]"))
+  await action(page, "canvas")
+  await page.evaluate(() => {
+    window.__smithersProviders = { registry: { account: "team", agents: [
+      { id: "reviewer", account: "team", available: true, revision: 1, kind: "cloud", run: () => "review", models: [{ id: "tiny" }] }
+    ] } }
+  })
+  await page.click('[data-node="1"]')
+  await page.click("[data-subscription]")
+  await action(page, "assign")
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.setting), "1")
+  await page.check('[data-setting="account"]')
+  await page.selectOption('[data-setting="1"]', "0")
+  await page.selectOption('[data-setting="1-model"]', "0")
+  await page.getByRole("button", { name: "Close setup" }).click()
+  assert.match(await page.locator('[data-node="1"] .assigned').innerText(), /reviewer/)
+  await action(page, "play")
+  await page.click("#start-run")
+  await runStatus(page, "Completed")
+  await page.click("#run-inbox")
+  assert.match(await page.locator("#inbox details").textContent(), /Review changes · Output/)
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("Escape")
+  await page.click('[data-node="1"]')
+  await action(page, "step-history")
+  await page.getByRole("heading", { name: "Step history" }).waitFor()
 })

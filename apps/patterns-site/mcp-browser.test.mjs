@@ -335,6 +335,37 @@ test("MCP cannot read or answer private playback prompts, including after takeov
   }
 })
 
+test("MCP validates named trigger inputs before opening playback and runs with named inputs alone", async t => {
+  const page = await browser.newPage()
+  page.setDefaultTimeout(8000)
+  t.after(() => page.close())
+  const { studioUrl, mcpToken: token } = (await callTool(host.url, "create_studio_session", {
+    flow: {
+      name: "Named request",
+      trigger: { kind: "manual", name: "Request", text: "Input data", inputs: [
+        { key: "repo", label: "Repository" }, { key: "issue-id", label: "Issue" }
+      ] },
+      steps: [{ kind: "tool", name: "Fetch", role: "API", text: "Fetch {{repo}}#{{issue-id}} for {{input}}" }]
+    }
+  })).payload
+  await page.goto(studioUrl)
+  await page.waitForFunction(() => document.querySelector("#name")?.value === "Named request")
+  const run = args => callTool(host.url, "ui_control", { action: "run_workflow", ...args }, { token })
+  const inputs = { "issue-id": "42", repo: "studio" }
+  for (const bad of [undefined, null, [], "studio", { repo: "studio" }, { ...inputs, other: "bad" },
+    ...["  ", 5, "a\nb", "x".repeat(12001)].map(repo => ({ ...inputs, repo }))]) {
+    const rejected = await run({ input: "fallback", inputs: bad })
+    assert.equal(rejected.isError, true)
+    assert.equal(await page.locator("#playback").isVisible(), false)
+  }
+  const started = await run({ inputs })
+  assert.equal(started.isError, false, JSON.stringify(started.payload))
+  assert.match(started.payload.ui.playback.waitingPrompts[0].message, /Fetch studio#42 for repo: studio\nissue-id: 42/)
+  await page.getByRole("button", { name: "Close run" }).click()
+  const combined = await run({ inputs, input: "review" })
+  assert.match(combined.payload.ui.playback.waitingPrompts[0].message, /Fetch studio#42 for review/)
+})
+
 test("MCP path prompts require an explicit label or integer index", async t => {
   const page = await browser.newPage()
   page.setDefaultTimeout(8000)
@@ -587,6 +618,14 @@ test("MCP saves and forks local variants within the active family only", async t
   const first = await control("save_current", { variantName: "Personal" })
   const variantId = first.payload.ui.variants.currentId
   assert.ok(variantId)
+  await page.goto(host.url + "/icons.mjs")
+  const offline = await control("select_block", { nodeIndex: 1 })
+  assert.equal(offline.payload.browserConnected, false)
+  await page.goto(host.url)
+  await page.locator('[data-action="connect"].connected').waitFor()
+  await page.locator('[data-node="1"][aria-pressed="true"]').waitFor()
+  const resumed = await tool("get_studio_state", {})
+  assert.equal(resumed.payload.ui.variants.currentId, variantId)
   await tool("rename_workflow", { name: "Next idea" })
   const fork = await control("save_variant", { variantName: "Experiment" })
   assert.equal(fork.payload.ui.variants.items.length, 2)

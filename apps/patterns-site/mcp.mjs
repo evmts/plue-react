@@ -435,7 +435,12 @@ const SESSION_TOOLS = [
         description: { type: "string", description: "For open_dialog 'composer': prefill the flow description. The person can then choose a saved Smithers agent, review the request and approve sending the plan back." },
         query: { type: "string", description: "For search_library: filter query for the left block library." },
         message: { type: "string", description: "Optional short explanation for point_at, or status toast for notify." },
-        input: { type: "string", description: "For run_workflow: trigger input text to run with." },
+        input: { type: "string", description: "For run_workflow: trigger text. Optional when the trigger declares named inputs." },
+        inputs: {
+          type: "object",
+          description: "For run_workflow: supply every flow.trigger.inputs key with a nonblank single-line value. No other keys are accepted.",
+          additionalProperties: { type: "string", minLength: 1, maxLength: 12000 }
+        },
         manualPaths: { type: "boolean", description: "For run_workflow: pause for manual branch/repeat choices (default true)." },
         value: { type: "string", description: "For answer_run_prompt: text result to submit for a paused tool prompt." },
         choice: { type: ["string", "integer"], description: "For answer_run_prompt: a unique button label or zero-based index is required for path choices. Only a person in the run panel can answer prompts marked requiresHuman." }
