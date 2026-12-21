@@ -881,3 +881,47 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
 }
 @keyframes assignment { 0% { opacity: 1 } 33.333% { opacity: 0 } }
 @keyframes assignment-pair { 0% { opacity: 1 } 50% { opacity: 0 } }
+
+/* Recorded runs share the editor's surface and adapt to the available width. */
+#inspector [data-action=step-history] { flex-shrink: 0; margin-top: 12px }
+.record-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px }
+.record-tools .check { margin: 0 }
+#run-history {
+  width: 960px; max-width: 96vw; overflow-wrap: anywhere; padding: 0;
+}
+#run-history .heading {
+  padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--surface);
+  position: sticky; top: 0; z-index: 1;
+}
+#run-history .record-body { padding: 18px; display: grid; gap: 16px }
+#run-history .record-grid {
+  display: grid; grid-template-columns: minmax(180px, 30%) minmax(0, 1fr); gap: 18px;
+}
+#run-history .record-list { max-height: 56dvh; overflow: auto; padding: 4px }
+#run-history .record-list button {
+  padding: 10px; width: 100%; display: grid; justify-content: stretch; text-align: left;
+  white-space: normal; gap: 3px; border: 1px solid transparent;
+}
+#run-history [aria-pressed=true] {
+  color: var(--accent); border-color: var(--accent) !important;
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+}
+#run-history .record-pane { display: grid; gap: 12px; align-content: start }
+#run-history .record-card {
+  border: 1px solid var(--line); padding: 14px; border-radius: 10px; display: grid; gap: 10px;
+}
+#run-history :is(.record-body, .record-pane, .record-card) > * { min-width: 0 }
+#run-history label { display: grid; gap: 5px; font-weight: 550; font-size: 13px }
+#run-history :is(select,input,textarea) { min-width: 0; width: 100%; font-weight: 400 }
+#run-history pre {
+  white-space: pre-wrap; overflow: auto; max-height: 22dvh; font-size: 13px;
+  border-radius: 6px; background: var(--paper); padding: 10px; margin: 0;
+}
+#run-history small { color: var(--muted); font-weight: 400; font-size: 12px }
+#run-history .btn { white-space: normal; min-height: 36px; height: auto }
+#run-history .record-pair { display: grid; gap: 10px; grid-template-columns: repeat(2,minmax(0,1fr)) }
+@media (max-width: 660px) {
+  #run-history .record-grid, #run-history .record-pair { grid-template-columns: minmax(0,1fr); gap: 10px }
+  #run-history .record-list { max-height: 23dvh }
+  #run-history .record-body, #run-history .heading { padding: 12px }
+}

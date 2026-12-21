@@ -1,5 +1,7 @@
 import { inbox, refreshInbox } from "./inbox.mjs"
 import { liveOptions, liveSummary, openSetup } from "./setup.mjs"
+import { beginHistory } from "./history-store.mjs"
+import { openHistory } from "./run-history.mjs"
 import { bindingsFor, toolStatus } from "./readiness.mjs"
 import { runTimer, setupTimer } from "./live-timer.mjs"
 import { runReview, setupReview } from "./live-review.mjs"
@@ -139,7 +141,7 @@ function showOutput(row, body, text, compact, done) {
   render()
 }
 
-export function openRun(flow, notify, download, hostServices) {
+export function openRun(flow, notify, download, hostServices, context = { family: crypto.randomUUID(), variant: "Host" }) {
   const error = problem(flow)
   if (error) return notify(error)
   const dialog = document.querySelector("#playback")
@@ -176,6 +178,11 @@ export function openRun(flow, notify, download, hostServices) {
         <p id="live-summary"></p><button class="btn" id="live-setup">Setup</button>
       </div>` : ""}
       ${tools.length ? '<details id="tool-preflight" class="requirements"><summary></summary><ul></ul></details>' : ""}
+      <div class="record-tools">
+        <button class="btn" data-records>Run history</button>
+        <label class="check"><input type="checkbox" id="keep-results"> Keep results</label>
+      </div>
+      <small class="muted">Inputs and outputs are not stored by default. Keep results saves this run’s inputs and outputs on this device. Leave it off for sensitive data.</small>
     </div>
     <div class="run-controls">
       <div><strong role="status" id="run-status"></strong><div class="muted" id="run-progress"></div></div>
@@ -183,8 +190,13 @@ export function openRun(flow, notify, download, hostServices) {
       <button id="stop-run" class="btn" hidden>Stop</button>
     </div>
     <div id="trace"></div>
-    <div class="foot" hidden><button class="btn" id="save-run">${icon("download")}Save run</button>
+    <div class="foot" hidden><button class="btn" data-records>Run history</button>
+      <button class="btn" id="save-run">${icon("download")}Save run</button>
       <button class="btn" id="another-run">Run again</button></div>`
+  for (const button of dialog.querySelectorAll("[data-records]")) {
+    button.onclick = () => openHistory(flow, context.family)
+  }
+  let recording
   const trace = find("#trace"), status = find("#run-status"), setup = find("#run-setup")
   const start = find("#start-run"), stop = find("#stop-run"), input = find("#run-input")
   if (live?.sample) input.value = live.sample
@@ -288,9 +300,10 @@ export function openRun(flow, notify, download, hostServices) {
     const line = (current ? state + current[0].name + more + " · " : "") + completed + " done"
     if (progress.textContent !== line) progress.textContent = line
   }
-  function emit({ step, status: phase, text, decision }) {
+  function emit({ step, status: phase, text, decision, provenance, result }) {
     if (controller.signal.aborted || !dialog.open) return
     text = safeText(text)
+    recording?.event(step, phase, result ?? text, provenance)
     let el = rows.get(step)
     const index = nodes.indexOf(step)
     if (!el || el.dataset.status === "done") {
@@ -386,6 +399,10 @@ export function openRun(flow, notify, download, hostServices) {
     dialog.dataset.mode = mode
     controller = new AbortController()
     const { signal } = controller
+    const record = recording = beginHistory(flow, context, mode, find("#keep-results").checked,
+      [api?.key, find("#cloud-token")?.value.trim()].filter(Boolean), notify, inputs)
+    find("#keep-results").checked = false
+    let outcome = "failed"
     setup.hidden = start.hidden = true
     stop.hidden = false
     status.textContent = mode === "dry" ? "Dry run · Simulated" : "Running…"
@@ -397,6 +414,7 @@ export function openRun(flow, notify, download, hostServices) {
         if (reviewing) {
           receipt = await (timer ? runTimer : runReview)({ definition: live, text: input.value, mode, dialog, signal, status, start,
             steps: flow.steps, emit, rows })
+          outcome = "completed"
           status.textContent = "Completed · " + host
           return
         }
@@ -421,7 +439,7 @@ export function openRun(flow, notify, download, hostServices) {
             emit({ step: group.lists[0][0], status: "done", text: "Round " + (index + 1) + " · " + text })
           }
         }
-        emit({ step: group, status: receipt.exhausted ? "stopped" : "done", text: host + " · " + receipt.executionId })
+        emit({ step: group, status: receipt.exhausted ? "stopped" : "done", text: host + " · " + receipt.executionId, result: receipt.result })
         if (live.id === "durable-memory" || live.id === "idempotent-side-effects") {
           emit({ step: flow.steps[1], status: "done", text: receipt.result.split("\n", 1)[0] })
         }
@@ -429,7 +447,7 @@ export function openRun(flow, notify, download, hostServices) {
           if (typeof receipt.childExecutionId !== "string" || !/^[a-f0-9]{64}$/.test(receipt.childExecutionId)) {
             throw new Error("Missing child execution ID.")
           }
-          emit({ step: flow.steps[1], status: "done", text: "word-count · " + receipt.childExecutionId })
+          emit({ step: flow.steps[1], status: "done", text: "word-count · " + receipt.childExecutionId, result: receipt.result })
         }
         if (group.kind === "branch") {
           const path = group.lists[receipt.branch]
@@ -438,6 +456,7 @@ export function openRun(flow, notify, download, hostServices) {
         } else {
           emit({ step: flow.steps.at(-1), status: "done", text: receipt.result })
         }
+        outcome = receipt.exhausted ? "stopped" : "completed"
         status.textContent = (receipt.exhausted ? "Limit reached · " : "Completed · ") + host
         return
       }
@@ -448,6 +467,7 @@ export function openRun(flow, notify, download, hostServices) {
         stepThrough: mode === "dry" && !!find("#step-through")?.checked,
         manual: !!find("#manual-paths")?.checked, cache: mode === "local" && !!find(".cache")?.checked })
       if (signal.aborted) return
+      outcome = "completed"
       status.textContent = mode === "sample" ? "Completed · Sample test" : mode === "dry" ? "Completed · Dry run (simulated)" :
         mode === "manual" ? "Completed" : "Completed · Check model output"
       const final = rows.get(flow.steps.at(-1))
@@ -460,6 +480,8 @@ export function openRun(flow, notify, download, hostServices) {
         : safeText(String(e?.message ?? e))
       if (live && mode !== "dry" && !signal.aborted) emit({ step: flow.steps[0], status: "failed", text: status.textContent })
     } finally {
+      record.finish(signal.aborted ? "stopped" : outcome)
+      recording = undefined
       if (reviewing && mode === "cloud" && dialog.contains(start)) find("#cloud-token").value = ""
       controller.abort()
       if (!dialog.contains(start)) return

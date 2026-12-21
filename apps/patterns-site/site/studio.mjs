@@ -6,6 +6,7 @@ import { compose } from "./composer.mjs"
 import { liveDefinition } from "./live.mjs"
 import { scheduleText, toolStatus } from "./readiness.mjs"
 import { showInbox, subscription } from "./inbox.mjs"
+import { openHistory } from "./run-history.mjs"
 import { openRun } from "./playback.mjs"
 import { addInput, bindings, connect, editInput, highlight } from "./connections.mjs"
 import { connectPanel, createMcpBridge } from "./mcp-bridge.mjs"
@@ -331,6 +332,7 @@ function select(step, { restoreFocus = false } = {}) {
     inspector.querySelector(".type-label").insertAdjacentHTML("afterend",
       '<button class="btn" data-action="assign">' + (step.kind === "tool" ? "Setup" : "Assign agent") + '</button>')
   }
+  if (step) inspector.insertAdjacentHTML("beforeend", '<button class="btn" data-action="step-history">Step history</button>')
   inspectRequirements(liveDefinition(flow))
   highlight(flow, step, view.nodes)
   for (const el of world.querySelectorAll("[data-node]")) {
@@ -570,12 +572,17 @@ const actions = {
   },
   generate: () => { hideNotice(); compose(cards, load) },
   inbox: showInbox,
+  "run-history": () => openHistory(flow, variants.context.family),
+  "step-history": () => openHistory(flow, variants.context.family, selected),
   play: () => {
     const issue = diagnose(flow)
     if (issue) return reportIssue(issue)
     hideNotice()
     select(null)
-    openRun(flow, notify, download)
+    const { family, currentId } = variants.context
+    const { items, dirty } = variants.summary(flow)
+    const variant = items.find(item => item.id === currentId)?.name
+    openRun(flow, notify, download, undefined, { family, variant: variant ? variant + (dirty ? " (edited)" : "") : flow.name })
   },
   undo: () => history(past, future),
   redo: () => history(future, past),
@@ -1051,6 +1058,7 @@ function waitForPlayback() {
 async function executeStudioCommand(command, args = {}) {
   if (command === "get_studio_state") return getStudioState()
 
+  if ($("#run-history")?.open) throw new Error("Wait for the person to finish reviewing run history.")
   agent.check()
   const action = command === "ui_control" ? args.action : command
   if (action !== "point_at") {

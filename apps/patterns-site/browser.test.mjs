@@ -1008,11 +1008,13 @@ if (!process.env.PATTERNS_URL) {
     await page.fill("#api-url", "http://127.0.0.1:" + endpoint.address().port + "/v1/")
     await page.fill("#api-model", "reflection-test")
     await page.fill("#api-key", "test-reflected-secret")
+    await page.check("#keep-results")
     await page.click("#start-run")
     await page.locator("#trace .question").waitFor()
     assert.match(await page.locator("#trace .question").innerText(), /Bearer \[redacted\]/)
     await page.locator(".question button").first().click()
     await runStatus(page, "Completed")
+    assert.doesNotMatch(await page.evaluate(() => JSON.stringify(localStorage)), /test-reflected-secret/)
     assert.deepEqual(calls, Array(2).fill(["/v1/chat/completions", "reflection-test", "Bearer test-reflected-secret"]))
     const [file] = await Promise.all([page.waitForEvent("download"), page.click("#save-run")])
     assert.doesNotMatch(readFileSync(await file.path(), "utf8"), /test-reflected-secret|reflection-test|127\.0\.0\.1/)
@@ -2398,4 +2400,130 @@ test("Setup gates Live, then routes each model step to its assigned host and rep
   assert.deepEqual(await page.evaluate(() => window.calls), [
     ["second", "tiny", "high", "42"], ["first", "tiny", "low", "42"], ["first", "tiny", "low", "42"]
   ])
+})
+
+for (const width of [390, 1400]) {
+  test("inspect real runs, compare a step and check saved evals at " + width, async t => {
+    const page = await open(t, width)
+    const history = page.locator("#run-history")
+    const inspect = () => page.locator("#playback [data-records]:visible").click()
+    const close = () => history.getByRole("button", { name: "Close history" }).click()
+    await action(page, "play")
+    await inspect()
+    assert.match(await history.innerText(), /No history yet/)
+    await close()
+    await page.click("#start-run")
+    await runStatus(page, "Completed · Sample test")
+    await inspect()
+    assert.doesNotMatch(await history.innerText(), /expected 21, got 10/)
+    assert.equal(await history.getByText("Save as eval").count(), 0)
+    await close()
+    for (const choice of ["0", "1"]) {
+      await page.click("#another-run")
+      assert.equal(await page.isChecked("#keep-results"), false)
+      await page.check("#keep-results")
+      await page.selectOption("#sample-case", choice)
+      await page.click("#start-run")
+      await runStatus(page, "Completed · Sample test")
+    }
+    await inspect()
+    await history.getByRole("button", { name: "Review changes", exact: true }).click()
+    assert.match(await history.innerText(), /Step history/)
+    await history.getByLabel("Compare with").selectOption({ index: 1 })
+    assert.match(await history.innerText(), /expected 21, got 21/)
+    assert.match(await history.innerText(), /expected 21, got 10/)
+    assert.ok(await history.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+    await history.getByText("Save as eval").first().click()
+    await history.getByLabel("Expected text").fill("expected 21, got 21")
+    await history.getByRole("button", { name: "Save eval" }).click()
+    assert.match(await history.innerText(), /Step · Review changes/)
+    assert.match(await history.innerText(), /Pass/)
+    assert.match(await history.innerText(), /Different trigger input/)
+    await history.locator("[data-runs]").click()
+    await history.getByText("Save as eval").click()
+    await history.getByLabel("Expected text").fill("Will never match")
+    await history.getByRole("button", { name: "Save eval" }).click()
+    assert.match(await history.innerText(), /Workflow · Based on/)
+    assert.match(await history.innerText(), /Fail/)
+    await close()
+    await page.getByRole("button", { name: "Close run" }).click()
+    await page.locator('[data-node="1"]').click()
+    await action(page, "step-history")
+    assert.match(await history.innerText(), /expected 21, got 21/)
+    await close()
+    await page.reload()
+    await action(page, "play")
+    await inspect()
+    assert.match(await history.innerText(), /expected 21, got 21/)
+    await history.locator("[data-evals]").click()
+    assert.match(await history.innerText(), /Will never match/)
+    await history.getByText("Clear history").click()
+    await history.getByText("Delete runs and evals").click()
+    await history.getByText(/No history yet/).waitFor()
+    assert.doesNotMatch(await page.evaluate(() => JSON.stringify(localStorage)), /expected 21, got 21|Will never match/)
+  })
+}
+
+test("inspect cache provenance without counting reused results as fresh evals", async t => {
+  const page = await open(t)
+  await page.evaluate(async () => {
+    const { beginHistory } = await import("./history-store.mjs")
+    const { templates, walk } = await import("./flow.mjs")
+    const flow = templates.review()
+    const context = { family: "builtin:" + flow.name, variant: "Cache test" }
+    for (const cached of [true, false]) {
+      const run = beginHistory(flow, context, "local", true, [], message => { throw Error(message) })
+      run.event(flow.trigger, "done", "The same input")
+      for (const step of walk(flow.steps)) {
+        run.event(step, "done", "The same result", cached ? { kind: "cache-hit", key: "test-hit" } : undefined)
+      }
+      run.finish("completed")
+    }
+  })
+  await action(page, "play")
+  await page.locator("#playback [data-records]:visible").click()
+  const history = page.locator("#run-history")
+  await history.getByRole("button", { name: "Review changes", exact: true }).click()
+  await history.getByLabel("Compare with").selectOption({ index: 1 })
+  assert.match(await history.innerText(), /Fresh/)
+  assert.match(await history.innerText(), /From cache/)
+  await history.getByText("Save as eval").first().click()
+  await history.getByRole("button", { name: "Save eval" }).click()
+  assert.match(await history.innerText(), /From cache/)
+  assert.equal(await history.getByText("Pass", { exact: true }).count(), 1)
+})
+
+test("history remains inspectable in the tab when device storage is full", async t => {
+  const page = await open(t)
+  await page.evaluate(() => {
+    const set = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith("run-records:")) throw new DOMException("Full", "QuotaExceededError")
+      return set.call(this, key, value)
+    }
+  })
+  await action(page, "play")
+  await page.click("#start-run")
+  await runStatus(page, "Completed · Sample test")
+  await page.locator("#playback [data-records]:visible").click()
+  assert.match(await page.innerText("#run-history"), /Storage unavailable/)
+  assert.match(await page.innerText("#run-history"), /Review changes/)
+})
+
+test("eval identity includes named fields alongside free text without retaining either by default", async t => {
+  const page = await open(t)
+  const records = await page.evaluate(async () => {
+    const { beginHistory, recordsFor } = await import("./history-store.mjs")
+    const { templates } = await import("./flow.mjs")
+    const flow = templates.review()
+    const context = { family: crypto.randomUUID(), variant: "Named fields" }
+    for (const repo of ["private-repo-A", "private-repo-B"]) {
+      const run = beginHistory(flow, context, "dry", false, [], message => { throw Error(message) }, { repo })
+      run.event(flow.trigger, "done", "private free text")
+      run.finish("stopped")
+    }
+    return (await recordsFor(flow, context.family)).runs.map(item => item.raw)
+  })
+  assert.notEqual(records[0].input.digest, records[1].input.digest)
+  assert.doesNotMatch(JSON.stringify(records), /private-repo|private free text/)
 })
