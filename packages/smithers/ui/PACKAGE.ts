@@ -174,6 +174,8 @@ const docs = Smithers.DocsParity({
     data: [
       Smithers.file("scripts/reference-docs.test.mjs"),
       Smithers.file("scripts/reference-docs.mjs"),
+      Smithers.file("//packages/repo-targets/test-utils/source-readers.mjs"),
+      Smithers.file("design/paper.css"),
       Smithers.file("package.json"),
       ...sources,
       Smithers.glob("src/**/*.vibe"),

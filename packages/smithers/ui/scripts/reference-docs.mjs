@@ -1,7 +1,8 @@
 /** Inspect public source declarations without importing browser components. */
 import assert from "node:assert/strict"
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync } from "node:fs"
 import ts from "typescript"
+import { typeScriptOf } from "../../../repo-targets/test-utils/source-readers.mjs"
 
 const bindings = (name) => ts.isIdentifier(name) ? [name.text] :
   name.elements.flatMap((element) => ts.isOmittedExpression(element) ? [] : bindings(element.name))
@@ -10,7 +11,7 @@ const bindings = (name) => ts.isIdentifier(name) ? [name.text] :
 export function exportedNames(url, visited = new Set()) {
   if (visited.has(url.href)) return []
   visited.add(url.href)
-  const file = ts.createSourceFile(url.pathname, readFileSync(url, "utf8"), ts.ScriptTarget.Latest, true)
+  const file = ts.createSourceFile(url.pathname, typeScriptOf(url), ts.ScriptTarget.Latest, true)
   const names = []
   for (const statement of file.statements) {
     if (ts.isExportDeclaration(statement)) {

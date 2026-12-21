@@ -18,6 +18,10 @@ it takes an explicit props bag instead.
 
 | Specifier | Contents | Heavy dependency |
 | --- | --- | --- |
+| `@smthrs/ui/design` | Paper color, sizing and typography tokens | None |
+| `@smthrs/ui/design.css` | Scoped Paper stylesheet | None |
+| `@smthrs/ui/effect` | Paper controls for Effect UI views | None |
+| `@smthrs/ui/effect/server` | Static HTML rendering with `renderPaper` | `@effect/ui` |
 | `@smthrs/ui/markdown` | `Markdown`, its props, and `markdownBlockParser` | None |
 | `@smthrs/ui/button` | `Button`, `ButtonProps`, and `buttonVariants` | None |
 | `@smthrs/ui/marker` | `Marker` and `MarkerProps` | None |
@@ -46,6 +50,42 @@ listed specifier. Adapter exports live only on their adapter subpath.
 The repository views (`RepoView`, `CodeFileView`, `PierreDiffView`,
 `MarkdownEditor`) are `@smthrs/repo-view`'s, and `TerminalFrame` is
 `@smthrs/terminal-frame`'s, each imported from its package root.
+
+## Paper tokens and styles
+
+Import `@smthrs/ui/design.css` once and apply `sm-paper` to the surface you
+want to style. Add `sm-grid` for a canvas grid. The surface follows the system
+color scheme unless you set `data-theme="light"` or `data-theme="dark"` on it.
+
+From `@smthrs/ui/design`, use `paperVars.ink` for the CSS expression
+`var(--sm-ink)` or `paperTokens.light.ink` for the fixed light color.
+`PaperRole` names a color shared by the light and dark palettes. `PaperToken`
+also includes keys from `paperTokens.common`, such as `space` and `mono`.
+`paperNames` lists every token key.
+
+## Paper controls for Effect UI
+
+Pass the view’s HTML builder as `h` to the functions in `@smthrs/ui/effect`.
+
+| Call | Options and behavior |
+| --- | --- |
+| `button(h, label, options?)` | `ButtonOptions` sets the variant, type and click message. A busy or disabled button ignores clicks. |
+| `badge(h, label, variant?)` | Choose a `BadgeVariant` to convey status. |
+| `field(h, options)` | `FieldOptions` requires a name and label. An error message is linked to the input. |
+| `segment(h, options)` | `SegmentOptions` groups radio choices by name and selects the matching value. |
+| `card(h, options)` | `CardOptions` requires a title and content. The action and footer are optional. |
+
+To produce static HTML, load `@smthrs/ui/effect/server` with VibeLang and run
+the Effect returned by `renderPaper`. Include the stylesheet in the page that
+displays the result.
+
+```ts
+import { Effect } from "effect"
+import { badge } from "@smthrs/ui/effect"
+import { renderPaper } from "@smthrs/ui/effect/server"
+
+const html = await Effect.runPromise(renderPaper(h => badge(h, "Passed", "success")))
+```
 
 ## Styling
 

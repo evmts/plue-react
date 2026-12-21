@@ -1,7 +1,6 @@
 /** API coverage follows every public entry point and requires code references. */
 import assert from "node:assert/strict"
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import { test } from "node:test"
@@ -14,11 +13,23 @@ const entries = publicEntries(JSON.parse(read("package.json")))
 for (const { specifier, path } of entries) {
   test(`${specifier} exports have API reference entries`, () => {
     assert.ok(api.split("\n").some((line) => line.split("|")[1]?.trim() === `\`${specifier}\``), "list the specifier in the entry-points table")
+    if (specifier === "@smthrs/ui/design.css") {
+      // Stylesheets expose selectors rather than JavaScript declarations.
+      const css = read(path)
+      assert.match(css, /\.sm-paper\s*\{/)
+      assert.match(css, /\.sm-paper\.sm-grid\b/)
+      assert.deepEqual(missingReferenceNames(["sm-paper", "sm-grid"], api), [])
+      return
+    }
     const names = exportedNames(new URL(`../${path}`, import.meta.url))
     assert.ok(names.length > 0, "the public entry has named exports")
     assert.deepEqual(missingReferenceNames(names, api), [], `${specifier} exports missing from docs/api.md`)
   })
 }
+
+test("the static renderer is visible to the reference check", () => {
+  assert.ok(exportedNames(new URL("../src/design/server.vibe", import.meta.url)).includes("renderPaper"))
+})
 
 test("prose, guide mentions and longer identifiers cannot stand in for API entries", () => {
   assert.deepEqual(missingReferenceNames(["Card", "Input", "Plan"], "Card and Input with a plan.\n`CardProps`\n```ts\nInputProps\n```"), ["Card", "Input", "Plan"])
@@ -27,7 +38,8 @@ test("prose, guide mentions and longer identifiers cannot stand in for API entri
 })
 
 test("export scanning handles declarations, async, enum, default, aliases, destructuring and recursive barrels", () => {
-  const dir = mkdtempSync(join(tmpdir(), "ui-reference-"))
+  // The projected module must resolve the package’s VibeLang compiler.
+  const dir = mkdtempSync(join(import.meta.dirname, ".ui-reference-"))
   try {
     writeFileSync(join(dir, "index.ts"), `
       // export const NotAnExport = 1
