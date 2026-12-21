@@ -31,7 +31,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-379 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+380 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -60,6 +60,7 @@ a sanitized failure message when one is available.
 
 ### 🐛 Bug fixes
 
+- **state:** surface failed release jobs in successful dispatches ([f2074c14b3](https://github.com/smithersai/smithers/commit/f2074c14b3ed59e654f64c77a6aa8924d8a9e964))
 - **integrations:** validate connector path characters without control regexes ([9a2643b248](https://github.com/smithersai/smithers/commit/9a2643b248967df5432f23a0c192d296a2129b99))
 - **patterns-site:** ask agents to read the canvas before responding ([39f6dc6af6](https://github.com/smithersai/smithers/commit/39f6dc6af62d15b5b18e06067e27150b4d6fc55c))
 - **integrations:** reject mismatched receipts and flag incomplete pipeline pages ([564373fb0e](https://github.com/smithersai/smithers/commit/564373fb0eeab0681388c450bbf9504027a123b2))
