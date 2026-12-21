@@ -2,13 +2,23 @@ import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { dirname, isAbsolute, join, matchesGlob, relative, resolve, sep } from "node:path"
+import { dirname, isAbsolute, join, matchesGlob, relative, resolve, sep, win32 } from "node:path"
 import { describe, it } from "node:test"
 import { pathToFileURL } from "node:url"
 import { readWorkspaceInventory } from "./readWorkspaceInventory.ts"
 
 describe("coverage conformance", () => {
   const { packagesDir, packages, configs } = readWorkspaceInventory()
+  const repositoryPath = (directory: string, file: string, paths = { relative, sep }) =>
+    paths.relative(directory, file).split(paths.sep).join("/")
+
+  it("compares Windows coverage paths with manifest and allowlist names", () => {
+    const root = "D:/checkout/packages"
+    const name = "smithers/flows/kernel"
+    assert.equal(repositoryPath(root, win32.join(root, name), win32), name)
+    assert.equal(repositoryPath(root, win32.join(root, name, "src", "file.ts"), win32), name + "/src/file.ts")
+  })
+
   const isFile = (path: string) => {
     try {
       return statSync(path).isFile()
@@ -201,7 +211,7 @@ describe("coverage conformance", () => {
   const excludedPackage = (name: string, pattern: string): string | null => {
     const body = pattern.replace(/\/\*\*$/, "")
     if (body === "" || body.includes("*")) return null
-    const candidate = relative(packagesDir, resolve(packagesDir, name, body))
+    const candidate = repositoryPath(packagesDir, resolve(packagesDir, name, body))
     return candidate !== name && isFile(join(packagesDir, candidate, "package.json")) ? candidate : null
   }
 
@@ -276,7 +286,7 @@ describe("coverage conformance", () => {
     const tree = /^src\/([A-Za-z0-9_-]+)\/\*\*$/.exec(pattern)?.[1]
     if (tree === undefined) return false
     const measured = sourcesUnder(join(packagesDir, name, "src", tree)).map((path) =>
-      relative(join(packagesDir, name), path).split(sep).join("/")
+      repositoryPath(join(packagesDir, name), path)
     )
     if (measured.length === 0) return false
     const settings: Array<string> = []
@@ -919,7 +929,7 @@ describe("coverage conformance", () => {
     for (const name of packages) {
       for (const path of sourcesUnder(join(packagesDir, name, "src"))) {
         const source = readFileSync(path, "utf8")
-        const file = relative(packagesDir, path)
+        const file = repositoryPath(packagesDir, path)
         let count = 0
         for (const match of source.matchAll(directive)) {
           const form = match[1]

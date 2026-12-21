@@ -9,7 +9,7 @@
 import assert from "node:assert/strict"
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { dirname, extname, join, resolve } from "node:path"
+import { dirname, extname, join, relative, resolve, sep } from "node:path"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
 
@@ -268,7 +268,7 @@ const inboundReferences = (directory, target, files) => {
     || [...links(readFileSync(file, "utf8")),
       ...[...readFileSync(file, "utf8").matchAll(/(?:src|href)=["']([^"']+)["']/g)].map((match) => match[1])]
       .some((href) => localTarget(file, href)?.path === absolute)
-  )).map((file) => file.slice(directory.length + 1)).sort()
+  )).map((file) => relative(directory, file).split(sep).join("/")).sort()
 }
 
 const retirementErrors = (directory, target, files, { approved, cutLanded, replacement, ids = [] }) => {
@@ -300,6 +300,12 @@ for (const blocker of [{ approved: false, cutLanded: true }, { approved: true, c
     ])
   })
 }
+
+test("reference diagnostics keep the full repository path with a trailing root separator", (t) => {
+  const target = "docs/mvp/REGISTRATION.md"
+  const directory = fixture(t, { "docs/index.md": "[Register](mvp/REGISTRATION.md)" })
+  assert.deepEqual(inboundReferences(directory + "/", target, scanFiles(directory)), ["docs/index.md"])
+})
 
 for (const [source, content] of [
   ["flows/example.ts", "// docs/mvp/REGISTRATION.md"],
