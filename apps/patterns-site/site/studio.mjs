@@ -36,7 +36,7 @@ import {
 } from "./workflow-ops.mjs"
 import { draw } from "./canvas.mjs"
 import { icon } from "./icons.mjs"
-import { palette, picker, settings, skillPanel, templatePanel } from "./panels.mjs"
+import { palette, picker, settings, syncConnector, skillPanel, templatePanel } from "./panels.mjs"
 
 const $ = selector => document.querySelector(selector)
 const studio = $("#studio"), libraryEl = $("#library")
@@ -180,8 +180,13 @@ function resolved() {
 
 let installed = liveDefinition(resolved())
 function inspectRequirements(program) {
+  const assign = inspector.querySelector("[data-action=assign]")
+  if (assign) assign.hidden = !!program
   if (selected?.kind === "schedule") $("#schedule-preview").textContent = scheduleText(selected)
-  if (selected?.kind === "tool" && $("#tool-binding")) $("#tool-binding").textContent = toolStatus(selected, program)
+  if (selected?.kind === "tool" && $("#tool-binding")) {
+    $("#tool-binding").textContent = toolStatus(selected, program)
+    syncConnector(inspector, selected.role)
+  }
 }
 
 function persist(edited = true) {
@@ -337,7 +342,7 @@ function select(step, { restoreFocus = false } = {}) {
   inspector.hidden = !step
   inspector.innerHTML = step ? settings(step, bindings(flow, step, view.nodes), isSubflowRef(step) ? callPanel(step) : "") : ""
   if (step && !isSubflowRef(step)) inspector.querySelector(".type-label").after(subscription(step))
-  if (step && !liveDefinition(resolved()) && !isTrigger(step.kind) && step.kind !== "approve") {
+  if (step && !isTrigger(step.kind) && step.kind !== "approve") {
     inspector.querySelector(".type-label").insertAdjacentHTML("afterend",
       '<button class="btn" data-action="assign">' + (step.kind === "tool" ? "Setup" : "Assign agent") + '</button>')
   }
@@ -785,6 +790,12 @@ canvas.addEventListener("drop", event => {
 })
 
 document.addEventListener("input", ({ target: el }) => {
+  if (el.id === "connector-action") {
+    const role = inspector.querySelector("[data-field=role]")
+    role.value = el.value
+    role.dispatchEvent(new Event("input", { bubbles: true }))
+    return
+  }
   if (el.id === "find") $("#palette").innerHTML = palette(el.value)
   if (el.hasAttribute("data-lane") && el.value.trim()) {
     checkpoint(el)

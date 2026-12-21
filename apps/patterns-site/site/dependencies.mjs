@@ -54,7 +54,7 @@ export function requirements(flow) {
     id.split("/").slice(0, id.startsWith("@") ? 2 : 1).join("/"))
   const required = new Set()
   const add = key => {
-    const service = services.get(key.toLowerCase().split(".")[0])
+    const service = services.get(key.toLowerCase().replace(/^connectors\./, "").split(".")[0])
     if (service) required.add(service)
   }
   for (const cap of uses.capabilities ?? []) add(cap)

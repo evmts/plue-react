@@ -1,3 +1,4 @@
+import { connectors } from "./connector-catalog.mjs"
 import { installTargets } from "./codegen.mjs"
 import { days, events, formats, isTrigger, lanes, templates, types } from "./flow.mjs"
 import { tile } from "./canvas.mjs"
@@ -19,6 +20,28 @@ export function palette(query = "", stepsOnly = false) {
     '<p class="muted">No matching blocks</p>'
 }
 
+const connectorRole = item => `connectors.${item.service}.${item.name}`
+const actions = connectors.filter(item => item.kind !== "event").sort((a, b) => a.service.localeCompare(b.service))
+const eventTypes = connectors.filter(item => item.kind === "event")
+
+function connectorPicker() {
+  return `<div><label for="connector-action">Connector action</label><select id="connector-action" aria-describedby="connector-fields">
+    <option value="" disabled>Choose an action</option>
+    ${["read", "write"].map(kind => `<optgroup label="${kind === "read" ? "Read" : "Write"}">
+      ${actions.filter(item => item.kind === kind).map(item =>
+        `<option value="${esc(connectorRole(item))}">${esc(item.service)} · ${esc(item.name)}</option>`).join("")}
+    </optgroup>`).join("")}
+  </select><span class="muted" id="connector-fields" aria-live="polite"></span></div>`
+}
+
+export function syncConnector(inspector, role) {
+  const action = actions.find(item => connectorRole(item) === role?.trim())
+  inspector.querySelector("#connector-action").value = action ? connectorRole(action) : ""
+  inspector.querySelector("#connector-fields").textContent = action
+    ? `Example inputs · ${action.fields.join(", ")}`
+    : "Choose an action or enter a custom tool name."
+}
+
 export function settings(step, outputs = "", call = "") {
   const { kind } = step
   const type = types[kind]
@@ -33,6 +56,7 @@ export function settings(step, outputs = "", call = "") {
       ${isTrigger(kind) ? select("kind", "Trigger", triggers) : ""}
       ${input("name", "Block name")}
       ${call || `
+      ${kind === "tool" ? connectorPicker() : ""}
       ${step.role !== undefined ? input("role", kind === "agent" ? "Agent role" : "Tool name") : ""}
       ${kind === "tool" ? '<p class="muted" id="tool-binding"></p>' : ""}
       ${kind === "pull" ? select("event", "Activity", events) : ""}
@@ -41,6 +65,10 @@ export function settings(step, outputs = "", call = "") {
       ${kind === "repeat" ? input("limit", "Maximum iterations", 'type="number" min="1" max="20"') : ""}
       ${kind === "pull" || kind === "push" ? input("text", type.field, 'type="text" maxlength="255"') :
         `<label>${type.field}<textarea rows="6" data-field="text" maxlength="6000">${esc(step.text)}</textarea></label>`}
+      ${kind === "tool" ? `<details class="muted"><summary>Incoming events (${eventTypes.length})</summary>
+        <p>Configure these triggers on your host.</p>
+        ${eventTypes.map(item => `<p>${esc(connectorRole(item))} · ${esc(item.fields.join(", "))}</p>`).join("")}
+      </details>` : ""}
       ${kind === "manual" ? namedInputs(step.inputs ?? []) : outputs}
       ${["agent", "output", "parallel", "tool"].includes(kind) ? select("format", "Expected output", formats) : ""}
       ${step.format && step.format !== "text" ? input("fields", formatLabels[step.format], 'type="text" maxlength="300"') : ""}

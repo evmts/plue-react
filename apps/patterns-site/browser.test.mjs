@@ -2638,3 +2638,38 @@ test("scheduled trigger requires explicit enable and a confirmed host receipt", 
   await dialog.locator("[data-disable]").click()
   assert.deepEqual(await page.evaluate(() => window.calls), [["team", "Audit"], ["team", "Audit"], "receipt"])
 })
+
+for (const width of [390, 1280]) test("connector action picker preserves instructions and supports custom tools and Setup at " + width, async t => {
+  const page = await createPage(t, width)
+  await page.goto(new URL("/?pattern=sequence", url).href)
+  await page.click("[data-node='1']")
+  const picker = page.getByLabel("Connector action", { exact: true })
+  const role = page.getByLabel("Tool name")
+  const instructions = page.locator('[data-field="text"]')
+  const before = await instructions.inputValue()
+  assert.equal(await picker.locator("optgroup option").count(), 48)
+  assert.equal(await picker.locator('[value*="receive"]').count(), 0)
+  await page.getByText("Incoming events (2)", { exact: true }).click()
+  assert.match(await page.innerText("#inspector"), /receiveFormResponse.*formId/)
+  assert.match(await page.innerText("#inspector"), /receiveInviteeChange.*organization/)
+  const name = "connectors.slack.listReplies"
+  await picker.selectOption(name)
+  assert.equal(await role.inputValue(), name)
+  assert.equal(await instructions.inputValue(), before)
+  assert.match(await page.innerText("#connector-fields"), /channelId, ts, limit/)
+  assert.match(await page.innerText("#tool-binding"), /Unbound/)
+  await role.fill("custom.tool")
+  assert.equal(await picker.inputValue(), "")
+  assert.doesNotMatch(await page.innerText("#connector-fields"), /channelId/)
+  await picker.selectOption(name)
+  await page.evaluate(name => {
+    window.__smithersProviders = { registry: {
+      account: "team", providers: [{ account: "team", id: "workspace", revision: 1,
+        available: true, tools: new Map([[name, () => "replies"]]) }]
+    } }
+  }, name)
+  await action(page, "assign")
+  const provider = page.locator('[data-setting="1"]')
+  await provider.selectOption({ label: "workspace" })
+  assert.equal(await provider.inputValue(), "0")
+})

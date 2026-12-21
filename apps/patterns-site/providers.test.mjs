@@ -216,15 +216,15 @@ test("each tool step selects its provider, with the existing host tools as the o
   const mixed = { ...base, tools: { 2: { provider: "p1", revision: "r1" } } }
   const bound = bind(flow, mixed, w.registry, w.host)
   assert.deepEqual([...bound.host.tools.keys()], ["Search", "fs.read"])
-  assert.equal(bound.host.tools.get("Search"), w.host.tools.get("Search"))
-  assert.equal(bound.host.tools.get("fs.read"), w.registry.providers[0].tools.get("fs.read"))
+  assert.equal(bound.host.tools.get("Search")({ input: "x" })("svc"), "host.Search(x) via svc")
+  assert.equal(bound.host.tools.get("fs.read")({ input: "x" })("svc"), "p1.fs.read(x) via svc")
   assert.equal(bound.host.layer, w.host.layer)
 
   // play() resolves tools by role, so one role cannot have two providers.
   const split = { ...base, tools: { 1: { provider: "p1", revision: "r1" }, 2: { provider: "p1", revision: "r1" }, 3: { provider: "p2", revision: 4 } } }
   assert.deepEqual(preflight(flow, split, w.registry, w.host).issues, [{ code: "role-conflict", at: "3" }])
   split.tools[3] = { provider: "p1", revision: "r1" }
-  assert.equal(bind(flow, split, w.registry, w.host).host.tools.get("Search"), w.registry.providers[0].tools.get("Search"))
+  assert.equal(bind(flow, split, w.registry, w.host).host.tools.get("Search")({ input: "x" })("svc"), "p1.Search(x) via svc")
 
   assert.deepEqual(codes(preflight(flow, { ...base, tools: { 1: { provider: HOST }, 2: { provider: HOST }, 3: { provider: HOST } } }, w.registry, w.host)), ["tool-missing"])
   assert.deepEqual(codes(preflight(flow, { ...base, tools: { 2: { provider: "p2", revision: 4 } } }, w.registry, w.host)), ["tool-missing"])
@@ -328,7 +328,6 @@ test("seeded flows: a complete selection binds exactly what was selected, and an
     for (const [role, bound_] of bound.host.tools) {
       assert.equal(bound_({ input: "x", instructions: "i" })("svc"), `p1.${role}(x) via svc`)
       assert.deepEqual(tool.last, scope ? { input: "x", instructions: "i", github: scope } : { input: "x", instructions: "i" })
-      if (!scope) assert.equal(bound_, w.registry.providers[0].tools.get(role))
     }
     // Every model step reaches its own assignment and nothing else.
     for (const { at, step } of outline(flow)) {
@@ -394,6 +393,215 @@ test("a bound agent is re-checked at call time and may answer with a string, a p
   await assert.rejects(bound.runModelStep({ step: first, prompt: "p", signal: AbortSignal.abort() }))
   assert.equal(w.calls.length, before)
   assert.throws(() => bind(flow, selection, w.registry, w.host), /providers-not-ready/)
+})
+
+// A run that bound everything and then paused. `live` is what the host's
+// getter returns when the run resumes, and `replacement` is a callback the
+// run never approved.
+const targets = ["Search", "github.comment", "cloud", "local"]
+function paused() {
+  const w = world()
+  const flow = single([block("tool", "Find", { role: "Search" }), block("tool", "Post", { role: "github.comment" }),
+    block("agent"), block("output")])
+  const live = { registry: w.registry, host: w.host }
+  const fresh = []
+  const replacement = () => { fresh.push(1); return "replaced" }
+  const bound = bind(flow, ideal(flow, w.registry), w.registry, w.host, { current: () => live })
+  // One resumed call. True when the approved callback ran exactly once, or
+  // the error code when nothing ran at all.
+  async function attempt(target) {
+    const before = w.calls.length
+    tool.last = undefined
+    let outcome = true
+    try {
+      if (roles.includes(target)) {
+        assert.equal(bound.host.tools.get(target)({ input: "x" })("svc"), `p1.${target}(x) via svc`)
+        assert.deepEqual(tool.last.github, { installation: 11, revision: "g1", repository: 501 })
+      } else {
+        const result = await bound.runModelStep({ step: flow.steps[target === "cloud" ? 2 : 3], prompt: "p" })
+        assert.equal(result, "done by " + (target === "cloud" ? "cloud-a" : "local-pair"))
+        assert.equal(w.calls.length, before + 1)
+      }
+    } catch (error) {
+      if (error instanceof assert.AssertionError) throw error
+      assert.equal(w.calls.length, before, target)
+      assert.equal(tool.last, undefined, target)
+      outcome = error.message
+    }
+    assert.deepEqual(fresh, [], target)
+    return outcome
+  }
+  return { w, flow, live, bound, replacement, attempt }
+}
+// The same registry rebuilt by the host: new objects, the same callbacks.
+const rebuilt = registry => ({
+  ...registry,
+  providers: registry.providers.map(entry => ({ ...entry, tools: new Map(entry.tools) })),
+  agents: registry.agents.map(entry => ({ ...entry })),
+  github: { installations: registry.github.installations.map(entry => ({ ...entry,
+    repositories: entry.repositories.map(repository => ({ ...repository })) })) }
+})
+
+test("a paused run revalidates account, revision, GitHub access and callback identity on every call", async () => {
+  const tools = code => ({ Search: code, "github.comment": code })
+  const drifts = [
+    ["account switched", s => { s.live.registry.account = "acct_2" }, "account-mismatch"],
+    ["registry replaced by another account's", s => { s.live.registry = { ...rebuilt(s.w.registry), account: "acct_2" } }, "account-mismatch"],
+    ["host disconnected", s => { delete s.live.registry }, "account-mismatch"],
+    ["provider revision", s => { s.live.registry.providers[0].revision = "r2" }, tools("tool-stale")],
+    ["provider unavailable", s => { s.live.registry.providers[0].available = false }, tools("tool-unavailable")],
+    ["provider removed", s => { s.live.registry.providers.shift() }, tools("tool-unknown")],
+    ["provider moved account", s => { s.live.registry.providers[0].account = "acct_2" }, tools("tool-foreign")],
+    ["tool callback replaced", s => { s.live.registry.providers[0].tools.set("Search", s.replacement) }, { Search: "tool-changed" }],
+    ["tool withdrawn", s => { s.live.registry.providers[0].tools.delete("Search") }, { Search: "tool-changed" }],
+    ["agent revision", s => { s.live.registry.agents[0].revision = "a2" }, { cloud: "agent-stale" }],
+    ["agent unavailable", s => { s.live.registry.agents[0].available = false }, { cloud: "agent-unavailable" }],
+    ["agent removed", s => { s.live.registry.agents.shift() }, { cloud: "agent-unknown" }],
+    ["agent moved account", s => { s.live.registry.agents[1].account = "acct_2" }, { local: "agent-foreign" }],
+    ["agent unpaired", s => { s.live.registry.agents[1].paired = false }, { local: "agent-unpaired" }],
+    ["agent callback replaced", s => { s.live.registry.agents[0].run = s.replacement }, { cloud: "agent-changed" }],
+    ["agent model withdrawn", s => { s.live.registry.agents[0].models = [] }, { cloud: "agent-model-unsupported" }],
+    ["agent effort withdrawn", s => { s.live.registry.agents[0].models = [{ id: "m1", efforts: ["low"] }] }, { cloud: "agent-effort-unsupported" }],
+    ["installation revision", s => { s.live.registry.github.installations[0].revision = "g2" }, "github-stale"],
+    ["installation unavailable", s => { s.live.registry.github.installations[0].available = false }, "github-unavailable"],
+    ["installation removed", s => { s.live.registry.github.installations.shift() }, "github-unknown"],
+    ["installation moved account", s => { s.live.registry.github.installations[0].account = "acct_2" }, "github-foreign"],
+    ["repository removed", s => { s.live.registry.github.installations[0].repositories = [] }, "github-repository-unknown"],
+    ["repository unavailable", s => { s.live.registry.github.installations[0].repositories[0].available = false }, "github-unavailable"],
+    // Same account and revisions, but none of the callbacks the run approved.
+    ["registry replaced with new callbacks", s => { s.live.registry = world().registry },
+      { ...tools("tool-changed"), cloud: "agent-changed", local: "agent-changed" }],
+    ["registry rebuilt around the same callbacks", s => { s.live.registry = rebuilt(s.w.registry) }, {}]
+  ]
+  for (const [name, drift, expected] of drifts) {
+    const s = paused()
+    for (const target of targets) assert.equal(await s.attempt(target), true, name)
+    const original = rebuilt(s.w.registry)
+    drift(s)
+    for (const target of targets) {
+      assert.equal(await s.attempt(target), typeof expected === "string" ? expected : expected[target] ?? true, name + " " + target)
+    }
+    // The check holds no state: once the host matches again the run goes on.
+    s.live.registry = original
+    for (const target of targets) assert.equal(await s.attempt(target), true, name + " restored")
+  }
+
+  // Later edits to the saved selection do not move a bound run.
+  const w = world()
+  const flow = single([block("agent")])
+  const selection = ideal(flow, w.registry)
+  const bound = bind(flow, selection, w.registry, w.host)
+  Object.assign(selection.agents.default, { agent: "local-pair", revision: "l1", model: "m2", effort: undefined })
+  selection.account = "acct_2"
+  assert.equal(await bound.runModelStep({ step: flow.steps[0], prompt: "p" }), "done by cloud-a")
+  assert.deepEqual([w.calls[0].model, w.calls[0].effort], ["m1", "high"])
+  // Without a getter the registry given to bind is the live one.
+  w.registry.account = "acct_2"
+  await assert.rejects(bound.runModelStep({ step: flow.steps[0], prompt: "p" }), /account-mismatch/)
+  assert.equal(w.calls.length, 1)
+})
+
+test("a host tool is revalidated against the current host", () => {
+  const flow = single([block("tool", "Find", { role: "Search" })])
+  const w = world()
+  const live = { registry: w.registry, host: w.host }
+  const call = bind(flow, { account: "acct_1" }, w.registry, w.host, { current: () => live }).host.tools.get("Search")
+  const run = () => { tool.last = undefined; return call({ input: "x" })("svc") }
+  assert.equal(run(), "host.Search(x) via svc")
+  live.host = { tools: new Map(w.host.tools) }
+  assert.equal(run(), "host.Search(x) via svc")
+  for (const host of [{ tools: new Map([["Search", tool("other.Search")]]) }, { tools: new Map() }, {}, undefined]) {
+    live.host = host
+    assert.throws(run, /tool-changed/)
+    assert.equal(tool.last, undefined)
+  }
+  live.host = w.host
+  live.registry = { ...w.registry, account: "acct_2" }
+  assert.throws(run, /account-mismatch/)
+  assert.equal(tool.last, undefined)
+  live.registry = w.registry
+  assert.equal(run(), "host.Search(x) via svc")
+})
+
+test("every combination of drift blocks a resumed call unless all of its original identities still hold", async () => {
+  const flags = [true, false]
+  let worlds = 0, passed = 0
+  for (const shape of ["same", "rebuilt", "gone"]) for (const account of flags) for (const owner of flags)
+  for (const revision of flags) for (const available of flags) for (const callback of flags)
+  for (const paired of flags) for (const installation of flags) for (const repository of flags) {
+    const s = paused()
+    if (shape === "rebuilt") s.live.registry = rebuilt(s.live.registry)
+    const registry = s.live.registry
+    const [provider] = registry.providers, [cloud, local] = registry.agents, [app] = registry.github.installations
+    for (const entry of [provider, cloud, local]) {
+      if (!owner) entry.account = "acct_2"
+      if (!revision) entry.revision = "next"
+      if (!available) entry.available = false
+    }
+    if (!callback) {
+      for (const role of roles) provider.tools.set(role, s.replacement)
+      cloud.run = local.run = s.replacement
+    }
+    if (!paired) local.paired = false
+    if (!installation) app.revision = "next"
+    if (!repository) app.repositories[0].available = false
+    if (!account) registry.account = "acct_2"
+    if (shape === "gone") { registry.providers.shift(); registry.agents.splice(0, 2) }
+    const holds = shape !== "gone" && account && owner && revision && available && callback && installation && repository
+    for (const target of targets) {
+      const ran = await s.attempt(target) === true
+      assert.equal(ran, holds && (target !== "local" || paired),
+        JSON.stringify({ target, shape, account, owner, revision, available, callback, paired, installation, repository }))
+      passed += ran
+    }
+    worlds++
+  }
+  assert.equal(worlds, 3 * 2 ** 8)
+  // Two host shapes times: both tools and the cloud agent either way, the
+  // local agent only while paired.
+  assert.equal(passed, 2 * (2 * 3 + 1))
+})
+
+test("seeded pauses: across any history of drift and recovery a call runs only while its identities hold", async () => {
+  const any = () => true, tools = target => roles.includes(target), only = name => target => target === name
+  const toggles = [
+    [any, (r, on) => { r.account = on ? "acct_2" : "acct_1" }],
+    [tools, (r, on) => { r.providers[0].revision = on ? "r2" : "r1" }],
+    [tools, (r, on) => { r.providers[0].available = !on }],
+    [only("Search"), (r, on, s) => { r.providers[0].tools.set("Search", on ? s.replacement : s.search) }],
+    [only("cloud"), (r, on) => { r.agents[0].revision = on ? "a2" : "a1" }],
+    [only("cloud"), (r, on, s) => { r.agents[0].run = on ? s.replacement : s.run }],
+    [only("local"), (r, on) => { r.agents[1].paired = !on }],
+    [only("local"), (r, on) => { r.agents[1].available = !on }],
+    [any, (r, on) => { r.github.installations[0].revision = on ? "g2" : "g1" }],
+    [any, (r, on) => { r.github.installations[0].repositories[0].available = !on }]
+  ]
+  let ran = 0, blocked = 0
+  for (let seed = 1; seed <= 200; seed++) {
+    const next = rng(seed)
+    const s = paused()
+    s.search = s.w.registry.providers[0].tools.get("Search")
+    s.run = s.w.registry.agents[0].run
+    const active = new Set()
+    for (let turn = 0; turn < 12; turn++) {
+      const index = Math.floor(next() * (toggles.length + 2))
+      // The host may also rebuild its registry at any time.
+      if (index >= toggles.length) s.live.registry = rebuilt(s.live.registry)
+      else {
+        const on = !active.has(index)
+        toggles[index][1](s.live.registry, on, s)
+        if (on) active.add(index)
+        else active.delete(index)
+      }
+      const target = targets[Math.floor(next() * targets.length)]
+      const expected = ![...active].some(i => toggles[i][0](target))
+      const outcome = await s.attempt(target)
+      assert.equal(outcome === true, expected, `seed ${seed} turn ${turn} ${target} ${[...active]} ${outcome}`)
+      if (expected) ran++
+      else blocked++
+    }
+  }
+  assert.ok(ran > 200 && blocked > 200, `${ran} ran, ${blocked} blocked`)
 })
 
 // Drives play() over a flat list the way the engine calls its action.

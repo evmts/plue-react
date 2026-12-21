@@ -52,7 +52,7 @@ function snapshot(flow) {
   const { registry, host, runEffect } = services()
   const state = assignments(flow, registry?.account)
   const args = [flow, selection(flow, state), registry, host]
-  return { state, check: preflight(...args), options: () => bind(...args, { runEffect }) }
+  return { state, check: preflight(...args), options: () => bind(...args, { runEffect, current: services }) }
 }
 
 export function liveOptions(flow) {

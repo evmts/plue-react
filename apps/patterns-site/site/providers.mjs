@@ -109,7 +109,7 @@ function inspect(flow, selection, registry, host) {
       else if (roles.get(role) !== provider) code = "role-conflict"
     }
     if (code) issues.push({ code, at })
-    return { at, role, provider, code, tool }
+    return { at, role, provider, revision: pick?.revision, code, tool }
   })
 
   const agents = need.agents.map(at => {
@@ -117,7 +117,7 @@ function inspect(flow, selection, registry, host) {
     const entry = find(registry?.agents, pick?.agent)
     const code = pick ? fault(pick, entry, account) ?? agentFault(pick, entry) : "unbound"
     if (code) issues.push({ code, at })
-    return { at, agent: pick?.agent, model: pick?.model, effort: pick?.effort, code, entry }
+    return { at, agent: pick?.agent, revision: pick?.revision, model: pick?.model, effort: pick?.effort, code, run: entry?.run }
   })
 
   // A manual run needs the installation and repository. Receiving events is
@@ -189,28 +189,58 @@ export function choices(flow, registry, host) {
 // The options play() in run.mjs accepts. Only tools the flow's steps selected
 // are exposed, and each model step reaches only its assigned agent. Error
 // messages are codes for the caller to phrase.
-export function bind(flow, selection, registry, host, { runEffect } = {}) {
+//
+// A run can pause for a long time, so nothing checked here is trusted later.
+// The choices are copied now and every call is checked again against what
+// `current()` returns then ({ registry, host }, by default the ones given
+// here): the same account, the selected revisions, the GitHub installation
+// and repository, and the very callback that was approved. A call that fails
+// the check throws and reaches neither the old callback nor a new one.
+export function bind(flow, selection, registry, host, { runEffect, current } = {}) {
   const { need, issues, tools, agents } = inspect(flow, selection, registry, host)
   if (issues.length) throw Object.assign(new Error("providers-not-ready"), { issues })
+  const live = typeof current === "function" ? current : () => ({ registry, host })
+  const account = selection.account
   const steps = new Map(outline(flow).map(({ at, step }) => [step, at]))
   // Only forward the approved identifiers. Host callbacks enforce repository
   // access and hold the actual credentials.
   const { installation, revision, repository } = selection.github ?? {}
-  const scope = need.github.manual ? { github: Object.freeze({ installation, revision, repository }) } : {}
+  const github = need.github.manual ? Object.freeze({ installation, revision, repository }) : undefined
+  const scope = github ? { github } : {}
+  const check = () => {
+    const now = live() ?? {}
+    if (now.registry?.account !== account) throw new Error("account-mismatch")
+    if (github) {
+      const entry = find(now.registry.github?.installations, installation)
+      const granted = find(entry?.repositories, repository)
+      const code = fault(github, entry, account) ?? (!granted ? "repository-unknown" : granted.available !== true ? "unavailable" : undefined)
+      if (code) throw new Error("github-" + code)
+    }
+    return now
+  }
+  // inspect() allowed one provider per role, so the first row speaks for it.
+  const bound = new Map()
+  for (const { role, provider, revision, tool } of tools) if (!bound.has(role)) bound.set(role, request => {
+    const now = check()
+    const entry = provider === HOST ? now.host : find(now.registry.providers, provider)
+    const code = (provider === HOST ? undefined : fault({ revision }, entry, account)) ??
+      (entry?.tools?.get?.(role) !== tool ? "changed" : undefined)
+    if (code) throw new Error("tool-" + code)
+    return tool({ ...request, ...scope })
+  })
   const assigned = new Map(agents.map(row => [row.at, row]))
   return {
     mode: "mcp",
-    host: { ...host, tools: new Map(tools.map(({ role, tool }) => [role, scope.github ? request => tool({ ...request, ...scope }) : tool])) },
+    host: { ...host, tools: bound },
     async runModelStep({ step, signal, ...request }) {
       const row = assigned.get(steps.get(step))
       if (!row) throw new Error("agent-unassigned")
-      // The registry entry is live. Pairing or availability may have ended
-      // since preflight, and a run must not outlast them.
-      const { entry, model, effort } = row
-      if (entry.available !== true) throw new Error("agent-unavailable")
-      if (entry.kind === "local" && entry.paired !== true) throw new Error("agent-unpaired")
+      const { agent, model, effort } = row
+      const entry = find(check().registry.agents, agent)
+      const code = fault(row, entry, account) ?? agentFault(row, entry) ?? (entry.run !== row.run ? "changed" : undefined)
+      if (code) throw new Error("agent-" + code)
       signal?.throwIfAborted()
-      const started = entry.run({ ...request, ...scope, agent: entry.id, model, effort, step, signal })
+      const started = entry.run({ ...request, ...scope, agent, model, effort, step, signal })
       const result = typeof started === "string" || typeof started?.then === "function" ? await started
         : typeof runEffect === "function" ? await runEffect(started, { signal }) : undefined
       if (typeof result !== "string" || !result.trim()) throw new Error("agent-result-invalid")
