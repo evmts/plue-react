@@ -1,3 +1,9 @@
+/**
+ * Connector operations for Asana, ClickUp, Trello, Confluence and GitLab.
+ *
+ * @since 1.0.0
+ */
+
 import { check, int, list, obj, opt, seg, str } from "./Contract.ts"
 import type { Example, Fields, Operation, Reply, Request } from "./Contract.ts"
 
@@ -30,6 +36,12 @@ const commit = (input: Fields): string | undefined => {
   return sha
 }
 
+/**
+ * Create tasks, move cards, read a page version, or list merge request pipelines.
+ *
+ * @since 1.0.0
+ * @category operations
+ */
 export const operations: ReadonlyArray<Operation> = [
   // asana createTask. In: workspace, name; optional assignee (numeric gid only, never a name),
   // projects (gid[]), dueOn (YYYY-MM-DD). Out: id, name; optional workspace, assignee, dueOn, url.
@@ -220,6 +232,12 @@ export const operations: ReadonlyArray<Operation> = [
   }
 ]
 
+/**
+ * Offline requests and replies paired by index with this module’s operations.
+ *
+ * @since 1.0.0
+ * @category examples
+ */
 export const examples: ReadonlyArray<Example> = [
   {
     input: { workspace: "410", name: "Review quote", assignee: "29", projects: ["77"], dueOn: "2027-01-12" },

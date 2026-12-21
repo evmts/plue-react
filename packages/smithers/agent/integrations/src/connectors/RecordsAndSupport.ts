@@ -1,3 +1,9 @@
+/**
+ * Connector operations for PostgreSQL, Supabase, Discord, SharePoint and Zendesk.
+ *
+ * @since 1.0.0
+ */
+
 import { check, type Example, type Fields, int, list, obj, type Operation, type Request, seg, str } from "./Contract.ts"
 
 const DATE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/
@@ -41,6 +47,12 @@ const fileName = (value: string | undefined): string | undefined => {
   return value?.match(/filename="?([^";]+)"?/i)?.[1]?.trim()
 }
 
+/**
+ * Run a report, read customers and messages, download a file, or retrieve a ticket.
+ *
+ * @since 1.0.0
+ * @category operations
+ */
 export const operations: ReadonlyArray<Operation> = [
   // Input: account (text), since (ISO date or date-time), limit? (positive integer).
   // Output: rows [{ orderId (text, never a number), quantity (integer), createdAt? }], count.
@@ -176,6 +188,12 @@ export const operations: ReadonlyArray<Operation> = [
   }
 ]
 
+/**
+ * Offline requests and replies paired by index with this module’s operations.
+ *
+ * @since 1.0.0
+ * @category examples
+ */
 export const examples: ReadonlyArray<Example> = [
   {
     input: { account: "north", since: "2026-12-01", limit: 1 },

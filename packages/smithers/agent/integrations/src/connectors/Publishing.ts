@@ -1,3 +1,9 @@
+/**
+ * Connector operations for SendGrid, WordPress, LinkedIn, YouTube and Google Analytics.
+ *
+ * @since 1.0.0
+ */
+
 import { check, type Example, type Fields, int, list, obj, type Operation, type Reply, seg, str } from "./Contract.ts"
 
 const only = (input: Fields, allowed: ReadonlyArray<string>): void =>
@@ -37,6 +43,12 @@ const label = (headers: ReadonlyArray<string>, values: unknown): Fields => {
   )
 }
 
+/**
+ * Send mail, draft or publish posts, list videos, or run an analytics report.
+ *
+ * @since 1.0.0
+ * @category operations
+ */
 export const operations: ReadonlyArray<Operation> = [
   {
     // Input: to (nonempty list of emails), from (email), subject, text. No other keys.
@@ -220,6 +232,12 @@ export const operations: ReadonlyArray<Operation> = [
   }
 ]
 
+/**
+ * Offline requests and replies paired by index with this module’s operations.
+ *
+ * @since 1.0.0
+ * @category examples
+ */
 export const examples: ReadonlyArray<Example> = [
   {
     input: {

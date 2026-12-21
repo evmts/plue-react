@@ -3,13 +3,21 @@
  *
  * `Host` performs one exchange on the connection a call names (its record, URLs, credentials and
  * write approval live behind that trusted boundary). `Connectors` runs pure catalog operations on top.
+ *
+ * @since 1.0.0
  */
+
 import { Context, Effect, Layer } from "effect"
 import { examples, operations } from "./Catalog.ts"
 import { obj } from "./Contract.ts"
 import type { Example, Fields, Operation, Reply, Request } from "./Contract.ts"
 
-/** Why a run failed. `unscripted` is only produced by {@link mockHost}. */
+/**
+ * Why a run failed. `unscripted` is only produced by {@link mockHost}.
+ *
+ * @since 1.0.0
+ * @category models
+ */
 export type Reason =
   | "unknown-service"
   | "invalid-input"
@@ -20,14 +28,24 @@ export type Reason =
   | "invalid-reply"
   | "unscripted"
 
-/** Delivery facts attached to a {@link Failure}. */
+/**
+ * Delivery facts attached to a {@link Failure}.
+ *
+ * @since 1.0.0
+ * @category models
+ */
 export interface FailureFlags {
   readonly outcomeUnknown?: boolean
   readonly retryable?: boolean
   readonly retryAfterMillis?: number | undefined
 }
 
-/** The only public error. Carries classification only: never provider data or the original error. */
+/**
+ * Reports the failure reason and retry flags without exposing provider data or the original error.
+ *
+ * @since 1.0.0
+ * @category errors
+ */
 export class Failure extends Error {
   readonly _tag = "Failure"
   readonly reason: Reason
@@ -48,7 +66,12 @@ export class Failure extends Error {
   }
 }
 
-/** Trusted boundary: executes one request on the named connection, approving writes itself. */
+/**
+ * Executes a request on the named connection and enforces write approval.
+ *
+ * @since 1.0.0
+ * @category services
+ */
 export class Host extends Context.Service<Host, {
   /**
    * `connection` is a `Core.Connection` id. Fails with `unavailable` when no reply was obtained and
@@ -57,7 +80,12 @@ export class Host extends Context.Service<Host, {
   readonly exchange: (service: string, request: Request, connection: string) => Effect.Effect<Reply, Failure>
 }>()("@smthrs/integrations/Connectors/Host") {}
 
-/** Runs catalog operations by service name. */
+/**
+ * Runs catalog operations by service name.
+ *
+ * @since 1.0.0
+ * @category services
+ */
 export class Connectors extends Context.Service<Connectors, {
   /** Validates `input`, performs exactly one exchange on `connection` and decodes a 2xx reply. */
   readonly run: (service: string, input: Fields, connection: string) => Effect.Effect<Fields, Failure>
@@ -86,7 +114,12 @@ const classify = (op: Operation, reply: Reply): Failure | undefined => {
   return fault(op, "unavailable")
 }
 
-/** Builds `Connectors` over `ops`. A service declared more than once is ambiguous and fails closed. */
+/**
+ * Builds `Connectors` over `ops`. A service declared more than once is ambiguous and fails closed.
+ *
+ * @since 1.0.0
+ * @category layers
+ */
 export const layerFrom = (ops: ReadonlyArray<Operation>): Layer.Layer<Connectors, never, Host> =>
   Layer.effect(
     Connectors,
@@ -124,7 +157,12 @@ export const layerFrom = (ops: ReadonlyArray<Operation>): Layer.Layer<Connectors
     })
   )
 
-/** `Connectors` over the repository catalog. */
+/**
+ * `Connectors` over the repository catalog.
+ *
+ * @since 1.0.0
+ * @category layers
+ */
 export const layer: Layer.Layer<Connectors, never, Host> = layerFrom(operations)
 
 /** Structural equality: object key order is ignored, byte arrays compare by content. */
@@ -142,13 +180,23 @@ const same = (a: unknown, b: unknown): boolean => {
   return left.length === right.size && left.every(([key, value]) => right.has(key) && same(value, right.get(key)))
 }
 
-/** One exchange observed by a mock host. */
+/**
+ * One exchange observed by a mock host.
+ *
+ * @since 1.0.0
+ * @category models
+ */
 export interface MockCall {
   readonly service: string
   readonly request: Request
 }
 
-/** Mock configuration. A scripted service never falls back to fixtures. */
+/**
+ * Mock configuration. A scripted service never falls back to fixtures.
+ *
+ * @since 1.0.0
+ * @category models
+ */
 export interface MockOptions {
   /** Per-service steps consumed in order, one per call; running out fails with `unscripted`. */
   readonly script?: Readonly<Record<string, ReadonlyArray<Reply | Failure>>>
@@ -157,7 +205,12 @@ export interface MockOptions {
   readonly examples?: ReadonlyArray<Example>
 }
 
-/** A mock `Host` layer plus the calls recorded by this instance only. */
+/**
+ * A mock `Host` layer plus the calls recorded by this instance only.
+ *
+ * @since 1.0.0
+ * @category models
+ */
 export interface MockHost {
   readonly layer: Layer.Layer<Host>
   readonly calls: Effect.Effect<ReadonlyArray<MockCall>>
@@ -165,7 +218,10 @@ export interface MockHost {
 
 /**
  * Deterministic in-memory `Host`. Unscripted services answer with their catalog example reply only
- * when the request equals the example request exactly; anything else fails with `unscripted`.
+ * when the request matches the example exactly. Other requests fail with `unscripted`.
+ *
+ * @since 1.0.0
+ * @category testing
  */
 export const mockHost = (options: MockOptions = {}): MockHost => {
   const ops = options.operations ?? operations

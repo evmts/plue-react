@@ -1,3 +1,9 @@
+/**
+ * Connector operations for Google Sheets, Gmail, Slack, Google Drive and GitHub.
+ *
+ * @since 1.0.0
+ */
+
 import { check, int, list, obj, opt, seg, str } from "./Contract.ts"
 import type { Example, Fields, Operation } from "./Contract.ts"
 
@@ -31,6 +37,12 @@ const a1 = (input: Fields): { readonly header: string; readonly data: string; re
   return { header: `${quoted}!${from}1:${to}1`, data: `${quoted}!${from}${row}:${to}${m[4] ?? ""}`, first: Number(row) }
 }
 
+/**
+ * Read sheet rows, email threads, discussion replies and pull requests, or search files.
+ *
+ * @since 1.0.0
+ * @category operations
+ */
 export const operations: ReadonlyArray<Operation> = [
   // google-sheets readRows
   // in: spreadsheetId, sheetName, keyColumn (header name); optional range ("A2:D50" or "Tab!A2:D50", same tab only), keyValue
@@ -240,6 +252,12 @@ export const operations: ReadonlyArray<Operation> = [
   }
 ]
 
+/**
+ * Offline requests and replies paired by index with this module’s operations.
+ *
+ * @since 1.0.0
+ * @category examples
+ */
 export const examples: ReadonlyArray<Example> = [
   {
     input: {

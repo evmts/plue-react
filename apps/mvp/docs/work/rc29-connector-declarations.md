@@ -26,6 +26,11 @@ retains its target. No declaration files were removed.
   checking an existing file and an optional rename function for fault
   injection. A refused rename needs a verified file at the destination.
 
+The connector documentation update changed comments in 14 declaration
+files. We compared all 80 integrations declarations before and after the
+update using the TypeScript printer with comments removed. Every signature
+matched. The aggregate export and the Connectors subpath stay the same.
+
 Run `node .smithers/flows/release/check-api-baseline.mjs --build-declarations`
 to compare fresh compiler output with this record. A match says nothing
 about which package versions have reached the registry.

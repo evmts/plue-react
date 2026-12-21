@@ -1,3 +1,9 @@
+/**
+ * Connector operations for OneDrive, Zoom, Salesforce, Linear and WhatsApp Business.
+ *
+ * @since 1.0.0
+ */
+
 import { check, type Example, type Fields, list, obj, type Operation, opt, seg, str } from "./Contract.ts"
 
 const text = (value: unknown): string | undefined => typeof value === "string" && value.length > 0 ? value : undefined
@@ -44,6 +50,12 @@ const fieldNames = (input: Fields): ReadonlyArray<string> => {
 const issueCreate =
   "mutation IssueCreate($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { id identifier title url state { id name } assignee { id } } } }"
 
+/**
+ * List drive changes, read transcripts and opportunities, create issues, or send a text.
+ *
+ * @since 1.0.0
+ * @category operations
+ */
 export const operations: ReadonlyArray<Operation> = [
   // Input: driveId (required), folderId (optional), cursor (optional, the cursor returned by a prior call;
   // rejected when its driveId/folderId differ from the current target, so a switched target starts fresh).
@@ -237,6 +249,12 @@ export const operations: ReadonlyArray<Operation> = [
   }
 ]
 
+/**
+ * Offline requests and replies paired by index with this module’s operations.
+ *
+ * @since 1.0.0
+ * @category examples
+ */
 export const examples: ReadonlyArray<Example> = [
   {
     input: { driveId: "b!A1", folderId: "F12", cursor: { driveId: "b!A1", folderId: "F12", token: "tok-41" } },

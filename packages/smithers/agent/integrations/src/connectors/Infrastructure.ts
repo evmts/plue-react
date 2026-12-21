@@ -1,3 +1,9 @@
+/**
+ * Connector operations for Amazon S3, BigQuery, MySQL, Sentry and Datadog.
+ *
+ * @since 1.0.0
+ */
+
 import { check, type Example, int, list, obj, type Operation, opt, seg, str } from "./Contract.ts"
 
 const text = (value: unknown): string | undefined => typeof value === "string" && value !== "" ? value : undefined
@@ -5,6 +11,12 @@ const text = (value: unknown): string | undefined => typeof value === "string" &
 const put = (key: string, value: unknown): Readonly<Record<string, unknown>> =>
   value === undefined ? {} : { [key]: value }
 
+/**
+ * Read objects, query order reports, inspect issues, or list monitors.
+ *
+ * @since 1.0.0
+ * @category operations
+ */
 export const operations: ReadonlyArray<Operation> = [
   // aws-s3 getObject. In: bucket, key (full object key, no folder selection); optional versionId.
   // Out: bytes (Uint8Array), size; optional contentType, etag, versionId.
@@ -159,6 +171,12 @@ export const operations: ReadonlyArray<Operation> = [
   }
 ]
 
+/**
+ * Offline requests and replies paired by index with this module’s operations.
+ *
+ * @since 1.0.0
+ * @category examples
+ */
 export const examples: ReadonlyArray<Example> = [
   {
     input: { bucket: "report-archive", key: "reviews/may", versionId: "3HL4kqtJlcpXroDTDmJ.rZSpXd3dIbrH" },

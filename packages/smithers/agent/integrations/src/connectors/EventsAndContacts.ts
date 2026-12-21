@@ -1,3 +1,9 @@
+/**
+ * Connector operations for Intercom, QuickBooks, Typeform, Calendly and Twilio.
+ *
+ * @since 1.0.0
+ */
+
 import { check, list, num, obj, opt, seg, str } from "./Contract.ts"
 import type { Example, Fields, Operation } from "./Contract.ts"
 
@@ -16,6 +22,12 @@ function phone(value: unknown): string {
   return text
 }
 
+/**
+ * Search contacts, read invoices, consume verified form and invitee events, or send SMS.
+ *
+ * @since 1.0.0
+ * @category operations
+ */
 export const operations: ReadonlyArray<Operation> = [
   // Input: email (required, sent verbatim), startingAfter (optional cursor).
   // Output: contacts [{ id, email, role }] (never merged), nextCursor (only when the provider supplies one).
@@ -165,6 +177,12 @@ export const operations: ReadonlyArray<Operation> = [
 
 // Synthetic identifiers and fictional numbers for offline fixtures only.
 const sampleAccount = "AC" + "0".repeat(32)
+/**
+ * Offline requests and replies paired by index with this module’s operations.
+ *
+ * @since 1.0.0
+ * @category examples
+ */
 export const examples: ReadonlyArray<Example> = [
   {
     input: { email: "dana+billing@example.com" },

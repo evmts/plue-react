@@ -2,8 +2,10 @@
  * Connection-bound transport for the connector actions. The trusted host selects a
  * client per `Core.Connection`, including scoped egress, authentication and API version
  * headers. Flow input cannot select an origin, a credential or an HTTP verb.
+ *
  * @since 1.0.0
  */
+
 import { Context, Effect, Layer, Stream } from "effect"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
@@ -13,7 +15,12 @@ import { operations } from "./Catalog.ts"
 import { check, obj, type Reply, type Request, str } from "./Contract.ts"
 import { Failure, Host } from "./Service.ts"
 
-/** The transport of one admitted connection. */
+/**
+ * The transport of one admitted connection.
+ *
+ * @since 1.0.0
+ * @category models
+ */
 export interface Account {
   readonly baseUrl: string
   readonly client: HttpClient.HttpClient
@@ -25,8 +32,11 @@ export interface Account {
 
 /**
  * The host's `Core.Connection` records, for one authenticated principal. A payload or a journal
- * entry only names a connection id: the record, the principal and the decision all come from here.
+ * entry names a connection ID. The host supplies the record, principal and authorization decision.
  * Only a verified delivery or a parameterized read-only report can enter the non-HTTP port.
+ *
+ * @since 1.0.0
+ * @category services
  */
 export class Connections extends Context.Service<Connections, {
   /** The principal this context serves. It never comes from flow input. */
@@ -46,6 +56,9 @@ export class Connections extends Context.Service<Connections, {
 /**
  * The stored connection `id` names, once this context's principal may use it for `service`.
  * Everything else is `denied`, before any credential, journal receipt or provider is touched.
+ *
+ * @since 1.0.0
+ * @category authorization
  */
 export const admit = (id: string, service: string, plan?: Request): Effect.Effect<Connection, Failure, Connections> =>
   Effect.gen(function*() {
@@ -126,7 +139,12 @@ const exchange = (account: Account, plan: Request, write: boolean) =>
     )
   })
 
-/** Provide Connections from the host. The default for missing services is refusal. */
+/**
+ * Provide Connections from the host. The default for missing services is refusal.
+ *
+ * @since 1.0.0
+ * @category layers
+ */
 export const transport = Layer.effect(
   Host,
   Effect.gen(function*() {

@@ -1,3 +1,9 @@
+/**
+ * Connector operations for Stripe, Shopify, Figma, Google Slides and Dropbox.
+ *
+ * @since 1.0.0
+ */
+
 import { check, int, list, obj, opt, seg, str } from "./Contract.ts"
 import type { Example, Fields, Operation } from "./Contract.ts"
 
@@ -35,6 +41,12 @@ const dropboxEntry = (value: unknown): Fields => {
   }
 }
 
+/**
+ * Retrieve charges, orders and design nodes, replace slide text, or list a folder.
+ *
+ * @since 1.0.0
+ * @category operations
+ */
 export const operations: ReadonlyArray<Operation> = [
   // Input: chargeId (required).
   // Output: id, amount, amount_refunded (minor units), currency, refunded, payment_intent (id or null).
@@ -198,6 +210,12 @@ export const operations: ReadonlyArray<Operation> = [
   }
 ]
 
+/**
+ * Offline requests and replies paired by index with this module’s operations.
+ *
+ * @since 1.0.0
+ * @category examples
+ */
 export const examples: ReadonlyArray<Example> = [
   {
     input: { chargeId: "ch_sample42" },

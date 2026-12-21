@@ -1,3 +1,9 @@
+/**
+ * Connector operations for Google Docs, HubSpot, Airtable, Teams and Excel.
+ *
+ * @since 1.0.0
+ */
+
 import { check, int, list, obj, opt, seg, str } from "./Contract.ts"
 import type { Example, Fields, Operation, Request } from "./Contract.ts"
 
@@ -51,6 +57,12 @@ const tabs = (value: unknown): ReadonlyArray<Fields> =>
     return [own, ...(tab.childTabs === undefined ? [] : tabs(tab.childTabs))]
   })
 
+/**
+ * Read documents, deal associations, replies and table rows, or update an Airtable record.
+ *
+ * @since 1.0.0
+ * @category operations
+ */
 export const operations: ReadonlyArray<Operation> = [
   // Input: documentId (required), includeTabsContent (optional boolean; without it only the first tab is returned).
   // Output: documentId, title, tabs[{ tabId?, title?, paragraphs[{ text, style? }] }] (child tabs flattened in order).
@@ -193,6 +205,12 @@ export const operations: ReadonlyArray<Operation> = [
   }
 ]
 
+/**
+ * Offline requests and replies paired by index with this module’s operations.
+ *
+ * @since 1.0.0
+ * @category examples
+ */
 export const examples: ReadonlyArray<Example> = [
   {
     input: { documentId: "1kT9vQx2LmN8pRs4UwY6zAb3CdE5fGh7JiK0lMnOpQrS", includeTabsContent: true },

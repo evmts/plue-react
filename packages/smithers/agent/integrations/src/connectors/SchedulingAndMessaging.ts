@@ -1,3 +1,9 @@
+/**
+ * Connector operations for Notion, Google Calendar, Telegram, Outlook and Jira.
+ *
+ * @since 1.0.0
+ */
+
 import { check, int, list, obj, opt, seg, str } from "./Contract.ts"
 import type { Example, Fields, Operation } from "./Contract.ts"
 
@@ -38,6 +44,12 @@ const pageTitle = (page: Fields): string | undefined => {
   return undefined
 }
 
+/**
+ * Search pages, list events or messages, send a message, or create a Jira issue.
+ *
+ * @since 1.0.0
+ * @category operations
+ */
 export const operations: ReadonlyArray<Operation> = [
   // notion searchPages — in: query (title text), cursor?
   // out: pages[{ id, url, title?, lastEditedTime? }], hasMore, nextCursor?
@@ -271,6 +283,12 @@ export const operations: ReadonlyArray<Operation> = [
   }
 ]
 
+/**
+ * Offline requests and replies paired by index with this module’s operations.
+ *
+ * @since 1.0.0
+ * @category examples
+ */
 export const examples: ReadonlyArray<Example> = [
   {
     input: { query: "Launch plan" },
