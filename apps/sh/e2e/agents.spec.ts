@@ -55,6 +55,7 @@ test("a saved profile plans an editable workflow through a separate origin witho
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360)
   await page.setViewportSize({ width: 1250, height: 820 })
   await page.goto("https://flows.smithers.sh/")
+  await page.getByRole("dialog").getByRole("button", { name: "Explore this sample" }).click()
   await page.locator('[data-action="generate"]:visible').first().click()
   await page.locator("#description").fill("On a push to main, prepare a release")
   const [popup] = await Promise.all([page.waitForEvent("popup"), page.locator("#use-cloud-agent").click()])
