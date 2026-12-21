@@ -3,8 +3,10 @@ title: "Benchmark the last ten commits"
 description: "Compare your current CI with caching, check that the results agree and decide whether to change your workflow."
 ---
 
-Smithers CI specializes in TypeScript projects and works with any CI—we are
-starting with TypeScript and expanding deeper optimizations to more ecosystems.
+Compare fresh and reused checks in a TypeScript project. This replay measures
+supported jobs. [Predictive CI](../predictive-ci.md) has its own setup.
+Use Node.js 22.19 or newer for the CLI and match each job’s original tools.
+On Node 26 use 26.15.1 or newer.
 Replay runs repository commands in temporary copies. Use it only for a repository
 and history you trust. For untrusted code, use the separate
 [Cloudflare Container workflow](../about/untrusted.md). The local CLI does not

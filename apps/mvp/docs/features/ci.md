@@ -216,6 +216,11 @@ A repository says when its flows run in its plugin manifest, `.smithers/factory.
 
 ### Generated hosted CI
 
+`smithers-ci setup --check` and `setup --hosted --check` show the target source
+and list tracked Actions jobs outside setup. Both paths leave existing workflows
+in place. Keep them required while checking coverage. The [CLI reference](../../../../packages/ci/docs/reference/cli.md)
+describes the separate workflow importer.
+
 For a repository with a typed factory, keep the existing declaration.
 Add `hostedCi: 1` to `S.Factory` and bind `ci` from `.smithers/workflows/ci.ts`
 to pushes or pull requests. The factory projection checks the file path

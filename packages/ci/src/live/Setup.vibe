@@ -8,6 +8,8 @@ import { placeOf } from "../apply/Check.vibe"
 import { checkoutOf } from "../cli/Install.ts"
 import { type Environment, split } from "../cli/Restart.ts"
 import { applyRefuses } from "../contract/Command.vibe"
+import { parseYaml } from "../inventory/Actions.vibe"
+import { isRecord } from "../inventory/Values.vibe"
 import { gitArguments } from "../replay/Git.vibe"
 import { bunFiles } from "./BunSetup.ts"
 import { wireBun } from "./BunWorkflow.ts"
@@ -26,9 +28,9 @@ const usage = "smithers-ci setup [--hosted | --bun [--workflow=FILE...]] [--chec
 
 // Unspecified npm scripts can read arbitrary inputs and have side effects.
 // They participate in scheduling, but must not manufacture reusable passes.
-function scriptWorkspace(input: HostedInput, repository: string) {
+function scriptWorkspace(input: HostedInput, repository: string, names: ReadonlyArray<string>) {
   const manager = packageManager(input)
-  const targets = hostedJobs(input).map(({ name }) =>
+  const targets = names.map(name =>
     '    ' + name + ': S.Shell.Build({ shell: "CI=true ' + manager + ' run ' + name + '", data: [S.glob("//**")], cache: false })'
   )
   return [
@@ -52,10 +54,26 @@ function scriptWorkspace(input: HostedInput, repository: string) {
 
 function generate(input: HostedInput, hosted: boolean, repository: string) {
   const manager = input.packageJson === undefined ? undefined : packageManager(input)
-  return [
-    ...(input.workspace ? [] : [{ path: workspacePath, content: scriptWorkspace(input, repository) }]),
-    ...(hosted ? hostedFiles(input) : [{ path: workflow, content: trustedWorkflow(manager) }])
-  ]
+  const names = input.workspace ? [] : hostedJobs(input).map(job => job.name)
+  return {
+    scope: input.workspace ? "Using existing Smithers workspace targets." : "Root scripts only (cache off): " + names.join(", "),
+    files: [
+      ...(input.workspace ? [] : [{ path: workspacePath, content: scriptWorkspace(input, repository, names) }]),
+      ...(hosted ? hostedFiles(input) : [{ path: workflow, content: trustedWorkflow(manager) }])
+    ]
+  }
+}
+
+// Setup schedules scripts or an existing workspace. Only apply imports Actions jobs.
+// Keep untrusted workflow text out of terminal output, including control characters.
+function omittedJobs(file: string, text = "") {
+  const parsed = parseYaml(text)
+  const jobs = "value" in parsed && isRecord(parsed.value) ? parsed.value.jobs : undefined
+  const names = isRecord(jobs) ? Object.keys(jobs) : []
+  const label = file.replace(/[^a-zA-Z0-9_.-]/g, "?")
+  return names.length === 0
+    ? label + " (jobs unknown)"
+    : names.map(name => label + ":" + name.replace(/[^a-zA-Z0-9_-]/g, "?")).join(", ")
 }
 
 effect function configure(root: string, environment: Environment, hosted: boolean, preview: boolean, bun: boolean, selected: ReadonlyArray<string>) {
@@ -97,17 +115,20 @@ effect function configure(root: string, environment: Environment, hosted: boolea
     previous.set(file, text)
     workflows.push({ path: file, text })
   }
-  const generated = try Effect.try({
+  const plan = try Effect.try({
     try: () => bun
-      ? [
-        ...bunFiles(files, packageJson, workspaces[0], repository),
-        ...workflows.map(file => ({ path: file.path, content: wireBun(file.text) }))
-      ]
+      ? {
+        scope: undefined,
+        files: [
+          ...bunFiles(files, packageJson, workspaces[0], repository),
+          ...workflows.map(file => ({ path: file.path, content: wireBun(file.text) }))
+        ]
+      }
       : generate({ files, workspace: workspaces.length > 0 && !scripts, packageJson }, hosted, repository),
     catch: cause => new SetupError({ message: String(cause).replace(/^Error: /, "") })
   })
   const changes: Array<{ readonly path: string; readonly content: string; readonly previous?: string }> = []
-  for (const file of generated) {
+  for (const file of plan.files) {
     if (!(try present(file.path))) changes.push(file)
     else if ((try fs.readFileString(path.join(root, file.path))) !== file.content) {
       const before = previous.get(file.path)
@@ -117,6 +138,16 @@ effect function configure(root: string, environment: Environment, hosted: boolea
       }
       throw new SetupError({ message: "Refusing to overwrite " + file.path + ". Your existing configuration is unchanged." })
     }
+  }
+  if (plan.scope !== undefined) {
+    try Console.log(plan.scope)
+    for (const file of files) {
+      if ((!hosted && file === workflow) || !/^\.github\/workflows\/[^/]+\.ya?ml$/i.test(file)) continue
+      const location = try placeOf(root, real, file)
+      const text = location._tag === "Present" ? Option.getOrUndefined(try option(fs.readFileString(path.join(root, file)))) : undefined
+      try Console.log("Not imported: " + omittedJobs(path.basename(file), text))
+    }
+    try Console.log("Keep existing checks required until the results agree.")
   }
   for (const file of changes) {
     if (!preview) {
@@ -146,7 +177,7 @@ effect function configure(root: string, environment: Environment, hosted: boolea
     if (!(try present(".smithers/bun.lock"))) {
       try Console.log("Review the generated files. Run bun install --cwd .smithers --ignore-scripts and commit .smithers/bun.lock before CI.")
     }
-    if (!selected.length && !generated.some(file => file.path === workflow)) {
+    if (!selected.length && !plan.files.some(file => file.path === workflow)) {
       try Console.log("Use ./.github/actions/setup-smithers before the frozen install in existing workflows. Their jobs were left intact.")
     }
     return 0
@@ -155,7 +186,7 @@ effect function configure(root: string, environment: Environment, hosted: boolea
   try Console.log("File metadata follows Git. If a check depends on modification times, set SMITHERS_CI_CACHE to 'false' in that Actions step's env.")
   if (preview && changes.length) return 1
   if (hosted) try Console.log("Install the Smithers GitHub App for this repository. Review and merge the workflow on your default branch to start hosted checks.")
-  else try Console.log("Review the workflow before committing. Keep existing checks required until the results agree.")
+  else try Console.log("Review the workflow before committing.")
   return 0
 }
 

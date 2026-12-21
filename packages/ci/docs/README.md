@@ -3,7 +3,7 @@ title: "Smithers CI"
 description: "Measure reuse on your TypeScript project by replaying supported CI checks against recent commits."
 ---
 
-Smithers CI traces file inputs to reuse unchanged checks and learns from past pull requests to run likely failures first. You can keep using any CI provider. Local replay covers only supported jobs. Start with an inventory to see which jobs Smithers can replay in your TypeScript project. Then compare results and timings on your own commits.
+Smithers CI traces file inputs to reuse unchanged checks and learns from past pull requests to run likely failures first. Keep existing checks required while comparing outcomes. Local replay covers only supported jobs. Start with an inventory to see which jobs Smithers can replay in your TypeScript project. Then compare results and timings on your own commits.
 
 ## Start in one line
 

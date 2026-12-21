@@ -37,6 +37,10 @@ Check that your build supports `smithers-ci setup --help` and `smithers-ci repro
   then merge the reviewed files on the default branch.
 - In either setup mode, a project without a Smithers workspace gets
   `.smithers/WORKSPACE.smithers` for supported root package scripts.
+  Setup lists the scripts and the original workflow jobs it leaves out.
+  An unreadable job list appears as `jobs unknown`. Compare with `inventory`
+  and keep existing checks required. Use `apply --check` to preview importing
+  supported jobs from Actions instead.
   Each script runs independently and always runs fresh. Setup refuses to
   replace conflicting files.
 - Run `smithers-ci reproduce [COMMIT_SHA] [--json]` in a trusted checkout

@@ -83,7 +83,7 @@ Smithers runs each commit twice in disposable copies—baseline vs. cached—and
 npx --yes smithers-ci@1.0.0-rc.28 setup --check
 ```
 
-Exit code 1 means setup would change files. Run `npx --yes smithers-ci@1.0.0-rc.28 setup` to write the workflow. Review the diff and keep existing required checks enabled until outcomes match. Before enabling caching, declare dynamic environment reads with `SMITHERS_CI_ENV_INPUTS` or `inheritEnv` ([details](docs/concepts/github-actions.md#declare-environment-inputs)).
+Exit code 1 means setup would change files. Setup uses existing Smithers targets or root scripts. Compare them with inventory before proceeding. For importing supported workflow jobs, preview `apply --check`. Run `npx --yes smithers-ci@1.0.0-rc.28 setup` to write the workflow. Review the diff and keep existing required checks enabled until outcomes match. Before enabling caching, declare dynamic environment reads with `SMITHERS_CI_ENV_INPUTS` or `inheritEnv` ([details](docs/concepts/github-actions.md#declare-environment-inputs)).
 
 ### 4. Connect your coding agent
 

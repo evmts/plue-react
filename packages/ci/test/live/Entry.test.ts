@@ -51,6 +51,59 @@ describe("self-service CI setup", () => {
     expect(JSON.parse(result.stdout).results).toMatchObject([{ label: "//:test", status: "ran" }])
   }, 180000)
 
+  it("reports root scripts separately from every original job before and after setup", async () => {
+    const root = keep(repository({
+      "package.json": JSON.stringify({ scripts: { lint: "echo lint", test: "echo test" } }),
+      ".github/workflows/checks.yaml": [
+        "on: push",
+        "jobs:",
+        "  verify:",
+        "    permissions: { contents: write }",
+        "    runs-on: ubuntu-latest",
+        "    steps: [{run: echo verify}]",
+        "  followup:",
+        "    needs: verify",
+        "    runs-on: ubuntu-latest",
+        "    steps: [{run: echo downstream}]"
+      ].join("\n"),
+      ".github/workflows/invalid.yml": "jobs: [",
+      ".github/workflows/removed.yml": "jobs: {}",
+      ".github/workflows/empty.yml": "jobs: {}"
+    }))
+    rmSync(join(root, ".github/workflows/removed.yml"))
+    expect(await setup(["--check"], root, env)).toBe(1)
+    for (const [args, code] of [[["--hosted", "--check"], 1], [["--check"], 1], [[], 0], [["--check"], 0]] as const) {
+      const result = await spawn(bin, ["setup", ...args], root, env)
+      expect(result.code, result.stderr).toBe(code)
+      expect(result.stdout).toContain("Root scripts only (cache off): test, lint")
+      expect(result.stdout).toContain("Not imported: checks.yaml:verify, checks.yaml:followup")
+      expect(result.stdout).toContain("Not imported: invalid.yml (jobs unknown)")
+      expect(result.stdout).toContain("Not imported: empty.yml (jobs unknown)")
+      expect(result.stdout).toContain("Not imported: removed.yml (jobs unknown)")
+      expect(result.stdout).not.toContain("Not imported: smithers-ci.yml")
+      expect(result.stdout).toContain("Keep existing checks required")
+    }
+    expect(readFileSync(join(root, workspace), "utf8")).not.toContain("echo downstream")
+  }, 120000)
+
+  it("reports a custom smithers-ci.yml in hosted mode without following linked workflows", async () => {
+    const root = keep(repository({
+      "package.json": JSON.stringify({ scripts: { test: "echo test" } }),
+      [workflow]: "jobs: {custom: {runs-on: ubuntu-latest}}",
+      ".github/workflows/link.yml": "jobs: {}"
+    }))
+    const linked = join(root, ".github/workflows/link.yml")
+    rmSync(linked)
+    symlinkSync(join(root, workflow), linked)
+    expect(await setup(["--hosted", "--check"], root, env)).toBe(1)
+    const result = await spawn(bin, ["setup", "--hosted", "--check"], root, env)
+    expect(result.code, result.stderr).toBe(1)
+    expect(result.stdout).toContain("Not imported: smithers-ci.yml:custom")
+    expect(result.stdout).toContain("Not imported: link.yml (jobs unknown)")
+    expect(result.stdout).not.toContain("link.yml:custom")
+    expect(existsSync(join(root, workspace))).toBe(false)
+  }, 60000)
+
   it("never runs scripts during setup and never overwrites existing workflows or follows symlinks", async () => {
     const root = app()
     const outside = keep(temporary("outside"))

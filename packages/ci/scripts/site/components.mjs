@@ -124,7 +124,7 @@ export function ecosystem(h) {
         .children(file ? toolIcon(h, file) : h.strong.children(name)))
     ),
     h.div.class("ecosystem-planned").children(
-      h.p.children("Works with any CI. Further optimization planned for:"),
+      h.p.children("Further optimization planned for:"),
       h.div.class("planned-logos").attr("aria-label", "Planned ecosystems").children(
         ...planned.map(([name, file]) => h.span.class("planned-logo").attr("title", name).attr("aria-label", name).children(
           toolIcon(h, file)
@@ -197,7 +197,7 @@ export function cloudSection(h) {
 export function promptActions(h, promptText) {
   return h.div.class("local-actions").children(
     copyPrompt(h, "benchmark", promptText, true),
-    h.a.class("preview-link action").attr("href", "/docs").children("Read docs as human"),
+    h.a.class("preview-link action").attr("href", "/docs/getting-started/quickstart").children("Quickstart"),
     h.a.class("preview-link action").attr("href", "#cloud").children("Smithers Cloud")
   )
 }

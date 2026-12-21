@@ -73,8 +73,15 @@ test("public install commands match and the next refresh preserves historical ev
     const original = readFileSync(join(root, path), "utf8")
     const copies = path.endsWith(".html") ? 2 : 1
     checkPreview(original, copies, path)
-    assert.doesNotMatch(original, /smithers-ci@(?:latest|v?\d)/, path)
-    assert.equal(changed.has(path), false, path)
+    const command = pin => `<code>npx --yes smithers-ci@${pin} --commits 10 --json</code>`
+    if (path.endsWith(".html")) {
+      assert.ok(original.includes(command(current)))
+      assert.equal(changed.get(path), original.replace(command(current), command(next)))
+      assert.doesNotMatch(original.replace(command(current), ""), /smithers-ci@(?:latest|v?\d)/, path)
+    } else {
+      assert.doesNotMatch(original, /smithers-ci@(?:latest|v?\d)/, path)
+      assert.equal(changed.has(path), false, path)
+    }
     assert.equal(runtime.has(path), false, path)
   }
   for (const [path, text] of changed) {

@@ -1,3 +1,4 @@
+import { previewCommand } from "./preview.ts"
 import { playground } from "./playground.mjs"
 import { bringYourOwnAgent, cloudSection, copyPrompt, ecosystem, editExample, packageExample, promptActions, slugify } from "./components.mjs"
 import { submit } from "./controls.mjs"
@@ -26,7 +27,8 @@ const prompts = [
   ["rollback", "Undo setup", "Preview a rollback of the Smithers CI change. Preserve unrelated edits and wait for approval."]
 ]
 
-const lead = "CI that optimizes itself to your codebase."
+const lead = "Compare fresh and reused checks on ten commits in a trusted TypeScript repository."
+if (!quickstart.includes(previewCommand)) throw new Error("Expected the public ten-commit command in the quickstart")
 
 function feature(h, id, title, copy, href, action, example) {
   return h.section.class("mechanism").attr("id", id).attr("aria-labelledby", id + "-heading").children(
@@ -59,6 +61,10 @@ function landing(h, promptText) {
       h.div.class("pitch").children(
         h.h1.children(h.em.children("Fail fast"), " ", h.span.children("Reuse work")),
         h.p.class("lead").children(lead),
+        h.div.class("manual-start").children(
+          h.a.attr("href", "/docs/getting-started/quickstart#run-it").children("Linux with bubblewrap · Git · Node.js 22.19+ · 11 first-parent commits"),
+          h.code.children(previewCommand)
+        ),
         h.div.class("dock").attr("id", "benchmark").children(
           promptActions(h, promptText)
         )
@@ -139,6 +145,9 @@ ${generated}
 <meta property="og:description" content="${escape(description)}">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://ci.smithers.sh${path}">
+${path === "/" || path === "/blog/launch" ? `<meta property="og:image" content="https://ci.smithers.sh/blog/media/schedule.png">
+<meta property="og:image:alt" content="Vite job order simulation. The same Windows job failed at 2:06 with Smithers and 4:19 in the usual order.">
+<meta name="twitter:card" content="summary_large_image">` : ""}
 <link rel="canonical" href="https://ci.smithers.sh${path}">
 <title>Smithers CI · ${escape(title)}</title>
 <style>
@@ -290,7 +299,7 @@ export function indexes(pages) {
   return {
     "prompt.md": fullOnboardingPrompt(pages),
     "llms.txt": [
-      "# Smithers CI", "", "> CI that optimizes itself to your codebase. Specialized for TypeScript projects, works with any CI. Traces exact file inputs to reuse unchanged checks and learns from past PRs to run likely failures first.",
+      "# Smithers CI", "", "> Compare fresh and reused checks on supported TypeScript projects. Configure Predictive CI separately to run likely failures first.",
       "", "## Onboarding prompt", "",
       "Read https://ci.smithers.sh/prompt.md for the complete agent onboarding and benchmark prompt.",
       "", "## Report an issue", "",

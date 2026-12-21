@@ -92,8 +92,8 @@ test("Effect UI renders the public docs, matching copy and reachable local links
   const index = indexes(pages)
   const launch = pages.get("blog/launch.html")
   assert.match(launch, /Linux with working bubblewrap/)
-  // The launch article shows the terminal form. The agent requests the same sample as JSON.
-  assert.ok(launch.includes("npx --yes " + manual + " --commits 10"))
+  // The article and the quickstart request the same JSON verdicts.
+  assert.ok(launch.includes("npx --yes " + manual + " --commits 10 --json"))
   assert.doesNotMatch(launch, /Zero Stale Passes|any Linux or macOS/i)
   assert.match(index["llms.txt"], /https:\/\/ci\.smithers\.sh\/docs\/getting-started\/quickstart\)/)
   assert.doesNotMatch(index["llms.txt"], /internal|undefined/)
@@ -121,8 +121,17 @@ test("Effect UI renders the public docs, matching copy and reachable local links
   }
   for (const doc of [index["llms.txt"], pages.get("docs.html"), pages.get("docs/about/repositories.html"), launch]) {
     assert.match(doc, /TypeScript/i)
-    assert.match(doc, /any CI/i)
+    assert.doesNotMatch(doc, /(?:works with|keep using) any CI/i)
   }
+  assert.ok(page.includes("<code>npx --yes " + manual + " --commits 10 --json</code>"))
+  for (const html of [page, launch]) {
+    assert.ok(html.includes('property="og:image" content="https://ci.smithers.sh/blog/media/schedule.png"'))
+    assert.match(html, /property="og:image:alt" content="Vite job order simulation/)
+  }
+  const pairs = JSON.parse(await readFile(new URL("../benchmarks/results/2026-12-15/failure-times.json", import.meta.url), "utf8"))
+  const times = Object.values(pairs).flatMap(repo => repo["4"])
+  const count = sign => times.filter(([before, after]) => Math.sign(after - before) === sign).length
+  assert.ok(launch.includes(count(-1) + " earlier, " + count(0) + " tied and " + count(1) + " later"))
   assert.match(page, /Further optimization planned/)
   assert.match(pages.get("playground.html"), /name="robots" content="noindex"/)
   assert.doesNotMatch(index["sitemap.xml"] + index["llms.txt"], /strategies\/zig/)
@@ -209,7 +218,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.equal(await cta.locator(".agents img").count(), 4)
   assert.deepEqual(await page.locator("#benchmark button [aria-live], #benchmark a").allTextContents(), [
     "Copy Prompt",
-    "Read docs as human",
+    "Quickstart",
     "Smithers Cloud"
   ])
   const toggle = page.locator("#benchmark summary")
@@ -225,8 +234,10 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   await page.keyboard.press("Escape")
   assert.equal(await preview.isVisible(), false)
   assert.ok(await toggle.evaluate(el => el === document.activeElement))
-  assert.equal(await page.getByRole("link", { name: "Read docs as human", exact: true }).getAttribute("href"), "/docs")
-  assert.deepEqual(await page.locator(".pitch > p").allTextContents(), ["CI that optimizes itself to your codebase."])
+  assert.equal(await page.getByRole("link", { name: "Quickstart", exact: true }).getAttribute("href"), "/docs/getting-started/quickstart")
+  assert.match(await page.locator(".pitch > p").innerText(), /ten commits in a trusted TypeScript/)
+  assert.match(await page.locator(".manual-start a").textContent(), /Linux with bubblewrap.*Git.*Node.js.*11 first-parent commits/)
+  assert.ok(await page.locator(".manual-start code").isVisible())
   const example = page.locator("#demo .circuit")
   assert.ok(await example.getByRole("radiogroup", { name: "Choose a file to change" }).isVisible())
   assert.ok(await example.getByRole("region", { name: "What runs and why" }).isVisible())
@@ -403,6 +414,8 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
     assert.ok(await page.locator(".intro").evaluate(intro => {
       const diagram = document.querySelector(".circuit").getBoundingClientRect()
       const heading = intro.querySelector("h1").getBoundingClientRect()
+      const command = intro.querySelector(".manual-start code").getBoundingClientRect()
+      if (command.bottom > innerHeight || command.left < 0 || command.right > innerWidth) return false
       const actions = intro.querySelector(".dock").getBoundingClientRect()
       const scope = intro.querySelector(".lead").getBoundingClientRect()
       return scope.height > 0 && scope.bottom <= actions.top && actions.bottom - heading.top < 620

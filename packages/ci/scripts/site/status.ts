@@ -1,6 +1,6 @@
 import { Html, HtmlServer } from "@effect/ui/html"
 import { Effect, Schema } from "effect"
-import manifest from "../../package.json" with { type: "json" }
+import { previewCommand } from "./preview.ts"
 import { responseStyles } from "./theme.ts"
 
 type Verdict = "passing" | "degraded" | "unknown"
@@ -34,7 +34,7 @@ export async function renderStatus(report: Snapshot) {
           [
             h.p.children(
               h.a.attr("href", "/docs/getting-started/quickstart").children("Run locally on Linux with bubblewrap"),
-              h.code.children("npx --yes smithers-ci@" + manifest.version + " --commits 10 --json")
+              h.code.children(previewCommand)
             )
           ] :
           []),
