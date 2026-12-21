@@ -103,6 +103,10 @@ def capture():
         for chapter in ("mcp", "mobile", "export", "end"):
             node("extras.cjs", chapter)
         node("corners.cjs")
+        for group in ("connect", "observe", "compare"):
+            node("release.cjs", group)
+        for group in ("children", "actions", "sourceedit"):
+            node("new.cjs", group)
 
     def local():
         node("model.cjs")

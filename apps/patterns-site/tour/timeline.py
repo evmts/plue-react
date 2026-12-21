@@ -16,6 +16,7 @@ def read():
     seq = []
     for f in [
         "intro",
+        "connect", "observe", "compare", "children", "actions", "sourceedit",
         "library",
         "morelib",
         "build",

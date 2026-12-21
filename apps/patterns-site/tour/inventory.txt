@@ -3,7 +3,7 @@ read|Select a block|The inspector edits that block. Orange starts the flow, purp
 read|Read the canvas|Connectors show execution order. Labeled paths rejoin below the group. The lower corner counts all blocks, including the trigger.
 read|Find related documentation|The wordmark opens Smithers. Learn about durable flows opens the engine guide. Pattern cards link to examples and references.
 markdown|Review project requirements|Check the packages and host services in the skill. The installation prompt asks your agent to verify imports, add missing dependencies and supply the appropriate Effect layers.
-source|Inspect flow.ts|Switch to Code to read the exact TypeScript export. Wrap, mark, copy or download the file. Canvas restores the same selection.
+source|Inspect flow.ts|Open More and choose Code to read the exact TypeScript export. Wrap, mark, copy or download the file. Canvas restores the same selection.
 sample|Run a sample test|The original review starter checks a fixed subtotal without a model, a repository connection or executing arbitrary input. Seven times three should be 21. Addition produces 10.
 sample|Follow live state|Play marks waiting, running, completed, failed and stopped steps. Expand or collapse a row to inspect the input, decision, result or execution ID.
 compare|Switch the sample and run again|The rename still yields 21, so the No branch summarizes the result. Neither case posts, merges or approves a pull request.
@@ -77,7 +77,7 @@ remote|Author with code|The author_flow tool builds a draft and TypeScript from 
 handoff|Take over and resume|The agent can highlight a step without taking the inspector. Take over pauses agent commands until you resume.
 revoke|Revoke access|New token invalidates the previous setup prompt. Disconnect revokes the session. Start live session creates a fresh connection.
 mobile|Use touch layouts and dark mode|On narrow screens Blocks opens a drawer. Compact controls, settings and the insert picker work at phone width. Colors follow system appearance. The recording uses a 390-pixel viewport.
-markdown|Preview, copy and download|Preview shows the exported SKILL.md. Export opens Add to project. Copy the prompt to reuse existing workflows, or switch to Markdown to download SKILL.md. The format tabs support arrow keys, Home and End. Copy and download act on the current format.
+markdown|Preview, copy and download|Preview shows the exported SKILL.md. Export opens the agent picker. Copy the prompt to reuse existing workflows, or switch to Markdown to download SKILL.md. The format tabs support arrow keys, Home and End. Copy and download act on the current format.
 install|Choose an installation destination|Claude Code uses .claude/skills, Codex uses .agents/skills, Antigravity uses .agent/skills and Smithers uses skills. Inspect the command before running it. Existing files may be replaced.
 bundle|Export Smithers TS|Download or copy flow.ts. General plans need implemented actions and validation in the destination environment. The tour checks the export, without compiling the generated plan.
 bundle|Export a trigger manifest|Download a manual, GitHub push, pull request or UTC cron row. Register it on a host under contributes.triggers with the matching skill name. Exporting leaves triggers inactive.
@@ -87,3 +87,19 @@ cloud|Choose a host|This browser runs an installed program in memory. Dry run on
 discard|Manage pending work|Resume or discard an unfinished task, signal or timer. Pending approvals survive reload until resolved. Delete local record clears the saved note and last decision.
 timer-guard|Check time limits|Browser timers allow 1–86,400 seconds. Cloud accepts the final 15 seconds. The tour uses dummy values offline to show local validation. Stopping playback does not shut down a Cloud workspace.
 recap|Check before deployment|Verify positive and negative cases, save evidence, implement actions, register triggers and enforce permissions in the host. A completed trace can still contain a wrong decision.
+testevent|Test a trigger|Check a sample event, then change the branch to see a mismatch. Enabling a trigger requires a connected host.
+livecheck|Check Live readiness|Inspect the missing provider or use Dry run without an account.
+hosts|Configure the host|Confirm the account, installation and repository. The tour uses a local test host and synthetic data.
+hosts|Set a default agent|Choose the agent, model and effort used by steps without overrides.
+override|Assign a step|Override the default for a reviewer. Live checks availability again at start.
+subscribe|Subscribe to a step|Collect its output in Inbox in the current tab.
+inbox|Review a proposal|Open the pending request, supply a reason and review the recorded decision.
+records|Keep results|Choose to retain results per run to compare them later.
+evaluate|Compare step history|Select another run in Compare with to review both results.
+evaluate|Save an eval|Check expected text for a step or workflow. Different inputs are labeled separately.
+extract|Extract a subflow|Select a step, convert it to a named subflow and edit instructions.
+reuse|Reuse a subflow|Insert the saved subflow again and review the expanded skill.
+connector|Choose a connector|Select an action, inspect parameters and provider status, or enter a custom tool.
+connector|Inspect incoming events|Incoming events appear separately from the 48 connector actions.
+editplan|Edit instructions in code|Use More for a direct download or apply a supported instruction edit to the canvas.
+agentchoice|Choose a skill destination|Choose an agent, expand its prompt and copy the instructions for review.

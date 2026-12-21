@@ -6,6 +6,7 @@ seq = json.load(open("timeline.json"))
 patterns = json.load(open("catalog.json"))
 tools = json.load(open("tools.json"))
 groups = {
+    "connect": "Live setup", "observe": "Inbox", "compare": "History and evals", "children": "Subflows", "actions": "Connectors", "sourceedit": "Code and installation",
     "intro": "Orientation",
     "library": "Patterns",
     "morelib": "Patterns",
@@ -96,7 +97,7 @@ writecsv(
         for x in patterns
     ],
 )
-scope = "This tour captures the local Flows editor in a fresh Chromium profile. It compresses waits and adds a pointer. The build manifest records the source revision, runtime and voice."
+scope = "This tour captures the local Flows editor in a fresh Chromium profile. A synthetic host supplies the account, repository and agents for the setup demonstration. It compresses waits and adds a pointer. The build manifest records the source revision, runtime and voice."
 limits = "Cloud execution and signed-in saved-agent planning stop at setup. The MCP bridge, API adapter and connected-host callbacks run locally against sample data. No GitHub event, external tool action, installation command or deployment was sent to a real project. The catalog GIFs show the canvas, first block and Markdown for every pattern. Installed browser programs have additional execution clips."
 intro = "Flows turns a procedure into an editable outline and an agent skill. A trigger describes how the work starts. Actions produce results, logic controls which steps run, and outputs describe the response. Patterns is the built-in library. Opening a draft does not connect an account, schedule a job or publish a result."
 out = [
