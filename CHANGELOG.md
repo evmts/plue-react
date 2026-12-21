@@ -25,10 +25,12 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 <!-- commits:1.0.0-rc.29 -->
 
-351 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+356 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **patterns-site:** preview requirements, schedules and live results ([ef80fa48b9](https://github.com/smithersai/smithers/commit/ef80fa48b94f5a7b43eea9099c9870b3fb842b8f))
+- **patterns-site:** inspect workflow code and expose host dependencies ([90523c8992](https://github.com/smithersai/smithers/commit/90523c8992768f8d66255ac7d9fa3ad38536e793))
 - **patterns-site:** narrate the walkthrough locally with Kokoro Heart ([6dd1f77b95](https://github.com/smithersai/smithers/commit/6dd1f77b95f6a5a059e8d720a91a6f6edca63299))
 - **patterns-site:** guide first-time agent pairing into Patterns and distinguish project handoffs ([3ee9f2809f](https://github.com/smithersai/smithers/commit/3ee9f2809f257f83a3be568cac1e38706a4c8dd6))
 - **harness-detect:** select explicitly requested agents with subscription readiness evidence ([82320c6bf8](https://github.com/smithersai/smithers/commit/82320c6bf805d1f46848586529af81da80b01bf9))
@@ -46,6 +48,7 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 ### 🐛 Bug fixes
 
+- **patterns-site:** allow local inference to finish during tour capture ([da8a9629e1](https://github.com/smithersai/smithers/commit/da8a9629e1c56f8b08580e54619820acccb791ec))
 - **integrations:** type connector queries and verify the aggregate export ([23c8980e83](https://github.com/smithersai/smithers/commit/23c8980e83114a1ae44b56fbdb3c46c2a704fea8))
 - **release:** synchronize the target index and public API references ([a79c256b8d](https://github.com/smithersai/smithers/commit/a79c256b8df8f0644a4207a64361907509b41acb))
 - **ui:** document Paper exports and verify stylesheet and Effect UI entry points ([28eea843f7](https://github.com/smithersai/smithers/commit/28eea843f7cf618a10cb9af8498bf4c3f9476ba4))
@@ -92,6 +95,7 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 ### 📝 Documentation
 
+- **flows:** map Smithers features to editor coverage and recommendations ([f34f4151f2](https://github.com/smithersai/smithers/commit/f34f4151f2f2d0936b1022d0ec846854127793f3))
 - **integrations:** document connector operations, request contracts and services ([b9dc05fbbb](https://github.com/smithersai/smithers/commit/b9dc05fbbb737adf49f4e501ce8b6aa4bb556db6))
 - **site:** route the integrations connector guide to its published source ([0306ff205c](https://github.com/smithersai/smithers/commit/0306ff205ca54f6fdb7f2175d11a6e018e836874))
 - **flow-builder:** describe agent connections, selection and project installation ([aeb4fdcf6f](https://github.com/smithersai/smithers/commit/aeb4fdcf6ffbeb4cb5be3678ea51ab13a83a218e))
@@ -108,6 +112,7 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 ### 📦 Other changes
 
+- **test(release):** verify connector exports, monitor aliases and CLI failure paths ([fc67e01a20](https://github.com/smithersai/smithers/commit/fc67e01a20f429608df1f680cbed99577fbcb8c4))
 - **test(targets):** exercise filesystem and review failures on Windows ([ab9d7aef0d](https://github.com/smithersai/smithers/commit/ab9d7aef0dda84526cbfe4ee830803d107e00010))
 - **style(ci):** format the launcher guidance assertions for the drift gate ([70b79d0634](https://github.com/smithersai/smithers/commit/70b79d0634f8255c757920139cfaa855f5ebd427))
 - **test(build-infra):** separate guest shell paths from native sandbox fixture paths ([bb1d272dd0](https://github.com/smithersai/smithers/commit/bb1d272dd05298aaeafe890bba38303cd680cda9))
