@@ -31,10 +31,11 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-382 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+384 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **patterns-site:** add a nightly Dreaming recipe with reviewed memory updates ([da84c3a861](https://github.com/smithersai/smithers/commit/da84c3a8615a821d71275cf4dd476a85d7c960bf))
 - **patterns-site:** inject run transports and trace host-reported cache hits ([5b5066cbbf](https://github.com/smithersai/smithers/commit/5b5066cbbf2ff2f739e08e37b3eacb15ae4591ed))
 - **patterns-site:** pick connector actions and recheck live access on resume ([b460e3377b](https://github.com/smithersai/smithers/commit/b460e3377bde49be7ecfc87a2193e8b740500f96))
 - **patterns-site:** extract reusable subflows and test triggers before activation ([d4a1854541](https://github.com/smithersai/smithers/commit/d4a185454150eb82d984e2a067cb36df546fce83))
@@ -60,6 +61,7 @@ a sanitized failure message when one is available.
 
 ### 🐛 Bug fixes
 
+- **patterns:** include the studio feature guide in the target index ([e8caa8a3ee](https://github.com/smithersai/smithers/commit/e8caa8a3ee33688400fc69883264f941ee25a6a2))
 - **state:** surface failed release jobs in successful dispatches ([f2074c14b3](https://github.com/smithersai/smithers/commit/f2074c14b3ed59e654f64c77a6aa8924d8a9e964))
 - **integrations:** validate connector path characters without control regexes ([9a2643b248](https://github.com/smithersai/smithers/commit/9a2643b248967df5432f23a0c192d296a2129b99))
 - **patterns-site:** ask agents to read the canvas before responding ([39f6dc6af6](https://github.com/smithersai/smithers/commit/39f6dc6af62d15b5b18e06067e27150b4d6fc55c))
