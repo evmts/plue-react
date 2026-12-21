@@ -1782,7 +1782,7 @@ export const releasePortals = async (snapshot: PortalSnapshot): Promise<void> =>
   await Fs.rm(snapshot.stashDirectory, { recursive: true, force: true })
 }
 
-/** Runs `worker` over `items` with bounded concurrency, stopping early on first error. */
+/** Runs `worker` over `items` with bounded concurrency, waiting for in-flight workers to settle before rethrowing. */
 const runConcurrent = async <T>(
   items: ReadonlyArray<T>,
   limit: number,
@@ -1790,20 +1790,44 @@ const runConcurrent = async <T>(
 ): Promise<void> => {
   if (items.length === 0) return
   let next = 0
-  let failed = false
+  let hasError = false
+  let firstError: unknown
   const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (!failed) {
+    while (!hasError) {
       const index = next++
       if (index >= items.length) return
       try {
         await worker(items[index]!)
       } catch (cause) {
-        failed = true
-        throw cause
+        if (!hasError) {
+          hasError = true
+          firstError = cause
+        }
+        return
       }
     }
   })
   await Promise.all(runners)
+  if (hasError) throw firstError
+}
+
+/**
+ * A workspace entry {@link scratchCopy} cannot copy into a scratch tree
+ * (such as a FIFO, socket, or device node).
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export class ScratchCopyEntryError extends Data.TaggedError("smithers-build/ScratchCopyEntryError")<{
+  readonly path: string
+  readonly message: string
+}> {
+  constructor(path: string) {
+    super({
+      path,
+      message: `cannot copy unsupported file system entry into scratch tree: ${path}`
+    })
+  }
 }
 
 /**
@@ -1867,7 +1891,19 @@ export const scratchCopy = async (
       } else if (entry.isFile()) {
         fileCopies.push([source, target])
       } else {
-        throw new Error(`cannot copy unsupported file system entry into scratch tree: ${source}`)
+        // Filesystems such as overlayfs, XFS (ftype=0), FUSE, and NFS can return
+        // `DT_UNKNOWN` from `readdir({ withFileTypes: true })`; fall back to
+        // `lstat` before refusing genuinely unsupported entries (FIFOs, sockets, devices).
+        const stats = await io.lstat(source)
+        if (stats.isSymbolicLink()) {
+          symlinkCopies.push([source, target])
+        } else if (stats.isDirectory()) {
+          childDirs.push([source, target])
+        } else if (stats.isFile()) {
+          fileCopies.push([source, target])
+        } else {
+          throw new ScratchCopyEntryError(source)
+        }
       }
     }
     if (childDirs.length > 0) {
@@ -2536,22 +2572,24 @@ export const materializeManifest = async (
     // the workspace through a symlinked output parent.
     await confinedParent(root, temp, manifest.outDir)
     const tempReal = await io.realpath(temp)
+    const confineTempParent = async (parentDirectory: string, entryPath: string): Promise<void> => {
+      await io.mkdir(parentDirectory, { recursive: true })
+      // Confine every write to the temp tree. `decodeManifest` already refuses
+      // `..` and absolute paths and link targets, but a poisoned manifest that
+      // slipped a symlink entry ahead of a file entry beneath it would have the
+      // file written through the link; resolving the real parent and checking
+      // it stays under the temp root closes that write-through path regardless.
+      const realParent = await io.realpath(parentDirectory)
+      if (!Path.contains(tempReal, realParent)) {
+        throw new Error(`materialize refused a path that leaves the outDir: ${entryPath}`)
+      }
+    }
     const hasSymlinks = manifest.entries.some((entry) => entry.kind === "link")
     if (hasSymlinks) {
       // Preserve strict sequential write-through verification when a manifest contains symlinks.
       for (const entry of manifest.entries) {
         const destination = NodePath.join(temp, ...entry.path.split("/"))
-        const parentDirectory = NodePath.dirname(destination)
-        await io.mkdir(parentDirectory, { recursive: true })
-        // Confine every write to the temp tree. `decodeManifest` already refuses
-        // `..` and absolute paths and link targets, but a poisoned manifest that
-        // slipped a symlink entry ahead of a file entry beneath it would have the
-        // file written through the link; resolving the real parent and checking
-        // it stays under the temp root closes that write-through path regardless.
-        const realParent = await io.realpath(parentDirectory)
-        if (!Path.contains(tempReal, realParent)) {
-          throw new Error(`materialize refused a path that leaves the outDir: ${entry.path}`)
-        }
+        await confineTempParent(NodePath.dirname(destination), entry.path)
         if (entry.kind === "link") {
           await io.symlink(entry.target, destination)
         } else {
@@ -2569,11 +2607,7 @@ export const materializeManifest = async (
         if (!uniqueParents.has(parentDirectory)) uniqueParents.set(parentDirectory, entry.path)
       }
       for (const [parentDirectory, samplePath] of uniqueParents) {
-        await io.mkdir(parentDirectory, { recursive: true })
-        const realParent = await io.realpath(parentDirectory)
-        if (!Path.contains(tempReal, realParent)) {
-          throw new Error(`materialize refused a path that leaves the outDir: ${samplePath}`)
-        }
+        await confineTempParent(parentDirectory, samplePath)
       }
       await runConcurrent(manifest.entries, 64, async (entry) => {
         const destination = NodePath.join(temp, ...entry.path.split("/"))
