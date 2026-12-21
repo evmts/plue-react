@@ -938,10 +938,8 @@ describe("@smthrs/harness Wave7 Deep Fuzz", () => {
             const realm = yield* sandbox.openRealm!({
               flows: {},
               task: "fuzz-heavy",
-              limits: heavyKind === "steps-limit"
-                ? { steps: 20, totalMs: 500, timeMs: 500 }
-                : heavyKind === "time-limit"
-                ? { timeMs: 5, totalMs: 500, steps: 10_000_000 }
+              limits: heavyKind === "steps-limit" || heavyKind === "time-limit"
+                ? { totalMs: 500, timeMs: 500 }
                 : { memoryBytes: 1024 * 1024, totalMs: 500, timeMs: 500 }
             })
             if (heavyKind === "memory-over-budget") {
@@ -974,10 +972,19 @@ describe("@smthrs/harness Wave7 Deep Fuzz", () => {
             } else {
               const f = yield* realm.evaluate({
                 frame: 0,
+                // Charge the loop, not realm setup. A busy runner can spend 5 ms
+                // installing the deferred factory before it reaches this frame.
+                limits: heavyKind === "steps-limit" ? { steps: 20 } : { timeMs: 5, steps: 10_000_000 },
                 cell: Cell.source(`while (true) {}`, "javascript"),
                 call: () => Effect.succeed(new Cell.CallResult({ outcome: "success", value: "ok" }))
               })
-              expect(f.outcome._tag).toBe("rejected")
+              expect(f.outcome).toMatchObject({
+                _tag: "rejected",
+                code: "limit_exceeded",
+                message: expect.stringMatching(
+                  heavyKind === "steps-limit" ? /\b20 interpreter steps$/ : /\b5 milliseconds$/
+                )
+              })
             }
           }).pipe(Effect.provide(QuickJSSandbox.layer))
         )
