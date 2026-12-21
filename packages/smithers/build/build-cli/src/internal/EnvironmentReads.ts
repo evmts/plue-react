@@ -6,8 +6,9 @@
  * @private
  */
 
+import { createHash } from "node:crypto"
 import * as ts from "typescript-7/unstable/ast"
-import { parseModules } from "./ParseModule.ts"
+import { parseModules, syntaxExtension } from "./ParseModule.ts"
 
 /**
  * Whether to parse an input as JavaScript or TypeScript.
@@ -364,6 +365,53 @@ const reads = (source: ts.SourceFile, add: (name: string) => void, uncertain: ()
  */
 export const sourceLimit = 8 * 1024 * 1024
 
+type ModuleAnalysis = "uncertain" | ReadonlyArray<string>
+
+interface CacheEntry {
+  readonly value: ModuleAnalysis
+  readonly bytes: number
+}
+
+const maxCacheBytes = 4 * 1024 * 1024
+const maxEntryBytes = 16 * 1024
+const moduleCache = new Map<string, CacheEntry>()
+let cachedBytes = 0
+
+const analysisBytes = (key: string, value: ModuleAnalysis): number => {
+  let total = key.length * 2 + 64
+  if (value === "uncertain") return total + 18
+  for (const name of value) total += name.length * 2 + 16
+  return total
+}
+
+const readCache = (key: string): ModuleAnalysis | undefined => {
+  const entry = moduleCache.get(key)
+  if (entry === undefined) return undefined
+  moduleCache.delete(key)
+  moduleCache.set(key, entry)
+  return entry.value
+}
+
+const writeCache = (key: string, value: ModuleAnalysis): void => {
+  const bytes = analysisBytes(key, value)
+  if (bytes > maxEntryBytes) return
+  const existing = moduleCache.get(key)
+  if (existing !== undefined) {
+    cachedBytes -= existing.bytes
+    moduleCache.delete(key)
+  }
+  while (cachedBytes + bytes > maxCacheBytes) {
+    const oldestKey = moduleCache.keys().next().value!
+    cachedBytes -= moduleCache.get(oldestKey)!.bytes
+    moduleCache.delete(oldestKey)
+  }
+  moduleCache.set(key, { value, bytes })
+  cachedBytes += bytes
+}
+
+const moduleKey = (path: string, bytes: Buffer): string =>
+  `${syntaxExtension(path)}\0${createHash("sha256").update(bytes).digest("hex")}`
+
 /**
  * Collect the supplied names read by a group of modules. Keep all names if
  * the compiler fails or a source exceeds the batch limit.
@@ -372,33 +420,85 @@ export const sourceLimit = 8 * 1024 * 1024
  * @since 1.0.0
  */
 export const collect = (names: ReadonlyArray<string>, parse = parseModules) => {
+  const useCache = parse === parseModules
   const candidates = new Set(names)
   const found = new Set<string>()
   const pending: Array<{ readonly path: string; readonly text: string }> = []
+  const pendingKeys: Array<string> = []
+  const queued = new Set<string>()
   let size = 0
   const complete = () => found.size === candidates.size
+  const clearPending = () => {
+    pending.length = 0
+    pendingKeys.length = 0
+    queued.clear()
+    size = 0
+  }
   const uncertain = () => {
     for (const name of candidates) found.add(name)
+    clearPending()
+  }
+  const apply = (analysis: ModuleAnalysis) => {
+    if (analysis === "uncertain") {
+      uncertain()
+      return
+    }
+    for (const name of analysis) {
+      if (candidates.has(name)) found.add(name)
+    }
+    if (complete()) clearPending()
   }
   const flush = () => {
-    if (pending.length === 0 || complete()) return
+    if (pending.length === 0) return
+    const batch = pending.slice()
+    const keys = pendingKeys.slice()
+    clearPending()
     try {
-      for (const tree of parse(pending)) {
-        reads(
-          tree,
-          (name) => {
-            if (candidates.has(name)) found.add(name)
-          },
-          uncertain,
-          complete
-        )
+      const trees = parse(batch)
+      for (let index = 0; index < trees.length; index++) {
+        if (!useCache) {
+          reads(
+            trees[index]!,
+            (name) => {
+              if (candidates.has(name)) found.add(name)
+            },
+            uncertain,
+            complete
+          )
+        } else {
+          let fileUncertain = false
+          let walkedCompletely = true
+          const fileNames = new Set<string>()
+          reads(
+            trees[index]!,
+            (name) => {
+              if (candidates.has(name)) found.add(name)
+              fileNames.add(name)
+            },
+            () => {
+              fileUncertain = true
+              uncertain()
+            },
+            () => {
+              if (fileUncertain) return true
+              if (complete()) {
+                walkedCompletely = false
+                return true
+              }
+              return false
+            }
+          )
+          if (fileUncertain) {
+            writeCache(keys[index]!, "uncertain")
+          } else if (walkedCompletely) {
+            writeCache(keys[index]!, Object.freeze([...fileNames]))
+          }
+        }
         if (complete()) break
       }
     } catch {
       uncertain()
     }
-    pending.length = 0
-    size = 0
   }
   const source = (path: string, bytes: Buffer) => {
     if (complete() || /\.d\.(?:[cm]?ts|vibe)$/i.test(path)) return
@@ -408,10 +508,24 @@ export const collect = (names: ReadonlyArray<string>, parse = parseModules) => {
       !bytes.includes("globalThis")
     ) return
     if (bytes.length > sourceLimit) return uncertain()
+    let key: string | undefined
+    if (useCache) {
+      key = moduleKey(path, bytes)
+      const cached = readCache(key)
+      if (cached !== undefined) {
+        apply(cached)
+        return
+      }
+      if (queued.has(key)) return
+    }
     if (size + bytes.length > sourceLimit || pending.length >= 128) flush()
     if (complete()) return
     size += bytes.length
     pending.push({ path, text: bytes.toString("utf8") })
+    if (key !== undefined) {
+      pendingKeys.push(key)
+      queued.add(key)
+    }
   }
   const finish = () => {
     flush()
