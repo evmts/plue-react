@@ -381,7 +381,14 @@ describe("apply", () => {
   test("keeps each row it can't bring forward in device_kept, with why, and migrates the rest", async () => {
     const path = databaseFile()
     const collection = id("notes")
-    await writeLocal(path, notesAt(collection, 1), [v1("a", 1), v1("b", -1), v1("c", 3), v1("d", 4), v1("e", 5)])
+    const privateText = "private-negative-note"
+    await writeLocal(path, notesAt(collection, 1), [
+      v1("a", 1),
+      v1("b", -1, privateText),
+      v1("c", 3),
+      v1("d", 4),
+      v1("e", 5)
+    ])
     // `c`'s text won't decode as version 1's, `d`'s migration throws, `e`'s changes its key.
     const database = sqlite(path)
     const [table] = await database.execute<{ table_name: string }>(
@@ -429,7 +436,7 @@ describe("apply", () => {
     // Rows that no longer show are a failure the device records.
     expect(line.level).toBe("Warn")
     // Never a row's content.
-    expect(JSON.stringify(logs)).not.toContain("bee")
+    expect(JSON.stringify(logs)).not.toContain(privateText)
   })
 
   test("keeps a row whose stored value isn't JSON, or whose migration answers a row this build's schema refuses", async () => {
