@@ -427,6 +427,11 @@ held space it would give back; otherwise the line says how much to free, as in
 With `--json` that line is the report's `stopped` field. The same line goes to
 standard error, and the program exits `4`.
 
+On Linux, keep `TMPDIR` outside `$HOME`. Bubblewrap can report
+`Read-only file system` when the replay folder is inside the masked home
+directory. Check `df -h /var/tmp` and, if that directory is writable and has
+enough room, run `export TMPDIR=/var/tmp` before retrying in the same shell.
+
 When available, `diskHeldBytes` in the JSON report gives the largest sampled
 size of the replay folder in bytes. Smithers removes each job's machine after
 its last step. Use `--jobs` to limit how many run at once.

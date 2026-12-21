@@ -400,6 +400,11 @@ describe("every docs page", () => {
       )
       expect(copy).toContain("Avoid a global shim downloading another version during every step.")
       expect(copy).toMatch(/Linux-compatible.*non-Linux/)
+      const setup = copy.indexOf("npm view")
+      expect(setup).toBeGreaterThan(0)
+      expect(copy.slice(0, setup).replaceAll("`", "")).toMatch(
+        /TMPDIR outside \$HOME.*df -h \/var\/tmp.*export TMPDIR=\/var\/tmp/s
+      )
       expect(copy).toMatch(/TMPDIR.*--jobs 1/)
       expect(copy).toContain("notReplayedCommits")
       expect(copy).toContain("replayElapsedMs")
@@ -416,7 +421,7 @@ describe("every docs page", () => {
       expect(copy).toContain("\"$launcher\" \"$cli\" inventory --json")
       expect(copy).toContain("\"$launcher\" \"$cli\" --commits 10 --json")
       expect(copy).not.toMatch(/smithers-ci@\d|Node(?:\.js)? \d/)
-      expect(copy.slice(0, copy.indexOf("npm view"))).toMatch(/stop before cloning, setup,? or execution/)
+      expect(copy.slice(0, setup)).toMatch(/stop before cloning, setup,? or execution/)
     }
     expect(read("docs/README.md")).toContain(prompt)
     expect(read("docs/getting-started/quickstart.md").match(/pnpm dlx smithers-ci@/g)).toHaveLength(2)
