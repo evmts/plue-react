@@ -13,7 +13,7 @@ import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
 import { TestClock } from "effect/testing"
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { basename, join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import * as CommandSandbox from "../src/CommandSandbox/index.ts"
 import * as DirectorySandbox from "../src/DirectorySandbox/index.ts"
@@ -91,7 +91,9 @@ describe("@smthrs/sandbox core FileSystem, linuxBatch, job, Work, SandboxMerge, 
                     prefix: [],
                     workdir: baseDir
                   })
-                const session = yield* provider.acquire(`s-${dirCounter}`)
+                // CommandSandbox keys PID files by session, independently of workdir.
+                // Concurrent Node and Bun runs replay the same seed and counter.
+                const session = yield* provider.acquire(`${basename(root)}-s-${dirCounter}`)
                 const fs = Sandbox.fileSystem(session)
 
                 const dirPath = tc.subdir
