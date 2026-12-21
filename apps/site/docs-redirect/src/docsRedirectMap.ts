@@ -825,6 +825,7 @@ export const DOCS_PAGES: ReadonlyMap<string, ReadonlyMap<string, string>> = new 
     ["/concepts/durable-actions/", "https://github.com/smithersai/smithers/blob/main/packages/smithers/agent/integrations/docs/concepts/durable-actions.md"],
     ["/concepts/events-and-signals/", "https://github.com/smithersai/smithers/blob/main/packages/smithers/agent/integrations/docs/concepts/events-and-signals.md"],
     ["/github-sign-in/", "https://github.com/smithersai/smithers/blob/main/packages/smithers/agent/integrations/docs/github-sign-in.md"],
+    ["/guides/connectors/", "https://github.com/smithersai/smithers/blob/main/packages/smithers/agent/integrations/docs/guides/connectors.md"],
     ["/guides/github/", "https://github.com/smithersai/smithers/blob/main/packages/smithers/agent/integrations/docs/guides/github.md"],
     ["/guides/polling-source/", "https://github.com/smithersai/smithers/blob/main/packages/smithers/agent/integrations/docs/guides/polling-source.md"],
     ["/guides/telegram/", "https://github.com/smithersai/smithers/blob/main/packages/smithers/agent/integrations/docs/guides/telegram.md"],
