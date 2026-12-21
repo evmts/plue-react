@@ -25,7 +25,7 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 <!-- commits:1.0.0-rc.29 -->
 
-356 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+357 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -92,6 +92,10 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 - **build:** stop scanning for environment names once all are retained ([fdc32a7fef](https://github.com/smithersai/smithers/commit/fdc32a7fef60f1504654e65214c476cdf26f8e38))
 - **build:** bound parallel cache accounting and clean up only failed writes ([5037a3cad7](https://github.com/smithersai/smithers/commit/5037a3cad7f22766c22ffda33fe7c5f6670ed051))
+
+### ♻️ Refactors
+
+- **ci:** derive saved replay metadata from the completed report ([97073602d2](https://github.com/smithersai/smithers/commit/97073602d2474f1b0e498b267f9f4c77a1453dc5))
 
 ### 📝 Documentation
 
