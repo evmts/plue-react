@@ -31,7 +31,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-380 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+381 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -139,6 +139,7 @@ a sanitized failure message when one is available.
 
 ### 📦 Other changes
 
+- **test(ci):** verify replay masks when the probed home disappears ([b0965d7838](https://github.com/smithersai/smithers/commit/b0965d783896fa92eca6fe1fac9a78e031cf837c))
 - **test(tui):** separate worker stall detection from the short frame deadline ([5f08af751b](https://github.com/smithersai/smithers/commit/5f08af751ba863564f5a1a5eed3e1a557b16419c))
 - **test(integrations):** cover connector variants, failed admission and uncertain replay ([6d321094a6](https://github.com/smithersai/smithers/commit/6d321094a6c1680c2cc2b46abcc5da744faf6f0c))
 - **test(repo-targets):** compare Windows declaration, export and jj paths consistently ([da1e016652](https://github.com/smithersai/smithers/commit/da1e016652e95b797e907b4d55d0acab3cb60ca8))
