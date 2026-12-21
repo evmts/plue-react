@@ -30,7 +30,7 @@ const deltaToken = (link: unknown): string | undefined => {
 // Zoom requires double encoding for occurrence UUIDs containing "/".
 const occurrence = (value: unknown): string => {
   const id = str(value)
-  check(!/[\\\u0000-\u001f\u007f]/.test(id))
+  for (const char of id) check(char >= " " && char !== "\u007f" && char !== "\\")
   return seg(id.includes("/") ? encodeURIComponent(id) : id)
 }
 

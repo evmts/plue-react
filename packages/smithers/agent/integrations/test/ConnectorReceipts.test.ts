@@ -187,3 +187,74 @@ describe("gitlab listMergeRequestPipelines receipt", () => {
     })
   })
 })
+
+it("starts OneDrive at the root and keeps only the decoded delta token", () => {
+  const { operation } = entry("microsoft-onedrive", "listDriveDelta")
+  const input = { driveId: "drive" }
+  expect(operation.request(input)).toStrictEqual({ method: "GET", path: "/v1.0/drives/drive/root/delta" })
+  const body = {
+    value: [{ id: "f", folder: {} }, { id: "x", deleted: {} }],
+    "@odata.deltaLink": "https://example.org/root/delta(token='a%2Bb')"
+  }
+  expect(operation.decode({ status: 200, body }, input)).toStrictEqual({
+    items: [{ id: "f", type: "folder", deleted: false }, { id: "x", type: "other", deleted: true }],
+    cursor: { driveId: "drive", token: "a+b" },
+    more: false
+  })
+  const invalid = { ...body, "@odata.deltaLink": "https://example.org/root/delta" }
+  expect(() => operation.decode({ status: 200, body: invalid }, input)).toThrow("Invalid field")
+})
+
+it("requests default Salesforce fields without turning missing amounts into zero", () => {
+  const { operation } = entry("salesforce", "getOpportunity")
+  const input = { opportunityId: "006000000000001" }
+  expect(operation.request(input).query).toEqual({ fields: "StageName,Amount,CloseDate,OwnerId" })
+  expect(operation.decode({ status: 200, body: { Id: input.opportunityId, Amount: null } }, input))
+    .toStrictEqual({ id: input.opportunityId, other: {} })
+})
+
+it("keeps an explicit Linear state and rejects errors even with an issue in the reply", () => {
+  const { example, operation } = entry("linear", "createIssue")
+  const stateId = "05538ba1-a156-46dd-b457-860ce2efc86f"
+  const input = { ...example.input, stateId }
+  expect(operation.request(input).body).toMatchObject({ variables: { input: { stateId } } })
+  const reply = (errors: Array<unknown>) => withBody(example.reply, { ...asRecord(example.reply.body), errors })
+  expect(operation.decode(reply([]), input)).toStrictEqual(example.expected)
+  expect(() => operation.decode(reply([{ message: "failed" }]), input)).toThrow("Invalid field")
+})
+
+it("keeps a WhatsApp message receipt without contact metadata", () => {
+  const { example, operation } = entry("whatsapp-business-cloud", "sendText")
+  const body = { messages: [{ id: "sent" }] }
+  expect(operation.decode(withBody(example.reply, body), example.input)).toStrictEqual({ messageId: "sent" })
+})
+
+it("resumes Intercom searches and stops when pagination is null", () => {
+  const { example, operation } = entry("intercom", "searchContacts")
+  expect(operation.request({ ...example.input, startingAfter: "cursor" }).body)
+    .toMatchObject({ pagination: { starting_after: "cursor" } })
+  const body = { data: [], pages: null }
+  expect(operation.decode(withBody(example.reply, body), example.input)).toStrictEqual({ contacts: [] })
+})
+
+it("omits null QuickBooks invoice metadata and preserves a zero balance", () => {
+  const { example, operation } = entry("quickbooks-online", "getInvoice")
+  const Invoice = { Id: example.input.invoiceId, TotalAmt: 12, Balance: 0, DocNumber: null, CurrencyRef: null }
+  expect(operation.decode(withBody(example.reply, { Invoice }), example.input))
+    .toStrictEqual({ id: Invoice.Id, totalAmount: 12, balance: 0 })
+})
+
+it("keeps the response token when Typeform omits answers and submission time", () => {
+  const { example, operation } = entry("typeform-trigger", "receiveFormResponse")
+  const formId = example.input.formId
+  const body = { event_type: "form_response", event_id: "event", form_response: { form_id: formId, token: "token" } }
+  expect(operation.decode(withBody(example.reply, body), example.input))
+    .toStrictEqual({ eventId: "event", formId, token: "token", answers: [] })
+})
+
+it("narrows Calendly subscriptions to the configured user", () => {
+  const { example, operation } = entry("calendly", "receiveInviteeChange")
+  const user = "https://api.calendly.com/users/example"
+  expect(operation.request({ ...example.input, user }).body)
+    .toMatchObject({ organization: example.input.organization, scope: "user", user })
+})

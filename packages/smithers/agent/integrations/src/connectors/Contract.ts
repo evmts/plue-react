@@ -140,7 +140,8 @@ export function int(value: unknown): number {
  */
 export function seg(value: unknown): string {
   const part = str(value)
-  check(!/[\\/\u0000-\u001f\u007f]/.test(part) && part !== "." && part !== "..")
+  check(part !== "." && part !== "..")
+  for (const char of part) check(char >= " " && char !== "\u007f" && char !== "\\" && char !== "/")
   return encodeURIComponent(part)
 }
 

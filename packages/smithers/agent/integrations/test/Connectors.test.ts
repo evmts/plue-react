@@ -45,6 +45,17 @@ it("has one fixture per distinct operation", () => {
   expect(examples).toHaveLength(operations.length)
 })
 
+it("rejects unsafe meeting segments before Zoom occurrence IDs can be double encoded", () => {
+  const zoom = operations.find((op) => op.service === "zoom")!
+  for (const char of ["\\", "\u007f", ...Array.from({ length: 32 }, (_, i) => String.fromCharCode(i))]) {
+    expect(() => zoom.request({ meetingId: `a${char}b` })).toThrow("Invalid field")
+    expect(() => zoom.request({ occurrenceUuid: `a/${char}b` })).toThrow("Invalid field")
+  }
+  for (const meetingId of [".", "..", "a/b"]) expect(() => zoom.request({ meetingId })).toThrow("Invalid field")
+  expect(zoom.request({ occurrenceUuid: "a/b" }).path).toBe("/v2/meetings/a%252Fb/transcript")
+  expect(zoom.request({ occurrenceUuid: "a +é" }).path).toBe("/v2/meetings/a%20%2B%C3%A9/transcript")
+})
+
 it("omits absent query keys and encodes optional versions and cursors as strings", () => {
   const page = operations.find((op) => op.service === "confluence")!
   const messages = operations.find((op) => op.service === "discord")!

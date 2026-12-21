@@ -5,7 +5,7 @@
  */
 
 import { check, list, num, obj, opt, seg, str } from "./Contract.ts"
-import type { Example, Fields, Operation } from "./Contract.ts"
+import type { Example, Operation } from "./Contract.ts"
 
 const E164 = /^\+[1-9]\d{1,14}$/
 const ACCOUNT_SID = /^AC[0-9a-fA-F]{32}$/
