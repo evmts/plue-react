@@ -31,7 +31,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-397 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+398 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -147,6 +147,7 @@ a sanitized failure message when one is available.
 
 ### 📦 Other changes
 
+- **test(cli):** preserve child cache scope, coverage paths and generator deadlines ([2f98902e2e](https://github.com/smithersai/smithers/commit/2f98902e2eb0f4e539b62987103b4a1ee0754f96))
 - **test(harness):** apply tight QuickJS limits to the evaluated loop ([bd5f8e40aa](https://github.com/smithersai/smithers/commit/bd5f8e40aa89cfee7b1f89a2f2fc03f2bd41543b))
 - **test(engine-store):** verify the combined storage matrix deadline ([e8b3629ecc](https://github.com/smithersai/smithers/commit/e8b3629ecc565186df1162599d055fc09049d2c5))
 - **test(effect-tanstack-db):** check rejected row text without matching random collection IDs ([ea32fd4387](https://github.com/smithersai/smithers/commit/ea32fd438728eb2560c7774a4ed30cfc08b7e45c))
