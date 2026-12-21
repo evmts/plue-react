@@ -98,6 +98,13 @@ describe("terminal-frame browser probes", () => {
     }
   };
 
+  // The host focuses the iframe synchronously, but xterm receives the focus
+  // request over a MessagePort. Wait for its input before sending keys.
+  const focusTerminal = async (page: Page, frame: Frame) => {
+    await page.evaluate(() => window.focusTerminal());
+    await until(() => frame.evaluate(() => document.hasFocus() && document.activeElement?.matches(".xterm textarea")));
+  };
+
   const log = (page: Page) => page.evaluate(() => window.log);
 
   /** Waits until the page's log satisfies `done`. */
@@ -128,8 +135,8 @@ describe("terminal-frame browser probes", () => {
     }, 60_000);
 
     test("sends typing, Esc and focus to the page, and ⌘K and Ctrl+K to the page's shortcuts only", async () => {
-      const { page } = await open({ readOnly: false });
-      await page.evaluate(() => window.focusTerminal());
+      const { frame, page } = await open({ readOnly: false });
+      await focusTerminal(page, frame);
       await page.keyboard.type("ls");
       await page.keyboard.press("Escape");
       await page.keyboard.press("Meta+k");
@@ -166,7 +173,7 @@ describe("terminal-frame browser probes", () => {
       await until(() => frame.evaluate(() => document.querySelector(".xterm-rows")?.textContent?.includes("truecolor")));
       expect(await page.locator("iframe").getAttribute("srcdoc")).not.toBe(oldDocument);
       expect((await log(page)).teardowns).toBe(1);
-      await page.evaluate(() => window.focusTerminal());
+      await focusTerminal(page, frame);
       await page.keyboard.type("after");
       await logged(page, "window.log.inputs.join(\"\") === \"after\"");
       await page.close();
@@ -216,8 +223,8 @@ describe("terminal-frame browser probes", () => {
     }, 60_000);
 
     test("a writable terminal keeps shell Tab and can release focus with Ctrl+Shift+M", async () => {
-      const { page } = await open({ readOnly: false });
-      await page.evaluate(() => window.focusTerminal());
+      const { frame, page } = await open({ readOnly: false });
+      await focusTerminal(page, frame);
       await page.keyboard.press("Tab");
       await logged(page, "window.log.inputs.length === 1");
       expect((await log(page)).inputs).toEqual(["\t"]);
