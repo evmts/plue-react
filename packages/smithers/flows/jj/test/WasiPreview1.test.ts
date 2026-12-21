@@ -758,14 +758,21 @@ describe("WasiPreview1 path_open", () => {
   })
 
   it.each([
-    { creat: false, rights: W },
-    { creat: false, rights: RW },
-    { creat: true, rights: W },
-    { creat: true, rights: RW }
-  ])("truncates before appending with creat=$creat and rights=$rights", ({ creat, rights }) => {
+    { creat: false, rights: W, native: false },
+    { creat: false, rights: RW, native: false },
+    { creat: true, rights: W, native: false },
+    { creat: true, rights: RW, native: false },
+    ...process.platform === "win32" ? [] : [
+      { creat: false, rights: W, native: true },
+      { creat: false, rights: RW, native: true },
+      { creat: true, rights: W, native: true },
+      { creat: true, rights: RW, native: true }
+    ]
+  ])("truncates before appending with creat=$creat rights=$rights native=$native", ({ creat, rights, native }) => {
     const root = freshDir()
     const path = join(root, "append-trunc.txt")
     fsModule.writeFileSync(path, "OLD")
+    const modes: Array<string> = []
     let opened = 0
     let closed = 0
     const h = host({
@@ -773,7 +780,12 @@ describe("WasiPreview1 path_open", () => {
       fs: {
         ...nodeFs,
         openSync: (path, flags) => {
-          const fd = nodeFs.openSync(path, flags)
+          modes.push(flags)
+          // This fixture models a POSIX append handle. On Windows the
+          // native append handle cannot truncate, so give fd_write a
+          // writable handle and let the shim position each append at EOF.
+          const mode = flags === "a" ? fsModule.constants.O_WRONLY : fsModule.constants.O_RDWR
+          const fd = native ? nodeFs.openSync(path, flags) : fsModule.openSync(path, mode)
           opened++
           return fd
         },
@@ -789,6 +801,7 @@ describe("WasiPreview1 path_open", () => {
       fdflags: 1
     })
     try {
+      expect(modes).toEqual([rights === W ? "a" : "a+"])
       expect(fsModule.statSync(path).size).toBe(0)
       expect(writeAll(h, fd, "NEW")).toBe(E.success)
       expect(h.sys.fd_seek!(fd, 0n, 0, RET)).toBe(E.success)
@@ -798,6 +811,21 @@ describe("WasiPreview1 path_open", () => {
       expect(h.sys.fd_close!(fd)).toBe(E.success)
     }
     expect({ opened, closed }).toEqual({ opened: 1, closed: 1 })
+  })
+
+  it.skipIf(process.platform === "win32")("truncates and appends to a write-only POSIX file", () => {
+    const root = freshDir()
+    const path = join(root, "write-only.txt")
+    fsModule.writeFileSync(path, "OLD", { mode: 0o200 })
+    const h = host({ root })
+    const fd = open(h, "/write-only.txt", { oflags: OFLAG.trunc, rights: W, fdflags: 1 })
+    try {
+      expect(writeAll(h, fd, "NEW")).toBe(E.success)
+    } finally {
+      expect(h.sys.fd_close!(fd)).toBe(E.success)
+      fsModule.chmodSync(path, 0o600)
+    }
+    expect(fsModule.readFileSync(path, "utf8")).toBe("NEW")
   })
 
   it.each([
@@ -1421,7 +1449,17 @@ describe("WasiPreview1 read/write/seek", () => {
 describe("WasiPreview1 directories", () => {
   it("creates, renames, and removes directory entries with faithful errno", () => {
     const root = freshDir()
-    const h = host({ root })
+    const h = host({
+      root,
+      fs: {
+        ...nodeFs,
+        rmdirSync: (path) => {
+          // Windows reports ENOENT for a file passed to rmdir.
+          if (path.endsWith("f.txt")) throw codeError("ENOENT")
+          nodeFs.rmdirSync(path)
+        }
+      }
+    })
     const p = (text: string) => h.str(PATH_A, text)
     const q = (text: string) => h.str(PATH_B, text)
     let a = p("/made")
@@ -1456,6 +1494,7 @@ describe("WasiPreview1 directories", () => {
     a = p("/made")
     expect([E.perm, E.isdir]).toContain(h.sys.path_unlink_file!(3, a.ptr, a.len)) // platform-dependent
     expect(h.sys.path_remove_directory!(3, a.ptr, a.len)).toBe(E.success)
+    expect(h.sys.path_remove_directory!(3, a.ptr, a.len)).toBe(E.noent)
   })
 
   it.skipIf(!supportsNativeSymlinks)("lists directories with d_type, index cookies, and spec truncation", () => {
@@ -1721,18 +1760,33 @@ describe("WasiPreview1 stat & times", () => {
     expect(h.sys.path_filestat_set_times!(3, 1, p.ptr, p.len, 0n, presentDay, 4)).toBe(E.success)
     expectNsClose(nsOfMs(fsModule.statSync(pathFile).mtimeMs), presentDay)
 
+    // A host may wrap this date in 2262. Observe both calls at
+    // the WASI boundary, independently of the filesystem's timestamp range.
+    const stamps: Array<[string, number]> = []
+    const capture = host({
+      root,
+      fs: {
+        ...nodeFs,
+        utimesSync: (_path, _atime, mtime) => {
+          stamps.push(["path", mtime])
+        },
+        futimesSync: (_fd, _atime, mtime) => {
+          stamps.push(["fd", mtime])
+        }
+      }
+    })
     const highBit = 1n << 63n
     const signedImport = BigInt.asIntN(64, highBit)
     expect(signedImport).toBeLessThan(0n)
-    expect(h.sys.path_filestat_set_times!(3, 1, p.ptr, p.len, 0n, signedImport, 4)).toBe(E.success)
-    expect(fsModule.statSync(pathFile).mtimeMs).toBeGreaterThan(Date.now())
-    expectNsClose(nsOfMs(fsModule.statSync(pathFile).mtimeMs), highBit)
-
-    const fd = open(h, "/fd-time.txt", { rights: RW })
-    expect(h.sys.fd_filestat_set_times!(fd, 0n, signedImport, 4)).toBe(E.success)
-    expect(fsModule.statSync(fdFile).mtimeMs).toBeGreaterThan(Date.now())
-    expectNsClose(nsOfMs(fsModule.statSync(fdFile).mtimeMs), highBit)
-    h.sys.fd_close!(fd)
+    const name = capture.str(PATH_A, "/path-time.txt")
+    expect(capture.sys.path_filestat_set_times!(3, 1, name.ptr, name.len, 0n, signedImport, 4)).toBe(E.success)
+    const fd = open(capture, "/fd-time.txt", { rights: RW })
+    try {
+      expect(capture.sys.fd_filestat_set_times!(fd, 0n, signedImport, 4)).toBe(E.success)
+      expect(stamps).toEqual([["path", Number(highBit) / 1e9], ["fd", Number(highBit) / 1e9]])
+    } finally {
+      expect(capture.sys.fd_close!(fd)).toBe(E.success)
+    }
   })
 
   it("sets explicit nanosecond times and 'now', keeping unset sides", () => {

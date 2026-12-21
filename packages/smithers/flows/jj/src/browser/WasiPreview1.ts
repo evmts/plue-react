@@ -1063,6 +1063,9 @@ export const make = (options: WasiPreview1Options): WasiPreview1 => {
 
   const pathRemoveDirectory = (fd: number, ptr: number, len: number): number => {
     const target = notRoot(resolvePath(fd, ptr, len))
+    // Windows may report ENOENT for files. Inspect the entry itself so
+    // a missing path and a non-directory retain distinct WASI errors.
+    if (!fs.lstatSync(target.hostPath).isDirectory()) return fail(Errno.notdir)
     fs.rmdirSync(target.hostPath)
     return Errno.success
   }
