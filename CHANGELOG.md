@@ -25,7 +25,7 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 <!-- commits:1.0.0-rc.29 -->
 
-342 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+344 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -45,6 +45,8 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 ### 🐛 Bug fixes
 
+- **sh:** monitor Flows Studio and the docs redirect separately ([ecea5353db](https://github.com/smithersai/smithers/commit/ecea5353dbb353e0f414d13cdd29cab82cb68082))
+- **ci:** restrict install pin refreshes to scheduled and explicit main runs ([3a6495d229](https://github.com/smithersai/smithers/commit/3a6495d229a68ead131a736a6fa8f5efff6939ac))
 - **ci:** report setup coverage and align preview commands with published evidence ([8966faa4e0](https://github.com/smithersai/smithers/commit/8966faa4e0174fd9ff55bd2893d645360c3181e9))
 - **jj:** keep sandbox workspaces independent of parent Git colocation ([e6272af1cc](https://github.com/smithersai/smithers/commit/e6272af1cc1a3430b096f7125d100328ad75f3d2))
 - **build-cli:** track environment reads through dynamic imports and conditional aliases ([bcf69998c9](https://github.com/smithersai/smithers/commit/bcf69998c98c95c6c5618cd649e1ec7bcf4aaa1f))
