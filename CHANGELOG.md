@@ -31,7 +31,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-411 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+412 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -152,6 +152,7 @@ a sanitized failure message when one is available.
 
 ### 🧹 Chores
 
+- **observability:** format workflow selector validation ([4f4cd7264e](https://github.com/smithersai/smithers/commit/4f4cd7264eeefb9a4dafac216355403602c021f6))
 - update Babel, trace adapters and the offline review renderer ([38c5bd21fc](https://github.com/smithersai/smithers/commit/38c5bd21fcf5fef6af75922118b299101d1513a7))
 - refresh 75 dependencies and the VibeLang and Bun toolchains ([ec536edc30](https://github.com/smithersai/smithers/commit/ec536edc3031a143941d8a4dcb0bf5dbe365bd92))
 
