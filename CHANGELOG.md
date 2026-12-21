@@ -25,10 +25,14 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 <!-- commits:1.0.0-rc.29 -->
 
-357 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+364 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **patterns-site:** extract reusable subflows and test triggers before activation ([d4a1854541](https://github.com/smithersai/smithers/commit/d4a185454150eb82d984e2a067cb36df546fce83))
+- **patterns-site:** inspect run history and evaluate recorded step outcomes ([3605b8a9f7](https://github.com/smithersai/smithers/commit/3605b8a9f7cf2181a6241b5e6c0bbabd27cd864e))
+- **patterns-site:** bind host services and per-step agents, add a human inbox ([c94c89c33e](https://github.com/smithersai/smithers/commit/c94c89c33e5f009db06880819e8717deae73f550))
+- **patterns-site:** guide agent setup, simplify skill install and edit TypeScript instructions ([1a52d8965e](https://github.com/smithersai/smithers/commit/1a52d8965eef2fd3ccd2e7cfb3dfbdf58ed471c5))
 - **patterns-site:** preview requirements, schedules and live results ([ef80fa48b9](https://github.com/smithersai/smithers/commit/ef80fa48b94f5a7b43eea9099c9870b3fb842b8f))
 - **patterns-site:** inspect workflow code and expose host dependencies ([90523c8992](https://github.com/smithersai/smithers/commit/90523c8992768f8d66255ac7d9fa3ad38536e793))
 - **patterns-site:** narrate the walkthrough locally with Kokoro Heart ([6dd1f77b95](https://github.com/smithersai/smithers/commit/6dd1f77b95f6a5a059e8d720a91a6f6edca63299))
@@ -48,6 +52,8 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 ### 🐛 Bug fixes
 
+- **patterns-site:** reject stale writes and protect private run prompts ([bc68e55743](https://github.com/smithersai/smithers/commit/bc68e5574359606d7d1333a10fe1eb2cbee56ec8))
+- **patterns-site:** keep editor sheets and dialogs keyboard accessible ([9ea9234d8c](https://github.com/smithersai/smithers/commit/9ea9234d8ca92e34b5225cbc444822e97e3b1413))
 - **patterns-site:** allow local inference to finish during tour capture ([da8a9629e1](https://github.com/smithersai/smithers/commit/da8a9629e1c56f8b08580e54619820acccb791ec))
 - **integrations:** type connector queries and verify the aggregate export ([23c8980e83](https://github.com/smithersai/smithers/commit/23c8980e83114a1ae44b56fbdb3c46c2a704fea8))
 - **release:** synchronize the target index and public API references ([a79c256b8d](https://github.com/smithersai/smithers/commit/a79c256b8df8f0644a4207a64361907509b41acb))
@@ -116,6 +122,7 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 ### 📦 Other changes
 
+- **test(repo-targets):** use native Windows paths for coverage and contract fixtures ([e6207e294a](https://github.com/smithersai/smithers/commit/e6207e294aa7c4304ffe76c4eee81677df5ecb3b))
 - **test(release):** verify connector exports, monitor aliases and CLI failure paths ([fc67e01a20](https://github.com/smithersai/smithers/commit/fc67e01a20f429608df1f680cbed99577fbcb8c4))
 - **test(targets):** exercise filesystem and review failures on Windows ([ab9d7aef0d](https://github.com/smithersai/smithers/commit/ab9d7aef0dda84526cbfe4ee830803d107e00010))
 - **style(ci):** format the launcher guidance assertions for the drift gate ([70b79d0634](https://github.com/smithersai/smithers/commit/70b79d0634f8255c757920139cfaa855f5ebd427))
