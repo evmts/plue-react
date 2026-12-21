@@ -1,8 +1,7 @@
 name: Public install commands
 on:
-  workflow_run:
-    workflows: [Release]
-    types: [completed]
+  # Dispatch on main after verifying the published set. The daily check
+  # retries delayed registry propagation without a privileged run callback.
   schedule:
     - cron: "42 10 * * *"
   workflow_dispatch:
@@ -19,9 +18,7 @@ permissions:
   contents: read
 jobs:
   refresh:
-    if: >-
-      github.repository == 'smithersai/smithers' && github.ref == 'refs/heads/main' &&
-      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    if: github.repository == 'smithersai/smithers' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -34,7 +31,7 @@ jobs:
         with:
           node-version: 24
       - name: Reconcile successful releases and retry delayed npm propagation daily
-        if: github.event_name != 'push'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
         run: node apps/site/scripts/public-install.mjs --refresh
       - name: Reconcile checked-in runtime guidance on main
         if: github.event_name == 'push'

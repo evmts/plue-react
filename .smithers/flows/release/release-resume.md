@@ -4,6 +4,14 @@ When Will requests a Smithers npm release (HOST-13), the release agent obtains F
 
 The local `release/runbook` offers an interactive cut and publish path. A person choosing that path answers its explicit confirmations. For an agent-run release, use the Release workflow. The tag-triggered Release workflow has its own source, credential, environment and integrity checks. A denied permission or failing gate stops publication and promotion. Use the verified archive procedure below to resume a partially published train.
 
+## Refresh public install commands
+
+After verifying the published packages, consumer tags and clean installs, run
+`gh workflow run public-install.yml --repo smithersai/smithers --ref main`.
+Check the **Public install commands** result and the resulting pin on main.
+The daily schedule retries delayed npm propagation. A push to main checks
+the current pin without advancing it. A rehearsal never triggers a refresh.
+
 ## Resume an archived release candidate
 
 Start a new `workflow_dispatch` of the existing **Release** workflow with the same `releaseTag` as the original candidate. Supply both `candidateRunId` (the completed Release run) and `candidateArtifactId` (its immutable `release-candidate-<run-id>` artifact ID). Leave `dryRun` enabled to verify the resume without publishing. Re-running the original run does not supply these new inputs and reuses its artifact name, so the workflow refuses any attempt after the first before its first gate; use a new dispatch for an archive resume. Empty archive inputs keep the normal new-candidate build, pack, and smoke path.

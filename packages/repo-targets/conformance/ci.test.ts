@@ -99,6 +99,16 @@ describe("ci conformance", () => {
     assert.match(workspace, /write: S.Secret\("SMITHERS_CACHE_WRITE_TOKEN"\)/)
   })
 
+  it("refreshes public install pins only by schedule or explicit dispatch on main", () => {
+    const source = readFileSync(new URL("../../../.github/workflows/public-install.yml", import.meta.url), "utf8")
+    const { on, jobs } = Yaml.parse(source) as { on: Record<string, unknown>; jobs: { refresh: CiJob } }
+    assert.deepEqual(Object.keys(on).sort(), ["push", "schedule", "workflow_dispatch"])
+    assert.equal(jobs.refresh.if, "github.repository == 'smithersai/smithers' && github.ref == 'refs/heads/main'")
+    const refresh = jobs.refresh.steps.filter((step) => step.run?.includes("--refresh"))
+    assert.equal(refresh.length, 1)
+    assert.equal(refresh[0]?.if, "github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'")
+  })
+
   const assertSafeTriggers = (source: string, file: string) => {
     const { on } = Yaml.parse(source, { merge: true }) as { on: string | string[] | Record<string, unknown> }
     const triggers = typeof on === "string" ? [on] : Array.isArray(on) ? on : Object.keys(on)
