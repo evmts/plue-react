@@ -25,7 +25,7 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 <!-- commits:1.0.0-rc.29 -->
 
-340 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+341 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -45,6 +45,7 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 ### 🐛 Bug fixes
 
+- **jj:** keep sandbox workspaces independent of parent Git colocation ([e6272af1cc](https://github.com/smithersai/smithers/commit/e6272af1cc1a3430b096f7125d100328ad75f3d2))
 - **build-cli:** track environment reads through dynamic imports and conditional aliases ([bcf69998c9](https://github.com/smithersai/smithers/commit/bcf69998c98c95c6c5618cd649e1ec7bcf4aaa1f))
 - **build-cli:** verify a competing cache writer on Windows rename refusal ([bc3fd4c163](https://github.com/smithersai/smithers/commit/bc3fd4c163a36e0b7a787991175ae99501ea61e3))
 - **integrations:** authorize stored connections and scoped targets before replay or dispatch ([a18030e8a0](https://github.com/smithersai/smithers/commit/a18030e8a0e9d9f4d312125e54657ead15170ad8))
