@@ -1,3 +1,4 @@
+import { bindingsFor, toolStatus } from "./readiness.mjs"
 import { runTimer, setupTimer } from "./live-timer.mjs"
 import { runReview, setupReview } from "./live-review.mjs"
 import { liveDefinition } from "./live.mjs"
@@ -88,6 +89,52 @@ function question(parent, { step, message, choices, signal, placeholder, initial
   })
 }
 
+// Keep raw, redacted text in the receipt. These controls change only the
+// presentation of one trace row, even while the model streams more tokens.
+function showOutput(row, body, text, compact, done) {
+  let pretty
+  if (done && text.length <= 64000 && /^\s*[[{]/.test(text)) {
+    try {
+      // Validate, then indent the original tokens. Re-serializing would
+      // round large IDs, drop duplicate fields or reorder numeric keys.
+      JSON.parse(text)
+      let depth = 0
+      pretty = text.replace(/"(?:[^"\\]|\\.)*"|\s+|[{}[\],:]/g, token => {
+        if (token.startsWith('"')) return token
+        if (token === ":") return ": "
+        const open = token === "{" || token === "["
+        const close = token === "}" || token === "]"
+        if (!open && !close && token !== ",") return ""
+        depth += Number(open) - Number(close)
+        const indent = "\n" + "  ".repeat(Math.min(depth, 24))
+        return close ? indent + token : token + indent
+      })
+    } catch { /* Plain text, including incomplete JSON. */ }
+  }
+  const long = compact && (text.length > 400 || text.split("\n", 8).length > 7)
+  const existing = row.querySelector(".output-toggle")
+  if (!long && !pretty) {
+    existing?.remove()
+    body.textContent = text
+    return
+  }
+  const toggle = existing ?? document.createElement("button")
+  toggle.type = "button"
+  toggle.className = "output-toggle"
+  if (!existing) row.append(toggle)
+  const render = () => {
+    const full = toggle.getAttribute("aria-pressed") === "true"
+    body.textContent = full ? text : pretty ?? text.split("\n", 6).join("\n").slice(0, 380) + "…"
+    toggle.textContent = pretty ? (full ? "Format JSON" : "Show raw JSON") : (full ? "Show less" : "Show full output")
+    toggle.setAttribute("aria-pressed", String(full))
+  }
+  toggle.onclick = () => {
+    toggle.setAttribute("aria-pressed", String(toggle.getAttribute("aria-pressed") !== "true"))
+    render()
+  }
+  render()
+}
+
 export function openRun(flow, notify, download, hostServices) {
   const error = problem(flow)
   if (error) return notify(error)
@@ -95,6 +142,7 @@ export function openRun(flow, notify, download, hostServices) {
   const find = selector => dialog.querySelector(selector)
   const nodes = [flow.trigger, ...walk(flow.steps)]
   const live = liveDefinition(flow)
+  const tools = live ? [] : [...new Map(nodes.filter(s => s.kind === "tool").map(s => [s.role.trim(), s])).values()]
   const modelSteps = !live && nodes.some(s => ["agent", "output", "parallel", "branch", "repeat"].includes(s.kind))
   const timer = live?.id === "durable-timer"
   const reviewing = timer || ["human-approval", "human-task", "wait-for-signal"].includes(live?.id)
@@ -108,16 +156,17 @@ export function openRun(flow, notify, download, hostServices) {
     <button aria-label="Close run" title="Close run">${icon("close")}</button></div>
     <div id="run-setup">
       <p class="muted">${esc(flow.name)} · ${esc(caption(t))}</p>
-      <p class="muted">${esc(notice)}${!live && nodes.some(s => s.kind === "tool") ? " You supply tool results." : ""}</p>
+      <p class="muted">${esc(notice)}</p>
       ${named.map(item => `<label>${esc(item.label)}<input data-run-input="${esc(item.key)}" required maxlength="12000" autocomplete="off"></label>`).join("")}
       <label for="run-input">${live?.label ?? "Trigger input"}${named.length ? " (optional)" : ""}</label>
       <textarea id="run-input" maxlength="${live?.maxLength ?? 12000}" rows="${live ? 2 : named.length ? 3 : 5}" ${named.length ? "" : "autofocus"} placeholder="${esc(t.kind === "pull" ? "Paste a pull request and diff…" : t.kind === "push" ? "Paste pushed commits…" : t.text)}"></textarea>
       ${live ? liveModes() : ""}
       ${conditions ? `<label class="check"><input type="checkbox" id="manual-paths" ${review ? "checked" : ""}> Choose paths and loop decisions myself</label>` : ""}
       ${modelSteps ? executionModes(review) : ""}
+      ${tools.length ? '<details id="tool-preflight" class="requirements"><summary></summary><ul></ul></details>' : ""}
     </div>
     <div class="run-controls">
-      <strong role="status" id="run-status"></strong>
+      <div><strong role="status" id="run-status"></strong><div class="muted" id="run-progress"></div></div>
       <button id="start-run" class="btn primary">${icon("play")}Start run</button>
       <button id="stop-run" class="btn" hidden>Stop</button>
     </div>
@@ -143,9 +192,20 @@ export function openRun(flow, notify, download, hostServices) {
   if (reviewing) refreshReview()
   const apiFields = ["url", "model", "key"]
   const apiSettings = () => Object.fromEntries(apiFields.map(key => [key, find("#api-" + key).value.trim()]))
+  function showTools() {
+    if (!tools.length) return
+    const bindings = bindingsFor(mode, hostServices)
+    const manual = tools.filter(step => !bindings?.tools.get(step.role.trim())).length
+    find("#tool-preflight summary").textContent = manual
+      ? `${manual} tool${manual === 1 ? "" : "s"} may need your input`
+      : "All tools provided by host"
+    find("#tool-preflight ul").innerHTML = tools.map(step =>
+      `<li><b>${esc(step.role.trim())}</b> · ${esc(toolStatus(step, false, bindings))}</li>`).join("")
+  }
   function switchMode(next) {
     if (mode === "cloud" && next !== "cloud") find("#cloud-token").value = ""
     mode = next
+    showTools()
     status.textContent = ""
     for (const button of setup.querySelectorAll("[data-run-mode]")) {
       button.setAttribute("aria-pressed", String(button.dataset.runMode === mode))
@@ -162,6 +222,7 @@ export function openRun(flow, notify, download, hostServices) {
   for (const button of setup.querySelectorAll("[data-run-mode]")) {
     button.onclick = () => switchMode(button.dataset.runMode)
   }
+  if (!modelSteps) showTools()
   if (modelSteps) {
     switchMode(mode)
     find("#try-dry").onclick = () => {
@@ -192,6 +253,17 @@ export function openRun(flow, notify, download, hostServices) {
   }
   const observer = new MutationObserver(mark)
   observer.observe(document.querySelector("#world"), { childList: true })
+  const progress = find("#run-progress")
+  let completed = 0
+  function showProgress() {
+    // Count completed actions rather than predicting a total across loops or branches.
+    const active = [...rows].filter(([, row]) => ["running", "waiting", "writing"].includes(row.dataset.status))
+    const current = active.find(([, row]) => row.dataset.status === "waiting") ?? active.at(-1)
+    const more = active.length > 1 ? " +" + (active.length - 1) : ""
+    const state = current?.[1].dataset.status === "waiting" ? "Waiting for " : ""
+    const line = (current ? state + current[0].name + more + " · " : "") + completed + " done"
+    if (progress.textContent !== line) progress.textContent = line
+  }
   function emit({ step, status: phase, text }) {
     if (controller.signal.aborted || !dialog.open) return
     text = safeText(text)
@@ -213,7 +285,10 @@ export function openRun(flow, notify, download, hostServices) {
       line.textContent = text
       el.insertBefore(line, body)
     }
-    body.textContent = phase === "waiting" || phase === "decision" ? "" : text
+    if (phase === "done" && step !== t) completed++
+    showProgress()
+    const compact = !live && mode !== "dry" && mode !== "sample" && ["writing", "done"].includes(phase)
+    showOutput(el, body, phase === "waiting" || phase === "decision" ? "" : text ?? "", compact, phase === "done" && step !== t)
     if (phase === "done" || phase === "decision" || phase === "failed" || phase === "stopped") {
       events.push({ index, name: step.name, status: phase, text })
     }
@@ -224,7 +299,8 @@ export function openRun(flow, notify, download, hostServices) {
     document.querySelectorAll(".node[data-status]").forEach(e => e.removeAttribute("data-status"))
     trace.replaceChildren()
     rows.clear()
-    events.length = 0
+    events.length = completed = 0
+    progress.textContent = ""
     receipt = undefined
     status.textContent = ""
     start.hidden = setup.hidden = false
@@ -331,7 +407,7 @@ export function openRun(flow, notify, download, hostServices) {
         mode === "manual" ? "Completed" : "Completed · Check model output"
       const final = rows.get(flow.steps.at(-1))
       final.open = true
-      if (mode !== "dry") final.querySelector("div").textContent = safeText(result)
+      if (mode !== "dry") showOutput(final, final.querySelector("div"), safeText(result), mode !== "sample", true)
       final.scrollIntoView({ block: "nearest" })
     } catch (e) {
       status.textContent = signal.aborted
@@ -349,6 +425,7 @@ export function openRun(flow, notify, download, hostServices) {
         }
       }
       mark()
+      progress.textContent = ""
       stop.hidden = true
       find(".foot").hidden = false
     }

@@ -1,6 +1,8 @@
 import { sourceView } from "./source-view.mjs"
 import { companion, guideView } from "./companion.mjs"
 import { compose } from "./composer.mjs"
+import { liveDefinition } from "./live.mjs"
+import { scheduleText, toolStatus } from "./readiness.mjs"
 import { openRun } from "./playback.mjs"
 import { addInput, bindings, connect, editInput, highlight } from "./connections.mjs"
 import { connectPanel, createMcpBridge, welcomePanel } from "./mcp-bridge.mjs"
@@ -88,7 +90,19 @@ function showDraftStatus() {
   $("#saved").title = dirty ? "Use Templates to save changes to this variant or fork a new one." : ""
 }
 
+const planWarning = "This edit switched to a generated plan. Bind the actions or undo to restore the installed program."
+let installed = liveDefinition(flow)
+function inspectRequirements(program) {
+  if (selected?.kind === "schedule") $("#schedule-preview").textContent = scheduleText(selected)
+  if (selected?.kind === "tool") $("#tool-binding").textContent = toolStatus(selected, program)
+}
+
 function persist(edited = true) {
+  const previous = installed
+  installed = liveDefinition(flow)
+  inspectRequirements(installed)
+  if (edited && previous && !installed) notify(planWarning)
+  if (installed && !previous && $("#notice").textContent === planWarning) hideNotice()
   codeView.refresh(flow)
   try {
     localStorage.setItem(key, JSON.stringify(flow))
@@ -127,9 +141,11 @@ function history(from, to, viaAgent = false) {
   to.push({ raw: JSON.stringify(flow), context: variants.context })
   lastField = null
   const { raw, context } = from.pop()
+  const redoEdit = from === future && context.family === variants.context.family && installed
   flow = readDraft(raw)
   variants.context = context
   update(null, true, false)
+  if (redoEdit && !installed) notify(planWarning)
 }
 
 function camera() {
@@ -174,6 +190,7 @@ function select(step) {
   selected = step
   inspector.hidden = !step
   inspector.innerHTML = step ? settings(step, bindings(flow, step, view.nodes)) : ""
+  inspectRequirements(liveDefinition(flow))
   highlight(flow, step, view.nodes)
   for (const el of world.querySelectorAll("[data-node]")) {
     el.setAttribute("aria-pressed", String(view.nodes[el.dataset.node].step === step))
@@ -408,8 +425,8 @@ const actions = {
     const { list, index } = after(selected)
     checkpoint()
     list.splice(index - 1, 1)
-    update(null)
     notify("Block removed. Undo to restore.")
+    update(null)
   },
   duplicate: () => add(cloneStep(flow, selected)),
   save: () => download(JSON.stringify(flow, null, 2), skillName(flow.name) + ".json", "application/json"),
@@ -1045,6 +1062,7 @@ async function openLink() {
     cancelMove()
     checkpoint()
     flow = linked.flow
+    installed = liveDefinition(flow)
     variants.context = originFor(flow, linked.source === "pattern")
     // A visit alone should never overwrite the local draft. Edits save as usual.
     paint(false)

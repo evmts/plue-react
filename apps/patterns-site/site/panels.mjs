@@ -33,8 +33,10 @@ export function settings(step, outputs = "") {
       ${isTrigger(kind) ? select("kind", "Trigger", triggers) : ""}
       ${input("name", "Block name")}
       ${step.role !== undefined ? input("role", kind === "agent" ? "Agent role" : "Tool name") : ""}
+      ${kind === "tool" ? '<p class="muted" id="tool-binding"></p>' : ""}
       ${kind === "pull" ? select("event", "Activity", events) : ""}
       ${kind === "schedule" ? select("days", "Run on", days) + input("time", "Time (UTC)", 'type="time"') : ""}
+      ${kind === "schedule" ? '<p class="muted" id="schedule-preview"></p>' : ""}
       ${kind === "repeat" ? input("limit", "Maximum iterations", 'type="number" min="1" max="20"') : ""}
       ${kind === "pull" || kind === "push" ? input("text", type.field, 'type="text" maxlength="255"') :
         `<label>${type.field}<textarea rows="6" data-field="text" maxlength="6000">${esc(step.text)}</textarea></label>`}
@@ -120,7 +122,24 @@ const tabs = {
   typescript: ["code", "Smithers TS"], trigger: ["bolt", "Trigger"]
 }
 
-export function preview({ name, trigger }, active, text, target, status, live, facts = []) {
+function requirementsPanel({ uses, dependencies }) {
+  const items = [
+    ["Packages", dependencies.typescriptPackages.join(", ")],
+    ["Services", dependencies.services.join(", ")],
+    ["Runtime", dependencies.runtime?.join(", ")],
+    ["Trigger", dependencies.trigger],
+    ["Capabilities", uses.capabilities?.join(", ")],
+    ["Model", uses.model],
+    ["Allowed tools", uses.allowedTools]
+  ]
+  for (const [label, refs] of [["Tool", uses.tools], ["Agent", uses.agents]]) {
+    for (const { ref, steps } of refs ?? []) items.push([label, ref + " · " + (steps.length > 1 ? "steps " : "step ") + steps.join(", ")])
+  }
+  return `<details class="requirements"><summary>Project requirements</summary><ul>${items.filter(([, value]) => value)
+    .map(([label, value]) => `<li><b>${label}</b> ${esc(value)}</li>`).join("")}</ul></details>`
+}
+
+export function preview({ name, trigger }, active, text, target, status, live, facts = [], manifest) {
   const host = trigger.on !== "manual"
   const install = active === "install"
   const prompt = active === "prompt"
@@ -143,6 +162,7 @@ export function preview({ name, trigger }, active, text, target, status, live, f
     <div role="tabpanel" id="export-panel" aria-labelledby="tab-${active}">
       ${install ? hints.install : `<p>${hints[active]}</p>`}
       ${prompt ? `<ul class="facts" aria-label="In this prompt">${facts.map(fact => `<li>${esc(fact)}</li>`).join("")}</ul>` : ""}
+      ${prompt && manifest ? requirementsPanel(manifest) : ""}
       <pre tabindex="0">${esc(text)}</pre>
       ${install && typeof window.__smithersMcp?.installSkill === "function" ? button("mcp-install", "box", "Install to workspace") : ""}
     </div>

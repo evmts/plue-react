@@ -19,8 +19,7 @@ export function download(contents, filename, mime) {
 
 const count = (n, noun) => `${n} ${noun}${n === 1 ? "" : "s"}`
 
-function facts(flow) {
-  const { trigger, uses, dependencies } = flowManifest(flow)
+function facts(flow, { trigger, uses, dependencies }) {
   const refs = Object.values(uses).reduce((n, value) => n + (Array.isArray(value) ? value.length : 1), 0)
   return [
     count([...walk(flow.steps)].length, "step"),
@@ -50,7 +49,8 @@ export function skillFiles({ current, load, modal, popup, notify, reportIssue })
       typescript: () => exportTypeScript(flow),
       trigger: () => JSON.stringify(output.trigger, null, 2)
     }
-    modal(preview(output, active, contents[active](), target, "", liveDefinition(flow), active === "prompt" ? facts(flow) : []), "preview")
+    const manifest = active === "prompt" ? flowManifest(flow) : null
+    modal(preview(output, active, contents[active](), target, "", liveDefinition(flow), manifest ? facts(flow, manifest) : [], manifest), "preview")
     if (switching) find(switchingTarget ? ".pills [aria-pressed=true]" : ".tabs .current").focus()
   }
 

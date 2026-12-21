@@ -1,3 +1,4 @@
+import { bindingsFor } from "./readiness.mjs"
 import { formatHint, lanes, problem, resolve, templates } from "./flow.mjs"
 import { complete } from "./local-model.mjs"
 
@@ -88,7 +89,7 @@ export async function play(flow, input, {
   }
   const effectiveInput = input.trim() || Object.entries(cleanedInputs).map(([k, v]) => `${k}: ${v}`).join("\n")
   if (!effectiveInput) throw new Error("Provide trigger input for this run.")
-  const bindings = ["api", "local", "mcp"].includes(mode) ? host : undefined
+  const bindings = bindingsFor(mode, host)
   const sample = mode === "sample" ? sampleCheck(flow, effectiveInput) : undefined
   const event = (step, status, text) => emit({ step, status, text })
   const pass = new Map()
@@ -136,6 +137,7 @@ export async function play(flow, input, {
         // Only the embedding host can bind a tool. Never resolve a role from
         // globals, draft metadata or model output. Simulations stay isolated.
         const tool = bindings?.tools.get(role.trim())
+        if (tool) progress("Running host tool…")
         const value = tool
           ? await runEffect(tool({ input: state.value, instructions: taskText }))
           : await pause(role + " · " + taskText + "\n\nInput\n" + state.value)

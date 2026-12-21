@@ -822,3 +822,13 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
   .source-row button { width: 32px; margin-right: 10px }
   #source pre { font-size: 12px }
 }
+
+#schedule-preview { white-space: pre-line }
+#schedule-preview, #tool-binding { margin-top: -8px }
+.requirements { font-size: 13px; overflow-wrap: anywhere; color: var(--muted) }
+.requirements summary { cursor: pointer; color: var(--accent); font-weight: 550 }
+.requirements ul { list-style: none; padding: 0; margin: 8px 0 0; max-height: 21vh; overflow: auto }
+.requirements li { padding: 5px 0; border-top: 1px solid var(--line) }
+.preview .requirements { margin-top: 10px }
+#run-progress:not(:empty) { margin-top: 3px }
+#trace .output-toggle { margin-top: 6px; font-size: 13px; color: var(--accent); padding: 3px 0 }
