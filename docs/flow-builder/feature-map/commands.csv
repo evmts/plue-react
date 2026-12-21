@@ -1,0 +1,100 @@
+Section,Command_family,Equivalent_feature_IDs,Reference
+Canonical commands,"auth login/logout/status/token, login",B03,packages/smithers/docs/reference/cli/README.md#L15
+Canonical commands,index <pattern>,B07,packages/smithers/docs/reference/cli/README.md#L16
+Canonical commands,mcp add,A19,packages/smithers/docs/reference/cli/README.md#L17
+Canonical commands,build/test/lint/docs/review/ci/run <patterns...>,B07,packages/smithers/docs/reference/cli/README.md#L18
+Canonical commands,bench <patterns...>,B11,packages/smithers/docs/reference/cli/README.md#L19
+Canonical commands,target <labels...> or //package:target,B07,packages/smithers/docs/reference/cli/README.md#L20
+Canonical commands,targets [pattern],B07,packages/smithers/docs/reference/cli/README.md#L21
+Canonical commands,"show target <label>, show workspace, info",B08,packages/smithers/docs/reference/cli/README.md#L22
+Canonical commands,"query <expression>, graph [pattern], owners <paths...>",B08,packages/smithers/docs/reference/cli/README.md#L23
+Canonical commands,affected <verb> [patterns...],B08,packages/smithers/docs/reference/cli/README.md#L24
+Canonical commands,watch <verb> [patterns...],B09,packages/smithers/docs/reference/cli/README.md#L25
+Canonical commands,explain <label>,H04,packages/smithers/docs/reference/cli/README.md#L26
+Canonical commands,flow list/show/plan/start/execute,B01 F06,packages/smithers/docs/reference/cli/README.md#L27
+Canonical commands,runs list/show/logs/output/cancel/cancel-all/resume/retry/signal/steer,H01 H02 R19 R05 R20,packages/smithers/docs/reference/cli/README.md#L28
+Canonical commands,runs inspect/replay/fork/rewind,H06 H07,packages/smithers/docs/reference/cli/README.md#L29
+Canonical commands,approvals list/approve/deny/grant,R03 P13,packages/smithers/docs/reference/cli/README.md#L30
+Canonical commands,approvals trigger-plan/grant-trigger/revoke-trigger,P13 C08,packages/smithers/docs/reference/cli/README.md#L31
+Canonical commands,"init [name], generate flow/package/ci",B02,packages/smithers/docs/reference/cli/README.md#L32
+Canonical commands,"install, git-hooks [--write]",B13,packages/smithers/docs/reference/cli/README.md#L33
+Canonical commands,"cache status/prune/clear, cache steps, clean [patterns...], gc",H04 B10 H11,packages/smithers/docs/reference/cli/README.md#L34
+Canonical commands,environment add/list/view/remove/exec/shell/forward,P04 P06 P08,packages/smithers/docs/reference/cli/README.md#L35
+Canonical commands,"memory, credentials, triggers, integrations, eval, alerts",A15 P12 C08 C02 E01 H14,packages/smithers/docs/reference/cli/README.md#L36
+Canonical commands,"open [dir], .",B05,packages/smithers/docs/reference/cli/README.md#L37
+Canonical commands,"host start [--bundle <dir>] [--bind <addr>] [--origin <url>], host stop, host status",B05,packages/smithers/docs/reference/cli/README.md#L38
+Canonical commands,"host backup, host upgrade, host restore <directory>",B05,packages/smithers/docs/reference/cli/README.md#L39
+Canonical commands,"serve, doctor, suggest, migrate, update, bug",B05 B06 S13,packages/smithers/docs/reference/cli/README.md#L40
+Canonical commands,token mint,P13,packages/smithers/docs/reference/cli/README.md#L41
+Canonical commands,"runner token, runner serve, runner start, runner status",P04 P06,packages/smithers/docs/reference/cli/README.md#L42
+Canonical commands,agent,A05,packages/smithers/docs/reference/cli/README.md#L43
+Canonical commands,agents,A05,packages/smithers/docs/reference/cli/README.md#L44
+Canonical commands,api,B03,packages/smithers/docs/reference/cli/README.md#L45
+Canonical commands,branch show/add-to-stack/archive/fork/rebase,S03,packages/smithers/docs/reference/cli/README.md#L46
+Canonical commands,branches,S03,packages/smithers/docs/reference/cli/README.md#L47
+Canonical commands,cp,P15,packages/smithers/docs/reference/cli/README.md#L48
+Canonical commands,debug,S05,packages/smithers/docs/reference/cli/README.md#L49
+Canonical commands,diff,S11,packages/smithers/docs/reference/cli/README.md#L50
+Canonical commands,exec,P18,packages/smithers/docs/reference/cli/README.md#L51
+Canonical commands,file,P15,packages/smithers/docs/reference/cli/README.md#L52
+Canonical commands,files,P15,packages/smithers/docs/reference/cli/README.md#L53
+Canonical commands,flows,B01,packages/smithers/docs/reference/cli/README.md#L54
+Canonical commands,github,C03,packages/smithers/docs/reference/cli/README.md#L55
+Canonical commands,issue,B04,packages/smithers/docs/reference/cli/README.md#L56
+Canonical commands,issues,B04,packages/smithers/docs/reference/cli/README.md#L57
+Canonical commands,merge,O11,packages/smithers/docs/reference/cli/README.md#L58
+Canonical commands,monitor,H03,packages/smithers/docs/reference/cli/README.md#L59
+Canonical commands,pr,B04,packages/smithers/docs/reference/cli/README.md#L60
+Canonical commands,review,B04,packages/smithers/docs/reference/cli/README.md#L61
+Canonical commands,search,P16,packages/smithers/docs/reference/cli/README.md#L62
+Canonical commands,shell,S12,packages/smithers/docs/reference/cli/README.md#L63
+Canonical commands,ssh,S12,packages/smithers/docs/reference/cli/README.md#L64
+Canonical commands,ssh-key,P12,packages/smithers/docs/reference/cli/README.md#L65
+Canonical commands,stack,O11,packages/smithers/docs/reference/cli/README.md#L66
+Canonical commands,todo show/new/amend/answer/drop/from-issue/resume/retry/steer/stop,S14 B04,packages/smithers/docs/reference/cli/README.md#L67
+Canonical commands,wiki,B04,packages/smithers/docs/reference/cli/README.md#L68
+Canonical commands,workspace,P06,packages/smithers/docs/reference/cli/README.md#L69
+Backend commands,branch show <name>,S03,packages/smithers/docs/reference/cli/README.md#L97
+Backend commands,branch add-to-stack --branch <branch>,S03,packages/smithers/docs/reference/cli/README.md#L98
+Backend commands,branch archive --branch <branch>,S03,packages/smithers/docs/reference/cli/README.md#L99
+Backend commands,branch fork --from <branch> [--name <name>],S03,packages/smithers/docs/reference/cli/README.md#L100
+Backend commands,branch rebase --branch <branch> [--onto_revision <revision>] [--conflict_change <change>],S03,packages/smithers/docs/reference/cli/README.md#L101
+Backend commands,todo show <Tn>,S14 B04,packages/smithers/docs/reference/cli/README.md#L102
+Backend commands,todo new [--text <prompt>] [--title <title>] [--before <Tn>],S14 B04,packages/smithers/docs/reference/cli/README.md#L103
+Backend commands,todo amend <Tn> <text>,S14 B04,packages/smithers/docs/reference/cli/README.md#L104
+Backend commands,todo answer <Tn> <answer> [--wait <id>],S14 B04,packages/smithers/docs/reference/cli/README.md#L105
+Backend commands,todo drop <Tn>,S14 B04,packages/smithers/docs/reference/cli/README.md#L106
+Backend commands,todo from-issue <number>,S14 B04,packages/smithers/docs/reference/cli/README.md#L107
+Backend commands,todo resume <Tn>,S14 B04,packages/smithers/docs/reference/cli/README.md#L108
+Backend commands,todo retry <Tn>,S14 B04,packages/smithers/docs/reference/cli/README.md#L109
+Backend commands,todo steer <Tn> <text>,S14 B04,packages/smithers/docs/reference/cli/README.md#L110
+Backend commands,todo stop <Tn>,S14 B04,packages/smithers/docs/reference/cli/README.md#L111
+Backend commands,issue create/list/view/edit/close/reopen/comment,B04,packages/smithers/docs/reference/cli/README.md#L182
+Backend commands,history show/watch/retry/todo/backfill/bootstrap/parallel,H01 H09,packages/smithers/docs/reference/cli/README.md#L183
+Backend commands,todo answer <todo> <answer>,B04,packages/smithers/docs/reference/cli/README.md#L184
+Backend commands,wiki list/search/view/create/edit/delete/revisions/index/history,B04,packages/smithers/docs/reference/cli/README.md#L185
+Backend commands,repo create/list/view/clone/edit/archive/unarchive/delete,S07,packages/smithers/docs/reference/cli/README.md#L186
+Backend commands,repo home [OWNER/REPO],S07,packages/smithers/docs/reference/cli/README.md#L187
+Backend commands,repo connect/disconnect/status/mirror-sync/push,S07,packages/smithers/docs/reference/cli/README.md#L188
+Backend commands,workspace create/list/view/delete/fork/snapshots/watch/ssh/shell/exec/cp,P06 S12,packages/smithers/docs/reference/cli/README.md#L189
+Backend commands,"flow list/start --cloud, flow dispatch",S04 B01,packages/smithers/docs/reference/cli/README.md#L190
+Backend commands,runs list/show/rerun/cancel/logs/watch --cloud,S04 H03,packages/smithers/docs/reference/cli/README.md#L191
+Backend commands,"change status/list/show/diff/files/conflicts, bookmark list/create/delete",S03,packages/smithers/docs/reference/cli/README.md#L192
+Backend commands,land create/list/view/edit/review/comment/checks/conflicts/land,O11,packages/smithers/docs/reference/cli/README.md#L193
+Backend commands,stack submit/unsubmit/status/sync/land,O11,packages/smithers/docs/reference/cli/README.md#L194
+Backend commands,"search repos/issues/code/users, label, notification",B04 H14,packages/smithers/docs/reference/cli/README.md#L195
+Backend commands,"secret, variable, ssh-key, org, webhook, extension linear, artifact",B03 P12 H10,packages/smithers/docs/reference/cli/README.md#L196
+Backend commands,"cache cloud list/stats/clear, cache connect, cache token",B10,packages/smithers/docs/reference/cli/README.md#L197
+Backend commands,"agent ask, agent session list/view/run/chat",A05,packages/smithers/docs/reference/cli/README.md#L198
+Backend commands,admin,B05,packages/smithers/docs/reference/cli/README.md#L199
+Backend commands,"api <path>, config, completion bash/zsh/fish",B05,packages/smithers/docs/reference/cli/README.md#L200
+Build approvals and step results,cache steps ls,H04,packages/smithers/docs/reference/cli/README.md#L257
+Build approvals and step results,cache steps show <key>,H04,packages/smithers/docs/reference/cli/README.md#L258
+Build approvals and step results,cache steps evict <key> --if-recorded-by <run>,H11,packages/smithers/docs/reference/cli/README.md#L259
+Build approvals and step results,cache steps sweep --older-than <duration>,H11,packages/smithers/docs/reference/cli/README.md#L260
+Operator commands,memory,A15 A16,packages/smithers/docs/reference/cli/README.md#L328
+Operator commands,credentials,P12,packages/smithers/docs/reference/cli/README.md#L329
+Operator commands,triggers,C08 C11,packages/smithers/docs/reference/cli/README.md#L330
+Operator commands,integrations,C02,packages/smithers/docs/reference/cli/README.md#L331
+Operator commands,eval,E01 E02 E03,packages/smithers/docs/reference/cli/README.md#L332
+Operator commands,alerts,H14,packages/smithers/docs/reference/cli/README.md#L333

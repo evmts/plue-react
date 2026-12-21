@@ -1,0 +1,75 @@
+Package,Surface,Manifest,Routes,Features
+smithers-ci,Release,packages/ci/package.json,1,B14
+@smthrs/effect-code-storage,Workspace,packages/effect-code-storage/package.json,1,S07
+@smthrs/effect-electric,Workspace,packages/effect-electric/package.json,1,S06
+@smthrs/effect-tanstack-db,Workspace,packages/effect-tanstack-db/package.json,1,S06
+@smthrs/errors,Release,packages/errors/package.json,4,P21
+@smthrs/fuzz,Release,packages/fuzz/package.json,1,E09
+@smthrs/repo-targets,Workspace,packages/repo-targets/package.json,1,B13
+@smthrs/rpc,Workspace,packages/rpc/package.json,86,S04
+@smthrs/chain,Workspace,packages/smithers/agent/chain/package.json,22,A08
+@smthrs/evals,Release,packages/smithers/agent/evals/package.json,12,E01 E02 E03 E05 E06
+@smthrs/fs,Workspace,packages/smithers/agent/fs/package.json,9,A21
+@smthrs/harness-detect,Workspace,packages/smithers/agent/harness-detect/package.json,8,A03
+@smthrs/harness,Release,packages/smithers/agent/harness/package.json,39,A07 A08 A09 A10 A11 A22
+@smthrs/integrations,Release,packages/smithers/agent/integrations/package.json,37,C01 C02 C03 C04 C05 C06 C09
+@smthrs/memory,Release,packages/smithers/agent/memory/package.json,21,A15 A16 A17
+@smthrs/model-host,Workspace,packages/smithers/agent/model-host/package.json,1,A12
+@smthrs/model,Release,packages/smithers/agent/model/package.json,26,A04 A12 A13 A14
+@smthrs/agent,Release,packages/smithers/agent/package.json,37,R14 R15 A01 A02 A03 A04 A05 A06 A10 A13 A15 A17 A23 E04
+@smthrs/plugin,Release,packages/smithers/agent/plugin/package.json,17,F12
+@smthrs/registry,Release,packages/smithers/agent/registry/package.json,16,F06 F07 F08 F09 F10 F11 F18 F19 F20
+@smthrs/eval-agent,Workspace,packages/smithers/agent/regression/package.json,0,E10
+@smthrs/scorers,Release,packages/smithers/agent/scorers/package.json,13,E04 E05
+@smthrs/std,Release,packages/smithers/agent/std/package.json,35,P14 P15 P16 P17 P18
+@smthrs/triggers,Release,packages/smithers/agent/triggers/package.json,16,C07 C08 C09 C10 C11
+@smthrs/app-core,Release,packages/smithers/app-core/package.json,9,A19 A20
+@smthrs/app-state,Workspace,packages/smithers/app-state/package.json,6,F13 S14
+@smthrs/affected,Workspace,packages/smithers/bin/affected/package.json,0,B08
+@smthrs/build-cli,Release,packages/smithers/build/build-cli/package.json,59,B07 B08 B09 B10 B11 B13
+@smthrs/build-infra,Workspace,packages/smithers/build/infra/package.json,0,B10
+@smthrs/build,Release,packages/smithers/build/package.json,5,B07
+@smthrs/targets,Release,packages/smithers/build/targets/package.json,104,B07 B08 B09 B10 B11 B12 B13
+@smthrs/control,Release,packages/smithers/control/package.json,32,R19 R20 R21 P12 P13 C09 C11 S04 S05
+@smthrs/artifacts,Release,packages/smithers/flows/artifacts/package.json,9,H10 H11
+@smthrs/canonical,Release,packages/smithers/flows/canonical/package.json,9,P20
+@smthrs/capability,Release,packages/smithers/flows/capability/package.json,5,P10
+@smthrs/core,Release,packages/smithers/flows/core/package.json,11,F02 F07
+@smthrs/crypto,Release,packages/smithers/flows/crypto/package.json,4,P20
+@smthrs/database,Release,packages/smithers/flows/database/package.json,12,H15
+@smthrs/engine-store,Release,packages/smithers/flows/engine-store/package.json,35,H01 H03 H05 H09 H11 H16 S15
+@smthrs/engine,Release,packages/smithers/flows/engine/package.json,7,R01 P09
+@smthrs/flow,Release,packages/smithers/flows/flow/package.json,23,F01 F05 F15 F18 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R16 R18 H04
+@smthrs/jj,Release,packages/smithers/flows/jj/package.json,10,P19
+@smthrs/journal,Release,packages/smithers/flows/journal/package.json,18,H02 H12 H16
+@smthrs/kernel,Release,packages/smithers/flows/kernel/package.json,25,P02 P10 P11 P17 P22 P23
+@smthrs/keys,Release,packages/smithers/flows/keys/package.json,3,P20
+@smthrs/merge-queue,Workspace,packages/smithers/flows/merge-queue/package.json,1,O11
+@smthrs/observability,Release,packages/smithers/flows/observability/package.json,14,H13
+@smthrs/flows,Release,packages/smithers/flows/package.json,3,F01 R01
+@smthrs/patterns,Release,packages/smithers/flows/patterns/package.json,26,E06 O01 O02 O03 O04 O05 O06 O07 O08 O09 O10 O11 O12
+@smthrs/plan-store,Release,packages/smithers/flows/plan-store/package.json,4,H01
+@smthrs/plan,Release,packages/smithers/flows/plan/package.json,16,F03 F04 F14 F15 F16 F17 R17 H04 P09
+@smthrs/platform-browser,Release,packages/smithers/flows/platform-browser/package.json,6,P01 P02 P03 P22
+@smthrs/platform-bun,Release,packages/smithers/flows/platform-bun/package.json,4,P04
+@smthrs/platform-cloudflare,Release,packages/smithers/flows/platform-cloudflare/package.json,1,P05
+@smthrs/platform-node,Release,packages/smithers/flows/platform-node/package.json,13,P04 P23
+@smthrs/run-store,Release,packages/smithers/flows/run-store/package.json,9,H01 H16
+@smthrs/sandbox,Release,packages/smithers/flows/sandbox/package.json,29,P06 P07 P08
+@smthrs/secrets,Workspace,packages/smithers/flows/secrets/package.json,1,P12
+@smthrs/step-cache,Release,packages/smithers/flows/step-cache/package.json,8,H04 H05
+@smthrs/sync,Release,packages/smithers/flows/sync/package.json,25,S01 S02 S03 S15
+@smthrs/time-travel,Release,packages/smithers/flows/time-travel/package.json,11,H06 H07 H08
+@smthrs/gateway,Release,packages/smithers/gateway/package.json,16,H03 S04 S05
+@smthrs/mcp,Release,packages/smithers/mcp/package.json,6,A18
+@smthrs/migrate,Release,packages/smithers/migrate/package.json,30,S13
+@smthrs/notifications,Release,packages/smithers/notifications/package.json,11,R20 H14
+@smthrs/cli,Release,packages/smithers/package.json,68,B01 B02 B03 B04 B05 B06
+@smthrs/ui,Workspace,packages/smithers/ui/package.json,24,S09 S10 S11 S12
+@smthrs/repo-view,Workspace,packages/smithers/ui/repo-view/package.json,2,S11
+@smthrs/terminal-frame,Workspace,packages/smithers/ui/terminal-frame/package.json,1,S12
+@smthrs/ui-css,Workspace,packages/smithers/ui/ui-css/package.json,1,S09
+@smthrs/ui-styleguide,Workspace,packages/smithers/ui/ui-styleguide/package.json,1,S09
+@smthrs/views,Release,packages/smithers/ui/views/package.json,1,S08
+smthrs,Release,packages/smthrs-deprecation/package.json,1,B01
+@smthrs/testing,Release,packages/testing/package.json,36,E07 E08 E09

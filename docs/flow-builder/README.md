@@ -12,6 +12,7 @@ This is the product direction from December 19–20, 2026. It applies to [Smithe
 | What should the user see during execution? | [Canvas and interaction states](design.md) |
 | How do we find and recommend useful workflows? | [Pattern research and selection](catalog-research.md) |
 | What should each connector do and how do we check it? | [Fifty connector specifications](connectors.md) |
+| Which Smithers features are available in Flows? | [Feature map and recommendations](feature-map/README.md) |
 | What can I try today? | [Editor and agent guide](../../apps/mvp/docs/features/patterns-studio.md) and [installed example guide](../../apps/mvp/docs/features/flows-live-host.md) |
 | Where did the options come from? | [Prior research](research.md) and [decision history](decisions.md) |
 
