@@ -484,8 +484,11 @@ export function githubWorkflow(
     (timeoutStep !== undefined && (activity !== "completed" || !steps.includes(timeoutStep))) ||
     !positive(activityLimit) || activityLimit > 5 || (!activity && activityLimit !== 1) ||
     (config.requiredJobs !== undefined &&
-      (activity !== undefined || !required.size || required.size > 50 || required.size !== config.requiredJobs.length)) ||
-    [...steps, ...names, ...required].some((s) => typeof s !== "string" || !s.trim() || !/^[\w .(),%/+-]{1,64}$/.test(s))
+      (activity !== undefined || !required.size || required.size > 50 ||
+        required.size !== config.requiredJobs.length)) ||
+    [...steps, ...names, ...required].some((s) =>
+      typeof s !== "string" || !s.trim() || !/^[\w .(),%/+-]{1,64}$/.test(s)
+    )
   ) throw new TypeError("Invalid workflow selector")
   const repo = "https://github.com/" + repository
   const base = "https://api.github.com/repos/" + repository
