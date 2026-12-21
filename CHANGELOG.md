@@ -31,7 +31,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-374 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+375 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -108,6 +108,7 @@ a sanitized failure message when one is available.
 
 ### ⚡ Performance
 
+- **build:** avoid redundant directory creation on each cache download ([285ba5dae6](https://github.com/smithersai/smithers/commit/285ba5dae61b45ba91920eac5c90e358a91d4582))
 - **patterns-site:** emit bounded Smithers loops for nested repeats ([afde1e700f](https://github.com/smithersai/smithers/commit/afde1e700f8599346fc09e89d082c3d7c303f36c))
 - **build:** stop scanning for environment names once all are retained ([fdc32a7fef](https://github.com/smithersai/smithers/commit/fdc32a7fef60f1504654e65214c476cdf26f8e38))
 - **build:** bound parallel cache accounting and clean up only failed writes ([5037a3cad7](https://github.com/smithersai/smithers/commit/5037a3cad7f22766c22ffda33fe7c5f6670ed051))
