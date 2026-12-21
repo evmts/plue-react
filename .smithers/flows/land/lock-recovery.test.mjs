@@ -222,7 +222,19 @@ test("a live heartbeat process which never becomes ready respects admission and 
   const { directory, acquire, lock } = fixture(t)
   const program = join(directory, "stalled.mjs")
   writeFileSync(program, "process.on('message',()=>{}); process.send('stalled');")
-  await assert.rejects(acquire({ timeoutMs: 100, heartbeatProgram: program }), /heartbeat.*timed out/i)
+  // Give the Python rename helper time to start on a busy runner. Only the
+  // stalled heartbeat should face the last 100 ms of the admission deadline.
+  const timeoutMs = 5000
+  let clock = Date.now()
+  let spawned = false
+  await assert.rejects(acquire({
+    timeoutMs, heartbeatProgram: program, now: () => clock,
+    onEvent({ stage }) {
+      if (stage === "legacy-created") clock += timeoutMs - 100
+      if (stage === "heartbeat-spawned") spawned = true
+    }
+  }), /heartbeat.*timed out/i)
+  assert.equal(spawned, true)
   assert.equal(existsSync(lock), false)
   const controller = new AbortController()
   const pending = acquire({ timeoutMs: 5000, signal: controller.signal, heartbeatProgram: program,
