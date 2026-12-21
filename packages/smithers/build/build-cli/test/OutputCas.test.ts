@@ -37,6 +37,21 @@ const storeIndex = async (cas: string, index: unknown) => {
 }
 
 describe("bounded output CAS", () => {
+  it("initializes a missing store for parallel first writes and refuses a file in its place", async () => {
+    const root = await fresh()
+    const cas = Path.join(root, "nested", "cas")
+    const bytes = [Buffer.from("first"), Buffer.from("second")]
+    await Promise.all(bytes.map((body) => writeBlob(cas, hash(body), body)))
+    expect((await Fs.readdir(cas)).sort()).toEqual(bytes.map(hash).sort())
+    for (const body of bytes) expect(await readBlob(cas, hash(body))).toEqual(body)
+
+    const blocked = Path.join(root, "file")
+    const body = Buffer.from("preserved")
+    await Fs.writeFile(blocked, body)
+    await expect(writeBlob(blocked, hash(body), body)).rejects.toThrow()
+    expect(await Fs.readFile(blocked)).toEqual(body)
+  })
+
   it("verifies content, rejects non-files and symlinks, and heals corrupt blobs atomically", async () => {
     const cas = await fresh(), bytes = Buffer.from("hello"), digest = hash(bytes)
     expect(await hasFile(cas, digest)).toBe(false)

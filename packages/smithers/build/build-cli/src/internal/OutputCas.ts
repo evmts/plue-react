@@ -13,7 +13,7 @@ import { createHash, randomUUID } from "node:crypto"
 import * as NodeFs from "node:fs"
 import * as Fs from "node:fs/promises"
 import * as Path from "node:path"
-import { optionalOpenFlag } from "./Fs.ts"
+import { errorCode, optionalOpenFlag } from "./Fs.ts"
 
 /** The protocol's per-artifact ceiling, also the fixed chunk size.
  * @category artifacts
@@ -178,7 +178,13 @@ const publishBlob = async (
   rename = Fs.rename
 ): Promise<void> => {
   const temporary = Path.join(cas, digest + ".tmp-" + randomUUID())
-  const handle = await Fs.open(temporary, "wx", 0o600)
+  // A restore already created and checked the CAS directory. Avoid a recursive
+  // mkdir per blob, but let a first writer initialize a missing store.
+  const handle = await Fs.open(temporary, "wx", 0o600).catch(async (cause: unknown) => {
+    if (errorCode(cause) !== "ENOENT") throw cause
+    await Fs.mkdir(cas, { recursive: true })
+    return Fs.open(temporary, "wx", 0o600)
+  })
   let published = false
   try {
     try {
@@ -218,7 +224,6 @@ export const writeBlob = async (
   if (!hex.test(digest) || bytes.byteLength > chunkBytes || hash(bytes) !== digest) {
     throw new CasArtifactInvalid({ message: "CAS artifact failed verification" })
   }
-  await Fs.mkdir(cas, { recursive: true })
   await publishBlob(cas, digest, bytes.byteLength, (handle) => handle.writeFile(bytes), signal, rename)
 }
 
