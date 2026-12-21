@@ -31,10 +31,11 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-385 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+386 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **evidence:** explain conflicting checks in the first line of each state answer ([d08a9b0e58](https://github.com/smithersai/smithers/commit/d08a9b0e58298e4cf0782d917353297f3bffd308))
 - **patterns-site:** add a nightly Dreaming recipe with reviewed memory updates ([da84c3a861](https://github.com/smithersai/smithers/commit/da84c3a8615a821d71275cf4dd476a85d7c960bf))
 - **patterns-site:** inject run transports and trace host-reported cache hits ([5b5066cbbf](https://github.com/smithersai/smithers/commit/5b5066cbbf2ff2f739e08e37b3eacb15ae4591ed))
 - **patterns-site:** pick connector actions and recheck live access on resume ([b460e3377b](https://github.com/smithersai/smithers/commit/b460e3377bde49be7ecfc87a2193e8b740500f96))
