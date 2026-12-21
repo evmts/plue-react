@@ -8,7 +8,7 @@ import { Action, type FlowRuntime, Interpreter, Poll, Sleep } from "@smthrs/flow
 import type { Journal } from "@smthrs/journal"
 import * as Evaluator from "@smthrs/model/Evaluator"
 import { Node } from "@smthrs/plan"
-import { Cause, Effect, FiberMap, Layer, Metric, Option, Schema, Scope, Semaphore } from "effect"
+import { Cause, Effect, Fiber, FiberMap, Layer, Metric, Option, Schema, Scope, Semaphore } from "effect"
 import type * as EffectDigest from "effect/crypto/Digest"
 import type * as SecureRandom from "effect/crypto/SecureRandom"
 import { randomUUID } from "node:crypto"
@@ -60,7 +60,8 @@ export const executionId = `smithers-health-discovery-${Node.functionIdentity(Di
  * @private
  */
 const prepare = (
-  registry: Health.Registry
+  registry: Health.Registry,
+  registrations?: Scope.Scope
 ): Effect.Effect<
   Effect.Effect<never>,
   never,
@@ -122,6 +123,15 @@ const prepare = (
       yield* Metric.update(activeSubjects, yield* FiberMap.size(active))
       return admitted
     })
+    // The native engine can drain another durable timer after observation
+    // stops. Keep its handler registered but tie every scan to the probes'
+    // lifetime, so it cannot read control or prune after they close.
+    const observe = <A, E, R>(check: Effect.Effect<A, E, R>) =>
+      registrations === undefined ? check : Effect.acquireUseRelease(
+        Effect.forkIn(check, probes),
+        Fiber.join,
+        Fiber.interrupt
+      )
     const layer = Interpreter.layerWithImplementations(
       Discovery,
       Layer.mergeAll(
@@ -147,7 +157,8 @@ const prepare = (
                       })
                   )
                 )
-            )
+            ),
+            observe
           )
         ),
         Poll.layer,
@@ -156,7 +167,8 @@ const prepare = (
     )
     // A stable identity per plan resumes the poll after a host crash. A UUID here
     // would leave another perpetual lineage for every interrupted host.
-    const services = yield* Layer.build(layer)
+    const services =
+      yield* (registrations === undefined ? Layer.build(layer) : Layer.buildWithScope(layer, registrations))
     const context = yield* Effect.context<FlowRuntime.FlowRuntime | (EffectDigest.Digest | SecureRandom.SecureRandom)>()
     // Probe teardown can await external resources. Keep the discovery handler
     // registered until those probes stop, so a due timer cannot become an
@@ -188,10 +200,10 @@ export const watch = (registry: Health.Registry) => prepare(registry).pipe(Effec
  * @since 1.0.0
  * @private
  */
-export const start = (config?: Health.HealthConfig) =>
+export const start = (config?: Health.HealthConfig, registrations?: Scope.Scope) =>
   Effect.gen(function*() {
     const evaluator = yield* Evaluator.Evaluator
     const registry = yield* Effect.sync(() => Health.makeRegistry(config, "run", evaluator))
-    const observe = yield* prepare(registry)
+    const observe = yield* prepare(registry, registrations)
     yield* Effect.forkScoped(observe)
   })

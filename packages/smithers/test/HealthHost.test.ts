@@ -90,6 +90,65 @@ describe("native health producer lifetime", () => {
     }
   )
 
+  it("keeps a due discovery wake registered after observation stops until the engine closes", async () => {
+    const warnings: Array<unknown> = []
+    const logger = Logger.make((record) => {
+      if (record.logLevel === "Warn") warnings.push(record.message)
+    })
+    const engine = EngineStore.layer({
+      owner: { hostId: "health-drain" },
+      journalSource: "health-drain"
+    }).pipe(
+      Layer.provideMerge(TestStores.layerAt(":memory:")),
+      Layer.provide(StepBoundary.layerUnsupported),
+      Layer.provideMerge(NodeCrypto.layer),
+      Layer.provide(NodeJj.layerAt(process.cwd()))
+    )
+    await Effect.runPromise(
+      Effect.gen(function*() {
+        const registrations = yield* Scope.fork(yield* Scope.Scope, "sequential")
+        const services = yield* Layer.build(engine)
+        const runs = Context.get(services, RunStore.RunStore)
+        const control = yield* Control.Control
+        let scans = 0
+        const observed: Control.Service = {
+          ...control,
+          list: (request) => {
+            scans++
+            return control.list(request)
+          }
+        }
+        const observers = yield* Scope.fork(yield* Scope.Scope, "sequential")
+        yield* HealthHost.start(undefined, registrations).pipe(
+          Effect.provideService(FlowRuntime.FlowRuntime, Context.get(services, FlowRuntime.FlowRuntime)),
+          Effect.provideService(Control.Control, observed),
+          Effect.provide(ScriptedJudge.layer),
+          Scope.provide(observers)
+        )
+        yield* TestDatabase.until(
+          runs.lineage(HealthHost.executionId).pipe(
+            Effect.map((lineage) => lineage.some((run) => run.status === "suspended"))
+          )
+        )
+        expect(scans).toBeGreaterThan(0)
+        yield* Scope.close(observers, Exit.void)
+        const stopped = scans
+        // The engine owns its durable timer and still drains wakes after the
+        // host's observers stop. It must not access the closed control service.
+        yield* TestClock.adjust(5_500)
+        expect(scans).toBe(stopped)
+        const lineage = yield* runs.lineage(HealthHost.executionId)
+        expect(lineage.filter((row) => row.status !== "completed").map((row) => row.status)).toEqual(["suspended"])
+      }).pipe(
+        Effect.provide(testLayer),
+        Effect.provide(Logger.layer([logger])),
+        Effect.provide(TestClock.layer()),
+        Effect.scoped
+      )
+    )
+    expect(warnings).toEqual([])
+  })
+
   it("keeps discovery registered while slow probes close", async () => {
     const warnings: unknown[] = []
     const logger = Logger.make((record) => {

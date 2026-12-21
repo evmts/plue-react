@@ -93,7 +93,35 @@ describe.skipIf(process.platform === "win32")("execution environments over real 
       `#!/bin/sh\nset -eu\ntest "$1" = tui\nprintf '%s\\n%s\\n' "$HOME" "$PWD" > "$HOME/tui-executed"\n`,
       { mode: 0o700 }
     )
-    server = spawn("/usr/sbin/sshd", ["-D", "-e", "-f", join(root, "sshd_config")], {
+    const daemon = ["/usr/sbin/sshd", "-D", "-e", "-f", join(root, "sshd_config")]
+    if (process.platform === "linux") {
+      const gid = userInfo().gid
+      const map = (await readFile("/proc/self/gid_map", "utf8")).trim().split(/\s+/)
+      if (map.length === 3 && Number(map[0]) === gid && map[2] === "1") {
+        // The Linux test runner maps just our group. sshd cannot chown a PTY to the
+        // host's unmapped tty group. Give only this fixture a private /dev and
+        // group file so OpenSSH uses the caller's primary group for the PTY.
+        const groups = join(root, "groups")
+        await writeFile(groups, `fixture:x:${gid}:\n`)
+        daemon.unshift(
+          "bwrap",
+          "--ro-bind",
+          "/",
+          "/",
+          "--dev",
+          "/dev",
+          "--bind",
+          root,
+          root,
+          "--ro-bind",
+          groups,
+          "/etc/group",
+          "--die-with-parent",
+          "--"
+        )
+      }
+    }
+    server = spawn(daemon[0]!, daemon.slice(1), {
       stdio: ["ignore", "ignore", "pipe"]
     })
     children.push(server)
@@ -338,7 +366,12 @@ writeFileSync(${
     expect(
       await Promise.all(
         [false, true].map((terminal) =>
-          Environments.run(profile, ["sh", "-c", "sleep 16; exit 37"], source, { terminal })
+          Environments.run(
+            profile,
+            ["sh", "-c", `${terminal ? "" : "! "}test -t 0 || exit 38; sleep 16; exit 37`],
+            source,
+            { terminal }
+          )
         )
       )
     ).toEqual([37, 37])

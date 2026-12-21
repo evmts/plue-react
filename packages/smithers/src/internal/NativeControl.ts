@@ -2426,7 +2426,7 @@ export const make = (
     // The executor carries the engine's flow runtime beside the port, and Control
     // hands it on so a host can run its own flows, such as the trigger
     // scheduler's tick lineage, on the same engine.
-    return LocalControl.layer<FlowRuntime.FlowRuntime | Retention.Retention>(
+    const control = LocalControl.layer<FlowRuntime.FlowRuntime | Retention.Retention>(
       registry,
       engine,
       layerExecutor(registry, engine, root, {
@@ -2449,16 +2449,26 @@ export const make = (
       }),
       decorateNotifications,
       config.startsRuns !== false
-    ).pipe(Layer.tap((context) =>
-      config.remote !== undefined ? Effect.void : HealthHost.start(config.health).pipe(
-        Effect.provide(evaluatorFor(process.env, config.evaluator, config.startsRuns)),
-        Effect.provideService(Control.Control, Context.get(context, Control.Control)),
-        Effect.provide(engine.journal),
-        Effect.provideService(FlowRuntime.FlowRuntime, Context.getUnsafe(context, FlowRuntime.FlowRuntime)),
-        Effect.provideService(Retention.Retention, Context.getUnsafe(context, Retention.Retention)),
-        Effect.provide(native.crypto)
+    )
+    if (config.remote !== undefined) return control
+    // Acquire the registration scope before control so the engine and its
+    // timers stop before the discovery handler is removed.
+    return Layer.unwrap(
+      Effect.map(
+        Scope.Scope,
+        (registrations) =>
+          control.pipe(Layer.tap((context) =>
+            HealthHost.start(config.health, registrations).pipe(
+              Effect.provide(evaluatorFor(process.env, config.evaluator, config.startsRuns)),
+              Effect.provideService(Control.Control, Context.get(context, Control.Control)),
+              Effect.provide(engine.journal),
+              Effect.provideService(FlowRuntime.FlowRuntime, Context.getUnsafe(context, FlowRuntime.FlowRuntime)),
+              Effect.provideService(Retention.Retention, Context.getUnsafe(context, Retention.Retention)),
+              Effect.provide(native.crypto)
+            )
+          ))
       )
-    ))
+    )
   }
   const layerControl = (
     config: Application.Config,

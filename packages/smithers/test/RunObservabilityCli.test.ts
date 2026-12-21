@@ -130,8 +130,13 @@ const controlRun = (root: string) => {
     db.close()
   }
 }
-const until = async <A>(read: () => A | undefined, diagnostic: () => string = () => ""): Promise<A> => {
-  for (let attempt = 0; attempt < 800; attempt++) {
+const until = async <A>(
+  timeoutMs: number,
+  read: () => A | undefined,
+  diagnostic: () => string = () => ""
+): Promise<A> => {
+  const deadline = performance.now() + timeoutMs
+  while (performance.now() < deadline) {
     const result = read()
     if (result !== undefined) return result
     await new Promise((resolve) => setTimeout(resolve, 25))
@@ -219,7 +224,12 @@ describe("runs show and runs logs on a live parent run", { timeout: 180_000 }, (
       runner = command(root, ["flow", "start", "parent", "--data", JSON.stringify({ marker }), "--wait"])
       mark("await child")
       const runId = await Promise.race([
-        until(() => existsSync(marker) ? controlRun(root)?.run_id : undefined, () => JSON.stringify(runner!.output())),
+        // A cold start loads the CLI and compiles both flows before the child writes its marker.
+        until(
+          60_000,
+          () => existsSync(marker) ? controlRun(root)?.run_id : undefined,
+          () => JSON.stringify(runner!.output())
+        ),
         runner.finished.then((result) => {
           throw new Error(`Flow start exited ${result.code} before its child: ${result.stdout}${result.stderr}`)
         })
@@ -276,7 +286,7 @@ describe("runs show and runs logs on a live parent run", { timeout: 180_000 }, (
       const cancelled = await command(root, ["runs", "cancel", runId]).finished
       expect(cancelled.code, cancelled.stdout + cancelled.stderr).toBe(0)
       mark("await cancelled row")
-      await until(() => controlRun(root)?.status === "cancelled" ? true : undefined)
+      await until(20_000, () => controlRun(root)?.status === "cancelled" ? true : undefined)
       mark("await launcher close")
       await runner.finished
       mark("show cancelled run")

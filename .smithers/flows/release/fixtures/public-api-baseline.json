@@ -2616,7 +2616,7 @@
         "internal/ExecutionSnapshotRoots.d.ts": "3b325e28e2183a821014dee02daaa788b5bb6b315b62cc49f7339a3471d99e97",
         "internal/Failure.d.ts": "591aa5672ce0f68a0b7a387c7c0e2c2904f064e3385b5e0baeb01bb1f15752c5",
         "internal/FeaturedFlows.d.ts": "fa289bcab7c93da2c38075b89bac3942884ded3b9208f0acf7ee82b235a2d491",
-        "internal/HealthHost.d.ts": "70651133fce07a773bde54cfc558f1bd1a47cef42e5f63312201cb2486745203",
+        "internal/HealthHost.d.ts": "8226e4b6a93c65a035335db527fd48498964ae0c66117ba65d742d0aa56d83b5",
         "internal/HostFiles.d.ts": "358eb53b8f8c06896cad0479218eb421c91692fd70b1178898e376d2f1583b2a",
         "internal/HostLanguageServers.d.ts": "04b1411f59e0b9e233218ca48b8d9c4fc1f89a6c690b5dbae0f90347e254a223",
         "internal/LocalControl.d.ts": "69b427955b09e537e464fa5dd41fe8d4558f8c2cb4a836c164d3bfc2a492ccb3",

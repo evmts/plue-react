@@ -24,18 +24,15 @@ parentPort.postMessage(Boolean(globalThis[Symbol.for("smthrs/effect-resolution-i
     await writeFile(
       join(directory, "main.mjs"),
       `import { execFile } from "node:child_process";
+import { once } from "node:events";
 import { promisify } from "node:util";
 import { Worker } from "node:worker_threads";
 import { transformSync } from ${JSON.stringify(esbuild)};
 const installed = () => Boolean(globalThis[Symbol.for("smthrs/effect-resolution-installed")]);
 const worker = new Worker(new URL("./worker.mjs", import.meta.url), { execArgv: [] });
-const workerInstalled = await new Promise((resolve, reject) => {
-  worker.once("message", resolve);
-  worker.once("error", reject);
-});
-await new Promise((resolve, reject) => {
-  worker.once("exit", code => code === 0 ? resolve() : reject(Error("worker failed")));
-});
+// A delayed event loop can deliver both events before the first await resumes.
+const [[workerInstalled], [code]] = await Promise.all([once(worker, "message"), once(worker, "exit")]);
+if (code !== 0) throw Error("worker failed");
 const child = await promisify(execFile)(process.execPath, ["-e",
   "console.log(Boolean(globalThis[Symbol.for('smthrs/effect-resolution-installed')]))"
 ], { env: process.env });
