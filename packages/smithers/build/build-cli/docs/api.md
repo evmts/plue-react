@@ -1,6 +1,6 @@
 ---
 title: "API reference"
-description: "Every export of @smthrs/build-cli: the CLI constructors, the process entry, the install adapter, and the sixteen namespaces the root barrel re-exports, with signatures."
+description: "Every export of @smthrs/build-cli: the CLI constructors, the process entry, the install adapter, and the seventeen namespaces the root barrel re-exports, with signatures."
 ---
 
 ```ts
@@ -22,8 +22,8 @@ a host embedding the CLI drives it directly.
 workspace derivation manifest at `.smithers/nix.json`.
 
 Several names repeat across modules and mean different things. `GateRunner`,
-`LabelResolver`, `CheckEntry`, `ErrorCode`, and `make` each exist in more than
-one module. Always qualify them by module.
+`LabelResolver`, `CheckEntry`, `ErrorCode`, `Plan`, and `make` each exist in
+more than one module. Always qualify them by module.
 
 Effect types appear throughout. A `Layer` provides a service and an `Effect`
 is the deferred computation a runtime executes.
@@ -278,6 +278,52 @@ target declares none.
 aggregate layer attaches stdin listeners, and acquiring it in sixteen
 concurrent flow runtimes produced leak warnings during ordinary CI even though
 no target reads a terminal.
+
+## Build
+
+Headless build sessions for trusted workspaces, from `@smthrs/build-cli` or
+`@smthrs/build-cli/Build`.
+
+| Export              | Signature                                                                                                                                                     | What it is                                                                                       |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `open`              | `(config: RuntimeConfig & { readonly workspace: string }) => Session`                                                                                         | Opens a session that resolves `workspace` once and re-plans the current tree on each request.    |
+| `Session`           | `{ readonly plan: (request: Request) => Promise<Plan>; readonly run: (request: Request) => Promise<Execution.Receipt>; readonly close: () => Promise<void> }` | One trusted checkout running at most one active request at a time.                               |
+| `Request`           | `Omit<CiFlags, "plan" \| "workspace" \| "cache"> & { targets; cache?; signal?; onEvent? }`                                                                    | Target patterns, execution flags, cache toggle (defaults to `true`), signal, and event sink.     |
+| `Plan`              | `Execution.Plan & Pick<CiPlan, "remote">`                                                                                                                     | Portable plan describing selected targets, plus optional `remote` placement details.             |
+| `Event`             | `"begin" \| "started" \| "finished" \| "summary"` union                                                                                                       | Typed progress emitted to `onEvent`, ending with the same `Execution.Receipt` returned by `run`. |
+| `withRequestTiming` | `<A>(run: () => A, clocks?: Clocks) => A`                                                                                                                     | Isolates per-request `start` and `plan` timing from host uptime and other embedded commands.     |
+
+```ts
+import * as Build from "@smthrs/build-cli/Build"
+
+const session = Build.open({ workspace: process.cwd() })
+try {
+  const targets = ["//:test"]
+  const plan = await session.plan({ targets })
+  console.log(plan.roots)
+  const receipt = await session.run({
+    targets,
+    onEvent(event) {
+      if (event.type === "finished") console.log(event.label, event.status, event.durationMs)
+    }
+  })
+  if (!receipt.ok) process.exitCode = 1
+} finally {
+  await session.close()
+}
+```
+
+A session executes one request at a time and re-plans the workspace on every
+`plan` or `run` call. Calling `plan` builds the target plan without executing
+targets, while still evaluating trusted workspace declarations, running host
+probes, and updating plan cache metadata. A returned plan carries no execution
+authority. Passing an `AbortSignal` via host config or `request.signal` cancels
+the active request. Calling `close()` aborts active work and waits for executor
+cleanup before resolving. A failed target resolves to a receipt with
+`ok: false`. Concurrent requests, empty `targets`, caller cancellation, and
+requests after `close()` reject. Invalid or concurrent requests reject with a
+tagged error whose `_tag` is `smithers-build/BuildRequestRefused`. Both `plan`
+and `run` wrap execution with `withRequestTiming`.
 
 ## Planner
 
