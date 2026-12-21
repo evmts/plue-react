@@ -56032,6 +56032,10 @@
       },
       {
         "kind": "file",
+        "path": "apps/mvp/docs/features/patterns-studio.md"
+      },
+      {
+        "kind": "file",
         "path": "apps/tui/README.md"
       },
       {
