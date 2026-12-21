@@ -864,19 +864,21 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
 #run-inbox { margin-left: auto; color: var(--ink) }
 .node.blocked[data-status=waiting]::after { content: "Blocked" }
 
-.lines .live-issue { color: var(--accent) }
+.lines .live-issue { color: var(--muted) }
 .setup-live { display: none; position: absolute; right: 20px; bottom: 20px; font-size: 12px }
-#world:has(.live-issue) ~ .setup-live { display: inline-flex }
-#world:has(.live-issue) ~ #count { right: 126px }
+#world:has([data-live-issue]) ~ .setup-live { display: inline-flex }
+#world:has([data-live-issue]) ~ #count { right: 192px }
 body:has(#playback[open]) #canvas .setup-live { display: none }
 @media (max-width: 600px) {
-  .setup-live { right: 12px; bottom: 12px }
-  #world:has(.live-issue) ~ #count { display: none }
+  .setup-live { right: 12px; bottom: 12px; padding-inline: 7px }
+  #world:has([data-live-issue]) ~ #count { display: none }
 }
 .provider-setup { width: 480px; overflow-wrap: anywhere }
-.provider-setup section { padding: 16px 0; border-bottom: 1px solid var(--line) }
+.provider-setup section { display: grid; gap: 9px; grid-template-columns: minmax(0, 1fr); padding: 16px 0; border-bottom: 1px solid var(--line) }
+.provider-setup label:not(.check) { display: grid; gap: 5px; font-size: 13px; font-weight: 550 }
+.provider-setup section .btn { justify-self: start }
 .provider-setup select { min-width: 0; max-width: 100% }
-.provider-setup .btn { margin-top: 12px }
+.provider-setup > .btn { margin-top: 16px }
 .lines .assigned { display: grid; color: var(--accent) }
 .assigned span { grid-area: 1 / 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .assigned span:not(:first-child) { opacity: 0 }

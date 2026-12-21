@@ -2350,8 +2350,11 @@ test("Inbox on mobile preserves the installed review and records only the valida
 
 test("Live needs setup before starting and dry runs stay available", async t => {
   const page = await open(t, 390)
-  assert.match(await page.innerText("#world"), /Live · Choose a provider/)
+  assert.deepEqual(await page.locator("#world .live-issue").allTextContents(), ["Connect GitHub"])
+  assert.match(await page.innerText(".setup-live"), /4 steps/)
   await page.click(".setup-live")
+  assert.equal(await page.locator(".provider-setup select").count(), 0)
+  assert.match(await page.innerText(".provider-setup"), /No agents connected · 4 steps/)
   await page.getByRole("button", { name: "Close setup" }).click()
   await action(page, "play")
   await page.click("[data-run-mode=providers]")
@@ -2387,7 +2390,7 @@ test("Setup gates Live, then routes each model step to its assigned host and rep
   await action(page, "assign")
   const select = (key, value = "0") => page.selectOption(`[data-setting="${key}"]`, value)
   await page.check('[data-setting="account"]')
-  await page.getByText("Connect GitHub", { exact: true }).click()
+  await page.getByRole("button", { name: "Connect GitHub", exact: true }).click()
   assert.equal(await page.evaluate(() => window.connected), true)
   await select("app")
   await select("repo")

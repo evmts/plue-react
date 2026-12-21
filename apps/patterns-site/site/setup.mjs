@@ -124,6 +124,10 @@ export function openSetup(flow, changed, focusStep) {
       return section
     }
     function field(parent, key, name, entries, selected, update, empty = "Choose…") {
+      if (!entries.length) {
+        add(parent, "p", name + " · Unavailable", "muted")
+        return
+      }
       const label = add(parent, "label", name)
       const select = add(label, "select", "")
       select.dataset.setting = key
@@ -165,7 +169,7 @@ export function openSetup(flow, changed, focusStep) {
       const gh = group("GitHub App")
       const pick = state.github
       const app = available.installations.find(item => item.id === pick?.installation && item.revision === pick.revision)
-      if (!available.installations.length) add(gh, "p", state.account ? "App not installed" : "Connect a host to check access")
+      if (!available.installations.length) add(gh, "p", state.account ? "App not installed" : "Connect a host to check access", "muted")
       else field(gh, "app", "Installation", available.installations, app?.id, entry => {
         state.github = entry && { installation: entry.id, revision: entry.revision }
       })
@@ -175,8 +179,8 @@ export function openSetup(flow, changed, focusStep) {
         add(gh, "p", "Webhook · " + (app.webhooks.active ? app.webhooks.events.join(", ") || "No events" : "Inactive"))
       }
       const issues = need.github.webhooks ? check.github.webhooks.issues : check.github.manual.issues
-      for (const issue of issues) add(gh, "p", reason(issue), "muted")
-      if (need.github.event) add(gh, "p", "Trigger · " + need.github.event + " · " +
+      if (available.installations.length) for (const issue of issues) add(gh, "p", reason(issue), "muted")
+      if (app && need.github.event) add(gh, "p", "Trigger · " + need.github.event + " · " +
         (check.github.webhooks.ready ? "Webhook ready" : "Needs setup") + ". Manual runs do not need webhooks.", "muted")
       connect(gh, "Connect GitHub", "connectGitHub")
     }
@@ -198,21 +202,26 @@ export function openSetup(flow, changed, focusStep) {
     }
     if (need.agents.length) {
       const section = group("Default agent")
-      agentFields(section, "default", state.default, pick => { state.default = pick })
-      if (!available.agents.length) add(section, "p", "No agents connected", "muted")
+      if (available.agents.length) agentFields(section, "default", state.default, pick => { state.default = pick })
+      else add(section, "p", "No agents connected · " + stepCount(need.agents.length), "muted")
       connect(section, "Connect agent", "connectAgent")
     }
     for (const { at, step } of rows) {
       const tool = available.tools.find(item => item.at === at)
-      if (!tool && !need.agents.includes(at)) continue
+      if (!tool && (!available.agents.length || !need.agents.includes(at))) continue
       const section = group(at + " · " + step.name)
       if (tool) {
         const current = state.tools.get(step)
         const provider = tool.providers.find(item => item.id === current?.provider && item.revision === current.revision)
-        field(section, at, tool.role || "Tool", tool.providers.filter(item => item.id !== HOST), provider?.id, item => {
-          if (!item || item.id === HOST) state.tools.delete(step)
+        const entries = tool.providers.filter(item => item.id !== HOST)
+        const host = tool.providers.some(item => item.id === HOST)
+        if (!entries.length && host) {
+          add(section, "p", (tool.role || "Tool") + " · Host", "muted")
+          if (current) button(section, "Use host", () => { state.tools.delete(step); render() })
+        } else field(section, at, tool.role || "Tool", entries, provider?.id, item => {
+          if (!item) state.tools.delete(step)
           else state.tools.set(step, { role: tool.role, provider: item.id, revision: item.revision })
-        }, tool.providers.some(item => item.id === HOST) ? "Host" : "Choose provider")
+        }, host ? "Host" : "Choose provider")
       } else {
         agentFields(section, at, state.steps.get(step), pick => {
           if (pick) state.steps.set(step, pick)
@@ -230,23 +239,28 @@ export function openSetup(flow, changed, focusStep) {
   if (atStep) dialog.querySelector('[data-setting="' + atStep + '"]')?.focus()
 }
 
+const stepCount = count => count + (count === 1 ? " step" : " steps")
+
 export function decorate(flow, nodes, world, original = step => step) {
   const { state, check } = snapshot(flow)
   const steps = new Map(outline(flow).map(({ at, step }) => [at, step]))
   const missing = new Map()
   for (const issue of check.issues) {
     const step = steps.get(issue.at) ?? flow.trigger
-    missing.set(original(step), reason(issue))
+    missing.set(original(step), issue)
   }
   const canvas = world.parentElement
-  if (!canvas.querySelector(".setup-live")) {
-    const button = document.createElement("button")
+  let button = canvas.querySelector(".setup-live")
+  if (!button) {
+    button = document.createElement("button")
     button.className = "btn setup-live"
     button.dataset.action = "setup"
-    button.textContent = "Set up Live"
     button.title = "Sample and dry runs work without setup."
     canvas.append(button)
   }
+  const pending = check.issues.filter(issue => steps.has(issue.at)).length
+  button.textContent = "Set up Live" + (pending ? " · " + stepCount(pending) : "")
+  const unassigned = new Set(check.agents.filter(agent => agent.state === "unbound").map(agent => agent.at))
   const picks = new Map(check.agents.map(({ at }) => {
     const step = steps.get(at)
     return [original(step), state.steps.get(step) ?? state.default]
@@ -254,12 +268,18 @@ export function decorate(flow, nodes, world, original = step => step) {
   for (const node of world.querySelectorAll("[data-node]")) {
     const step = nodes[node.dataset.node]?.step
     if (missing.has(step)) {
-      const label = "Live · " + missing.get(step)
+      const issue = missing.get(step)
+      const label = "Live · " + reason(issue)
+      node.dataset.liveIssue = issue.code
       node.title += " · " + label
       node.setAttribute("aria-description", label)
+      // Show shared setup once. Keep the specific reason on each block.
+      if (unassigned.has(issue.at) || issue.at === "account") continue
       const line = document.createElement("small")
       line.className = "live-issue"
-      line.textContent = label
+      line.textContent = issue.code === "installation-unselected" ? "Connect GitHub"
+        : issue.at.startsWith("github.") ? "GitHub · Needs setup"
+        : issue.code === "unbound" ? "Needs setup" : reason(issue)
       node.querySelector(".lines").append(line)
       continue
     }
