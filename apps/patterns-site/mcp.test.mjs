@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { LATEST_PROTOCOL_VERSION } from "./mcp.mjs"
-import { SessionCore } from "./session-core.mjs"
+import { SessionCore, flowRevision, isFlowWrite, parseToken } from "./session-core.mjs"
 import { handleRequest } from "./worker-handler.mjs"
 
 function createMemorySessionNamespace() {
@@ -403,6 +403,9 @@ test("reconnect replays offline agent edits until acknowledged and flags diverge
   assert.equal((await core.loadRecord()).flow.name, "Local draft")
   assert.equal((await reconnect(local)).syncFlow, undefined)
 
+  // The person kept their own draft, so the agent's earlier read no longer holds.
+  assert.equal((await agent("rename_workflow", { name: "Agent update" })).payload.code, "stale_flow")
+  assert.equal((await agent("get_studio_state", {})).payload.name, "Local draft")
   await agent("rename_workflow", { name: "Agent update" })
   const update = await reconnect(local)
   assert.equal(update.syncConflict, false)
@@ -420,6 +423,271 @@ test("reconnect replays offline agent edits until acknowledged and flags diverge
   assert.deepEqual((await core.loadRecord()).flow, local)
   await send({ type: "state", state: { flow: local, ui: { agent: { paused: false } } } })
   assert.equal((await agent("rename_workflow", { name: "Resumed" })).isError, false)
+})
+
+test("flow writes need a fresh read after a person's change, a rotated token or an unread draft", async () => {
+  const { namespace, sessions } = createMemorySessionNamespace()
+  const env = { PATTERNS_SESSIONS: namespace }
+  const { payload } = await callTool(env, "create_studio_session", { template: "blank" })
+  const { core } = sessions.get(payload.sessionId)
+  const browserToken = new URL(payload.studioUrl).hash.slice("#claim=".length)
+  const agent = (command, args = {}, token = payload.mcpToken) => callTool(env, command, args, { token })
+  const flowName = async () => (await core.loadRecord()).flow.name
+  const tab = { send() {} }
+  const frame = msg => core.handleSocketMessage(tab, JSON.stringify(msg))
+  const person = async (name, paused = false) => {
+    const record = await core.loadRecord()
+    await frame({
+      type: "state",
+      syncVersion: record.agentVersion,
+      state: { flow: { ...record.flow, name }, ui: { agent: { paused } } }
+    })
+  }
+  const refused = async (command, args, token) => {
+    const result = await agent(command, args, token)
+    assert.equal(result.isError, true, command)
+    assert.equal(result.payload.code, "stale_flow", command)
+    assert.match(result.payload.message, /get_studio_state/)
+  }
+  await frame({ type: "auth", token: browserToken, claim: true, state: { flow: payload.flow } })
+
+  // The agent seeded this session, so it has already seen the flow.
+  const first = await agent("rename_workflow", { name: "Agent draft" })
+  assert.equal(first.isError, false)
+  assert.equal(first.payload.revision, await flowRevision((await core.loadRecord()).flow))
+
+  await person("Person draft")
+  for (const [command, args] of [
+    ["rename_workflow", { name: "Overwrite" }],
+    ["add_block", { kind: "agent", name: "Extra" }],
+    ["set_workflow", { flow: payload.flow }],
+    ["create_workflow", { template: "review" }],
+    ["author_flow", { code: 'return flow("Evidence", ["Logs", "Tests"].map(name => block("agent", name)))', applyToStudio: true }],
+    ["ui_control", { action: "undo" }],
+    ["ui_control", { action: "redo" }]
+  ]) await refused(command, args)
+  const unknown = await rpc(env, {
+    jsonrpc: "2.0", id: 7, method: "resources/read", params: { uri: "patterns://session/unknown" }
+  }, { token: payload.mcpToken })
+  assert.equal(unknown.json.error.code, -32602)
+  await refused("rename_workflow", { name: "Overwrite" })
+  // A validation report does not show the agent the flow.
+  await agent("validate_workflow")
+  await refused("rename_workflow", { name: "Overwrite" })
+  assert.equal(await flowName(), "Person draft")
+
+  const fresh = await agent("get_studio_state")
+  assert.equal(fresh.payload.name, "Person draft")
+  const next = await agent("rename_workflow", { name: "Agent again", expectedRevision: fresh.payload.revision })
+  assert.equal(next.isError, false)
+  assert.notEqual(next.payload.revision, fresh.payload.revision)
+  // A second client that still holds the earlier revision cannot write over it.
+  await refused("rename_workflow", { name: "Older client", expectedRevision: fresh.payload.revision })
+  assert.equal(await flowName(), "Agent again")
+
+  // Takeover is reported ahead of staleness, and resuming does not waive the read.
+  await person("Person again", true)
+  const held = await agent("rename_workflow", { name: "Blocked" })
+  assert.equal(held.payload.code, "agent_paused")
+  await person("Person resumed")
+  await refused("rename_workflow", { name: "Blocked" })
+  // Any answer that carries the flow is a read.
+  assert.equal((await agent("ui_control", { action: "select_block", nodeIndex: 0 })).payload.name, "Person resumed")
+  assert.equal((await agent("rename_workflow", { name: "Agent resumed" })).isError, false)
+
+  // A rotated token belongs to an agent that has read nothing yet.
+  const rotated = await core.rotateMcpToken(parseToken(browserToken, "pmb").secret)
+  await refused("rename_workflow", { name: "New agent" }, rotated.mcpToken)
+  assert.equal((await agent("get_studio_state", {}, rotated.mcpToken)).payload.name, "Agent resumed")
+  assert.equal((await agent("rename_workflow", { name: "New agent" }, rotated.mcpToken)).isError, false)
+
+  // A session started from a tab holds a draft no agent has inspected.
+  const started = await handleRequest(new Request("https://patterns.smithers.sh/api/sessions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}"
+  }), env)
+  const own = await started.json()
+  await refused("rename_workflow", { name: "Unread" }, own.mcpToken)
+  await agent("get_studio_state", {}, own.mcpToken)
+  assert.equal((await agent("rename_workflow", { name: "Read first" }, own.mcpToken)).payload.name, "Read first")
+
+  assert.equal(isFlowWrite("ui_control", { action: "open_variant" }), true)
+  assert.equal(isFlowWrite("get_studio_state", {}), false)
+  for (const action of ["select_block", "point_at", "zoom", "run_workflow"]) {
+    assert.equal(isFlowWrite("ui_control", { action }), false, action)
+  }
+})
+
+// A protocol-level tab for checking the guard. It owns a draft, can hold an
+// edit back from the server, and answers commands the way the bridge does.
+async function createGuardWorld() {
+  const store = new Map()
+  const sockets = []
+  const authed = new WeakSet()
+  const core = new SessionCore({
+    get: async key => store.get(key),
+    put: async (key, value) => { store.set(key, structuredClone(value)) },
+    deleteAll: async () => { store.clear() },
+    setAlarm: async () => {}
+  }, {
+    getSockets: () => sockets,
+    isAuthenticated: ws => authed.has(ws),
+    markAuthenticated: ws => authed.add(ws)
+  })
+  const created = await core.init({ sessionId: "0123456789abcdef01234567", seededByAgent: true })
+  const secret = parseToken(created.mcpToken, "pms").secret
+  const tab = { flow: structuredClone(created.flow), paused: false, socket: null }
+  const tabState = () => ({ flow: tab.flow, ui: { agent: { paused: tab.paused } } })
+  const deliver = msg => core.handleSocketMessage(tab.socket, JSON.stringify(msg))
+
+  async function onFrame(socket, raw) {
+    const msg = JSON.parse(raw)
+    if (msg.type === "ready") {
+      socket.ready = msg
+      return
+    }
+    if (msg.type !== "command") return
+    let reply
+    if (typeof msg.base === "string" && !tab.paused && await flowRevision(tab.flow) !== msg.base) {
+      reply = { ok: false, code: "stale_flow" }
+    } else if (msg.command === "get_studio_state") {
+      reply = { ok: true, result: { name: tab.flow.name, flow: tab.flow } }
+    } else if (tab.paused) {
+      reply = { ok: false, code: "agent_paused", error: "The person has taken over this tab." }
+    } else {
+      tab.flow = { ...tab.flow, name: msg.args.name }
+      reply = { ok: true, result: { name: tab.flow.name, flow: tab.flow } }
+    }
+    await core.handleSocketMessage(socket, JSON.stringify({ type: "result", id: msg.id, ...reply, state: tabState() }))
+  }
+
+  const world = {
+    tab,
+    seen: created.flow.name,
+    serial: 0,
+    record: () => store.get("session"),
+    async invoke(command, args = {}) {
+      try {
+        return { ok: true, result: await core.invokeFromMcp(secret, command, args) }
+      } catch (error) {
+        return { ok: false, code: error.code }
+      }
+    },
+    async connect() {
+      const socket = { send: raw => { void onFrame(socket, raw) }, close() {} }
+      sockets.push(socket)
+      tab.socket = socket
+      await deliver({ type: "auth", token: created.browserToken, claim: false, state: tabState() })
+      const { syncFlow, syncConflict, syncVersion } = socket.ready
+      if (!syncFlow) return
+      // On a conflict this person keeps their own draft.
+      if (!syncConflict) tab.flow = syncFlow
+      await deliver({ type: "state", syncVersion, state: tabState() })
+    },
+    disconnect() {
+      const socket = tab.socket
+      sockets.splice(sockets.indexOf(socket), 1)
+      tab.socket = null
+      core.handleSocketClose(socket)
+    },
+    async edit(synced) {
+      tab.flow = { ...tab.flow, name: "Person " + ++world.serial }
+      if (synced && tab.socket) await deliver({ type: "state", state: tabState() })
+    },
+    async togglePause() {
+      tab.paused = !tab.paused
+      if (tab.socket) await deliver({ type: "state", state: tabState() })
+    }
+  }
+  return world
+}
+
+const GUARD_EVENTS = ["read", "write", "edit", "held", "pause", "link"]
+
+// The editor of record is the tab while it is connected and the stored draft
+// otherwise. Names are unique per edit, so equal names mean equal flows.
+async function guardStep(world, event, tally) {
+  const { tab } = world
+  const online = Boolean(tab.socket)
+  const truth = () => tab.socket ? tab.flow.name : world.record().flow.name
+  if (event === "read") {
+    const expected = truth()
+    const read = await world.invoke("get_studio_state")
+    assert.equal(read.ok, true)
+    assert.equal(read.result.name, expected)
+    assert.equal(read.result.revision, world.record().agentReadHash)
+    world.seen = expected
+  } else if (event === "write") {
+    const before = truth()
+    const paused = online ? tab.paused : world.record().ui.agent.paused
+    const fresh = world.seen === before && world.seen === world.record().flow.name
+    const name = "Agent " + ++world.serial
+    const first = await world.invoke("rename_workflow", { name })
+    if (fresh && !paused) {
+      assert.equal(first.ok, true)
+      assert.equal(first.result.name, name)
+      assert.equal(truth(), name)
+      assert.equal(world.record().flow.name, name)
+      world.seen = name
+      tally.ok++
+    } else {
+      const code = paused ? "agent_paused" : "stale_flow"
+      assert.deepEqual(first, { ok: false, code })
+      // Nothing was overwritten, and retrying without a reread changes nothing.
+      assert.deepEqual(await world.invoke("rename_workflow", { name }), first)
+      assert.equal(truth(), before)
+      tally[code]++
+    }
+  } else if (event === "edit" || event === "held") {
+    await world.edit(event === "edit")
+  } else if (event === "pause") {
+    await world.togglePause()
+  } else if (online) {
+    world.disconnect()
+  } else {
+    await world.connect()
+  }
+  if (tab.socket) assert.equal(world.record().ui.agent.paused, tab.paused)
+}
+
+async function runGuardTrace(trace, tally, label = "") {
+  const world = await createGuardWorld()
+  for (let i = 0; i < trace.length; i++) {
+    try {
+      await guardStep(world, trace[i], tally)
+    } catch (error) {
+      error.message = `${label}[${trace.slice(0, i + 1).join(" ")}] ${error.message}`
+      throw error
+    }
+  }
+}
+
+test("the stale-write guard holds for every order of reads, writes, edits, takeover and reconnects up to five steps", async () => {
+  const tally = { ok: 0, stale_flow: 0, agent_paused: 0 }
+  const depth = 5
+  const count = GUARD_EVENTS.length
+  for (let n = 0; n < count ** depth; n++) {
+    await runGuardTrace(Array.from({ length: depth }, (_, i) => GUARD_EVENTS[Math.floor(n / count ** i) % count]), tally)
+  }
+  for (const [outcome, seen] of Object.entries(tally)) assert.ok(seen > 0, outcome)
+})
+
+test("the stale-write guard holds across long seeded random histories", async () => {
+  const tally = { ok: 0, stale_flow: 0, agent_paused: 0 }
+  for (let seed = 1; seed <= 40; seed++) {
+    // mulberry32
+    let state = seed * 0x9e3779b1
+    const random = () => {
+      state = (state + 0x6d2b79f5) | 0
+      let t = Math.imul(state ^ (state >>> 15), 1 | state)
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+    }
+    const trace = Array.from({ length: 80 }, () => GUARD_EVENTS[Math.floor(random() * GUARD_EVENTS.length)])
+    await runGuardTrace(trace, tally, `seed ${seed} `)
+  }
+  for (const [outcome, seen] of Object.entries(tally)) assert.ok(seen > 0, outcome)
 })
 
 test("code mode composes custom nested drafts in an isolated, bounded realm", async () => {

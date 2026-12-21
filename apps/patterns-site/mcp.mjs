@@ -446,6 +446,15 @@ const SESSION_TOOLS = [
   }
 ]
 
+// Every tool that can change the studio flow accepts an optional revision pin.
+for (const tool of [...SESSION_TOOLS, ...HEADLESS_TOOLS]) {
+  if (tool.annotations.readOnlyHint) continue
+  tool.inputSchema.properties.expectedRevision = {
+    type: "string",
+    description: "Optional revision from the latest studio state. The studio rejects the change with stale_flow if its flow has a different revision."
+  }
+}
+
 const SESSION_ONLY_TOOL_NAMES = new Set(SESSION_TOOLS.map(tool => tool.name))
 
 export function listTools(hasSession) {
@@ -599,7 +608,7 @@ async function callTool(name, rawArgs, deps) {
       const flow = await author(args.code)
       const typescript = exportTypeScript(flow)
       const apply = args.applyToStudio === true
-      if (apply) await deps.callSession("set_workflow", { flow })
+      if (apply) await deps.callSession("set_workflow", { flow, expectedRevision: args.expectedRevision })
       return okResult({ appliedToStudio: apply, flow, typescript })
     }
 
@@ -608,7 +617,7 @@ async function callTool(name, rawArgs, deps) {
       const apply = deps.hasSession && args.applyToStudio !== false
       let sessionState
       if (apply) {
-        sessionState = await deps.callSession("set_workflow", { flow })
+        sessionState = await deps.callSession("set_workflow", { flow, expectedRevision: args.expectedRevision })
       }
       const validation = validateWorkflow(flow)
       let skill = null
@@ -631,7 +640,8 @@ async function callTool(name, rawArgs, deps) {
       if (!deps.hasSession) {
         return errResult("missing_flow", "Provide a flow argument in headless mode, or connect to a live studio session.")
       }
-      const state = await deps.callSession("get_studio_state", {})
+      // Derived answers do not show the agent the flow, so they are not reads.
+      const state = await deps.callSession("get_studio_state", { peek: true })
       return okResult(validateWorkflow(state.flow))
     }
 
@@ -649,7 +659,7 @@ async function callTool(name, rawArgs, deps) {
       if (!deps.hasSession) {
         return errResult("missing_flow", "Provide a flow argument in headless mode, or connect to a live studio session.")
       }
-      const state = await deps.callSession("get_studio_state", {})
+      const state = await deps.callSession("get_studio_state", { peek: true })
       return okResult(render(state.flow))
     }
 
@@ -692,13 +702,13 @@ async function readResource(uri, deps) {
       }]
     }
   }
-  if (uri.startsWith("patterns://session/")) {
+  if (["patterns://session/state", "patterns://session/flow", "patterns://session/skill"].includes(uri)) {
     if (!deps.hasSession) {
       const error = new Error("Session resources require a live studio session.")
       error.rpcCode = JSON_RPC.invalidParams
       throw error
     }
-    const state = await deps.callSession("get_studio_state", {})
+    const state = await deps.callSession("get_studio_state", { peek: uri === "patterns://session/skill" })
     if (uri === "patterns://session/state") {
       return { contents: [{ uri, mimeType: "application/json", text: JSON.stringify(state, null, 2) }] }
     }

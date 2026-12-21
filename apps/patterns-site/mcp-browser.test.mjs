@@ -95,10 +95,17 @@ test("agent connects to live browser studio via MCP, authors workflows, controls
   await page.locator('[data-action="undo"]').click()
   assert.equal(await page.locator("#name").inputValue(), "Pull request review")
 
-  // Agent creates a workflow from a natural-language description and updates the live canvas!
-  const created = await callTool(host.url, "create_workflow", {
+  // The person's undo changed the flow, so replacing the canvas needs a fresh read first.
+  const friday = {
     description: "Every Friday at 09:00 UTC, review open issues and summarize commits in parallel, then ask for approval, then return a team digest."
-  }, { token })
+  }
+  const overwrite = await callTool(host.url, "create_workflow", friday, { token })
+  assert.equal(overwrite.payload.code, "stale_flow")
+  assert.equal(await page.locator("#name").inputValue(), "Pull request review")
+  assert.equal((await callTool(host.url, "get_studio_state", {}, { token })).payload.name, "Pull request review")
+
+  // Agent creates a workflow from a natural-language description and updates the live canvas!
+  const created = await callTool(host.url, "create_workflow", friday, { token })
   assert.equal(created.isError, false)
   assert.equal(created.payload.appliedToStudio, true)
   assert.equal(await page.locator("#name").inputValue(), "Work in parallel")
@@ -278,6 +285,56 @@ test("agent-first create_studio_session opens preloaded workflow in browser and 
   await page.waitForFunction(() => document.querySelector("#run-status").textContent === "Completed")
 })
 
+test("MCP cannot read or answer private playback prompts, including after takeover", async t => {
+  const page = await browser.newPage()
+  page.setDefaultTimeout(8000)
+  t.after(() => page.close())
+  const { studioUrl, mcpToken: token } = (await callTool(host.url, "create_studio_session", {
+    flow: {
+      name: "Private report",
+      trigger: { kind: "manual", name: "Request", text: "Input data" },
+      steps: [
+        { kind: "tool", name: "Fetch", role: "API", text: "Fetch {{input}}", key: "report" },
+        { kind: "tool", name: "Check", role: "API", text: "Check {{report}}" }
+      ]
+    }
+  })).payload
+  const control = args => callTool(host.url, "ui_control", args, { token })
+  const checkPrivate = async () => {
+    const state = (await callTool(host.url, "get_studio_state", {}, { token })).payload
+    assert.equal(state.ui.playback.open, true)
+    assert.deepEqual(state.ui.playback.waitingPrompts, [])
+    assert.doesNotMatch(JSON.stringify(state), /private-value/)
+    const field = page.locator("#trace .question textarea")
+    const before = await field.inputValue()
+    assert.equal((await control({ action: "answer_run_prompt", value: "Injected" })).isError, true)
+    assert.equal(await field.inputValue(), before)
+  }
+  await page.goto(studioUrl)
+  await page.waitForFunction(() => document.querySelector("#name")?.value === "Private report")
+  const started = await control({ action: "run_workflow", input: "public" })
+  assert.equal(started.payload.ui.playback.waitingPrompts.length, 1)
+  await page.fill("#trace .question textarea", "private-value")
+  await checkPrivate()
+  await page.click("#trace .question button")
+  await page.locator("#trace .question p").filter({ hasText: "private-value" }).waitFor()
+  await checkPrivate()
+  await page.click("#stop-run")
+  await page.click("#another-run")
+  await page.fill("#run-input", "private-value")
+  await page.click("#start-run")
+  await checkPrivate()
+  await page.getByRole("button", { name: "Close run" }).click()
+  for (const takeover of [false, true]) {
+    if (takeover) await page.getByRole("button", { name: "Take over" }).click()
+    await page.locator('[data-action="play"]').click()
+    await page.fill("#run-input", "private-value")
+    await page.click("#start-run")
+    await checkPrivate()
+    await page.getByRole("button", { name: "Close run" }).click()
+  }
+})
+
 test("MCP path prompts require an explicit label or integer index", async t => {
   const page = await browser.newPage()
   page.setDefaultTimeout(8000)
@@ -380,6 +437,8 @@ test("reconnect keeps offline agent work, offers both drafts on conflict and res
       await other.locator("#name").fill(local)
       await other.close()
     }
+    // The previous round ended with the person's undo, so the agent reads again.
+    await agent("get_studio_state")
     const edited = await agent("rename_workflow", { name: remote })
     assert.equal(edited.payload.browserConnected, false)
     assert.equal(edited.payload.name, remote)
@@ -402,8 +461,75 @@ test("reconnect keeps offline agent work, offers both drafts on conflict and res
   await page.goto(host.url)
   await connected()
   await page.getByRole("button", { name: "Resume agent" }).click()
+  await agent("get_studio_state")
   assert.equal((await agent("rename_workflow", { name: "Resumed" })).isError, false)
   assert.equal(await name.inputValue(), "Resumed")
+})
+
+test("agent writes over a person's edit are refused until a fresh read, in flight, after a reload and after takeover", async t => {
+  const page = await browser.newPage()
+  page.setDefaultTimeout(8000)
+  t.after(() => page.close())
+  // Dropping state frames keeps a person's edit inside the tab, as on a slow link.
+  await page.addInitScript(() => {
+    const send = WebSocket.prototype.send
+    WebSocket.prototype.send = function (data) {
+      if (window.holdState && typeof data === "string" && data.startsWith('{"type":"state"')) return
+      return send.call(this, data)
+    }
+  })
+  const { studioUrl, mcpToken } = (await callTool(host.url, "create_studio_session", { template: "blank" })).payload
+  const agent = (cmd, args = {}) => callTool(host.url, cmd, args, { token: mcpToken })
+  const connected = () => page.locator('[data-action="connect"].connected').waitFor()
+  const name = page.locator("#name")
+  const personRenames = async value => {
+    await name.fill(value)
+    await name.blur()
+  }
+  const refused = async (value, kept) => {
+    const result = await agent("rename_workflow", { name: value })
+    assert.equal(result.isError, true)
+    assert.equal(result.payload.code, "stale_flow")
+    assert.equal(await name.inputValue(), kept)
+  }
+  const reread = async (expected, next) => {
+    assert.equal((await agent("get_studio_state")).payload.name, expected)
+    const written = await agent("rename_workflow", { name: next })
+    assert.equal(written.isError, false)
+    assert.match(written.payload.revision, /^[a-f0-9]{64}$/)
+    assert.equal(await name.inputValue(), next)
+  }
+  await page.goto(studioUrl)
+  await connected()
+  assert.equal((await agent("rename_workflow", { name: "Agent one" })).isError, false)
+
+  // The edit has not reached the server when the command arrives, so the tab decides.
+  await page.evaluate(() => { window.holdState = true })
+  await personRenames("Person one")
+  await refused("Agent two", "Person one")
+  // The refusal carried the tab's draft to the server. A blind retry stays refused.
+  await refused("Agent two", "Person one")
+  await reread("Person one", "Agent two")
+  await page.evaluate(() => { window.holdState = false })
+
+  // The tab forgets everything on reload. The session still knows what the agent read.
+  await personRenames("Person two")
+  await page.reload()
+  await connected()
+  assert.equal(await name.inputValue(), "Person two")
+  await refused("Agent three", "Person two")
+  await reread("Person two", "Agent three")
+
+  // Takeover is reported first. Resuming does not waive the read.
+  await page.getByRole("button", { name: "Take over" }).click()
+  assert.equal((await agent("get_studio_state")).payload.ui.agent.paused, true)
+  const paused = await agent("rename_workflow", { name: "Agent four" })
+  assert.equal(paused.isError, true)
+  assert.match(paused.payload.message, /taken over/)
+  await personRenames("Person three")
+  await page.getByRole("button", { name: "Resume agent" }).click()
+  await refused("Agent four", "Person three")
+  await reread("Person three", "Agent four")
 })
 
 test("Templates creates a personal copy on edit and preserves the saved parent when forking", async t => {

@@ -1039,9 +1039,24 @@ function activeDialogName() {
   return "none"
 }
 
+// A freshly opened panel gets a new Start button. Run again reuses it.
+// Relinquish control before a person's answer can feed any later prompt.
+const agentRuns = new WeakSet()
+function agentOwnsRun() {
+  return agentRuns.has($("#playback #start-run")) && !agent.state(view.nodes).paused
+}
+function privatizeRun() {
+  agentRuns.delete($("#playback #start-run"))
+}
+$("#playback").addEventListener("input", privatizeRun, true)
+$("#playback").addEventListener("click", event => {
+  if (event.isTrusted && event.target.closest("#start-run, #another-run, #run-inbox, .question button")) privatizeRun()
+}, true)
+
 function playbackSnapshot() {
   const dialog = $("#playback")
   if (!dialog?.open) return { open: false, status: "idle", waitingPrompts: [] }
+  if (!agentOwnsRun()) return { open: true, status: "private", waitingPrompts: [], trace: [] }
   const status = dialog.querySelector("#run-status")?.textContent?.trim() || "ready"
   const waitingPrompts = [...dialog.querySelectorAll("#trace .question")].map((el, index) => ({
     index,
@@ -1274,7 +1289,9 @@ async function executeStudioCommand(command, args = {}) {
         field.value = input
         const manualBox = $("#playback #manual-paths")
         if (manualBox) manualBox.checked = args.manualPaths !== false
-        $("#playback #start-run").click()
+        const start = $("#playback #start-run")
+        agentRuns.add(start)
+        start.click()
         await waitForPlayback()
         return getStudioState()
       }
@@ -1288,7 +1305,7 @@ async function executeStudioCommand(command, args = {}) {
       case "answer_run_prompt": {
         const question = $("#playback #trace .question")
         if (!question) throw new Error("No workflow prompt is currently waiting for input.")
-        if (!question.dataset.agentAnswer) {
+        if (!agentOwnsRun() || !question.dataset.agentAnswer) {
           throw new Error("This prompt requires a human decision in the run panel.")
         }
         const area = question.querySelector("textarea")

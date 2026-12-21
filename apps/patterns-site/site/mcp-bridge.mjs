@@ -194,6 +194,21 @@ export function createMcpBridge(controller, onStatusChange) {
     }
   }
 
+  // A flow write names the revision its agent last read. This tab's draft is
+  // the authority, including edits the server has not received yet. Takeover
+  // is left to the command itself. The failed result carries the current state.
+  async function requireFreshRead(base) {
+    const state = controller.getState()
+    if (state.ui.agent.paused) return
+    const local = JSON.stringify(state.flow)
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(local))
+    const revision = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("")
+    // The draft may also have changed while the digest was computed.
+    if (revision !== base || local !== JSON.stringify(controller.getState().flow)) {
+      throw Object.assign(new Error("The flow changed since the agent last read it."), { code: "stale_flow" })
+    }
+  }
+
   function wsUrl(sessionId) {
     const protocol = location.protocol === "https:" ? "wss:" : "ws:"
     return `${protocol}//${location.host}/api/sessions/${sessionId}/ws`
@@ -265,6 +280,7 @@ export function createMcpBridge(controller, onStatusChange) {
         lastAgentActivityAt = new Date().toISOString()
         emitStatus()
         try {
+          if (typeof msg.base === "string") await requireFreshRead(msg.base)
           const result = await controller.executeCommand(msg.command, msg.args ?? {})
           const state = controller.getState()
           if (socket.readyState === WebSocket.OPEN) {

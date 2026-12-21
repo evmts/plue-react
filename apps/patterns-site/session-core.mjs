@@ -88,6 +88,26 @@ function makeError(code, message, extra) {
   return err
 }
 
+const FLOW_WRITES = new Set([
+  "set_workflow", "rename_workflow", "set_trigger", "add_block", "insert_pattern", "update_block",
+  "move_block", "duplicate_block", "delete_block", "manage_lanes", "connect_output"
+])
+const FLOW_UI_WRITES = new Set(["undo", "redo", "open_variant"])
+
+export function isFlowWrite(command, args) {
+  return FLOW_WRITES.has(command) || (command === "ui_control" && FLOW_UI_WRITES.has(args?.action))
+}
+
+// A revision names the exact flow content, so an edit that is later reverted
+// leaves the agent's earlier read valid.
+export function flowRevision(flow) {
+  return sha256Hex(JSON.stringify(flow))
+}
+
+function staleError() {
+  return makeError("stale_flow", "The flow changed since your last read. Call get_studio_state, then retry against the current flow.")
+}
+
 function defaultUi() {
   return {
     agent: { paused: false },
@@ -133,8 +153,19 @@ export class SessionCore {
     this.storage = storage
     this.hooks = hooks
     this.pending = new Map()
+    this.tail = Promise.resolve()
   }
 
+  // Every read-verify-write of the record runs in one FIFO critical section.
+  // Sections never wait on the browser and never re-enter, so they cannot
+  // deadlock. A failed section does not block the ones queued behind it.
+  exclusive(section) {
+    const run = this.tail.then(section)
+    this.tail = run.then(() => {}, () => {})
+    return run
+  }
+
+  // Unlocked. Call inside `exclusive` when the record will be written back.
   async loadRecord() {
     const record = await this.storage.get("session")
     if (!record || record.revoked) return null
@@ -170,62 +201,73 @@ export class SessionCore {
       future: [],
       seededByAgent: Boolean(seededByAgent),
       agentVersion: seededByAgent ? 1 : 0,
+      // Revision of the flow the agent last received. An agent that seeded the
+      // session has seen its flow. A tab's own draft is unread until inspected.
+      agentReadHash: seededByAgent ? await flowRevision(flow) : null,
       lastAgentActivityAt: null
     }
-    await this.saveRecord(record)
-    if (this.storage.setAlarm) await this.storage.setAlarm(expiresAt)
-    return {
-      sessionId,
-      browserToken: formatBrowserToken(sessionId, browserSecret),
-      mcpToken: formatMcpToken(sessionId, mcpSecret),
-      expiresAt: new Date(expiresAt).toISOString(),
-      flow
-    }
+    return this.exclusive(async () => {
+      await this.saveRecord(record)
+      if (this.storage.setAlarm) await this.storage.setAlarm(expiresAt)
+      return {
+        sessionId,
+        browserToken: formatBrowserToken(sessionId, browserSecret),
+        mcpToken: formatMcpToken(sessionId, mcpSecret),
+        expiresAt: new Date(expiresAt).toISOString(),
+        flow
+      }
+    })
   }
 
-  async verifyMcpSecret(secret) {
+  // Unlocked. Returns a detached record whose `field` hash matches `secret`.
+  async readVerified(field, secret) {
     const record = await this.loadRecord()
     if (!record) return null
     const hash = await sha256Hex(secret)
-    if (!constantTimeEqual(hash, record.mcpTokenHash)) return null
+    if (!constantTimeEqual(hash, record[field])) return null
     return record
   }
 
-  async verifyBrowserSecret(secret) {
-    const record = await this.loadRecord()
-    if (!record) return null
-    const hash = await sha256Hex(secret)
-    if (!constantTimeEqual(hash, record.browserTokenHash)) return null
-    return record
+  verifyMcpSecret(secret) {
+    return this.exclusive(() => this.readVerified("mcpTokenHash", secret))
   }
 
-  async rotateMcpToken(browserSecret) {
-    const record = await this.verifyBrowserSecret(browserSecret)
-    if (!record) throw makeError("unauthorized", "Invalid or expired session.")
-    const nextSecret = generateSecret()
-    record.mcpTokenHash = await sha256Hex(nextSecret)
-    record.lastAgentActivityAt = null
-    record.expiresAt = Date.now() + SESSION_TTL_MS
-    await this.saveRecord(record)
-    if (this.storage.setAlarm) await this.storage.setAlarm(record.expiresAt)
-    return {
-      sessionId: record.sessionId,
-      mcpToken: formatMcpToken(record.sessionId, nextSecret),
-      expiresAt: new Date(record.expiresAt).toISOString()
-    }
+  verifyBrowserSecret(secret) {
+    return this.exclusive(() => this.readVerified("browserTokenHash", secret))
   }
 
-  async revoke(browserSecret) {
-    const record = await this.verifyBrowserSecret(browserSecret)
-    if (!record) return false
-    record.revoked = true
-    this.failAllPending("Session disconnected.")
-    const sockets = this.hooks.getSockets?.() ?? []
-    for (const ws of sockets) {
-      try { ws.close(4000, "Session disconnected") } catch {}
-    }
-    await this.storage.deleteAll()
-    return true
+  rotateMcpToken(browserSecret) {
+    return this.exclusive(async () => {
+      const record = await this.readVerified("browserTokenHash", browserSecret)
+      if (!record) throw makeError("unauthorized", "Invalid or expired session.")
+      const nextSecret = generateSecret()
+      record.mcpTokenHash = await sha256Hex(nextSecret)
+      record.agentReadHash = null
+      record.lastAgentActivityAt = null
+      record.expiresAt = Date.now() + SESSION_TTL_MS
+      await this.saveRecord(record)
+      if (this.storage.setAlarm) await this.storage.setAlarm(record.expiresAt)
+      return {
+        sessionId: record.sessionId,
+        mcpToken: formatMcpToken(record.sessionId, nextSecret),
+        expiresAt: new Date(record.expiresAt).toISOString()
+      }
+    })
+  }
+
+  // The record is gone before any caller hears about it, so a write queued
+  // behind a revoke cannot recreate the session.
+  revoke(browserSecret) {
+    return this.exclusive(async () => {
+      const record = await this.readVerified("browserTokenHash", browserSecret)
+      if (!record) return false
+      await this.storage.deleteAll()
+      this.failAllPending("Session disconnected.")
+      for (const ws of this.hooks.getSockets?.() ?? []) {
+        try { ws.close(4000, "Session disconnected") } catch {}
+      }
+      return true
+    })
   }
 
   failAllPending(reason) {
@@ -254,9 +296,9 @@ export class SessionCore {
     try { msg = JSON.parse(rawMessage) } catch { return }
     if (!msg || typeof msg !== "object") return
 
-    if (msg.type === "auth") {
+    if (msg.type === "auth") return this.exclusive(async () => {
       const parsed = parseToken(msg.token, "pmb")
-      const record = parsed ? await this.verifyBrowserSecret(parsed.secret) : null
+      const record = parsed ? await this.readVerified("browserTokenHash", parsed.secret) : null
       if (!record || record.sessionId !== parsed.sessionId) {
         try { ws.close(4001, "Unauthorized") } catch {}
         return
@@ -304,8 +346,7 @@ export class SessionCore {
         lastAgentActivityAt: record.lastAgentActivityAt,
         ...sync
       }))
-      return
-    }
+    })
 
     if (!this.hooks.isAuthenticated?.(ws)) {
       try { ws.close(4001, "Authenticate first") } catch {}
@@ -317,7 +358,7 @@ export class SessionCore {
       return
     }
 
-    if (msg.type === "state") {
+    if (msg.type === "state") return this.exclusive(async () => {
       const record = await this.loadRecord()
       if (!record) return
       if (record.agentVersion && msg.syncVersion !== record.agentVersion &&
@@ -331,27 +372,44 @@ export class SessionCore {
           await this.saveRecord(record)
         } catch {}
       }
-      return
-    }
+    })
 
     if (msg.type === "result" && typeof msg.id === "string") {
+      // Claiming the entry is synchronous, so one result settles it once.
       const entry = this.pending.get(msg.id)
       if (!entry) return
       clearTimeout(entry.timer)
       this.pending.delete(msg.id)
 
-      const record = await this.loadRecord()
-      if (record && msg.state?.flow) {
-        try {
-          record.flow = readDraft(JSON.stringify(msg.state.flow))
-          record.selectedNodeIndex = Number.isInteger(msg.state.selectedNodeIndex) ? msg.state.selectedNodeIndex : null
-          record.ui = sanitizeUi(msg.state.ui)
-          record.agentVersion = 0
+      let live
+      try {
+        // A successful result hands the agent the tab's current flow.
+        const read = entry.read && msg.ok && msg.result?.flow ? await flowRevision(msg.result.flow) : null
+        live = await this.exclusive(async () => {
+          const record = await this.loadRecord()
+          // The token that sent the command was revoked or rotated while the
+          // tab worked. Keep the tab's draft, withhold the result and the read.
+          if (!record) return null
+          const current = record.mcpTokenHash === entry.tokenHash
+          if (msg.state?.flow) {
+            try {
+              record.flow = readDraft(JSON.stringify(msg.state.flow))
+              record.selectedNodeIndex = Number.isInteger(msg.state.selectedNodeIndex) ? msg.state.selectedNodeIndex : null
+              record.ui = sanitizeUi(msg.state.ui)
+              record.agentVersion = 0
+            } catch {}
+          }
+          if (read && current) record.agentReadHash = read
           await this.saveRecord(record)
-        } catch {}
+          return current ? { read } : null
+        })
+      } catch (error) {
+        entry.reject(error)
+        return
       }
-      if (msg.ok) entry.resolve(msg.result)
-      else entry.reject(makeError(msg.code || "ui_error", msg.error || "Browser rejected command."))
+      if (!live) entry.reject(makeError("unauthorized", "Invalid, revoked, or expired Patterns MCP session token."))
+      else if (msg.ok) entry.resolve(live.read ? { ...msg.result, revision: live.read } : msg.result)
+      else entry.reject(msg.code === "stale_flow" ? staleError() : makeError(msg.code || "ui_error", msg.error || "Browser rejected command."))
     }
   }
 
@@ -361,16 +419,20 @@ export class SessionCore {
     }
   }
 
-  async sendBrowserCommand(ws, command, args) {
+  // `base` is the revision a flow write was planned against. The tab compares
+  // it with its live draft, which can be ahead of what the server has stored.
+  // `tokenHash` names the MCP token that issued the command, so a result that
+  // outlives a rotation is not delivered. The frame leaves synchronously.
+  sendBrowserCommand(ws, command, args, { base, read = true, tokenHash } = {}) {
     const id = generateSessionId()
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id)
         reject(makeError("browser_timeout", "Browser tab did not respond in time."))
       }, COMMAND_TIMEOUT_MS)
-      this.pending.set(id, { resolve, reject, timer })
+      this.pending.set(id, { resolve, reject, timer, read, tokenHash })
       try {
-        ws.send(JSON.stringify({ type: "command", id, command, args }))
+        ws.send(JSON.stringify({ type: "command", id, command, args, base }))
       } catch (error) {
         clearTimeout(timer)
         this.pending.delete(id)
@@ -495,37 +557,67 @@ export class SessionCore {
     return { ...buildState(), ...outcome.meta }
   }
 
-  async invokeFromMcp(mcpSecret, command, args) {
-    const record = await this.verifyMcpSecret(mcpSecret)
-    if (!record) throw makeError("unauthorized", "Invalid, revoked, or expired Patterns MCP session token.")
-    record.lastAgentActivityAt = new Date().toISOString()
-    record.expiresAt = Date.now() + SESSION_TTL_MS
-    await this.saveRecord(record)
-    if (this.storage.setAlarm) await this.storage.setAlarm(record.expiresAt)
+  // `expectedRevision` pins a write to one revision when several clients share
+  // a token. `peek` marks a read whose flow never reaches the agent.
+  //
+  // The token check, the revision check, and either the whole offline edit or
+  // the outgoing browser frame share one critical section. The wait for the
+  // tab's answer happens after the section ends.
+  async invokeFromMcp(mcpSecret, command, rawArgs) {
+    const { expectedRevision, peek, ...args } = rawArgs && typeof rawArgs === "object" ? rawArgs : {}
+    const step = await this.exclusive(async () => {
+      const record = await this.readVerified("mcpTokenHash", mcpSecret)
+      if (!record) throw makeError("unauthorized", "Invalid, revoked, or expired Patterns MCP session token.")
+      record.lastAgentActivityAt = new Date().toISOString()
+      record.expiresAt = Date.now() + SESSION_TTL_MS
+      await this.saveRecord(record)
+      if (this.storage.setAlarm) await this.storage.setAlarm(record.expiresAt)
 
-    const ws = this.getActiveBrowserSocket()
-    if (ws) {
-      const result = await this.sendBrowserCommand(ws, command, args)
-      return {
-        sessionId: record.sessionId,
-        browserConnected: true,
-        lastAgentActivityAt: record.lastAgentActivityAt,
-        ...(result && typeof result === "object" ? result : { result })
+      const seen = record.agentReadHash
+      const base = !isFlowWrite(command, args)
+        ? undefined
+        : seen && (expectedRevision === undefined || expectedRevision === seen) ? seen : ""
+      // Takeover answers first: offline below, and in the tab when one is connected.
+      if (base !== undefined && !record.ui.agent?.paused && base !== await flowRevision(record.flow)) {
+        throw staleError()
       }
+
+      const ws = this.getActiveBrowserSocket()
+      if (ws) {
+        const reply = this.sendBrowserCommand(ws, command, args, { base, read: !peek, tokenHash: record.mcpTokenHash })
+        // Awaited below. This only keeps an early rejection from going unhandled.
+        reply.catch(() => {})
+        // Wrapped so the section does not adopt the promise and wait on the tab.
+        return { reply, sessionId: record.sessionId, lastAgentActivityAt: record.lastAgentActivityAt }
+      }
+      const result = await this.executeOffline(record, command, args)
+      if (peek) return { result }
+      record.agentReadHash = await flowRevision(record.flow)
+      await this.saveRecord(record)
+      return { result: { ...result, revision: record.agentReadHash } }
+    })
+    if (!step.reply) return step.result
+    const result = await step.reply
+    return {
+      sessionId: step.sessionId,
+      browserConnected: true,
+      lastAgentActivityAt: step.lastAgentActivityAt,
+      ...(result && typeof result === "object" ? result : { result })
     }
-    return this.executeOffline(record, command, args)
   }
 
-  async alarm() {
-    const record = await this.storage.get("session")
-    if (!record || record.revoked || record.expiresAt <= Date.now()) {
-      this.failAllPending("Session expired.")
-      for (const ws of this.hooks.getSockets?.() ?? []) {
-        try { ws.close(4003, "Session expired") } catch {}
+  alarm() {
+    return this.exclusive(async () => {
+      const record = await this.storage.get("session")
+      if (!record || record.revoked || record.expiresAt <= Date.now()) {
+        await this.storage.deleteAll()
+        this.failAllPending("Session expired.")
+        for (const ws of this.hooks.getSockets?.() ?? []) {
+          try { ws.close(4003, "Session expired") } catch {}
+        }
+      } else if (this.storage.setAlarm) {
+        await this.storage.setAlarm(record.expiresAt)
       }
-      await this.storage.deleteAll()
-    } else if (this.storage.setAlarm) {
-      await this.storage.setAlarm(record.expiresAt)
-    }
+    })
   }
 }
