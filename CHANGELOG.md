@@ -25,7 +25,7 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 <!-- commits:1.0.0-rc.29 -->
 
-344 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+345 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -88,6 +88,7 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 ### 📝 Documentation
 
+- **site:** route the integrations connector guide to its published source ([0306ff205c](https://github.com/smithersai/smithers/commit/0306ff205ca54f6fdb7f2175d11a6e018e836874))
 - **flow-builder:** describe agent connections, selection and project installation ([aeb4fdcf6f](https://github.com/smithersai/smithers/commit/aeb4fdcf6ffbeb4cb5be3678ea51ab13a83a218e))
 - **flow-builder:** specify fifty connector actions and acceptance cases ([f355366d0b](https://github.com/smithersai/smithers/commit/f355366d0b9dd46a13e508386b6e29405840ed78))
 - define agent-led Smithers Flows, shared runs and pattern discovery ([4905ba0418](https://github.com/smithersai/smithers/commit/4905ba04182336964d855ef386832c7c0b7efdb5))
