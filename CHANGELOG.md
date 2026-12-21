@@ -31,7 +31,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-399 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+400 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -147,6 +147,7 @@ a sanitized failure message when one is available.
 
 ### 📦 Other changes
 
+- **test(ui):** wait for terminal input focus before sending keys in Chromium ([07c639e4fe](https://github.com/smithersai/smithers/commit/07c639e4fe8232a7292134435e370fb0a7c182a9))
 - **test(sh):** follow the first-visit Flows dialog before generating a workflow ([14892ae3b9](https://github.com/smithersai/smithers/commit/14892ae3b9cb003f6a561b284bba7ec4cd79a138))
 - **test(cli):** preserve child cache scope, coverage paths and generator deadlines ([2f98902e2e](https://github.com/smithersai/smithers/commit/2f98902e2eb0f4e539b62987103b4a1ee0754f96))
 - **test(harness):** apply tight QuickJS limits to the evaluated loop ([bd5f8e40aa](https://github.com/smithersai/smithers/commit/bd5f8e40aa89cfee7b1f89a2f2fc03f2bd41543b))
