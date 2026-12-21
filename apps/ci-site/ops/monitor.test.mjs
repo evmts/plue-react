@@ -9,7 +9,7 @@ const now = Date.parse("2026-12-17T12:00:00Z")
 function cloudResponse(url) {
   if (url === "https://smithers.sh/api/health") return Response.json({ ok: true, service: "smithers-sh" })
   if (url === "https://api.smithers.sh/api/health") return Response.json({ ok: true })
-  if (url === "https://build.smithers.sh/healthz") return Response.json({ ok: true })
+  if (url === "https://build.smithers.sh/healthz") return Response.json({ ok: true }, { headers: { "smithers-cache-contract": "result-only-v1" } })
   if (url === "https://smithers.sh/api/cloud" || url === "https://smithers.sh/api/billing/account")
     return Response.json({ detail: "sensitive" }, { status: 401 })
 }
@@ -132,6 +132,24 @@ test("pagination, late visibility, malformed keys and incident transitions", asy
   }
   await tick(now + 4 * minute, undefined, ok).health()
   assert.equal(db.prepare("SELECT count(*) n FROM ci_events WHERE kind='recovery'").get().n, 12)
+})
+
+test("Hub and cache responses cannot clear Cloud API failures", async t => {
+  const { tick, stream } = fixture(t)
+  const hub = "https://smithers.sh/api/health"
+  const cache = "https://build.smithers.sh/healthz"
+  const api = "https://api.smithers.sh/api/health"
+  for (const [index, [apiRoute, cacheRoute]] of [[hub, api], [cache, hub], [api, cache]].entries()) {
+    const run = tick(now + index * minute, undefined, async url =>
+      cloudResponse(url === api ? apiRoute : url === cache ? cacheRoute : url) ?? new Response(null, { status: 503 }))
+    await run.health()
+    await run.delivery()
+    const { checks } = stream.get("heartbeat")
+    const result = name => checks.find(c => c.name === name).ok
+    assert.equal(result("workspace hub"), 1)
+    assert.equal(result("cloud API"), Number(apiRoute === api))
+    assert.equal(result("build cache"), Number(cacheRoute === cache))
+  }
 })
 
 test("billing isolation, failures and recovery are distinct from session availability", async t => {

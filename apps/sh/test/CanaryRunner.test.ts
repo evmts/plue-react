@@ -221,6 +221,20 @@ describe("CanaryRunner", () => {
     expect(md).toContain("https://smithers.sh/pricing")
   })
 
+  it("rejects a Hub or cache response served at the Cloud API address", async () => {
+    for (const response of [
+      makeResponse(200, JSON.stringify({ ok: true, service: "smithers-sh" })),
+      makeResponse(200, JSON.stringify({ ok: true }), { "smithers-cache-contract": "result-only-v1" }),
+    ]) {
+      const report = await runCanarySuite({
+        probeIds: ["api:cloud-api-health"],
+        fetch: async () => response,
+      })
+      expect(report.overall).toBe("red")
+      expect(report.probes[0]?.error).toContain("Cloud API")
+    }
+  })
+
   it("fails on HTTP 500, HTTP 502 origin error, and Cloudflare Error 1016 interstitial", async () => {
     const baseFetch = makeHealthyFetch(Date.now())
     const report = await runCanarySuite({

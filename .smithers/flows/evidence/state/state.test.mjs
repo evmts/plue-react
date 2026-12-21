@@ -361,6 +361,21 @@ test('HTTP body checks distinguish invalid content from a missing observation', 
   assert.doesNotMatch(JSON.stringify(result), /private-fragment/)
 })
 
+test('HTTP checks bind JSON to response headers without echoing provider data', async () => {
+  const match = (body, headers) => body.ready && headers.get('x-service') === 'jobs'
+  const reply = (service, ready = true) => async () => Response.json({ready}, {
+    headers: service ? {'X-Service': service, 'X-Internal': 'private-fragment'} : {}
+  })
+  const result = await createReader(options([
+    endpoint(info('jobs'), reply('jobs'), 200, match, now),
+    endpoint(info('other'), reply('private-fragment'), 200, match, now),
+    endpoint(info('absent'), reply(), 200, match, now),
+    endpoint(info('down'), reply('jobs', false), 200, match, now)
+  ])).call({ topic: 'release' })
+  assert.deepEqual(result.structuredContent.evidence.map(e => e.status), ['pass', 'fail', 'fail', 'fail'])
+  assert.doesNotMatch(JSON.stringify(result), /private-fragment/)
+})
+
 test('a failed refresh survives reopening history until the source confirms its last receipt', async () => {
   const receipts = new Map()
   const issues = new Set()

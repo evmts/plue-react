@@ -164,7 +164,7 @@ export function endpoint(
   info: About,
   get: Get,
   expected: number,
-  accept?: (body: unknown) => boolean,
+  accept?: (body: unknown, headers: Headers) => boolean,
   now = Date.now
 ): Source {
   const { url } = info
@@ -183,7 +183,7 @@ export function endpoint(
           detail: "HTTP " + actual + " (expected " + expected + ")"
         }
       }
-      const valid = accept(await documentJson(response, expected))
+      const valid = accept(await documentJson(response, expected), response.headers)
       return {
         at,
         status: valid ? "pass" : "fail",

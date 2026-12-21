@@ -1,8 +1,8 @@
 // Public names only. Never forward provider responses or the private heartbeat.
 export const cloudChecks = [
   { name: "workspace hub", url: "https://smithers.sh/api/health", service: "smithers-sh" },
-  { name: "cloud API", url: "https://api.smithers.sh/api/health" },
-  { name: "build cache", url: "https://build.smithers.sh/healthz" },
+  { name: "cloud API", url: "https://api.smithers.sh/api/health", independent: true },
+  { name: "build cache", url: "https://build.smithers.sh/healthz", cacheContract: "result-only-v1" },
   { name: "session sign-in required", url: "https://smithers.sh/api/cloud", signedOut: true },
   { name: "billing sign-in required", url: "https://smithers.sh/api/billing/account", signedOut: true }
 ] as const

@@ -150,16 +150,20 @@ async function decode(res, kv = false) {
     if (size > 512_000) return { status: 200, data: null }
     body.push(chunk)
   }
-  return { status: 200, data: JSON.parse(Buffer.concat(body).toString()) }
+  return { status: 200, data: JSON.parse(Buffer.concat(body).toString()), cacheContract: res.headers.get("smithers-cache-contract") }
 }
 
 export async function live(name, read = async url => decode(await send(url))) {
   const start = performance.now()
-  const { status, data, json } = await read(endpoints[name])
+  const { status, data, json, cacheContract } = await read(endpoints[name])
   const ms = Math.round(performance.now() - start)
   if (name === "public") return probes(data, Date.now())
+  const hub = data?.service === "smithers-sh"
+  const matches = name === "hub" ? hub :
+    name === "cache" ? !hub && cacheContract === "result-only-v1" :
+    name === "cloudApi" && !hub && cacheContract == null
   const ok = name === "sessions" || name === "billing" ? status === 401 && json === true :
-    status === 200 && data?.ok === true && (name !== "hub" || data.service === "smithers-sh")
+    status === 200 && data?.ok === true && matches
   return { ok, status, ms }
 }
 

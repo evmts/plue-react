@@ -261,11 +261,37 @@ test("malformed mail status collections stay unknown and old unauthorized rows c
   assert.equal(probes({ ...base, statuses: [{ status: "rejected", n: 1 }, { status: "rejected", n: 1 }] }, start, true).mail, undefined)
 })
 
+test("the live reader checks the actual cache header without returning it", async t => {
+  let contract = "result-only-v1"
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    assert.equal(options.redirect, "error")
+    return Response.json({ ok: true }, {
+      headers: contract ? { "Smithers-Cache-Contract": contract } : {}
+    })
+  })
+  for (const [value, api, cache] of [["result-only-v1", false, true], ["private-fragment", false, false], ["", true, false]]) {
+    contract = value
+    for (const [key, expected] of [["cloudApi", api], ["cache", cache]]) {
+      const result = await live(key)
+      assert.equal(result.ok, expected)
+      assert.deepEqual(Object.keys(result).sort(), ["ms", "ok", "status"])
+    }
+  }
+})
+
 test("Cloud checks match the canary contract and reject sign-in redirects or HTML errors", async () => {
   const probe = (name, response) => live(name, async () => response)
   const plain = { status: 200, data: { ok: true } }
   assert.equal((await probe("cloudApi", plain)).ok, true)
   assert.equal((await probe("cloudApi", { ...plain, status: 502 })).ok, false)
+  const hub = { ...plain, data: { ok: true, service: "smithers-sh" } }
+  const cache = { ...plain, cacheContract: "result-only-v1" }
+  assert.equal((await probe("cloudApi", hub)).ok, false)
+  assert.equal((await probe("cloudApi", cache)).ok, false)
+  assert.equal((await probe("cache", plain)).ok, false)
+  assert.equal((await probe("cache", hub)).ok, false)
+  assert.equal((await probe("cache", { ...cache, cacheContract: "other" })).ok, false)
+  assert.equal((await probe("cache", cache)).ok, true)
   assert.equal((await probe("hub", plain)).ok, false)
   assert.equal((await probe("hub", { status: 200, data: { ok: true, service: "smithers-sh" } })).ok, true)
   for (const name of ["billing", "sessions"]) {

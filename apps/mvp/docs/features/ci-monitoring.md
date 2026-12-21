@@ -288,7 +288,11 @@ time. Use history to compare the ten-minute Worker request and error totals,
 latencies and pending mail. Zero sampled requests leave the error rate
 unknown. Worker errors exclude handled HTTP failures. Inspect `http5xx` separately.
 Status zero is expected for scheduled invocations. Compare the independent
-Cloud API with the Hub. Two successive reads above one second open a latency
+Cloud API with the Hub. A successful response from the Hub or build cache
+at the API address fails the API check. Cache readiness requires the
+`smithers-cache-contract: result-only-v1` header and a healthy JSON body.
+A health response alone cannot prove that authenticated requests work.
+Two successive reads above one second open a latency
 incident and two at or below one second close it.
 The private heartbeat also reports recent write incidents, rejected and
 parked mail, pending delivery and missing mirrors. Public and private

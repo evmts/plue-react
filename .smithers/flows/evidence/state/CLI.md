@@ -85,7 +85,11 @@ Run `node --test cli.test.mjs` for the local end-to-end checks.
 ## Connect evidence
 
 Use `npmCommand` for registry declarations, `endpoint` for an HTTP status and optional
-JSON predicate, and `recorded` for an existing receipt. These adapters live in
+JSON predicate, and `recorded` for an existing receipt. A predicate can check
+both the parsed body and the response headers, for example
+`(body, headers) => isReady(body) && headers.get("x-service") === "jobs"`.
+A successful status alone cannot distinguish two services behind a shared router.
+The reader reports the verdict without returning response headers or body values. These adapters live in
 [Sources.ts](Sources.ts). Inject a GET restricted to your approved destinations.
 Reject redirects and never include secrets, query strings or raw provider output
 in labels, evidence or links. Only the trusted host loads the configuration.

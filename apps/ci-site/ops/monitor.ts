@@ -277,7 +277,11 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
         }
         if (response.status !== 200) return false
         const data = await response.json() as { ok?: boolean; service?: string }
-        return data?.ok === true && (!("service" in probe) || data.service === probe.service)
+        if (data?.ok !== true) return false
+        const contract = response.headers.get("smithers-cache-contract")
+        if ("service" in probe) return data.service === probe.service
+        if (data.service === "smithers-sh") return false
+        return "independent" in probe ? contract === null : contract === probe.cacheContract
       })),
       test("homepage and pinned CLI", async () => {
         const page = await (await get("https://ci.smithers.sh/")).text()

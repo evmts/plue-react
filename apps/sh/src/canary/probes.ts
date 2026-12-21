@@ -614,9 +614,11 @@ const CLOUD_API_PROBES: ReadonlyArray<ProbeDefinition> = [
     timeoutMs: DEFAULT_API_TIMEOUT_MS,
     critical: true,
     requireNonEmpty: true,
-    jsonAssert: (data) => {
+    jsonAssert: (data, headers) => {
       if (typeof data !== "object" || data === null) return "Expected JSON object from api.smithers.sh/api/health"
       const record = data as Record<string, unknown>
+      if (record["service"] === "smithers-sh") return "Cloud API returned the workspace Hub response"
+      if (headers.get("smithers-cache-contract") !== null) return "Cloud API returned the build cache response"
       if (record["ok"] !== true) return `Expected ok === true, got ${String(record["ok"])}`
       return null
     },
@@ -640,6 +642,7 @@ const CLOUD_API_PROBES: ReadonlyArray<ProbeDefinition> = [
     jsonAssert: (data) => {
       if (typeof data !== "object" || data === null) return "Expected JSON object from build.smithers.sh/healthz"
       const record = data as Record<string, unknown>
+      if (record["service"] === "smithers-sh") return "Build cache returned the workspace Hub response"
       if (record["ok"] !== true) return `Expected ok === true from build cache, got ${String(record["ok"])}`
       return null
     },
