@@ -15,6 +15,17 @@ const text = (value: unknown): string | undefined => typeof value === "string" &
 const sub = (value: unknown, key: string): unknown =>
   value === null || value === undefined ? undefined : obj(value)[key]
 const maybe = (key: string, value: unknown): Fields => value === undefined ? {} : { [key]: value }
+const header = (reply: Reply, name: string): string | undefined => {
+  if (reply.headers === undefined) return undefined
+  const lower = name.toLowerCase()
+  for (const [key, value] of Object.entries(reply.headers)) {
+    if (key.toLowerCase() === lower) {
+      const hit = typeof value === "string" ? text(value.trim()) : undefined
+      if (hit !== undefined) return hit
+    }
+  }
+  return undefined
+}
 const digits = (value: unknown): string => {
   const id = str(value)
   check(/^\d+$/.test(id))
@@ -148,11 +159,13 @@ export const operations: ReadonlyArray<Operation> = [
     },
     decode: (reply, input) => {
       const card = obj(ok(reply))
+      const id = str(card["id"])
       const listId = str(card["idList"])
+      check(id === input["cardId"])
       check(listId === input["listId"])
       const pos = card["pos"]
       return {
-        id: str(card["id"]),
+        id,
         listId,
         ...maybe("position", typeof pos === "number" ? pos : undefined),
         ...maybe("name", text(card["name"])),
@@ -199,7 +212,8 @@ export const operations: ReadonlyArray<Operation> = [
   },
   // gitlab listMergeRequestPipelines. In: projectId, mergeRequestIid (positive integers); optional sha
   // (full lowercase commit id; keeps only pipelines for that commit so stale results drop out).
-  // Out: pipelines, newest first: [{ id, status, sha, url, optional ref }].
+  // Out: pipelines, newest first: [{ id, status, sha, url, optional ref }]; optional truncated (true when
+  // 100 pipelines were returned before filtering or x-next-page is present), nextPage (from x-next-page).
   {
     service: "gitlab",
     name: "listMergeRequestPipelines",
@@ -216,9 +230,11 @@ export const operations: ReadonlyArray<Operation> = [
     },
     decode: (reply, input) => {
       const sha = commit(input)
+      const returned = list(ok(reply)).map(obj)
+      const nextPage = header(reply, "x-next-page")
+      const truncated = returned.length >= 100 || nextPage !== undefined
       return {
-        pipelines: list(ok(reply))
-          .map(obj)
+        pipelines: returned
           .filter((pipeline) => sha === undefined || pipeline["sha"] === sha)
           .map((pipeline) => ({
             id: int(pipeline["id"]),
@@ -226,7 +242,9 @@ export const operations: ReadonlyArray<Operation> = [
             sha: str(pipeline["sha"]),
             url: str(pipeline["web_url"]),
             ...maybe("ref", text(pipeline["ref"]))
-          }))
+          })),
+        ...maybe("truncated", truncated ? true : undefined),
+        ...maybe("nextPage", nextPage)
       }
     }
   }

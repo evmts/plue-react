@@ -46,7 +46,7 @@ const a1 = (input: Fields): { readonly header: string; readonly data: string; re
 export const operations: ReadonlyArray<Operation> = [
   // google-sheets readRows
   // in: spreadsheetId, sheetName, keyColumn (header name); optional range ("A2:D50" or "Tab!A2:D50", same tab only), keyValue
-  // out: columns, rows [{ rowNumber, values }] (ALL key matches, or all non-empty rows without keyValue), count
+  // out: columns (unique header names), rows [{ rowNumber, values }] (ALL key matches, or all non-empty rows without keyValue), count
   {
     service: "google-sheets",
     name: "readRows",
@@ -77,6 +77,7 @@ export const operations: ReadonlyArray<Operation> = [
         return arr(obj(hit.valueRange).values).map(list)
       }
       const columns = (values(r.header)[0] ?? []).map(cell)
+      check(new Set(columns).size === columns.length)
       const at = columns.indexOf(key)
       check(at >= 0)
       const rows = values(r.data).flatMap((row, i) => {
