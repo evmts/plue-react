@@ -31,7 +31,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-377 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+378 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -138,6 +138,7 @@ a sanitized failure message when one is available.
 
 ### 📦 Other changes
 
+- **test(integrations):** cover connector variants, failed admission and uncertain replay ([6d321094a6](https://github.com/smithersai/smithers/commit/6d321094a6c1680c2cc2b46abcc5da744faf6f0c))
 - **test(repo-targets):** compare Windows declaration, export and jj paths consistently ([da1e016652](https://github.com/smithersai/smithers/commit/da1e016652e95b797e907b4d55d0acab3cb60ca8))
 - **test(smithers-state):** model run ownership, write outcomes and offline handoffs in Lean ([fb1d6c4a7d](https://github.com/smithersai/smithers/commit/fb1d6c4a7dffbfc49c626f14bea1c0c8177ef4c7))
 - **style(patterns-site):** group live setup prompts and remove empty selectors ([010b99435a](https://github.com/smithersai/smithers/commit/010b99435a0990ab0eb42e15c59b9ecce0301745))
