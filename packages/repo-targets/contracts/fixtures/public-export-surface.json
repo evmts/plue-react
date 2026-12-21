@@ -2634,6 +2634,22 @@
         }
       },
       "reason": "Bind generation, reuse, repair and verification evidence to journal identities and content digests."
+    },
+    {
+      "name": "@smthrs/integrations",
+      "subpath": "./Connectors",
+      "development": "./src/Connectors.ts",
+      "published": {
+        "import": {
+          "types": "./dist/esm/Connectors.d.ts",
+          "default": "./dist/esm/Connectors.js"
+        },
+        "require": {
+          "types": "./dist/cjs/Connectors.d.ts",
+          "default": "./dist/cjs/Connectors.js"
+        }
+      },
+      "reason": "Expose the reviewed account-bound connector workflows, service layers and offline fixtures through the Connectors subpath."
     }
   ],
   "removed": [

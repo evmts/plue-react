@@ -177,6 +177,28 @@ describe("LocalReport redaction, decoding, and rendering", () => {
 })
 
 describe("Saved.ts and SavedProgram.vibe local CI & foreground replay integration", () => {
+  it("saves detached HEAD failures without inventing a branch or exit code", async () => {
+    const { root, env } = makeEnv()
+    git(root, "init", "--quiet", "--initial-branch=main")
+    commit(root, "first", { "a.txt": "hello" })
+    const revision = head(root)
+    git(root, "checkout", "--quiet", "--detach", revision)
+    const id = saveLocalRunReport(root, env, {
+      runner: "smithers-ci",
+      command: "check",
+      ok: false,
+      startedAt: 0,
+      finishedAt: 25,
+      targets: [{ label: "//pkg:check", status: "failed", durationMs: 25 }]
+    })
+    expect(id).toBeDefined()
+    const result = await runSavedController(["report", id!, "--json"], root, env)
+    expect(result.code).toBe(1)
+    const report = decodeLocalReport(result.out)!
+    expect(report.workspace).toMatchObject({ commit: revision, branch: null, dirty: false })
+    expect(report.failures).toStrictEqual([{ label: "//pkg:check", durationMs: 25, error: "//pkg:check failed" }])
+  })
+
   it.each([1, 51])("counts every target and redacts late diagnostics (failed = %i)", async (failed) => {
     const { root, env } = makeEnv()
     git(root, "init", "--quiet", "--initial-branch=main")

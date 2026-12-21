@@ -9,15 +9,19 @@
  */
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import * as Effect from "effect/Effect"
+import * as FileSystem from "effect/FileSystem"
+import * as Layer from "effect/Layer"
+import * as PlatformError from "effect/PlatformError"
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { basename, join, sep } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import { declarationNames, declaredRefusal, declares } from "../../src/apply/index.vibe"
 import { refusals, refusedTargets } from "../../src/apply/Planned.vibe"
 import { parts } from "../../src/cli/parts.vibe"
 import { ci } from "../../src/contract/Inventory.vibe"
 import type { Failure, GeneratedFile } from "../../src/contract/Parts.vibe"
-import { commit, git, remove, temporary } from "./repo.ts"
+import { cannotStart } from "../native/support.vibe"
+import { commit, git, hostRunner, remove, temporary } from "./repo.ts"
 
 const made: Array<string> = []
 afterAll(() => made.forEach(remove))
@@ -28,7 +32,7 @@ const workflow = [
   "jobs:",
   ...["good", "bad"].flatMap((name) => [
     `  ${name}:`,
-    "    runs-on: ubuntu-latest",
+    `    runs-on: ${hostRunner}`,
     "    steps:",
     "      - uses: actions/checkout@v4",
     `      - run: echo ${name}`
@@ -166,6 +170,80 @@ describe("Smithers build's refusal of the targets it was asked to plan", () => {
 })
 
 describe("the copy Smithers build plans", { timeout: 300_000 }, () => {
+  it("checks out SHA-256 objects through an alternate path that needs quoting", async () => {
+    const base = temporary("apply-sha256")
+    made.push(base)
+    const root = join(base, "parent\\folder", "repository")
+    mkdirSync(root, { recursive: true })
+    git(root, "init", "--quiet", "--object-format=sha256", "--initial-branch=main")
+    commit(root, "base", { ".github/workflows/ci.yml": workflow, "marker.txt": "from commit" })
+    const smthrs = scripted("test \"$(cat marker.txt)\" = \"from commit\" || exit 1")
+    expect(await asked(smthrs.command, root, await generated(root))).toEqual([])
+    expect(smthrs.started()).toBeGreaterThan(0)
+  })
+
+  it("plans SHA-1 commits even if Git cannot report its object format", async () => {
+    const root = repository()
+    const smthrs = scripted("exit 0")
+    const plan = refusals([smthrs.command], root, await generated(root))
+    const result = await Effect.runPromise(plan.pipe(
+      Effect.provide(cannotStart("--show-object-format")),
+      Effect.provide(NodeServices.layer)
+    ))
+    expect(result).toEqual([])
+    expect(smthrs.started()).toBeGreaterThan(0)
+  })
+
+  it.each(["makeDirectory", "writeFile", "exists"] as const)(
+    "handles a denied %s while preparing the planning copy",
+    async (method) => {
+      const root = repository()
+      const files = await generated(root)
+      const smthrs = scripted("exit 0")
+      const deniedPaths: Array<string> = []
+      const faulty = Layer.effect(
+        FileSystem.FileSystem,
+        Effect.gen(function*() {
+          const fs = yield* FileSystem.FileSystem
+          const deny = (path: string) => {
+            deniedPaths.push(path)
+            return Effect.fail(PlatformError.systemError({ _tag: "PermissionDenied", module: "FileSystem", method }))
+          }
+          return FileSystem.FileSystem.of({
+            ...fs,
+            makeDirectory: (path, options) =>
+              method === "makeDirectory" && path.endsWith(sep + "repository" + sep + basename(root))
+                ? deny(path)
+                : fs.makeDirectory(path, options),
+            writeFile: (path, data, options) =>
+              method === "writeFile" && path.endsWith(sep + "alternates")
+                ? deny(path)
+                : fs.writeFile(path, data, options),
+            exists: (path) =>
+              method === "exists" && path.endsWith(sep + "shallow")
+                ? deny(path)
+                : fs.exists(path)
+          })
+        })
+      )
+      const plan = Effect.runPromise(
+        refusals([smthrs.command], root, files).pipe(
+          Effect.provide(faulty),
+          Effect.provide(NodeServices.layer)
+        )
+      )
+      if (method === "exists") {
+        expect(await plan).toEqual([])
+        expect(smthrs.started()).toBeGreaterThan(0)
+      } else {
+        const reason = method === "makeDirectory" ? "could not make a directory" : "could not prepare a copy"
+        expect(await failure(plan)).toMatchObject({ code: "command-failed", message: expect.stringContaining(reason) })
+        expect(smthrs.started()).toBe(0)
+      }
+      expect(deniedPaths).toHaveLength(1)
+    }
+  )
+
   it("reports both a missing host Git and an unreadable HEAD before planning", async () => {
     const source = repository()
     const files = await generated(source)

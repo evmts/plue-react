@@ -36,7 +36,11 @@ describe("flow start --ui", () => {
     }
     const words = Argv.parse(monitorArguments(["flow", "start", "hello", "--ui"], cli), cli).incurArgv
     expect(words).toEqual(["flow", "start", "hello", "--wait"])
-    expect(Parser.parse(words.slice(3), { options: start.options, alias: start.alias ?? {} }).options)
+    const alias: Record<string, string> = {}
+    for (const [key, value] of Object.entries(start.alias ?? {})) {
+      if (value !== undefined) alias[key] = value
+    }
+    expect(Parser.parse(words.slice(3), { options: start.options, alias }).options)
       .toMatchObject({ wait: true })
   })
 

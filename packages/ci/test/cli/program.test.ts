@@ -190,6 +190,18 @@ describe.concurrent("what the default command says the replay did", () => {
     run: (request, given) => Effect.map(parts.run(request, given), (report) => ({ ...report, targets: ["//..."] }))
   }
 
+  it("hands the printed replay and mismatch exit code to the report saver exactly once", async () => {
+    const saved: Array<{ document: string; mismatches: number; code: number }> = []
+    const result = await runIn(["replay", "--commits", "1", "--json", "--no-apply-check"], repo(["bad [mismatch]"]), {
+      ...parts,
+      saveReplay: (document, report, code) => {
+        saved.push({ document, mismatches: report.mismatches, code })
+      }
+    })
+    expect(result.code, result.stderr).toBe(exitCodes.mismatch)
+    expect(saved).toEqual([{ document: result.stdout.trimEnd(), mismatches: 1, code: result.code }])
+  })
+
   it("says the replay ran generated targets when the workspace file is not committed", async () => {
     const root = repo()
     writeFileSync(join(root, "WORKSPACE.ts"), ownWorkspace)
