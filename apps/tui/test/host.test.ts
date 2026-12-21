@@ -7,6 +7,7 @@ import * as Capability from "@smthrs/capability/Capability"
 import type * as AgentEvent from "@smthrs/harness/AgentEvent"
 import * as Compaction from "@smthrs/harness/Compaction"
 import type * as FlowBinding from "@smthrs/harness/FlowBinding"
+import * as Sandbox from "@smthrs/harness/Sandbox"
 import * as Evaluator from "@smthrs/model/Evaluator"
 import * as FailureCopy from "@smthrs/model/FailureCopy"
 import * as Model from "@smthrs/model/Model"
@@ -448,6 +449,7 @@ test("Host.run lets agent.wait settle after the ordinary flow call ceiling", asy
   const cwd = mkdtempSync(join(tmpdir(), "smithers-tui-wait-"))
   roots.push(cwd)
   const host = Host.make({ cwd, environment: {}, judge: ScriptedJudge.layer, callMs: 20, totalMs: 30 })
+  const events: AgentEvent.AgentEvent[] = []
   let contacted = 0
   try {
     const result = await host.run({
@@ -471,8 +473,9 @@ test("Host.run lets agent.wait settle after the ordinary flow call ceiling", asy
           return [{ id: "child", status: "done", answer: "late answer" }]
         }
       },
-      onEvent: () => {}
+      onEvent: (event) => events.push(event)
     }).done
+    expect(events.find((event) => event._tag === "discipline-armed")).toMatchObject({ totalMs: 30 })
     expect(contacted).toBeGreaterThan(0)
     expect(result).toEqual({ _tag: "done", answer: "late answer" })
   } finally {
@@ -483,7 +486,9 @@ test("Host.run lets agent.wait settle after the ordinary flow call ceiling", asy
 test("Host.run bounds a worker frame waiting on a non-flow promise", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "smithers-tui-stall-"))
   roots.push(cwd)
-  const host = Host.make({ cwd, environment: {}, judge: ScriptedJudge.layer, totalMs: 30 })
+  // A 30 ms frame deadline can win before the runtime inspects pending calls.
+  // Use the normal backstop so only stall detection can recover within the test timeout.
+  const host = Host.make({ cwd, environment: {}, judge: ScriptedJudge.layer })
   try {
     const events: AgentEvent.AgentEvent[] = []
     // The stalled frame is rejected at once; the next frame answers, so the
@@ -495,7 +500,9 @@ test("Host.run bounds a worker frame waiting on a non-flow promise", async () =>
       history: [],
       onEvent: (event) => events.push(event)
     }).done
-    expect(events.find((event) => event._tag === "discipline-armed")).toMatchObject({ totalMs: 30 })
+    expect(events.find((event) => event._tag === "discipline-armed")).toMatchObject({
+      totalMs: Sandbox.defaultLimits.totalMs
+    })
     const outcomes = events.flatMap((event) => (event._tag === "cell-settled" ? [event.outcome] : []))
     expect(outcomes[0]).toMatchObject({ _tag: "rejected", code: "stalled" })
     expect(outcomes.slice(1).every((outcome) => outcome._tag !== "rejected")).toBe(true)
