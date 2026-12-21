@@ -1,8 +1,9 @@
+import * as Schema from "effect/Schema"
 import { spawnSync } from "node:child_process"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { dirname, join, relative } from "node:path"
 import { describe, expect, it } from "vitest"
-import { Command } from "../src/index.ts"
+import { Command, Inventory, ReplayReport, RunRecord } from "../src/index.ts"
 import { packageDir, read } from "./docFiles.ts"
 
 const docsDir = join(packageDir, "docs")
@@ -389,8 +390,26 @@ describe("every docs page", () => {
       )
       expect(copy).toContain("Use the actual Node binary ahead of version-manager shims.")
       expect(copy).toContain("node -p 'process.execPath'")
-      expect(copy).toMatch(/corepack enable.*private tools directory.*Keep the original enable step in both modes/)
+      expect(copy).toContain("bwrap --ro-bind / / true")
+      expect(copy).toContain("SMITHERS_CI_REQUIRE_JAIL=1")
+      expect(copy).toMatch(/`?toolchains`? with a matching `?job`?/)
+      expect(copy).toContain("runsOn")
+      expect(copy).toContain("runners")
+      expect(copy).toMatch(
+        /corepack enable.*private tools directory.*corepack prepare.*bwrap --ro-bind \/ \/.*Keep the original enable step in both modes/
+      )
       expect(copy).toContain("Avoid a global shim downloading another version during every step.")
+      expect(copy).toMatch(/Linux-compatible.*non-Linux/)
+      expect(copy).toMatch(/TMPDIR.*--jobs 1/)
+      expect(copy).toContain("notReplayedCommits")
+      expect(copy).toContain("replayElapsedMs")
+      expect(copy).toContain("baselineWallMs")
+      expect(copy).toContain("normalWallMs")
+      expect(copy).toContain("commits[].normal.notReused[]")
+      expect(copy).toContain("kept: false")
+      expect(copy).toContain("GITHUB_RUN_ID")
+      expect(copy).toMatch(/flaky: 0.*mismatches: 0/)
+      expect(copy).not.toMatch(/or `flaky` is present|or flaky is present/)
       expect(copy.match(/smithers-ci@next/g)).toHaveLength(1)
       expect(copy).toContain("npm view \"smithers-ci@$preview\" engines.node")
       expect(copy).toContain("npm install --no-audit --no-fund --prefix \"$tool\" \"smithers-ci@$preview\"")
@@ -462,6 +481,370 @@ describe("every docs page", () => {
     const index = read("docs/README.md")
     for (const page of pages.filter((path) => path !== "docs/README.md")) {
       expect(index, page).toContain(`](${relative("docs", page)})`)
+    }
+  })
+})
+
+describe("onboarding prompt schema contract", () => {
+  const decodeReport = Schema.decodeUnknownSync(ReplayReport.ReplayReport)
+  const decodeInventory = Schema.decodeUnknownSync(Inventory.Inventory)
+
+  const makeCommit = (index: number) => ({
+    commit: `000000000000000000000000000000000000000${index}`,
+    jobs: { replayed: 1, total: 1 },
+    changedFiles: 3,
+    baseline: {
+      ok: true,
+      wallMs: 13704,
+      workMs: 13500,
+      counts: { hit: 0, ran: 8, failed: 0, skipped: 0 }
+    },
+    normal: {
+      ok: true,
+      wallMs: 21307,
+      workMs: 20100,
+      counts: { hit: 0, ran: 8, failed: 0, skipped: 0 },
+      notReused: [
+        {
+          step: "main.yml:build: Install",
+          reason: "the variable GITHUB_RUN_ID has another value",
+          kept: true,
+          command: "npm ci"
+        },
+        {
+          step: "main.yml:build: Setup",
+          reason: "it opened a network connection",
+          kept: false,
+          fix: "Commit package-lock.json and install with npm ci."
+        }
+      ]
+    },
+    mismatches: [] as Array<ReplayReport.Mismatch>
+  })
+
+  // Mirrors real pilot-a1 / pilot-rc28 JSON: flaky: 0, mismatches: 0, commits[].mismatches: [].
+  const pilotLikeReport = () => ({
+    version: 1 as const,
+    repository: "example/repo",
+    jobs: { replayed: 1, total: 1 },
+    replayElapsedMs: 442664,
+    baselineWallMs: 137040,
+    normalWallMs: 213070,
+    speedup: 137040 / 213070,
+    speedupCommits: 10,
+    appliedMs: 27290,
+    firstRun: {
+      commit: "29f7d8d3776b6e2cd9f5e2807e6e230f893b6f62",
+      baselineMs: 14218,
+      normalMs: 43804
+    },
+    mismatches: 0,
+    flaky: 0,
+    commits: Array.from({ length: 10 }, (_, index) => makeCommit(index))
+  })
+
+  it("keeps comparison eligible when counts are zero and exclusion lists are empty", () => {
+    const valid = decodeReport(pilotLikeReport())
+    const comparison = ReplayReport.comparisonOf(valid)
+    expect(comparison).not.toBeNull()
+    expect(comparison?.commits).toBe(10)
+    expect(comparison?.slower).toBe(10)
+
+    const withEmptyLists = decodeReport({
+      ...pilotLikeReport(),
+      toolVersions: [],
+      notReplayed: [],
+      notRead: [],
+      notReplayedCommits: [],
+      runnerSteps: [],
+      stepsLeftOut: [],
+      withheld: []
+    })
+    expect(ReplayReport.comparisonOf(withEmptyLists)).toEqual(comparison)
+
+    const { jobs: _jobs, ...withoutJobs } = pilotLikeReport()
+    const nativeReport = decodeReport({
+      ...withoutJobs,
+      targets: ["//..."],
+      commits: pilotLikeReport().commits.map(({ jobs: _commitJobs, ...rest }) => rest)
+    })
+    expect(ReplayReport.comparisonOf(nativeReport)).toEqual(comparison)
+  })
+
+  it("disqualifies every nonzero count, non-empty exclusion list, partial coverage or split outcome named in the prompts", () => {
+    const base = pilotLikeReport()
+    const { jobs: _jobs, ...withoutJobs } = base
+    expect(ReplayReport.comparisonOf(decodeReport(withoutJobs)), "missing jobs without targets").toBeNull()
+    const cases: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
+      ["nonzero flaky", { flaky: 1 }],
+      ["nonzero mismatches", { mismatches: 1 }],
+      ["cold present", { cold: "no preceding commit" }],
+      ["stopped present", { stopped: "disk" }],
+      ["asked present", { asked: { jobs: ["main.yml:build"], needed: [], notAsked: 1 } }],
+      ["non-empty withheld", { withheld: ["TURBO_TOKEN"] }],
+      ["non-empty toolVersions", {
+        toolVersions: [{ job: "main.yml:build", tool: "node", asked: "24.18.0", found: "24.17.0" }]
+      }],
+      ["non-empty notReplayedCommits", { notReplayedCommits: [{ commit: "deadbeef", reason: "no CI" }] }],
+      ["non-empty notReplayed", {
+        notReplayed: [{ job: "main.yml:win", reasons: [{ feature: "other-system", detail: "windows-latest" }] }]
+      }],
+      ["non-empty notRead", { notRead: [{ feature: "parse", detail: "bad yaml" }] }],
+      ["non-empty runnerSteps", {
+        runnerSteps: [{ job: "main.yml:build", action: "codecov/codecov-action@v5", why: "uploads results" }]
+      }],
+      ["non-empty stepsLeftOut", {
+        stepsLeftOut: [{ job: "main.yml:build", action: "codecov/codecov-action@v5", why: "unkept" }]
+      }],
+      ["unfinished warmup (missing firstRun.normalMs)", { firstRun: { commit: "29f7d8d", baselineMs: 14218 } }],
+      ["partial top-level jobs", { jobs: { replayed: 1, total: 2 } }],
+      ["zero total jobs", { jobs: { replayed: 0, total: 0 } }],
+      [
+        "partial commit jobs",
+        { commits: [{ ...base.commits[0]!, jobs: { replayed: 1, total: 2 } }, ...base.commits.slice(1)] }
+      ],
+      [
+        "commit jobs.total exceeds top-level jobs.total",
+        { commits: [{ ...base.commits[0]!, jobs: { replayed: 2, total: 2 } }, ...base.commits.slice(1)] }
+      ],
+      [
+        "commit notReplayed",
+        {
+          commits: [
+            {
+              ...base.commits[0]!,
+              notReplayed: [{ job: "main.yml:win", reasons: [{ feature: "other-system", detail: "windows-latest" }] }]
+            },
+            ...base.commits.slice(1)
+          ]
+        }
+      ],
+      [
+        "commit notRead",
+        {
+          commits: [
+            { ...base.commits[0]!, notRead: [{ feature: "parse", detail: "bad yaml" }] },
+            ...base.commits.slice(1)
+          ]
+        }
+      ],
+      [
+        "commit runnerSteps",
+        {
+          commits: [
+            {
+              ...base.commits[0]!,
+              runnerSteps: [{ job: "main.yml:build", action: "codecov/codecov-action@v5", why: "uploads results" }]
+            },
+            ...base.commits.slice(1)
+          ]
+        }
+      ],
+      [
+        "commit stepsLeftOut",
+        {
+          commits: [
+            {
+              ...base.commits[0]!,
+              stepsLeftOut: [{ job: "main.yml:build", action: "codecov/codecov-action@v5", why: "unkept" }]
+            },
+            ...base.commits.slice(1)
+          ]
+        }
+      ],
+      [
+        "commit mismatches",
+        {
+          commits: [
+            {
+              ...base.commits[0]!,
+              mismatches: [{
+                label: "//:test",
+                mode: "normal" as const,
+                baseline: "pass" as const,
+                got: "fail" as const
+              }]
+            },
+            ...base.commits.slice(1)
+          ]
+        }
+      ],
+      [
+        "commit baseline failure",
+        {
+          commits: [
+            {
+              ...base.commits[0]!,
+              baseline: { ...base.commits[0]!.baseline, ok: false },
+              normal: { ...base.commits[0]!.normal, ok: false }
+            },
+            ...base.commits.slice(1)
+          ]
+        }
+      ],
+      [
+        "commit split verdict",
+        {
+          commits: [
+            { ...base.commits[0]!, normal: { ...base.commits[0]!.normal, ok: false } },
+            ...base.commits.slice(1)
+          ]
+        }
+      ],
+      [
+        "commit baseline skipped",
+        {
+          commits: [
+            {
+              ...base.commits[0]!,
+              baseline: { ...base.commits[0]!.baseline, counts: { ...base.commits[0]!.baseline.counts, skipped: 1 } }
+            },
+            ...base.commits.slice(1)
+          ]
+        }
+      ],
+      [
+        "commit normal skipped",
+        {
+          commits: [
+            {
+              ...base.commits[0]!,
+              normal: { ...base.commits[0]!.normal, counts: { ...base.commits[0]!.normal.counts, skipped: 1 } }
+            },
+            ...base.commits.slice(1)
+          ]
+        }
+      ]
+    ]
+    for (const [label, override] of cases) {
+      const decoded = decodeReport({ ...base, ...override })
+      expect(ReplayReport.comparisonOf(decoded), label).toBeNull()
+    }
+  })
+
+  it("distinguishes job-scoped toolchains and OS runners in Inventory JSON", () => {
+    const inventory = decodeInventory({
+      version: 1,
+      repository: "example/repo",
+      commit: "b8fc24e13ab96efed5a0dd7ec0e96411a26065e3",
+      toolchains: [
+        { name: "node", source: ".github/workflows/main.yml", version: "24.18.0", job: "main.yml:build" },
+        { name: "node", source: "package.json", version: ">=24" }
+      ],
+      jobs: [
+        {
+          id: "main.yml:build",
+          source: "github-actions",
+          file: ".github/workflows/main.yml",
+          name: "build",
+          needs: [],
+          triggers: ["push"],
+          matrix: [{ os: "ubuntu-latest" }, { os: "windows-latest" }],
+          steps: [{ id: "test", command: "npm test", cwd: ".", env: {}, secrets: [] }],
+          unsupported: [],
+          runsOn: "${{ matrix.os }}",
+          runners: ["ubuntu-latest", "windows-latest"]
+        }
+      ]
+    })
+    const jobScoped = inventory.toolchains.filter((entry) => entry.job === "main.yml:build")
+    expect(jobScoped).toHaveLength(1)
+    expect(jobScoped[0]?.version).toBe("24.18.0")
+    expect(inventory.jobs[0]?.runners?.map((runner) => Inventory.hostOf(runner))).toEqual(["linux", "win32"])
+  })
+
+  it("keeps every schema field, flag and run variable referenced by both prompts aligned with contracts", () => {
+    const prompt = read("docs/getting-started/quickstart.md").match(/^> (Benchmark .+)$/m)![1]!
+    const onboarding = read("scripts/site/onboarding-prompt.md")
+    const topFields = new Set(Object.keys(ReplayReport.ReplayReport.fields))
+    const commitFields = new Set(Object.keys(ReplayReport.ReplayCommit.fields))
+    const firstRunFields = new Set(Object.keys(ReplayReport.FirstRun.fields))
+    const runTotalFields = new Set(Object.keys(ReplayReport.RunTotals.fields))
+    const notReusedFields = new Set(Object.keys(ReplayReport.StepNotReused.fields))
+    const countFields = new Set(Object.keys(RunRecord.StatusCounts.fields))
+    const inventoryFields = new Set(Object.keys(Inventory.Inventory.fields))
+    const jobFields = new Set(Object.keys(Inventory.Job.fields))
+    const toolchainFields = new Set(Object.keys(Inventory.Toolchain.fields))
+
+    for (
+      const field of [
+        "comparison",
+        "targets",
+        "toolVersions",
+        "notReplayedCommits",
+        "withheld",
+        "asked",
+        "cold",
+        "stopped",
+        "mismatches",
+        "flaky",
+        "jobs",
+        "notReplayed",
+        "notRead",
+        "runnerSteps",
+        "stepsLeftOut",
+        "firstRun",
+        "appliedMs",
+        "replayElapsedMs",
+        "baselineWallMs",
+        "normalWallMs",
+        "commits"
+      ]
+    ) {
+      expect(topFields.has(field), `ReplayReport.${field}`).toBe(true)
+    }
+    for (
+      const field of [
+        "commit",
+        "jobs",
+        "notReplayed",
+        "notRead",
+        "runnerSteps",
+        "stepsLeftOut",
+        "mismatches",
+        "baseline",
+        "normal"
+      ]
+    ) {
+      expect(commitFields.has(field), `ReplayCommit.${field}`).toBe(true)
+    }
+    for (const field of ["commit", "baselineMs", "normalMs"]) {
+      expect(firstRunFields.has(field), `FirstRun.${field}`).toBe(true)
+    }
+    for (const field of ["ok", "counts", "notReused"]) {
+      expect(runTotalFields.has(field), `RunTotals.${field}`).toBe(true)
+    }
+    for (const field of ["kept", "fix", "reason", "step"]) {
+      expect(notReusedFields.has(field), `StepNotReused.${field}`).toBe(true)
+    }
+    for (const field of ["hit", "ran", "failed", "skipped"]) {
+      expect(countFields.has(field), `StatusCounts.${field}`).toBe(true)
+    }
+    expect(inventoryFields.has("toolchains")).toBe(true)
+    expect(jobFields.has("runsOn")).toBe(true)
+    expect(jobFields.has("runners")).toBe(true)
+    expect(toolchainFields.has("job")).toBe(true)
+    expect(Inventory.runVariables).toContain("GITHUB_RUN_ID")
+    expect(Inventory.runVariables).toContain("GITHUB_SHA")
+    for (const flag of ["commits", "json", "jobs", "targets"] as const) {
+      expect(Command.flags[flag].on).toContain("")
+    }
+    for (const flag of ["job", "variant", "no-apply-check"] as const) {
+      expect(Command.flags[flag].on).toContain("")
+    }
+    expect(Command.flags.json.on).toContain("inventory")
+    expect(Object.keys(Command.environment)).toContain("SMTHRS_OBSERVE_WITH")
+
+    for (const copy of [prompt, onboarding]) {
+      expect(copy).toContain("flaky: 0")
+      expect(copy).toContain("mismatches: 0")
+      expect(copy).toContain("counts.skipped: 0")
+      expect(copy).toContain("commits[].baseline.counts.skipped")
+      expect(copy).toContain("commits[].normal.counts.skipped")
+      expect(copy).toContain("commits[].normal.notReused[]")
+      expect(copy).toContain("GITHUB_RUN_ID")
+      expect(copy).toContain("GITHUB_SHA")
+      expect(copy).toMatch(/`?jobs`? missing without `?targets`?/)
     }
   })
 })
