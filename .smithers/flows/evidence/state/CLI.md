@@ -90,6 +90,34 @@ JSON predicate, and `recorded` for an existing receipt. These adapters live in
 Reject redirects and never include secrets, query strings or raw provider output
 in labels, evidence or links. Only the trusted host loads the configuration.
 
+### Did the intended page reach users?
+
+Use `htmlPage` with one to eight named checks from your host. Use single-line
+labels up to 56 characters without commas or middle dots. Compare stable
+parts of the response with your reviewed build output. Keep this decision
+separate from CI, deployment status and interactive browser checks.
+
+```ts
+import { htmlPage } from "./Sources.ts"
+
+const homepage = htmlPage({
+  id: "homepage", label: "Public homepage", owner: "Web",
+  url: "https://example.org/", ttlMs: 60_000
+}, approvedGet, {
+  "install instructions": html => html.includes(expectedInstallBlock),
+  "retired navigation": html => !html.includes('href="#retired"')
+})
+```
+
+Supply a nonempty expected block from your build. Use a server-side GET with
+`redirect: "manual"` to return 3xx responses for inspection. If the GET throws,
+the observation is unavailable. Each predicate receives the same UTF-8 response
+(at most 512 KiB) and must return or resolve to a boolean.
+Only the host’s check names and the outcome enter the receipt. A failed check,
+unexpected content type or redirect blocks the page. A denied, rate-limited,
+oversized, malformed UTF-8 or unavailable response leaves it unverified.
+The adapter never renders the page, runs its scripts or follows its links.
+
 ### Check command names in npm metadata
 
 Pass one command name or a nonempty list of distinct names. The reader checks

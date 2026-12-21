@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createReader } from './State.ts'
-import { documentJson, endpoint, githubWorkflow, npmCommand, recorded } from './Sources.ts'
+import { documentJson, endpoint, githubWorkflow, htmlPage, npmCommand, recorded } from './Sources.ts'
 
 const epoch = Date.UTC(2026, 0, 1)
 const now = () => epoch
@@ -1342,4 +1342,93 @@ test('a rejected history job read cannot erase a sibling or copy provider error 
   assert.match(references[0].label, /Job detail unavailable/)
   assert.equal(references[2].label, '65 · Cancelled job · Build · job ran under 1 min')
   assert.doesNotMatch(JSON.stringify(result), /do not echo/)
+})
+
+test('one bounded HTML read names all mismatches without returning provider text', async () => {
+  let calls = 0
+  let stamp = epoch
+  const clock = () => stamp
+  let body = '<main>old private-fragment</main>'
+  const checks = { diagram: text => text.includes('<svg>'), instructions: text => text.includes('📦') }
+  const page = htmlPage(info('site'), async (url, signal) => {
+    assert.equal(url, info('site').url)
+    assert.ok(signal instanceof AbortSignal)
+    calls++
+    return new Response(body, { headers: { 'Content-Type': 'Text/HTML; charset=utf-8' } })
+  }, checks, clock)
+  delete checks.diagram
+  const reader = createReader({ ...options([page]), now: clock })
+  const failed = await answer(reader)
+  assert.equal(failed.verdict, 'blocked')
+  assert.equal(failed.evidence[0].detail, 'HTML differs · diagram, instructions')
+  assert.doesNotMatch(JSON.stringify(failed), /private-fragment/)
+  await answer(reader)
+  assert.equal(calls, 1)
+  stamp++
+  body = '<main>📦</main>'
+  assert.equal((await answer(reader, true)).evidence[0].detail, 'HTML differs · diagram')
+  stamp++
+  body = '<main><svg></svg>📦</main>'
+  assert.equal((await answer(reader, true)).verdict, 'verified')
+  assert.equal(calls, 3)
+})
+
+test('unreadable HTML stays unknown, wrong representations fail and neither runs checks', async () => {
+  const html = { 'content-type': 'text/html' }
+  let ran = false
+  const redirected = new Response('do not return', { headers: html })
+  Object.defineProperty(redirected, 'redirected', { value: true })
+  for (const [verdict, responses] of [
+    ['unknown', [
+      ...[401, 403, 408, 429, 503].map(status => new Response('do not return', { status })),
+      new Response('x'.repeat(512 * 1024 + 1), { headers: html }),
+      new Response(Uint8Array.of(0xff), { headers: html })
+    ]],
+    ['blocked', [
+      redirected, new Response('do not return'), new Response('', { headers: html }),
+      new Response('do not return', { headers: { ...html, 'content-range': 'bytes 0-12/100' } }),
+      ...[206, 302, 404].map(status => new Response('do not return', { status, headers: html }))
+    ]]
+  ]) {
+    for (const res of responses) {
+      const page = htmlPage(info('site'), async () => res, { logo: () => { ran = true; return true } }, now)
+      const data = await answer(createReader(options([page])))
+      assert.equal(data.verdict, verdict)
+      assert.doesNotMatch(JSON.stringify(data), /do not return/)
+      assert.ok(res.bodyUsed)
+    }
+  }
+  assert.equal(ran, false)
+})
+
+test('HTML comparisons require named host predicates and strict boolean results', async () => {
+  const get = async () => new Response('<main>private-fragment</main>', { headers: { 'content-type': 'text/html' } })
+  for (const checks of [{}, { '': () => true }, { 'bad\nlabel': () => true }, { logo: true },
+    { 'line\u2028break': () => true }, { 'two, labels': () => true }, { 'a · b': () => true },
+    Object.fromEntries(Array.from({ length: 9 }, (_, i) => [i, () => true]))]) {
+    assert.throws(() => htmlPage(info('site'), get, checks, now), TypeError)
+  }
+  for (const check of [() => 'private-fragment', () => { throw Error('private-fragment') }, async () => { throw Error('private-fragment') }]) {
+    const data = await answer(createReader(options([htmlPage(info('site'), get, { logo: check }, now)])))
+    assert.equal(data.verdict, 'unknown')
+    assert.doesNotMatch(JSON.stringify(data), /private-fragment/)
+  }
+})
+
+test('page and endpoint reads keep the destination advertised at construction', async () => {
+  for (const kind of ['page', 'endpoint']) {
+    const config = info(kind)
+    let requested
+    const get = async url => {
+      requested = url
+      return new Response('<main></main>', { headers: { 'content-type': 'text/html' } })
+    }
+    const check = kind === 'page' ? htmlPage(config, get, { main: async html => html.includes('<main>') }, now)
+      : endpoint(config, get, 200, undefined, now)
+    config.url = 'https://example.org/changed'
+    const result = await answer(createReader(options([check])))
+    assert.equal(requested, info(kind).url)
+    assert.equal(result.evidence[0].url, requested)
+    assert.equal(result.verdict, 'verified')
+  }
 })

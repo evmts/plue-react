@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict'
 import { performance } from 'node:perf_hooks'
 import { createReader } from './State.ts'
-import { npmCommand, recorded } from './Sources.ts'
+import { htmlPage, npmCommand, recorded } from './Sources.ts'
 
 const at = Date.UTC(2026, 0, 1)
 const ttlMs = 60_000
@@ -22,6 +22,7 @@ const cases = [
   { name: 'wide', verdict: 'verified', status: 'pass', size: 32 },
   { name: 'different revision', verdict: 'unknown', status: 'pass', conflict: true },
   { name: 'failure links', verdict: 'unknown', status: 'pending' },
+  { name: 'older homepage', verdict: 'blocked', status: 'fail', conflict: true },
   { name: 'missing CLI alias', verdict: 'blocked', status: 'fail' },
   { name: 'failed check', verdict: 'blocked', status: 'fail' },
   { name: 'pending check', verdict: 'unknown', status: 'pending' },
@@ -52,6 +53,12 @@ function trial(scenario) {
       default: return good
     }
   }))
+  if (scenario.name === 'older homepage') {
+    sources[0] = htmlPage({ id: ids[0], label: 'Homepage', owner: 'release', ttlMs, url: 'https://example.org/' }, async () => {
+      calls[0]++
+      return new Response('<main>' + 'x'.repeat(380_000) + '</main>', { headers: { 'content-type': 'text/html' } })
+    }, { guide: html => html.includes('<main>'), diagram: html => html.includes('<svg>') }, () => at)
+  }
   if (scenario.name === 'missing CLI alias') {
     sources[0] = npmCommand({ id: ids[0], label: 'CLI', owner: 'release', ttlMs }, async () => {
       calls[0]++
@@ -91,6 +98,7 @@ function trial(scenario) {
     if (scenario.name === 'missing CLI alias') {
       assert.equal(evidence[0].detail, 'tool@1.0.0 declares tool · lacks tool-cli')
     }
+    if (scenario.name === 'older homepage') assert.equal(evidence[0].detail, 'HTML differs · diagram')
     if (scenario.name === 'failure links') {
       assert.deepEqual(evidence[0].references, Array.from({ length: 50 }, (_, j) => ({
         label: 'Failed job ' + j, url: 'https://example.org/jobs/' + j

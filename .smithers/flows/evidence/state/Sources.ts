@@ -18,6 +18,17 @@ export async function documentJson(response: Response, expectedStatus?: number):
     await response.body?.cancel()
     throw new Error("Missing evidence")
   }
+  const data = await documentText(response)
+  try {
+    return JSON.parse(data) as unknown
+  } catch {
+    throw new TypeError("Invalid evidence document")
+  }
+}
+
+/** Read at most 512 KiB of strict UTF-8. The caller must check status and type first. */
+export async function documentText(response: Response): Promise<string> {
+  if (!response.body) throw new Error("Missing evidence")
   const stream = response.body.getReader()
   const decoder = new TextDecoder("utf-8", { fatal: true })
   let size = 0
@@ -25,19 +36,63 @@ export async function documentJson(response: Response, expectedStatus?: number):
   try {
     for (;;) {
       const chunk = await stream.read()
-      if (chunk.done) {
-        try {
-          return JSON.parse(data + decoder.decode()) as unknown
-        } catch {
-          throw new TypeError("Invalid evidence document")
-        }
-      }
+      if (chunk.done) return data + decoder.decode()
       size += chunk.value.byteLength
       if (size > 512 * 1024) throw new RangeError("Evidence exceeds size limit")
       data += decoder.decode(chunk.value, { stream: true })
     }
   } finally {
     await stream.cancel()
+  }
+}
+
+/** Check one fixed HTML page. Only host labels and outcomes enter the receipt. */
+export function htmlPage(
+  info: About,
+  get: Get,
+  checks: Readonly<Record<string, (html: string) => boolean | Promise<boolean>>>,
+  now = Date.now
+): Source {
+  const rules = Object.entries(checks)
+  if (
+    !rules.length || rules.length > 8 ||
+    rules.some(([label, check]) =>
+      !label.trim() || label.length > 56 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp},·]/u.test(label) || typeof check !== "function"
+    )
+  ) throw new TypeError("Invalid HTML checks")
+  const { url } = info
+  return {
+    ...info,
+    url,
+    async read(signal) {
+      const response = await get(url, signal)
+      const { status, headers, redirected } = response
+      if ([401, 403, 408, 429].includes(status) || status >= 500 || !status) {
+        await response.body?.cancel()
+        throw new Error("Page observation unavailable")
+      }
+      const type = headers.get("content-type")?.split(";")[0]?.trim().toLowerCase()
+      if (status !== 200 || redirected || type !== "text/html" || headers.has("content-range")) {
+        await response.body?.cancel()
+        const detail = redirected ? "Page redirected" : status !== 200 ? "Unexpected HTTP " + status : "Expected complete HTML"
+        return { at: now(), status: "fail", detail }
+      }
+      const html = await documentText(response)
+      if (!html.trim()) return { at: now(), status: "fail", detail: "Empty HTML" }
+      const failed: Array<string> = []
+      for (const [label, check] of rules) {
+        const result = await check(html)
+        if (typeof result !== "boolean") throw new TypeError("Invalid HTML check result")
+        if (!result) failed.push(label)
+      }
+      return {
+        at: now(),
+        status: failed.length ? "fail" : "pass",
+        detail: failed.length ?
+          "HTML differs · " + failed.join(", ") :
+          "HTML matches · " + rules.map(([label]) => label).join(", ")
+      }
+    }
   }
 }
 
@@ -108,10 +163,12 @@ export function endpoint(
   accept?: (body: unknown) => boolean,
   now = Date.now
 ): Source {
+  const { url } = info
   return {
     ...info,
+    url,
     async read(signal) {
-      const response = await get(info.url, signal)
+      const response = await get(url, signal)
       const at = now()
       const actual = response.status
       if (actual !== expected || !accept) {
