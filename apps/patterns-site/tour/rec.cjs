@@ -96,7 +96,9 @@ module.exports = async (fn) => {
     assert(fs.statSync("../examples/" + file).size > 0)
   }
   const done = async (w = 1.8) => {
-    await p.waitForSelector("#another-run", { timeout: 9000 })
+    // The API and connected host chapters also run local inference while
+    // the catalog capture is busy. Give them the on-device chapter's budget.
+    await p.waitForSelector("#another-run", { timeout: group === "model" ? 100000 : 9000 })
     await wait(120)
     let text = await p.innerText("#playback")
     console.log(text.replaceAll("\n", " ").slice(0, 230))

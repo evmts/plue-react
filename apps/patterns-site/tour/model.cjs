@@ -39,6 +39,7 @@ require("./rec.cjs")(async () => {
     await fill("#api-model", "qwen2.5-0.5b")
     await fill("#run-input", "We met in Oslo on Sunday.")
     await run()
+    assert((await p.innerText("#run-status")).includes("Completed"))
     await esc()
     chapter(
       "host",
@@ -72,6 +73,7 @@ require("./rec.cjs")(async () => {
     await c("[data-run-mode=mcp]")
     await fill("#run-input", "The workshop is in Tokyo.")
     await run()
+    assert((await p.innerText("#run-status")).includes("Completed"))
     await esc()
     await a("preview")
     await a("install")
