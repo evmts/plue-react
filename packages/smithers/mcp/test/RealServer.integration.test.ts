@@ -16,7 +16,7 @@ import { execFileSync } from "node:child_process"
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import * as Diagnostics from "../src/Diagnostics.ts"
 import * as StdioTransport from "../src/internal/StdioTransport.ts"
 import * as McpClient from "../src/McpClient.ts"
@@ -600,18 +600,20 @@ describe("McpClient against a real MCP server", () => {
     ])
   })
 
-  it("fails a pending call when the server closes stdin", async () => {
-    const directory = mkdtempSync(join(tmpdir(), "smithers-mcp-stdin-"))
-    const marker = join(directory, "closed")
-    const source = join(directory, "close-stdin.cs")
-    const executable = join(directory, "close-stdin.exe")
+  describe("stdin closure", () => {
+    let directory: string
     const windowsEnvironment = Object.fromEntries(
       Object.entries(process.env).filter(([name, value]) =>
         value !== undefined && /^(PATH|SystemRoot|WINDIR|TEMP|TMP|USERPROFILE)$/i.test(name)
       )
     )
-    try {
+    // Fixture setup has its own 30 s hook budget. A cold Windows compiler
+    // must finish before the handshake or any request deadline starts.
+    beforeEach(() => {
+      directory = mkdtempSync(join(tmpdir(), "smithers-mcp-stdin-"))
       if (process.platform === "win32") {
+        const source = join(directory, "close-stdin.cs")
+        const executable = join(directory, "close-stdin.exe")
         writeFileSync(source, FixtureServer.windowsCloseStdinSource, "utf8")
         const framework = join(process.env.SystemRoot ?? "C:\\Windows", "Microsoft.NET", "Framework", "v4.0.30319")
         // Compile before opening the MCP pipe; the compiler cannot inherit its reader.
@@ -622,7 +624,7 @@ describe("McpClient against a real MCP server", () => {
             `/out:${executable}`,
             `/reference:${join(framework, "System.Web.Extensions.dll")}`,
             source
-          ], { env: windowsEnvironment, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8", timeout: 10_000 })
+          ], { env: windowsEnvironment, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8", timeout: 25_000 })
         } catch (error) {
           const stdout = error instanceof Error && "stdout" in error && typeof error.stdout === "string"
             ? error.stdout
@@ -630,16 +632,25 @@ describe("McpClient against a real MCP server", () => {
           const stderr = error instanceof Error && "stderr" in error && typeof error.stderr === "string"
             ? error.stderr
             : ""
-          throw new Error(`Windows stdin fixture compiler failed: ${stdout}${stderr}`, { cause: error })
+          const reason = error instanceof Error ? error.message : String(error)
+          throw new Error(`Windows stdin fixture compiler failed: ${reason}\n${stdout}${stderr}`, { cause: error })
         }
       }
+    })
+
+    afterEach(() => {
+      if (directory) rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+    })
+
+    it("fails a pending call when the server closes stdin", async () => {
+      const marker = join(directory, "closed")
       const errors = await execute(Effect.scoped(Effect.gen(function*() {
         const client = yield* connectNode(
           "close-stdin",
           [marker],
           process.platform === "win32"
             ? {
-              command: executable,
+              command: join(directory, "close-stdin.exe"),
               args: [marker],
               env: windowsEnvironment,
               handshakeTimeoutMs: 15_000
@@ -675,9 +686,7 @@ describe("McpClient against a real MCP server", () => {
       })
       expect(errors.next).toBe(errors.first)
       expect(errors.later).toBe(errors.first)
-    } finally {
-      rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
-    }
+    })
   })
 
   it("applies the configured request deadline", async () => {
