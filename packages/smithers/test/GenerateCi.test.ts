@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process"
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
@@ -6,6 +5,7 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, expect, it } from "vitest"
 import { createGenerateCli } from "../src/cli/Generate.ts"
+import { spawnNodeSync } from "./support/node-child.ts"
 
 const roots: Array<string> = []
 afterEach(async () => {
@@ -79,9 +79,12 @@ const invoke = async (root: string, ...args: Array<string>) => {
   return { output, codes, diagnostics }
 }
 
+// The CLI runs before the in-process renderer. Allow its own deadline
+// plus the normal test budget for setup and rendering.
+const cliTimeoutMs = 45_000
 it("generate ci renders the declared CiGen even beside an inert Workflow", async () => {
   const root = await workspace(1)
-  const binary = spawnSync(process.execPath, [
+  const binary = spawnNodeSync([
     fileURLToPath(new URL("../bin/smithers.mjs", import.meta.url)),
     "generate",
     "ci",
@@ -92,8 +95,9 @@ it("generate ci renders the declared CiGen even beside an inert Workflow", async
     cwd: root,
     env: { PATH: process.env.PATH, HOME: root, NODE_OPTIONS: process.env.NODE_OPTIONS },
     encoding: "utf8",
-    timeout: 45_000
+    timeout: cliTimeoutMs
   })
+  if (binary.error) throw binary.error
   expect(binary.status, binary.stdout + binary.stderr).toBe(0)
   expect(JSON.parse(binary.stdout)).toMatchObject({ ok: true })
   const generated = await readFile(join(root, ".github/workflows/ci.yml"), "utf8")
@@ -104,7 +108,7 @@ it("generate ci renders the declared CiGen even beside an inert Workflow", async
   expect(yaml).toMatch(/^name: "?ci"?$/m)
   expect(yaml).toContain("main")
   expect(yaml).toBe(generated)
-})
+}, cliTimeoutMs + 30_000)
 
 it("generate ci preserves the public GithubCiGen renderer", async () => {
   const root = await workspace(0)

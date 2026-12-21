@@ -1,6 +1,6 @@
 /** Cached CLI children never enable caches in processes whose V8 coverage is collected. */
 import { execFile } from "node:child_process"
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
@@ -30,8 +30,10 @@ it.each([
     const probe = join(directory, "probe.mjs")
     const code = "export const classify = flag => flag ? 'left' : 'right';\n"
     await writeFile(probe, code)
+    // V8 records the resolved module URL even if the temp directory is a symlink.
+    const probeUrl = pathToFileURL(await realpath(probe)).href
     const childCode = `import { getCompileCacheDir } from "node:module";
-import { classify } from ${JSON.stringify(pathToFileURL(probe).href)};
+import { classify } from ${JSON.stringify(probeUrl)};
 console.log(JSON.stringify({ cached: Boolean(getCompileCacheDir()), counted: Boolean(process.env.NODE_V8_COVERAGE),
   values: [classify(true), classify(false)] }));`
     const parentCode = `import { getCompileCacheDir } from "node:module";
@@ -62,7 +64,7 @@ console.log(JSON.stringify({ workerCached: Boolean(getCompileCacheDir()), child:
         const report = JSON.parse(await readFile(join(reports, name), "utf8")) as Coverage
         results.push(...report.result)
       }
-      const scripts = results.filter((script) => script.url === pathToFileURL(probe).href)
+      const scripts = results.filter((script) => script.url === probeUrl)
       expect(scripts).toHaveLength(1)
       const ranges = scripts[0]!.functions.find((fn) => fn.functionName === "classify")!.ranges
       expect(ranges.length).toBeGreaterThanOrEqual(2)
