@@ -31,7 +31,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-395 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+396 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -147,6 +147,7 @@ a sanitized failure message when one is available.
 
 ### 📦 Other changes
 
+- **test(engine-store):** verify the combined storage matrix deadline ([e8b3629ecc](https://github.com/smithersai/smithers/commit/e8b3629ecc565186df1162599d055fc09049d2c5))
 - **test(effect-tanstack-db):** check rejected row text without matching random collection IDs ([ea32fd4387](https://github.com/smithersai/smithers/commit/ea32fd438728eb2560c7774a4ed30cfc08b7e45c))
 - **test(mcp):** isolate Windows fixture compilation from stdin deadlines ([f8000d2fb8](https://github.com/smithersai/smithers/commit/f8000d2fb8a1b907cfc418be1f25f63a39cb2fa8))
 - **style(evidence):** align state answers and HTML checks with the flow formatter ([81616164a7](https://github.com/smithersai/smithers/commit/81616164a76fffa50567462817ba5fe53b9ce875))
