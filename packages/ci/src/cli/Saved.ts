@@ -472,10 +472,13 @@ export function saveForegroundReplayReport(
   cwd: string,
   env: Environment,
   reportBytes: string,
-  head: string,
-  commits: number,
+  report: { readonly commits: ReadonlyArray<{ readonly commit: string }> },
   code: number
 ): string | undefined {
+  // Both replay engines report oldest first. Pin the last replayed commit,
+  // even if the checkout moved while the replay was running.
+  const head = report.commits.at(-1)?.commit ?? ""
+  const commits = report.commits.length
   if (
     env["SMITHERS_CI_SUPPRESS_SAVED_REPORT"] === "1" ||
     env["SMITHERS_CI_SAVE_REPORT"] === "0" ||

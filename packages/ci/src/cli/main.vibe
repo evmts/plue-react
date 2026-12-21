@@ -165,16 +165,7 @@ export async function main(
     environment,
     {
       ...parts,
-      saveReplay: (document, report, code) => {
-        saveForegroundReplayReport(
-          directory,
-          environment,
-          document,
-          report.commits.at(-1)?.commit ?? "",
-          report.commits.length,
-          code
-        )
-      }
+      saveReplay: saveForegroundReplayReport.bind(undefined, directory, environment)
     },
     listen
   )

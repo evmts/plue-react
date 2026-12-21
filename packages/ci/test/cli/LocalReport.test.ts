@@ -332,22 +332,25 @@ describe("Saved.ts and SavedProgram.vibe local CI & foreground replay integratio
     })!
 
     // Also save a foreground replay report (complete + mismatch) and check invalid args refusal.
-    const replayBytes = JSON.stringify({
+    const replay = {
       ...example,
       commits: example.commits.map((pair, i) => i === 1 ? { ...pair, commit: rev } : pair)
-    })
-    expect(saveForegroundReplayReport(root, { PATH: env["PATH"] }, replayBytes, rev, 2, 0)).toBeUndefined()
-    expect(saveForegroundReplayReport(root, env, replayBytes, "bad", 2, 0)).toBeUndefined()
-    expect(saveForegroundReplayReport(root, env, replayBytes, rev, 2, 4)).toBeUndefined()
+    }
+    const replayBytes = JSON.stringify(replay)
+    const saveReplay = saveForegroundReplayReport.bind(undefined, root, env)
+    expect(saveForegroundReplayReport(root, { PATH: env["PATH"] }, replayBytes, replay, 0)).toBeUndefined()
+    expect(saveReplay(replayBytes, { commits: [] }, 0)).toBeUndefined()
+    expect(saveReplay(replayBytes, { commits: [{ commit: "bad" }] }, 0)).toBeUndefined()
+    expect(saveReplay(replayBytes, replay, 4)).toBeUndefined()
     const nonGit = temporary("non-git")
     made.push(nonGit)
-    expect(saveForegroundReplayReport(nonGit, env, replayBytes, rev, 2, 0)).toBeUndefined()
+    expect(saveForegroundReplayReport(nonGit, env, replayBytes, replay, 0)).toBeUndefined()
     expect(
-      saveForegroundReplayReport(root, { ...env, XDG_STATE_HOME: join(root, "state") }, replayBytes, rev, 2, 0)
+      saveForegroundReplayReport(root, { ...env, XDG_STATE_HOME: join(root, "state") }, replayBytes, replay, 0)
     ).toBeUndefined()
 
-    const replayOkId = saveForegroundReplayReport(root, env, replayBytes, rev, 2, 0)!
-    const replayMismatchId = saveForegroundReplayReport(root, env, replayBytes, rev, 2, 1)!
+    const replayOkId = saveReplay(replayBytes, replay, 0)!
+    const replayMismatchId = saveReplay(replayBytes, replay, 1)!
     expect(replayOkId).toMatch(/^[a-f0-9]{32}$/)
     expect(replayMismatchId).toMatch(/^[a-f0-9]{32}$/)
 
@@ -377,6 +380,11 @@ describe("Saved.ts and SavedProgram.vibe local CI & foreground replay integratio
     const rows = JSON.parse(listedJson.out) as Array<{ id: string; kind?: string; state: string }>
     expect(rows.map((r) => r.id)).toEqual(
       expect.arrayContaining([unbornId!, passId, failId, replayOkId, replayMismatchId])
+    )
+
+    expect(rows).toContainEqual(expect.objectContaining({ id: replayOkId, head: rev, commits: 2, state: "complete" }))
+    expect(rows).toContainEqual(
+      expect.objectContaining({ id: replayMismatchId, head: rev, commits: 2, state: "mismatch" })
     )
 
     // Human list & report for both pass and fail local CI runs
