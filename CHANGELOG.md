@@ -25,7 +25,7 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 <!-- commits:1.0.0-rc.29 -->
 
-345 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+346 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -45,6 +45,7 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 ### 🐛 Bug fixes
 
+- **ui:** document Paper exports and verify stylesheet and Effect UI entry points ([28eea843f7](https://github.com/smithersai/smithers/commit/28eea843f7cf618a10cb9af8498bf4c3f9476ba4))
 - **sh:** monitor Flows Studio and the docs redirect separately ([ecea5353db](https://github.com/smithersai/smithers/commit/ecea5353dbb353e0f414d13cdd29cab82cb68082))
 - **ci:** restrict install pin refreshes to scheduled and explicit main runs ([3a6495d229](https://github.com/smithersai/smithers/commit/3a6495d229a68ead131a736a6fa8f5efff6939ac))
 - **ci:** report setup coverage and align preview commands with published evidence ([8966faa4e0](https://github.com/smithersai/smithers/commit/8966faa4e0174fd9ff55bd2893d645360c3181e9))
