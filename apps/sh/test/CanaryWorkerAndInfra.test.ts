@@ -130,7 +130,10 @@ describe("Canary Cloudflare Worker & Alchemy Infrastructure", () => {
       if (url === "https://smithers.sh/docs/how-it-works/threads") return mockResp(301, "", { location: "https://smithers.sh/docs/installation/" })
       if (url === "https://smithers.sh/docs/reference/subpackages") return mockResp(301, "", { location: "https://smithers.sh/docs/reference/api/" })
       if (url === "https://ci.smithers.sh/benchmarks") return mockResp(302, "", { location: "https://ci.smithers.sh/docs/about/benchmarks" })
-      if (url.startsWith("https://flows.smithers.sh/")) return mockResp(301, "", { location: "https://github.com/smithersai/smithers/tree/main/packages/smithers/flows/docs" })
+      if (url === "https://flows.smithers.sh/") {
+        return mockResp(200, '<title>Smithers Flows</title><main id="canvas"></main><script src="./studio.mjs"></script>')
+      }
+      if (url === "https://flows.smithers.sh/docs/") return mockResp(301, "", { location: "https://github.com/smithersai/smithers/tree/main/packages/smithers/flows/docs" })
       if (url.startsWith("https://agent.smithers.sh/")) return mockResp(301, "", { location: "https://github.com/smithersai/smithers/tree/main/packages/smithers/agent/docs" })
       if (url.startsWith("https://cli.smithers.sh/")) return mockResp(301, "", { location: "https://github.com/smithersai/smithers/tree/main/packages/smithers/docs" })
       if (url.startsWith("https://core.smithers.sh/")) return mockResp(301, "", { location: "https://github.com/smithersai/smithers/tree/main/packages/smithers/flows/core/docs" })

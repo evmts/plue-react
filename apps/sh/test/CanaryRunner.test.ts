@@ -112,7 +112,10 @@ const makeHealthyFetch = (nowMs: number): CanaryFetch => {
       }
     }
 
-    if (host === "flows.smithers.sh") return makeResponse(301, "", { location: "https://github.com/smithersai/smithers/tree/main/packages/smithers/flows/docs" })
+    if (url === "https://flows.smithers.sh/") {
+      return makeResponse(200, '<title>Smithers Flows</title><main id="canvas"></main><script src="./studio.mjs"></script>')
+    }
+    if (url === "https://flows.smithers.sh/docs/") return makeResponse(301, "", { location: "https://github.com/smithersai/smithers/tree/main/packages/smithers/flows/docs" })
     if (host === "agent.smithers.sh") return makeResponse(301, "", { location: "https://github.com/smithersai/smithers/tree/main/packages/smithers/agent/docs" })
     if (host === "cli.smithers.sh") return makeResponse(301, "", { location: "https://github.com/smithersai/smithers/tree/main/packages/smithers/docs" })
     if (host === "core.smithers.sh") return makeResponse(301, "", { location: "https://github.com/smithersai/smithers/tree/main/packages/smithers/flows/core/docs" })
@@ -344,6 +347,21 @@ describe("CanaryRunner", () => {
     expect(report.probes[0]?.slaBreached).toBe(true)
     expect(report.probes[0]?.failureKind).toBe("latency_sla")
     expect(report.probes[0]?.durationMs).toBe(750)
+  })
+
+  it("checks the Flows editor and its docs redirect independently", async () => {
+    const probes = DEFAULT_CANARY_PROBES.filter((probe) => probe.id === "homepage:flows" || probe.id === "docs-redirect:flows")
+    const healthy = makeHealthyFetch(Date.now())
+    expect(probes).toHaveLength(2)
+    for (const broken of probes) {
+      const report = await runCanarySuite({
+        probes,
+        fetch: async (url, init) => url === broken.url
+          ? makeResponse(200, "<title>Smithers Flows</title>")
+          : healthy(url, init),
+      })
+      expect(report.probes.filter((probe) => !probe.ok).map((probe) => probe.id)).toEqual([broken.id])
+    }
   })
 
   it("validates redirect targets, protocol upgrades, loops, and unexpected 3xx on 200 endpoints", async () => {
