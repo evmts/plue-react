@@ -1,0 +1,220 @@
+// Production readiness and execution binding for one flow. The host supplies
+// every provider, GitHub App connection and agent through its registry; a
+// saved selection only names them. Nothing here creates a capability, reads a
+// global, calls the network or holds a credential. See NOTES.md.
+import { requirements } from "./dependencies.mjs"
+
+// The implicit provider for tools the host already passes to play().
+export const HOST = "host"
+
+const own = (object, key) => object != null && Object.hasOwn(object, key) ? object[key] : undefined
+const list = value => Array.isArray(value) ? value : []
+const find = (entries, id) => id == null ? undefined : list(entries).find(entry => entry?.id === id)
+
+// Outline positions, numbered as in dependencies.mjs and SKILL.md.
+export function outline(flow) {
+  const rows = []
+  const visit = (steps, prefix) => steps.forEach((step, index) => {
+    const at = prefix + (index + 1)
+    rows.push({ at, step })
+    step.lists.forEach((children, lane) => visit(children, `${at}.${lane + 1}.`))
+  })
+  visit(flow.steps, "")
+  return rows
+}
+
+// What a run needs from the host, as roles and positions only. In a bound
+// run every step except a tool or an approval asks the assigned agent.
+export function needs(flow) {
+  const steps = outline(flow)
+  const event = own({ pull: "pull_request", push: "push" }, flow.trigger.kind)
+  const github = { manual: !!event || requirements(flow).dependencies.services.includes("GitHub"), webhooks: !!event }
+  if (event) github.event = event
+  return {
+    tools: steps.filter(({ step }) => step.kind === "tool").map(({ at, step }) => ({ at, role: step.role?.trim() ?? "" })),
+    agents: steps.filter(({ step }) => step.kind !== "tool" && step.kind !== "approve").map(({ at }) => at),
+    github
+  }
+}
+
+// Lifecycle of one selection against the host registry. Observations never
+// create a selection, and only a matching observation makes one ready.
+export const STATES = ["unset", "selected", "ready", "stale", "unavailable"]
+export const EVENTS = ["select", "clear", "match", "change", "down"]
+const observed = { match: "ready", change: "stale", down: "unavailable" }
+
+export function transition(state, event) {
+  if (!STATES.includes(state) || !EVENTS.includes(event)) throw new TypeError("invalid-transition")
+  if (event === "select") return "selected"
+  if (event === "clear" || state === "unset") return "unset"
+  return observed[event]
+}
+
+// A selection is checked against the revision it was made at. A host that
+// reports no revision can never be confirmed.
+export function status(pick, entry) {
+  if (!pick) return "unset"
+  const event = !entry ? "down"
+    : pick.revision == null || pick.revision !== entry.revision ? "change"
+    : entry.available === true ? "match" : "down"
+  return transition(transition("unset", "select"), event)
+}
+
+// An entry owned by another account is treated exactly like a missing one
+// by callers: it is never bound and its details are never reported.
+function fault(pick, entry, account) {
+  if (!entry) return "unknown"
+  if (typeof account !== "string" || entry.account !== account) return "foreign"
+  const state = status(pick, entry)
+  if (state !== "ready") return state
+}
+
+function agentFault(pick, entry) {
+  if (entry.kind !== "local" && entry.kind !== "cloud") return "unknown"
+  if (entry.kind === "local" && (entry.paired !== true || typeof entry.run !== "function")) return "unpaired"
+  if (typeof entry.run !== "function") return "unavailable"
+  const model = find(entry.models, pick.model)
+  if (!model) return "model-unsupported"
+  const efforts = list(model.efforts)
+  if (efforts.length ? !efforts.includes(pick.effort) : pick.effort != null) return "effort-unsupported"
+}
+
+function inspect(flow, selection, registry, host) {
+  const need = needs(flow)
+  const account = selection?.account
+  const issues = []
+  if (typeof account !== "string" || !account) issues.push({ code: "account-missing", at: "account" })
+  else if (registry?.account !== account) issues.push({ code: "account-mismatch", at: "account" })
+
+  // play() resolves a tool by role, so one role can have only one provider.
+  const roles = new Map()
+  const tools = need.tools.map(({ at, role }) => {
+    const pick = own(selection?.tools, at)
+    const provider = pick?.provider ?? HOST
+    let code, tool
+    if (!role) code = "role-missing"
+    else if (provider === HOST) {
+      tool = host?.tools?.get?.(role)
+      if (typeof tool !== "function") code = pick ? "tool-missing" : "unbound"
+    } else {
+      const entry = find(registry?.providers, provider)
+      code = fault(pick, entry, account)
+      if (!code) {
+        tool = entry.tools?.get?.(role)
+        if (typeof tool !== "function") code = "tool-missing"
+      }
+    }
+    if (!code) {
+      if (!roles.has(role)) roles.set(role, provider)
+      else if (roles.get(role) !== provider) code = "role-conflict"
+    }
+    if (code) issues.push({ code, at })
+    return { at, role, provider, code, tool }
+  })
+
+  const agents = need.agents.map(at => {
+    const pick = own(selection?.agents?.steps, at) ?? selection?.agents?.default
+    const entry = find(registry?.agents, pick?.agent)
+    const code = pick ? fault(pick, entry, account) ?? agentFault(pick, entry) : "unbound"
+    if (code) issues.push({ code, at })
+    return { at, agent: pick?.agent, model: pick?.model, effort: pick?.effort, code, entry }
+  })
+
+  // A manual run needs the installation and repository. Receiving events is
+  // a separate question that only gates activating the trigger.
+  const manual = [], hooks = []
+  if (need.github.manual) {
+    const pick = selection?.github
+    const entry = find(registry?.github?.installations, pick?.installation)
+    const code = pick?.installation == null ? "installation-unselected" : fault(pick, entry, account)
+    if (code) manual.push({ code, at: "github.installation" })
+    else {
+      const repository = find(entry.repositories, pick.repository)
+      const missing = pick.repository == null ? "repository-unselected"
+        : !repository ? "repository-unknown"
+        : repository.available !== true ? "unavailable" : undefined
+      if (missing) manual.push({ code: missing, at: "github.repository" })
+      if (need.github.webhooks) {
+        const hook = entry.webhooks?.active !== true ? "webhooks-inactive"
+          : !list(entry.webhooks.events).includes(need.github.event) ? "webhook-event-missing" : undefined
+        if (hook) hooks.push({ code: hook, at: "github.webhooks" })
+      }
+    }
+  }
+  issues.push(...manual)
+  return { need, issues, tools, agents, manual, webhooks: [...manual, ...hooks] }
+}
+
+// Plain data only: no function, layer or registry entry leaves preflight.
+export function preflight(flow, selection, registry, host) {
+  const { need, issues, tools, agents, manual, webhooks } = inspect(flow, selection, registry, host)
+  const state = code => code ?? "ready"
+  return {
+    ready: issues.length === 0,
+    issues,
+    tools: tools.map(({ at, role, provider, code }) => ({ at, role, provider, state: state(code) })),
+    agents: agents.map(({ at, agent, model, effort, code }) => ({ at, agent, model, effort, state: state(code) })),
+    github: {
+      manual: { required: need.github.manual, ready: manual.length === 0, issues: manual },
+      webhooks: { required: need.github.webhooks, ready: webhooks.length === 0, issues: webhooks }
+    }
+  }
+}
+
+// What the signed-in account may select for this flow. Entries of any other
+// account are omitted, not marked.
+export function choices(flow, registry, host) {
+  const account = registry?.account
+  const mine = entries => typeof account === "string" ? list(entries).filter(entry => entry?.account === account) : []
+  const row = ({ id, revision, available }) => ({ id, revision, available: available === true })
+  const providers = mine(registry?.providers).filter(entry => entry.id !== HOST)
+  return {
+    account,
+    tools: needs(flow).tools.map(({ at, role }) => ({ at, role, providers: [
+      ...(role && typeof host?.tools?.get?.(role) === "function" ? [{ id: HOST }] : []),
+      ...providers.filter(entry => typeof entry.tools?.get?.(role) === "function").map(row)
+    ] })),
+    agents: mine(registry?.agents).map(entry => ({
+      ...row(entry), kind: entry.kind, paired: entry.kind === "local" ? entry.paired === true : undefined,
+      models: list(entry.models).map(model => ({ id: model.id, efforts: [...list(model.efforts)] }))
+    })),
+    installations: mine(registry?.github?.installations).map(entry => ({
+      ...row(entry),
+      webhooks: { active: entry.webhooks?.active === true, events: [...list(entry.webhooks?.events)] },
+      repositories: list(entry.repositories).map(({ id, fullName, available }) => ({ id, fullName, available: available === true }))
+    }))
+  }
+}
+
+// The options play() in run.mjs accepts. Only tools the flow's steps selected
+// are exposed, and each model step reaches only its assigned agent. Error
+// messages are codes for the caller to phrase.
+export function bind(flow, selection, registry, host, { runEffect } = {}) {
+  const { need, issues, tools, agents } = inspect(flow, selection, registry, host)
+  if (issues.length) throw Object.assign(new Error("providers-not-ready"), { issues })
+  const steps = new Map(outline(flow).map(({ at, step }) => [step, at]))
+  // Only forward the approved identifiers. Host callbacks enforce repository
+  // access and hold the actual credentials.
+  const { installation, revision, repository } = selection.github ?? {}
+  const scope = need.github.manual ? { github: Object.freeze({ installation, revision, repository }) } : {}
+  const assigned = new Map(agents.map(row => [row.at, row]))
+  return {
+    mode: "mcp",
+    host: { ...host, tools: new Map(tools.map(({ role, tool }) => [role, scope.github ? request => tool({ ...request, ...scope }) : tool])) },
+    async runModelStep({ step, signal, ...request }) {
+      const row = assigned.get(steps.get(step))
+      if (!row) throw new Error("agent-unassigned")
+      // The registry entry is live. Pairing or availability may have ended
+      // since preflight, and a run must not outlast them.
+      const { entry, model, effort } = row
+      if (entry.available !== true) throw new Error("agent-unavailable")
+      if (entry.kind === "local" && entry.paired !== true) throw new Error("agent-unpaired")
+      signal?.throwIfAborted()
+      const started = entry.run({ ...request, ...scope, agent: entry.id, model, effort, step, signal })
+      const result = typeof started === "string" || typeof started?.then === "function" ? await started
+        : typeof runEffect === "function" ? await runEffect(started, { signal }) : undefined
+      if (typeof result !== "string" || !result.trim()) throw new Error("agent-result-invalid")
+      return result
+    }
+  }
+}

@@ -1,3 +1,5 @@
+import { inbox, refreshInbox } from "./inbox.mjs"
+import { liveOptions, liveSummary, openSetup } from "./setup.mjs"
 import { bindingsFor, toolStatus } from "./readiness.mjs"
 import { runTimer, setupTimer } from "./live-timer.mjs"
 import { runReview, setupReview } from "./live-review.mjs"
@@ -52,6 +54,7 @@ function question(parent, { step, message, choices, signal, placeholder, initial
     signal.throwIfAborted()
     const el = document.createElement("div")
     el.className = "question"
+    if (step.kind === "approve") el.dataset.review = ""
     // Only opt in path choices, tool results and simulated model outputs.
     // Approval and installed review prompts must stay with the human reviewer.
     if (["branch", "repeat", "tool", "agent", "output", "parallel"].includes(step.kind)) {
@@ -75,7 +78,8 @@ function question(parent, { step, message, choices, signal, placeholder, initial
       const button = document.createElement("button")
       button.className = "btn" + (i ? "" : " primary")
       button.textContent = label
-      button.onclick = () => {
+      button.onclick = event => {
+        if (!el.isConnected || signal.aborted || (!el.dataset.agentAnswer && !event.isTrusted)) return
         if (field?.required && !field.value.trim()) return field.focus()
         signal.removeEventListener("abort", stop)
         el.remove()
@@ -152,7 +156,7 @@ export function openRun(flow, notify, download, hostServices) {
   const review = isReviewStarter(flow)
   const notice = live ? "Installed program · " + live.name : t.kind === "manual"
     ? "One run with your input." : "Trigger inactive. This runs once here."
-  dialog.innerHTML = `<div class="heading"><h2>Run flow</h2>
+  dialog.innerHTML = `<div class="heading"><h2>Run flow</h2><button class="btn" id="run-inbox" data-action="inbox">Inbox</button>
     <button aria-label="Close run" title="Close run">${icon("close")}</button></div>
     <div id="run-setup">
       <p class="muted">${esc(flow.name)} · ${esc(caption(t))}</p>
@@ -163,6 +167,14 @@ export function openRun(flow, notify, download, hostServices) {
       ${live ? liveModes() : ""}
       ${conditions ? `<label class="check"><input type="checkbox" id="manual-paths" ${review ? "checked" : ""}> Choose paths and loop decisions myself</label>` : ""}
       ${modelSteps ? executionModes(review) : ""}
+      ${!live ? `<div class="modes">
+        ${modelSteps ? "" : '<button data-run-mode="manual" aria-pressed="true">Manual</button>'}
+        <button data-run-mode="providers" aria-pressed="false">Live</button>
+      </div>
+      <div data-mode-panel="providers" hidden>
+        <p class="muted">Assigned agents receive prompts and input. Tools can perform real actions.</p>
+        <p id="live-summary"></p><button class="btn" id="live-setup">Setup</button>
+      </div>` : ""}
       ${tools.length ? '<details id="tool-preflight" class="requirements"><summary></summary><ul></ul></details>' : ""}
     </div>
     <div class="run-controls">
@@ -183,6 +195,7 @@ export function openRun(flow, notify, download, hostServices) {
     showDiff()
   }
   const rows = new Map(), events = []
+  dialog.dataset.workflow = flow.name
   let controller, receipt, mode = live ? "browser" : review ? "sample" : modelSteps ? "dry" : "manual"
   function refreshReview() {
     setup.querySelector(".review-summary")?.remove()
@@ -194,6 +207,8 @@ export function openRun(flow, notify, download, hostServices) {
   const apiSettings = () => Object.fromEntries(apiFields.map(key => [key, find("#api-" + key).value.trim()]))
   function showTools() {
     if (!tools.length) return
+    find("#tool-preflight").hidden = mode === "providers"
+    if (mode === "providers") return
     const bindings = bindingsFor(mode, hostServices)
     const manual = tools.filter(step => !bindings?.tools.get(step.role.trim())).length
     find("#tool-preflight summary").textContent = manual
@@ -202,7 +217,13 @@ export function openRun(flow, notify, download, hostServices) {
     find("#tool-preflight ul").innerHTML = tools.map(step =>
       `<li><b>${esc(step.role.trim())}</b> · ${esc(toolStatus(step, false, bindings))}</li>`).join("")
   }
+  function refreshProviders() {
+    find("#live-summary").textContent = liveSummary(flow)
+    status.textContent = ""
+  }
+  if (!live) find("#live-setup").onclick = () => openSetup(flow, refreshProviders)
   function switchMode(next) {
+    if (next === "providers") refreshProviders()
     if (mode === "cloud" && next !== "cloud") find("#cloud-token").value = ""
     mode = next
     showTools()
@@ -248,7 +269,10 @@ export function openRun(flow, notify, download, hostServices) {
   function mark() {
     for (const [step, el] of rows) {
       const node = document.querySelector('[data-node="' + nodes.indexOf(step) + '"]')
-      if (node) node.dataset.status = el.dataset.status
+      if (node) {
+        node.dataset.status = el.dataset.status
+        node.classList.toggle("blocked", el.dataset.status === "waiting" && (step.kind === "approve" || (reviewing && !timer && live.id !== "wait-for-signal")))
+      }
     }
   }
   const observer = new MutationObserver(mark)
@@ -264,7 +288,7 @@ export function openRun(flow, notify, download, hostServices) {
     const line = (current ? state + current[0].name + more + " · " : "") + completed + " done"
     if (progress.textContent !== line) progress.textContent = line
   }
-  function emit({ step, status: phase, text }) {
+  function emit({ step, status: phase, text, decision }) {
     if (controller.signal.aborted || !dialog.open) return
     text = safeText(text)
     let el = rows.get(step)
@@ -285,7 +309,10 @@ export function openRun(flow, notify, download, hostServices) {
       line.textContent = text
       el.insertBefore(line, body)
     }
-    if (phase === "done" && step !== t) completed++
+    if (phase === "done") {
+      if (step !== t) completed++
+      inbox.record(flow, step, text, mode, decision)
+    }
     showProgress()
     const compact = !live && mode !== "dry" && mode !== "sample" && ["writing", "done"].includes(phase)
     showOutput(el, body, phase === "waiting" || phase === "decision" ? "" : text ?? "", compact, phase === "done" && step !== t)
@@ -308,8 +335,24 @@ export function openRun(flow, notify, download, hostServices) {
     const option = find(".cache")?.closest("label")
     if (option && cached !== undefined) option.outerHTML = cacheOption()
   }
-  const ask = request => question(rows.get(request.step), { ...request, message: safeText(request.message) })
+  async function ask(request) {
+    const message = safeText(request.message)
+    const answer = await question(rows.get(request.step), { ...request, message })
+    if (request.step.kind === "approve") {
+      inbox.record(flow, request.step, message, mode, answer === 0 ? "Approved" : "Declined")
+    }
+    return answer
+  }
+  const prompts = new MutationObserver(refreshInbox)
+  prompts.observe(trace, { childList: true, subtree: true })
   start.onclick = async () => {
+    if (mode === "providers") {
+      try { liveOptions(flow) } catch {
+        refreshProviders()
+        status.textContent = "Needs setup"
+        return find("#live-setup").focus()
+      }
+    }
     const inputs = {}
     for (const item of named) {
       const field = find(`[data-run-input="${item.key}"]`)
@@ -340,6 +383,7 @@ export function openRun(flow, notify, download, hostServices) {
       return find(invalidUrl ? "#api-url" : "#api-model").focus()
     }
     const runModelStep = mode === "mcp" ? options => window.__smithersMcp.runStep(options) : null
+    dialog.dataset.mode = mode
     controller = new AbortController()
     const { signal } = controller
     setup.hidden = start.hidden = true
@@ -400,6 +444,7 @@ export function openRun(flow, notify, download, hostServices) {
       const { execute } = await import("./smithers-runtime.mjs")
       const result = await play(flow, runInput, { signal, emit, ask, execute, host: hostServices,
         mode, inputs, api, runModelStep,
+        ...(mode === "providers" ? liveOptions(flow) : {}),
         stepThrough: mode === "dry" && !!find("#step-through")?.checked,
         manual: !!find("#manual-paths")?.checked, cache: mode === "local" && !!find(".cache")?.checked })
       if (signal.aborted) return
@@ -435,8 +480,9 @@ export function openRun(flow, notify, download, hostServices) {
   find("#save-run").onclick = () => download(JSON.stringify({
     flow: flow.name, mode, status: status.textContent, events, receipt
   }, null, 2), "run.json", "application/json")
-  find(".heading button").onclick = () => dialog.close()
+  find('[aria-label="Close run"]').onclick = () => dialog.close()
   dialog.onclose = () => {
+    prompts.disconnect()
     observer.disconnect()
     controller?.abort()
     reset()

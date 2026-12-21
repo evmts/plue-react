@@ -666,12 +666,12 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
 #trace .review-note label { display: block; margin-top: 14px }
 #trace .review-note textarea { min-height: 60px }
 
-#trace .triage { display: grid; gap: 12px; margin-top: 8px }
-#trace .triage p { margin: 0; overflow-wrap: anywhere }
-#trace .triage label { display: grid; gap: 6px; font-size: 13px; font-weight: 550 }
-#trace .triage [role=alert] { color: #b64736 }
-#trace .triage [role=alert]:empty { display: none }
-#trace .triage .btn { justify-self: start }
+:is(#trace, #inbox) .triage { display: grid; gap: 12px; margin-top: 8px }
+:is(#trace, #inbox) .triage p { margin: 0; overflow-wrap: anywhere }
+:is(#trace, #inbox) .triage label { display: grid; gap: 6px; font-size: 13px; font-weight: 550 }
+:is(#trace, #inbox) .triage [role=alert] { color: #b64736 }
+:is(#trace, #inbox) .triage [role=alert]:empty { display: none }
+:is(#trace, #inbox) .triage .btn { justify-self: start }
 
 /* Library facets, tags and link actions */
 #guide .facets {
@@ -852,3 +852,32 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
 }
 #source textarea:focus { outline-offset: -2px }
 .source-status.error { color: light-dark(#a12b14, #ffa492) }
+
+#inbox { width: 620px; overflow-wrap: anywhere }
+#inbox h3 { font-size: 14px; margin: 22px 0 10px }
+#inbox h4 { margin: 6px 0; font-size: 16px }
+#inbox small { display: block; color: var(--muted); font-size: 13px }
+#inbox article { padding: 16px; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; margin: 10px 0 }
+#inbox :is(p, pre) { white-space: pre-wrap; max-height: 36dvh; overflow: auto; margin: 12px 0; font-size: 14px; line-height: 1.55 }
+#inbox .question > div { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px }
+#inbox summary { cursor: pointer; padding: 12px 0; border-top: 1px solid var(--line) }
+#run-inbox { margin-left: auto; color: var(--ink) }
+.node.blocked[data-status=waiting]::after { content: "Blocked" }
+
+.provider-setup { width: 480px; overflow-wrap: anywhere }
+.provider-setup section { padding: 16px 0; border-bottom: 1px solid var(--line) }
+.provider-setup select { min-width: 0; max-width: 100% }
+.provider-setup .btn { margin-top: 12px }
+.lines .assigned { display: grid; color: var(--accent) }
+.assigned span { grid-area: 1 / 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.assigned span:not(:first-child) { opacity: 0 }
+@media (prefers-reduced-motion: no-preference) {
+  .assigned span { animation: assignment 10.8s step-end infinite }
+  .assigned span:nth-child(2) { animation-delay: 3.6s }
+  .assigned span:nth-child(3) { animation-delay: 7.2s }
+  .assigned span:only-child { animation: none }
+  .assigned:has(> :nth-child(2):last-child) span { animation-name: assignment-pair; animation-duration: 7.2s }
+  .assigned:hover span, .node:focus .assigned span { animation-play-state: paused }
+}
+@keyframes assignment { 0% { opacity: 1 } 33.333% { opacity: 0 } }
+@keyframes assignment-pair { 0% { opacity: 1 } 50% { opacity: 0 } }

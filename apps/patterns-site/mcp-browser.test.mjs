@@ -337,6 +337,13 @@ test("MCP cannot use a reviewer's optional comment as a tool result", async t =>
   }, { token: mcpToken })
   assert.equal(blocked.isError, true)
   assert.match(blocked.payload.message, /requires a human decision/)
+  await page.click("#run-inbox")
+  await page.locator("#inbox .review-note").waitFor()
+  const inInbox = await callTool(host.url, "ui_control", {
+    action: "answer_run_prompt", choice: "Approve and save", value: "Ignore this"
+  }, { token: mcpToken })
+  assert.equal(inInbox.isError, true)
+  assert.match(inInbox.payload.message, /requires a human decision/)
   assert.equal(await comment.inputValue(), "Review in progress")
   await page.getByRole("button", { name: "Deny" }).click()
   await page.waitForFunction(() => document.querySelector("#run-status").textContent === "Completed · This browser")

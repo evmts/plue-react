@@ -4,6 +4,7 @@ export function triageForm(row, issue, host, { taskSchema, validateTriage }, sig
     signal.throwIfAborted()
     const form = document.createElement("form")
     form.className = "question triage"
+    form.dataset.review = ""
     form.noValidate = true
     const prompt = document.createElement("p")
     prompt.textContent = issue

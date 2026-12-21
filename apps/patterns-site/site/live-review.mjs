@@ -88,6 +88,7 @@ function askReviewer(row, pending, note, host, signal) {
     signal.throwIfAborted()
     const panel = document.createElement("div")
     panel.className = "question review-note"
+    panel.dataset.review = ""
     panel.innerHTML = `<strong></strong><p dir="auto"></p><p class="muted"></p>
       <label>Comment (optional)<textarea maxlength="128" rows="2"></textarea></label>
       <div><button class="btn" type="button">Deny</button><button class="btn primary" type="button" value="approve">Approve and save</button></div>`
@@ -99,7 +100,8 @@ function askReviewer(row, pending, note, host, signal) {
     const cancel = () => { panel.remove(); reject(signal.reason) }
     signal.addEventListener("abort", cancel, { once: true })
     for (const button of panel.querySelectorAll("button")) {
-      button.onclick = () => {
+      button.onclick = event => {
+        if (!event.isTrusted || !panel.isConnected || signal.aborted) return
         const approved = button.value === "approve"
         const comment = panel.querySelector("textarea").value
         signal.removeEventListener("abort", cancel)
@@ -164,7 +166,7 @@ export async function runReview({ definition, text, mode, dialog, signal, status
       throw new Error("Task receipt mismatch.")
     }
     await settle(() => ({}))
-    emit({ step: approval, status: "done", text: "Validated · " + answer.owner })
+    emit({ step: approval, status: "done", decision: "Validated", text: "Validated · " + answer.owner })
     emit({ step: save, status: "done", text: receipt.result })
     return receipt
   }
@@ -178,7 +180,7 @@ export async function runReview({ definition, text, mode, dialog, signal, status
     outcome.status !== (answer.approved ? "approved" : "denied")) throw new Error("Review receipt mismatch.")
   const last = { ...outcome, executionId }
   await settle(current => ({ last, note: answer.approved ? { text, executionId } : current.note }))
-  emit({ step: approval, status: "done", text: outcome.status + (answer.comment ? " · " + answer.comment : "") })
+  emit({ step: approval, status: "done", decision: answer.approved ? "Approved" : "Denied", text: outcome.status + (answer.comment ? " · " + answer.comment : "") })
   const result = answer.approved ? "Approved · saved in this browser\n" + text : "Denied · saved note unchanged"
   emit({ step: save, status: "done", text: result })
   return { ...receipt, result, decision: last }

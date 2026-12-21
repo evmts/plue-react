@@ -4,17 +4,17 @@ import { esc, icon } from "./icons.mjs"
 const copy = {
   headline: "Build a flow",
   accent: "with your agent.",
-  intro: "Choose an agent to suggest a workflow based on your project. Explore each step together.",
+  intro: "Choose an agent to suggest a workflow from your project and review each step.",
   browse: "Browse patterns without an agent",
-  privacy: "You’ll get a private prompt to connect this tab.",
+  privacy: "You get a private prompt to connect this tab. No code runs here. Nothing installs without your consent.",
   sample: "Explore this sample",
   install: "Install as a skill",
   agent: "Coding agent",
-  instruction: agent => `Open ${agent} at your project root. Paste the prompt there to add this workflow.`,
+  instruction: agent => `Open ${agent} at your project root and paste the prompt. Nothing installs without your consent.`,
   preview: "Preview prompt and setup",
   location: "Skill location",
   verify: "Ask your agent to verify the project skills directory first.",
-  safety: "The prompt asks your agent to check dependencies, preserve local edits and test with sample data. Triggers stay off until you approve.",
+  safety: "No code runs here. The prompt asks your agent to check dependencies, keep local edits and test with sample data. Triggers stay off until you approve.",
   more: "More export options"
 }
 

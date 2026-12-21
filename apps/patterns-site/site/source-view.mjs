@@ -20,8 +20,8 @@ function highlight(text) {
 }
 
 const messages = {
-  instructions: "Edit instruction or request strings. Download to keep other changes.",
-  unsupported: "Canvas can’t show these changes. Edit only instruction or request strings, or download your draft.",
+  instructions: "Edit only instruction or request strings. No code runs here. Download to keep other changes.",
+  unsupported: "Canvas only applies edits to instruction or request strings. Download your draft to keep other changes.",
   conflict: "The canvas changed. Download this draft or cancel to reload.",
   discard: "Discard your TypeScript edits?"
 }

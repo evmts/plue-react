@@ -1,9 +1,11 @@
 import { welcomePanel } from "./onboarding.mjs"
+import { decorate, openSetup } from "./setup.mjs"
 import { sourceView } from "./source-view.mjs"
 import { companion, guideView } from "./companion.mjs"
 import { compose } from "./composer.mjs"
 import { liveDefinition } from "./live.mjs"
 import { scheduleText, toolStatus } from "./readiness.mjs"
+import { showInbox, subscription } from "./inbox.mjs"
 import { openRun } from "./playback.mjs"
 import { addInput, bindings, connect, editInput, highlight } from "./connections.mjs"
 import { connectPanel, createMcpBridge } from "./mcp-bridge.mjs"
@@ -255,6 +257,7 @@ function paint(refresh = true) {
   $('[data-action="skill-settings"]').classList.toggle("configured", !!flow.skill)
   view = draw(flow, selected, canvas.clientWidth < 580)
   world.innerHTML = view.html
+  if (!liveDefinition(flow)) decorate(flow, view.nodes, world)
   agent.paint(view.nodes)
   if (refresh) highlight(flow, selected, view.nodes)
   $("#count").textContent = view.nodes.length + (view.nodes.length === 1 ? " block" : " blocks")
@@ -323,6 +326,11 @@ function select(step, { restoreFocus = false } = {}) {
   }
   inspector.hidden = !step
   inspector.innerHTML = step ? settings(step, bindings(flow, step, view.nodes)) : ""
+  if (step) inspector.querySelector(".type-label").after(subscription(step))
+  if (step && !liveDefinition(flow) && !isTrigger(step.kind) && step.kind !== "approve") {
+    inspector.querySelector(".type-label").insertAdjacentHTML("afterend",
+      '<button class="btn" data-action="assign">' + (step.kind === "tool" ? "Setup" : "Assign agent") + '</button>')
+  }
   inspectRequirements(liveDefinition(flow))
   highlight(flow, step, view.nodes)
   for (const el of world.querySelectorAll("[data-node]")) {
@@ -519,6 +527,8 @@ function refreshConnectDialog(state = mcpBridge?.getState()) {
 
 const files = skillFiles({ client: () => mcpClient, current: () => flow, load, modal, popup, notify, reportIssue })
 const actions = {
+  setup: () => openSetup(flow, paint),
+  assign: () => openSetup(flow, paint, selected),
   ...files.actions,
   code: () => showCode(true),
   canvas: () => showCode(false),
@@ -559,6 +569,7 @@ const actions = {
     inspector.querySelector('[data-input-index]:last-of-type [data-input-field=key]').select()
   },
   generate: () => { hideNotice(); compose(cards, load) },
+  inbox: showInbox,
   play: () => {
     const issue = diagnose(flow)
     if (issue) return reportIssue(issue)

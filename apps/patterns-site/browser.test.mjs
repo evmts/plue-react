@@ -2280,3 +2280,122 @@ test("skill agent picker copies the selected instructions and keeps other format
   await page.keyboard.press("Escape")
   assert.deepEqual(await draft(page), flow)
 })
+
+test("Inbox presents the real proposal, blocks synthetic approval and resumes once", async t => {
+  const page = await open(t)
+  const proposal = "private proposal <button>Run</button>"
+  await prepareRun(page, [
+    runBlock("approve", "Review proposal", { text: "Proceed?" }),
+    runBlock("tool", "After review", { text: "Only after approval" })
+  ], proposal)
+  await page.locator(".node.blocked").waitFor()
+  await page.click("#run-inbox")
+  const box = page.locator("#inbox")
+  assert.ok((await box.innerText()).includes(proposal))
+  const approve = box.getByRole("button", { name: "Approve", exact: true })
+  await approve.evaluate(button => button.click())
+  await page.keyboard.press("Escape")
+  await page.locator("#trace .question[data-review]").waitFor()
+  await page.click("#run-inbox")
+  await approve.click()
+  await toolResult(page, "Only after approval", "finished")
+  await runStatus(page, "Completed")
+  await page.click("#run-inbox")
+  assert.match(await box.innerText(), /Review proposal · Approved/)
+  await box.getByText("Clear history").click()
+  assert.match(await box.innerText(), /Nothing here yet/)
+  assert.doesNotMatch(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }])), /private proposal/)
+})
+
+test("Inbox subscriptions collect only the requested step in this tab", async t => {
+  const page = await open(t)
+  await page.click('[data-node="1"]')
+  await page.click("[data-subscription]")
+  await action(page, "play")
+  await page.click("#start-run")
+  await runStatus(page, "Completed")
+  await page.click("#run-inbox")
+  assert.equal(await page.locator("#inbox details").count(), 1)
+  assert.match(await page.locator("#inbox details").textContent(), /Review changes · Output/)
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("Escape")
+  await page.click('[data-node="1"]')
+  await page.getByText("Subscribed · Unsubscribe").click()
+  await action(page, "play")
+  await page.click("#start-run")
+  await runStatus(page, "Completed")
+  await page.click("#run-inbox")
+  assert.equal(await page.locator("#inbox details").count(), 1)
+})
+
+test("Inbox on mobile preserves the installed review and records only the validated outcome", async t => {
+  const page = await createPage(t, 390)
+  await openApproval(page)
+  await page.fill("#run-input", "Proposed note")
+  await page.click("#start-run")
+  await page.locator(".review-note").waitFor()
+  await page.click("#run-inbox")
+  await page.fill("#inbox .review-note textarea", "Keep the original")
+  await page.getByRole("button", { name: "Close inbox" }).click()
+  assert.equal(await page.locator("#trace .review-note textarea").inputValue(), "Keep the original")
+  await page.click("#run-inbox")
+  await page.getByRole("button", { name: "Deny", exact: true }).click()
+  await runStatus(page, "Completed")
+  assert.match(await page.locator("#trace details:last-child").innerText(), /saved note unchanged/)
+  await page.click("#run-inbox")
+  assert.match(await page.locator("#inbox details").textContent(), /Denied.*Keep the original/s)
+})
+
+test("Setup gates Live, then routes each model step to its assigned host and repository", async t => {
+  const page = await open(t)
+  await page.evaluate(() => {
+    const base = { account: "team", revision: 1, available: true }
+    window.calls = []
+    const agent = id => ({
+      ...base, id, kind: "local", paired: true, models: [{ id: "tiny", efforts: ["low", "high"] }],
+      run({ agent, model, effort, github, step }) {
+        window.calls.push([agent, model, effort, github.repository])
+        return step.kind === "branch" ? "0" : "checked"
+      }
+    })
+    window.__smithersProviders = {
+      registry: {
+        account: base.account, agents: [agent("first"), agent("second"), { ...agent("foreign"), account: "elsewhere" }],
+        github: { installations: [{ ...base, id: "app", repositories: [{ id: "42", fullName: "team/repo", available: true }] }] }
+      },
+      connectGitHub() { window.connected = true }
+    }
+  })
+  await action(page, "assign")
+  const select = (key, value = "0") => page.selectOption(`[data-setting="${key}"]`, value)
+  await page.check('[data-setting="account"]')
+  await page.getByText("Connect GitHub", { exact: true }).click()
+  assert.equal(await page.evaluate(() => window.connected), true)
+  await select("app")
+  await select("repo")
+  assert.doesNotMatch(await page.locator(".provider-setup").textContent(), /foreign/)
+  await select("default")
+  await select("default-model")
+  await select("default-effort")
+  await select("1", "1")
+  await select("1-model")
+  await select("1-effort", "1")
+  assert.match(await page.locator(".provider-setup").textContent(), /Ready for Live/)
+  await page.getByRole("button", { name: "Close setup" }).click()
+  await page.waitForSelector(".assigned")
+  assert.doesNotMatch(await page.evaluate(() => JSON.stringify(localStorage)), /team\/repo|tiny/)
+  await action(page, "play")
+  await page.click("[data-run-mode=providers]")
+  await page.fill("#run-input", "test")
+  await page.uncheck("#manual-paths")
+  await page.evaluate(() => { window.__smithersProviders.registry.agents[1].paired = false })
+  await page.click("#start-run")
+  assert.match(await page.textContent("#live-summary"), /Disconnected/)
+  assert.deepEqual(await page.evaluate(() => window.calls), [])
+  await page.evaluate(() => { window.__smithersProviders.registry.agents[1].paired = true })
+  await page.click("#start-run")
+  await page.waitForSelector("#run-status:text('Completed')")
+  assert.deepEqual(await page.evaluate(() => window.calls), [
+    ["second", "tiny", "high", "42"], ["first", "tiny", "low", "42"], ["first", "tiny", "low", "42"]
+  ])
+})
