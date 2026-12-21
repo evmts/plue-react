@@ -31,7 +31,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-384 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+385 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -141,6 +141,7 @@ a sanitized failure message when one is available.
 
 ### 📦 Other changes
 
+- **test(repo-targets):** compare Windows coverage and documentation paths with repository names ([35d46af47f](https://github.com/smithersai/smithers/commit/35d46af47fedf8b18ced003d15b66b4229899db9))
 - **test(repo-targets):** exercise native Windows toolchain and suite ownership checks ([2524a9f2ad](https://github.com/smithersai/smithers/commit/2524a9f2ad812980d253c0bee097dc6eab501102))
 - **test(ci):** verify replay masks when the probed home disappears ([b0965d7838](https://github.com/smithersai/smithers/commit/b0965d783896fa92eca6fe1fac9a78e031cf837c))
 - **test(tui):** separate worker stall detection from the short frame deadline ([5f08af751b](https://github.com/smithersai/smithers/commit/5f08af751ba863564f5a1a5eed3e1a557b16419c))
