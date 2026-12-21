@@ -31,7 +31,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-386 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+387 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -62,6 +62,7 @@ a sanitized failure message when one is available.
 
 ### 🐛 Bug fixes
 
+- **ci:** preserve the observer heartbeat HTTP status independently of mail delivery ([14aac65c96](https://github.com/smithersai/smithers/commit/14aac65c96a6e6dc750f8c9bb347c4c4253cd70e))
 - **patterns:** include the studio feature guide in the target index ([e8caa8a3ee](https://github.com/smithersai/smithers/commit/e8caa8a3ee33688400fc69883264f941ee25a6a2))
 - **state:** surface failed release jobs in successful dispatches ([f2074c14b3](https://github.com/smithersai/smithers/commit/f2074c14b3ed59e654f64c77a6aa8924d8a9e964))
 - **integrations:** validate connector path characters without control regexes ([9a2643b248](https://github.com/smithersai/smithers/commit/9a2643b248967df5432f23a0c192d296a2129b99))
