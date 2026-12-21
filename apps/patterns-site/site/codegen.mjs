@@ -155,21 +155,32 @@ function triggerExpr(row) {
 }
 
 export function exportTypeScript(flow) {
-  return generate(flow, (_, text) => JSON.stringify(text))
+  return generate(flow, (_, text) => JSON.stringify(text)).source
 }
 
 // Use the actual generator as a template. A raw NUL cannot occur in a JSON
-// literal. Restrict markers to the body, after user-provided doc comments.
+// literal. Restrict markers to the code after user-provided doc comments.
+// Repeat bodies are declared before the flow that calls them, so each marker
+// carries its field index and the fields are returned in source order.
 export function instructionTemplate(flow) {
-  const fields = []
-  const template = generate(flow, (step, text) => {
-    fields.push({ step, text })
-    return "\0"
-  })
-  const body = template.lastIndexOf("\n    const finalState = ")
-  const parts = template.slice(body).split("\0")
-  parts[0] = template.slice(0, body) + parts[0]
-  return { fields, parts }
+  const seen = []
+  const { source, body } = generate(flow, (step, text) => `\0${seen.push({ step, text }) - 1}\0`)
+  const pieces = source.slice(body).split("\0")
+  pieces[0] = source.slice(0, body) + pieces[0]
+  return {
+    fields: pieces.filter((_, i) => i % 2).map(index => seen[index]),
+    parts: pieces.filter((_, i) => i % 2 === 0)
+  }
+}
+
+// Steps whose action is called by the flow that owns `list`. A nested repeat
+// is a separate flow, so its check and body belong to that flow instead.
+function* direct(list) {
+  for (const step of list) {
+    if (step.kind === "repeat") continue
+    yield step
+    for (const sub of step.lists) yield* direct(sub)
+  }
 }
 
 function generate(flow, literal) {
@@ -177,13 +188,18 @@ function generate(flow, literal) {
   if (error) throw new Error(error)
 
   const definition = liveDefinition(flow)
-  if (definition) return liveSources[definition.id]
+  if (definition) {
+    const source = liveSources[definition.id]
+    return { source, body: source.length }
+  }
   const slug = skillName(flow.skill?.slug ?? flow.name)
   const triggerRow = binding(flow)
   const namedInputs = flow.trigger.inputs ?? []
+  const repeats = [...walk(flow.steps)].filter(step => step.kind === "repeat")
 
   // Allocate unique action identifiers for every step in traversal order
   const usedIds = new Set(["Action", "Flow", "Node", "On", "Trigger", "Schema", "FlowState", "JSON", "Object", "String", "Error"])
+  if (repeats.length) usedIds.add("FlowRound")
   const usedTags = new Set()
   const stepMeta = new Map()
   const uniqueId = (base, fallback) => {
@@ -204,6 +220,20 @@ function generate(flow, literal) {
     stepMeta.set(step, { id, actionTag })
   }
 
+  // Each repeat is one bounded flow. Names are allocated after every action
+  // so adding a repeat never renames an action, and flow names stay distinct
+  // from the main flow and from every action tag.
+  const flowTags = new Set([slug, ...usedTags])
+  const loopMeta = new Map()
+  for (const step of repeats) {
+    const id = uniqueId(step.name + " Loop", "Step")
+    const base = `${slug}/${skillName(step.name)}-loop`
+    let tag = base, n = 2
+    while (flowTags.has(tag)) tag = base + "-" + n++
+    flowTags.add(tag)
+    loopMeta.set(step, { id, tag })
+  }
+
   const lines = [
     `/**`,
     ` * ${flow.name.trim().replaceAll("*/", "* /")} — exported from Smithers Flows.`,
@@ -216,6 +246,7 @@ function generate(flow, literal) {
     `  value: Schema.String,`,
     `  values: Schema.Record(Schema.String, Schema.String)`,
     `})`,
+    ...(repeats.length ? [`const FlowRound = Schema.Struct({ state: FlowState, pass: Schema.Number })`] : []),
     ``
   ]
 
@@ -261,6 +292,9 @@ function generate(flow, literal) {
       lines.push(``)
     }
   }
+
+  // Only generated code follows; user text appears below as literals alone.
+  const body = lines.join("\n").length
 
   let capturePos = 0
   const cap = (label, param, bodyExpr) =>
@@ -332,24 +366,9 @@ function generate(flow, literal) {
         const routed = bind(decideCall, meta.id + "Route", "route", `\n${indent}    ${afterBranch}`)
         expr = bind(expr, meta.id, "state", `\n${indent}  ${routed}`)
       } else if (step.kind === "repeat") {
-        const limit = Number(step.limit)
-        function emitRound(pass, srcExpr, pad) {
-          const bodyExpr = emitSequence(step.lists[0], srcExpr, pad + "  ")
-          const checkCall = `${meta.id}.call({ state: afterPass, pass: ${pass} })`
-          if (pass >= limit) {
-            const finalCheck = bind(checkCall, meta.id + "End" + pass, "checked", `Node.succeed(checked.state)`)
-            return bind(bodyExpr, meta.id + "P" + pass, "afterPass", `\n${pad}  ${finalCheck}`)
-          }
-          const branchExpr = `Node.branch(Node.succeed(checked), {\n` +
-            `${pad}    if: ${cap(meta.id + "Stop" + pass, "c", "c.stop")},\n` +
-            `${pad}    then: () => Node.succeed(checked.state),\n` +
-            `${pad}    else: () => ${emitRound(pass + 1, `Node.succeed(checked.state)`, pad + "      ")}\n` +
-            `${pad}  })`
-          const gated = bind(checkCall, meta.id + "Gate" + pass, "checked", `\n${pad}    ${branchExpr}`)
-          return bind(bodyExpr, meta.id + "P" + pass, "afterPass", `\n${pad}  ${gated}`)
-        }
-        const loopExpr = emitRound(1, expr, indent)
-        expr = saveOutput(loopExpr, step)
+        const entered = bind(expr, meta.id, "state", `${loopMeta.get(step).id}.child({ state, pass: 1 })`)
+        expr = saveOutput(entered, step)
+        emitLoop(step)
       } else if (step.kind === "approve") {
         const call = actionWithText(step, "request", step.text.trim())
         const approved = saveOutput("Node.succeed(state)", step)
@@ -369,6 +388,48 @@ function generate(flow, literal) {
     return expr
   }
 
+  // Branch arms are planned before they run, so a repeat written as nested
+  // arms plans every pass of every enclosing repeat. One pass per round of a
+  // child flow keeps the source and each planned graph the size of the
+  // outline: the round runs the body once, asks the stop condition, then
+  // settles or hands the state to the next round. maxRounds is the limit.
+  const loopLines = []
+  function emitLoop(step) {
+    const meta = stepMeta.get(step), loop = loopMeta.get(step), limit = Number(step.limit)
+    const needs = [step, ...direct(step.lists[0])]
+      .map(used => `Action.Requirement<${JSON.stringify(stepMeta.get(used).actionTag)}>`)
+    const fails = [...walk(step.lists[0])].some(inner => inner.kind === "approve")
+    const tag = JSON.stringify(loop.tag)
+    const entry = `Node.capture({ version: "studio/2", loop: ${tag}, limit: ${limit} }, round => {`
+    const passed = emitSequence(step.lists[0], "Node.succeed(round.state)", "    ")
+    // The pass counter is planned data here; Node.map computes with the real one.
+    const next = map("Node.succeed({ state: checked.state, stop: checked.stop, pass: round.pass })",
+      meta.id + "Next", "at", `({ state: at.state, pass: at.pass + 1, stop: at.stop || at.pass >= ${limit} })`)
+    const gate = `Node.branch(${next}, {\n` +
+      `        if: ${cap(meta.id + "Stop", "next", "next.stop")},\n` +
+      `        then: next => Flow.done(next.state),\n` +
+      `        else: next => ${loop.id}.to({ state: next.state, pass: next.pass })\n` +
+      `      })`
+    const checked = bind(`${meta.id}.call({ state: afterPass, pass: round.pass })`, meta.id + "Gate", "checked",
+      `\n      ${gate}`)
+    loopLines.push(
+      `/** One pass per round, at most ${limit}. Interpret it with the actions it calls, next to the flow that enters it. */`,
+      `type ${loop.id} = Flow.Flow<${tag}, typeof FlowRound, typeof FlowState, typeof Schema.${fails ? "String" : "Never"},`,
+      `  ${needs.join(" | ")}>`,
+      `export const ${loop.id}: ${loop.id} = Flow.make(${tag}, {`,
+      `  payload: FlowRound,`,
+      `  success: FlowState,`,
+      ...(fails ? [`  error: Schema.String,`] : []),
+      `  maxRounds: ${limit},`,
+      `  body: ${entry}`,
+      `    const passed = ${passed}`,
+      `    return ${bind("passed", meta.id + "Pass", "afterPass", `\n    ${checked}`)}`,
+      `  })`,
+      `})`,
+      ``
+    )
+  }
+
   const payloadFields = [
     `    input: Schema.String`,
     ...namedInputs.map(item => `    ${JSON.stringify(item.key)}: Schema.String`)
@@ -377,6 +438,9 @@ function generate(flow, literal) {
     ? `{ input: payload.input, ${namedInputs.map(item => `${JSON.stringify(item.key)}: payload[${JSON.stringify(item.key)}]`).join(", ")} }`
     : `{ input: payload.input }`
 
+  // Emitting the outline first declares every repeat before the flow that enters it.
+  const finalState = emitSequence(flow.steps, "initial", "    ")
+  lines.push(...loopLines)
   lines.push(`export const ${flowIdent} = Flow.make(${JSON.stringify(slug)}, {`)
   lines.push(`  payload: {`)
   lines.push(payloadFields.join(",\n"))
@@ -385,7 +449,7 @@ function generate(flow, literal) {
   if ([...stepMeta.keys()].some(step => step.kind === "approve")) lines.push(`  error: Schema.String,`)
   lines.push(`  body: Node.capture({ version: "studio/2", actions: ${JSON.stringify([...usedTags])} }, payload => {`)
   lines.push(`    const initial = Node.succeed({ value: payload.input, values: ${initValues} })`)
-  lines.push(`    const finalState = ${emitSequence(flow.steps, "initial", "    ")}`)
+  lines.push(`    const finalState = ${finalState}`)
   lines.push(`    return ${bind("finalState", "finish", "state", "Node.succeed(state.value)")}`)
   lines.push(`  })`)
   lines.push(`})`)
@@ -399,5 +463,5 @@ function generate(flow, literal) {
   lines.push(`export default ${flowIdent}`)
   lines.push(``)
 
-  return lines.join("\n")
+  return { source: lines.join("\n"), body }
 }

@@ -49,7 +49,7 @@ test("seeded fuzz preserves escaped text and rejects edits outside instruction l
   }
 })
 
-test("repeated actions update together, reject conflicting edits and preserve output constraints", () => {
+test("a repeat uses one editable body, rejects extra copies and preserves output constraints", () => {
   const flow = templates.review()
   const step = flow.steps[0]
   step.text = "Summarize {{input}}     const finalState = here."
@@ -57,11 +57,11 @@ test("repeated actions update together, reject conflicting edits and preserve ou
   flow.steps = [block("repeat", "Repeat", { lists: [[step]] })]
   const source = exportTypeScript(flow)
   const { fields } = instructionTemplate(flow)
-  assert.equal(fields.length, 3)
+  assert.equal(fields.length, 1)
   const old = JSON.stringify(fields[0].text)
   const next = old.replace("Summarize", "Read")
   const once = source.replace(old, next)
   assert.equal(instructionChanges(flow, once).get(step), step.text.replace("Summarize", "Read"))
-  assert.equal(instructionChanges(flow, once.replace(old, old.replace("Summarize", "Retry"))), null)
+  assert.equal(instructionChanges(flow, once.replace(next, next + old)), null)
   assert.equal(instructionChanges(flow, source.replace(old, '"Remove format instructions"')), null)
 })
