@@ -25,10 +25,11 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 <!-- commits:1.0.0-rc.29 -->
 
-348 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+350 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **patterns-site:** narrate the walkthrough locally with Kokoro Heart ([6dd1f77b95](https://github.com/smithersai/smithers/commit/6dd1f77b95f6a5a059e8d720a91a6f6edca63299))
 - **patterns-site:** guide first-time agent pairing into Patterns and distinguish project handoffs ([3ee9f2809f](https://github.com/smithersai/smithers/commit/3ee9f2809f257f83a3be568cac1e38706a4c8dd6))
 - **harness-detect:** select explicitly requested agents with subscription readiness evidence ([82320c6bf8](https://github.com/smithersai/smithers/commit/82320c6bf805d1f46848586529af81da80b01bf9))
 - **cli:** follow one durable flow start with the terminal UI ([9ecf38f928](https://github.com/smithersai/smithers/commit/9ecf38f928fc341cb0d054a55a680afe62188690))
@@ -45,6 +46,7 @@ track local tarball overrides so replacing an archive invalidates the cache.
 
 ### 🐛 Bug fixes
 
+- **integrations:** type connector queries and verify the aggregate export ([23c8980e83](https://github.com/smithersai/smithers/commit/23c8980e83114a1ae44b56fbdb3c46c2a704fea8))
 - **release:** synchronize the target index and public API references ([a79c256b8d](https://github.com/smithersai/smithers/commit/a79c256b8df8f0644a4207a64361907509b41acb))
 - **ui:** document Paper exports and verify stylesheet and Effect UI entry points ([28eea843f7](https://github.com/smithersai/smithers/commit/28eea843f7cf618a10cb9af8498bf4c3f9476ba4))
 - **sh:** monitor Flows Studio and the docs redirect separately ([ecea5353db](https://github.com/smithersai/smithers/commit/ecea5353dbb353e0f414d13cdd29cab82cb68082))
