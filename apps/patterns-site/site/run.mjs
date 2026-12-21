@@ -65,6 +65,7 @@ function dryRunOutput(step, system, prompt) {
 // engine is the only component that schedules or takes paths.
 export async function play(flow, input, {
   execute,
+  host,
   signal,
   emit,
   ask,
@@ -87,13 +88,14 @@ export async function play(flow, input, {
   }
   const effectiveInput = input.trim() || Object.entries(cleanedInputs).map(([k, v]) => `${k}: ${v}`).join("\n")
   if (!effectiveInput) throw new Error("Provide trigger input for this run.")
+  const bindings = ["api", "local", "mcp"].includes(mode) ? host : undefined
   const sample = mode === "sample" ? sampleCheck(flow, effectiveInput) : undefined
   const event = (step, status, text) => emit({ step, status, text })
   const pass = new Map()
   signal.throwIfAborted()
   event(flow.trigger, "done", effectiveInput)
 
-  const action = async (step, phase, state, parts, active) => {
+  const action = async (step, phase, state, parts, active, runEffect) => {
     const { kind, role, key } = step
     const text = resolve(step.text, state.values)
     const hint = formatHint(step)
@@ -131,7 +133,12 @@ export async function play(flow, input, {
         return done(state.value)
       }
       if (kind === "tool") {
-        const value = await pause(role + " · " + taskText + "\n\nInput\n" + state.value)
+        // Only the embedding host can bind a tool. Never resolve a role from
+        // globals, draft metadata or model output. Simulations stay isolated.
+        const tool = bindings?.tools.get(role.trim())
+        const value = tool
+          ? await runEffect(tool({ input: state.value, instructions: taskText }))
+          : await pause(role + " · " + taskText + "\n\nInput\n" + state.value)
         if (!value?.trim()) throw new Error("A tool result is required.")
         return done(value)
       }
@@ -187,5 +194,5 @@ export async function play(flow, input, {
       throw error
     }
   }
-  return execute(flow.steps, effectiveInput, action, signal, cleanedInputs)
+  return execute(flow.steps, effectiveInput, action, signal, cleanedInputs, bindings?.layer)
 }

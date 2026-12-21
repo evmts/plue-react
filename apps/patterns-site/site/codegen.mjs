@@ -1,3 +1,4 @@
+import { planImports } from "./dependencies.mjs"
 import { liveDefinition } from "./live.mjs"
 import { sources as liveSources } from "./live-sources.mjs"
 // Compiles a validated Patterns flow into idiomatic Smithers TypeScript,
@@ -191,10 +192,7 @@ export function exportTypeScript(flow) {
     ` * Durable plan using @smthrs/flow, @smthrs/plan, and @smthrs/triggers.`,
     ` * Provide each exported action with .toLayer before running. Register the trigger separately.`,
     ` */`,
-    `import { Action, Flow } from "@smthrs/flow"`,
-    `import { Node } from "@smthrs/plan"`,
-    `import { On, Trigger } from "@smthrs/triggers"`,
-    `import * as Schema from "effect/Schema"`,
+    ...planImports,
     ``,
     `const FlowState = Schema.Struct({`,
     `  value: Schema.String,`,

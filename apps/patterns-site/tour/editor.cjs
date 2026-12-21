@@ -17,6 +17,19 @@ require("./rec.cjs")(async () => {
       await c(node(3))
       await snap(field("text"), 1.25)
       chapter(
+        "source",
+        "Inspect the code",
+        "Compare the diagram with the exported TypeScript",
+        "Choose Code to see exactly what the TypeScript export contains. This review is a plan. The project still needs to supply the actions. Wrap long lines or mark a line for discussion. Return to Canvas and the same block is still selected."
+      )
+      await a("code")
+      await snap("#source .source-status", 2)
+      await c("[data-source=wrap]")
+      await c("#source [data-line='6']")
+      await snap("#source [data-line='6']", 2)
+      await a("canvas")
+      await snap(node(3))
+      chapter(
         "sample",
         "Find a regression",
         "Sample test  /  7 × 3 should be 21",
@@ -106,8 +119,8 @@ require("./rec.cjs")(async () => {
       chapter(
         "badges",
         "Check what will run",
-        "Approval-gated and Runs in browser answer different questions",
-        "Reopening the library clears your filters. Approval gated finds a decision anywhere in the flow. Runs in browser narrows the list to installed programs. The others are editable skill drafts. We’ll run every installed program later."
+        "Find approvals or explore core primitives",
+        "Reopening the library clears your filters. Approval gated finds a decision anywhere in the flow. Core primitives shows examples with a ready implementation. Other flows can run here too, when the host provides the services they need."
       )
       await a("guide")
       await c("[data-trigger=approval]")

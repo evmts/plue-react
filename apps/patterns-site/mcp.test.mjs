@@ -175,6 +175,11 @@ test("headless MCP supports initialize, ping, notifications, catalog discovery, 
   assert.equal(exported.payload.name, "release-gate")
   assert.equal(exported.payload.trigger.on, "github.pull_request")
 
+  const deps = await callTool(env, "export_skill", { flow: custom.payload.flow, format: "manifest" })
+  assert.equal(deps.payload.manifest.dependencies.trigger, "GitHub")
+  const ts = await callTool(env, "export_skill", { flow: custom.payload.flow, format: "typescript" })
+  assert.match(ts.payload.typescript, /Flow\.make/)
+
   // Session-only tool fails cleanly in headless mode.
   const blocked = await callTool(env, "ui_control", { action: "zoom", mode: "in" })
   assert.equal(blocked.isError, true)

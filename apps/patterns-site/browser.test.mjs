@@ -836,6 +836,7 @@ test("topic, trigger, category and search compose, copy a permalink and reset on
   for (const kind of ["filter", "topic", "trigger"]) {
     assert.equal(await page.locator(`[data-${kind}=all]`).getAttribute("aria-pressed"), "true")
   }
+  assert.match(await page.innerText("[data-trigger=installed]"), /Core primitives/)
   await page.click("[data-trigger=installed]")
   assert.equal(await cards.count(), 21)
   await page.click("[data-trigger=approval]")
@@ -1725,4 +1726,60 @@ test("Add to project copies the edited prompt without downloading or changing th
     await page.keyboard.press("Escape")
     assert.deepEqual(await draft(page), before)
   }
+})
+
+for (const width of [390, 1280]) test("Code matches export and restores the canvas at " + width, async t => {
+  const page = await open(t, width)
+  await grantClipboard(page)
+  const expected = exportTypeScript(await draft(page))
+  await page.click("[data-node='1']")
+  if (width < 600) await page.keyboard.press("Escape")
+  const view = () => page.locator("#world").evaluate(w => [w.style.transform, w.querySelector(".selected")?.dataset.node])
+  const before = await view()
+  await action(page, "code")
+  assert.match(await page.innerText("#source .source-status"), /Generated plan/)
+  await page.click("[data-source=wrap]")
+  await page.click("[data-line='6']")
+  assert.equal(await page.locator("#source .marked").count(), 1)
+  await page.click("[data-source=copy]")
+  assert.equal(await clipboard(page), expected)
+  await page.keyboard.press("Escape")
+  assert.ok(await page.locator("#source").isHidden())
+  assert.deepEqual(await view(), before)
+})
+
+test("a host can inject an Effect filesystem in Chromium, with no tool access in dry runs", async t => {
+  const page = await open(t)
+  const { build } = await import("esbuild")
+  const fixture = await build({
+    stdin: { resolveDir: new URL(".", import.meta.url).pathname, contents: `
+      import * as Effect from "effect/Effect"
+      import * as FS from "effect/FileSystem"
+      window.reads = []
+      window.hostFixture = {
+        layer: FS.layerNoop({ readFileString: path => Effect.sync(() => {
+          window.reads.push(path)
+          return "virtual " + path
+        }) }),
+        tools: new Map([["fs.read", ({input}) => Effect.flatMap(FS.FileSystem, fs => fs.readFileString(input))]])
+      }`
+    }, write: false, bundle: true, minify: true, platform: "browser"
+  })
+  await page.addScriptTag({ content: fixture.outputFiles[0].text })
+  const result = await page.evaluate(async () => {
+    const { execute } = await import("/smithers-runtime.mjs")
+    const { play } = await import("/run.mjs")
+    const { block } = await import("/flow.mjs")
+    const flow = { name: "Read", trigger: block("manual"), steps: [block("tool", "Read", { role: "fs.read" })] }
+    const run = mode => play(flow, "/demo", {
+      host: window.hostFixture, mode, execute, signal: new AbortController().signal,
+      emit: () => {}, ask: async () => "manual"
+    })
+    const dry = await run("dry")
+    const live = await run("local")
+    flow.steps[0].role = "fs.write"
+    const unbound = await run("local")
+    return { dry, live, unbound, reads: window.reads }
+  })
+  assert.deepEqual(result, { dry: "manual", live: "virtual /demo", unbound: "manual", reads: ["/demo"] })
 })

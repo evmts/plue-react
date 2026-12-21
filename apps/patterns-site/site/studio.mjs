@@ -1,3 +1,4 @@
+import { sourceView } from "./source-view.mjs"
 import { companion, guideView } from "./companion.mjs"
 import { compose } from "./composer.mjs"
 import { openRun } from "./playback.mjs"
@@ -46,6 +47,20 @@ try {
 const variants = variantsFor(flow, restored)
 let selected = !compact.matches && !restored ? flow.steps[0] : null
 let view, target, moving, noticeTimer, gesture, openGuide, mcpBridge
+const sourcePanel = $("#source")
+const codeView = sourceView(sourcePanel, notify)
+function showCode(open) {
+  if (open === !sourcePanel.hidden) return
+  sourcePanel.hidden = !open
+  for (const el of [canvas, inspector, $("#library")]) el.inert = open
+  const activity = $("#agent-activity")
+  if (open) {
+    sourcePanel.append(activity)
+    codeView.refresh(flow)
+  } else canvas.append(activity)
+  $(open ? '[data-action="canvas"]' : '[data-action="code"]').focus({ preventScroll: true })
+  mcpBridge?.notifyState(true)
+}
 let mcpClient = "claude", pairing = false
 let scale = 1, tx = 0, ty = 0, lastField
 const past = [], future = []
@@ -74,6 +89,7 @@ function showDraftStatus() {
 }
 
 function persist(edited = true) {
+  codeView.refresh(flow)
   try {
     localStorage.setItem(key, JSON.stringify(flow))
     variants.remember(flow, edited)
@@ -144,6 +160,7 @@ function zoom(value, x = canvas.clientWidth / 2, y = canvas.clientHeight / 2) {
 }
 
 function paint(refresh = true) {
+  codeView.refresh(flow)
   $('[data-action="skill-settings"]').classList.toggle("configured", !!flow.skill)
   view = draw(flow, selected, canvas.clientWidth < 580)
   world.innerHTML = view.html
@@ -307,6 +324,8 @@ function refreshConnectDialog(state = mcpBridge?.getState()) {
 const files = skillFiles({ current: () => flow, load, modal, popup, notify, reportIssue })
 const actions = {
   ...files.actions,
+  code: () => showCode(true),
+  canvas: () => showCode(false),
   connect: openConnectDialog,
   "skill-settings": () => modal(skillPanel(flow.skill), "skill-panel"),
   "save-skill-settings": () => {
@@ -559,6 +578,10 @@ document.addEventListener("focusout", ({target: el}) => {
 
 document.addEventListener("keydown", event => {
   if ($("dialog[open]")) return
+  if (!sourcePanel.hidden) {
+    if (event.key === "Escape") showCode(false)
+    return
+  }
   if (event.key === "Escape") {
     if (gesture) finish({ id: gesture.id, pointerId: gesture.id, type: "pointercancel" })
     cancelMove()
@@ -720,11 +743,13 @@ function getStudioState() {
     ...summarizeFlow(flow, selectedIndex !== null && selectedIndex >= 0 ? selectedIndex : null),
     ui: {
       dialog: activeDialogName(),
+      view: sourcePanel.hidden ? "canvas" : "code",
+      source: codeView.state(),
       variants: variants.summary(flow),
       agent: agent.state(view.nodes),
       guide: guideView($("#guide"), cards),
-      inspector: inspector.hidden ? null : { nodeIndex: selectedIndex, field: inspector.contains(document.activeElement) ? document.activeElement.dataset.field ?? null : null },
-      visibleNodes: view.nodes.flatMap(({ x, y }, i) => x * scale + tx >= 0 && x * scale + tx <= canvas.clientWidth && y * scale + ty >= 0 && y * scale + ty <= canvas.clientHeight ? [i] : []),
+      inspector: !sourcePanel.hidden || inspector.hidden ? null : { nodeIndex: selectedIndex, field: inspector.contains(document.activeElement) ? document.activeElement.dataset.field ?? null : null },
+      visibleNodes: !sourcePanel.hidden ? [] : view.nodes.flatMap(({ x, y }, i) => x * scale + tx >= 0 && x * scale + tx <= canvas.clientWidth && y * scale + ty >= 0 && y * scale + ty <= canvas.clientHeight ? [i] : []),
       camera: { scale, tx, ty },
       canUndo: past.length > 0,
       canRedo: future.length > 0,
@@ -802,12 +827,17 @@ async function executeStudioCommand(command, args = {}) {
   if (command === "ui_control") {
     const act = args.action
     switch (act) {
+      case "show_code":
+      case "show_canvas":
+        showCode(act === "show_code")
+        return getStudioState()
       case "save_variant":
       case "save_current":
       case "open_variant":
         manageVariant(act, args)
         return getStudioState()
       case "point_at":
+        if (!sourcePanel.hidden && args.nodeIndex != null) throw new Error("Code view is open. Switch to show_canvas before pointing.")
         agent.point(view.nodes, args.nodeIndex, args.message)
         return getStudioState()
       case "select_block": {

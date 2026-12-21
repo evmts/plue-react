@@ -115,6 +115,13 @@ test("agent connects to live browser studio via MCP, authors workflows, controls
   assert.equal(await page.locator(".connection").count(), 1)
 
   // Agent controls live UI: zoom, open pattern guide with search, close dialog, search library, undo/redo.
+  const code = await callTool(host.url, "ui_control", { action: "show_code" }, { token })
+  assert.equal(code.payload.ui.view, "code")
+  assert.equal(code.payload.ui.source.file, "flow.ts")
+  assert.ok(await page.locator("#source").isVisible())
+  const canvas = await callTool(host.url, "ui_control", { action: "show_canvas" }, { token })
+  assert.equal(canvas.payload.ui.view, "canvas")
+  assert.ok(await page.locator("#source").isHidden())
   const zoomed = await callTool(host.url, "ui_control", { action: "zoom", mode: "set", scale: 1.5 }, { token })
   assert.equal(zoomed.isError, false)
   assert.equal(await page.locator("#percent").textContent(), "150%")

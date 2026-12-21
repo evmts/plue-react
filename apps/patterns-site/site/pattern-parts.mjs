@@ -1,6 +1,6 @@
 // These helpers only author ordinary editor blocks. Opening a catalog entry
 // always copies the entire outline, including every path and its trigger.
-import { block } from "./flow.mjs"
+import { block } from "./blocks.mjs"
 
 export const task = (name, text, role = "Specialist") => block("agent", name, { text, role })
 export const use = (role, text, name = role) => block("tool", name, { text, role })

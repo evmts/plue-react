@@ -99,7 +99,7 @@ require("./rec.cjs")(async () => {
       "markdown",
       "Preview and export the skill",
       "SKILL.md  /  the prompt your agent will read",
-      "Open Preview to read the actual skill, including its activation details and numbered instructions. Copy grabs the text. Export opens Add to project. Copy this prompt into your agent to reuse existing workflows. Choose the Markdown tab to download the instructions. The file describes a procedure. Your agent still needs the right tools and permissions."
+      "Open Preview to check the packages and host services the skill needs. Read through the steps, then choose Export. Copy the project prompt to your agent. It asks the agent to reuse existing workflows, add missing dependencies, and supply services such as a virtual file system. Download the instructions from the Markdown tab. Permissions stay separate."
     )
     await a("preview")
     await snap("#popup pre")

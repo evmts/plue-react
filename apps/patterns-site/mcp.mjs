@@ -1,7 +1,7 @@
 // Streamable HTTP MCP 2025-11-25 JSON-RPC 2.0 handler for patterns.smithers.sh.
 // Works both headlessly (catalog + workflow creation/export + live session minting)
 // and bound to a live Flows browser session (full UI control + live editing).
-import { installPrompt } from "./site/install-prompt.mjs"
+import { exportTypeScript, flowManifest, installPrompt } from "./site/codegen.mjs"
 import { matchesTask } from "./site/search.mjs"
 import { catalog } from "./catalog-data.mjs"
 import { readDraft } from "./site/flow.mjs"
@@ -179,11 +179,11 @@ const HEADLESS_TOOLS = [
   },
   {
     name: "export_skill",
-    description: "Return skill and trigger data privately. Show project handoffs with ui_control open_dialog prompt. No install or run.",
+    description: "Return skill, project prompt, dependency manifest or TypeScript privately. Show project handoffs with ui_control open_dialog prompt. No install or run.",
     inputSchema: {
       type: "object",
       properties: {
-        format: { type: "string", enum: ["skill", "prompt"] },
+        format: { type: "string", enum: ["skill", "prompt", "typescript", "manifest"] },
         flow: { type: "object", description: "Optional workflow draft JSON. Omit inside a live session to export the current studio flow." }
       },
       additionalProperties: false
@@ -387,7 +387,7 @@ const SESSION_TOOLS = [
   },
   {
     name: "ui_control",
-    description: "Control the shared canvas. Explain with point_at (keeps selection). Show recommendations with open_dialog guide and search. Respect takeover.",
+    description: "Switch views with show_code or show_canvas. Explain with point_at (keeps selection). Show recommendations with open_dialog guide and search. Respect takeover.",
     inputSchema: {
       type: "object",
       required: ["action"],
@@ -396,6 +396,8 @@ const SESSION_TOOLS = [
           type: "string",
           enum: [
             "point_at",
+            "show_code",
+            "show_canvas",
             "save_current",
             "save_variant",
             "open_variant",
@@ -594,7 +596,6 @@ async function callTool(name, rawArgs, deps) {
         return errResult("missing_session", "Connect to a studio before applying a draft.")
       }
       const { author } = await import("./code-mode.mjs")
-      const { exportTypeScript } = await import("./site/codegen.mjs")
       const flow = await author(args.code)
       const typescript = exportTypeScript(flow)
       const apply = args.applyToStudio === true
@@ -635,7 +636,12 @@ async function callTool(name, rawArgs, deps) {
     }
 
     if (name === "export_skill") {
-      const render = flow => args.format === "prompt" ? { prompt: installPrompt(flow) } : exportWorkflowSkill(flow)
+      const render = flow => {
+        if (args.format === "prompt") return { prompt: installPrompt(flow) }
+        if (args.format === "typescript") return { typescript: exportTypeScript(flow) }
+        if (args.format === "manifest") return { manifest: flowManifest(flow) }
+        return exportWorkflowSkill(flow)
+      }
       if (args.flow !== undefined) {
         const flow = normalizeFlow(args.flow)
         return okResult(render(flow))

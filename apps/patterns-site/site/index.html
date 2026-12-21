@@ -25,7 +25,7 @@
     </div>
     <button class="btn primary" data-action="connect" data-icon="plug" title="Connect agent (MCP)"><span><span class="connect-label">Connect </span>MCP</span></button>
     <button class="btn" data-action="play" data-icon="play" title="Play flow"><span>Play</span></button>
-    <button class="btn" data-action="preview" data-icon="code" title="Preview skill"><span>Preview</span></button>
+    <button class="btn" data-action="preview" data-icon="file" title="Preview skill"><span>Preview</span></button>
     <button class="btn primary" data-action="export" data-icon="upload" title="Add to project">Export<span> skill</span></button>
   </header>
   <div id="studio">
@@ -44,6 +44,7 @@
         <button class="btn" data-action="guide" data-icon="book">Patterns <span id="total"></span></button>
         <button class="btn" data-action="templates" data-icon="templates" title="Templates and drafts"><span>Templates</span><i data-icon="down"></i></button>
         <button class="btn" data-action="generate" data-icon="spark" title="Describe a flow"><span>Generate</span></button>
+        <button class="btn" data-action="code" data-icon="code" title="View workflow code">Code</button>
         <button class="btn" data-action="new" data-icon="plus" title="New flow"><span>New flow</span></button>
       </div>
       <div class="zoom">
@@ -54,6 +55,21 @@
       </div>
       <div id="count"></div>
     </main>
+    <section id="source" hidden aria-label="Workflow code">
+      <div class="source-path">
+        <button class="btn" data-icon="flow" data-action="canvas" title="Back to canvas (Esc)">Canvas</button>
+        <span aria-hidden="true">/</span><strong>flow.ts</strong><span class="source-status"></span>
+      </div>
+      <div class="source-file">
+        <div class="source-bar">
+          <span class="ts-badge">TS</span><span class="source-size"></span>
+          <button data-source="wrap" aria-pressed="false" title="Wrap lines">Wrap</button>
+          <button data-source="copy" data-icon="copy" title="Copy code" aria-label="Copy code"></button>
+          <button data-source="save" data-icon="download" title="Download flow.ts" aria-label="Download flow.ts"></button>
+        </div>
+        <pre tabindex="0" aria-label="Read-only TypeScript"></pre>
+      </div>
+    </section>
     <div id="notice" role="status" hidden></div>
     <aside id="inspector" aria-label="Block settings" hidden></aside>
   </div>

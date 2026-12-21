@@ -652,7 +652,7 @@ test("the add-to-project prompt carries every catalog flow exactly, deterministi
     assert.doesNotMatch(head, /@smthrs|Flow\.make|Action\.make|import \{|https?:|www\./, card.name)
   }
   for (const make of [templates.review, templates.research, templates.digest]) {
-    assert.doesNotMatch(installPrompt(make()), /@smthrs|Flow\.make|Action\.make|import \{|https?:/)
+    assert.doesNotMatch(installPrompt(make()), /Flow\.make|Action\.make|import \{|https?:/)
   }
   assert.throws(() => installPrompt(templates.blank()), /Add a step/)
 })
@@ -688,6 +688,7 @@ test("the prompt lists each real dependency once with the steps that share it an
   const expected = {
     flow: "pull-request-review",
     trigger: exportSkill(restored).trigger,
+    dependencies: { typescriptPackages: ["@smthrs/flow", "@smthrs/plan", "@smthrs/triggers", "effect"], services: ["FileSystem", "Git", "GitHub"] },
     inputs: [{ key: "repo", label: "Repository" }],
     uses: {
       tools: [{ ref: "GitHub", steps: ["1", "3.1.1"] }],
@@ -754,4 +755,20 @@ test("the export dialog leads with a copyable prompt and keeps downloads on thei
   assert.match(skill, /data-action="download-zip"/)
   assert.match(skill, /Download SKILL\.md/)
   assert.doesNotMatch(skill, /class="facts"/)
+})
+
+test("dependency manifest uses shipped imports, nested tools and runtime requirements", () => {
+  const flow = templates.review()
+  flow.steps[1].lists[1].push(block("tool", "Read", { role: "fs.read", text: 'Read.\nimport x from "bogus"' }))
+  const manifest = flowManifest(flow)
+  assert.deepEqual(manifest.dependencies.services, ["FileSystem"])
+  assert.equal(manifest.dependencies.trigger, "GitHub")
+  assert.ok(!manifest.dependencies.typescriptPackages.includes("bogus"))
+  assert.match(exportSkill(flow).markdown, /Supply via Effect layers: FileSystem/)
+  assert.match(installPrompt(flow), /Add missing dependencies/)
+  const cli = execFileSync(process.execPath, [fileURLToPath(new URL("./export.mjs", import.meta.url)), "-", "--manifest"], { input: JSON.stringify(flow) })
+  assert.deepEqual(JSON.parse(cli), manifest)
+  const installed = flowManifest(patternFlow({ name: "Durable memory", id: "durable-memory" }))
+  assert.ok(installed.dependencies.typescriptPackages.includes("@smthrs/engine"))
+  assert.ok(installed.dependencies.runtime.includes("IndexedDB or node:sqlite"))
 })

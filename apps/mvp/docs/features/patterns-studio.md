@@ -60,6 +60,15 @@ An edit to a built-in makes a personal copy in this browser. Open **Templates** 
 
 The agent can inspect the active family through `ui.variants` and use `save_current`, `save_variant` and `open_variant` through `ui_control`. It can use `point_at` for guidance and read the current guide filters and up to 20 matches. The live session shares the current workflow and waiting prompts. Use sample data where needed. A tool prompt can take a supplied result and branch prompts require an explicit choice. When `requiresHuman` is true the person must respond in the run panel. A supplied tool result alone does not prove an external service ran.
 
+## Inspect the workflow code
+
+Choose **Code** to see the same `flow.ts` that TypeScript export downloads.
+**Implementation** means the file includes the installed actions. A **Generated plan**
+defines the steps and still needs bindings. Mark a line by clicking its number, wrap long lines,
+copy the source or download the file. **Canvas** or Escape restores your selection and zoom.
+Edit on the canvas to refresh the read-only source. An agent can use `ui_control` with
+`show_code` or `show_canvas` and check `ui.view` and `ui.source` before pointing to a block.
+
 ## Build with code
 
 Choose **Connect MCP** (**MCP** on small screens), select your coding agent,
@@ -112,7 +121,14 @@ named inputs, fill in each value. Additional freeform input is optional.
 The canvas marks the active steps. Expand a row to see the result.
 **Choose paths and loop decisions myself** overrides the model
 for routing. Approval requires a person's decision. Declining stops the run.
-For an unbound tool block, run the authorized tool separately and paste its result.
+An embedding host can pass `{ layer, tools }` to `openRun` as its fourth argument
+or to `play` as `host`. The Effect layer supplies scoped services to the run.
+The tools map binds exact role names to functions taking `{ input, instructions }`
+and returning an Effect of a nonempty string. For example, an application can
+bind `fs.read` to a reader with a virtual filesystem containing only the selected files.
+Check authorization and validate paths inside the binding. Never expose unrestricted host
+access to imported drafts. Sample and dry runs ignore the bindings. The standalone editor
+provides no disk binding. For an unbound tool block, run the authorized tool separately and paste its result.
 [Installed examples](flows-live-host.md) offer browser and Smithers Cloud execution.
 
 The original pull request starter opens in **Sample test**. Compare the
@@ -159,6 +175,18 @@ in Claude Code or `.agents/skills/pull-request-review/SKILL.md` in Codex.
 Verify that the agent discovers the skill and resolves the workflow. If the
 same flow is already present, a second installation should leave it unchanged.
 Copying the prompt alone changes no files and activates no triggers.
+
+Review **Project setup** in the Markdown before installing. Declare capabilities
+such as `fs.read` in skill settings and give tool steps explicit roles. The agent
+should verify imports, install missing dependencies, supply host services through
+Effect layers and check each action for additional requirements. Request missing
+permissions separately. A sentence mentioning a filename cannot declare a dependency.
+
+Use `--manifest` or MCP `export_skill` with `format` set to `manifest` to inspect
+packages, recognized services, trigger prerequisites, agent and tool references
+with their step numbers. The package list covers direct TypeScript imports.
+Confirm any additional dependencies of custom actions in the target project.
+Use MCP format `typescript` for the exact source displayed in Code.
 
 The [command-line exporter](../../../patterns-site/export.mjs) accepts
 `--prompt`. Over [MCP](../../../patterns-site/mcp.mjs), request `export_skill`

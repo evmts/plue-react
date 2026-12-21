@@ -20,12 +20,13 @@ export function download(contents, filename, mime) {
 const count = (n, noun) => `${n} ${noun}${n === 1 ? "" : "s"}`
 
 function facts(flow) {
-  const { trigger, uses } = flowManifest(flow)
+  const { trigger, uses, dependencies } = flowManifest(flow)
   const refs = Object.values(uses).reduce((n, value) => n + (Array.isArray(value) ? value.length : 1), 0)
   return [
     count([...walk(flow.steps)].length, "step"),
     trigger.on === "manual" ? "Manual trigger" : "Trigger stays inactive",
     refs ? `${refs} reusable ${refs === 1 ? "dependency" : "dependencies"}` : "",
+    ...dependencies.services,
     "No code bundled"
   ].filter(Boolean)
 }

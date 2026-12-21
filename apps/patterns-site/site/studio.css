@@ -792,3 +792,33 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
   content: "Agent"; position: absolute; left: 6px; top: -17px; border-radius: 6px;
   background: #09695f; color: white; font: 600 12px/20px system-ui; padding: 0 7px;
 }
+
+/* Keep the canvas mounted at the same size behind the read-only source. */
+#source { position: absolute; inset: 0; z-index: 3; background: var(--surface); display: flex; flex-direction: column; padding: 0 clamp(10px, 3vw, 52px) 18px }
+.source-path, .source-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
+.source-path { padding-block: 15px; row-gap: 8px }
+.source-path .btn { height: 33px }
+.source-status, .source-size { color: var(--muted); font-size: 12px }
+.source-file { display: flex; flex-direction: column; min-height: 0; flex: 1; border: 1px solid var(--line); border-radius: 9px; overflow: hidden }
+.source-bar { padding: 6px 10px 6px 16px; background: var(--paper); border-bottom: 1px solid var(--line); gap: 6px }
+.ts-badge { background: #2469ae; color: white; font-size: 11px; font-weight: 650; padding: 2px 4px; border-radius: 4px }
+.source-size { margin-right: auto; padding-left: 6px }
+.source-bar button { height: 30px; padding-inline: 8px; border: 1px solid var(--line); background: var(--surface); font-size: 12px }
+.source-bar [aria-pressed=true] { color: var(--accent); border-color: currentColor }
+#source pre { margin: 0; padding: 14px 0 64px; overflow: auto; height: 100%; max-height: none; border: 0; font: 13px/1.65 ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--ink); background: var(--field); tab-size: 2; white-space: pre-wrap; cursor: text; user-select: text }
+.source-row { display: flex; min-width: 100%; width: max-content; white-space: pre }
+.wrapped .source-row { width: 100%; white-space: pre-wrap; overflow-wrap: anywhere }
+.source-row.marked { background: light-dark(#fff5c6,#433715); box-shadow: inset 3px 0 #d19c32 }
+.source-row code { font: inherit; padding-right: 18px; min-width: 0 }
+.source-row button { flex: none; align-items: flex-start; width: 54px; justify-content: end; border-radius: 0; margin-right: 16px; color: var(--muted); font: inherit; user-select: none }
+.source-row button::before { content: attr(data-line) }
+.ts-comment { color: light-dark(#59636e,#9198a1) }
+.ts-keyword { color: light-dark(#cf222e,#ff7b72) }
+.ts-string { color: light-dark(#0a3069,#a5d6ff) }
+.ts-call { color: light-dark(#6639ba,#d2a8ff) }
+.ts-type, .ts-number { color: light-dark(#0550ae,#79c0ff) }
+@media (max-width: 600px) {
+  .source-status { width: 100% }
+  .source-row button { width: 32px; margin-right: 10px }
+  #source pre { font-size: 12px }
+}

@@ -19,7 +19,7 @@ export const TRIGGER_FILTERS = [
   { key: "github", label: "GitHub" },
   { key: "schedule", label: "Scheduled" },
   { key: "approval", label: "Approval-gated" },
-  { key: "installed", label: "Runs in browser" }
+  { key: "installed", label: "Core primitives" }
 ]
 
 function inferTopic(card, sectionKey) {

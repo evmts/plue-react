@@ -24,7 +24,9 @@ Stopping playback stops waiting for the result. The remote command has a
 25-second limit. A runtime change during deployment can cause a digest
 mismatch. Reload the editor and check the workspace before retrying.
 
-Filter by **Runs in browser** to find installed examples. Changing only
+Filter by **Core primitives** to find the examples that include their action implementations.
+Other drafts can also run in a browser when the host provides their dependencies.
+Changing only
 the display title keeps the original program and its catalog identity. Editing
 instructions or adding blocks switches the draft back to the general
 [editor](patterns-studio.md). Dry runs remain previews. The TypeScript

@@ -74,7 +74,7 @@ export function plan(steps, input, initialValues = {}) {
   return { body, steps: order }
 }
 
-export async function execute(steps, input, action, signal, initialValues = {}) {
+export async function execute(steps, input, action, signal, initialValues = {}, services = Layer.empty) {
   signal.throwIfAborted()
   const compiled = plan(steps, input, initialValues)
   const program = Flow.make("patterns/Play", {
@@ -82,18 +82,19 @@ export async function execute(steps, input, action, signal, initialValues = {}) 
     idempotencyKey: ({ id }) => id,
     body: Node.capture({ version: "v1", run: crypto.randomUUID() }, () => compiled.body)
   })
-  const impl = Run.toLayer(({ id, phase, state, parts }) => Effect.tryPromise({
+  const impl = Run.toLayer(({ id, phase, state, parts }) => Effect.contextWith(context => Effect.tryPromise({
     try: async interrupted => {
       const active = AbortSignal.any([signal, interrupted])
       active.throwIfAborted()
       const value = await action(compiled.steps[id - 1], phase, JSON.parse(state),
-        Object.values(parts).map(part => JSON.parse(part).value), active)
+        Object.values(parts).map(part => JSON.parse(part).value), active, effect => Effect.runPromiseWith(context)(effect, { signal: active }))
       active.throwIfAborted()
       return JSON.stringify(value)
     },
     catch: e => e.message || "Step failed."
-  }))
+  })))
   const layer = Interpreter.layerWithImplementations(program, impl).pipe(
+    Layer.provide(services),
     Layer.provideMerge(FlowEngine.layerMemory),
     Layer.provideMerge(Layer.merge(Digest.layerWebCrypto, SecureRandom.layerWebCrypto))
   )

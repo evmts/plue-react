@@ -88,7 +88,7 @@ function question(parent, { step, message, choices, signal, placeholder, initial
   })
 }
 
-export function openRun(flow, notify, download) {
+export function openRun(flow, notify, download, hostServices) {
   const error = problem(flow)
   if (error) return notify(error)
   const dialog = document.querySelector("#playback")
@@ -322,7 +322,7 @@ export function openRun(flow, notify, download) {
         return
       }
       const { execute } = await import("./smithers-runtime.mjs")
-      const result = await play(flow, runInput, { signal, emit, ask, execute,
+      const result = await play(flow, runInput, { signal, emit, ask, execute, host: hostServices,
         mode, inputs, api, runModelStep,
         stepThrough: mode === "dry" && !!find("#step-through")?.checked,
         manual: !!find("#manual-paths")?.checked, cache: mode === "local" && !!find(".cache")?.checked })
