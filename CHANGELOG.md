@@ -31,10 +31,11 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-405 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+406 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **evidence:** require each selected workflow job on the exact attempt ([a92827684f](https://github.com/smithersai/smithers/commit/a92827684fa4f0dfdc721f7c64cbe46449bd30b4))
 - **evidence:** verify deployed HTML against named checks in one bounded read ([12a099cbae](https://github.com/smithersai/smithers/commit/12a099cbae8f1e906ddee1e4e6cc36a64a7c64d4))
 - **evidence:** explain conflicting checks in the first line of each state answer ([d08a9b0e58](https://github.com/smithersai/smithers/commit/d08a9b0e58298e4cf0782d917353297f3bffd308))
 - **patterns-site:** add a nightly Dreaming recipe with reviewed memory updates ([da84c3a861](https://github.com/smithersai/smithers/commit/da84c3a8615a821d71275cf4dd476a85d7c960bf))
