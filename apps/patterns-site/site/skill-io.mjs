@@ -1,9 +1,10 @@
+import { installPanel } from "./onboarding.mjs"
 import { liveDefinition } from "./live.mjs"
 import { exportTypeScript, flowManifest, installCommand, installPrompt, installTargets, skillBundleZip } from "./codegen.mjs"
 import { diagnose, exportSkill, readDraft, walk } from "./flow.mjs"
 import { importSkill } from "./import-skill.mjs"
 import { icon } from "./icons.mjs"
-import { importPanel, linkPanel, preview } from "./panels.mjs"
+import { importPanel, linkPanel, preview, requirementsPanel } from "./panels.mjs"
 import { patternUrl, shareUrl } from "./share.mjs"
 
 export function download(contents, filename, mime) {
@@ -30,7 +31,7 @@ function facts(flow, { trigger, uses, dependencies }) {
   ].filter(Boolean)
 }
 
-export function skillFiles({ current, load, modal, popup, notify, reportIssue }) {
+export function skillFiles({ client, current, load, modal, popup, notify, reportIssue }) {
   let output, active, target = "claude", copyTimer
   const find = selector => popup.querySelector(selector)
 
@@ -38,13 +39,24 @@ export function skillFiles({ current, load, modal, popup, notify, reportIssue })
     tab?.scrollIntoView?.({ block: "nearest", inline: "nearest" })
   }
 
-  function show(tab, switchingTarget = false) {
+  popup.addEventListener("change", event => {
+    if (event.target.id !== "skill-agent") return
+    show("export", true, event.target.value)
+  })
+
+  function show(tab, switchingTarget = false, agent = client()) {
     const flow = current()
     const issue = diagnose(flow)
     if (issue) return reportIssue(issue)
     output = exportSkill(flow)
     // Export opens the prompt to copy. Files are only saved on request.
     active = tab === "export" ? "prompt" : tab
+    if (tab === "export") {
+      const setup = requirementsPanel(flowManifest(flow))
+      modal(installPanel(flow, output.name, installPrompt(flow, agent), agent, setup), "skill-install")
+      if (switchingTarget) find("#skill-agent").focus()
+      return
+    }
     const contents = {
       prompt: () => installPrompt(flow),
       preview: () => output.markdown,
@@ -87,6 +99,7 @@ export function skillFiles({ current, load, modal, popup, notify, reportIssue })
     const pre = find("pre")
     try {
       await navigator.clipboard.writeText(pre.textContent)
+      if (!pre.isConnected) return
       button.innerHTML = icon("check") + "Copied"
       if (active === "prompt") find(".export-status")?.replaceChildren("Paste it into your coding agent")
     } catch {

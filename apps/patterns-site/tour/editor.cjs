@@ -8,7 +8,7 @@ require("./rec.cjs")(async () => {
         "Start with a very concrete question. Can this review catch a broken subtotal without posting anything to GitHub? In Smithers Flows, read from the orange trigger down through the purple reviewer. The blue question chooses which green answer to draft."
       )
       await snap(act("pair-claude"), 3)
-      await c(btn("Explore the sample"))
+      await c(btn("Explore this sample"))
       await snap(node(0), 1.1)
       await c(node(1))
       await snap(field("text"))
@@ -20,11 +20,12 @@ require("./rec.cjs")(async () => {
         "source",
         "Inspect the code",
         "Compare the diagram with the exported TypeScript",
-        "Choose Code to see exactly what the TypeScript export contains. This review is a plan. The project still needs to supply the actions. Wrap long lines or mark a line for discussion. Return to Canvas and the same block is still selected."
+        "Choose More, then switch to code mode to see exactly what the TypeScript export contains. This review is a plan. The project still needs to supply the actions. Wrap long lines or mark a line for discussion. Return to Canvas and the same block is still selected."
       )
+      await c("#more")
       await a("code")
       await snap("#source .source-status", 2)
-      await c("[data-source=wrap]")
+      await c("#source [data-source=wrap]")
       await c("#source [data-line='6']")
       await snap("#source [data-line='6']", 2)
       await a("canvas")

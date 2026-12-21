@@ -1,3 +1,4 @@
+@import "./onboarding.css";
 @font-face { font-family: Geist; src: url("./fonts/Geist.woff2"); font-weight: 100 900; font-display: swap }
 :root {
   color-scheme: light;
@@ -177,11 +178,6 @@ dialog {
 dialog::backdrop { background: #0b241840; backdrop-filter: blur(3px) }
 dialog.preview { width: 710px }
 dialog.connect { width: 540px }
-.welcome .agent-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(184px, 100%), 1fr)); gap: 8px; margin-block: 20px }
-.welcome .agent-choices .btn { justify-content: space-between; min-height: 42px }
-.welcome .agent-choices .btn:last-child { grid-column: 1 / -1 }
-.welcome .agent-choices svg { color: var(--accent) }
-.welcome .foot .btn { border: 0; color: var(--accent); box-shadow: none }
 dialog.picker { width: 330px }
 .options { gap: 9px }
 .options button { justify-content: flex-start; height: 45px; gap: 12px }
@@ -804,7 +800,7 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
   background: #09695f; color: white; font: 600 12px/20px system-ui; padding: 0 7px;
 }
 
-/* Keep the canvas mounted at the same size behind the read-only source. */
+/* Keep the canvas mounted at the same size behind the source editor. */
 #source { position: absolute; inset: 0; z-index: 3; background: var(--surface); display: flex; flex-direction: column; padding: 0 clamp(10px, 3vw, 52px) 18px }
 .source-path, .source-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
 .source-path { padding-block: 15px; row-gap: 8px }
@@ -843,3 +839,16 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
 .preview .requirements { margin-top: 10px }
 #run-progress:not(:empty) { margin-top: 3px }
 #trace .output-toggle { margin-top: 6px; font-size: 13px; color: var(--accent); padding: 3px 0 }
+
+.source-menu { position: relative }
+#advanced { position: absolute; top: calc(100% + 5px); right: 0; z-index: 2; white-space: nowrap }
+#advanced { padding: 5px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 5px 18px #0002 }
+#advanced .btn { width: 100%; justify-content: start; border: none; box-shadow: none }
+#advanced small { display: block; margin: 5px 0 0; padding: 8px 11px 2px; border-top: 1px solid var(--line); color: var(--muted) }
+#source textarea {
+  flex: 1; min-height: 0; width: 100%; padding: 14px; resize: none;
+  font: 13px/1.65 ui-monospace, SFMono-Regular, Consolas, monospace;
+  color: var(--ink); background: var(--surface); border: none; border-radius: 0;
+}
+#source textarea:focus { outline-offset: -2px }
+.source-status.error { color: light-dark(#a12b14, #ffa492) }

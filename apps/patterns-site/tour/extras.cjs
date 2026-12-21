@@ -109,10 +109,11 @@ require("./rec.cjs")(async () => {
     await snap(act("copy"))
     await esc()
     await a("export")
+    await loc("#export-panel > summary").click()
     await snap("#popup pre")
     await a("copy")
     await snap(act("copy"))
-    await loc("#tab-preview").click()
+    await loc(".skill-install [data-action=preview]").click()
     await dl(act("download"), "SKILL.md")
     await snap(".export-status")
     chapter(

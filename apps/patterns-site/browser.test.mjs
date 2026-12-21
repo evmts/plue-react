@@ -64,7 +64,7 @@ async function open(t, width) {
 const action = (page, key) => page.locator(`[data-action="${key}"]:visible`).first().click()
 const downloadSkill = async page => {
   await action(page, "export")
-  await page.locator("#tab-preview").click()
+  await page.locator(".skill-install [data-action=preview]").click()
   return download(page, "download")
 }
 const download = async (page, key) => {
@@ -1732,11 +1732,11 @@ test("Add to project copies the edited prompt without downloading or changing th
     let downloads = 0
     page.on("download", () => { downloads++ })
     await action(page, "export")
-    assert.equal(await previewText(page), installPrompt(before))
-    assert.equal(await page.locator("#tab-prompt").getAttribute("aria-selected"), "true")
+    assert.equal(await previewText(page), installPrompt(before, "claude"))
+    assert.equal(await page.locator("#skill-agent").inputValue(), "claude")
     await page.getByRole("button", {name: "Copy prompt"}).click()
     await page.getByText("Paste it into your coding agent", {exact: true}).waitFor()
-    assert.equal(await clipboard(page), installPrompt(before))
+    assert.equal(await clipboard(page), installPrompt(before, "claude"))
     assert.equal(downloads, 0)
     assert.equal(await page.locator("#popup").evaluate(el => el.scrollWidth <= el.clientWidth + 1), true)
     await page.keyboard.press("Escape")
@@ -1752,6 +1752,7 @@ for (const width of [390, 1280]) test("Code matches export and restores the canv
   if (width < 600) await page.keyboard.press("Escape")
   const view = () => page.locator("#world").evaluate(w => [w.style.transform, w.querySelector(".selected")?.dataset.node])
   const before = await view()
+  await page.click("#more")
   await action(page, "code")
   assert.match(await page.innerText("#source .source-status"), /Generated plan/)
   await page.click("[data-source=wrap]")
@@ -1814,6 +1815,7 @@ for (const width of [390, 1280]) test("inspector, Play and export agree on tool 
   assert.match(await page.innerText("#notice"), /generated plan/)
   if (width < 600) await page.keyboard.press("Escape")
   await action(page, "export")
+  await page.click("#export-panel > summary")
   await page.click("#export-panel .requirements summary")
   const deps = await page.innerText("#export-panel .requirements")
   assert.match(deps, /FileSystem/)
@@ -1956,6 +1958,8 @@ test("export and preview tabs do not collide at 320x568 and keep selected and fo
   }
 
   await action(page, "export")
+  await page.locator(".skill-install [data-action=preview]").click()
+  await action(page, "prompt")
   await assertTabs("tab-prompt")
   assert.equal(await page.evaluate(() => document.activeElement?.id), "tab-prompt")
 
@@ -2063,8 +2067,8 @@ test("popup dialogs expose accessible names and place initial focus inside conte
   await page.waitForFunction(() => document.activeElement?.dataset?.action === "skill-settings")
 
   await action(page, "export")
-  const exportInfo = await assertPopup(page, "Export skill")
-  assert.equal(exportInfo.activeAction, "prompt")
+  const exportInfo = await assertPopup(page, "Install as a skill")
+  assert.equal(exportInfo.activeTag, "SELECT")
   await page.keyboard.press("Escape")
   await page.waitForSelector("#popup", { state: "hidden" })
   await page.waitForFunction(() => document.activeElement?.dataset?.action === "export")
@@ -2184,13 +2188,14 @@ test("mobile sheets contain focus, restore focus on Escape, respect dialogs and 
   }), { open: false, role: null, canvasInert: false, activeAction: "library" })
 
   // Source view on mobile: Escape closes source view and returns focus to Code button
+  await phone.locator("#more").click()
   await action(phone, "code")
   assert.equal(await phone.locator("#source").isVisible(), true)
   assert.equal(await phone.evaluate(() => document.querySelector("#canvas").inert), true)
   await phone.keyboard.press("Escape")
   assert.equal(await phone.locator("#source").isHidden(), true)
   assert.equal(await phone.evaluate(() => document.querySelector("#canvas").inert), false)
-  assert.equal(await phone.evaluate(() => document.activeElement?.dataset?.action), "code")
+  assert.equal(await phone.evaluate(() => document.activeElement?.id), "more")
 
   // Desktop stays non-modal and leaves the library visible on Escape
   const desktop = await open(t, 1280)
@@ -2206,4 +2211,72 @@ test("mobile sheets contain focus, restore focus on Escape, respect dialogs and 
   assert.equal(await desktop.locator("#inspector").isVisible(), false)
   assert.equal(await desktop.locator("#library").isVisible(), true)
   assert.equal(await desktop.evaluate(() => document.querySelector("#canvas").inert), false)
+})
+
+for (const width of [390, 1280]) test("Code mode edits canvas instructions and protects unsupported drafts at " + width, async t => {
+  const page = await open(t, width)
+  const initial = await draft(page)
+  assert.ok(await page.locator('[data-action="code"]').isHidden())
+  await page.click("#more")
+  const [direct] = await Promise.all([page.waitForEvent("download"), page.click("#advanced [data-source=download]")])
+  assert.equal(readFileSync(await direct.path(), "utf8"), exportTypeScript(initial))
+  await page.click("#more")
+  await page.keyboard.press("Escape")
+  assert.ok(await page.locator("#more").evaluate(el => el === document.activeElement))
+  await page.click("#more")
+  await action(page, "code")
+  const raw = page.locator("#source textarea")
+  const button = name => page.click('[data-source="' + name + '"]')
+  await button("edit")
+  const source = await raw.inputValue()
+  assert.equal(source, exportTypeScript(initial))
+  const next = 'Check "unsafe" input.\n</textarea><script>throw 1</script>'
+  const edited = source.replace(JSON.stringify(initial.steps[0].text), JSON.stringify(next))
+  await raw.fill(edited)
+  await button("apply")
+  assert.ok(await raw.isHidden())
+  await button("edit")
+  const updated = structuredClone(initial)
+  updated.steps[0].text = next
+  assert.equal(await raw.inputValue(), exportTypeScript(updated))
+  const unsupported = edited + "\nthrow Error('must never run')"
+  await raw.fill(unsupported)
+  await page.keyboard.press("Escape")
+  assert.ok(await page.locator(".source-status.error").isVisible())
+  await action(page, "canvas")
+  assert.equal(await raw.inputValue(), unsupported)
+  const [file] = await Promise.all([page.waitForEvent("download"), button("save")])
+  assert.equal(readFileSync(await file.path(), "utf8"), unsupported)
+  page.once("dialog", dialog => dialog.dismiss())
+  await button("cancel")
+  assert.equal(await raw.inputValue(), unsupported)
+  page.once("dialog", dialog => dialog.accept())
+  await button("cancel")
+  await action(page, "canvas")
+  assert.deepEqual(await draft(page), updated)
+  await action(page, "undo")
+  assert.deepEqual(await draft(page), initial)
+})
+
+test("skill agent picker copies the selected instructions and keeps other formats accessible", async t => {
+  const page = await open(t, 320)
+  await grantClipboard(page)
+  const flow = await draft(page)
+  await action(page, "export")
+  const panel = page.locator(".skill-install")
+  assert.equal(await panel.locator("pre").isVisible(), false)
+  for (const id of ["codex", "cursor", "agy", "http", "claude"]) {
+    await panel.locator("select").selectOption(id)
+    assert.equal(await panel.locator("select").inputValue(), id)
+    await panel.locator("#export-panel > summary").click()
+    assert.equal(await panel.locator("pre").innerText(), installPrompt(flow, id))
+    assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+    await action(page, "copy")
+    await panel.locator(".export-status:not(:empty)").waitFor()
+    assert.equal(await clipboard(page), installPrompt(flow, id))
+  }
+  await panel.locator("[data-action=preview]").click()
+  assert.equal(await previewText(page), exportSkill(flow).markdown)
+  await page.keyboard.press("Escape")
+  assert.deepEqual(await draft(page), flow)
 })

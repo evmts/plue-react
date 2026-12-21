@@ -155,6 +155,24 @@ function triggerExpr(row) {
 }
 
 export function exportTypeScript(flow) {
+  return generate(flow, (_, text) => JSON.stringify(text))
+}
+
+// Use the actual generator as a template. A raw NUL cannot occur in a JSON
+// literal. Restrict markers to the body, after user-provided doc comments.
+export function instructionTemplate(flow) {
+  const fields = []
+  const template = generate(flow, (step, text) => {
+    fields.push({ step, text })
+    return "\0"
+  })
+  const body = template.lastIndexOf("\n    const finalState = ")
+  const parts = template.slice(body).split("\0")
+  parts[0] = template.slice(0, body) + parts[0]
+  return { fields, parts }
+}
+
+function generate(flow, literal) {
   const error = problem(flow)
   if (error) throw new Error(error)
 
@@ -255,10 +273,12 @@ export function exportTypeScript(flow) {
   const map = (source, label, param, body) =>
     `Node.map(${source}, ${cap(label, param, body)})`
 
-  function actionWithText(meta, field, text) {
-    if (!text.includes("{{")) return `${meta.id}.call({ state, ${field}: ${JSON.stringify(text)} })`
+  function actionWithText(step, field, text) {
+    const meta = stepMeta.get(step)
+    const value = literal(step, text)
+    if (!text.includes("{{")) return `${meta.id}.call({ state, ${field}: ${value} })`
     const resolved = map("Node.succeed(state)", meta.id + "Resolve", "current: typeof FlowState.Type",
-      `${JSON.stringify(text)}.replace(/{{([a-zA-Z0-9_-]+)}}/g, (_, key: string) => current.values[key])`)
+      `${value}.replace(/{{([a-zA-Z0-9_-]+)}}/g, (_, key: string) => current.values[key])`)
     return bind(resolved, meta.id + "Input", field, `${meta.id}.call({ state, ${field} })`)
   }
 
@@ -331,7 +351,7 @@ export function exportTypeScript(flow) {
         const loopExpr = emitRound(1, expr, indent)
         expr = saveOutput(loopExpr, step)
       } else if (step.kind === "approve") {
-        const call = actionWithText(meta, "request", step.text.trim())
+        const call = actionWithText(step, "request", step.text.trim())
         const approved = saveOutput("Node.succeed(state)", step)
         const gated = `Node.branch(${call}, {\n` +
           `${indent}    if: ${cap(meta.id + "Gate", "decision", "decision.approved")},\n` +
@@ -341,7 +361,7 @@ export function exportTypeScript(flow) {
       } else {
         const hint = formatHint(step)
         const instruction = [step.text.trim(), hint].filter(Boolean).join(" ")
-        const call = actionWithText(meta, "instruction", instruction)
+        const call = actionWithText(step, "instruction", instruction)
         const done = bind(call, meta.id + "Done", "result", saveStateExpr(step))
         expr = bind(expr, meta.id, "state", `\n${indent}  ${done}`)
       }

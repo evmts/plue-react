@@ -1,3 +1,4 @@
+import { welcomePanel } from "./onboarding.mjs"
 import { sourceView } from "./source-view.mjs"
 import { companion, guideView } from "./companion.mjs"
 import { compose } from "./composer.mjs"
@@ -5,7 +6,7 @@ import { liveDefinition } from "./live.mjs"
 import { scheduleText, toolStatus } from "./readiness.mjs"
 import { openRun } from "./playback.mjs"
 import { addInput, bindings, connect, editInput, highlight } from "./connections.mjs"
-import { connectPanel, createMcpBridge, welcomePanel } from "./mcp-bridge.mjs"
+import { connectPanel, createMcpBridge } from "./mcp-bridge.mjs"
 import { download, skillFiles } from "./skill-io.mjs"
 import { readUrlFlow } from "./share.mjs"
 import { originFor, variantsFor } from "./variants.mjs"
@@ -64,7 +65,11 @@ const variants = variantsFor(flow, restored)
 let selected = !compact.matches && !restored ? flow.steps[0] : null
 let view, target, moving, noticeTimer, gesture, openGuide, mcpBridge
 const sourcePanel = $("#source")
-const codeView = sourceView(sourcePanel, notify)
+const codeView = sourceView(sourcePanel, notify, () => ({ flow, selected }), changes => {
+  checkpoint()
+  for (const [step, text] of changes) step.text = text
+  update(selected, false)
+})
 function isVisible(el) {
   return !!el && !el.hidden && !el.closest("[hidden],[inert]") && el.getClientRects().length > 0
 }
@@ -117,6 +122,7 @@ function focusSheet(el) {
 
 function showCode(open) {
   if (open === !sourcePanel.hidden) return
+  if (!open && !codeView.accept()) return
   sourcePanel.hidden = !open
   syncStudioContainment()
   const activity = $("#agent-activity")
@@ -128,7 +134,7 @@ function showCode(open) {
   else {
     const openSheet = activeSheet()
     if (openSheet) focusSheet(openSheet)
-    else $('[data-action="code"]').focus({ preventScroll: true })
+    else $("#more").focus({ preventScroll: true })
   }
   mcpBridge?.notifyState(true)
 }
@@ -346,7 +352,7 @@ function update(step, refit = true, edited = true, options) {
 }
 
 function labelPopup() {
-  const heading = popup.querySelector(".heading :is(h1, h2), h1, h2, h3")
+  const heading = popup.querySelector("h1, h2") ?? popup.querySelector("h3")
   if (heading) {
     heading.id ||= "popup-title"
     popup.setAttribute("aria-labelledby", heading.id)
@@ -511,7 +517,7 @@ function refreshConnectDialog(state = mcpBridge?.getState()) {
   }
 }
 
-const files = skillFiles({ current: () => flow, load, modal, popup, notify, reportIssue })
+const files = skillFiles({ client: () => mcpClient, current: () => flow, load, modal, popup, notify, reportIssue })
 const actions = {
   ...files.actions,
   code: () => showCode(true),
@@ -960,6 +966,7 @@ function activeDialogName() {
   if (popup.open) {
     if (popup.classList.contains("connect")) return "connect"
     if (popup.classList.contains("picker")) return "picker"
+    if (popup.classList.contains("skill-install")) return "prompt"
     if (popup.classList.contains("preview")) return popup.querySelector(".tabs .current")?.dataset.action ?? "preview"
     for (const panel of ["skill-panel", "import-panel", "link-panel"]) {
       if (popup.classList.contains(panel)) return panel
@@ -1080,6 +1087,7 @@ async function executeStudioCommand(command, args = {}) {
     switch (act) {
       case "show_code":
       case "show_canvas":
+        if (act === "show_canvas" && codeView.dirty()) throw new Error("Finish editing flow.ts first.")
         showCode(act === "show_code")
         return getStudioState()
       case "save_variant":
@@ -1316,7 +1324,7 @@ if (!restored && !location.search && !location.hash && !mcpBridge.getState().ses
   const seen = "smithers.flows.welcome.v1"
   try {
     if (!localStorage.getItem(seen)) {
-      modal(welcomePanel(), "connect welcome")
+      modal(welcomePanel(flow), "connect welcome")
       localStorage.setItem(seen, "seen")
     }
   } catch { /* The canvas also works without persistent storage. */ }

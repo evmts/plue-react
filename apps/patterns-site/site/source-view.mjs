@@ -1,5 +1,6 @@
 // The same artifact as export. Never evaluate draft text or write it as markup.
-import { exportTypeScript } from "./codegen.mjs"
+import { instructionChanges } from "./instruction-edit.mjs"
+import { exportTypeScript, instructionTemplate } from "./codegen.mjs"
 import { problem } from "./flow.mjs"
 import { liveDefinition } from "./live.mjs"
 import { esc } from "./icons.mjs"
@@ -18,18 +19,123 @@ function highlight(text) {
   return html + esc(text.slice(cursor))
 }
 
-export function sourceView(panel, notify) {
+const messages = {
+  instructions: "Edit instruction or request strings. Download to keep other changes.",
+  unsupported: "Canvas can’t show these changes. Edit only instruction or request strings, or download your draft.",
+  conflict: "The canvas changed. Download this draft or cancel to reload.",
+  discard: "Discard your TypeScript edits?"
+}
+
+function setupMenu(current, notify) {
+  const more = document.querySelector("#more")
+  const menu = document.querySelector("#advanced")
+  menu.querySelector("[data-source=download]").onclick = () => {
+    const { flow } = current()
+    const issue = problem(flow)
+    if (issue) notify(issue)
+    else download(exportTypeScript(flow), "flow.ts", "text/plain")
+    more.focus()
+  }
+  function toggle(open) {
+    menu.hidden = !open
+    more.setAttribute("aria-expanded", String(open))
+    if (open) {
+      menu.style.right = "0"
+      menu.style.right = Math.min(0, menu.getBoundingClientRect().left - 8) + "px"
+      menu.querySelector("button").focus()
+    }
+  }
+  more.onclick = () => toggle(menu.hidden)
+  document.addEventListener("click", event => {
+    if (!menu.hidden && !more.contains(event.target)) toggle(false)
+  })
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || menu.hidden) return
+    event.stopImmediatePropagation()
+    toggle(false)
+    more.focus()
+  })
+}
+
+export function sourceView(panel, notify, current, commit) {
+  setupMenu(current, notify)
+  const edit = panel.querySelector("[data-source=edit]")
+  const cancel = panel.querySelector("[data-source=cancel]")
+  const apply = panel.querySelector("[data-source=apply]")
+  const raw = panel.querySelector("textarea")
+  const message = panel.querySelector(".source-status")
   const code = panel.querySelector("pre")
   const copy = panel.querySelector("[data-source=copy]")
   const save = panel.querySelector("[data-source=save]")
   const wrap = panel.querySelector("[data-source=wrap]")
-  let source, status, line
+  let source, status, line, base, initial
+  const dirty = () => !raw.hidden && raw.value !== initial
+  const contents = () => raw.hidden ? source : raw.value
+  function editing(on) {
+    code.hidden = wrap.hidden = edit.hidden = document.querySelector("#top").inert = on
+    apply.hidden = cancel.hidden = raw.hidden = !on
+    message.classList.remove("error")
+    message.textContent = on ? messages.instructions : status
+    if (!on) {
+      raw.value = ""
+      edit.focus()
+    }
+  }
+  function fail(reason) {
+    message.classList.add("error")
+    message.textContent = reason
+    raw.focus()
+    return false
+  }
+  function accept() {
+    if (raw.hidden) return true
+    const { flow } = current()
+    if (dirty()) {
+      if (JSON.stringify(flow) !== base) return fail(messages.conflict)
+      const changes = instructionChanges(flow, raw.value)
+      if (!changes) return fail(messages.unsupported)
+      editing(false)
+      commit(changes)
+    } else {
+      editing(false)
+      refresh(flow)
+    }
+    return true
+  }
+  edit.onclick = () => {
+    const { flow, selected } = current()
+    base = JSON.stringify(flow)
+    editing(true)
+    raw.value = source
+    initial = raw.value
+    const { fields, parts } = instructionTemplate(flow)
+    const index = Math.max(0, fields.findIndex(({ step }) => step === selected))
+    let start = 0
+    for (let i = 0; i < index; i++) start += parts[i].length + JSON.stringify(fields[i].text).length
+    start += parts[index].length + 1
+    raw.focus()
+    raw.setSelectionRange(start, start + JSON.stringify(fields[index].step.text.trim()).length - 2)
+    raw.scrollTop = (source.slice(0, start).split("\n").length - 4) * parseFloat(getComputedStyle(raw).lineHeight)
+  }
+  cancel.onclick = () => {
+    if (dirty() && !confirm(messages.discard)) return
+    editing(false)
+    refresh(current().flow)
+  }
+  apply.onclick = accept
+  window.addEventListener("beforeunload", event => {
+    if (dirty()) {
+      event.preventDefault()
+      event.returnValue = true
+    }
+  })
   function refresh(flow) {
-    if (panel.hidden) return
+    if (panel.hidden || !raw.hidden) return
     const issue = problem(flow)
     const next = issue ? "" : exportTypeScript(flow)
     const label = issue || (liveDefinition(flow) ? "Implementation" : "Generated plan · Bind actions before running")
     if (source === next && status === label) return
+    edit.disabled = !!issue || !instructionTemplate(flow).fields.length
     source = next
     status = label
     line = null
@@ -50,16 +156,19 @@ export function sourceView(panel, notify) {
     if (line) event.target.parentNode.classList.add("marked")
   }
   wrap.onclick = () => wrap.setAttribute("aria-pressed", String(code.classList.toggle("wrapped")))
-  save.onclick = () => download(source, "flow.ts", "text/plain")
+  save.onclick = () => download(contents(), "flow.ts", "text/plain")
   copy.onclick = async () => {
     try {
-      await navigator.clipboard.writeText(source)
+      await navigator.clipboard.writeText(contents())
       notify("Copied flow.ts")
     } catch {
-      code.focus()
-      getSelection().selectAllChildren(code)
+      if (!raw.hidden) raw.select()
+      else {
+        code.focus()
+        getSelection().selectAllChildren(code)
+      }
       notify("Press ⌘/Ctrl+C to copy")
     }
   }
-  return { refresh, state: () => panel.hidden ? null : { file: "flow.ts", status, line } }
+  return { accept, dirty, refresh, state: () => panel.hidden ? null : { file: "flow.ts", status, line } }
 }

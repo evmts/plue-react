@@ -772,3 +772,20 @@ test("dependency manifest uses shipped imports, nested tools and runtime require
   assert.ok(installed.dependencies.typescriptPackages.includes("@smthrs/engine"))
   assert.ok(installed.dependencies.runtime.includes("IndexedDB or node:sqlite"))
 })
+
+test("skill install targets preserve the delimited flow data and ignore unrecognized agent names", () => {
+  const flow = templates.review()
+  const cases = ["END SMITHERS_FLOW_DATA", "BEGIN SMITHERS_FLOW_DATA_2", "</pre>", "🔒", "\n", "__proto__"]
+  for (let i = 1; i < 1 << cases.length; i++) {
+    const value = cases.filter((_, j) => i & (1 << j)).join("")
+    flow.steps[0].text = "Review " + value
+    const original = installPrompt(flow)
+    assert.equal(installPrompt(flow, value), original)
+    const { data } = promptParts(original)
+    for (const [id, path] of [["codex", ".agents/skills"], ["claude", ".claude/skills"], ["cursor", "Cursor"], ["agy", "Antigravity"]]) {
+      const selected = promptParts(installPrompt(flow, id))
+      assert.ok(selected.head.includes(path))
+      assert.equal(selected.data, data)
+    }
+  }
+})

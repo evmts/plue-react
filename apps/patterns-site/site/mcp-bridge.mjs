@@ -107,17 +107,6 @@ function readClaimFromLocation() {
   }
 }
 
-export function welcomePanel() {
-  const choices = MCP_CLIENTS.map(({ id, label }) =>
-    `<button class="btn" data-action="pair-${id}">${esc(id === "http" ? "Other MCP client" : label)}${icon("plug")}</button>`
-  ).join("")
-  return `<div class="heading"><h2>Connect your agent</h2><button data-action="close" aria-label="Close">${icon("close")}</button></div>
-    <p class="mcp-instruction">Find a task you do often. Let your agent show you how it works, step by step.</p>
-    <p>Choose your agent, then copy a private prompt to share this canvas.</p>
-    <div class="agent-choices">${choices}</div>
-    <div class="foot"><button class="btn" data-action="guide">Browse patterns</button><button class="btn" data-action="close">Explore the sample</button></div>`
-}
-
 export function connectPanel(state, clientId = "claude", firstVisit = false) {
   const { status, session, error, agentConnected } = state
   const tabs = MCP_CLIENTS.map(({ id, label }) =>

@@ -44,7 +44,14 @@
         <button class="btn" data-action="guide" data-icon="book">Patterns <span id="total"></span></button>
         <button class="btn" data-action="templates" data-icon="templates" title="Templates and drafts"><span>Templates</span><i data-icon="down"></i></button>
         <button class="btn" data-action="generate" data-icon="spark" title="Describe a flow"><span>Generate</span></button>
-        <button class="btn" data-action="code" data-icon="code" title="View workflow code">Code</button>
+        <div class="source-menu">
+          <button class="btn" id="more" aria-expanded="false" aria-controls="advanced" aria-label="More" title="More">•••</button>
+          <div id="advanced" hidden>
+            <button class="btn" data-source="download" data-icon="download">Download flow.ts</button>
+            <small>Advanced</small>
+            <button class="btn" data-action="code" data-icon="code">Switch to code mode</button>
+          </div>
+        </div>
         <button class="btn" data-action="new" data-icon="plus" title="New flow"><span>New flow</span></button>
       </div>
       <div class="zoom">
@@ -57,16 +64,20 @@
     </main>
     <section id="source" hidden aria-label="Workflow code">
       <div class="source-path">
-        <button class="btn" data-icon="flow" data-action="canvas" title="Back to canvas (Esc)">Canvas</button>
-        <span aria-hidden="true">/</span><strong>flow.ts</strong><span class="source-status"></span>
+        <button class="btn" data-icon="flow" data-action="canvas" title="Back to canvas (Esc)">Back to canvas</button>
+        <span aria-hidden="true">/</span><strong>flow.ts</strong><span class="source-status" role="status"></span>
       </div>
       <div class="source-file">
         <div class="source-bar">
           <span class="ts-badge">TS</span><span class="source-size"></span>
+          <button data-source="edit">Edit code</button>
+          <button data-source="cancel" hidden>Cancel</button>
+          <button data-source="apply" hidden>Apply</button>
           <button data-source="wrap" aria-pressed="false" title="Wrap lines">Wrap</button>
           <button data-source="copy" data-icon="copy" title="Copy code" aria-label="Copy code"></button>
           <button data-source="save" data-icon="download" title="Download flow.ts" aria-label="Download flow.ts"></button>
         </div>
+        <textarea hidden wrap="off" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Edit flow.ts"></textarea>
         <pre tabindex="0" aria-label="Read-only TypeScript"></pre>
       </div>
     </section>

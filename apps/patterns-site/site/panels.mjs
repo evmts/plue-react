@@ -122,7 +122,7 @@ const tabs = {
   typescript: ["code", "Smithers TS"], trigger: ["bolt", "Trigger"]
 }
 
-function requirementsPanel({ uses, dependencies }) {
+export function requirementsPanel({ uses, dependencies }) {
   const items = [
     ["Packages", dependencies.typescriptPackages.join(", ")],
     ["Services", dependencies.services.join(", ")],

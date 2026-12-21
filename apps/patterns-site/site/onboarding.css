@@ -1,0 +1,43 @@
+dialog.welcome, dialog.skill-install { padding: 0; overflow-wrap: anywhere }
+dialog.welcome[open] { display: grid; grid-template-columns: 1fr 1fr; width: 942px; max-width: 94vw }
+.dismiss { position: absolute; right: 10px; top: 10px; width: 32px; height: 32px; color: var(--muted) }
+.discovery, .sample-flow, dialog.skill-install { padding: clamp(22px, 4vw, 46px); min-width: 0 }
+.discovery h2, .skill-install h2 { font-size: clamp(30px, 4vw, 42px); letter-spacing: -.055em; line-height: 1.1; font-weight: 590 }
+.discovery h2 span, .discovery button[data-action=guide], .skill-install [data-action=preview] { color: var(--accent) }
+.discovery p, .skill-install p { color: var(--muted); font-size: 15px; margin: 14px 0 22px }
+.discovery .agent-choices { display: grid; gap: 9px; margin-bottom: 15px }
+.discovery .agent-choices .btn { justify-content: start; gap: 14px; min-height: 47px; font-size: 15px; width: 100% }
+.agent-choices .ico:last-child { margin-left: auto; color: var(--muted) }
+.agent-choices details button { margin-top: 9px }
+.agent-choices summary, .skill-install summary { cursor: pointer; color: var(--muted); font-size: 13px; padding: 5px 0 }
+.agent-mark { object-fit: contain }
+.discovery button[data-action=guide] { white-space: normal; text-align: left; padding: 6px 0 }
+.welcome small { display: block; color: var(--muted); font-size: 12px; font-weight: 420 }
+.discovery small { margin-top: 12px }
+.sample-flow { display: grid; align-content: center; justify-items: center; background: radial-gradient(var(--dots) 1px, transparent 1px) center/16px 16px var(--paper); border-left: 1px solid var(--line) }
+.sample-flow h3, .skill-install h3 { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 540; color: var(--accent) }
+.sample-flow ol { list-style: none; padding: 0; width: min(100%, 265px); margin: 26px 0 }
+.sample-flow li { display: flex; align-items: center; gap: 14px; font-weight: 550; padding: 14px 18px; border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: 11px; background: var(--surface); position: relative }
+.sample-flow li + li { margin-top: 24px }
+.sample-flow li + li::before { content: ""; position: absolute; top: -26px; left: 50%; height: 25px; border-left: 2px solid var(--wire) }
+.sample-flow li .ico { color: var(--accent) }
+.sample-flow li:first-child .ico { color: #98701e }
+.sample-flow li:last-child .ico { color: #9871c3 }
+dialog.skill-install { width: 524px }
+.skill-install h3 { padding-right: 20px; margin-bottom: 15px }
+.skill-install h2 { margin-bottom: 25px; font-size: clamp(28px, 4vw, 36px) }
+.skill-agent { position: relative }
+.skill-agent :is(img,svg) { pointer-events: none; position: absolute; left: 15px; top: 50%; transform: translateY(-50%) }
+.skill-agent select { width: 100%; height: 48px; padding-left: 50px; cursor: pointer; font-weight: 550 }
+.skill-install .primary { width: 100%; height: 46px; font-size: 15px }
+.skill-install .export-status:not(:empty) { display: block; margin-top: 10px; color: var(--accent) }
+.skill-install #export-panel { display: block; min-height: 0; border-top: 1px solid var(--line); margin-top: 24px; padding: 10px 0 }
+.skill-install summary { color: var(--accent); font-weight: 550 }
+.skill-install details p { font-size: 13px; margin: 10px 0 }
+.skill-install pre { max-height: 32dvh; white-space: pre-wrap; overflow-wrap: anywhere }
+.skill-install [data-action=preview] { font-size: 13px }
+@media (max-width: 720px) {
+  dialog.welcome[open] { display: block; width: 460px }
+  .sample-flow { border: 0; border-top: 1px solid var(--line) }
+  .discovery h2 { margin-right: 15px }
+}
