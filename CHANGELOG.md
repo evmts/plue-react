@@ -31,7 +31,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-389 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+390 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -144,6 +144,7 @@ a sanitized failure message when one is available.
 
 ### 📦 Other changes
 
+- **style(evidence):** align state answers and HTML checks with the flow formatter ([81616164a7](https://github.com/smithersai/smithers/commit/81616164a76fffa50567462817ba5fe53b9ce875))
 - **test(land):** isolate heartbeat startup timeout from Python launch latency ([ccd4f88f96](https://github.com/smithersai/smithers/commit/ccd4f88f96bdcba6e15adedfb24aa4ea9bdf4263))
 - **test(repo-targets):** compare Windows coverage and documentation paths with repository names ([35d46af47f](https://github.com/smithersai/smithers/commit/35d46af47fedf8b18ced003d15b66b4229899db9))
 - **test(repo-targets):** exercise native Windows toolchain and suite ownership checks ([2524a9f2ad](https://github.com/smithersai/smithers/commit/2524a9f2ad812980d253c0bee097dc6eab501102))
