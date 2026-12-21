@@ -50,7 +50,9 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildA
   testProgram: Smithers.file("//packages/smithers/flows/database/scripts/test-matrix.mjs"),
   testData: ["test/fixtures/**/*.mjs"],
   testEnv: postgresEnvironment,
-  testTimeoutMs: 1_200_000,
+  // One process runs the SQLite and PostgreSQL suites in sequence, then
+  // merges coverage. The single-suite deadline can cut off PostgreSQL.
+  testTimeoutMs: 2_400_000,
   reads: Object.values(workspaceSources),
   // Examples are type-checked, linted and run by test/examples.test.ts.
   sources: Input.glob("{src,examples}/**/*.{ts,vibe}"),

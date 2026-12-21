@@ -14,7 +14,7 @@ import { spawnSync } from "node:child_process"
 import { cpSync, globSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join, relative, resolve } from "node:path"
-import { describe, expect, expectTypeOf, it } from "vitest"
+import { describe, expect, expectTypeOf, it, vi } from "vitest"
 import { Package as PluginPackage } from "../../smithers/agent/plugin/PACKAGE.ts"
 import { Package as RegistryPackage } from "../../smithers/agent/registry/PACKAGE.ts"
 import * as Discovery from "../../smithers/agent/registry/src/Discovery.ts"
@@ -23,7 +23,7 @@ import { Package as StepCachePackage } from "../../smithers/flows/step-cache/PAC
 import { BuildAndCheckTypeScriptPackage } from "../src/BuildAndCheckTypeScriptPackage.ts"
 import { WorkspaceSources } from "../src/WorkspaceSources.ts"
 import { plannedArgv, plannedCalls } from "./plan.ts"
-import { packageManager } from "./toolchain.ts"
+import { packageManager, runtime } from "./toolchain.ts"
 
 const context: Target.ImplementationContext = { sourceFile: undefined, packageDirectory: undefined }
 
@@ -860,6 +860,21 @@ it("runs a package-owned test matrix with the same source and dependency boundar
   expect(attrs.srcs).toContainEqual(Input.file("//packages/repo-targets/test-utils/test-schemas.ts"))
   expect(attrs.srcs).toContainEqual(Input.file("//packages/smithers/flows/database/src/TestSchemas.ts"))
   expect(attrs.srcs).toContainEqual(Input.file("//packages/repo-targets/test-utils/vitest-root-temp.mjs"))
+})
+
+it("budgets both sequential engine-store backends in the same coverage run", async () => {
+  // Load the package without inheriting a developer's database configuration.
+  try {
+    for (const key of ["SMITHERS_TEST_PG_URL", "SMITHERS_TEST_COMPOSE_PG_URL", "SMITHERS_TEST_PGBOUNCER_URL"]) {
+      vi.stubEnv(key, undefined)
+    }
+    const { Package } = await import("../../smithers/flows/engine-store/PACKAGE.ts")
+    const attrs = attrsOf<NodeTest.Attrs>(Package.test)
+    expect(NodeTest.runArgv({ ...attrs, runtime })).toEqual(["node", "../database/scripts/test-matrix.mjs"])
+    expect(attrs.timeout).toBe("2400000ms")
+  } finally {
+    vi.unstubAllEnvs()
+  }
 })
 
 it("uses default matrix limits without a package manager or Vitest config", () => {
