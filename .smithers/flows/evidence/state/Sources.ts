@@ -220,6 +220,8 @@ export type Workflow = {
   readonly steps?: ReadonlyArray<string>
   /** Exact matrix job names approved for display, independent of step names. */
   readonly jobs?: ReadonlyArray<string>
+  /** Latest run only. Require one successful job per exact name, even on green push runs. */
+  readonly requiredJobs?: ReadonlyArray<string>
 }
 
 const positive = (n: unknown): n is number => Number.isSafeInteger(n) && Number(n) > 0
@@ -286,6 +288,7 @@ function jobSummary(
   revision: string,
   steps: ReadonlyArray<string>,
   names: ReadonlySet<string>,
+  required: ReadonlySet<string>,
   at: number,
   history: boolean,
   timeout?: { readonly step: string; readonly prefix: string }
@@ -302,6 +305,8 @@ function jobSummary(
   const oldest = new Map<string, number>()
   const openFailures = new Set<number>()
   const reviewedNames = new Map<number, string>()
+  const matrix = new Map<number, string>()
+  const outcomes = new Map<string, string>()
   let passed = 0
   let openJobs = 0
   let running = 0
@@ -323,6 +328,13 @@ function jobSummary(
       openJobs++
       if (job.status === "in_progress") running++
       else if (job.status === "queued") queued++
+    }
+    // The status and conclusion were checked above. Never infer a platform
+    // from its position in the matrix or count duplicate names as independent proof.
+    if (typeof job.name === "string" && required.has(job.name)) {
+      const outcome = String(job.status === "completed" ? job.conclusion : job.status)
+      outcomes.set(job.name, outcomes.has(job.name) ? "duplicate" : outcome)
+      matrix.set(job.id, "Required job · " + job.name + " · " + outcome)
     }
     if (history && (failed(job.conclusion) || job.conclusion === "cancelled")) {
       const cancelled = job.conclusion === "cancelled"
@@ -422,9 +434,21 @@ function jobSummary(
       failedSteps.get(id)
     ].filter(Boolean).join(" · ")
   }))
+  for (const [id, label] of matrix) {
+    const step = failureLabel(id)
+    if (step || openFailures.has(id)) {
+      const full = label + " · " + (step ?? "Step failed")
+      matrix.set(id, full.length <= 160 ? full : label + " · Step failed")
+    }
+  }
+  const verified = [...outcomes.values()].filter((status) => status === "success").length
   return {
     stopped,
-    clean: passed > 0 && ids.size === total &&
+    matrix,
+    progress: required.size ?
+      "Required jobs " + (ids.size === total ? verified + "/" + required.size + " passed" : "incomplete") :
+      undefined,
+    clean: verified === required.size && passed > 0 && ids.size === total &&
       page.jobs.every((job) => job.conclusion === "success" || job.conclusion === "skipped"),
     links,
     first,
@@ -447,18 +471,21 @@ export function githubWorkflow(
   now = Date.now
 ): Source {
   const { repository, file, branch, event, activity, activityLimit = 1, timeoutStep } = config
-  if ([config.steps, config.jobs].some((list) => list !== undefined && !Array.isArray(list))) {
+  if ([config.steps, config.jobs, config.requiredJobs].some((list) => list !== undefined && !Array.isArray(list))) {
     throw new TypeError("Invalid workflow selector")
   }
   const steps = [...(config.steps ?? [])]
   const names = new Set(config.jobs)
+  const required = new Set(config.requiredJobs)
   if (
     !/^[\w-]{1,39}\/[\w-][\w.-]{0,99}$/.test(repository) || !/^[\w-][\w.-]{0,90}\.ya?ml$/.test(file) ||
     !/^[\w-][\w./-]{0,149}$/.test(branch) || !["push", "workflow_dispatch"].includes(event) ||
     (activity !== undefined && activity !== "queued" && activity !== "in_progress" && activity !== "completed") ||
     (timeoutStep !== undefined && (activity !== "completed" || !steps.includes(timeoutStep))) ||
     !positive(activityLimit) || activityLimit > 5 || (!activity && activityLimit !== 1) ||
-    [...steps, ...names].some((s) => typeof s !== "string" || !/^[\w .(),%/+-]{1,64}$/.test(s))
+    (config.requiredJobs !== undefined &&
+      (activity !== undefined || !required.size || required.size > 50 || required.size !== config.requiredJobs.length)) ||
+    [...steps, ...names, ...required].some((s) => typeof s !== "string" || !s.trim() || !/^[\w .(),%/+-]{1,64}$/.test(s))
   ) throw new TypeError("Invalid workflow selector")
   const repo = "https://github.com/" + repository
   const base = "https://api.github.com/repos/" + repository
@@ -513,7 +540,7 @@ export function githubWorkflow(
     const result = complete ? row.conclusion : row.status
     const success = complete && result === "success"
     // A reporting lane can fail under continue-on-error on a green dispatch.
-    const inspectSuccess = event === "workflow_dispatch" && success
+    const inspectSuccess = success && (event === "workflow_dispatch" || required.size > 0)
     const inspectHistory = (outcome: unknown) =>
       failed(outcome) || outcome === "cancelled" || (event === "workflow_dispatch" && outcome === "success")
     const failure = complete && failed(result)
@@ -541,6 +568,7 @@ export function githubWorkflow(
             run.subject,
             steps,
             names,
+            required,
             at,
             history || inspectSuccess,
             timeout
@@ -605,6 +633,7 @@ export function githubWorkflow(
       ...scope,
       ...(summary ? [summary.counts] : !complete || failure || inspectSuccess ? ["Job detail unavailable"] : [])
     ]
+    if (summary?.progress) detail.push(summary.progress)
     for (const label of summary?.labels ?? []) {
       if ([...detail, label, link].join(" · ").length <= 512) detail.push(label)
     }
@@ -624,9 +653,13 @@ export function githubWorkflow(
     // Keep the newest run's failures first. A sibling's job counts and
     // outcome never enter the primary run's summary or release decision.
     const links = inspectSuccess ? summary?.stopped : summary?.links
-    const references = (links ?? []).map((job) => ({
-      label: job.label,
-      path: "/" + repository + "/actions/runs/" + id + "/job/" + job.id
+    // Keep failures first and emit only one link per job, including when
+    // a required job failed. Both sets come from the same bounded page.
+    const labels = new Map(links?.map((job) => [job.id, job.label] as const))
+    for (const [job, label] of summary?.matrix ?? []) labels.set(job, label)
+    const references = [...labels].map(([job, label]) => ({
+      label,
+      path: "/" + repository + "/actions/runs/" + id + "/job/" + job
     }))
     for (const [i, other] of others.entries()) {
       if (references.length >= 50) break

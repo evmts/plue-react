@@ -1109,6 +1109,69 @@ const dispatchSpec = { ...workflowSpec, event: dispatch.event }
 const advisory = { ...job, steps: job.steps.map(s => ({ ...s, status: 'completed' })) }
 const built = { ...job, id: 8, conclusion: 'success', steps: [] }
 
+test('required jobs must each pass exactly once on the same complete attempt', async () => {
+  const linux = { ...built, name: 'installer (linux)' }
+  const mac = { ...built, id: 9, name: 'installer (mac)' }
+  for (const row of [dispatch, { ...dispatch, event: 'push' }]) {
+    const requiredJobs = [linux.name, mac.name]
+    const spec = { ...workflowSpec, event: row.event, requiredJobs }
+    const good = actions({ total_count: 3, jobs: [linux, mac, { ...job, conclusion: 'skipped' }] }, row, spec)
+    const result = await answer(good.reader)
+    assert.equal(result.verdict, 'verified')
+    assert.equal(good.calls.length, 2)
+    assert.match(result.evidence[0].detail, /Required jobs 2\/2 passed/)
+    assert.deepEqual(result.evidence[0].references.map(r => r.label), [
+      'Required job · installer (linux) · success', 'Required job · installer (mac) · success'
+    ])
+    for (const jobs of [[linux], [linux, { ...mac, conclusion: 'skipped' }],
+      [linux, mac, { ...mac, id: 10 }], [linux, { ...mac, run_attempt: 1 }],
+      [linux, { ...mac, name: 'do not echo' }]]) {
+      const [item] = (await answer(actions({ total_count: jobs.length, jobs }, row, spec).reader)).evidence
+      assert.equal(item.status, 'partial')
+      assert.doesNotMatch(JSON.stringify(item), /host.invalid|do not echo|Required jobs 2\/2 passed/)
+    }
+    const page = [linux, mac, ...Array.from({ length: 48 }, (_, i) => ({ ...built, id: 10 + i }))]
+    const [truncated] = (await answer(actions({ total_count: 51, jobs: page }, row, spec).reader)).evidence
+    assert.equal(truncated.status, 'partial')
+    assert.match(truncated.detail, /First 50 of 51.*Required jobs incomplete/)
+    assert.equal(truncated.references.length, 2)
+    const offline = actions(() => { throw Error('offline') }, row, spec)
+    assert.equal((await answer(offline.reader)).verdict, 'unknown')
+  }
+})
+
+test('a pending matrix links its reviewed jobs without hiding other failures or mixing attempts', async () => {
+  const jobs = [job, { ...built, name: 'Linux' }, { ...job, name: 'Mac', id: 10, status: 'queued', conclusion: null, steps: [] }]
+  const spec = { ...workflowSpec, requiredJobs: ['Linux', 'Mac'] }
+  const { reader } = actions({ total_count: jobs.length, jobs }, run, spec)
+  const result = await answer(reader)
+  const [item] = result.evidence
+  assert.equal(item.status, 'pending')
+  assert.match(item.detail, /Required jobs 1\/2 passed/)
+  assert.deepEqual(item.references.map(r => r.label), [
+    'Failed job · Build', 'Required job · Linux · success', 'Required job · Mac · queued'
+  ])
+  assert.equal(item.references[2].url, 'https://github.com/example/team/actions/runs/42/job/10')
+  assert.doesNotMatch(JSON.stringify(result), /host.invalid|do not echo/)
+  const failed = actions({ total_count: 1, jobs: [{ ...job, name: 'Linux' }] }, run, spec)
+  const [red] = (await answer(failed.reader)).evidence
+  assert.equal(red.references.length, 1)
+  assert.match(red.references[0].label, /Linux.*failure.*Build failed/)
+  const working = { ...advisory, name: 'Linux', status: 'in_progress', conclusion: null }
+  const [active] = (await answer(actions({ total_count: 1, jobs: [working] }, run, spec).reader)).evidence
+  assert.deepEqual(active.references.map(r => r.label), ['Required job · Linux · in_progress · Build failed'])
+  assert.match(red.detail, /Build failed/)
+})
+
+test('required job selectors reject ambiguous lists and activity windows', () => {
+  for (const requiredJobs of [[], ['a', 'a'], [' '], ['bad\nname'], [null], 'Build',
+    Array.from({ length: 51 }, (_, i) => 'job ' + i)]) {
+    assert.throws(() => actions(null, run, { ...workflowSpec, requiredJobs }), /Invalid workflow selector/)
+  }
+  assert.throws(() => actions(null, run, { ...workflowSpec, requiredJobs: ['Build'], activity: 'queued' }),
+    /Invalid workflow selector/)
+})
+
 test('a successful dispatch exposes an advisory failure without certifying the release', async () => {
   const { reader, calls } = actions({ total_count: 2, jobs: [built, advisory] }, dispatch, dispatchSpec)
   const result = await answer(reader)

@@ -172,6 +172,18 @@ Letters and digits must be ASCII. Spaces and the characters `_ . ( ) , % / + -`
 are also supported. A failure can still link to its job when the step name is
 unrecognized. The reader omits unrecognized names from its output.
 
+For the latest run, set `requiredJobs: ["tests (linux)", "tests (windows)"]`
+to require both platforms. Use 1 to 50 unique exact names. This also checks
+successful pushes. Each configured job must appear exactly once and pass
+on the same complete attempt. A missing, skipped or duplicated required job
+leaves a green workflow unverified. Optional jobs can still be skipped.
+The reader checks one page. More than 50 jobs, a partial rerun with jobs
+from another attempt, or a job lookup that exceeds the time budget leaves
+the result unverified even when the visible required jobs passed.
+The detail reports progress and each observed required job links to GitHub
+with its status. Use a new cache namespace when changing these requirements.
+Activity windows describe other attempts and reject this option.
+
 For open runs, failed runs and successful manual dispatches the reader
 checks the first 50 jobs of that exact attempt. It skips the extra request
 if the initial read took 5.5 seconds or
