@@ -38,7 +38,9 @@ const tracked = (repositoryRoot = root, run = spawnSync) => {
   const args = jj ? ["file", "list", "--ignore-working-copy", "apps"] : ["ls-files", "--", "apps"]
   const result = run(command, args, { cwd: repositoryRoot, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 })
   assert.equal(result.status, 0, `${command} inventory failed: ${result.error?.message ?? result.stderr}`)
-  return result.stdout.split("\n").filter((path) => path.startsWith("apps/"))
+  return result.stdout.split(/\r?\n/)
+    .map((path) => jj ? path.replaceAll("\\", "/") : path)
+    .filter((path) => path.startsWith("apps/"))
 }
 
 /**
@@ -72,6 +74,9 @@ it("reads jj when the checkout has one, Git otherwise, and flags only scratch na
       return { status: 0, stdout: "apps/mvp/package.json\n", stderr: "" }
     }), ["apps/mvp/package.json"])
     mkdirSync(join(fixture, ".jj"))
+    assert.deepEqual(tracked(fixture, () => ({
+      status: 0, stdout: "apps\\site\\.review-tmp\\probe.ts\r\napps\\site\\main.ts\r\n", stderr: ""
+    })).filter(isScratch), ["apps/site/.review-tmp/probe.ts"])
     const files = tracked(fixture, (command, args) => {
       assert.equal(command, "jj")
       assert.deepEqual(args, ["file", "list", "--ignore-working-copy", "apps"])

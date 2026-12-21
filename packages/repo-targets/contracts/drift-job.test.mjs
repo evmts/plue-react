@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { cp, mkdtemp, mkdir, readFile, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, relative } from 'node:path'
+import path, { join, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -288,6 +288,20 @@ test('declaration build matches normal TypeScript release emit and cleans isolat
   }
 })
 
+// TypeScript returns slash-separated names even when the project root is native Windows.
+const sourceDeclarationFiles = (src, names, paths = path) =>
+  names.map((name) => paths.relative(src, name))
+    .filter((name) => !paths.isAbsolute(name) && !name.startsWith('..' + paths.sep) && /(?<!\.d)\.tsx?$/.test(name))
+    .map((name) => name.split(paths.sep).join('/').replace(/\.tsx?$/, '.d.ts'))
+    .sort()
+
+test('Windows source inventory matches declaration paths without including siblings', () => {
+  assert.deepEqual(sourceDeclarationFiles('D:\\build\\src', [
+    'D:/build/src/internal/nested.ts', 'D:/build/src/index.tsx', 'D:/build/src/input.d.ts',
+    'D:/build/src-other/outside.ts', 'E:/other/module.ts',
+  ], win32), ['index.d.ts', 'internal/nested.d.ts'])
+})
+
 test('public build declarations match release-style tsc for all source files', async () => {
   const { default: ts } = await import('typescript')
   const { apiSurface, withDeclarationBuild } = await import('../../../.smithers/flows/release/check-api-baseline.mjs')
@@ -323,10 +337,7 @@ declare function getB(): B
     const releaseDeclarations = await declarationFiles(releaseDir)
     const config = ts.getParsedCommandLineOfConfigFile(join(buildRoot, 'tsconfig.json'), {}, ts.sys)
     assert.equal(config.errors.length, 0)
-    const sourceDeclarations = config.fileNames
-      .filter((name) => name.startsWith(join(buildRoot, 'src')) && /(?<!\.d)\.tsx?$/.test(name))
-      .map((name) => relative(join(buildRoot, 'src'), name).replace(/\.tsx?$/, '.d.ts'))
-      .sort()
+    const sourceDeclarations = sourceDeclarationFiles(join(buildRoot, 'src'), config.fileNames)
     assert.deepEqual(releaseDeclarations, sourceDeclarations, 'release tsc must cover every @smthrs/build source file')
     assert.ok(releaseDeclarations.includes('Added.d.ts'))
     assert.ok(releaseDeclarations.includes('Install.d.ts'))

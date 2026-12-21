@@ -476,7 +476,7 @@ process.stdout.write(JSON.stringify({assertions:'passed'}));
         `
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
-import {join,relative} from 'node:path';
+import {join,relative,sep} from 'node:path';
 import {pathToFileURL,fileURLToPath} from 'node:url';
 const jobs=JSON.parse(readFileSync(0,'utf8'));
 const output=jobs.map(job=>{
@@ -484,7 +484,7 @@ const output=jobs.map(job=>{
   const require=createRequire(parent);
   return job.paths.map(path=>{
     const specifier=job.name+(path==='.'?'':path.slice(1));
-    const run=resolve=>{try{return {target:relative(job.directory,resolve())}}catch(error){return {error:error.code}}};
+    const run=resolve=>{try{return {target:relative(job.directory,resolve()).split(sep).join('/')}}catch(error){return {error:error.code}}};
     return {esm:run(()=>fileURLToPath(import.meta.resolve(specifier,pathToFileURL(parent).href))),require:run(()=>require.resolve(specifier))};
   });
 });
