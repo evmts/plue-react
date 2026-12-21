@@ -31,7 +31,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-412 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+413 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -64,6 +64,7 @@ a sanitized failure message when one is available.
 
 ### 🐛 Bug fixes
 
+- **cli:** retain health discovery through shutdown and stabilize CLI integration tests ([c50d5c2aaa](https://github.com/smithersai/smithers/commit/c50d5c2aaac6d2330d49ad27fa63cd30445d30c6))
 - **platform-browser:** distinguish preparation failures from slow tab startup in fuzz tests ([59be1a513d](https://github.com/smithersai/smithers/commit/59be1a513d5288cdac794a661c3375b2f9649ac0))
 - **sandbox:** isolate process records across parallel filesystem fuzz runs ([7d239d03a2](https://github.com/smithersai/smithers/commit/7d239d03a291a88adb7c749c287f2bf576bd99e5))
 - **observability:** reject Hub and cache responses on the Cloud API route ([b0c52d0ccd](https://github.com/smithersai/smithers/commit/b0c52d0ccd97106a6ffe1d7b4d2a552e6c6c28fe))
