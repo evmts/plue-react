@@ -31,7 +31,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-394 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+395 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -147,6 +147,7 @@ a sanitized failure message when one is available.
 
 ### 📦 Other changes
 
+- **test(effect-tanstack-db):** check rejected row text without matching random collection IDs ([ea32fd4387](https://github.com/smithersai/smithers/commit/ea32fd438728eb2560c7774a4ed30cfc08b7e45c))
 - **test(mcp):** isolate Windows fixture compilation from stdin deadlines ([f8000d2fb8](https://github.com/smithersai/smithers/commit/f8000d2fb8a1b907cfc418be1f25f63a39cb2fa8))
 - **style(evidence):** align state answers and HTML checks with the flow formatter ([81616164a7](https://github.com/smithersai/smithers/commit/81616164a76fffa50567462817ba5fe53b9ce875))
 - **test(land):** isolate heartbeat startup timeout from Python launch latency ([ccd4f88f96](https://github.com/smithersai/smithers/commit/ccd4f88f96bdcba6e15adedfb24aa4ea9bdf4263))
