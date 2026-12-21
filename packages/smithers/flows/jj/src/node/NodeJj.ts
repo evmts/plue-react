@@ -1093,6 +1093,11 @@ const operations = (spawn: Run, repositoryRoot?: string) => {
       return `exactly(commit_id(${commitId}), 1)`
     })
 
+  // Newer jj versions can register a Git worktree beside each jj workspace.
+  // Leave .git available for the sandbox's private Git view, even when the
+  // parent is colocated. The config override also works with jj 0.39.
+  const workspaceAddArgs = ["workspace", "add", "--config", "git.colocate=false"] as const
+
   /**
    * `--name=` and the `--` terminator are what make the claim "a workspace name
    * is opaque argv" true for a value that starts with `-`. Without them clap
@@ -1115,7 +1120,7 @@ const operations = (spawn: Run, repositoryRoot?: string) => {
       revision === undefined
         ? repositoryCritical(
           "workspaceAdd",
-          inRepository("workspaceAdd", ["workspace", "add", `--name=${name}`, "--", path])
+          inRepository("workspaceAdd", [...workspaceAddArgs, `--name=${name}`, "--", path])
         )
         : Effect.flatMap(requireRevision("workspaceAdd", "jj workspace add", revision), (revset) =>
           // The commands remain cancellable; only the handoff from a completed
@@ -1125,8 +1130,7 @@ const operations = (spawn: Run, repositoryRoot?: string) => {
             Effect.flatMap(resolveCommit(revset), (pinned) =>
               Effect.uninterruptibleMask((restore) =>
                 restore(inRepository("workspaceAdd", [
-                  "workspace",
-                  "add",
+                  ...workspaceAddArgs,
                   `--name=${name}`,
                   `--revision=parents(${pinned})`,
                   "--",

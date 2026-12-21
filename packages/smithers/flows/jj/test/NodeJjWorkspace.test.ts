@@ -50,7 +50,7 @@ describe.skipIf(!jjInstalled)("NodeJj workspaces and restore", () => {
   beforeAll(async () => {
     previousCwd = process.cwd()
     repository = await mkdtemp(join(tmpdir(), "flows-node-jj-workspace-"))
-    execFileSync("jj", ["git", "init", repository], { stdio: "ignore" })
+    execFileSync("jj", ["git", "init", "--colocate", repository], { stdio: "ignore" })
     process.env.JJ_EDITOR = "true"
     process.chdir(repository)
   })
@@ -115,7 +115,7 @@ describe.skipIf(!jjInstalled)("NodeJj workspaces and restore", () => {
       expect(existsSync(lane)).toBe(false)
     }))
 
-  it.effect("creates a lane's missing parent directories, as a fork's .flows/forks needs", () =>
+  it.effect("creates missing parent directories and leaves .git free for pinned and unpinned lanes", () =>
     Effect.gen(function*() {
       const parent = join(repository, "..", `fork-root-${process.pid}`)
       const lane = join(parent, ".flows", "forks", "lane")
@@ -127,6 +127,8 @@ describe.skipIf(!jjInstalled)("NodeJj workspaces and restore", () => {
       expect(workspaces()).toContain("nested-pinned:")
       expect(existsSync(join(lane, ".jj"))).toBe(true)
       expect(existsSync(join(pinnedLane, ".jj"))).toBe(true)
+      expect(existsSync(join(lane, ".git"))).toBe(false)
+      expect(existsSync(join(pinnedLane, ".git"))).toBe(false)
 
       yield* run(Effect.flatMap(Jj, (jj) => jj.workspaceForget("nested")))
       yield* run(Effect.flatMap(Jj, (jj) => jj.workspaceForget("nested-pinned")))

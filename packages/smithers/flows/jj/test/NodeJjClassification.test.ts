@@ -233,7 +233,7 @@ describe.skipIf(process.platform === "win32")("NodeJj failure classification", (
           ["workspaceAdd", Effect.flatMap(Jj, (jj) => jj.workspaceAdd("lane", join(directory, "op-lane"), "@"))]
         ] as const
       ) {
-        const error = yield* run(Effect.flip(operation))
+        const error = yield* run(Effect.flip<unknown, Effect.Error<typeof operation>, Jj>(operation))
         expect(error).toMatchObject({ code: "unknown", method, command: "jj op log" })
         expect(error.message).toBe(`jj ${method}: "@" is not an operation id`)
       }

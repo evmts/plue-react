@@ -102,6 +102,10 @@ empty strings, leading `-`, quotes, and newlines. Node and Bun never pass them
 to jj; workspace names and paths use `--name=` and `--` so option-like values
 are not interpreted as CLI flags.
 
+On Node and Bun, `workspaceAdd` creates a jj workspace without registering a
+Git worktree, even when the parent repository is colocated. This leaves
+`.git` available for the sandbox to create its own isolated Git view.
+
 Node and Bun require **jj 0.39.0 or newer**, pinned by the exported
 `NodeJj.minimumVersion` constant. Building a CLI layer spawns nothing and never
 fails, so a program that never calls `Jj` runs on a host without jj. The layer
