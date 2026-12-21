@@ -44,10 +44,26 @@ describe("fuzz session switch", () => {
 
 describe("fuzz file corpus", () => {
   it("puts failures beside the test file and inputs in the cache", () => {
-    assert.deepStrictEqual(InternalFuzz.corpusDirectories("/repo/src/Bank.test.ts", "/repo"), {
-      failures: "/repo/src/__fuzz__/Bank.test.ts",
-      inputs: "/repo/node_modules/.cache/effect-fuzz/src/Bank.test.ts"
+    const testFile = path.join("/repo", "src", "Bank.test.ts")
+    assert.deepStrictEqual(InternalFuzz.corpusDirectories(testFile, "/repo"), {
+      failures: path.join("/repo", "src", "__fuzz__", "Bank.test.ts"),
+      inputs: path.join("/repo", "node_modules", ".cache", "effect-fuzz", "src", "Bank.test.ts")
     })
+  })
+
+  it("keeps off-drive test inputs in the Windows cache and failures beside the test", () => {
+    const { failures, inputs } = InternalFuzz.corpusDirectories("C:/temp/reg.test.ts", "D:/repo", path.win32)
+    assert.strictEqual(failures, "C:\\temp\\__fuzz__\\reg.test.ts")
+    const cache = "D:\\repo\\node_modules\\.cache\\effect-fuzz"
+    assert.match(path.win32.relative(cache, inputs), /^external-[a-f0-9]{16}$/)
+  })
+
+  it("separates sibling projects with the same test name inside the cache", () => {
+    const cached = (file: string) => InternalFuzz.corpusDirectories(file, "/repo", path.posix).inputs
+    const first = cached("/one/reg.test.ts")
+    assert.match(first, /^\/repo\/node_modules\/\.cache\/effect-fuzz\/external-[a-f0-9]{16}$/)
+    assert.notStrictEqual(first, cached("/two/reg.test.ts"))
+    assert.strictEqual(first, cached("/one/src/../reg.test.ts"))
   })
 
   it.effect("saves and loads entries by kind and key", () =>

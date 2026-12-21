@@ -98,14 +98,23 @@ export const fileCorpus = (directories: { readonly failures: string; readonly in
 
 /**
  * The corpus directories of a test file: failures beside it in `__fuzz__/<file name>`, inputs in
- * `node_modules/.cache/effect-fuzz/<file path>` under the working directory.
+ * `node_modules/.cache/effect-fuzz/<file path>` under the working directory. Tests outside that directory use a
+ * digest of their full path so sibling projects and other Windows drives have separate cache entries.
  *
  * @internal
  */
-export const corpusDirectories = (testFile: string, cwd: string) => ({
-  failures: path.join(path.dirname(testFile), "__fuzz__", path.basename(testFile)),
-  inputs: path.join(cwd, "node_modules", ".cache", "effect-fuzz", path.relative(cwd, testFile))
-})
+export const corpusDirectories = (testFile: string, cwd: string, paths: typeof path.posix = path) => {
+  const relative = paths.relative(cwd, testFile)
+  // On Windows, relative() returns an absolute path when the drives differ.
+  const external = paths.isAbsolute(relative) || relative === ".." || relative.startsWith(`..${paths.sep}`)
+  const key = external
+    ? `external-${crypto.createHash("sha256").update(paths.resolve(testFile)).digest("hex").slice(0, 16)}`
+    : relative
+  return {
+    failures: paths.join(paths.dirname(testFile), "__fuzz__", paths.basename(testFile)),
+    inputs: paths.join(cwd, "node_modules", ".cache", "effect-fuzz", key)
+  }
+}
 
 const isSchemaInput = (input: ArbitraryInput): input is Schema.Schema<any> => !Arbitrary.isArbitrary(input)
 
