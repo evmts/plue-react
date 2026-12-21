@@ -1,6 +1,6 @@
 // These helpers only author ordinary editor blocks. Opening a catalog entry
 // always copies the entire outline, including every path and its trigger.
-import { block } from "./blocks.mjs"
+import { block, types } from "./blocks.mjs"
 
 export const task = (name, text, role = "Specialist") => block("agent", name, { text, role })
 export const use = (role, text, name = role) => block("tool", name, { text, role })
@@ -14,7 +14,8 @@ export const choose = (name, text, lanes) => paths("branch", name, text, lanes)
 export const together = (name, lanes, text = "Combine the labeled results. Keep sources and disagreements visible.") =>
   paths("parallel", name, text, lanes)
 export const input = (text, ...steps) => ({ trigger: block("manual", "Start", { text }), steps })
-export const scheduled = (text, steps, days = "*") => ({ trigger: block("schedule", "Schedule", { text, days }), steps })
+export const scheduled = (text, steps, days = "*", time = types.schedule.time) =>
+  ({ trigger: block("schedule", "Schedule", { text, days, time }), steps })
 export const pull = (...steps) => ({ trigger: block("pull", "On pull request"), steps })
 export const push = (...steps) => ({ trigger: block("push", "On push"), steps })
 export const checks = () => together("Run checks", {

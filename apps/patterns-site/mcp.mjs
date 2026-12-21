@@ -84,7 +84,7 @@ const HEADLESS_TOOLS = [
   },
   {
     name: "list_patterns",
-    description: "Browse or search the 208 orchestration patterns in Smithers Flows (primitives, composites, and use-case recipes).",
+    description: `Browse or search the ${allCards.length} orchestration patterns in Smithers Flows (primitives, composites, and use-case recipes).`,
     inputSchema: {
       type: "object",
       properties: {
@@ -145,7 +145,7 @@ const HEADLESS_TOOLS = [
         },
         pattern: {
           type: "string",
-          description: "Name of any of the 208 catalog patterns to instantiate."
+          description: `Name of any of the ${allCards.length} catalog patterns to instantiate.`
         },
         template: {
           type: "string",
@@ -280,7 +280,7 @@ const SESSION_TOOLS = [
   },
   {
     name: "insert_pattern",
-    description: "Insert all steps from any of the 208 catalog patterns into the current workflow at a target slot, keeping the current name and trigger.",
+    description: `Insert all steps from any of the ${allCards.length} catalog patterns into the current workflow at a target slot, keeping the current name and trigger.`,
     inputSchema: {
       type: "object",
       required: ["pattern"],
@@ -473,7 +473,7 @@ export function listResources(hasSession) {
     {
       uri: "patterns://catalog",
       name: "Patterns catalog",
-      description: "All 208 Smithers workflow patterns across primitives, composites, and use-case recipes.",
+      description: `All ${allCards.length} Smithers workflow patterns across primitives, composites, and use-case recipes.`,
       mimeType: "application/json"
     },
     {
@@ -517,7 +517,7 @@ function instructions(hasSession) {
     return "Shared canvas. Inspect get_studio_state. Explain with point_at. Show recommendations in the guide. Respect takeover and approvals."
   }
   return "Smithers Flows MCP server. " +
-    "Browse the 208-pattern catalog (list_patterns, get_pattern), author and validate workflows (author_flow for JavaScript, create_workflow, validate_workflow), " +
+    `Browse the ${allCards.length}-pattern catalog (list_patterns, get_pattern), author and validate workflows (author_flow for JavaScript, create_workflow, validate_workflow), ` +
     "and export runnable SKILL.md files (export_skill). Call create_studio_session to mint a live browser canvas URL you can control in real time, " +
     "or click Connect in Smithers Flows to attach to an existing browser tab."
 }

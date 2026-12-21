@@ -136,8 +136,17 @@ test("headless MCP supports initialize, ping, notifications, catalog discovery, 
 
   const catalogRes = await callTool(env, "list_patterns", { category: "recipe", query: "friday" })
   assert.equal(catalogRes.isError, false)
-  assert.equal(catalogRes.payload.totalCatalog, 208)
+  assert.equal(catalogRes.payload.totalCatalog, 209)
   assert.ok(catalogRes.payload.patterns.some(p => p.name === "Friday update bot"))
+
+  for (const query of ["dreaming", "memory consolidation", "consolidate memories"]) {
+    const found = await callTool(env, "list_patterns", { category: "recipe", query })
+    assert.ok(found.payload.patterns.some(p => p.name === "Dreaming"), query)
+  }
+  const dream = await callTool(env, "get_pattern", { name: "Dreaming" })
+  assert.equal(dream.payload.valid, true)
+  assert.deepEqual(dream.payload.nodes.map(n => n.kind),
+    ["schedule", "tool", "agent", "branch", "approve", "tool", "output", "output"])
 
   const patternRes = await callTool(env, "get_pattern", { name: "Review / revise loop" })
   assert.equal(patternRes.isError, false)

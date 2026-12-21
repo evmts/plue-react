@@ -1,5 +1,6 @@
 // Use the same task vocabulary in the visible library and the agent's catalog.
 const aliases = new Map([
+  ["Dreaming", "dreams consolidate agent memories sleep time reflection overnight deduplicate merge stale preferences learn from past conversations"],
   ["CI failure doctor", "failing checks failed build intermittent tests flaky CI flakiness broken build"],
   ["Meeting notes to action items", "meeting follow-up meeting minutes commitments owners due dates"],
   ["Financial & ledger reconciliation", "match invoices bank reconciliation accounts payable"],

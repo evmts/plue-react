@@ -14,7 +14,7 @@ Open [Smithers Flows](https://flows.smithers.sh), choose **New flow** or a templ
 and name the flow. Choose a trigger, then drag steps onto a connector or a block.
 Dropping on a block inserts after it. The **+** buttons also work by keyboard
 or touch. Select a block to edit its instructions, move it with its contents,
-duplicate it or remove it. Search **Patterns** for any of the 208 examples.
+duplicate it or remove it. Search **Patterns** for any example.
 Filter by category, topic and trigger together. **Approval-gated** finds
 patterns that ask for a decision, whatever starts them. **Copy link** shares
 the original example. **Open flow** replaces the
@@ -51,6 +51,14 @@ replaced draft during the current session.
 **Share** copies a URL containing the whole draft in its fragment. Anyone
 with the link can read it. Keep credentials and private material out of
 shared flows. Opening a link preserves the local draft until an edit.
+
+## Dreaming
+
+Open **Patterns → Dreaming** to review what an agent should remember between sessions. The draft defaults to 02:00 UTC daily. Opening it leaves scheduling off.
+
+For example, if you asked for mobile screenshots in three reviews, the agent could propose adding that preference once, citing the three sessions. A night with no supported change skips approval and writing. Declining stops the run.
+
+Use **Dry run** with fictional excerpts first. For live use, bind **Read project memory** to a scoped, redacted snapshot and **Apply memory patch** to a host that checks the project, revision and approved patch and applies it once. The host must reject a stale revision and require a fresh review. Connecting an agent alone grants no access to its conversations.
 
 ## Guide, take over and save a variant
 

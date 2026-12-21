@@ -23,7 +23,7 @@ export const TRIGGER_FILTERS = [
 ]
 
 function inferTopic(card, sectionKey) {
-  if (sectionKey === "primitive" || sectionKey === "composite") return "orchestration"
+  if (card.name === "Dreaming" || sectionKey === "primitive" || sectionKey === "composite") return "orchestration"
   const text = `${card.name} ${card.description}`.toLowerCase()
   if (/\b(invoice|financial|receipt|sql|etl|form filler|survey|compliance|document exception|extract|schema|csv|ledger|reconciliation|due diligence|contract|redline)\b/.test(text)) {
     return "data"

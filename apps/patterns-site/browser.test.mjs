@@ -184,6 +184,23 @@ const choosePattern = async (page, name, use) => {
   await page.waitForSelector("#guide", { state: "hidden" })
 }
 
+test("Dreaming opens from a memory search and exports the scheduled review before the write", async t => {
+  const page = await open(t)
+  await page.locator('button[data-action="guide"]:visible').first().click()
+  await page.locator("#search").fill("memory consolidation")
+  const card = page.locator(".card:visible").filter({ has: page.getByRole("heading", { name: "Dreaming", exact: true }) })
+  assert.match(await card.innerText(), /Approval-gated/i)
+  await card.locator('[data-pattern="open"]').click()
+  await page.waitForSelector("#guide", { state: "hidden" })
+  const flow = await draft(page)
+  assert.equal(flow.name, "Dreaming")
+  const { trigger, markdown } = exportSkill(flow)
+  assert.equal(trigger.cron, "0 2 * * *")
+  assert.equal(trigger.timezone, "UTC")
+  assert.match(markdown, /Read project memory[\s\S]*Approve patch[\s\S]*Apply memory patch/)
+  assert.deepEqual(flow.steps[2].lists[1].map(s => s.kind), ["output"])
+})
+
 test("open a real scheduled pattern, edit it, export it and undo the replacement", async t => {
   const page = await open(t)
   const original = await draft(page)
@@ -490,7 +507,7 @@ test("on small screens a description is inert text and cancel preserves the curr
   assert.equal(await name.inputValue(), before)
 })
 
-test("all 208 editable patterns compile into browser Smithers plans with canvas block order", async t => {
+test("all 209 editable patterns compile into browser Smithers plans with canvas block order", async t => {
   const page = await open(t)
   const checked = await page.evaluate(async () => {
     const { plan } = await import("./smithers-runtime.mjs")
@@ -506,7 +523,7 @@ test("all 208 editable patterns compile into browser Smithers plans with canvas 
       return draft.name
     })
   })
-  assert.equal(new Set(checked).size, 208)
+  assert.equal(new Set(checked).size, 209)
 })
 
 test("two human decisions in a parallel group can be answered independently and cancellation stops both", async t => {
@@ -561,7 +578,7 @@ test("pattern library pluralizes 1 result, resets search on reopen, and generate
   await page.waitForSelector("#guide", { state: "hidden" })
   await page.locator('button[data-action="guide"]:visible').first().click()
   assert.equal(await page.locator("#search").inputValue(), "")
-  assert.equal(await page.locator("#visible-count").textContent(), "208 patterns")
+  assert.equal(await page.locator("#visible-count").textContent(), "209 patterns")
   await page.locator('#guide [data-action="close"]').click()
   await page.waitForSelector("#guide", { state: "hidden" })
 
@@ -832,7 +849,7 @@ test("topic, trigger, category and search compose, copy a permalink and reset on
   await page.keyboard.press("Escape")
   await action(page, "guide")
   assert.equal(await page.inputValue("#search"), "")
-  assert.equal(await cards.count(), 208)
+  assert.equal(await cards.count(), 209)
   for (const kind of ["filter", "topic", "trigger"]) {
     assert.equal(await page.locator(`[data-${kind}=all]`).getAttribute("aria-pressed"), "true")
   }

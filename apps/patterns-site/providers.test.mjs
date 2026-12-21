@@ -1,5 +1,5 @@
-// Run with node --test providers.test.mjs. The engine test needs the built
-// site/smithers-runtime.mjs (node build.mjs) and is skipped without it.
+// Run with node --test providers.test.mjs. The engine tests need the built
+// site/smithers-runtime.mjs (node build.mjs) and are skipped without it.
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { block } from "./site/blocks.mjs"
@@ -625,14 +625,18 @@ test("play() runs the selected provider's tool with the host layer and sends the
   assert.ok(events.some(event => event.step === flow.steps[0] && event.status === "done"))
 })
 
-test("the Smithers engine runs the review flow through per-step agent assignments", async t => {
-  let execute
+async function loadEngine(t) {
   try {
-    ({ execute } = await import("./site/smithers-runtime.mjs"))
+    return (await import("./site/smithers-runtime.mjs")).execute
   } catch (error) {
     if (error.code !== "ERR_MODULE_NOT_FOUND") throw error
-    return t.skip("site/smithers-runtime.mjs is not built. Run node build.mjs.")
+    t.skip("site/smithers-runtime.mjs is not built. Run node build.mjs.")
   }
+}
+
+test("the Smithers engine runs the review flow through per-step agent assignments", async t => {
+  const execute = await loadEngine(t)
+  if (!execute) return
   const flow = templates.review()
   const w = world()
   const selection = ideal(flow, w.registry)
@@ -648,4 +652,47 @@ test("the Smithers engine runs the review flow through per-step agent assignment
     ["2.1.1", "cloud-a", "m1", "high"]
   ])
   assert.ok(w.calls.every(call => JSON.stringify(call.github) === JSON.stringify(selection.github)))
+})
+
+test("Dreaming sends only the reviewed proposal to the memory writer", async t => {
+  const { catalog } = await import("./catalog-data.mjs")
+  const { patternFlow } = await import("./site/patterns.mjs")
+  const { succeed } = await import("effect/Effect")
+  const execute = await loadEngine(t)
+  if (!execute) return
+  const card = catalog.sections.flatMap(s => s.items).find(c => c.name === "Dreaming")
+  const patch = "Project A, revision 8. Include a mobile screenshot. Sources S2 and S7."
+  for (const decision of ["quiet", "decline", "approve"]) {
+    const calls = []
+    const tools = new Map([
+      ["Read project memory", () => {
+        calls.push("read")
+        return succeed("Project A at revision 8. S2 and S7 both request mobile screenshots.")
+      }],
+      ["Apply memory patch", ({ input }) => {
+        calls.push("write")
+        assert.equal(input, patch)
+        return succeed("Applied revision 9")
+      }]
+    ])
+    const run = play(patternFlow(card), "Project A", {
+      execute, signal: new AbortController().signal, mode: "mcp", host: { tools },
+      emit: () => {},
+      runModelStep: ({ step }) => {
+        if (step.kind === "agent") return decision === "quiet" ? "No change" : patch
+        if (step.kind === "branch") return decision === "quiet" ? "1" : "0"
+        return step.name
+      },
+      ask: ({ step, message }) => {
+        assert.equal(step.kind, "approve")
+        assert.ok(message.endsWith(patch))
+        calls.push("review")
+        return decision === "approve" ? 0 : 1
+      }
+    })
+    if (decision === "decline") await assert.rejects(run, /Approval declined/)
+    else assert.equal(await run, decision === "quiet" ? "Quiet night" : "Dream receipt")
+    assert.deepEqual(calls, decision === "quiet" ? ["read"] :
+      decision === "approve" ? ["read", "review", "write"] : ["read", "review"])
+  }
 })
