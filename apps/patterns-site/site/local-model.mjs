@@ -4,16 +4,16 @@ const weights = "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/
 let model, queue = Promise.resolve()
 export let cached
 
-async function asset(file, digest, signal) {
+async function asset(file, digest, signal, fetch) {
   const response = await fetch(cdn + file, { signal, integrity: "sha256-" + digest, credentials: "omit" })
   if (!response.ok) throw new Error("The local inference library could not be downloaded.")
   return URL.createObjectURL(await response.blob())
 }
 
-async function load(signal, progress, cache) {
+async function load(signal, progress, cache, fetch) {
   progress("Loading on-device model…")
-  const script = await asset("index.min.js", "VS4LSHBP59QH7kyc9EF340y/RvePY3Ec9l16PjxvVTc=", signal)
-  const wasm = await asset("single-thread/wllama.wasm", "rO0MdZ9mjhfWGBFLhoi/VbMiidvb0ItuMlSwvHWDitU=", signal)
+  const script = await asset("index.min.js", "VS4LSHBP59QH7kyc9EF340y/RvePY3Ec9l16PjxvVTc=", signal, fetch)
+  const wasm = await asset("single-thread/wllama.wasm", "rO0MdZ9mjhfWGBFLhoi/VbMiidvb0ItuMlSwvHWDitU=", signal, fetch)
   let engine
   try {
     const { Wllama } = await import(script)
@@ -60,10 +60,10 @@ async function load(signal, progress, cache) {
 
 // The device has one inference context. Independent Smithers paths can be in
 // flight together, but two generations must never share its token cache.
-export function complete({ system, prompt, grammar, limit = 300, signal, cache = false, progress = () => {}, stream = () => {} }) {
+export function complete({ system, prompt, grammar, limit = 300, signal, cache = false, progress = () => {}, stream = () => {}, fetch = globalThis.fetch }) {
   const job = queue.then(async () => {
     signal.throwIfAborted()
-    if (!model) await load(signal, progress, cache)
+    if (!model) await load(signal, progress, cache, fetch)
     signal.throwIfAborted()
     progress("Reading input…")
     const messages = [{ role: "system", content: system }, { role: "user", content: prompt }]

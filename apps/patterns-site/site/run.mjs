@@ -1,6 +1,7 @@
 import { bindingsFor } from "./readiness.mjs"
 import { formatHint, lanes, executableProblem as problem, resolve, templates } from "./flow.mjs"
 import { complete } from "./local-model.mjs"
+import { attests, sourced } from "./providers.mjs"
 
 // Only these built-in examples have executable checks. Never interpret pasted
 // code or apply these answers to an edited workflow.
@@ -26,7 +27,7 @@ function sampleCheck(flow, input) {
     : " The rename passed this one check. No PR was approved.") }
 }
 
-async function completeApi({ system, prompt, api, signal, progress }) {
+async function completeApi({ system, prompt, api, signal, progress, fetch = globalThis.fetch }) {
   const base = (api?.url || "").trim().replace(/\/+$/, "")
   const model = (api?.model || "").trim()
   if (!base || !model) throw new Error("Enter an API base URL and model name.")
@@ -76,7 +77,9 @@ export async function play(flow, input, {
   inputs = {},
   api = null,
   runModelStep = null,
-  stepThrough = false
+  stepThrough = false,
+  local = complete,
+  fetch = globalThis.fetch
 }) {
   const issue = problem(flow)
   if (issue) throw new Error(issue)
@@ -91,7 +94,8 @@ export async function play(flow, input, {
   if (!effectiveInput) throw new Error("Provide trigger input for this run.")
   const bindings = bindingsFor(mode, host)
   const sample = mode === "sample" ? sampleCheck(flow, effectiveInput) : undefined
-  const event = (step, status, text) => emit({ step, status, text })
+  const event = (step, status, text, provenance) =>
+    emit(provenance ? { step, status, text, provenance } : { step, status, text })
   const pass = new Map()
   signal.throwIfAborted()
   event(flow.trigger, "done", effectiveInput)
@@ -106,19 +110,26 @@ export async function play(flow, input, {
     const infer = async options => {
       if (mode === "mcp" && typeof runModelStep === "function") {
         progress("Running via connected agent…")
-        return String(await runModelStep({ step, ...options, signal: active }))
+        // Only an attested host boundary may return more than text.
+        const result = await runModelStep({ step, ...options, signal: active })
+        return attests(runModelStep) ? result : String(result)
       }
       if (mode === "api") {
-        return completeApi({ ...options, api, signal: active, progress })
+        return completeApi({ ...options, api, signal: active, progress, fetch })
       }
-      return complete({ ...options, signal: active, cache, progress })
+      return local({ ...options, signal: active, cache, progress, fetch })
     }
     const pause = (message, choices, extra = {}) => {
       event(step, "waiting", message)
       return ask({ step, message, choices, signal: active, ...extra })
     }
-    function done(value, display = value) {
-      event(step, "done", display)
+    const answer = async options => {
+      const out = sourced(await infer(options), runModelStep)
+      if (!out) throw new Error("agent-result-invalid")
+      return out
+    }
+    function done(value, display = value, provenance) {
+      event(step, "done", display, provenance)
       return { value, values: key ? { ...state.values, [key]: value } : state.values }
     }
     try {
@@ -138,11 +149,12 @@ export async function play(flow, input, {
         // globals, draft metadata or model output. Simulations stay isolated.
         const tool = bindings?.tools.get(role.trim())
         if (tool) progress("Running host tool…")
-        const value = tool
-          ? await runEffect(tool({ input: state.value, instructions: taskText }))
-          : await pause(role + " · " + taskText + "\n\nInput\n" + state.value)
-        if (!value?.trim()) throw new Error("A tool result is required.")
-        return done(value)
+        // A supplied result is text only. A claim needs an attested host tool.
+        const out = tool
+          ? sourced(await runEffect(tool({ input: state.value, instructions: taskText })), tool)
+          : { value: await pause(role + " · " + taskText + "\n\nInput\n" + state.value) }
+        if (typeof out?.value !== "string" || !out.value.trim()) throw new Error("A tool result is required.")
+        return done(out.value, out.value, out.provenance)
       }
       if (kind === "branch" || phase === "test") {
         const labels = kind === "branch" ? lanes(step) : ["Yes", "No"]
@@ -155,7 +167,7 @@ export async function play(flow, input, {
         } else if (useManual) {
           choice = await pause(message, labels)
         } else {
-          const raw = await infer({
+          const { value: raw } = await answer({
             system: "Classify the data using the question. Reply only with the index number of the best answer.",
             prompt: message + "\nQuestion: " + text + "\n" + labels.map((l, i) => i + " = " + l).join("\n"),
             grammar: "root ::= [0-" + (labels.length - 1) + "]", limit: 1
@@ -189,8 +201,8 @@ export async function play(flow, input, {
         return done(`Simulated result from ${step.name}`, preview)
       }
       progress(mode === "api" ? "Calling API model…" : mode === "mcp" ? "Waiting for connected agent…" : "Waiting for local model…")
-      const result = await infer({ system, prompt, stream })
-      return done(result)
+      const result = await answer({ system, prompt, stream })
+      return done(result.value, result.value, result.provenance)
     } catch (error) {
       if (!active.aborted) event(step, "failed", error.message)
       throw error

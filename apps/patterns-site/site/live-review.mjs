@@ -115,7 +115,7 @@ function askReviewer(row, pending, note, host, signal) {
   })
 }
 
-export async function runReview({ definition, text, mode, dialog, signal, status, steps, emit, rows }) {
+export async function runReview({ definition, services, text, mode, dialog, signal, status, steps, emit, rows }) {
   const [prepare, approval, save] = steps
   const id = definition.id
   const engine = await import("./smithers-runtime.mjs")
@@ -159,7 +159,7 @@ export async function runReview({ definition, text, mode, dialog, signal, status
     const answer = await triageForm(rows.get(approval), text, mode, engine, signal)
     status.textContent = "Validating triage…"
     const submission = { executionId, digest, answer }
-    const receipt = await runLive(definition, JSON.stringify({ text, submission }), mode, dialog, signal)
+    const receipt = await runLive(definition, JSON.stringify({ text, submission }), mode, dialog, signal, services)
     const { issue, ...fields } = JSON.parse(receipt.result)
     engine.validateTriage(fields)
     if (receipt.executionId !== executionId || issue !== text || Object.keys(answer).some(key => fields[key] !== answer[key])) {
@@ -174,7 +174,7 @@ export async function runReview({ definition, text, mode, dialog, signal, status
   const answer = await askReviewer(rows.get(approval), pending, note, mode, signal)
   status.textContent = "Recording decision…"
   const decision = { ...answer, executionId, digest }
-  const receipt = await runLive(definition, JSON.stringify({ text, decision }), mode, dialog, signal)
+  const receipt = await runLive(definition, JSON.stringify({ text, decision }), mode, dialog, signal, services)
   const outcome = JSON.parse(receipt.result)
   if (receipt.executionId !== executionId || outcome.digest !== digest || outcome.comment !== answer.comment ||
     outcome.status !== (answer.approved ? "approved" : "denied")) throw new Error("Review receipt mismatch.")

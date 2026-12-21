@@ -427,12 +427,12 @@ export function openRun(flow, notify, download, hostServices, context = { family
         emit({ step: flow.steps[0], status: "running", text: host })
         if (reviewing) {
           receipt = await (timer ? runTimer : runReview)({ definition: live, text: input.value, mode, dialog, signal, status, start,
-            steps: flow.steps, emit, rows })
+            steps: flow.steps, emit, rows, services: hostServices?.live })
           outcome = "completed"
           status.textContent = "Completed · " + host
           return
         }
-        receipt = await runLive(live, input.value, mode, dialog, signal)
+        receipt = await runLive(live, input.value, mode, dialog, signal, hostServices?.live)
         signal.throwIfAborted()
         const group = flow.steps[0]
         if (group.kind === "parallel") {
@@ -476,7 +476,7 @@ export function openRun(flow, notify, download, hostServices, context = { family
       }
       const { execute } = await import("./smithers-runtime.mjs")
       const result = await play(flow, runInput, { signal, emit, ask, execute, host: hostServices,
-        mode, inputs, api, runModelStep,
+        mode, inputs, api, runModelStep, fetch: hostServices?.fetch, local: hostServices?.local,
         ...(mode === "providers" ? liveOptions(flow) : {}),
         stepThrough: mode === "dry" && !!find("#step-through")?.checked,
         manual: !!find("#manual-paths")?.checked, cache: mode === "local" && !!find(".cache")?.checked })

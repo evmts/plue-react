@@ -16,10 +16,20 @@ export const liveModes = () => `
     <p class="muted">Uses your active <a target="_blank" rel="noopener noreferrer" href="https://smithers.sh/cloud">Cloud session</a>. Input goes to the workspace. The token is used once.</p>
   </div>`
 
-export async function runLive(definition, rawInput, host, dialog, signal) {
+// What each execution host uses to run. An embedding page may replace any of
+// them; the defaults are the bundled runtime and the browser's transport.
+export const liveServices = ({ browser, cloud } = {}) => ({
+  browser: {
+    runCatalog: async (...args) => (await import("./smithers-runtime.mjs")).runCatalog(...args),
+    ...browser
+  },
+  cloud: { fetch: globalThis.fetch, ...cloud }
+})
+
+export async function runLive(definition, rawInput, host, dialog, signal, services) {
   const payload = liveRequest(definition.id, rawInput)
+  const { browser: { runCatalog }, cloud: { fetch } } = liveServices(services)
   if (host === "browser") {
-    const { runCatalog } = await import("./smithers-runtime.mjs")
     return { host, ...await runCatalog(payload.id, payload.input, signal) }
   }
   if (host !== "cloud") throw new Error("Choose an execution host.")

@@ -11,6 +11,38 @@ const own = (object, key) => object != null && Object.hasOwn(object, key) ? obje
 const list = value => Array.isArray(value) ? value : []
 const find = (entries, id) => id == null ? undefined : list(entries).find(entry => entry?.id === id)
 
+// Provenance is a claim about where a result came from, so only a callback
+// the embedding host marked here may make one. The mark is on the function,
+// never on data: a draft, a pasted value, model text or an MCP reply cannot
+// carry it. bind() keeps the mark only for the exact callback it approved.
+const attested = new WeakSet()
+export const attest = callback => {
+  if (typeof callback !== "function") throw new TypeError("invalid-attestation")
+  // Mark only the returned binding. Other uses of the same underlying
+  // implementation must retain their original, text-only contract.
+  const bound = function (...args) { return callback.apply(this, args) }
+  attested.add(bound)
+  return bound
+}
+export const attests = callback => typeof callback === "function" && attested.has(callback)
+
+const claims = { "cache-hit": "key", reused: "runId" }
+
+// One result as { value, provenance? }, or null when it is not acceptable.
+// A string is always a plain result. Anything else must come from an attested
+// source and be exactly a value with a well-formed claim, which is copied.
+export function sourced(result, source) {
+  if (typeof result === "string") return { value: result }
+  if (!attests(source) || result === null || typeof result !== "object") return null
+  const { value, provenance } = result
+  if (typeof value !== "string" || provenance === null || typeof provenance !== "object") return null
+  const { kind } = provenance
+  const field = typeof kind === "string" ? own(claims, kind) : undefined
+  const id = field && provenance[field]
+  if (typeof id !== "string" || !id) return null
+  return { value, provenance: Object.freeze({ kind, [field]: id }) }
+}
+
 // Outline positions, numbered as in dependencies.mjs and SKILL.md.
 export function outline(flow) {
   const rows = []
@@ -220,19 +252,23 @@ export function bind(flow, selection, registry, host, { runEffect, current } = {
   }
   // inspect() allowed one provider per role, so the first row speaks for it.
   const bound = new Map()
-  for (const { role, provider, revision, tool } of tools) if (!bound.has(role)) bound.set(role, request => {
-    const now = check()
-    const entry = provider === HOST ? now.host : find(now.registry.providers, provider)
-    const code = (provider === HOST ? undefined : fault({ revision }, entry, account)) ??
-      (entry?.tools?.get?.(role) !== tool ? "changed" : undefined)
-    if (code) throw new Error("tool-" + code)
-    return tool({ ...request, ...scope })
-  })
+  for (const { role, provider, revision, tool } of tools) if (!bound.has(role)) {
+    const call = request => {
+      const now = check()
+      const entry = provider === HOST ? now.host : find(now.registry.providers, provider)
+      const code = (provider === HOST ? undefined : fault({ revision }, entry, account)) ??
+        (entry?.tools?.get?.(role) !== tool ? "changed" : undefined)
+      if (code) throw new Error("tool-" + code)
+      return tool({ ...request, ...scope })
+    }
+    bound.set(role, attests(tool) ? attest(call) : call)
+  }
   const assigned = new Map(agents.map(row => [row.at, row]))
   return {
     mode: "mcp",
     host: { ...host, tools: bound },
-    async runModelStep({ step, signal, ...request }) {
+    // Attested as a boundary: it forwards a claim only from an attested agent.
+    runModelStep: attest(async ({ step, signal, ...request }) => {
       const row = assigned.get(steps.get(step))
       if (!row) throw new Error("agent-unassigned")
       const { agent, model, effort } = row
@@ -243,8 +279,9 @@ export function bind(flow, selection, registry, host, { runEffect, current } = {
       const started = entry.run({ ...request, ...scope, agent, model, effort, step, signal })
       const result = typeof started === "string" || typeof started?.then === "function" ? await started
         : typeof runEffect === "function" ? await runEffect(started, { signal }) : undefined
-      if (typeof result !== "string" || !result.trim()) throw new Error("agent-result-invalid")
-      return result
-    }
+      const out = sourced(result, entry.run)
+      if (!out?.value.trim()) throw new Error("agent-result-invalid")
+      return out.provenance ? out : out.value
+    })
   }
 }

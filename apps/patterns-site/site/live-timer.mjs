@@ -49,7 +49,7 @@ export async function setupTimer(setup, start, input, status) {
   }
 }
 
-export function runTimer({ definition, text, mode, dialog, signal, status, start, steps, emit }) {
+export function runTimer({ definition, services, text, mode, dialog, signal, status, start, steps, emit }) {
   return withTimer(async () => {
     const { seconds, message } = JSON.parse(text)
     if (!Number.isInteger(seconds) || seconds < 1 || seconds > 86400 ||
@@ -72,7 +72,7 @@ export function runTimer({ definition, text, mode, dialog, signal, status, start
     emit({ step: steps[1], status: "running", text: "Due " + utc(until) })
     status.textContent = "Waiting until " + utc(until)
     const receipt = await runLive(definition, JSON.stringify({ executionId, until, message: pending.message }),
-      mode, dialog, signal)
+      mode, dialog, signal, services)
     if (receipt.executionId !== executionId || receipt.timer?.until !== until ||
         !Number.isSafeInteger(receipt.timer.firedAt) || receipt.timer.firedAt < until ||
         receipt.result !== pending.message) throw new Error("Invalid wake receipt.")
