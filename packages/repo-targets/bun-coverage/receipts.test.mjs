@@ -52,7 +52,8 @@ test("collects real TypeScript coverage from an owning root outside cwd and publ
     assert.deepEqual(published.summary, result.summary)
     assert.deepEqual(published.exits, [{ ...identity, code: 0 }])
     assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(directory, "coverage-final.json"), "utf8"))).sort(), ["nested/source.ts", "types.d.ts"])
-    assert.match(readFileSync(join(directory, "lcov.info"), "utf8"), /^SF:nested\/source\.ts$/m)
+    const lines = readFileSync(join(directory, "lcov.info"), "utf8").split(/\r?\n/)
+    assert.ok(lines.includes(`SF:${join("nested", "source.ts")}`))
     assert.throws(() => receipt(run, "expected", "root", identity), { code: "EEXIST" })
   } finally {
     rmSync(root, { recursive: true, force: true })

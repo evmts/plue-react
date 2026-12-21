@@ -18,7 +18,7 @@ import {
   writeFileSync
 } from "node:fs"
 import { tmpdir } from "node:os"
-import { basename, dirname, join } from "node:path"
+import { basename, dirname, join, sep } from "node:path"
 import { test } from "node:test"
 import { parseWorkflow } from "../../../.smithers/flows/release/release-rehearsal.mjs"
 import { planned, plannedInProcess, resolveInventory, root, runnerFor, targetInvocation } from "./ci-inventory.mjs"
@@ -113,15 +113,19 @@ test("CI collects packaged terminal failure artifacts even when a test fails", (
       writeFileSync(source, content)
     }
     // Other sources can belong to concurrent runs; execute this private source's emitted clause.
-    const result = spawnSync("/bin/sh", [
+    // Prefer Git for Windows over the WSL shim. Keep the output path absolute for the emitted shell clause.
+    const gitShell = join(process.env.ProgramFiles ?? "C:\\Program Files", "Git", "bin", "sh.exe")
+    const shell = process.platform === "win32" ? (existsSync(gitShell) ? gitShell : "sh") : "/bin/sh"
+    const result = spawnSync(shell, [
       "-eu",
       "-c",
       [lines.find((line) => line.startsWith("mkdir -p")), copy].join("\n")
     ], {
       cwd: directory,
-      env: { PATH: process.env.PATH ?? "/usr/bin:/bin", RUNNER_TEMP: destination },
+      env: { PATH: process.env.PATH ?? "/usr/bin:/bin", RUNNER_TEMP: destination.split(sep).join("/") },
       encoding: "utf8"
     })
+    assert.ifError(result.error)
     assert.equal(result.status, 0, result.stderr)
     for (const [file, content] of files) {
       assert.deepEqual(readFileSync(join(destination, "apps-e2e-artifacts/tui/packaged-node", file)), content)

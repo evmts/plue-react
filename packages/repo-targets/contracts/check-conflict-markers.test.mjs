@@ -90,21 +90,23 @@ test("finds nothing in a clean repository, including one with no tracked files",
 })
 
 test("reports each marker line of a committed jj conflict with its path and line", (t) => {
-  const root = repository(t, { "test/Grant Store:Hardening.test.ts": jjConflict, "clean.ts": "ok\n" })
+  // NTFS interprets a colon as a stream name. Keep the colon case where Git can track it.
+  const path = process.platform === "win32" ? "test/Grant Store Hardening.test.ts" : "test/Grant Store:Hardening.test.ts"
+  const root = repository(t, { [path]: jjConflict, "clean.ts": "ok\n" })
   assert.deepEqual(findConflictMarkers(root), [
-    { path: "test/Grant Store:Hardening.test.ts", line: 2, text: "<<<<<<< conflict 1 of 1" },
+    { path, line: 2, text: "<<<<<<< conflict 1 of 1" },
     {
-      path: "test/Grant Store:Hardening.test.ts",
+      path,
       line: 3,
       text: "%%%%%%% diff from: xpztrsny b7552cfd \"fix(review): pin PR comparisons\" (parents of rebased revision)"
     },
     {
-      path: "test/Grant Store:Hardening.test.ts",
+      path,
       line: 4,
       text: "\\\\\\\\\\\\\\        to: vksnmmsy 86b6be07 \"fix(harbor): release failed startup slots\" (parents of squashed revision)"
     },
-    { path: "test/Grant Store:Hardening.test.ts", line: 8, text: "+++++++ lwrwyqzq 0347f302 (rebased revision)" },
-    { path: "test/Grant Store:Hardening.test.ts", line: 9, text: ">>>>>>> conflict 1 of 1 ends" }
+    { path, line: 8, text: "+++++++ lwrwyqzq 0347f302 (rebased revision)" },
+    { path, line: 9, text: ">>>>>>> conflict 1 of 1 ends" }
   ])
 })
 

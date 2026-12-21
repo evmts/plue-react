@@ -13,7 +13,7 @@ const readReceipts = (run, kind) => readdirSync(join(run, kind)).map((file) =>
 for (const mode of ["run", "test"]) {
   for (const boundary of ["node", "bun"]) {
     test(`collects real Bun ${mode} root and its direct ${boundary} child`, async () => {
-      const root = realpathSync(mkdtempSync(join(tmpdir(), "smithers-bun-coverage-run-")))
+      const root = realpathSync(mkdtempSync(join(tmpdir(), "smithers-bun-coverage-run-with spaces-")))
       const run = join(root, "receipts")
       try {
         const entry = mode === "test" ? "main.test.ts" : "main.ts"
@@ -22,9 +22,10 @@ for (const mode of ["run", "test"]) {
              const code = await new Promise((resolve, reject) => { child.once("error", reject); child.once("close", resolve); });`
           : `const child = Bun.spawn([process.execPath, "run", childPath, "argument marker"], { stdout: "inherit", stderr: "inherit", env: { ...process.env, COVERAGE_CHILD_MARKER: "child value" } });
              const code = await child.exited;`
-        const body = `async function launch() {
+        const body = `import { fileURLToPath } from "node:url";
+        async function launch() {
           if (process.env.COVERAGE_ROOT_MARKER !== "root value") throw new Error("root env changed");
-          const childPath = new URL("./child.ts", import.meta.url).pathname;
+          const childPath = fileURLToPath(new URL("./child.ts", import.meta.url));
           ${launch}
           if (code !== 0) throw new Error("child failed: " + code);
         }`
