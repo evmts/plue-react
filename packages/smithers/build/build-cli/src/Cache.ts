@@ -1954,6 +1954,7 @@ class RemoteStore {
     cas: string,
     output: unknown,
     context: {
+      readonly emptyAtStart: boolean
       readonly key: string
       readonly target: string
       readonly label: string
@@ -2042,7 +2043,7 @@ class RemoteStore {
     }
 
     try {
-      const ok = await OutputCas.hydrate(cas, output, async (digest, missingCount) => {
+      const fetchBlob = async (digest: string, missingCount: number) => {
         if (abortReason !== undefined || hydrationFailed || hydrationController.signal.aborted) return false
         if (!ensurePlan(missingCount)) return false
         if (totalBudgetMs !== undefined) {
@@ -2090,7 +2091,7 @@ class RemoteStore {
         if (joined.value.ok) {
           downloadedBytes += joined.value.bytes
           downloadedCount += 1
-          return true
+          return { verifiedBytes: joined.value.bytes }
         }
         // Any failed blob (404, 429, or degraded 5xx/transport) dooms this restore;
         // abort sibling downloads belonging solely to this restore immediately, freeing
@@ -2104,7 +2105,8 @@ class RemoteStore {
           for (const [signal, write] of writing) if (signal.aborted) cancelledWrites.push(write)
         }
         return false
-      }, scopedWork)
+      }
+      const ok = await OutputCas.hydrate(cas, output, fetchBlob, scopedWork, { emptyAtStart: context.emptyAtStart })
       if (abortReason !== undefined) {
         if (abortReason._tag === "adaptive_skip") return abortReason
         if (abortReason._tag === "cancelled") return abortReason
@@ -2684,7 +2686,7 @@ class RemoteStore {
   async put(
     key: string,
     result: CachedResult,
-    ensureContentRoot: () => Promise<string>,
+    ensureContentRoot: () => Promise<{ readonly cas: string }>,
     cobuild?: CachePutCobuild
   ): Promise<RemotePublication> {
     const published = this.publishedKey(key)
@@ -2734,7 +2736,7 @@ class RemoteStore {
         // the content store or chunking large files on disk.
         if (this.writeToken !== this.readToken) this.headers("write")
         try {
-          cas = await ensureContentRoot()
+          cas = (await ensureContentRoot()).cas
         } catch {
           return "unpublished"
         }
@@ -2909,7 +2911,7 @@ export const openCache = async (opts: OpenCacheOptions): Promise<CacheStore> => 
       telemetry
     })
   let contentRootCreated = false
-  const ensureContentRoot = async (): Promise<string> => {
+  const ensureContentRoot = async () => {
     const resolved = await Fs.realpath(contentRoot).catch((cause: unknown) => {
       if (errorCode(cause) === "ENOENT") return undefined
       throw cause
@@ -2920,12 +2922,14 @@ export const openCache = async (opts: OpenCacheOptions): Promise<CacheStore> => 
           `content store leaves its allowed root: ${contentRoot} resolves to ${resolved}`
         )
       }
-      if (contentRootCreated) return contentRoot
+      if (contentRootCreated) return { cas: contentRoot, created: false }
     }
-    await Fs.mkdir(contentRoot, { recursive: true })
+    // Only the caller that created the CAS itself can skip probing for
+    // existing files. A prior ENOENT alone cannot distinguish racing writers.
+    const created = await Fs.mkdir(contentRoot, { recursive: true })
     await confineDirectory(boundary, contentRoot, "content store")
     contentRootCreated = true
-    return contentRoot
+    return { cas: contentRoot, created: created === contentRoot }
   }
   // Use the local key for both the file name and the key checked inside the file.
   const partition = options.localMetadataPartition
@@ -3182,9 +3186,10 @@ export const openCache = async (opts: OpenCacheOptions): Promise<CacheStore> => 
       let hydratedArtifacts = 0
       if (hasArtifacts && !verifiedWorkspaceFastPath) {
         try {
-          const cas = await ensureContentRoot()
-          const hydrate = (entry: CachedResult) =>
+          const { cas, created } = await ensureContentRoot()
+          const hydrate = (entry: CachedResult, emptyAtStart: boolean) =>
             remote.hydrate(cas, entry.output, {
+              emptyAtStart,
               key,
               target: entry.target,
               label: entry.label,
@@ -3193,7 +3198,7 @@ export const openCache = async (opts: OpenCacheOptions): Promise<CacheStore> => 
               startedAtMs: lookupStart,
               alreadyProbed: wasProbe
             })
-          let hydrated = await hydrate(result)
+          let hydrated = await hydrate(result, created)
           if (hydrated._tag === "failed" && local !== null) {
             // Legacy local manifests can lack the remote chunk index. Use
             // the original deadline for both the fallback lookup and retry.
@@ -3227,7 +3232,7 @@ export const openCache = async (opts: OpenCacheOptions): Promise<CacheStore> => 
             metadataFromRemote = true
             metadataBytes = fallback.bytes
             metadataCoalesced = fallback.coalesced
-            hydrated = await hydrate(result)
+            hydrated = await hydrate(result, false)
           }
           if (hydrated._tag === "cancelled") {
             return recordCancelled(key, lookupStart, result.target, result.label)

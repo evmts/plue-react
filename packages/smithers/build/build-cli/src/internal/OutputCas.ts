@@ -475,6 +475,9 @@ const visitAll = async <T>(
  * file. A missing/corrupt chunk never publishes a partial whole file.
  * Each fetch gets the number of distinct whole files absent at the start
  * of restoration, including when fetching a chunk of one of those files.
+ * A downloader that verifies and publishes the bytes can return their length
+ * for accounting. Boolean success still requires checking the size on disk.
+ * Only pass emptyAtStart for the first lookup that created this directory.
  *
  * `limit` bounds every fetch, local verification, and assembly. Share one
  * limiter across concurrent hydrations to bound the whole process: each unit
@@ -487,8 +490,9 @@ const visitAll = async <T>(
 export const hydrate = async (
   cas: string,
   output: unknown,
-  fetchBlob: (digest: string, missingCount: number) => Promise<boolean>,
-  limit: Limiter = makeLimiter(1)
+  fetchBlob: (digest: string, missingCount: number) => Promise<boolean | { readonly verifiedBytes: number }>,
+  limit: Limiter = makeLimiter(1),
+  options: { readonly emptyAtStart?: boolean } = {}
 ): Promise<boolean> => {
   const files = new Map<string, FileReference>()
   await mapFiles(output, async (file) => {
@@ -496,10 +500,12 @@ export const hydrate = async (
     return file
   })
   const complete = new Set<string>()
-  await visitAll(files.values(), limit, async (file) => {
-    if (await hasFile(cas, file.digest)) complete.add(file.digest)
-    return true
-  })
+  if (!options.emptyAtStart) {
+    await visitAll(files.values(), limit, async (file) => {
+      if (await hasFile(cas, file.digest)) complete.add(file.digest)
+      return true
+    })
+  }
   if (complete.size === files.size) return true
 
   // Account every direct reference before the first fetch, then every unique
@@ -510,8 +516,20 @@ export const hydrate = async (
   const missing = [...files.values()].filter((file) => !complete.has(file.digest))
   for (const file of missing) budget.reference(file.index ?? file.digest)
   const fetchedDirect = await visitAll(missing, limit, async (file) => {
-    if (file.index === undefined) return fetchBlob(file.digest, missing.length)
-    return await hasFile(cas, file.index) || fetchBlob(file.index, missing.length)
+    if (file.index !== undefined) {
+      return await hasFile(cas, file.index) || (await fetchBlob(file.index, missing.length)) !== false
+    }
+    const result = await fetchBlob(file.digest, missing.length)
+    if (typeof result === "boolean") return result
+    // The downloader already hashed and published these bytes. Account them
+    // under the same permit and leave only local files and indexes to inspect.
+    const size = result.verifiedBytes
+    if (!Number.isSafeInteger(size) || size < 0 || size > chunkBytes) {
+      throw new OutputLimitError("invalid verified CAS artifact size")
+    }
+    budget.file(file.digest, size)
+    files.delete(file.digest)
+    return true
   })
   if (!fetchedDirect) return false
 
@@ -536,7 +554,7 @@ export const hydrate = async (
   const fetchedChunks = await visitAll(
     chunks,
     limit,
-    async (digest) => await hasFile(cas, digest) || fetchBlob(digest, missing.length)
+    async (digest) => await hasFile(cas, digest) || (await fetchBlob(digest, missing.length)) !== false
   )
   if (!fetchedChunks) return false
 

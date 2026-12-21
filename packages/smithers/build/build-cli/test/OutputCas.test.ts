@@ -532,6 +532,55 @@ it("starts the lowest priority waiter first and keeps arrival order within a pri
   expect(order).toEqual(["publication", "first restore a", "first restore b", "late restore"])
 })
 
+it("restores verified direct downloads into a new store with one limited operation per digest", async () => {
+  const cas = await fresh()
+  const data = [Buffer.alloc(0), Buffer.from("file")]
+  const files = data.map((bytes, n) => ({ path: String(n), digest: hash(bytes) }))
+  const output = { kind: "build", manifests: [], files: [...files, { ...files[0]!, path: "alias" }] }
+  const bytes = new Map(data.map((value) => [hash(value), value]))
+  const limit = makeLimiter(2)
+  let operations = 0
+  const restored = await hydrate(cas, output, async (digest, count) => {
+    expect(count).toBe(2)
+    const value = bytes.get(digest)!
+    await writeBlob(cas, digest, value)
+    return { verifiedBytes: value.byteLength }
+  }, (run) => {
+    operations++
+    return limit(run)
+  }, { emptyAtStart: true })
+  expect(restored).toBe(true)
+  expect(operations).toBe(2)
+  for (const [digest, value] of bytes) expect(await readBlob(cas, digest)).toEqual(value)
+
+  // A retry must verify the local files and only replace the damaged one.
+  const damaged = files[1]!.digest
+  await Fs.writeFile(Path.join(cas, damaged), "corrupt")
+  const fetched: Array<string> = []
+  expect(
+    await hydrate(cas, output, async (digest, count) => {
+      fetched.push(digest)
+      expect(count).toBe(1)
+      const value = bytes.get(digest)!
+      await writeBlob(cas, digest, value)
+      return { verifiedBytes: value.byteLength }
+    }, limit)
+  ).toBe(true)
+  expect(fetched).toEqual([damaged])
+  expect(await readBlob(cas, damaged)).toEqual(data[1])
+})
+
+it.each([Number.NaN, -1, chunkBytes + 1])("rejects an invalid verified download size %s", async (verifiedBytes) => {
+  const cas = await fresh()
+  const data = Buffer.from("published")
+  await expect(
+    hydrate(cas, fileOutput(hash(data)), async (digest) => {
+      await writeBlob(cas, digest, data)
+      return { verifiedBytes }
+    })
+  ).rejects.toThrow("invalid verified CAS artifact size")
+})
+
 it("uses the shared limit for file accounting after the downloads finish", async () => {
   const cas = await fresh()
   const files = Array.from({ length: 12 }, (_, n) => ({ path: String(n), digest: hash(Buffer.from(String(n))) }))
