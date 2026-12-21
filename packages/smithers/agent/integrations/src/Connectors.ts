@@ -4,12 +4,12 @@
  * @since 1.0.0
  */
 
-import { Action, Flow, Interpreter } from "@smthrs/flow"
-import { Effect, Layer, Schema } from "effect"
+import { Action, Flow, FlowRuntime, Interpreter } from "@smthrs/flow"
+import { Effect, Layer, Option, Schema } from "effect"
 import { examples, operations } from "./connectors/Catalog.ts"
 import type { Fields, Operation } from "./connectors/Contract.ts"
 import { admit, Connections } from "./connectors/Http.ts"
-import { Connectors, Failure } from "./connectors/Service.ts"
+import { Connectors, Failure, type Reason } from "./connectors/Service.ts"
 import { type Connection, ConnectionId } from "./core/Connection.ts"
 
 export { examples, operations }
@@ -35,6 +35,59 @@ const problem = (error: Failure): typeof Problem.Type => ({
   ...(error.retryAfterMillis === undefined ? {} : { retryAfterMillis: error.retryAfterMillis })
 })
 
+const PUBLIC_REASONS: ReadonlySet<Reason> = new Set<Reason>([
+  "unknown-service",
+  "invalid-input",
+  "denied",
+  "rate-limited",
+  "rejected",
+  "unavailable",
+  "invalid-reply",
+  "unscripted"
+])
+
+const isPublicReason = (value: unknown): value is Reason =>
+  typeof value === "string" && PUBLIC_REASONS.has(value as Reason)
+
+const sanitizeProblem = (error: unknown): typeof Problem.Type | undefined => {
+  if (typeof error !== "object" || error === null || Array.isArray(error)) return undefined
+  const record = error as Record<string, unknown>
+  const { reason, outcomeUnknown, retryable, retryAfterMillis } = record
+  if (!isPublicReason(reason) || typeof outcomeUnknown !== "boolean" || typeof retryable !== "boolean") {
+    return undefined
+  }
+  const retryAfter = typeof retryAfterMillis === "number" &&
+      Number.isSafeInteger(retryAfterMillis) &&
+      retryAfterMillis >= 0
+    ? retryAfterMillis
+    : undefined
+  return {
+    reason,
+    outcomeUnknown,
+    retryable,
+    ...(retryAfter === undefined ? {} : { retryAfterMillis: retryAfter })
+  }
+}
+
+const UNKNOWN_OUTCOME_ADVICE =
+  "outcomeUnknown=true; retryable=false; do not retry blindly without checking external state"
+
+const publicErrorFor = (op: Operation) => (error: unknown): string | undefined => {
+  const details = sanitizeProblem(error)
+  if (details === undefined) {
+    return op.kind === "read" ? undefined : `${UNKNOWN_OUTCOME_ADVICE}.`
+  }
+  if (details.outcomeUnknown) {
+    return `${details.reason} (${UNKNOWN_OUTCOME_ADVICE}).`
+  }
+  const retry = details.retryable
+    ? details.retryAfterMillis === undefined
+      ? "retryable=true"
+      : `retryable=true; retryAfterMillis=${details.retryAfterMillis}`
+    : "retryable=false"
+  return `${details.reason} (outcomeUnknown=false; ${retry}).`
+}
+
 // Journal and code mode share a JSON boundary. Binary actions carry an array of octets.
 const result = (output: Fields) =>
   Schema.decodeUnknownSync(Data)(
@@ -43,7 +96,11 @@ const result = (output: Fields) =>
 
 const declare = (op: Operation, index: number) => {
   const write = op.kind === "write"
-  const tier = write ? "irreversible" : "sealed"
+  // External reads observe mutable remote state and inbound events consume verified deliveries,
+  // so neither is content-addressable (`sealed`). Keeping every connector action `irreversible`
+  // ensures fresh calls remain run-scoped and pass through admission instead of replaying cached
+  // results across calls, sessions or accounts, while writes stay irreversible.
+  const tier = "irreversible" as const
   const name = `connectors.${op.service}.${op.name}`
   const resource = "connector:" + op.service
   const capabilities = [resource + ":" + op.kind]
@@ -70,7 +127,7 @@ const declare = (op: Operation, index: number) => {
       const output = yield* client.run(op.service, input, connection)
       return yield* Effect.try({
         try: () => result(output),
-        catch: () => new Failure("invalid-reply", { outcomeUnknown: write })
+        catch: () => new Failure("invalid-reply", { outcomeUnknown: op.kind !== "read" })
       })
     }).pipe(Effect.mapError(problem)), { implementationVersion: "1" })
   const workflow = Flow.make(name, {
@@ -101,11 +158,16 @@ const declare = (op: Operation, index: number) => {
         })
         // Without the host's call identity every call would share one execution and its first receipt.
         if (identity === undefined || identity === "null") return yield* Effect.fail(new Failure("denied"))
-        return JSON.stringify([principal, connection, name, identity])
+        const instance = yield* Effect.serviceOption(FlowRuntime.FlowInstance)
+        const run = Option.isSome(instance) ? `${instance.value.flow._tag}/${instance.value.executionId}` : undefined
+        return JSON.stringify(
+          run === undefined ? [principal, connection, name, identity] : [run, principal, connection, name, identity]
+        )
       }).pipe(
         Effect.mapError(problem),
         Effect.flatMap((executionId) => execute({ connection, input: args.input }, executionId))
-      )
+      ),
+    publicError: publicErrorFor(op)
   })
   return { name, service: op.service, action, workflow, registration, execute, binding }
 }
