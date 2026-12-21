@@ -18,7 +18,7 @@ const counting = () => {
   const listed = new Map<string, number>()
   const opened = new Map<string, number>()
   const bump = (map: Map<string, number>, path: string) => {
-    const relative = NodePath.relative(root, path)
+    const relative = NodePath.relative(root, path).split(NodePath.sep).join("/")
     map.set(relative, (map.get(relative) ?? 0) + 1)
   }
   const io: SafeFs.Io = {

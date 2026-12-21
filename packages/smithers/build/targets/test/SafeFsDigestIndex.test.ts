@@ -163,7 +163,7 @@ describe("SafeFs digest index", () => {
     const io: SafeFs.Io = {
       ...SafeFs.defaultIo,
       lstat: (candidate) => {
-        statted.push(NodePath.relative(root, candidate))
+        statted.push(NodePath.relative(root, candidate).split(NodePath.sep).join("/"))
         return SafeFs.defaultIo.lstat(candidate)
       },
       realpath: (candidate) => {

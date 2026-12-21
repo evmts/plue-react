@@ -94,7 +94,8 @@ describe("review git protocol failures", () => {
   })
 
   it("maps a glob matcher failure into the diff error channel", async () => {
-    const error = await faultReview({}, { ...payload, include: [Input.glob("a".repeat(65537))] })
+    // A short literal prefix keeps the oversized glob out of Git's Windows command line.
+    const error = await faultReview({}, { ...payload, include: [Input.glob("src/*" + "a".repeat(65537))] })
     expect(error).toMatchObject({ phase: "diff" })
     expect(error.message).toContain("pattern")
   })

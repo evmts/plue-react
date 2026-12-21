@@ -1,3 +1,4 @@
+import { constants } from "node:fs"
 import * as Fs from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -312,7 +313,9 @@ it("refuses a file changed into a symbolic link immediately before open", async 
       return base.open(candidate)
     }
   }
-  await expect(SafeFs.digestEntry(entry!, { root, io })).rejects.toThrow(/became a symbolic link/)
+  // Without O_NOFOLLOW, Windows opens the renamed file and the descriptor status check rejects it.
+  const refusal = constants.O_NOFOLLOW ? /became a symbolic link/ : /file changed while it was being opened/
+  await expect(SafeFs.digestEntry(entry!, { root, io })).rejects.toThrow(refusal)
 })
 
 it("hashes one real input consistently with or without a workspace confinement", async () => {
