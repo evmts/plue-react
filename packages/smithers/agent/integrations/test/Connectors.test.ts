@@ -45,6 +45,19 @@ it("has one fixture per distinct operation", () => {
   expect(examples).toHaveLength(operations.length)
 })
 
+it("omits absent query keys and encodes optional versions and cursors as strings", () => {
+  const page = operations.find((op) => op.service === "confluence")!
+  const messages = operations.find((op) => op.service === "discord")!
+  const channel = { channelId: "123456789012345678", limit: 3 }
+  expect(page.request({ pageId: "3091" }).query).toStrictEqual({ "body-format": "storage" })
+  expect(page.request({ pageId: "3091", version: 2 }).query).toStrictEqual({ "body-format": "storage", version: "2" })
+  expect(messages.request(channel).query).toStrictEqual({ limit: "3" })
+  expect(messages.request({ ...channel, before: "987654321098765432" }).query).toStrictEqual({
+    limit: "3",
+    before: "987654321098765432"
+  })
+})
+
 for (const [i, op] of operations.entries()) {
   const sample = examples[i]!
   describe(op.service, () => {

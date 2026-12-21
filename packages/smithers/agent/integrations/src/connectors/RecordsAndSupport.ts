@@ -1,4 +1,4 @@
-import { check, type Example, type Fields, int, list, obj, type Operation, seg, str } from "./Contract.ts"
+import { check, type Example, type Fields, int, list, obj, type Operation, type Request, seg, str } from "./Contract.ts"
 
 const DATE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/
 
@@ -95,7 +95,7 @@ export const operations: ReadonlyArray<Operation> = [
     service: "discord",
     name: "listMessages",
     kind: "read",
-    request: (input) => {
+    request: (input): Request => {
       const channel = seg(snowflake(input.channelId))
       const limit = String(pageSize(input.limit))
       return {

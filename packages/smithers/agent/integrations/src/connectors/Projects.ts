@@ -1,5 +1,5 @@
 import { check, int, list, obj, opt, seg, str } from "./Contract.ts"
-import type { Example, Fields, Operation, Reply } from "./Contract.ts"
+import type { Example, Fields, Operation, Reply, Request } from "./Contract.ts"
 
 const ok = (reply: Reply): unknown => {
   check(reply.status >= 200 && reply.status < 300)
@@ -155,7 +155,7 @@ export const operations: ReadonlyArray<Operation> = [
     service: "confluence",
     name: "readPage",
     kind: "read",
-    request: (input) => {
+    request: (input): Request => {
       const format = pageFormat(input)
       const version = input["version"] === undefined ? undefined : int(input["version"])
       check(version === undefined || version > 0)

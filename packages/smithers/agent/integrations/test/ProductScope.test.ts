@@ -20,8 +20,9 @@ const removedTelegram = [
 ]
 
 describe("integration product scope", () => {
-  it("exports GitHub, OpenApi, Telegram receiving, and the shared primitives", () => {
-    expect(Object.keys(Integrations).sort()).toEqual(["Core", "GitHub", "OpenApi", "Telegram"])
+  it("exports Connectors, GitHub, OpenApi, Telegram receiving, and the shared primitives", () => {
+    expect(Object.keys(Integrations).sort()).toEqual(["Connectors", "Core", "GitHub", "OpenApi", "Telegram"])
+    expect(typeof Integrations.Connectors.toBindings).toBe("function")
     expect(Object.keys(Integrations.Telegram).sort()).toEqual(["Payload", "Source"])
     expect(Object.keys(Integrations.GitHub).sort()).toEqual([
       "Actions",
