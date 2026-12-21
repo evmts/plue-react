@@ -100,13 +100,20 @@ separate from CI, deployment status and interactive browser checks.
 ```ts
 import { htmlPage } from "./Sources.ts"
 
-const homepage = htmlPage({
-  id: "homepage", label: "Public homepage", owner: "Web",
-  url: "https://example.org/", ttlMs: 60_000
-}, approvedGet, {
-  "install instructions": html => html.includes(expectedInstallBlock),
-  "retired navigation": html => !html.includes('href="#retired"')
-})
+const homepage = htmlPage(
+  {
+    id: "homepage",
+    label: "Public homepage",
+    owner: "Web",
+    url: "https://example.org/",
+    ttlMs: 60_000
+  },
+  approvedGet,
+  {
+    "install instructions": (html) => html.includes(expectedInstallBlock),
+    "retired navigation": (html) => !html.includes("href=\"#retired\"")
+  }
+)
 ```
 
 Supply a nonempty expected block from your build. Use a server-side GET with

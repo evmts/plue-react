@@ -74,7 +74,11 @@ export function htmlPage(
       const type = headers.get("content-type")?.split(";")[0]?.trim().toLowerCase()
       if (status !== 200 || redirected || type !== "text/html" || headers.has("content-range")) {
         await response.body?.cancel()
-        const detail = redirected ? "Page redirected" : status !== 200 ? "Unexpected HTTP " + status : "Expected complete HTML"
+        const detail = redirected
+          ? "Page redirected"
+          : status !== 200
+          ? "Unexpected HTTP " + status
+          : "Expected complete HTML"
         return { at: now(), status: "fail", detail }
       }
       const html = await documentText(response)

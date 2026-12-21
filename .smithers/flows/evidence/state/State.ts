@@ -207,7 +207,7 @@ function summarize(
   }
   const headline = [
     topic.label + " — " + verdict + " (" + passed + "/" + evidence.length + " checks passed)" +
-      (verdict === "verified" ? "" : " · " + reason()),
+    (verdict === "verified" ? "" : " · " + reason()),
     ...conflicts.map((group) =>
       "Identity missing or different for " + group.map((id) => sources.get(id)!.label).join(", ")
     ),
