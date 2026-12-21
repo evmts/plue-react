@@ -31,7 +31,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-375 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+376 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -137,6 +137,7 @@ a sanitized failure message when one is available.
 
 ### 📦 Other changes
 
+- **test(repo-targets):** compare Windows declaration, export and jj paths consistently ([da1e016652](https://github.com/smithersai/smithers/commit/da1e016652e95b797e907b4d55d0acab3cb60ca8))
 - **test(smithers-state):** model run ownership, write outcomes and offline handoffs in Lean ([fb1d6c4a7d](https://github.com/smithersai/smithers/commit/fb1d6c4a7dffbfc49c626f14bea1c0c8177ef4c7))
 - **style(patterns-site):** group live setup prompts and remove empty selectors ([010b99435a](https://github.com/smithersai/smithers/commit/010b99435a0990ab0eb42e15c59b9ecce0301745))
 - **test(repo-targets):** use native Windows paths for coverage and contract fixtures ([e6207e294a](https://github.com/smithersai/smithers/commit/e6207e294aa7c4304ffe76c4eee81677df5ecb3b))
