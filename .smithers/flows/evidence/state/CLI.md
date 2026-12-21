@@ -257,6 +257,13 @@ its topic, headline, verdict, identity conflicts and required IDs. Look up
 those IDs in the shared `evidence` array. An overview has no combined verdict.
 A successful preview cannot approve a stable release.
 
+Each decision line names up to two failed or incomplete checks, with fresh
+failures first. If every check passed individually but their evidence cannot
+be matched, the line names the first check without an identifier or a pair that
+disagrees. For example, a build can pass on an earlier revision while main
+has moved. Read the decision's `conflicts` and the shared `evidence` before acting.
+Use the structured fields for automation. The headline is written for people.
+
 Only the host defines overviews. Each can name two to eight distinct ordinary
 topics in this scope with up to 40 distinct sources in total. There are at most
 64 questions including overviews.

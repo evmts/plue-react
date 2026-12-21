@@ -823,6 +823,48 @@ test('an overview shares one read and timestamp, with independent decisions and 
   assert.equal(reads, 1)
 })
 
+test('a short answer explains unresolved comparisons and prioritizes fresh failures over gaps', async () => {
+  const build = source('build', { ...pass(), subject: 'revision-one' })
+  const main = source('main', { ...pass(), subject: 'revision-two' })
+  const missing = source('test')
+  const unknown = source('pending', { ...pass(), status: 'pending' })
+  const failed = source('failed', { ...pass(), status: 'fail' })
+  const reader = createReader({
+    now, sources: [build, main, missing, unknown, failed],
+    topics: {
+      versions: { label: 'Versions', required: ['build', 'main'], match: [['build', 'main']] },
+      subject: { label: 'Subject', required: ['build', 'main', 'test'], match: [['build', 'main', 'test']] },
+      incomplete: { label: 'Incomplete', required: ['pending', 'build'] },
+      service: { label: 'Service', required: ['pending', 'build', 'failed'], match: [['build', 'pending']] },
+      green: { label: 'Green', required: ['main'] }
+    },
+    overviews: { launch: { label: 'Launch', topics: ['versions', 'subject', 'incomplete', 'service', 'green'] } }
+  })
+  const data = await answer(reader, true, 'launch')
+  assert.deepEqual(data.headline.split('\n'), [
+    'Launch',
+    'Versions — unknown (2/2 checks passed) · BUILD and MAIN report different identifiers',
+    'Subject — unknown (3/3 checks passed) · TEST has no identifier',
+    'Incomplete — unknown (1/2 checks passed) · PENDING [pending]',
+    'Service — blocked (1/3 checks passed) · FAILED [fail], PENDING [pending]',
+    'Green — verified (1/1 checks passed)'
+  ])
+  for (const decision of data.decisions) {
+    const single = await answer(reader, false, decision.topic)
+    assert.equal(single.headline, decision.headline)
+    assert.ok(data.headline.includes(single.headline.split('\n')[0]))
+  }
+  assert.doesNotMatch(data.headline, /revision-one|revision-two/)
+  const late = source('late', { ...pass(), at: epoch - 100, subject: 'old' })
+  const many = await answer(createReader(options([unknown, failed, late, build])))
+  assert.equal(many.headline.split('\n')[0],
+    'Release — blocked (1/4 checks passed) · FAILED [fail], PENDING [pending] (+1 more)')
+  assert.match(many.headline, /LATE \[stale\]/)
+  const copy = source('copy', { ...pass(), subject: 'revision-one' })
+  const three = await answer(createReader(options([build, copy, main], [['build', 'copy', 'main']])))
+  assert.match(three.headline.split('\n')[0], /BUILD and MAIN report different identifiers/)
+})
+
 test('overviews cannot introduce an unknown topic, nested question, duplicate, collision or unbounded reads', () => {
   const base = { ...options([source('a')]), topics: {
     first: { label: 'First', required: ['a'] }, second: { label: 'Second', required: ['a'] }

@@ -188,12 +188,30 @@ function summarize(
   const gaps = evidence.filter((item) => item.status !== "pass" && item.status !== "fail")
   const verdict = failures.length ? "blocked" : conflicts.length || gaps.length ? "unknown" : "verified"
   const passed = evidence.length - failures.length - gaps.length
+  // Overviews include only the first line. Explain why successful checks can
+  // still be insufficient, without copying raw subjects or old details into it.
+  const problems = [...failures, ...gaps]
+  const reason = () => {
+    if (problems.length) {
+      const labels = problems.slice(0, 2).map((item) => item.label + " [" + item.status + "]")
+      return labels.join(", ") + (problems.length > 2 ? " (+" + (problems.length - 2) + " more)" : "")
+    }
+    const group = conflicts[0]
+    if (!group) return ""
+    const subject = (id: string) => observations.get(id)?.receipt?.subject
+    const missing = group.find((id) => !subject(id))
+    if (missing) return sources.get(missing)!.label + " has no identifier"
+    const first = group[0]!
+    const other = group.find((id) => subject(id) !== subject(first))!
+    return sources.get(first)!.label + " and " + sources.get(other)!.label + " report different identifiers"
+  }
   const headline = [
-    topic.label + " — " + verdict + " (" + passed + "/" + evidence.length + " checks passed)",
+    topic.label + " — " + verdict + " (" + passed + "/" + evidence.length + " checks passed)" +
+      (verdict === "verified" ? "" : " · " + reason()),
     ...conflicts.map((group) =>
       "Identity missing or different for " + group.map((id) => sources.get(id)!.label).join(", ")
     ),
-    ...[...failures, ...gaps].map((item) => item.label + " [" + item.status + "] " + item.detail)
+    ...problems.map((item) => item.label + " [" + item.status + "] " + item.detail)
   ].join("\n")
   return { headline, verdict, asOf: new Date(now).toISOString(), conflicts, evidence }
 }
