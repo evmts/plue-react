@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-507 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+508 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -188,6 +188,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **ci:** skip Zig build warmup for native and replay suites ([64faa367a4](https://github.com/smithersai/smithers/commit/64faa367a40a57edabd8050c713a2855689093dd))
 - **ci:** wake finished step timers and defer compiler setup in checkout builds ([423c702824](https://github.com/smithersai/smithers/commit/423c7028243b65af9fbfd1a50d3b360ff20f6b56))
 - **cli:** load only the requested environment commands for profile operations ([9586fd4064](https://github.com/smithersai/smithers/commit/9586fd40646226e603292988c1bbb4c2ad387606))
 - **ci:** prepare dprint before planning and sync the target index ([61c6016988](https://github.com/smithersai/smithers/commit/61c6016988c5cc29ea4a80908e3018df7b02fc2f))
