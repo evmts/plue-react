@@ -37,7 +37,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-450 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+451 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -163,6 +163,7 @@ a sanitized failure message when one is available.
 
 ### 📝 Documentation
 
+- **agent:** document launch estimates, schedule monitoring and side questions ([ff62d3efbf](https://github.com/smithersai/smithers/commit/ff62d3efbf28ee65c084dd06f0b2e7328a0622bf))
 - **cli:** document run diagnosis exports and refresh the API baseline ([92af3570df](https://github.com/smithersai/smithers/commit/92af3570df40e558197b344de0ca37920d1df123))
 - **agent:** map the estimation guide and format its CLI integration ([39f62ca404](https://github.com/smithersai/smithers/commit/39f62ca40483721fb85f0c9f9709373c87580d38))
 - **evidence:** test the standalone starter and explain upgrade and rollback ([ca4b2bac2e](https://github.com/smithersai/smithers/commit/ca4b2bac2e1dd38cb86c5fbeceb4def326b302d2))
