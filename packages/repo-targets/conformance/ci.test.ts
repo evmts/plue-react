@@ -440,10 +440,14 @@ describe("ci conformance", () => {
   })
 
   const assertCiCommands = (steps: ReadonlyArray<CiStep>) => {
+    const probe = "Prepare dprint executable"
     for (const step of steps) {
+      // The generator resolves dprint before the graph fingerprints installed files.
+      if (step.name === probe) assert.equal(step.run, "cd 'packages/ci' && ./node_modules/.bin/dprint --version")
       if (step.run?.includes("\n")) assert.doesNotMatch(step.run, /\bsmthrs\b|\bsmithers-build\b/)
     }
     const commands = steps
+      .filter((step) => step.name !== probe)
       .flatMap((step) => step.run === undefined || step.run.includes("\n") ? [] : [step.run])
     assert.ok(commands.length > 0)
     const derived = [
@@ -458,6 +462,17 @@ describe("ci conformance", () => {
 
   it("keeps every CI step a target invocation, never a hand-written command", () => {
     assertCiCommands(Object.values(readCi().jobs).flatMap((job) => job.steps))
+  })
+
+  it("allows only the generated dprint version probe during setup", () => {
+    const install = { run: "pnpm install --frozen-lockfile --ignore-scripts" }
+    const name = "Prepare dprint executable"
+    const run = "cd 'packages/ci' && ./node_modules/.bin/dprint --version"
+    assertCiCommands([install, { name, run }])
+    assert.throws(() => assertCiCommands([install, { run }]))
+    assert.throws(() => assertCiCommands([install, { name, run: run.replace("--version", "check") }]))
+    assert.throws(() => assertCiCommands([install, { name, run: run + " && echo extra" }]))
+    assert.throws(() => assertCiCommands([install, { name, run: run + "\necho extra" }]))
   })
 
   it("rejects target commands hidden inside multi-line setup steps", () => {
