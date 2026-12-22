@@ -44,10 +44,12 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-524 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+526 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **flows:** measure full first-attempt CI time including queue waits ([4f4b37dfe9](https://github.com/smithersai/smithers/commit/4f4b37dfe962ff2fe82bb8848d1d06b8bad1a2ed))
+- **flows:** build and render three marketing video patterns locally ([0f927e7141](https://github.com/smithersai/smithers/commit/0f927e71419413608779873a86e908964b553b1b))
 - **flows:** run five engineering patterns with verified decision gates ([0e75af9e72](https://github.com/smithersai/smithers/commit/0e75af9e72cf56fb86e4b677e4b801fde8d2c030))
 - **observability:** identify repeated successful work across CI shards ([039b99cdf0](https://github.com/smithersai/smithers/commit/039b99cdf0df90813b8befd7f82bffb25e13d400))
 - **observability:** summarize cache reuse and delays across workspace shards ([fb849668ec](https://github.com/smithersai/smithers/commit/fb849668ec1f6d8b2d37a802bcacbf9269ade0bd))
