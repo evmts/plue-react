@@ -370,6 +370,8 @@ const moduleCandidates = (resolved: string): ReadonlyArray<string> => {
 }
 
 interface StaticScan {
+  /** Lexical imports already read during this scan. Never shared between loads. */
+  readonly specifiers: ReadonlyMap<string, ReadonlyArray<string>>
   /** module file -> imported module files, over the whole scanned closure */
   readonly edges: ReadonlyMap<string, ReadonlyArray<string>>
   /** Every scanned module file — declaration files plus helpers — sorted. */
@@ -417,34 +419,38 @@ const resolveImport = (specifier: string, parentURL: string): string | undefined
  */
 const scanNamedImports = async (
   root: string,
-  files: ReadonlyArray<string>
+  scan: StaticScan
 ): Promise<{ readonly files: ReadonlyArray<string>; readonly roots: ReadonlyArray<string> }> => {
-  const texts = new Map<string, Promise<string | undefined>>()
-  const read = (file: string): Promise<string | undefined> => {
-    let text = texts.get(file)
-    if (text === undefined) {
+  // The relative walk already read and lexed the declaration files. Keep
+  // only imports, and share an in-flight read when two modules reach a helper.
+  const pending = new Map<string, Promise<ReadonlyArray<string> | undefined>>()
+  const read = (file: string): Promise<ReadonlyArray<string> | undefined> => {
+    const scanned = scan.specifiers.get(file)
+    if (scanned !== undefined) return Promise.resolve(scanned)
+    let imports = pending.get(file)
+    if (imports === undefined) {
       // An unreadable module stays a recorded path; only its imports go unseen.
-      text = SafeFs.readText(NodePath.join(root, file), { root, what: file, maximumBytes: SafeFs.maximumTextBytes })
+      imports = SafeFs.readText(NodePath.join(root, file), { root, what: file, maximumBytes: SafeFs.maximumTextBytes })
         .catch(() => undefined)
-      texts.set(file, text)
+        .then((text) => text === undefined ? undefined : importSpecifiers(text))
+      pending.set(file, imports)
     }
-    return text
+    return imports
   }
-  const known = new Set(files)
+  const known = new Set(scan.files)
   const found = new Set<string>()
   const roots = new Set<string>()
-  const queue = [...files]
+  const queue = [...scan.files]
   const reach = (file: string) => {
     if (known.has(file)) return
     known.add(file)
     found.add(file)
     queue.push(file)
   }
-  while (queue.length > 0) {
-    const file = queue.shift()!
-    const text = await read(file)
-    if (text === undefined) continue
-    for (const specifier of importSpecifiers(text)) {
+  const visit = async (file: string): Promise<void> => {
+    const imports = await read(file)
+    if (imports === undefined) return
+    for (const specifier of imports) {
       if (specifier.startsWith("./") || specifier.startsWith("../")) {
         const resolved = resolveRelative(file, specifier)
         if (resolved.startsWith("../") || NodePath.isAbsolute(resolved)) continue
@@ -473,6 +479,13 @@ const scanNamedImports = async (
       }
     }
   }
+  // This walk only accumulates sets. Keep candidate resolution ordered
+  // within each import, but overlap independent files under the digest bound.
+  for (let next = 0; next < queue.length;) {
+    const batch = queue.slice(next, next + 16)
+    next += batch.length
+    await Promise.all(batch.map(visit))
+  }
   return { files: [...found].sort(byCodeUnit), roots: [...roots].sort(byCodeUnit) }
 }
 
@@ -499,6 +512,7 @@ const scanImports = async (discovery: Discovery): Promise<StaticScan> => {
   for (const file of discovery.packageFiles) foldedPackages.set(file.toLowerCase(), file)
   const edges = new Map<string, ReadonlyArray<string>>()
   const scanned = new Set<string>()
+  const specifiers = new Map<string, ReadonlyArray<string>>()
   const texts = new Map<string, string | undefined>()
   const readModule = async (file: string): Promise<string | undefined> => {
     if (texts.has(file)) return texts.get(file)
@@ -529,7 +543,9 @@ const scanImports = async (discovery: Discovery): Promise<StaticScan> => {
         continue
       }
       const found: Array<string> = []
-      for (const specifier of importSpecifiers(text)) {
+      const imports = importSpecifiers(text)
+      specifiers.set(file, imports)
+      for (const specifier of imports) {
         if (!specifier.startsWith("./") && !specifier.startsWith("../")) continue
         const resolved = resolveRelative(file, specifier)
         if (resolved.startsWith("../") || NodePath.isAbsolute(resolved)) {
@@ -584,7 +600,7 @@ const scanImports = async (discovery: Discovery): Promise<StaticScan> => {
     await scanPass([discovery.factoryFile], { contained: true, workspaceOneWay: false })
     checkFactoryImports(discovery, edges)
   }
-  return { edges, files: [...scanned].sort(byCodeUnit) }
+  return { edges, specifiers, files: [...scanned].sort(byCodeUnit) }
 }
 
 /**
@@ -851,7 +867,7 @@ export const load = async (discovery: Discovery): Promise<LoadedGraph> => {
   const scan = await scanImports(discovery)
   checkCycles(scan, discovery.packageFiles)
   assertDeclarationDependencies(declarationPaths(discovery, scan.files), { bootstrap: true })
-  const named = await scanNamedImports(discovery.root, scan.files)
+  const named = await scanNamedImports(discovery.root, scan)
   const modules = [...scan.files, ...named.files].sort(byCodeUnit)
   const digest = await graphDigest(discovery, modules)
   const key = `${discovery.root}\0${digest}\0${JSON.stringify(named.roots)}`
@@ -1000,7 +1016,7 @@ export const probeCacheDirectory = async (root: string, workspaceFile: string): 
       directories: 0
     }
     const scan = await scanImports(discovery)
-    const named = await scanNamedImports(discovery.root, scan.files)
+    const named = await scanNamedImports(discovery.root, scan)
     const digest = await graphDigest(discovery, [...scan.files, ...named.files])
     const existing = probes.get(key)
     if (existing?.digest === digest) return existing.directory

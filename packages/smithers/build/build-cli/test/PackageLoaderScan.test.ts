@@ -205,6 +205,38 @@ export type Lib = string
     expect(graph.moduleRoots).toEqual(["packages/lib", "packages/locked"])
   })
 
+  it("drains a growing import queue and rechecks shared helpers on the next load", async () => {
+    const names = Array.from({ length: 19 }, (_, i) => "p" + i)
+    const root = await fixture(
+      names.map((name) => `import type { T as ${name} } from "@fixture/${name}"\n`).join("") + validPackage
+    )
+    // Many imports converge on one file. Only the last package reaches the
+    // second hop, which must still be visited after a short final batch.
+    for (const name of names) {
+      await workspacePackage(root, name, {
+        "index.ts": `export type { T } from "../shared.ts"\n` +
+          (name === names.at(-1) ? `import type { Tail } from "./tail.ts"\n` : ""),
+        "tail.ts": "export type Tail = number\n"
+      })
+    }
+    await write(root, "packages/shared.ts", "export type T = string\n")
+    const modules = [
+      "PACKAGE.ts",
+      "WORKSPACE.ts",
+      "packages/shared.ts",
+      "packages/p18/tail.ts",
+      ...names.map((name) => "packages/" + name + "/index.ts")
+    ]
+    const first = await loaded(root)
+    expect(first.modules).toEqual(modules.sort())
+    expect(first.moduleRoots).toEqual(names.map((name) => "packages/" + name).sort())
+    await write(root, "packages/shared.ts", `export type { T } from "./changed.ts"\n`)
+    await write(root, "packages/changed.ts", "export type T = number\n")
+    const second = await loaded(root)
+    expect(second).not.toBe(first)
+    expect(second.modules).toEqual([...modules, "packages/changed.ts"].sort())
+  })
+
   it("passes unrelated resolutions through while it probes, and skips a resolved file that does not exist", async () => {
     const root = await fixture(`import type { Lib } from "@fixture/alias"
 import type { Ghost } from "@fixture/ghost"
