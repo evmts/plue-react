@@ -5,17 +5,26 @@ import { fileURLToPath } from "node:url"
 import { expect, it } from "vitest"
 
 const root = fileURLToPath(new URL("../", import.meta.url))
-// The tests lint text that differs from the file on disk at the same path.
-// With `CI=true`, typescript-estree infers a single run and parses the file on
-// disk instead of that text, so the inference is turned off here.
+const ruleId = "coverage/no-new-ignores"
+// These probes change the text at a real path. Parse that text directly,
+// without loading a TypeScript project or resolving every import on each edit.
+// Keep the real ESLint config so disabling the rule also fails the probes.
 const eslint = new ESLint({
   cwd: root,
-  overrideConfig: { languageOptions: { parserOptions: { disallowAutomaticSingleRunInference: true } } }
+  ruleFilter: (rule) => rule.ruleId === ruleId,
+  overrideConfig: { languageOptions: { parserOptions: { project: false } } }
 })
-const ruleId = "coverage/no-new-ignores"
-const violations = async (source: string, path = "src/WorkspaceSandbox.ts") =>
-  (await eslint.lintText(source, { filePath: join(root, path) }))
-    .flatMap((result) => result.messages.filter((message) => message.ruleId === ruleId))
+const violations = async (source: string, path = "src/WorkspaceSandbox.ts") => {
+  const results = await eslint.lintText(source, { filePath: join(root, path) })
+  expect(results).toHaveLength(1)
+  const messages = results[0]!.messages
+  // Parse errors and ignored files must never look like a clean result.
+  for (const message of messages) {
+    expect(message.ruleId).toBe(ruleId)
+    expect(message.severity).toBe(2)
+  }
+  return messages
+}
 
 it.each([
   "/* v8 ignore next */",
