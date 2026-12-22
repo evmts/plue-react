@@ -204,6 +204,10 @@ export interface Services<E, R> extends Dispatch.Services<E, R> {
   readonly store: Layer.Layer<TriggerStore.TriggerStore, unknown, R>
   /** Stops a run's execution, as Stop does: an `overlap: "supersede"` schedule's predecessor. */
   readonly cancel: (executionId: string) => void!unknown
+  /** Repositories admitted for manual-only runs (`REPO_FLOWS_MANUAL_REPOSITORIES`); scoped schedules require this. */
+  readonly manualRepositories?: ReadonlySet<string>
+  /** Exact trigger ids admitted for schedule-only runs (decision 0189, `REPO_FLOWS_SCHEDULES`). Default empty. */
+  readonly schedules?: ReadonlySet<string>
 }
 
 /** A trigger's declaration, without what the store adds: what registering it again writes. */
@@ -247,7 +251,13 @@ export const runner = <E, R>(services: Services<E, R>): Scheduler.RunnerService!
       const { repo, flow, defaultBranch, cron } = scheduled.value
       const executionId = runExecutionId(flow, occurrence.value.triggerId, occurrence.value.stamp)
       const fields = { repo, flow, executionId }
-      if (!services.repositories.has(repo.toLowerCase())) {
+      const repoLower = repo.toLowerCase()
+      const fullyAdmitted = services.repositories.has(repoLower)
+      const scopedSchedule = !fullyAdmitted &&
+        services.manualRepositories?.has(repoLower) === true &&
+        services.schedules?.has(occurrence.value.triggerId) === true &&
+        triggerId(repo, scheduled.value) === occurrence.value.triggerId
+      if (!fullyAdmitted && !scopedSchedule) {
         try record("not_allowed", fields)
         throw runnerError("The repository's flows aren't allowed")
       }
@@ -265,7 +275,7 @@ export const runner = <E, R>(services: Services<E, R>): Scheduler.RunnerService!
       }
       const ref = `refs/heads/${defaultBranch}`
       const payload: RepoFlow.RunRequest = {
-        run: executionId, repo, flow, sha: sha.value, ref, event: "schedule", secrets: true, input: { schedule: cron },
+        run: executionId, repo, flow, sha: sha.value, ref, event: "schedule", secrets: !scopedSchedule, input: { schedule: cron },
       }
       const sql = try SqlClient.SqlClient
       try sql.withTransaction(RepoRuns.record({
@@ -317,19 +327,26 @@ export const steps = <E, R>(services: Services<E, R>) => {
     effect {
       const repo = request.repo.toLowerCase()
       const none = { registered: 0, unchanged: 0, disabled: 0, refused: 0 }
-      if (!services.repositories.has(repo)) return { outcome: "not_allowed", ...none } satisfies Registered
+      const fullyAdmitted = services.repositories.has(repo)
+      const scopedIds = services.schedules
+      const hasScopedTriggers = !fullyAdmitted &&
+        services.manualRepositories?.has(repo) === true &&
+        scopedIds !== undefined && scopedIds.size > 0 &&
+        Array.from(scopedIds).some((id) => id.startsWith(`${repo}#`))
+      if (!fullyAdmitted && !hasScopedTriggers) return { outcome: "not_allowed", ...none } satisfies Registered
       const app = try Dispatch.asApp(services, request.repo)
       if (Option.isNone(app)) return { outcome: "unreadable", ...none } satisfies Registered
       const manifest = try app.value.read(Triggers.MANIFEST_PATH, request.defaultBranch)
       const rows = Option.isSome(manifest) ? try sync(() => Triggers.schedulesOf(manifest.value)) : []
-      // As a push's: a flow is active once its entry point is on the default branch.
+      // Schedule-only: filter to exact trigger ids before reading active flows (decision 0189).
+      const candidateRows = fullyAdmitted ? rows : rows.filter((row) => scopedIds?.has(triggerId(repo, row)) === true)
       const active = new Set<string>()
-      for (const flow of new Set(rows.map((row) => row.flow))) {
+      for (const flow of new Set(candidateRows.map((row) => row.flow))) {
         if (Option.isSome(try app.value.workflow(flow, request.defaultBranch))) active.add(flow)
       }
       const wanted = new Map<string, Trigger.Trigger>()
       let refused = 0
-      for (const row of rows) {
+      for (const row of candidateRows) {
         const id = triggerId(repo, row)
         if (!active.has(row.flow) || wanted.has(id)) continue
         const input: ScheduledRun = {

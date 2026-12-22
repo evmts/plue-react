@@ -4,7 +4,7 @@
 // besides GitHub. Steps run on the test clock; the flows run on the Node host's engine.
 import { TestSchemas } from "@smthrs/database"
 import { TriggerError, TriggerStore } from "@smthrs/triggers"
-import { Effect, Exit, Layer, Logger, Metric, Option, Result } from "effect"
+import { ConfigProvider, Effect, Exit, Layer, Logger, Metric, Option, Result } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 import { afterAll, beforeEach, describe, expect, test } from "vitest"
@@ -17,7 +17,7 @@ import { type ScriptedGitHub, scriptedGitHub } from "../github/test/scriptedGitH
 import { runFlow } from "../test/flowHost.ts"
 import { testFile, uuid } from "../test/harness.ts"
 import * as Cron from "./Cron.vibe"
-import type * as Dispatch from "./Dispatch.vibe"
+import * as Dispatch from "./Dispatch.vibe"
 
 const runtime = testFile("ci_cron")
 beforeEach(async () => {
@@ -591,5 +591,237 @@ describe("on the execution host", { timeout: 120_000 }, () => {
       payload: expect.objectContaining({ repo: REPO, flow: "every", sha: head, event: "schedule", input: { schedule: "* * * * *" } }),
     })])
     expect((await runRows()).map((row) => [row.flow, row.event])).toEqual([["every", "schedule"]])
+  })
+})
+
+describe("REPO_FLOWS_SCHEDULES (decision 0189)", { timeout: 60_000 }, () => {
+  const SCOPED_EVERY = `acme/widgets#every#* * * * *#`
+
+  // The most recent past Monday 14:59 UTC: one minute before a "0 15 * * 1" / UTC occurrence.
+  const MONDAY_T0 = (() => {
+    const d = new Date()
+    const offset = ((d.getUTCDay() + 6) % 7) || 7
+    d.setUTCDate(d.getUTCDate() - offset)
+    d.setUTCHours(14, 59, 0, 0)
+    return d.getTime()
+  })()
+
+  const scopedScheduled = async (
+    github: ScriptedGitHub,
+    options: {
+      readonly repositories?: ReadonlySet<string>
+      readonly manualRepositories?: ReadonlySet<string>
+      readonly schedules?: ReadonlySet<string>
+    } = {},
+  ) => {
+    const { services } = await githubServices(runtime, github)
+    const fresh = await freshStore()
+    const starts: Array<Started> = []
+    const cancels: Array<string> = []
+    const value: Cron.Services<unknown, never> = {
+      ...services,
+      repositories: options.repositories ?? new Set(),
+      manualRepositories: options.manualRepositories ?? new Set([REPO]),
+      schedules: options.schedules ?? new Set([SCOPED_EVERY]),
+      store: fresh.store,
+      start: (flow, started) => Effect.sync(() => void starts.push({ flow: flow._tag, ...started })),
+      cancel: (executionId) => Effect.sync(() => void cancels.push(executionId)),
+    }
+    return { services: value, starts, cancels, schema: fresh.schema }
+  }
+
+  test("register admits only the exact trigger id from REPO_FLOWS_SCHEDULES when the repo is not fully admitted", async () => {
+    const github = scriptedGitHub(REPOSITORY.owner, REPOSITORY.name)
+    github.push("main", {
+      ".smithers/factory.json": manifest([
+        { on: "cron", flow: "every", cron: "* * * * *" },
+        { on: "cron", flow: "nightly", cron: "0 3 * * *" },
+      ]),
+      ".smithers/flows/every/flow.ts": FLOW,
+      ".smithers/flows/nightly/flow.ts": FLOW,
+    })
+    const { services } = await scopedScheduled(github)
+    const result = await at(T0, Cron.steps(services).register({ request: request() }))
+    expect(result).toEqual(Result.succeed({ outcome: "registered", registered: 1, unchanged: 0, disabled: 0, refused: 0 }))
+    const triggers = await stored(services.store)
+    expect(triggers.map((t) => t.id)).toEqual([SCOPED_EVERY])
+  })
+
+  test("register with a fully admitted repo still registers all triggers (existing behavior preserved)", async () => {
+    const github = scriptedGitHub(REPOSITORY.owner, REPOSITORY.name)
+    github.push("main", {
+      ".smithers/factory.json": manifest([
+        { on: "cron", flow: "every", cron: "* * * * *" },
+        { on: "cron", flow: "nightly", cron: "0 3 * * *" },
+      ]),
+      ".smithers/flows/every/flow.ts": FLOW,
+      ".smithers/flows/nightly/flow.ts": FLOW,
+    })
+    const { services } = await scopedScheduled(github, {
+      repositories: new Set([REPO]),
+      schedules: new Set([SCOPED_EVERY]),
+    })
+    const result = await at(T0, Cron.steps(services).register({ request: request() }))
+    expect(result).toEqual(Result.succeed({ outcome: "registered", registered: 2, unchanged: 0, disabled: 0, refused: 0 }))
+  })
+
+  test("fire starts the scoped trigger without secrets", async () => {
+    const github = scriptedGitHub(REPOSITORY.owner, REPOSITORY.name)
+    declared(github, [{ flow: "every", cron: "* * * * *" }])
+    const { services, starts } = await scopedScheduled(github)
+    const steps = Cron.steps(services)
+    await at(T0, steps.register({ request: request() }))
+    await at(T0 + 61_000, steps.fire({ from: T0 + MINUTE, since: T0 }))
+    expect(starts).toHaveLength(1)
+    expect(starts[0]!.flow).toBe("repo/Run")
+    const payload = starts[0]!.payload as { readonly secrets: boolean; readonly event: string }
+    expect(payload.secrets).toBe(false)
+    expect(payload.event).toBe("schedule")
+  })
+
+  test("fire for a fully admitted repo still carries secrets (existing behavior preserved)", async () => {
+    const github = scriptedGitHub(REPOSITORY.owner, REPOSITORY.name)
+    declared(github, [{ flow: "every", cron: "* * * * *" }])
+    const { services, starts } = await scopedScheduled(github, {
+      repositories: new Set([REPO]),
+      schedules: new Set([SCOPED_EVERY]),
+    })
+    const steps = Cron.steps(services)
+    await at(T0, steps.register({ request: request() }))
+    await at(T0 + 61_000, steps.fire({ from: T0 + MINUTE, since: T0 }))
+    expect(starts).toHaveLength(1)
+    const payload = starts[0]!.payload as { readonly secrets: boolean }
+    expect(payload.secrets).toBe(true)
+  })
+
+  test("full tuple with timezone: register and fire acme/widgets#dependency-updates#0 15 * * 1#UTC", async () => {
+    const TUPLE = "acme/widgets#dependency-updates#0 15 * * 1#UTC"
+    const schedulesFromConfig = await runtime.runPromise(Dispatch.schedules.pipe(
+      Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown({
+        REPO_FLOWS_SCHEDULES: JSON.stringify([TUPLE]),
+      })),
+    ))
+    expect(schedulesFromConfig).toEqual(new Set([TUPLE]))
+    const github = scriptedGitHub(REPOSITORY.owner, REPOSITORY.name)
+    const head = github.push("main", {
+      ".smithers/factory.json": manifest([{ on: "cron", flow: "dependency-updates", cron: "0 15 * * 1", timezone: "UTC" }]),
+      ".smithers/flows/dependency-updates/flow.ts": FLOW,
+    })
+    const { services, starts } = await scopedScheduled(github, {
+      schedules: schedulesFromConfig,
+    })
+    const steps = Cron.steps(services)
+    await at(MONDAY_T0, steps.register({ request: request() }))
+    const triggers = await stored(services.store)
+    expect(triggers).toEqual([expect.objectContaining({ id: TUPLE, enabled: true, timezone: "UTC" })])
+    await at(MONDAY_T0 + 61_000, steps.fire({ from: MONDAY_T0 + MINUTE, since: MONDAY_T0 }))
+    expect(starts).toHaveLength(1)
+    expect(starts[0]!.flow).toBe("repo/Run")
+    const payload = starts[0]!.payload as { readonly secrets: boolean; readonly repo: string; readonly flow: string; readonly sha: string }
+    expect(payload.secrets).toBe(false)
+    expect(payload.repo).toBe(REPO)
+    expect(payload.flow).toBe("dependency-updates")
+    expect(payload.sha).toBe(head)
+  })
+
+  test("scoped schedule without manualRepositories admission is not_allowed", async () => {
+    const github = scriptedGitHub(REPOSITORY.owner, REPOSITORY.name)
+    declared(github, [{ flow: "every", cron: "* * * * *" }])
+    const { services } = await scopedScheduled(github, {
+      manualRepositories: new Set(),
+      schedules: new Set([SCOPED_EVERY]),
+    })
+    const result = await at(T0, Cron.steps(services).register({ request: request() }))
+    expect(result).toEqual(Result.succeed({ outcome: "not_allowed", registered: 0, unchanged: 0, disabled: 0, refused: 0 }))
+  })
+
+  test("revoking manualRepositories prevents fire even when trigger id still in schedules and store", async () => {
+    const github = scriptedGitHub(REPOSITORY.owner, REPOSITORY.name)
+    declared(github, [{ flow: "every", cron: "* * * * *" }])
+    const admitted = await scopedScheduled(github)
+    await at(T0, Cron.steps(admitted.services).register({ request: request() }))
+    expect(await stored(admitted.services.store)).toEqual([expect.objectContaining({ id: SCOPED_EVERY, enabled: true })])
+
+    const revoked = await scopedScheduled(github, {
+      manualRepositories: new Set(),
+      schedules: new Set([SCOPED_EVERY]),
+    })
+    const revokedServices = { ...revoked.services, store: admitted.services.store }
+    await at(T0 + 61_000, Cron.steps(revokedServices).fire({ from: T0 + MINUTE, since: T0 }))
+    expect(revoked.starts).toEqual([])
+    expect(count(Cron.starts, { outcome: "not_allowed" })).toBeGreaterThanOrEqual(1)
+  })
+
+  test("removing a trigger from REPO_FLOWS_SCHEDULES makes register return not_allowed; stale row stays enabled in store but runner refuses", async () => {
+    const github = scriptedGitHub(REPOSITORY.owner, REPOSITORY.name)
+    github.push("main", {
+      ".smithers/factory.json": manifest([{ on: "cron", flow: "every", cron: "* * * * *" }]),
+      ".smithers/flows/every/flow.ts": FLOW,
+    })
+    const admitted = await scopedScheduled(github)
+    await at(T0, Cron.steps(admitted.services).register({ request: request() }))
+    expect(await stored(admitted.services.store)).toEqual([expect.objectContaining({ id: SCOPED_EVERY, enabled: true })])
+
+    const revoked = await scopedScheduled(github, { schedules: new Set() })
+    const revokedServices = { ...revoked.services, store: admitted.services.store }
+    const result = await at(T0, Cron.steps(revokedServices).register({ request: request() }))
+    expect(result).toEqual(Result.succeed({ outcome: "not_allowed", registered: 0, unchanged: 0, disabled: 0, refused: 0 }))
+    // Stale row stays enabled in the store (register returned early).
+    expect(await stored(admitted.services.store)).toEqual([expect.objectContaining({ id: SCOPED_EVERY, enabled: true })])
+    // But the runner independently refuses it.
+    await at(T0 + 61_000, Cron.steps(revokedServices).fire({ from: T0 + MINUTE, since: T0 }))
+    expect(revoked.starts).toEqual([])
+    expect(count(Cron.starts, { outcome: "not_allowed" })).toBeGreaterThanOrEqual(1)
+  })
+
+  test("trigger id mismatch between manifest and config does not register or start", async () => {
+    const github = scriptedGitHub(REPOSITORY.owner, REPOSITORY.name)
+    declared(github, [{ flow: "every", cron: "* * * * *" }])
+    const { services, starts } = await scopedScheduled(github, {
+      schedules: new Set(["acme/widgets#every#* * * * *#FakeZone"]),
+    })
+    const result = await at(T0, Cron.steps(services).register({ request: request() }))
+    // The trigger id from the manifest is acme/widgets#every#* * * * *# (no timezone).
+    // It does not match "acme/widgets#every#* * * * *#FakeZone" so nothing registers.
+    expect(result).toEqual(Result.succeed({ outcome: "registered", registered: 0, unchanged: 0, disabled: 0, refused: 0 }))
+    expect(starts).toEqual([])
+  })
+
+  test("runner refuses when scheduled input's trigger id does not match the occurrence", async () => {
+    const github = scriptedGitHub(REPOSITORY.owner, REPOSITORY.name)
+    declared(github, [{ flow: "every", cron: "* * * * *" }])
+    const { services, starts } = await scopedScheduled(github)
+    const runner = await runtime.runPromise(Cron.runner(services))
+    const mismatchedInput = { repo: REPO, flow: "different", defaultBranch: "main", cron: "* * * * *" }
+    const key = `${SCOPED_EVERY}:${new Date(T0).toISOString()}`
+    const result = await at(T0, runner.start({ flowId: "every", input: mismatchedInput, idempotencyKey: key }))
+    expect(result).toMatchObject({ _tag: "Failure", failure: { code: "runner" } })
+    expect(starts).toEqual([])
+    expect(count(Cron.starts, { outcome: "not_allowed" })).toBeGreaterThanOrEqual(1)
+  })
+
+  test("a repo with no matching trigger ids in REPO_FLOWS_SCHEDULES and no full admission is not_allowed", async () => {
+    const github = scriptedGitHub(REPOSITORY.owner, REPOSITORY.name)
+    github.push("main", {
+      ".smithers/factory.json": manifest([{ on: "cron", flow: "nightly", cron: "0 3 * * *" }]),
+      ".smithers/flows/nightly/flow.ts": FLOW,
+    })
+    const { services } = await scopedScheduled(github, {
+      schedules: new Set(["other/repo#nightly#0 3 * * *#"]),
+    })
+    const result = await at(T0, Cron.steps(services).register({ request: request() }))
+    expect(result).toEqual(Result.succeed({ outcome: "not_allowed", registered: 0, unchanged: 0, disabled: 0, refused: 0 }))
+  })
+
+  test("empty REPO_FLOWS_SCHEDULES does not widen any existing behavior", async () => {
+    const github = scriptedGitHub(REPOSITORY.owner, REPOSITORY.name)
+    declared(github, [{ flow: "every", cron: "* * * * *" }])
+    const { services, starts } = await scopedScheduled(github, {
+      repositories: new Set(),
+      schedules: new Set(),
+    })
+    const result = await at(T0, Cron.steps(services).register({ request: request() }))
+    expect(result).toEqual(Result.succeed({ outcome: "not_allowed", registered: 0, unchanged: 0, disabled: 0, refused: 0 }))
+    expect(starts).toEqual([])
   })
 })

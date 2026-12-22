@@ -82,6 +82,40 @@ export const repositories = repositorySet("REPO_FLOWS_REPOSITORIES")
 /** Additional repositories whose default branch may declare flows for a Member to start by hand. */
 export const manualRepositories = repositorySet("REPO_FLOWS_MANUAL_REPOSITORIES")
 
+/**
+ * `REPO_FLOWS_SCHEDULES`: JSON array of exact trigger ids (`repo#flow#cron#timezone`) that may register and fire even
+ * when their repository is not in `REPO_FLOWS_REPOSITORIES`. The repository must also be in
+ * `REPO_FLOWS_MANUAL_REPOSITORIES`. Default empty. Runs started through this allowlist carry no secrets. Malformed
+ * entries are silently dropped during config parse.
+ */
+export const schedules = Config.String("REPO_FLOWS_SCHEDULES")
+  |> Config.withDefault(%, "")
+  |> Config.map(%, parseSchedules)
+
+const REPO_PATTERN = /^[a-z0-9_.-]+\/[a-z0-9_.-]+$/
+const TIMEZONE_PATTERN = /^([A-Za-z][A-Za-z0-9_+-]*(\/[A-Za-z0-9_+-]+)*)?$/
+
+function parseSchedules(value: string): ReadonlySet<string> {
+  if (value.trim() === "") return new Set()
+  let parsed: unknown
+  try { parsed = JSON.parse(value) } catch { return new Set() }
+  if (!Array.isArray(parsed)) return new Set()
+  const result = new Set<string>()
+  for (const entry of parsed) {
+    if (typeof entry !== "string") continue
+    const parts = entry.split("#")
+    if (parts.length !== 4) continue
+    const [rawRepo, flow, cron, timezone] = parts as [string, string, string, string]
+    const repo = rawRepo.toLowerCase()
+    if (!REPO_PATTERN.test(repo)) continue
+    if (!RepoFlow.FLOW_NAME.test(flow)) continue
+    if (!Triggers.FIVE_FIELDS.test(cron)) continue
+    if (!TIMEZONE_PATTERN.test(timezone)) continue
+    result.add(`${repo}#${flow}#${cron}#${timezone}`)
+  }
+  return result
+}
+
 /** The association GitHub gives a pull request's author who is Member or above: their head may have secrets. */
 export const TRUSTED_ASSOCIATIONS: ReadonlyArray<string> = ["OWNER", "MEMBER", "COLLABORATOR"]
 

@@ -163,6 +163,8 @@ interface ProgramOptions {
   readonly hostedPerHour?: number
   readonly hostedRepositoryAllowed?: (id: string) => boolean
   readonly manualRepositories?: ReadonlySet<string>
+  /** Exact trigger ids admitted for schedule-only runs (decision 0189, `REPO_FLOWS_SCHEDULES`). */
+  readonly schedules?: ReadonlySet<string>
 }
 
 export const live = <E, R>(
@@ -625,7 +627,11 @@ const object = <E, R>(
         const dispatchServices = <GE, GR>(ready: GitHubHost.Ready<GE, GR>) =>
           todoServices(ready) |> Effect.map(%, (services) => ({ ...services, repositories, ...hostedPolicy(ready) }))
         const scheduleServices = <GE, GR>(ready: GitHubHost.Ready<GE, GR>) =>
-          dispatchServices(ready) |> Effect.map(%, (services) => ({ ...services, store: triggerStore }))
+          dispatchServices(ready) |> Effect.map(%, (services) => ({
+            ...services, store: triggerStore,
+            ...(options.repoFlows === true && options.manualRepositories !== undefined && options.manualRepositories.size > 0 ? { manualRepositories: options.manualRepositories } : {}),
+            ...(options.repoFlows === true && options.schedules !== undefined && options.schedules.size > 0 ? { schedules: options.schedules } : {}),
+          }))
         const withGitHub = <ROut, FE, FR>(flows: ExecutionHost.Flows<ROut, FE, FR>) =>
           Option.isSome(github)
             ? hostFor(

@@ -210,12 +210,23 @@ test("the repository projects CI and gate on main and PRs, and only gate on merg
       catchUp: "none",
       maxCatchUp: 0,
     },
+    {
+      on: "cron",
+      flow: "dependency-updates",
+      title: "Weekly Dependency Updates",
+      cron: "0 15 * * 1",
+      timezone: "UTC",
+      overlap: "skip",
+      catchUp: "none",
+      maxCatchUp: 0,
+    },
   ])
   expect(Triggers.manualFlows(triggers)).toEqual([
     { name: "landing-check", title: "Check landing readiness" },
     { name: "gardening", title: "Run Daily Gardening" },
     { name: "docs-freshness", title: "Run Docs Freshness" },
     { name: "canary", title: "Run Always-On Canary" },
+    { name: "dependency-updates", title: "Run Dependency Updates" },
   ])
 })
 

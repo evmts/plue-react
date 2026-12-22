@@ -75,6 +75,7 @@ const SETTINGS: Readonly<Record<string, string>> = {
   REPO_FLOWS_HOSTED_CI_REPOSITORIES: "acme/gadgets",
   REPO_FLOWS_MANUAL_REPOSITORIES: "acme/manual",
   REPO_FLOWS_REPOSITORIES: "acme/automatic",
+  REPO_FLOWS_SCHEDULES: '["acme/manual#dependency-updates#0 15 * * 1#UTC"]',
   TODO_RUNS: "true",
   GATE_IMAGE: `registry.cloudflare.com/account/smithers-gate@sha256:${"a".repeat(64)}`,
   SANDBOX_SECRETS: "true",

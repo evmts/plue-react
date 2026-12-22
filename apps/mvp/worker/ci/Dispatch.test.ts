@@ -300,6 +300,33 @@ test("repository allowlist defaults closed and trims case-insensitive names", as
   expect(await read({ REPO_FLOWS_REPOSITORIES: " Acme/Widgets, other/repo " })).toEqual(new Set(["acme/widgets", "other/repo"]))
 })
 
+test("schedule allowlist defaults empty, rejects malformed ids, lowercases only repo (decision 0189)", async () => {
+  const read = (config: Record<string, string>) => runtime.runPromise(Dispatch.schedules.pipe(
+    Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromUnknown(config)),
+  ))
+  expect(await read({})).toEqual(new Set())
+  expect(await read({ REPO_FLOWS_SCHEDULES: "" })).toEqual(new Set())
+  expect(await read({ REPO_FLOWS_SCHEDULES: "not-json" })).toEqual(new Set())
+  expect(await read({ REPO_FLOWS_SCHEDULES: "[42, null, true]" })).toEqual(new Set())
+  expect(await read({ REPO_FLOWS_SCHEDULES: '["missing-hash"]' })).toEqual(new Set())
+  expect(await read({ REPO_FLOWS_SCHEDULES: '["acme/widgets#dep-updates#0 9 * * 1#Europe/Paris"]' }))
+    .toEqual(new Set(["acme/widgets#dep-updates#0 9 * * 1#Europe/Paris"]))
+  expect(await read({ REPO_FLOWS_SCHEDULES: '["Acme/Widgets#dep-updates#0 9 * * 1#Europe/Paris"]' }))
+    .toEqual(new Set(["acme/widgets#dep-updates#0 9 * * 1#Europe/Paris"]))
+  expect(await read({ REPO_FLOWS_SCHEDULES: '["Acme/Widgets#Dep-Updates#0 9 * * 1#UTC"]' }))
+    .toEqual(new Set())
+  expect(await read({ REPO_FLOWS_SCHEDULES: '["acme/widgets#dep-updates#0,30 9 * * 1#UTC"]' }))
+    .toEqual(new Set(["acme/widgets#dep-updates#0,30 9 * * 1#UTC"]))
+  expect(await read({ REPO_FLOWS_SCHEDULES: '["acme/widgets#dep-updates#0 15 * * 1#UTC#bad"]' }))
+    .toEqual(new Set())
+  expect(await read({ REPO_FLOWS_SCHEDULES: '["acme/widgets#dep-updates#0 15 * * 1# space"]' }))
+    .toEqual(new Set())
+  expect(await read({ REPO_FLOWS_SCHEDULES: '["acme/widgets#dep-updates#0 15 * * 1#*"]' }))
+    .toEqual(new Set())
+  expect(await read({ REPO_FLOWS_SCHEDULES: '["acme/widgets#dep-updates#0 15 * * 1#"]' }))
+    .toEqual(new Set(["acme/widgets#dep-updates#0 15 * * 1#"]))
+})
+
 test("manual-only configuration cannot match or start a webhook", async () => {
   const github = scriptedGitHub(REPOSITORY.owner, REPOSITORY.name)
   const provider = ConfigProvider.fromUnknown({ REPO_FLOWS_MANUAL_REPOSITORIES: " Acme/Widgets, *, invalid " })
