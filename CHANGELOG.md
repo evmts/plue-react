@@ -44,10 +44,11 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-483 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+485 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **flows:** build and review workflows with a connected agent on the live canvas ([b8c0d8ad87](https://github.com/smithersai/smithers/commit/b8c0d8ad8764d1cf3b6633d1f2fb7d79d5eb3a63))
 - **mvp:** allow individual repository schedules without secrets ([81c1a0e067](https://github.com/smithersai/smithers/commit/81c1a0e0671099d3a3c8db6871383916fe926088))
 - **evidence:** link long-running CI jobs alongside failures ([8ad58fd58c](https://github.com/smithersai/smithers/commit/8ad58fd58ce7f8bdb4a761c31715a38a95098e36))
 - **flows:** verify examples and selectively refresh typed evidence ([19e2000e15](https://github.com/smithersai/smithers/commit/19e2000e1569c24fb682f59cdcbf69164bdfe8fd))
@@ -174,6 +175,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **build:** preserve remote cache hits after isolated lookup timeouts ([4696440f7f](https://github.com/smithersai/smithers/commit/4696440f7f2574ccbb04d9d6ac3cf979b57206e7))
 - **ci:** run Linux package tests once in the required workspace graph ([3735b434e7](https://github.com/smithersai/smithers/commit/3735b434e7575a0ac23419e3c51ff4b13c165fd4))
 - **ci:** read inventory metadata from the CLI plan without a second planner ([04263f5681](https://github.com/smithersai/smithers/commit/04263f5681ab17114be02f63526cf600c38a3739))
 - **release:** verify push CI results instead of repeating shared prerelease checks ([cb848268d3](https://github.com/smithersai/smithers/commit/cb848268d3bb5a776ac9485384553f60dc2fc985))
