@@ -251,14 +251,39 @@ function camera() {
   mcpBridge?.notifyState()
 }
 
-let zoomViewport
+let zoomViewport, fitted
+// The area the floating controls leave free. A short phone in landscape has more
+// room between the footer controls, where the flow can use the full height.
+function freeArea() {
+  const w = canvas.clientWidth, h = canvas.clientHeight, gap = 8
+  const origin = canvas.getBoundingClientRect()
+  const boxes = selector => [...canvas.querySelectorAll(selector)].map(el => el.getBoundingClientRect())
+    .filter(box => box.width && box.height)
+    .map(box => ({ left: box.left - origin.left, right: box.right - origin.left, top: box.top - origin.top, bottom: box.bottom - origin.top }))
+  const tools = boxes(".tools > *"), footer = boxes(".zoom, .setup-live, #count")
+  const below = (left, right, least) => Math.max(least, ...tools
+    .filter(box => box.left < right && box.right > left).map(box => box.bottom + gap))
+  const area = (left, right, top, bottom) => ({ left, right, top, bottom,
+    scale: Math.min(1, (right - left) / view.w, (bottom - top) / view.h) })
+  const band = area(8, w - 8, below(0, w, 68), Math.min(h - 64, ...footer.map(box => box.top - gap)))
+  if (band.scale >= .35 || (w >= 580 && h >= 400)) return { ...band, least: .35 }
+  const left = Math.max(8, ...footer.filter(box => box.left < w / 2).map(box => box.right + gap))
+  const right = Math.min(w - 8, ...footer.filter(box => box.left >= w / 2).map(box => box.left - gap))
+  const column = area(left, right, below(left, right, gap), h - gap)
+  const best = column.scale > band.scale ? column : band
+  // Shrink to the zoom limit only when that shows the whole flow.
+  return best.scale >= .25 ? { ...best, least: .25 } : { ...band, least: .35 }
+}
+
 function fit() {
   zoomViewport = undefined
-  const w = canvas.clientWidth, h = canvas.clientHeight
-  scale = Math.max(.35, Math.min(1, (w - 16) / view.w, (h - 132) / view.h))
-  tx = (w - view.w * scale) / 2
-  ty = Math.max(68, (h - view.h * scale) / 2)
+  const { left, right, top, bottom, scale: room, least } = freeArea()
+  scale = Math.max(least, room)
+  const width = view.w * scale, height = view.h * scale
+  tx = (left + right - width) / 2
+  ty = Math.max(top, Math.min(bottom - height, (canvas.clientHeight - height) / 2))
   camera()
+  fitted = world.style.transform
 }
 
 function zoom(value, x = canvas.clientWidth / 2, y = canvas.clientHeight / 2) {
@@ -1520,6 +1545,11 @@ new ResizeObserver(() => {
   if (zoomViewport?.width === canvas.clientWidth && zoomViewport.height === canvas.clientHeight) return
   fit()
 }).observe(canvas)
+// Late fonts can wrap the toolbar without resizing the canvas. Keep a camera
+// that the person or an agent has moved.
+new ResizeObserver(() => {
+  if (world.style.transform === fitted) fit()
+}).observe($(".tools"))
 
 async function openLink() {
   const href = location.href
