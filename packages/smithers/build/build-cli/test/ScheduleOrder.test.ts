@@ -409,6 +409,30 @@ describe("scheduleEffect duration ordering", () => {
     expect(work.started).toEqual(["//:pkg-a:lib", "//:pkg-b:lint", "//:pkg-a:test", "//:pkg-c:lint"])
   })
 
+  it("adds host barriers to declared barriers without selecting new work or bypassing dependencies", async () => {
+    const work = controlledWorkers()
+    const barriers = new Set(["//:snapshot", "//:absent"])
+    const graph = [exclusive("//:own"), target("//:snapshot"), target("//:after", "//:snapshot"), target("//:read")]
+    const done = Effect.runPromise(scheduleEffect(graph, 2, work.runOne, undefined, {
+      exclusiveLabels: barriers,
+      priority: new Map([["//:snapshot", 100]])
+    }))
+    await tick()
+    expect(work.running()).toEqual(["//:read"])
+    barriers.clear()
+    work.settle("//:read")
+    await work.waitForStart("//:own")
+    expect(work.running()).toEqual(["//:own"])
+    work.settle("//:own")
+    await work.waitForStart("//:snapshot")
+    expect(work.running()).toEqual(["//:snapshot"])
+    work.settle("//:snapshot")
+    await work.waitForStart("//:after")
+    work.settle("//:after")
+    await done
+    expect(work.started).toEqual(["//:read", "//:own", "//:snapshot", "//:after"])
+  })
+
   it("preserves exclusive barriers and exclusive queue order regardless of durations or priority", async () => {
     const work = controlledWorkers()
     const graph = [

@@ -82,7 +82,8 @@ export interface TargetReport {
    * What the target's run spent its time on, part by part, where the run
    * timed any: making its machine (`machine`), putting back what earlier
    * steps left (`putBack`), holding stored records against the checkout
-   * (`check`), the command (`step`), reading what the command read
+   * (`check`), waiting for a whole-tree permit after dispatch (`admission`),
+   * the command (`step`), reading what the command read
    * (`reads`), keeping what it left (`keep`) and storing its record
    * (`store`). The rest of `durationMs` is in none of them.
    */
@@ -440,6 +441,12 @@ const validateWorkList = (targets: ReadonlyArray<Planner.PlannedTarget>): Valida
  * @since 1.0.0
  */
 export interface ScheduleOptions {
+  /**
+   * Extra targets that must run alone, for example checks that snapshot
+   * the workspace. These add to the barriers declared by the targets.
+   * A label outside this work list has no effect on selection.
+   */
+  readonly exclusiveLabels?: ReadonlySet<string> | undefined
   readonly priority?: ReadonlyMap<string, number> | undefined
   readonly durations?: ReadonlyMap<string, number> | undefined
   readonly stop?: (() => boolean) | undefined
@@ -515,7 +522,9 @@ export const scheduleEffect = <E, R>(
     const validated = validateWorkList(targets)
     if (!validated.ok) return yield* Effect.fail(new Error(`scheduler refused the work list: ${validated.reason}`))
     const exclusiveLabels = new Set(
-      targets.filter((target) => Target.requiresExclusiveExecution(target.attrs)).map((target) => target.label)
+      targets.filter((target) =>
+        Target.requiresExclusiveExecution(target.attrs) || options?.exclusiveLabels?.has(target.label)
+      ).map((target) => target.label)
     )
     const remaining = new Map<string, number>()
     const ready: Array<string> = []

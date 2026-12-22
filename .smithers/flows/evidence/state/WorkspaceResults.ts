@@ -20,6 +20,8 @@ const reasons = new Map([
  * Missing shards give partial totals. Reject ambiguous or inconsistent receipts.
  * Times overlap across runners. Report the slowest target and maximum planning
  * time separately and count rows including source groups, never a test pass rate.
+ * Failures and confinement retries each include up to four longest examples
+ * with host-approved names and zero-based shard indices for evidence links.
  */
 export function workspaceResults(
   expected: number,
@@ -34,7 +36,15 @@ export function workspaceResults(
     return name && /^[a-zA-Z0-9 ._-]{1,40}$/.test(name) ? name : "target"
   }
   const executions = new Map<string, { name: string; runs: number; ms: number }>()
-  const confinement: Array<{ name: string; ms: number; shard: number }> = []
+  type Sample = { name: string; ms: number; shard: number }
+  const confinement: Array<Sample> = []
+  const failures: Array<Sample> = []
+  // Bound the examples during ingestion. Totals still include every row.
+  const rank = (examples: Array<Sample>, sample: Sample) => {
+    examples.push(sample)
+    examples.sort((a, b) => b.ms - a.ms || a.shard - b.shard || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    if (examples.length > 4) examples.pop()
+  }
   let keysComplete = true
   const seen = new Set<number>()
   const totals = { hit: 0, ran: 0, failed: 0, skipped: 0 }
@@ -66,12 +76,11 @@ export function workspaceResults(
       if (!slowest || row.durationMs > slowest.ms || (row.durationMs === slowest.ms && index < slowest.shard)) {
         slowest = { shard: index, ms: row.durationMs, name: displayName(row.label) }
       }
+      if (status === "failed") rank(failures, { name: displayName(row.label), ms: row.durationMs, shard: index })
       // Aggregate policy counts cannot identify which targets actually retried.
       if (status === "ran" && typeof row.notStored === "string" && reasons.get(row.notStored) === "confinement") {
         retries++
-        confinement.push({ name: displayName(row.label), ms: row.durationMs, shard: index })
-        confinement.sort((a, b) => b.ms - a.ms || a.shard - b.shard || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
-        if (confinement.length > 4) confinement.pop()
+        rank(confinement, { name: displayName(row.label), ms: row.durationMs, shard: index })
       }
       if (status === "ran" && shards.length > 1 && keysComplete) {
         // Older receipts can lack keys. Keep their other evidence, but never
@@ -155,5 +164,5 @@ export function workspaceResults(
       ] :
       [])
   ].join(" · ")
-  return { ...totals, rows, detail, complete: seen.size === expected, slowest, causes, repeated, confinement }
+  return { ...totals, rows, detail, complete: seen.size === expected, slowest, causes, repeated, confinement, failures }
 }

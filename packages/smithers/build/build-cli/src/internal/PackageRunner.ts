@@ -3565,7 +3565,7 @@ const executeWith = (
       Effect.gen(function*() {
         const { outcome, escaped } = yield* inScratch([], (scratch) =>
           Effect.gen(function*() {
-            const spawned = yield* spawnNode(node, scratch)
+            const spawned = yield* timed(node.label, "step", spawnNode(node, scratch))
             if (!spawned.ok) return spawned
             const drift: Array<string> = []
             // The write set is root-relative and lives wherever the generator's
@@ -7501,7 +7501,13 @@ const executeWith = (
           startedTargets.set(label, started)
           if (!node.dependencies.some((dependency) => notGreen.has(dependency))) reporter.targetStarted(label)
         }
-        const settled = yield* inTurn(node, treeGate(takesExclusiveTreePermit(node), settle(node))).pipe(
+        const exclusive = takesExclusiveTreePermit(node)
+        const waiting = exclusive ? performance.now() : undefined
+        const admitted = waiting === undefined ? settle(node) : Effect.suspend(() => {
+          parts.spend(label, "admission", performance.now() - waiting)
+          return settle(node)
+        })
+        const settled = yield* inTurn(node, treeGate(exclusive, admitted)).pipe(
           Effect.onInterrupt(() =>
             Effect.sync(() => {
               if (stoppedBy !== undefined) cancel(node, performance.now() - started, "cancelled")
@@ -7605,7 +7611,12 @@ const executeWith = (
       return yield* Effect.fail(new RecorderStoppedError({ message: "waiting for cached producer outputs" }))
     }
     const order = hostEnvironment["SMITHERS_CI_PRIORITY"]?.split("\n").slice(0, 100) ?? []
+    // A snapshot dispatched beside a long test would occupy a worker while it
+    // waits for the test and prevent later readers from entering TreeGate.
+    // Schedule these as barriers up front. Keep the gate around execution.
+    const exclusiveLabels = new Set(planned.workList.filter(takesExclusiveTreePermit).map((node) => node.label))
     yield* Executor.scheduleEffect(planned.workList, jobs, runOne, options.signal, {
+      exclusiveLabels,
       durations: options.durations,
       priority: new Map(order.map((label, index) => [label, order.length - index])),
       stop: () => stoppedBy !== undefined || brokeOn !== undefined

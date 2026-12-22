@@ -1843,6 +1843,29 @@ test('workspace evidence rejects ambiguous, missing or inconsistent measurements
   ]) assert.equal(workspaceResults(2, [shard(0, invalid)]), undefined)
 })
 
+test('failed targets use bounded, deterministic evidence even on partial runs without keys', () => {
+  const part = (index, labels) => shard(index, {
+    ok: false, counts: { hit: 0, ran: 0, failed: labels.length, skipped: 0 }, notStored: [],
+    results: labels.map(label => ({ status: 'failed', label, durationMs: label === 'private' ? 200 : 100, error: 'secret' }))
+  })
+  const names = new Map([['a', 'Build'], ['b', 'Docs'], ['private', 'secret\nname']])
+  const a = part(0, ['b', 'a'])
+  const b = part(1, ['a', 'private', 'b'])
+  const examples = [
+    { name: 'target', shard: 1, ms: 200 }, { name: 'Build', shard: 0, ms: 100 },
+    { name: 'Docs', shard: 0, ms: 100 }, { name: 'Build', shard: 1, ms: 100 }
+  ]
+  for (const shards of [[a, b], [b, a]]) {
+    const result = workspaceResults(2, shards, names)
+    assert.equal(result.failed, 5)
+    assert.deepEqual(result.failures, examples)
+    assert.deepEqual(result.confinement, [])
+    assert.doesNotMatch(JSON.stringify(result), /private|secret/)
+  }
+  assert.deepEqual(workspaceResults(2, [a], names).failures, examples.slice(1, 3))
+  assert.deepEqual(workspaceResults(2, [shard(1)]).failures, [])
+})
+
 test('workspace failures and skips stay visible even when every shard supplied a report', () => {
   const result = workspaceResults(2, [shard(0), shard(1, {
     ok: false, results: [{ status: 'failed', label: 'secret', durationMs: 75 }, { status: 'skipped', label: 'hidden' }],

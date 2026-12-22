@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Whole-workspace checks now wait in the scheduler while ordinary targets run
+  in parallel. The scheduler accepts additional barriers through
+  `ScheduleOptions.exclusiveLabels`. The execution lock and wildcard selection
+  are unchanged. Whole-tree targets report `parts.ms.admission` after dispatch.
+  Scratch checks also report `parts.ms.step` for the command itself.
+
 - The workspace declaration may be the plain workspace file,
   `.smithers/WORKSPACE.smithers`: a JavaScript module that exports `Workspace`
   and may export `Package`, the root package `//`. Discovery looks for

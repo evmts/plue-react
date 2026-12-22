@@ -108,6 +108,43 @@ const openIndex = async (root: string): Promise<PackageIndex> =>
   PackageIndex.make(await PackageLoader.load(await PackageDiscovery.discover(root)), root)
 
 describe("PackageExec reporter hooks", () => {
+  it("drains ordinary work before dispatching a whole-tree check, even when the check has priority", async () => {
+    const root = await fixture()
+    await write(
+      root,
+      "PACKAGE.ts",
+      `import { Smithers as S } from "@smthrs/targets"
+export const Package = S.Package({ targets: {
+  a: S.Shell.Test({ shell: "true" }),
+  snapshot: S.Shell.Diff({ shell: "true", changes: [] }),
+  z: S.Shell.Test({ shell: "true" })
+} })
+`
+    )
+    const reporter = recorder()
+    const summary = await PackageExec.run({
+      index: await openIndex(root),
+      cacheDirectory: ".flows",
+      verb: "auto",
+      patterns: ["//:a", "//:snapshot", "//:z"],
+      jobs: 2,
+      readCache: false,
+      reporter,
+      environment: { ...process.env, SMITHERS_CI_PRIORITY: "//:a\n//:snapshot\n//:z" }
+    })
+    expect(summary.ok, reporter.events.join("\n")).toBe(true)
+    expect(summary.results).toHaveLength(3)
+    const timing = summary.results.find((row) => row.label === "//:snapshot")?.parts?.ms
+    expect(timing?.["admission"]).toBeGreaterThanOrEqual(0)
+    expect(timing?.["step"]).toBeGreaterThanOrEqual(0)
+    const start = reporter.events.indexOf("started //:snapshot")
+    for (const label of ["//:a", "//:z"]) {
+      const end = reporter.events.indexOf("finished " + label + " ran")
+      expect(end).toBeGreaterThanOrEqual(0)
+      expect(end, reporter.events.join("\n")).toBeLessThan(start)
+    }
+  })
+
   it("streams redacted child output before the target settles", async () => {
     const root = await fixture("printf 'hello private-value\\n'; printf 'error detail\\n' >&2")
     const reporter = recorder()
