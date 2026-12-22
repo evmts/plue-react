@@ -280,6 +280,12 @@ timestamp leaves the label alone. A long-running step alone cannot establish
 that work has stopped. Failure links take priority over timing and counts
 when space is limited.
 
+When you configure `jobs`, an open run can also link up to three running
+jobs, longest first. The elapsed minutes cover each whole job at observation
+time, rounded down. Only reviewed names on the first page with valid UTC start
+times qualify. Existing failure, required-job and sibling links keep their
+places. Missing links do not establish an empty queue or a stalled job.
+
 Match its full SHA to your independent branch source. A dispatch SHA alone
 cannot identify an artifact built from a different checkout.
 

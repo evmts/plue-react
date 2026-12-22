@@ -257,7 +257,7 @@ const otherResults = ["cancelled", "skipped", "stale", "neutral"]
 
 // Only display a canonical GitHub UTC timestamp. Missing or future times
 // leave the state visible without inventing a duration or exposing raw text.
-function stepStart(value: unknown, at: number): number | undefined {
+function workflowTime(value: unknown, at: number): number | undefined {
   if (typeof value !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(value)) return
   const time = Date.parse(value)
   if (time <= at && new Date(time).toISOString() === value.slice(0, -1) + ".000Z") return time
@@ -328,6 +328,7 @@ function jobSummary(
   const failedSteps = new Map<number, string>()
   const activeSteps = new Map<number, string>()
   const oldest = new Map<string, number>()
+  const timedJobs: Array<{ id: number; name: string; start: number }> = []
   const openFailures = new Set<number>()
   const reviewedNames = new Map<number, string>()
   const matrix = new Map<number, string>()
@@ -351,8 +352,12 @@ function jobSummary(
     } else if (!openStates.some((value) => job.status === value) || job.conclusion != null) return
     else {
       openJobs++
-      if (job.status === "in_progress") running++
-      else if (job.status === "queued") queued++
+      if (job.status === "in_progress") {
+        running++
+        const name = reviewedNames.get(job.id)
+        const start = workflowTime(job.started_at, at)
+        if (name && start !== undefined) timedJobs.push({ id: job.id, name, start })
+      } else if (job.status === "queued") queued++
     }
     // The status and conclusion were checked above. Never infer a platform
     // from its position in the matrix or count duplicate names as independent proof.
@@ -368,8 +373,8 @@ function jobSummary(
           object(s) && s.status === "completed" && (cancelled ? s.conclusion === "cancelled" : failed(s.conclusion)) &&
           steps.some((label) => label === s.name)
         )
-      const start = stepStart(job.started_at, at)
-      const end = stepStart(job.completed_at, at)
+      const start = workflowTime(job.started_at, at)
+      const end = workflowTime(job.completed_at, at)
       const duration = start !== undefined && end !== undefined && end >= start ?
         "job ran " + (end - start < 60000 ? "under 1" : Math.floor((end - start) / 60000)) + " min" :
         undefined
@@ -399,7 +404,7 @@ function jobSummary(
         } else if (label && job.status === "in_progress" && step.status === "in_progress" && step.conclusion == null) {
           const name = label + " running"
           activeSteps.set(job.id, name)
-          const time = stepStart(step.started_at, at)
+          const time = workflowTime(step.started_at, at)
           if (time !== undefined) oldest.set(name, Math.min(oldest.get(name) ?? time, time))
         }
       }
@@ -469,6 +474,7 @@ function jobSummary(
   const verified = [...outcomes.values()].filter((status) => status === "success").length
   return {
     stopped,
+    timedJobs,
     matrix,
     progress: required.size ?
       "Required jobs " + (ids.size === total ? verified + "/" + required.size + " passed" : "incomplete") :
@@ -699,6 +705,18 @@ export function githubWorkflow(
         label: prefix + " · " + step,
         path: "/" + repository + "/actions/runs/" + other.id + "/attempts/" + other.attempt
       })
+    }
+    // Show the longest observed jobs even when another shard already failed.
+    // Keep existing links and never attach a job duration to a step or sibling run.
+    if (summary && !complete && known) {
+      const running = summary.timedJobs.filter((job) => !labels.has(job.id))
+        .sort((a, b) => a.start - b.start || a.id - b.id)
+      for (const job of running.slice(0, Math.min(3, 50 - references.length))) {
+        references.push({
+          label: "Running job · " + job.name + " · " + Math.floor((at - job.start) / 60000) + " min",
+          path: "/" + repository + "/actions/runs/" + id + "/job/" + job.id
+        })
+      }
     }
     return {
       at,

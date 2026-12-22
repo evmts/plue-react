@@ -1592,3 +1592,48 @@ test('page and endpoint reads keep the destination advertised at construction', 
     assert.equal(result.verdict, 'verified')
   }
 })
+
+test('link the longest running reviewed jobs independently of a failure on another shard', async () => {
+  const active = (id, name, started_at) => ({
+    ...job, id, name, started_at, status: 'in_progress', conclusion: null,
+    steps: [{ name: 'Build', status: 'in_progress', started_at: '2025-12-31T23:59:00Z' }]
+  })
+  const jobs = [
+    active(8, 'Linux', '2025-12-31T23:56:59Z'),
+    active(9, 'macOS', '2025-12-31T22:45:00Z'),
+    active(10, 'private label', '2025-11-01T00:00:00Z'),
+    active(11, 'Windows', '2025-12-31T23:59:50Z'),
+    active(12, 'Tools', '2025-12-31T23:59:59Z'),
+    job
+  ]
+  const { reader, calls } = actions({ total_count: jobs.length, jobs }, run, {
+    ...workflowSpec, jobs: ['Linux', 'macOS', 'Windows', 'Tools']
+  })
+  const result = await answer(reader)
+  assert.equal(calls.length, 2)
+  assert.equal(result.verdict, 'unknown')
+  assert.doesNotMatch(JSON.stringify(result), /private label|do not echo/)
+  assert.match(result.evidence[0].detail, /Build failed · https:.*\/job\/7/)
+  assert.deepEqual(result.evidence[0].references, [
+    ['Failed job · Build', 7], ['Running job · macOS · 75 min', 9],
+    ['Running job · Linux · 3 min', 8], ['Running job · Windows · 0 min', 11]
+  ].map(([label, id]) => ({ label, url: 'https://github.com/example/team/actions/runs/42/job/' + id })))
+})
+
+test('running job times must be canonical and cannot replace a failed step or a required job', async () => {
+  const active = { ...job, name: 'Linux', status: 'in_progress', conclusion: null, steps: [] }
+  const spec = { ...workflowSpec, jobs: ['Linux'] }
+  for (const started_at of [undefined, 'caller text', '2025-02-30T11:00:00Z', '2026-01-01T00:00:01Z']) {
+    const result = await answer(actions({ total_count: 1, jobs: [{ ...active, started_at }] }, run, spec).reader)
+    assert.equal(result.evidence[0].references, undefined)
+  }
+  const timed = { ...active, started_at: '2025-12-31T23:50:00Z' }
+  for (const [item, config, prefix] of [
+    [{ ...timed, steps: [{ name: 'Build', status: 'completed', conclusion: 'failure' }] }, spec, 'Failed step in open job'],
+    [timed, { ...spec, requiredJobs: ['Linux'] }, 'Required job']
+  ]) {
+    const result = await answer(actions({ total_count: 1, jobs: [item] }, run, config).reader)
+    assert.equal(result.evidence[0].references.length, 1)
+    assert.ok(result.evidence[0].references[0].label.startsWith(prefix))
+  }
+})
