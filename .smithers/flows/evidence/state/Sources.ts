@@ -275,7 +275,9 @@ function jobStart(job: Record<string, unknown>, at: number): number {
   const end = workflowTime(job.completed_at, at)
   if (job.conclusion !== "cancelled" || end === undefined || !Array.isArray(job.steps)) return NaN
   for (const step of job.steps) {
-    if (!object(step) || step.status !== "completed" || (step.conclusion !== "success" && step.conclusion !== "failure")) {
+    if (
+      !object(step) || step.status !== "completed" || (step.conclusion !== "success" && step.conclusion !== "failure")
+    ) {
       continue
     }
     const observed = workflowTime(step.started_at, at)

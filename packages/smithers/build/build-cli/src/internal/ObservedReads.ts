@@ -2250,7 +2250,10 @@ const readTrace = (
     const marked = answered !== null && result!.endsWith(">(deleted)")
     const opened = answered === null ? undefined : descriptorPath(result!, !marked)
     if (answered !== null) {
-      tableOf(pid).set(Number(answered[1]), marked && opened !== undefined ? `${opened} (deleted)` : opened ?? answered[2]!)
+      tableOf(pid).set(
+        Number(answered[1]),
+        marked && opened !== undefined ? `${opened} (deleted)` : opened ?? answered[2]!
+      )
     }
 
     /** The absolute path an argument names from a directory, or `undefined` when it names none. */

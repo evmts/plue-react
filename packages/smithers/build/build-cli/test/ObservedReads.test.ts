@@ -504,14 +504,14 @@ describe("reading a trace", () => {
 
   it("reads strace's deletion marker after a descriptor without swallowing the next argument", () => {
     const trace = read([
-      '100 newfstatat(4</w/old, data>(deleted), "",  <unfinished ...>',
-      '101 newfstatat(5</w/other>(deleted), "child", {st_mode=S_IFREG|0644, ...}, 0) = 0',
-      '100 <... newfstatat resumed>{st_mode=S_IFREG|0644, ...}, AT_EMPTY_PATH) = 0'
+      "100 newfstatat(4</w/old, data>(deleted), \"\",  <unfinished ...>",
+      "101 newfstatat(5</w/other>(deleted), \"child\", {st_mode=S_IFREG|0644, ...}, 0) = 0",
+      "100 <... newfstatat resumed>{st_mode=S_IFREG|0644, ...}, AT_EMPTY_PATH) = 0"
     ].join("\n"))
     expect(trace.refusals).toEqual([])
     expect(paths(trace.found)).toEqual(["/w/old, data", "/w/other/child"])
     expect(ObservedReads.split("3</w/x>(deleted)")).toEqual(["3</w/x>(deleted)"])
-    expect(read('100 newfstatat(4</w/old>(deleted), NULL, {}, 0) = 0').refusals)
+    expect(read("100 newfstatat(4</w/old>(deleted), NULL, {}, 0) = 0").refusals)
       .toContain("its trace omits the pathname for newfstatat")
   })
 
