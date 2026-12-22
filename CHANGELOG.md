@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-534 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+535 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -96,6 +96,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **build-cli:** start the lease test clock when the competing build polls ([f3da784f60](https://github.com/smithersai/smithers/commit/f3da784f60412c969a70e87a15a76c28f1cac96d))
 - **build-cli:** format the import closure planner fixture ([205b7e5b84](https://github.com/smithersai/smithers/commit/205b7e5b84f259b17766ad9990fa26e18a11b0f8))
 - **mvp:** preserve unsent edits across navigation and concurrent retries ([39d263f9e4](https://github.com/smithersai/smithers/commit/39d263f9e49c5072e87f937cf7c6fcd6dda27258))
 - **debugger:** fill run lists past interrupted admissions ([473a679c25](https://github.com/smithersai/smithers/commit/473a679c25c9b246b3593dc47404b263be9cc2c6))
