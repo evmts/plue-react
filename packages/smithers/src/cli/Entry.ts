@@ -6,13 +6,19 @@
 import * as Audience from "@smthrs/build-cli/Audience"
 import type { Host as BuildHost } from "@smthrs/build-cli/Entry"
 import * as Environment from "@smthrs/build-cli/Environment"
+import * as Positionals from "@smthrs/build-cli/Positionals"
 import * as Redaction from "@smthrs/journal/Redaction"
 import { type Context, Effect } from "effect"
-import { makeCli } from "../Cli.ts"
+import { Cli } from "incur"
+import { profileInvocation } from "../internal/Bootstrap.ts"
 import * as Failure from "../internal/Failure.ts"
+import * as Invocation from "../internal/Invocation.ts"
 import { monitorArguments, normalizeArguments } from "./Arguments.ts"
 import * as Argv from "./Argv.ts"
+import type { Runtime } from "./ControlBridge.ts"
+import { createEnvironmentCli } from "./EnvironmentCommands.ts"
 import { cacheFromLogin } from "./McpRemote.ts"
+import * as Presentation from "./Presentation.ts"
 
 /**
  * Process hosts keep MCP alive until stdin closes or the operator interrupts.
@@ -21,6 +27,28 @@ import { cacheFromLogin } from "./McpRemote.ts"
  */
 export interface Host extends BuildHost {
   readonly waitForDisconnect?: ((signal: AbortSignal) => Promise<void>) | undefined
+}
+
+const profileCli = (config: Runtime) => {
+  const globals = Positionals.globalOptions
+  const cli = Positionals.guard(
+    Cli.create(Invocation.identity.cliName, {
+      version: Invocation.identity.cliVersion,
+      description: Invocation.identity.cliDescription,
+      globals,
+      sync: Invocation.skills()
+    }),
+    globals
+  )
+  cli.use(Invocation.personOnly(config.environment ?? process.env, () => false))
+  cli.use((context, next) => Presentation.scope(context, config, next))
+  cli.command(createEnvironmentCli(config))
+  const invoke = cli.serve.bind(cli)
+  cli.serve = (argv = process.argv.slice(2), options) => {
+    const prepared = Invocation.prepare(cli, argv, options)
+    return Invocation.present((output) => invoke(prepared.argv, output), prepared.serveOptions)
+  }
+  return cli
 }
 
 /**
@@ -86,6 +114,8 @@ const runMain = async (
       stderr: host.stderr.isTTY,
       mcp
     })
+    const makeCli = profileInvocation(host.argv) ? profileCli : (await import("../Cli.ts")).makeCli
+    if (controller.signal.aborted) return
     const cli = makeCli({
       effectContext,
       ...cache,

@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process"
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { fileURLToPath } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
 import { afterEach, describe, expect, it, onTestFailed } from "vitest"
 import { temporaryEnvironment } from "./temporaryEnvironment.ts"
 
@@ -23,9 +23,14 @@ const fixture = async () => {
   }
   const stages: Array<{ command: string[]; elapsedMs: number; status: number | null; signal: string | null }> = []
   onTestFailed(() => console.error("Environment CLI stages", JSON.stringify(stages)))
-  const cli = (args: string[]) => {
+  const cli = (args: string[], preload: string[] = []) => {
     const started = Date.now()
-    const result = spawnSync(process.execPath, [bin, ...args], { cwd: root, env, encoding: "utf8", timeout: 20_000 })
+    const result = spawnSync(process.execPath, [...preload, bin, ...args], {
+      cwd: root,
+      env,
+      encoding: "utf8",
+      timeout: 20_000
+    })
     stages.push({
       command: args.slice(0, 2),
       elapsedMs: Date.now() - started,
@@ -83,7 +88,24 @@ describe("environment CLI process boundary", () => {
     const viewed = cli(["environment", "view", "dev"])
     expect(viewed.status, viewed.stderr).toBe(0)
     expect(viewed.stdout).toContain(root)
-    expect(cli(["environment", "list"]).stdout).toContain("dev")
+    // Observe real module loads so the process test catches an eager registry
+    // import even on a fast machine where the time budget would still pass.
+    const observer = join(root, "imports.mjs")
+    await writeFile(
+      observer,
+      `
+      import { registerHooks } from "node:module"
+      registerHooks({ load(url, context, next) {
+        if (url.endsWith("/src/Cli.ts") || url.endsWith("/cli/EnvironmentCommands.ts")) console.error(url)
+        return next(url, context)
+      } })
+    `
+    )
+    const listed = cli(["environment", "list"], ["--import", pathToFileURL(observer).href])
+    expect(listed.status, listed.stderr).toBe(0)
+    expect(listed.stdout).toContain("dev")
+    expect(listed.stderr).toContain("/cli/EnvironmentCommands.ts")
+    expect(listed.stderr).not.toContain("/src/Cli.ts")
     expect(cli(["environment", "remove", "dev"]).status).toBe(0)
     expect(cli(["environment", "view", "dev"]).status).not.toBe(0)
   })

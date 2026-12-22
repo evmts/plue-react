@@ -8,7 +8,7 @@ import * as Audience from "@smthrs/build-cli/Audience"
 import * as Redaction from "@smthrs/journal/Redaction"
 import * as Argv from "./cli/Argv.ts"
 import { agentArguments, formattedLogArguments, legacyArguments } from "./cli/Compatibility.ts"
-import { deferTypeScript } from "./internal/Bootstrap.ts"
+import { deferTypeScript, profileInvocation } from "./internal/Bootstrap.ts"
 import * as Failure from "./internal/Failure.ts"
 import * as NodeVersion from "./internal/NodeVersion.ts"
 import { packageVersion } from "./Version.ts"
@@ -34,12 +34,13 @@ const start = async (): Promise<void> => {
   const { installEffectResolution } = await import("@smthrs/build-cli/effect-resolution")
   // What a project flow imports besides Effect and the flow core. Owning them
   // lets a CLI installed outside the project host a flow built on a pattern.
+  const native = deferTypeScript(original)
   installEffectResolution({
     "@smthrs/agent": import.meta.url,
     "@smthrs/integrations": import.meta.url,
     "@smthrs/patterns": import.meta.url,
     "@smthrs/registry/Prompt/jsx-runtime": import.meta.url
-  }, { deferTypeScript: deferTypeScript(original) })
+  }, { deferTypeScript: native })
   const parsed = Argv.parse(original)
   let agentAlias = formattedLogArguments(parsed)
   try {
@@ -63,8 +64,9 @@ const start = async (): Promise<void> => {
     await import("./cli/LegacyBin.ts")
   } else {
     const { main } = await import("./cli/Entry.ts")
-    // Environment CRUD can bootstrap natively. Durable and protocol commands
-    // retain tsx before importing SDK callbacks, whose source shapes persist.
+    // The registry is lazy. For native requests that need it (such as help),
+    // retain the original loading order before promoting the declaration compiler.
+    if (native && !profileInvocation(original)) await import("./Cli.ts")
     installEffectResolution()
     await main({
       argv: agentAlias ?? original,

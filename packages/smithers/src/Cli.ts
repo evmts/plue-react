@@ -10,9 +10,8 @@ import type { Journal } from "@smthrs/journal"
 import type * as Evaluator from "@smthrs/model/Evaluator"
 import { Effect, Layer, Logger } from "effect"
 import { Cli, Mcp, z } from "incur"
-import { createRequire } from "node:module"
 import { homedir } from "node:os"
-import { dirname, resolve } from "node:path"
+import { resolve } from "node:path"
 import * as Argv from "./cli/Argv.ts"
 import * as Bridge from "./cli/ControlBridge.ts"
 import { createApprovalsCli, createFlowCli, createRunsCli } from "./cli/ControlCommands.ts"
@@ -39,7 +38,7 @@ import { catalogCommands } from "./internal/backend/Catalog.ts"
 import { mount as mountBackend } from "./internal/backend/Commands.ts"
 import { retainInstallDiscovery } from "./internal/backend/InstallDiscovery.ts"
 import { lazyTargetApprovals } from "./internal/BuildApprovals.ts"
-import * as Failure from "./internal/Failure.ts"
+import * as Invocation from "./internal/Invocation.ts"
 import { createCredentialsCli } from "./operator/Credentials.ts"
 import { createIntegrationsCli } from "./operator/Integrations.ts"
 import { createMemoryCli } from "./operator/Memory.ts"
@@ -79,21 +78,7 @@ export const DELEGATE_ACT = Delegate.DELEGATE_ACT
  * @category constants
  * @since 1.0.0
  */
-export const personOnlyCommands: ReadonlyArray<string> = [
-  ...catalogCommands.filter((row) => row.agent === "never").map((row) => row.cli!.join(" ")),
-  "approvals approve",
-  "approvals deny",
-  "approvals grant",
-  "approvals grant-trigger",
-  "approvals revoke-trigger",
-  "credentials add",
-  "credentials rotate",
-  "credentials revoke",
-  "token mint",
-  // Account SSH keys are credentials: adding one grants repository and workspace access as the person.
-  "ssh-key add",
-  "ssh-key delete"
-]
+export const personOnlyCommands: ReadonlyArray<string> = Invocation.personOnlyCommands
 
 /**
  * Construct the public command tree without opening stores or evaluating declarations.
@@ -115,34 +100,7 @@ export const makeCli = (
     served = true
     Reflect.set(environment, DELEGATE_ACT, "agent")
   }
-  /**
-   * Refuses a person-only command to a delegate: this process once it serves `--mcp` or `--http`, any process the
-   * environment marks, and every call that arrives as an HTTP request. An MCP tool's name joins its path with `_`.
-   */
-  const personOnly = (
-    context: {
-      readonly command: string
-      readonly request?: Request | undefined
-      readonly error: (options: {
-        readonly code: string
-        readonly message: string
-        readonly exitCode: number
-      }) => never
-    },
-    next: () => Promise<void>
-  ): Promise<void> => {
-    const delegated = served || Delegate.principalOf(environment) === "agent" || context.request !== undefined
-    const command = personOnlyCommands.find((path) =>
-      path === context.command || path.replaceAll(" ", "_") === context.command
-    )
-    return delegated && command !== undefined
-      ? context.error({
-        code: "person_only",
-        message: `smthrs ${command} needs a person. An agent can propose it; a person runs it from their own terminal.`,
-        exitCode: 1
-      })
-      : next()
-  }
+  const personOnly = Invocation.personOnly(environment, () => served)
   const mcpGlobals = z.object({
     audience: z.enum(["auto", "human", "agent"]).default("auto"),
     silent: z.boolean().default(false),
@@ -321,13 +279,8 @@ export const makeCli = (
     })
   const cli = makeBuildCli({
     ...config,
-    cliName: "smthrs",
-    cliVersion: packageVersion,
-    cliDescription: "Build workspace targets and operate durable agent flows",
-    sync: {
-      cwd: dirname(createRequire(import.meta.url).resolve("@smthrs/cli/package.json")),
-      include: ["skills/*"]
-    },
+    ...Invocation.identity,
+    sync: Invocation.skills(),
     cacheSteps: createStepCacheCli(config),
     approvals: config.approvals ?? lazyTargetApprovals
   })
@@ -696,10 +649,8 @@ export const makeCli = (
   const makeDiscovery = () => {
     const made = makeBuildCli({
       ...config,
-      cliName: "smthrs",
-      cliVersion: packageVersion,
-      cliDescription: "Build workspace targets and operate durable agent flows",
-      sync: { cwd: dirname(createRequire(import.meta.url).resolve("@smthrs/cli/package.json")), include: ["skills/*"] },
+      ...Invocation.identity,
+      sync: Invocation.skills(),
       approvals: config.approvals ?? lazyTargetApprovals
     })
     made.use(personOnly)
@@ -778,9 +729,7 @@ export const makeCli = (
   const makeHelpCli = () =>
     makeBuildCli({
       ...config,
-      cliName: "smthrs",
-      cliVersion: packageVersion,
-      cliDescription: "Build workspace targets and operate durable agent flows",
+      ...Invocation.identity,
       approvals: config.approvals ?? lazyTargetApprovals
     })
   const humanDoors = () => [
@@ -960,23 +909,13 @@ export const makeCli = (
       return
     }
     if (argv.some((word) => word === "--mcp" || word === "--http")) return dispatch(serveOptions)
-    return Presentation.withErrorEnvelope(
-      serveOptions?.stdout ?? ((text) => process.stdout.write(text)),
-      (stdout) => dispatch({ ...serveOptions, stdout })
-    )
+    return Invocation.present(dispatch, serveOptions)
   }
   cli.serve = async (argv = process.argv.slice(2), serveOptions) => {
-    // Read the selected command's actual option arities before Incur extracts
-    // built-ins. A message named --mcp is one value, never a transport switch.
-    const initial = Argv.parse(argv, cli)
-    argv = [...initial.incurArgv]
-    const parsed = argv.length === initial.argv.length && argv.every((word, pos) => word === initial.argv[pos])
-      ? initial
-      : Argv.parse(argv, cli)
-    if (parsed.json || parsed.format === "json" || parsed.format === "jsonl") {
-      const stdout = serveOptions?.stdout ?? ((text: string) => void process.stdout.write(text))
-      serveOptions = { ...serveOptions, stdout: (text) => stdout(Failure.terminalSafeJson(text)) }
-    }
+    const prepared = Invocation.prepare(cli, argv, serveOptions)
+    const { parsed } = prepared
+    argv = prepared.argv
+    serveOptions = prepared.serveOptions
     let offset = 0
     // Argv retains document switches and --ui in rest; use its parsed option
     // values to skip those prefixes without mistaking their values for verbs.

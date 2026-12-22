@@ -189,18 +189,6 @@ const patternsArgument = z.object({
   patterns: z.array(z.string()).min(1).describe("Bazel labels or recursive patterns; the verb runs their union")
 })
 
-/** The options every command accepts, parsed before the command is resolved. */
-const globalOptions = z.object({
-  audience: z.enum(["auto", "human", "agent"]).default("auto").describe(
-    "Presentation audience; auto detects agent harnesses, CI, and terminals"
-  ),
-  silent: z.boolean().default(false).describe("Suppress progress; retain the result and actionable failures"),
-  ui: z.enum(Reporter.uiModes).default("auto").describe(
-    "Terminal renderer: tty draws in place, stream colours without cursor motion, plain prints bare lines; " +
-      "auto shows live human progress; agent, --silent, pipe and dumb-terminal policies take precedence"
-  )
-})
-
 /** The flags every command shares.
  * @category models
  * @since 0.1.0
@@ -2042,7 +2030,7 @@ const makeCommands = (config: RuntimeConfig) =>
   Cli.create(config.cliName ?? "smithers-build", {
     description: config.cliDescription ?? "Execute declared targets and install the workspace with flows",
     version: config.cliVersion ?? metadata.version,
-    globals: globalOptions,
+    globals: Positionals.globalOptions,
     sync: config.sync
   })
     .command(cacheCli(config))
@@ -2744,7 +2732,8 @@ const makeCommands = (config: RuntimeConfig) =>
  * @since 0.1.0
  * @slop
  */
-export const makeCli = (config: RuntimeConfig = {}) => Positionals.guard(makeCommands(config), globalOptions)
+export const makeCli = (config: RuntimeConfig = {}) =>
+  Positionals.guard(makeCommands(config), Positionals.globalOptions)
 
 /**
  * Rewrites a bare-label argv into the `target` command.

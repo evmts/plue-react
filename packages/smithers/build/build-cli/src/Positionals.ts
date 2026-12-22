@@ -17,6 +17,22 @@
 
 import { Cli, Errors, Parser, z } from "incur"
 import { AsyncLocalStorage } from "node:async_hooks"
+import * as Reporter from "./Reporter.ts"
+
+/** The options every command accepts, parsed before the command is resolved.
+ * @category schemas
+ * @since 1.0.0
+ */
+export const globalOptions = z.object({
+  audience: z.enum(["auto", "human", "agent"]).default("auto").describe(
+    "Presentation audience; auto detects agent harnesses, CI, and terminals"
+  ),
+  silent: z.boolean().default(false).describe("Suppress progress; retain the result and actionable failures"),
+  ui: z.enum(Reporter.uiModes).default("auto").describe(
+    "Terminal renderer: tty draws in place, stream colours without cursor motion, plain prints bare lines; " +
+      "auto shows live human progress; agent, --silent, pipe and dumb-terminal policies take precedence"
+  )
+})
 
 /** The slice of an incur registry entry the guard reads. */
 interface Entry {
