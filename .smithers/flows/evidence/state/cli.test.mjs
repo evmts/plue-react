@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -28,6 +28,30 @@ function replies(input, ...args) {
   assert.equal(stderr, '')
   return stdout.trimEnd().split('\n').map(line => JSON.parse(line))
 }
+
+test('the standalone starter and documented configuration run without repository dependencies', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'state-starter-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  for (const name of ['cli.mjs', 'State.ts']) {
+    copyFileSync(new URL(name, import.meta.url), join(dir, name))
+  }
+  const doc = readFileSync(new URL('CLI.md', import.meta.url), 'utf8')
+  const example = doc.split('## Define your own topic')[1].split('```js\n')[1].split('\n```')[0]
+  writeFileSync(join(dir, 'runtime.mjs'), example)
+  for (const args of [['sample'], ['--config', './runtime.mjs', 'runtime']]) {
+    const result = spawnSync(process.execPath, ['cli.mjs', ...args], {
+      cwd: dir, encoding: 'utf8', timeout: 10_000
+    })
+    assert.ifError(result.error)
+    assert.equal(result.status, 0, result.stderr)
+    const { verdict, evidence } = JSON.parse(result.stdout).structuredContent
+    assert.equal(verdict, 'verified')
+    assert.equal(evidence.length, 1)
+    assert.equal(evidence[0].status, 'pass')
+    if (args[0] === '--config') assert.equal(evidence[0].detail, 'Running Node ' + process.version)
+  }
+  assert.equal(readFileSync(join(dir, 'runtime.mjs'), 'utf8'), example)
+})
 
 test('the one-shot demo clearly identifies sample evidence and rejects unknown topics', () => {
   const answer = JSON.parse(run([]).stdout)

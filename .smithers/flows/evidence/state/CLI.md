@@ -1,6 +1,8 @@
 # Ask for system state
 
-Use Node 24 or newer. From the repository root, run the offline example.
+Use Node 24 or newer with its built-in TypeScript support enabled. The starter
+requires only Node and read access to two files. From the repository root,
+run the offline example.
 
 ```sh
 cd .smithers/flows/evidence/state
@@ -10,7 +12,10 @@ node cli.mjs sample
 With no arguments the CLI asks the same question. The built-in **sample release** always
 reports a passing sample build. It reads no credentials, contacts no services and gives
 no evidence about your release. You can copy `cli.mjs` and `State.ts` together to run
-this example outside the repository.
+this example outside the repository. Keep the filenames and use files from the
+same revision. Expect `structuredContent.verdict` to be `verified`, with one
+`pass` for the sample build. For a missing module error, check that `State.ts`
+is beside `cli.mjs` and run `node --version` to check the runtime.
 
 The command prints one JSON result. Read `content[0].text` for the summary or
 `structuredContent.verdict` and `structuredContent.evidence` for automation.
@@ -57,11 +62,32 @@ node cli.mjs --config ./runtime.mjs runtime
 node cli.mjs --config ./runtime.mjs --mcp
 ```
 
-The second command waits for an MCP client on stdin. The configuration path is
+The first command should report `verified` and show the version printed by
+`node --version`. The second command waits for an MCP client on stdin. The configuration path is
 relative to the launch directory. A configuration is executable JavaScript with
 the process's full permissions. Choose a trusted local file yourself, keep its
 sources fixed and grant it only the access it needs. Reserve stdout for JSON.
 Keep secrets out of evidence, logs and source links.
+
+## Upgrade a standalone copy
+
+1. Run the sample and the runtime check above on the old version. Save the
+   revision and verdicts. Keep the old directory intact for rollback.
+2. In an empty directory, copy `cli.mjs` and `State.ts` from the new revision.
+   Include `Sources.ts` from that revision if your configuration imports it.
+   Copy your existing trusted `runtime.mjs` unchanged.
+3. Run both checks from the new directory. Expect the same runtime and verdicts
+   on the same machine. Read `structuredContent` in scripts. The summary now
+   includes UTC answer times and evidence ages, so text can change between calls.
+4. Point your MCP client at the new directory and restart it. Confirm your topic
+   appears in `tools/list` and gives the expected answer. If any check fails,
+   restore the previous client path and restart it.
+
+The built-in cache starts empty on every restart. This update requires no data
+migration for the starter. If your host supplies a persistent history store,
+test against a disposable copy first. To clean up, stop the example process
+and remove only the disposable directory. Keep your configuration and any
+rollback copy until the new version is verified.
 
 ## Connect a local MCP client
 
