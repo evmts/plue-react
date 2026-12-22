@@ -1690,3 +1690,37 @@ test('running job times must be canonical and cannot replace a failed step or a 
     assert.ok(result.evidence[0].references[0].label.startsWith(prefix))
   }
 })
+
+test('a cancelled job without a runner stays separate from test failures and execution time', async () => {
+  const row = { ...stopped, conclusion: 'failure' }
+  const idle = { ...interrupted, name: 'macos', steps: [], runner_id: 0, runner_name: '' }
+  const read = async (jobs, spec = { ...workflowSpec, jobs: ['macos'] }) => {
+    const { reader, calls } = actions({ total_count: jobs.length, jobs }, row, spec)
+    const result = await answer(reader)
+    assert.equal(calls.length, 2)
+    assert.equal(result.verdict, 'blocked')
+    return result.evidence[0]
+  }
+  const evidence = await read([idle])
+  assert.deepEqual(evidence.references, [{
+    label: 'Cancelled job · macos · no runner recorded',
+    url: 'https://github.com/example/team/actions/runs/42/job/7'
+  }])
+  assert.match(evidence.detail, /0 failed, 0 open, 1 other/)
+  const both = await read([idle, { ...job, id: 8 }])
+  assert.match(both.detail, /1 failed.*job\/8/)
+  assert.match(both.references[0].label, /Failed job/)
+  assert.equal(both.references[1].label, evidence.references[0].label)
+  const required = await read([idle], { ...workflowSpec, requiredJobs: ['macos'] })
+  assert.equal(required.references.length, 1)
+  assert.equal(required.references[0].label, 'Required job · macos · cancelled · no runner recorded')
+  for (const patch of [{ runner_id: 1 }, { runner_id: null }, { runner_name: 'private' }, { steps: null },
+    { steps: interrupted.steps }, { conclusion: 'skipped' }]) {
+    assert.doesNotMatch(JSON.stringify(await read([{ ...idle, ...patch }])), /no runner recorded|private/)
+  }
+  const history = recent([stopped], () => ({ total_count: 1, jobs: [{ ...idle, name: 'private' }] }))
+  const entry = (await answer(history.reader)).evidence[0].references[1]
+  assert.equal(entry.label, '42 · Cancelled job · no runner recorded')
+  const unknown = recent([stopped], () => ({ total_count: 1, jobs: [{ ...idle, runner_id: null }] }))
+  assert.equal((await answer(unknown.reader)).evidence[0].references[1].label, '42 · Cancelled job')
+})

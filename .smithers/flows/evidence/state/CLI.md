@@ -259,6 +259,12 @@ bound the delay by its creation time. The first job delay is shown only
 when both bounds agree to the minute. Cancellation alone does not establish
 a timeout. Missing or inconsistent timestamps suppress the affected measurement.
 
+A cancelled job with an empty step list, runner ID zero and an empty runner
+name gets a `no runner recorded` link. Its queue interval never appears as
+execution time in history. The workflow conclusion remains authoritative.
+Follow the job link for provider notices before attributing a cancellation
+to capacity. This check uses the existing job response.
+
 For a full list on the inspected page, open `evidence[i].references` or
 read the indented lines below the source. Each completed failure has one link.
 Jobs still running with a failed step follow separately. A link uses the

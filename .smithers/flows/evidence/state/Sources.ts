@@ -359,6 +359,7 @@ function jobSummary(
   const timedJobs: Array<{ id: number; name: string; start: number }> = []
   const openFailures = new Set<number>()
   const reviewedNames = new Map<number, string>()
+  const unassigned = new Map<number, string>()
   const matrix = new Map<number, string>()
   const outcomes = new Map<string, string>()
   let passed = 0
@@ -396,12 +397,19 @@ function jobSummary(
         if (name && start !== undefined) timedJobs.push({ id: job.id, name, start })
       } else if (job.status === "queued") queued++
     }
+    // A job may be cancelled in the queue. Its timestamps alone describe
+    // neither execution time nor why a runner did not take it.
+    const noSteps = job.conclusion === "cancelled" && Array.isArray(job.steps) && !job.steps.length
+    const noRunner = noSteps && job.runner_id === 0 && job.runner_name === "" ? "no runner recorded" : undefined
+    if (noRunner) {
+      unassigned.set(job.id, ["Cancelled job", reviewedNames.get(job.id), noRunner].filter(Boolean).join(" · "))
+    }
     // The status and conclusion were checked above. Never infer a platform
     // from its position in the matrix or count duplicate names as independent proof.
     if (typeof job.name === "string" && required.has(job.name)) {
       const outcome = String(job.status === "completed" ? job.conclusion : job.status)
       outcomes.set(job.name, outcomes.has(job.name) ? "duplicate" : outcome)
-      matrix.set(job.id, "Required job · " + job.name + " · " + outcome)
+      matrix.set(job.id, ["Required job", job.name, outcome, noRunner].filter(Boolean).join(" · "))
     }
     if (history && (failed(job.conclusion) || job.conclusion === "cancelled")) {
       const cancelled = job.conclusion === "cancelled"
@@ -412,7 +420,7 @@ function jobSummary(
         )
       const start = workflowTime(job.started_at, at)
       const end = workflowTime(job.completed_at, at)
-      const duration = start !== undefined && end !== undefined && end >= start ?
+      const duration = !noSteps && start !== undefined && end !== undefined && end >= start ?
         "job ran " + (end - start < 60000 ? "under 1" : Math.floor((end - start) / 60000)) + " min" :
         undefined
       const check = timeout && cancelled && step && step.name === timeout.step &&
@@ -423,7 +431,11 @@ function jobSummary(
       stopped.push({
         id: job.id,
         ...(check ? { check } : {}),
-        label: [cancelled ? "Cancelled job" : "Failed job", step ? step.name : reviewedNames.get(job.id), duration]
+        label: [
+          cancelled ? "Cancelled job" : "Failed job",
+          step ? step.name : reviewedNames.get(job.id),
+          duration ?? noRunner
+        ]
           .filter(Boolean).join(" · ")
       })
     }
@@ -501,6 +513,7 @@ function jobSummary(
       failedSteps.get(id)
     ].filter(Boolean).join(" · ")
   }))
+  for (const [id, label] of unassigned) links.push({ id, label })
   for (const [id, label] of matrix) {
     const step = failureLabel(id)
     if (step || openFailures.has(id)) {
