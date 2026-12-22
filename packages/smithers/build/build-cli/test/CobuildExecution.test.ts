@@ -729,14 +729,12 @@ export const Package = S.Package({ targets: { a, b } })`
   })
 
   it("recovers an expired lease after a dead owner and succeeds with a fresh owner nonce", async () => {
-    // Planning can outlast the dead owner's lease. Advance the test server's
-    // clock to expiry only after it has returned busy on the first acquire.
-    let requests = 0
-    const server = await startCacheAndCobuildServer({
-      now: () => requests++ === 0 ? 0 : 90,
-      leaseTtlMs: 450,
-      busyRetryMs: 30
-    })
+    // The first acquire observes the live owner. Advance to its expiry once
+    // that request is recorded. Both client clocks and the server must agree
+    // so a slow runner cannot expire the replacement lease during publication.
+    const expiresAtMs = 90
+    const now = (): number => server.events.some((event) => event.op === "acquire") ? expiresAtMs : 0
+    const server = await startCacheAndCobuildServer({ now, leaseTtlMs: 450, busyRetryMs: 30 })
     try {
       const ws = await createWorkspace({
         packageSource: `
@@ -759,7 +757,7 @@ export const Package = S.Package({ targets: { a } })`,
       const cobuildId = Cobuild.cobuildKey("ctx-recover-1", key)
 
       const deadOwner = Cobuild.newOwnerNonce()
-      server.cobuilds.set(cobuildId, { status: "active", owner: deadOwner, expiresAtMs: 90 })
+      server.cobuilds.set(cobuildId, { status: "active", owner: deadOwner, expiresAtMs })
 
       const logs: Array<string> = []
       const summary = await Effect.runPromise(
@@ -767,6 +765,8 @@ export const Package = S.Package({ targets: { a } })`,
           Effect.provideService(ExecutionServices, confinedTestServices()),
           Effect.provideService(Cobuild.Services, {
             ...Cobuild.defaultSettings,
+            now,
+            wallNow: now,
             leaseTtlMs: 450,
             renewIntervalMs: 120,
             busyRetryMs: 30,
@@ -777,7 +777,8 @@ export const Package = S.Package({ targets: { a } })`,
       expect(summary.ok, logs.join("\n")).toBe(true)
       expect(summary.results[0]?.status).toBe("ran")
       expect(await Fs.readFile(Path.join(ws.root, "out.txt"), "utf8")).toBe("recovered-data\n")
-      expect(server.events.filter((event) => event.cobuildId === cobuildId && event.op === "acquire")).toHaveLength(2)
+      const acquires = server.events.filter((event) => event.cobuildId === cobuildId && event.op === "acquire")
+      expect(acquires).toHaveLength(2)
       expect(logs.join("\n")).toContain("cobuild lease acquired after")
 
       const putAc = server.events.find((event) =>
@@ -787,6 +788,7 @@ export const Package = S.Package({ targets: { a } })`,
       expect(putAc).toBeDefined()
       expect(finish).toBeDefined()
       expect(putAc!.seq).toBeLessThan(finish!.seq)
+      expect(finish!.owner).toBe(acquires[1]!.owner)
       expect(finish!.owner).not.toBe(deadOwner)
       expect(server.ac.has(key)).toBe(true)
     } finally {
