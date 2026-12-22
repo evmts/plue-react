@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-506 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+507 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -241,6 +241,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(ci):** check the exact generated dprint setup command ([627f88a608](https://github.com/smithersai/smithers/commit/627f88a6085e0a01ee55a538b7a9995e53a3545a))
 - **test(ci):** isolate loopback listeners, settle peer cleanup and scan distribution sources once ([f372efc858](https://github.com/smithersai/smithers/commit/f372efc858a1de2051b516a80952c012beb41704))
 - **test(ci):** check home tool links through aliases and surface replay failures ([99a02c0dda](https://github.com/smithersai/smithers/commit/99a02c0ddadb04d4254cacaff1b55d82e9463d1a))
 - **test(flow):** verify declaration lines in native Node and Bun modules ([299362e75f](https://github.com/smithersai/smithers/commit/299362e75f0cdd03285b1256fd259b0f51745a6f))
