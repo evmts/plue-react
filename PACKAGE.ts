@@ -694,11 +694,9 @@ const ci = Smithers.GithubCiGen({
       // Runs 50898574165 and 50924812847 cut off several shards at 60 minutes
       // while dependencies and coverage targets were still running.
       timeoutMinutes: 90,
-      // Retain byte-for-byte apt parity with hand-written `.github/workflows/release.yml`
-      // (`pack-release.test.mjs`): `release.yml` installs `bubblewrap`, `ffmpeg`, `strace`,
-      // while `packages` shard 0 installs the keyring/SSH packages explicitly.
+      // Any timing shard can inherit the CLI tests. Keep all declared tools
+      // here and mirror the rendered step in release.yml (pack-release.test.mjs).
       toolchain: deriveJobToolchain(testSteps, ciTools, {
-        omitApt: ["dbus", "gnome-keyring", "libsecret-tools", "openssh-server"],
         workflowLint: Smithers.CiToolchain.Actionlint({
           release: "1.7.11",
           workflows: [

@@ -76,7 +76,6 @@ export interface ResolveToolchainOptions {
   /** The job runner itself needs native checkout export, independently of the selected targets. */
   readonly requireNativeFilesystem?: boolean | undefined
   readonly linuxConfinement?: boolean | undefined
-  readonly omitApt?: ReadonlyArray<AptPackage> | undefined
 }
 
 export interface DeriveToolchainOptions extends ResolveToolchainOptions {
@@ -339,7 +338,6 @@ export const resolveToolchainRequirements = (
     state.apt.add("bubblewrap")
     state.apt.add("strace")
   }
-  for (const omitted of options.omitApt ?? []) state.apt.delete(omitted)
 
   return {
     capabilities: {

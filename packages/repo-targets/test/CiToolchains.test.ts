@@ -294,9 +294,9 @@ describe("resolveToolchainRequirements pattern and structural derivation", () =>
 
     const minimal = resolveToolchainRequirements(
       [{ verb: Verb.Test, pattern: "//packages/rpc:minimalTest" }],
-      { rows: syntheticRows, linuxConfinement: true, omitApt: ["strace"] }
+      { rows: syntheticRows, linuxConfinement: true }
     )
-    expect(minimal.capabilities.apt).toEqual(["bubblewrap"])
+    expect(minimal.capabilities.apt).toEqual(["bubblewrap", "strace"])
   })
 
   it("falls back conservatively on empty steps, unsupported verbs/patterns, unmatched patterns, missing deps, unknown rules, or unaudited targets", () => {
@@ -520,12 +520,17 @@ describe("resolveToolchainRequirements pattern and structural derivation", () =>
 describe("real repository CI graph tool derivation", () => {
   it("resolves every workspace and package shard without fallback and renders pruned per-job workflows", async () => {
     // Verify real workspace shard resolutions directly against .smithers/target-index.json.
-    const workspaceResolution = resolveToolchainRequirements(
-      [{ verb: Verb.Ci, ...workspaceStep }],
-      { omitApt: ["dbus", "gnome-keyring", "libsecret-tools", "openssh-server"] }
-    )
+    const workspaceResolution = resolveToolchainRequirements([{ verb: Verb.Ci, ...workspaceStep }])
     expect(workspaceResolution.fallbackReasons).toEqual([])
-    expect(workspaceResolution.capabilities.apt).toEqual(["bubblewrap", "ffmpeg", "strace"])
+    expect(workspaceResolution.capabilities.apt).toEqual([
+      "bubblewrap",
+      "dbus",
+      "ffmpeg",
+      "gnome-keyring",
+      "libsecret-tools",
+      "openssh-server",
+      "strace"
+    ])
     expect(workspaceResolution.capabilities.playwright).toEqual(["chromium", "webkit"])
 
     for (let index = 0; index < packageShards.length; index += 1) {
@@ -681,9 +686,11 @@ describe("real repository CI graph tool derivation", () => {
     expect(hasAction(jobs["browser"]!, "oven-sh/setup-bun@")).toBe(false)
     expect(hasAction(jobs["test"]!, "oven-sh/setup-bun@")).toBe(true)
 
-    // System apt packages: exact minimal sets per job.
-    expect(stepRun(jobs["test"]!, "Install system packages")).toContain("'bubblewrap' 'ffmpeg' 'strace'")
-    // The real CLI journeys in //packages/smithers:test record terminal sessions with ffmpeg.
+    // Every timing shard can receive the CLI suite. Require the full workspace union.
+    const workspaceInstall = stepRun(jobs["test"]!, "Install system packages")
+    for (const pkg of workspaceResolution.capabilities.apt) expect(workspaceInstall).toContain(`'${pkg}'`)
+    expect(workspaceInstall).toContain("sudo install -d -m 0755 /run/sshd")
+    // The static CLI shard also needs the isolated keyring, SSH and recording fixtures.
     expect(stepRun(jobs["packages"]!, "Install system packages")).toContain(
       "'bubblewrap' 'dbus' 'ffmpeg' 'gnome-keyring' 'libsecret-tools' 'openssh-server' 'strace'"
     )
