@@ -240,7 +240,7 @@ const npmRegistry = (directory, candidate, { known, published = new Map(), tags 
   const calls = []
   const failure = (code, message) => Object.assign(new Error(`Command failed: ${message}`), { status: 1, stdout: JSON.stringify({ error: { code, message } }), stderr: "" })
   const at = (spec) => [spec.slice(0, spec.lastIndexOf("@")), spec.slice(spec.lastIndexOf("@") + 1)]
-  const adapter = registryPublisher({ pause: () => {}, random: () => 0, run: (command, args) => {
+  const adapter = registryPublisher({ pause: () => {}, random: () => 0, fetchTarball: (name, version) => Buffer.from(name), run: (command, args) => {
     calls.push([command, ...args])
     const [verb, spec, field] = args
     if (verb === "view" && field === "name") {
@@ -553,7 +553,7 @@ for (const version of ["1.0.0-rc.0", "1.0.0"]) {
     await recordSmokeSuccess(directory, candidate)
     const served = new Map(), tags = new Map(), versionViews = new Set(), calls = []
     let failPromotion = true
-    const adapter = registryPublisher({ pause: () => {}, random: () => 0, run: (command, args) => {
+    const adapter = registryPublisher({ pause: () => {}, random: () => 0, fetchTarball: (name, version) => Buffer.from(name), run: (command, args) => {
       calls.push([command, ...args])
       if (args[0] === "view" && args[2] === "name") return JSON.stringify(args[1])
       if (args[0] === "view" && args[2].startsWith("dist-tags.")) return tags.has(`${args[1]}:${args[2].slice(10)}`) ? JSON.stringify(tags.get(`${args[1]}:${args[2].slice(10)}`)) : ""
@@ -677,7 +677,7 @@ for (const [version, tag, newer] of [["1.0.0", "latest", "2.0.0"], ["1.0.0-rc.2"
     // one, so only b is promoted.
     const tags = new Map([[`a:${tag}`, newer], [`b:${tag}`, "0.9.0"]])
     const writes = []
-    const adapter = registryPublisher({ pause: () => {}, random: () => 0, run: (command, args) => {
+    const adapter = registryPublisher({ pause: () => {}, random: () => 0, fetchTarball: (name, version) => Buffer.from(name), run: (command, args) => {
       assert.ok(command === "npm" || args[0] === "view")
       if (args[0] === "view" && args[2] === "dist-tags.latest" && tag !== "latest") return ""
       if (args[0] === "view" && args[2] === `dist-tags.${tag}`) return tags.has(`${args[1]}:${tag}`) ? JSON.stringify(tags.get(`${args[1]}:${tag}`)) : ""
@@ -1048,6 +1048,92 @@ test("conflict: different bytes on registry detected before retry", () => fixtur
   }), /Registry integrity mismatch/)
   assert.equal(publishes, 0)
 }))
+
+// --- Registry tarball installability verification ---
+
+test("tarball integrity verified for all packages before tag promotion", () => fixture(async (directory, candidate, options) => {
+  const registry = new Map()
+  const verified = []
+  const promoted = []
+  await publishCandidate(directory, candidate, { ...options,
+    pause: async () => {},
+    readRegistry: async (spec) => registry.get(spec),
+    publish: async (_path, entry) => { registry.set(`${entry.name}@${entry.version}`, entry.integrity) },
+    verifyTarballIntegrity: async (entry) => { verified.push(entry.name); return entry.integrity },
+    promote: async (entry, tag) => { promoted.push(entry.name); await options.promote(entry, tag) }
+  })
+  assert.deepEqual(verified, ["a", "b"])
+  assert.ok(verified.length > 0 && promoted.length > 0, "must verify before promoting")
+}))
+
+test("tarball integrity mismatch blocks promotion", () => fixture(async (directory, candidate, options) => {
+  const registry = new Map()
+  const promoted = []
+  await assert.rejects(publishCandidate(directory, candidate, { ...options,
+    pause: async () => {},
+    readRegistry: async (spec) => registry.get(spec),
+    publish: async (_path, entry) => { registry.set(`${entry.name}@${entry.version}`, entry.integrity) },
+    verifyTarballIntegrity: async (entry) => { if (entry.name === "b") throw new Error(`Registry tarball integrity mismatch: ${entry.name}`); return entry.integrity },
+    promote: async (entry) => { promoted.push(entry.name) }
+  }), /Registry tarball integrity mismatch: b/)
+  assert.deepEqual(promoted, [])
+}))
+
+test("tarball reverified on every resume before promotion", () => fixture(async (directory, candidate, options) => {
+  const registry = new Map()
+  const verified = []
+  const common = {
+    pause: async () => {},
+    readRegistry: async (spec) => registry.get(spec),
+    verifyTarballIntegrity: async (entry) => { verified.push(entry.name); return entry.integrity }
+  }
+  await assert.rejects(publishCandidate(directory, candidate, { ...options, ...common,
+    publish: async (_path, entry) => {
+      registry.set(`${entry.name}@${entry.version}`, entry.integrity)
+      if (entry.name === "b") throw new Error("connection lost")
+    }
+  }), /connection lost/)
+  assert.deepEqual(verified, [])
+  verified.length = 0
+  await publishCandidate(directory, candidate, { ...options, ...common,
+    publish: async (_path, entry) => { registry.set(`${entry.name}@${entry.version}`, entry.integrity) }
+  })
+  assert.deepEqual(verified, ["a", "b"])
+  verified.length = 0
+  await publishCandidate(directory, candidate, { ...options, ...common,
+    publish: () => assert.fail("no re-upload on verified resume")
+  })
+  assert.deepEqual(verified, ["a", "b"], "must reverify on every resume")
+}))
+
+test("existing packages on resume verified via tarball before promotion", () => fixture(async (directory, candidate, options) => {
+  const registry = new Map(candidate.packages.map((entry) => [`${entry.name}@${entry.version}`, entry.integrity]))
+  const verified = []
+  const promoted = []
+  await publishCandidate(directory, candidate, { ...options,
+    pause: async () => {},
+    readRegistry: async (spec) => registry.get(spec),
+    publish: () => assert.fail("existing packages not re-uploaded"),
+    verifyTarballIntegrity: async (entry) => { verified.push(entry.name); return entry.integrity },
+    promote: async (entry, tag) => { promoted.push(entry.name); await options.promote(entry, tag) }
+  })
+  assert.deepEqual(verified, ["a", "b"])
+  assert.ok(promoted.length > 0, "promotion proceeds after verification")
+}))
+
+test("injectable fetchTarball in registryPublisher uses name and version", () => {
+  const fetched = []
+  const pub = registryPublisher({
+    pause: () => {}, env: {}, random: () => 0,
+    run: () => { throw new Error("should not invoke run for tarball fetch") },
+    fetchTarball: (name, version) => { fetched.push({ name, version }); return Buffer.from(name) }
+  })
+  const entry = { name: "test-pkg", version: "1.0.0", filename: "test-pkg-1.0.0.tgz", integrity: integrity(Buffer.from("test-pkg")) }
+  const result = pub.verifyTarballIntegrity(entry)
+  assert.equal(result, entry.integrity)
+  assert.deepEqual(fetched, [{ name: "test-pkg", version: "1.0.0" }])
+  assert.throws(() => pub.verifyTarballIntegrity({ ...entry, integrity: "sha512-wrong" }), /Registry tarball integrity mismatch/)
+})
 
 test("interrupted 429 sleep preserves retry state and honors budget on restart", () => fixture(async (directory, candidate, options) => {
   const registry = new Map()

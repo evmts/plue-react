@@ -164,6 +164,23 @@ test("changed package bytes and a failed smoke receipt cannot be restored even f
   assert.equal(existsSync(destination), false)
 }))
 
+test("a mismatched publish receipt in the archive blocks restore", () => fixture(async ({ packed, destination, options, pack }) => {
+  for (const receipt of [
+    { schemaVersion: 1, candidateIntegrity: "sha512-wrong" },
+    { schemaVersion: 2, candidateIntegrity: "sha512-wrong" }
+  ]) {
+    await writeFile(join(packed, "publish-receipt.json"), JSON.stringify(receipt))
+    await pack()
+    await assert.rejects(restoreCandidate(destination, options), /Archived publish receipt does not match this candidate/)
+    assert.equal(existsSync(destination), false)
+  }
+  await rm(join(packed, "publish-receipt.json"))
+  await pack()
+  const pending = await restoreCandidate(destination, options)
+  assert.ok(pending.length >= 0, "absent receipt is accepted")
+  await rm(destination, { recursive: true, force: true })
+}))
+
 test("ZIP links and duplicate names are rejected before any member is extracted", () => fixture(async ({ root }) => {
   const archive = join(root, "unsafe.zip")
   const destination = join(root, "unpacked")

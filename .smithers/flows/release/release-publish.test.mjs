@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
-import { registryPublisher } from "./publish-release.mjs"
+import { integrity, registryPublisher, registryTarballUrl } from "./publish-release.mjs"
 
 // Exercise the production registry boundary without publishing or waiting.
 const fixture = (responses) => {
@@ -218,6 +218,57 @@ test("missing OIDC or a forbidden tag stops trusted publication without falling 
   } })
   assert.throws(() => adapter.promote({ name: "smithers-ci", version: "1.0.0" }), /E403/)
   assert.deepEqual(commands, [process.execPath])
+})
+
+test("verifyTarballIntegrity uses injectable fetchTarball with name and version", () => {
+  const fetched = []
+  const adapter = registryPublisher({
+    pause: () => {}, env: {}, random: () => 0,
+    run: () => JSON.stringify("sha512-test"),
+    fetchTarball: (name, version) => {
+      fetched.push({ name, version })
+      return Buffer.from("correct-bytes")
+    }
+  })
+  const entry = { name: "@smthrs/kernel", version: "1.0.0-rc.0", filename: "smthrs-kernel-1.0.0-rc.0.tgz", integrity: integrity(Buffer.from("correct-bytes")) }
+  const result = adapter.verifyTarballIntegrity(entry)
+  assert.equal(result, entry.integrity)
+  assert.deepEqual(fetched, [{ name: "@smthrs/kernel", version: "1.0.0-rc.0" }])
+  assert.throws(() => adapter.verifyTarballIntegrity({ ...entry, integrity: "sha512-wrong" }), /Registry tarball integrity mismatch/)
+})
+
+test("verifyTarballIntegrity propagates fetchTarball transport failures", () => {
+  const adapter = registryPublisher({
+    pause: () => {}, env: {}, random: () => 0,
+    run: () => JSON.stringify("sha512-test"),
+    fetchTarball: () => { throw new Error("ECONNRESET: curl failed") }
+  })
+  assert.throws(() => adapter.verifyTarballIntegrity({ name: "pkg", version: "1.0.0", filename: "pkg-1.0.0.tgz", integrity: "sha512-test" }), /ECONNRESET/)
+})
+
+test("registryTarballUrl derives canonical scoped and unscoped URLs with strict validation", () => {
+  assert.equal(registryTarballUrl("pkg", "1.0.0"), "https://registry.npmjs.org/pkg/-/pkg-1.0.0.tgz")
+  assert.equal(registryTarballUrl("@smthrs/flow", "1.0.0"), "https://registry.npmjs.org/@smthrs/flow/-/flow-1.0.0.tgz")
+  assert.equal(registryTarballUrl("@smthrs/kernel", "1.0.0-rc.0"), "https://registry.npmjs.org/@smthrs/kernel/-/kernel-1.0.0-rc.0.tgz")
+  assert.equal(registryTarballUrl("smithers-ci", "2.0.0"), "https://registry.npmjs.org/smithers-ci/-/smithers-ci-2.0.0.tgz")
+  assert.throws(() => registryTarballUrl("INVALID", "1.0.0"), /Invalid package name/)
+  assert.throws(() => registryTarballUrl("pkg", "not-a-version"), /Invalid version/)
+  assert.throws(() => registryTarballUrl("../escape", "1.0.0"), /Invalid package name/)
+})
+
+test("scoped package tarball verification uses canonical URL not pnpm pack filename", () => {
+  const fetched = []
+  const adapter = registryPublisher({
+    pause: () => {}, env: {}, random: () => 0,
+    run: () => JSON.stringify("sha512-test"),
+    fetchTarball: (name, version) => {
+      fetched.push({ name, version })
+      return Buffer.from("scoped-bytes")
+    }
+  })
+  const entry = { name: "@smthrs/flow", version: "1.0.0", filename: "smthrs-flow-1.0.0.tgz", integrity: integrity(Buffer.from("scoped-bytes")) }
+  adapter.verifyTarballIntegrity(entry)
+  assert.deepEqual(fetched, [{ name: "@smthrs/flow", version: "1.0.0" }])
 })
 
 test("trusted-only plans reject new package names and missing CLI paths before writes", () => {

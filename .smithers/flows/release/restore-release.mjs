@@ -5,7 +5,7 @@ import { createReadStream, closeSync, openSync, writeSync } from "node:fs"
 import { access, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { dirname, join, resolve } from "node:path"
 
-import { parseAllowNewNames, preflight, registryIntegrity, registryName } from "./publish-release.mjs"
+import { candidateIntegrity, parseAllowNewNames, preflight, registryIntegrity, registryName } from "./publish-release.mjs"
 import { superviseProcess } from "./release-process.mjs"
 import { dependencyOrder, publishedPackages, readWorkspaceManifests, workspaceDependencies } from "./pack-release.mjs"
 import { isMain } from "../../../packages/repo-targets/scripts/workspace-packages.mjs"
@@ -129,6 +129,12 @@ export const restoreCandidate = async (directory, options) => {
     const candidate = JSON.parse(await readFile(join(unpacked, "release-manifest.json"), "utf8"))
     if (JSON.stringify(candidate.packages?.map(({ name, version }) => ({ name, version }))) !== JSON.stringify(options.expectedPackages)) throw new Error("Archived candidate package roster/order does not match the checked-out release source")
     if (candidate.toolchain?.lockfileSha256 !== options.lockfileSha256) throw new Error("Archived candidate lockfile does not match the checked-out release source")
+    try {
+      const priorReceipt = JSON.parse(await readFile(join(unpacked, "publish-receipt.json"), "utf8"))
+      if (priorReceipt.schemaVersion !== 1 || priorReceipt.candidateIntegrity !== candidateIntegrity(candidate)) {
+        throw new Error("Archived publish receipt does not match this candidate (mismatched schemaVersion or candidateIntegrity)")
+      }
+    } catch (e) { if (e?.code !== "ENOENT") throw e }
     const pending = await preflight(unpacked, candidate, options)
     await writeFile(join(unpacked, "restore-evidence.json"), JSON.stringify({
       schemaVersion: 1, repository: options.repository, ...selection,

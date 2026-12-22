@@ -347,6 +347,11 @@ export const publishCandidate = async (directory, candidate, options) => {
     }
     if (!verified) throw new Error(`Published version is not served: ${entry.name}@${entry.version}`)
   }
+  if (options.verifyTarballIntegrity) {
+    for (const entry of candidate.packages) {
+      await options.verifyTarballIntegrity(entry)
+    }
+  }
   await record()
   for (const entry of promotionOrder(candidate.packages)) {
     // Idempotent tag writes recover a partial promotion without trusting a
@@ -383,10 +388,29 @@ export const publishCandidate = async (directory, candidate, options) => {
   return published
 }
 
+const MAX_TARBALL_BYTES = 50 * 1024 * 1024
+
+export const registryTarballUrl = (name, version) => {
+  if (!/^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/.test(name)) throw new Error(`Invalid package name for tarball URL: ${name}`)
+  if (!/^[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?$/.test(version)) throw new Error(`Invalid version for tarball URL: ${version}`)
+  const unscoped = name.includes("/") ? name.slice(name.indexOf("/") + 1) : name
+  return `https://registry.npmjs.org/${name}/-/${unscoped}-${version}.tgz`
+}
+
+const defaultFetchTarball = (name, version) => {
+  const url = registryTarballUrl(name, version)
+  return execFileSync("curl", [
+    "-q", "-sSf", "--proto", "=https", "--max-redirs", "0",
+    "--max-filesize", String(MAX_TARBALL_BYTES),
+    "--connect-timeout", "30", "--max-time", "120", url
+  ], { stdio: ["pipe", "pipe", "pipe"], timeout: 180_000, maxBuffer: MAX_TARBALL_BYTES })
+}
+
 /** Keep registry throttling and detached-tag publication behind the verified candidate boundary. */
 export const registryPublisher = ({
   run = execFileSync, pause = (seconds) => execFileSync("sleep", [String(seconds)]), env = process.env,
-  clock = Date.now, random = Math.random
+  clock = Date.now, random = Math.random,
+  fetchTarball = defaultFetchTarball
 } = {}) => {
   // The release workflow grants no token fallback. Keep registry reads
   // available for dry runs, but refuse to write without its separate npm.
@@ -442,7 +466,13 @@ export const registryPublisher = ({
     if (typeof value !== "string" || !value.startsWith("sha512-")) throw new Error(`Registry returned no verifiable integrity for ${spec}`)
     return value
   }
-  return { pause, clock, readRegistry,
+  const verifyTarballIntegrity = (entry) => {
+    const bytes = fetchTarball(entry.name, entry.version)
+    const fetched = integrity(bytes)
+    if (fetched !== entry.integrity) throw new Error(`Registry tarball integrity mismatch: ${entry.name}@${entry.version} (fetched ${fetched.slice(0, 24)}..., expected ${entry.integrity.slice(0, 24)}...)`)
+    return fetched
+  }
+  return { pause, clock, readRegistry, verifyTarballIntegrity,
     // A bare name answers 404 only when npm has no package of that name;
     // a missing version is not asked here.
     readName: (name) => {
