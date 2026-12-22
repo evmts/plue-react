@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert"
 import { createHash } from "node:crypto"
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { basename, dirname, join, matchesGlob } from "node:path"
 import { test } from "node:test"
@@ -737,7 +737,7 @@ test("a Git checkout's head is the validated tree: no file it deleted, no edit m
 // Its `pnpm exec vitest` runs each apps/mvp test file found, and a test file reading `absent <word> <path>`
 // fails when <path> holds <word>. FAKE_VITEST_SKIP names a directory that vitest silently doesn't run.
 const fakePnpm = `#!${process.execPath}
-const { appendFileSync, copyFileSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } = require("node:fs"), { join } = require("node:path")
+const { appendFileSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } = require("node:fs"), { join } = require("node:path")
 // One script, two parts: as pnpm, \`install\` puts itself in node_modules as vitest's bin; as that bin it is
 // vitest, logged as the \`pnpm exec vitest\` it stands for.
 const asVitest = __filename.endsWith("bin.cjs")
@@ -746,8 +746,16 @@ appendFileSync(process.env.PNPM_LOG, "pnpm " + args.filter((arg) => !arg.startsW
 if (args[0] === "install") {
   const dir = join(process.cwd(), "node_modules/vitest")
   mkdirSync(dir, { recursive: true })
-  writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "vitest", bin: { vitest: "./bin.cjs" } }))
-  copyFileSync(__filename, join(dir, "bin.cjs"))
+  // All mock shards share this tree. Publish complete files, bin first,
+  // so another shard never resolves a truncated manifest or an empty bin.
+  const staging = mkdtempSync(join(dir, ".install-"))
+  try {
+    copyFileSync(__filename, join(staging, "bin.cjs"))
+    writeFileSync(join(staging, "package.json"), JSON.stringify({ name: "vitest", bin: { vitest: "./bin.cjs" } }))
+    for (const file of ["bin.cjs", "package.json"]) renameSync(join(staging, file), join(dir, file))
+  } finally {
+    rmSync(staging, { recursive: true, force: true })
+  }
 }
 if (args[0] !== "exec" || args[1] !== "vitest") process.exit(0)
 const walk = (dir) => readdirSync(dir).flatMap((name) => statSync(join(dir, name)).isDirectory() ? walk(join(dir, name)) : [join(dir, name)])
@@ -779,6 +787,28 @@ writeFileSync(JSON.parse(ending), JSON.stringify({ reason: "passed", errors: pro
 process.exit(Number((testResults.length && process.env.FAKE_VITEST_EXIT) || (testResults.some((file) => file.status === "failed") ? 1 : 0)))
 }
 `
+
+test("parallel mock installs leave files already opened by another shard intact", (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), "land-install-"))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  const bin = join(cwd, "pnpm.cjs")
+  const dir = join(cwd, "node_modules/vitest")
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(bin, fakePnpm)
+  // Hold on to the old inodes just as readers do, without a timing race.
+  const files = ["package.json", "bin.cjs"]
+  for (const file of files) {
+    writeFileSync(join(dir, file), "previous")
+    linkSync(join(dir, file), join(cwd, file))
+  }
+  const result = spawnSync(process.execPath, [bin, "install"], {
+    cwd, env: { PNPM_LOG: join(cwd, "pnpm.log") }, encoding: "utf8", timeout: 10000, killSignal: "SIGKILL"
+  })
+  assert.equal(result.status, 0, result.stderr)
+  for (const file of files) assert.equal(readFileSync(join(cwd, file), "utf8"), "previous", file)
+  assert.equal(JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).bin.vitest, "./bin.cjs")
+  assert.equal(readFileSync(join(dir, "bin.cjs"), "utf8"), fakePnpm)
+})
 
 const shards = Array.from({ length: vitestShards }, (_, i) => `pnpm exec vitest run --coverage.enabled=false --reporter=json --shard=${i + 1}/${vitestShards}`).sort()
 
