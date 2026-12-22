@@ -1944,7 +1944,12 @@ export const Package = S.Package({ targets: { a } })`
 
     // Part 2: Remote cross-commit leader cancellation halts renewals, never publishes/finishes/fails,
     // and follower B takes over with a fresh owner nonce.
-    const server = await startCacheAndCobuildServer({ leaseTtlMs: 250, busyRetryMs: 25 })
+    // Use one clock for both clients and the server. Expire A only after
+    // cancellation, then keep B's lease live through publication even if
+    // the runner pauses for longer than the test lease.
+    let remoteTime = 0
+    const now = (): number => remoteTime
+    const server = await startCacheAndCobuildServer({ now, leaseTtlMs: 250, busyRetryMs: 25 })
     try {
       const remotePkg = `
 const a = S.Shell.Build({ shell: "cat in.txt > out.txt", data: [S.file("//in.txt")], outFiles: ["out.txt"] })
@@ -1958,6 +1963,8 @@ export const Package = S.Package({ targets: { a } })`
       const remControllerA = new AbortController()
       const remSettings: Cobuild.Settings = {
         ...Cobuild.defaultSettings,
+        now,
+        wallNow: now,
         leaseTtlMs: 250,
         renewIntervalMs: 75,
         busyRetryMs: 25,
@@ -2037,6 +2044,10 @@ export const Package = S.Package({ targets: { a } })`
 
       remControllerA.abort(new Error("remote commit A cancelled"))
       await expect(remRunA).rejects.toThrow()
+      const cancelled = server.cobuilds.get(cobuildId)!
+      expect(cancelled.owner).toBe(ownerA)
+      expect(cancelled.status).toBe("active")
+      remoteTime = cancelled.expiresAtMs
 
       const remSumB = await remRunB
       expect(remSumB.ok, remLogsB.join("\n")).toBe(true)
