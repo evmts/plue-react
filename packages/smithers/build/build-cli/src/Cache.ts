@@ -5,9 +5,11 @@
  * The local store answers reads first. Missing metadata is read through from
  * the remote; missing output files are hydrated from its verified CAS. A
  * complete local hit stays on disk. A put writes the local result, uploads
- * missing output blobs, then publishes remote metadata. Any remote failure prints one warning line
- * and degrades the store to local-only for the rest of the process. A `429`
- * is not a failure: it costs only the request it answered, after a short
+ * missing output blobs, then publishes remote metadata. A metadata lookup
+ * that times out becomes a miss without retry. Three such deadlines without
+ * an intervening hit or 404 switch this handle to local-only. Other failures
+ * such as corrupt metadata disable remote access immediately.
+ * HTTP 429 costs only the request it answered, after a short
  * bounded retry for content-store exchanges. A `findMissing` probe that
  * outlives its deadline after the same retry costs only that publication.
  * Content-store exchanges of one handle run with bounded concurrency.
@@ -1846,6 +1848,9 @@ class RemoteStore {
   private readonly economics: CacheEconomicsStore
   private readonly telemetry: TelemetryCollector
   private readonly circuit = createRemoteCircuitState()
+  // Count completed metadata exchanges, not waiters sharing the same request.
+  private lookupTimeouts = 0
+  private warnedLookupTimeout = false
   // Every content-store exchange of this handle, across all target workers,
   // shares one adaptive bound with slow-start and AIMD congestion avoidance.
   private readonly transfers: FastAdaptiveLimiter
@@ -1868,6 +1873,17 @@ class RemoteStore {
     if (!recordLimitWarning(this.circuit)) return
     this.warn("smthrs: remote cache entry exceeds limits; skipped one entry")
   }
+  private skipSlowLookup(): void {
+    if (!canReadRemote(this.circuit)) return
+    this.lookupTimeouts += 1
+    if (this.lookupTimeouts >= 3) {
+      this.degrade("GET", { cause: new RemoteTimeout("3 consecutive lookup deadlines exceeded") })
+    } else if (!this.warnedLookupTimeout) {
+      this.warnedLookupTimeout = true
+      this.warn(`smthrs: remote cache GET timed out after ${this.timeouts.get}ms; skipped one lookup`)
+    }
+  }
+
   private skipSlow(): void {
     if (!recordSlowWarning(this.circuit)) return
     this.warn("smthrs: remote cache findMissing timed out; skipped one publication")
@@ -2626,6 +2642,7 @@ class RemoteStore {
             },
             groupSignal
           )
+          if (fetched._tag === "entry" || fetched._tag === "miss") this.lookupTimeouts = 0
           if (fetched._tag === "busy") {
             this.skipBusy()
             if (this.telemetry.enabled) {
@@ -2637,7 +2654,8 @@ class RemoteStore {
           return fetched
         } catch (cause) {
           if (isCallerAbort(cause) || groupSignal.aborted) return { _tag: "aborted" }
-          this.degrade("GET", { cause })
+          if (cause instanceof RemoteTimeout) this.skipSlowLookup()
+          else this.degrade("GET", { cause })
           return { _tag: "miss" }
         } finally {
           endSpan()

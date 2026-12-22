@@ -824,6 +824,61 @@ describe("openCache", () => {
       await cache.close()
     })
 
+    it("keeps later hits after isolated lookup deadlines and stops after three consecutive timeouts", async () => {
+      const warnings: Array<string> = []
+      let calls = 0
+      const cache = await openCache({
+        workspaceRoot: root,
+        endpoint,
+        timeouts,
+        fetch: async () => {
+          calls += 1
+          if (calls === 3) return new Response(null, { status: 404 })
+          if (calls === 6) return new Response(JSON.stringify(result))
+          return new Promise<Response>(() => {})
+        },
+        warn: (line) => warnings.push(line)
+      })
+
+      try {
+        // Two timeouts, a real miss, two timeouts and then a hit. No retry on the critical path.
+        for (const key of ["one", "two", "absent", "four", "five"]) expect(await cache.get(key)).toBeNull()
+        expect(await cache.get("alpha")).toEqual(result)
+        expect(calls).toBe(6)
+        expect(warnings).toEqual(["smthrs: remote cache GET timed out after 25ms; skipped one lookup"])
+        for (const key of ["seven", "eight", "nine", "disabled"]) expect(await cache.get(key)).toBeNull()
+        expect(calls).toBe(9)
+        expect(warnings).toHaveLength(2)
+        expect(warnings[1]).toContain("disabled after a failure: GET request failed: 3 consecutive lookup deadlines")
+        expect(await cache.get("alpha")).toEqual(result)
+      } finally {
+        await cache.close()
+      }
+    })
+
+    it("counts one shared lookup timeout once across concurrent targets", async () => {
+      let calls = 0
+      const cache = await openCache({
+        workspaceRoot: root,
+        endpoint,
+        timeouts: { get: 100, put: 100 },
+        fetch: async () => {
+          calls += 1
+          if (calls === 1) return new Promise<Response>(() => {})
+          return new Response(JSON.stringify(result))
+        },
+        warn: () => {}
+      })
+      try {
+        const shared = await Promise.all(Array.from({ length: 8 }, () => cache.get("slow")))
+        expect(shared).toEqual(Array(8).fill(null))
+        expect(await cache.get("alpha")).toEqual(result)
+        expect(calls).toBe(2)
+      } finally {
+        await cache.close()
+      }
+    })
+
     it("gives up on a put whose fetch ignores its abort signal", async () => {
       const warnings: Array<string> = []
       const cache = await openCache({
