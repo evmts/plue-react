@@ -6,6 +6,7 @@ import * as ScriptedJudge from "@smthrs/agent/ScriptedJudge"
 import { Control, ControlError, ControlRuntime } from "@smthrs/control"
 import * as ControlLive from "@smthrs/control/ControlLive"
 import type { RunId } from "@smthrs/control/ControlSchema"
+import { FlowEngine } from "@smthrs/engine"
 import { NotificationQueue } from "@smthrs/notifications"
 import { Registry } from "@smthrs/registry"
 import * as Scheduler from "@smthrs/triggers/Scheduler"
@@ -217,7 +218,7 @@ describe("@smthrs/cli Wave-9I Heavy-Hitter Sweep (TriggerPlans, History, Verify,
   )
 
   it(
-    "History & Verify cover parked run replay, consistent & divergent verify/verifyAll, against/settled/schema-too-long, read/preview limits, fork/linkFork/prepare & reconcile",
+    "History & Verify cover parked run replay, consistent & divergent verify/verifyAll, against/settled/schema-too-long, read/preview limits, fork refusals & reconcile",
     {
       timeout: 60_000
     },
@@ -332,15 +333,20 @@ export default Flow.make("steps", {
         // Restore original module source for History tests
         writeFileSync(join(root, ".smithers", "flows", "steps", "flow.ts"), moduleSource())
 
-        // 3. History.read / preview (including --limit exceeded), reconcile, fork/prepare & refusal cases
-        const historyDoc = await History.read(root, parkedId, { limit: 500 }, false)
-        expect(historyDoc).toBeDefined()
+        // Journal records outside the engine lineage can precede the first addressable frame.
+        const lineage = FlowEngine.Lineage.root(parkedId)
+        const historyDoc = await History.read(root, parkedId, { limit: 500, lineage }, true)
+        const first = historyDoc.events?.find(({ meta }) =>
+          typeof meta === "object" && meta !== null && "lineageId" in meta && meta.lineageId === lineage
+        )
+        if (!first) throw new Error("expected a recorded frame for the parked run")
+        const frame = { lineage, sequence: first.seq }
         await expect(History.read(root, parkedId, { limit: 1 }, false)).rejects.toThrow("--limit")
-        const previewDoc = await History.preview(root, parkedId, { limit: 500, sequence: 1 })
-        expect(previewDoc).toBeDefined()
+        const previewDoc = await History.preview(root, parkedId, { limit: 500, ...frame })
+        expect(previewDoc.position.frame).toEqual({ lineageId: lineage, seq: first.seq })
+        expect(previewDoc.entriesToArchive).toBeGreaterThan(0)
         await History.reconcile(root)
 
-        // History.prepare on unlinked / missing workspace + History.mutate refusals (plan_not_approved, run_active)
         const edb0 = new DatabaseSync(NodeControl.databasePath(root))
         try {
           edb0.prepare(
@@ -349,7 +355,7 @@ export default Flow.make("steps", {
         } finally {
           edb0.close()
         }
-        await expect(History.mutate(root, parkedId, { sequence: 1 }, "fork")).rejects.toThrow("active")
+        await expect(History.mutate(root, parkedId, frame, "fork")).rejects.toThrow("active")
         const edb1 = new DatabaseSync(NodeControl.databasePath(root))
         try {
           edb1.prepare(
@@ -366,7 +372,7 @@ export default Flow.make("steps", {
         } finally {
           cdb.close()
         }
-        await expect(History.mutate(root, parkedId, { sequence: 1 }, "fork")).rejects.toThrow("not approved")
+        await expect(History.mutate(root, parkedId, frame, "fork")).rejects.toThrow("not approved")
       })
     }
   )
