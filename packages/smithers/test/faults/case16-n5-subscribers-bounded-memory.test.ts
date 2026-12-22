@@ -17,10 +17,14 @@
  * are read, never restated here, so widening one is a reviewed diff.
  */
 import { Control } from "@smthrs/control"
+import { waitFor } from "@smthrs/testing/Faults"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as Stream from "effect/Stream"
+import { existsSync } from "node:fs"
+import { join } from "node:path"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import * as LocalControl from "../../src/internal/LocalControl.ts"
 import * as NodeControl from "../../src/NodeControl.ts"
 import { waitingProject } from "../support/unified-cli.ts"
 import { loadBudget, type MemoryBudget } from "./budgets/loadBudget.ts"
@@ -47,9 +51,17 @@ const settle = async (): Promise<void> => {
 
 describe("case16 five subscribers, bounded memory", () => {
   it("fans one run's journal out to five readers inside the RSS budget", async () => {
-    const run = await suite.remote(launchRun("case16", suite.server().root, "wait", { message: "fanout" }))
+    const root = suite.server().root
+    const run = await suite.remote(launchRun("case16", root, "wait", { message: "fanout" }))
     const runId = run.runId
+    // Acceptance precedes execution. Keep host startup outside the RSS sample.
+    await waitFor(() => existsSync(join(root, "wait.log")), "the waiting action to start", 60_000)
     console.info("case16: run launched; injecting signals through the local operator host")
+    // Only the served host drives this run. Admit each signal through the real
+    // control store without opening a second executor to re-read the waiting
+    // execution on every admission.
+    const registry = NodeControl.layerRegistry(root)
+    const engine = NodeControl.engineDurable(root, registry)
     await Effect.runPromise(
       emitSignals(runId, events, "tick", {
         concurrency: 8,
@@ -57,7 +69,7 @@ describe("case16 five subscribers, bounded memory", () => {
           if (count === 1 || count % 100 === 0) console.info(`case16: admitted ${count} signals`)
         }
       }).pipe(
-        Effect.provide(NodeControl.layer({ root: suite.server().root, startsRuns: false })),
+        Effect.provide(LocalControl.layer(registry, engine, undefined)),
         Effect.scoped,
         Effect.timeout("120 seconds")
       )
@@ -131,6 +143,7 @@ describe("case16 five subscribers, bounded memory", () => {
     const serverGrowth = measured.peak - serverBaseline
     const clientGrowth = process.memoryUsage().rss - clientBaseline
 
+    console.info("case16: RSS", { serverBaseline, serverGrowth, clientGrowth })
     // Every subscriber genuinely read the whole run, so the measurement is of
     // work that happened.
     expect(measured.deliveries).toHaveLength(subscribers)
