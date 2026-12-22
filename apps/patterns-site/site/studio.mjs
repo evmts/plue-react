@@ -20,7 +20,7 @@ import { mountCreateFlow } from "./create-flow-mount.mjs"
 import { originFor, variantsFor } from "./variants.mjs"
 import { library } from "./guide.mjs"
 import { patternFlow } from "./patterns.mjs"
-import { block, cloneStep, diagnose, insert, isTrigger, lanes, executableProblem as problem, readDraft, skillName, templates } from "./flow.mjs"
+import { block, cloneStep, diagnose, insert, isTrigger, lanes, executableProblem as problem, readDraft, skillName, templates, walk } from "./flow.mjs"
 import {
   applyAddBlock,
   applyConnectOutput,
@@ -72,7 +72,7 @@ try {
 }
 const variants = variantsFor(flow, restored)
 let selected = !compact.matches && !restored ? flow.steps[0] : null
-let view, target, moving, noticeTimer, gesture, openGuide, mcpBridge, createFlow
+let view, target, moving, noticeTimer, noticeObsolete, gesture, openGuide, mcpBridge, createFlow
 const sourcePanel = $("#source")
 const codeView = sourceView(sourcePanel, notify, () => ({ flow, selected, resolved }), changes => {
   checkpoint()
@@ -158,14 +158,41 @@ for (const el of document.querySelectorAll("[data-icon]")) {
 
 function hideNotice() {
   clearTimeout(noticeTimer)
+  noticeObsolete = null
   $("#notice").hidden = true
 }
 
-function notify(message, sticky = false) {
+// Each saved change hides the notice once obsolete() returns true.
+function notify(message, sticky = false, obsolete = null) {
   clearTimeout(noticeTimer)
+  noticeObsolete = obsolete
   $("#notice").hidden = false
   $("#notice").textContent = message
-  if (!sticky) noticeTimer = setTimeout(() => { $("#notice").hidden = true }, 3800)
+  if (!sticky) noticeTimer = setTimeout(hideNotice, 3800)
+}
+
+// The Undo offer describes the latest change only.
+function notifyUndo(message) {
+  const change = past.at(-1)
+  notify(message, false, () => past.at(-1) !== change)
+}
+
+function issueFixed({ message, step, field }) {
+  const source = step && children.original(step)
+  const name = source?.name
+  const value = () => JSON.stringify(field ? source[field] : source)
+  const reported = step && value()
+  return () => {
+    const now = diagnose(flow) ?? diagnose(resolved())
+    if (!now || now.message === message) return !now
+    if (!step) return field === "flow-name" || flow.steps.length > 0
+    if (name !== source.name && message.includes(name)) return true
+    // diagnose stops at the first problem, which can mask this one.
+    const nodes = [flow.trigger, ...walk(flow.steps)]
+    const index = nodes.indexOf(source)
+    const first = nodes.indexOf(now.step && children.original(now.step))
+    return index < 0 || value() !== reported || first > index
+  }
 }
 
 function showDraftStatus() {
@@ -196,6 +223,7 @@ function persist(edited = true) {
   const previous = installed
   installed = liveDefinition(resolved())
   inspectRequirements(installed)
+  if (noticeObsolete?.()) hideNotice()
   if (edited && previous && !installed) notify(planWarning)
   if (installed && !previous && $("#notice").textContent === planWarning) hideNotice()
   codeView.refresh(resolved())
@@ -485,7 +513,7 @@ function load(next, context = originFor(next)) {
   variants.context = context
   flow = next
   update(null, true, false)
-  notify("Flow opened. Undo restores your previous draft.")
+  notifyUndo("Flow opened. Undo restores your previous draft.")
 }
 
 function manageVariant(action, args, local = false) {
@@ -518,7 +546,7 @@ function variantAction(action) {
 
 function reportIssue(issue) {
   if (issue.step && view.nodes.some(n => n.step === issue.step) && selected !== issue.step) select(issue.step)
-  notify(issue.message)
+  notify(issue.message, false, issueFixed(issue))
   if (issue.field === "flow-name") {
     $("#name").focus()
     $("#name").select()
@@ -740,7 +768,7 @@ const actions = {
     const { list, index } = after(selected)
     checkpoint()
     list.splice(index - 1, 1)
-    notify("Block removed. Undo to restore.")
+    notifyUndo("Block removed. Undo to restore.")
     update(null, true, true, { restoreFocus: true })
   },
   duplicate: () => add(cloneStep(flow, selected)),
@@ -1501,7 +1529,7 @@ mcpBridge = createMcpBridge({
   keepLocalFlow(agentFlow) {
     checkpoint(null, JSON.stringify(agentFlow), originFor(agentFlow))
     persist(false)
-    notify("Kept this draft. Undo restores the agent’s version.")
+    notifyUndo("Kept this draft. Undo restores the agent’s version.")
   },
   applySyncedFlow(nextFlow, nextSelectedIndex) {
     if (JSON.stringify(nextFlow) === JSON.stringify(flow)) {
@@ -1516,7 +1544,7 @@ mcpBridge = createMcpBridge({
     select(targetStep)
     persist(false)
     fit()
-    notify("Connected to agent session. Undo restores your previous draft.")
+    notifyUndo("Connected to agent session. Undo restores your previous draft.")
   },
   executeCommand: executeStudioCommand
 }, refreshConnectDialog)
