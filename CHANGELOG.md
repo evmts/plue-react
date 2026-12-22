@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-489 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+491 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -178,6 +178,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **ci:** stop the build CLI on first failure and stabilize lease recovery tests ([b730a975d0](https://github.com/smithersai/smithers/commit/b730a975d07c5431e1f82291d37092c0c1144efd))
 - **release:** verify shared push checks once for stable and prerelease ([c6fdee8c1e](https://github.com/smithersai/smithers/commit/c6fdee8c1e2bfb4a232f262927d2566f70b71979))
 - **build:** preserve remote cache hits after isolated lookup timeouts ([4696440f7f](https://github.com/smithersai/smithers/commit/4696440f7f2574ccbb04d9d6ac3cf979b57206e7))
 - **ci:** run Linux package tests once in the required workspace graph ([3735b434e7](https://github.com/smithersai/smithers/commit/3735b434e7575a0ac23419e3c51ff4b13c165fd4))
@@ -216,6 +217,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🧹 Chores
 
+- **ci:** format checks and record reviewed build CLI declarations ([8b810ddad4](https://github.com/smithersai/smithers/commit/8b810ddad42c5283f65973252026caadf0fef19a))
 - **build:** refresh the target index for concurrent CLI sources ([600bd8c4b5](https://github.com/smithersai/smithers/commit/600bd8c4b5967a77c075fe53de33de8a798663a2))
 - **build:** refresh factory and target declarations for current main ([814997bc68](https://github.com/smithersai/smithers/commit/814997bc68c3cf954839b0f541e7ef757dc0fc53))
 - **observability:** format workflow selector validation ([4f4cd7264e](https://github.com/smithersai/smithers/commit/4f4cd7264eeefb9a4dafac216355403602c021f6))
