@@ -55,7 +55,9 @@ const at = (root: string, ...revisions: ReadonlyArray<string>): string =>
   `(at ${revisions.map((revision) => git(root, "rev-parse", revision).trim().slice(0, 7)).join(" and ")})`
 
 const broken = "echo broken >&2\nexit 1\n"
-const blocked = "d=$(mktemp -d)\nmkfifo $d/pipe\ncat $d/pipe\n"
+// The target has no writable scratch directory on some hosts. Block in
+// one process so the stall detector measures silence even there.
+const blocked = "exec sleep 120\n"
 
 describe("a target that cannot pass on this machine", { timeout: 600_000 }, () => {
   it("is left out and listed, and the others are measured at every commit", async () => {

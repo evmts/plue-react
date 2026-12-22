@@ -64,7 +64,7 @@ import {
 import { recordText } from "../replay/Record.ts"
 import { readableNames, readyHistory } from "../replay/History.vibe"
 import { printsNotes, readsListener } from "../replay/Reads.vibe"
-import { type Execute, askModel, Options, Progress, settle, WorkDirectory } from "../replay/Replay.vibe"
+import { type Execute, askModel, compiledCaches, Options, Progress, settle, WorkDirectory } from "../replay/Replay.vibe"
 import { defaultStall, defaultStallMinutes, type StallLimit, tableFor, watchFor } from "../replay/Stall.vibe"
 import {
   choose,
@@ -450,6 +450,15 @@ const replayIn = <R>(
     // The directories each commit's patterns install besides the workspace file's, by commit and patterns.
     const readAt = new Map<string, ReadonlyArray<string>>()
 
+    // Plans and runs in one mode start the same compiler many times. Keep
+    // compiler output in that mode's private home, apart from target results.
+    // Install discovery can run a plan in only one mode. Keep its untimed
+    // work out of the timed compiler cache so both sides start equally cold.
+    const buildEnvironment = (place: Confined, phase: "plan" | "run") => ({
+      ...stepEnvironment(place.daemon, place),
+      ...compiledCaches(path.join(place.home, ".cache", "smithers-ci", phase), place.jail !== undefined)
+    })
+
     /**
      * The directories whose lockfile a target `patterns` select names at `commit`, from the plan `smthrs` prints in
      * `copy`. A missing or invalid plan fails preparation with the planner's diagnostic.
@@ -466,7 +475,7 @@ const replayIn = <R>(
       if (known !== undefined) return known
       const plan = ["ci", ...patterns, "--plan", "--format", "json", "--workspace", copy]
       const [command, ...args] = held(place, [copy], [smthrs, ...plan])
-      const environment = stepEnvironment(place.daemon, place)
+      const environment = buildEnvironment(place, "plan")
       const planned = try planOutput(command, args, copy, environment, stepLimit, stall)
       const inputs = Schema.decodeUnknownEffect(Schema.fromJsonString(PlannedInputs))(planned) catch effect () => {
         throw failure("command-failed", `smthrs ci --plan printed no plan: ${reasonOf({ stdout: planned, stderr: "" })}`)
@@ -528,7 +537,7 @@ const replayIn = <R>(
         const [program, ...args] = held(places.trial, [inspectionCopy], [
           planner, ...command, "--plan", "--format", "json", "--workspace", inspectionCopy
         ])
-        const output = try planOutput(program, args, inspectionCopy, stepEnvironment(places.trial.daemon, places.trial), stepLimit, stall)
+        const output = try planOutput(program, args, inspectionCopy, buildEnvironment(places.trial, "plan"), stepLimit, stall)
         return Schema.decodeUnknownEffect(Schema.fromJsonString(SelectionPlan))(output) catch effect () => {
           throw failure("command-failed", "the repository's smthrs printed no target selection plan")
         }
@@ -628,7 +637,7 @@ const replayIn = <R>(
       // The cache's address and the recorder the person chose are what the copy's own `smthrs` gets beyond what a
       // target gets.
       const environment = {
-        ...stepEnvironment(place.daemon, place),
+        ...buildEnvironment(place, "run"),
         ...jobHomes(place),
         ...printsNotes,
         ...recorderOf(options.environment ?? ambientEnvironment()),
@@ -659,7 +668,7 @@ const replayIn = <R>(
     ) {
       const plan = ["ci", ...patterns, "--plan", "--format", "json", "--workspace", copy]
       const [command, ...args] = held(place, [copy], [smthrs, ...plan])
-      const environment = { ...stepEnvironment(place.daemon, place), ...cacheEnv }
+      const environment = { ...buildEnvironment(place, "plan"), ...cacheEnv }
       const planned = try planOutput(command, args, copy, environment, stepLimit, stall)
       const printed = Schema.decodeUnknownEffect(Schema.fromJsonString(PrintedPlan))(planned) catch effect () => {
         throw failure("command-failed", `smthrs ci --plan printed no plan: ${reasonOf({ stdout: planned, stderr: "" })}`)

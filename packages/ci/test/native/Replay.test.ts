@@ -335,6 +335,7 @@ describe("replaying a repository's own targets", { timeout: 300_000 }, () => {
     const recording = fakeSmthrs(
       [
         `env > ${seen}/smthrs`,
+        `echo "$HOME|$NODE_COMPILE_CACHE|$*" >> ${seen}/compilers`,
         `git remote get-url --push origin > ${seen}/push`,
         `git remote get-url origin > ${seen}/fetch`,
         `exec $real "$@"`
@@ -363,6 +364,16 @@ describe("replaying a repository's own targets", { timeout: 300_000 }, () => {
       expect(text("smthrs")).not.toContain(`${name}=`)
     }
     expect(text("install").split("\n")).toContain("PATH")
+    expect(text("install").split("\n")).not.toContain("NODE_COMPILE_CACHE")
+    const calls = text("compilers").trim().split("\n").map((line) => {
+      const [home, cache, argv] = line.split("|")
+      if (!home || !argv) throw new Error("missing smthrs invocation")
+      const phase = argv.includes("--plan") ? "plan" : "run"
+      expect(cache).toBe(`${home}/.cache/smithers-ci/${phase}/node-compile-cache`)
+      return { home, phase }
+    })
+    expect(calls.some(({ phase }) => phase === "plan")).toBe(true)
+    expect(new Set(calls.filter(({ phase }) => phase === "run").map(({ home }) => home)).size).toBe(2)
     expect(text("smthrs")).not.toContain("SMITHERS_CACHE_URL=")
     expect(text("fetch").trim()).toBe("https://example.invalid/acme/own.git")
     expect(text("push").trim()).toBe(noPushUrl)

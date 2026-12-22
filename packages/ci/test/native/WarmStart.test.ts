@@ -37,7 +37,15 @@ const parts: ReplayParts<Host> = {
 
 const said: Array<string> = []
 const host = Layer.mergeAll(
-  Layer.succeed(Options, { smthrs: ["never-used"], reruns: 1, prepare: () => Effect.void, confine: unconfined }),
+  // On hosts using whole-process samples, a warm CLI can start and finish
+  // between two default samples. Read often enough to assert real CPU usage.
+  Layer.succeed(Options, {
+    smthrs: ["never-used"],
+    reruns: 1,
+    prepare: () => Effect.void,
+    confine: unconfined,
+    cpuTick: "100 millis"
+  }),
   Layer.succeed(Progress, { say: (line: string) => Effect.sync(() => void said.push(line)) })
 )
 
