@@ -1,5 +1,5 @@
 /**
- * The prerelease reporter checks the push on the validated source commit.
+ * The release workflow checks the push on the validated source commit.
  * It has no publish operation. Run from a clean checkout with GitHub CLI
  * read access to refresh a pending report without rebuilding the candidate.
  */

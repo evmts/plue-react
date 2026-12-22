@@ -311,15 +311,23 @@ test("release.yml runs the gates through one release/gates step and copies none"
   const [step] = gates
   assert.equal(step.name, "Release gates")
   assert.equal(step.if, "${{ !cancelled() && steps.setup.conclusion == 'success' }}")
-  assert.equal(step.run.trim(), `pnpm exec smthrs flow start release/gates --data "$(jq -cn --arg directory "$RUNNER_TEMP/smthrs-results" --arg lane "$LANE" '{resultsDirectory: $directory, prereleaseReport: ($lane == "gates")}')" --wait`)
-  assert.deepEqual(Object.keys(step.env).sort(), ["LANE", "MSYS2_ARG_CONV_EXCL", "SMITHERS_CACHE_NAMESPACE", "SMITHERS_CACHE_READ_TOKEN", "SMITHERS_CACHE_URL"])
-  assert.equal(step.env.LANE, "${{ matrix.lane }}")
+  assert.equal(step.run.trim(), `pnpm exec smthrs flow start release/gates --data "$(jq -cn --arg directory "$RUNNER_TEMP/smthrs-results" '{resultsDirectory: $directory, verifyPushSeparately: true}')" --wait`)
+  assert.deepEqual(Object.keys(step.env).sort(), ["MSYS2_ARG_CONV_EXCL", "SMITHERS_CACHE_NAMESPACE", "SMITHERS_CACHE_READ_TOKEN", "SMITHERS_CACHE_URL"])
   const verify = publishSteps.find((entry) => entry.name === "Verify push CI")
-  assert.equal(verify.if, "${{ !cancelled() && steps.setup.conclusion == 'success' && matrix.lane == 'gates' }}")
+  assert.equal(verify.if, step.if)
+  assert.equal(verify.env.GH_TOKEN, "${{ github.token }}")
+  assert.equal(parse(release).jobs.publish.permissions.actions, "read")
   assert.equal(verify.env.VALIDATED_SHA, "${{ needs.validate-source.outputs.sha }}")
   assert.equal(verify.run, 'node .smithers/flows/release/push-ci.mjs "$VALIDATED_SHA" "$RUNNER_TEMP/smthrs-results"')
   assert.equal(verify["continue-on-error"], undefined)
-  assert.ok(publishSteps.indexOf(verify) > publishSteps.indexOf(step))
+  assert.equal(publishSteps.indexOf(verify), publishSteps.indexOf(step) + 1)
+  assert.equal(step["continue-on-error"], undefined)
+  // Stable must verify the same CI work even when reusing a packed candidate.
+  for (const name of ["Build all workspaces from clean artifacts", "Restore and verify archived release candidate", "Publish packages in dependency order"]) {
+    const candidate = publishSteps.find((entry) => entry.name === name)
+    assert.ok(publishSteps.indexOf(candidate) > publishSteps.indexOf(verify), name)
+    assert.doesNotMatch(candidate.if, /(?:always|failure|cancelled)\s*\(/, name)
+  }
   // No `smthrs <verb> //...` gate remains anywhere in the publish job.
   assert.deepEqual(workflowGateSteps(release, "publish"), [])
   // The gates run on the pinned Node, with the fault matrix's microVM ready,

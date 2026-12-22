@@ -27,18 +27,18 @@ import { Effect, Layer, Schema } from "effect"
 import { repositoryRoot } from "../../automation/run-module.ts"
 import { inheritingRunner, type RunCommand } from "../../release-support/io.ts"
 import { GateEvidence } from "../../release-support/schema.ts"
-import { prereleaseReport, releaseGateArgs, releaseGateResultsFile, releaseGateSetForHost } from "../release-gates.mjs"
+import { releaseGateArgs, releaseGateResultsFile, releaseGateSetForHost, releaseOnlyGates } from "../release-gates.mjs"
 
 /**
- * Where each gate writes its results file. Only the prerelease reporter
- * splits work with push CI. Local checks and stable releases run everything.
+ * Local calls run the full inventory by default. The hosted workflow sets
+ * verifyPushSeparately and checks the deferred gates in its next step.
  *
  * @since 1.0.0
  * @category models
  */
 export const Request = Schema.Struct({
   resultsDirectory: Schema.optionalKey(Schema.NonEmptyString),
-  prereleaseReport: Schema.optionalKey(Schema.Boolean)
+  verifyPushSeparately: Schema.optionalKey(Schema.Boolean)
 })
 
 /**
@@ -229,7 +229,7 @@ export default Flow.make("release/gates", {
   error: GatesFailed,
   // The host's gate set is part of the graph's identity: a changed inventory is a new graph.
   body: Node.capture({ implementationVersion, gates: releaseGateSetForHost() }, function(request) {
-    const selected = request.prereleaseReport === true ? prereleaseReport(this.gates) : this.gates
+    const selected = request.verifyPushSeparately === true ? releaseOnlyGates(this.gates) : this.gates
     return serially(gateCalls(selected, request.resultsDirectory), gateReceipt(selected))
   })
 })

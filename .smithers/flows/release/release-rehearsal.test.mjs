@@ -414,7 +414,6 @@ test("a prerelease runs the candidate and gates as separate lanes, and only the 
     [
       "Refuse a re-run attempt",
       "Start the gates lane time budget",
-      "Verify push CI",
       "Restore and verify archived release candidate",
       "Report a spent gates lane time budget",
       "Publish packages in dependency order"

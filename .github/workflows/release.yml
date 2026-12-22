@@ -504,15 +504,10 @@ jobs:
           cd 'packages/smithers/ui'
           pnpm exec playwright install --with-deps 'chromium' 'webkit'
         shell: bash
-      # The release gates run every CI gate of the generated
-      # .github/workflows/ci.yml through the target graph, plus the fault
-      # matrix from scheduled reliability. A release that drove the recursive
-      # per-package scripts instead proved a different thing than CI proves,
-      # and drifted: those runners need none of the toolchain above, so the
-      # 1.0.0-rc.0 dry run reached the std package's ripgrep conformance suite
-      # on a runner with no rg binary and failed 25 cases. pack-release.test.mjs
-      # compares the toolchain block above against ci.yml, a one-line copy per
-      # bump, and release-gates.test.mjs proves the inventory runs every CI gate.
+      # Both release paths verify the shared graph against the exact main
+      # push. The release-only checks still need this toolchain, including
+      # the fault matrix from scheduled reliability. pack-release.test.mjs
+      # checks toolchain parity and release-gates.test.mjs checks ownership.
       # A prerelease reports its gates; it does not wait on them. The job has
       # 330 minutes, and a job that reaches its limit is cancelled, which
       # `continue-on-error` does not excuse: the run would not end green.
@@ -596,28 +591,21 @@ jobs:
             console.log(join(scope, found[0], "bin", "msb"))
           ')"
           "$msb" pull docker.io/library/node:26-trixie
-      # Every release gate, in one step. The inventory is
-      # .smithers/flows/release/release-gates.mjs, and the release/gates flow
-      # runs it with the same runner as the release flow's checks step; this
-      # workflow copies no gate. Gates run one at a time, in inventory order,
-      # on the repository's pinned Node (.node-version, selected above). A red
-      # gate does not stop the rest, and the step fails naming every red gate.
-      # Only prereleases share work with push CI. Stable releases still run
-      # the entire inventory before packing. The separate step below requires
-      # successful results for every shared gate, even after a local failure.
+      # Run release-only checks once. The next step accounts for every
+      # deferred check, even after a local failure. Neither step is optional
+      # for stable, including when restoring an archived candidate.
       - name: Release gates
         if: ${{ !cancelled() && steps.setup.conclusion == 'success' }}
         run: |
-          pnpm exec smthrs flow start release/gates --data "$(jq -cn --arg directory "$RUNNER_TEMP/smthrs-results" --arg lane "$LANE" '{resultsDirectory: $directory, prereleaseReport: ($lane == "gates")}')" --wait
+          pnpm exec smthrs flow start release/gates --data "$(jq -cn --arg directory "$RUNNER_TEMP/smthrs-results" '{resultsDirectory: $directory, verifyPushSeparately: true}')" --wait
         shell: bash
         env:
-          LANE: ${{ matrix.lane }}
           SMITHERS_CACHE_URL: "${{ secrets.SMITHERS_CACHE_URL }}"
           SMITHERS_CACHE_READ_TOKEN: "${{ secrets.SMITHERS_CACHE_READ_TOKEN }}"
           SMITHERS_CACHE_NAMESPACE: "${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || '' }}"
           MSYS2_ARG_CONV_EXCL: //
       - name: Verify push CI
-        if: ${{ !cancelled() && steps.setup.conclusion == 'success' && matrix.lane == 'gates' }}
+        if: ${{ !cancelled() && steps.setup.conclusion == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
           VALIDATED_SHA: ${{ needs.validate-source.outputs.sha }}

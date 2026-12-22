@@ -29,7 +29,7 @@ const shardCommands = (verb) => packageShards.map((shard) =>
  * @property {"ci" | "test" | "lint" | "build"} verb The `smthrs` verb.
  * @property {string} target The build-graph selection.
  * @property {number} [jobs] An explicit `--jobs` bound; omitted for the default.
- * @property {boolean} [releaseOnly] No corresponding main-push step. Always run in the prerelease reporting lane.
+ * @property {boolean} [releaseOnly] No corresponding main-push step. Runs in the release workflow.
  * @property {readonly string[]} [ciCommands] Exact CI commands selected by this gate's recursive target. New commands require an explicit inventory decision.
  */
 
@@ -49,7 +49,7 @@ const shardCommands = (verb) => packageShards.map((shard) =>
  */
 
 /**
- * Every release gate, in execution order. The prerelease reporter runs the
+ * Every release gate, in execution order. The hosted workflow runs the
  * release-only entries and verifies the rest against the same commit on main.
  *
  * The first block combines the required CI `repository`, `scripts`,
@@ -143,13 +143,13 @@ export const releaseGates = [
 ]
 
 /**
- * Partition a prerelease report. The separate push CI check must account
+ * Partition the hosted checks. The separate push CI check must account
  * for every deferred command. A partial local receipt cannot claim them.
  *
  * @param {ReturnType<typeof releaseGateSetForHost>} gates
  * @returns {ReturnType<typeof releaseGateSetForHost>}
  */
-export const prereleaseReport = (gates) => ({
+export const releaseOnlyGates = (gates) => ({
   inventory: gates.inventory.filter((gate) => gate.releaseOnly),
   exceptions: [
     ...gates.exceptions,

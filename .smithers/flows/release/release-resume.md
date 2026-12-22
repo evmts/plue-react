@@ -87,7 +87,7 @@ A suffixed version such as `1.0.0-rc.1` is a prerelease. It publishes under the 
 
 A rehearsal of a prerelease is green when the `candidate` lane, the native helpers and the installer jobs pass. Read the `gates` lane for what is red on that commit; its results are in `release-gate-results-<run-id>-gates`. Installer signing does not run for a suffixed version.
 
-The prerelease reporter runs the root flows typecheck and suite, exclusive fault matrix and disaster recovery check. The other build graph checks run once in push CI. **Verify push CI** reads the run for the validated source commit on main, which can differ from the workflow revision. Each shared command must match the generated workflow, including all workspace shards. An exemption in the known-red list, missing or ambiguous job, skipped step, failed check or pending run leaves the report unverified. Local full checks and unsuffixed releases still run the entire inventory.
+The hosted workflow runs the root flows typecheck and suite, exclusive fault matrix and disaster recovery check. The other build graph checks run once in push CI. **Verify push CI** reads the run for the validated source commit on main, which can differ from the workflow revision. Each shared command must match the generated workflow, including all workspace shards. An exemption in the known-red list, missing or ambiguous job, skipped step, failed check or pending run leaves the report unverified. The default local command still runs the entire inventory.
 
 Open `push-ci.json` in the gate results artifact for job links. To refresh the CI portion after a queued run finishes, use a clean checkout of the validated commit and GitHub CLI with Actions read access. This command checks the working revision and reads CI. It cannot change the original workflow result or publish a package.
 
@@ -101,7 +101,9 @@ To move a tag manually for a package in the release roster, dispatch `.github/wo
 gh workflow run npm-dist-tag.yml -f package=@smthrs/flows -f version=1.0.0-rc.8 -f tag=latest
 ```
 
-An unsuffixed version runs one `release` lane: every gate, then the candidate, then publication. Any red gate blocks it, and a stale changelog blocks it before the build.
+Before starting a stable release, wait for the exact main push to pass. Use the command above to confirm. If the run was cancelled or only some jobs were retried, rerun all jobs for that commit and verify again. A different commit cannot qualify it.
+
+The single stable `release` lane requires successful push verification, release-only checks and a current changelog before building or restoring a candidate. Missing evidence blocks publication. A pending check does too. Dispatch a fresh release after CI passes.
 
 New candidates must pass installed-consumer smoke on Node 26.15.1 with npm 11.16.0, using the tarballs they were packed as. The separate `release-smoke-evidence-<run-id>` artifact retains `node26.json`; its upload also runs on failure. The candidate's `smoke-evidence.json` is the Node 26.15.1 receipt. Archived-candidate restores preserve the original receipt.
 
