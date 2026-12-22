@@ -133,9 +133,9 @@ html:has(.landing, .sh-gate, .cloud) #root {
   overflow: hidden;
   border-radius: 20px;
   padding: 36px clamp(24px, 4vw, 52px);
-  background: #0d2926;
-  color: #f4fffc;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 14px 34px -22px rgba(13, 41, 38, 0.45);
+  background: light-dark(#e1f2ea, #0d2926);
+  color: light-dark(#0d2926, #f4fffc);
+  box-shadow: inset 0 0 0 1px light-dark(#0d292618, #ffffff14), 0 14px 34px -22px light-dark(#0d292640, #0d292673);
 }
 
 .landing-ci::before {
@@ -145,8 +145,8 @@ html:has(.landing, .sh-gate, .cloud) #root {
   z-index: -1;
   background:
     url("../../../../packages/ci/scripts/site/circuit.svg") center / cover,
-    radial-gradient(circle, #bcf7de36 1px, transparent 1px) center / 16px 16px,
-    radial-gradient(ellipse at center, #277964, transparent 72%);
+    radial-gradient(circle, light-dark(#0d292624, #bcf7de36) 1px, transparent 1px) center / 16px 16px,
+    radial-gradient(ellipse at center, light-dark(#a6e8cd, #277964), transparent 72%);
   mask-image: linear-gradient(to right, transparent, black 28%);
 }
 
@@ -154,7 +154,7 @@ html:has(.landing, .sh-gate, .cloud) #root {
   font: 600 12px/1.4 var(--font-mono);
   text-transform: uppercase;
   letter-spacing: .12em;
-  color: #88ebc6;
+  color: light-dark(#1f6b55, #88ebc6);
 }
 
 .landing-ci h2 {
@@ -168,7 +168,7 @@ html:has(.landing, .sh-gate, .cloud) #root {
   font-size: 17px;
   line-height: 1.45;
   max-width: min(42%, 360px);
-  color: #c7e0d8;
+  color: light-dark(#3b5a52, #c7e0d8);
   text-wrap: balance;
 }
 
@@ -180,8 +180,8 @@ html:has(.landing, .sh-gate, .cloud) #root {
   border-radius: 9px;
   padding: 12px 18px;
   font-weight: 600;
-  background: #a6f6d3;
-  color: #0d2926;
+  background: light-dark(#0d2926, #a6f6d3);
+  color: light-dark(#f4fffc, #0d2926);
   transition: background-color .15s ease;
 }
 
@@ -192,7 +192,7 @@ html:has(.landing, .sh-gate, .cloud) #root {
   line-height: 1;
 }
 
-.landing-ci:is(:hover, :focus-visible) .landing-open { background: white; }
+.landing-ci:is(:hover, :focus-visible) .landing-open { background: light-dark(#1b4a42, white); }
 
 .landing-section {
   grid-column: 1 / -1;

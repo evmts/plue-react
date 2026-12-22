@@ -72,6 +72,39 @@ test.describe("smithers.sh E2E (runs locally pre-deploy AND against production p
     expect(errors).toEqual([])
   })
 
+  test("the featured Smithers CI card follows the color scheme and stays readable", async ({ page }) => {
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme })
+      await page.goto("/")
+      const card = await page.locator(".landing-ci").evaluate((el) => {
+        const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!
+        const luminance = (color: string) => {
+          context.fillStyle = color
+          context.fillRect(0, 0, 1, 1)
+          const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data].map((value) => {
+            const channel = value / 255
+            return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+          })
+          return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+        }
+        const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+        const background = luminance(getComputedStyle(el).backgroundColor)
+        const button = getComputedStyle(el.querySelector(".landing-open")!)
+        return {
+          background,
+          contrasts: [
+            ...[".landing-label", "h2", "p"].map((selector) =>
+              contrast(luminance(getComputedStyle(el.querySelector(selector)!).color), background)),
+            contrast(luminance(button.color), luminance(button.backgroundColor)),
+          ],
+        }
+      })
+      if (colorScheme === "light") expect(card.background).toBeGreaterThan(0.7)
+      else expect(card.background).toBeLessThan(0.1)
+      for (const value of card.contrasts) expect(value).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
   test("preview and copy read-only advice for the visitor’s own coding agent", async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"])
     await page.goto("/")
