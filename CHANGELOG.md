@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-539 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+540 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -96,6 +96,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **site:** type live pattern requests and track stack imports in CI ([2a64ea8053](https://github.com/smithersai/smithers/commit/2a64ea8053ad626d2654f4de56de6e81a19192d2))
 - **targets:** keep Zig archive caching internal to the workflow generator ([d990431de8](https://github.com/smithersai/smithers/commit/d990431de81c9bdf4baaedf9c1ce9d968d7a9ebd))
 - **build-cli:** start the lease test clock when the competing build polls ([f3da784f60](https://github.com/smithersai/smithers/commit/f3da784f60412c969a70e87a15a76c28f1cac96d))
 - **build-cli:** format the import closure planner fixture ([205b7e5b84](https://github.com/smithersai/smithers/commit/205b7e5b84f259b17766ad9990fa26e18a11b0f8))
