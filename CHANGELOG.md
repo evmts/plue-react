@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-552 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+561 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -96,6 +96,13 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **flows:** scroll the selected instruction into view when code editing begins ([afc483705b](https://github.com/smithersai/smithers/commit/afc483705b20f172da0d438736adbe1c9406e86b))
+- **flows:** clear validation and undo notices when they become stale ([466a74caf8](https://github.com/smithersai/smithers/commit/466a74caf8379768b125eda674e04f166aa568ea))
+- **flows:** wrap short-window filters and check fit under both themes ([b8be7365c5](https://github.com/smithersai/smithers/commit/b8be7365c547c4d0f6de208354e1a7f845a2e704))
+- **flows:** expose every pattern reference to pointer and keyboard users ([076dab9672](https://github.com/smithersai/smithers/commit/076dab9672f9cf696c591a0f28d0a1519a110cf5))
+- **flows:** keep More commands and pattern results accessible in the viewport ([ee5740e850](https://github.com/smithersai/smithers/commit/ee5740e850f912836a5490ffb5f4c7d486610ad8))
+- **flows:** fit the canvas between wrapped controls on phones ([ce8d67dceb](https://github.com/smithersai/smithers/commit/ce8d67dcebfda31c04eceaa6c8476d5f25ae5f6b))
+- **flows:** follow Studio colors throughout workflow creation ([48fb15e69a](https://github.com/smithersai/smithers/commit/48fb15e69ac9d63443a54aa902d5ca46694433a9))
 - **release:** recognize the optional Zig archive cache during local checks ([ad092d9155](https://github.com/smithersai/smithers/commit/ad092d9155c877066f66ec5b88d6dd57245249ac))
 - **sh:** match the featured Smithers CI card to the color scheme ([ebed9766f6](https://github.com/smithersai/smithers/commit/ebed9766f62e6efeebea0123783ce6859803a08b))
 - **flows:** repair the More menu and describe a workflow without an agent ([b6d2d03fcd](https://github.com/smithersai/smithers/commit/b6d2d03fcd6e3164060da92ee5acd7bfccb50eda))
@@ -255,6 +262,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📝 Documentation
 
+- **work:** track Smithers UI bug bash ([d622a7dadd](https://github.com/smithersai/smithers/commit/d622a7dadd548bc1e21aefcb7bae0b38964799aa))
 - **flows:** format the CI duration example ([2fe3a10afa](https://github.com/smithersai/smithers/commit/2fe3a10afa03219a7348a4d2ad11c39bf7069627))
 - **cli:** sync the API pages and combined reference for environment commands ([7fc24c8a88](https://github.com/smithersai/smithers/commit/7fc24c8a884b275f51802560fa424cce76849c19))
 - **agent:** document launch estimates, schedule monitoring and side questions ([ff62d3efbf](https://github.com/smithersai/smithers/commit/ff62d3efbf28ee65c084dd06f0b2e7328a0622bf))
@@ -286,6 +294,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(targets):** cover Bun suite host tool forwarding ([a89c9843d5](https://github.com/smithersai/smithers/commit/a89c9843d51facdb4bff7c77b839fc3655844384))
 - **test(ci):** check the exact generated dprint setup command ([627f88a608](https://github.com/smithersai/smithers/commit/627f88a6085e0a01ee55a538b7a9995e53a3545a))
 - **test(ci):** isolate loopback listeners, settle peer cleanup and scan distribution sources once ([f372efc858](https://github.com/smithersai/smithers/commit/f372efc858a1de2051b516a80952c012beb41704))
 - **test(ci):** check home tool links through aliases and surface replay failures ([99a02c0dda](https://github.com/smithersai/smithers/commit/99a02c0ddadb04d4254cacaff1b55d82e9463d1a))
