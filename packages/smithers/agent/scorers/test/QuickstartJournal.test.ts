@@ -10,7 +10,12 @@ import { expect, it } from "vitest"
 import * as ScoreStore from "../src/ScoreStore.ts"
 import * as SqlScoreStore from "../src/SqlScoreStore.ts"
 
-it("runs the documented quickstart twice over the same real journal", async () => {
+// Budget for two separate compiler startups under coverage and a final journal read.
+const launchTimeout = 45_000
+
+// Keep the basename distinct from quickstart.test.vibe. On case-insensitive volumes
+// the TypeScript test would otherwise hide the VibeLang test from the compiler.
+it("reuses the quickstart journal on restart", { timeout: 2 * launchTimeout + 15_000 }, async () => {
   const directory = mkdtempSync(join(tmpdir(), "scoring-quickstart-"))
   // Keep the executable beside this test so Node resolves the workspace
   // dependencies; run it in a separate empty workspace with an on-disk journal.
@@ -24,7 +29,7 @@ it("runs the documented quickstart twice over the same real journal", async () =
       // The workspace resolves dependencies to their sources, some of them `.vibe`.
       execFileSync(process.execPath, ["--import", import.meta.resolve("vibelang/register"), script], {
         cwd: directory,
-        timeout: 20_000,
+        timeout: launchTimeout,
         stdio: "pipe"
       })
     }
