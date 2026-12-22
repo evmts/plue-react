@@ -151,13 +151,20 @@ describe("PresenceRoom", () => {
     Effect.gen(function*() {
       const room = makeHost()
       const socket = room.accept()
-      const data = "d".repeat(PresenceProtocol.maxDataBytes)
+      // A UUID can contain "ddd". Use a single-byte marker absent from UUIDs and the roster fields.
+      const marker = "~"
+      const data = marker.repeat(PresenceProtocol.maxDataBytes)
       yield* PresenceRoom.join(room.host, socket, { ...person("ada", "read"), data })
       const [plain] = yield* joinAll(room, ["bob"])
       const connections = yield* PresenceRoom.connections(room.host)
       expect(connections.map((connection) => connection.data)).toEqual([data, undefined])
       expect(connections[0]!.participant.access).toBe("read")
-      for (const text of [...socket.raw.sent, ...plain!.raw.sent]) expect(text).not.toContain("ddd")
+      expect(socket.raw.sent).toHaveLength(2)
+      expect(plain!.raw.sent).toHaveLength(1)
+      for (const text of [...socket.raw.sent, ...plain!.raw.sent]) {
+        expect(text).not.toContain(marker)
+        expect(text).not.toContain('"data"')
+      }
     }))
 
   it.effect("dies on data over 512 bytes of UTF-8, and on joining a socket twice", () =>
