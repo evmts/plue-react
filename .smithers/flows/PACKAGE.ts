@@ -829,6 +829,17 @@ const automation = Smithers.NodeTest({
   cwd
 })
 
+/** Reusable example verification and per-example evidence capture. */
+const exampleVerify = Smithers.NodeTest({
+  runner: Smithers.testRunner([Smithers.file("//.smithers/flows/example-verify/flow.test.ts")]),
+  srcs: [
+    sources,
+    runModuleSource,
+    Smithers.glob("//.smithers/flows/example-verify/**/*")
+  ],
+  cwd
+})
+
 /**
  * The landing helper: the `land` and `land/lane-gates` flows over their
  * modules and the lane gate and prerequisite regressions. The gates read the
@@ -1723,6 +1734,7 @@ export const Package = Smithers.Package({
     triagePublish,
     issuesFileTree,
     automation,
+    exampleVerify,
     packManifest,
     changelog,
     releaseCut,

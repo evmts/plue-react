@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "examples": [
+    {
+      "kind": "terminal",
+      "id": "fibonacci",
+      "title": "Fibonacci CLI calculation",
+      "tape": ".smithers/flows/example-verify/fixtures/cli-help.tape",
+      "docPaths": [".smithers/flows/example-verify/README.md"],
+      "docAssertions": ["fibonacci(10) = 55"],
+      "policy": {
+        "manual": true,
+        "changePaths": [".smithers/flows/example-verify/fixtures/cli-help.tape"]
+      },
+      "width": 1000,
+      "height": 400
+    },
+    {
+      "kind": "ui",
+      "id": "local-heading",
+      "title": "Local heading and masked element",
+      "htmlFile": ".smithers/flows/example-verify/fixtures/local.html",
+      "viewportWidth": 1024,
+      "viewportHeight": 640,
+      "checkpoints": [
+        { "label": "full-viewport", "waitFor": "h1" },
+        { "label": "main-crop", "waitFor": "main", "selector": "main" }
+      ],
+      "mask": [".private"],
+      "docPaths": [".smithers/flows/example-verify/README.md"],
+      "docAssertions": ["Fibonacci Sequence"],
+      "policy": {
+        "everyMs": 86400000,
+        "changePaths": [".smithers/flows/example-verify/fixtures/local.html"]
+      }
+    },
+    {
+      "kind": "api",
+      "id": "health-check",
+      "title": "Health endpoint validation",
+      "setup": ".smithers/flows/example-verify/fixtures/api-server.mjs",
+      "method": "GET",
+      "path": "/health",
+      "status": { "expected": 200, "operator": "eq" },
+      "responseFields": ["status", "uptime"],
+      "responseSchema": "{\"status\":\"string\",\"uptime\":\"number\"}",
+      "redact": [{ "type": "header", "name": "x-request-id" }],
+      "docPaths": [".smithers/flows/example-verify/README.md"],
+      "docAssertions": ["ok"],
+      "policy": {
+        "changePaths": [".smithers/flows/example-verify/fixtures/api-server.mjs"]
+      }
+    }
+  ]
+}

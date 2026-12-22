@@ -1424,6 +1424,23 @@
       "flows": []
     },
     {
+      "id": "example-verify",
+      "description": "Run checked-in examples, capture evidence artifacts (terminal/VHS, UI/Playwright, API), and detect docs drift.",
+      "summary": null,
+      "featured": false,
+      "kind": "ts",
+      "path": ".smithers/flows/example-verify/flow.ts",
+      "capabilities": [
+        "fs:read:**",
+        "fs:write:.flows/example-verify/**",
+        "proc:spawn:node *",
+        "proc:spawn:vhs *"
+      ],
+      "model": null,
+      "modelInvocable": false,
+      "flows": []
+    },
+    {
       "id": "gardening",
       "description": "Daily repository gardening checks: prompt verification, docs freshness, target index, flow pack, and Smithers Cloud cron tests.",
       "summary": null,
