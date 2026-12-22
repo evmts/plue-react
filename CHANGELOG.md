@@ -37,7 +37,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-459 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+461 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -81,6 +81,7 @@ a sanitized failure message when one is available.
 
 ### 🐛 Bug fixes
 
+- **cli:** explain estimate read failures and verify nested help and worktree paths ([2ce0bd6602](https://github.com/smithersai/smithers/commit/2ce0bd660242bd7bbce05789b2d8c9a15eb17acf))
 - **evals:** preserve interrupted forecasts and reject duplicate outcomes before prediction ([95057ab3d0](https://github.com/smithersai/smithers/commit/95057ab3d0945e08251176ba32ba8d76731322ee))
 - **flows:** request help when commitment actions fail ([daf6d38b17](https://github.com/smithersai/smithers/commit/daf6d38b17bacce3614dfcdcbce28ba281a8af0a))
 - **database:** resolve storage failure paths through directory aliases ([1bbec91dee](https://github.com/smithersai/smithers/commit/1bbec91dee60ce114bb38c72172fa7f81677e77d))
@@ -197,6 +198,7 @@ a sanitized failure message when one is available.
 
 ### 📦 Other changes
 
+- **test(release):** verify eight public estimate, diagnosis and shared cache entry points ([c945864ac8](https://github.com/smithersai/smithers/commit/c945864ac8d2a69c833e23b4a4c1720753a88e83))
 - **test(scorers):** discover both quickstarts on case-insensitive filesystems ([887001cf89](https://github.com/smithersai/smithers/commit/887001cf89e74df137bdd4201afdec8ad2a08b7e))
 - **test(ci):** check replay temporary directories on the actual host ([1c52119901](https://github.com/smithersai/smithers/commit/1c52119901e8060f31b884e2174e22ecf0171d33))
 - **ci(agent):** run recovery tests on temporary PostgreSQL across hosted runners ([be0751446d](https://github.com/smithersai/smithers/commit/be0751446de30c0b83abba96023fc02921e72d41))
