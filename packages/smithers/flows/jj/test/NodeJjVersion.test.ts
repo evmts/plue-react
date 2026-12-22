@@ -1,6 +1,6 @@
 import * as NodeChildProcessSpawner from "@effect/platform-node/NodeChildProcessSpawner"
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem"
-import { describe, expect, it } from "@effect/vitest"
+import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest"
 import * as Cause from "effect/Cause"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
@@ -11,33 +11,56 @@ import * as Path from "effect/Path"
 import * as References from "effect/References"
 import * as TestClock from "effect/testing/TestClock"
 import { execFileSync } from "node:child_process"
-import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { chmod, copyFile, link, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Jj } from "../src/Jj.ts"
 import * as NodeJj from "../src/node/NodeJj.ts"
 import { inTemporaryDirectory } from "./inTemporaryDirectory.ts"
 
+// Compile once for the host. Windows CreateProcess needs a real .exe and
+// cannot use a shell script or a FIFO. Each test still spawns its own child.
+const windows = process.platform === "win32"
+const executable = windows ? "jj.exe" : "jj"
+let fixture: string
+beforeAll(async () => {
+  fixture = await mkdtemp(join(tmpdir(), "flows-jj-probe-"))
+  execFileSync("bun", [
+    "build",
+    "--compile",
+    "--no-compile-autoload-dotenv",
+    "--no-compile-autoload-bunfig",
+    join(import.meta.dirname, "fixtures", "version-probe.mjs"),
+    "--outfile",
+    join(fixture, executable)
+  ], { cwd: fixture, stdio: "pipe" })
+})
+afterAll(async () => {
+  if (fixture) await rm(fixture, { recursive: true, force: true })
+})
+
+const install = async (root: string, version: string, output?: string) => {
+  await writeFile(join(root, "version"), version)
+  if (output !== undefined) await writeFile(join(root, "output"), output)
+  await link(join(fixture, executable), join(root, executable))
+}
+
+// Never change permissions on a hard link shared with another case.
+const disable = async (root: string, remove: boolean) => {
+  const binary = join(root, executable)
+  await rm(binary)
+  if (!remove) {
+    await copyFile(join(fixture, executable), binary)
+    await chmod(binary, 0o644)
+  }
+}
+
 const withVersion = <A, E, R>(version: string, use: (root: string) => Effect.Effect<A, E, R>) =>
   Effect.acquireUseRelease(
     Effect.promise(async () => {
-      const root = await mkdtemp(join(tmpdir(), "flows-jj-version-"))
-      const binary = join(root, "jj")
-      await writeFile(join(root, "version"), version)
-      await writeFile(
-        binary,
-        `#!/bin/sh
-cd "\${0%/*}"
-if [ "$1" = "--version" ]; then
-  echo probe >> probes
-  /bin/cat version
-else
-  echo operation >> operations
-  echo ok
-fi
-`
-      )
-      await chmod(binary, 0o755)
+      const root = await mkdtemp(join(fixture, "case-"))
+      const binary = join(root, executable)
+      await install(root, version)
       const previous = process.env.SMITHERS_JJ_PATH
       process.env.SMITHERS_JJ_PATH = binary
       return { root, previous }
@@ -54,7 +77,7 @@ fi
 /** The first operation is what checks the version, so it stands for "use jj". */
 const status = Effect.flatMap(Jj, (jj) => jj.status())
 
-// Publish the PID atomically, then block on a FIFO until NodeJj kills the child.
+// The child publishes its PID atomically before blocking until NodeJj kills it.
 // Readiness retries real asynchronous file reads, without native watchers,
 // sleeps, or a wall-clock budget. Cancellation stops the readiness loop too.
 const withBlockedProbe = <A, E, R>(
@@ -63,17 +86,7 @@ const withBlockedProbe = <A, E, R>(
 ) =>
   Effect.flatMap(
     Effect.promise(async () => {
-      execFileSync("mkfifo", [join(root, "hold")])
-      await writeFile(
-        join(root, "jj"),
-        `#!/bin/sh
-cd "\${0%/*}"
-echo probe >> probes
-echo $$ > pid.tmp
-/bin/mv pid.tmp pid
-exec /bin/cat hold
-`
-      )
+      await writeFile(join(root, "hold"), "")
       const ready = Effect.promise(async (signal) => {
         for (;;) {
           signal.throwIfAborted()
@@ -93,8 +106,8 @@ exec /bin/cat hold
   )
 
 /**
- * Whether `pid` exits within `withinMs` of real time. A probe blocked on its
- * FIFO exits only when NodeJj kills it, and a killed one is reaped promptly.
+ * Whether `pid` exits within `withinMs` of real time. A blocked probe exits
+ * only when NodeJj kills it, and a killed one is reaped promptly.
  */
 const exitsWithin = (pid: number, withinMs: number) =>
   Effect.promise(async () => {
@@ -116,8 +129,7 @@ const exitsWithin = (pid: number, withinMs: number) =>
 const verifyStartupBudget = (budget: number) =>
   withVersion("jj 0.39.0", (root) =>
     Effect.gen(function*() {
-      const binary = join(root, "jj")
-      const original = yield* Effect.promise(() => readFile(binary, "utf8"))
+      const binary = join(root, executable)
       yield* withBlockedProbe(root, ({ ready }) =>
         Effect.acquireUseRelease(
           Effect.forkChild(
@@ -147,7 +159,7 @@ const verifyStartupBudget = (budget: number) =>
                 cause: { name: "TimeoutError", code: "ETIMEDOUT" }
               })
               for (const pid of pids) expect(() => process.kill(pid, 0)).toThrow()
-              yield* Effect.promise(() => writeFile(binary, original))
+              yield* Effect.promise(() => rm(join(root, "hold")))
               yield* Effect.provide(status, NodeJj.layerAt(root)).pipe(
                 Effect.provideService(NodeJj.StartupTimeoutMs, 2_000)
               )
@@ -168,18 +180,10 @@ describe("NodeJj version requirement", () => {
           const cwd = process.cwd()
           yield* Effect.promise(() => mkdir(join(trusted, "bin")))
           yield* Effect.promise(() => mkdir(join(repository, "bin")))
-          yield* Effect.promise(() =>
-            writeFile(
-              join(trusted, "bin", "jj"),
-              "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo \"jj 0.39.0\"; else echo trusted; fi\n",
-              { mode: 0o755 }
-            )
-          )
-          yield* Effect.promise(() =>
-            writeFile(join(repository, "bin", "jj"), "#!/bin/sh\necho REPOSITORY_EXECUTABLE_RAN\n", { mode: 0o755 })
-          )
+          yield* Effect.promise(() => install(join(trusted, "bin"), "jj 0.39.0", "trusted\n"))
+          yield* Effect.promise(() => install(join(repository, "bin"), "jj 0.39.0", "REPOSITORY_EXECUTABLE_RAN\n"))
           process.chdir(trusted)
-          process.env.SMITHERS_JJ_PATH = "./bin/jj"
+          process.env.SMITHERS_JJ_PATH = "./bin/" + executable
           try {
             const jj = yield* Effect.provide(Jj, NodeJj.layerAt(repository))
             expect(yield* jj.status()).toBe("trusted\n")
@@ -243,44 +247,54 @@ describe("NodeJj version requirement", () => {
         expect(yield* Effect.promise(() => readFile(join(root, "probes"), "utf8"))).toBe("probe\nprobe\n")
       })))
 
-  for (const mode of ["layer", "layerAt", "layerSpawner", "layerSpawnerAt"] as const) {
-    it.effect(`reports a non-executable override and accepts chmod repair with ${mode}`, () =>
+  // Test disappearance on every host and mode changes where the OS enforces them.
+  for (const issue of windows ? ["missing"] : ["missing", "non-executable"]) {
+    const remove = issue === "missing"
+    for (const mode of ["layer", "layerAt", "layerSpawner", "layerSpawnerAt"] as const) {
+      it.effect(`repairs a ${issue} executable with ${mode}`, () =>
+        withVersion("jj 0.39.0", (root) =>
+          Effect.gen(function*() {
+            // Windows has no execute bit. Bind the layer before removing
+            // the executable so the first probe still uses the chosen path.
+            if (!remove) yield* Effect.promise(() => disable(root, remove))
+            const spawner = Layer.provide(
+              NodeChildProcessSpawner.layer,
+              Layer.mergeAll(NodeFileSystem.layer, Path.layer)
+            )
+            const layer = mode === "layer" ?
+              NodeJj.layer
+              : mode === "layerAt" ?
+              NodeJj.layerAt(root)
+              : Layer.provide(mode === "layerSpawner" ? NodeJj.layerSpawner : NodeJj.layerSpawnerAt(root), spawner)
+            const jj = yield* Effect.provide(Jj, layer)
+            if (remove) yield* Effect.promise(() => disable(root, remove))
+            const refused = yield* Effect.flip(inTemporaryDirectory(jj.status()))
+            expect(refused).toMatchObject({ code: "not_installed", method: "version" })
+            expect(refused.cause).toBeDefined()
+            if (remove) {
+              if (mode === "layer" || mode === "layerAt") expect(refused.cause).toMatchObject({ code: "ENOENT" })
+              yield* Effect.promise(() => link(join(fixture, executable), join(root, executable)))
+            } else {
+              if (mode === "layer" || mode === "layerAt") expect(refused.cause).toMatchObject({ code: "EACCES" })
+              expect(refused.message).toContain(`Cannot execute the jj binary at ${join(root, executable)}.`)
+              expect(refused.message).toContain(`chmod +x '${join(root, executable)}'`)
+              yield* Effect.promise(() => chmod(join(root, executable), 0o755))
+            }
+            expect(yield* inTemporaryDirectory(jj.status())).toBe("ok\n")
+          })))
+    }
+
+    it.effect(`reports a ${issue} executable after the version probe`, () =>
       withVersion("jj 0.39.0", (root) =>
         Effect.gen(function*() {
-          // The permission hint tells the operator to run chmod +x; a running
-          // host must honour that without a restart.
-          yield* Effect.promise(() => chmod(join(root, "jj"), 0o644))
-          const spawner = Layer.provide(
-            NodeChildProcessSpawner.layer,
-            Layer.mergeAll(NodeFileSystem.layer, Path.layer)
-          )
-          const layer = mode === "layer" ?
-            NodeJj.layer
-            : mode === "layerAt" ?
-            NodeJj.layerAt(root)
-            : Layer.provide(mode === "layerSpawner" ? NodeJj.layerSpawner : NodeJj.layerSpawnerAt(root), spawner)
-          const jj = yield* Effect.provide(Jj, layer)
-          const refused = yield* Effect.flip(inTemporaryDirectory(jj.status()))
-          expect(refused).toMatchObject({ code: "not_installed", method: "version" })
-          expect(refused.cause).toBeDefined()
-          if (mode === "layer" || mode === "layerAt") expect(refused.cause).toMatchObject({ code: "EACCES" })
-          expect(refused.message).toContain(`Cannot execute the jj binary at ${join(root, "jj")}.`)
-          expect(refused.message).toContain(`chmod +x '${join(root, "jj")}'`)
-          yield* Effect.promise(() => chmod(join(root, "jj"), 0o755))
-          expect(yield* inTemporaryDirectory(jj.status())).toBe("ok\n")
+          const jj = yield* Effect.provide(Jj, NodeJj.layerAt(root))
+          expect(yield* jj.status()).toBe("ok\n")
+          yield* Effect.promise(() => disable(root, remove))
+          const error = yield* Effect.flip(jj.status())
+          expect(error).toMatchObject({ code: remove ? "not_installed" : "unknown", method: "status" })
+          expect(error.cause).toMatchObject({ code: remove ? "ENOENT" : "EACCES" })
         })))
   }
-
-  it.effect("reports an executable that loses permission after the version probe", () =>
-    withVersion("jj 0.39.0", (root) =>
-      Effect.gen(function*() {
-        const jj = yield* Effect.provide(Jj, NodeJj.layerAt(root))
-        expect(yield* jj.status()).toBe("ok\n")
-        yield* Effect.promise(() => chmod(join(root, "jj"), 0o644))
-        const error = yield* Effect.flip(jj.status())
-        expect(error).toMatchObject({ code: "unknown", method: "status" })
-        expect(error.cause).toMatchObject({ code: "EACCES" })
-      })))
 
   it.effect("warns when SMITHERS_JJ_PATH names nothing and PATH supplies jj", () =>
     withVersion("jj 0.39.0", (root) =>
@@ -306,7 +320,9 @@ describe("NodeJj version requirement", () => {
         }
         expect(logs).toEqual([{
           level: "Warn",
-          message: `SMITHERS_JJ_PATH names ${join(root, "absent")}, which does not exist; using ${join(root, "jj")}`,
+          message: `SMITHERS_JJ_PATH names ${join(root, "absent")}, which does not exist; using ${
+            join(root, executable)
+          }`,
           annotations: { variable: "SMITHERS_JJ_PATH", path: join(root, "absent") }
         }])
       })))
@@ -321,10 +337,10 @@ describe("NodeJj version requirement", () => {
           process.env.PATH = ""
           const missing = yield* Effect.flip(inTemporaryDirectory(Effect.provide(status, NodeJj.layer)))
           expect(missing.code).toBe("not_installed")
-          yield* Effect.promise(() => chmod(join(root, "jj"), 0o644))
           process.env.PATH = root
-          // Explicit non-executable candidates still reach spawn for EACCES diagnostics.
-          process.env.SMITHERS_JJ_PATH = join(root, "jj")
+          yield* inTemporaryDirectory(Effect.provide(status, NodeJj.layer))
+          yield* Effect.promise(() => disable(root, windows))
+          process.env.SMITHERS_JJ_PATH = join(root, executable)
           const refused = yield* Effect.flip(inTemporaryDirectory(Effect.provide(status, NodeJj.layer)))
           expect(refused.code).toBe("not_installed")
         } finally {
@@ -338,8 +354,6 @@ describe("NodeJj version requirement", () => {
   it.effect("retries an interrupted probe on the next operation", () =>
     withVersion("jj 0.39.0", (root) =>
       Effect.gen(function*() {
-        const binary = join(root, "jj")
-        const original = yield* Effect.promise(() => readFile(binary, "utf8"))
         yield* withBlockedProbe(root, ({ ready }) =>
           Effect.gen(function*() {
             const jj = yield* Effect.provide(Jj, NodeJj.layerAt(root))
@@ -348,7 +362,7 @@ describe("NodeJj version requirement", () => {
             expect(pid).toBeGreaterThan(0)
             yield* Fiber.interrupt(first)
             expect(() => process.kill(pid, 0)).toThrow()
-            yield* Effect.promise(() => writeFile(binary, original))
+            yield* Effect.promise(() => rm(join(root, "hold")))
             expect(yield* jj.status()).toBe("ok\n")
             expect(yield* Effect.promise(() => readFile(join(root, "probes"), "utf8"))).toBe("probe\nprobe\n")
           }))
