@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-501 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+503 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -91,6 +91,8 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **repo-view:** respect the Lean build deadline during cold test setup ([0810d9c372](https://github.com/smithersai/smithers/commit/0810d9c372bbb4093362c19e2c90b9e3d205afdc))
+- **ci:** declare documentation and fixtures read by twelve test targets ([724e188292](https://github.com/smithersai/smithers/commit/724e1882922934d7aba522b6712da42453cc83fa))
 - **build-cli:** share the takeover clock across both sides of the lease test ([e2c7a23176](https://github.com/smithersai/smithers/commit/e2c7a23176d27fa4acbae760f7d1a0f6806366c1))
 - **ci:** align platform job tests and record reviewed formatter types ([4c47ab4785](https://github.com/smithersai/smithers/commit/4c47ab4785c216333de490487e87d00c5b1f234b))
 - **tui:** preserve scroll keys received with a submission ([cb62c5857c](https://github.com/smithersai/smithers/commit/cb62c5857c2b9c0d7f4ab38996063d3433ddcf07))
