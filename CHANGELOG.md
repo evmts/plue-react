@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-544 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+545 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -96,6 +96,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **state:** flag failed CI jobs while other work is running ([0d245f0237](https://github.com/smithersai/smithers/commit/0d245f0237bdc94e97348dfa3fa965f557c12b7b))
 - **release:** match CI checksum verification and caching for Zig ([fec2b87d73](https://github.com/smithersai/smithers/commit/fec2b87d73d19fc526e9369884839a9760dff5fa))
 - **ci:** track migration test inputs, handle sandbox denials and report target time shares ([6b16826c07](https://github.com/smithersai/smithers/commit/6b16826c077234ba5a7361a2f4c7c23c9c926174))
 - **site:** type live pattern requests and track stack imports in CI ([2a64ea8053](https://github.com/smithersai/smithers/commit/2a64ea8053ad626d2654f4de56de6e81a19192d2))
