@@ -36,15 +36,27 @@ function setupMenu(current, notify) {
     else download(exportTypeScript(flow), "flow.ts", "text/plain")
     more.focus()
   }
+  const canvas = menu.closest("#canvas")
+  // The canvas clips its children, so keep the menu inside it and scroll the rest.
+  function place() {
+    if (menu.hidden) return
+    menu.style.right = "0"
+    const bounds = canvas.getBoundingClientRect(), box = menu.getBoundingClientRect()
+    menu.style.right = Math.min(0, box.left - bounds.left - 8) + "px"
+    menu.style.maxHeight = bounds.bottom - box.top - 8 + "px"
+  }
   function toggle(open) {
     menu.hidden = !open
     more.setAttribute("aria-expanded", String(open))
-    if (open) {
-      menu.style.right = "0"
-      menu.style.right = Math.min(0, menu.getBoundingClientRect().left - 8) + "px"
-      menu.querySelector("button").focus()
-    }
+    place()
+    if (open) menu.querySelector("button").focus()
   }
+  new ResizeObserver(place).observe(canvas)
+  // The canvas pans on wheel and cancels native scrolling.
+  menu.addEventListener("wheel", event => event.stopPropagation())
+  menu.parentElement.addEventListener("focusout", event => {
+    if (!menu.hidden && event.relatedTarget && !menu.parentElement.contains(event.relatedTarget)) toggle(false)
+  })
   more.onclick = () => toggle(menu.hidden)
   document.addEventListener("click", event => {
     if (!menu.hidden && !more.contains(event.target)) toggle(false)

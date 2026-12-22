@@ -1,0 +1,188 @@
+// The More menu and the pattern library stay usable on every screen size.
+// Run with: node --test apps/patterns-site/menu-guide-browser.test.mjs
+// Playwright scrolls before it clicks, which hides clipping. These tests drive
+// the raw mouse and keyboard and ask the browser what is really on top.
+import assert from "node:assert/strict"
+import { after, before, test } from "node:test"
+import { chromium } from "playwright"
+import { startStudioWithMcp } from "./tour/studio-host.mjs"
+
+let host, browser
+before(async () => {
+  await (await import("./build.mjs")).bundle()
+  host = await startStudioWithMcp()
+  browser = await chromium.launch()
+})
+after(async () => {
+  await browser?.close()
+  await host?.close()
+})
+
+const commands = ["Generate with local AI", "Setup", "Inbox", "Project evals", "Run history", "Download flow.ts", "Switch to code mode"]
+const sizes = [[1366, 768], [1024, 768], [900, 420], [844, 390], [568, 320], [390, 844], [320, 568]]
+
+async function open(t, width, height) {
+  const page = await browser.newPage({ viewport: { width, height } })
+  const errors = []
+  page.setDefaultTimeout(12000)
+  page.on("pageerror", error => errors.push(error.message))
+  t.after(async () => {
+    await page.close()
+    assert.deepEqual(errors, [])
+  })
+  await page.addInitScript(() => localStorage.setItem("smithers.flows.welcome.v1", "seen"))
+  await page.goto(host.url)
+  await page.waitForSelector("#world .node")
+  await page.evaluate(() => document.fonts.ready)
+  return page
+}
+
+// The center when the whole element is on top, without scrolling it into view.
+const hit = (page, selector) => page.evaluate(selector => {
+  const el = document.querySelector(selector)
+  const { left, right, top, bottom } = el.getBoundingClientRect()
+  const x = (left + right) / 2, y = (top + bottom) / 2
+  const points = [[left + 6, top + 6], [right - 6, top + 6], [x, y], [left + 6, bottom - 6], [right - 6, bottom - 6]]
+  return points.every(([px, py]) => el.contains(document.elementFromPoint(px, py))) ? { x, y } : null
+}, selector)
+
+async function press(page, selector) {
+  const point = await hit(page, selector)
+  assert.ok(point, selector + " is covered or off screen")
+  await page.mouse.click(point.x, point.y)
+}
+
+const command = index => `#advanced .btn:nth-of-type(${index + 1})`
+
+async function reach(page, index) {
+  const menu = await page.locator("#advanced").boundingBox()
+  await page.mouse.move(menu.x + menu.width / 2, menu.y + menu.height / 2)
+  for (let i = 0; i < 20; i++) {
+    const point = await hit(page, command(index))
+    if (point) return point
+    await page.mouse.wheel(0, 30)
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+  }
+  assert.fail(commands[index] + " cannot be reached with the wheel")
+}
+
+async function assertInsideCanvas(page) {
+  const [menu, canvas] = await page.evaluate(() => ["#advanced", "#canvas"].map(selector => {
+    const { left, right, top, bottom } = document.querySelector(selector).getBoundingClientRect()
+    return { left, right, top, bottom }
+  }))
+  assert.ok(menu.left >= canvas.left && menu.right <= canvas.right, "menu fits horizontally")
+  assert.ok(menu.top >= canvas.top && menu.bottom <= canvas.bottom, "menu fits vertically")
+  assert.ok(menu.right - menu.left < 280, "menu is one column")
+}
+
+for (const [width, height] of sizes) test(`More reaches every command at ${width}x${height}`, async t => {
+  const page = await open(t, width, height)
+  const world = () => page.locator("#world").getAttribute("style")
+  await press(page, "#more")
+  await assertInsideCanvas(page)
+  assert.deepEqual((await page.locator("#advanced .btn").allInnerTexts()).map(text => text.trim()), commands)
+  const camera = await world()
+  for (let i = 0; i < commands.length; i++) await reach(page, i)
+  assert.equal(await world(), camera, "scrolling the menu leaves the canvas still")
+
+  const last = await reach(page, commands.length - 1)
+  await page.mouse.click(last.x, last.y)
+  assert.ok(await page.locator("#source").isVisible())
+  assert.ok(await page.locator("#advanced").isHidden())
+})
+
+test("More works from the keyboard, follows a resize and dismisses", async t => {
+  const page = await open(t, 1366, 768)
+  const expanded = () => page.locator("#more").getAttribute("aria-expanded")
+  // Below 850px an open inspector becomes a modal sheet, which closes the menu.
+  await page.keyboard.press("Escape")
+  assert.ok(await page.locator("#inspector").isHidden())
+  await page.locator("#more").focus()
+  await page.keyboard.press("Enter")
+  for (const [width, height] of [[1366, 768], [568, 320], [320, 568], [844, 390]]) {
+    await page.setViewportSize({ width, height })
+    await page.waitForFunction(() => {
+      const menu = document.querySelector("#advanced").getBoundingClientRect()
+      const canvas = document.querySelector("#canvas").getBoundingClientRect()
+      return menu.left >= canvas.left && menu.right <= canvas.right && menu.bottom <= canvas.bottom
+    })
+    await assertInsideCanvas(page)
+  }
+  await page.setViewportSize({ width: 568, height: 320 })
+  for (let i = 0; i < commands.length; i++) {
+    assert.ok(await page.locator(command(i)).evaluate(el => el === document.activeElement), commands[i] + " has focus")
+    await page.waitForFunction(selector => {
+      const el = document.querySelector(selector), box = el.getBoundingClientRect()
+      return el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))
+    }, command(i))
+    if (i < commands.length - 1) await page.keyboard.press("Tab")
+  }
+  await page.keyboard.press("Escape")
+  assert.ok(await page.locator("#advanced").isHidden())
+  assert.equal(await expanded(), "false")
+  assert.ok(await page.locator("#more").evaluate(el => el === document.activeElement))
+
+  await page.keyboard.press("Enter")
+  for (let i = 0; i < commands.length; i++) await page.keyboard.press("Tab")
+  assert.ok(await page.locator("#advanced").isHidden(), "tabbing past the last command closes the menu")
+  assert.equal(await expanded(), "false")
+
+  await press(page, "#more")
+  assert.equal(await expanded(), "true")
+  await press(page, "#more")
+  assert.equal(await expanded(), "false")
+})
+
+// Height in the library where a card, not a pinned bar, is what a person sees.
+const usable = page => page.evaluate(() => {
+  const guide = document.querySelector("#guide"), box = guide.getBoundingClientRect()
+  let rows = 0
+  for (let y = Math.ceil(box.top); y < Math.min(box.bottom, innerHeight); y++) {
+    if (document.elementFromPoint(box.left + box.width / 2, y)?.closest(".guide-body")) rows++
+  }
+  return { rows, share: rows / box.height }
+})
+
+for (const [width, height] of [[1366, 768], [1024, 400], [844, 390], [568, 320], [390, 844], [390, 664], [320, 568]]) {
+  test(`Patterns leaves room for results at ${width}x${height}`, async t => {
+    const page = await open(t, width, height)
+    await press(page, ".tools [data-action=guide]")
+    for (const selector of ["#search", "#guide [data-action=close]", "[data-filter=all]", "[data-topic=all]", "[data-trigger=all]"]) {
+      assert.ok(await hit(page, selector), selector + " is reachable on open")
+    }
+    const box = await page.locator("#guide").boundingBox()
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height - 20)
+    await page.mouse.wheel(0, 900)
+    await page.waitForFunction(() => document.querySelector("#guide").scrollTop >= 600)
+    const { rows, share } = await usable(page)
+    assert.ok(share >= .6, `results fill ${rows}px, ${Math.round(share * 100)}% of the library`)
+
+    // Search stays pinned, so a new query works from anywhere in the list.
+    await press(page, "#search")
+    await page.keyboard.type("Friday update bot")
+    await page.waitForFunction(() => document.querySelector("#guide").scrollTop === 0)
+    assert.equal(await page.locator("#guide .card:visible").count(), 1)
+    assert.ok((await usable(page)).rows >= 60, "the search shows its result without scrolling")
+    await press(page, "#guide [data-action=close]")
+    assert.ok(await page.locator("#guide").isHidden())
+  })
+}
+
+test("short screens keep every filter reachable from the keyboard", async t => {
+  const page = await open(t, 320, 568)
+  await press(page, ".tools [data-action=guide]")
+  const count = await page.locator("#guide :is(.filter, .pills button)").count()
+  assert.ok(count > 10)
+  for (let i = 0; i < count; i++) {
+    await page.keyboard.press("Tab")
+    const seen = await page.evaluate(() => {
+      const el = document.activeElement, box = el.getBoundingClientRect()
+      return el.matches(".filter, .pills button") &&
+        el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))
+    })
+    assert.ok(seen, `filter ${i + 1} is visible when focused`)
+  }
+  await page.keyboard.press("Enter")
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-pressed")), "true")
+})
