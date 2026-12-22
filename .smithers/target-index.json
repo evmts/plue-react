@@ -56305,6 +56305,38 @@
       },
       {
         "kind": "file",
+        "path": "apps/patterns-site/engineering-inputs.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/live/active-projects.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/live/launch-readiness.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/live/sidecar-shadow.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/live/vibelang-dialect.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/live/video.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/live/work-overlap.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/site/film.mjs"
+      },
+      {
+        "kind": "file",
         "path": "apps/tui/README.md"
       },
       {
