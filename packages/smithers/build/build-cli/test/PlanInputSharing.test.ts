@@ -96,6 +96,58 @@ const inputsOf = (
     | undefined
 ) => node?.declaredInputs.flatMap((input) => input.files.map((file) => file.path)).sort()
 
+it("resolves a shared installation path once per plan, including before it exists", async () => {
+  const root = await workspace({
+    "cases/test.mjs": "export {}\n",
+    "PACKAGE.ts": `import { Smithers as S } from "@smthrs/targets"
+const check = () => S.NodeTest({
+  runner: S.testRunner([S.file("cases/test.mjs")]),
+  srcs: [S.file("cases/test.mjs")],
+  cwd: "."
+})
+export const Package = S.Package({ targets: { one: check(), two: check() } })`
+  })
+  const index = PackageIndex.make(await PackageLoader.load(await PackageDiscovery.discover(root)))
+  const directory = Path.join(root, "cases", "node_modules")
+  let reads = 0
+  let interrupt = false
+  const io: SafeFs.Io = {
+    ...SafeFs.defaultIo,
+    realpath: (path) => {
+      if (path === directory) {
+        reads++
+        if (interrupt) {
+          interrupt = false
+          return Promise.reject(Object.assign(new Error("interrupted lookup"), { code: "EINTR" }))
+        }
+      }
+      return SafeFs.defaultIo.realpath(path)
+    }
+  }
+  const plan = () =>
+    Effect.runPromise(
+      planEffect({ index, patterns: ["//:one", "//:two"], cacheDirectory: ".flows", verb: "test" })
+        .pipe(Effect.provideService(PlanningServices, { ...planningServicesLive, io }))
+    )
+  const before = await plan()
+  expect(before.installedTrees.has(directory)).toBe(false)
+  expect(reads).toBe(1)
+  await Fs.mkdir(Path.join(directory, "lib"), { recursive: true })
+  await Fs.writeFile(Path.join(directory, "lib", "index.js"), "export {}\n")
+  const after = await plan()
+  expect(reads).toBe(2)
+  expect(after.installedTrees.has(directory)).toBe(true)
+  for (const label of ["//:one", "//:two"]) {
+    expect(after.nodes.get(label)!.keyPreview).not.toBe(before.nodes.get(label)!.keyPreview)
+  }
+
+  // A transient error on the first target must not hide a present install from the second.
+  interrupt = true
+  const recovered = await plan()
+  expect(reads).toBe(4)
+  expect(recovered.installedTrees.has(directory)).toBe(true)
+})
+
 describe("one plan reads a shared declared input once", () => {
   it.skipIf(process.platform === "win32")("walks a glob's tree once however many targets declare it", async () => {
     const few = await directoryOpens(await workspace(suite(40)), ["//:c0", "//:c1"])

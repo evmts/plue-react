@@ -349,6 +349,8 @@ interface PlanContext {
   readonly digests: SafeFs.DigestIndex
   /** SDK trees measured by this plan. A null digest marks a tree that could not be keyed. */
   readonly sdkDigests: Map<string, string | null>
+  /** Resolve each candidate node_modules directory once within this snapshot, including absent ancestors. */
+  readonly installationPaths: Map<string, string | null>
   /** Installed dependency trees measured by this plan, by canonical directory; a failure is kept as its text. */
   readonly installedTrees: Map<string, InstalledTree.Identity | string>
   /** Installed-tree unit digests the last invocation read, answered while each unit's status is unchanged. */
@@ -2309,12 +2311,18 @@ const visit = async (
       }
     }
     for (const directory of nodeModulesDirectories([toolCwd, packagePath, ...declared, ...declarationOutDirs])) {
-      let real: string
-      try {
-        real = NodeFs.realpathSync(NodePath.join(context.root, ...directory.split("/")))
-      } catch {
-        continue
+      let real = context.installationPaths.get(directory)
+      if (real === undefined) {
+        try {
+          real = await context.services.io.realpath(NodePath.join(context.root, ...directory.split("/")))
+        } catch (cause) {
+          // A transient lookup failure is not evidence that the directory is missing.
+          if ((cause as NodeJS.ErrnoException)?.code !== "ENOENT") continue
+          real = null
+        }
+        context.installationPaths.set(directory, real)
       }
+      if (real === null) continue
       let identity = context.installedTrees.get(real)
       if (identity === undefined) {
         try {
@@ -4691,6 +4699,7 @@ const planContext = async (
     storeWarned: false,
     remoteCache: options.remoteCache,
     digests,
+    installationPaths: new Map(),
     installedTrees: options.installedTrees ?? new Map(plan.installedTrees),
     installedMemory: options.installedMemory ??
       await InstalledTree.load(InstalledTree.path(index.root, options.cacheDirectory)),
@@ -5048,6 +5057,7 @@ export const replanner = (
             nodes: new Map(),
             visiting: new Set(),
             digests: { ...SafeFs.makeDigestIndex(), rows },
+            installationPaths: new Map(),
             installedTrees: trees,
             treeInputs: new Map(),
             walks: Input.makeWalkCache(),
