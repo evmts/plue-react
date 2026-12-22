@@ -13,6 +13,7 @@ import { createHash, randomUUID } from "node:crypto"
 import * as NodeFs from "node:fs"
 import * as Fs from "node:fs/promises"
 import * as Path from "node:path"
+import * as CacheEvidence from "./CacheEvidence.ts"
 import { errorCode, optionalOpenFlag } from "./Fs.ts"
 
 /** The protocol's per-artifact ceiling, also the fixed chunk size.
@@ -286,10 +287,24 @@ const splitFile = async (cas: string, digest: string, publish: typeof writeBlob)
 }
 
 /**
+ * Visits the files of a stored output. A result kept with its evidence holds
+ * its manifests one level down, and its evidence passes through unchanged.
+ */
+const mapFiles = async (output: unknown, visit: (file: FileReference) => Promise<FileReference>): Promise<unknown> => {
+  const evidence = CacheEvidence.decode(output)
+  return evidence === undefined
+    ? mapManifests(output, visit)
+    : { ...evidence, result: await mapManifests(evidence.result, visit) }
+}
+
+/**
  * Visits the CLI file/tree manifests and Go module archive envelope.
  * Paths never drive I/O here: the runner binds those before materialization.
  */
-const mapFiles = async (output: unknown, visit: (file: FileReference) => Promise<FileReference>): Promise<unknown> => {
+const mapManifests = async (
+  output: unknown,
+  visit: (file: FileReference) => Promise<FileReference>
+): Promise<unknown> => {
   if (typeof output !== "object" || output === null) return output
   const value = output as Record<string, unknown>
   const file = async (candidate: unknown) => {

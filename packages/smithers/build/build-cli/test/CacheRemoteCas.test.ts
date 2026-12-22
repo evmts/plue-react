@@ -22,6 +22,7 @@ import {
   openCache,
   remoteEntryLimit
 } from "../src/Cache.ts"
+import * as CacheEvidence from "../src/internal/CacheEvidence.ts"
 import { chunkBytes } from "../src/internal/OutputCas.ts"
 
 interface Exchange {
@@ -204,6 +205,40 @@ describe("publication uploads output blobs before the entry", () => {
     expect(await cache.get("k1")).toEqual(entry)
     expect(exchanges).toEqual([])
     expect(warnings).toEqual([])
+  })
+
+  it("shares the blobs of a result stored with its evidence, and misses when one is gone", async () => {
+    const publisher = await workspace()
+    const blob = Buffer.from("coverage report")
+    const digest = await capture(publisher, blob)
+    const { output, ...rest } = buildResult("unit", [digest])
+    const entry: CachedResult = {
+      ...rest,
+      output: CacheEvidence.record([["lib/dist", "tree"]], {
+        ...(output as object),
+        kind: "target-outputs",
+        result: { exitCode: 0 }
+      })
+    }
+    const writer = await open(publisher)
+    await writer.cache.put("unit", entry)
+    expect(requested()).toEqual(["POST /cas/findMissing", `PUT /cas/${digest}`, "PUT /ac/unit"])
+    expect(writer.warnings).toEqual([])
+    // The service keeps the artifacts an entry names for as long as the entry.
+    expect(JSON.parse(ac.get("unit")!.toString("utf8"))).toMatchObject({
+      meta: { boundary: { declaredOutputs: { outputs: [{ digest }] } } }
+    })
+
+    const reader = await workspace()
+    const restored = await open(reader)
+    expect(await restored.cache.get("unit")).toEqual(entry)
+    expect(await Fs.readFile(casPath(reader, digest))).toEqual(blob)
+    expect(restored.warnings).toEqual([])
+
+    cas.delete(digest)
+    const late = await open(await workspace())
+    expect(await late.cache.get("unit")).toBeNull()
+    expect(late.warnings).toEqual([])
   })
 
   it("uploads only the blobs the remote reports missing", async () => {

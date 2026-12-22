@@ -14,6 +14,8 @@ import { plannedArgv } from "@smthrs/targets/test-support/plan"
 import { spawnSync } from "node:child_process"
 import * as NodeFs from "node:fs"
 import * as Fs from "node:fs/promises"
+import { createServer } from "node:http"
+import type { AddressInfo } from "node:net"
 import * as Os from "node:os"
 import * as NodePath from "node:path"
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest"
@@ -1062,4 +1064,90 @@ else {
       expect(NodeFs.existsSync(NodePath.join(fx.root, bBlob))).toBe(true)
     }
   )
+
+  confinedIt("answers coverage units on a clean runner from what another runner published", async () => {
+    vi.stubEnv("PATH", environment.PATH)
+    const ac = new Map<string, Buffer>()
+    const cas = new Map<string, Buffer>()
+    const puts: Array<string> = []
+    const server = createServer(async (request, response) => {
+      const chunks: Array<Buffer> = []
+      for await (const chunk of request) chunks.push(chunk as Buffer)
+      const body = Buffer.concat(chunks)
+      const url = request.url!
+      if (url === "/cas/findMissing") {
+        const { digests } = JSON.parse(body.toString("utf8")) as { readonly digests: ReadonlyArray<string> }
+        response.writeHead(200).end(JSON.stringify({ missing: digests.filter((digest) => !cas.has(digest)) }))
+        return
+      }
+      const store = url.startsWith("/ac/") ? ac : cas
+      const name = decodeURIComponent(url.slice(url.lastIndexOf("/") + 1))
+      if (request.method === "PUT") {
+        puts.push(url)
+        const allowed = request.headers.authorization === "Bearer writer"
+        if (allowed) store.set(name, body)
+        response.writeHead(allowed ? 201 : 403).end()
+        return
+      }
+      const found = store.get(name)
+      response.writeHead(found === undefined ? 404 : 200).end(found)
+    })
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+    try {
+      const { port } = server.address() as AddressInfo
+      const fx = await makeFixture({ withNodeModules: true })
+      const run = async (token: "writer" | "reader") => {
+        const summary = await runPackage({
+          environment,
+          index: fx.index,
+          cacheDirectory: ".flows",
+          verb: "test",
+          patterns: ["//pkg:test"],
+          remoteCache: {
+            endpoint: `http://127.0.0.1:${port}`,
+            credentials: { _tag: "split", readTokenEnv: "VU_CACHE_READ", writeTokenEnv: "VU_CACHE_WRITE" },
+            readToken: () => token,
+            writeToken: () => token === "writer" ? token : undefined,
+            publishNamespace: undefined,
+            enabled: true
+          }
+        })
+        expect(summary.ok).toBe(true)
+        return Object.fromEntries(
+          summary.results.filter((row) => row.label.startsWith("//pkg:test")).map((row) => [row.label, row.status])
+        )
+      }
+      // A hosted runner checks out at the same path with no cache directory and no blobs.
+      const cleanRunner = async () => {
+        await Fs.rm(NodePath.join(fx.root, ".flows"), { recursive: true, force: true })
+        await Fs.rm(NodePath.join(fx.root, "node_modules/.cache"), { recursive: true, force: true })
+      }
+      const all = (status: string) => ({
+        "//pkg:test": status,
+        "//pkg:test#test/a.test.ts": status,
+        "//pkg:test#test/b.test.ts": status,
+        "//pkg:test#test/c.test.ts": status
+      })
+      expect(await run("writer")).toEqual(all("ran"))
+
+      await cleanRunner()
+      puts.length = 0
+      expect(await run("reader")).toEqual(all("hit"))
+      const blob = unitBlobPath("node_modules/.cache/smthrs-vitest-units", "//pkg:test", "pkg/test/b.test.ts")
+      expect(await Fs.readFile(NodePath.join(fx.root, blob), "utf8")).toContain("../src/b.ts")
+
+      // A change on the clean runner reruns the unit that reads it and the merge, and publishes nothing.
+      await cleanRunner()
+      await write(fx.root, "pkg/data/private-a.json", `{"owner":"a","v":2}\n`)
+      expect(await run("reader")).toEqual({
+        ...all("hit"),
+        "//pkg:test": "ran",
+        "//pkg:test#test/a.test.ts": "ran"
+      })
+      expect(puts).toEqual([])
+    } finally {
+      server.closeAllConnections()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+  })
 })

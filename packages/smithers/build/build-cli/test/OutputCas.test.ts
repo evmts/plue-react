@@ -3,6 +3,7 @@ import * as Fs from "node:fs/promises"
 import * as Os from "node:os"
 import * as Path from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
+import * as CacheEvidence from "../src/internal/CacheEvidence.ts"
 import {
   chunkBytes,
   hasFile,
@@ -445,6 +446,31 @@ it("transports the Go module-cache archive envelope through the same verified CA
     })
   ).toBe(true)
   expect(await readBlob(b, digest)).toEqual(bytes)
+})
+
+it("transports the files of a result stored with its evidence, and keeps the evidence unchanged", async () => {
+  const a = await fresh(), b = await fresh(), bytes = Buffer.from("report"), digest = hash(bytes)
+  await writeBlob(a, digest, bytes)
+  const reads = [["lib/dist", "tree"]] as const
+  const result = { ...fileOutput(digest), kind: "target-outputs", result: { exitCode: 0 } }
+  const output = CacheEvidence.record(reads, result)
+  const prepared = await prepare(a, output)
+  expect(prepared).toEqual({ output, digests: [digest] })
+  expect(await hydrate(b, prepared.output, async () => false)).toBe(false)
+  expect(
+    await hydrate(b, prepared.output, async (part) => {
+      await writeBlob(b, part, await readBlob(a, part))
+      return true
+    })
+  ).toBe(true)
+  expect(await readBlob(b, digest)).toEqual(bytes)
+
+  // Evidence never excuses a manifest that would be refused without it.
+  await expect(prepare(a, CacheEvidence.record(reads, fileOutput("bad")))).rejects.toThrow("content identity")
+  // A result without files, and a record that is not valid evidence, name no artifact.
+  for (const plain of [CacheEvidence.record(reads, { exitCode: 0 }), { kind: "evidence", reads: 1, result }]) {
+    expect(await prepare(a, plain)).toEqual({ output: plain, digests: [] })
+  }
 })
 
 it("retries one concurrent replacement and refuses three changes between inspection and open", async () => {
