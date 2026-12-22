@@ -12,10 +12,20 @@ import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
 import { spawnSync } from "node:child_process"
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs"
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { shell } from "../../src/contract/Inventory.vibe"
 import type { Failure } from "../../src/contract/Parts.vibe"
 import { ReplayReport, StepFailure } from "../../src/contract/ReplayReport.vibe"
@@ -203,24 +213,23 @@ describe("the links a step's home starts with", () => {
   })
 
   it("are named by a machine that cannot jail a step, from the tools on PATH", () => {
-    const home = directory("person")
+    // Host.home is the real directory. PATH can reach it through an alias,
+    // as it does when a macOS temporary directory starts with /var or /tmp.
+    const home = realpathSync(directory("person"))
+    const alias = join(directory("links"), "person")
+    symlinkSync(home, alias, "junction")
     program(join(home, ".vm", "shims", "tool"), "exec \"$HOME/.vm/versions/1/bin/tool\" \"$@\"")
     program(join(home, ".vm", "versions", "1", "bin", "tool"), "echo tool")
-    const searchPath = join(home, ".vm", "shims")
-    // The probe reads the person's variables from this process: `PATH`, and where corepack keeps its cache,
-    // which a confined run of this suite names. This person keeps none.
-    const names = ["PATH", "COREPACK_HOME", "XDG_CACHE_HOME"]
-    const before = names.map((name) => process.env[name])
-    process.env["PATH"] = searchPath
-    delete process.env["COREPACK_HOME"]
-    delete process.env["XDG_CACHE_HOME"]
-    const found = probe({ ...ExecSandbox.host({ PATH: searchPath }), home }, () => "no bubblewrap")
-    names.forEach((name, at) => {
-      const value = before[at]
-      if (value === undefined) delete process.env[name]
-      else process.env[name] = value
-    })
-    expect(found).toEqual({ refusal: "no bubblewrap", homes: [{ path: ".vm", target: join(home, ".vm") }] })
+    const searchPath = join(alias, ".vm", "shims")
+    try {
+      vi.stubEnv("PATH", searchPath)
+      vi.stubEnv("COREPACK_HOME", undefined)
+      vi.stubEnv("XDG_CACHE_HOME", undefined)
+      const found = probe({ ...ExecSandbox.host({ PATH: searchPath }), home }, () => "no bubblewrap")
+      expect(found).toEqual({ refusal: "no bubblewrap", homes: [{ path: ".vm", target: join(home, ".vm") }] })
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 })
 

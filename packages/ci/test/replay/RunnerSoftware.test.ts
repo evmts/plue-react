@@ -88,10 +88,13 @@ describe("the software a runner comes with", () => {
     })
     expect(outcome.stderr).not.toContain("error")
     const report = JSON.parse(outcome.stdout) as ReplayReport
+    expect(report.stopped).toBeUndefined()
     expect(report.notReplayed ?? []).toEqual([])
     expect(report.commits).toHaveLength(2)
     for (const replayed of report.commits) {
+      expect(replayed.baseline.failures ?? []).toEqual([])
       expect(replayed.baseline.ok).toBe(true)
+      expect(replayed.normal.failures ?? []).toEqual([])
       expect(replayed.normal.ok).toBe(true)
       expect(replayed.mismatches).toEqual([])
     }
@@ -130,7 +133,10 @@ describe("the software a runner comes with", () => {
     })
     expect(outcome.stderr).not.toContain("error")
     const report = JSON.parse(outcome.stdout) as ReplayReport
+    expect(report.stopped).toBeUndefined()
+    expect(report.commits[0]?.baseline.failures ?? []).toEqual([])
     expect(report.commits[0]?.baseline.ok).toBe(true)
+    expect(report.commits[0]?.normal.failures ?? []).toEqual([])
     expect(report.commits[0]?.normal.ok).toBe(true)
     expect(report.commits[0]?.mismatches).toEqual([])
     expect(outcome.code).toBe(0)
@@ -147,7 +153,7 @@ describe("the software a runner comes with", () => {
       ANDROID_SDK_ROOT: ""
     })
     // No job can pass here, so there is nothing to measure, and the person is told what stopped it.
-    expect(outcome.code).toBe(3)
+    expect(outcome.code, outcome.stderr).toBe(3)
     expect(`${outcome.stdout}${outcome.stderr}`).toContain("no Android platform")
   }, 900_000)
 

@@ -51,8 +51,12 @@ describe("a runner picked by an expression over the matrix", () => {
   it("replays the variants on this machine's system and leaves the others out by name", async () => {
     const root = repository()
     const outcome = await spawn(bin, ["--commits", "1", "--no-apply-check", "--no-trial", "--json"], root, process.env)
-    expect(outcome.code, outcome.stderr).toBe(0)
+    expect(outcome.stdout.trim(), outcome.stderr).not.toBe("")
     const report = JSON.parse(outcome.stdout) as ReplayReport
+    expect(report.stopped).toBeUndefined()
+    expect(report.commits[0]?.baseline.failures ?? []).toEqual([])
+    expect(report.commits[0]?.normal.failures ?? []).toEqual([])
+    expect(outcome.code, outcome.stderr).toBe(0)
     expect(report.notReplayed).toEqual([{
       job: "ci.yml:tests",
       reasons: [
