@@ -381,6 +381,10 @@ jobs:
         with:
           bun-version: 1.4.1
       - run: pnpm install --frozen-lockfile --ignore-scripts
+      # Resolve the formatter before the build graph measures installed inputs.
+      - name: Prepare dprint executable
+        run: cd 'packages/ci' && ./node_modules/.bin/dprint --version
+        shell: bash
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
       - name: Install native smithers-jj-export
         run: |
