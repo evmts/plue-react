@@ -4,7 +4,7 @@ import { Effect, FileSystem, Layer, Option, Path, PlatformError, Schema } from "
 import * as fc from "fast-check"
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join, relative } from "node:path"
+import { isAbsolute, join, relative } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 import { executionDigest, inputDocument, type Source, SourceScan } from "../src/Descriptor.ts"
@@ -41,8 +41,15 @@ const writeMarkdownFlow = (directory: string, name?: string): void => {
   )
 }
 
-const withTemporaryRoot = async <A>(run: (root: string) => Promise<A>): Promise<A> => {
-  const root = mkdtempSync(join(tmpdir(), "smithers-registry-discovery-"))
+/**
+ * A parent a relative path from the working directory can reach. Windows has
+ * no relative path between drives, and a temporary directory is often on
+ * another drive than the checkout.
+ */
+const relativeParent = (): string => isAbsolute(relative(process.cwd(), tmpdir())) ? process.cwd() : tmpdir()
+
+const withTemporaryRoot = async <A>(run: (root: string) => Promise<A>, parent = tmpdir()): Promise<A> => {
+  const root = mkdtempSync(join(parent, ".smithers-registry-discovery-"))
   try {
     return await run(root)
   } finally {
@@ -74,6 +81,7 @@ export default Flow.make("inspect", {
       const digests = baseline.entries.map(executionDigest)
       expect(digests.every((digest) => digest !== undefined)).toBe(true)
       const fromCwd = relative(process.cwd(), flows)
+      expect(isAbsolute(fromCwd)).toBe(false)
       for (
         const spelling of [
           `./${fromCwd}`,
@@ -95,7 +103,7 @@ export default Flow.make("inspect", {
       const edited = await scan({ source: "project", root: `./${fromCwd}`, naming: "path", lockfileRoot: root })
       expect(executionDigest(edited.entries[0]!)).not.toBe(digests[0])
       expect(executionDigest(edited.entries[1]!)).toBe(digests[1])
-    })
+    }, relativeParent())
   })
 
   it("keeps deterministic entry precedence and skill-only discovery across filename combinations", async () => {

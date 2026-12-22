@@ -30,13 +30,15 @@ const linkedDocs = Smithers.Filegroup({
   cwd: "packages/smithers/build"
 })
 
-// The suite's tools keep their caches in the build's cache directory, which a confined run may write: a confined run is
-// shown none of the host's, and each is addressed by the content of what it built, so it changes no verdict.
+// The suite's tools keep their caches under `tmp` in the build's cache directory: a confined run is granted that
+// directory and not its siblings (`sandboxRequest` in build-cli), so a cache kept beside `tmp` is filled by toolCaches
+// and then hidden from the run it was filled for. A confined run is shown none of the host's caches, and each of these
+// is addressed by the content of what it built, so it changes no verdict.
 const toolCacheEnv = {
-  ZIG_GLOBAL_CACHE_DIR: "{smthrs:cache-directory}/tools/zig/global",
-  VIBELANG_CACHE_DIR: "{smthrs:cache-directory}/tools/vibelang",
-  NODE_COMPILE_CACHE: "{smthrs:cache-directory}/tools/node-compile-cache",
-  DPRINT_CACHE_DIR: "{smthrs:cache-directory}/tools/dprint"
+  ZIG_GLOBAL_CACHE_DIR: "{smthrs:cache-directory}/tmp/tools/zig/global",
+  VIBELANG_CACHE_DIR: "{smthrs:cache-directory}/tmp/tools/vibelang",
+  NODE_COMPILE_CACHE: "{smthrs:cache-directory}/tmp/tools/node-compile-cache",
+  DPRINT_CACHE_DIR: "{smthrs:cache-directory}/tmp/tools/dprint"
 }
 
 // Only the CLI and Zig project tests need a compiled build runner. Starting a cold

@@ -10,6 +10,7 @@ import { describe, expect, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
 import * as Layer from "effect/Layer"
+import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import * as Descriptor from "../src/Descriptor.ts"
 import * as Executable from "../src/Executable.ts"
@@ -117,7 +118,8 @@ describe("Executable under a load guard", () => {
         ".smithers/flows/held/unmeasured.cjs": `module.exports = "unmeasured"`,
         ".smithers/flows/other/helper.cjs": `module.exports = "another flow's helper"`
       })
-      const sourceRoot = `${root}/.smithers/flows`
+      // The guard names files by real path, which the host spells with its own separators.
+      const sourceRoot = join(root, ".smithers", "flows")
       yield* Executable.fromDescriptor(yield* descriptorIn(root, "held"), { delegates: [] })
       const loaded = Reflect.get(globalThis, "issue4718/held") as Tool
       const refused = (run: () => unknown, file: string) => {
@@ -125,15 +127,15 @@ describe("Executable under a load guard", () => {
         expect(cause).toBeInstanceOf(LoadGuard.UnmeasuredLoadError)
         expect(cause).toMatchObject({ path: file, root: sourceRoot })
       }
-      refused(() => loaded.beside("./unmeasured.cjs"), `${sourceRoot}/held/unmeasured.cjs`)
-      refused(() => loaded.beside("../other/helper.cjs"), `${sourceRoot}/other/helper.cjs`)
+      refused(() => loaded.beside("./unmeasured.cjs"), join(sourceRoot, "held", "unmeasured.cjs"))
+      refused(() => loaded.beside("../other/helper.cjs"), join(sourceRoot, "other", "helper.cjs"))
       // Named from the target repository, by a path that leads back inside.
       refused(
         () => loaded.from(`${root}/target/package.json`, "../.smithers/flows/held/unmeasured.cjs"),
-        `${sourceRoot}/held/unmeasured.cjs`
+        join(sourceRoot, "held", "unmeasured.cjs")
       )
       // A measured module runs as its measured copy; its live file is not that copy.
-      refused(() => loaded.beside("./measured.cjs"), `${sourceRoot}/held/measured.cjs`)
+      refused(() => loaded.beside("./measured.cjs"), join(sourceRoot, "held", "measured.cjs"))
       // The repository the flow lives in is code it may work on too.
       expect(loaded.from(`${root}/package.json`, "./bundler.config.cjs")).toBe("the repository's own configuration")
       expect(loaded.version(`${root}/target`)).toBe("9.9.9-target")
@@ -176,7 +178,7 @@ describe("Executable under a load guard", () => {
       expect(failure.code).toBe("body_unavailable")
       expect(failure.cause).toBeInstanceOf(LoadGuard.UnmeasuredLoadError)
       expect((failure.cause as LoadGuard.UnmeasuredLoadError).path).toBe(
-        `${root}/.smithers/flows/eager/unmeasured.cjs`
+        join(root, ".smithers", "flows", "eager", "unmeasured.cjs")
       )
       expect(Reflect.get(globalThis, "issue4718/eager")).toBeUndefined()
     }).pipe(Effect.scoped, Effect.provide(guardedPlatform)))
@@ -305,7 +307,7 @@ describe("Executable under a load guard", () => {
       expect(failure.code).toBe("body_unavailable")
       expect(failure.message).toContain("cannot be held to its source root")
       expect(failure.message).toContain(
-        `is reached through a symbolic link that leaves the flow source root "${root}/.smithers/flows"`
+        `is reached through a symbolic link that leaves the flow source root "${join(root, ".smithers", "flows")}"`
       )
       expect(Reflect.get(globalThis, "issue4718/linked")).toBeUndefined()
       expect((yield* fs.readDirectory(`${root}/moved/linked`)).sort()).toEqual([
@@ -329,7 +331,7 @@ describe("Executable under a load guard", () => {
       })
       const failure = yield* Effect.flip(Executable.fromDescriptor(misplaced, { delegates: [] }))
       expect(failure.code).toBe("body_unavailable")
-      expect(failure.message).toContain(`its entry is outside its source root "${root}/elsewhere"`)
+      expect(failure.message).toContain(`its entry is outside its source root "${join(root, "elsewhere")}"`)
       expect(Reflect.get(globalThis, "issue4718/misplaced")).toBeUndefined()
     }).pipe(Effect.scoped, Effect.provide(guardedPlatform)))
 

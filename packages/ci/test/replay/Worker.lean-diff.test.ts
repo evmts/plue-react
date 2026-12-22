@@ -10,6 +10,7 @@ import {
 import { resolveCoordinatorEntry } from "../../src/replay/CoordinatorTrust.ts"
 import { coordinatorArgv } from "../../src/replay/CoordinatorWorker.ts"
 import fixture from "../fixtures/lifecycle.ts"
+import { plannerEnvironment } from "./fixture.ts"
 
 const cli = fileURLToPath(new URL("../../../smithers/bin/smithers.mjs", import.meta.url))
 const tag = workerTag()
@@ -32,7 +33,7 @@ const pipe = (input: string) => {
   const entry = resolveCoordinatorEntry([process.execPath, cli])
   if (!entry) throw new Error("Missing Smithers CLI")
   const [node, ...args] = coordinatorArgv(entry)
-  const child = spawnSync(node, args, { input, encoding: "utf8", timeout: 90000, env: { PATH: process.env.PATH } })
+  const child = spawnSync(node, args, { input, encoding: "utf8", timeout: 90000, env: plannerEnvironment() })
   if (child.error) throw child.error
   return child
 }

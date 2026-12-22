@@ -48,6 +48,7 @@ import { coordinatorArgv } from "../../src/replay/CoordinatorWorker.ts"
 import { cpuWatch } from "../../src/replay/CpuWatch.vibe"
 import type { ProcessEntry } from "../../src/replay/ProcessTable.ts"
 import { type Table, watchFor } from "../../src/replay/Stall.vibe"
+import { plannerEnvironment } from "./fixture.ts"
 
 const created: Array<string> = []
 const tempDir = (prefix: string): string => {
@@ -609,7 +610,7 @@ describe("Coordinator.vibe edge branches", () => {
     })
     await scoped(
       Effect.gen(function*() {
-        const client = yield* openCoordinator(command, cwd, { HOME: cwd, PATH: process.env.PATH })
+        const client = yield* openCoordinator(command, cwd, plannerEnvironment({ HOME: cwd }))
         if (!client) throw new Error("Coordinator did not start")
         const entered = yield* Deferred.make<void>()
         const blocked = yield* Deferred.make<void>()

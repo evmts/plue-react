@@ -89,6 +89,30 @@ describe("//packages/ci testParts isolation and root labels", () => {
     expect(rest.deps).toContain(CiPackage.repositoryWorkflows)
   })
 
+  it("keeps every warmed tool cache where a confined part can read and write it", () => {
+    // Of the build's cache directory, a confined run is granted `tmp`. The caches were once kept in its sibling
+    // `tools`, so toolCaches warmed them and each confined part compiled everything again.
+    const granted = "{smthrs:cache-directory}/tmp/"
+    const envOf = (target: Target.AnyTarget) =>
+      (Target.metadata(target).attrs as { readonly env?: Readonly<Record<string, string>> }).env ?? {}
+    const names = ["DPRINT_CACHE_DIR", "NODE_COMPILE_CACHE", "VIBELANG_CACHE_DIR", "ZIG_GLOBAL_CACHE_DIR"]
+    const warmed = envOf(CiPackage.toolCaches)
+    expect(Object.keys(warmed).sort()).toEqual(names)
+    for (const name of names) expect(warmed[name]?.startsWith(granted), `${name}=${warmed[name]}`).toBe(true)
+
+    const zigWarmers: Array<string | undefined> = []
+    for (const part of [CiPackage.testCli, CiPackage.testReplay, CiPackage.testNative, CiPackage.testRest]) {
+      // What the preparation fills is what the part reads.
+      expect(envOf(part)).toMatchObject(warmed)
+      for (const dep of attrsOf(part).deps ?? []) {
+        if ((Target.metadata(dep).attrs as { readonly shell?: string }).shell === zigCacheShell) {
+          zigWarmers.push(envOf(dep)["ZIG_GLOBAL_CACHE_DIR"])
+        }
+      }
+    }
+    expect(zigWarmers).toEqual([warmed["ZIG_GLOBAL_CACHE_DIR"], warmed["ZIG_GLOBAL_CACHE_DIR"]])
+  })
+
   it("isolates private tests and fixtures across the four parts while retaining shared helpers", async () => {
     const root = await Fs.realpath(await Fs.mkdtemp(NodePath.join(Os.tmpdir(), "smthrs-ci-parts-")))
     temporaryDirectories.push(root)

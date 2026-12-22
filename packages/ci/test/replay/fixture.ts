@@ -24,6 +24,20 @@ export const planner: readonly [string, ...Array<string>] = process.platform ===
 const targetsPackage = fileURLToPath(new URL("../../../../node_modules/@smthrs/targets", import.meta.url))
 
 /**
+ * The whole environment of a planner a test starts on its own: `PATH`, the compiled code `toolCaches` warmed, and
+ * `own`. Nothing else of the worker's reaches it. With no cache named, a planner that runs from source looks for its
+ * compiled code in the machine's `/tmp`, which a confined run finds empty, and compiles itself within the case's limit.
+ */
+export const plannerEnvironment = (
+  own: Readonly<Record<string, string>> = {}
+): Readonly<Record<string, string | undefined>> => ({
+  PATH: process.env["PATH"],
+  VIBELANG_CACHE_DIR: process.env["VIBELANG_CACHE_DIR"],
+  NODE_COMPILE_CACHE: process.env["NODE_COMPILE_CACHE"],
+  ...own
+})
+
+/**
  * Lets a generated workspace file in `directory` import the targets package. A replay asks at every commit, for a
  * directory it keeps: the link is made once.
  */
