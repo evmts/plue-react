@@ -1,0 +1,833 @@
+/* Create-a-workflow wizard — dark native split workspace
+   All classes prefixed cfw- to avoid conflicts with studio.css */
+.cfw-root {
+  --cfw-bg: #161d19;
+  --cfw-surface: #1f2723;
+  --cfw-line: #36413b;
+  --cfw-mute: #a9b9af;
+  --cfw-mint: #a5e2c1;
+  --cfw-ink: #f2f6f1;
+  --cfw-amber: #ffda80;
+  display: grid;
+  grid-template-columns: clamp(350px, 30vw, 440px) 1fr;
+  height: calc(100dvh - 62px);
+  color: var(--cfw-ink);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  letter-spacing: -.16px;
+  -webkit-font-smoothing: antialiased;
+  background: var(--cfw-bg);
+  position: relative;
+}
+
+/* ── Sidebar ─────────────────────────────────────────────── */
+.cfw-sidebar {
+  background: #1c231f;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid #414d45;
+  z-index: 2;
+}
+.cfw-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 15px 20px;
+  border-bottom: 1px solid var(--cfw-line);
+  height: 62px;
+}
+.cfw-bar h1 {
+  font-size: 20px;
+  letter-spacing: -.7px;
+  margin: 0;
+}
+.cfw-sp { flex: 1 }
+.cfw-close {
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: none;
+  padding: 5px;
+  cursor: pointer;
+  color: var(--cfw-mute);
+  display: inline-flex;
+  align-items: center;
+  transition: background .15s;
+}
+.cfw-close:hover { background: #33413a }
+.cfw-close:focus-visible { outline: 2px solid var(--cfw-mint); outline-offset: 3px }
+
+/* Toggle */
+.cfw-toggle {
+  font-size: 12px;
+  padding: 6px 2px 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--cfw-ink);
+  font-weight: 550;
+}
+.cfw-toggle:focus-visible { outline: 2px solid var(--cfw-mint); outline-offset: 3px }
+.cfw-toggle-track {
+  display: block;
+  width: 28px;
+  height: 16px;
+  border-radius: 12px;
+  background: #526159;
+  padding: 3px;
+  font-style: normal;
+  transition: background .15s;
+}
+.cfw-toggle-thumb {
+  display: block;
+  border-radius: 50%;
+  width: 10px;
+  height: 10px;
+  background: white;
+  font-style: normal;
+  transition: transform .15s;
+}
+.cfw-toggle[aria-checked="true"] .cfw-toggle-track { background: #48956d }
+.cfw-toggle[aria-checked="true"] .cfw-toggle-thumb { transform: translateX(12px) }
+
+/* Agent bar */
+.cfw-agent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 22px;
+  border-bottom: 1px solid #303c34;
+  background: #202924;
+}
+.cfw-agent small { display: block }
+.cfw-avatar {
+  width: 33px;
+  height: 33px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border: 1px solid #43564d;
+  background: #2f4037;
+  color: #b1e9ca;
+}
+.cfw-connected { color: var(--cfw-mint) }
+.cfw-mini { display: inline-flex; align-items: center; gap: 8px }
+.cfw-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #94e1b1;
+  box-shadow: 0 0 0 4px #8ae5ad14;
+}
+
+/* Run steps */
+.cfw-run {
+  padding: 20px;
+  overflow: auto;
+  flex: 1;
+  scrollbar-width: thin;
+  scrollbar-color: #43534a transparent;
+  position: relative;
+}
+.cfw-stage {
+  position: relative;
+  padding-bottom: 21px;
+}
+.cfw-stage:last-child { padding-bottom: 0 }
+.cfw-stage:not(:last-child)::before {
+  content: "";
+  width: 1px;
+  background: #48564e;
+  position: absolute;
+  left: 15px;
+  top: 34px;
+  bottom: 3px;
+}
+.cfw-step {
+  font-size: 14px;
+  padding: 0;
+  justify-content: start;
+  text-align: left;
+  gap: 12px;
+  border: none;
+  min-height: 32px;
+  width: 100%;
+  font-weight: 580;
+  display: flex;
+  align-items: center;
+  background: none;
+  cursor: pointer;
+  color: var(--cfw-ink);
+}
+.cfw-step:disabled { opacity: 1; color: #9aa9a0; cursor: default }
+.cfw-step:focus-visible { outline: 2px solid var(--cfw-mint); outline-offset: 3px }
+.cfw-kind {
+  width: 31px;
+  height: 31px;
+  border: 1px solid #3a4940;
+  color: #91a098;
+  background: #252e29;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.cfw-kind-done { background: #223d2e; color: #aae7c2; border-color: #345641 }
+.cfw-here > .cfw-step { color: var(--cfw-mint) }
+.cfw-here .cfw-kind {
+  background: #304f40;
+  border-color: #6aa68a;
+  color: var(--cfw-mint);
+  box-shadow: 0 0 0 4px #83e9ac09;
+  animation: cfw-working 2s ease-in-out infinite;
+}
+.cfw-body {
+  margin-left: 42px;
+  padding-top: 9px;
+  animation: cfw-arrive .24s ease-out;
+}
+.cfw-body p { margin: 6px 0 10px; color: var(--cfw-mute); font-size: 13px; line-height: 1.55 }
+
+/* Request textarea */
+.cfw-request {
+  display: block;
+  width: 100%;
+  border: 1px solid #53665a;
+  background: #151e19;
+  border-radius: 7px;
+  padding: 9px;
+  margin: 8px 0 12px;
+  color: var(--cfw-ink);
+  font: inherit;
+  resize: vertical;
+  min-height: 60px;
+}
+.cfw-request:focus { outline: 2px solid var(--cfw-mint); outline-offset: 1px; border-color: transparent }
+.cfw-request::placeholder { color: #6b7d72 }
+
+/* Quote */
+.cfw-quote {
+  margin: 12px 0;
+  padding: 12px 14px;
+  background: #26322b;
+  border-left: 2px solid #8abc9d;
+  border-radius: 0 8px 8px 0;
+  color: #ebf5eb;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.cfw-admonition {
+  background: #20382b;
+  border: 1px solid #345840;
+  border-left: 3px solid #67c990;
+  padding: 10px 13px 12px;
+  margin: 12px 0 16px;
+  color: #dcf3e4;
+  font-size: 13px;
+  border-radius: 4px 9px 9px 4px;
+}
+.cfw-admonition b { color: #90e9ae; font-weight: 650; gap: 6px; margin-bottom: 3px }
+.cfw-flex { display: flex; align-items: center; gap: 6px }
+.cfw-tipcopy { font-size: 12px; color: #b5cebe; line-height: 1.4 }
+
+/* Listening / waiting indicators */
+.cfw-listening {
+  animation: cfw-listening 1.9s ease-in-out infinite;
+  font-weight: 580;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--cfw-mute);
+}
+.cfw-listening .cfw-dot { animation: cfw-ping 1.9s ease-in-out infinite }
+.cfw-mint { color: var(--cfw-mint) }
+
+/* Decision card */
+.cfw-decision {
+  background: #263d31;
+  border: 1px solid #619c78;
+  padding: 12px;
+  border-radius: 10px;
+  animation: cfw-arrive .2s ease-out;
+  margin: 2px 0 6px;
+}
+.cfw-decision b { display: block }
+.cfw-decision p { color: #c3dfcb; margin: 5px 0; font-size: 12px }
+.cfw-countdown {
+  border: 2px solid #a4e9bf;
+  border-radius: 50%;
+  min-width: 28px;
+  height: 28px;
+  text-align: center;
+  display: grid;
+  place-items: center;
+  font: 600 12px Menlo, monospace;
+}
+
+/* Choice buttons */
+.cfw-choice {
+  width: 100%;
+  border: 1px solid #3b4941;
+  padding: 11px;
+  margin: 4px 0;
+  text-align: left;
+  justify-content: flex-start;
+  align-items: flex-start;
+  background: #222b26;
+  gap: 10px;
+  display: flex;
+  cursor: pointer;
+  border-radius: 7px;
+  color: var(--cfw-ink);
+  font-weight: 450;
+  transition: background .15s;
+}
+.cfw-choice:hover { background: #293630 }
+.cfw-choice:focus-visible { outline: 2px solid var(--cfw-mint); outline-offset: 3px }
+.cfw-choice small { display: block; font-weight: 400; line-height: 1.42; margin-top: 3px; color: var(--cfw-mute) }
+.cfw-choice svg { margin-top: 2px; color: #b1c8b9 }
+.cfw-choice .cfw-mint { margin-left: auto }
+.cfw-choice-sel { background: #223c30; border-color: #619e7c }
+.cfw-compact { font-size: 12px; padding: 0; color: #b4e6ca; background: none; border: none; cursor: pointer }
+
+/* Badge */
+.cfw-badge {
+  font-size: 11px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  color: #b9cabe;
+  background: #2b362f;
+  letter-spacing: .15px;
+}
+
+/* Checks panel */
+.cfw-checks {
+  padding: 12px;
+  background: #18211c;
+  border: 1px solid #3d5044;
+  border-radius: 9px;
+  margin: 10px 0;
+}
+.cfw-checks .cfw-flex { gap: 6px }
+.cfw-log {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  padding: 6px 0;
+  font-size: 12.5px;
+}
+.cfw-log svg { color: #9de1b9 }
+.cfw-log small { margin-left: auto; color: var(--cfw-mute) }
+.cfw-log-err { color: #f5a9a9 }
+.cfw-log-err small { color: #f5a9a9 }
+.cfw-spin {
+  width: 13px;
+  height: 13px;
+  border: 2px solid #476354;
+  border-top-color: #a7f2c9;
+  border-radius: 50%;
+  animation: cfw-spin 1s linear infinite;
+  flex: none;
+}
+
+/* ── Footer ─────────────────────────────────────────────── */
+.cfw-footer {
+  padding: 15px 18px;
+  background: #202823;
+  border-top: 1px solid var(--cfw-line);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.cfw-primary {
+  color: #112d22;
+  background: #abe7c4;
+  font-weight: 650;
+  padding: 9px 14px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  transition: background .15s;
+}
+.cfw-primary:hover { background: #c1f4d7 }
+.cfw-primary:disabled { opacity: .5; cursor: default }
+.cfw-primary:focus-visible { outline: 2px solid var(--cfw-mint); outline-offset: 3px }
+.cfw-outline {
+  border: 1px solid #415048;
+  background: #202924;
+  color: var(--cfw-ink);
+  font-weight: 550;
+  padding: 7px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  transition: background .15s;
+}
+.cfw-outline:hover { background: #33413a }
+.cfw-outline:focus-visible { outline: 2px solid var(--cfw-mint); outline-offset: 3px }
+
+/* ── Canvas ─────────────────────────────────────────────── */
+.cfw-canvas {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  background: var(--cfw-bg);
+}
+.cfw-canvas-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 23px;
+  background: #1c241f;
+  height: 62px;
+  border-bottom: 1px solid var(--cfw-line);
+}
+.cfw-canvas-bar h2 { font-size: 15px; margin: 0; letter-spacing: -.3px }
+.cfw-board {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: radial-gradient(#36413a .85px, transparent 1px) center center / 19px 19px, #151c18;
+}
+.cfw-canvas-caption {
+  position: absolute;
+  inset: 30px 25px auto;
+  text-align: center;
+  pointer-events: none;
+  z-index: 1;
+}
+.cfw-canvas-caption h2 { font-size: 19px; margin: 0 }
+.cfw-canvas-caption p { margin-top: 5px; color: var(--cfw-mute); font-size: 13px }
+
+/* ── Creator graph nodes ─────────────────────────────────── */
+.cfw-graph-scene {
+  position: absolute;
+  width: 820px;
+  height: 510px;
+  left: 50%;
+  top: 51%;
+  transform-origin: center;
+}
+.cfw-wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.cfw-edge {
+  fill: none;
+  stroke: #8a9e90;
+  stroke-width: 1.8;
+  marker-end: url(#cfw-arrow);
+}
+.cfw-graph-node {
+  position: absolute;
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  width: 194px;
+  height: 102px;
+  justify-content: center;
+  border: 1.5px solid var(--cfw-node-edge);
+  color: var(--cfw-node-fg);
+  border-radius: 13px;
+  box-shadow: 0 3px var(--cfw-node-edge), 0 7px 16px #0002;
+  text-align: left;
+  background: var(--cfw-node-fill);
+  cursor: pointer;
+  font-weight: 450;
+  transition: filter .18s;
+}
+.cfw-graph-node:hover { filter: brightness(1.16) }
+.cfw-graph-node:focus-visible { outline: 2px solid var(--cfw-mint); outline-offset: 3px }
+.cfw-graph-node strong { font-size: 16px; letter-spacing: -.45px; line-height: 1.22; overflow-wrap: anywhere; max-width: 100% }
+.cfw-eyebrow {
+  font: 600 11px/1.5 Menlo, monospace;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: inherit;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 10px;
+}
+.cfw-graph-status {
+  font-size: 12px;
+  font-weight: 510;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: #b4ebca;
+}
+
+/* Node colors */
+.cfw-orange { --cfw-node-fill: #3e2d20; --cfw-node-edge: #96643c; --cfw-node-fg: #ffcf9a }
+.cfw-violet { --cfw-node-fill: #312942; --cfw-node-edge: #8061a4; --cfw-node-fg: #d9c1fc }
+.cfw-blue { --cfw-node-fill: #222e45; --cfw-node-edge: #587eb4; --cfw-node-fg: #b5d5ff }
+.cfw-green { --cfw-node-fill: #20392d; --cfw-node-edge: #4d8267; --cfw-node-fg: #b1eacd }
+
+/* Diamond shape */
+.cfw-diamond {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  width: 134px;
+  height: 134px;
+  align-items: center;
+  text-align: center;
+  isolation: isolate;
+}
+.cfw-diamond::before {
+  content: "";
+  position: absolute;
+  inset: 17px;
+  transform: rotate(45deg);
+  border-radius: 12px;
+  background: var(--cfw-node-fill);
+  border: 2px solid var(--cfw-node-edge);
+  z-index: -1;
+}
+.cfw-diamond strong { font-size: 14px; max-width: 91px }
+
+/* Current node */
+.cfw-graph-current {
+  outline: 2px solid #a8ecc5;
+  outline-offset: 5px;
+  box-shadow: 0 0 26px #83e8ad2b;
+}
+
+/* ── Reference grid ──────────────────────────────────────── */
+.cfw-ref-grid {
+  position: absolute;
+  inset: 91px 5% 12px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 15px;
+  align-content: start;
+  overflow: auto;
+  scrollbar-width: thin;
+  padding-top: clamp(0px, 8vh, 80px);
+  padding-bottom: 16px;
+}
+.cfw-refbox {
+  display: flex;
+  flex-direction: column;
+  justify-content: start;
+  align-items: stretch;
+  padding: 0;
+  gap: 0;
+  background: #202823;
+  border: 1px solid #3c4a40;
+  border-radius: 13px;
+  overflow: hidden;
+  text-align: left;
+  font-weight: 450;
+  cursor: pointer;
+  color: var(--cfw-ink);
+  min-height: min-content;
+  animation: cfw-arrive .33s ease-out backwards;
+}
+.cfw-refbox:nth-child(2) { animation-delay: .08s }
+.cfw-refbox:nth-child(3) { animation-delay: .16s }
+.cfw-refbox:hover { border-color: #5a6e60 }
+.cfw-refbox:focus-visible { outline: 2px solid var(--cfw-mint); outline-offset: 3px }
+.cfw-refbox-sel { border-color: #91d8ae; box-shadow: inset 0 0 0 1px #91d8ae }
+.cfw-refbox strong { display: block; font-size: 16px; letter-spacing: -.45px; margin: 10px 0 }
+.cfw-refbox p { font-size: 13px; color: var(--cfw-mute) }
+.cfw-ref-diagram {
+  width: 100%;
+  height: 134px;
+  border-bottom: 1px solid #39463c;
+  background: radial-gradient(#39453c .8px, transparent 1px) center / 15px 15px, #181f1b;
+}
+.cfw-ref-copy { padding: 15px; flex: 1 }
+.cfw-ref-detail { margin-top: 12px; color: #e1efe7 }
+.cfw-ref-action {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 13px 15px;
+  color: #ade8c7;
+  font-weight: 560;
+  border-top: 1px solid #35423a;
+}
+
+/* ── Tour ────────────────────────────────────────────────── */
+.cfw-tour {
+  position: absolute;
+  left: 50%;
+  bottom: 13px;
+  transform: translateX(-50%);
+  width: min(630px, 95%);
+  padding: 13px 15px;
+  border: 1px solid #45584b;
+  background: #202b24;
+  box-shadow: 0 5px 24px #0003;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 102px;
+  z-index: 2;
+}
+.cfw-tour small {
+  color: #a7e7c2;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1px;
+}
+.cfw-tour p { margin-top: 3px; font-size: 13px; color: var(--cfw-mute) }
+.cfw-tour b { font-size: 14px; font-weight: 620 }
+.cfw-tour .cfw-sp { min-width: 0; animation: cfw-arrive .22s ease-out }
+.cfw-tour button {
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: none;
+  padding: 7px 10px;
+  font-weight: 550;
+  font-size: 13px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--cfw-ink);
+  transition: background .15s;
+}
+.cfw-tour button:hover { background: #33413a }
+.cfw-tour button:disabled { opacity: .5; cursor: default }
+.cfw-tour button:focus-visible { outline: 2px solid var(--cfw-mint); outline-offset: 3px }
+
+/* ── Waiting (amber) state ───────────────────────────────── */
+.cfw-waiting .cfw-here > .cfw-step,
+.cfw-waiting .cfw-here .cfw-kind,
+.cfw-waiting .cfw-listening,
+.cfw-waiting .cfw-graph-current .cfw-graph-status { color: var(--cfw-amber) }
+.cfw-waiting .cfw-here .cfw-kind { background: #3f3521; border-color: #907a48 }
+.cfw-waiting .cfw-listening .cfw-dot,
+.cfw-waiting .cfw-graph-current .cfw-dot {
+  background: #ffcf62;
+  box-shadow: 0 0 0 4px #ffcd641a;
+  animation: none;
+}
+.cfw-waiting .cfw-here .cfw-kind {
+  animation: cfw-waiting 2.1s ease-in-out infinite;
+}
+.cfw-waiting .cfw-graph-current {
+  outline-color: #ffd06e;
+  box-shadow: 0 0 24px #e8bb571a;
+  animation: cfw-waiting 2.1s ease-in-out infinite;
+}
+.cfw-waiting .cfw-listening { animation: none }
+
+/* ── Active (green working) ──────────────────────────────── */
+.cfw-active .cfw-here .cfw-kind {
+  animation: cfw-working 2s ease-in-out infinite;
+}
+
+/* ── Animations ──────────────────────────────────────────── */
+@keyframes cfw-arrive { from { opacity: 0; transform: translateY(4px) } }
+@keyframes cfw-spin { to { transform: rotate(360deg) } }
+@keyframes cfw-listening { 0%, 100% { opacity: 1 } 50% { opacity: .62 } }
+@keyframes cfw-ping { 0%, 100% { box-shadow: 0 0 0 2px #8ae5ad24 } 50% { box-shadow: 0 0 0 6px #8ae5ad08 } }
+@keyframes cfw-working { 50% { box-shadow: 0 0 0 5px #79dda41c, 0 0 15px #8fe5b832 } }
+@keyframes cfw-waiting {
+  0%, 100% { outline-color: #ae8643; box-shadow: 0 0 0 1px #edb7401f, 0 0 6px #f9cc6310 }
+  50% { outline-color: #ffdb84; box-shadow: 0 0 0 5px #f7c96532, 0 0 26px #f9c65542 }
+}
+
+/* ── Reduced motion ──────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ── Responsive ──────────────────────────────────────────── */
+@media (max-width: 960px) {
+  .cfw-root { grid-template-columns: 326px 1fr }
+  .cfw-bar, .cfw-agent { padding-left: 14px; padding-right: 14px }
+  .cfw-canvas-caption h2 { font-size: 17px }
+  .cfw-run { padding: 16px 13px }
+  .cfw-footer { padding: 12px }
+  .cfw-canvas-bar { padding: 0 14px }
+  .cfw-body { margin-left: 38px }
+  .cfw-ref-grid { grid-template-columns: 1fr; align-content: start; padding-top: 0 }
+  .cfw-refbox {
+    display: grid;
+    grid-template-columns: 32% 1fr;
+    min-height: max-content;
+  }
+  .cfw-refbox .cfw-ref-diagram { grid-row: span 2; height: 100%; border-bottom: 0; border-right: 1px solid #39463c }
+  .cfw-ref-copy { padding: 12px }
+  .cfw-refbox strong { margin: 4px 0 }
+  .cfw-ref-action { min-height: 36px }
+}
+
+@media (max-width: 740px) {
+  .cfw-root {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+  }
+  .cfw-sidebar { border: 0 }
+  .cfw-bar { height: 50px }
+  .cfw-agent { padding: 9px 14px }
+  .cfw-canvas { min-height: 435px; border-top: 1px solid var(--cfw-line) }
+  .cfw-canvas-caption { top: 15px }
+  .cfw-canvas-caption h2 { font-size: 15px }
+  .cfw-canvas-caption p { font-size: 12px }
+  .cfw-stage { padding-bottom: 12px }
+  .cfw-body { margin-left: 41px }
+  .cfw-footer { padding: 10px 14px }
+  .cfw-quote { font-size: 13px }
+  .cfw-board { min-height: 380px }
+  .cfw-canvas-bar { gap: 6px }
+  .cfw-tour { padding: 8px; gap: 5px }
+  .cfw-tour p { font-size: 11px }
+  .cfw-tour button { padding: 5px }
+  .cfw-ref-grid { inset: 90px 10px 10px; padding-top: 0 }
+}
+
+/* Draft canvas nodes: use existing studio node styles via draw() output */
+.cfw-board .node {
+  cursor: pointer;
+}
+.cfw-board .node:hover {
+  filter: brightness(1.1);
+}
+
+/* Keep creation attached to the real connection controls. The normal
+   editor remains mounted, so closing the run restores the same canvas. */
+body:has(#create-flow:not([hidden])) {
+  background: #161d19;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+body:has(#create-flow:not([hidden])) #top {
+  --ink: #eef6f0;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #1c241f;
+  border-color: #36413b;
+  flex: none;
+  height: 62px;
+  min-height: 0;
+  padding: 0 20px;
+}
+body:has(#create-flow:not([hidden])) #top > :not(.brand,[data-action=connect]) { display: none }
+body:has(#create-flow:not([hidden])) .brand { flex: 0 1 auto; padding: 0 }
+body:has(#create-flow:not([hidden])) #top [data-action=connect] {
+  color: #bef0cb; background: #253d31; border-color: #486c54;
+}
+.cfw-root { min-height: 0; height: auto; grid-template-columns: clamp(350px,30vw,440px) minmax(0,1fr) }
+.cfw-root button { white-space: normal; font-family: inherit }
+.cfw-root :is(.cfw-step,.cfw-choice,.cfw-graph-node,.cfw-refbox) { color: inherit }
+.cfw-root .cfw-graph-node { color: var(--cfw-node-fg) }
+.cfw-root .cfw-step:disabled { color: var(--cfw-mute) }
+.cfw-root .cfw-here>.cfw-step { color: var(--cfw-mint) }
+.cfw-waiting .cfw-here>.cfw-step { color: var(--cfw-amber) }
+.cfw-waiting .cfw-listening { animation: cfw-listening 1.8s ease-in-out infinite }
+.cfw-root .cfw-diamond { padding: 0; gap: 4px }
+.cfw-root .cfw-diamond strong { max-width: 88px; text-wrap: balance }
+.cfw-root .cfw-graph-node:nth-last-child(n+4):nth-last-child(-n+6) { width: 164px; height: 80px }
+.cfw-root .cfw-graph-node:not(.cfw-diamond) { gap: 6px }
+.cfw-canvas-bar h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0 }
+.cfw-canvas-bar .cfw-badge { flex-shrink: 0 }
+.cfw-body,.cfw-tour,.cfw-ref-copy { overflow-wrap: anywhere }
+.cfw-tour p { max-height: 4.6em; overflow-y: auto; white-space: pre-line }
+.cfw-board .node { --text: #c3cfc7; color: #fff; cursor: pointer; isolation: isolate; text-align: left }
+.cfw-board .node .shape { fill: color-mix(in srgb,var(--tone) 28%,#1b231e); stroke: color-mix(in srgb,var(--tone) 70%,white) }
+.cfw-board .node[aria-pressed=true] { outline: 2px solid var(--cfw-mint); outline-offset: 5px }
+.cfw-board .node .lines { white-space: nowrap }
+.cfw-board .port,.cfw-board .slot,.cfw-board .empty-step { display: none }
+.cfw-board .wires { stroke: #a3b5a9 }
+.cfw-board .end { color: var(--cfw-mute) }
+.cfw-waiting .cfw-here .cfw-kind { animation: cfw-waiting 2s ease-in-out infinite }
+.cfw-root .cfw-graph-node { white-space: normal; text-wrap: balance }
+.cfw-canvas-caption { z-index: 1 }
+.cfw-run .cfw-body { animation: cfw-arrive .24s ease-out }
+.cfw-board { animation: cfw-arrive .29s ease-out }
+.cfw-root button:focus-visible { outline: 2px solid var(--cfw-mint); outline-offset: 3px }
+@media (max-width:740px) {
+  .cfw-sidebar { flex: none; max-height: none }
+  .cfw-sidebar .cfw-run { flex: none; overflow: visible; min-height: auto }
+  .cfw-canvas { min-height: 460px; flex: none }
+  .cfw-canvas:has(.cfw-ref-grid) { min-height: 615px }
+  .cfw-canvas:has(.cfw-tour) { min-height: 650px }
+  .cfw-canvas-caption { inset-inline: 10px }
+  .cfw-root .cfw-tour { left: 10px; right: 10px; width: auto; transform: none; max-width: none }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cfw-root *, .cfw-root *::before { animation: none !important; transition: none !important }
+}
+
+.cfw-root { flex:1; min-height:0 }
+.cfw-ref-diagram { display:flex; align-items:center; justify-content:center; gap:10px }
+.cfw-edit,.cfw-floating {
+  position:absolute; z-index:8; top:50%; left:50%; transform:translate(-50%,-50%);
+  width:min(380px,92%); padding:22px; display:grid; gap:16px; color:#e3efe7;
+  border-radius:16px; border:1px solid #52655b; background:#222e27; box-shadow:0 18px 48px #0005;
+}
+.cfw-edit label { display:grid; gap:8px; font-weight:600 }
+.cfw-edit input,.cfw-edit textarea,.cfw-floating button {
+  color:inherit; font:inherit; background:#18201b; padding:10px; border:1px solid #506559; border-radius:8px; width:100%
+}
+.cfw-edit div { display:flex; gap:10px; justify-content:flex-end }
+.cfw-edit [role=alert]:empty { display:none }
+.cfw-root [role=alert],.cfw-log-err { color:#ffaaa3 }
+.cfw-floating { position:fixed; top:auto; bottom:20px; transform:translateX(-50%); z-index:50 }
+.cfw-floating button:hover { border-color:#95daad }
+.cfw-hint,.cfw-time { color:var(--cfw-mute); font-size:12px }
+.cfw-log small { overflow-wrap:anywhere; white-space:normal }
+
+.cfw-root .cfw-refbox:hover,.cfw-root .cfw-choice:hover,.cfw-root .cfw-outline:hover,.cfw-root .cfw-step:hover { background:#2a3931; color:#eef8f2 }
+.cfw-root .cfw-primary:hover { background:#a0e7bf; color:#0e271c }
+.cfw-root .node:disabled { opacity:1; cursor:default }
+.cfw-root .node:hover { background:transparent; color:inherit }
+
+.cfw-agent .cfw-outline { padding:5px 8px; font-size:12px }
+.cfw-root .cfw-agent { flex-wrap:wrap }
+.cfw-root .cfw-toggle { white-space:nowrap }
+.cfw-root .cfw-bar { min-height:56px; height:auto; gap:10px }
+.cfw-root .cfw-bar h1 { font-size:clamp(16px,1.45vw,20px); line-height:1.2 }
+.cfw-root .cfw-board .node .lines small { color:#c5d4ca }
+.cfw-root .cfw-log { align-items:baseline; flex-wrap:wrap }
+.cfw-root .cfw-log small { font-size:12px; line-height:1.5; text-align:right }
+.cfw-root .cfw-time { min-width:65px }
+.cfw-root .cfw-connected { display:flex }
+@media(max-width:480px){
+  .cfw-root .cfw-bar { padding:10px 12px; gap:6px }
+  .cfw-root .cfw-agent { padding:8px 12px }
+  .cfw-root .cfw-canvas-bar { padding:8px 10px; min-height:54px; height:auto }
+  .cfw-root .cfw-canvas-bar button { white-space:nowrap; padding:6px 8px }
+  .cfw-root .cfw-canvas-bar .cfw-badge { display:none }
+  .cfw-root .cfw-canvas-bar h2 { font-size:14px }
+  .cfw-root .cfw-toggle { font-size:12px }
+}
+
+.cfw-root .cfw-graph-node { cursor:default }
+.cfw-root .cfw-log-err svg { color:#ffaaa3 }
+.cfw-root .cfw-refbox p { overflow-wrap:anywhere }

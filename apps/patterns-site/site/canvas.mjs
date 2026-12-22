@@ -19,7 +19,7 @@ export function tile(kind) {
 
 // Each nested list occupies its widest row. The incoming wire is also
 // the insertion target, so even empty arms have a reachable drop slot.
-export function draw(flow, selected, compact = false) {
+export function draw(flow, selected, compact = false, creator = false) {
   const width = compact ? 196 : 266, lane = compact ? 218 : 316
   const nodes = [], slots = [], pieces = [], wires = []
   const spans = new Map()
@@ -36,16 +36,20 @@ export function draw(flow, selected, compact = false) {
   function node(step, list, x, y) {
     const { kind, name } = step
     const id = nodes.push({ step, list, x, y }) - 1
-    pieces.push(`<button class="node ${types[kind].color}${compact ? " small" : ""}" data-node="${id}" style="left:${x-width/2}px;top:${y}px"
+    pieces.push(`<button class="node ${types[kind].color}${compact ? " small" : ""}" data-${creator ? "cfw-node-id" : "node"}="${id}" style="left:${x-width/2}px;top:${y}px"
       aria-pressed="${step === selected}" aria-label="Edit ${esc(name)}" title="${esc(name)}">
       ${shape(list === null, width)}<span class="glyph">${icon(kind, 23)}</span>
       <span class="lines"><b>${esc(name || types[kind].label)}</b><small>${kind === "tool" && step.role === "Subflow" ? "Subflow" : esc(caption(step))}</small></span>
-      ${list ? icon("grip", 16) : ""}
-    </button>
-    <button class="port ${types[kind].color}" draggable="true" data-output="${id}" style="left:${x+width/2}px;top:${y+41}px"
+      ${list && !creator ? icon("grip", 16) : ""}
+    </button>`)
+    if (!creator) pieces.push(`<button class="port ${types[kind].color}" draggable="true" data-output="${id}" style="left:${x+width/2}px;top:${y+41}px"
       title="Drag output from ${esc(name)} into a later block or prompt" aria-label="Output of ${esc(name)}">${icon("arrow", 12)}</button>`)
   }
   function slot(list, index, x, y, label = "") {
+    if (creator) {
+      if (label) pieces.push(`<span class="end" style="left:${x + 12}px;top:${y - 9}px">${esc(label)}</span>`)
+      return
+    }
     const id = slots.push({ list, index, x, y }) - 1
     pieces.push(`<button class="slot ${label ? "route" : ""}" data-slot="${id}" style="left:${x}px;top:${y}px"
       title="Insert step${label ? " · " + esc(label) : ""}"><span>${esc(label)}</span>${icon("plus", label ? 13 : 16)}</button>`)

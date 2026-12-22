@@ -2,7 +2,7 @@
 import { esc, icon } from "./icons.mjs"
 
 // The connection copy and live evals use exactly the same standing guidance.
-export const studioGuidance = "Call get_studio_state first. Paused? Read only. Otherwise explain with point_at (no change). Clarify unclear goals. Offer samples. Edit/run only on request."
+export const studioGuidance = "Call get_studio_state first. Paused? Read only. Otherwise explain with point_at (no change). Clarify unclear goals. Offer samples. Edit/run only on request. When ui.creator is open, use guide_workflow with my description. Check get_studio_state as the draft changes and send review_draft for each new runId and revision. Use present_decision only for genuinely viable alternatives, never to approve actions."
 
 const STORAGE_KEY = "smithers.patterns.mcp.v1"
 

@@ -68,3 +68,55 @@ To hand a workflow off to an agent, open **Export skill**, choose your coding ag
 - **Trigger** — Copy or download the `contributes.triggers` entry for host registration.
 
 Use **Skill settings** to set a custom skill name, activation description, allowed tools, capabilities, preferred model, or automatic model invocation toggle. Use **Import SKILL.md** under **Templates and drafts** to paste a Markdown skill into the canvas and review the converted steps before installing.
+
+## Create a Workflow
+
+Select **Create a workflow** in the toolbar or [open the creator directly](https://flows.smithers.sh/?create). Select **Connect MCP**, choose your client and follow the connection prompt. Describe the workflow in your agent chat. We recommend dictation. The wizard walks through five stages: **Describe**, **Search**, **Choose**, **Build**, and **Review**.
+
+### Describe
+
+The sidebar waits for a workflow description. When a connected MCP agent calls `guide_workflow`, the wizard starts with the agent's request and any project or skill references. Without an agent, type a description in the text area and select **Next**. Use natural-language triggers ("Every Friday at 9am UTC") followed by steps separated by "then."
+
+### Search
+
+The wizard scores the description against saved flows, catalog patterns, and project references. Up to three matches appear as reference cards on the right. Select a card to expand its detail view.
+
+### Choose
+
+A decision card presents viable approaches:
+
+- **Reuse unchanged** — Use the closest match as-is.
+- **Extend a match** — Clone and modify an existing workflow, preserving the original.
+- **Build from scratch** — Create new steps from the description.
+
+A saved draft from another workflow is never selected automatically. When you choose one yourself, its copy becomes visible in the connected session. The recommended option has a five-second countdown and advances automatically when **Auto-next** is on. Select any option to choose manually. The timer pauses when the tab is hidden, a dialog is open, or you are inspecting a reference. Auto-next selects only the recommended default and never authorizes external side effects.
+
+### Build
+
+The wizard creates a real editable flow on the canvas. A step-by-step walkthrough tour highlights each step by name. Click any node to edit its name and instructions inline. Each edit bumps the draft revision and reruns checks:
+
+- **Tests** — `readDraft` round-trip, `executableProblem`, and `exportSkill` validation.
+- **Dry run** — The creator rehearses one path without invoking models or external tools. It reports any manual checkpoint.
+- **Plan review** — The creator compares the trigger and step names with the proposal after each edit. A discrepancy is a prompt to inspect the change.
+- **Agent review** — The creator waits for a connected agent to submit a review. An agent submits `review_draft` with the exact `runId` and `revision`. Stale revisions are rejected.
+
+### Review
+
+Inspect checks. Edit any step to rerun. Select **Export draft** to close the wizard and open the standard export dialog. Select **Back** to return to previous stages.
+
+### Controls
+
+| Control | Behavior |
+|---|---|
+| **Auto-next** toggle | Starts/stops the five-second countdown on decisions |
+| **Close** (top-right) | Returns to the standard editor; draft stays on canvas |
+| **Undo** | Reverts the last canvas change via the studio undo stack |
+| **Back** | Returns to the previous stage |
+
+### Agent Integration
+
+A connected agent uses `guide_workflow` to start the wizard, `get_studio_state` to track `ui.creator` progress, `present_decision` to offer design choices, and `review_draft` to review each built revision. The agent can also edit the draft with standard block tools (`update_block`, `add_block`, `rename_workflow`). Editing from either side bumps the revision. Outside the wizard, `present_decision` shows a floating decision card on the canvas.
+
+### Keyboard and Responsive
+
+All controls are keyboard-accessible. Animations respect `prefers-reduced-motion`. The layout adjusts at 960px (narrow sidebar) and 740px (vertical stack for mobile).

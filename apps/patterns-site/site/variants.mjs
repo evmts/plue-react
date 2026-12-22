@@ -127,5 +127,13 @@ export function variantsFor(flow, restored) {
       <small role="alert"></small></section>`
   }
 
-  return { summary, panel, open, save, remember, get context() { return context }, set context(next) { context = next } }
+  function allFlows() {
+    let rows
+    try { rows = readShelf().items } catch { return [] }
+    return rows.flatMap(row => {
+      try { return [readDraft(row.raw)] } catch { return [] }
+    })
+  }
+
+  return { allFlows, summary, panel, open, save, remember, get context() { return context }, set context(next) { context = next } }
 }

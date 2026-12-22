@@ -89,6 +89,7 @@ function makeError(code, message, extra) {
 }
 
 const FLOW_WRITES = new Set([
+  "guide_workflow",
   "set_workflow", "rename_workflow", "set_trigger", "add_block", "insert_pattern", "update_block",
   "move_block", "duplicate_block", "delete_block", "manage_lanes", "connect_output"
 ])

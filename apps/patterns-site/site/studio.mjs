@@ -16,6 +16,7 @@ import { addInput, bindings, connect, editInput, highlight } from "./connections
 import { connectPanel, createMcpBridge } from "./mcp-bridge.mjs"
 import { download, skillFiles } from "./skill-io.mjs"
 import { readUrlFlow } from "./share.mjs"
+import { mountCreateFlow } from "./create-flow-mount.mjs"
 import { originFor, variantsFor } from "./variants.mjs"
 import { library } from "./guide.mjs"
 import { patternFlow } from "./patterns.mjs"
@@ -71,7 +72,7 @@ try {
 }
 const variants = variantsFor(flow, restored)
 let selected = !compact.matches && !restored ? flow.steps[0] : null
-let view, target, moving, noticeTimer, gesture, openGuide, mcpBridge
+let view, target, moving, noticeTimer, gesture, openGuide, mcpBridge, createFlow
 const sourcePanel = $("#source")
 const codeView = sourceView(sourcePanel, notify, () => ({ flow, selected, resolved }), changes => {
   checkpoint()
@@ -191,6 +192,7 @@ function inspectRequirements(program) {
 }
 
 function persist(edited = true) {
+  createFlow?.syncDraft()
   const previous = installed
   installed = liveDefinition(resolved())
   inspectRequirements(installed)
@@ -520,6 +522,7 @@ function openConnectDialog() {
 function refreshConnectDialog(state = mcpBridge?.getState()) {
   if (!state) return
   agent.connected(state.agentConnected)
+  createFlow?.syncAgent()
   const btn = $('[data-action="connect"]')
   if (btn) {
     btn.classList.toggle("primary", !state.agentConnected)
@@ -604,6 +607,7 @@ const actions = {
     update(selected, false)
     inspector.querySelector('[data-input-index]:last-of-type [data-input-field=key]').select()
   },
+  "create-flow": () => { createFlow.open() },
   generate: () => { hideNotice(); compose(cards, load) },
   inbox: showInbox,
   "project-evals": () => {
@@ -860,6 +864,13 @@ document.addEventListener("focusout", ({target: el}) => {
 })
 
 document.addEventListener("keydown", event => {
+  if (createFlow?.isActive() && !$("dialog[open]")) {
+    if (event.key === "Escape") {
+      if (createFlow.isEditing()) $(".cfw-edit [data-cfw-action=cancel]").click()
+      else createFlow.close()
+    }
+    return
+  }
   if ($("dialog[open]")) return
   if (!sourcePanel.hidden) {
     if (event.key === "Escape") showCode(false)
@@ -1102,6 +1113,7 @@ function getStudioState() {
   return {
     ...summarizeFlow(flow, selectedIndex !== null && selectedIndex >= 0 ? selectedIndex : null),
     ui: {
+      ...createFlow?.summary(),
       dialog: activeDialogName(),
       view: sourcePanel.hidden ? "canvas" : "code",
       source: codeView.state(),
@@ -1150,6 +1162,33 @@ async function executeStudioCommand(command, args = {}) {
       throw new Error("The person is editing a field. Wait for them to finish.")
     }
     agent.action(String(action).replaceAll("_", " "))
+  }
+
+  if (createFlow.isEditing()) throw new Error("Wait for the person to finish editing the step.")
+  if (command === "guide_workflow") {
+    if ($("dialog[open]")) throw new Error("Close the current dialog first.")
+    const refs = args.references ?? []
+    if (!Array.isArray(refs) || refs.length > 8) throw new Error("Provide up to eight references.")
+    const sources = refs.map(entry => {
+      if (!["skill", "project"].includes(entry?.kind) || typeof (entry.summary ?? "") !== "string" || entry.summary?.length > 400) throw new Error("Invalid reference.")
+      return { ...normalizeFlow(entry.flow), sourceKind: entry.kind, description: entry.summary }
+    })
+    const proposal = args.flow ? normalizeFlow(args.flow) : null
+    createFlow.open()
+    createFlow.getWizard().start(args.request, proposal, sources)
+    return getStudioState()
+  }
+  if (command === "present_decision") {
+    createFlow.offer(args)
+    return getStudioState()
+  }
+  if (command === "review_draft") {
+    if (!createFlow.isActive()) throw new Error("Open a draft in the creator first.")
+    createFlow.getWizard().setAgentReview(args)
+    return getStudioState()
+  }
+  if (createFlow.isActive() && !createFlow.hasDraft() && !(command === "ui_control" && ["notify", "close_dialog"].includes(action))) {
+    throw new Error("Use guide_workflow to describe the request, then edit the built draft.")
   }
 
   if (command === "project_eval") {
@@ -1412,7 +1451,24 @@ mcpBridge = createMcpBridge({
   },
   executeCommand: executeStudioCommand
 }, refreshConnectDialog)
+createFlow = mountCreateFlow(studio, {
+  cards,
+  load,
+  notify,
+  getFlow: () => flow,
+  getMcpBridge: () => mcpBridge,
+  openExport: () => actions.preview(),
+  edit(next) { checkpoint(); flow = next; update(null) },
+  canUndo: () => past.length > 0,
+  undo: () => history(past, future),
+  connect: openConnectDialog,
+  paused: () => agent.state(view.nodes).paused,
+  clientName: () => ({ claude: "Claude", codex: "Codex", agy: "Antigravity", cursor: "Cursor" })[mcpClient] || "Agent",
+  getSavedFlows: () => variants.allFlows(),
+  takeOver: () => agent.setPaused(!agent.state(view.nodes).paused)
+})
 refreshConnectDialog()
+createFlow.restore()
 new ResizeObserver(() => {
   paint()
   // Opening the inspector can queue a resize before a user or agent sets zoom.
@@ -1427,6 +1483,7 @@ async function openLink() {
     const linked = await readUrlFlow(location, cards)
     if (!linked || location.href !== href) return
     for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close()
+    createFlow.close()
     cancelMove()
     checkpoint()
     flow = linked.flow
@@ -1454,6 +1511,11 @@ if (!restored && !location.search && !location.hash && !mcpBridge.getState().ses
       localStorage.setItem(seen, "seen")
     }
   } catch { /* The canvas also works without persistent storage. */ }
+}
+if (location.search === "?create" && !location.hash) {
+  // This is an entry point, never a request to generate or run a workflow.
+  window.history.replaceState(window.history.state, "", location.pathname)
+  createFlow.open()
 }
 window.addEventListener("hashchange", openLink)
 openLink()

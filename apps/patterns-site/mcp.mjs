@@ -225,6 +225,40 @@ const CREATE_SESSION_TOOL = {
 
 const SESSION_TOOLS = [
   {
+    name: "guide_workflow",
+    description: "Start the guided creator in the live browser with the person's request. Include relevant, shareable local skill or project drafts if available. Inspect ui.creator in get_studio_state for progress. When a draft is built, edit it with ordinary block tools and review each revision with review_draft.",
+    inputSchema: { type: "object", required: ["request"], additionalProperties: false, properties: {
+      request: { type: "string", minLength: 1, maxLength: 2000 },
+      flow: { type: "object", description: "Optional proposed new graph" },
+      references: { type: "array", maxItems: 8, items: {
+        type: "object", required: ["kind", "flow"], additionalProperties: false, properties: {
+          kind: { enum: ["project", "skill"] }, flow: { type: "object" },
+          summary: { type: "string", maxLength: 400 }
+        }
+      } }
+    } },
+    annotations: { readOnlyHint: false, destructiveHint: false }
+  },
+  {
+    name: "present_decision",
+    description: "Offer two to five genuinely viable approaches to a design question. This is advisory only, never an approval or a tool execution. Auto-next picks the recommended option after five seconds. Read ui.decision in get_studio_state for the answer.",
+    inputSchema: { type: "object", required: ["question", "options", "recommended"], additionalProperties: false, properties: {
+      question: { type: "string", minLength: 1, maxLength: 220 },
+      options: { type: "array", minItems: 2, maxItems: 5, uniqueItems: true, items: { type: "string", maxLength: 120 } },
+      recommended: { type: "integer", minimum: 0, description: "Zero-based index of the default" }
+    } },
+    annotations: { readOnlyHint: false, destructiveHint: false }
+  },
+  {
+    name: "review_draft",
+    description: "Report the connected agent's review of the exact draft shown in ui.creator. Re-read and review after every change.",
+    inputSchema: { type: "object", required: ["runId", "revision", "passed", "notes"], additionalProperties: false, properties: {
+      runId: { type: "string" }, revision: { type: "integer", minimum: 1 },
+      passed: { type: "boolean" }, notes: { type: "string", maxLength: 500 }
+    } },
+    annotations: { readOnlyHint: false, destructiveHint: false }
+  },
+  {
     name: "get_studio_state",
     description: "Inspect flow, indexed blocks, selection, guide results, agent control, variants and playback. Index 0 is the trigger.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
@@ -529,7 +563,7 @@ export function negotiateVersion(requested) {
 
 function instructions(hasSession) {
   if (hasSession) {
-    return "Shared canvas. Inspect get_studio_state. Explain with point_at. Show recommendations in the guide. Respect takeover and approvals."
+    return "Shared canvas. Inspect get_studio_state. Explain with point_at. Show recommendations in the guide. Respect takeover and approvals. If ui.creator is open, call guide_workflow for the requested draft. Follow ui.creator with get_studio_state, review the built graph with review_draft after each edit and use present_decision only for real alternatives. Never take a timed choice as authorization."
   }
   return "Smithers Flows MCP server. " +
     `Browse the ${allCards.length}-pattern catalog (list_patterns, get_pattern), author and validate workflows (author_flow for JavaScript, create_workflow, validate_workflow), ` +

@@ -1,0 +1,458 @@
+// Browser + MCP end-to-end test for Create a Workflow.
+// Run with: node --test apps/patterns-site/create-flow-browser.test.mjs
+import assert from "node:assert/strict"
+import { after, before, test } from "node:test"
+import { chromium } from "playwright"
+import { startStudioWithMcp, callTool } from "./tour/studio-host.mjs"
+
+let host, browser
+before(async () => {
+  await (await import("./build.mjs")).bundle()
+  host = await startStudioWithMcp()
+  browser = await chromium.launch()
+})
+after(async () => {
+  await browser?.close()
+  await host?.close()
+})
+
+async function openPage(t, width = 1400) {
+  const page = await browser.newPage({ viewport: { width, height: 880 } })
+  const errors = []
+  page.setDefaultTimeout(12000)
+  page.on("pageerror", e => errors.push(e.message))
+  page.on("console", m => { if (m.type() === "error") errors.push(m.text()) })
+  t.after(async () => {
+    await page.close()
+    assert.deepEqual(errors, [])
+  })
+  await page.addInitScript(() => localStorage.setItem("smithers.flows.welcome.v1", "seen"))
+  await page.goto(host.url)
+  await page.waitForSelector("#world .node")
+  return page
+}
+
+async function connectAgent(page) {
+  await page.locator('[data-action="connect"]').click()
+  await page.locator("#popup.connect .mcp-status.live").waitFor()
+  const snippet = await page.locator("#popup.connect pre").textContent()
+  const tokenMatch = snippet.match(/Bearer (pms_[a-f0-9]{24}\.[A-Za-z0-9_-]+)/)
+  assert.ok(tokenMatch, "Bearer token in prompt")
+  await page.locator('#popup.connect [data-action="close"]').click()
+  return tokenMatch[1]
+}
+
+function state(payload) { return payload.ui }
+
+test("guide_workflow: agent starts creator with project reference, wizard opens at search", async t => {
+  const page = await openPage(t)
+  const token = await connectAgent(page)
+
+  const before = await callTool(host.url, "get_studio_state", {}, { token })
+  assert.ok(before.payload.nodes.length > 0)
+
+  const projectRef = { ...before.payload.flow, name: "Review open issues" }
+  const result = await callTool(host.url, "guide_workflow", {
+    request: "Every Friday at 9am UTC, review open issues then summarize commits",
+    references: [{ kind: "project", flow: projectRef, summary: "Weekly issue triage" }]
+  }, { token })
+  assert.equal(result.isError, false)
+
+  const ui = state(result.payload)
+  assert.ok(ui.creator, "creator state returned")
+  assert.equal(ui.creator.stage, "search")
+  assert.ok(ui.creator.request.includes("review open issues"))
+
+  await page.waitForSelector("#create-flow:not([hidden])")
+  assert.ok(await page.locator("#studio").isHidden())
+  assert.equal(await page.locator("#create-flow h1").first().textContent(), "Create a workflow")
+})
+
+test("actual matching: search shows project reference cards", async t => {
+  const page = await openPage(t)
+  const token = await connectAgent(page)
+
+  const before = await callTool(host.url, "get_studio_state", {}, { token })
+  const projectRef = { ...before.payload.flow, name: "Review open issues" }
+  await callTool(host.url, "guide_workflow", {
+    request: "Every Friday at 9am UTC, review open issues then summarize commits",
+    references: [{ kind: "project", flow: projectRef, summary: "Weekly issue triage" }]
+  }, { token })
+
+  await page.waitForSelector("#create-flow:not([hidden])")
+
+  // Search stage shows references
+  const ui = state((await callTool(host.url, "get_studio_state", {}, { token })).payload)
+  assert.equal(ui.creator.stage, "search")
+
+  const refCount = await page.locator("#create-flow .cfw-refbox").count()
+  assert.ok(refCount >= 1, "at least one reference card shown")
+})
+
+test("5s countdown default and manual choice via [data-cfw-choose=\"2\"]", async t => {
+  const page = await openPage(t)
+  const token = await connectAgent(page)
+
+  const before = await callTool(host.url, "get_studio_state", {}, { token })
+  const projectRef = { ...before.payload.flow, name: "Review open issues" }
+  await callTool(host.url, "guide_workflow", {
+    request: "Every Friday at 9am UTC, review open issues then summarize commits",
+    references: [{ kind: "project", flow: projectRef, summary: "Weekly issue triage" }]
+  }, { token })
+
+  // Wait for choose stage with decision card
+  await page.waitForFunction(() => {
+    const el = document.querySelector('#create-flow [data-cfw-choose="0"]')
+    return el && el.closest("#create-flow")
+  }, null, { timeout: 25000 })
+
+  const ui = state((await callTool(host.url, "get_studio_state", {}, { token })).payload)
+  assert.equal(ui.creator.stage, "choose")
+  assert.ok(ui.decision, "decision present")
+  assert.ok(ui.decision.remaining <= 5, "countdown <= 5s")
+
+  // Manually choose "Build from scratch" ([data-cfw-choose="2"])
+  await page.locator('#create-flow [data-cfw-choose="2"]').click()
+
+  // Should advance to build stage with checks
+  await page.waitForFunction(() => !!document.querySelector("#create-flow .cfw-checks"), null, { timeout: 12000 })
+
+  const after = state((await callTool(host.url, "get_studio_state", {}, { token })).payload)
+  assert.equal(after.creator.stage, "build")
+  assert.ok(after.creator.revision >= 1, "has draft revision")
+})
+
+test("review_draft with exact runId and revision, stale rejected", async t => {
+  const page = await openPage(t)
+  const token = await connectAgent(page)
+
+  const before = await callTool(host.url, "get_studio_state", {}, { token })
+  const projectRef = { ...before.payload.flow, name: "Review open issues" }
+  await callTool(host.url, "guide_workflow", {
+    request: "Every Friday at 9am UTC, review open issues then summarize commits",
+    references: [{ kind: "project", flow: projectRef, summary: "Weekly issue triage" }]
+  }, { token })
+
+  await page.locator('#create-flow [data-cfw-action=advance]').click()
+  await page.waitForFunction(() => !!document.querySelector('#create-flow [data-cfw-choose="2"]'), null, { timeout: 25000 })
+  await page.locator('#create-flow [data-cfw-choose="2"]').click()
+  await page.waitForFunction(() => !!document.querySelector("#create-flow .cfw-checks"), null, { timeout: 12000 })
+
+  const built = state((await callTool(host.url, "get_studio_state", {}, { token })).payload)
+  const { runId, revision } = built.creator
+  assert.ok(runId, "has runId")
+  assert.ok(revision >= 1, "has revision")
+
+  // Submit agent review for exact run/revision
+  const review = await callTool(host.url, "review_draft", {
+    runId, revision, passed: true, notes: "Looks good, all steps well-formed."
+  }, { token })
+  assert.equal(review.isError, false)
+  const reviewed = state(review.payload)
+  assert.equal(reviewed.creator.review.passed, true)
+  assert.equal(reviewed.creator.review.notes, "Looks good, all steps well-formed.")
+
+  // Stale review: wrong revision rejected
+  const stale = await callTool(host.url, "review_draft", {
+    runId, revision: revision + 100, passed: true, notes: "Stale attempt"
+  }, { token })
+  assert.equal(stale.isError, true)
+})
+
+test("disconnected case: wizard opens without agent, shows manual state", async t => {
+  const page = await openPage(t)
+
+  await page.locator('[data-action="create-flow"]').click()
+  await page.waitForSelector("#create-flow:not([hidden])")
+
+  assert.ok(await page.locator("#create-flow").evaluate(el => el.classList.contains("cfw-waiting")))
+  const agentText = await page.locator("#create-flow .cfw-agent").textContent()
+  assert.ok(agentText.includes("Not connected") || agentText.includes("Connect"), "shows disconnected")
+
+  const footer = await page.locator("#create-flow .cfw-footer").textContent()
+  assert.ok(footer.includes("Connect MCP"), "offers MCP connection")
+
+  await page.locator('[data-cfw-action="close"]').click()
+})
+
+test("editable node click via .cfw-board [data-cfw-node-id=\"1\"]", async t => {
+  const page = await openPage(t)
+  const token = await connectAgent(page)
+
+  const before = await callTool(host.url, "get_studio_state", {}, { token })
+  await callTool(host.url, "guide_workflow", {
+    request: "Every Friday at 9am UTC, review open issues then summarize commits",
+    references: [{ kind: "project", flow: { ...before.payload.flow, name: "Review open issues" }, summary: "Triage" }]
+  }, { token })
+
+  await page.locator('#create-flow [data-cfw-action=advance]').click()
+  await page.waitForFunction(() => !!document.querySelector('#create-flow [data-cfw-choose="2"]'), null, { timeout: 25000 })
+  await page.locator('#create-flow [data-cfw-choose="2"]').click()
+  await page.waitForFunction(() => !!document.querySelector("#create-flow .cfw-checks"), null, { timeout: 12000 })
+
+  // Click node 1 to open edit form
+  await page.waitForSelector('.cfw-board [data-cfw-node-id="1"]')
+  await page.locator('.cfw-board [data-cfw-node-id="1"]').click()
+
+  await page.waitForSelector("#create-flow .cfw-edit")
+  const form = page.locator("#create-flow .cfw-edit")
+  assert.ok(await form.isVisible(), "edit form visible")
+
+  const nameInput = form.locator('input[name="title"]')
+  const originalName = await nameInput.inputValue()
+  assert.ok(originalName.length > 0, "step has a name")
+
+  // Cancel
+  await form.locator('[data-cfw-action="cancel"]').click()
+  await page.waitForFunction(() => !document.querySelector("#create-flow .cfw-edit"))
+})
+
+test("stale results after edit: revision bumps", async t => {
+  const page = await openPage(t)
+  const token = await connectAgent(page)
+
+  const before = await callTool(host.url, "get_studio_state", {}, { token })
+  await callTool(host.url, "guide_workflow", {
+    request: "Every Friday at 9am UTC, review open issues then summarize commits",
+    references: [{ kind: "project", flow: { ...before.payload.flow, name: "Review open issues" }, summary: "Triage" }]
+  }, { token })
+
+  await page.locator('#create-flow [data-cfw-action=advance]').click()
+  await page.waitForFunction(() => !!document.querySelector('#create-flow [data-cfw-choose="2"]'), null, { timeout: 25000 })
+  await page.locator('#create-flow [data-cfw-choose="2"]').click()
+  await page.waitForFunction(() => !!document.querySelector("#create-flow .cfw-checks"), null, { timeout: 12000 })
+
+  const built = state((await callTool(host.url, "get_studio_state", {}, { token })).payload)
+  const rev1 = built.creator.revision
+
+  // Edit node 1
+  await page.locator('.cfw-board [data-cfw-node-id="1"]').click()
+  await page.waitForSelector("#create-flow .cfw-edit")
+  await page.locator('#create-flow .cfw-edit input[name="title"]').fill("Updated step name")
+  await page.locator('#create-flow .cfw-edit button[type="submit"]').click()
+  await page.waitForFunction(() => !document.querySelector("#create-flow .cfw-edit"))
+
+  const edited = state((await callTool(host.url, "get_studio_state", {}, { token })).payload)
+  const rev2 = edited.creator.revision
+  assert.ok(rev2 > rev1, `revision bumped: ${rev2} > ${rev1}`)
+
+  // Old review for rev1 should be rejected
+  const stale = await callTool(host.url, "review_draft", {
+    runId: edited.creator.runId, revision: rev1, passed: true, notes: "Stale"
+  }, { token })
+  assert.equal(stale.isError, true, "stale revision rejected")
+})
+
+test("undo returns to editor: close wizard, studio canvas has draft, undo available", async t => {
+  const page = await openPage(t)
+  const token = await connectAgent(page)
+
+  const initialState = await callTool(host.url, "get_studio_state", {}, { token })
+  const initialName = initialState.payload.name
+
+  await callTool(host.url, "guide_workflow", {
+    request: "Every Friday at 9am UTC, review open issues then summarize commits"
+  }, { token })
+
+  await page.waitForSelector("#create-flow:not([hidden])")
+
+  await page.locator('#create-flow [data-cfw-action=advance]').click()
+  await page.locator('#create-flow [data-cfw-choose="2"]').click()
+  await page.waitForFunction(() => !!document.querySelector("#create-flow .cfw-checks"), null, { timeout: 30000 })
+
+  // Close the wizard
+  await page.locator('[data-cfw-action="close"]').click()
+  await page.waitForSelector("#studio:not([hidden])")
+  assert.ok(await page.locator("#create-flow").isHidden(), "wizard hidden")
+
+  const afterClose = await callTool(host.url, "get_studio_state", {}, { token })
+  assert.ok(!afterClose.payload.ui.creator, "creator state cleared after close")
+
+  // The draft is now on the canvas (name changed from original)
+  assert.notEqual(afterClose.payload.name, initialName, "draft replaced original on canvas")
+
+  // Undo is available and reverses the load
+  assert.ok(afterClose.payload.ui.canUndo, "undo available after wizard close")
+  const denied = await callTool(host.url, "ui_control", { action: "undo" }, { token })
+  assert.equal(denied.isError, true, "only the person can switch families through history")
+  await page.locator('[data-action="undo"]').click()
+  const undone = await callTool(host.url, "get_studio_state", {}, { token })
+  assert.equal(undone.payload.name, initialName)
+})
+
+test("export UI: review stage shows export button", async t => {
+  const page = await openPage(t)
+  const token = await connectAgent(page)
+
+  const before = await callTool(host.url, "get_studio_state", {}, { token })
+  await callTool(host.url, "guide_workflow", {
+    request: "Every Friday at 9am UTC, review open issues then summarize commits",
+    references: [{ kind: "project", flow: { ...before.payload.flow, name: "Review open issues" }, summary: "Triage" }]
+  }, { token })
+
+  await page.locator('#create-flow [data-cfw-action=advance]').click()
+  await page.waitForFunction(() => !!document.querySelector('#create-flow [data-cfw-choose="2"]'), null, { timeout: 25000 })
+  await page.locator('#create-flow [data-cfw-choose="2"]').click()
+  await page.waitForFunction(() => !!document.querySelector("#create-flow .cfw-checks"), null, { timeout: 12000 })
+
+  // Advance through walkthrough tour to reach review
+  for (let i = 0; i < 20; i++) {
+    const s = state((await callTool(host.url, "get_studio_state", {}, { token })).payload)
+    if (s.creator?.stage === "review") break
+    const btn = page.locator('#create-flow [data-cfw-action="tour-next"]')
+    if (await btn.isVisible().catch(() => false)) await btn.click()
+    else break
+  }
+
+  const reviewState = state((await callTool(host.url, "get_studio_state", {}, { token })).payload)
+  assert.equal(reviewState.creator.stage, "review")
+
+  const exportBtn = page.locator('#create-flow [data-cfw-action="advance"]')
+  const label = await exportBtn.textContent()
+  assert.ok(label.includes("Export"), `button says Export: "${label}"`)
+  await exportBtn.click()
+  await page.locator("#popup.preview").waitFor()
+})
+
+test("mobile responsive: vertical layout at 600px", async t => {
+  const page = await browser.newPage({ viewport: { width: 600, height: 900 } })
+  const errors = []
+  page.setDefaultTimeout(12000)
+  page.on("pageerror", e => errors.push(e.message))
+  t.after(async () => {
+    await page.close()
+    assert.deepEqual(errors, [])
+  })
+  await page.addInitScript(() => localStorage.setItem("smithers.flows.welcome.v1", "seen"))
+  await page.goto(host.url)
+  await page.waitForSelector("#world .node")
+
+  await page.locator('[data-action="create-flow"]').click()
+  await page.waitForSelector("#create-flow:not([hidden])")
+
+  const display = await page.locator("#create-flow").evaluate(el => getComputedStyle(el).display)
+  assert.equal(display, "flex")
+
+  assert.ok(await page.locator("#create-flow .cfw-sidebar").isVisible())
+  assert.ok(await page.locator("#create-flow .cfw-canvas").isVisible())
+
+  const noOverflow = await page.locator("#create-flow").evaluate(el => el.scrollWidth <= el.clientWidth + 2)
+  assert.ok(noOverflow, "no horizontal overflow at mobile width")
+
+  await page.locator('[data-cfw-action="close"]').click()
+})
+
+test("auto-next toggle and wizard open/close cycle", async t => {
+  const page = await openPage(t)
+
+  await page.locator('[data-action="create-flow"]').click()
+  await page.waitForSelector("#create-flow:not([hidden])")
+
+  assert.equal(await page.locator("#create-flow h1").first().textContent(), "Create a workflow")
+  assert.ok(await page.locator('#create-flow [data-cfw-action="close"]').isVisible())
+  assert.ok(await page.locator("#create-flow").evaluate(el => el.classList.contains("cfw-waiting")))
+
+  const toggle = page.locator("#create-flow .cfw-toggle")
+  assert.equal(await toggle.getAttribute("aria-checked"), "true")
+  await toggle.click()
+  assert.equal(await toggle.getAttribute("aria-checked"), "false")
+  await toggle.click()
+  assert.equal(await toggle.getAttribute("aria-checked"), "true")
+
+  assert.equal(await page.locator("#create-flow .cfw-graph-node").count(), 9)
+
+  const status = await page.locator("#create-flow .cfw-graph-current .cfw-graph-status").textContent()
+  assert.ok(status.includes("Waiting"))
+
+  await page.locator('[data-cfw-action="close"]').click()
+  assert.ok(await page.locator("#studio").isVisible())
+  assert.ok(await page.locator("#create-flow").isHidden())
+})
+
+test("present_decision outside wizard shows floating card", async t => {
+  const page = await openPage(t)
+  const token = await connectAgent(page)
+
+  const result = await callTool(host.url, "present_decision", {
+    question: "Which format?", options: ["JSON", "YAML"], recommended: 0
+  }, { token })
+  assert.equal(result.isError, false)
+
+  const ui = state(result.payload)
+  assert.ok(ui.decision, "decision in state")
+  assert.equal(ui.decision.question, "Which format?")
+
+  await page.waitForSelector(".cfw-floating")
+  const text = await page.locator(".cfw-floating").textContent()
+  assert.ok(text.includes("Which format?"))
+  assert.ok(text.includes("JSON"))
+
+  await page.locator('.cfw-floating [data-answer="1"]').click()
+  await page.waitForFunction(() => !document.querySelector(".cfw-floating"))
+
+  const after = state((await callTool(host.url, "get_studio_state", {}, { token })).payload)
+  assert.deepEqual(after.decision, { index: 1, label: "YAML" })
+})
+
+test("creator link opens directly, auto-selects the default and restores a checked draft on reload", async t => {
+  const page = await openPage(t)
+  await page.goto(host.url + "/?create")
+  const root = page.locator("#create-flow")
+  await root.locator(".cfw-close").waitFor()
+  const token = await connectAgent(page)
+  const invoke = async (name = "get_studio_state", args = {}) => {
+    const result = await callTool(host.url, name, args, { token })
+    assert.equal(result.isError, false, name)
+    return result.payload
+  }
+  const before = await invoke()
+  const request = "Every Friday at 9am UTC, review open issues then summarize commits"
+  await invoke("guide_workflow", {
+    request,
+    references: [{ kind: "project", flow: { ...before.flow, name: "Review open issues" } }]
+  })
+  await root.locator('[data-cfw-action="advance"]').click()
+  const choice = (await invoke()).ui.decision
+  assert.equal(choice.recommended, 1)
+  await root.locator(".cfw-tour").waitFor({ timeout: 12000 })
+  await root.locator(".cfw-toggle").click()
+  const draft = await invoke()
+  assert.equal(draft.ui.creator.stage, "build")
+  assert.equal(draft.ui.decision.index, choice.recommended)
+  assert.match(draft.name, /extended/)
+  await invoke("rename_workflow", { name: "Friday issue summary" })
+  const changed = await invoke()
+  assert.ok(changed.ui.creator.revision > draft.ui.creator.revision)
+  await page.reload()
+  await root.locator(".cfw-tour").waitFor()
+  await root.locator(".cfw-connected").waitFor()
+  const restored = await invoke()
+  assert.equal(restored.flow.name, changed.flow.name)
+  assert.notEqual(restored.ui.creator.runId, draft.ui.creator.runId)
+  assert.ok(restored.ui.creator.tests)
+  assert.equal((await callTool(host.url, "review_draft", {
+    runId: draft.ui.creator.runId, revision: restored.ui.creator.revision, passed: true, notes: "Earlier tab"
+  }, { token })).isError, true)
+})
+
+test("takeover and decisions are advisory and do not execute the draft", async t => {
+  const page = await openPage(t)
+  const token = await connectAgent(page)
+  const call = (name = "get_studio_state", args = {}) => callTool(host.url, name, args, { token })
+  const before = (await call()).payload
+  const args = { question: "Which format?", options: ["Table", "List"], recommended: 1 }
+  assert.equal((await call("guide_workflow", { request: "Summarize invoices for accounting" })).isError, false)
+  const root = page.locator("#create-flow")
+  await root.locator('[data-cfw-action="advance"]').click()
+  await root.locator(".cfw-tour").waitFor()
+  await root.locator('[data-cfw-action="takeover"]').click()
+  assert.equal((await call("present_decision", args)).isError, true)
+  await root.locator('[data-cfw-action="takeover"]').click()
+  assert.equal((await call("present_decision", args)).isError, false)
+  await root.locator('[data-cfw-choose="0"]').click()
+  const answer = (await call()).payload
+  assert.equal(answer.ui.decision.label, "Table")
+  assert.equal(answer.ui.playback.open, false)
+  await root.locator('[data-cfw-action="undo"]').click()
+  assert.deepEqual((await call()).payload.flow, before.flow)
+})
