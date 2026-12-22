@@ -234,6 +234,16 @@ const needs = {
     reason: "needs an exclusive fresh local database: run only timeline-look's visual journey in local-turns with E2E_TIMELINE_VISUAL_FIXTURE=fresh",
     blocked: true,
   },
+  notificationHistoryFixture: {
+    met: (run) => run.target === "local" && run.devBuild === true && run.env.E2E_NOTIFICATION_HISTORY_FIXTURE === "fresh",
+    reason: "needs a fresh local developer database with E2E_NOTIFICATION_HISTORY_FIXTURE=fresh",
+    blocked: true,
+  },
+  codingModelFixture: {
+    met: (run) => run.target === "local" && run.devBuild === true && run.env.E2E_CODING_MODEL_FIXTURE === "fresh-without-code-storage",
+    reason: "needs a fresh local developer database with Code Storage disabled and E2E_CODING_MODEL_FIXTURE=fresh-without-code-storage",
+    blocked: true,
+  },
   devPeople: {
     met: (run) => run.target === "local" && !githubAppLocally(run),
     reason: "local development's second and third people (the smithers_dev_person cookie) exist only without GitHub sign-in; a deployment needs another real test account",

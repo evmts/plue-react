@@ -5,12 +5,11 @@ import * as Stack from "../worker/stack/Stack.vibe"
 import { expect, test } from "./fixtures"
 import { expectServerError } from "./watch"
 import { dropTodo, dropWord } from "./stackWrites"
-import { baseURL, LOCAL_DEVELOPER, onThisMachine, stackRepository, target } from "./target"
+import { LOCAL_DEVELOPER, requires, stackRepository } from "./target"
 
 // Produce the settled attempt through the stack writer before the device opens it, as with an existing failed TODO.
 test("the stack shows a coding model failure after a fresh load and keeps its Retry", async ({ page }) => {
-  test.skip(target !== "local" || !onThisMachine(baseURL) || process.env.E2E_CODING_MODEL_FIXTURE !== "fresh-without-code-storage",
-    "requires a fresh local developer database with Code Storage disabled")
+  requires("codingModelFixture")
   const repo = stackRepository()
   const title = "Check the coding connection"
   await dropWord(page, repo, title)

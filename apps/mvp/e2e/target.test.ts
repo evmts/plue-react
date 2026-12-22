@@ -259,6 +259,24 @@ describe("needs", () => {
     expect(NEEDS.timelineVisualFixture.blocked).toBe(true)
   })
 
+  for (const [name, flag, value] of [
+    ["notificationHistoryFixture", "E2E_NOTIFICATION_HISTORY_FIXTURE", "fresh"],
+    ["codingModelFixture", "E2E_CODING_MODEL_FIXTURE", "fresh-without-code-storage"],
+  ] as const) {
+    it(name + " requires a fresh local dev build and its exact opt-in", () => {
+      const need = NEEDS[name]
+      const env = { [flag]: value }
+      expect(need.blocked).toBe(true)
+      expect(need.met({ ...local, devBuild: true, env })).toBe(true)
+      expect(need.met({ ...local, devBuild: false, env })).toBe(false)
+      expect(need.met({ ...local, env })).toBe(false)
+      expect(need.met({ ...deployedAs("admin", env), devBuild: true })).toBe(false)
+      for (const other of [undefined, "", "true", value + "-other"]) {
+        expect(need.met({ ...local, devBuild: true, env: { [flag]: other } })).toBe(false)
+      }
+    })
+  }
+
   it("declares browser-specific and existing-data prerequisites", () => {
     expect(NEEDS.chromium.met(local)).toBe(false)
     for (const name of ["chromium", "webkit", "firefox"]) {
@@ -322,6 +340,8 @@ describe("needs", () => {
       "duplicateDrafts",
       "inspectRun",
       "timelineVisualFixture",
+      "notificationHistoryFixture",
+      "codingModelFixture",
       "outsideRoles",
       "vibelangReader",
       "vibelangFeed",
@@ -663,7 +683,7 @@ describe("needs", () => {
 
   it("each say why, and missing account or fixture prerequisites block the run", () => {
     for (const name of Object.keys(NEEDS) as Array<NeedName>) expect(NEEDS[name].reason.length, name).toBeGreaterThan(20)
-    expect((Object.keys(NEEDS) as Array<NeedName>).filter((name) => NEEDS[name].blocked)).toEqual(["timelineVisualFixture", "sharingPeople", "sharingGuest", "sharingModels", "vibelangMaintainer", "secretEgressDeployment", "absentRepository", "unsyncedRepository", "failedRun", "repositoryRun", "emptySecretsRepository", "syncedRepository", "member", "ownConversation", "maintainer"])
+    expect((Object.keys(NEEDS) as Array<NeedName>).filter((name) => NEEDS[name].blocked)).toEqual(["timelineVisualFixture", "notificationHistoryFixture", "codingModelFixture", "sharingPeople", "sharingGuest", "sharingModels", "vibelangMaintainer", "secretEgressDeployment", "absentRepository", "unsyncedRepository", "failedRun", "repositoryRun", "emptySecretsRepository", "syncedRepository", "member", "ownConversation", "maintainer"])
   })
 })
 

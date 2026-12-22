@@ -3,13 +3,12 @@ import { SqlClient } from "effect/sql"
 import * as Database from "../db/Database"
 import { serverUrl } from "../db/TestDatabase"
 import { expect, test } from "./fixtures"
-import { baseURL, onThisMachine, target } from "./target"
+import { requires } from "./target"
 
 // Persist a representative backlog before a fresh device reads it through the Worker and Electric.
 // This fixture is opt-in on a disposable local development database, which its caller resets.
 test("the bell interleaves stored spend and personal notices and focuses the visible question", async ({ page }) => {
-  test.skip(target !== "local" || !onThisMachine(baseURL) || process.env.E2E_NOTIFICATION_HISTORY_FIXTURE !== "fresh",
-    "requires a fresh local developer database")
+  requires("notificationHistoryFixture")
   const run = crypto.randomUUID()
   const waiting = `run:${run}`
   await Effect.runPromise(Effect.gen(function* () {

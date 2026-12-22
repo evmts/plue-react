@@ -971,14 +971,20 @@ describe("opening a branch", () => {
     // A device new to the Guest. ChatApi delivers the row, and the device asks whether they may read its conversation:
     // no. It is refused: never shown, never said to be open, and its run and wait, with its options, never show.
     const phone = nodeDevice({ agent: laptop.api })
-    const replies: number[] = []
+    /**
+     * The status, `cache-control` and whole body of an answer, its own body left for the device to read. A body that is
+     * no JSON is recorded as such, so no answer goes uncounted.
+     */
+    const answerOf = async (response: Response): Promise<unknown> =>
+      [response.status, response.headers.get("cache-control"), await response.clone().json().catch(() => "not JSON")]
+    const replies: Array<unknown> = []
     const host = mode === "retained" ? phone : { ...phone, refusalMarks: Marks.make({
       storage: phone.webStorage, principal: () => undefined, changes: phone.webStorage.changes,
     }) }
     const fresh = openTab(laptop.api, { host, transport: (fetch) => async (input, init) => {
       const request = new Request(input, init)
       const response = await fetch(request)
-      if (new URL(request.url).pathname === accessPath(conversationId)) replies.push(response.status)
+      if (new URL(request.url).pathname === accessPath(conversationId)) replies.push(await answerOf(response))
       return response
     } })
     runtimes.push(fresh)
@@ -994,7 +1000,13 @@ describe("opening a branch", () => {
     await new Promise((resolve) => setTimeout(resolve, 500))
     expect([shows, onPhone.seen, onPhone.now()]).toEqual([[], [], [[], []]])
     expect([...phone.webStorage.entries.keys()].filter((key) => key.includes(":open:") && key.includes(conversationId))).toEqual([])
-    expect(replies).toEqual([403])
+    // Asked once. The question was answered, so the answer is a 200 whose body says no, and why (ConversationApi `access`).
+    expect(replies).toEqual([[200, "no-store", { allowed: false, code: "forbidden" }]])
+    // The refusal stands and the conversation is not shown, while the Guest's list keeps its row, on the device and in
+    // Postgres.
+    expect([owners.refused(conversationId), owners.shown.tanstack.has(conversationId), owners.mine.tanstack.has(conversationId)])
+      .toEqual([true, false, true])
+    expect(await sql((sql) => sql`SELECT person_id FROM conversation_people WHERE conversation_id = ${conversationId}`)).toEqual([{ person_id: "person-guest" }])
     // The Guest has no share of the home's branch either: ChatApi refuses them its shard too, and that refusal is kept
     // beside this one.
     await until(() => expect(owners.home()).toEqual(expect.any(String)))
@@ -1003,7 +1015,7 @@ describe("opening a branch", () => {
     await until(() => expect(phone.refusalMarks!.read().map((mark) => mark.conversationId).sort())
       .toEqual(mode === "retained" ? [conversationId, home].sort() : []))
     if (mode === "memory-only") {
-      const allowedAccess: number[] = []
+      const allowedAccess: Array<unknown> = []
       await sql((sql) => sql`INSERT INTO branch_shares (branch_id, grantee, login, access) VALUES (${branchId}, 'person-guest', 'guest', 'view')`)
       const freshDevice = nodeDevice({ agent: laptop.api })
       const restored = openTab(laptop.api, {
@@ -1013,7 +1025,7 @@ describe("opening a branch", () => {
         transport: (fetch) => async (input, init) => {
           const request = new Request(input, init)
           const response = await fetch(request)
-          if (new URL(request.url).pathname === accessPath(conversationId)) allowedAccess.push(response.status)
+          if (new URL(request.url).pathname === accessPath(conversationId)) allowedAccess.push(await answerOf(response))
           return response
         },
       })
@@ -1021,7 +1033,8 @@ describe("opening a branch", () => {
       const allowedOwners = await restored.runPromise(Effect.service(ConversationOwners))
       allowedOwners.shown.tanstack.startSyncImmediate()
       await until(() => expect(allowedOwners.shown.tanstack.has(conversationId)).toBe(true))
-      expect(allowedAccess).toEqual([200])
+      // The same status as the refusal: only the body opens it.
+      expect(allowedAccess).toEqual([[200, "no-store", { allowed: true }]])
     }
   }, WITHIN)
 
