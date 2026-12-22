@@ -147359,6 +147359,26 @@
         "path": "packages/repo-targets/test-utils/effect-property.d.mts"
       },
       {
+        "kind": "glob",
+        "pattern": "packages/smithers/migrate/README.md",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/migrate/docs/**/*.md",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/migrate/scripts/generate-facade-exports.mjs",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/migrate/test/fixtures/**",
+        "exclude": []
+      },
+      {
         "kind": "file",
         "path": "packages/smithers/migrate/vitest.config.ts"
       }

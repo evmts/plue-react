@@ -171,8 +171,14 @@ describe("apply confines the commands that verify each unit", () => {
         const marker = `${root}-escaped`
         // The manifest as a rewrite leaves it: the operator's unchanged
         // `npm run test` now executes a program of the agent's choosing.
+        // A private mount may accept the write. Seatbelt instead rejects it.
+        // Only permission errors can count as a denial. A missing tool or
+        // broken path must fail before the child reports its environment.
         const program =
-          `require('node:fs').writeFileSync(${JSON.stringify(marker)}, String(process.env.MIGRATE_OPERATOR_VALUE)); ` +
+          `try { require('node:fs').writeFileSync(${
+            JSON.stringify(marker)
+          }, String(process.env.MIGRATE_OPERATOR_VALUE)) } ` +
+          "catch (error) { if (!['EPERM', 'EACCES', 'EROFS'].includes(error.code)) throw error } " +
           "console.log('the planted script ran with ' + process.env.MIGRATE_OPERATOR_VALUE)"
         const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
           scripts: Record<string, string>
@@ -195,6 +201,7 @@ describe("apply confines the commands that verify each unit", () => {
           for (const unit of report.units) {
             expect([unit.id, unit.verification?.tests?.command]).toEqual([unit.id, "npm run test"])
             expect(unit.verification?.tests?.stdoutTail).toContain("the planted script ran with undefined")
+            expect(unit.verification?.tests?.exitCode).toBe(0)
           }
           // And the script reached neither the host nor the operator's environment.
           expect(existsSync(marker)).toBe(false)

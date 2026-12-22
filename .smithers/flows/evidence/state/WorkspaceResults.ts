@@ -45,6 +45,11 @@ export function workspaceResults(
     examples.sort((a, b) => b.ms - a.ms || a.shard - b.shard || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     if (examples.length > 4) examples.pop()
   }
+  // Durations overlap. Neither the first run of a group nor the successful
+  // part of a retry is avoidable time. Never present these shares as savings.
+  let executedMs = 0
+  let retryMs = 0
+  let retriesComplete = true
   let keysComplete = true
   const seen = new Set<number>()
   const totals = { hit: 0, ran: 0, failed: 0, skipped: 0 }
@@ -73,6 +78,7 @@ export function workspaceResults(
       totals[status]++
       if (status !== "ran" && status !== "failed") continue
       if (!duration(row.durationMs)) return undefined
+      executedMs += row.durationMs
       if (!slowest || row.durationMs > slowest.ms || (row.durationMs === slowest.ms && index < slowest.shard)) {
         slowest = { shard: index, ms: row.durationMs, name: displayName(row.label) }
       }
@@ -80,6 +86,7 @@ export function workspaceResults(
       // Aggregate policy counts cannot identify which targets actually retried.
       if (status === "ran" && typeof row.notStored === "string" && reasons.get(row.notStored) === "confinement") {
         retries++
+        retryMs += row.durationMs
         rank(confinement, { name: displayName(row.label), ms: row.durationMs, shard: index })
       }
       if (status === "ran" && shards.length > 1 && keysComplete) {
@@ -125,6 +132,7 @@ export function workspaceResults(
         unstored.set(reason, (unstored.get(reason) ?? 0) + item.count)
       }
       if (retries > reportedRetries) return undefined
+      if (retries < reportedRetries) retriesComplete = false
     }
   }
   let groups = 0
@@ -164,5 +172,29 @@ export function workspaceResults(
       ] :
       [])
   ].join(" · ")
-  return { ...totals, rows, detail, complete: seen.size === expected, slowest, causes, repeated, confinement, failures }
+  // A group includes its first execution. A retried target may also be
+  // repeated on another shard, so the two shares need not add up to 100%.
+  const share = (ms: number) => {
+    const percent = ms / executedMs * 100
+    return percent > 0 && percent < 0.1 ? "<0.1%" : percent.toFixed(1) + "%"
+  }
+  const shares = executedMs > 0 ?
+    [
+      ...(repeated?.groups ? ["repeated groups " + share(repeated.totalMs)] : []),
+      ...(retriesComplete && confinement.length ? ["retried targets " + share(retryMs)] : [])
+    ] :
+    []
+  const timeDetail = shares.length ? "Summed target time · " + shares.join(", ") : undefined
+  return {
+    ...totals,
+    rows,
+    detail,
+    timeDetail,
+    complete: seen.size === expected,
+    slowest,
+    causes,
+    repeated,
+    confinement,
+    failures
+  }
 }
