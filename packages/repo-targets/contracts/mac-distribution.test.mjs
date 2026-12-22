@@ -10,22 +10,70 @@ const root = fileURLToPath(new URL("../../../", import.meta.url))
 
 // Use the repository's existing ignore-aware walk: the lifecycle CI runner
 // provides Node, but does not promise an external search executable (#3460).
-function references(directory, paths, patterns) {
+function references(directory, checks) {
+  const groups = Object.entries(checks)
   // A missing search root is a broken gate, never a clean scan.
-  for (const path of paths) lstatSync(join(directory, path))
+  for (const path of new Set(groups.flatMap(([, check]) => check.paths))) lstatSync(join(directory, path))
   const rules = parseIgnore(readFileSync(join(directory, ".gitignore"), "utf8"))
-  const matches = []
+  const matches = Object.fromEntries(groups.map(([name]) => [name, []]))
   for (const path of walkFiles(directory, rules)) {
-    if (!paths.some(scope => path === scope || path.startsWith(`${scope}/`)) || path.endsWith(".lock")) continue
+    if (path.endsWith(".lock")) continue
+    const scoped = groups.filter(([, check]) => check.paths.some(scope => path === scope || path.startsWith(`${scope}/`)))
     // Do not follow dependency or fixture symlinks outside the checkout.
-    if (!lstatSync(join(directory, path)).isFile()) continue
+    if (!scoped.length || !lstatSync(join(directory, path)).isFile()) continue
     const content = readFileSync(join(directory, path), "utf8")
     if (content.includes("\0")) continue
-    for (const [index, line] of content.split("\n").entries()) {
-      if (patterns.some(pattern => line.includes(pattern))) matches.push(`${path}:${index + 1}:${line}`)
+    for (const [name, { patterns }] of scoped) {
+      if (!patterns.some(pattern => content.includes(pattern))) continue
+      for (const [index, line] of content.split("\n").entries()) {
+        if (patterns.some(pattern => line.includes(pattern))) matches[name].push(`${path}:${index + 1}:${line}`)
+      }
     }
   }
   return matches
+}
+
+// All four checks inspect the same checkout. Walk it once per process and
+// keep only findings, with each policy's original search roots and line numbers.
+const checks = {
+  image: {
+    paths: [".github", ".smithers/flows", "apps", "packages", "PACKAGE.ts", ".smithers/target-index.json"],
+    patterns: [
+      "distribution/" + "Dockerfile",
+      "ghcr.io/smithersai/" + "smithers",
+      "docker-web-" + "selfhost",
+      "SMITHERS_MODE_MATRIX_" + "IMAGE"
+    ]
+  },
+  lifecycle: {
+    paths: [".github", ".smithers/flows", "apps", "packages"],
+    patterns: [
+      "distribution/" + "lib.sh",
+      "distribution/" + "backup.sh",
+      "distribution/" + "restore.sh",
+      "distribution/" + "upgrade.sh",
+      "SMITHERS_" + "BACKUP_ROOT",
+      "SMITHERS_LIB" + "="
+    ]
+  },
+  location: {
+    paths: [".github", "apps", "packages", ".smithers/flows", "PACKAGE.ts"],
+    patterns: [
+      "distribution/" + "flow-host-manifest",
+      "distribution/" + "licenses",
+      "distribution/" + "install-cli",
+      "distribution/" + "build-cli",
+      "distribution/" + "backend_build_test",
+      "fake-coding-" + "provider",
+      "fake-todo-" + "provider",
+      "fake-todo-" + "turns",
+      "distribution/" + "homebrew-spike"
+    ]
+  }
+}
+let findings
+function consumers() {
+  return findings ??= references(root, checks)
 }
 
 const removed = ["distribution/" + "Dockerfile", ...["entrypoint.sh", "publish-image.sh", "publish-image.test.mjs", "test-image.sh"].map(name => `distribution/${name}`)]
@@ -33,15 +81,13 @@ test("removed image files are absent", () => {
   for (const file of removed) assert.equal(existsSync(`${root}/${file}`), false, file)
 })
 test("active consumers contain no deleted image or launcher references", () => {
-  const patterns = ["distribution/" + "Dockerfile", "ghcr.io/smithersai/" + "smithers", "docker-web-" + "selfhost", "SMITHERS_MODE_MATRIX_" + "IMAGE"]
-  const found = references(root, [".github", ".smithers/flows", "apps", "packages", "PACKAGE.ts", ".smithers/target-index.json"], patterns)
+  const found = consumers().image
   assert.deepEqual(found, [], found.join("\n"))
 })
 test("retired lifecycle scripts are absent and no active consumer runs them", () => {
   // T-INS-07 ported their guards to the backend; `smthrs host` owns the lifecycle.
   for (const name of ["backup.sh", "restore.sh", "upgrade.sh", "lib.sh", "distribution_test.go"]) assert.equal(existsSync(`${root}/distribution/${name}`), false, name)
-  const patterns = ["distribution/" + "lib.sh", "distribution/" + "backup.sh", "distribution/" + "restore.sh", "distribution/" + "upgrade.sh", "SMITHERS_" + "BACKUP_ROOT", "SMITHERS_LIB" + "="]
-  const found = references(root, [".github", ".smithers/flows", "apps", "packages"], patterns)
+  const found = consumers().lifecycle
   assert.deepEqual(found, [], found.join("\n"))
 })
 test("distribution files live beside their callers and no top-level distribution folder returns", () => {
@@ -52,10 +98,7 @@ test("distribution files live beside their callers and no top-level distribution
   // Model doubles are @smthrs/testing's public API (CachedModel, ScriptedModel,
   // BuiltinScript, smthrs-model-server), never a repo-only folder (#4086).
   assert.equal(existsSync(`${root}/distribution`), false, "distribution/ must not return; put a test double in @smthrs/testing")
-  const patterns = ["distribution/" + "flow-host-manifest", "distribution/" + "licenses",
-    "distribution/" + "install-cli", "distribution/" + "build-cli", "distribution/" + "backend_build_test",
-    "fake-coding-" + "provider", "fake-todo-" + "provider", "fake-todo-" + "turns", "distribution/" + "homebrew-spike"]
-  const found = references(root, [".github", "apps", "packages", ".smithers/flows", "PACKAGE.ts"], patterns)
+  const found = consumers().location
   assert.deepEqual(found, [], found.join("\n"))
 })
 
@@ -86,10 +129,18 @@ test("reference checks retain findings and ignore generated files without follow
   writeFileSync(join(directory, "outside.js"), "retired/image")
   symlinkSync(join(directory, "outside.js"), join(directory, "apps/link.js"))
   const paths = ["apps", ".github"]
-  assert.deepEqual(references(directory, paths, ["retired/image", "retired/launch"]), [
+  const results = references(directory, {
+    all: { paths, patterns: ["retired/image", "retired/launch"] },
+    apps: { paths: ["apps"], patterns: ["retired/image", "retired/launch", "image"] },
+    absent: { paths, patterns: ["absent/reference"] },
+    other: { paths: [".github"], patterns: ["retired/image"] }
+  })
+  assert.deepEqual(results.all, [
     ".github/workflows/.hidden.yml:1:retired/launch",
     "apps/nested/consumer.js:2:retired/image"
   ])
-  assert.deepEqual(references(directory, paths, ["absent/reference"]), [])
-  assert.throws(() => references(directory, ["missing"], ["retired/image"]), { code: "ENOENT" })
+  assert.deepEqual(results.apps, ["apps/nested/consumer.js:2:retired/image"])
+  assert.deepEqual(results.absent, [])
+  assert.deepEqual(results.other, [])
+  assert.throws(() => references(directory, { bad: { paths: ["missing"], patterns: ["retired/image"] } }), { code: "ENOENT" })
 })

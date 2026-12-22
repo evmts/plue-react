@@ -136,8 +136,12 @@ it.skipIf(process.platform === "win32")("warms a cold peer and verifies outputs 
       }))))
     }
   } finally {
-    server.closeAllConnections()
+    const closed = once(server, "close")
     server.close()
-    await Fs.rm(home, { recursive: true, force: true })
+    server.closeAllConnections()
+    await closed
+    // A CLI child can finish a write during recursive cleanup on a busy host.
+    // Retry transient directory races briefly and still fail on persistent ones.
+    await Fs.rm(home, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
   }
 }, 320_000)

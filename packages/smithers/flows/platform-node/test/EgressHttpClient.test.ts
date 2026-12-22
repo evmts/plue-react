@@ -116,15 +116,22 @@ describe("invalid proxy configuration at layer construction", () => {
     value
   }) => {
     const origin = await listen()
-    const ipv6 = await listen(undefined, "::1")
     try {
       await Effect.runPromise(
         Effect.scoped(Effect.gen(function*() {
           const client = yield* HttpClient.HttpClient
-          for (const url of [origin.url, `http://localhost:${origin.port}`, ipv6.url]) {
+          // Both address families can receive the same ephemeral port. Finish
+          // the hostname request before an IPv6 listener can answer it.
+          for (const url of [origin.url, `http://localhost:${origin.port}`]) {
             const local = yield* client.get(`${url}/local`)
             expect(local.status).toBe(204)
           }
+          const ipv6 = yield* Effect.acquireRelease(
+            Effect.promise(() => listen(undefined, "::1")),
+            (listener) => Effect.promise(listener.close)
+          )
+          const local6 = yield* client.get(`${ipv6.url}/local`)
+          expect(local6.status).toBe(204)
           for (const hostname of ["remote.invalid", "127.0.0.2", "localhost.invalid"]) {
             const refused = yield* Effect.result(client.get(`http://${hostname}/blocked`))
             expect(refused).toMatchObject({
@@ -140,13 +147,12 @@ describe("invalid proxy configuration at layer construction", () => {
             expect(JSON.stringify(refused)).not.toContain(value)
             expect(JSON.stringify(refused)).not.toContain("password")
           }
+          expect(ipv6.seen).toEqual(["GET /local"])
         })).pipe(Effect.provide(EgressHttpClient.layer({ [variable]: value })))
       )
       expect(origin.seen).toEqual(["GET /local", "GET /local"])
-      expect(ipv6.seen).toEqual(["GET /local"])
     } finally {
       await origin.close()
-      await ipv6.close()
     }
   })
 
