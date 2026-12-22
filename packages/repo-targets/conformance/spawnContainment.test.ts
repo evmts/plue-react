@@ -12,6 +12,18 @@ import {
 } from "../../smithers/flows/test/SpawnSpecifiers.ts"
 import { readWorkspaceInventory } from "./readWorkspaceInventory.ts"
 
+// Check the actual first argument even when the formatter wraps the array.
+const hasGitLockFlag = (node: ts.Expression | undefined): boolean => {
+  if (
+    !node || !ts.isCallExpression(node) || node.questionDotToken || !ts.isIdentifier(node.expression) ||
+    node.expression.text !== "gitArguments" || node.arguments.length !== 1
+  ) return false
+  const argv = node.arguments[0]
+  if (!argv || !ts.isArrayLiteralExpression(argv) || argv.elements.length < 2) return false
+  const first = argv.elements[0]
+  return first !== undefined && ts.isStringLiteral(first) && first.text === "--no-optional-locks"
+}
+
 /**
  * Containment is a property of the `ChildProcessSpawner` SERVICE, not of any
  * call site.
@@ -366,6 +378,25 @@ describe("child-process containment conformance", () => {
     assert.deepEqual(importers.filter((id) => !allowed.has(id)), [])
   })
 
+  it("checks the Git lock flag independently of line breaks", () => {
+    const matches = (source: string) => {
+      const file = ts.createSourceFile("probe.ts", source, ts.ScriptTarget.Latest)
+      const statement = file.statements[0]
+      assert.ok(statement && ts.isExpressionStatement(statement))
+      return hasGitLockFlag(statement.expression)
+    }
+    assert.ok(matches('gitArguments([\n  "--no-optional-locks",\n  "status"\n])'))
+    assert.ok(matches('gitArguments(["--no-optional-locks", "rev-parse"])'))
+    for (const source of [
+      'gitArguments(["status", "--no-optional-locks"])',
+      'gitArguments(["--no-optional-locks"])',
+      'gitArguments([flag, "status"])',
+      'gitArguments(args)',
+      'other(["--no-optional-locks", "status"])',
+      'gitArguments(["--no-optional-locks", "status"]).slice(1)'
+    ]) assert.equal(matches(source), false, source)
+  })
+
   // These local hosts have more specific boundaries than a file-level exemption. Pin the actual
   // executables and require the deadline on every synchronous CLI Git probe, including provenance.
   it("keeps local Git probes bounded and workspace launchers tied to their reviewed executables", () => {
@@ -419,7 +450,7 @@ describe("child-process containment conformance", () => {
                 assert.equal(properties.get("stdio"), `["ignore", out, err]`, id)
               } else {
                 const cli = id.startsWith("ci/")
-                if (cli) assert.ok(node.arguments[1]?.getText(file).startsWith(`gitArguments(["--no-optional-locks",`), id)
+                if (cli) assert.ok(hasGitLockFlag(node.arguments[1]), id)
                 assert.equal(properties.get("timeout"), cli ? "5000" : "300_000", id)
                 assert.equal(properties.get("killSignal"), `"SIGKILL"`, id)
               }
