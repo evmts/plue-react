@@ -371,9 +371,14 @@ describe("@smthrs/sandbox fuzz invariants", () => {
     assertPassed(report)
   })
 
-  it(
-    "DirectorySandbox, SandboxTools, and HttpSandbox (client <-> serve) roundtrip files, tools, and reject path escapes",
-    async () => {
+  // Cover both transports and every path on every run. Keep the fourteen
+  // real process roundtrips independently bounded by transport and path.
+  const fileCases = ["a.txt", "sub/b.txt", "dir/c.md"]
+  it.each(
+    ["direct", "http"].flatMap((transport) => fileCases.map((fileName, index) => ({ transport, fileName, index })))
+  )(
+    "DirectorySandbox, SandboxTools, and HttpSandbox ($transport, $fileName) roundtrip files, tools, and reject path escapes",
+    async ({ fileName, index, transport }) => {
       const services = await Effect.runPromise(
         Effect.gen(function*() {
           const fs = yield* FileSystem.FileSystem
@@ -384,14 +389,12 @@ describe("@smthrs/sandbox fuzz invariants", () => {
 
       const arb = Arbitrary.schema(
         Schema.Struct({
-          fileName: Schema.Literals(["a.txt", "sub/b.txt", "dir/c.md"]),
           content: Schema.String.pipe(Schema.check(Schema.isMaxLength(48))),
-          escapePath: Schema.Literals(["../escape.txt", "/etc/passwd", "sub/../../escape.txt"]),
-          viaHttp: Schema.Boolean
+          escapePath: Schema.Literals(["../escape.txt", "/etc/passwd", "sub/../../escape.txt"])
         })
       )
 
-      const dirExecutions = Math.min(executions, 14)
+      const dirExecutions = Math.min(executions, index === 0 ? 3 : 2)
       const report = await Effect.runPromise(
         Fuzz.run(
           arb,
@@ -408,7 +411,7 @@ describe("@smthrs/sandbox fuzz invariants", () => {
                 const callsDirectory = join(iterDir, "calls")
                 nodeFs.mkdirSync(callsDirectory, { recursive: true })
 
-                const provider = input.viaHttp
+                const provider = transport === "http"
                   ? (() => {
                     const token = "fuzz-secret-token"
                     const handler = HttpSandbox.serve({ provider: dirProvider, token })
@@ -433,14 +436,14 @@ describe("@smthrs/sandbox fuzz invariants", () => {
                     const opts = { callId: "c1", callsDirectory }
                     const wRes = yield* SandboxTools.execute(
                       session,
-                      { tool: "write", path: input.fileName, content: safeContent },
+                      { tool: "write", path: fileName, content: safeContent },
                       opts
                     )
                     if (wRes.tool !== "write") return false
 
                     const rRes = yield* SandboxTools.execute(
                       session,
-                      { tool: "read", path: input.fileName },
+                      { tool: "read", path: fileName },
                       opts
                     )
                     if (rRes.tool !== "read" || rRes.content !== safeContent) return false
@@ -470,7 +473,7 @@ describe("@smthrs/sandbox fuzz invariants", () => {
                 nodeFs.rmSync(iterDir, { recursive: true, force: true })
               }
             }),
-          { seed: seed + 4, executions: dirExecutions }
+          { seed: seed + 4 + index * 10 + (transport === "http" ? 5 : 0), executions: dirExecutions }
         )
       )
       assertPassed(report)
