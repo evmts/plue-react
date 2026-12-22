@@ -460,12 +460,23 @@ the source with the full job names from your workflow, including every
 matrix variant. Give it your own read-only GitHub transport.
 
 ```js
-const speed = githubWorkflow({
-  id: "speed", label: "CI under five minutes", owner: "Build team", ttlMs: 30_000
-}, get, {
-  repository: "example/team", file: "ci.yml", branch: "main", event: "push",
-  requiredJobs: ["Build", "Test"], budgetSeconds: 300
-})
+const speed = githubWorkflow(
+  {
+    id: "speed",
+    label: "CI under five minutes",
+    owner: "Build team",
+    ttlMs: 30_000
+  },
+  get,
+  {
+    repository: "example/team",
+    file: "ci.yml",
+    branch: "main",
+    event: "push",
+    requiredJobs: ["Build", "Test"],
+    budgetSeconds: 300
+  }
+)
 ```
 
 Register this source under its own topic. Match its subject against a
