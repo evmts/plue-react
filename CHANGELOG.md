@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-546 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+551 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -96,6 +96,11 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **release:** recognize the optional Zig archive cache during local checks ([ad092d9155](https://github.com/smithersai/smithers/commit/ad092d9155c877066f66ec5b88d6dd57245249ac))
+- **sh:** match the featured Smithers CI card to the color scheme ([ebed9766f6](https://github.com/smithersai/smithers/commit/ebed9766f62e6efeebea0123783ce6859803a08b))
+- **flows:** repair the More menu and describe a workflow without an agent ([b6d2d03fcd](https://github.com/smithersai/smithers/commit/b6d2d03fcd6e3164060da92ee5acd7bfccb50eda))
+- **flows:** copy the agent prompt in one click from a single connect panel ([0c1804170b](https://github.com/smithersai/smithers/commit/0c1804170bca59734f3ca1d2a33556d2b8cbfc39))
+- **flows:** declare @smthrs/patterns so the Flows site bundles from a clean install ([0200a831e2](https://github.com/smithersai/smithers/commit/0200a831e28871ebf13b19eb55ba359523c237bd))
 - **state:** flag failed CI jobs while other work is running ([0d245f0237](https://github.com/smithersai/smithers/commit/0d245f0237bdc94e97348dfa3fa965f557c12b7b))
 - **release:** match CI checksum verification and caching for Zig ([fec2b87d73](https://github.com/smithersai/smithers/commit/fec2b87d73d19fc526e9369884839a9760dff5fa))
 - **ci:** track migration test inputs, handle sandbox denials and report target time shares ([6b16826c07](https://github.com/smithersai/smithers/commit/6b16826c077234ba5a7361a2f4c7c23c9c926174))
