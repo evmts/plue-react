@@ -8,6 +8,10 @@ import { createServer } from "node:http"
 import { test } from "node:test"
 import { chromium } from "playwright"
 import { build, indexes, writeSite } from "./site/build.mjs"
+import { previewRelease } from "./site/preview.ts"
+
+const pinned = "smithers-ci@" + previewRelease().version
+const packageSpecs = text => [...text.matchAll(/smithers-ci@[^\s")]+/g)].map(([spec]) => spec)
 
 test("Effect UI renders the public docs, matching copy and reachable local links", async () => {
   const pages = await build()
@@ -45,7 +49,7 @@ test("Effect UI renders the public docs, matching copy and reachable local links
   const bin = '"$tool/node_modules/smithers-ci/bin/smithers-ci.mjs"'
   const stages = [
     "If tests require secrets, stop before setup",
-    "npm view smithers-ci@next version",
+    "npm view " + pinned + " version",
     'npm view "smithers-ci@$preview" engines.node',
     install,
     '"$launcher" "$cli" --version',
@@ -57,7 +61,8 @@ test("Effect UI renders the public docs, matching copy and reachable local links
     assert.ok(prompt.includes(stage), stage)
     if (i) assert.ok(prompt.indexOf(stages[i - 1]) < prompt.indexOf(stage), stage)
   }
-  assert.doesNotMatch(prompt, /smithers-ci@(?!next\b|\$preview\b)|Node(?:\.js)? (?:v?\d+)/i)
+  assert.deepEqual(packageSpecs(prompt), [pinned, "smithers-ci@$preview", "smithers-ci@$preview"])
+  assert.doesNotMatch(prompt, /Node(?:\.js)? (?:v?\d+)/i)
   assert.ok(prompt.includes("cli=" + bin))
   assert.match(prompt, /job’s Node and package manager first on PATH.*separate environments.*matrix variants/)
   const quickstart = pages.get("docs/getting-started/quickstart.html")
@@ -383,7 +388,7 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.equal(await page.locator("#prompt-try-now").textContent(), instructions)
   for (const part of ["trust this repository", "stop before cloning, setup, or execution", "If tests require secrets",
     "Never substitute offline tests", "trusted branch", "Linux", "bubblewrap", "macOS", "https://ci.smithers.sh/llms.txt",
-    "smithers-ci@next", "Keep my checkout untouched", "mismatches", "Only with my explicit approval",
+    "npm view " + pinned + " version", "Keep my checkout untouched", "mismatches", "Only with my explicit approval",
     "https://bugs.smithers.sh/api/bugs", "omit code, file paths, logs, identifiers, and secrets", "no speedup ratio"]) {
     assert.ok(instructions.includes(part), part)
   }
@@ -392,10 +397,10 @@ test("Smithers CI landing page works with a keyboard, denied clipboard access an
   assert.equal(await preview.isVisible(), true)
   assert.equal(await page.locator(".prompt").count(), 2)
   assert.equal(await page.locator("#bun-setup").count(), 0)
-  assert.doesNotMatch(instructions, /smithers-ci@(?!next\b|\$preview\b)|Node(?:\.js)? (?:v?\d+)/i)
-  assert.equal(instructions.match(/smithers-ci@next/g)?.length, 1)
+  assert.doesNotMatch(instructions, /Node(?:\.js)? (?:v?\d+)/i)
+  assert.deepEqual(packageSpecs(instructions), [pinned, "smithers-ci@$preview", "smithers-ci@$preview"])
   assert.equal(instructions.split(': "${tool:?missing tool directory}" "${preview:?missing preview}"').length, 3)
-  assert.ok(instructions.includes('If your agent starts a new shell, restore the recorded values before continuing. Never resolve the tag again.'))
+  assert.ok(instructions.includes('If your agent starts a new shell, restore the recorded values before continuing. Never substitute another version.'))
   assert.ok(instructions.includes(`launcher=$(cd "$tool" && node -p 'process.execPath')`))
   assert.ok(instructions.includes('"$launcher" "$cli" inventory --json'))
   assert.ok(instructions.includes('"$launcher" "$cli" --commits 10 --json'))

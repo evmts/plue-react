@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { build, indexes } from "./site/build.mjs"
+import { previewRelease } from "./site/preview.ts"
 
 const { test } = process.env.VITEST ? await import("vitest") : await import("node:test")
 
@@ -29,6 +30,23 @@ test("Cloud is waitlist-only across pages, copyable prompts and search summaries
     const page = pages.get(name)
     assert.match(page, /href="https:\/\/smithers\.sh\/privacy\/"/)
     assert.match(page, /href="mailto:support@smithers\.sh">Request deletion or help/)
+  }
+})
+
+test("every served command and agent prompt uses the pinned public preview", async () => {
+  const { version } = previewRelease()
+  const pages = await build()
+  const index = indexes(pages)
+  for (const [name, text] of [...pages, ...Object.entries(index)]) {
+    assert.doesNotMatch(text, /smithers-ci@(?:next|latest)\b/, name)
+    for (const [, found] of text.matchAll(/smithers-ci@(\d[\w.-]*)/g)) assert.equal(found, version, name)
+  }
+  const confirm = "npm view smithers-ci@" + version + " version"
+  const count = text => text.split(confirm).length - 1
+  assert.equal(count(index["prompt.md"]), 1)
+  assert.equal(count(pages.get("index.html")), 2)
+  for (const name of ["docs.html", "docs/getting-started/quickstart.html"]) {
+    assert.equal(count(pages.get(name).match(/<p id="prompt-benchmark">(.+?)<\/p>/)[1]), 1, name)
   }
 })
 

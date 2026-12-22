@@ -382,11 +382,13 @@ describe("every docs page", () => {
   })
 
   it("checks every launcher in the copied prompt before setup and replay", () => {
-    const prompt = read("docs/getting-started/quickstart.md").match(/^> (Benchmark .+)$/m)![1]!
+    const guide = read("docs/getting-started/quickstart.md")
+    const prompt = guide.match(/^> (Benchmark .+)$/m)![1]!
+    const pin = guide.match(/^npx --yes smithers-ci@(\d\S+) inventory$/m)![1]!
     for (const copy of [prompt, read("scripts/site/onboarding-prompt.md")]) {
       expect(copy).toContain(": \"${tool:?missing tool directory}\" \"${preview:?missing preview}\"")
       expect(copy).toContain(
-        "If your agent starts a new shell, restore the recorded values before continuing. Never resolve the tag again."
+        "If your agent starts a new shell, restore the recorded values before continuing. Never substitute another version."
       )
       expect(copy).toContain("Use the actual Node binary ahead of version-manager shims.")
       expect(copy).toContain("node -p 'process.execPath'")
@@ -415,12 +417,14 @@ describe("every docs page", () => {
       expect(copy).toContain("GITHUB_RUN_ID")
       expect(copy).toMatch(/flaky: 0.*mismatches: 0/)
       expect(copy).not.toMatch(/or `flaky` is present|or flaky is present/)
-      expect(copy.match(/smithers-ci@next/g)).toHaveLength(1)
+      expect(copy).toContain(`npm view smithers-ci@${pin} version`)
+      expect([...copy.matchAll(/smithers-ci@([^\s")]+)/g)].map((match) => match[1]))
+        .toEqual([pin, "$preview", "$preview"])
       expect(copy).toContain("npm view \"smithers-ci@$preview\" engines.node")
       expect(copy).toContain("npm install --no-audit --no-fund --prefix \"$tool\" \"smithers-ci@$preview\"")
       expect(copy).toContain("\"$launcher\" \"$cli\" inventory --json")
       expect(copy).toContain("\"$launcher\" \"$cli\" --commits 10 --json")
-      expect(copy).not.toMatch(/smithers-ci@\d|Node(?:\.js)? \d/)
+      expect(copy).not.toMatch(/Node(?:\.js)? \d/)
       expect(copy.slice(0, setup)).toMatch(/stop before cloning, setup,? or execution/)
     }
     expect(read("docs/README.md")).toContain(prompt)

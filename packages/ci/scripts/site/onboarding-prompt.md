@@ -25,18 +25,18 @@ Measure how Smithers CI performs on this repository’s actual history. Check th
 
 ## 2. Match CI and run the benchmark
 
-1. Resolve the current npm preview once outside the checkout. Work in the same shell and stop on any error.
+1. Confirm the pinned npm preview outside the checkout. Work in the same shell and stop on any error.
 
    ```sh
    set -eu
    tool=$(mktemp -d /tmp/smithers-tool.XXXXXXXX)
-   preview=$(cd "$tool" && npm view smithers-ci@next version)
+   preview=$(cd "$tool" && npm view smithers-ci@1.0.0-rc.28 version)
    : "${tool:?missing tool directory}" "${preview:?missing preview}"
    printf 'tool=%s\npreview=%s\n' "$tool" "$preview"
    (cd "$tool" && npm view "smithers-ci@$preview" engines.node)
    ```
 
-   If your agent starts a new shell, restore the recorded values before continuing. Never resolve the tag again. Keep `SMITHERS_CI_REQUIRE_JAIL=1` exported in every shell that runs replay. Use the repository's Node to launch Smithers when it satisfies that requirement. Otherwise select a compatible Node for the CLI only. Select it in the temporary tool directory so a workspace shim cannot change it. Save its absolute path before changing PATH for the jobs.
+   If your agent starts a new shell, restore the recorded values before continuing. Never substitute another version. Keep `SMITHERS_CI_REQUIRE_JAIL=1` exported in every shell that runs replay. Use the repository's Node to launch Smithers when it satisfies that requirement. Otherwise select a compatible Node for the CLI only. Select it in the temporary tool directory so a workspace shim cannot change it. Save its absolute path before changing PATH for the jobs.
 
    ```sh
    set -eu
@@ -48,7 +48,7 @@ Measure how Smithers CI performs on this repository’s actual history. Check th
    printf 'launcher=%s\ncli=%s\n' "$launcher" "$cli"
    ```
 
-   Verify the CLI reports exactly `$preview`. Record it and reuse that installation throughout, even if the tag moves. Do not replace the project's Node to satisfy Smithers.
+   Verify the CLI reports exactly `$preview`. Record it and reuse that installation throughout, even if a newer version is published. Do not replace the project's Node to satisfy Smithers.
 2. Before installing project dependencies, run `"$launcher" "$cli" inventory --json` in the disposable checkout. Check every job and its dependencies. An unsupported uses line blocks that job. An unsupported host-action line alone does not. Standalone package scripts cannot replace blocked jobs. Stop if no CI job or existing Smithers target can run.
 3. Provision only missing prerequisites in the isolated environment, matching every job-scoped entry in `inventory --json` (`toolchains` with a matching `job`). Put the job's Node and exact package manager first on PATH for both baseline and Smithers, and ensure any required tools under `$HOME` have their own bin directories on PATH. Use the actual Node binary ahead of version-manager shims. Verify `node -p 'process.execPath'`, `node --version` and the manager version from the job directory. If a job runs `corepack enable`, prepare the same shims beside the matching Corepack executable in a private tools directory outside the checkout, pre-populate Corepack's cache (`COREPACK_HOME` or `~/.cache/node/corepack`) with `corepack prepare` for the exact package manager version, and verify the job's `corepack enable` command succeeds inside a read-only `bwrap --ro-bind / /` check before replay. Verify PATH finds those tools. Keep the original enable step in both modes. Avoid a global shim downloading another version during every step. Check for repeated downloads in fresh step homes before interpreting timings. Inventory is static. Check the actual executables and confirm the replay reports no tool differences. Keep workflow installs, lockfiles, services, test commands, concurrency and required checks unchanged. Never suppress network or environment inputs to manufacture hits.
 4. Check each job's `runsOn` and `runners` in `inventory --json`; on Linux, replay only Linux-compatible jobs and matrix variants and record non-Linux jobs or variants as omitted platform coverage. If jobs require different versions, use separate environments for each compatible job group. Check the installed CLI's help for `--job` and `--variant`. Include all dependencies and every Linux-compatible matrix variant. A variant selection retains all prerequisite variants. Only run groups whose prerequisites fit the same environment. For a supported single-variant diagnostic, use one job ID and repeat `--variant key=value` for every axis with `--no-apply-check`, matching every job-scoped `toolchains` version on PATH. If setup changes Node within a job, versions conflict within a group or versions change across history, stop that group and report the gap. Never silently use the launcher's Node, omit a variant or combine separate timings into a whole-CI speedup.

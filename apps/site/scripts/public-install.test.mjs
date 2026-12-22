@@ -93,11 +93,11 @@ test("public install commands match and the next refresh preserves historical ev
     "packages/ci/docs/README.md", "packages/ci/docs/getting-started/quickstart.md",
     "apps/site/public/llms-full.txt", "packages/ci/evals/customer-onboarding/prompt.ts", "README.md"
   ]) assert.ok(changed.get(path)?.includes(next), path)
-  // Manual commands follow the published pin. Each agent prompt resolves one
-  // preview and checks the launcher separately from the workflow runtime.
-  function checkPreview(text, copies, path) {
-    assert.equal(text.match(/npm view smithers-ci@next version/g)?.length, copies, path)
-    assert.equal(text.match(/smithers-ci@next/g)?.length, copies, path)
+  // Manual commands and agent prompts follow the published pin. Each prompt
+  // checks the launcher separately from the workflow runtime.
+  function checkPreview(text, pin, copies, path) {
+    assert.equal(text.split(`npm view smithers-ci@${pin} version`).length - 1, copies, path)
+    assert.doesNotMatch(text, /smithers-ci@(?:next|latest)\b/, path)
     assert.equal(text.match(/npm view "smithers-ci@\$preview" engines\.node/g)?.length, copies, path)
     assert.equal(text.match(/--prefix "\$tool" "smithers-ci@\$preview"/g)?.length, copies, path)
   }
@@ -105,21 +105,19 @@ test("public install commands match and the next refresh preserves historical ev
     assert.equal(runtime.has(path), false, path)
     const updated = changed.get(path)
     assert.ok(updated.includes(`npx --yes smithers-ci@${next} --commits 10`), path)
-    checkPreview(updated, 1, path)
+    checkPreview(updated, next, 1, path)
   }
   for (const path of ["packages/ci/scripts/site/onboarding-prompt.md", "packages/ci/docs/splash/index.html"]) {
     const original = readFileSync(join(root, path), "utf8")
     const copies = path.endsWith(".html") ? 2 : 1
-    checkPreview(original, copies, path)
+    checkPreview(original, current, copies, path)
+    checkPreview(changed.get(path), next, copies, path)
     const command = pin => `<code>npx --yes smithers-ci@${pin} --commits 10 --json</code>`
-    if (path.endsWith(".html")) {
-      assert.ok(original.includes(command(current)))
-      assert.equal(changed.get(path), original.replace(command(current), command(next)))
-      assert.doesNotMatch(original.replace(command(current), ""), /smithers-ci@(?:latest|v?\d)/, path)
-    } else {
-      assert.doesNotMatch(original, /smithers-ci@(?:latest|v?\d)/, path)
-      assert.equal(changed.has(path), false, path)
-    }
+    if (path.endsWith(".html")) assert.ok(original.includes(command(current)))
+    // The prompt copies and the homepage command hold the only literal versions.
+    const pins = original.match(/smithers-ci@v?\d[\w.-]*/g)
+    assert.deepEqual(pins, Array(path.endsWith(".html") ? copies + 1 : copies).fill("smithers-ci@" + current), path)
+    assert.equal(changed.get(path), original.replaceAll("smithers-ci@" + current, "smithers-ci@" + next), path)
     assert.equal(runtime.has(path), false, path)
   }
   for (const [path, text] of changed) {

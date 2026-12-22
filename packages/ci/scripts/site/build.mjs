@@ -213,7 +213,8 @@ function article(file, md) {
       ...(file === "docs/about/benchmarks.md" ? [comparisons(h), examples(h)] : []),
       Markdown.view(h, document, { views: {
         Blockquote: (h, quote, children) => {
-          const message = quote.blocks[0]?.content?.map(node => node.value ?? node.url).join("")
+          // Markdown can read a pinned package such as name@1.0.0 as an email address.
+          const message = quote.blocks[0]?.content?.map(node => node.value ?? node.url?.replace(/^mailto:/, "")).join("")
           if (message === benchmark) return copyPrompt(h, "benchmark", benchmark)
           if (message === setup) return copyPrompt(h, "pnpm", setup)
           if (file === "docs/getting-started/affected.md" && message?.startsWith("Preview T3 Code ")) {
