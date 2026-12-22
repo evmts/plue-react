@@ -15,7 +15,7 @@ import type { ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { quote } from "../../src/inventory/Runner.ts"
 import { softwareEnvironment } from "../../src/replay/Environment.ts"
 import { probe } from "../../src/replay/Jail.ts"
-import { bin, commit, git, observes, remove, spawnWith, temporary } from "../cli/repo.ts"
+import { bin, commit, git, observes, remove, reusingCompiledCode, spawnWith, temporary } from "../cli/repo.ts"
 import { linkTargets, smthrs } from "./fixture.ts"
 import { offlineMac } from "./place.ts"
 
@@ -189,7 +189,7 @@ jobs:
       const results = join(elsewhere, `results-${runs++}.json`)
       execFileSync(smthrs, ["ci", "//...", "--results-file", results, "--ui", "plain"], {
         cwd: root,
-        env: { ...process.env, ...env },
+        env: reusingCompiledCode({ ...process.env, ...env }),
         encoding: "utf8"
       })
       const record = JSON.parse(readFileSync(results, "utf8")) as {

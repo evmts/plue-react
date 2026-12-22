@@ -15,7 +15,7 @@ import { parse as parseYaml } from "yaml"
 import type { ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { stateDirectory } from "../../src/generate/Render.ts"
 import { probe } from "../../src/replay/Jail.ts"
-import { bin, commit, git, remove, spawn, temporary } from "./repo.ts"
+import { bin, commit, git, remove, reusingCompiledCode, spawn, temporary } from "./repo.ts"
 
 const made: Array<string> = []
 const keep = (path: string): string => {
@@ -112,7 +112,7 @@ describe("a workflow whose jobs pass only on machines of their own", () => {
         cwd: root,
         encoding: "utf8",
         maxBuffer: 64 * 1024 * 1024,
-        env: { ...process.env, HOME: home }
+        env: { ...reusingCompiledCode(process.env), HOME: home }
       })
     const first = run()
     expect(first.status, `${first.stdout}${first.stderr}`).toBe(0)
@@ -183,7 +183,7 @@ describe.skipIf(!mounts)("a workflow whose jobs each expect an empty /tmp", () =
         cwd: root,
         encoding: "utf8",
         maxBuffer: 64 * 1024 * 1024,
-        env: { ...process.env, HOME: home, SMTHRS_MACHINE_OWN_TMP: "required" }
+        env: { ...reusingCompiledCode(process.env), HOME: home, SMTHRS_MACHINE_OWN_TMP: "required" }
       })
     const first = run()
     expect(first.status, `${first.stdout}${first.stderr}`).toBe(0)

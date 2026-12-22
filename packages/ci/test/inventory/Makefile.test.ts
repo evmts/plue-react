@@ -12,7 +12,7 @@ import type { Job } from "../../src/contract/Inventory.vibe"
 import { ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { readMakefile } from "../../src/inventory/Makefile.vibe"
 import { read as readRepository } from "../../src/inventory/Read.vibe"
-import { bin, commit, git, read as readFile, remove, spawn, temporary } from "../cli/repo.ts"
+import { bin, commit, git, read as readFile, remove, reusingCompiledCode, spawn, temporary } from "../cli/repo.ts"
 
 const read = (text: string, tracked: ReadonlyArray<string> = []) => readMakefile("Makefile", text, tracked)
 
@@ -797,7 +797,8 @@ test:
     const planned = spawnSync(process.execPath, [smthrs, "ci", "//...", "--plan", "--format", "json"], {
       cwd: root,
       encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024
+      maxBuffer: 64 * 1024 * 1024,
+      env: reusingCompiledCode(process.env)
     })
     expect(planned.status, planned.stderr).toBe(0)
     const targets = (JSON.parse(planned.stdout) as {

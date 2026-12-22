@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url"
 import { afterAll, describe, expect, it } from "vitest"
 import { parse as parseYaml } from "yaml"
 import type { ReplayReport } from "../../src/contract/ReplayReport.vibe"
-import { bin, commit, git, remove, spawn, temporary } from "../cli/repo.ts"
+import { bin, commit, git, remove, reusingCompiledCode, spawn, temporary } from "../cli/repo.ts"
 
 const made: Array<string> = []
 afterAll(() => made.forEach(remove))
@@ -175,7 +175,7 @@ describe("a job that ends with steps that send its results out", () => {
           cwd: root,
           encoding: "utf8",
           maxBuffer: 64 * 1024 * 1024,
-          env: environment
+          env: reusingCompiledCode(environment)
         })
         expect(ran.status, `${ran.stdout}${ran.stderr}`).toBe(0)
         printed = ran.stdout

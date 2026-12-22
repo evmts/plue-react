@@ -17,7 +17,7 @@ import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import { ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { stateDirectory, workflowPath, workspacePath } from "../../src/generate/Render.ts"
-import { hostRunner } from "../cli/repo.ts"
+import { hostRunner, reusingCompiledCode } from "../cli/repo.ts"
 import { ciSteps, smthrsRun } from "../generate/workflow.ts"
 import { smthrs } from "../replay/fixture.ts"
 import { commit, node, program, project, removeProjects, run, write } from "./project.ts"
@@ -177,7 +177,7 @@ describe("a repository whose CI checks that its checkout holds what the commit h
       const ran = spawnSync(smthrs, ["ci", "//...", "--jobs", "1", "--ui", "plain", ...extra], {
         cwd: root,
         encoding: "utf8",
-        env: cleanEnv,
+        env: reusingCompiledCode(cleanEnv),
         maxBuffer: 64 * 1024 * 1024
       })
       return { status: ran.status, output: `${ran.stdout}${ran.stderr}` }
