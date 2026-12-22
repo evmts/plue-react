@@ -8,6 +8,7 @@ Commands:
   continue    Continue a run a budget or time limit parked, under the allowance it recorded
   count       Count durable runs
   devtools    Inspect a run's node tree: state, timings, inputs, outputs and journal frames
+  estimates   Report estimate progress for local runs
   inspect     Inspect the state and event counts recorded at one historical frame
   list        Active and attention-needing runs
   logs        Read run events or follow new events as they commit
@@ -24,6 +25,7 @@ Commands:
   stop        Stop a run a budget or time limit parked
   verify      Report which recorded steps the current flow code would replay and which it would execute again
   wait        Wait for a durable run to settle
+  why         Diagnose why a run rebuilt, what changed, where the first failure was, or why it is waiting
 
 Custom Global Options:
   --audience <auto|human|agent>  Presentation audience; auto detects agent harnesses, CI, and terminals (default: auto)

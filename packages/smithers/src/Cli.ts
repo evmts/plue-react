@@ -25,6 +25,7 @@ import * as Presentation from "./cli/Presentation.ts"
 import { appendRunTiming } from "./cli/RunTimingCommand.ts"
 import { createStepCacheCli } from "./cli/StepCacheCommands.ts"
 import { createTokenCli } from "./cli/TokenCommands.ts"
+import { appendWhyCommand } from "./cli/WhyCommand.ts"
 import * as CliError from "./CliError.ts"
 import { registerAttach } from "./commands/AttachCommand.ts"
 import type * as Globals from "./commands/Globals.ts"
@@ -334,7 +335,12 @@ export const makeCli = (
   cli.use((context, next) => Presentation.scope(context, config, next))
   cli
     .command(createFlowCli(config))
-    .command(appendHistoryCommands(appendEstimates(appendRunTiming(createRunsCli(config), config), config), config))
+    .command(
+      appendHistoryCommands(
+        appendWhyCommand(appendEstimates(appendRunTiming(createRunsCli(config), config), config), config),
+        config
+      )
+    )
     .command(createApprovalsCli(config))
     .command(createGenerateCli(config))
     .command(createMemoryCli())

@@ -2532,6 +2532,26 @@
             "types": "./dist/cjs/IssueTodoDraft.d.ts",
             "default": "./dist/cjs/IssueTodoDraft.js"
           }
+        },
+        "./diagnosis/Why": {
+          "import": {
+            "types": "./dist/esm/diagnosis/Why.d.ts",
+            "default": "./dist/esm/diagnosis/Why.js"
+          },
+          "require": {
+            "types": "./dist/cjs/diagnosis/Why.d.ts",
+            "default": "./dist/cjs/diagnosis/Why.js"
+          }
+        },
+        "./diagnosis/WhyRender": {
+          "import": {
+            "types": "./dist/esm/diagnosis/WhyRender.d.ts",
+            "default": "./dist/esm/diagnosis/WhyRender.js"
+          },
+          "require": {
+            "types": "./dist/cjs/diagnosis/WhyRender.d.ts",
+            "default": "./dist/cjs/diagnosis/WhyRender.js"
+          }
         }
       },
       "declarations": {
@@ -2602,6 +2622,7 @@
         "cli/StepCacheCommands.d.ts": "4f2c6f7a6a9c0b7277bc7894a82c2345f9d548f2a55e250894de776738f19e3c",
         "cli/TargetApprovals.d.ts": "f26386b00de587eaaad8652f04f93be4e2711c81dcc2802693537bb4d53ee658",
         "cli/TokenCommands.d.ts": "19bf0605edf7ef77331a3406be60c5fef6db46ec3190fa957aff9748376f77da",
+        "cli/WhyCommand.d.ts": "05a3e0f688ea483257c49fc9dff7914252250147e7529af5548c2f6c3d83dccf",
         "commands/Alerts.d.ts": "16e1f4d4a30b5a6707991520fdd1e5b1d81799c363f07c4455d08aa3c429eed5",
         "commands/AttachCommand.d.ts": "4bb78db257e696708d847eddffc77c27dfe7b8871831f0618cb06018db419e84",
         "commands/Bug.d.ts": "6ca67d746c57ec0996765e1f01dde242219fc6f11883b4b79918bcf8921cd4da",
@@ -2623,6 +2644,8 @@
         "commands/Settlement.d.ts": "9c3ef9ff9a919cb003b4384456679a9d805b3e901027125e178b6b11dbf6a937",
         "commands/Tui.d.ts": "573da05528f1d1d65ebc8212a0639116f5f022b13aa38e9ca42374eebc1c084a",
         "commands/Update.d.ts": "281c9c453cce2a220cee4a1b5f9726b706369b276f210545834860d9333c0b54",
+        "diagnosis/Why.d.ts": "fe488ed0acc5665787c315881e9ceed62c6b6e3744690efd66c1a9496fba6b9c",
+        "diagnosis/WhyRender.d.ts": "90618049a4acb6ce0efa5f02d3b7b859735747272bd3abac79a99bdeaa2f71d0",
         "evaluation/EvalCli.d.ts": "a192e0c952e27f942f28b99be583ffc5aee6163ce7e23ed7a9babb9d2af3c3f7",
         "evaluation/Evaluation.d.ts": "e5b0ada146021d150f41dc0c3f34c911f9865623fe107c35bd4478a49a3b8a19",
         "evaluation/EvaluationHost.d.ts": "50abd9b92e4b8bfd932f3dc412e459d35c2da93c2b7000904f069c05658b0153",

@@ -6,6 +6,19 @@
 
 - Add estimation subsystem with Estimate, EstimateMonitor, SideQuestion namespaces and CLI estimate reporting command.
 
+- `smthrs runs why <run-id>` diagnoses why a run rebuilt, what changed, where
+  the first failure was, or why it is waiting. Read-only. Comparison questions
+  require `--base <run-id>`; single-run questions (`first-failure`,
+  `why-waiting`) do not. Output is JSON (`--json`) or human text. The
+  `planIdentity` field reports whether the recorded plan digest is unchanged,
+  changed, or unknown. Step key differences carry an explicit caveat when the
+  plan is unchanged and no cache decisions are observed (step keys can be
+  run-specific). Multiple execution IDs in one run refuse step comparison with
+  an explicit gap; unrelated lifecycle events from parent runs are ignored.
+  Cache decisions use latest-wins association per key digest with `cacheSequence`
+  in step evidence. `earliest` is suppressed when one side has no telemetry.
+  Exported as `@smthrs/cli/diagnosis/Why` and `@smthrs/cli/diagnosis/WhyRender`.
+
 - `smthrs migrate` takes `--verify-read <path>` and `--verify-unconfined`.
   `--apply` now runs each verification command in the host's process sandbox
   and refuses on a host with none; see the `@smthrs/migrate` changelog.

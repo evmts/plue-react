@@ -131,7 +131,9 @@
     "./CatalogRequest": "./src/CatalogRequest.ts",
     "./Catalog": "./src/Catalog.ts",
     "./BackendCommands": "./src/BackendCommands.ts",
-    "./IssueTodoDraft": "./src/IssueTodoDraft.ts"
+    "./IssueTodoDraft": "./src/IssueTodoDraft.ts",
+    "./diagnosis/Why": "./src/diagnosis/Why.ts",
+    "./diagnosis/WhyRender": "./src/diagnosis/WhyRender.ts"
   },
   "files": [
     "bin/**/*.mjs",
@@ -844,6 +846,26 @@
         "require": {
           "types": "./dist/cjs/IssueTodoDraft.d.ts",
           "default": "./dist/cjs/IssueTodoDraft.js"
+        }
+      },
+      "./diagnosis/Why": {
+        "import": {
+          "types": "./dist/esm/diagnosis/Why.d.ts",
+          "default": "./dist/esm/diagnosis/Why.js"
+        },
+        "require": {
+          "types": "./dist/cjs/diagnosis/Why.d.ts",
+          "default": "./dist/cjs/diagnosis/Why.js"
+        }
+      },
+      "./diagnosis/WhyRender": {
+        "import": {
+          "types": "./dist/esm/diagnosis/WhyRender.d.ts",
+          "default": "./dist/esm/diagnosis/WhyRender.js"
+        },
+        "require": {
+          "types": "./dist/cjs/diagnosis/WhyRender.d.ts",
+          "default": "./dist/cjs/diagnosis/WhyRender.js"
         }
       }
     }

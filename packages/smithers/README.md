@@ -56,6 +56,7 @@ When a run parks, `approvals list` returns its exact approval payload; submit it
 | `flow list/show/plan/start/execute`                                    | Discover and launch durable workflows.                                    |
 | `runs list/show/logs/output/cancel/cancel-all/resume/signal/steer`     | Inspect and operate durable runs.                                         |
 | `runs inspect/replay/fork/rewind`                                      | Read historical frames and branch or restore eligible local runs.         |
+| `runs why`                                                             | Diagnose why a run rebuilt, what changed, first failure, or why waiting.  |
 | `approvals list/approve/deny`                                          | Inspect and resolve human decisions.                                      |
 | `memory`, `credentials`, `triggers`, `integrations`, `eval`            | Administer persistent agent state and configured integrations.            |
 | `init`, `generate app/flow/package/ci`, `install`, `git-hooks`         | Set up a workspace and run its declared generators.                       |
@@ -63,6 +64,16 @@ When a run parks, `approvals list` returns its exact approval payload; submit it
 | `serve`                                                                | Host the control gateway.                                                 |
 
 Use `--help` on a command for its arguments, and `--schema` for the machine contract. Canonical commands use Incur formatting (`--json`, `--format jsonl`, and other formats); hidden flat aliases such as `up`, `ps`, and `status` retain their prior output. The Claude mirror protocol is available as `internal claude` and omitted from normal help. See the [command reference](./docs/reference/cli/README.md) for storage, compatibility, and operator details.
+
+### `runs why`
+
+Diagnose why a run rebuilt compared to an explicit baseline:
+
+```bash
+smthrs runs why run-3 --base run-2 --json
+```
+
+`why-rebuild` requires `--base` because there is no implicit baseline. Output includes `planIdentity` (unchanged/changed/unknown), per-step cache decisions with `cacheSequence`, and an explicit caveat when step keys can be run-specific. See [docs/features/runs-why.md](../../apps/mvp/docs/features/runs-why.md).
 
 ## Human and agent output
 
@@ -174,6 +185,8 @@ These nested modules are exported as `@smthrs/cli/<dir>/<Module>` only. The root
 - `@smthrs/cli/suggest/Brief`
 - `@smthrs/cli/suggest/Checklist`
 - `@smthrs/cli/suggest/SuggestFlow`
+- `@smthrs/cli/diagnosis/Why` — Pure run diagnosis: why-rebuild, what-changed, first-failure, why-waiting.
+- `@smthrs/cli/diagnosis/WhyRender` — Human and machine rendering for `Why` diagnoses.
 
 `@smthrs/cli/cli/LegacyBin` runs the retained command line at import, like `@smthrs/cli/bin`; both are declared in `sideEffects`.
 
