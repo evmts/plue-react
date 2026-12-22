@@ -214,19 +214,26 @@ test("a third level appears only when phases outgrow the column, and each level 
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
-  const small = phased(20, 4), large = phased(400, 8);
+  const small = phased(20, 4), medium = phased(100, 14), large = phased(400, 8);
   const arcs = [{ id: "a0", start: "e0", end: "e199", title: "Early arc" }, { id: "a1", start: "e200", end: "e399", title: "Late arc" }];
   try {
-    await act(async () => root.render(<ChatTimeline entries={small.entries} phases={small.phases} />));
+    // Inspect each commit before yielding to the entrance and exit timers, even on slow runners.
+    act(() => root.render(<ChatTimeline entries={small.entries} phases={small.phases} />));
     expect(host.querySelector("nav")!.dataset.levels).toBe("1");
     expect(host.querySelector('[data-level="1"]')).toBeNull();
-    await act(async () => root.render(<ChatTimeline entries={large.entries} phases={large.phases} arcs={arcs} />));
+    act(() => root.render(<ChatTimeline entries={large.entries} phases={large.phases} arcs={arcs} />));
     expect(host.querySelector("nav")!.dataset.levels).toBe("3");
     expect(host.querySelector('.sui-tl-lv[data-level="2"]')!.hasAttribute("data-entering")).toBe(true);
     expect(host.querySelector('g[data-f="2"]')!.hasAttribute("data-entering")).toBe(true);
     expect(host.querySelector('.sui-tl-lv[data-level="0"]')!.hasAttribute("data-entering")).toBe(false);
     expect([...host.querySelectorAll('ol[data-level="2"] button')].map(button => button.textContent)).toEqual(["Early arc", "Late arc"]);
-    await act(async () => root.render(<ChatTimeline entries={small.entries} phases={small.phases} />));
+    act(() => root.render(<ChatTimeline entries={medium.entries} phases={medium.phases} />));
+    expect(host.querySelector("nav")!.dataset.levels).toBe("2");
+    expect(host.querySelectorAll("[data-entering]").length).toBe(0);
+    act(() => root.render(<ChatTimeline entries={large.entries} phases={large.phases} arcs={arcs} />));
+    act(() => root.render(<ChatTimeline entries={small.entries} phases={small.phases} />));
+    expect(host.querySelector("nav")!.dataset.levels).toBe("1");
+    expect(host.querySelector('.sui-tl-lv[data-level="1"]')!.hasAttribute("data-leaving")).toBe(true);
     expect(host.querySelector('.sui-tl-lv[data-level="2"]')!.hasAttribute("data-leaving")).toBe(true);
     await act(async () => { await new Promise(done => setTimeout(done, 450)); });
     expect(host.querySelector('.sui-tl-lv[data-level="2"]')).toBeNull();

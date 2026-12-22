@@ -114,6 +114,8 @@ export function ChatTimeline({ entries, phases = [], arcs = [], higherLevels = [
   useLayoutEffect(() => {
     const from = previous.current;
     previous.current = levels;
+    // Shrinking cancels the previous timer, including for columns that stay visible.
+    if (levels < from) setEntering(Infinity);
     if (levels <= from) return;
     setEntering(from);
     setShown(levels);
