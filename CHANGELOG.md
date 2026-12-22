@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-487 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+488 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -91,6 +91,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **evidence:** preserve proven queue delay after a running job is cancelled ([15cff68f2a](https://github.com/smithersai/smithers/commit/15cff68f2ab176e4bfc3dd1b10d92b4af865d502))
 - **flows:** refresh the decision label after inspecting a reference ([5b8f04ea0e](https://github.com/smithersai/smithers/commit/5b8f04ea0edb2e34ab4d00fb8327c6010baa02f7))
 - **build:** distinguish transient scratch files from removed inputs in Linux traces ([48b58e9ce3](https://github.com/smithersai/smithers/commit/48b58e9ce3bbf2f0f434e51aef4df8ea98ec008b))
 - **views:** apply the home reader’s no-HTML rule to Markdown paths ([cb56d5c7fb](https://github.com/smithersai/smithers/commit/cb56d5c7fb31d5cfb37b5abda73cbf0cad528a62))
