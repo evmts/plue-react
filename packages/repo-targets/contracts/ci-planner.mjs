@@ -71,7 +71,7 @@ export const createPlanner = () => {
     previous.kill("SIGKILL")
     await exited
   }
-  const request = async (verb, pattern, workspace, timeoutMs) => {
+  const request = async (verb, pattern, workspace, timeoutMs, metadata = false) => {
     // The child inherits none of the parent's flags (including --test).
     // The VibeLang loader is explicit because it imports workspace sources.
     child ??= fork(new URL(import.meta.url), ["--worker"], {
@@ -80,7 +80,7 @@ export const createPlanner = () => {
       env: plannerEnvironment()
     })
     try {
-      return await requestPlan(child, { verb, pattern, workspace }, { timeoutMs })
+      return await requestPlan(child, { verb, pattern, workspace, metadata }, { timeoutMs })
     } catch (error) {
       await close()
       throw error
@@ -88,6 +88,7 @@ export const createPlanner = () => {
   }
   return {
     plan: request,
+    inventoryPlan: (verb, pattern, workspace) => request(verb, pattern, workspace, undefined, true),
     inventory: (workspace) => request("inventory", workspace, workspace, 10 * 60_000),
     close
   }
@@ -98,10 +99,11 @@ if (isMain(import.meta) && process.argv[2] === "--worker") {
   // Awaiting the cycle at module scope leaves the child with unsettled TLA.
   for (const key of Object.keys(process.env).filter(isCredential)) delete process.env[key]
   const entry = import("./ci-inventory.mjs")
-  process.on("message", async ({ verb, pattern, workspace }) => {
+  process.on("message", async ({ verb, pattern, workspace, metadata }) => {
     try {
-      const { plannedInProcess, resolveInventory } = await entry
-      const value = verb === "inventory" ? await resolveInventory() : await plannedInProcess(verb, pattern, workspace)
+      const { inventoryPlan, plannedInProcess, resolveInventory } = await entry
+      const plan = metadata ? inventoryPlan : plannedInProcess
+      const value = verb === "inventory" ? await resolveInventory() : await plan(verb, pattern, workspace)
       process.send({ type: "plan", value })
     } catch (error) {
       process.send({ type: "plan", error: String(error) })

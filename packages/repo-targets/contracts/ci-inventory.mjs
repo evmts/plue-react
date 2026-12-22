@@ -1,11 +1,11 @@
 /** Resolve CI commands through the working-tree planner, retaining the actual runner and inputs. */
 import { spawnSync } from "node:child_process"
+import { channel } from "node:diagnostics_channel"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 
 import { openPackageIndex } from "@smthrs/build-cli/Cli"
 import { installEffectResolution } from "@smthrs/build-cli/effect-resolution"
-import * as PackageExec from "@smthrs/build-cli/PackageExec"
 import * as Cargo from "@smthrs/targets/Cargo"
 import * as NodeBinary from "@smthrs/targets/NodeBinary"
 import * as NodeTest from "@smthrs/targets/NodeTest"
@@ -174,6 +174,41 @@ export function runnerFor(metadata, workspace, verb) {
   return [metadata.target]
 }
 
+/** The CLI's ci report already includes metadata. For package verbs, observe
+ * the same plan inside the serial worker. Preserve the external JSON shape
+ * and send only the fields used by the inventory across the worker boundary.
+ */
+export async function inventoryPlan(verb, patterns, workspace) {
+  if (plannerHasCredentials()) {
+    const planner = createPlanner()
+    try {
+      return await planner.inventoryPlan(verb, patterns, workspace)
+    } finally {
+      await planner.close()
+    }
+  }
+  if (verb === "ci") return plannedInProcess(verb, patterns, workspace)
+  const plans = channel("smithers.build.package-plan")
+  const seen = []
+  const observe = (nodes) => seen.push(nodes)
+  plans.subscribe(observe)
+  try {
+    const plan = await plannedInProcess(verb, patterns, workspace)
+    if (seen.length !== 1) throw new Error(`Expected one package plan, observed ${seen.length}`)
+    const targets = plan.targets.map((target) => {
+      const node = seen[0].get(target.label)
+      if (!node || node.label !== target.label || node.rule !== target.rule || node.keyPreview !== target.key) {
+        throw new Error(`CLI plan disagrees with package metadata: ${target.label}`)
+      }
+      const { attrs, kinds, declaredInputs } = node
+      return { ...target, target: node.target, attrs, kinds, declaredInputs }
+    })
+    return { roots: plan.roots, targets }
+  } finally {
+    plans.unsubscribe(observe)
+  }
+}
+
 export async function resolveInventory() {
   if (plannerHasCredentials()) {
     const planner = createPlanner()
@@ -186,16 +221,6 @@ export async function resolveInventory() {
   const workflow = parseWorkflow(readFileSync(resolve(root, ".github/workflows/ci.yml"), "utf8"))
   const index = await openPackageIndex({ workspace: root })
   const selections = new Map()
-  // CI reports already carry effective metadata. Reuse it only for the exact
-  // label, rule and content key returned by a later CLI plan. Source or mode
-  // changes therefore still require fresh metadata and the same key check.
-  const metadata = new Map()
-  const metadataIdentity = (target) =>
-    JSON.stringify([
-      target.label,
-      target.rule ?? target.target,
-      target.key ?? target.keyPreview
-    ])
   const selectionErrors = []
   const rows = []
   const planner = createPlanner()
@@ -210,62 +235,17 @@ export async function resolveInventory() {
         const identity = `${verb} ${patterns.join(" ")}`
         if (!selections.has(identity)) {
           console.error(`Resolving CI selection: ${identity}`)
-          // The CLI's package report deliberately omits declaration attrs, so
-          // most selections also need the native plan. It runs here while the
-          // CLI child plans, instead of after it, which halves the wall time of
-          // whole-tree selections such as lint //:targetIndex. `ci` reports
-          // carry attrs and never need it.
-          const speculation = new AbortController()
-          const nativePlan = verb === "ci" ? undefined : PackageExec.plan({
-            index,
-            verb,
-            patterns,
-            cacheDirectory: index.workspace.cache.directory,
-            signal: speculation.signal
-          })
-          nativePlan?.catch(() => {})
           try {
             const started = performance.now()
-            const plan = await planner.plan(verb, patterns, root)
-            const cliDurationMs = performance.now() - started
-            // Use the native plan only when earlier selections have not
-            // supplied metadata for these exact keys, including anonymous
-            // dependency nodes.
-            const needsMetadata = plan.targets.some((target) =>
-              target.attrs === undefined && !metadata.has(metadataIdentity(target))
-            )
-            const native = needsMetadata
-              ? await (nativePlan ??
-                PackageExec.plan({ index, verb, patterns, cacheDirectory: index.workspace.cache.directory }))
-              : undefined
-            const targets = plan.targets.map((target) => {
-              if (target.attrs !== undefined) return target
-              const node = metadata.get(metadataIdentity(target)) ?? native?.nodes.get(target.label)
-              if (node === undefined || metadataIdentity(node) !== metadataIdentity(target)) {
-                throw new Error(`CLI plan disagrees with package metadata: ${target.label}`)
-              }
-              return { ...node, ...target }
-            })
-            for (const target of targets) metadata.set(metadataIdentity(target), target)
-            console.error(
-              JSON.stringify({
-                ciSelection: identity,
-                cliDurationMs,
-                metadataDurationMs: performance.now() - started - cliDurationMs,
-                replannedMetadata: needsMetadata
-              })
-            )
-            selections.set(identity, { roots: plan.roots, targets })
+            const plan = await planner.inventoryPlan(verb, patterns, root)
+            console.error(JSON.stringify({ ciSelection: identity, cliDurationMs: performance.now() - started }))
+            selections.set(identity, plan)
           } catch (error) {
             // Retain the other real selections for diagnosis; neither this CLI
             // nor the repo-contract test can pass with an unresolved command.
             console.error(JSON.stringify({ ciSelection: identity, status: "failed", error: String(error) }))
             selectionErrors.push({ command: identity, error: String(error) })
             selections.set(identity, { roots: [], targets: [] })
-          } finally {
-            // An unused speculative plan stops before the next selection starts.
-            speculation.abort()
-            await nativePlan?.catch(() => {})
           }
         }
         const plan = selections.get(identity)

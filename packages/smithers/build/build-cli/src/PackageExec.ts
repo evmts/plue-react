@@ -5,11 +5,15 @@
  */
 
 import * as ExecSandbox from "@smthrs/targets/ExecSandbox"
+import { channel } from "node:diagnostics_channel"
 import type * as Executor from "./Executor.ts"
 import type { PlanReport, RunOptions } from "./internal/PackageOptions.ts"
 import { plan } from "./internal/PackagePlanner.ts"
 import { execute, sandboxRequest } from "./internal/PackageRunner.ts"
 import * as Shards from "./internal/Shards.ts"
+
+const packagePlan = channel("smithers.build.package-plan")
+
 export type {
   CrateRow,
   ExecuteOptions,
@@ -58,6 +62,9 @@ export async function run(options: RunOptions): Promise<Executor.Summary | PlanR
   const whole = await plan(options)
   const planned = options.shard === undefined ? whole : Shards.selectPackage(whole, options.shard)
   if (options.plan === true) {
+    // In-process observers can match declaration metadata to this exact plan
+    // without planning it again or exposing attributes in the CLI JSON.
+    packagePlan.publish(planned.nodes)
     return {
       verb: options.verb,
       pattern: options.patterns.join(" "),

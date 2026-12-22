@@ -324,13 +324,19 @@ test("CI inventory plans without building packages or the site", async () => {
   )
   const planner = createPlanner()
   try {
-    for (let selection = 0; selection < 2; selection++) {
-      assert.deepEqual(
-        await planner.plan("test", "//packages/repo-targets:ciInventory", root),
-        plan,
-        "the supervised persistent child emits the same complete plan on reuse"
-      )
-    }
+    const enriched = await planner.inventoryPlan("test", plan.roots, root)
+    assert.deepEqual(enriched.roots, plan.roots)
+    const { attrs, kinds, declaredInputs, target, ...reported } = enriched.targets[0]
+    assert.equal(target, "NodeTest")
+    assert.deepEqual(kinds, ["test"])
+    assert.equal(attrs.cache, false)
+    assert.ok(declaredInputs.length > 0)
+    assert.deepEqual(reported, plan.targets[0], "the observer cannot change the public plan")
+    assert.deepEqual(
+      await planner.plan("test", "//packages/repo-targets:ciInventory", root),
+      plan,
+      "a later request in the same child has no observer metadata"
+    )
   } finally {
     await planner.close()
   }
