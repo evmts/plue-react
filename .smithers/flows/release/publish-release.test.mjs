@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import test from "node:test"
-import { consumerTags, maintainerReleasePlan, integrity, parseAllowNewNames, preflight, publishCandidate, publishPlan, recordSmokeSuccess, registryPublisher } from "./publish-release.mjs"
+import { consumerTags, maintainerReleasePlan, integrity, parseAllowNewNames, parseRetryAfter, preflight, publishCandidate, publishPlan, recordSmokeSuccess, registryPublisher } from "./publish-release.mjs"
 
 const fixture = async (body, names = ["a", "b"]) => {
   const directory = await mkdtemp(join(tmpdir(), "smithers-publish-"))
@@ -71,7 +71,14 @@ test("a publication the registry never serves fails the run once the train has s
   const calls = []
   await assert.rejects(publishCandidate(directory, candidate, { ...options, readRegistry: async () => undefined, publish: async (_path, entry) => calls.push(entry.name) }), /Published integrity could not be verified: a/)
   assert.deepEqual(calls, ["a", "b"])
-  assert.deepEqual(JSON.parse(await readFile(join(directory, "publish-receipt.json"), "utf8")), { schemaVersion: 1, source: candidate.source, published: [], promoted: [], awaiting: ["a", "b"] })
+  const receipt = JSON.parse(await readFile(join(directory, "publish-receipt.json"), "utf8"))
+  assert.equal(receipt.schemaVersion, 1)
+  assert.deepEqual(receipt.source, candidate.source)
+  assert.deepEqual(receipt.published, [])
+  assert.deepEqual(receipt.awaiting, ["a", "b"])
+  assert.ok(receipt.uploadedAt?.a, "should record upload time for a")
+  assert.ok(receipt.uploadedAt?.b, "should record upload time for b")
+  assert.ok(receipt.candidateIntegrity, "should bind to candidate")
 }))
 
 test("a publication the registry has not served yet is re-read with the train", () => fixture(async (directory, candidate, options) => {
@@ -169,7 +176,13 @@ test("the receipt names only uploads the registry accepted", () => fixture(async
     readRegistry: async () => undefined,
     publish: async (_path, entry) => { if (entry.name === "b") throw new Error("403 Forbidden - PUT https://registry.npmjs.org/b") }
   }), /403 Forbidden/)
-  assert.deepEqual(JSON.parse(await readFile(join(directory, "publish-receipt.json"), "utf8")), { schemaVersion: 1, source: candidate.source, published: [], promoted: [], awaiting: ["a"] })
+  const receipt403 = JSON.parse(await readFile(join(directory, "publish-receipt.json"), "utf8"))
+  assert.equal(receipt403.schemaVersion, 1)
+  assert.deepEqual(receipt403.source, candidate.source)
+  assert.deepEqual(receipt403.published, [])
+  assert.deepEqual(receipt403.awaiting, ["a"])
+  assert.ok(receipt403.uploadedAt?.a, "should record upload time for a")
+  assert.ok(receipt403.candidateIntegrity, "receipt bound to candidate")
 }))
 
 test("different bytes found while settling fail at once", () => fixture(async (directory, candidate, options) => {
@@ -227,7 +240,7 @@ const npmRegistry = (directory, candidate, { known, published = new Map(), tags 
   const calls = []
   const failure = (code, message) => Object.assign(new Error(`Command failed: ${message}`), { status: 1, stdout: JSON.stringify({ error: { code, message } }), stderr: "" })
   const at = (spec) => [spec.slice(0, spec.lastIndexOf("@")), spec.slice(spec.lastIndexOf("@") + 1)]
-  const adapter = registryPublisher({ pause: () => {}, run: (command, args) => {
+  const adapter = registryPublisher({ pause: () => {}, random: () => 0, run: (command, args) => {
     calls.push([command, ...args])
     const [verb, spec, field] = args
     if (verb === "view" && field === "name") {
@@ -540,7 +553,7 @@ for (const version of ["1.0.0-rc.0", "1.0.0"]) {
     await recordSmokeSuccess(directory, candidate)
     const served = new Map(), tags = new Map(), versionViews = new Set(), calls = []
     let failPromotion = true
-    const adapter = registryPublisher({ pause: () => {}, run: (command, args) => {
+    const adapter = registryPublisher({ pause: () => {}, random: () => 0, run: (command, args) => {
       calls.push([command, ...args])
       if (args[0] === "view" && args[2] === "name") return JSON.stringify(args[1])
       if (args[0] === "view" && args[2].startsWith("dist-tags.")) return tags.has(`${args[1]}:${args[2].slice(10)}`) ? JSON.stringify(tags.get(`${args[1]}:${args[2].slice(10)}`)) : ""
@@ -664,7 +677,7 @@ for (const [version, tag, newer] of [["1.0.0", "latest", "2.0.0"], ["1.0.0-rc.2"
     // one, so only b is promoted.
     const tags = new Map([[`a:${tag}`, newer], [`b:${tag}`, "0.9.0"]])
     const writes = []
-    const adapter = registryPublisher({ pause: () => {}, run: (command, args) => {
+    const adapter = registryPublisher({ pause: () => {}, random: () => 0, run: (command, args) => {
       assert.ok(command === "npm" || args[0] === "view")
       if (args[0] === "view" && args[2] === "dist-tags.latest" && tag !== "latest") return ""
       if (args[0] === "view" && args[2] === `dist-tags.${tag}`) return tags.has(`${args[1]}:${tag}`) ? JSON.stringify(tags.get(`${args[1]}:${tag}`)) : ""
@@ -743,3 +756,331 @@ test("delayed tag visibility needs one write and the original default must survi
   assert.deepEqual(writes, ["next"])
   assert.equal(visible, true)
 }, ["smithers-ci"]))
+
+// --- Publisher hardening: 429 Retry-After, jitter, timestamps, transient vs terminal ---
+
+test("parseRetryAfter extracts integer and decimal seconds from diagnostic output", () => {
+  assert.equal(parseRetryAfter("npm ERR! code E429\nnpm ERR! Retry-After: 60\n"), 60)
+  assert.equal(parseRetryAfter("429 Too Many Requests\nretry-after: 120"), 120)
+  assert.equal(parseRetryAfter("retry-after:0"), 0)
+  assert.equal(parseRetryAfter("Retry-After: 1800"), 1800)
+  assert.equal(parseRetryAfter("Retry-After: 30.5"), 31)
+  assert.equal(parseRetryAfter("no retry info here"), undefined)
+  assert.equal(parseRetryAfter("Retry-After: 1801"), 1801)
+  assert.equal(parseRetryAfter("Retry-After: -1"), undefined)
+  assert.equal(parseRetryAfter("Retry-After: NaN"), undefined)
+  assert.equal(parseRetryAfter(""), undefined)
+})
+
+test("parseRetryAfter handles HTTP date format", () => {
+  const now = Date.parse("2026-12-21T12:00:00.000Z")
+  const clock = () => now
+  assert.equal(parseRetryAfter("Retry-After: Sun, 21 Dec 2026 12:01:00 GMT", clock), 60)
+  assert.equal(parseRetryAfter("Retry-After: Sun, 21 Dec 2026 12:30:00 GMT", clock), 1800)
+  assert.equal(parseRetryAfter("Retry-After: Sun, 21 Dec 2026 11:59:00 GMT", clock), undefined)
+  assert.equal(parseRetryAfter("Retry-After: Sun, 22 Dec 2026 12:00:00 GMT", clock), 86400)
+})
+
+test("transient 429 with Retry-After retried with deterministic bounded delay (never below Retry-After)", () => {
+  let viewAttempts = 0
+  const pauses = []
+  const pub = registryPublisher({
+    pause: (seconds) => pauses.push(seconds),
+    env: {},
+    random: () => 0.5,
+    run: (_command, args) => {
+      if (args[0] === "view") {
+        viewAttempts++
+        if (viewAttempts <= 2) {
+          const error = new Error("E429 Too Many Requests")
+          error.stderr = "npm ERR! 429 Too Many Requests\nnpm ERR! Retry-After: 45"
+          error.stdout = ""
+          throw error
+        }
+        return JSON.stringify("sha512-test")
+      }
+      throw new Error("unexpected call")
+    }
+  })
+  const result = pub.readRegistry("test@1.0.0")
+  assert.equal(result, "sha512-test")
+  assert.equal(viewAttempts, 3)
+  assert.equal(pauses.length, 2)
+  // attempt 0: max(45, 10) = 45 + floor(10 * 0.5 * 0.25) = 45 + 1 = 46
+  assert.equal(pauses[0], 46)
+  // attempt 1: max(45, 30) = 45 + floor(30 * 0.5 * 0.25) = 45 + 3 = 48
+  assert.equal(pauses[1], 48)
+})
+
+test("transient 429 without Retry-After uses base delay plus jitter offset", () => {
+  let viewAttempts = 0
+  const pauses = []
+  const pub = registryPublisher({
+    pause: (seconds) => pauses.push(seconds),
+    env: {},
+    random: () => 0.5,
+    run: (_command, args) => {
+      if (args[0] === "view") {
+        viewAttempts++
+        if (viewAttempts <= 1) {
+          const error = new Error("E429 Too Many Requests")
+          error.stderr = "npm ERR! 429 Too Many Requests"
+          error.stdout = ""
+          throw error
+        }
+        return JSON.stringify("sha512-test")
+      }
+      throw new Error("unexpected call")
+    }
+  })
+  pub.readRegistry("test@1.0.0")
+  assert.equal(pauses.length, 1)
+  // base 10 + floor(10 * 0.5 * 0.25) = 10 + 1 = 11
+  assert.equal(pauses[0], 11)
+})
+
+test("terminal 403 is not retried", () => {
+  let attempts = 0
+  const pub = registryPublisher({
+    pause: () => { throw new Error("should not pause on terminal error") },
+    env: {},
+    random: () => 0,
+    run: () => {
+      attempts++
+      const error = new Error("403 Forbidden - PUT https://registry.npmjs.org/test")
+      error.stderr = "npm ERR! 403 Forbidden"
+      error.stdout = ""
+      throw error
+    }
+  })
+  assert.throws(() => pub.readRegistry("test@1.0.0"), /403 Forbidden/)
+  assert.equal(attempts, 1)
+})
+
+test("DNS and connection errors exhaust retries with deterministic jitter then throw", () => {
+  let attempts = 0
+  const pauses = []
+  const pub = registryPublisher({
+    pause: (seconds) => pauses.push(seconds),
+    env: {},
+    random: () => 0.5,
+    run: () => {
+      attempts++
+      const error = new Error("ECONNRESET: socket hang up")
+      error.stderr = ""; error.stdout = ""
+      throw error
+    }
+  })
+  assert.throws(() => pub.readRegistry("test@1.0.0"), /ECONNRESET/)
+  assert.equal(attempts, 4)
+  assert.equal(pauses.length, 3)
+  // base [10, 30, 60] + floor(base * 0.5 * 0.25) = [11, 33, 67]
+  assert.deepEqual(pauses, [11, 33, 67])
+})
+
+test("Retry-After is never reduced by jitter (minimum guaranteed)", () => {
+  let viewAttempts = 0
+  const pauses = []
+  const pub = registryPublisher({
+    pause: (seconds) => pauses.push(seconds),
+    env: {},
+    random: () => 0,
+    run: (_command, args) => {
+      if (args[0] === "view") {
+        viewAttempts++
+        if (viewAttempts <= 1) {
+          const error = new Error("E429")
+          error.stderr = "Retry-After: 500"
+          error.stdout = ""
+          throw error
+        }
+        return JSON.stringify("sha512-test")
+      }
+      throw new Error("unexpected call")
+    }
+  })
+  pub.readRegistry("test@1.0.0")
+  assert.equal(pauses.length, 1)
+  // max(500, 10) = 500 + floor(10 * 0 * 0.25) = 500 + 0 = 500
+  // Retry-After is never reduced, no 300s cap
+  assert.equal(pauses[0], 500)
+})
+
+test("publish receipt includes upload timestamps and candidate binding for cross-crash recovery", () => fixture(async (directory, candidate, options) => {
+  const registry = new Map()
+  await publishCandidate(directory, candidate, { ...options,
+    pause: async () => {},
+    readRegistry: async (spec) => registry.get(spec),
+    publish: async (_path, entry) => { registry.set(`${entry.name}@${entry.version}`, entry.integrity) }
+  })
+  const receipt = JSON.parse(await readFile(join(directory, "publish-receipt.json"), "utf8"))
+  assert.equal(receipt.schemaVersion, 1)
+  assert.deepEqual(receipt.published, ["a", "b"])
+  assert.deepEqual(receipt.awaiting, [])
+  assert.ok(receipt.candidateIntegrity, "receipt is bound to candidate")
+  assert.ok(receipt.uploadedAt?.a, "upload time for a")
+  assert.ok(receipt.uploadedAt?.b, "upload time for b")
+  assert.ok(!isNaN(Date.parse(receipt.uploadedAt.a)), "valid ISO date")
+  assert.equal(receipt.packageStates?.a?.state, "verified")
+  assert.equal(receipt.packageStates?.b?.state, "verified")
+}))
+
+test("5 of 6 published then restart: resume uploads only the missing 6th", () => fixture(async (directory, candidate, options) => {
+  const registry = new Map()
+  let uploads = 0
+  const publish = async (_path, entry) => {
+    uploads++
+    if (entry.name === "f") throw new Error("connection lost on 6th")
+    registry.set(`${entry.name}@${entry.version}`, entry.integrity)
+  }
+  await assert.rejects(publishCandidate(directory, candidate, { ...options,
+    pause: async () => {},
+    readRegistry: async (spec) => registry.get(spec),
+    publish
+  }), /connection lost on 6th/)
+  assert.equal(uploads, 6)
+  const receipt = JSON.parse(await readFile(join(directory, "publish-receipt.json"), "utf8"))
+  assert.deepEqual(receipt.published, ["a", "b", "c", "d", "e"])
+  assert.deepEqual(receipt.awaiting, [])
+  // Resume: 5 already on registry, only f needs uploading
+  uploads = 0
+  const result = await publishCandidate(directory, candidate, { ...options,
+    pause: async () => {},
+    readRegistry: async (spec) => registry.get(spec),
+    publish: async (_path, entry) => { uploads++; registry.set(`${entry.name}@${entry.version}`, entry.integrity) }
+  })
+  assert.equal(uploads, 1)
+  assert.deepEqual(result, ["f"])
+}, ["a", "b", "c", "d", "e", "f"]))
+
+test("restart after wait interruption resumes settle without re-uploading", () => fixture(async (directory, candidate, options) => {
+  const registry = new Map()
+  let run1Reads = 0
+  // First run: upload both but registry propagation is delayed — crash during settle
+  await assert.rejects(publishCandidate(directory, candidate, { ...options,
+    pause: async (seconds) => { if (seconds === 30) throw new Error("process killed during settle") },
+    readRegistry: async (spec) => {
+      run1Reads++
+      // Simulate delayed propagation: return undefined (404) for first 6 reads
+      // (2 preflight + 2 post-upload + 2 first settle round)
+      if (run1Reads <= 6) return undefined
+      return registry.get(spec)
+    },
+    publish: async (_path, entry) => registry.set(`${entry.name}@${entry.version}`, entry.integrity)
+  }), /process killed during settle/)
+  const priorReceipt = JSON.parse(await readFile(join(directory, "publish-receipt.json"), "utf8"))
+  assert.ok(priorReceipt.uploadedAt?.a, "prior upload time for a")
+  assert.deepEqual(priorReceipt.awaiting, ["a", "b"])
+  // Resume: registry now serves both, no uploads needed
+  const result = await publishCandidate(directory, candidate, { ...options,
+    pause: async () => {},
+    readRegistry: async (spec) => registry.get(spec),
+    publish: () => assert.fail("must not re-upload already-published packages")
+  })
+  assert.deepEqual(result, [])
+  const receipt = JSON.parse(await readFile(join(directory, "publish-receipt.json"), "utf8"))
+  assert.ok(receipt.uploadedAt?.a, "resumed receipt retains prior upload timestamps")
+}))
+
+test("accepted timeout then delayed visibility: no duplicate uploads", () => fixture(async (directory, candidate, options) => {
+  const registry = new Map()
+  let publishes = 0
+  const uploadLog = []
+  // First run: publish succeeds but registry doesn't serve immediately, settle times out
+  const run1Registry = async (spec) => undefined
+  await assert.rejects(publishCandidate(directory, candidate, { ...options,
+    pause: async () => {},
+    readRegistry: run1Registry,
+    publish: async (_path, entry) => {
+      publishes++; uploadLog.push(entry.name)
+      registry.set(`${entry.name}@${entry.version}`, entry.integrity)
+    }
+  }), /Published integrity could not be verified/)
+  assert.deepEqual(uploadLog, ["a", "b"])
+  // Resume: registry now serves both
+  const result = await publishCandidate(directory, candidate, { ...options,
+    pause: async () => {},
+    readRegistry: async (spec) => registry.get(spec),
+    publish: () => assert.fail("resume must not duplicate uploads")
+  })
+  assert.deepEqual(result, [])
+  const receipt = JSON.parse(await readFile(join(directory, "publish-receipt.json"), "utf8"))
+  assert.deepEqual(receipt.awaiting, [])
+}))
+
+test("uncertain state from prior receipt prevents re-upload during delayed resume propagation", () => fixture(async (directory, candidate, options) => {
+  const registry = new Map()
+  let run1Reads = 0
+  await assert.rejects(publishCandidate(directory, candidate, { ...options,
+    pause: async (seconds) => { if (seconds === 30) throw new Error("killed") },
+    readRegistry: async (spec) => {
+      run1Reads++
+      if (run1Reads <= 6) return undefined
+      return registry.get(spec)
+    },
+    publish: async (_path, entry) => registry.set(`${entry.name}@${entry.version}`, entry.integrity)
+  }), /killed/)
+  const receipt1 = JSON.parse(await readFile(join(directory, "publish-receipt.json"), "utf8"))
+  assert.equal(receipt1.packageStates?.a?.state, "uncertain")
+  assert.equal(receipt1.packageStates?.b?.state, "uncertain")
+  let resumeReads = 0
+  const result = await publishCandidate(directory, candidate, { ...options,
+    pause: async () => {},
+    readRegistry: async (spec) => {
+      resumeReads++
+      if (resumeReads <= 4) return undefined
+      return registry.get(spec)
+    },
+    publish: () => assert.fail("uncertain state must not re-upload")
+  })
+  assert.deepEqual(result, ["a", "b"])
+}))
+
+test("conflict: different bytes on registry detected before retry", () => fixture(async (directory, candidate, options) => {
+  const registry = new Map()
+  let publishes = 0
+  // First publish: a succeeds, then b is found with different integrity
+  registry.set(`b@${candidate.packages[1].version}`, integrity(Buffer.from("different train")))
+  await assert.rejects(publishCandidate(directory, candidate, { ...options,
+    pause: async () => {},
+    readRegistry: async (spec) => registry.get(spec),
+    publish: async () => { publishes++ }
+  }), /Registry integrity mismatch/)
+  assert.equal(publishes, 0)
+}))
+
+test("interrupted 429 sleep preserves retry state and honors budget on restart", () => fixture(async (directory, candidate, options) => {
+  const registry = new Map()
+  const pkg = candidate.packages[0]
+  let publishes = 0
+  const interruptError = new Error("interrupted")
+  // Run 1: publish 429s, onStateChange sets retry, then pause throws (simulating SIGTERM)
+  await assert.rejects(publishCandidate(directory, candidate, { ...options,
+    clock: () => 1000000,
+    readRegistry: async (spec) => registry.get(spec),
+    pause: async () => { throw interruptError },
+    publish: async (_path, _entry, onStateChange) => {
+      publishes++
+      const error = Object.assign(new Error("429"), { stdout: "E429" })
+      onStateChange({ state: "retry", retryAt: new Date(1000000 + 60000).toISOString(), attempts: 1 })
+      throw error
+    }
+  }))
+  assert.equal(publishes, 1)
+  // Verify receipt preserved "retry" state, not "rejected"
+  const receipt1 = JSON.parse(await readFile(join(directory, "publish-receipt.json"), "utf8"))
+  assert.equal(receipt1.packageStates[pkg.name].state, "retry")
+  assert.equal(receipt1.packageStates[pkg.name].attempts, 1)
+  // Run 2: resume — registry now serves both packages, so no re-upload needed
+  registry.set(`${pkg.name}@${pkg.version}`, pkg.integrity)
+  registry.set(`${candidate.packages[1].name}@${candidate.packages[1].version}`, candidate.packages[1].integrity)
+  await publishCandidate(directory, candidate, { ...options,
+    clock: () => 1000000 + 120000,
+    readRegistry: async (spec) => registry.get(spec),
+    pause: async () => {},
+    publish: async () => { publishes++; return "ok" }
+  })
+  assert.equal(publishes, 1, "no re-upload on resume when registry has the package")
+  const receipt2 = JSON.parse(await readFile(join(directory, "publish-receipt.json"), "utf8"))
+  assert.equal(receipt2.packageStates[pkg.name].state, "verified")
+}))

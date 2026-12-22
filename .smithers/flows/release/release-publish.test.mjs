@@ -17,7 +17,8 @@ const fixture = (responses) => {
       if (response !== 200) throw Object.assign(new Error(`E${response}`), { stdout: `E${response}` })
       return '"sha512-verified"'
     },
-    pause: (seconds) => calls.push(["sleep", String(seconds)])
+    pause: (seconds) => calls.push(["sleep", String(seconds)]),
+    random: () => 0
   })
   return { adapter, calls }
 }
@@ -72,7 +73,7 @@ test("an exhausted or unauthorized precheck fails closed", () => {
 
 test("publication retries use all three delays and stop after exhaustion", () => {
   for (const last of [200, 503]) {
-    const { adapter, calls } = fixture({ view: [404, 404, 404, 404], publish: [503, 503, 503, last] })
+    const { adapter, calls } = fixture({ view: Array(7).fill(404), publish: [503, 503, 503, last] })
     const publish = () => adapter.publish("kernel.tgz", { name: "@smthrs/kernel", version: "1.0.0-rc.0", integrity: "sha512-verified" })
     if (last === 200) publish()
     else assert.throws(publish)
@@ -94,13 +95,13 @@ test("registry socket, timeout and temporary DNS failures use bounded retries", 
   assert.equal(calls.filter(([command]) => command === "view").length, 4)
 })
 
-test("a lost publication acknowledgement checks exact registry bytes before retrying", () => {
+test("a lost publication acknowledgement checks exact registry bytes without re-uploading", () => {
   const entry = { name: "@smthrs/kernel", version: "1.0.0-rc.0", integrity: "sha512-verified" }
   const error = Object.assign(new Error("socket hang up"), { code: "ECONNRESET" })
   for (const present of [false, true]) {
-    const { adapter, calls } = fixture({ view: [present ? 200 : 404], publish: [error, 200] })
+    const { adapter, calls } = fixture({ view: [present ? 200 : 404], publish: [error] })
     adapter.publish("kernel.tgz", entry)
-    assert.deepEqual(calls.map(([command]) => command), present ? ["publish", "view"] : ["publish", "view", "sleep", "publish"])
+    assert.deepEqual(calls.map(([command]) => command), ["publish", "view"])
     assert.deepEqual(calls[1], ["view", "@smthrs/kernel@1.0.0-rc.0", "dist.integrity", "--json"])
   }
   const { adapter, calls } = fixture({ view: ["sha512-other"], publish: [error] })
@@ -121,7 +122,7 @@ test("credentials, TLS trust failures and other permanent errors never retry", (
 test("promotion uses npm with the token-capable dist-tag command and retries transient writes", () => {
   const calls = [], pauses = []
   const entry = { name: "smthrs", version: "1.0.0-rc.0" }
-  const adapter = registryPublisher({ pause: (seconds) => pauses.push(seconds), run: (command, args) => {
+  const adapter = registryPublisher({ pause: (seconds) => pauses.push(seconds), random: () => 0, run: (command, args) => {
     assert.equal(command, "npm")
     calls.push(args)
     if (calls.length === 1) throw new Error("E503")

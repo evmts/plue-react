@@ -1,7 +1,8 @@
 /** Publish only the exact tarballs validated by the release manifest. */
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { readFile, readdir, writeFile } from "node:fs/promises"
+import { renameSync, writeFileSync } from "node:fs"
+import { readFile, readdir, writeFile, rename } from "node:fs/promises"
 import { basename, join, resolve } from "node:path"
 
 // The installer jobs run this module with no dependencies installed.
@@ -13,6 +14,23 @@ export const candidateIntegrity = (candidate) => integrity(Buffer.from(JSON.stri
 
 /** Seconds between registry attempts after a transient failure, and between version reads. */
 const retryDelays = [10, 30, 60]
+
+export const parseRetryAfter = (diagnostic, clock = Date.now) => {
+  const secMatch = /retry-after[:\s]+(\d+(?:\.\d+)?)/i.exec(diagnostic)
+  if (secMatch) {
+    const seconds = Math.ceil(parseFloat(secMatch[1]))
+    if (Number.isFinite(seconds) && seconds >= 0) return seconds
+  }
+  const dateMatch = /retry-after[:\s]+([A-Z][a-z]{2},\s[^\n]+)/i.exec(diagnostic)
+  if (dateMatch) {
+    const time = Date.parse(dateMatch[1].trim())
+    if (Number.isFinite(time)) {
+      const delta = Math.ceil((time - clock()) / 1000)
+      if (delta >= 0) return delta
+    }
+  }
+  return undefined
+}
 
 /** npm accepts an upload minutes before it serves the version. On the v1.0.0-rc.18
  * tag run (44620940500) the registry recorded each version 82 to 498 s (median
@@ -204,23 +222,105 @@ export const publishCandidate = async (directory, candidate, options) => {
   const published = []
   const awaiting = []
   const promoted = []
-  const record = () => writeFile(join(directory, "publish-receipt.json"), JSON.stringify({ schemaVersion: 1, source: candidate.source, published, promoted, awaiting: awaiting.map((entry) => entry.name) }, null, 2) + "\n")
-  // The registry can accept a tarball before it serves the version. Only an
-  // absent version waits; different bytes fail at once.
+  const uploadTimes = new Map()
+  const packageStates = new Map()
+  const candidateId = candidateIntegrity(candidate)
+  try {
+    const prior = JSON.parse(await readFile(join(directory, "publish-receipt.json"), "utf8"))
+    if (prior.schemaVersion === 1 && prior.candidateIntegrity === candidateId) {
+      if (prior.uploadedAt) {
+        for (const [name, time] of Object.entries(prior.uploadedAt)) uploadTimes.set(name, time)
+      }
+      if (prior.packageStates) {
+        for (const [name, state] of Object.entries(prior.packageStates)) packageStates.set(name, state)
+      }
+    }
+  } catch (e) {
+    if (e?.code !== "ENOENT") throw new Error(`Corrupt or unreadable publish receipt: ${e?.message ?? e}`)
+  }
+  for (const entry of candidate.packages) {
+    if (!pending.some((p) => p.name === entry.name)) {
+      const prior = packageStates.get(entry.name)
+      if (prior && prior.state !== "verified") {
+        packageStates.set(entry.name, { state: "verified", uploadedAt: prior.uploadedAt })
+      }
+    }
+  }
+  const receiptData = () => ({ schemaVersion: 1, source: candidate.source, candidateIntegrity: candidateId, published, promoted, awaiting: awaiting.map((entry) => entry.name), uploadedAt: Object.fromEntries(uploadTimes), packageStates: Object.fromEntries(packageStates) })
+  const atomicRecord = async () => {
+    const content = JSON.stringify(receiptData(), null, 2) + "\n"
+    const tmp = join(directory, `.publish-receipt.${process.pid}.tmp`)
+    await writeFile(tmp, content)
+    await rename(tmp, join(directory, "publish-receipt.json"))
+  }
+  const record = atomicRecord
+  const syncRecord = () => {
+    const content = JSON.stringify(receiptData(), null, 2) + "\n"
+    const tmp = join(directory, `.publish-receipt.${process.pid}.tmp`)
+    writeFileSync(tmp, content)
+    renameSync(tmp, join(directory, "publish-receipt.json"))
+  }
   const served = async (entry) => {
     const observed = await options.readRegistry(`${entry.name}@${entry.version}`)
     if (observed !== undefined && observed !== entry.integrity) throw new Error(`Published integrity could not be verified: ${entry.name}`)
     return observed !== undefined
   }
   for (const [index, entry] of pending.entries()) {
-    // A predecessor's publication may take minutes. Recheck the next local bytes
-    // instead of relying on the earlier train preflight across that interval.
+    const priorState = packageStates.get(entry.name)
+    if (priorState?.uploadedAt && (priorState.state === "uncertain" || priorState.state === "pending" || priorState.state === "verified")) {
+      if (await served(entry)) {
+        published.push(entry.name)
+        packageStates.set(entry.name, { state: "verified", uploadedAt: priorState.uploadedAt })
+      } else {
+        awaiting.push(entry)
+      }
+      await record()
+      if (index < pending.length - 1) await options.pause?.(2)
+      continue
+    }
+    if (priorState?.state === "retry" && priorState.retryAt) {
+      const remaining = Math.max(0, (new Date(priorState.retryAt).getTime() - (options.clock?.() ?? Date.now())) / 1000)
+      if (remaining > 0) await options.pause?.(Math.ceil(remaining))
+      if (await served(entry)) {
+        published.push(entry.name)
+        packageStates.set(entry.name, { state: "verified", uploadedAt: priorState.uploadedAt })
+        await record()
+        if (index < pending.length - 1) await options.pause?.(2)
+        continue
+      }
+      if ((priorState.attempts ?? 0) >= retryDelays.length) {
+        throw new Error(`Retry budget exhausted for ${entry.name} after ${priorState.attempts} attempts`)
+      }
+    }
     if (integrity(await readFile(join(directory, entry.filename))) !== entry.integrity) throw new Error(`Local tarball integrity mismatch: ${entry.name}`)
-    await options.publish(join(directory, entry.filename), entry)
-    // One read catches different bytes before the next upload; an absent
-    // version waits with the train instead of holding the next upload.
-    if (await served(entry)) published.push(entry.name)
-    else awaiting.push(entry)
+    uploadTimes.set(entry.name, new Date().toISOString())
+    packageStates.set(entry.name, { state: "pending", uploadedAt: uploadTimes.get(entry.name) })
+    await record()
+    const startAttempt = priorState?.state === "retry" ? (priorState.attempts ?? 0) : 0
+    let status
+    try {
+      status = await options.publish(join(directory, entry.filename), entry, (stateUpdate) => {
+        packageStates.set(entry.name, { ...stateUpdate, uploadedAt: uploadTimes.get(entry.name) })
+        syncRecord()
+      }, startAttempt)
+    } catch (e) {
+      const current = packageStates.get(entry.name)
+      if (current?.state !== "retry" && current?.state !== "uncertain") {
+        packageStates.set(entry.name, { state: "rejected", uploadedAt: uploadTimes.get(entry.name) })
+      }
+      try { syncRecord() } catch {}
+      throw e
+    }
+    if (status === "uncertain") {
+      awaiting.push(entry)
+      packageStates.set(entry.name, { state: "uncertain", uploadedAt: uploadTimes.get(entry.name) })
+    } else if (await served(entry)) {
+      published.push(entry.name)
+      packageStates.set(entry.name, { state: "verified", uploadedAt: uploadTimes.get(entry.name) })
+    } else {
+      awaiting.push(entry)
+      packageStates.set(entry.name, { state: "uncertain", uploadedAt: uploadTimes.get(entry.name) })
+    }
     await record()
     if (index < pending.length - 1) await options.pause?.(2)
   }
@@ -229,6 +329,7 @@ export const publishCandidate = async (directory, candidate, options) => {
       if (!(await served(entry))) continue
       awaiting.splice(awaiting.indexOf(entry), 1)
       published.push(entry.name)
+      packageStates.set(entry.name, { state: "verified", uploadedAt: uploadTimes.get(entry.name) ?? packageStates.get(entry.name)?.uploadedAt })
       await record()
     }
     if (awaiting.length === 0) break
@@ -284,7 +385,8 @@ export const publishCandidate = async (directory, candidate, options) => {
 
 /** Keep registry throttling and detached-tag publication behind the verified candidate boundary. */
 export const registryPublisher = ({
-  run = execFileSync, pause = (seconds) => execFileSync("sleep", [String(seconds)]), env = process.env
+  run = execFileSync, pause = (seconds) => execFileSync("sleep", [String(seconds)]), env = process.env,
+  clock = Date.now, random = Math.random
 } = {}) => {
   // The release workflow grants no token fallback. Keep registry reads
   // available for dry runs, but refuse to write without its separate npm.
@@ -325,7 +427,11 @@ export const registryPublisher = ({
         // an exact integrity match turns its lost acknowledgement into success.
         if (recovered?.()) return undefined
         if (attempt >= retryDelays.length) throw error
-        pause(retryDelays[attempt])
+        const retryAfter = parseRetryAfter(diagnostic, clock)
+        const baseDelay = retryDelays[attempt]
+        const minDelay = retryAfter !== undefined ? Math.max(retryAfter, baseDelay) : baseDelay
+        const delay = minDelay + Math.floor(baseDelay * random() * 0.25)
+        pause(delay)
       }
     }
   }
@@ -336,7 +442,7 @@ export const registryPublisher = ({
     if (typeof value !== "string" || !value.startsWith("sha512-")) throw new Error(`Registry returned no verifiable integrity for ${spec}`)
     return value
   }
-  return { pause, readRegistry,
+  return { pause, clock, readRegistry,
     // A bare name answers 404 only when npm has no package of that name;
     // a missing version is not asked here.
     readName: (name) => {
@@ -356,13 +462,40 @@ export const registryPublisher = ({
       return output?.trim() ? JSON.parse(output) : undefined
     },
     promote: (entry, tag = entry.version.includes("-") ? "next" : "latest") => invoke(["dist-tag", "add", `${entry.name}@${entry.version}`, tag], false, undefined, trusted() ? "trusted-npm" : "npm"),
-    publish: (tarball, entry) =>
-    invoke(["publish", tarball, "--provenance", "--access", "public", "--tag", "staging", ...(trusted() ? [] : ["--no-git-checks"])], false, () => {
-      const existing = readRegistry(`${entry.name}@${entry.version}`)
-      if (existing === undefined) return false
-      if (existing !== entry.integrity) throw new Error(`Registry integrity mismatch or unavailable: ${entry.name}`)
-      return true
-    }, trusted() ? "trusted-npm" : "pnpm") }
+    publish: (tarball, entry, onStateChange, startAttempt = 0) => {
+      const pubArgs = ["publish", tarball, "--provenance", "--access", "public", "--tag", "staging", ...(trusted() ? [] : ["--no-git-checks"])]
+      const command = trusted() ? "trusted-npm" : "pnpm"
+      for (let attempt = startAttempt;; attempt++) {
+        try {
+          const opts = { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 180_000 }
+          if (command === "trusted-npm") run(process.execPath, [trustedNpm, ...pubArgs], { ...opts, env: trustedEnv })
+          else run(command, pubArgs, opts)
+          return "ok"
+        } catch (error) {
+          const diagnostic = `${error.code ?? ""}\n${error.stdout ?? ""}\n${error.stderr ?? ""}\n${error.message ?? ""}`
+          const is429 = /\b(?:ERR_PNPM_FETCH_|E)?429\b/.test(diagnostic)
+          const is5xx = /\b(?:ERR_PNPM_FETCH_|E)?5[0-9][0-9]\b/.test(diagnostic) && !is429
+          const isConn = /\b(?:ECONNRESET|ECONNREFUSED|ETIMEDOUT|ESOCKETTIMEDOUT|EAI_AGAIN|EPIPE|ENETUNREACH|EHOSTUNREACH)\b|socket hang up/i.test(diagnostic)
+          if (!is429 && !is5xx && !isConn) throw error
+          if (isConn && onStateChange) onStateChange({ state: "uncertain", attempts: attempt })
+          const existing = readRegistry(`${entry.name}@${entry.version}`)
+          if (existing === entry.integrity) return "ok"
+          if (existing !== undefined) throw new Error(`Registry integrity mismatch or unavailable: ${entry.name}`)
+          if (isConn) return "uncertain"
+          if (attempt >= retryDelays.length) throw error
+          const retryAfter = is429 ? parseRetryAfter(diagnostic, clock) : undefined
+          const baseDelay = retryDelays[attempt]
+          const minDelay = retryAfter !== undefined ? Math.max(retryAfter, baseDelay) : baseDelay
+          const delay = minDelay + Math.floor(baseDelay * random() * 0.25)
+          if (onStateChange) onStateChange({ state: "retry", retryAt: new Date(clock() + delay * 1000).toISOString(), attempts: attempt + 1 })
+          pause(delay)
+          const postSleep = readRegistry(`${entry.name}@${entry.version}`)
+          if (postSleep === entry.integrity) return "ok"
+          if (postSleep !== undefined) throw new Error(`Registry integrity mismatch or unavailable: ${entry.name}`)
+          if (onStateChange) onStateChange({ state: "pending", attempts: attempt + 1 })
+        }
+      }
+    } }
 }
 
 export const registryIntegrity = (spec) => registryPublisher().readRegistry(spec)
