@@ -319,8 +319,8 @@ const composites = {
   "Decision table": input("A health verdict and ordered rules.", choose("Match rule", "Select the first applicable response.", {
     Heal: task("Recovery", "Prepare the approved remediation."), Report: report(), Ask: ask("Request operator guidance.")
   })),
-  "Sidecar shadow": input("The live request and scoring rubric.", parallelWork("Compare models", ["Primary", "Shadow"], "Answer independently without taking external actions."),
-    task("Score", "Compare quality, latency and cost, retaining the primary answer.")),
+  "Sidecar shadow": input("Score the same input against one expected output. Use trim, tags, lower or recorded results with matching input.", parallelWork("Compare models", ["Primary", "Shadow"], "Answer independently without taking external actions."),
+    task("Score", "Compare both scores without promoting the shadow.")),
   "Session fork": input("An investigation and recorded checkpoint.", use("Fork", "Fork two independent continuations at the supplied frame."),
     parallelWork("Alternatives", ["Fix A", "Fix B"], "Develop a distinct fix starting from the inherited state."), review()),
   "Self-authoring delegation": input("An open goal and a delegation budget.", task("Author plan", "Divide the goal into two independent tasks with bounded scope and cost."),

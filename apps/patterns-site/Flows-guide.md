@@ -120,3 +120,32 @@ A connected agent uses `guide_workflow` to start the wizard, `get_studio_state` 
 ### Keyboard and Responsive
 
 All controls are keyboard-accessible. Animations respect `prefers-reduced-motion`. The layout adjusts at 960px (narrow sidebar) and 740px (vertical stack for mobile).
+
+## Engineering patterns
+
+Open **Patterns**, choose a title, then **Play**. Replace the sample JSON with your evidence. This browser runs the installed program locally. A completion receipt means the analysis finished. Read the verdict inside it before acting. Edited outlines no longer match the installed program. The TypeScript tab exports a standalone Smithers program for each original outline.
+
+| Pattern | Input and result |
+|---|---|
+| Sidecar shadow | Compare trim, lower or tags on the same text. For model or workflow comparisons supply each lane as `{"name":"model A","operation":"recorded","input":"hello","output":"Hello","tokens":8,"milliseconds":120}`. The input must match the shared input. Scores use exact equality to expected. A shadow fault leaves the primary result intact. This replay spends no model credits. |
+| Launch readiness | Supply one revision and CI, install and replay results. Missing, stale, failed, skipped and pending evidence holds the release. Public launches require 999 faster projects in a fixed set of 1,000. Cloud and paid launches also need isolation and provisioning. Paid launches require billing. Add product-specific gates with required. No publish action runs. |
+| Work overlap | Supply current and planned or active work with stable IDs. Use the same family for a coordinator and children. Exact goals or issue IDs indicate duplication. Shared contracts cross repositories. Copy notice keys to seen to suppress repeats. This returns warnings to the caller and sends no messages. |
+| Classify active projects | Use one record per stable repository ID. Supply humanDays and supported separately, plus previous for change detection. Fork status never overrides activity. Missing information is visible. No remote settings change. |
+| VibeLang dialect lab | Preview the built-in effect notation on simple, standalone three-argument Effect.Effect type aliases. Supply before and after token totals for each paired task on the same model and tokenizer, including instructions and retries. Include a holdout split. Verify equivalence independently. The result contains the proposed source, rollback lines and net savings. No files change. |
+
+### Read local GitHub evidence
+
+After building the site, run from `apps/patterns-site` with an authenticated GitHub CLI. The optional adapter only reads GitHub. It runs on the operator's machine before dispatch, outside Play. Provide trusted repository names. Keep private receipts local.
+
+```sh
+node run-catalog.mjs active-projects --github <<'JSON'
+{"days":90,"repositories":[{"repo":"smithersai/smithers","supported":true}]}
+JSON
+node run-catalog.mjs work-overlap --github <<'JSON'
+{"current":{"id":"editor","repo":"smithersai/smithers","goal":"Update editor","files":["apps/patterns-site/runtime.mjs"]},"work":[]}
+JSON
+```
+
+For launch-readiness use the same flag with repo, workflow filename, full revision and audience. It reads the exact push runs. Add independently verified install, replay and other records under checks. A successful retry still requires review. The inventory inspects up to 50 recent commits on each of at most 20 repositories and treats GitHub user attribution as a heuristic. Overlap examines the ten most recently updated PRs and the first 100 files of each. Partial coverage is flagged. Include planned work in the work array.
+
+The Lean engineering specification covers gate, isolation, notification, classification and token decision properties. It assumes decoded inputs. It does not verify provider data, compiler semantics or the entire runtime.

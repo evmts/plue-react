@@ -507,7 +507,7 @@ test("on small screens a description is inert text and cancel preserves the curr
   assert.equal(await name.inputValue(), before)
 })
 
-test("all 209 editable patterns compile into browser Smithers plans with canvas block order", async t => {
+test("all 213 editable patterns compile into browser Smithers plans with canvas block order", async t => {
   const page = await open(t)
   const checked = await page.evaluate(async () => {
     const { plan } = await import("./smithers-runtime.mjs")
@@ -523,7 +523,7 @@ test("all 209 editable patterns compile into browser Smithers plans with canvas 
       return draft.name
     })
   })
-  assert.equal(new Set(checked).size, 209)
+  assert.equal(new Set(checked).size, 213)
 })
 
 test("two human decisions in a parallel group can be answered independently and cancellation stops both", async t => {
@@ -578,7 +578,7 @@ test("pattern library pluralizes 1 result, resets search on reopen, and generate
   await page.waitForSelector("#guide", { state: "hidden" })
   await page.locator('button[data-action="guide"]:visible').first().click()
   assert.equal(await page.locator("#search").inputValue(), "")
-  assert.equal(await page.locator("#visible-count").textContent(), "209 patterns")
+  assert.equal(await page.locator("#visible-count").textContent(), "213 patterns")
   await page.locator('#guide [data-action="close"]').click()
   await page.waitForSelector("#guide", { state: "hidden" })
 
@@ -849,13 +849,13 @@ test("topic, trigger, category and search compose, copy a permalink and reset on
   await page.keyboard.press("Escape")
   await action(page, "guide")
   assert.equal(await page.inputValue("#search"), "")
-  assert.equal(await cards.count(), 209)
+  assert.equal(await cards.count(), 213)
   for (const kind of ["filter", "topic", "trigger"]) {
     assert.equal(await page.locator(`[data-${kind}=all]`).getAttribute("aria-pressed"), "true")
   }
   assert.match(await page.innerText("[data-trigger=installed]"), /Core primitives/)
   await page.click("[data-trigger=installed]")
-  assert.equal(await cards.count(), 21)
+  assert.equal(await cards.count(), 26)
   await page.click("[data-trigger=approval]")
   assert.ok(await cards.count() > 0)
   assert.equal(await cards.count(), await cards.filter({ hasText: "Approval-gated" }).count())
@@ -2789,3 +2789,26 @@ test("project evals open from the catalog and menu and display local JSON withou
     assert.equal(await page.locator("#name").inputValue(), "Pull request review")
   }
 })
+
+test("engineering patterns run from share links and download local evidence", async t => {
+  const page = await createPage(t)
+  for (const [slug, title, expected] of [
+    ["sidecar-shadow", "Sidecar shadow", "Primary retained"],
+    ["launch-readiness", "Launch readiness", "Repair and retest"],
+    ["work-overlap", "Work overlap", "Overlapping edits"],
+    ["classify-active-projects", "Classify active projects", "maintained"],
+    ["vibelang-dialect-lab", "VibeLang dialect lab", "Net tokens saved: 30"]
+  ]) {
+    await page.goto(new URL("/?pattern=" + slug, url).href)
+    await page.waitForFunction(name => document.querySelector("#name").value === name, title, { timeout: 9000 })
+    await action(page, "play")
+    await page.waitForSelector('#run-setup[data-runtime="ready"]')
+    await page.click("#start-run")
+    await page.waitForFunction(() => document.querySelector("#run-status").textContent === "Completed · This browser", null, { timeout: 9000 })
+    const [file] = await Promise.all([page.waitForEvent("download"), page.click("#save-run")])
+    const { receipt } = JSON.parse(readFileSync(await file.path(), "utf8"))
+    assert.equal(receipt.host, "browser")
+    assert.ok(receipt.result.includes(expected), title)
+  }
+})
+

@@ -524,3 +524,96 @@ test("edited TypeScript runs on Smithers, resolves actual values and stops on de
   assert.deepEqual(await run(false), { log: [question], error: "Approval declined." })
   assert.deepEqual(await run(true), { log: [question, sent], output: sent })
 })
+
+const engineering = [
+  ["Sidecar shadow", "sidecar-shadow", /Primary retained/],
+  ["Launch readiness", "launch-readiness", /Hold\nNext: install/],
+  ["Work overlap", "work-overlap", /Share context/],
+  ["Classify active projects", "active-projects", /maintained/],
+  ["VibeLang dialect lab", "vibelang-dialect", /Net tokens saved: 30/]
+]
+test("engineering patterns execute their exported TypeScript, reject malformed inputs and cancel", async () => {
+  const { definitions } = await import("./site/live-request.mjs")
+  for (const [name, id, match] of engineering) {
+    const run = await exported(name, id)
+    const { sample } = definitions.find(d => d.id === id)
+    assert.match((await run(sample)).result, match)
+    await assert.rejects(run("{}"))
+    await assert.rejects(run(sample, AbortSignal.abort()))
+  }
+})
+
+test("engineering patterns fuzz seeded decisions and adversarial evidence through the bundled engine", async () => {
+  const bytes = (await compileRuntime(false)).outputFiles[0].contents
+  const { runCatalog } = await import("data:text/javascript;base64," + Buffer.from(bytes).toString("base64"))
+  const run = async (id, data) => (await runCatalog(id, JSON.stringify(data))).result
+  let seed = 0x9e3779b9
+  const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0)
+  const bit = () => random() > 2147483647
+  for (let i = 0; i < 80; i++) {
+    const word = random().toString(36) + (bit() ? " Å" : " '+<>")
+    const fault = bit()
+    const side = await run("sidecar-shadow", { input: word, expected: word, primary: { name: "p", operation: "trim" },
+      shadow: { name: "s", operation: "recorded", input: fault ? "other" : word, output: word } })
+    assert.ok(side.startsWith("Primary retained: " + JSON.stringify(word) + "\n"))
+    assert.equal(side.includes("No comparison"), fault)
+    const faster = 997 + random() % 5
+    const checks = ["ci", "install", "replay"].map(name => ({ name, state: "passed", revision: word }))
+    const stale = bit(), failed = bit()
+    if (stale) checks[0].revision = "old"
+    if (failed) checks.push({ name: "install", state: "failed", revision: word })
+    const gate = await run("launch-readiness", { revision: word, checks, audience: "public",
+      benchmark: { revision: word, total: 1000, faster } })
+    assert.equal(gate.includes("Ready for review"), !failed && !stale && (faster === 999 || faster === 1000))
+    const current = { repo: "one", id: "a", goal: "goal", files: [word], family: "team" }
+    const family = bit(), remote = bit(), shared = bit(), closed = bit()
+    const work = [{ ...current, family: family ? "team" : "other", id: "b", owner: "agent",
+      stage: closed ? "closed" : "planned", repo: remote ? "two" : "one", goal: "different",
+      files: shared ? [word] : ["no"] }]
+    const warning = await run("work-overlap", { current, work })
+    assert.equal(warning.includes("Overlapping edits"), !family && !remote && !closed && shared)
+    if (warning.includes("Notice keys: ")) {
+      const seen = JSON.parse(warning.split("Notice keys: ")[1])
+      assert.match(await run("work-overlap", { current, work, seen }), /No new matches/)
+    }
+    const age = random() % 182
+    const project = { repo: "one", id: word, fork: bit(), supported: false }
+    assert.match(await run("active-projects", { days: 90, projects: [project] }), /uncertain/)
+    const classified = await run("active-projects", { days: 90, projects: [{ ...project, humanDays: age }] })
+    assert.equal(classified.includes("dormant"), age > 90)
+    const equivalent = bit(), setupTokens = random() % 30, after = 90 + random() % 15
+    const data = { source: "type T" + i + " = Effect.Effect<A, E, R>", model: "m", tokenizer: "t", setupTokens,
+      pairs: [{ id: "1", split: "train", before: 100, after: 80, equivalent: true },
+        { id: "2", split: "holdout", before: 100, after, equivalent }] }
+    const outcome = await run("vibelang-dialect", data)
+    assert.equal(outcome.startsWith("Review candidate"), equivalent && after < 100 && 120 - after > setupTokens)
+    const [change] = JSON.parse(outcome.split("Rollback: ")[1])
+    assert.equal(change.before, data.source)
+    assert.match(await run("vibelang-dialect", { ...data, source: change.after }), /Rollback: \[\]/)
+  }
+  await assert.rejects(run("vibelang-dialect", { source: "// an unrelated program", pairs: [], setupTokens: 0, model: "m", tokenizer: "t" }))
+  await assert.rejects(run("active-projects", { days: 90, projects: [{ id: "a", repo: "x" }, { id: "a", repo: "y" }] }))
+})
+
+
+test("read-only GitHub inputs keep exact revisions, retries, incomplete scans and human activity separate", async () => {
+  const { collectGitHub } = await import("./engineering-inputs.mjs")
+  const revision = "a".repeat(40)
+  const spec = { repo: "org/cli", revision, workflow: "ci.yml", checks: [{ name: "ci", state: "passed" }] }
+  const run = { head_sha: revision, event: "push", status: "completed", conclusion: "success", run_attempt: 2 }
+  const out = await collectGitHub("launch-readiness", spec, async () => ({
+    total_count: 2, workflow_runs: [run, { ...run, run_attempt: 1, head_sha: "old" }]
+  }))
+  assert.deepEqual(out.checks.map(c => c.state), ["pending"])
+  await assert.rejects(collectGitHub("launch-readiness", { ...spec, repo: "not/a/repo" }), /owner/)
+  const projects = await collectGitHub("active-projects", { repositories: [{ repo: spec.repo }] },
+    async path => path.includes("/commits") ? [{ author: { type: "Bot" } }] :
+      { id: 77, full_name: spec.repo, size: 1, owner: { login: "org" } })
+  assert.equal(projects.projects[0].humanDays, undefined)
+  const related = await collectGitHub("work-overlap", { current: { repo: spec.repo, files: ["a"] }, work: [{ id: "planned" }] },
+    async path => path.includes("/files") ? [{ filename: "b", previous_filename: "a" }] :
+      Array.from({ length: 11 }, (_, i) => ({ number: i + 1, title: "Rename", user: { login: "Ada" } })))
+  assert.equal(related.work.length, 11)
+  assert.equal(related.incomplete, true)
+  assert.deepEqual(related.work[1].files, ["a"])
+})

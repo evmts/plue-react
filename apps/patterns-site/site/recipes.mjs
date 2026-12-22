@@ -11,6 +11,18 @@ const draft = () => task("Draft reply", "Draft a response from the approved fact
 const extract = () => task("Extract", "Extract source-backed fields with confidence and references. Flag missing values.")
 
 export const recipes = {
+  "Launch readiness": input("Release candidate and check evidence (JSON).",
+    use("Check the candidate", "Require matching CI, install and replay evidence. Include the target audience’s extra gates."),
+    result("Release decision", "Show failed or missing checks, owners and the first repair. Never publish.")),
+  "Work overlap": input("Current task and nearby work (JSON).",
+    use("Compare scopes", "Match issue or intent, edited paths and shared interfaces. Exclude the current work family."),
+    result("Coordination notes", "Identify owners, shared context and relevant files. Suppress notices already seen.")),
+  "Classify active projects": input("Repository inventory and activity window (JSON).",
+    use("Classify repositories", "Use stable repository IDs, explicit lifecycle decisions and human activity. Missing evidence stays uncertain."),
+    result("Maintenance scope", "Show changes, reasons and ownership. Never archive a repository.")),
+  "VibeLang dialect lab": input("Effect aliases and measured token pairs (JSON).",
+    use("Plan the migration", "Identify plain Effect.Effect type aliases, preview the equivalent dialect and retain the original lines for rollback."),
+    result("Measure token impact", "Compare measured agent tokens including retries and setup. Require equivalent behavior and held-out savings.")),
   "Friday update bot": scheduled("Summarize the team's activity over the last week.", [
     together("Gather activity", {
       GitHub: use("GitHub", "Collect merged PRs and open blockers for this week."),

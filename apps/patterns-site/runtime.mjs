@@ -127,10 +127,21 @@ import { run as hedge } from "./live/hedging-first-to-succeed.ts"
 import { run as race } from "./live/race-first-to-settle.ts"
 import { run as greet } from "./live/simple-workflow.ts"
 
+import { run as runSidecarShadow } from "./live/sidecar-shadow.ts"
+import { run as runLaunchReadiness } from "./live/launch-readiness.ts"
+import { run as runWorkOverlap } from "./live/work-overlap.ts"
+import { run as runActiveProjects } from "./live/active-projects.ts"
+import { run as runVibelangDialect } from "./live/vibelang-dialect.ts"
+
 export async function runCatalog(id, input, signal) {
   const request = liveRequest(id, input)
   signal?.throwIfAborted()
   switch (request.id) {
+    case "sidecar-shadow": return runSidecarShadow(request.input, signal)
+    case "launch-readiness": return runLaunchReadiness(request.input, signal)
+    case "work-overlap": return runWorkOverlap(request.input, signal)
+    case "active-projects": return runActiveProjects(request.input, signal)
+    case "vibelang-dialect": return runVibelangDialect(request.input, signal)
     case "idempotent-side-effects": return runIdempotentSideEffects(request.input, signal)
     case "durable-memory": return runDurableMemory(request.input, signal)
     case "durable-timer": return runDurableTimer(request.input, signal)
