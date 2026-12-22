@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-541 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+542 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -207,6 +207,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **cli:** reuse compiler state between valid and invalid cache declarations ([5b79092705](https://github.com/smithersai/smithers/commit/5b7909270551449c8c7019ff848b9a7c22197945))
 - **build-cli:** keep snapshot checks from blocking parallel workers and identify failed targets ([333c37ff22](https://github.com/smithersai/smithers/commit/333c37ff223fb0000f7be3d9da631ea2070a462f))
 - **ci:** reuse warmed compilers in confined suites and replay workers, fix portable registry checks ([3e28f1a4b4](https://github.com/smithersai/smithers/commit/3e28f1a4b473f24840f2c08cc3c4ee0528db99f1))
 - **ci:** declare suite inputs and rank uncached test retries by duration ([a0f17e3255](https://github.com/smithersai/smithers/commit/a0f17e3255f7ae2e3598618eb701b329e1328fb3))
