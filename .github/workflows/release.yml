@@ -336,6 +336,11 @@ jobs:
           version: v1.8.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Cache Zig archive
+        uses: "actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830"
+        with:
+          "path": "${{ runner.temp }}/smithers-zig-0.17.1.tar.xz"
+          "key": "smithers-zig-v1-${{ runner.os }}-${{ runner.arch }}-0.17.1"
       - name: Install Zig
         run: |
           case "$(uname -s)-$(uname -m)" in
@@ -345,11 +350,14 @@ jobs:
             Darwin-arm64) archive=zig-aarch64-macos-0.17.1 sum=75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d ;;
             *) exit 0 ;;
           esac
-          curl --fail --silent --show-error --location --retry 3 -o "$RUNNER_TEMP/$archive.tar.xz" "https://ziglang.org/download/0.17.1/$archive.tar.xz"
-          echo "$sum  $RUNNER_TEMP/$archive.tar.xz" | shasum -a 256 -c - > /dev/null
-          tar -xJf "$RUNNER_TEMP/$archive.tar.xz" -C "$RUNNER_TEMP"
+          file="$RUNNER_TEMP/smithers-zig-0.17.1.tar.xz"
+          verify_archive() { echo "$sum  $file" | shasum -a 256 -c - > /dev/null; }
+          if [[ ! -f "$file" ]] || ! verify_archive; then
+            curl --fail --silent --show-error --location --retry 3 -o "$file" "https://ziglang.org/download/0.17.1/$archive.tar.xz"
+            verify_archive
+          fi
+          tar -xJf "$file" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/$archive" >> "$GITHUB_PATH"
-          
         shell: bash
       - name: Enable the containerd image store
         run: |
