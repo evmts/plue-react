@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-529 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+530 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -203,6 +203,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **engine-store:** declare scripts and CommonJS inputs for confined matrix tests ([1611d054d3](https://github.com/smithersai/smithers/commit/1611d054d3b6fcf7b69ea845457afe4de20ddc63))
 - **build:** resolve per-file import metadata locally during CI planning ([35a160e268](https://github.com/smithersai/smithers/commit/35a160e268f561950127b7298bf1b5d191bf575d))
 - **ci:** reuse compiled code across CLI fixtures while preserving coverage ([f10e30166e](https://github.com/smithersai/smithers/commit/f10e30166e292d516faeee690bc04625a19a635e))
 - **ci:** avoid retrying deterministic failure fixtures ([e3ce4cc6aa](https://github.com/smithersai/smithers/commit/e3ce4cc6aa3e55701ec64b0c8f7d4928f4305847))
