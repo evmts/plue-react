@@ -414,22 +414,27 @@ describe("ci conformance", () => {
     const ci = readCi()
     const shards = Object.entries(ci.jobs).filter(([id]) => /^packages(?:-\d+)?$/.test(id))
     assert.equal(shards.length, 9)
-    for (const [, job] of shards) {
-    assert.deepEqual(job.strategy, {
-      "fail-fast": false,
-      matrix: {
-        os: ["ubuntu-latest", "macos-latest", "windows-latest"],
-        include: [
-          { os: "ubuntu-latest", advisory: false },
-          { os: "macos-latest", advisory: true },
-          { os: "windows-latest", advisory: true }
-        ]
-      }
-    })
-    assert.equal(job["runs-on"], "${{ matrix.os }}")
-    assert.equal(job["timeout-minutes"], 60)
-    assert.equal(job["continue-on-error"], "${{ matrix.advisory }}")
-    assert.equal(job.steps.filter((step) => step.name === "Package test targets").length, 1)
+    const slowTargets = ["//packages/ci:testReplay", "//packages/ci:testCli", "//packages/smithers/build/build-cli:*"]
+    for (const [id, job] of shards) {
+      assert.deepEqual(job.strategy, {
+        "fail-fast": false,
+        matrix: {
+          os: ["ubuntu-latest", "macos-latest", "windows-latest"],
+          include: [
+            { os: "ubuntu-latest", advisory: false },
+            { os: "macos-latest", advisory: true },
+            { os: "windows-latest", advisory: true }
+          ]
+        }
+      })
+      assert.equal(job["runs-on"], "${{ matrix.os }}")
+      assert.equal(job["continue-on-error"], "${{ matrix.advisory }}")
+      const steps = job.steps.filter((step) => step.name === "Package test targets")
+      assert.equal(steps.length, 1, id)
+      const command = steps[0]!.run
+      assert.ok(command, id)
+      const slow = slowTargets.some((target) => command.includes(`'${target}'`))
+      assert.equal(job["timeout-minutes"], slow ? 90 : 60, id)
     }
     assert.ok(!Object.hasOwn(ci.jobs, "node-macos"))
     assert.ok(!Object.hasOwn(ci.jobs, "node-windows"))
