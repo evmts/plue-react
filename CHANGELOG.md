@@ -37,7 +37,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-451 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+453 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -80,6 +80,8 @@ a sanitized failure message when one is available.
 
 ### 🐛 Bug fixes
 
+- **agent:** report incomplete token totals as unknown and verify monitor decisions ([befa12fbfc](https://github.com/smithersai/smithers/commit/befa12fbfca455f58366502ebd3b89218b0ab5ff))
+- **release:** checkpoint npm uploads and reconcile retries after interruption ([f8772543f6](https://github.com/smithersai/smithers/commit/f8772543f6effc19bc572c81a50472a93d43ea3a))
 - **site:** verify tagged and exact npm manifests before updating install commands ([c69c4347df](https://github.com/smithersai/smithers/commit/c69c4347df331c70d223a575af2b193bd2a97c0b))
 - **flows:** let the registry pin and load Advanced Setup ([4d5ab33141](https://github.com/smithersai/smithers/commit/4d5ab331416fe985e76ef8a6451250c96117ec29))
 - **flow:** record the reviewed SharedCache API in the declaration baseline ([ed78d6b5e2](https://github.com/smithersai/smithers/commit/ed78d6b5e20044cd20445529b680f7dcd26ad918))
