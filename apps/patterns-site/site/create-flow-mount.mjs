@@ -94,7 +94,10 @@ export function mountCreateFlow(studio, options) {
       lastNode = walkStep
     }
     if (error) remaining = Infinity
-    const focus = root.contains(document.activeElement) && document.activeElement.dataset.cfwAction
+    const focused = root.contains(document.activeElement) ? document.activeElement : null
+    const key = focused?.getAttributeNames().find(name => name.startsWith("data-cfw-"))
+    const selector = key && '[' + key + '="' + CSS.escape(focused.getAttribute(key)) + '"]'
+    const index = selector && Array.from(root.querySelectorAll(selector)).indexOf(focused)
     const scroll = root.querySelector(".cfw-run")?.scrollTop || 0
     const active = stage >= Stage.build
     const display = active ? draftFlow : state.preview
@@ -127,14 +130,16 @@ export function mountCreateFlow(studio, options) {
       '<div class="cfw-graph-scene" style="width:' + width + 'px;height:' + height + 'px">' + scene + '</div>'
     const next = '<section class="cfw-canvas">' + bar + '<div class="cfw-board"><div class="cfw-canvas-caption">' +
       renderCanvasCaption(state) + '</div>' + body + tour + '</div></section>'
-    const openField = editing && root.querySelector(".cfw-edit")
-    const field = openField && document.activeElement
     const unchanged = prev && root.dataset.stage === String(stage)
     root.dataset.stage = stage
     root.classList.toggle("cfw-waiting", stage === Stage.describe || !agentStatus.connected)
     root.classList.toggle("cfw-active", stage > 0 && agentStatus.connected)
     const describing = document.activeElement?.matches?.("#create-flow .cfw-request")
-    root.innerHTML = sidebar + next
+    // Keep an open native edit dialog (including selection and unsaved input)
+    // mounted while a check or an agent update redraws the rest of the creator.
+    root.querySelector(".cfw-sidebar")?.remove()
+    root.querySelector(".cfw-canvas")?.remove()
+    root.insertAdjacentHTML("afterbegin", sidebar + next)
     const request = root.querySelector(".cfw-request")
     if (request) {
       request.value = typed
@@ -145,7 +150,6 @@ export function mountCreateFlow(studio, options) {
     if (agentStatus.connected) {
       root.querySelector(".cfw-agent").insertAdjacentHTML("beforeend", action("takeover", options.paused() ? "Resume agent" : "Pause agent"))
     }
-    if (openField) root.querySelector(".cfw-board").append(openField)
     const run = root.querySelector(".cfw-run")
     if (unchanged) {
       run.scrollTop = scroll
@@ -153,8 +157,6 @@ export function mountCreateFlow(studio, options) {
     } else {
       run.scrollTop = Math.max(0, (root.querySelector(".cfw-here")?.offsetTop || 0) - 14)
     }
-    if (focus) root.querySelector('[data-cfw-action="' + CSS.escape(focus) + '"]')?.focus({ preventScroll: true })
-    if (openField) field?.focus({ preventScroll: true })
     if (stage === Stage.choose) root.querySelectorAll(".node").forEach(node => { node.disabled = true })
     if (!active) {
       try { sessionStorage.removeItem(resumeKey) } catch {}
@@ -162,6 +164,12 @@ export function mountCreateFlow(studio, options) {
       try { sessionStorage.setItem(resumeKey, JSON.stringify({ request: state.request, draft: draftFlow, target: state.proposed })) } catch {}
     }
     fit()
+    if (focused && !editing && !describing) {
+      const previous = unchanged && selector && root.querySelectorAll(selector)[index]
+      const target = previous && !previous.disabled ? previous : root.querySelector(".cfw-here .cfw-step")
+      target?.focus({ preventScroll: true })
+      target?.scrollIntoView({ block: "nearest", inline: "nearest" })
+    }
     options.getMcpBridge()?.notifyState()
   }
   function fit() {
@@ -181,13 +189,28 @@ export function mountCreateFlow(studio, options) {
     const step = nodes(state.draftFlow)[index]
     editing = { index, revision: state.checks.revision }
     pause()
+    const dialog = document.createElement("dialog")
+    dialog.className = "cfw-edit"
+    dialog.setAttribute("aria-label", "Edit step")
     const form = document.createElement("form")
-    form.className = "cfw-edit"
     form.innerHTML = '<label>Step name<input name="title" required maxlength="80" value="' + esc(step.name) + '"></label>' +
       '<label>Instructions<textarea name="instructions" rows="4">' + esc(step.text || "") + '</textarea></label>' +
       '<div>' + action("cancel", "Cancel") + '<button type="submit" class="cfw-primary">Save changes</button></div><p role="alert"></p>'
-    root.querySelector(".cfw-board").append(form)
-    form.querySelector("input").focus()
+    const finish = () => {
+      editing = null
+      dialog.close()
+      dialog.remove()
+      root.querySelector('[data-cfw-node-id="' + index + '"]')?.focus()
+    }
+    dialog.oncancel = e => {
+      e.preventDefault()
+      finish()
+      render(read())
+    }
+    form.querySelector('[data-cfw-action="cancel"]').onclick = dialog.oncancel
+    dialog.append(form)
+    root.append(dialog)
+    dialog.showModal()
     form.onsubmit = e => {
       e.preventDefault()
       if (!editing) return
@@ -200,7 +223,7 @@ export function mountCreateFlow(studio, options) {
         target.name = name
         target.text = form.elements.instructions.value
         const valid = readDraft(JSON.stringify(flow))
-        editing = null
+        finish()
         if (JSON.stringify(valid) === JSON.stringify(read().draftFlow)) render(read())
         else options.edit(valid)
       } catch (e) { form.querySelector("p").textContent = e.message }
@@ -223,7 +246,6 @@ export function mountCreateFlow(studio, options) {
     const btn = e.target.closest("button")
     if (!btn) return
     const { cfwAction:a, cfwChoose, cfwRef, cfwGo, cfwNodeId: node } = btn.dataset
-    if (a === "cancel") { e.preventDefault(); editing = null; render(read()); return }
     if (a === "close") return close()
     if (editing) return
     if (node !== undefined) return edit(Number(node))
@@ -284,7 +306,8 @@ export function mountCreateFlow(studio, options) {
     observer.observe(root)
     document.addEventListener("visibilitychange",pause)
     const start = root.querySelector(".cfw-request") ?? root.querySelector(".cfw-close")
-    start?.focus({ preventScroll: true })
+    start?.focus()
+    start?.scrollIntoView({ block: "nearest" })
   }
   function close() {
     if (!wizard) return

@@ -955,10 +955,7 @@ document.addEventListener("focusout", ({target: el}) => {
 
 document.addEventListener("keydown", event => {
   if (createFlow?.isActive() && !$("dialog[open]")) {
-    if (event.key === "Escape") {
-      if (createFlow.isEditing()) $(".cfw-edit [data-cfw-action=cancel]").click()
-      else createFlow.close()
-    }
+    if (event.key === "Escape") createFlow.close()
     return
   }
   if ($("dialog[open]")) return

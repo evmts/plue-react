@@ -802,10 +802,16 @@ body:has(#create-flow:not([hidden])) #top [data-action=connect] {
 .cfw-root { flex:1; min-height:0 }
 .cfw-ref-diagram { display:flex; align-items:center; justify-content:center; gap:10px }
 .cfw-edit,.cfw-floating {
-  position:absolute; z-index:8; top:50%; left:50%; transform:translate(-50%,-50%);
+  position:fixed; left:50%;
   width:min(380px,92%); padding:22px; display:grid; gap:16px; color:light-dark(#212923, #e3efe7);
   border-radius:16px; border:1px solid light-dark(#cdd1c6, #52655b); background:light-dark(#fffefa, #222e27);
   box-shadow:0 18px 48px light-dark(#20382840, #0005);
+}
+.cfw-edit { inset:0; margin:auto; max-height:calc(100dvh - 16px); overflow-y:auto }
+.cfw-edit form { display:grid; gap:16px; min-width:0 }
+@media (max-height:600px) {
+  .cfw-edit { padding:12px }
+  .cfw-edit form { gap:10px }
 }
 .cfw-edit label { display:grid; gap:8px; font-weight:600 }
 .cfw-edit input,.cfw-edit textarea,.cfw-floating button {
@@ -815,7 +821,7 @@ body:has(#create-flow:not([hidden])) #top [data-action=connect] {
 .cfw-edit div { display:flex; gap:10px; justify-content:flex-end }
 .cfw-edit [role=alert]:empty { display:none }
 .cfw-root [role=alert],.cfw-log-err { color:light-dark(#a43b31, #ffaaa3) }
-.cfw-floating { position:fixed; top:auto; bottom:20px; transform:translateX(-50%); z-index:50 }
+.cfw-floating { z-index:8; top:auto; bottom:20px; transform:translateX(-50%); z-index:50 }
 .cfw-floating button:hover { border-color:light-dark(#208362, #95daad) }
 .cfw-hint,.cfw-time { color:var(--cfw-mute); font-size:12px }
 .cfw-log small { overflow-wrap:anywhere; white-space:normal }
@@ -867,9 +873,4 @@ body:has(#create-flow:not([hidden])) #top [data-action=connect] {
     position:relative; order:2; flex:none; margin:0 auto; left:0; top:0 !important; transform:none !important;
   }
   .cfw-ref-grid { position:static; overflow:visible; padding:0 }
-  /* Center the form over the canvas column, whatever the scroll position. */
-  .cfw-edit {
-    position:fixed; left:calc(50% + clamp(350px,30vw,440px) / 2); max-height:calc(100dvh - 16px); overflow-y:auto;
-    padding:16px; gap:12px;
-  }
 }
