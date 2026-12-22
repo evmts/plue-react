@@ -528,12 +528,14 @@ export const actions = {
   installTool: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c", // v2.91.2 supports 7z on Windows without unzip
   setupGo: "actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff", // v5
   foundryToolchain: "foundry-rs/foundry-toolchain@908c540300062bd5a7e473851cdb4282204cee09", // v1
-  cache: "actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830", // v4.3.0
   rustCache: "Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6", // v2
   uploadArtifact: "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02", // v4
   nixInstallerDeterminate: "DeterminateSystems/nix-installer-action@e50d5f73bfe71c2dd0aa4218de8f4afa59f8f81d", // v16
   nixInstallerCachix: "cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24" // v31
 } as const
+
+// Toolchain implementation detail. Keep the public action catalog stable.
+const zigArchiveCache = "actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830" // v4.3.0
 
 /**
  * Immutable image manifests for the actionlint releases accepted above.
@@ -1040,7 +1042,7 @@ export const toolchainSteps = (attrs: Attrs, job: Job): ReadonlyArray<RenderedSt
     const file = `smithers-zig-${release}.tar.xz`
     steps.push({
       name: "Cache Zig archive",
-      uses: actions.cache,
+      uses: zigArchiveCache,
       with: {
         path: `\${{ runner.temp }}/${file}`,
         key: `smithers-zig-v1-\${{ runner.os }}-\${{ runner.arch }}-${release}`
