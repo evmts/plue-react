@@ -2216,7 +2216,7 @@ describe("system packages", () => {
     }
   })
 
-  it("installs a declared Zig from its own archive, checked against Zig's sum, and nothing where none is declared", () => {
+  it("installs a declared Zig from its own archive, checked against Zig's sum, and nothing where none is declared", async () => {
     const job = (zig: boolean) =>
       render({
         ...goldenAttrs,
@@ -2243,6 +2243,43 @@ describe("system packages", () => {
     expect(rendered).toContain("shasum -a 256 -c -")
     expect(rendered).toContain("echo \"$RUNNER_TEMP/$archive\" >> \"$GITHUB_PATH\"")
     expect(job(false)).not.toContain("Install Zig")
+    expect(job(false)).not.toContain("Cache Zig archive")
+    expect(rendered).toContain("actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830")
+    expect(rendered).toContain("${{ runner.temp }}/smithers-zig-0.17.1.tar.xz")
+    expect(rendered).toContain("smithers-zig-v1-${{ runner.os }}-${{ runner.arch }}-0.17.1")
+    const steps = parseWorkflow(rendered).jobs.find((item) => item.id === "zig")!.steps
+    const install = steps.findIndex((step) => step.name === "Install Zig")
+    expect(steps[install - 1]!.name).toBe("Cache Zig archive")
+    const directory = await Fs.mkdtemp(NodePath.join(tmpdir(), "zig archive "))
+    try {
+      // Run the generated shell offline. A rejected download must never reach tar.
+      const script = [
+        "uname() { if [[ \"$1\" = -s ]]; then echo Linux; else echo x86_64; fi; }",
+        "curl() { echo download; echo \"$PAYLOAD\" > \"$file\"; }",
+        "shasum() { read -r digest path; [[ \"$path\" = \"$file\" && \"$(cat \"$file\")\" = verified ]]; }",
+        "tar() { echo extract; }",
+        steps[install]!.run!
+      ].join("\n")
+      const run = (payload: string) =>
+        spawnSync("bash", ["-e", "-c", script], {
+          env: {
+            ...process.env,
+            RUNNER_TEMP: directory,
+            GITHUB_PATH: NodePath.join(directory, "path"),
+            PAYLOAD: payload
+          },
+          encoding: "utf8"
+        })
+      expect(run("verified")).toMatchObject({ status: 0, stdout: "download\nextract\n" })
+      expect(run("unused")).toMatchObject({ status: 0, stdout: "extract\n" })
+      const archive = NodePath.join(directory, "smithers-zig-0.17.1.tar.xz")
+      await Fs.writeFile(archive, "corrupt")
+      expect(run("verified")).toMatchObject({ status: 0, stdout: "download\nextract\n" })
+      await Fs.writeFile(archive, "corrupt")
+      expect(run("invalid")).toMatchObject({ status: 1, stdout: "download\n" })
+    } finally {
+      await Fs.rm(directory, { recursive: true, force: true })
+    }
   })
 
   it("provisions sshd privilege separation only for a declared SSH server", () => {

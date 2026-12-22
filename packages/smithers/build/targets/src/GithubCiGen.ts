@@ -528,6 +528,7 @@ export const actions = {
   installTool: "taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c", // v2.91.2 supports 7z on Windows without unzip
   setupGo: "actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff", // v5
   foundryToolchain: "foundry-rs/foundry-toolchain@908c540300062bd5a7e473851cdb4282204cee09", // v1
+  cache: "actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830", // v4.3.0
   rustCache: "Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6", // v2
   uploadArtifact: "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02", // v4
   nixInstallerDeterminate: "DeterminateSystems/nix-installer-action@e50d5f73bfe71c2dd0aa4218de8f4afa59f8f81d", // v16
@@ -1033,10 +1034,18 @@ export const toolchainSteps = (attrs: Attrs, job: Job): ReadonlyArray<RenderedSt
     })
   }
   if (needs.zig !== undefined) {
-    // Zig's own archive, checked against the sum Zig publishes, rather than an action: a pinned release is a
-    // download and a checksum. The step runs under bash everywhere and installs nothing on a runner Zig ships no
-    // archive for here (Windows).
+    // Share only the compressed archive. The platform-specific checksum is
+    // authoritative even on a cache hit. Unsupported hosts install nothing.
     const release = needs.zig.release
+    const file = `smithers-zig-${release}.tar.xz`
+    steps.push({
+      name: "Cache Zig archive",
+      uses: actions.cache,
+      with: {
+        path: `\${{ runner.temp }}/${file}`,
+        key: `smithers-zig-v1-\${{ runner.os }}-\${{ runner.arch }}-${release}`
+      }
+    })
     steps.push({
       name: "Install Zig",
       shell: "bash",
@@ -1047,10 +1056,14 @@ export const toolchainSteps = (attrs: Attrs, job: Job): ReadonlyArray<RenderedSt
         ),
         "  *) exit 0 ;;",
         "esac",
-        `curl --fail --silent --show-error --location --retry 3 -o "$RUNNER_TEMP/$archive.tar.xz" ` +
+        `file="$RUNNER_TEMP/${file}"`,
+        `verify_archive() { echo "$sum  $file" | shasum -a 256 -c - > /dev/null; }`,
+        `if [[ ! -f "$file" ]] || ! verify_archive; then`,
+        `  curl --fail --silent --show-error --location --retry 3 -o "$file" ` +
         `"https://ziglang.org/download/${release}/$archive.tar.xz"`,
-        `echo "$sum  $RUNNER_TEMP/$archive.tar.xz" | shasum -a 256 -c - > /dev/null`,
-        `tar -xJf "$RUNNER_TEMP/$archive.tar.xz" -C "$RUNNER_TEMP"`,
+        `  verify_archive`,
+        `fi`,
+        `tar -xJf "$file" -C "$RUNNER_TEMP"`,
         `echo "$RUNNER_TEMP/$archive" >> "$GITHUB_PATH"`
       ].join("\n")
     })
