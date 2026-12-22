@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { describe as suite, test } from "node:test"
+import { before, describe as suite, test } from "node:test"
 import {
   createDecision,
   findReferences,
@@ -17,6 +17,7 @@ import {
   renderTour,
   generateDraft
 } from "./site/create-flow.mjs"
+import { rehearse, dryRunFailure } from "./site/create-flow-mount.mjs"
 import { block, readDraft, templates, walk } from "./site/flow.mjs"
 
 // ── Decision tool ───────────────────────────────────────────
@@ -582,6 +583,82 @@ test("agent decisions require valid defaults and distinct alternatives, and paus
   assert.equal(await result, 0)
   assert.equal(w.state.choiceResult.label, "One")
   w.destroy()
+})
+
+suite("dry run", () => {
+  before(async () => { await (await import("./build.mjs")).bundle() })
+
+  const draft = (...steps) => readDraft(JSON.stringify({ name: "Test", trigger: block("manual", "Start"), steps }))
+  const agent = (name = "Summarize") => block("agent", name, { text: "Summarize the input" })
+  const check = flow => rehearse(flow, new AbortController().signal)
+
+  test("the real engine reports a passed path", async () => {
+    assert.deepEqual(await check(draft(agent())), { passed: true, notes: "Sample path passed" })
+  })
+
+  test("the real engine stops at an approval or a tool without passing", async () => {
+    for (const step of [
+      block("approve", "Sign off", { text: "Approve?" }),
+      block("tool", "Post digest", { text: "Post it", role: "Slack" })
+    ]) {
+      assert.deepEqual(await check(draft(agent(), step, agent("Later"))),
+        { partial: true, notes: "Needs manual input at “" + step.name + "”" })
+    }
+  })
+
+  test("the real engine's action limit is a failure", async () => {
+    let step = agent()
+    for (let i = 0; i < 3; i++) step = block("repeat", "Loop " + i, { text: "Done?", limit: "20", lists: [[step]] })
+    const result = await check(draft(step))
+    assert.equal(result.passed, false)
+    assert.match(result.notes, /more than 512 actions/)
+  })
+
+  test("a stop message alone cannot certify a checkpoint or mask a concurrent failure", () => {
+    const waiting = { name: "Approval" }
+    const failed = { passed: false, notes: "The dry run could not finish" }
+    for (const error of ["Manual checkpoint", new TypeError("private"), undefined, "This run expands to more than 512 actions. private"]) {
+      assert.deepEqual(dryRunFailure(error), failed)
+    }
+    assert.deepEqual(dryRunFailure("private", waiting), failed)
+    assert.deepEqual(dryRunFailure("Manual checkpoint", waiting, { name: "Join" }),
+      { passed: false, notes: "Failed at “Join”" })
+  })
+
+  test("export waits for the dry run, stays blocked on failure and allows a manual checkpoint", async () => {
+    let settle, exported = 0
+    const w = createWizard({
+      verify: () => new Promise((resolve, reject) => { settle = { resolve, reject } }),
+      onExport() { exported++ }
+    })
+    const settled = () => new Promise(resolve => setImmediate(resolve))
+    const blocked = () => renderFooter(w.state).includes("disabled")
+    w.setDraft(templates.review())
+    while (w.stage !== Stage.review) w.tourNext()
+    await settled()
+    assert.ok(blocked())
+    assert.match(renderSidebar(w.state), /when the dry run finishes/)
+    w.advance()
+    settle.reject("token=secret")
+    await settled()
+    assert.ok(blocked())
+    const failed = renderSidebar(w.state)
+    assert.doesNotMatch(failed, /secret|Export when ready/)
+    assert.match(failed, /Fix the failed check/)
+    assert.match(failed, /data-cfw-action="recheck"/)
+    w.advance()
+    assert.equal(exported, 0)
+    w.recheck()
+    await settled()
+    settle.resolve({ partial: true, notes: "Needs manual input at “Sign off”" })
+    await settled()
+    assert.ok(!blocked())
+    assert.match(renderSidebar(w.state), /Later steps were not run\. Export when ready/)
+    assert.equal(w.state.checks.review.passed, false)
+    w.advance()
+    assert.equal(exported, 1)
+    w.destroy()
+  })
 })
 
 test("an unrelated word does not produce a spurious choice", () => {

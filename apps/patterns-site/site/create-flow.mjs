@@ -159,6 +159,17 @@ export function checkDraft(flow, revision, agentConnected = false) {
   }
 }
 
+const exportBlocked = checks => !!checks &&
+  (!checks.tests.passed || checks.execution?.passed === false || !!checks.execution?.pending)
+
+function exportNote(checks) {
+  if (exportBlocked(checks)) return checks.execution?.pending
+    ? "Export is available when the dry run finishes."
+    : "Fix the failed check before you export."
+  if (checks?.execution?.partial) return "The dry run stopped for manual input. Later steps were not run. Export when ready."
+  return "Export when ready."
+}
+
 // ── Stale guard ─────────────────────────────────────────────
 export function staleGuard() {
   let rev = 0
@@ -266,7 +277,7 @@ function stageContent(state) {
   // review
   let html = "<h2>Review the draft</h2><p>Edit any step to test it again.</p>"
   html += checksHtml(checks)
-  html += `<p>The draft is private. Export when ready.</p>`
+  html += `<p>The draft is private. ${exportNote(checks)}</p>`
   return html
 }
 
@@ -277,7 +288,12 @@ function checksHtml(checks) {
     const testIcon = checks.tests.passed ? icon("check", 16) : icon("close", 16)
     const testLabel = checks.tests.passed ? checks.tests.count + " passed" : checks.tests.errors.length + " issue(s)"
     html += `<div class="cfw-log${checks.tests.passed ? "" : " cfw-log-err"}">${testIcon}Tests<small>${testLabel}</small></div>`
-    if (checks.execution) html += '<div class="cfw-log">Dry run<small>' + esc(checks.execution.notes || "Running…") + '</small></div>'
+    if (checks.execution) {
+      const { passed, partial, notes } = checks.execution
+      const mark = passed ? "check" : partial ? "manual" : passed === false ? "close" : ""
+      html += `<div class="cfw-log${mark === "close" ? " cfw-log-err" : ""}">${mark && icon(mark, 16)}Dry run<small>${esc(notes || "Running…")}</small></div>`
+      if (mark === "close") html += '<button type="button" class="cfw-compact" data-cfw-action="recheck">Retry checks</button>'
+    }
     if (checks.analysis) html += '<div class="cfw-log">Plan review<small>' + esc(checks.analysis.notes || "Checking…") + '</small></div>'
     const reviewIcon = checks.review.pending ? '<i class="cfw-spin"></i>' : (checks.review.passed ? icon("check", 16) : icon("close", 16))
     html += `<div class="cfw-log${checks.review.pending || checks.review.passed ? "" : " cfw-log-err"}">${reviewIcon}Agent review<small>${esc(checks.review.notes || "Pending")}</small></div>`
@@ -300,7 +316,7 @@ export function renderFooter(state) {
     ? '<small>Continue in your connected chat</small>'
     : '<button class="cfw-outline" data-cfw-action="connect">Connect MCP</button><span class="cfw-sp"></span>' +
       `<button class="cfw-primary" data-cfw-action="describe">Next${icon("arrow", 16)}</button>`
-  const disabled = stage === 0 && !request?.trim() || stage === Stage.review && state.checks && (!state.checks.tests.passed || state.checks.execution?.passed === false || state.checks.execution?.pending)
+  const disabled = stage === 0 && !request?.trim() || stage === Stage.review && exportBlocked(state.checks)
   const label = stage === Stage.review ? "Export draft" : "Next"
   html += `<button class="cfw-primary" data-cfw-action="advance"${disabled ? " disabled" : ""}>${label}${icon("arrow", 16)}</button>`
   return html
@@ -426,7 +442,7 @@ export function createWizard(options = {}) {
     // Run against an isolated copy. The review and rehearsal may finish in either order.
     Promise.resolve().then(() => options.verify(snapshot)).then(
       result => complete(result),
-      reason => complete({ passed: false, notes: reason.message || "Rehearsal failed." })
+      () => complete({ passed: false, notes: "The dry run could not start" })
     )
     function complete(result) {
       if (disposed || guard.isStale(rev) || !checks) return
@@ -529,7 +545,7 @@ export function createWizard(options = {}) {
     advance() {
       if (decision) return decision.choose(decision.recommended)
       if (stage === Stage.describe && !request) return
-      if (stage === Stage.review) return onExport?.(draftFlow)
+      if (stage === Stage.review) return exportBlocked(checks) ? undefined : onExport?.(draftFlow)
       go(stage + 1)
     },
     back() { if (stage > 0) go(stage === Stage.build && !refs.length ? Stage.search : stage - 1) },

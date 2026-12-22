@@ -3,6 +3,7 @@
 import assert from "node:assert/strict"
 import { after, before, test } from "node:test"
 import { chromium } from "playwright"
+import { block } from "./site/flow.mjs"
 import { startStudioWithMcp, callTool } from "./tour/studio-host.mjs"
 
 let host, browser
@@ -16,8 +17,8 @@ after(async () => {
   await host?.close()
 })
 
-async function openPage(t, width = 1400) {
-  const page = await browser.newPage({ viewport: { width, height: 880 } })
+async function openPage(t, { width = 1400, height = 880, welcome = false } = {}) {
+  const page = await browser.newPage({ viewport: { width, height } })
   const errors = []
   page.setDefaultTimeout(12000)
   page.on("pageerror", e => errors.push(e.message))
@@ -26,10 +27,34 @@ async function openPage(t, width = 1400) {
     await page.close()
     assert.deepEqual(errors, [])
   })
-  await page.addInitScript(() => localStorage.setItem("smithers.flows.welcome.v1", "seen"))
+  if (!welcome) await page.addInitScript(() => localStorage.setItem("smithers.flows.welcome.v1", "seen"))
   await page.goto(host.url)
   await page.waitForSelector("#world .node")
   return page
+}
+
+// Dismiss the welcome dialog, type the field's own example and build it by hand on a phone.
+async function reviewExample(page) {
+  await page.locator("#popup[open]").waitFor()
+  await page.keyboard.press("Escape")
+  await page.locator("#popup[open]").waitFor({ state: "detached" })
+  await page.locator('[data-action="create-flow"]').click()
+  const request = page.locator(".cfw-request")
+  const example = await request.getAttribute("placeholder")
+  assert.equal(example, "Every Friday at 9am UTC, review open issues, then ask for approval, then write a team digest.")
+  await request.fill(example)
+  await page.locator('[data-cfw-action="describe"]').click()
+  await page.locator('#create-flow[data-stage="1"] [data-cfw-action="advance"]').click()
+  await page.locator(".cfw-choice", { hasText: "Build from scratch" }).click()
+  await page.locator('#create-flow[data-stage="3"]').waitFor()
+  await finishTour(page)
+}
+
+async function finishTour(page) {
+  const steps = await page.locator("#create-flow [data-cfw-node-id]").count()
+  for (let i = 0; i <= steps && await page.locator("#create-flow").getAttribute("data-stage") === "3"; i++) {
+    await page.locator('[data-cfw-action="tour-next"]').click()
+  }
 }
 
 async function connectAgent(page) {
@@ -188,6 +213,46 @@ test("disconnected case: wizard opens without agent, shows manual state", async 
   assert.match(await page.locator(".cfw-footer").textContent(), /Export draft/)
 
   await page.locator('[data-cfw-action="close"]').click()
+})
+
+test("the example request stops at its approval in the dry run and exports without an agent", async t => {
+  const page = await openPage(t, { width: 390, height: 844, welcome: true })
+  await reviewExample(page)
+  const row = name => page.locator(".cfw-checks .cfw-log", { hasText: name })
+  await row("Dry run").getByText("Needs manual input at “Human approval”").waitFor()
+  assert.doesNotMatch(await row("Dry run").getAttribute("class"), /cfw-log-err/)
+  assert.match(await page.locator(".cfw-body").textContent(), /Later steps were not run\. Export when ready/)
+  assert.match(await row("Agent review").textContent(), /Connect for review/)
+  await page.getByRole("button", { name: "Export draft" }).click()
+  await page.locator("#popup.preview").waitFor()
+})
+
+test("an oversized dry run blocks export even after rechecking", async t => {
+  const page = await openPage(t)
+  const token = await connectAgent(page)
+  await callTool(host.url, "get_studio_state", {}, { token })
+  let step = block("agent", "Summarize", { text: "Summarize the input" })
+  for (let i = 0; i < 3; i++) step = block("repeat", "Loop " + i, { text: "Done?", limit: "20", lists: [[step]] })
+  const flow = { name: "Nested loops", trigger: block("manual", "Start"), steps: [step] }
+  const result = await callTool(host.url, "guide_workflow", { request: "Nested loops", flow }, { token })
+  assert.equal(result.isError, false)
+  await page.locator('[data-cfw-action="toggle-auto"]').first().click()
+  await page.locator('[data-cfw-action="advance"]').click()
+  if (await page.locator('[data-cfw-choose="2"]').isVisible()) await page.locator('[data-cfw-choose="2"]').click()
+  await page.locator('#create-flow[data-stage="3"]').waitFor()
+  await finishTour(page)
+  const failure = page.locator(".cfw-checks .cfw-log-err", { hasText: "more than 512 actions" })
+  const exportButton = page.getByRole("button", { name: "Export draft" })
+  await failure.waitFor()
+  const text = await page.locator(".cfw-body").textContent()
+  assert.match(text, /Fix the failed check before you export/)
+  assert.doesNotMatch(text, /Export when ready/)
+  assert.ok(await exportButton.isDisabled())
+  const version = await page.locator(".cfw-checks b").textContent()
+  await page.getByRole("button", { name: "Retry checks" }).click()
+  await page.waitForFunction(old => document.querySelector(".cfw-checks b").textContent !== old, version)
+  await failure.waitFor()
+  assert.ok(await exportButton.isDisabled())
 })
 
 test("editable node click via .cfw-board [data-cfw-node-id=\"1\"]", async t => {

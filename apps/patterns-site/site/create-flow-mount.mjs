@@ -4,25 +4,41 @@ import { draw } from "./canvas.mjs"
 import { icon, esc } from "./icons.mjs"
 import { play } from "./run.mjs"
 
+const actionLimit = "This run expands to more than 512 actions. Reduce the repeat limits or run a smaller section."
+
+// The engine can return the step failure as a string. Only a checkpoint we
+// reached ourselves can count as a partial run. Never echo arbitrary errors.
+export function dryRunFailure(error, waiting, failed) {
+  const message = typeof error === "string" ? error : error?.message
+  if (waiting && !failed && message === "Manual checkpoint") {
+    return { partial: true, notes: "Needs manual input at “" + waiting.name + "”" }
+  }
+  return { passed: false, notes: message === actionLimit ? actionLimit :
+    failed ? "Failed at “" + failed.name + "”" : "The dry run could not finish" }
+}
+
 // Only exercise an isolated dry path. Never approve a request or bind live tools.
-async function rehearse(flow, signal) {
+export async function rehearse(flow, signal) {
   const { execute } = await import("./smithers-runtime.mjs")
   signal.throwIfAborted()
   const stop = new Error("Manual checkpoint")
   const inputs = Object.fromEntries((flow.trigger.inputs || []).map(({ key }) => [key, "Example input"]))
+  const checkpoints = new Set()
+  let failed
   try {
     await play(flow, "Example input", {
-      mode: "dry", signal, execute, inputs, emit() {},
+      mode: "dry", signal, execute, inputs,
+      emit({ step, status }) { if (status === "failed" && !checkpoints.has(step)) failed ??= step },
       ask({ step, choices }) {
-        if (step.kind === "approve" || step.kind === "tool") throw stop
-        if (choices?.length) return 0
+        if (step.kind !== "approve" && step.kind !== "tool" && choices?.length) return 0
+        checkpoints.add(step)
         throw stop
       }
     })
     return { passed: true, notes: "Sample path passed" }
   } catch (e) {
-    if (e === stop || e.message.includes(stop.message)) return { partial: true, notes: "Needs manual input" }
-    throw e
+    signal.throwIfAborted()
+    return dryRunFailure(e, checkpoints.values().next().value, failed)
   }
 }
 
@@ -222,6 +238,7 @@ export function mountCreateFlow(studio, options) {
       case "tour-next": wizard.tourNext(); break
       case "tour-prev": wizard.tourPrev(); break
       case "connect": options.connect(); break
+      case "recheck": wizard.recheck(); break
       case "undo": options.undo(); break
       case "takeover": options.takeOver(); render(read()); break
       case "editor": close(); break
