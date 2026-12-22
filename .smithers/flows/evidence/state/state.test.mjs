@@ -635,6 +635,43 @@ test('keeps a grouped breakdown complete and limited to the inspected jobs', asy
   assert.match(overflowing.evidence[0].detail, /50 failed.*\/job\/1$/)
 })
 
+test('separates first job delay from run age and open job waits without adding requests', async () => {
+  const initial = { ...run, created_at: '2025-12-31T20:40:00Z', run_attempt: 1 }
+  const started = { ...job, run_attempt: 1, started_at: '2025-12-31T22:40:00Z' }
+  const waiting = { ...started, status: 'queued', conclusion: null, id: 8,
+    created_at: '2025-12-31T22:41:00Z', started_at: '2025-12-31T22:41:00Z', steps: [] }
+  const active = { ...started, status: 'in_progress', conclusion: null, id: 9, started_at: '2025-12-31T23:05:00Z' }
+  const read = async (jobs, row = initial) => {
+    const { reader, calls } = actions({ total_count: jobs.length, jobs }, row)
+    const result = await answer(reader)
+    assert.equal(calls.length, 2)
+    assert.equal(result.verdict, 'unknown')
+    return result.evidence[0].references?.find(r => r.label.startsWith('Workflow age'))
+  }
+  for (const jobs of [[waiting, started, active], [active, started, waiting]]) {
+    assert.deepEqual(await read(jobs), {
+      label: 'Workflow age · 200 min · First job after 120 min · Oldest queued job 79 min',
+      url: 'https://github.com/example/team/actions/runs/42/attempts/1'
+    })
+  }
+  assert.equal((await read([])).label, 'Workflow age · 200 min')
+  assert.equal((await read([waiting])).label, 'Workflow age · 200 min · Oldest queued job 79 min')
+  const missing = { ...waiting, id: 10, created_at: null }
+  assert.equal((await read([missing, waiting])).label, 'Workflow age · 200 min')
+  const cancelled = { ...started, conclusion: 'cancelled' }
+  assert.equal((await read([cancelled, active])).label, 'Workflow age · 200 min')
+  for (const started_at of [null, '2025-12-31T20:39:00Z', '2026-01-01T00:00:01Z', 'private text']) {
+    assert.equal((await read([{ ...started, started_at }, active])).label, 'Workflow age · 200 min')
+  }
+  for (const created_at of [undefined, '2026-01-01T00:00:01Z', '2025-02-30T23:00:00Z', 'private text']) {
+    assert.equal(await read([], { ...initial, created_at }), undefined)
+  }
+  assert.equal(await read([job], { ...initial, run_attempt: 2 }), undefined)
+  const partial = Array.from({ length: 50 }, (_, i) => ({ ...started, id: i + 1, conclusion: 'success' }))
+  const result = await answer(actions({ total_count: 51, jobs: partial }, initial).reader)
+  assert.doesNotMatch(JSON.stringify(result), /First job after|Oldest queued job/)
+})
+
 test('a queued run can have active jobs, with the oldest observed start per named step', async () => {
   const active = (id, started_at) => ({
     ...job, id, conclusion: null, status: 'in_progress',

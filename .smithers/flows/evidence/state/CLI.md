@@ -246,6 +246,15 @@ job when no job has failed yet. When both kinds fail, the first open failure get
 its own link if space permits. The job stays in the open count. Only configured
 step names appear. An unnamed failed step in an open job gets a generic
 label. If neither failure is present the link opens the run attempt.
+
+For an open first attempt, the workflow link in `references` shows its age at
+observation. On a complete job page it can also show the delay from workflow
+creation to the first job start and the age of the oldest job still queued.
+These intervals can overlap. A queued workflow can have jobs in progress.
+Use the running job links for their elapsed times. GitHub retains the original
+creation time on reruns, so the reader omits the workflow clock on retries.
+Missing or inconsistent timestamps suppress the affected measurement.
+
 For a full list on the inspected page, open `evidence[i].references` or
 read the indented lines below the source. Each completed failure has one link.
 Jobs still running with a failed step follow separately. A link uses the

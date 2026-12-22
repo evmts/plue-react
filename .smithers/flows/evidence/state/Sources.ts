@@ -328,6 +328,10 @@ function jobSummary(
   const failedSteps = new Map<number, string>()
   const activeSteps = new Map<number, string>()
   const oldest = new Map<string, number>()
+  // A queued job can already have a started_at equal to its creation time.
+  // Use only actual starts. An invalid clock invalidates its entire minimum.
+  const jobStarts: number[] = []
+  const queueEntries: number[] = []
   const timedJobs: Array<{ id: number; name: string; start: number }> = []
   const openFailures = new Set<number>()
   const reviewedNames = new Map<number, string>()
@@ -344,6 +348,13 @@ function jobSummary(
     ) return
     if (history && job.status !== "completed") return
     ids.add(job.id)
+    if (job.status === "queued") queueEntries.push(workflowTime(job.created_at, at) ?? NaN)
+    if (job.status === "in_progress" || (job.status === "completed" && job.conclusion !== "skipped")) {
+      // Cancelled and startup-failure jobs may never have reached a runner.
+      const uncertain = job.status === "completed" &&
+        !["success", "failure", "timed_out", "neutral"].includes(String(job.conclusion))
+      jobStarts.push(uncertain ? NaN : workflowTime(job.started_at, at) ?? NaN)
+    }
     if (typeof job.name === "string" && names.has(job.name)) reviewedNames.set(job.id, job.name)
     if (job.status === "completed") {
       if (failed(job.conclusion)) failures.push(job.id)
@@ -475,6 +486,8 @@ function jobSummary(
   return {
     stopped,
     timedJobs,
+    firstStart: ids.size === total && jobStarts.length ? Math.min(...jobStarts) : undefined,
+    oldestQueued: ids.size === total && queueEntries.length ? Math.min(...queueEntries) : undefined,
     matrix,
     progress: required.size ?
       "Required jobs " + (ids.size === total ? verified + "/" + required.size + " passed" : "incomplete") :
@@ -562,6 +575,7 @@ export function githubWorkflow(
       runs.push({
         id: row.id,
         subject: row.head_sha,
+        created: workflowTime(row.created_at, at),
         attempt: row.run_attempt,
         status: row.status,
         conclusion: row.conclusion
@@ -717,6 +731,19 @@ export function githubWorkflow(
           path: "/" + repository + "/actions/runs/" + id + "/job/" + job.id
         })
       }
+    }
+    // GitHub retains the original creation time on reruns. Attach this clock
+    // only to the first attempt, without displacing any job or failure link.
+    if (!complete && known && attempt === 1 && row.created !== undefined && references.length < 50) {
+      const minutes = (ms: number) => Math.floor(ms / 60000) + " min"
+      const parts = ["Workflow age", minutes(at - row.created)]
+      if (summary?.firstStart !== undefined && summary.firstStart >= row.created) {
+        parts.push("First job after " + minutes(summary.firstStart - row.created))
+      }
+      if (summary?.oldestQueued !== undefined && summary.oldestQueued >= row.created) {
+        parts.push("Oldest queued job " + minutes(at - summary.oldestQueued))
+      }
+      references.push({ label: parts.join(" · "), path: "/" + repository + "/actions/runs/" + id + "/attempts/1" })
     }
     return {
       at,
