@@ -602,17 +602,27 @@ jobs:
       # workflow copies no gate. Gates run one at a time, in inventory order,
       # on the repository's pinned Node (.node-version, selected above). A red
       # gate does not stop the rest, and the step fails naming every red gate.
-      # Each gate writes its results to smthrs-results/<gate name>.json.
+      # Only prereleases share work with push CI. Stable releases still run
+      # the entire inventory before packing. The separate step below requires
+      # successful results for every shared gate, even after a local failure.
       - name: Release gates
         if: ${{ !cancelled() && steps.setup.conclusion == 'success' }}
         run: |
-          pnpm exec smthrs flow start release/gates --data "$(jq -cn --arg directory "$RUNNER_TEMP/smthrs-results" '{resultsDirectory: $directory}')" --wait
+          pnpm exec smthrs flow start release/gates --data "$(jq -cn --arg directory "$RUNNER_TEMP/smthrs-results" --arg lane "$LANE" '{resultsDirectory: $directory, prereleaseReport: ($lane == "gates")}')" --wait
         shell: bash
         env:
+          LANE: ${{ matrix.lane }}
           SMITHERS_CACHE_URL: "${{ secrets.SMITHERS_CACHE_URL }}"
           SMITHERS_CACHE_READ_TOKEN: "${{ secrets.SMITHERS_CACHE_READ_TOKEN }}"
           SMITHERS_CACHE_NAMESPACE: "${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || '' }}"
           MSYS2_ARG_CONV_EXCL: //
+      - name: Verify push CI
+        if: ${{ !cancelled() && steps.setup.conclusion == 'success' && matrix.lane == 'gates' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VALIDATED_SHA: ${{ needs.validate-source.outputs.sha }}
+        run: node .smithers/flows/release/push-ci.mjs "$VALIDATED_SHA" "$RUNNER_TEMP/smthrs-results"
+        shell: bash
       # The candidate. These steps never run in the gates lane.
       # The build CLI package ships smthrs-observe, the recorder of what a step
       # reads, for x86_64 and aarch64 Linux, built by its package build with

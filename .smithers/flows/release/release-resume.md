@@ -83,9 +83,17 @@ A suffixed version such as `1.0.0-rc.1` is a prerelease. It publishes under the 
 | Lane        | Runs                                                                       | A failure                                   |
 | ----------- | -------------------------------------------------------------------------- | ------------------------------------------- |
 | `candidate` | Version check, build, pack, installed-consumer smoke, archive, publication | Fails the run and stops publication         |
-| `gates`     | Every gate, including the changelog check                                  | Shows red on the run; the run does not fail |
+| `gates`     | Release-specific gates and verification of shared push CI results          | Shows red on the run; the run does not fail |
 
 A rehearsal of a prerelease is green when the `candidate` lane, the native helpers and the installer jobs pass. Read the `gates` lane for what is red on that commit; its results are in `release-gate-results-<run-id>-gates`. Installer signing does not run for a suffixed version.
+
+The prerelease reporter runs the root flows typecheck and suite, exclusive fault matrix and disaster recovery check. The other build graph checks run once in push CI. **Verify push CI** reads the run for the validated source commit on main, which can differ from the workflow revision. Each shared command must match the generated workflow, including all workspace shards. An exemption in the known-red list, missing or ambiguous job, skipped step, failed check or pending run leaves the report unverified. Local full checks and unsuffixed releases still run the entire inventory.
+
+Open `push-ci.json` in the gate results artifact for job links. To refresh the CI portion after a queued run finishes, use a clean checkout of the validated commit and GitHub CLI with Actions read access. This command checks the working revision and reads CI. It cannot change the original workflow result or publish a package.
+
+```sh
+node .smithers/flows/release/push-ci.mjs "$(git rev-parse HEAD)"
+```
 
 To move a tag manually for a package in the release roster, dispatch `.github/workflows/npm-dist-tag.yml`. It installs npm 11.21.3, uses GitHub Actions OIDC trusted publishing (`id-token: write`), and requires an exact published version. Moving `latest` from a 0.x version requires `replaceZeroLatest=true`.
 

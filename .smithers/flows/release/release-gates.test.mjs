@@ -22,6 +22,7 @@ import {
 } from "./release-gates.mjs"
 import { repoRoot } from "../../../packages/repo-targets/scripts/workspace-packages.mjs"
 import { parse, stringify } from "yaml"
+import { inspectPush, pushChecks, summary } from "./push-ci.mjs"
 
 const workflow = (name) => readFileSync(join(repoRoot, ".github", "workflows", name), "utf8")
 const release = workflow("release.yml")
@@ -310,8 +311,15 @@ test("release.yml runs the gates through one release/gates step and copies none"
   const [step] = gates
   assert.equal(step.name, "Release gates")
   assert.equal(step.if, "${{ !cancelled() && steps.setup.conclusion == 'success' }}")
-  assert.equal(step.run.trim(), `pnpm exec smthrs flow start release/gates --data "$(jq -cn --arg directory "$RUNNER_TEMP/smthrs-results" '{resultsDirectory: $directory}')" --wait`)
-  assert.deepEqual(Object.keys(step.env).sort(), ["MSYS2_ARG_CONV_EXCL", "SMITHERS_CACHE_NAMESPACE", "SMITHERS_CACHE_READ_TOKEN", "SMITHERS_CACHE_URL"])
+  assert.equal(step.run.trim(), `pnpm exec smthrs flow start release/gates --data "$(jq -cn --arg directory "$RUNNER_TEMP/smthrs-results" --arg lane "$LANE" '{resultsDirectory: $directory, prereleaseReport: ($lane == "gates")}')" --wait`)
+  assert.deepEqual(Object.keys(step.env).sort(), ["LANE", "MSYS2_ARG_CONV_EXCL", "SMITHERS_CACHE_NAMESPACE", "SMITHERS_CACHE_READ_TOKEN", "SMITHERS_CACHE_URL"])
+  assert.equal(step.env.LANE, "${{ matrix.lane }}")
+  const verify = publishSteps.find((entry) => entry.name === "Verify push CI")
+  assert.equal(verify.if, "${{ !cancelled() && steps.setup.conclusion == 'success' && matrix.lane == 'gates' }}")
+  assert.equal(verify.env.VALIDATED_SHA, "${{ needs.validate-source.outputs.sha }}")
+  assert.equal(verify.run, 'node .smithers/flows/release/push-ci.mjs "$VALIDATED_SHA" "$RUNNER_TEMP/smthrs-results"')
+  assert.equal(verify["continue-on-error"], undefined)
+  assert.ok(publishSteps.indexOf(verify) > publishSteps.indexOf(step))
   // No `smthrs <verb> //...` gate remains anywhere in the publish job.
   assert.deepEqual(workflowGateSteps(release, "publish"), [])
   // The gates run on the pinned Node, with the fault matrix's microVM ready,
@@ -566,5 +574,67 @@ test("each host partitions every gate into exactly one run or justified exceptio
     for (const exception of local.exceptions) {
       assert.ok(releaseGates.some((gate) => gate.name === exception.name && releaseGateCommand(gate) === exception.command))
     }
+  }
+})
+
+test("every shared check maps to one exact command, including the complete workspace matrix", () => {
+  const checks = pushChecks(ci, { entries: [] })
+  assert.deepEqual(new Set(checks.map((row) => row.gate)), new Set(releaseGates.filter((g) => !g.releaseOnly).map((g) => g.name)))
+  const workspace = checks.filter((row) => row.gate === "Workspace targets")
+  assert.equal(new Set(workspace.map((row) => row.job)).size, 9)
+  assert.throws(() => pushChecks(ci, { entries: [{}] }), /exceptions/)
+  for (const change of [
+    (jobs) => jobs.test.strategy.matrix.shard.pop(),
+    (jobs) => jobs.test.steps.find((s) => s.name === "Workspace targets").run += " --dry-run",
+    (jobs) => jobs.test.steps.find((s) => s.name === "Workspace targets")["continue-on-error"] = true,
+    (jobs) => jobs.docs["continue-on-error"] = true,
+    (jobs) => jobs.copy = structuredClone(jobs.docs)
+  ]) {
+    const copy = parse(ci)
+    change(copy.jobs)
+    assert.throws(() => pushChecks(stringify(copy), { entries: [] }))
+  }
+})
+
+test("only a complete main push on the source commit proves shared work", () => {
+  const checks = pushChecks(ci, { entries: [] })
+  const repository = "example/tool"
+  const sha = "a".repeat(40)
+  const run = {
+    id: 99, run_attempt: 3, head_sha: sha, head_branch: "main", path: ".github/workflows/ci.yml", event: "push",
+    repository: { full_name: repository }, head_repository: { full_name: repository }, status: "completed", conclusion: "success"
+  }
+  const green = { status: "completed", conclusion: "success" }
+  const jobs = [...new Set(checks.map((o) => o.job))].map((name, index) => ({
+    id: index + 1, name, run_id: run.id, run_attempt: run.run_attempt, head_sha: sha, ...green,
+    steps: checks.filter((o) => o.job === name).map((o) => ({ name: o.step, ...green }))
+  }))
+  const report = (patch = {}, rows = jobs, count = rows.length) =>
+    inspectPush(repository, sha, checks, (path) => {
+      if (path === "repos/example/tool/actions/workflows/ci.yml/runs?event=push&branch=main&head_sha=" + sha + "&per_page=2") {
+        return { total_count: 1, workflow_runs: [{ ...run, ...patch }] }
+      }
+      assert.equal(path, "repos/example/tool/actions/runs/99/attempts/3/jobs?per_page=100")
+      return { total_count: count, jobs: rows }
+    })
+  assert.equal(report().passed, true)
+  for (const patch of [{ event: "pull_request" }, { head_branch: "feature" }, { head_sha: "b".repeat(40) },
+    { path: "other.yml" }, { head_repository: { full_name: "example/fork" } }]) assert.throws(() => report(patch))
+  assert.throws(() => report({}, jobs, jobs.length + 1))
+  for (const patch of [{ run_id: 100 }, { run_attempt: 1 }, { head_sha: "b".repeat(40) }]) {
+    assert.throws(() => report({}, [{ ...jobs[0], ...patch }, ...jobs.slice(1)]))
+  }
+  const queued = report({ status: "queued", conclusion: null }, [])
+  assert.equal(queued.passed, false)
+  assert.equal(summary(queued).split("\n").length, 1)
+  assert.match(summary(queued), /Push CI pending .*0\/67 checks passed/)
+  assert.equal(report({ status: "in_progress", conclusion: null }).passed, false)
+  assert.equal(report({ conclusion: "failure" }).passed, false)
+  assert.equal(report({}, jobs.slice(0, -1)).passed, false)
+  assert.equal(report({}, [...jobs, { ...jobs[0], id: 999 }]).passed, false)
+  for (const patch of [{ status: "queued" }, { conclusion: "failure" }, { steps: [] },
+    { steps: [...jobs[0].steps, ...jobs[0].steps] },
+    { steps: jobs[0].steps.map((s) => ({ ...s, conclusion: "skipped" })) }]) {
+    assert.equal(report({}, [{ ...jobs[0], ...patch }, ...jobs.slice(1)]).passed, false)
   }
 })

@@ -83,6 +83,24 @@ test("every gate runs once, serially and in inventory order, and the run returns
   assert.deepEqual(await state.attempted(), commands("/results"))
 })
 
+test("a prerelease reports deferred checks separately and still fails a red release-only gate", async (t) => {
+  const state = await journal(t)
+  const exit = await execute(state.run, { prereleaseReport: true }, "release-gates-shared")
+  assert.ok(Exit.isSuccess(exit), JSON.stringify(exit))
+  const names = ["Root flows typecheck", "Root flows suite", "Exclusive fault matrix", "Disaster-recovery script test"]
+  assert.deepEqual(exit.value.ran, names)
+  assert.deepEqual(await state.attempted(), commands().filter((_, i) => names.includes(gates.inventory[i]!.name)))
+  assert.deepEqual(
+    exit.value.exceptions.map((entry) => entry.name),
+    [...gates.exceptions, ...gates.inventory.filter((gate) => !gate.releaseOnly)].map((gate) => gate.name)
+  )
+  const failed = await journal(t, [0])
+  const red = await execute(failed.run, { prereleaseReport: true }, "release-gates-shared-red")
+  assert.ok(Exit.isFailure(red))
+  assert.match(JSON.stringify(red.cause), /Root flows typecheck/)
+  assert.deepEqual(await failed.attempted(), await state.attempted())
+})
+
 test("red gates do not stop later gates, and the run fails naming every red gate in order", async (t) => {
   const last = gates.inventory.length - 1
   const state = await journal(t, [1, last])

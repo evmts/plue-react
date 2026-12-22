@@ -316,6 +316,7 @@ test("only the re-run guard, the lanes, candidate preparation and publication se
     "Distribution release contracts",
     "Select the repository's pinned Node",
     "Prepare the fault matrix microVM",
+    "Verify push CI",
     "Install zig",
     "Build all workspaces from clean artifacts",
     "Review declaration API drift",
@@ -389,6 +390,7 @@ test("a prerelease runs the candidate and gates as separate lanes, and only the 
     "Install PostgreSQL",
     "Install Playwright browsers",
     ...otherGates,
+    "Verify push CI",
     ...gates,
     "Collect ci-test-tier-evidence",
     "Upload ci-test-tier-evidence",
@@ -412,6 +414,7 @@ test("a prerelease runs the candidate and gates as separate lanes, and only the 
     [
       "Refuse a re-run attempt",
       "Start the gates lane time budget",
+      "Verify push CI",
       "Restore and verify archived release candidate",
       "Report a spent gates lane time budget",
       "Publish packages in dependency order"

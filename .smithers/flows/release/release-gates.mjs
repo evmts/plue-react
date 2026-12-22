@@ -29,6 +29,7 @@ const shardCommands = (verb) => packageShards.map((shard) =>
  * @property {"ci" | "test" | "lint" | "build"} verb The `smthrs` verb.
  * @property {string} target The build-graph selection.
  * @property {number} [jobs] An explicit `--jobs` bound; omitted for the default.
+ * @property {boolean} [releaseOnly] No corresponding main-push step. Always run in the prerelease reporting lane.
  * @property {readonly string[]} [ciCommands] Exact CI commands selected by this gate's recursive target. New commands require an explicit inventory decision.
  */
 
@@ -48,7 +49,8 @@ const shardCommands = (verb) => packageShards.map((shard) =>
  */
 
 /**
- * Every release gate, in the order the release runs them.
+ * Every release gate, in execution order. The prerelease reporter runs the
+ * release-only entries and verifies the rest against the same commit on main.
  *
  * The first block combines the required CI `repository`, `scripts`,
  * and `docs` gates of the generated ci.yml, plus the root flows' own
@@ -91,8 +93,8 @@ export const releaseGates = [
   { name: "Wiki and release fixtures", verb: "test", target: "//.smithers/flows:fixtures" },
   { name: "Repository flows lint", verb: "lint", target: "//.smithers/flows/..." },
   // The generated ci.yml declares no job for the root flows; the release gates their sources.
-  { name: "Root flows typecheck", verb: "ci", target: "//.smithers/flows:check" },
-  { name: "Root flows suite", verb: "ci", target: "//.smithers/flows:suite" },
+  { name: "Root flows typecheck", releaseOnly: true, verb: "ci", target: "//.smithers/flows:check" },
+  { name: "Root flows suite", releaseOnly: true, verb: "ci", target: "//.smithers/flows:suite" },
   { name: "Public export JSDoc", verb: "lint", target: "//:jsdocTree" },
   { name: "Repository automation lint", verb: "lint", target: "//.smithers/flows:moduleLint" },
   { name: "JSDoc rule harness", verb: "test", target: "//:jsdocRules" },
@@ -122,9 +124,9 @@ export const releaseGates = [
   { name: "Package documentation tarballs", verb: "test", target: "//.smithers/flows:packageDocs" },
   { name: "Native FFI clippy and tests", verb: "build", target: "//:nativeFfi" },
   // Ordinary workspace CI omits this exclusive tier; the explicit label opts in.
-  { name: "Exclusive fault matrix", verb: "test", target: "//packages/...:faults", jobs: 1 },
+  { name: "Exclusive fault matrix", releaseOnly: true, verb: "test", target: "//packages/...:faults", jobs: 1 },
   // Release-only: a pinned target outside its package's `ci`.
-  { name: "Disaster-recovery script test", verb: "test", target: "//packages/smithers/flows/engine-store:disasterRecovery" },
+  { name: "Disaster-recovery script test", releaseOnly: true, verb: "test", target: "//packages/smithers/flows/engine-store:disasterRecovery" },
   { name: "Build-script unit tests", verb: "test", target: "//packages/smithers/flows/jj-wasm:buildScript" },
   // The committed flows_jj.wasm is rebuilt and byte-compared before packing.
   { name: "Rebuild and byte-compare flows_jj.wasm", verb: "test", target: "//packages/smithers/flows/jj-wasm:wasmReproducibility" },
@@ -139,6 +141,25 @@ export const releaseGates = [
     ciCommands: [`pnpm exec smthrs ci ${packagePatterns.map((pattern) => `'${pattern}'`).join(" ")} --jobs 2 --verbose`]
   }
 ]
+
+/**
+ * Partition a prerelease report. The separate push CI check must account
+ * for every deferred command. A partial local receipt cannot claim them.
+ *
+ * @param {ReturnType<typeof releaseGateSetForHost>} gates
+ * @returns {ReturnType<typeof releaseGateSetForHost>}
+ */
+export const prereleaseReport = (gates) => ({
+  inventory: gates.inventory.filter((gate) => gate.releaseOnly),
+  exceptions: [
+    ...gates.exceptions,
+    ...gates.inventory.filter((gate) => !gate.releaseOnly).map((gate) => ({
+      name: gate.name,
+      command: releaseGateCommand(gate),
+      reason: "Requires separate push CI evidence for this exact commit."
+    }))
+  ]
+})
 
 /**
  * Publish-job gates the local release path cannot run, each with the platform
