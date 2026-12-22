@@ -37,7 +37,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-463 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+464 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -81,6 +81,7 @@ a sanitized failure message when one is available.
 
 ### 🐛 Bug fixes
 
+- **flow:** preserve replacements and settle waiting readers on cache invalidation ([f8d32306b5](https://github.com/smithersai/smithers/commit/f8d32306b533164ecf54ceb7d62736da7155059e))
 - **release:** recheck registry tarballs before promoting a resumed release ([e5ef461c0a](https://github.com/smithersai/smithers/commit/e5ef461c0a4a322f8915c1bf81f4f32f8f2519d8))
 - **cli:** explain estimate read failures and verify nested help and worktree paths ([2ce0bd6602](https://github.com/smithersai/smithers/commit/2ce0bd660242bd7bbce05789b2d8c9a15eb17acf))
 - **evals:** preserve interrupted forecasts and reject duplicate outcomes before prediction ([95057ab3d0](https://github.com/smithersai/smithers/commit/95057ab3d0945e08251176ba32ba8d76731322ee))
