@@ -3,9 +3,8 @@ import { Action, Flow } from "@smthrs/flow"
 import { Node } from "@smthrs/plan"
 import { Effect, Schema } from "effect"
 import { readFileSync } from "node:fs"
-import { createRequire } from "node:module"
 import { homedir } from "node:os"
-import { dirname, isAbsolute, join } from "node:path"
+import { isAbsolute, join } from "node:path"
 import { runSetup } from "./setup.mjs"
 
 const payload = Schema.Struct({
@@ -36,8 +35,10 @@ export const layer = Setup.toLayer(
         const home = homedir()
         const accountsDir = process.env.SMITHERS_ACCOUNTS_DIR || join(home, ".smithers", "accounts")
         if (!isAbsolute(accountsDir)) throw new Error()
-        const cli = dirname(createRequire(import.meta.url).resolve("@smthrs/cli/package.json"))
-        const skill = readFileSync(join(cli, "skills/smithers/SKILL.md"), "utf8")
+        const skill = readFileSync(
+          new URL("./skills/smithers/SKILL.md", import.meta.resolve("@smthrs/cli/package.json")),
+          "utf8"
+        )
         return runSetup({
           mode: request.mode ?? "preview",
           targets: [...new Set(request.targets)],

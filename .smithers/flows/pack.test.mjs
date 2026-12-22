@@ -685,6 +685,7 @@ describe("discovery over the project flows directory", () => {
     // own `@smthrs/flow` flow: one file, no `flows:` list, and no delegate name
     // registered on a host to join a second declaration to it.
     const modules = [
+      "advanced-setup",
       "hill-climb",
       "issues/file-tree",
       "test/coverage-campaign",
@@ -767,6 +768,7 @@ describe("discovery over the project flows directory", () => {
     // The runners, schedules and registration steps are the host's to start,
     // never a model's tool.
     const hiddenModules = [
+      "advanced-setup",
       "issues/file-tree",
       "test/coverage-campaign",
       "land",
@@ -819,6 +821,7 @@ describe("discovery over the project flows directory", () => {
     // These named payloads cannot be safely reduced to a static document.
     // Keep this inventory independent of discovery's emitted warning list.
     const unavailablePayloads = [
+      "advanced-setup",
       "issues/file-tree",
       "test/coverage-campaign",
       "land",
