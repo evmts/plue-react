@@ -870,6 +870,75 @@ describe("syntax cache boundaries", () => {
     }
   })
 
+  it("reads each distinct parse key once per batch with bounded overlap", async () => {
+    const entries = Array.from({ length: 24 }, (_, i) => `case${i}.ts`)
+    for (const [i, entry] of entries.entries()) await write(entry, `export const n = ${i % 12}`)
+    const config = await loadResolverConfig({ workspaceRoot: root })
+    const store = await openCache({ workspaceRoot: root })
+    try {
+      const cold = await computeClosure({ config, entries, cache: store })
+      expect(cold.stats).toEqual({ parsed: 12, cached: 12 })
+      const reads: Array<string> = []
+      let active = 0
+      let peak = 0
+      const warm = await computeClosure({
+        config,
+        entries,
+        cache: {
+          get: async (key) => {
+            reads.push(key)
+            peak = Math.max(peak, ++active)
+            try {
+              return await store.get(key)
+            } finally {
+              active--
+            }
+          },
+          put: async () => {
+            throw new Error("unexpected miss")
+          },
+          close: async () => {}
+        }
+      })
+      expect(warm.result).toEqual(cold.result)
+      expect(warm.stats).toEqual({ parsed: 0, cached: 24 })
+      expect(reads).toHaveLength(12)
+      expect(new Set(reads).size).toBe(12)
+      expect(peak).toBeGreaterThan(1)
+      expect(peak).toBeLessThanOrEqual(8)
+    } finally {
+      await store.close()
+    }
+  })
+
+  it("drains a failed read batch and reports the first failure in input order", async () => {
+    const entries = ["first.ts", "second.ts", "third.ts"]
+    for (const entry of entries) await write(entry, `export default "${entry}"`)
+    const config = await loadResolverConfig({ workspaceRoot: root })
+    const finished: Array<number> = []
+    let reads = 0
+    const first = new Error("first read failed")
+    await expect(computeClosure({
+      config,
+      entries,
+      cache: {
+        get: async () => {
+          const index = reads++
+          if (index === 0) await new Promise<void>((resolve) => setImmediate(resolve))
+          finished.push(index)
+          if (index === 0) throw first
+          if (index === 1) throw new Error("later read failed")
+          return null
+        },
+        put: async () => {
+          throw new Error("failed batches must not publish")
+        },
+        close: async () => {}
+      }
+    })).rejects.toBe(first)
+    expect(finished).toEqual([1, 2, 0])
+  })
+
   it("keeps per-path resolution across a wide frontier, cache hits and identical imports", async () => {
     const entries = Array.from({ length: 70 }, (_, i) => `d${i}/index.ts`)
     for (const [i, entry] of entries.entries()) {

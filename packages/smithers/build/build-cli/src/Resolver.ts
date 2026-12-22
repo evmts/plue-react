@@ -1822,7 +1822,6 @@ export const computeClosure = async (options: {
     digest: string
     edges: Array<RowEdge>
     manifest: ImportsManifest | null
-    specifiers: ReadonlyArray<ExtractedImport> | undefined
   }> = []
   let bytes = 0
   const enqueueFile = (target: string): void => {
@@ -1844,13 +1843,35 @@ export const computeClosure = async (options: {
   const flush = async () => {
     const misses = new Map<string, (typeof pending)[number]>()
     for (const item of pending) {
-      if (item.specifiers !== undefined) continue
       if (misses.has(item.key)) cached += 1
       else misses.set(item.key, item)
     }
+    // A parse key includes the source digest, syntax and resolver config.
+    // Read each key once, but resolve its imports relative to every original path.
+    // Drain outstanding reads before returning control to the store owner.
+    const extracted = new Map<string, ReadonlyArray<ExtractedImport>>()
+    if (cache !== undefined) {
+      const unique = [...misses.values()]
+      for (let offset = 0; offset < unique.length; offset += 8) {
+        const batch = unique.slice(offset, offset + 8)
+        const results = await Promise.allSettled(batch.map(async (item) => cache.get(item.key)))
+        for (const [i, result] of results.entries()) {
+          if (result.status === "rejected") throw result.reason
+          const item = batch[i]!
+          const stored = result.value
+          if (stored !== null && stored.exitOk && stored.target === rowCacheTarget) {
+            const decoded = decodeStoredRow(stored.output)
+            if (Option.isSome(decoded) && decoded.value.digest === item.digest) {
+              extracted.set(item.key, decoded.value.specifiers)
+              misses.delete(item.key)
+              cached += 1
+            }
+          }
+        }
+      }
+    }
     const writes: Array<CachedResult> = []
     const sources = parseModules([...misses.values()])
-    const extracted = new Map<string, ReadonlyArray<ExtractedImport>>()
     let index = 0
     for (const [key, item] of misses) {
       const specifiers = importsOf(sources[index++]!)
@@ -1880,7 +1901,7 @@ export const computeClosure = async (options: {
     }
     for (const item of pending) {
       const { path, edges, manifest } = item
-      const specifiers = item.specifiers ?? extracted.get(item.key)!
+      const specifiers = extracted.get(item.key)!
       if (manifest !== null && specifiers.some((site) => !site.dynamic && site.specifier.startsWith("#"))) {
         if (!files.has(manifest.path) && files.size >= maximumFiles) {
           throw new ClosureError("too_many_files", `import closure exceeds ${maximumFiles} files`)
@@ -2012,18 +2033,7 @@ export const computeClosure = async (options: {
         importsManifest: { path: manifest.path, digest: manifest.digest }
       }))
       const key = rowCacheKey(digest, configDigest, path)
-      let specifiers: ReadonlyArray<ExtractedImport> | undefined
-      if (cache !== undefined) {
-        const stored = await cache.get(key)
-        if (stored !== null && stored.exitOk && stored.target === rowCacheTarget) {
-          const decoded = decodeStoredRow(stored.output)
-          if (Option.isSome(decoded) && decoded.value.digest === digest) {
-            specifiers = decoded.value.specifiers
-            cached += 1
-          }
-        }
-      }
-      pending.push({ path, text, digest, edges, manifest, key, specifiers })
+      pending.push({ path, text, digest, edges, manifest, key })
       bytes += Buffer.byteLength(text)
     }
   }
