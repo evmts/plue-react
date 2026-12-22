@@ -169,6 +169,45 @@ for (const [width, height] of [[1366, 768], [1024, 400], [844, 390], [568, 320],
   })
 }
 
+// Every line of a link, so a wrapped link must be readable to its end.
+const covered = (links, center) => links.flatMap(link => {
+  if (center) link.scrollIntoView({ block: "center" })
+  const card = link.closest(".card").getBoundingClientRect()
+  const lines = [...link.getClientRects()]
+  const seen = lines.length > 0 && lines.every(({ left, right, top, bottom }) =>
+    left >= card.left && right <= card.right &&
+    [left + 3, (left + right) / 2, right - 3].every(x => link.contains(document.elementFromPoint(x, (top + bottom) / 2))))
+  return seen ? [] : [link.textContent]
+})
+
+for (const [width, height] of [[1366, 768], [1024, 768], [730, 700], [375, 667], [320, 568]]) {
+  test(`Patterns shows every source link at ${width}x${height}`, async t => {
+    const page = await open(t, width, height)
+    await press(page, ".tools [data-action=guide]")
+    const links = page.locator("#guide .source a")
+    assert.ok(await links.count() > 500)
+    const hidden = await links.evaluateAll(covered, true)
+    assert.equal(hidden.length, 0, "clipped or covered: " + hidden.slice(0, 5).join(", "))
+
+    // Shift+Tab scrolls up, where a pinned header can cover the focused link.
+    await page.locator("#guide .card").nth(12).locator("[data-pattern=link]").focus()
+    let focused = 0
+    for (let i = 0; i < 60; i++) {
+      await page.keyboard.press("Shift+Tab")
+      const active = page.locator("#guide .source a:focus")
+      if (!await active.count()) continue
+      focused++
+      assert.deepEqual(await active.evaluateAll(covered), [], "a focused link is covered")
+      assert.equal(await active.evaluate(el => getComputedStyle(el).outlineStyle), "solid")
+    }
+    assert.ok(focused > 10, `${focused} links took focus`)
+
+    const link = page.locator("#guide .card", { hasText: "Sequence" }).first().getByText("Node.bindPlanned")
+    assert.equal(await link.getAttribute("href"), "https://smithers.sh/docs/reference/api/plan/#nodebindplanned")
+    await link.click({ trial: true })
+  })
+}
+
 test("short screens keep every filter reachable from the keyboard", async t => {
   const page = await open(t, 320, 568)
   await press(page, ".tools [data-action=guide]")

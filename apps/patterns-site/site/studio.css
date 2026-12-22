@@ -381,16 +381,24 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); 
 #guide .source {
   display: block;
   margin-top: 12px;
-  padding-top: 10px;
-  overflow: hidden;
+  padding-top: 7px;
   color: var(--muted);
   border-top: 1px solid var(--line);
-  font: 11px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font: 11px/24px ui-monospace, SFMono-Regular, Menlo, monospace;
+  overflow-wrap: anywhere;
 }
-#guide .source a { color: inherit; text-decoration: none; border-bottom: 1px dotted var(--wire) }
-#guide .source a:hover { color: var(--accent); border-bottom-color: var(--accent) }
+#guide .source a {
+  padding-block: 5px;
+  color: inherit;
+  text-decoration: underline dotted var(--wire);
+  text-underline-offset: 3px;
+}
+#guide .source a:hover { color: var(--accent); text-decoration-color: var(--accent) }
+#guide .source a:focus-visible { outline: 2px solid var(--accent); border-radius: 2px }
+/* The whole header is pinned here, so a focused link must stop below it. */
+@media (min-width: 721px) and (min-height: 601px) {
+  #guide .source a { scroll-margin-top: 230px }
+}
 #guide .pattern-actions { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; align-items: center }
 #guide .pattern-actions .btn { height: 34px; font-size: 12px; padding: 0 11px; gap: 5px }
 #guide.insert-only [data-pattern=open] { display: none }
