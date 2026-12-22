@@ -37,7 +37,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-456 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+457 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -81,6 +81,7 @@ a sanitized failure message when one is available.
 
 ### 🐛 Bug fixes
 
+- **database:** resolve storage failure paths through directory aliases ([1bbec91dee](https://github.com/smithersai/smithers/commit/1bbec91dee60ce114bb38c72172fa7f81677e77d))
 - **flows:** list SharedCache and refresh the agent and flows API references ([c2b224c971](https://github.com/smithersai/smithers/commit/c2b224c971c63ab7d4ef579813027d167458008b))
 - **agent:** report incomplete token totals as unknown and verify monitor decisions ([befa12fbfc](https://github.com/smithersai/smithers/commit/befa12fbfca455f58366502ebd3b89218b0ab5ff))
 - **release:** checkpoint npm uploads and reconcile retries after interruption ([f8772543f6](https://github.com/smithersai/smithers/commit/f8772543f6effc19bc572c81a50472a93d43ea3a))
