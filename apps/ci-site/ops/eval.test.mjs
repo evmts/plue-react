@@ -1,7 +1,9 @@
+import { previewRelease } from "../../../packages/ci/scripts/site/preview.ts"
 import assert from "node:assert/strict"
 import { createRequire } from "node:module"
 import test from "node:test"
 import { bundle } from "./build.mjs"
+const { version: previewVersion, command: previewCommand } = previewRelease()
 const { Miniflare } = createRequire(new URL("../../sh/package.json", import.meta.url))("miniflare")
 
 test("the production Smithers flow records one private event after a duplicate cron tick", { timeout: 90000 }, (t) =>
@@ -37,20 +39,21 @@ async function runObserver(t, verify) {
               }
               if (url.hostname === "api.smithers.sh" && url.pathname === "/api/health") return Response.json({ ok: true })
               if (url.pathname === "/api/health") return Response.json({ ok: true, service: "smithers-sh" })
-              if (url.hostname === "build.smithers.sh") return Response.json({ ok: true })
+              if (url.hostname === "build.smithers.sh")
+                return Response.json({ ok: true }, { headers: { "smithers-cache-contract": "result-only-v1" } })
               if (url.hostname === "smithers.sh") return Response.json({ private: "must-not-appear" }, { status: 401 })
               if (url.pathname === "/api/inquiries") return new Response(null, { status: 400 })
               if (broken && url.pathname === "/smithers-ci/latest") return Response.json({})
               if (url.hostname === "registry.npmjs.org")
                 return Response.json({
-                  name: decodeURIComponent(url.pathname.slice(1)).replace(/\/next$/, ""),
-                  version: "1.0.0-rc.23",
-                  dependencies: { "@smthrs/cli": "1.0.0-rc.23" },
+                  name: decodeURIComponent(url.pathname.split("/")[1]),
+                  version: previewVersion,
+                  dependencies: { "@smthrs/cli": previewVersion },
                   versions: {},
                   time: {},
                   bin: { "smithers-ci": "bin", smthrs: "bin" }
                 })
-              return new Response("smithers-ci@1.0.0-rc.23 --commits 10 /api/inquiries")
+              return new Response(previewCommand + " /api/inquiries")
             }
           }
         },

@@ -1,8 +1,10 @@
 import assert from "node:assert/strict"
 import { DatabaseSync } from "node:sqlite"
 import test from "node:test"
+import { previewRelease } from "../../../packages/ci/scripts/site/preview.ts"
 import { monitor, packages, queueCanary } from "./monitor.ts"
 
+const { version: previewVersion, command: previewCommand } = previewRelease()
 const day = 86400000
 const minute = 60000
 const now = Date.parse("2026-12-17T12:00:00Z")
@@ -123,11 +125,11 @@ test("pagination, late visibility, malformed keys and incident transitions", asy
     return url.endsWith("/api/inquiries")
       ? new Response(null, { status: 400 })
       : Response.json({
-        name: decodeURIComponent(new URL(url).pathname.slice(1)).replace(/\/next$/, ""),
-        version: "1.0.0-rc.23",
-        dependencies: { "@smthrs/cli": "1.0.0-rc.23" },
+        name: decodeURIComponent(new URL(url).pathname.split("/")[1]),
+        version: previewVersion,
+        dependencies: { "@smthrs/cli": previewVersion },
         bin: { "smithers-ci": "bin", smthrs: "bin" },
-        page: "smithers-ci@1.0.0-rc.23 --commits 10 /api/inquiries"
+        page: previewCommand + " /api/inquiries"
       })
   }
   await tick(now + 4 * minute, undefined, ok).health()
@@ -284,7 +286,7 @@ test("the built homepage probes the executable from the actual ten-commit comman
     if (response) return response
     if (url.startsWith("https://registry.npmjs.org/smithers-ci/")) {
       lookups.push(url.split("/").pop())
-      return Response.json(url.endsWith("/" + pin) ? { bin: { "smithers-ci": "bin" } } : {})
+      return Response.json(url.endsWith("/" + pin) ? { name: "smithers-ci", version: pin, bin: { "smithers-ci": "bin" } } : {})
     }
     if (url.endsWith("/contact")) return new Response("/api/inquiries")
     return new Response(page)
@@ -300,11 +302,47 @@ test("the built homepage probes the executable from the actual ten-commit comman
   )
 })
 
+test("a passing heartbeat must verify the advertised command and each registry identity", async (t) => {
+  const version = previewCommand.match(/smithers-ci@(\S+)/)[1]
+  const manifest = { name: "smithers-ci", version, bin: { "smithers-ci": "bin/ci" } }
+  for (const [label, change, advertised, pinned, latest] of [
+    ["matching manifest", {}, previewCommand, 1, 1],
+    ["different package", { name: "other" }, previewCommand, 0, 0],
+    ["single command shorthand", { bin: "bin/ci" }, previewCommand, 1, 1],
+    ["another valid release", { version: "0.1.0" }, previewCommand, 0, 1],
+    ["malformed version", { version: "next" }, previewCommand, 0, 0],
+    ["blank path", { bin: { "smithers-ci": " " } }, previewCommand, 0, 0],
+    ["non-string path", { bin: { "smithers-ci": true } }, previewCommand, 0, 0],
+    ["homepage drift", { version: "0.1.0" }, previewCommand.replace(version, "0.1.0"), 0, 1]
+  ]) {
+    const { tick, stream } = fixture(t)
+    for (const at of [now, now + minute]) {
+      const run = tick(at, undefined, async url => url === "https://ci.smithers.sh/"
+        ? new Response(advertised)
+        : Response.json({ ...manifest, ...change }))
+      await run.health()
+      await run.delivery()
+      const { checks, failed } = stream.get("heartbeat")
+      assert.equal(failed.includes("homepage and pinned CLI"), at !== now && !pinned, label)
+      assert.equal(failed.includes("default npm executable"), at !== now && !latest, label)
+      assert.equal(checks.find(c => c.name === "homepage and pinned CLI").ok, pinned, label)
+      assert.equal(checks.find(c => c.name === "default npm executable").ok, latest, label)
+    }
+  }
+})
+
 test("preview needs all three next executables and matching CLI pins independently of latest", async (t) => {
-  const version = "1.0.0-rc.24"
+  const version = previewVersion
   for (const [change, expected] of [
     [() => {}, 1],
     [(packages) => delete packages["smithers-ci"], 0],
+    [(packages) => { packages.smthrs.bin.smthrs = " " }, 0],
+    [(packages) => {
+      for (const pkg of Object.values(packages)) {
+        pkg.version = "0.1.0"
+        pkg.dependencies["@smthrs/cli"] = "0.1.0"
+      }
+    }, 0],
     [(packages) => delete packages["@smthrs/cli"].bin.smthrs, 0],
     [(packages) => { packages.smthrs.version = "1.0.0-rc.16" }, 0],
     [(packages) => { packages["smithers-ci"].dependencies["@smthrs/cli"] = "next" }, 0]

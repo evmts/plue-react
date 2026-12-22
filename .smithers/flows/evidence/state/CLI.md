@@ -127,6 +127,15 @@ The reader reports the verdict without returning response headers or body values
 Reject redirects and never include secrets, query strings or raw provider output
 in labels, evidence or links. Only the trusted host loads the configuration.
 
+Use `npmManifest(response, name, tag)` when a monitor needs several checks
+from the same registry response. Supply the exact package name and either a
+version or a distribution tag such as `next`. A mismatched name or exact
+version, malformed version or incomplete HTTP response rejects the read.
+Compare the returned `version` with the advertised release when using a
+moving tag. `declares(command)` checks for an executable entry and
+`pins(dependency, version)` checks for an exact dependency in `dependencies`.
+An installation and a successful run require separate evidence.
+
 ### Did the intended page reach users?
 
 Use `htmlPage` with one to eight named checks from your host. Use single-line

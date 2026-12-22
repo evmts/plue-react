@@ -100,6 +100,36 @@ export function htmlPage(
   }
 }
 
+function registryTarget(name: string, tag: string) {
+  return /^(@[a-z0-9][a-z0-9_.-]*\/)?[a-z0-9][a-z0-9_.-]*$/.test(name) &&
+    (version(tag) || /^[a-z][a-z0-9-]*$/.test(tag))
+}
+
+/** Validate the registry response before using any of its command or dependency declarations. */
+export async function npmManifest(response: Response, name: string, tag: string) {
+  const pkg = await documentJson(response, 200)
+  if (
+    !registryTarget(name, tag) || !object(pkg) || pkg.name !== name ||
+    typeof pkg.version !== "string" || !version(pkg.version) || (version(tag) && pkg.version !== tag)
+  ) throw new TypeError("Unexpected package")
+  const { bin, dependencies } = pkg
+  return {
+    version: pkg.version,
+    declares(command: string) {
+      const entry = object(bin) && Object.hasOwn(bin, command) ?
+        bin[command]
+        : name.split("/").at(-1) === command && typeof bin === "string"
+        ? bin
+        : undefined
+      return typeof entry === "string" && entry.trim().length > 0
+    },
+    pins(dependency: string, expected: string) {
+      return version(expected) && object(dependencies) && Object.hasOwn(dependencies, dependency) &&
+        dependencies[dependency] === expected
+    }
+  }
+}
+
 /** Read an exact registry version or a tag. A manifest never proves a working install. */
 export function npmCommand(
   info: Omit<About, "url">,
@@ -112,10 +142,9 @@ export function npmCommand(
   const part = /^[a-z0-9][a-z0-9_.-]*$/
   const commands = typeof command === "string" ? [command] : Array.isArray(command) ? [...command] : []
   if (
-    !/^(@[a-z0-9][a-z0-9_.-]*\/)?[a-z0-9][a-z0-9_.-]*$/.test(name) || commands.length === 0 ||
+    !registryTarget(name, tag) || commands.length === 0 ||
     commands.some((item) => typeof item !== "string" || !part.test(item)) ||
-    new Set(commands).size !== commands.length ||
-    !(version(tag) || /^[a-z][a-z0-9-]*$/.test(tag))
+    new Set(commands).size !== commands.length
   ) throw new TypeError("Invalid package or command")
   const url = "https://registry.npmjs.org/" + name.replace("/", "%2f") + "/" + tag
   return {
@@ -127,21 +156,11 @@ export function npmCommand(
         await response.body?.cancel()
         return { at: now(), status: "fail", detail: name + "@" + tag + " was not found" }
       }
-      const pkg = await documentJson(response)
-      if (
-        !object(pkg) || pkg.name !== name || typeof pkg.version !== "string" || !version(pkg.version) ||
-        (version(tag) && pkg.version !== tag)
-      ) throw new TypeError("Unexpected package")
-      const bin = pkg.bin
+      const pkg = await npmManifest(response, name, tag)
       const declared: Array<string> = []
       const missing: Array<string> = []
       for (const item of commands) {
-        const entry = object(bin) && Object.hasOwn(bin, item) ?
-          bin[item]
-          : name.split("/").at(-1) === item && typeof bin === "string"
-          ? bin
-          : undefined
-        if (typeof entry === "string" && entry.trim().length > 0) declared.push(item)
+        if (pkg.declares(item)) declared.push(item)
         else missing.push(item)
       }
       const summary: Array<string> = []

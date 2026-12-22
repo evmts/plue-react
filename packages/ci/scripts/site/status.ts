@@ -1,7 +1,9 @@
 import { Html, HtmlServer } from "@effect/ui/html"
 import { Effect, Schema } from "effect"
-import { previewCommand } from "./preview.ts"
+import { previewRelease } from "./preview.ts"
 import { responseStyles } from "./theme.ts"
+
+const previewCommand = previewRelease().command
 
 type Verdict = "passing" | "degraded" | "unknown"
 type Snapshot = {

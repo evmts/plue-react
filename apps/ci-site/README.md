@@ -84,9 +84,14 @@ The monitor writes a UTC millisecond `at` and a `checks` array of
 are public. An HTTP 200 means the reader responded. Use `overall` to
 distinguish `passing`, `degraded` and `unknown` results.
 
-The preview check requires the same version on `smithers-ci@next`, `smthrs@next`
+The preview check requires the advertised version on `smithers-ci@next`, `smthrs@next`
 and `@smthrs/cli@next`, their executable entries and both exact CLI dependencies.
-The homepage pin and default npm executable are checked separately.
+The homepage must contain the command displayed on the status page. Its exact
+npm manifest must identify that package and version and declare a nonblank
+executable path. A change to all three preview tags leaves preview status
+degraded until the command and tags agree again. The default npm check
+validates the package and executable at `latest` independently. These checks
+read registry declarations. A clean installation still requires a separate test.
 The API also reports four independent verdicts under `components`. The pinned
 `preview` includes the homepage, preview executables and quickstart.
 `defaultInstall` checks npm latest. `site` covers contact, validation,

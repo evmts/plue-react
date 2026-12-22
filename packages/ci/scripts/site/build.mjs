@@ -1,4 +1,4 @@
-import { previewCommand } from "./preview.ts"
+import { previewRelease } from "./preview.ts"
 import { playground } from "./playground.mjs"
 import { bringYourOwnAgent, cloudSection, copyPrompt, ecosystem, editExample, packageExample, promptActions, slugify } from "./components.mjs"
 import { submit } from "./controls.mjs"
@@ -8,6 +8,8 @@ import { copyFileSync, globSync, mkdirSync, readdirSync, readFileSync, rmSync, u
 import { dirname, join, posix } from "node:path"
 import { inquiry, invitation } from "./inquiry.mjs"
 import { benchmarkSummary, comparisons, earlyPercent, examples, repositoryStyles } from "./measurements.mjs"
+
+const previewCommand = previewRelease().command
 
 const root = join(import.meta.dirname, "../..")
 const read = path => readFileSync(join(root, path), "utf8")

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createReader } from './State.ts'
-import { documentJson, endpoint, githubWorkflow, htmlPage, npmCommand, recorded } from './Sources.ts'
+import { documentJson, endpoint, githubWorkflow, htmlPage, npmCommand, npmManifest, recorded } from './Sources.ts'
 
 const epoch = Date.UTC(2026, 0, 1)
 const now = () => epoch
@@ -340,6 +340,24 @@ test('the registry adapter distinguishes declared commands, missing bins and unr
   for (const args of [['bad name', 'run'], [name, 'bad command'], [name, 'run', 'bad/tag']]) {
     assert.throws(() => npmCommand(info('registry'), async () => Response.json(manifest), ...args))
   }
+})
+
+test('a single complete manifest checks the executable and exact dependency pin together', async () => {
+  const name = '@tools/package'
+  const version = '1.0.0-rc.1'
+  const data = { name, version, bin: 'run.js', dependencies: { core: version, floated: 'next' } }
+  const manifest = await npmManifest(Response.json(data), name, 'next')
+  assert.equal(manifest.version, version)
+  assert.equal(manifest.declares('package'), true)
+  assert.equal(manifest.declares('other'), false)
+  assert.equal(manifest.pins('core', version), true)
+  assert.equal(manifest.pins('core', '0.0.1'), false)
+  assert.equal(manifest.pins('floated', 'next'), false)
+  assert.equal(manifest.pins('absent', version), false)
+  for (const tag of ['1.0', '1.0.0-rc.2', '0bad']) {
+    await assert.rejects(npmManifest(Response.json(data), name, tag), TypeError)
+  }
+  await assert.rejects(npmManifest(Response.json(data, { status: 206 }), name, version))
 })
 
 test('all required commands are checked against one registry response, even across a moving tag', async () => {

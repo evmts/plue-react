@@ -1,3 +1,5 @@
+import { npmManifest } from "../../../.smithers/flows/evidence/state/Sources.ts"
+import { previewRelease } from "../../../packages/ci/scripts/site/preview.ts"
 import { mailBacklog, parkedBatches } from "./parked.ts"
 import { receiptId, receiptKey } from "../receipt.ts"
 import { cloudChecks, probes } from "../checks.ts"
@@ -265,6 +267,11 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
     return unavailable === 0 ? "ok" : "partial"
   }
 
+  async function manifest(name: string, tag: string) {
+    const url = "https://registry.npmjs.org/" + name.replace("/", "%2f") + "/" + tag
+    return npmManifest(await get(url), name, tag)
+  }
+
   async function health() {
     const probe = async (path: string, marker: string) =>
       (await (await get("https://ci.smithers.sh" + path)).text()).includes(marker)
@@ -285,39 +292,21 @@ export function monitor(sql: Sql, env: Sources, send: Sender, now: number, reque
       })),
       test("homepage and pinned CLI", async () => {
         const page = await (await get("https://ci.smithers.sh/")).text()
-        const version = /smithers-ci@(\d+\.\d+\.\d+(?:-[\w-]+(?:\.[\w-]+)*)?)\s+--commits 10\b/.exec(page)?.[1]
-        if (!version) return false
-        const pkg = (await (await get("https://registry.npmjs.org/smithers-ci/" + version)).json()) as {
-          bin?: Record<string, string>
-        }
-        return !!pkg.bin?.["smithers-ci"]
+        const { command, version } = previewRelease()
+        if (!page.includes(command)) return false
+        return (await manifest("smithers-ci", version)).declares("smithers-ci")
       }),
-      test("default npm executable", async () => {
-        const pkg = (await (await get("https://registry.npmjs.org/smithers-ci/latest")).json()) as {
-          bin?: Record<string, string>
-        }
-        return !!pkg.bin?.["smithers-ci"]
-      }),
+      test("default npm executable", async () => (await manifest("smithers-ci", "latest")).declares("smithers-ci")),
       test("npm preview executables", async () => {
-        const preview = async (name: string, command: string) => {
-          const url = "https://registry.npmjs.org/" + name.replace("/", "%2f") + "/next"
-          const pkg = await (await get(url)).json() as {
-            name?: string
-            version?: string
-            bin?: Record<string, string>
-            dependencies?: Record<string, string>
-          }
-          if (pkg.name !== name || !pkg.version || !pkg.bin?.[command]) throw Error("invalid npm preview")
-          return pkg
-        }
         const [cli, alias, ci] = await Promise.all([
-          preview("@smthrs/cli", "smthrs"),
-          preview("smthrs", "smthrs"),
-          preview("smithers-ci", "smithers-ci")
+          manifest("@smthrs/cli", "next"),
+          manifest("smthrs", "next"),
+          manifest("smithers-ci", "next")
         ])
-        return [alias, ci].every((pkg) =>
-          pkg.version === cli.version && pkg.dependencies?.["@smthrs/cli"] === cli.version
-        )
+        // A coordinated tag move must not certify a different version from the public command.
+        return cli.version === previewRelease().version && cli.declares("smthrs") &&
+          alias.declares("smthrs") && ci.declares("smithers-ci") &&
+          [alias, ci].every(pkg => pkg.version === cli.version && pkg.pins("@smthrs/cli", cli.version))
       }),
       test("quickstart", () => probe("/docs/getting-started/quickstart", "smithers-ci@")),
       test("contact form", () => probe("/contact", "/api/inquiries")),
