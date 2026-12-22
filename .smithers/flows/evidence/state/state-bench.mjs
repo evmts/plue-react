@@ -10,13 +10,14 @@
 import assert from 'node:assert/strict'
 import { performance } from 'node:perf_hooks'
 import { createReader } from './State.ts'
-import { htmlPage, npmCommand, recorded } from './Sources.ts'
+import { githubWorkflow, htmlPage, npmCommand, recorded } from './Sources.ts'
 
 const at = Date.UTC(2026, 0, 1)
 const ttlMs = 60_000
 const samples = 40
 const budgetMs = { cold: 60_000, warm: 30_000 }
 const cases = [
+  { name: 'five minute queue', verdict: 'blocked', status: 'fail' },
   { name: 'matching', verdict: 'verified', status: 'pass' },
   { name: 'overview', verdict: 'blocked', status: 'fail', size: 40 },
   { name: 'wide', verdict: 'verified', status: 'pass', size: 32 },
@@ -65,6 +66,24 @@ function trial(scenario) {
       return Response.json({ name: 'tool', version: '1.0.0', bin: { tool: 'bin.js' } })
     }, 'tool', ['tool', 'tool-cli'], 'latest', () => at)
   }
+  if (scenario.name === 'five minute queue') {
+    const revision = 'a'.repeat(40)
+    sources[0] = githubWorkflow({ id: ids[0], label: 'Latency', owner: 'release', ttlMs }, async url => {
+      if (!url.includes('/workflows/')) return Response.json({ total_count: 0, jobs: [] })
+      calls[0]++
+      return Response.json({ workflow_runs: [{
+        id: 1, head_repository: { full_name: 'example/team' }, head_branch: 'main', event: 'push',
+        head_sha: revision, path: '.github/workflows/ci.yml', status: 'pending', run_attempt: 1,
+        created_at: new Date(at - 300_000).toISOString().replace('.000Z', 'Z')
+      }] })
+    }, { repository: 'example/team', file: 'ci.yml', branch: 'main', event: 'push',
+      requiredJobs: ['Build'], budgetSeconds: 300 }, () => at)
+    sources[1] = recorded({ id: ids[1], label: 'Main', owner: 'release', url: 'https://example.org/main', ttlMs },
+      async () => {
+        calls[1]++
+        return { at, status: 'pass', detail: 'current', subject: revision }
+      })
+  }
   // The widest overview spans two overlapping topics. Each remains within
   // its own 32-source limit. Shared reads must still happen only once.
   const release = ids.slice(0, 32)
@@ -95,6 +114,7 @@ function trial(scenario) {
     const order = scenario.name === 'overview' ? [...new Set([...preview, ...release])] : ids
     assert.deepEqual(evidence.map(item => item.id), order, context)
     assert.deepEqual(evidence.map(item => item.status), order.map(id => id === ids[0] ? scenario.status : 'pass'), context)
+    if (scenario.name === 'five minute queue') assert.match(evidence[0].detail, /Target missed.*age 300s.*No jobs reported/)
     if (scenario.name === 'missing CLI alias') {
       assert.equal(evidence[0].detail, 'tool@1.0.0 declares tool · lacks tool-cli')
     }

@@ -1878,3 +1878,48 @@ test('multiple keys for one label are separate and the first run contributes tim
   })
   assert.equal(result.ran, 5)
 })
+
+test('a CI time budget includes the queue, never adds parallel job times and needs the entire first attempt', async () => {
+  const stamp = seconds => new Date(epoch - seconds * 1000).toISOString().replace('.000Z', 'Z')
+  const spec = { ...workflowSpec, requiredJobs: ['Build', 'Test'], budgetSeconds: 300 }
+  const finished = { ...run, run_attempt: 1, status: 'completed', conclusion: 'success',
+    created_at: stamp(310), updated_at: stamp(11) }
+  const build = { ...job, run_attempt: 1, name: 'Build', conclusion: 'success', steps: [],
+    started_at: stamp(280), completed_at: stamp(30) }
+  const check = { ...build, name: 'Test', id: 8, started_at: stamp(260), completed_at: stamp(12) }
+  const read = async (jobs, row = finished) => {
+    const { reader, calls } = actions({ total_count: jobs.length, jobs }, row, spec)
+    const result = await answer(reader)
+    assert.ok(calls.length <= 2)
+    assert.doesNotMatch(JSON.stringify(result), /do not echo|host.invalid/)
+    return result.evidence[0]
+  }
+  const fast = await read([check, build])
+  assert.equal(fast.status, 'pass')
+  assert.match(fast.detail, /under 300s.*first job after 30s.*last job finished at 298s.*updated at 299s/)
+  assert.match(fast.detail, /longest Build 250s/)
+  assert.ok(fast.references.some(r => r.url.endsWith('/job/7')))
+  const boundary = await read([build, { ...check, completed_at: stamp(10) }], { ...finished, updated_at: stamp(10) })
+  assert.equal(boundary.status, 'fail')
+  assert.match(boundary.detail, /missed.*last job finished at 300s/)
+  for (const jobs of [[check], [check, check], [check, { ...build, run_attempt: 2 }], [check, { ...build, completed_at: stamp(290) }],
+    [build, { ...check, started_at: stamp(400) }], [build, { ...check, name: 'do not echo' }],
+    [build, { ...check, conclusion: 'skipped' }], [build, check, { ...check, id: 9 }]]) {
+    assert.equal((await read(jobs)).status, 'partial')
+  }
+  for (const change of [{ run_attempt: 2 }, { created_at: 'bad' }, { updated_at: stamp(13) },
+    { updated_at: stamp(1) }, { updated_at: stamp(-2) }, { conclusion: 'cancelled' }]) {
+    assert.equal((await read([build, check], { ...finished, ...change })).status, 'partial')
+  }
+  assert.equal((await read([build, check], { ...finished, conclusion: 'failure' })).status, 'fail')
+  const open = { ...run, status: 'pending', run_attempt: 1, created_at: stamp(300) }
+  const stalled = await read([], open)
+  assert.equal(stalled.status, 'fail')
+  assert.match(stalled.detail, /missed.*pending.*age 300s.*No jobs reported/)
+  assert.equal((await read([], { ...open, created_at: stamp(299) })).status, 'pending')
+  assert.equal((await read([], { ...open, run_attempt: 2 })).status, 'partial')
+  for (const fields of [{ budgetSeconds: 0 }, { budgetSeconds: 0.1 }, { budgetSeconds: 1e20 },
+    { requiredJobs: undefined }, { activity: 'in_progress' }]) {
+    assert.throws(() => actions({}, run, { ...spec, ...fields }), /Invalid workflow selector/)
+  }
+})

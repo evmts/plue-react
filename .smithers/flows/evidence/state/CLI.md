@@ -451,3 +451,32 @@ One shard or any successful execution without a valid key leaves `repeated`
 undefined. A duplicate target label within one shard invalidates the report.
 For partial attempts the counts describe only received shards. No raw label
 or key is returned. Set a reviewed display name for common prerequisites.
+
+## Did CI finish in under five minutes?
+
+Use a dedicated time check alongside your ordinary workflow check. In the
+configuration above, import `githubWorkflow` from `./Sources.ts`. Define
+the source with the full job names from your workflow, including every
+matrix variant. Give it your own read-only GitHub transport.
+
+```js
+const speed = githubWorkflow({
+  id: "speed", label: "CI under five minutes", owner: "Build team", ttlMs: 30_000
+}, get, {
+  repository: "example/team", file: "ci.yml", branch: "main", event: "push",
+  requiredJobs: ["Build", "Test"], budgetSeconds: 300
+})
+```
+
+Register this source under its own topic. Match its subject against a
+trusted branch source to distinguish a previous green run from the current
+commit. Refresh the topic before making a release decision.
+
+The clock starts at workflow creation and includes queue time. A run still
+open at 300 seconds has missed the target. Overlapping jobs count once.
+For a successful first attempt, the last job finish is a lower bound and
+the workflow update is an upper bound. A later edit can move that update.
+When the bounds straddle the deadline the result stays uncertain. A pass
+requires the exact roster, every job successful and the update strictly
+before the deadline. A rerun, cancellation, truncated job list or missing
+clock cannot certify speed. A failing workflow cannot earn a speed pass.

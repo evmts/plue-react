@@ -247,6 +247,8 @@ export type Workflow = {
   readonly jobs?: ReadonlyArray<string>
   /** Latest run only. Require one successful job per exact name, even on green push runs. */
   readonly requiredJobs?: ReadonlyArray<string>
+  /** Separate first-attempt speed check. Require an exact job roster and a strictly shorter wall time. */
+  readonly budgetSeconds?: number
 }
 
 const positive = (n: unknown): n is number => Number.isSafeInteger(n) && Number(n) > 0
@@ -521,10 +523,17 @@ function jobSummary(
       matrix.set(id, full.length <= 160 ? full : label + " · Step failed")
     }
   }
+  const intervals = required.size === 0 ? [] : page.jobs.map((job) => ({
+    id: Number(job.id),
+    name: required.has(job.name) ? String(job.name) : "",
+    start: jobStart(job, at),
+    end: workflowTime(job.completed_at, at) ?? NaN
+  }))
   const verified = [...outcomes.values()].filter((status) => status === "success").length
   return {
     stopped,
     timedJobs,
+    intervals,
     earliestPossible: Math.min(...possibleStarts),
     firstStart: ids.size === total && jobStarts.length ? Math.min(...jobStarts) : undefined,
     oldestQueued: ids.size === total && queueEntries.length ? Math.min(...queueEntries) : undefined,
@@ -554,7 +563,7 @@ export function githubWorkflow(
   config: Workflow,
   now = Date.now
 ): Source {
-  const { repository, file, branch, event, activity, activityLimit = 1, timeoutStep } = config
+  const { repository, file, branch, event, activity, activityLimit = 1, timeoutStep, budgetSeconds } = config
   if ([config.steps, config.jobs, config.requiredJobs].some((list) => list !== undefined && !Array.isArray(list))) {
     throw new TypeError("Invalid workflow selector")
   }
@@ -567,6 +576,7 @@ export function githubWorkflow(
     (activity !== undefined && activity !== "queued" && activity !== "in_progress" && activity !== "completed") ||
     (timeoutStep !== undefined && (activity !== "completed" || !steps.includes(timeoutStep))) ||
     !positive(activityLimit) || activityLimit > 5 || (!activity && activityLimit !== 1) ||
+    (budgetSeconds !== undefined && (!positive(budgetSeconds) || budgetSeconds > 604800 || !required.size)) ||
     (config.requiredJobs !== undefined &&
       (activity !== undefined || !required.size || required.size > 50 ||
         required.size !== config.requiredJobs.length)) ||
@@ -616,6 +626,8 @@ export function githubWorkflow(
         id: row.id,
         subject: row.head_sha,
         created: workflowTime(row.created_at, at),
+        updated: workflowTime(row.updated_at, at),
+        inconsistent: row.status !== "completed" && row.conclusion != null,
         attempt: row.run_attempt,
         status: row.status,
         conclusion: row.conclusion
@@ -706,6 +718,71 @@ export function githubWorkflow(
       return { at, status: "partial", detail: [scope, ...outcomes].join(" · "), references }
     }
     const summary = summaries[0]
+    if (budgetSeconds !== undefined) {
+      const path = "/" + repository + "/actions/runs/" + id
+      const target = "under " + budgetSeconds + "s"
+      const label = known ? String(result) : "unverified"
+      const receipt = (
+        status: Receipt["status"],
+        finding: string,
+        timing: ReadonlyArray<string>,
+        job?: number
+      ): Receipt => ({
+        at,
+        subject,
+        status,
+        detail: [finding + " · " + target, "Run " + id + " " + label, ...timing].join(" · "),
+        references: [
+          { label: "Workflow run " + id, path: path + (positive(attempt) ? "/attempts/" + attempt : "") },
+          ...(job ? [{ label: "Longest job", path: path + "/job/" + job }] : [])
+        ]
+      })
+      const created = row.created
+      if (attempt !== 1 || created === undefined || !known || row.inconsistent) {
+        return receipt("partial", "Timing unknown", ["First attempt and valid workflow times required"])
+      }
+      const limit = budgetSeconds * 1000
+      const seconds = (ms: number) => Math.floor(ms / 1000) + "s"
+      if (!complete) {
+        const late = at - created >= limit
+        return receipt(late ? "fail" : "pending", late ? "Target missed" : "Still open", [
+          "age " + seconds(at - created),
+          summary?.counts ?? "Job detail unavailable"
+        ])
+      }
+      if (!success) {
+        return receipt(failure ? "fail" : "partial", "No successful run", [summary?.counts ?? "Job detail unavailable"])
+      }
+      // A small or incomplete matrix must never appear to be a speedup.
+      if (
+        !summary?.clean || summary.intervals.length !== required.size ||
+        !summary.intervals.every((job) => job.name && job.start >= created && job.end >= job.start)
+      ) {
+        return receipt("partial", "Timing unknown", ["Need the complete passing job roster and valid clocks"])
+      }
+      const jobs = summary.intervals
+      const first = Math.min(...jobs.map((j) => j.start))
+      const last = Math.max(...jobs.map((j) => j.end))
+      const longest = jobs.reduce((a, b) => a.end - a.start >= b.end - b.start ? a : b)
+      // updated_at can include edits after completion. Bound the finish
+      // between the last job and the update instead of treating it as exact.
+      if (row.updated === undefined || row.updated < last) {
+        return receipt("partial", "Timing unknown", ["Missing or inconsistent workflow update"])
+      }
+      const late = last - created >= limit
+      const fast = row.updated - created < limit
+      return receipt(
+        late ? "fail" : fast ? "pass" : "partial",
+        late ? "Target missed" : fast ? "Target met" : "Finish uncertain",
+        [
+          "first job after " + seconds(first - created),
+          "last job finished at " + seconds(last - created),
+          "updated at " + seconds(row.updated - created),
+          "longest " + longest.name + " " + seconds(longest.end - longest.start)
+        ],
+        longest.id
+      )
+    }
     const root = repo + "/actions/runs/" + id
     const link = summary?.first ?
       root + "/job/" + summary.first :
