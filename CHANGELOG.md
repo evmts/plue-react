@@ -37,7 +37,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-461 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+463 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -81,6 +81,7 @@ a sanitized failure message when one is available.
 
 ### 🐛 Bug fixes
 
+- **release:** recheck registry tarballs before promoting a resumed release ([e5ef461c0a](https://github.com/smithersai/smithers/commit/e5ef461c0a4a322f8915c1bf81f4f32f8f2519d8))
 - **cli:** explain estimate read failures and verify nested help and worktree paths ([2ce0bd6602](https://github.com/smithersai/smithers/commit/2ce0bd660242bd7bbce05789b2d8c9a15eb17acf))
 - **evals:** preserve interrupted forecasts and reject duplicate outcomes before prediction ([95057ab3d0](https://github.com/smithersai/smithers/commit/95057ab3d0945e08251176ba32ba8d76731322ee))
 - **flows:** request help when commitment actions fail ([daf6d38b17](https://github.com/smithersai/smithers/commit/daf6d38b17bacce3614dfcdcbce28ba281a8af0a))
@@ -198,6 +199,7 @@ a sanitized failure message when one is available.
 
 ### 📦 Other changes
 
+- **test(jj):** run real version probes and cancellation checks without a shell or FIFO ([68f46f25fe](https://github.com/smithersai/smithers/commit/68f46f25fe15d27437c0df35528374b432b4be62))
 - **test(release):** verify eight public estimate, diagnosis and shared cache entry points ([c945864ac8](https://github.com/smithersai/smithers/commit/c945864ac8d2a69c833e23b4a4c1720753a88e83))
 - **test(scorers):** discover both quickstarts on case-insensitive filesystems ([887001cf89](https://github.com/smithersai/smithers/commit/887001cf89e74df137bdd4201afdec8ad2a08b7e))
 - **test(ci):** check replay temporary directories on the actual host ([1c52119901](https://github.com/smithersai/smithers/commit/1c52119901e8060f31b884e2174e22ecf0171d33))
