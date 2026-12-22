@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 import { BunSuite } from "../src/BunSuite.ts"
 import * as Input from "../src/Input.ts"
+import * as Reference from "../src/Reference.ts"
 import * as Target from "../src/Target.ts"
 import type * as Vitest from "../src/Vitest.ts"
 import { plannedArgv } from "./plan.ts"
@@ -120,6 +121,14 @@ describe("BunSuite", () => {
     expect(attrs.config).toBeNull()
     expect(attrs.environment).toBe("happy-dom")
     expect(plannedArgv(BunSuite({ cwd: "packages/x", config: null }))).not.toContain("--config")
+  })
+
+  it("forwards declared host programs and keeps an omitted tool list distinct from an empty one", () => {
+    const cwd = "packages/x"
+    const tools = [Reference.hostBin("git"), Reference.hostBin("jj", { env: "JJ_BIN" })]
+    expect(attrsOf(BunSuite({ cwd, tools })).tools).toEqual(tools)
+    expect(attrsOf(BunSuite({ cwd, tools: [] })).tools).toEqual([])
+    expect(attrsOf(BunSuite({ cwd }))).not.toHaveProperty("tools")
   })
 
   it("keys on and shows the files the suite reads beside its sources", () => {
