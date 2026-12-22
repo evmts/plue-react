@@ -20,18 +20,8 @@ const { bench, check, circular, docsFiles, fmt, lib, lint } = BuildAndCheckTypeS
   testSources: Smithers.glob("{test,examples}/**/*.{ts,vibe}")
 })
 
-/** ModelStep's durable and process-boundary cases require an authenticated PostgreSQL server. */
-const modelStepPostgres = Smithers.Docker.Service({
-  image: "postgres@sha256:ef257d85f76e48da1c64832459b59fcaba1a4dac97bf5d7450c77753542eee94",
-  env: { POSTGRES_USER: "smithers", POSTGRES_PASSWORD: "smithers", POSTGRES_DB: "smithers" },
-  ports: { "5432": 55439 },
-  readiness: {
-    exec: ["pg_isready", "-h", "127.0.0.1", "-U", "smithers", "-d", "smithers"],
-    timeout: "120s"
-  },
-  stop: { signal: "SIGTERM", grace: "10s" }
-})
-
+// The ModelStep suite starts a private PostgreSQL cluster with the native
+// tools installed on each runner, including machines without Docker.
 const test = Smithers.Vitest({
   cwd: "packages/smithers/agent",
   tests: [Smithers.glob("test/**/*.test.{ts,vibe}", { exclude: ["test/faults/**"] })],
@@ -53,8 +43,7 @@ const test = Smithers.Vitest({
   config: Smithers.file("vitest.config.ts"),
   environment: "node",
   passWithNoTests: false,
-  env: { SMITHERS_MODEL_STEP_TEST_PG_PORT: "55439" },
-  services: [modelStepPostgres],
+  env: { SMITHERS_MODEL_STEP_TEMPORARY_POSTGRES: "1" },
   sandbox: { network: "loopback" }
 }).provide(lib)
 

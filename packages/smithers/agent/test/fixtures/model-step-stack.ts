@@ -2,7 +2,7 @@ import { TestSchemas } from "@smthrs/database"
 import type * as SecureRandom from "effect/crypto/SecureRandom"
 /**
  * The composition every ModelStep case runs on: the Node host runtime over a
- * scratch schema of the compose Postgres, one probe flow, and a scripted model
+ * scratch schema of a loopback Postgres, one probe flow, and a scripted model
  * that counts its calls. The model is the only scripted seam.
  *
  * The child-process fixture loads this module under native TypeScript, so it
@@ -26,17 +26,32 @@ import * as Stream from "effect/Stream"
 import * as FlowEngineLike from "../../src/FlowEngineLike.ts"
 import * as ModelStep from "../../src/ModelStep.ts"
 
-/**
- * A dedicated loopback PostgreSQL endpoint. The target supplies its isolated
- * service's port; direct Vitest runs retain the local compose port. Only a
- * port is configurable: these cases create and drop schemas and never accept
- * an arbitrary database destination from the environment.
- */
-const port = Number(process.env.SMITHERS_MODEL_STEP_TEST_PG_PORT ?? "54321")
-if (!Number.isSafeInteger(port) || port < 1 || port > 65_535) {
-  throw new Error("SMITHERS_MODEL_STEP_TEST_PG_PORT must be an integer from 1 to 65535")
+/** The child receives only the loopback port and the temporary cluster's generated password. */
+const connection = (port: number, password?: string) => {
+  if (!Number.isSafeInteger(port) || port < 1 || port > 65_535) {
+    throw new Error("SMITHERS_MODEL_STEP_TEST_PG_PORT must be an integer from 1 to 65535")
+  }
+  if (password !== undefined && !/^[a-f0-9]{48}$/.test(password)) throw new Error("Invalid test cluster password")
+  // Direct Vitest runs retain the compose endpoint. Never take a database host or URL from the environment.
+  const database = password === undefined ? "smithers" : "postgres"
+  return {
+    url: `postgres://smithers:${password ?? "smithers"}@127.0.0.1:${port}/${database}`,
+    child: {
+      SMITHERS_MODEL_STEP_TEST_PG_PORT: String(port),
+      ...(password === undefined ? {} : { SMITHERS_MODEL_STEP_TEST_PG_PASSWORD: password })
+    }
+  }
 }
-export const postgres = { host: "127.0.0.1", port, url: `postgres://smithers:smithers@127.0.0.1:${port}/smithers` }
+
+export let postgres = connection(
+  Number(process.env.SMITHERS_MODEL_STEP_TEST_PG_PORT ?? "54321"),
+  process.env.SMITHERS_MODEL_STEP_TEST_PG_PASSWORD
+)
+
+/** Select the cluster for this file before any scratch schemas or child processes are created. */
+export const useTemporaryPostgres = (port: number, password: string) => {
+  postgres = connection(port, password)
+}
 
 /** A schema name no other case uses. */
 export const scratchSchema = (): string => TestSchemas.schemaName("model_step")

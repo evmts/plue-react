@@ -518,6 +518,13 @@ describe("resolveToolchainRequirements pattern and structural derivation", () =>
 })
 
 describe("real repository CI graph tool derivation", () => {
+  it("provisions native PostgreSQL for the agent suite even on hosts without Docker", () => {
+    const agent = resolveToolchainRequirements([{ verb: Verb.Test, pattern: "//packages/smithers/agent:test" }])
+    expect(agent.fallbackReasons).toEqual([])
+    expect(agent.capabilities.postgres).toBe(true)
+    expect(agent.capabilities.docker).toBe(false)
+  })
+
   it("resolves every workspace and package shard without fallback and renders pruned per-job workflows", async () => {
     // Verify real workspace shard resolutions directly against .smithers/target-index.json.
     const workspaceResolution = resolveToolchainRequirements([{ verb: Verb.Ci, ...workspaceStep }])
@@ -629,7 +636,7 @@ describe("real repository CI graph tool derivation", () => {
     expect(nativeHelperJobs).toContain("test")
     expect(nativeHelperJobs).toContain("packages")
 
-    // PostgreSQL is needed by the self-hosted cache integration suite as well as test-matrix.mjs.
+    // The cache, storage matrix and agent ModelStep tests start native PostgreSQL.
     const postgresJobs = Object.entries(jobs)
       .filter(([, job]) => hasStep(job, "Install PostgreSQL"))
       .map(([id]) => id)
@@ -640,6 +647,7 @@ describe("real repository CI graph tool derivation", () => {
       "packages-5",
       "packages-6",
       "packages-7",
+      "packages-8",
       "packages-9",
       "test"
     ])

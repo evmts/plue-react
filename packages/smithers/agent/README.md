@@ -801,6 +801,16 @@ and retains the original generation when a repair changes the outputs.
 
 See [docs/estimation.md](docs/estimation.md) for the operator guide covering the `Estimate`, `EstimateMonitor`, and `SideQuestion` namespaces.
 
+## Test ModelStep recovery
+
+Run `pnpm exec smthrs test //packages/smithers/agent:test` from the repository root
+with PostgreSQL 18's `initdb` and `pg_ctl` on `PATH`. The suite starts a temporary
+loopback server for ModelStep and its child processes, then removes it after the tests.
+To run just the recovery suite from this package, set
+`SMITHERS_MODEL_STEP_TEMPORARY_POSTGRES=1` and run
+`pnpm exec vitest run test/ModelStep.test.ts --coverage.enabled=false`.
+Direct Vitest runs without that setting still use the local compose database.
+
 ## Public API
 
 The root entry point exports these namespaces, and each is also importable from

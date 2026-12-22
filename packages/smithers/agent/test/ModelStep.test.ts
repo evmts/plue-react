@@ -1,5 +1,5 @@
 /**
- * `ModelStep` on the real engine over the compose Postgres, with a scripted
+ * `ModelStep` on the real engine over a loopback Postgres, with a scripted
  * model that counts its calls: the key, replay, retry, liveness and streaming
  * contract the module states, the process boundaries a run crosses, and the
  * telemetry a step may emit.
@@ -40,7 +40,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, beforeAll, describe, expect, it } from "vitest"
 import * as InternalModelStep from "../src/internal/ModelStep.ts"
 import * as ModelStep from "../src/ModelStep.ts"
 import { childEnvironment } from "./fixtures/child-environment.ts"
@@ -56,11 +56,20 @@ import {
   scratchSchema,
   scripted,
   textOf,
-  through
+  through,
+  useTemporaryPostgres
 } from "./fixtures/model-step-stack.ts"
+import { temporaryPostgres } from "./fixtures/temporary-postgres.ts"
 
 const fixture = fileURLToPath(new URL("./fixtures/model-step-child.ts", import.meta.url))
-const childEnv = childEnvironment({ SMITHERS_MODEL_STEP_TEST_PG_PORT: String(postgres.port) })
+const childEnv = () => childEnvironment(postgres.child)
+
+beforeAll(async () => {
+  if (process.env.SMITHERS_MODEL_STEP_TEMPORARY_POSTGRES !== "1") return
+  const cluster = await temporaryPostgres()
+  useTemporaryPostgres(cluster.port, cluster.password)
+  return cluster.close
+}, 120_000)
 
 const step = "agent/test/model-step/answer"
 
@@ -225,7 +234,7 @@ describe("ModelStep keys", () => {
       process.execPath,
       ["--import=vibelang/register", fixture, "key", json],
       {
-        env: childEnv,
+        env: childEnv(),
         timeout: 120_000
       }
     )
@@ -1083,7 +1092,7 @@ describe("ModelStep on the in-memory engine", () => {
 /** Starts a fixture host, resolving when it prints `marker`. */
 const startChild = (args: ReadonlyArray<string>, marker: string) => {
   const child = spawn(process.execPath, ["--import=vibelang/register", fixture, ...args], {
-    env: childEnv,
+    env: childEnv(),
     stdio: ["ignore", "pipe", "pipe"]
   })
   let stdout = ""
@@ -1113,7 +1122,7 @@ const resume = async (place: { readonly schema: string; readonly root: string },
   const { stdout } = await promisify(execFile)(
     process.execPath,
     ["--import=vibelang/register", fixture, "resume", place.schema, place.root, executionId],
-    { env: childEnv, timeout: 120_000 }
+    { env: childEnv(), timeout: 120_000 }
   )
   return JSON.parse(stdout.split("\n").find((line) => line.startsWith("{\"status\":\"done\""))!)
 }

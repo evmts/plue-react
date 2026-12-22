@@ -176,7 +176,7 @@ export const AUDITED_PACKAGE_PROFILES: Readonly<Record<string, PartialToolCapabi
     docker: true,
     apt: ["dbus", "ffmpeg", "gnome-keyring", "libsecret-tools", "openssh-server"]
   },
-  "packages/smithers/agent": { nativeFilesystem: true, jj: true, docker: true },
+  "packages/smithers/agent": { nativeFilesystem: true, jj: true, postgres: true },
   "packages/smithers/agent/chain": {},
   "packages/smithers/agent/evals": {},
   "packages/smithers/agent/fs": {},
