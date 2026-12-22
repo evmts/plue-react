@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-492 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+494 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -91,6 +91,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **platform-node:** preserve exact 64-bit file identities for verification reads ([a2db8cbb26](https://github.com/smithersai/smithers/commit/a2db8cbb263c2c9dee3b2d4434f23f6ae42dd9a9))
 - **evidence:** separate runnerless cancellations from CI execution time ([7b12363cc0](https://github.com/smithersai/smithers/commit/7b12363cc0cf1e364685654c23534ba871b9092d))
 - **evidence:** preserve proven queue delay after a running job is cancelled ([15cff68f2a](https://github.com/smithersai/smithers/commit/15cff68f2ab176e4bfc3dd1b10d92b4af865d502))
 - **flows:** refresh the decision label after inspecting a reference ([5b8f04ea0e](https://github.com/smithersai/smithers/commit/5b8f04ea0edb2e34ab4d00fb8327c6010baa02f7))
@@ -179,6 +180,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **ci:** synchronize runner tests, reuse CLI compilation and stop on first failure ([18a8150771](https://github.com/smithersai/smithers/commit/18a815077116857031937b5529693b42d41b9c4c))
 - **ci:** stop the build CLI on first failure and stabilize lease recovery tests ([b730a975d0](https://github.com/smithersai/smithers/commit/b730a975d07c5431e1f82291d37092c0c1144efd))
 - **release:** verify shared push checks once for stable and prerelease ([c6fdee8c1e](https://github.com/smithersai/smithers/commit/c6fdee8c1e2bfb4a232f262927d2566f70b71979))
 - **build:** preserve remote cache hits after isolated lookup timeouts ([4696440f7f](https://github.com/smithersai/smithers/commit/4696440f7f2574ccbb04d9d6ac3cf979b57206e7))
