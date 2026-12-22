@@ -96,24 +96,28 @@ function start(): Oracle {
   };
 }
 
+// A cold Lake build can outlast Bun's default five-second setup hook.
+// Only the hook that needs to compile uses the existing build deadline.
+const buildTimeoutMs = 120_000;
+const needsBuild = buildable && stale();
 let oracle: Oracle;
 
 beforeAll(() => {
   if (!oracleReady) return;
-  if (lake !== undefined && buildable && stale()) {
+  if (lake !== undefined && needsBuild) {
     const built = spawnSync(lake, ["build"], {
       cwd: specDir,
       encoding: "utf8",
-      timeout: 120_000,
+      timeout: buildTimeoutMs,
       env: { ...process.env, PATH: `${elan}${delimiter}${process.env.PATH ?? ""}` },
     });
     if (built.status !== 0) throw new Error(`lake build failed in ${specDir}:\n${built.stdout}\n${built.stderr}`);
   }
   oracle = start();
-});
+}, needsBuild ? buildTimeoutMs : undefined);
 
 afterAll(() => {
-  if (oracleReady) oracle.close();
+  oracle?.close();
 });
 
 // --- the wire -------------------------------------------------------------------------------------------------------
