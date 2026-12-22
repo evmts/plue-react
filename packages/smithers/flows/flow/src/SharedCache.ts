@@ -199,7 +199,8 @@ export const makeStore = Effect.gen(function*() {
 
   const persistEntry = (resolved: string, entry: MemEntry): Effect.Effect<void> => {
     if (Option.isNone(persistence)) return Effect.void
-    // A cold fetch may finish after invalidation and a new miss for the same key.
+    // A cold fetch may still answer its caller after invalidation, but must
+    // never start a write over a replacement entry for the same key.
     if (entries.get(resolved) !== entry) return Effect.void
     return persistence.value.write(resolved, {
       data: entry.data,
@@ -414,9 +415,7 @@ export const query = <A, E, R>(
   Effect.flatMap(SharedCacheStore, (store) => store.query(options))
 
 /**
- * Invalidates a single cache entry by key. A cold fetch already running can
- * still answer its original caller. If it finishes after invalidation, it
- * cannot start a write over a replacement entry in this store.
+ * Invalidates a single cache entry by key.
  *
  * @category mutations
  * @since 1.0.0
