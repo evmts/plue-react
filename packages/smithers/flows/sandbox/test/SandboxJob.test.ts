@@ -64,7 +64,7 @@ afterAll(() => {
 //   asked "settled?" before "owner alive?" saw a dead owner of a live job.
 const fixture = (
   mode: {
-    readonly replayLaunch?: boolean
+    readonly replayLaunch?: true | "idempotentMkdir"
     readonly withoutSetsid?: boolean
     readonly delayLaunch?: boolean
     readonly ownerExitRace?: boolean
@@ -91,7 +91,16 @@ const fixture = (
     mkdirSync(bin)
     const replayed = join(root, "replayed")
     let path: string | undefined
-    if (mode.replayLaunch === true) {
+    if (mode.replayLaunch) {
+      if (mode.replayLaunch === "idempotentMkdir") {
+        // Make both worker mkdir calls report success, even for an existing directory.
+        const mkdir = execFileSync("/bin/sh", ["-c", "command -v mkdir"], { encoding: "utf8" }).trim()
+        writeFileSync(
+          join(bin, "mkdir"),
+          `#!/bin/sh\ncase "$1" in */worker) set -- -p "$@" ;; esac\nexec ${CommandLine.quote(mkdir)} "$@"\n`
+        )
+        chmodSync(join(bin, "mkdir"), 0o755)
+      }
       // Both children are real sessions; wait for both before reading output.
       writeFileSync(
         join(bin, "setsid"),
@@ -259,9 +268,9 @@ const exited = (job: ReturnType<typeof Sandbox.job>, handle: Sandbox.JobHandle, 
   })
 
 describe("retained directory process conformance", () => {
-  it.live("a redelivered detached launch runs once and preserves its output", () =>
+  const replay = (replayLaunch: true | "idempotentMkdir") =>
     withPlatform(Effect.gen(function*() {
-      const f = yield* fixture({ replayLaunch: true })
+      const f = yield* fixture({ replayLaunch })
       const job = Sandbox.job(f.provider, f.options)
       const handle = yield* job.start(undefined, f.key)
       yield* Effect.callback<void>((resume) => {
@@ -279,6 +288,9 @@ describe("retained directory process conformance", () => {
       expect(launches).toHaveLength(2)
       expect(new Set(launches).size).toBe(2)
       for (const pid of launches) expect(pid).toMatch(/^\d+$/)
+      const owner = readFileSync(join(handle.directory, "worker", "owner"), "utf8").trim()
+      expect(launches).toContain(owner)
+      expect(readFileSync(join(handle.directory, "pid"), "utf8").trim()).toBe(owner)
       expect(readFileSync(join(handle.directory, "launch.err"), "utf8")).toBe("")
       expect(yield* job.collect(handle, f.key, end)).toMatchObject({
         stdout: "stdout",
@@ -286,7 +298,10 @@ describe("retained directory process conformance", () => {
         exitCode: 7,
         work: { _tag: "Changed" }
       })
-    })))
+    }))
+  it.live("a redelivered detached launch runs once and preserves its output", () => replay(true))
+  it.live("a redelivered detached launch runs once even if both mkdir calls report success", () =>
+    replay("idempotentMkdir"))
   it.live("a detached launch that starts after 210 of the launcher's polls still starts once", () =>
     withPlatform(Effect.gen(function*() {
       const f = yield* fixture({ delayLaunch: true })

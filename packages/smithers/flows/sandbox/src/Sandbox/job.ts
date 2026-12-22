@@ -158,6 +158,9 @@ export const job = <Payload = unknown>(provider: Provider, options: JobOptions<P
         // Fence transport redelivery inside the detached worker, before opening
         // output files or publishing a pid. The admission mkdir alone cannot
         // prevent a transport from executing that launch more than once.
+        // The directory also fences launcher cleanup. Claim execution with a
+        // shell-exclusive create so even a false success from external mkdir
+        // cannot let a replay truncate output or replace the winning pid.
         // PID-only launch receipts distinguish redelivery from a new start.
         // Cancellation tombstones stay outside the checkout, including on local
         // directory teardown, so a delayed launcher cannot start work afterward.
@@ -166,6 +169,12 @@ export const job = <Payload = unknown>(provider: Provider, options: JobOptions<P
         const worker = `printf '%s\n' "$$" >>${at("launches")} || exit 125
 kill -0 -$$ 2>/dev/null || { echo 'sandbox-job: the worker leads no process group: no setsid, and /bin/sh has no job control' >&2; exit 125; }
 if mkdir ${at("worker")} 2>/dev/null; then :; elif test -d ${at("worker")}; then exit 0; else exit 125; fi
+set -C
+if ! printf '%s\n' "$$" 2>/dev/null >${at("worker/owner")}; then
+  test -f ${at("worker/owner")} && exit 0
+  exit 125
+fi
+set +C
 exec >${at("out")} 2>${at("err")} || exit 125
 echo $$ >${at("pid.tmp")}.$$ && mv ${at("pid.tmp")}.$$ ${at("pid")} || exit 125
 if test -e ${at("cancelled")}; then code=143; else
