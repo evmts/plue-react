@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-532 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+533 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -236,6 +236,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📝 Documentation
 
+- **flows:** format the CI duration example ([2fe3a10afa](https://github.com/smithersai/smithers/commit/2fe3a10afa03219a7348a4d2ad11c39bf7069627))
 - **cli:** sync the API pages and combined reference for environment commands ([7fc24c8a88](https://github.com/smithersai/smithers/commit/7fc24c8a884b275f51802560fa424cce76849c19))
 - **agent:** document launch estimates, schedule monitoring and side questions ([ff62d3efbf](https://github.com/smithersai/smithers/commit/ff62d3efbf28ee65c084dd06f0b2e7328a0622bf))
 - **cli:** document run diagnosis exports and refresh the API baseline ([92af3570df](https://github.com/smithersai/smithers/commit/92af3570df40e558197b344de0ca37920d1df123))
