@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-480 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+481 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -172,6 +172,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **ci:** run Linux package tests once in the required workspace graph ([3735b434e7](https://github.com/smithersai/smithers/commit/3735b434e7575a0ac23419e3c51ff4b13c165fd4))
 - **ci:** read inventory metadata from the CLI plan without a second planner ([04263f5681](https://github.com/smithersai/smithers/commit/04263f5681ab17114be02f63526cf600c38a3739))
 - **release:** verify push CI results instead of repeating shared prerelease checks ([cb848268d3](https://github.com/smithersai/smithers/commit/cb848268d3bb5a776ac9485384553f60dc2fc985))
 - **plan:** index folded literal paths for conflict and dependency checks ([ac0a7597ad](https://github.com/smithersai/smithers/commit/ac0a7597ad1012ca80b9b39574d00e80fc53fbd6))
