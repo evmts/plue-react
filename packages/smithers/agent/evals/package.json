@@ -46,6 +46,7 @@
     "./Report": "./src/Report.ts",
     "./Runner": "./src/Runner.ts",
     "./Suite": "./src/Suite.ts",
+    "./EstimateBacktest": "./src/EstimateBacktest.ts",
     "./Trials": "./src/Trials.ts",
     "./index": "./src/index.ts"
   },
@@ -167,6 +168,16 @@
         "require": {
           "types": "./dist/cjs/Suite.d.ts",
           "default": "./dist/cjs/Suite.js"
+        }
+      },
+      "./EstimateBacktest": {
+        "import": {
+          "types": "./dist/esm/EstimateBacktest.d.ts",
+          "default": "./dist/esm/EstimateBacktest.js"
+        },
+        "require": {
+          "types": "./dist/cjs/EstimateBacktest.d.ts",
+          "default": "./dist/cjs/EstimateBacktest.js"
         }
       },
       "./Trials": {

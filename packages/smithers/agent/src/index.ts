@@ -221,3 +221,15 @@ export * as AgentFiles from "./AgentFiles.vibe"
  * @since 1.0.0
  */
 export * as GenerationEvidence from "./GenerationEvidence.vibe"
+
+/**
+ * @since 1.0.0
+ */
+export * as Estimate from "./Estimate.ts"
+
+/**
+ * @since 1.0.0
+ */
+export * as SideQuestion from "./SideQuestion.ts"
+
+export * as EstimateMonitor from "./EstimateMonitor.ts"

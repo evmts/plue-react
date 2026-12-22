@@ -4,6 +4,8 @@
 
 ### Added
 
+- Add Estimate, EstimateMonitor, and SideQuestion namespaces for pre-flight resource estimation with turn count, token usage, and wall-clock time tracking.
+
 - `Agent.Options.environment`, `AgentSession.Options.environment` and
   `AgentAction.Host.environment`: what the host measured or declares about
   the checkout and container, rendered into the run's teaching. No host

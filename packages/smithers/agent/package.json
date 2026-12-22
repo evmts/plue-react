@@ -71,6 +71,9 @@
     "./Acp": "./src/Acp.ts",
     "./ModelPolicy": "./src/ModelPolicy.vibe",
     "./AgentRunner": "./src/AgentRunner.ts",
+    "./Estimate": "./src/Estimate.ts",
+    "./SideQuestion": "./src/SideQuestion.ts",
+    "./EstimateMonitor": "./src/EstimateMonitor.ts",
     "./ExternalAgent": "./src/ExternalAgent.ts",
     "./Transcript": "./src/Transcript.ts"
   },
@@ -453,6 +456,36 @@
         "require": {
           "types": "./dist/cjs/AgentRunner.d.ts",
           "default": "./dist/cjs/AgentRunner.js"
+        }
+      },
+      "./Estimate": {
+        "import": {
+          "types": "./dist/esm/Estimate.d.ts",
+          "default": "./dist/esm/Estimate.js"
+        },
+        "require": {
+          "types": "./dist/cjs/Estimate.d.ts",
+          "default": "./dist/cjs/Estimate.js"
+        }
+      },
+      "./SideQuestion": {
+        "import": {
+          "types": "./dist/esm/SideQuestion.d.ts",
+          "default": "./dist/esm/SideQuestion.js"
+        },
+        "require": {
+          "types": "./dist/cjs/SideQuestion.d.ts",
+          "default": "./dist/cjs/SideQuestion.js"
+        }
+      },
+      "./EstimateMonitor": {
+        "import": {
+          "types": "./dist/esm/EstimateMonitor.d.ts",
+          "default": "./dist/esm/EstimateMonitor.js"
+        },
+        "require": {
+          "types": "./dist/cjs/EstimateMonitor.d.ts",
+          "default": "./dist/cjs/EstimateMonitor.js"
         }
       },
       "./ExternalAgent": {

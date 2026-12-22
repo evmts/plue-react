@@ -207,3 +207,9 @@ export * as IssueTodoDraft from "./IssueTodoDraft.ts"
  * @since 1.0.0
  */
 export * as BuildSession from "./BuildSession.ts"
+
+/**
+ * @category estimates
+ * @since 1.0.0
+ */
+export * as EstimateFiles from "./EstimateFiles.ts"

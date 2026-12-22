@@ -797,18 +797,22 @@ The host provides sandboxed compiler checks, independent acceptance and
 model budgets. `GenerationEvidence` binds each result to the actual inputs
 and retains the original generation when a repair changes the outputs.
 
+## Estimation
+
+See [docs/estimation.md](docs/estimation.md) for the operator guide covering the `Estimate`, `EstimateMonitor`, and `SideQuestion` namespaces.
+
 ## Public API
 
 The root entry point exports these namespaces, and each is also importable from
 `@smthrs/agent/<Module>`:
 
 `Acp`, `Agent`, `AgentAction`, `AgentFiles`, `AgentRunner`, `AgentSession`, `Budget`,
-`CellPlugin`, `Checkpointed`, `ChildFlows`, `EngineChildren`, `EventSink`,
+`CellPlugin`, `Checkpointed`, `ChildFlows`, `EngineChildren`, `Estimate`, `EstimateMonitor`, `EventSink`,
 `ExternalAgent`, `FlowEngineLike`, `FlowStore`, `GenerationEvidence`,
 `InMemoryWorkspaceSandbox`,
 `Memory`, `MemoryCalibration`, `MemoryMine`, `MemorySnapshotRecorder`,
 `ModelPolicy`, `ModelStep`, `PromoteFlows`, `QuotaPolicy`, `RunawayGuard`, `ScriptedJudge`,
-`Seat`, `SeatResolver`, `SeatRouter`, `SmithersPlugin`, `StandardFlows`,
+`Seat`, `SeatResolver`, `SeatRouter`, `SideQuestion`, `SmithersPlugin`, `StandardFlows`,
 `Transcript`, `WorkspaceObservation`, `WorkspaceSandbox`.
 
 Every export of every one of them, with its signature and its errors, is

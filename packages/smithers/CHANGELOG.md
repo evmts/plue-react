@@ -4,6 +4,8 @@
 
 ### Added
 
+- Add estimation subsystem with Estimate, EstimateMonitor, SideQuestion namespaces and CLI estimate reporting command.
+
 - `smthrs migrate` takes `--verify-read <path>` and `--verify-unconfined`.
   `--apply` now runs each verification command in the host's process sandbox
   and refuses on a host with none; see the `@smthrs/migrate` changelog.

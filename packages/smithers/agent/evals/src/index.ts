@@ -81,3 +81,5 @@ export * as Gate from "./Gate.ts"
  * @category statistics
  */
 export * as Trials from "./Trials.ts"
+
+export * as EstimateBacktest from "./EstimateBacktest.ts"

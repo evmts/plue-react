@@ -4,6 +4,8 @@
 
 ### Added
 
+- Add EstimateBacktest eval harness for deterministic backtesting of estimation strategies.
+
 - `Trials`: repeated-run statistics for live evaluations. `passAtK` is the
   unbiased pass@k estimator, `passHatK` the pass^k consistency measure, and
   `summarize` and `aggregate` report both per case and across cases. Bad

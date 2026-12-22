@@ -72,6 +72,7 @@
     "./Command": "./src/Command.ts",
     "./Detached": "./src/Detached.ts",
     "./Doctor": "./src/Doctor.ts",
+    "./EstimateFiles": "./src/EstimateFiles.ts",
     "./Environment": "./src/Environment.ts",
     "./ExecutionEnvironment": "./src/ExecutionEnvironment.ts",
     "./ExecutorOwnership": "./src/ExecutorOwnership.ts",
@@ -288,6 +289,16 @@
         "require": {
           "types": "./dist/cjs/Doctor.d.ts",
           "default": "./dist/cjs/Doctor.js"
+        }
+      },
+      "./EstimateFiles": {
+        "import": {
+          "types": "./dist/esm/EstimateFiles.d.ts",
+          "default": "./dist/esm/EstimateFiles.js"
+        },
+        "require": {
+          "types": "./dist/cjs/EstimateFiles.d.ts",
+          "default": "./dist/cjs/EstimateFiles.js"
         }
       },
       "./Environment": {
