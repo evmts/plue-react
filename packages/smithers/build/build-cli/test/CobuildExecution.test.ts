@@ -2200,8 +2200,79 @@ export const Package = S.Package({ targets: { a } })`
     }
   })
 
+  it("withholds a passing result whose lease expired while it ran, and lets the next commit publish", async () => {
+    // The clock jumps by one lease after the first command exits, as when a runner
+    // pauses for longer than the lease before it publishes.
+    const leaseTtlMs = 200
+    let time = 0
+    const now = (): number => time
+    const server = await startCacheAndCobuildServer({ now, leaseTtlMs, busyRetryMs: 20 })
+    try {
+      const packageSource = `
+const a = S.Shell.Build({ shell: "cat in.txt > out.txt", data: [S.file("//in.txt")], outFiles: ["out.txt"] })
+export const Package = S.Package({ targets: { a } })`
+      const runCommit = async (pauseMs: number) => {
+        const ws = await createWorkspace({ packageSource, files: { "in.txt": "paused-runner\n" } })
+        const logs: Array<string> = []
+        const options: PackageExec.RunOptions = {
+          index: ws.index,
+          cacheDirectory: ".flows",
+          remoteCache: trustedRemoteOf(server),
+          verb: "build",
+          patterns: ["//:a"],
+          jobs: 1,
+          log: (line) => logs.push(line),
+          environment: cleanEnv({ SMITHERS_COBUILD_DOMAIN: "github:example/repo:branch:main" })
+        }
+        const base = confinedTestServices()
+        const summary = await Effect.runPromise(
+          executeEffect(await PackageExec.plan(options), options).pipe(
+            Effect.provideService(ExecutionServices, {
+              ...base,
+              exec: (execOptions, payload) =>
+                base.exec(execOptions, payload).pipe(
+                  Effect.tap(() =>
+                    Effect.sync(() => {
+                      time += pauseMs
+                    })
+                  )
+                )
+            }),
+            Effect.provideService(Cobuild.Services, {
+              ...Cobuild.defaultSettings,
+              now,
+              wallNow: now,
+              leaseTtlMs,
+              renewIntervalMs: 60,
+              busyRetryMs: 20
+            })
+          )
+        )
+        expect(summary.ok, logs.join("\n")).toBe(true)
+        expect(summary.results[0]?.status).toBe("ran")
+        return logs.join("\n")
+      }
+
+      expect(await runCommit(leaseTtlMs)).toContain("cobuild lease lost; remote publication skipped")
+      expect(server.ac.size).toBe(0)
+      expect(server.events.filter((e) => e.method === "PUT")).toEqual([])
+      expect(server.events.filter((e) => e.op === "finish")).toEqual([])
+
+      expect(await runCommit(0)).not.toContain("cobuild lease lost")
+      expect(server.ac.size).toBe(1)
+      expect(server.events.filter((e) => e.op === "finish")).toHaveLength(1)
+    } finally {
+      await server.close()
+    }
+  })
+
   it("never poisons cross-commit domains on leader failure and rejects stale or corrupt cache entries", async () => {
-    const server = await startCacheAndCobuildServer({ leaseTtlMs: 200, busyRetryMs: 20 })
+    // One clock for the clients and the server. It moves only to expire commit 1's
+    // abandoned lease, so a runner that pauses for longer than the lease between
+    // commit 2's grant and its publication cannot expire commit 2's lease too.
+    let time = 0
+    const now = (): number => time
+    const server = await startCacheAndCobuildServer({ now, leaseTtlMs: 200, busyRetryMs: 20 })
     try {
       const markerDir = await makeTempDir("smthrs-cobuild-domain-fail-")
       const shouldPass = Path.join(markerDir, "pass")
@@ -2217,7 +2288,11 @@ export const Package = S.Package({ targets: { check } })`
       const ws2 = await createWorkspace({ packageSource, files: { "in.txt": "domain-flaky\n" } })
       const ws3 = await createWorkspace({ packageSource, files: { "in.txt": "domain-flaky\n" } })
 
-      const runCheck = async (ws: { readonly index: PackageIndex }, logs: Array<string> = []) => {
+      const runCheck = async (
+        ws: { readonly index: PackageIndex },
+        logs: Array<string> = [],
+        onLine: (line: string) => void = () => undefined
+      ) => {
         const opts: PackageExec.RunOptions = {
           index: ws.index,
           cacheDirectory: ".flows",
@@ -2225,7 +2300,10 @@ export const Package = S.Package({ targets: { check } })`
           verb: "test",
           patterns: ["//:check"],
           jobs: 1,
-          log: (line) => logs.push(line),
+          log: (line) => {
+            logs.push(line)
+            onLine(line)
+          },
           environment: cleanEnv({ SMITHERS_COBUILD_DOMAIN: domain })
         }
         const plan = await PackageExec.plan(opts)
@@ -2240,6 +2318,8 @@ export const Package = S.Package({ targets: { check } })`
               }),
               Effect.provideService(Cobuild.Services, {
                 ...Cobuild.defaultSettings,
+                now,
+                wallNow: now,
                 leaseTtlMs: 200,
                 renewIntervalMs: 60,
                 busyRetryMs: 20,
@@ -2258,15 +2338,30 @@ export const Package = S.Package({ targets: { check } })`
       expect(server.events.filter((e) => e.op === "fail")).toEqual([])
       expect(server.ac.size).toBe(0)
       expect(await Fs.readFile(countFile, "utf8")).toBe("x")
+      const key = res1.plan.nodes.get("//:check")!.keyPreview
+      const cobuildId = Cobuild.cobuildDomainKey(domain, key)
+      const abandoned = { ...server.cobuilds.get(cobuildId)! }
+      expect(abandoned.status).toBe("active")
 
       // 2. Commit 2 in the SAME domain takes over after leader 1's abandoned lease expires, runs,
       // succeeds, and publishes!
       await Fs.writeFile(shouldPass, "ok")
-      const res2 = await runCheck(ws2)
+      const logs2: Array<string> = []
+      const res2 = await runCheck(ws2, logs2, (line) => {
+        if (line.includes("cobuild busy; waiting (remote)")) time = abandoned.expiresAtMs
+      })
       expect(res2.summary.ok, JSON.stringify(res2.summary)).toBe(true)
       expect(res2.summary.results[0]?.status).toBe("ran")
       expect(await Fs.readFile(countFile, "utf8")).toBe("xx")
-      expect(server.ac.size).toBe(1)
+      expect(server.ac.size, logs2.join("\n")).toBe(1)
+      expect(logs2.join("\n")).toContain("cobuild lease acquired after")
+      const putAc = server.events.find((e) => e.method === "PUT" && e.route === `/ac/${encodeURIComponent(key)}`)
+      const finish = server.events.find((e) => e.cobuildId === cobuildId && e.op === "finish")
+      expect(putAc).toBeDefined()
+      expect(finish).toBeDefined()
+      expect(putAc!.owner).toBe(finish!.owner)
+      expect(putAc!.owner).not.toBe(abandoned.owner)
+      expect(putAc!.seq).toBeLessThan(finish!.seq)
 
       // 3. Commit 3 in the SAME domain gets a verified cache hit without re-running!
       const res3 = await runCheck(ws3)
