@@ -54,6 +54,11 @@ export const definitions = [
     sample: "{\"id\":\"guide\",\"url\":\"https://smithers.sh/\",\"action\":\"save\"}" }
 ]
 
+/**
+ * Validate a request before dispatching it to the selected flow.
+ * @param {string} id
+ * @param {unknown} input
+ */
 export function liveRequest(id, input) {
   const item = definitions.find(entry => entry.id === id)
   if (!item || typeof input !== "string" || !input.trim() || input.length > (item.requestLimit ?? item.maxLength)) {

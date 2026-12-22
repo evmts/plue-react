@@ -59050,6 +59050,18 @@
       },
       {
         "kind": "file",
+        "path": "apps/patterns-site/build.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/catalog.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/site/live-request.mjs"
+      },
+      {
+        "kind": "file",
         "path": "apps/patterns-site/site/index.html"
       },
       {

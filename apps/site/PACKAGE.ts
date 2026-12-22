@@ -569,6 +569,10 @@ const docsRuntimeTests = Smithers.Shell.Test({
     Smithers.file("//apps/bazel-site/alchemy.run.ts"),
     Smithers.file("//apps/bazel-site/site/index.html"),
     Smithers.file("//apps/patterns-site/alchemy.run.ts"),
+    // The stack typecheck follows the dynamic import of the patterns site builder.
+    Smithers.file("//apps/patterns-site/build.mjs"),
+    Smithers.file("//apps/patterns-site/catalog.mjs"),
+    Smithers.file("//apps/patterns-site/site/live-request.mjs"),
     Smithers.file("//apps/patterns-site/site/index.html"),
     Smithers.file("docs-redirect/src/deploymentConfig.ts"),
     Smithers.file("docs-redirect/src/docsRedirectMap.ts"),
