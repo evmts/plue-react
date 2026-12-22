@@ -199,6 +199,24 @@ export const compilerCaches = {
   NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE
 }
 
+/**
+ * `env` for a child whose coverage nobody collects. Vitest gives its own workers `NODE_DISABLE_COMPILE_CACHE`
+ * under V8 coverage, and a child that inherits it compiles the whole program again on every start, beside the
+ * `NODE_COMPILE_CACHE` that toolCaches warmed. A child without such a cache, or whose coverage is collected,
+ * keeps its environment as it is.
+ */
+export const reusingCompiledCode = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
+  if (env.NODE_COMPILE_CACHE === undefined || env.NODE_V8_COVERAGE !== undefined) return env
+  const { NODE_DISABLE_COMPILE_CACHE: _disabled, ...rest } = env
+  return rest
+}
+
+/** A child can opt out or collect coverage even when the worker does neither. */
+const childEnvironment = (overrides: Readonly<Record<string, string>>): NodeJS.ProcessEnv => ({
+  ...(overrides["NODE_V8_COVERAGE"] === undefined ? reusingCompiledCode(process.env) : process.env),
+  ...overrides
+})
+
 /** The published executable. */
 export const bin = join(packageRoot, "bin", "smithers-ci.mjs")
 
@@ -217,7 +235,7 @@ export const spawn = (
       process.execPath,
       [entry, ...args],
       // A real replay runs the repository's commands and the generated targets.
-      { cwd, env, encoding: "utf8", timeout: 540_000 },
+      { cwd, env: reusingCompiledCode(env), encoding: "utf8", timeout: 540_000 },
       (error, stdout, stderr) => {
         if (error !== null && typeof error.code !== "number") reject(error)
         else resolve({ code: error === null ? 0 : Number(error.code), stdout, stderr })
@@ -251,7 +269,7 @@ export const spawnWith = (
     execFile(
       process.execPath,
       [entry, ...args],
-      { cwd, encoding: "utf8", timeout: 540_000, env: { ...process.env, ...env } },
+      { cwd, encoding: "utf8", timeout: 540_000, env: childEnvironment(env) },
       (error, stdout, stderr) => {
         if (error !== null && typeof error.code !== "number") reject(error)
         else resolve({ code: error === null ? 0 : Number(error.code), stdout, stderr })
@@ -272,7 +290,7 @@ export const start = (
 ) => {
   const child = spawnChild(process.execPath, [entry, ...args], {
     cwd,
-    env: { ...process.env, ...env },
+    env: childEnvironment(env),
     stdio: ["ignore", "pipe", "pipe"]
   })
   const printed = { stdout: "", stderr: "" }

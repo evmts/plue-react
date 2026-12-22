@@ -23,6 +23,7 @@ import {
   bin,
   changed,
   commit,
+  compilerCaches,
   git,
   head,
   passingJustfile,
@@ -47,6 +48,7 @@ const fixture = () => {
   commit(root, "only true", { justfile: passingJustfile })
   const state = join(home, "state")
   const env = {
+    ...compilerCaches,
     PATH: process.env["PATH"],
     TMPDIR: process.env["TMPDIR"],
     HOME: home,

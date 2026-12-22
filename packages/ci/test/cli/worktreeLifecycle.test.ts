@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, realpathSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, it } from "vitest"
-import { bin, commit, head, read, remove, repository, snapshot, spawn, temporary } from "./repo.ts"
+import { bin, commit, compilerCaches, head, read, remove, repository, snapshot, spawn, temporary } from "./repo.ts"
 
 it("keeps private edits through a failed worktree export, retry and cleanup preview", async ({ onTestFinished }) => {
   const root = realpathSync(repository(["first"]))
@@ -18,7 +18,12 @@ it("keeps private edits through a failed worktree export, retry and cleanup prev
   const cwd = join(root, "src")
   writeFileSync(join(cwd, "note.txt"), "parent edit\n")
   const run = (...args: Array<string>) =>
-    spawn(bin, ["worktree", ...args], cwd, { HOME: home, TMPDIR: process.env.TMPDIR, PATH: process.env.PATH })
+    spawn(bin, ["worktree", ...args], cwd, {
+      ...compilerCaches,
+      HOME: home,
+      TMPDIR: process.env.TMPDIR,
+      PATH: process.env.PATH
+    })
   const ok = async (...args: Array<string>) => {
     const result = await run(...args)
     expect(result.code, result.stderr).toBe(0)

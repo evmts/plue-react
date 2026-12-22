@@ -5,7 +5,19 @@ import { parts } from "../../src/cli/parts.vibe"
 import { exitCodes } from "../../src/contract/Command.vibe"
 import { generatedMark } from "../../src/native/index.vibe"
 import { deniedChange, inProcess } from "./inProcess.vibe"
-import { bin, changed, commit, read, recorder, remove, repository, snapshot, spawn, temporary } from "./repo.ts"
+import {
+  bin,
+  changed,
+  commit,
+  compilerCaches,
+  read,
+  recorder,
+  remove,
+  repository,
+  snapshot,
+  spawn,
+  temporary
+} from "./repo.ts"
 
 it("checks and repairs an apply interrupted during both publication and cleanup", async ({ onTestFinished }) => {
   const root = repository(["first"])
@@ -14,7 +26,7 @@ it("checks and repairs an apply interrupted during both publication and cleanup"
     remove(home)
     remove(root)
   })
-  const env = { HOME: home, TMPDIR: process.env.TMPDIR, PATH: process.env.PATH }
+  const env = { ...compilerCaches, HOME: home, TMPDIR: process.env.TMPDIR, PATH: process.env.PATH }
   const workflow = ".github/workflows/smithers-ci.yml"
   const workspace = ".smithers/WORKSPACE.smithers"
   const ignore = ".smithers/.npmignore"
