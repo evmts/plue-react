@@ -1471,13 +1471,22 @@ const a = S.Shell.Build({ shell: "cat in.txt > out.txt", data: [S.file("//in.txt
 export const Package = S.Package({ targets: { a } })`,
       files: { "in.txt": "probe-once\n" }
     })
+    // A slow runner can spend the entire lease opening the cache. Start the
+    // holder's clock only once the competing execution has actually polled.
+    const created = Date.now()
+    let busyAt: number | undefined
+    const wallNow = () => created + (busyAt === undefined ? 0 : Math.floor(performance.now() - busyAt))
+    const logs: Array<string> = []
     const options: PackageExec.RunOptions = {
       index: ws.index,
       cacheDirectory: ".flows",
       verb: "build",
       patterns: ["//:a"],
       jobs: 1,
-      log: () => undefined,
+      log: (line) => {
+        logs.push(line)
+        if (line.includes("cobuild busy; waiting (local)")) busyAt ??= performance.now()
+      },
       environment: cleanEnv({ SMITHERS_COBUILD_CONTEXT: "attempt-probe-dedup" })
     }
     const plan = await PackageExec.plan(options)
@@ -1487,6 +1496,7 @@ export const Package = S.Package({ targets: { a } })`,
     const holder = await Cobuild.openLocalStore({
       workspaceRoot: ws.root,
       cacheDirectory: ".flows",
+      now: wallNow,
       leaseTtlMs: 120,
       busyRetryMs: 20
     })
@@ -1521,6 +1531,7 @@ export const Package = S.Package({ targets: { a } })`,
         Effect.provideService(ExecutionServices, execServices),
         Effect.provideService(Cobuild.Services, {
           ...Cobuild.defaultSettings,
+          wallNow,
           leaseTtlMs: 5_000,
           busyRetryMs: 20,
           waitBudgetMs: 5_000
@@ -1529,6 +1540,8 @@ export const Package = S.Package({ targets: { a } })`,
     )
     expect(summary.ok, JSON.stringify(summary)).toBe(true)
     expect(summary.results[0]?.status).toBe("ran")
+    expect(busyAt).toBeDefined()
+    expect(logs.join("\n")).toContain("cobuild lease acquired after")
     // 1 initial probe + 1 post-wait probe after lease takeover (0 during busy polls, 0 inside runBuild).
     expect(getCount).toBe(2)
 
