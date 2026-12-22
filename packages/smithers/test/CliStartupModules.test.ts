@@ -1,6 +1,6 @@
 /** What one CLI process evaluates before it can answer. */
 import { spawnSync } from "node:child_process"
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -82,6 +82,60 @@ it.each([
     })
     expect(result.status, result.stderr).toBe(0)
     expect(result.stdout).toContain(packageVersion)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+// Assert the load order instead of a wall-clock threshold on shared runners.
+// The enum needs the declaration compiler even when the CLI itself does not.
+it("loads the build CLI natively and enables transforms for workspace declarations", () => {
+  const root = mkdtempSync(join(tmpdir(), "smthrs-startup-build-"))
+  const receipt = join(root, "bootstrap.json")
+  const observe = "data:text/javascript," + encodeURIComponent(`
+import { registerHooks } from "node:module";
+import { writeFileSync } from "node:fs";
+const pending = Symbol.for("smthrs/effect-resolution-typescript-bootstrap");
+let deferred = false;
+registerHooks({ load(url, context, next) {
+  if (url.endsWith("/build-cli/src/Cli.ts")) deferred = typeof globalThis[pending] === "function";
+  return next(url, context);
+} });
+process.on("exit", () => writeFileSync(${JSON.stringify(receipt)}, JSON.stringify({
+  deferred, promoted: globalThis[pending] === undefined
+})));
+`)
+  try {
+    mkdirSync(join(root, ".smithers"))
+    writeFileSync(
+      join(root, ".smithers", "WORKSPACE.ts"),
+      `import { Smithers as S } from "@smthrs/targets"
+export const Workspace = S.Workspace("startup", {
+  repository: "https://example.invalid/startup",
+  cache: S.Cache({ directory: ".flows" }),
+  host: S.Host({ bins: ["sh"] })
+})
+`
+    )
+    writeFileSync(
+      join(root, "PACKAGE.ts"),
+      `import { Smithers as S } from "@smthrs/targets"
+enum Target { Check = "startupCheck" }
+export const Package = S.Package({ targets: { [Target.Check]: S.Shell.Test({ shell: "true", sandbox: "none" }) } })
+`
+    )
+    const result = spawnSync(
+      process.execPath,
+      ["--import", observe, cli, "ci", "//:startupCheck", "--plan", "--json"],
+      {
+        cwd: root,
+        env: childEnvironment({ PATH: process.env.PATH, HOME: root }),
+        encoding: "utf8"
+      }
+    )
+    expect(result.status, result.stdout + result.stderr).toBe(0)
+    expect(result.stdout).toContain("//:startupCheck")
+    expect(JSON.parse(readFileSync(receipt, "utf8"))).toEqual({ deferred: true, promoted: true })
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

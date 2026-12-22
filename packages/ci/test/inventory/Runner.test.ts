@@ -1769,18 +1769,22 @@ describe("a step with a time limit", () => {
 
   it("runs a step that ends within it as any other step, and leaves no program behind", async () => {
     pass({ first: true }, "true")
-    // What waits to stop the step sleeps for the limit: a number of seconds no other program on the machine sleeps.
+    // The timer is the step's sibling. On macOS it waits on a private pipe instead of spawning sleep.
     const limit = 31_337 + (process.pid % 1000)
     const waiting = (): string => spawnSync("pgrep", ["-fx", `sleep ${limit}`], { encoding: "utf8" }).stdout
     const stdout = pass(
       { key: "QUICK", limit },
-      `cat; echo KEPT=1 >> "$GITHUB_ENV"; echo out=x >> "$GITHUB_OUTPUT"; pgrep -fx 'sleep ${limit}' > /dev/null && echo $$`
+      `cat; echo KEPT=1 >> "$GITHUB_ENV"; echo out=x >> "$GITHUB_OUTPUT"; echo $$; pgrep -P "$PPID"`
     )
+    const [step, ...siblings] = stdout.trim().split("\n").map(Number)
+    const timers = siblings.filter((pid) => pid !== step)
+    expect(timers).toHaveLength(1)
     expect(valueOf(named("outcome:QUICK"))).toBe("[success]")
     expect(valueOf(named("output:QUICK/OUT", true))).toBe("[x]")
     expect(pass({}, `echo "$KEPT"`)).toBe("1\n")
     // It waited while the step ran. The step's shell is gone, and so is what waited.
-    expect(await gone(Number(stdout))).toBe(true)
+    expect(await gone(step!)).toBe(true)
+    expect(await gone(timers[0]!)).toBe(true)
     expect(waiting()).toBe("")
   })
 

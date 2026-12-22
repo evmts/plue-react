@@ -477,13 +477,25 @@ const library = (job: JobFacts): string =>
     `  set +m`,
     `}`,
     `__ci_limited() {`,
-    `  __late="$__files.late"; __signal=; __end=`,
+    `  __late="$__files.late"; __signal=; __end=; __wake=`,
+    // On macOS a sandboxed job can finish before its timer yet still wait the full
+    // limit for the timer's sleep to exit. Use a cancellable Bash read there.
+    // Unlink the pipe before starting the step and never pass its descriptor on.
+    `  case "$OSTYPE" in darwin*)`,
+    `    if [ "$__limit" -le 2147483647 ] && mkfifo "$__files/wake" 2>/dev/null; then`,
+    `      exec 8<>"$__files/wake" || exit 1`,
+    `      rm -f -- "$__files/wake" || exit 1`,
+    `      __wake=1`,
+    `    fi;;`,
+    `  esac`,
     `  set -m`,
-    `  ( trap '' TTIN TTOU; exec "$@" -c "$__script" ) < /dev/null &`,
+    `  ( trap '' TTIN TTOU; exec "$@" -c "$__script" ) 8>&- < /dev/null &`,
     `  __pid=$!`,
     // The mark says the limit ran out. It is written only while the script is still there, and the script is
     // stopped whether or not the mark could be written.
-    `  { sleep "$__limit" && kill -0 -- "-$__pid" && { : > "$__late"; kill -TERM -- "-$__pid" && sleep 10 && kill -KILL -- "-$__pid"; }; } < /dev/null > /dev/null 2>&1 &`,
+    `  {`,
+    `    if [ -n "$__wake" ]; then ! read -r -t "$__limit" __cancel <&8; else sleep "$__limit"; fi &&`,
+    `    kill -0 -- "-$__pid" && { : > "$__late"; kill -TERM -- "-$__pid" && sleep 10 && kill -KILL -- "-$__pid"; }; } < /dev/null > /dev/null 2>&1 &`,
     `  __watch=$!`,
     `  set +m`,
     `  trap __ci_stop TERM INT HUP`,
@@ -501,6 +513,7 @@ const library = (job: JobFacts): string =>
     `    while kill -0 -- "-$__pid" 2>/dev/null && [ "$__n" -lt 100 ]; do sleep 0.1; __n=$((__n + 1)); done`,
     `    kill -KILL -- "-$__pid" 2>/dev/null`,
     `  fi`,
+    `  if [ -n "$__wake" ]; then echo done >&8; exec 8>&-; fi`,
     `  for __job in "$__watch" $__end; do kill -KILL -- "-$__job" 2>/dev/null; wait "$__job" 2>/dev/null; done`,
     `  trap - TERM INT HUP`,
     `  if [ -e "$__late" ]; then`,

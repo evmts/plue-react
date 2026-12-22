@@ -127,10 +127,11 @@ describe("smithers-ci on a repository where one job cannot pass here", { timeout
 })
 
 describe("smithers-ci on a repository where normal mode gives another result than the CI", { timeout: 600_000 }, () => {
-  // The script passes as the baseline runs it, and fails as a target: a job is at the same paths both ways, so it
-  // looks for the `smthrs ci` that started it among the processes above it. A step its job's keeper starts sees
-  // only its job's processes, as on a runner: there a target's keeper is the one in its machine's directory.
+  // Fail only the generated target. The macOS sandbox uses the planner's own
+  // machines directory. Linux mounts it at the same path as the baseline, so
+  // there the keeper or build process distinguishes the two runs.
   const fresh = [
+    "case \"$HOME\" in */planner-machines/*) echo 'not a fresh clone' >&2; exit 5;; esac",
     "for d in /proc/[0-9]*; do",
     "  case \"$(readlink \"$d/cwd\" 2>/dev/null)\" in */machines/*/job) echo 'not a fresh clone' >&2; exit 5;; esac",
     "done",

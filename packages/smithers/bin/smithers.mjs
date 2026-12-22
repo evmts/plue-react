@@ -97,12 +97,14 @@ const runBuildOnly = async (args, fromSource) => {
   }
   const binUrl = new URL(`${base}bin${ext}`, import.meta.url).href
   const { installEffectResolution } = await load("@smthrs/build-cli/effect-resolution")
+  // In a checkout, let Node strip the CLI's own types. Keep the identity
+  // hooks active throughout and enable declaration transforms before dispatch.
   installEffectResolution({
     "@smthrs/agent": binUrl,
     "@smthrs/integrations": binUrl,
     "@smthrs/patterns": binUrl,
     "@smthrs/registry/Prompt/jsx-runtime": binUrl
-  })
+  }, { deferTypeScript: fromSource })
   const [Argv, Failure, Audience, BuildCli, Environment, Reporter, { packageVersion }] = await Promise.all([
     load(new URL(`${base}cli/Argv${ext}`, import.meta.url).href),
     load(new URL(`${base}internal/Failure${ext}`, import.meta.url).href),
@@ -112,6 +114,7 @@ const runBuildOnly = async (args, fromSource) => {
     load("@smthrs/build-cli/Reporter"),
     load(new URL(`${base}Version${ext}`, import.meta.url).href)
   ])
+  if (fromSource) installEffectResolution()
   const exitOnPipeClose = () => {
     process.exit(0)
   }
