@@ -211,7 +211,59 @@ for (const [width, height] of [[1366, 768], [1024, 768], [730, 700], [375, 667],
   })
 }
 
-test("short screens keep every filter reachable from the keyboard", async t => {
+// Focus, outline included, must be on top wherever Tab or Shift+Tab lands.
+const focusState = page => page.evaluate(async () => {
+  await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+  const el = document.activeElement, guide = document.querySelector("#guide")
+  const seen = [...el.getClientRects()].every(({ left, right, top, bottom }) =>
+    [left + 4, (left + right) / 2, right - 4].every(x => [top + 3, (top + bottom) / 2, bottom - 3].every(y =>
+      el.contains(document.elementFromPoint(x, y)))))
+  const head = Math.max(...[...guide.querySelectorAll(".guide-head, .guide-head .heading, .guide-search")]
+    .filter(bar => getComputedStyle(bar).position === "sticky").map(bar => bar.getBoundingClientRect().bottom))
+  const inCard = Boolean(el.closest(".card"))
+  const { top } = el.getBoundingClientRect()
+  return {
+    seen: seen && (!inCard || top - 4 >= head),
+    inCard, scroll: guide.scrollTop,
+    label: `${el.textContent.trim() || el.id || el.title} at y=${Math.round(top)}, header ends ${Math.round(head)}`
+  }
+})
+
+for (const [width, height] of [[1366, 768], [1024, 640], [900, 601], [740, 612], [721, 601], [720, 700], [844, 390], [568, 320], [390, 844], [320, 568]]) {
+  test(`Patterns never covers the focused control at ${width}x${height}`, async t => {
+    const page = await open(t, width, height)
+    await press(page, ".tools [data-action=guide]")
+    assert.ok(await page.locator("#search").evaluate(el => el === document.activeElement))
+    const covered = []
+    let actions = 0
+    for (const key of ["Tab", "Shift+Tab"]) for (let i = 0; i < 68; i++) {
+      await page.keyboard.press(key)
+      const { seen, inCard, label } = await focusState(page)
+      if (inCard) actions++
+      if (!seen) covered.push(`${key} ${i + 1}: ${label}`)
+    }
+    assert.ok(actions > 60, `${actions} card controls took focus`)
+    assert.deepEqual(covered, [])
+    assert.ok(await page.locator("#search").evaluate(el => el === document.activeElement), "focus returns to search")
+
+    // A pinned control is already visible, so focusing it must not move the results.
+    await page.locator("#guide .card").nth(9).scrollIntoViewIfNeeded()
+    const { scroll } = await focusState(page)
+    assert.ok(scroll > 0)
+    await page.keyboard.press("Shift+Tab")
+    const close = await focusState(page)
+    assert.ok(close.seen)
+    assert.equal(close.scroll, scroll, "focusing a pinned control keeps the scroll position")
+
+    // Filtering from the keyboard still works and still starts at the top.
+    await page.locator("[data-filter=recipe]").focus()
+    await page.keyboard.press("Enter")
+    assert.equal(await page.locator("#guide .card:visible:not([data-kind=recipe])").count(), 0)
+    assert.equal((await focusState(page)).scroll, 0)
+  })
+}
+
+test("short screens keep every filter reachable from the keyboard",async t => {
   const page = await open(t, 320, 568)
   await press(page, ".tools [data-action=guide]")
   const count = await page.locator("#guide :is(.filter, .pills button)").count()

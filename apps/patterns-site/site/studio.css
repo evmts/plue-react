@@ -191,6 +191,7 @@ dialog.picker { width: 330px }
 .preview p, .connect p, .muted { font-size: 13px; color: var(--muted); overflow-wrap: anywhere }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); padding: 15px; border-radius: 10px; font: 13px/1.6 ui-monospace, monospace; max-height: 48dvh; overflow: auto }
 #guide {
+  --pinned: 236px;
   width: min(1320px, 95vw);
   max-width: 95vw;
   max-height: 90dvh;
@@ -395,10 +396,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); 
 }
 #guide .source a:hover { color: var(--accent); text-decoration-color: var(--accent) }
 #guide .source a:focus-visible { outline: 2px solid var(--accent); border-radius: 2px }
-/* The whole header is pinned here, so a focused link must stop below it. */
-@media (min-width: 721px) and (min-height: 601px) {
-  #guide .source a { scroll-margin-top: 230px }
-}
+/* A focused control stops below the pinned header. Scroll padding would also
+   move the results when a control inside the header takes focus. */
+.guide-body :is(a, button) { scroll-margin-top: var(--pinned) }
 #guide .pattern-actions { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; align-items: center }
 #guide .pattern-actions .btn { height: 34px; font-size: 12px; padding: 0 11px; gap: 5px }
 #guide.insert-only [data-pattern=open] { display: none }
@@ -728,7 +728,8 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
 #guide [data-pattern=link]:hover { background: color-mix(in srgb, var(--accent) 12%, transparent) }
 /* On small screens only the title, close button and search stay pinned; filters scroll away. */
 @media (max-width: 720px), (max-height: 600px) {
-  #guide { scroll-padding-top: 104px }
+  #guide { --pinned: 104px }
+  .guide-head :is(.filters, .pills) button { scroll-margin-top: var(--pinned) }
   .guide-head, .guide-head .toolbar { display: contents }
   .guide-head .heading {
     position: sticky; top: 0; z-index: 21; height: 48px; padding: 10px 16px 4px; background: var(--surface);
@@ -745,7 +746,7 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
   .guide-body { padding-top: 14px }
 }
 @media (max-height: 360px) {
-  #guide { scroll-padding-top: 87px }
+  #guide { --pinned: 87px }
   .guide-head .heading { height: 40px; padding-block: 4px }
   .guide-head .guide-search { top: 40px; padding-block: 2px 4px }
   .guide-head .filters { margin-top: 5px }
