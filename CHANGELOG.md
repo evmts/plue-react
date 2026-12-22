@@ -37,10 +37,11 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-444 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+446 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **flows:** verify examples and selectively refresh typed evidence ([19e2000e15](https://github.com/smithersai/smithers/commit/19e2000e1569c24fb682f59cdcbf69164bdfe8fd))
 - **cli:** explain rebuilds and diagnose runs from journal evidence ([d03226d6df](https://github.com/smithersai/smithers/commit/d03226d6dfb6ca452b71bb83a2219d7a9d452864))
 - **demos:** hand off a failed check between Pi Roam sessions through Smithers MCP ([6ff183606d](https://github.com/smithersai/smithers/commit/6ff183606d970ce5ec999199f729697d2fb8ce76))
 - **agent:** estimate isolated launches and report missed starts and overruns ([3aeea540ef](https://github.com/smithersai/smithers/commit/3aeea540ef00cf03235c7f5a13702f09e0d5e041))
@@ -186,6 +187,7 @@ a sanitized failure message when one is available.
 
 ### 📦 Other changes
 
+- **style(sync):** format the presence frame assertion ([60943ac560](https://github.com/smithersai/smithers/commit/60943ac5602cd335d3cc840eccf1c6978449a864))
 - **style(demos):** apply the demo formatter to the Pi Roam handoff ([5c886be7fa](https://github.com/smithersai/smithers/commit/5c886be7fae4c08b3d9ae5abec3ed630690c31fc))
 - **ci:** provision declared CLI fixtures on every coverage shard ([4791a47d2d](https://github.com/smithersai/smithers/commit/4791a47d2d27825b5898f473dba80c69b27fdc64))
 - **test(sync):** distinguish private host data from participant UUIDs ([2430e115f5](https://github.com/smithersai/smithers/commit/2430e115f50416cf82c5e141c9b9c1a4fece1439))
