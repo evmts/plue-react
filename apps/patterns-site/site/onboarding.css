@@ -1,4 +1,4 @@
-dialog.welcome, dialog.skill-install { padding: 0; overflow-wrap: anywhere }
+dialog.connect, dialog.skill-install { padding: 0; overflow-wrap: anywhere }
 dialog.welcome[open] { display: grid; grid-template-columns: 1fr 1fr; width: 942px; max-width: 94vw }
 .dismiss { position: absolute; right: 10px; top: 10px; width: 32px; height: 32px; color: var(--muted) }
 .discovery, .sample-flow, dialog.skill-install { padding: clamp(22px, 4vw, 46px); min-width: 0 }
@@ -8,12 +8,12 @@ dialog.welcome[open] { display: grid; grid-template-columns: 1fr 1fr; width: 942
 .discovery .agent-choices { display: grid; gap: 9px; margin-bottom: 15px }
 .discovery .agent-choices .btn { justify-content: start; gap: 14px; min-height: 47px; font-size: 15px; width: 100% }
 .agent-choices .ico:last-child { margin-left: auto; color: var(--muted) }
-.agent-choices details button { margin-top: 9px }
-.agent-choices summary, .skill-install summary { cursor: pointer; color: var(--muted); font-size: 13px; padding: 5px 0 }
+.skill-install summary { cursor: pointer; color: var(--muted); font-size: 13px; padding: 5px 0 }
 .agent-mark { object-fit: contain }
 .discovery button[data-action=guide] { white-space: normal; text-align: left; padding: 6px 0 }
-.welcome small { display: block; color: var(--muted); font-size: 12px; font-weight: 420 }
+.connect small { display: block; color: var(--muted); font-size: 12px; font-weight: 420 }
 .discovery small { margin-top: 12px }
+.discovery .mcp-status + p { margin-top: 10px }
 .sample-flow { display: grid; align-content: center; justify-items: center; background: radial-gradient(var(--dots) 1px, transparent 1px) center/16px 16px var(--paper); border-left: 1px solid var(--line) }
 .sample-flow h3, .skill-install h3 { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 540; color: var(--accent) }
 .sample-flow ol { list-style: none; padding: 0; width: min(100%, 265px); margin: 26px 0 }

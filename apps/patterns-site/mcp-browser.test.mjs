@@ -38,13 +38,13 @@ test("agent connects to live browser studio via MCP, authors workflows, controls
   assert.equal(await connect.innerText(), "Connect MCP")
   await page.locator(".welcome [data-action=close]").last().click()
   await connect.click()
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+  await page.locator("[data-action=pair-claude]").click()
+  await page.getByText("Paste the prompt into Claude Code").waitFor()
   await page.locator("#popup.connect .mcp-status.live").waitFor()
   assert.ok(await setup.isVisible())
   const prompt = page.locator("#popup.connect pre")
   assert.ok(await prompt.isHidden())
-  await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
-  await page.getByRole("button", { name: "Copy prompt" }).click()
-  await page.getByRole("button", { name: "Copied" }).waitFor()
   const snippet = await page.evaluate(() => navigator.clipboard.readText())
   assert.ok(snippet.includes("get_studio_state"))
   assert.ok(await prompt.isHidden())
@@ -58,8 +58,10 @@ test("agent connects to live browser studio via MCP, authors workflows, controls
   assert.ok(tokenMatch, "Expected Bearer token in Claude Code prompt")
   const token = tokenMatch[1]
 
-  // Switch client tabs in the Connect dialog and verify Antigravity snippet shows /mcp/s/<token>.
-  await page.locator('[data-action="mcp-client-agy"]').click()
+  // Choosing another agent copies its prompt for the same session.
+  await page.locator("[data-action=pair-agy]").click()
+  await page.getByText("Paste the prompt into Antigravity").waitFor()
+  assert.ok((await page.evaluate(() => navigator.clipboard.readText())).includes(`/mcp/s/${token}`))
   assert.ok((await page.locator("#popup.connect pre").textContent()).includes(`/mcp/s/${token}`))
   await page.locator('#popup.connect [data-action="close"]').click()
 
@@ -179,7 +181,8 @@ test("agent connects to live browser studio via MCP, authors workflows, controls
 
   // User rotates the token in the Connect dialog: old token stops working, new token works.
   await page.locator('[data-action="connect"]').click()
-  await page.locator('[data-action="mcp-client-claude"]').click()
+  await page.locator("[data-action=pair-claude]").click()
+  await page.getByText("Paste the prompt into Claude Code").waitFor()
   await page.locator('[data-action="mcp-rotate"]').click()
   await page.waitForFunction(old => {
     const pre = document.querySelector("#popup.connect pre")
@@ -210,16 +213,14 @@ test("on mobile, clipboard denial opens and selects the chosen MCP prompt", asyn
   t.after(() => page.close())
   await page.context().grantPermissions([])
   await page.goto(host.url)
-  await page.locator("[data-action=pair-claude]").click()
-  await page.locator("#popup.connect .mcp-status.live").waitFor()
+  await page.evaluate(() => { navigator.clipboard.write = () => Promise.reject(new DOMException("Denied", "NotAllowedError")) })
   const prompt = page.locator("#popup.connect pre")
   for (const [client, match] of [["cursor", ".cursor/mcp.json"], ["http", "Streamable HTTP"], ["codex", "codex mcp add"]]) {
-    await page.locator(`[data-action="mcp-client-${client}"]`).click()
-    assert.ok(await prompt.isHidden())
-    assert.ok((await prompt.textContent()).includes(match))
+    await page.locator(`[data-action="pair-${client}"]`).click()
+    await prompt.filter({ hasText: match }).waitFor()
   }
-  await page.getByRole("button", { name: "Copy prompt" }).click()
-  await prompt.waitFor()
+  await page.locator("#popup.connect .mcp-status.live").waitFor()
+  await page.getByText("Press ⌘/Ctrl+C").waitFor()
   assert.ok(await prompt.evaluate(el => getSelection().toString() === el.textContent))
   assert.ok(await page.locator("#popup").evaluate(el => el.scrollWidth <= el.clientWidth))
 })
@@ -709,9 +710,14 @@ test("first visit waits for a real agent and opens Patterns just once", async t 
   await page.goto(host.url)
   await page.locator(".welcome").waitFor()
   assert.deepEqual(sessions, [])
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
   await page.locator("[data-action=pair-codex]").click()
-  await page.locator(".mcp-status.live").waitFor()
-  const prompt = await page.locator("#popup pre").textContent()
+  // One click copies the prompt, and the same panel stays open.
+  await page.getByText("Paste the prompt into Codex").waitFor()
+  await page.locator(".welcome .mcp-status.live").waitFor()
+  const prompt = await page.evaluate(() => navigator.clipboard.readText())
+  assert.equal(await page.locator("#popup pre").textContent(), prompt)
+  assert.equal(await page.getByRole("button", { name: "Copy prompt" }).count(), 0)
   assert.match(prompt, /codex mcp add/)
   assert.match(prompt, /Recommend one recurring task/)
   assert.deepEqual(sessions, ["POST"])
@@ -741,4 +747,29 @@ test("manual browsing never starts a session and survives a reload at phone widt
   await page.locator(".node").first().waitFor()
   assert.deepEqual(sessions, [])
   assert.equal(await page.locator(".welcome").count(), 0)
+})
+
+test("the toolbar opens the first-visit panel, and quick choices share one session", async t => {
+  const page = await browser.newPage()
+  page.setDefaultTimeout(7000)
+  t.after(() => page.close())
+  const sessions = []
+  page.on("request", req => { if (req.url().endsWith("/api/sessions")) sessions.push(req.method()) })
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+  await page.goto(host.url)
+  const choices = () => page.locator("#popup .agent-choices button").allInnerTexts()
+  const first = await choices()
+  assert.equal(first.length, 5)
+  await page.locator(".welcome [data-action=close]").last().click()
+  await page.locator("[data-action=connect]").click()
+  assert.deepEqual(await choices(), first)
+  assert.equal(await page.locator(".welcome").count(), 0)
+  assert.deepEqual(sessions, [])
+  await page.evaluate(() => {
+    document.querySelector("[data-action=pair-claude]").click()
+    document.querySelector("[data-action=pair-codex]").click()
+  })
+  await page.getByText("Paste the prompt into Codex").waitFor()
+  assert.match(await page.evaluate(() => navigator.clipboard.readText()), /codex mcp add/)
+  assert.deepEqual(sessions, ["POST"])
 })

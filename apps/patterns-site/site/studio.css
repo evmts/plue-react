@@ -778,9 +778,6 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
 .mcp-status.live { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)) }
 .mcp-status.live .dot { background: var(--accent) }
 .mcp-status.connecting .dot { background: #ab7410 }
-.connect .tabs { flex-wrap: wrap; row-gap: 0 }
-.connect .mcp-instruction { color: var(--ink); font-weight: 600; font-size: 15px; text-wrap: balance; margin-bottom: 4px }
-.connect [data-action=copy] { margin-block: 16px 12px; width: 100% }
 .connect summary { cursor: pointer; color: var(--accent); font-weight: 550; font-size: 13px; padding-block: 4px }
 .connect pre { max-height: 32dvh; margin-bottom: 0 }
 .connect .foot { border-top: 1px solid var(--line); padding-top: 16px; justify-content: space-between }

@@ -34,6 +34,7 @@ async function openPage(t, width = 1400) {
 
 async function connectAgent(page) {
   await page.locator('[data-action="connect"]').click()
+  await page.locator("[data-action=pair-claude]").click()
   await page.locator("#popup.connect .mcp-status.live").waitFor()
   const snippet = await page.locator("#popup.connect pre").textContent()
   const tokenMatch = snippet.match(/Bearer (pms_[a-f0-9]{24}\.[A-Za-z0-9_-]+)/)

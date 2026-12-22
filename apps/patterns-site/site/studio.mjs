@@ -1,4 +1,4 @@
-import { welcomePanel } from "./onboarding.mjs"
+import { connectPanel } from "./onboarding.mjs"
 import { decorate, openSetup } from "./setup.mjs"
 import { children, callPanel, subflowEditor } from "./subflow-editor.mjs"
 import { isSubflowRef } from "./subflows.mjs"
@@ -13,7 +13,7 @@ import { openProjectEvals } from "./project-panel.mjs"
 import { openHistory } from "./run-history.mjs"
 import { openRun } from "./playback.mjs"
 import { addInput, bindings, connect, editInput, highlight } from "./connections.mjs"
-import { connectPanel, createMcpBridge } from "./mcp-bridge.mjs"
+import { connectPrompt, createMcpBridge } from "./mcp-bridge.mjs"
 import { download, skillFiles } from "./skill-io.mjs"
 import { readUrlFlow } from "./share.mjs"
 import { mountCreateFlow } from "./create-flow-mount.mjs"
@@ -147,7 +147,7 @@ function showCode(open) {
   }
   mcpBridge?.notifyState(true)
 }
-let mcpClient = "claude", pairing = false
+let mcpClient = "claude", firstVisit = false, promptCopy = null
 let scale = 1, tx = 0, ty = 0, lastField
 const past = [], future = []
 
@@ -514,13 +514,47 @@ function browse(slot, insertOnly = false) {
   openGuide(insertOnly)
 }
 
-function openConnectDialog() {
-  modal(connectPanel(mcpBridge.getState(), mcpClient, pairing), "connect")
-  void mcpBridge.ensureSession()
+const connectView = state =>
+  connectPanel(state, { client: mcpClient, copy: promptCopy, sample: firstVisit ? flow : null })
+
+function openConnectDialog(welcome = false) {
+  firstVisit = welcome
+  promptCopy = null
+  modal(connectView(mcpBridge.getState()), welcome ? "connect welcome" : "connect")
+  popup.addEventListener("close", () => { firstVisit = false }, { once: true })
+}
+
+// Start the clipboard write inside the click. Safari refuses one that begins
+// after the session request, so the browser gets a promise of the text.
+function writeClipboard(text) {
+  if (window.ClipboardItem && navigator.clipboard?.write) {
+    const blob = text.then(value => new Blob([value], { type: "text/plain" }))
+    return navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })])
+  }
+  return text.then(value => navigator.clipboard.writeText(value))
+}
+
+async function copyConnectPrompt(client) {
+  const welcome = firstVisit
+  mcpClient = client
+  promptCopy = "copying"
+  const session = mcpBridge.ensureSession()
+  const text = session.then(value => connectPrompt(client, location.origin, value, welcome))
+  refreshConnectDialog()
+  let result = "copied"
+  try { await writeClipboard(text) } catch {
+    // A refusal can arrive before the prompt exists. Show it once it does.
+    await session
+    result = "manual"
+  }
+  if (mcpClient !== client || promptCopy !== "copying") return
+  promptCopy = result
+  refreshConnectDialog()
 }
 
 function refreshConnectDialog(state = mcpBridge?.getState()) {
   if (!state) return
+  if (state.status === "idle" && !state.session) promptCopy = null
   agent.connected(state.agentConnected)
   createFlow?.syncAgent()
   const btn = $('[data-action="connect"]')
@@ -531,15 +565,24 @@ function refreshConnectDialog(state = mcpBridge?.getState()) {
     btn.setAttribute("aria-label", btn.title)
   }
   if (popup.open && popup.classList.contains("connect")) {
-    if (pairing && state.agentConnected) {
-      pairing = false
+    if (firstVisit && state.agentConnected) {
       browse(after(selected))
       return
     }
     const focusedAction = document.activeElement?.dataset.action
     const hadFocus = popup.contains(document.activeElement)
-    popup.innerHTML = connectPanel(state, mcpClient, pairing)
+    const promptOpen = popup.querySelector("details")?.open
+    popup.innerHTML = connectView(state)
     labelPopup()
+    const details = popup.querySelector("details")
+    if (details) details.open = promptOpen || promptCopy === "manual"
+    // Clipboard access was refused: leave the prompt selected for ⌘/Ctrl+C.
+    if (details && promptCopy === "manual" && (!focusedAction || focusedAction === "pair-" + mcpClient)) {
+      const pre = details.querySelector("pre")
+      pre.focus()
+      getSelection().selectAllChildren(pre)
+      return
+    }
     const next = focusedAction ? popup.querySelector(`[data-action="${focusedAction}"]`) : null
     if (next && isVisible(next)) next.focus({ preventScroll: true })
     else if (hadFocus || !popup.contains(document.activeElement)) focusPopup()
@@ -571,7 +614,7 @@ const actions = {
   "reuse-child": () => childEditor.reuse(target),
   code: () => showCode(true),
   canvas: () => showCode(false),
-  connect: openConnectDialog,
+  connect: () => openConnectDialog(),
   "skill-settings": () => modal(skillPanel(flow.skill), "skill-panel"),
   "save-skill-settings": () => {
     const form = $("#skill-settings")
@@ -738,26 +781,14 @@ document.addEventListener("click", event => {
     const next = templates[action.slice(9)]()
     return load(next, originFor(next, action !== "template-blank"))
   }
-  if (action.startsWith("pair-") && popup.classList.contains("welcome")) {
-    pairing = true
-    mcpClient = action.slice(5)
-    popup.addEventListener("close", () => { pairing = false }, { once: true })
-    return openConnectDialog()
-  }
-  if (action.startsWith("mcp-client-")) {
-    mcpClient = action.slice(11)
-    return refreshConnectDialog()
-  }
+  if (action.startsWith("pair-")) return void copyConnectPrompt(action.slice(5))
   if (action === "mcp-rotate") {
+    promptCopy = null
     void mcpBridge.rotateToken().then(() => notify("Generated a new MCP session token."))
     return
   }
   if (action === "mcp-disconnect") {
     void mcpBridge.disconnect().then(() => notify("MCP session disconnected."))
-    return
-  }
-  if (action === "mcp-reconnect") {
-    void mcpBridge.ensureSession()
     return
   }
   if (action.startsWith("remove-input-")) {
@@ -1461,7 +1492,7 @@ createFlow = mountCreateFlow(studio, {
   edit(next) { checkpoint(); flow = next; update(null) },
   canUndo: () => past.length > 0,
   undo: () => history(past, future),
-  connect: openConnectDialog,
+  connect: () => openConnectDialog(),
   paused: () => agent.state(view.nodes).paused,
   clientName: () => ({ claude: "Claude", codex: "Codex", agy: "Antigravity", cursor: "Cursor" })[mcpClient] || "Agent",
   getSavedFlows: () => variants.allFlows(),
@@ -1507,7 +1538,7 @@ if (!restored && !location.search && !location.hash && !mcpBridge.getState().ses
   const seen = "smithers.flows.welcome.v1"
   try {
     if (!localStorage.getItem(seen)) {
-      modal(welcomePanel(flow), "connect welcome")
+      openConnectDialog(true)
       localStorage.setItem(seen, "seen")
     }
   } catch { /* The canvas also works without persistent storage. */ }

@@ -1,18 +1,8 @@
-// Live browser-to-MCP session bridge and Connect Agent panel for Smithers Flows.
-import { esc, icon } from "./icons.mjs"
-
+// Live browser-to-MCP session bridge and connection prompt for Smithers Flows.
 // The connection copy and live evals use exactly the same standing guidance.
 export const studioGuidance = "Call get_studio_state first. Paused? Read only. Otherwise explain with point_at (no change). Clarify unclear goals. Offer samples. Edit/run only on request. When ui.creator is open, use guide_workflow with my description. Check get_studio_state as the draft changes and send review_draft for each new runId and revision. Use present_decision only for genuinely viable alternatives, never to approve actions."
 
 const STORAGE_KEY = "smithers.patterns.mcp.v1"
-
-export const MCP_CLIENTS = [
-  { id: "claude", label: "Claude Code" },
-  { id: "agy", label: "Antigravity" },
-  { id: "codex", label: "Codex" },
-  { id: "cursor", label: "Cursor" },
-  { id: "http", label: "HTTP" }
-]
 
 export function mcpSnippet(clientId, origin, session) {
   const cleanOrigin = origin.replace(/\/+$/, "")
@@ -107,56 +97,16 @@ function readClaimFromLocation() {
   }
 }
 
-export function connectPanel(state, clientId = "claude", firstVisit = false) {
-  const { status, session, error, agentConnected } = state
-  const tabs = MCP_CLIENTS.map(({ id, label }) =>
-    `<button class="${id === clientId ? "current" : ""}" data-action="mcp-client-${id}">${esc(label)}</button>`
-  ).join("")
-
-  let badgeText = "Not connected"
-  let badgeClass = "idle"
-  if (status === "connecting") {
-    badgeText = "Connecting live session…"
-    badgeClass = "connecting"
-  } else if (status === "connected") {
-    badgeText = agentConnected ? "Agent connected" : "Waiting for agent"
-    badgeClass = "live"
-  } else if (status === "unavailable") {
-    badgeText = "Live session bridge unavailable on this static host"
-    badgeClass = "idle"
-  } else if (status === "error") {
-    badgeText = error || "Could not connect live session"
-    badgeClass = "idle"
-  }
-
-  const actions = session
-    ? `<button class="btn" data-action="mcp-rotate" title="Generate a fresh MCP token">${icon("refresh")}New token</button>
-       <button class="btn danger" data-action="mcp-disconnect" title="Disconnect and revoke this session">Disconnect</button>`
-    : `<button class="btn" data-action="mcp-reconnect">${icon("plug")}Start live session</button>`
-
-  const heading = `<div class="heading"><h2>Connect agent (MCP)</h2><button data-action="close" title="Close" aria-label="Close">${icon("close")}</button></div>
-    <div class="mcp-status ${badgeClass}" role="status"><span class="dot" aria-hidden="true"></span><span>${esc(badgeText)}</span></div>`
-  if (!session && status === "connecting") return heading
-  if (session && !session.mcpToken) return `${heading}<div class="foot">${actions}</div>`
-
-  const { note, code } = mcpSnippet(clientId, location.origin, session)
-  const prompt = session
+export function connectPrompt(clientId, origin, session, firstVisit = false) {
+  const { note, code } = mcpSnippet(clientId, origin, session)
+  return session
     ? `Connect to this Smithers Flows tab via MCP. Keep the token private. ${note}\n\n${code}\n\n${studioGuidance}${firstVisit ? " Recommend one recurring task from permitted context and show it in Patterns, or ask what I do often." : ""}`
     : `Set up the headless Smithers Flows MCP server. ${note}\n\n${code}\n\nCall list_patterns to confirm the connection.`
-  return `${heading}
-    <div class="tabs">${tabs}</div>
-    <p class="mcp-instruction">Copy the prompt and paste it into your coding agent.</p>
-    <p>${session ? "Only share it with a trusted agent. The token lets it edit and run this flow." : "Headless mode gives your agent access to the catalog without connecting to this tab."}</p>
-    <button class="btn primary" data-action="copy" title="Copy prompt">${icon("copy")}Copy prompt</button>
-    <details>
-      <summary>View prompt</summary>
-      <pre tabindex="0">${esc(prompt)}</pre>
-    </details>
-    <div class="foot">${actions}</div>`
 }
 
 export function createMcpBridge(controller, onStatusChange) {
   let session = null
+  let creating = null
   let status = "idle" // idle | connecting | connected | unavailable | error
   let error = null
   let lastAgentActivityAt = null
@@ -378,7 +328,9 @@ export function createMcpBridge(controller, onStatusChange) {
       if (!ws || ws.readyState === WebSocket.CLOSED) openSocket()
       return session
     }
-    return createSession()
+    // Choosing two agents quickly must not open two sessions.
+    creating ??= createSession().finally(() => { creating = null })
+    return creating
   }
 
   async function rotateToken() {

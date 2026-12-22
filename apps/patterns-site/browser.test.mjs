@@ -2054,7 +2054,7 @@ test("popup dialogs expose accessible names and place initial focus inside conte
     return info
   }
 
-  // Fresh visit: welcome -> connect MCP (separate page so MCP session fetch cannot fail static server 404 checks)
+  // Fresh visit: choosing an agent stays in the welcome panel (separate page so MCP session fetch cannot fail static server 404 checks)
   const fresh = await browser.newPage({ viewport: { width: 1400, height: 880 } })
   const pageErrors = []
   fresh.on("pageerror", error => pageErrors.push(error.message))
@@ -2066,7 +2066,7 @@ test("popup dialogs expose accessible names and place initial focus inside conte
   await fresh.waitForSelector("#popup[open].welcome")
   await assertPopup(fresh)
   await fresh.locator('#popup [data-action^="pair-"]').first().click()
-  await fresh.waitForSelector("#popup[open].connect:not(.welcome)")
+  await fresh.waitForSelector("#popup[open].welcome pre", { state: "attached" })
   await assertPopup(fresh)
   await fresh.keyboard.press("Escape")
   await fresh.waitForSelector("#popup", { state: "hidden" })

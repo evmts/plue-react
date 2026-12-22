@@ -192,12 +192,10 @@ require("./rec.cjs")(async () => {
       "Connect M C P prepares setup instructions for a coding agent. On a static host with no live bridge, View prompt shows the headless setup. That gives a client access to the catalog and authoring tools without control of this canvas."
     )
     await a("connect")
-    await c("#popup summary")
-    await a("mcp-client-codex")
+    await a("pair-codex")
     await c("#popup summary")
     await snap("#popup pre")
-    await a("mcp-client-http")
-    await c("#popup summary")
+    await a("pair-http")
     await snap("#popup pre")
     const { startStudioWithMcp, callTool } = await import("./studio-host.mjs"),
       host = await startStudioWithMcp("runtime.mjs")
@@ -209,11 +207,11 @@ require("./rec.cjs")(async () => {
         "session",
         "Pair a live session",
         "Claude Code, Antigravity, Codex, Cursor and HTTP",
-        "Here the actual session bridge runs locally. Choose a client and find the copy button. In a live session that prompt contains a private token. Only share it with a trusted client. When the agent first reads the canvas, Patterns opens. The agent can now recommend a recurring task."
+        "Here the actual session bridge runs locally. Choose your agent to copy its prompt. In a live session that prompt contains a private token. Only share it with a trusted client. When the agent first reads the canvas, Patterns opens. The agent can now recommend a recurring task."
       )
       await a("pair-claude")
       await p.waitForSelector(".mcp-status.live")
-      for (let k of ["agy", "codex", "cursor", "http", "claude"]) await a("mcp-client-" + k)
+      for (let k of ["agy", "codex", "cursor", "http", "claude"]) await a("pair-" + k)
       await snap(".mcp-status")
       let token = await p.evaluate(
         () => JSON.parse(sessionStorage.getItem("smithers.patterns.mcp.v1")).mcpToken
@@ -282,7 +280,7 @@ require("./rec.cjs")(async () => {
       await a("mcp-rotate")
       await snap(".mcp-status")
       await a("mcp-disconnect")
-      await snap(act("mcp-reconnect"))
+      await snap(act("pair-claude"))
       await esc()
       await snap(act("connect"))
     } finally {

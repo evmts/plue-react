@@ -71,7 +71,7 @@ Use **Skill settings** to set a custom skill name, activation description, allow
 
 ## Create a Workflow
 
-Select **Create a workflow** in the toolbar or [open the creator directly](https://flows.smithers.sh/?create). Select **Connect MCP**, choose your client and follow the connection prompt. Describe the workflow in your agent chat. We recommend dictation. The wizard walks through five stages: **Describe**, **Search**, **Choose**, **Build**, and **Review**.
+Select **Create a workflow** in the toolbar or [open the creator directly](https://flows.smithers.sh/?create). Select **Connect MCP** and choose your agent to copy its prompt, then paste the prompt into that agent. Describe the workflow in your agent chat. We recommend dictation. The wizard walks through five stages: **Describe**, **Search**, **Choose**, **Build**, and **Review**.
 
 ### Describe
 
