@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-526 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+529 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -96,6 +96,8 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **mvp:** preserve unsent edits across navigation and concurrent retries ([39d263f9e4](https://github.com/smithersai/smithers/commit/39d263f9e49c5072e87f937cf7c6fcd6dda27258))
+- **debugger:** fill run lists past interrupted admissions ([473a679c25](https://github.com/smithersai/smithers/commit/473a679c25c9b246b3593dc47404b263be9cc2c6))
 - **mvp:** verify withdrawn access and declare fresh database requirements ([fb7cf882f3](https://github.com/smithersai/smithers/commit/fb7cf882f3b9cb0a49c14ab96b0e62033eeb5e5f))
 - **ci-site:** wait for the linked document before checking status and support ([fa78f91ac9](https://github.com/smithersai/smithers/commit/fa78f91ac9628f0174d112d22f4bd6502ac26549))
 - **mvp:** show the private Cloud waitlist on the landing page ([bbc46b101a](https://github.com/smithersai/smithers/commit/bbc46b101a08399861b7eb7376e4a7f84b0161a4))
@@ -251,6 +253,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🧹 Chores
 
+- **flows:** index engineering and film workflow inputs ([f34114de2e](https://github.com/smithersai/smithers/commit/f34114de2e45bb5172cd7a87bdcf416d33f5f751))
 - **ci:** format checks and record reviewed build CLI declarations ([8b810ddad4](https://github.com/smithersai/smithers/commit/8b810ddad42c5283f65973252026caadf0fef19a))
 - **build:** refresh the target index for concurrent CLI sources ([600bd8c4b5](https://github.com/smithersai/smithers/commit/600bd8c4b5967a77c075fe53de33de8a798663a2))
 - **build:** refresh factory and target declarations for current main ([814997bc68](https://github.com/smithersai/smithers/commit/814997bc68c3cf954839b0f541e7ef757dc0fc53))
