@@ -927,6 +927,36 @@
       "flows": []
     },
     {
+      "id": "commitment-extract",
+      "description": "Extract commitments from a chat message and persist deduplicated records.",
+      "summary": null,
+      "featured": false,
+      "kind": "ts",
+      "path": ".smithers/flows/commitment-extract/flow.ts",
+      "capabilities": [
+        "fs:read:.flows/commitments.json",
+        "fs:write:.flows/commitments.json"
+      ],
+      "model": null,
+      "modelInvocable": false,
+      "flows": []
+    },
+    {
+      "id": "commitment-verify",
+      "description": "Verify commitment accomplishment against structured evidence. Runs on agent stop or on-demand.",
+      "summary": null,
+      "featured": false,
+      "kind": "ts",
+      "path": ".smithers/flows/commitment-verify/flow.ts",
+      "capabilities": [
+        "fs:read:.flows/commitments.json",
+        "fs:write:.flows/commitments.json"
+      ],
+      "model": null,
+      "modelInvocable": false,
+      "flows": []
+    },
+    {
       "id": "create-flow",
       "description": "Turns a plain-English request into a working Smithers flow in this workspace, through the clarify, provision, design, scaffold, fix and document stages.",
       "summary": null,

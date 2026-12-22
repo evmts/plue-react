@@ -73,6 +73,7 @@ const suite = Smithers.NodeTest({
     Smithers.file("//.smithers/flows/test/notes.test.ts"),
     Smithers.file("//.smithers/flows/test/report-ci-bug.test.ts"),
     Smithers.file("//.smithers/flows/test/telegram-inbox.test.ts"),
+    Smithers.file("//.smithers/flows/commitment-extract/flow.test.ts"),
     Smithers.file("//.smithers/flows/dependency-updates/test/dependency-updates.test.ts"),
     Smithers.file("//.smithers/flows/evals/repo-prompt/suite.test.ts"),
     Smithers.file("//.smithers/flows/evals/customer-journeys/suite.test.ts")
