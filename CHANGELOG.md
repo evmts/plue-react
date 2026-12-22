@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-482 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+483 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -89,6 +89,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **build:** distinguish transient scratch files from removed inputs in Linux traces ([48b58e9ce3](https://github.com/smithersai/smithers/commit/48b58e9ce3bbf2f0f434e51aef4df8ea98ec008b))
 - **views:** apply the home reader’s no-HTML rule to Markdown paths ([cb56d5c7fb](https://github.com/smithersai/smithers/commit/cb56d5c7fb31d5cfb37b5abda73cbf0cad528a62))
 - **ci:** give each macOS native target run a private supervisor socket directory ([5ccc479acc](https://github.com/smithersai/smithers/commit/5ccc479acce9f9b2fae1783f7082f60a02abcf62))
 - **build-cli:** preserve unrecognized saved runs during retention cleanup ([98e07ed41d](https://github.com/smithersai/smithers/commit/98e07ed41de42463ea902eec967060d405e93986))
