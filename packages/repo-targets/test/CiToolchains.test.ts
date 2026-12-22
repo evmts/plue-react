@@ -557,6 +557,13 @@ describe("real repository CI graph tool derivation", () => {
     const workflow = Yaml.parse(rendered) as { readonly jobs: Readonly<Record<string, RenderedJob>> }
     const jobs = workflow.jobs
 
+    const workspace = jobs["test"]!.steps
+    const prepared = workspace.findIndex((step) => step.name === "Prepare dprint executable")
+    expect(prepared).toBeGreaterThan(0)
+    expect(workspace[prepared - 1]!.run).toBe("pnpm install --frozen-lockfile --ignore-scripts")
+    expect(workspace[prepared]!.run).toBe("cd 'packages/ci' && ./node_modules/.bin/dprint --version")
+    expect(prepared).toBeLessThan(workspace.findIndex((step) => step.name === "Workspace targets"))
+
     // The two advisory hosts are preserved on all 9 package shards.
     for (let index = 0; index < packageShards.length; index += 1) {
       const id = shardJobId("packages", index)

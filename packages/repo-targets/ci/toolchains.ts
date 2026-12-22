@@ -80,6 +80,7 @@ export interface ResolveToolchainOptions {
 
 export interface DeriveToolchainOptions extends ResolveToolchainOptions {
   readonly rustCache?: boolean | undefined
+  readonly dprintCwd?: string | undefined
   readonly workflowLint?: CiToolchain.WorkflowLint | undefined
   readonly artifacts?: CiToolchain.ArtifactUpload | undefined
 }
@@ -367,7 +368,7 @@ export const resolveToolchainRequirements = (
 export const buildCiToolchain = (
   capabilities: ToolCapabilities,
   tools: ToolchainCatalog,
-  options: Pick<DeriveToolchainOptions, "rustCache" | "workflowLint" | "artifacts"> = {}
+  options: Pick<DeriveToolchainOptions, "rustCache" | "dprintCwd" | "workflowLint" | "artifacts"> = {}
 ): CiToolchain.Toolchain => {
   const [firstBrowser, ...restBrowsers] = capabilities.playwright
   const rust = capabilities.rust && !capabilities.nativeFilesystem
@@ -388,6 +389,7 @@ export const buildCiToolchain = (
     foundry: capabilities.foundry ? tools.foundry : undefined,
     postgres: capabilities.postgres ? tools.postgres : undefined,
     docker: capabilities.docker ? tools.docker : undefined,
+    dprintCwd: options.dprintCwd,
     workflowLint: options.workflowLint,
     artifacts: options.artifacts
   })

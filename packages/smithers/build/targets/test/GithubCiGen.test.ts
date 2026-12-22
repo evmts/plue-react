@@ -173,6 +173,21 @@ describe("independent gate steps", () => {
 })
 
 describe("CiToolchain.Needs", () => {
+  it("prepares the pinned dprint after the frozen install only when requested", () => {
+    const stepsFor = (toolchain: CiToolchain.Toolchain) =>
+      toolchainSteps(goldenAttrs, { ...goldenAttrs.jobs[0]!, toolchain })
+    const setup = stepsFor(CiToolchain.Needs({ dprintCwd: "packages/tools" }))
+    const install = setup.findIndex((step) => step.run?.includes("install --frozen-lockfile"))
+    expect(install).toBeGreaterThanOrEqual(0)
+    expect(setup[install + 1]).toMatchObject({
+      name: "Prepare dprint executable",
+      shell: "bash",
+      run: "cd 'packages/tools' && ./node_modules/.bin/dprint --version"
+    })
+    expect(stepsFor(CiToolchain.Needs()).some((step) => step.run?.includes("dprint"))).toBe(false)
+    expect(() => CiToolchain.Needs({ dprintCwd: "../outside" })).toThrow()
+  })
+
   it("installs the declared uv release before backend targets without a cargo fallback", () => {
     const toolchain = CiToolchain.Needs({ uv: { release: "0.8.22" } })
     expect(toolchain.uv).toEqual({ release: "0.8.22" })

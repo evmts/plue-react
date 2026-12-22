@@ -155650,6 +155650,14 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/test/fixtures/runner/lanes.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/agent/test/fixtures/acp-test-agent.mjs"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/test/fixtures/health-discovery-build.ts"
       },
       {

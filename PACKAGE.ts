@@ -696,6 +696,8 @@ const ci = Smithers.GithubCiGen({
       // Any timing shard can inherit the CLI tests. Keep all declared tools
       // here and mirror the rendered step in release.yml (pack-release.test.mjs).
       toolchain: deriveJobToolchain(testSteps, ciTools, {
+        // Any workspace shard may run a formatter or the CI tool tests.
+        dprintCwd: "packages/ci",
         workflowLint: Smithers.CiToolchain.Actionlint({
           release: "1.7.11",
           workflows: [

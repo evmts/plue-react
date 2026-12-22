@@ -906,12 +906,14 @@ export const Browser = (options: {
     reason: options.reason
   })
 
+const packageDirectory = Schema.NonEmptyString.check(Schema.isPattern(/^(?!.*\.\.)[A-Za-z0-9_.][A-Za-z0-9_./-]*$/))
+
 /** The owning package supplies Playwright's version and browser revision.
  * @category schemas
  * @since 1.0.0
  */
 export const PlaywrightSetup = Schema.Struct({
-  cwd: Schema.NonEmptyString.check(Schema.isPattern(/^(?!.*\.\.)[A-Za-z0-9_.][A-Za-z0-9_./-]*$/)),
+  cwd: packageDirectory,
   browsers: Schema.NonEmptyArray(Schema.Literals(["chromium", "firefox", "webkit"]))
 })
 
@@ -1110,6 +1112,7 @@ export const Toolchain = Schema.Struct({
   /** Install Nix and run every step inside the declared environment. */
   nix: Schema.optional(NixSetup),
   browser: Schema.optional(SystemBrowser),
+  dprintCwd: Schema.optional(packageDirectory),
   playwright: Schema.optional(PlaywrightSetup),
   workflowLint: Schema.optional(WorkflowLint),
   artifacts: Schema.optional(ArtifactUpload)
@@ -1167,6 +1170,8 @@ export const Needs = (options: {
   readonly docker?: DockerSetup | undefined
   readonly nix?: NixSetup | undefined
   readonly browser?: SystemBrowser | undefined
+  /** Workspace package whose dprint launcher needs to finish installing before targets fingerprint node_modules. */
+  readonly dprintCwd?: string | undefined
   readonly playwright?: PlaywrightSetup | undefined
   readonly workflowLint?: WorkflowLint | undefined
   readonly artifacts?: ArtifactUpload | undefined
@@ -1186,6 +1191,7 @@ export const Needs = (options: {
       "foundry",
       "zig",
       "postgres",
+      "dprintCwd",
       "playwright"
     ] as const)
       .filter(
@@ -1226,6 +1232,7 @@ export const Needs = (options: {
     ...(options.docker === undefined ? {} : { docker: options.docker }),
     ...(options.nix === undefined ? {} : { nix: options.nix }),
     ...(options.browser === undefined ? {} : { browser: options.browser }),
+    ...(options.dprintCwd === undefined ? {} : { dprintCwd: options.dprintCwd }),
     ...(options.playwright === undefined ? {} : { playwright: options.playwright }),
     ...(options.workflowLint === undefined ? {} : { workflowLint: options.workflowLint }),
     ...(options.artifacts === undefined ? {} : { artifacts: options.artifacts })

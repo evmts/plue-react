@@ -1113,6 +1113,15 @@ export const toolchainSteps = (attrs: Attrs, job: Job): ReadonlyArray<RenderedSt
     const manager = PackageManager.required(attrs.packageManager).name
     for (const setup of needs.runtimes) steps.push(...runtimeSteps(setup, manager))
     if (needs.install) steps.push({ run: installArgv(attrs).join(" ") })
+    // With lifecycle scripts disabled, first launch materializes a native
+    // executable. Do this before planning so installed inputs stay stable.
+    if (needs.install && needs.dprintCwd !== undefined) {
+      steps.push({
+        name: "Prepare dprint executable",
+        shell: "bash",
+        run: `cd ${shellWord(needs.dprintCwd)} && ./node_modules/.bin/dprint --version`
+      })
+    }
   }
   if (needs.rust !== undefined) {
     steps.push({
