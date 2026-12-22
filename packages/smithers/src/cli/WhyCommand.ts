@@ -48,7 +48,7 @@ export const appendWhyCommand = (cli: Cli.Cli, runtime: Bridge.Runtime = {}): Cl
     options: whyOptions,
     run: (c: Presentation.Failing & { args: { run: string }; options: WhyOptions }) =>
       Presentation.guard(c, async () => {
-        const question = c.options.question as Why.Question
+        const question = c.options.question
         const targetRunId = c.args.run
 
         if (!Bridge.hasRecords(c.options, runtime)) {

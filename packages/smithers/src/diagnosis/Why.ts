@@ -38,6 +38,12 @@ const validNodeId = (value: unknown): string | undefined => {
 const settledOutcomes = new Set(["built", "clean", "failed", "skipped", "deferred"])
 const closedWaitReasons = new Set(["approval", "released", "quota", "timer", "event"])
 
+/**
+ * One step's observed evidence with digests stripped for public consumption.
+ *
+ * @category models
+ * @since 1.0.0
+ */
 export interface StepEvidence {
   readonly nodeId: string
   readonly outcome: string
@@ -48,8 +54,20 @@ export interface StepEvidence {
   readonly dependsOn: ReadonlyArray<string>
 }
 
+/**
+ * The latest observed cache decision for a step's key digest.
+ *
+ * @category models
+ * @since 1.0.0
+ */
 export type CacheTag = "hit" | "expired" | "stale_read_set" | "replay_failed" | "unknown"
 
+/**
+ * A single step-level difference between base and target runs.
+ *
+ * @category models
+ * @since 1.0.0
+ */
 export interface StepDiff {
   readonly nodeId: string
   readonly kind: DiffKind
@@ -61,7 +79,12 @@ export interface StepDiff {
   readonly targetCacheTag: CacheTag | undefined
 }
 
-/** @category models @since 1.0.0 */
+/**
+ * Discriminant for a step-level difference between two runs.
+ *
+ * @category models
+ * @since 1.0.0
+ */
 export type DiffKind =
   | "invalidated"
   | "step_key_changed"
@@ -71,8 +94,20 @@ export type DiffKind =
   | "outcome_changed"
   | "execution_digest_changed"
 
+/**
+ * The diagnostic question asked of a run or pair of runs.
+ *
+ * @category models
+ * @since 1.0.0
+ */
 export type Question = "why-rebuild" | "what-changed" | "first-failure" | "why-waiting"
 
+/**
+ * A node reachable downstream from the earliest changed step via BFS.
+ *
+ * @category models
+ * @since 1.0.0
+ */
 export interface DownstreamNode {
   readonly nodeId: string
   readonly observedOutcome: string | undefined
@@ -80,8 +115,20 @@ export interface DownstreamNode {
   readonly dependencyPath: ReadonlyArray<string>
 }
 
+/**
+ * Whether the recorded plan digest is identical across two runs.
+ *
+ * @category models
+ * @since 1.0.0
+ */
 export type PlanIdentity = "unchanged" | "changed" | "unknown"
 
+/**
+ * Full comparison diagnosis between a base and target run of the same flow.
+ *
+ * @category models
+ * @since 1.0.0
+ */
 export interface Diagnosis {
   readonly question: Question
   readonly baseRunId: string
@@ -98,6 +145,12 @@ export interface Diagnosis {
   readonly hasProjectionGap: boolean
 }
 
+/**
+ * Diagnosis of a single run: first failure or waiting cause.
+ *
+ * @category models
+ * @since 1.0.0
+ */
 export interface SingleRunDiagnosis {
   readonly question: Question
   readonly runId: string
@@ -297,6 +350,12 @@ const toPublic = (s: InternalStep): StepEvidence => ({
   dependsOn: s.dependsOn
 })
 
+/**
+ * Extract per-step evidence from a run's control events, with digests stripped.
+ *
+ * @category utils
+ * @since 1.0.0
+ */
 export const extractSteps = (
   events: ReadonlyArray<ControlSchema.ControlEvent>
 ): ReadonlyArray<StepEvidence> => extractStepsInternal(events).steps.map(toPublic)
@@ -347,6 +406,12 @@ const computeDownstream = (
   return result
 }
 
+/**
+ * Compare two runs of the same flow and diagnose why the target rebuilt.
+ *
+ * @category utils
+ * @since 1.0.0
+ */
 export const diagnoseRebuild = (
   baseEvents: ReadonlyArray<ControlSchema.ControlEvent>,
   targetEvents: ReadonlyArray<ControlSchema.ControlEvent>,
@@ -539,6 +604,12 @@ const pickEarliest = (diffs: ReadonlyArray<StepDiff>): StepDiff | undefined => {
   })
 }
 
+/**
+ * List all step-level differences between a base and target run.
+ *
+ * @category utils
+ * @since 1.0.0
+ */
 export const diagnoseWhatChanged = (
   baseEvents: ReadonlyArray<ControlSchema.ControlEvent>,
   targetEvents: ReadonlyArray<ControlSchema.ControlEvent>,
@@ -546,6 +617,12 @@ export const diagnoseWhatChanged = (
   targetRun: { readonly runId: string; readonly flowId: string; readonly executionDigest?: string | undefined }
 ): Diagnosis => ({ ...diagnoseRebuild(baseEvents, targetEvents, baseRun, targetRun), question: "what-changed" })
 
+/**
+ * Diagnose why a run is parked or waiting for approval.
+ *
+ * @category utils
+ * @since 1.0.0
+ */
 export const diagnoseWhyWaiting = (
   run: {
     readonly runId: string
@@ -573,6 +650,12 @@ export const diagnoseWhyWaiting = (
   return { question: "why-waiting", runId: run.runId, flowId: run.flowId, summary, evidence, gaps }
 }
 
+/**
+ * Find the first failed node in a run and trace reachable downstream nodes.
+ *
+ * @category utils
+ * @since 1.0.0
+ */
 export const diagnoseFirstFailure = (
   events: ReadonlyArray<ControlSchema.ControlEvent>,
   run: { readonly runId: string; readonly flowId: string }
