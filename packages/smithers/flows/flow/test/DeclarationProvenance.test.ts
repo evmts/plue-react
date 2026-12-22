@@ -14,6 +14,10 @@ import { describe, expect, it } from "@effect/vitest"
 import { Action, Flow, FlowRuntime, Graph, Interpreter } from "@smthrs/flow"
 import { Node, Plan } from "@smthrs/plan"
 import { Context, Effect, Schema } from "effect"
+import { execFileSync } from "node:child_process"
+import { readFileSync } from "node:fs"
+import { normalize } from "node:path"
+import { fileURLToPath } from "node:url"
 import * as DeclarationSite from "../src/internal/DeclarationSite.ts"
 import * as Sleep from "../src/Sleep.ts"
 import { withCrypto } from "./Crypto.ts"
@@ -37,23 +41,6 @@ const flowOf = (action: { readonly call: (payload: { readonly value: number }) =
     body: () => action.call({ value: 1 })
   })
 
-/*
- * A flow declared where every engine agrees it was written: the top level of
- * this file.
- *
- * `flowOf` above cannot carry that case. The frame a helper that RETURNS a
- * declaration occupies is not one every engine keeps — V8 reports the helper,
- * and JavaScriptCore reports the helper's caller — so a site captured through
- * one names a different line under `vitest` on node and under the same suite's
- * bun run, and no capture can reconstruct a frame an engine did not record.
- * What is under test is the declaration, so it is written as declarations are.
- */
-const Entry = Flow.make("provenance/entry", {
-  payload: {},
-  success: Schema.Number,
-  body: () => Declared.call({ value: 1 })
-})
-
 const compile = (built: Parameters<typeof Graph.build>[0], payload?: unknown) =>
   withCrypto(
     Plan.compile({
@@ -64,24 +51,29 @@ const compile = (built: Parameters<typeof Graph.build>[0], payload?: unknown) =>
   )
 
 describe("declaration provenance", () => {
-  it("names the author's file and the line the declaration was written on", () => {
+  it("names the author's file for a declaration inside the test runner", () => {
     const site = Graph.nodes(Graph.build(flowOf(Declared), {}))
       .find((node) => node.ast._tag === "ActionCall")?.declaredAt
 
-    expect(site?.path.endsWith("test/DeclarationProvenance.test.ts")).toBe(true)
-    expect(site?.line).toBe(22)
+    expect(site?.path.replaceAll("\\", "/").endsWith("test/DeclarationProvenance.test.ts")).toBe(true)
   })
 
-  it("carries a flow's own declaration site", () => {
-    const entry = Graph.nodes(Graph.build(Entry, {})).find((node) => node.ast._tag === "FlowCall")
-
-    expect(entry?.declaredAt?.path.endsWith("test/DeclarationProvenance.test.ts")).toBe(true)
-    // The line `Entry` is declared on, above: a flow's site is its own, and an
-    // action called from its body has a different one.
-    expect(entry?.declaredAt?.line).toBe(51)
-    expect(
-      Graph.nodes(Graph.build(Entry, {})).find((node) => node.ast._tag === "ActionCall")?.declaredAt?.line
-    ).toBe(22)
+  it("names the exact source lines of a flow and the action called by its body", () => {
+    // Vitest rewrites this module before running it. Without a source map a
+    // stack names the generated lines, so use the same runtime to load the
+    // author's TypeScript directly and check the file a monitor would open.
+    const fixture = fileURLToPath(new URL("./fixtures/declarationSites.ts", import.meta.url))
+    const source = readFileSync(fixture, "utf8").split("\n")
+    const sites = JSON.parse(execFileSync(process.execPath, [fixture], { encoding: "utf8", timeout: 15_000 })) as {
+      action: DeclarationSite.DeclaredAt
+      flow: DeclarationSite.DeclaredAt
+    }
+    const expectSite = (site: DeclarationSite.DeclaredAt, declaration: RegExp) => {
+      expect(normalize(site.path)).toBe(fixture)
+      expect(source[site.line - 1]).toMatch(declaration)
+    }
+    expectSite(sites.action, /^const Declared = Action\.make\(/)
+    expectSite(sites.flow, /^const Entry = Flow\.make\(/)
   })
 
   it.effect("keys the same declaration identically wherever it was written", () =>
@@ -336,7 +328,7 @@ describe("declaration provenance parsing", () => {
         // Declaring, and copying a declaration, format nothing.
         expect(formatted).toBe(0)
         const site = DeclarationSite.declaredAt(Lazy)
-        expect(site?.path.endsWith("test/DeclarationProvenance.test.ts")).toBe(true)
+        expect(site?.path.replaceAll("\\", "/").endsWith("test/DeclarationProvenance.test.ts")).toBe(true)
         expect(formatted).toBe(1)
         // The copy carries the same captured stack, already parsed.
         expect(DeclarationSite.declaredAt(Copy)).toEqual(site)
@@ -358,7 +350,7 @@ describe("declaration provenance parsing", () => {
     expect(DeclarationSite.siteOf(1)).toBeUndefined()
     const captured = DeclarationSite.capture()
     const first = DeclarationSite.resolve(captured)
-    expect(first?.path.endsWith("test/DeclarationProvenance.test.ts")).toBe(true)
+    expect(first?.path.replaceAll("\\", "/").endsWith("test/DeclarationProvenance.test.ts")).toBe(true)
     expect(DeclarationSite.resolve(captured)).toBe(first)
   })
 
