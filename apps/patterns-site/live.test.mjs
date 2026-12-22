@@ -617,3 +617,45 @@ test("read-only GitHub inputs keep exact revisions, retries, incomplete scans an
   assert.equal(related.incomplete, true)
   assert.deepEqual(related.work[1].files, ["a"])
 })
+
+test("marketing timelines agree across Play and standalone exports, with bounded captions and contiguous cuts", async () => {
+  const { definitions } = await import("./site/live-request.mjs")
+  const { exportTypeScript } = await import("./site/codegen.mjs")
+  const { patternFlow } = await import("./site/patterns.mjs")
+  const bytes = (await compileRuntime(false)).outputFiles[0].contents
+  const { runCatalog } = await import("data:text/javascript;base64," + Buffer.from(bytes).toString("base64"))
+  const films = definitions.filter(d => d.film)
+  assert.equal(films.length, 3)
+  let seed = 4171
+  for (const film of films) {
+    const run = await compileProgram(exportTypeScript(patternFlow(film)))
+    const plan = JSON.parse((await run(film.sample)).result)
+    assert.deepEqual(JSON.parse((await runCatalog(film.id, film.sample)).result), plan)
+    assert.equal(plan.duration, {"social-video":10,"feature-walkthrough-video":25,"product-launch-video":16}[film.id])
+    assert.equal(plan.width < plan.height, film.id === "social-video")
+    await assert.rejects(run(film.sample, AbortSignal.abort()))
+    for (let i = 0; i < 64; i++) {
+      seed = (Math.imul(seed,1664525)+1013904223) >>> 0
+      const brief = JSON.parse(film.sample)
+      const n = seed % brief.captions.length
+      const caption = ["", "a".repeat(seed%68+1), "\nline", "♫ <i> & -->", "   ", "mix it"][seed%6]
+      brief.captions[n] = caption
+      if (i%7 === 0) brief.captions.pop()
+      const s = plan.shots[n]
+      const result = runCatalog(film.id, JSON.stringify(brief))
+      if (!caption.trim() || caption.includes("\n") || caption.length > Math.min(52,17*(s.end-s.start)) || i%7 === 0) {
+        await assert.rejects(result)
+        continue
+      }
+      const cut = JSON.parse((await result).result)
+      assert.equal(cut.shots[n].text, caption)
+      assert.equal(cut.vtt.includes("<i>"), false)
+      assert.equal(cut.shots[0].start, 0)
+      assert.equal(cut.shots.at(-1).end, cut.duration)
+      for (const [j,row] of cut.shots.entries()) {
+        assert.ok(row.end > row.start)
+        if (j) assert.equal(row.start, cut.shots[j-1].end)
+      }
+    }
+  }
+})

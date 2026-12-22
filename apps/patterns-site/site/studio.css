@@ -946,3 +946,20 @@ dialog.child-editor { width: 490px; overflow-wrap: anywhere }
 .child-editor section { display: grid; gap: 6px; overflow-wrap: anywhere }
 .child-editor [data-mapping] { display: grid; gap: 12px }
 #popup > [data-action=reuse-child] { width: 100%; margin-top: 12px }
+
+.film, .film-editor, .film-shots { display: grid; gap: 12px; min-width: 0 }
+.film { padding: 15px 0; grid-template-columns: minmax(0,1fr) }
+.film-title, .film-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center }
+.film-title { justify-content: space-between }
+.film-title span { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums }
+.film canvas, .film video { width: auto; max-width: 100%; max-height: 38vh; border-radius: 10px; justify-self: center; background: #101125 }
+.film p { font-size: 12px; margin: 0 }
+.film-actions .btn { display: inline-flex; align-items: center; color: var(--ink); padding: 0 10px; font-size: 12px; text-decoration: none }
+.film-shots > div { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 6px }
+.film-shots button { padding: 6px 8px; border-radius: 6px; font-size: 13px; color: var(--ink); text-align: left; overflow-wrap: anywhere; cursor: pointer; background: var(--paper); border: 1px solid var(--line) }
+.film-shots button:first-child { grid-column: 1 / -1 }
+.film-shots button[aria-pressed=true] { color: var(--accent); border-color: currentColor }
+.film-shots input[type=file] { width: 100%; min-width: 0; padding: 3px; font-size: 12px; background: transparent; border: 0 }
+
+.film-actions .btn.primary { color: white }
+.film-shots input::file-selector-button { cursor: pointer; margin-right: 8px; padding: 4px 9px; border-radius: 5px; color: var(--accent); background: var(--paper); border: 1px solid var(--line) }

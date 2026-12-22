@@ -103,7 +103,7 @@ export async function execute(steps, input, action, signal, initialValues = {}, 
 }
 
 // Both the browser and a Smithers Cloud workspace import this bundle.
-import { liveRequest } from "./site/live-request.mjs"
+import { liveRequest, definitions } from "./site/live-request.mjs"
 import { run as runHumanApproval } from "./live/human-approval.ts"
 import { run as runWait } from "./live/wait-for-signal.ts"
 import { run as runHumanTask } from "./live/human-task.ts"
@@ -133,9 +133,14 @@ import { run as runWorkOverlap } from "./live/work-overlap.ts"
 import { run as runActiveProjects } from "./live/active-projects.ts"
 import { run as runVibelangDialect } from "./live/vibelang-dialect.ts"
 
+import { videoFlow } from "./live/video.ts"
+const films = new Map(definitions.filter(d => d.film).map(d => [d.id, videoFlow(d.id, d.name)]))
+
 export async function runCatalog(id, input, signal) {
   const request = liveRequest(id, input)
   signal?.throwIfAborted()
+  const film = films.get(request.id)
+  if (film) return film.run(request.input, signal)
   switch (request.id) {
     case "sidecar-shadow": return runSidecarShadow(request.input, signal)
     case "launch-readiness": return runLaunchReadiness(request.input, signal)

@@ -5,6 +5,7 @@ import { openHistory } from "./run-history.mjs"
 import { bindingsFor, toolStatus } from "./readiness.mjs"
 import { runTimer, setupTimer } from "./live-timer.mjs"
 import { runReview, setupReview } from "./live-review.mjs"
+import { editBrief, showFilm } from "./film.mjs"
 import { liveDefinition } from "./live.mjs"
 import { liveModes, runLive } from "./live-play.mjs"
 import { caption, problem, walk } from "./flow.mjs"
@@ -189,6 +190,7 @@ export function openRun(flow, notify, download, hostServices, context = { family
       <button id="start-run" class="btn primary">${icon("play")}Start run</button>
       <button id="stop-run" class="btn" hidden>Stop</button>
     </div>
+    <div id="film-result"></div>
     <div id="trace"></div>
     <div class="foot" hidden><button class="btn" data-records>Run history</button>
       <button class="btn" id="save-run">${icon("download")}Save run</button>
@@ -199,7 +201,9 @@ export function openRun(flow, notify, download, hostServices, context = { family
   let recording
   const trace = find("#trace"), status = find("#run-status"), setup = find("#run-setup")
   const start = find("#start-run"), stop = find("#stop-run"), input = find("#run-input")
+  let disposeFilm
   if (live?.sample) input.value = live.sample
+  if (live?.film) editBrief(input, start)
   if (review) {
     const select = find("#sample-case")
     const showDiff = () => { find("#sample-diff").textContent = reviewExamples[select.value].diff }
@@ -349,6 +353,8 @@ export function openRun(flow, notify, download, hostServices, context = { family
     if (phase === "done" && step !== nodes.at(-1) && mode !== "dry" && mode !== "sample" && text !== "Winner") el.open = false
   }
   function reset() {
+    disposeFilm?.()
+    disposeFilm = undefined
     document.querySelectorAll(".node[data-status]").forEach(e => e.removeAttribute("data-status"))
     trace.replaceChildren()
     rows.clear()
@@ -434,6 +440,7 @@ export function openRun(flow, notify, download, hostServices, context = { family
         }
         receipt = await runLive(live, input.value, mode, dialog, signal, hostServices?.live)
         signal.throwIfAborted()
+        if (live.film) disposeFilm = showFilm(find("#film-result"), JSON.parse(receipt.result), live.id)
         const group = flow.steps[0]
         if (group.kind === "parallel") {
           if (!Array.isArray(receipt.lanes) || receipt.lanes.length !== group.lists.length) {

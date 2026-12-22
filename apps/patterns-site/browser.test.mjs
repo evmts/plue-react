@@ -34,7 +34,7 @@ after(async () => {
 
 // Tests with a direct catalog URL should only navigate once. Leaving the
 // home page immediately can abort its requests before an example even loads.
-async function createPage(t, width = 1400) {
+async function createPage(t, width = 1400, videoRanges = false) {
   const page = await browser.newPage({
     viewport: { width, height: 880 },
     hasTouch: width < 600,
@@ -44,10 +44,19 @@ async function createPage(t, width = 1400) {
   page.setDefaultTimeout(6000)
   page.on("pageerror", e => errors.push(e.message))
   page.on("console", m => { if (m.type() === "error") errors.push(m.text()) })
-  page.on("requestfailed", r => errors.push(r.failure().errorText + " " + r.url()))
+  // Chromium seeks across a local MP4 by canceling one byte range and
+  // reading another. Require a completed range on that same media blob.
+  const seeks = [], finished = new Set()
+  const mediaRange = r => videoRanges && r.resourceType() === "media" && r.url().startsWith("blob:") && r.headers().range
+  page.on("requestfinished", r => { if (mediaRange(r)) finished.add(r.url()) })
+  page.on("requestfailed", r => {
+    if (mediaRange(r) && r.failure().errorText === "net::ERR_ABORTED") seeks.push(r.url())
+    else errors.push(r.failure().errorText + " " + r.url())
+  })
   page.on("response", r => { if (r.status() >= 400) errors.push(r.url()) })
   t.after(async () => {
     await page.close()
+    assert.deepEqual(seeks.filter(url => !finished.has(url)), [])
     assert.deepEqual(errors, [])
   })
   return page
@@ -507,7 +516,7 @@ test("on small screens a description is inert text and cancel preserves the curr
   assert.equal(await name.inputValue(), before)
 })
 
-test("all 213 editable patterns compile into browser Smithers plans with canvas block order", async t => {
+test("all 216 editable patterns compile into browser Smithers plans with canvas block order", async t => {
   const page = await open(t)
   const checked = await page.evaluate(async () => {
     const { plan } = await import("./smithers-runtime.mjs")
@@ -523,7 +532,7 @@ test("all 213 editable patterns compile into browser Smithers plans with canvas 
       return draft.name
     })
   })
-  assert.equal(new Set(checked).size, 213)
+  assert.equal(new Set(checked).size, 216)
 })
 
 test("two human decisions in a parallel group can be answered independently and cancellation stops both", async t => {
@@ -578,7 +587,7 @@ test("pattern library pluralizes 1 result, resets search on reopen, and generate
   await page.waitForSelector("#guide", { state: "hidden" })
   await page.locator('button[data-action="guide"]:visible').first().click()
   assert.equal(await page.locator("#search").inputValue(), "")
-  assert.equal(await page.locator("#visible-count").textContent(), "213 patterns")
+  assert.equal(await page.locator("#visible-count").textContent(), "216 patterns")
   await page.locator('#guide [data-action="close"]').click()
   await page.waitForSelector("#guide", { state: "hidden" })
 
@@ -849,13 +858,16 @@ test("topic, trigger, category and search compose, copy a permalink and reset on
   await page.keyboard.press("Escape")
   await action(page, "guide")
   assert.equal(await page.inputValue("#search"), "")
-  assert.equal(await cards.count(), 213)
+  assert.equal(await cards.count(), 216)
   for (const kind of ["filter", "topic", "trigger"]) {
     assert.equal(await page.locator(`[data-${kind}=all]`).getAttribute("aria-pressed"), "true")
   }
   assert.match(await page.innerText("[data-trigger=installed]"), /Core primitives/)
   await page.click("[data-trigger=installed]")
-  assert.equal(await cards.count(), 26)
+  assert.equal(await cards.count(), 29)
+  await page.click("[data-topic=marketing]")
+  assert.deepEqual(await cards.locator("h3").allInnerTexts(), ["Product launch video", "Feature walkthrough video", "Social video"])
+  await page.click("[data-topic=all]")
   await page.click("[data-trigger=approval]")
   assert.ok(await cards.count() > 0)
   assert.equal(await cards.count(), await cards.filter({ hasText: "Approval-gated" }).count())
@@ -2812,3 +2824,48 @@ test("engineering patterns run from share links and download local evidence", as
   }
 })
 
+
+test("marketing videos build local cuts, encode playable media, and clear obsolete downloads", async t => {
+  const page = await createPage(t, 1400, true)
+  await page.goto(new URL("/?pattern=social-video", url).href)
+  await page.waitForFunction(() => document.querySelector("#name").value === "Social video")
+  await action(page, "play")
+  await page.locator(".film-editor input").first().fill("Night radio")
+  await page.click("#start-run")
+  await page.waitForSelector(".film canvas")
+  const save = async selector => {
+    const [download] = await Promise.all([page.waitForEvent("download"), page.click(selector)])
+    return readFileSync(await download.path())
+  }
+  const plan = JSON.parse(await save("[data-json]"))
+  assert.equal(plan.product, "Night radio")
+  assert.equal(plan.shots[2].end, 10)
+  assert.match(String(await save("[data-vtt]")), /WEBVTT\n\n00:00:00.000 --> 00:00:02.000/)
+  const file = page.locator(".film-shots input").nth(1)
+  const image = await page.locator(".film canvas").screenshot()
+  await file.setInputFiles({ name: "proof.png", mimeType: "image/png", buffer: image })
+  await page.waitForSelector(".film-shots button:visible:text('Clear')")
+  await page.click("[data-render]")
+  await page.click("[data-render]")
+  await page.waitForSelector(".film p:text('canceled')")
+  assert.equal(await page.isVisible("[data-movie]"), false)
+  await page.click("[data-render]")
+  await page.waitForSelector("[data-movie]", { timeout: 25000 })
+  await page.waitForFunction(() => document.querySelector(".film video").readyState >= 3)
+  assert.deepEqual(await page.locator(".film video").evaluate(v => [v.videoWidth,v.videoHeight]), [720,1280])
+  const bytes = await save("[data-movie]")
+  assert.ok(bytes.length > 10000)
+  const mimeType = await page.locator(".film video").evaluate(async v => (await fetch(v.src)).headers.get("Content-Type"))
+  assert.ok(["video/webm", "video/mp4"].includes(mimeType))
+  await file.setInputFiles({ name: "clip." + mimeType.split("/")[1], mimeType, buffer: bytes })
+  await page.waitForSelector(".film p:text('Media added locally')")
+  assert.equal(await page.isVisible("[data-movie]"), false)
+  await page.click("[data-render]")
+  await page.waitForSelector("[data-movie]", { timeout: 25000 })
+  await page.waitForFunction(() => document.querySelector(".film video").readyState >= 3)
+  assert.ok((await save("[data-movie]")).length > 10000)
+  await page.click(".film-shots button:visible:text('Clear')")
+  assert.equal(await page.isVisible("[data-movie]"), false)
+  await page.click("#another-run")
+  assert.equal(await page.locator(".film").count(), 0)
+})

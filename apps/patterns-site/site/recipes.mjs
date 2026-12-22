@@ -11,6 +11,15 @@ const draft = () => task("Draft reply", "Draft a response from the approved fact
 const extract = () => task("Extract", "Extract source-backed fields with confidence and references. Flag missing values.")
 
 export const recipes = {
+  "Product launch video": input("Product name and short captions for the launch story.",
+    use("Launch story", "Show what changed, demonstrate the payoff and close with a next step."),
+    result("Review cut", "Check the timeline and captions. Render on device in Play and review before sharing.")),
+  "Feature walkthrough video": input("Product name and short captions for the feature walkthrough.",
+    use("Feature walkthrough", "Show the goal, three actions in order and the result."),
+    result("Review cut", "Check the timeline and captions. Render on device in Play and review before sharing.")),
+  "Social video": input("Product name and short captions for the social cut.",
+    use("Social cut", "Open with the benefit, show it in action and close with one short invitation."),
+    result("Review cut", "Check the timeline and captions. Render on device in Play and review before sharing.")),
   "Launch readiness": input("Release candidate and check evidence (JSON).",
     use("Check the candidate", "Require matching CI, install and replay evidence. Include the target audience’s extra gates."),
     result("Release decision", "Show failed or missing checks, owners and the first repair. Never publish.")),

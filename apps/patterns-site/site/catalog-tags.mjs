@@ -9,6 +9,7 @@ export const TOPICS = [
   { key: "ops", label: "Ops & Incidents" },
   { key: "research", label: "Research & Docs" },
   { key: "data", label: "Data & Finance" },
+  { key: "marketing", label: "Marketing" },
   { key: "business", label: "Sales & Support" },
   { key: "orchestration", label: "Orchestration" }
 ]
@@ -24,6 +25,7 @@ export const TRIGGER_FILTERS = [
 
 function inferTopic(card, sectionKey) {
   if (card.name === "Dreaming" || sectionKey === "primitive" || sectionKey === "composite") return "orchestration"
+  if (card.name.endsWith(" video")) return "marketing"
   const text = `${card.name} ${card.description}`.toLowerCase()
   if (/\b(invoice|financial|receipt|sql|etl|form filler|survey|compliance|document exception|extract|schema|csv|ledger|reconciliation|due diligence|contract|redline)\b/.test(text)) {
     return "data"

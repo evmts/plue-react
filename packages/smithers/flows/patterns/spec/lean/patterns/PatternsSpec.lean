@@ -7,3 +7,4 @@ import PatternsSpec.Escalation
 import PatternsSpec.Intervene
 import PatternsSpec.Theorems
 import PatternsSpec.Engineering
+import PatternsSpec.Video

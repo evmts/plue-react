@@ -1,4 +1,7 @@
 export const definitions = [
+  {"id":"product-launch-video","name":"Product launch video","film":true,"label":"Product and captions (JSON)","maxLength":3500,"sample":"{\"product\":\"Folio\",\"captions\":[\"One inbox for every idea.\",\"Drop in a voice note.\",\"Find it by topic.\",\"Try it today.\"]}"},
+  {"id":"feature-walkthrough-video","name":"Feature walkthrough video","film":true,"label":"Product and captions (JSON)","maxLength":3500,"sample":"{\"product\":\"Tempo\",\"captions\":[\"Make a shared playlist.\",\"Choose a collection.\",\"Add your favorite tracks.\",\"Invite a friend.\",\"Start listening together.\"]}"},
+  {"id":"social-video","name":"Social video","film":true,"label":"Product and captions (JSON)","maxLength":3500,"sample":"{\"product\":\"Tempo\",\"captions\":[\"Find your sound.\",\"Mix a custom station.\",\"Play your mix.\"]}"},
   { id: "sidecar-shadow", name: "Sidecar shadow", label: "Paired input and scoring target (JSON)", maxLength: 7000,
     sample: "{\"input\":\" beta,alpha,beta \",\"expected\":\"alpha,beta\",\"primary\":{\"name\":\"current\",\"operation\":\"trim\"},\"shadow\":{\"name\":\"candidate\",\"operation\":\"tags\"}}" },
   { id: "launch-readiness", name: "Launch readiness", label: "Release candidate and check evidence (JSON)", maxLength: 7000,

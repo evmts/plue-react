@@ -149,3 +149,28 @@ JSON
 For launch-readiness use the same flag with repo, workflow filename, full revision and audience. It reads the exact push runs. Add independently verified install, replay and other records under checks. A successful retry still requires review. The inventory inspects up to 50 recent commits on each of at most 20 repositories and treats GitHub user attribution as a heuristic. Overlap examines the ten most recently updated PRs and the first 100 files of each. Partial coverage is flagged. Include planned work in the work array.
 
 The Lean engineering specification covers gate, isolation, notification, classification and token decision properties. It assumes decoded inputs. It does not verify provider data, compiler semantics or the entire runtime.
+
+## Marketing videos
+
+Open **Patterns → Marketing**. Pick a format and choose **Play**.
+
+| Pattern | Cut | Shots |
+|---|---|---|
+| Product launch video | 16 seconds, landscape | Opening, feature, payoff, invitation |
+| Feature walkthrough video | 25 seconds, landscape | Goal, three steps, result |
+| Social video | 10 seconds, portrait | Hook, proof, invitation |
+
+1. Replace the sample name and copy. Use one short line per shot, up to 52 characters and 17 characters per second. Choose **Build cut**.
+2. Select a shot and add an approved local screenshot or screen recording. Each clip starts at zero, fits without cropping and holds its last frame if short. Empty shots use animated graphics.
+3. Choose **Render video** and keep the tab visible. Review the silent movie, check that the footage supports the claims and remove sensitive material before sharing. Download MP4 or WebM depending on browser support. **Captions** saves WebVTT. **Cut list** saves JSON. Nothing publishes automatically.
+4. Use **Run again** to change the brief. Save your files first. Replacing media invalidates the last render. Restarting or closing the run releases media and downloads.
+
+Use a current browser with Canvas capture and MediaRecorder. Local media stays in the tab, including when you send the text brief to Smithers Cloud. A completed run means the timeline is ready. Encoding happens separately in the review panel. If recording is unavailable, download the cut list and captions or open the pattern in Chrome. On upgrade, reopen a fresh pattern to use the latest installed program. Custom edits to the graph use the general flow runner.
+
+After building the editor with Node, try the portable timeline from the patterns-site directory.
+
+```sh
+echo '{"product":"Radio","captions":["Find a station.","Pick a mood.","Listen now."]}' | node run-catalog.mjs social-video
+```
+
+The exported TypeScript and the CLI return the same ten-second cut list and WebVTT as Play. Only the interactive browser renderer reads local assets and encodes video. Lean models shot boundaries, durations and caption budgets. It does not prove browser encoding or media quality.
