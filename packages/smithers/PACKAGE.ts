@@ -219,7 +219,7 @@ const test = Smithers.Shell.Test({
     "SMITHERS_CLI_NODE_COMPILE_CACHE=\"$work/cache\" " +
     "SMITHERS_CLI_DISABLE_COMPILE_CACHE=\"${SMITHERS_CLI_DISABLE_COMPILE_CACHE-${NODE_DISABLE_COMPILE_CACHE-}}\" " +
     "VIBELANG_CACHE_DIR=\"$work/vibelang-cache\" && " +
-    `${vitest} --fileParallelism --maxWorkers=6 --coverage.enabled=true --reporter=github-actions --reporter=verbose`
+    `${vitest} --bail=1 --fileParallelism --maxWorkers=6 --coverage.enabled=true --reporter=github-actions --reporter=verbose`
   ].join(" "),
   data: [
     lib,
@@ -233,6 +233,8 @@ const test = Smithers.Shell.Test({
     Smithers.file("test/support/backend-fixture.ts"),
     Smithers.file("test/temporaryEnvironment.ts"),
     Smithers.file("test/fixtures/cli-exit-observer.ts"),
+    Smithers.file("test/fixtures/runner/lanes.ts"),
+    Smithers.file("//packages/smithers/agent/test/fixtures/acp-test-agent.mjs"),
     Smithers.file("test/fixtures/health-discovery-build.ts"),
     Smithers.file("test/fixtures/run-event-orphan-writer.ts"),
     Smithers.file("//packages/repo-targets/test-utils/coverage-teardown.mjs"),

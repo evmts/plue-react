@@ -13,12 +13,12 @@
  * deterministic on any machine and a request that did try to leave would fail
  * loudly rather than spend a real credential.
  */
-import { spawnSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { spawnNodeSync } from "./support/node-child.ts"
 
 const executable = fileURLToPath(new URL("../src/bin.ts", import.meta.url))
 
@@ -71,7 +71,7 @@ const run = (
   args: ReadonlyArray<string>,
   overrides?: Readonly<Record<string, string>>
 ) =>
-  spawnSync(process.execPath, ["--no-warnings", executable, ...args], {
+  spawnNodeSync(["--no-warnings", executable, ...args], {
     cwd: project,
     encoding: "utf8",
     timeout: 180_000,

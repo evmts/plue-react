@@ -36,6 +36,18 @@ const browserProbes = new Map([
   ["//packages/smithers/ui/terminal-frame:browserProbes", "terminal-frame.browser.test.ts"]
 ])
 
+test("the main CLI stops on failure and keeps the full coverage gate", async () => {
+  const index = await packageIndex()
+  const target = index.targets().find((entry) => entry.label === "//packages/smithers:test")
+  assert.ok(target)
+  const [shell, flag, script] = runnerFor(Target.metadata(target.target), index.workspace, "test")
+  assert.deepEqual([shell, flag], ["/bin/sh", "-c"])
+  const args = script.slice(script.indexOf("pnpm exec vitest run")).split(/\s+/)
+  assert.ok(args.includes("--bail=1"))
+  assert.ok(args.includes("--coverage.enabled=true"))
+  assert.ok(!args.includes("--coverage.enabled=false"))
+})
+
 test("build CLI stops at the first failure without disabling coverage or changing the observer suite", async () => {
   const index = await packageIndex()
   const args = (name) => {

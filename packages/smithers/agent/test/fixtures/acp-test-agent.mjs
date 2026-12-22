@@ -5,6 +5,7 @@
 //
 // Instructions, one per line of the prompt's text (other lines are ignored):
 //   add the line `X` to `FILE`      appends X and a newline to FILE, relative to the session's cwd
+//   wait for test release           one turn per state directory. Remove its waiting file to resume the tool call.
 //   run `sleep N`                   a tool call that waits N seconds; session/cancel ends it (stop reason cancelled)
 //   run `busy N`                    a tool call that keeps a child process busy on the CPU for N seconds and says
 //                                   nothing meanwhile, as a quiet build or test run does; session/cancel ends it
@@ -84,6 +85,7 @@ const ask = (method, params) =>
   })
 
 const PATTERNS = [
+  [/^wait for test release$/, () => ({ kind: "barrier" })],
   [/^add the line `([^`]*)` to `([^`]+)`$/, (m) => ({ kind: "add", text: m[1], file: m[2] })],
   [/^run `sleep (\d+(?:\.\d+)?)`$/, (m) => ({ kind: "sleep", seconds: Number(m[1]) })],
   [/^run `busy (\d+(?:\.\d+)?)`$/, (m) => ({ kind: "busy", seconds: Number(m[1]) })],
@@ -191,16 +193,26 @@ const runTurn = async (id, sessionId, text) => {
       update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: answer === undefined ? "failed" : "completed" })
       continue
     }
-    if (step.kind === "sleep") {
+    if (step.kind === "sleep" || step.kind === "barrier") {
       const toolCallId = randomUUID()
       update(sessionId, { sessionUpdate: "tool_call", toolCallId, title: "Run a command", kind: "execute", status: "in_progress" })
-      await new Promise((done) => {
-        const timer = setTimeout(done, step.seconds * 1000)
-        wake = () => {
-          clearTimeout(timer)
-          done()
+      if (step.kind === "barrier") {
+        const marker = join(stateDir, "waiting")
+        writeFileSync(marker, sessionId, { flag: "wx" })
+        const deadline = Date.now() + 150_000
+        while (!cancelled && existsSync(marker)) {
+          if (Date.now() >= deadline) throw new Error("test did not release the agent")
+          await new Promise((done) => setTimeout(done, 50))
         }
-      })
+      } else {
+        await new Promise((done) => {
+          const timer = setTimeout(done, step.seconds * 1000)
+          wake = () => {
+            clearTimeout(timer)
+            done()
+          }
+        })
+      }
       if (cancelled) {
         update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "failed" })
         return end("cancelled")

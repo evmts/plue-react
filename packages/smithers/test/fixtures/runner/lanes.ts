@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url"
 import * as LaneIntake from "../../../src/runner/LaneIntake.ts"
 import * as LocalJobs from "../../../src/runner/LocalJobs.ts"
 import type * as Workstreams from "../../../src/runner/Workstreams.ts"
+import { childEnvironment } from "../../support/node-child.ts"
 import * as Host from "./host.ts"
 
 const AGENT = fileURLToPath(new URL("../../../agent/test/fixtures/acp-test-agent.mjs", import.meta.url))
@@ -72,7 +73,10 @@ export const make = () => {
   /** Runs `smthrs args` to its end: its exit code and output. */
   const smthrs = (args: ReadonlyArray<string>) =>
     new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve, reject) => {
-      const child = spawn(process.execPath, [BIN, ...args], { cwd: root, env: { ...process.env, SMITHERS_REMOTE: "" } })
+      const child = spawn(process.execPath, [BIN, ...args], {
+        cwd: root,
+        env: childEnvironment({ ...process.env, SMITHERS_REMOTE: "" })
+      })
       let stdout = ""
       let stderr = ""
       child.stdout.on("data", (chunk) => (stdout += chunk))
@@ -158,6 +162,7 @@ export const make = () => {
     /** Starts `smthrs runner serve` in a process group of its own. */
     daemon: () => {
       const child = spawn(process.execPath, [BIN, "runner", "serve", "--config", configPath], {
+        env: childEnvironment(),
         cwd: root,
         stdio: ["ignore", "pipe", "pipe"],
         detached: true

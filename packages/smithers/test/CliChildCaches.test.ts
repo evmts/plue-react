@@ -35,11 +35,11 @@ it.each([
     const childCode = `import { getCompileCacheDir } from "node:module";
 import { classify } from ${JSON.stringify(probeUrl)};
 console.log(JSON.stringify({ cached: Boolean(getCompileCacheDir()), counted: Boolean(process.env.NODE_V8_COVERAGE),
-  values: [classify(true), classify(false)] }));`
+  leaked: process.env.PARENT_ONLY, values: [classify(true), classify(false)] }));`
     const parentCode = `import { getCompileCacheDir } from "node:module";
 import { spawnNodeSync } from ${JSON.stringify(new URL("./support/node-child.ts", import.meta.url).href)};
 const child = spawnNodeSync(["--input-type=module", "-e", ${JSON.stringify(childCode)}], {
-  env: process.env, encoding: "utf8"
+  env: { PATH: process.env.PATH }, encoding: "utf8"
 });
 if (child.error) throw child.error;
 if (child.status !== 0) throw new Error(child.stderr);
@@ -47,6 +47,7 @@ console.log(JSON.stringify({ workerCached: Boolean(getCompileCacheDir()), child:
     const result = await execute(process.execPath, ["--input-type=module", "-e", parentCode], {
       env: {
         ...process.env,
+        PARENT_ONLY: "do not inherit",
         NODE_COMPILE_CACHE: undefined,
         NODE_DISABLE_COMPILE_CACHE: "1",
         NODE_V8_COVERAGE: measured ? reports : undefined,

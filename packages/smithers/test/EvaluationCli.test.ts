@@ -1,6 +1,5 @@
 import { CaseExecutor, Suite } from "@smthrs/evals"
 import { Effect } from "effect"
-import { spawnSync } from "node:child_process"
 import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
@@ -9,6 +8,7 @@ import { fileURLToPath } from "node:url"
 import { afterEach, describe, expect, it } from "vitest"
 import * as Binding from "../agent/scorers/src/Binding.ts"
 import * as Scorer from "../agent/scorers/src/Scorer.ts"
+import { spawnNodeSync } from "./support/node-child.ts"
 
 import * as CliError from "../src/CliError.ts"
 import { createEvalCli } from "../src/evaluation/EvalCli.ts"
@@ -70,7 +70,7 @@ describe("evaluation CLI", () => {
     const run = join(root, "run.json")
     const executable = fileURLToPath(new URL("../src/bin.ts", import.meta.url))
     const invoke = (...flags: Array<string>) =>
-      spawnSync(process.execPath, [
+      spawnNodeSync([
         "--no-warnings",
         executable,
         "eval",

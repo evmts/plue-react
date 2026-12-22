@@ -11,7 +11,6 @@
 import * as Evaluator from "@smthrs/model/Evaluator"
 import { Effect, type Layer } from "effect"
 import { Cli as Incur } from "incur"
-import { spawnSync } from "node:child_process"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -22,6 +21,7 @@ import { cli as compatibility } from "../src/Command.ts"
 import { commands, didYouMean } from "../src/DidYouMean.ts"
 import * as Unsupported from "../src/Unsupported.ts"
 import * as Verb from "../src/Verb.ts"
+import { spawnNodeSync } from "./support/node-child.ts"
 
 const tree = makeCli({ environment: {} })
 await Promise.all(Incur.toPending.get(tree as never) ?? [])
@@ -239,7 +239,7 @@ describe("the unknown verb the parser refuses", { timeout: 120_000 }, () => {
     (format) => {
       const cwd = mkdtempSync(join(tmpdir(), "smithers-parser-format-"))
       try {
-        const result = spawnSync(process.execPath, [
+        const result = spawnNodeSync([
           "--no-warnings",
           fileURLToPath(new URL("../src/bin.ts", import.meta.url)),
           "stauts",

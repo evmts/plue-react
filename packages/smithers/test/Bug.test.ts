@@ -5,20 +5,20 @@
  */
 import * as Redaction from "@smthrs/journal/Redaction"
 import * as FastCheck from "fast-check"
-import { spawnSync } from "node:child_process"
 import { mkdtempSync, realpathSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 import * as Bug from "../src/Bug.ts"
+import { spawnNodeSync } from "./support/node-child.ts"
 
 it("previews a real CLI bug report without a Git OAuth credential username", () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "smithers-bug-oauth-")))
   const credential = "SyntheticOpaqueUserZq7Value9"
   try {
     const cacheDir = process.env.VIBELANG_CACHE_DIR ?? fileURLToPath(new URL("../.cache/vibelang", import.meta.url))
-    const child = spawnSync(process.execPath, [
+    const child = spawnNodeSync([
       "--no-warnings",
       "--import",
       import.meta.resolve("vibelang/register"),

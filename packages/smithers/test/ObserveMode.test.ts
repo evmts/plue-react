@@ -17,6 +17,7 @@ import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath } from "node:url"
 import { afterAll, describe, expect, it, vi } from "vitest"
 import * as NodeControl from "../src/NodeControl.ts"
+import { childEnvironment } from "./support/node-child.ts"
 
 const directories: Array<string> = []
 afterAll(async () => {
@@ -31,7 +32,7 @@ const run = (root: string, args: ReadonlyArray<string>, env: Readonly<Record<str
     const child = spawn(
       process.execPath,
       ["--no-warnings", "--import", scriptedHost, executable, ...args, "--root", root, "--json"],
-      { cwd: root, env: { ...process.env, SMITHERS_REMOTE: "", SMITHERS_BACKEND: "sqlite", ...env } }
+      { cwd: root, env: childEnvironment({ ...process.env, SMITHERS_REMOTE: "", SMITHERS_BACKEND: "sqlite", ...env }) }
     )
     let stdout = ""
     let stderr = ""

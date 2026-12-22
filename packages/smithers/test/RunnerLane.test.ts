@@ -8,7 +8,7 @@ import { Flow, Interpreter } from "@smthrs/flow"
 import { Node } from "@smthrs/plan"
 import { NodeRuntime } from "@smthrs/platform-node"
 import { Cause, Effect, Fiber, Schema } from "effect"
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, test } from "vitest"
 import * as RunnerCmd from "../src/commands/Runner.ts"
@@ -19,6 +19,11 @@ import * as Lanes from "./fixtures/runner/lanes.ts"
 
 let lanes: Lanes.Lanes
 let serving: Fiber.Fiber<unknown, unknown> | undefined
+
+// One agent at a time per lane. Its tool call stays in flight until the test
+// observes the intended state and removes the marker, or cancels the run.
+const waiting = () => join(lanes.agentState, "waiting")
+const agentReady = () => Lanes.until(() => existsSync(waiting()), 60_000, "agent waiting")
 
 const serve = () => {
   serving = Effect.runFork(
@@ -63,7 +68,7 @@ describe("smthrs runner, its own host", () => {
       const queued = await lanes.smthrs([
         "runner",
         "start",
-        lanes.brief("talk for 20 seconds\nadd the line `alpha` to `NOTES.md`"),
+        lanes.brief("wait for test release\nadd the line `alpha` to `NOTES.md`"),
         "--config",
         lanes.configPath,
         "--profile",
@@ -85,6 +90,7 @@ describe("smthrs runner, its own host", () => {
       await Lanes.until(() => !existsSync(LaneIntake.paths(lanes.stateDir).request(request)), 10_000, "request gone")
       // While its agent works in its checkout, the lane is an open run: parked between its step's probes.
       await Lanes.until(() => lanes.checkouts().length > 0, 60_000, "checkout made")
+      await agentReady()
       expect(["running", "parked"]).toContain(await lanes.statusOf(runId))
       // runner status reads the task's state from the lane's run: doing while it works, done once it completed.
       const notes = await lanes.workstreams()
@@ -94,6 +100,7 @@ describe("smthrs runner, its own host", () => {
         status: "doing",
         owners: [{ request, runId, profile: "test-agent", standing: false }]
       })
+      unlinkSync(waiting())
       await Lanes.until(async () => (await lanes.statusOf(runId)) === "completed", 120_000, "run completed")
       expect(await lanes.workstreams()).toMatchObject([{
         status: "done",
@@ -105,7 +112,7 @@ describe("smthrs runner, its own host", () => {
       for (const pid of lanes.agentPids()) await Lanes.until(() => !Lanes.alive(pid), 10_000, "agent gone")
       const [job] = lanes.jobs()
       expect(job).toMatchObject({ status: "done", generation: 1, runId })
-      expect(job!.task?.prompt).toBe("talk for 20 seconds\nadd the line `alpha` to `NOTES.md`")
+      expect(job!.task?.prompt).toBe("wait for test release\nadd the line `alpha` to `NOTES.md`")
       const events = lanes.transcript(job!.key)
       expect(events.map((event) => event.seq)).toEqual(events.map((_, n) => n))
       expect(events.at(-1)?.kind).toBe("_smithers/end")
@@ -135,16 +142,17 @@ describe("smthrs runner, its own host", () => {
       // Queued while no daemon runs: admitted when one starts.
       const { request } = await Effect.runPromise(
         RunnerCmd.start(
-          startOptions(lanes.brief("add the line `alpha` to `NOTES.md`\nrun `sleep 150`"), { standing: true })
+          startOptions(lanes.brief("add the line `alpha` to `NOTES.md`\nwait for test release"), { standing: true })
         )
       )
       serve()
       const runId = await lanes.admitted(request)
       // main moves while the first round works: the second round starts from where it is then.
       await Lanes.until(() => lanes.jobs().some((job) => job.status === "claimed"), 120_000, "first round claimed")
+      await agentReady()
       const moved = lanes.advanceMain()
-      // The second round's agent is at work in a checkout of its own. A cancel reaches it at its step's next probe, up
-      // to 30 s apart, so each round's agent works long enough for that.
+      unlinkSync(waiting())
+      // The next round must start its own tool call before we cancel it.
       await Lanes.until(
         () =>
           lanes.jobs().filter((job) => job.status === "claimed" && job.generation === 1).length === 1 &&
@@ -152,6 +160,7 @@ describe("smthrs runner, its own host", () => {
         600_000,
         "second round working"
       )
+      await agentReady()
       const rounds = lanes.jobs()
       expect(new Set(rounds.map((job) => job.runId))).toEqual(new Set([runId]))
       expect(new Set(rounds.map((job) => job.origin)).size).toBe(rounds.length)
@@ -159,9 +168,10 @@ describe("smthrs runner, its own host", () => {
         ["claimed", moved],
         ["done", lanes.mirror.base]
       ])
-      expect(rounds.every((job) => job.task?.prompt === "add the line `alpha` to `NOTES.md`\nrun `sleep 150`")).toBe(
-        true
-      )
+      expect(rounds.every((job) => job.task?.prompt === "add the line `alpha` to `NOTES.md`\nwait for test release"))
+        .toBe(
+          true
+        )
       // A cancelled run's receipt exits 130.
       const cancelled = await lanes.smthrs(["runs", "cancel", runId, "--root", lanes.stateDir, "--json"])
       expect(JSON.parse(cancelled.stdout), cancelled.stderr).toMatchObject({ _tag: "Terminal", status: "cancelled" })
@@ -179,12 +189,12 @@ describe("smthrs runner, its own host", () => {
 
   test("runs steer reaches the lane's agent in its turn, and the steer reads delivered", async () => {
     const { request } = await Effect.runPromise(
-      RunnerCmd.start(startOptions(lanes.brief("run `sleep 40`\nadd the line `alpha` to `NOTES.md`")))
+      RunnerCmd.start(startOptions(lanes.brief("wait for test release\nadd the line `alpha` to `NOTES.md`")))
     )
     serve()
     const runId = await lanes.admitted(request)
     await Lanes.until(() => lanes.jobs().some((job) => job.status === "claimed"), 60_000, "job claimed")
-    await Lanes.until(() => lanes.agentPids().length > 0, 60_000, "agent started")
+    await agentReady()
     const steered = await lanes.smthrs([
       "runs",
       "steer",
@@ -197,6 +207,7 @@ describe("smthrs runner, its own host", () => {
     ])
     expect(steered.code, steered.stdout + steered.stderr).toBe(0)
     await Lanes.until(() => existsSync(join(lanes.agentState, "steered.log")), 90_000, "agent took the steer")
+    unlinkSync(waiting())
     await Lanes.until(async () => (await lanes.statusOf(runId)) === "completed", 120_000, "run completed")
     const [job] = lanes.jobs()
     if (job?.outcome?._tag !== "Done") throw new Error(`job ended ${JSON.stringify(job?.outcome)}`)

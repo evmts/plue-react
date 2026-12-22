@@ -22,7 +22,6 @@
 import * as ControlRuntime from "@smthrs/control/ControlRuntime"
 import * as UnsupportedBackend from "@smthrs/database/UnsupportedBackend"
 import { Effect } from "effect"
-import { spawnSync } from "node:child_process"
 import {
   copyFileSync,
   existsSync,
@@ -39,6 +38,7 @@ import { fileURLToPath } from "node:url"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import * as Detached from "../src/Detached.ts"
 import * as NodeControl from "../src/NodeControl.ts"
+import { spawnNodeSync } from "./support/node-child.ts"
 
 const scriptedHost = fileURLToPath(new URL("./fixtures/scripted-native-host.ts", import.meta.url))
 const idleFixture = fileURLToPath(new URL("./fixtures/idle/flow.ts", import.meta.url))
@@ -79,7 +79,7 @@ interface Invocation {
 }
 
 const smithers = (...args: ReadonlyArray<string>): Invocation => {
-  const result = spawnSync(process.execPath, ["--no-warnings", "--import", scriptedHost, executable, ...args], {
+  const result = spawnNodeSync(["--no-warnings", "--import", scriptedHost, executable, ...args], {
     cwd: project,
     encoding: "utf8",
     timeout: 240_000

@@ -32,6 +32,7 @@ import * as Session from "../src/runner/Session.ts"
 import * as Tree from "../src/runner/Tree.ts"
 import * as Workspace from "../src/runner/Workspace.ts"
 import * as Host from "./fixtures/runner/host.ts"
+import { childEnvironment } from "./support/node-child.ts"
 
 const AGENT = fileURLToPath(new URL("../agent/test/fixtures/acp-test-agent.mjs", import.meta.url))
 const BIN = fileURLToPath(new URL("../bin/smithers.mjs", import.meta.url))
@@ -1157,7 +1158,7 @@ describe("smthrs runner serve", () => {
     const child = spawn(process.execPath, [BIN, "runner", "serve", "--config", configPath], {
       stdio: ["ignore", "pipe", "pipe"],
       detached: true,
-      env: { ...process.env, SMITHERS_JJ_PATH: jj }
+      env: childEnvironment({ ...process.env, SMITHERS_JJ_PATH: jj })
     })
     children.push(child)
     await until(() => existsSync(join(checkout.dir, "PARTIAL")), 60_000)
@@ -1203,6 +1204,7 @@ describe("smthrs runner, as processes", () => {
   const runner = (args: ReadonlyArray<string>) => {
     // Its own process group, which afterEach stops whole.
     const child = spawn(process.execPath, [BIN, "runner", ...args], {
+      env: childEnvironment(),
       stdio: ["ignore", "pipe", "pipe"],
       detached: true
     })
@@ -1336,7 +1338,7 @@ describe("smthrs runner, as processes", () => {
       const first = spawn(process.execPath, [BIN, "runner", "serve", "--config", configPath], {
         stdio: ["ignore", "pipe", "pipe"],
         detached: true,
-        env: { ...process.env, SMITHERS_JJ_PATH: jj }
+        env: childEnvironment({ ...process.env, SMITHERS_JJ_PATH: jj })
       })
       children.push(first)
       await until(() => existsSync(reached), 60_000)
@@ -1442,7 +1444,7 @@ describe("smthrs runner, as processes", () => {
     const child = spawn(process.execPath, [BIN, "runner", "serve", "--config", configPath], {
       stdio: ["ignore", "pipe", "pipe"],
       detached: true,
-      env: { ...process.env, SMITHERS_JJ_PATH: jj }
+      env: childEnvironment({ ...process.env, SMITHERS_JJ_PATH: jj })
     })
     children.push(child)
     await until(() => existsSync(reached), 60_000)
@@ -1467,7 +1469,7 @@ describe("smthrs runner, as processes", () => {
     const child = spawn(process.execPath, [BIN, "runner", "serve", "--config", configPath], {
       stdio: ["ignore", "pipe", "pipe"],
       detached: true,
-      env: { ...process.env, SMITHERS_JJ_PATH: jj }
+      env: childEnvironment({ ...process.env, SMITHERS_JJ_PATH: jj })
     })
     children.push(child)
     expect((await host.settled(done, 60_000))._tag).toBe("Done")
@@ -1482,14 +1484,23 @@ describe("smthrs runner, as processes", () => {
 
   test("token writes a 0600 token and prints only its SHA-256; a second token needs --rotate", async () => {
     const state = join(root, "token-state")
-    const made = execFileSync(process.execPath, [BIN, "runner", "token", "--state", state], { encoding: "utf8" })
+    const made = execFileSync(process.execPath, [BIN, "runner", "token", "--state", state], {
+      encoding: "utf8",
+      env: childEnvironment()
+    })
     const token = readFileSync(Config.tokenFile(state), "utf8").trim()
     expect(made.match(/[0-9a-f]{64}/)?.[0]).toBe(Config.sha256(token))
     expect(made).not.toContain(token)
     expect(statSync(Config.tokenFile(state)).mode & 0o777).toBe(0o600)
-    expect(() => execFileSync(process.execPath, [BIN, "runner", "token", "--state", state], { stdio: "pipe" }))
+    expect(() =>
+      execFileSync(process.execPath, [BIN, "runner", "token", "--state", state], {
+        stdio: "pipe",
+        env: childEnvironment()
+      })
+    )
       .toThrow()
     const rotated = execFileSync(process.execPath, [BIN, "runner", "token", "--state", state, "--rotate"], {
+      env: childEnvironment(),
       encoding: "utf8"
     })
     expect(rotated.match(/[0-9a-f]{64}/)?.[0]).toBe(Config.sha256(readFileSync(Config.tokenFile(state), "utf8").trim()))

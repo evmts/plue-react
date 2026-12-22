@@ -5,6 +5,7 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, describe, expect, it } from "vitest"
 import { legacyArguments } from "../src/cli/Compatibility.ts"
+import { childEnvironment } from "./support/node-child.ts"
 
 const roots: Array<string> = []
 afterEach(async () => {
@@ -30,7 +31,7 @@ const run = (root: string, args: Array<string>, environment: Record<string, stri
   new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve, reject) => {
     const child = spawn(process.execPath, ["--no-warnings", "--import", scriptedHost, executable, ...args], {
       cwd: root,
-      env: { ...process.env, SMITHERS_REMOTE: "", ...environment }
+      env: childEnvironment({ ...process.env, SMITHERS_REMOTE: "", ...environment })
     })
     let stdout = ""
     let stderr = ""
