@@ -2650,6 +2650,134 @@
         }
       },
       "reason": "Expose the reviewed account-bound connector workflows, service layers and offline fixtures through the Connectors subpath."
+    },
+    {
+      "name": "@smthrs/agent",
+      "subpath": "./Estimate",
+      "development": "./src/Estimate.ts",
+      "published": {
+        "import": {
+          "types": "./dist/esm/Estimate.d.ts",
+          "default": "./dist/esm/Estimate.js"
+        },
+        "require": {
+          "types": "./dist/cjs/Estimate.d.ts",
+          "default": "./dist/cjs/Estimate.js"
+        }
+      },
+      "reason": "Attach a forecast to a launch and record observed usage."
+    },
+    {
+      "name": "@smthrs/agent",
+      "subpath": "./EstimateMonitor",
+      "development": "./src/EstimateMonitor.ts",
+      "published": {
+        "import": {
+          "types": "./dist/esm/EstimateMonitor.d.ts",
+          "default": "./dist/esm/EstimateMonitor.js"
+        },
+        "require": {
+          "types": "./dist/cjs/EstimateMonitor.d.ts",
+          "default": "./dist/cjs/EstimateMonitor.js"
+        }
+      },
+      "reason": "Compare observed usage with forecasts and report missed schedule starts."
+    },
+    {
+      "name": "@smthrs/agent",
+      "subpath": "./SideQuestion",
+      "development": "./src/SideQuestion.ts",
+      "published": {
+        "import": {
+          "types": "./dist/esm/SideQuestion.d.ts",
+          "default": "./dist/esm/SideQuestion.js"
+        },
+        "require": {
+          "types": "./dist/cjs/SideQuestion.d.ts",
+          "default": "./dist/cjs/SideQuestion.js"
+        }
+      },
+      "reason": "Prepare tool-free questions for the model selected for a launch."
+    },
+    {
+      "name": "@smthrs/cli",
+      "subpath": "./EstimateFiles",
+      "development": "./src/EstimateFiles.ts",
+      "published": {
+        "import": {
+          "types": "./dist/esm/EstimateFiles.d.ts",
+          "default": "./dist/esm/EstimateFiles.js"
+        },
+        "require": {
+          "types": "./dist/cjs/EstimateFiles.d.ts",
+          "default": "./dist/cjs/EstimateFiles.js"
+        }
+      },
+      "reason": "Store local launch records and read estimates by launch attempt."
+    },
+    {
+      "name": "@smthrs/cli",
+      "subpath": "./diagnosis/Why",
+      "development": "./src/diagnosis/Why.ts",
+      "published": {
+        "import": {
+          "types": "./dist/esm/diagnosis/Why.d.ts",
+          "default": "./dist/esm/diagnosis/Why.js"
+        },
+        "require": {
+          "types": "./dist/cjs/diagnosis/Why.d.ts",
+          "default": "./dist/cjs/diagnosis/Why.js"
+        }
+      },
+      "reason": "Identify changes in run inputs, cache decisions and failures."
+    },
+    {
+      "name": "@smthrs/cli",
+      "subpath": "./diagnosis/WhyRender",
+      "development": "./src/diagnosis/WhyRender.ts",
+      "published": {
+        "import": {
+          "types": "./dist/esm/diagnosis/WhyRender.d.ts",
+          "default": "./dist/esm/diagnosis/WhyRender.js"
+        },
+        "require": {
+          "types": "./dist/cjs/diagnosis/WhyRender.d.ts",
+          "default": "./dist/cjs/diagnosis/WhyRender.js"
+        }
+      },
+      "reason": "Render the same run diagnosis for operators and scripts."
+    },
+    {
+      "name": "@smthrs/evals",
+      "subpath": "./EstimateBacktest",
+      "development": "./src/EstimateBacktest.ts",
+      "published": {
+        "import": {
+          "types": "./dist/esm/EstimateBacktest.d.ts",
+          "default": "./dist/esm/EstimateBacktest.js"
+        },
+        "require": {
+          "types": "./dist/cjs/EstimateBacktest.d.ts",
+          "default": "./dist/cjs/EstimateBacktest.js"
+        }
+      },
+      "reason": "Replay historical launches to evaluate forecast accuracy and budget decisions."
+    },
+    {
+      "name": "@smthrs/flow",
+      "subpath": "./SharedCache",
+      "development": "./src/SharedCache.ts",
+      "published": {
+        "import": {
+          "types": "./dist/esm/SharedCache.d.ts",
+          "default": "./dist/esm/SharedCache.js"
+        },
+        "require": {
+          "types": "./dist/cjs/SharedCache.d.ts",
+          "default": "./dist/cjs/SharedCache.js"
+        }
+      },
+      "reason": "Share explicitly cached results between durable runs while refreshing stale entries."
     }
   ],
   "removed": [
