@@ -31,7 +31,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-413 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+414 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -159,6 +159,7 @@ a sanitized failure message when one is available.
 
 ### 📦 Other changes
 
+- **ci:** give cold suites time to finish and isolate clock-sensitive checks ([34be1c030e](https://github.com/smithersai/smithers/commit/34be1c030e55cca35b43002055c0642a6e96a195))
 - **test(ci):** resolve temporary checkout paths before matching splitter probes ([b4533caaa8](https://github.com/smithersai/smithers/commit/b4533caaa84ca8d149651037145061c19a894d47))
 - **test(ui):** wait for terminal input focus before sending keys in Chromium ([07c639e4fe](https://github.com/smithersai/smithers/commit/07c639e4fe8232a7292134435e370fb0a7c182a9))
 - **test(sh):** follow the first-visit Flows dialog before generating a workflow ([14892ae3b9](https://github.com/smithersai/smithers/commit/14892ae3b9cb003f6a561b284bba7ec4cd79a138))
