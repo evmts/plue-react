@@ -128,6 +128,7 @@ test("headless MCP supports initialize, ping, notifications, catalog discovery, 
 
   const toolsRes = await rpc(env, { jsonrpc: "2.0", id: 3, method: "tools/list" })
   const toolNames = toolsRes.json.result.tools.map(t => t.name)
+  assert.ok(toolNames.includes("project_eval"))
   assert.ok(toolNames.includes("list_patterns"))
   assert.ok(toolNames.includes("create_workflow"))
   assert.ok(toolNames.includes("export_skill"))
@@ -219,6 +220,7 @@ test("create_studio_session mints a live session and supports granular workflow 
   assert.ok(names.includes("get_studio_state"))
   assert.ok(names.includes("add_block"))
   assert.ok(names.includes("connect_output"))
+  assert.ok(names.includes("project_eval"))
   assert.ok(names.includes("ui_control"))
 
   // Also works via the URL-scoped /mcp/s/<token> endpoint for URL-only MCP clients.
@@ -771,4 +773,55 @@ test("Cloud execution rejects missing authority, foreign origins and unregistere
     assert.equal(await post({ ...payload, ...change }), 400)
   }
   assert.equal(await post({ ...payload, input: "a".repeat(9000) }), 413)
+})
+
+test("project_eval prepares local commands only for listed names and never accepts host controls", async () => {
+  const tool = args => callTool({}, "project_eval", args)
+  assert.equal((await tool({})).payload.listCommand, "smthrs eval list --format json")
+  const suite = "product/hello"
+  const artifact = { suites: [{ name: suite, file: "/private/ignore-me" }] }
+  const plan = (await tool({ artifact, suite })).payload
+  assert.equal(plan.status, "Local execution required")
+  assert.match(plan.runCommand, /^smthrs eval run product\/hello --output eval-[a-f0-9-]+\.json$/)
+  assert.ok(!JSON.stringify(plan).includes("ignore-me"))
+  for (const args of [{ command: "foo" }, { root: "." }, { suite }, { artifact, suite: "absent" },
+    { artifact: { suites: [...artifact.suites, ...artifact.suites] }, suite }, { showInStudio: true }]) {
+    assert.equal((await tool(args)).isError, true)
+  }
+  for (const name of ["../bad", "/tmp/bad", "oops;date", "a/--root", "evals/file.eval.ts", "foo\nbar"]) {
+    assert.equal((await tool({ artifact: { suites: [{ name }] }, suite: name })).isError, true)
+  }
+})
+
+test("project_eval shows native observations and comparison outcomes without scoring or creating a baseline", async () => {
+  const tool = artifact => callTool({}, "project_eval", { artifact })
+  const sample = { case: "ada", scorer: "key", scorerName: "polite", at: "2026-01-01T00:00:00.000Z",
+    kind: "score", score: 0, stepKey: "changed", meta: { secret: "omit-me" } }
+  const run = { version: 1, suite: "hello", runId: "r1", cases: [{ case: "ada", observations: [sample] }], observations: [sample] }
+  const result = (await tool(run)).payload
+  assert.equal(result.status, "Scored")
+  assert.equal(result.comparison, null)
+  assert.match(result.compareCommand, /^smthrs eval compare r1 --output /)
+  assert.ok(!JSON.stringify(result).includes("omit-me"))
+  assert.equal((await tool({ ...run, runId: "../outside" })).payload.compareCommand, undefined)
+  const baseline = { ...sample, stepKey: "before", score: 1, suite: run.suite }
+  const report = { suite: run.suite, run, baseline: { version: 1, suite: run.suite, records: [baseline] },
+    regressions: [{ case: sample.case, scorer: sample.scorer, baseline, actual: sample }],
+    nondeterminism: [], missing: [], inconclusive: [] }
+  const failed = { report, verdict: { _tag: "Failed" }, exitCode: 1, summary: "failed" }
+  assert.deepEqual((await tool(failed)).payload.comparison.regressions,
+    [{ case: "ada", scorer: "key", scorerName: "polite", baseline: 1, actual: 0 }])
+  assert.equal((await tool({ ...failed, exitCode: 0 })).isError, true)
+  for (const invalid of [{}, { ...run, observations: [] }, { ...run, version: 2 }, { report: {} }]) {
+    assert.equal((await tool(invalid)).isError, true)
+  }
+  sample.score = 2
+  assert.equal((await tool(run)).isError, true)
+  delete sample.score
+  sample.kind = "inconclusive"
+  sample.reason = "judge unavailable"
+  assert.equal((await tool(run)).payload.status, "Inconclusive")
+  const unresolved = { ...report, regressions: [], inconclusive: [sample] }
+  assert.equal((await tool({ report: unresolved, exitCode: 5, summary: sample.reason,
+    verdict: { _tag: "Inconclusive" } })).payload.status, "Inconclusive")
 })

@@ -20,6 +20,10 @@ export function library(guide, cards) {
     if (tags.hasApproval) triggers.push("approval")
     el.querySelector(".badges").innerHTML = [tags.topic, ...triggers].map(key =>
       `<span>${esc(labels.get(key))}</span>`).join("") + (tags.installed ? "" : "<span>Skill draft</span>")
+    if (cards[el.dataset.index].name === "Eval suite") {
+      el.querySelector(".pattern-actions").insertAdjacentHTML("afterbegin",
+        '<button class="btn" data-action="project-evals">Project evals</button>')
+    }
     el.querySelector("[data-pattern=link]").innerHTML = icon("link", 15) + "Copy link"
     return { el, topic: tags.topic, triggers }
   })

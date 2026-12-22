@@ -71,6 +71,16 @@ test("agent connects to live browser studio via MCP, authors workflows, controls
   assert.ok(await setup.isHidden())
   assert.equal(state.payload.name, "Pull request review")
 
+  const artifact = { version: 1, suite: "hello", runId: "r1", observations: [],
+    cases: [{ case: "ada", error: { code: "executor", message: "missing binding" }, observations: [] }] }
+  const shown = await callTool(host.url, "project_eval", { artifact, showInStudio: true }, { token })
+  assert.equal(shown.payload.status, "Inconclusive")
+  assert.match(await page.innerText("#run-history"), /Supplied by connected agent/)
+  assert.match(await page.innerText("#run-history"), /missing binding/)
+  const inspected = await callTool(host.url, "get_studio_state", {}, { token })
+  assert.ok(!JSON.stringify(inspected.payload).includes("missing binding"))
+  await page.keyboard.press("Escape")
+
   // The connected client may suggest a task. It cannot select a private
   // profile or cause a cloud model call by opening the composer.
   const agentRequest = await callTool(host.url, "ui_control", {

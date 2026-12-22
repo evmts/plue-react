@@ -2,6 +2,7 @@
 // Works both headlessly (catalog + workflow creation/export + live session minting)
 // and bound to a live Flows browser session (full UI control + live editing).
 import { exportTypeScript, flowManifest, installPrompt } from "./site/codegen.mjs"
+import { projectEval } from "./site/project-evals.mjs"
 import { matchesTask } from "./site/search.mjs"
 import { catalog } from "./catalog-data.mjs"
 import { readDraft } from "./site/flow.mjs"
@@ -68,6 +69,20 @@ const POSITION_PROPS = {
 }
 
 const HEADLESS_TOOLS = [
+  {
+    name: "project_eval",
+    description: "Prepare a native Smithers eval in a trusted local project or inspect supplied results. Call empty for discovery, then provide the eval list JSON (names only) and selected suite for a local command. Verify locally and run only with permission. Supply the saved run or compare JSON to see cases and verdict. Only send data approved for sharing. Never executes code or writes baselines.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        artifact: { type: "object", description: "Use {suites: [{name}]} or a saved smthrs eval run or compare artifact." },
+        suite: { type: "string", description: "Exact name from the supplied listing." },
+        showInStudio: { type: "boolean", description: "Open Project evals with these data in the connected tab." }
+      },
+      additionalProperties: false
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false }
+  },
   {
     name: "author_flow",
     description: "Compose a new Smithers workflow in isolated JavaScript. Return flow(name, steps, trigger?) using block(kind, name, fields?). Use list_block_types for fields. Nested branch, parallel and repeat blocks take lists of steps in fields.lists. Example: return flow('Triage', ['Risk', 'Effort'].map(name => block('agent', name, {text: 'Estimate ' + name}))) . No imports, network or host calls. Returns the editable draft and Smithers TypeScript without running it. Set applyToStudio to true to replace the connected canvas.",
@@ -591,6 +606,16 @@ async function callTool(name, rawArgs, deps) {
   try {
     const catalogAnswer = handleCatalogTool(name, args)
     if (catalogAnswer !== undefined) return okResult(catalogAnswer)
+
+    if (name === "project_eval") {
+      if (Object.keys(args).some(key => !["artifact", "suite", "showInStudio"].includes(key)) ||
+          (args.showInStudio !== undefined && typeof args.showInStudio !== "boolean")) {
+        return errResult("invalid_arguments", "Only artifact, suite and showInStudio are supported.")
+      }
+      if (!args.showInStudio) return okResult(projectEval(args))
+      if (!deps.hasSession) return errResult("missing_session", "Connect to a studio to show project evals.")
+      return okResult(await deps.callSession(name, args))
+    }
 
     if (name === "create_studio_session") {
       if (deps.hasSession) {

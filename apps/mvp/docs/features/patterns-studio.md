@@ -168,6 +168,39 @@ The trace stays separate from saved drafts and skills. Parallel paths share
 a single local inference context, so their model calls queue. A run expanding
 past 512 actions is refused before work starts.
 
+## Run project evals
+
+Open **More → Project evals** or choose **Project evals** on the **Eval suite**
+pattern. This panel reads the native [Smithers eval](../../../../packages/smithers/agent/evals/docs/guides/author-a-suite.md)
+JSON. The suite defines its own target. Opening it leaves the canvas alone.
+For checks against saved browser runs, use **Run history → Evals**.
+
+1. In a trusted project root, run `smthrs eval list --format json`. Paste
+   the JSON and choose **Read JSON**. Listing finds modules under `evals/`
+   without importing them. Review the selected module and its dependencies.
+2. Choose the suite, copy the command, then run it locally yourself or ask
+   your authorized project agent to run it. For example,
+   `smthrs eval run hello --output run.json`. Use a fresh output filename.
+   Execution imports code with your privileges and may incur model costs.
+3. Choose **Open file** and select the saved JSON. Inspect each case, scorer,
+   score and any error or inconclusive reason. A scored run has no pass verdict yet.
+4. If you have a committed baseline, copy the comparison command or run
+   `smthrs eval compare ./run.json --output comparison.json`. Open the
+   comparison file even if the command exited nonzero. Smithers reports
+   pass (0), failure including regression or nondeterminism (1), or an
+   inconclusive result (5). If the command failed before writing a file,
+   check the CLI error. Flows never creates a baseline.
+
+Files opened in the panel stay in the tab until you close it. The editor
+cannot authenticate supplied results. With MCP, call `project_eval` with
+`{}` for discovery instructions. Send only approved data. For a command,
+supply `{"artifact":{"suites":[{"name":"hello"}]},"suite":"hello"}`.
+Verify the listing in your project before execution. To inspect results,
+pass the saved run or comparison object as `artifact`. Add `"showInStudio": true`
+to display it in a connected tab. Close the panel before another agent
+action. MCP sends the supplied JSON through the service. Omit private
+paths and metadata and use the local viewer for sensitive or large reports.
+
 ## Add a flow to your project
 
 Choose **Export skill → Add to project → Copy prompt**. Paste the prompt into

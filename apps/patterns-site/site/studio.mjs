@@ -9,6 +9,7 @@ import { compose } from "./composer.mjs"
 import { liveDefinition } from "./live.mjs"
 import { scheduleText, toolStatus } from "./readiness.mjs"
 import { showInbox, subscription } from "./inbox.mjs"
+import { openProjectEvals } from "./project-panel.mjs"
 import { openHistory } from "./run-history.mjs"
 import { openRun } from "./playback.mjs"
 import { addInput, bindings, connect, editInput, highlight } from "./connections.mjs"
@@ -605,6 +606,11 @@ const actions = {
   },
   generate: () => { hideNotice(); compose(cards, load) },
   inbox: showInbox,
+  "project-evals": () => {
+    $("#guide").close()
+    $("#run-history")?.remove()
+    openProjectEvals()
+  },
   "run-history": () => openHistory(children.expand(flow), variants.context.family),
   "step-history": () => {
     const plain = children.expand(flow)
@@ -1144,6 +1150,11 @@ async function executeStudioCommand(command, args = {}) {
       throw new Error("The person is editing a field. Wait for them to finish.")
     }
     agent.action(String(action).replaceAll("_", " "))
+  }
+
+  if (command === "project_eval") {
+    if ($("dialog[open]")) throw new Error("Wait for the person to close the current dialog.")
+    return openProjectEvals(args)
   }
 
   if (command === "set_workflow") {

@@ -2754,3 +2754,38 @@ test("subflows preserve canvas assignments, subscriptions, step history and dire
   await action(page, "step-history")
   await page.getByRole("heading", { name: "Step history" }).waitFor()
 })
+
+test("project evals open from the catalog and menu and display local JSON without changing the draft", async t => {
+  for (const width of [390, 1400]) {
+    const page = await open(t, width)
+    if (width === 390) await page.click("#more")
+    else {
+      await action(page, "guide")
+      await page.locator("#search").fill("Eval suite")
+    }
+    await action(page, "project-evals")
+    const dialog = page.locator("#run-history")
+    assert.match(await dialog.innerText(), /smthrs eval list --format json/)
+    const read = async data => {
+      await dialog.locator("textarea").fill(JSON.stringify(data))
+      await dialog.getByText("Read JSON").click()
+    }
+    await read({ suites: [{ name: "hello" }, { name: "nested/test" }] })
+    await dialog.locator("select").selectOption({ index: 1 })
+    assert.match(await dialog.innerText(), /smthrs eval run nested\/test --output/)
+    const sample = { case: "<img>", scorer: "polite", stepKey: "hello", kind: "score", score: 0.75, at: "today" }
+    const run = { version: 1, suite: "hello", runId: "r1", cases: [{ case: sample.case, observations: [sample] }], observations: [sample] }
+    await dialog.locator("input").setInputFiles({ name: "scores.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(run)) })
+    await dialog.getByText("hello · Scored").waitFor()
+    assert.equal(await dialog.locator("[data-output]").count(), 0)
+    assert.equal(await dialog.locator("img").count(), 0)
+    assert.match(await dialog.innerText(), /polite ·\s*0.75/)
+    assert.match(await dialog.innerText(), /smthrs eval compare r1 --output/)
+    assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth))
+    await read({ wrong: true })
+    assert.match(await dialog.innerText(), /Expected Smithers/)
+    assert.doesNotMatch(await dialog.innerText(), /Scored/)
+    await page.keyboard.press("Escape")
+    assert.equal(await page.locator("#name").inputValue(), "Pull request review")
+  }
+})

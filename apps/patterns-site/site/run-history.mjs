@@ -25,7 +25,7 @@ function panel(run, step, primary) {
   </section>`
 }
 
-export async function openHistory(flow, family, selected) {
+export function recordDialog(title) {
   const dialog = document.createElement("dialog")
   dialog.id = "run-history"
   dialog.setAttribute("aria-labelledby", "record-title")
@@ -37,8 +37,13 @@ export async function openHistory(flow, family, selected) {
   const body = find(".record-body")
   find(".heading button").onclick = () => dialog.close()
   dialog.onclose = () => dialog.remove()
-  find("h2").textContent = "Run history"
+  find("h2").textContent = title
   dialog.showModal()
+  return { dialog, body, find }
+}
+
+export async function openHistory(flow, family, selected) {
+  const { dialog, body, find } = recordDialog("Run history")
   let store
   try { store = await recordsFor(flow, family) }
   catch {
@@ -56,6 +61,7 @@ export async function openHistory(flow, family, selected) {
     body.innerHTML = `<div class="record-tools">
       <button class="btn" data-runs aria-pressed="${!suite && !step}">Run history</button>
       <button class="btn" data-evals aria-pressed="${suite}">Evals (${store.evals.length})</button>
+      <button class="btn" data-action="project-evals">Project evals</button>
       <small>${store.temporary ? "Storage unavailable · Runs and evals stay in this tab only" : "On this device · Last 20 runs"}</small>
       <button class="btn" data-clear>Clear history</button></div>
       <div class="record-pane" id="record-view"></div>`
