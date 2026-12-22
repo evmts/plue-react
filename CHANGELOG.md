@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-476 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+477 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -213,6 +213,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(ci):** check home tool links through aliases and surface replay failures ([99a02c0dda](https://github.com/smithersai/smithers/commit/99a02c0ddadb04d4254cacaff1b55d82e9463d1a))
 - **test(flow):** verify declaration lines in native Node and Bun modules ([299362e75f](https://github.com/smithersai/smithers/commit/299362e75f0cdd03285b1256fd259b0f51745a6f))
 - **test(time-travel):** isolate generated cases without repeating the migration ladder ([6f993e2064](https://github.com/smithersai/smithers/commit/6f993e2064b149697f8224d4c5a7570d12c92bfe))
 - **test(memory):** isolate note history fuzz cases without repeated migrations ([687d6446d6](https://github.com/smithersai/smithers/commit/687d6446d62d78e6588182a68b69328145cf0348))
