@@ -1145,10 +1145,16 @@ studio.addEventListener("click", event => {
   else if (openSheet === libraryEl) closeLibrary(true)
 })
 sheet.addEventListener("change", () => {
+  // Read focus before layout: the browser drops it from an element the new width hides.
+  const active = document.activeElement
+  const inLibrary = libraryEl.contains(active)
   if (!sheet.matches) libraryEl.classList.remove("open")
+  else if (inLibrary && inspector.hidden) libraryEl.classList.add("open")
   syncStudioContainment()
+  if (createFlow?.isActive() || (active !== document.body && isVisible(active))) return
   const openSheet = activeSheet()
-  if (openSheet && !openSheet.contains(document.activeElement)) focusSheet(openSheet)
+  if (openSheet) focusSheet(openSheet)
+  else if (inLibrary) $("#find").focus({ preventScroll: true })
 })
 
 function activeDialogName() {
