@@ -106,6 +106,9 @@ importers:
       '@smthrs/kernel':
         specifier: workspace:*
         version: link:packages/smithers/flows/kernel
+      '@smthrs/patterns':
+        specifier: workspace:*
+        version: link:packages/smithers/flows/patterns
       '@smthrs/plan':
         specifier: workspace:*
         version: link:packages/smithers/flows/plan
