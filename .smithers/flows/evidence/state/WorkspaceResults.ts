@@ -1,0 +1,103 @@
+/** Summarize one attempt's Smithers --results-file documents without forwarding runner text. */
+export interface WorkspaceShard {
+  /** Zero-based index assigned by the host from the expected artifact name. */
+  readonly index: number
+  readonly report: unknown
+}
+
+const object = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x)
+const duration = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x) && x >= 0 && x <= 604_800_000
+const reasons = new Map([
+  ["it passed, but failed when confined to its declared inputs", "confinement"],
+  ["an installed tree changed after it was planned", "install changed"],
+  ["the inputs of a target it waits for changed while that one ran", "dependency changed"],
+  ["the target declares cache: false", "cache off"],
+  ["the target opens the network, which no key covers", "network"]
+])
+
+/**
+ * The host binds reports to one repository, revision, run and attempt before calling.
+ * Missing shards give partial totals. Reject ambiguous or inconsistent receipts.
+ * Times overlap across runners. Report the slowest target and maximum planning
+ * time separately and count rows including source groups, never a test pass rate.
+ */
+export function workspaceResults(
+  expected: number,
+  shards: ReadonlyArray<WorkspaceShard>,
+  labels: ReadonlyMap<string, string> = new Map()
+) {
+  if (!Number.isInteger(expected) || expected < 1 || expected > 64 || !shards.length || shards.length > expected) {
+    return undefined
+  }
+  const seen = new Set<number>()
+  const totals = { hit: 0, ran: 0, failed: 0, skipped: 0 }
+  const unstored = new Map<string, number>()
+  let slowest: { shard: number; ms: number; name: string } | undefined
+  let planMs = 0
+  let planned = 0
+  for (const { index, report } of shards) {
+    if (
+      !Number.isInteger(index) || index < 0 || index >= expected || seen.has(index) ||
+      !object(report) || report.version !== 1 || typeof report.ok !== "boolean" || !object(report.shard) ||
+      report.shard.index !== index || report.shard.count !== expected || !object(report.counts) ||
+      !Array.isArray(report.results) || !report.results.length || report.results.length > 50_000
+    ) return undefined
+    seen.add(index)
+    const counts = { hit: 0, ran: 0, failed: 0, skipped: 0 }
+    for (const row of report.results) {
+      if (!object(row) || typeof row.label !== "string" || !row.label || row.label.length > 1024) return undefined
+      const status = row.status
+      if (status !== "ran" && status !== "hit" && status !== "failed" && status !== "skipped") return undefined
+      counts[status]++
+      totals[status]++
+      if (status !== "ran" && status !== "failed") continue
+      if (!duration(row.durationMs)) return undefined
+      if (!slowest || row.durationMs > slowest.ms || (row.durationMs === slowest.ms && index < slowest.shard)) {
+        const display = labels.get(row.label)
+        const name = display && /^[a-zA-Z0-9 ._-]{1,40}$/.test(display) ? display : "target"
+        slowest = { shard: index, ms: row.durationMs, name }
+      }
+    }
+    for (const [kind, count] of Object.entries(counts)) if (report.counts[kind] !== count) return undefined
+    if (report.ok && counts.failed > 0) return undefined
+    if (!report.ok && counts.failed === 0 && counts.skipped === 0) return undefined
+    if (report.parts !== undefined) {
+      if (!object(report.parts) || !object(report.parts.ms) || !duration(report.parts.ms.plan)) return undefined
+      planned++
+      planMs = Math.max(planMs, report.parts.ms.plan)
+    }
+    // Some policies are recorded only in the aggregate, not in individual rows.
+    if (report.notStored !== undefined) {
+      if (!Array.isArray(report.notStored) || report.notStored.length > 256) return undefined
+      let total = 0
+      const distinct = new Set<string>()
+      for (const item of report.notStored) {
+        if (
+          !object(item) || typeof item.reason !== "string" || !item.reason || item.reason.length > 1024 ||
+          distinct.has(item.reason) || typeof item.count !== "number" || !Number.isSafeInteger(item.count) ||
+          item.count < 1 || item.count > counts.ran - total
+        ) return undefined
+        total += item.count
+        distinct.add(item.reason)
+        const reason = reasons.get(item.reason) ?? "other"
+        unstored.set(reason, (unstored.get(reason) ?? 0) + item.count)
+      }
+    }
+  }
+  const rows = totals.hit + totals.ran + totals.failed + totals.skipped
+  const causes = [...unstored].sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
+  const elapsed = (ms: number) => {
+    if (ms > 0 && ms < 1000) return "<1s"
+    const seconds = Math.round(ms / 1000)
+    return seconds < 60 ? seconds + "s" : Math.floor(seconds / 60) + "m " + seconds % 60 + "s"
+  }
+  const detail = [
+    (seen.size < expected ? "Partial " : "") + seen.size + "/" + expected + " shards",
+    "Cache hits " + totals.hit + " of " + rows + " rows including source groups",
+    totals.ran + " ran, " + totals.failed + " failed, " + totals.skipped + " skipped",
+    ...(causes.length ? ["Unstored rows · " + causes.map(([name, count]) => count + " " + name).join(", ")] : []),
+    ...(slowest ? ["Longest " + slowest.name + " " + elapsed(slowest.ms) + " (shard " + slowest.shard + ")"] : []),
+    ...(planned === seen.size ? ["Max planning " + elapsed(planMs)] : [])
+  ].join(" · ")
+  return { ...totals, rows, detail, complete: seen.size === expected, slowest, causes }
+}

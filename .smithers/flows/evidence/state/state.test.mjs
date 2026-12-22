@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createReader } from './State.ts'
+import { workspaceResults } from './WorkspaceResults.ts'
 import { documentJson, endpoint, githubWorkflow, htmlPage, npmCommand, npmManifest, recorded } from './Sources.ts'
 
 const epoch = Date.UTC(2026, 0, 1)
@@ -1723,4 +1724,56 @@ test('a cancelled job without a runner stays separate from test failures and exe
   assert.equal(entry.label, '42 · Cancelled job · no runner recorded')
   const unknown = recent([stopped], () => ({ total_count: 1, jobs: [{ ...idle, runner_id: null }] }))
   assert.equal((await answer(unknown.reader)).evidence[0].references[1].label, '42 · Cancelled job')
+})
+
+const shard = (index, overrides = {}) => ({
+  index,
+  report: {
+    version: 1, shard: { index, count: 2 }, ok: true,
+    results: [{ label: '//:compile', status: 'ran', durationMs: 73_000 }, { label: 'private', status: 'hit' }],
+    counts: { ran: 1, hit: 1, failed: 0, skipped: 0 },
+    parts: { ms: { plan: 2300 } },
+    notStored: [{ reason: 'it passed, but failed when confined to its declared inputs', count: 1 }],
+    ...overrides
+  }
+})
+
+test('workspace evidence counts rows, preserves partial coverage and never forwards runner text', () => {
+  const one = workspaceResults(2, [shard(1)])
+  assert.equal(one.complete, false)
+  assert.match(one.detail, /Partial 1\/2 shards .*Cache hits 1 of 2 rows/)
+  const two = workspaceResults(2, [
+    shard(1, { notStored: [{ reason: 'private diagnostic', count: 1 }] }), shard(0)
+  ], new Map([['//:compile', 'Build']]))
+  assert.equal(two.complete, true)
+  assert.equal(two.rows, 4)
+  assert.equal(two.hit, 2)
+  assert.match(two.detail, /1 confinement, 1 other/)
+  assert.match(two.detail, /Longest Build 1m 13s \(shard 0\) · Max planning 2s/)
+  assert.doesNotMatch(JSON.stringify(two), /private|compile/)
+  assert.equal(workspaceResults(2, [shard(0)], new Map([['//:compile', 'bad\nlabel']])).slowest.name, 'target')
+})
+
+test('workspace evidence rejects ambiguous, missing or inconsistent measurements', () => {
+  for (const reports of [[], [shard(0), shard(0)], [shard(2)], [shard(1, { shard: { index: 0, count: 2 } })]]) {
+    assert.equal(workspaceResults(2, reports), undefined)
+  }
+  for (const invalid of [
+    { version: 2 }, { shard: { index: 0, count: 1 } }, { results: [] }, { ok: false },
+    { counts: { ran: 1, hit: 0, failed: 0, skipped: 0 } }, { parts: { ms: { plan: Infinity } } },
+    { notStored: [{ reason: 'untrusted', count: 2 }] },
+    { results: [{ status: 'ran', durationMs: -1, label: 'bad' }, { status: 'hit', label: 'ok' }] },
+    { results: [{ status: 'unknown', label: 'bad' }] }
+  ]) assert.equal(workspaceResults(2, [shard(0, invalid)]), undefined)
+})
+
+test('workspace failures and skips stay visible even when every shard supplied a report', () => {
+  const result = workspaceResults(2, [shard(0), shard(1, {
+    ok: false, results: [{ status: 'failed', label: 'secret', durationMs: 75 }, { status: 'skipped', label: 'hidden' }],
+    counts: { ran: 0, hit: 0, failed: 1, skipped: 1 }, parts: undefined, notStored: []
+  })])
+  assert.equal(result.complete, true)
+  assert.equal(result.failed, 1)
+  assert.equal(result.skipped, 1)
+  assert.doesNotMatch(result.detail, /Max planning|hidden|secret/)
 })

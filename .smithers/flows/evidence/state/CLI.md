@@ -397,3 +397,30 @@ individual durations and nearest-rank p95 in milliseconds. The 30-second warm
 and 60-second cold targets are upper bounds. Local reader times exclude model
 inference, process startup, transport and network latency. Measure those with
 an actual agent before making a user-facing speed claim.
+
+### What did the workspace reuse?
+
+Use `workspaceResults` from `WorkspaceResults.ts` in a host adapter after
+verifying the origin and integrity of each Smithers result document. Bind all
+documents to one workflow run, revision and attempt. Supply the expected shard
+count from reviewed configuration and each index from the artifact name.
+
+```ts
+const summary = workspaceResults(2, [
+  { index: 0, report: first },
+  { index: 1, report: second }
+], new Map([["//:build", "Build"]]))
+```
+
+The return value is undefined for conflicting counts, duplicate shards,
+malformed reports or no evidence. A missing shard makes `complete` false.
+Keep the run link, observation time and revision in the enclosing receipt.
+Require a fresh read after a push. A complete set can still contain failures
+and skips. Keep the release verdict separate.
+
+`detail` counts result rows including source groups. It shows why results
+were not stored, the longest execution and the maximum planning time when
+all received shards supply it. Those times can overlap. Only names in the
+host's display map can appear. Keep provider logs and raw records out of
+the MCP response. Use `causes` for the aggregate counts, since a policy
+can prevent storage without adding a reason to the individual result.
