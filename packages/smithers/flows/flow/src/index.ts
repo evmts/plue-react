@@ -104,6 +104,13 @@ export * as Stall from "./Stall.ts"
 export * as RetryPolicy from "./RetryPolicy.ts"
 
 /**
+ * Shared stale-while-revalidate cache across durable flow executions.
+ *
+ * @since 1.0.0
+ */
+export * as SharedCache from "./SharedCache.ts"
+
+/**
  * Usage metrics every flow run records: runs started and settled, durations,
  * steps, retries, waits and model calls, content-free and bounded.
  *

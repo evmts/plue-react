@@ -58,6 +58,7 @@
     "./Interpreter": "./src/Interpreter.ts",
     "./Poll": "./src/Poll.ts",
     "./RetryPolicy": "./src/RetryPolicy.ts",
+    "./SharedCache": "./src/SharedCache.ts",
     "./Sleep": "./src/Sleep.ts",
     "./Stall": "./src/Stall.ts",
     "./WaitFor": "./src/WaitFor.ts",
@@ -275,6 +276,16 @@
         "require": {
           "types": "./dist/cjs/RetryPolicy.d.ts",
           "default": "./dist/cjs/RetryPolicy.js"
+        }
+      },
+      "./SharedCache": {
+        "import": {
+          "types": "./dist/esm/SharedCache.d.ts",
+          "default": "./dist/esm/SharedCache.js"
+        },
+        "require": {
+          "types": "./dist/cjs/SharedCache.d.ts",
+          "default": "./dist/cjs/SharedCache.js"
         }
       },
       "./Sleep": {

@@ -1,0 +1,489 @@
+/**
+ * SharedCache: stale-while-revalidate across durable flow executions.
+ *
+ * Tests timing, concurrency coalescing, error preservation, fresh-mode
+ * failures, scope isolation, persistence, invalidation, and cancellation.
+ */
+import { describe, expect, it } from "@effect/vitest"
+import { Action, Flow, Interpreter, SharedCache } from "@smthrs/flow"
+import * as Deferred from "effect/Deferred"
+import * as Effect from "effect/Effect"
+import * as Exit from "effect/Exit"
+import * as Fiber from "effect/Fiber"
+import * as Layer from "effect/Layer"
+import * as Schema from "effect/Schema"
+import { effect } from "./Harness.ts"
+import { layerWired, makeMemoryState } from "./MemoryFlowRuntime.ts"
+
+class TestError extends Schema.TaggedError<TestError>()("TestError", {
+  message: Schema.String
+}) {}
+
+const storeLayer = Layer.effect(SharedCache.SharedCacheStore)(
+  Effect.map(SharedCache.makeStore, (store) =>
+    SharedCache.SharedCacheStore.of({
+      query: store.query,
+      invalidate: store.invalidate,
+      invalidateAll: store.invalidateAll
+    }))
+)
+
+const run = <A, E>(effect: Effect.Effect<A, E, SharedCache.SharedCacheStore>) => Effect.provide(effect, storeLayer)
+
+describe("SharedCache", () => {
+  describe("cold miss", () => {
+    it.effect("executes fn synchronously on first call", () =>
+      run(Effect.gen(function*() {
+        let called = 0
+        const result = yield* SharedCache.query({
+          key: "cold",
+          fn: () =>
+            Effect.sync(() => {
+              called++
+              return 42
+            })
+        })
+        expect(result.data).toBe(42)
+        expect(result.isStale).toBe(true)
+        expect(result.isFetching).toBe(false)
+        expect(result.fetchStatus).toBe("idle")
+        expect(result.error).toBeUndefined()
+        expect(called).toBe(1)
+      })))
+
+    it.effect("cold miss with staleTime>0 returns fresh", () =>
+      run(Effect.gen(function*() {
+        const result = yield* SharedCache.query({
+          key: "cold-fresh",
+          fn: () => Effect.succeed("hello"),
+          staleTime: 60_000
+        })
+        expect(result.data).toBe("hello")
+        expect(result.isStale).toBe(false)
+      })))
+
+    it.effect("cold miss propagates fn error", () =>
+      run(Effect.gen(function*() {
+        const exit = yield* Effect.exit(SharedCache.query({
+          key: "cold-err",
+          fn: () => Effect.fail(new TestError({ message: "boom" }))
+        }))
+        expect(Exit.isFailure(exit)).toBe(true)
+      })))
+
+    it.effect("concurrent cold misses coalesce into one fetch", () =>
+      run(Effect.gen(function*() {
+        let calls = 0
+        const gate = yield* Deferred.make<void>()
+        const fn = () =>
+          Effect.gen(function*() {
+            calls++
+            yield* Deferred.await(gate)
+            return "result"
+          })
+
+        const fiber1 = yield* Effect.forkChild(SharedCache.query({ key: "coalesce", fn }))
+        const fiber2 = yield* Effect.forkChild(SharedCache.query({ key: "coalesce", fn }))
+        yield* Effect.yieldNow
+        yield* Deferred.succeed(gate, undefined as void)
+
+        const r1 = yield* Fiber.join(fiber1)
+        const r2 = yield* Fiber.join(fiber2)
+        expect(r1.data).toBe("result")
+        expect(r2.data).toBe("result")
+        expect(calls).toBe(1)
+      })))
+  })
+
+  describe("stale-while-revalidate", () => {
+    it.effect("staleTime=0 returns stale immediately on repeat, triggers background revalidation", () =>
+      run(Effect.gen(function*() {
+        let version = 1
+        const fn = () => Effect.succeed(version++)
+
+        const first = yield* SharedCache.query({ key: "swr", fn })
+        expect(first.data).toBe(1)
+        expect(first.isFetching).toBe(false)
+
+        const second = yield* SharedCache.query({ key: "swr", fn })
+        expect(second.data).toBe(1)
+        expect(second.isStale).toBe(true)
+        expect(second.isFetching).toBe(true)
+        expect(second.fetchStatus).toBe("fetching")
+
+        yield* Effect.yieldNow
+        yield* Effect.yieldNow
+
+        const third = yield* SharedCache.query({ key: "swr", fn })
+        expect(third.data).toBe(2)
+      })))
+
+    it.effect("staleTime>0 returns fresh without revalidation while fresh", () =>
+      run(Effect.gen(function*() {
+        let calls = 0
+        const fn = () => Effect.sync(() => ++calls)
+
+        yield* SharedCache.query({ key: "fresh-window", fn, staleTime: 60_000 })
+        expect(calls).toBe(1)
+
+        const second = yield* SharedCache.query({ key: "fresh-window", fn, staleTime: 60_000 })
+        expect(second.data).toBe(1)
+        expect(second.isStale).toBe(false)
+        expect(second.isFetching).toBe(false)
+        expect(calls).toBe(1)
+      })))
+  })
+
+  describe("error preservation", () => {
+    it.effect("failed revalidation preserves last good data and records error", () =>
+      run(Effect.gen(function*() {
+        let shouldFail = false
+        const fn = () =>
+          shouldFail
+            ? Effect.fail(new TestError({ message: "revalidation failed" }))
+            : Effect.succeed("good-data")
+
+        yield* SharedCache.query({ key: "err-preserve", fn })
+
+        shouldFail = true
+        const stale = yield* SharedCache.query({ key: "err-preserve", fn })
+        expect(stale.data).toBe("good-data")
+        expect(stale.isFetching).toBe(true)
+
+        yield* Effect.yieldNow
+        yield* Effect.yieldNow
+
+        const after = yield* SharedCache.query({ key: "err-preserve", fn })
+        expect(after.data).toBe("good-data")
+        expect(after.error).toBeDefined()
+        expect(after.errorUpdatedAt).toBeDefined()
+      })))
+  })
+
+  describe("fresh mode", () => {
+    it.effect("fresh: true blocks until revalidation completes", () =>
+      run(Effect.gen(function*() {
+        let version = 1
+        const gate = yield* Deferred.make<void>()
+        const fn = () =>
+          Effect.gen(function*() {
+            if (version > 1) yield* Deferred.await(gate)
+            return version++
+          })
+
+        yield* SharedCache.query({ key: "blocking", fn })
+
+        const freshFiber = yield* Effect.forkChild(
+          SharedCache.query({ key: "blocking", fn, fresh: true })
+        )
+        yield* Effect.yieldNow
+        yield* Deferred.succeed(gate, undefined as void)
+
+        const result = yield* Fiber.join(freshFiber)
+        expect(result.data).toBe(2)
+        expect(result.isFetching).toBe(false)
+      })))
+
+    it.effect("fresh: true fails when revalidation fails", () =>
+      run(Effect.gen(function*() {
+        yield* SharedCache.query({
+          key: "fresh-fail",
+          fn: () => Effect.succeed("initial")
+        })
+
+        const exit = yield* Effect.exit(SharedCache.query({
+          key: "fresh-fail",
+          fn: () => Effect.fail(new TestError({ message: "fail" })),
+          fresh: true
+        }))
+        expect(Exit.isFailure(exit)).toBe(true)
+      })))
+  })
+
+  describe("scope isolation", () => {
+    it.effect("different scopes do not collide on same key", () =>
+      run(Effect.gen(function*() {
+        const r1 = yield* SharedCache.query({
+          key: "same-key",
+          fn: () => Effect.succeed("shared-value"),
+          scope: "shared"
+        })
+        const r2 = yield* SharedCache.query({
+          key: "same-key",
+          fn: () => Effect.succeed("flow-value"),
+          scope: { flow: "my-flow" }
+        })
+        const r3 = yield* SharedCache.query({
+          key: "same-key",
+          fn: () => Effect.succeed("run-value"),
+          scope: { run: "my-run" }
+        })
+        expect(r1.data).toBe("shared-value")
+        expect(r2.data).toBe("flow-value")
+        expect(r3.data).toBe("run-value")
+      })))
+
+    it.effect("different flow IDs on same key do not collide", () =>
+      run(Effect.gen(function*() {
+        const r1 = yield* SharedCache.query({
+          key: "k",
+          fn: () => Effect.succeed("a"),
+          scope: { flow: "flow-a" }
+        })
+        const r2 = yield* SharedCache.query({
+          key: "k",
+          fn: () => Effect.succeed("b"),
+          scope: { flow: "flow-b" }
+        })
+        expect(r1.data).toBe("a")
+        expect(r2.data).toBe("b")
+      })))
+  })
+
+  describe("invalidation", () => {
+    it.effect("invalidate removes entry and next query is a cold miss", () =>
+      run(Effect.gen(function*() {
+        let calls = 0
+        const fn = () => Effect.sync(() => ++calls)
+
+        yield* SharedCache.query({ key: "inv", fn })
+        expect(calls).toBe(1)
+
+        yield* SharedCache.invalidate("inv")
+
+        yield* SharedCache.query({ key: "inv", fn })
+        expect(calls).toBe(2)
+      })))
+
+    it.effect("invalidateAll clears everything", () =>
+      run(Effect.gen(function*() {
+        let calls = 0
+        const fn = () => Effect.sync(() => ++calls)
+
+        yield* SharedCache.query({ key: "a", fn })
+        yield* SharedCache.query({ key: "b", fn })
+        expect(calls).toBe(2)
+
+        yield* SharedCache.invalidateAll
+
+        yield* SharedCache.query({ key: "a", fn })
+        yield* SharedCache.query({ key: "b", fn })
+        expect(calls).toBe(4)
+      })))
+  })
+
+  describe("concurrency", () => {
+    it.effect("concurrent stale reads coalesce revalidation", () =>
+      run(Effect.gen(function*() {
+        let revalidations = 0
+        let version = 1
+        const fn = () =>
+          Effect.sync(() => {
+            revalidations++
+            return version++
+          })
+
+        yield* SharedCache.query({ key: "coal", fn })
+        expect(revalidations).toBe(1)
+
+        const f1 = yield* Effect.forkChild(SharedCache.query({ key: "coal", fn }))
+        const f2 = yield* Effect.forkChild(SharedCache.query({ key: "coal", fn }))
+        yield* Effect.yieldNow
+
+        const r1 = yield* Fiber.join(f1)
+        const r2 = yield* Fiber.join(f2)
+        expect(r1.data).toBe(1)
+        expect(r2.data).toBe(1)
+        expect(r1.isFetching).toBe(true)
+        expect(r2.isFetching).toBe(true)
+
+        yield* Effect.yieldNow
+
+        expect(revalidations).toBe(2)
+      })))
+  })
+
+  describe("persistence", () => {
+    it.effect("persists entries and loads them in a fresh store", () =>
+      Effect.gen(function*() {
+        const persistence = SharedCache.makeMemoryPersistence()
+
+        const makeLayer = () =>
+          Layer.effect(SharedCache.SharedCacheStore)(
+            Effect.map(SharedCache.makeStore, (store) =>
+              SharedCache.SharedCacheStore.of({
+                query: store.query,
+                invalidate: store.invalidate,
+                invalidateAll: store.invalidateAll
+              })).pipe(
+                Effect.provideService(SharedCache.SharedCachePersistence, persistence)
+              )
+          )
+
+        let calls = 0
+        const fn = () => Effect.sync(() => ++calls)
+
+        yield* Effect.provide(
+          SharedCache.query({ key: "persist", fn, staleTime: 60_000 }),
+          makeLayer()
+        )
+        expect(calls).toBe(1)
+
+        const result = yield* Effect.provide(
+          SharedCache.query({ key: "persist", fn, staleTime: 60_000 }),
+          makeLayer()
+        )
+        expect(result.data).toBe(1)
+        expect(calls).toBe(1)
+      }))
+  })
+
+  describe("withStore helper", () => {
+    it.effect("provides a scoped store automatically", () =>
+      SharedCache.withStore(Effect.gen(function*() {
+        const result = yield* SharedCache.query({
+          key: "with-store",
+          fn: () => Effect.succeed("auto")
+        })
+        expect(result.data).toBe("auto")
+      })))
+  })
+
+  describe("gcTime", () => {
+    it.effect("gcTime=0 treats every read as expired (cold miss)", () =>
+      run(Effect.gen(function*() {
+        let calls = 0
+        const fn = () => Effect.sync(() => ++calls)
+
+        yield* SharedCache.query({ key: "gc", fn, gcTime: 0 })
+        expect(calls).toBe(1)
+
+        const result = yield* SharedCache.query({ key: "gc", fn, gcTime: 0 })
+        expect(result.data).toBe(2)
+        expect(calls).toBe(2)
+      })))
+  })
+
+  describe("cancellation", () => {
+    it.effect("interrupting a cold fetch cleans up and settles waiters", () =>
+      run(Effect.gen(function*() {
+        const gate = yield* Deferred.make<void>()
+        const fn = () =>
+          Effect.gen(function*() {
+            yield* Deferred.await(gate)
+            return "never"
+          })
+
+        const fiber = yield* Effect.forkChild(SharedCache.query({ key: "cancel", fn }))
+        yield* Effect.yieldNow
+        yield* Fiber.interrupt(fiber)
+
+        let called = 0
+        const result = yield* SharedCache.query({
+          key: "cancel",
+          fn: () =>
+            Effect.sync(() => {
+              called++
+              return "recovered"
+            })
+        })
+        expect(result.data).toBe("recovered")
+        expect(called).toBe(1)
+      })))
+  })
+
+  describe("durable action integration", () => {
+    const FetchDeps = Action.make("Cache/FetchDeps", {
+      payload: { target: Schema.String },
+      success: Schema.Array(Schema.String),
+      tier: "sealed",
+      idempotencyKey: "fetch-deps",
+      implementationVersion: "1.0.0"
+    })
+
+    const DepLookup = Flow.make("Cache/DepLookup", {
+      payload: { target: Schema.String },
+      success: Schema.Array(Schema.String),
+      body: ({ target }) => FetchDeps.call({ target })
+    })
+
+    effect(
+      "SharedCache inside a durable action implementation, cached across executions",
+      () =>
+        Effect.gen(function*() {
+          let fetchCount = 0
+          const implement = FetchDeps.toLayer(({ target }) =>
+            SharedCache.query({
+              key: `deps/${target}`,
+              fn: () =>
+                Effect.sync(() => {
+                  fetchCount++
+                  return [`${target}-consumer-a`, `${target}-consumer-b`]
+                }),
+              staleTime: 60_000
+            }).pipe(Effect.map((r) => r.data)), { implementationVersion: "1.0.0" })
+
+          const durable = makeMemoryState()
+          const wired = layerWired(
+            Layer.mergeAll(implement, Interpreter.layer(DepLookup)).pipe(Layer.provide(SharedCache.layer)),
+            durable
+          )
+
+          // Both executions share the same runtime layer so the SharedCache is shared
+          yield* Effect.gen(function*() {
+            const first = yield* DepLookup.execute({ target: "guillotine" }, { executionId: "e1" })
+            expect(first).toEqual(["guillotine-consumer-a", "guillotine-consumer-b"])
+            expect(fetchCount).toBe(1)
+
+            const second = yield* DepLookup.execute({ target: "guillotine" }, { executionId: "e2" })
+            expect(second).toEqual(["guillotine-consumer-a", "guillotine-consumer-b"])
+            // e2 is a new execution but SharedCache is still warm (staleTime=60s)
+            expect(fetchCount).toBe(1)
+          }).pipe(Effect.provide(wired))
+        })
+    )
+
+    effect("replay of completed action does not re-execute the cached fn", () =>
+      Effect.gen(function*() {
+        let fetchCount = 0
+        const implement = FetchDeps.toLayer(({ target }) =>
+          SharedCache.query({
+            key: `deps/${target}`,
+            fn: () =>
+              Effect.sync(() => {
+                fetchCount++
+                return [`${target}-dep`]
+              }),
+            staleTime: 60_000
+          }).pipe(Effect.map((r) => r.data)), { implementationVersion: "1.0.0" })
+
+        const durable = makeMemoryState()
+
+        // Run 1: execute the flow — the action runs, caches, and journals
+        yield* DepLookup.execute({ target: "zevm" }, { executionId: "replay-e1" }).pipe(
+          Effect.provide(
+            layerWired(
+              Layer.mergeAll(implement, Interpreter.layer(DepLookup)).pipe(Layer.provide(SharedCache.layer)),
+              durable
+            )
+          )
+        )
+        expect(fetchCount).toBe(1)
+
+        // Run 2: build a NEW runtime over the same durable state — this is a
+        // process restart. The action outcome is replayed from journal.
+        const result2 = yield* DepLookup.execute({ target: "zevm" }, { executionId: "replay-e1" }).pipe(
+          Effect.provide(
+            layerWired(
+              Layer.mergeAll(implement, Interpreter.layer(DepLookup)).pipe(Layer.provide(SharedCache.layer)),
+              durable
+            )
+          )
+        )
+        expect(result2).toEqual(["zevm-dep"])
+        // On replay the runtime serves the journalled outcome, the action
+        // body does NOT re-execute, so fetchCount stays at 1.
+        expect(fetchCount).toBe(1)
+      }))
+  })
+})
