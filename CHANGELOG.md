@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-496 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+498 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -91,6 +91,8 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **ci:** align platform job tests and record reviewed formatter types ([4c47ab4785](https://github.com/smithersai/smithers/commit/4c47ab4785c216333de490487e87d00c5b1f234b))
+- **tui:** preserve scroll keys received with a submission ([cb62c5857c](https://github.com/smithersai/smithers/commit/cb62c5857c2b9c0d7f4ab38996063d3433ddcf07))
 - **observability:** satisfy flow lint on workflow timing arrays ([cb06673aed](https://github.com/smithersai/smithers/commit/cb06673aedc79d144cbb4d97716534c03e6ffa66))
 - **platform-node:** preserve exact 64-bit file identities for verification reads ([a2db8cbb26](https://github.com/smithersai/smithers/commit/a2db8cbb263c2c9dee3b2d4434f23f6ae42dd9a9))
 - **evidence:** separate runnerless cancellations from CI execution time ([7b12363cc0](https://github.com/smithersai/smithers/commit/7b12363cc0cf1e364685654c23534ba871b9092d))
