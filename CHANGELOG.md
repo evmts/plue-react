@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-533 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+534 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -204,6 +204,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **build-cli:** batch and deduplicate import cache reads during planning ([54ae2f7760](https://github.com/smithersai/smithers/commit/54ae2f7760fe203cf6b86d72c9111618e654ade7))
 - **ci:** reuse checksum-verified Zig archives across runners ([06fa553022](https://github.com/smithersai/smithers/commit/06fa5530224d1882963b17c1522b10b3440aaa42))
 - **engine-store:** declare scripts and CommonJS inputs for confined matrix tests ([1611d054d3](https://github.com/smithersai/smithers/commit/1611d054d3b6fcf7b69ea845457afe4de20ddc63))
 - **build:** resolve per-file import metadata locally during CI planning ([35a160e268](https://github.com/smithersai/smithers/commit/35a160e268f561950127b7298bf1b5d191bf575d))
