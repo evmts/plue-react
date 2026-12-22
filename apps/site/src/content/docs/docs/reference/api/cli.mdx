@@ -77,6 +77,12 @@ and interruption waits for command cleanup. `ControlBridge.run(effect, runtime)`
 is their shared Promise boundary. `ControlBridge.Runtime.effectContext` carries
 the trusted host's services across it; CLI flags never supply that context.
 
+For ordinary `smthrs environment add`, `view`, `list`, and `remove` calls,
+the process loads just the environment command group. It uses the same
+handlers, argument checks, delegate policy, and output formatting as the
+full CLI. Help, schema discovery, MCP, HTTP, and command execution still use
+the complete registry. Embedded callers of `makeCli()` always get that registry.
+
 ## Audience
 
 `Audience` is also available from `@smthrs/cli/Audience`. It re-exports the

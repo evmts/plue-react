@@ -11556,6 +11556,10 @@ than driving them directly.
 | `MarkdownCodeBlocks`                                                                                                       | The `Markdown.CodeBlocks` rule implementation.                                                                             |
 | `DockerExec`, `FetchExec`, `FoundryExec`, `GitSubmoduleExec`, `GoExec`, `NixExec`, `OverlayExec`, `StampExec`, `AnvilExec` | One rule family's execution each.                                                                                          |
 
+`Positionals.globalOptions` defines the audience, silent, and UI flags. Pass
+the same schema to Incur and `Positionals.guard` so that the guard accounts
+for values consumed by global flags when checking positional arguments.
+
 `OverlayExec.apply` confines replacement sources and destinations to the canonical
 scratch root. It refuses destination directory symlinks, dangling destination
 links, and file links that resolve outside scratch, including absolute links back
@@ -13925,6 +13929,12 @@ preserves injected services through shared command and suggestion runtimes,
 and interruption waits for command cleanup. `ControlBridge.run(effect, runtime)`
 is their shared Promise boundary. `ControlBridge.Runtime.effectContext` carries
 the trusted host's services across it; CLI flags never supply that context.
+
+For ordinary `smthrs environment add`, `view`, `list`, and `remove` calls,
+the process loads just the environment command group. It uses the same
+handlers, argument checks, delegate policy, and output formatting as the
+full CLI. Help, schema discovery, MCP, HTTP, and command execution still use
+the complete registry. Embedded callers of `makeCli()` always get that registry.
 
 ## Audience
 

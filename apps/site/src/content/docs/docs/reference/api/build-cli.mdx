@@ -1088,6 +1088,10 @@ than driving them directly.
 | `MarkdownCodeBlocks`                                                                                                       | The `Markdown.CodeBlocks` rule implementation.                                                                             |
 | `DockerExec`, `FetchExec`, `FoundryExec`, `GitSubmoduleExec`, `GoExec`, `NixExec`, `OverlayExec`, `StampExec`, `AnvilExec` | One rule family's execution each.                                                                                          |
 
+`Positionals.globalOptions` defines the audience, silent, and UI flags. Pass
+the same schema to Incur and `Positionals.guard` so that the guard accounts
+for values consumed by global flags when checking positional arguments.
+
 `OverlayExec.apply` confines replacement sources and destinations to the canonical
 scratch root. It refuses destination directory symlinks, dangling destination
 links, and file links that resolve outside scratch, including absolute links back
