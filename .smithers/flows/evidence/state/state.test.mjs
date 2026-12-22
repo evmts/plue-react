@@ -1777,3 +1777,56 @@ test('workspace failures and skips stay visible even when every shard supplied a
   assert.equal(result.skipped, 1)
   assert.doesNotMatch(result.detail, /Max planning|hidden|secret/)
 })
+
+test('repeated work needs successful runs of the same label and key on different shards', () => {
+  const key = 'a'.repeat(64)
+  const run = (label, durationMs, id = key) => ({ label, durationMs, key: id, status: 'ran' })
+  const part = (index, results) => shard(index, {
+    results, notStored: [], counts: { ran: results.length, hit: 0, failed: 0, skipped: 0 }
+  })
+  const a = part(0, [run('hidden', 3500), run('different', 50000), run('build', 1000)])
+  const b = part(1, [run('hidden', 2500), run('different', 60000, 'b'.repeat(64)), run('build', 1000)])
+  const names = new Map([['hidden', 'Setup']])
+  const result = workspaceResults(2, [a, b], names)
+  assert.deepEqual(result.repeated, {
+    groups: 2, extraRuns: 2, totalMs: 8000, largest: { name: 'Setup', runs: 2, ms: 6000 }
+  })
+  assert.deepEqual(workspaceResults(2, [b, a], names).repeated, result.repeated)
+  assert.match(result.detail, /Same label and key .*2 extra runs .*Setup .*2 runs .*6s combined/)
+  assert.doesNotMatch(JSON.stringify(result), /hidden|different|aaaaa/)
+  assert.equal(workspaceResults(2, [a]).repeated, undefined)
+  assert.equal(workspaceResults(2, [a, shard(1)]).repeated, undefined)
+  assert.equal(workspaceResults(2, [a, part(1, [run('hidden', 1, 'malformed')])]).repeated, undefined)
+  assert.equal(workspaceResults(2, [a, part(1, [run('other', 1)])]).repeated.extraRuns, 0)
+  assert.equal(workspaceResults(2, [part(0, [run('same', 1), run('same', 2)])]), undefined)
+})
+
+test('a cache hit and a failed attempt never count as successful repeated work', () => {
+  const row = { label: 'hidden', key: 'd'.repeat(64), durationMs: 1000 }
+  const reports = ['ran', 'hit', 'failed', 'ran'].map((status, index) => ({
+    index, report: {
+      version: 1, shard: { index, count: 5 }, ok: status !== 'failed',
+      results: [{ ...row, status }], counts: { ran: 0, failed: 0, hit: 0, skipped: 0, [status]: 1 }
+    }
+  }))
+  const result = workspaceResults(5, reports, new Map([['hidden', 'unsafe\\nlabel']]))
+  assert.equal(result.complete, false)
+  assert.equal(result.repeated.extraRuns, 1)
+  assert.deepEqual(result.repeated.largest, { name: 'target', runs: 2, ms: 2000 })
+  assert.doesNotMatch(JSON.stringify(result), /hidden|unsafe|ddddd/)
+})
+
+test('multiple keys for one label are separate and the first run contributes time only', () => {
+  const reports = [1, 2, 3, 4, 5].map((n, index) => ({
+    index, report: {
+      version: 1, shard: { index, count: 5 }, ok: true,
+      results: [{ label: 'build', key: (n < 4 ? 'a' : 'b').repeat(64), status: 'ran', durationMs: n * 1000 }],
+      counts: { ran: 1, hit: 0, failed: 0, skipped: 0 }
+    }
+  }))
+  const result = workspaceResults(5, reports)
+  assert.deepEqual(result.repeated, {
+    groups: 2, extraRuns: 3, totalMs: 15000, largest: { name: 'target', runs: 2, ms: 9000 }
+  })
+  assert.equal(result.ran, 5)
+})

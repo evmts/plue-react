@@ -424,3 +424,16 @@ all received shards supply it. Those times can overlap. Only names in the
 host's display map can appear. Keep provider logs and raw records out of
 the MCP response. Use `causes` for the aggregate counts, since a policy
 can prevent storage without adding a reason to the individual result.
+
+To find work repeated across shards, inspect `repeated`. It counts only
+successful executions with the same target label and full build key on
+different shards. Each group contributes its runs beyond the first to
+`extraRuns`. Both `totalMs` and the largest group's `ms` include the first
+execution. These are summed runner times. Shards overlap, and some targets
+must run on each host even when keys match. Do not treat the total as time
+that a cache would save.
+
+One shard or any successful execution without a valid key leaves `repeated`
+undefined. A duplicate target label within one shard invalidates the report.
+For partial attempts the counts describe only received shards. No raw label
+or key is returned. Set a reviewed display name for common prerequisites.

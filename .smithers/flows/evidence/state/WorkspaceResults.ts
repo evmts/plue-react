@@ -29,6 +29,12 @@ export function workspaceResults(
   if (!Number.isInteger(expected) || expected < 1 || expected > 64 || !shards.length || shards.length > expected) {
     return undefined
   }
+  const displayName = (label: string) => {
+    const name = labels.get(label)
+    return name && /^[a-zA-Z0-9 ._-]{1,40}$/.test(name) ? name : "target"
+  }
+  const executions = new Map<string, { name: string; runs: number; ms: number }>()
+  let keysComplete = true
   const seen = new Set<number>()
   const totals = { hit: 0, ran: 0, failed: 0, skipped: 0 }
   const unstored = new Map<string, number>()
@@ -44,8 +50,11 @@ export function workspaceResults(
     ) return undefined
     seen.add(index)
     const counts = { hit: 0, ran: 0, failed: 0, skipped: 0 }
+    const local = new Set<string>()
     for (const row of report.results) {
       if (!object(row) || typeof row.label !== "string" || !row.label || row.label.length > 1024) return undefined
+      if (local.has(row.label)) return undefined
+      local.add(row.label)
       const status = row.status
       if (status !== "ran" && status !== "hit" && status !== "failed" && status !== "skipped") return undefined
       counts[status]++
@@ -53,9 +62,22 @@ export function workspaceResults(
       if (status !== "ran" && status !== "failed") continue
       if (!duration(row.durationMs)) return undefined
       if (!slowest || row.durationMs > slowest.ms || (row.durationMs === slowest.ms && index < slowest.shard)) {
-        const display = labels.get(row.label)
-        const name = display && /^[a-zA-Z0-9 ._-]{1,40}$/.test(display) ? display : "target"
-        slowest = { shard: index, ms: row.durationMs, name }
+        slowest = { shard: index, ms: row.durationMs, name: displayName(row.label) }
+      }
+      if (status === "ran" && shards.length > 1 && keysComplete) {
+        // Older receipts can lack keys. Keep their other evidence, but never
+        // infer identical inputs from a label alone. The prefix is fixed width.
+        if (typeof row.key !== "string" || !/^[a-f0-9]{64}$/.test(row.key)) {
+          keysComplete = false
+          executions.clear()
+          continue
+        }
+        const id = row.key + row.label
+        const group = executions.get(id)
+        if (group) {
+          group.runs++
+          group.ms += row.durationMs
+        } else executions.set(id, { name: displayName(row.label), runs: 1, ms: row.durationMs })
       }
     }
     for (const [kind, count] of Object.entries(counts)) if (report.counts[kind] !== count) return undefined
@@ -84,6 +106,22 @@ export function workspaceResults(
       }
     }
   }
+  let groups = 0
+  let extraRuns = 0
+  let totalMs = 0
+  let largest: { name: string; runs: number; ms: number } | undefined
+  for (const group of executions.values()) {
+    if (group.runs < 2) continue
+    groups++
+    extraRuns += group.runs - 1
+    totalMs += group.ms
+    if (
+      !largest || group.ms > largest.ms ||
+      (group.ms === largest.ms &&
+        (group.runs > largest.runs || (group.runs === largest.runs && group.name < largest.name)))
+    ) largest = group
+  }
+  const repeated = keysComplete && seen.size > 1 ? { groups, extraRuns, totalMs, largest } : undefined
   const rows = totals.hit + totals.ran + totals.failed + totals.skipped
   const causes = [...unstored].sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
   const elapsed = (ms: number) => {
@@ -97,7 +135,13 @@ export function workspaceResults(
     totals.ran + " ran, " + totals.failed + " failed, " + totals.skipped + " skipped",
     ...(causes.length ? ["Unstored rows · " + causes.map(([name, count]) => count + " " + name).join(", ")] : []),
     ...(slowest ? ["Longest " + slowest.name + " " + elapsed(slowest.ms) + " (shard " + slowest.shard + ")"] : []),
-    ...(planned === seen.size ? ["Max planning " + elapsed(planMs)] : [])
+    ...(planned === seen.size ? ["Max planning " + elapsed(planMs)] : []),
+    ...(largest ?
+      [
+        "Same label and key · " + extraRuns + (extraRuns === 1 ? " extra run" : " extra runs"),
+        "Largest group · " + largest.name + " · " + largest.runs + " runs · " + elapsed(largest.ms) + " combined"
+      ] :
+      [])
   ].join(" · ")
-  return { ...totals, rows, detail, complete: seen.size === expected, slowest, causes }
+  return { ...totals, rows, detail, complete: seen.size === expected, slowest, causes, repeated }
 }
