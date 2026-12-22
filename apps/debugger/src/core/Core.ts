@@ -195,8 +195,14 @@ export const make = (options: Options): Core => {
 
     "run/list": async ({ script, limit }: { script?: string; limit?: number }) => {
       const bounded = limit === undefined || !Number.isFinite(limit) ? 50 : Math.max(0, Math.min(500, Math.trunc(limit)))
-      const records = store.runs().filter((record) => script === undefined || record.scriptId === script).slice(0, bounded)
-      return { runs: await summaries(records) }
+      const records = store.runs().filter((record) => script === undefined || record.scriptId === script)
+      // An interrupted admission can leave an intent without an engine run.
+      // Limit visible runs, reading older records only when a page has gaps.
+      const runs: Awaited<ReturnType<typeof summaries>> = []
+      for (let offset = 0; offset < records.length && runs.length < bounded; offset += bounded) {
+        runs.push(...await summaries(records.slice(offset, offset + bounded)))
+      }
+      return { runs: runs.slice(0, bounded) }
     },
 
     "run/show": async ({ run }: { run: string }) => await trace.view(run) ?? refuse("run_not_found", `No run "${run}" was started here`),
