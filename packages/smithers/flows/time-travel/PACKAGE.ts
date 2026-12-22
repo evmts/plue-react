@@ -11,7 +11,7 @@ const workspaceSources = WorkspaceSources({ cwd })
 
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
   // The suite reads these package files beside its sources: docs and fixtures it holds the code to.
-  testData: ["README.md", "CHANGELOG.md", "docs/**/*.md"],
+  testData: ["README.md", "CHANGELOG.md", "docs/**/*.md", "PACKAGE.ts"],
   testProgram: Smithers.file("//packages/smithers/flows/database/scripts/test-matrix.mjs"),
   reads: Object.values(workspaceSources),
   cwd

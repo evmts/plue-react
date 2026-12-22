@@ -66319,6 +66319,11 @@
       },
       {
         "kind": "glob",
+        "pattern": "packages/ci/scripts/site/onboarding-prompt.md",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
         "pattern": "packages/ci/test/cli/restarted.mjs",
         "exclude": []
       },
@@ -78942,6 +78947,11 @@
         "exclude": []
       },
       {
+        "kind": "glob",
+        "pattern": "packages/smithers/agent/evals/CHANGELOG.md",
+        "exclude": []
+      },
+      {
         "kind": "file",
         "path": "packages/smithers/agent/evals/vitest.config.ts"
       }
@@ -84609,6 +84619,11 @@
       },
       {
         "kind": "glob",
+        "pattern": "packages/smithers/agent/harness/test/fixtures/batched-replies/*.md",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
         "pattern": "packages/smithers/agent/harness/test/workerd/*.{mjs,json,jsonc}",
         "exclude": []
       },
@@ -86286,6 +86301,16 @@
       {
         "kind": "file",
         "path": "packages/repo-targets/test-utils/effect-property.d.mts"
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/agent/integrations/README.md",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/agent/integrations/docs/guides/webhook-ingress.md",
+        "exclude": []
       }
     ],
     "outputs": [],
@@ -98620,6 +98645,11 @@
       {
         "kind": "file",
         "path": "packages/repo-targets/test-utils/effect-property.d.mts"
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/agent/std/docs/guides/pin-a-checkpoint.md",
+        "exclude": []
       },
       {
         "kind": "file",
@@ -117205,6 +117235,16 @@
         "kind": "glob",
         "pattern": "packages/smithers/flows/engine-store/test/fixtures/**/*.mjs",
         "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/engine-store/README.md",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/engine-store/docs/**/*.md",
+        "exclude": []
       }
     ],
     "outputs": [],
@@ -121531,6 +121571,11 @@
         "kind": "glob",
         "pattern": "packages/smithers/flows/journal/docs/**/*.md",
         "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/journal/README.md",
+        "exclude": []
       }
     ],
     "outputs": [],
@@ -124629,6 +124674,11 @@
       {
         "kind": "file",
         "path": "packages/repo-targets/test-utils/effect-property.d.mts"
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/merge-queue/test/fixtures/*.{trace,expected,json}",
+        "exclude": []
       },
       {
         "kind": "file",
@@ -127834,6 +127884,11 @@
         "exclude": []
       },
       {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/platform-browser/CHANGELOG.md",
+        "exclude": []
+      },
+      {
         "kind": "file",
         "path": "packages/smithers/flows/platform-browser/vitest.config.ts"
       }
@@ -129441,6 +129496,11 @@
       {
         "kind": "glob",
         "pattern": "packages/smithers/flows/platform-browser/README.md",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/platform-browser/CHANGELOG.md",
         "exclude": []
       },
       {
@@ -140191,6 +140251,11 @@
         "kind": "glob",
         "pattern": "packages/smithers/flows/time-travel/docs/**/*.md",
         "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/time-travel/PACKAGE.ts",
+        "exclude": []
       }
     ],
     "outputs": [],
@@ -143763,6 +143828,11 @@
       {
         "kind": "glob",
         "pattern": "packages/smithers/gateway/README.md",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/gateway/CHANGELOG.md",
         "exclude": []
       },
       {
@@ -148998,6 +149068,10 @@
       {
         "kind": "file",
         "path": "packages/smithers/ui/repo-view/bunfig.toml"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/ui/repo-view/test/fixtures/forms.vibe"
       },
       {
         "kind": "glob",

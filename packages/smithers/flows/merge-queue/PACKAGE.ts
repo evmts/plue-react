@@ -7,6 +7,7 @@ const cwd = "packages/smithers/flows/merge-queue"
 const workspaceSources = WorkspaceSources({ cwd })
 
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
+  testData: ["test/fixtures/*.{trace,expected,json}"],
   reads: Object.values(workspaceSources),
   sources: Input.glob("src/**/*.ts"),
   // JjRepository and the fuzz suite drive a real jj repository.

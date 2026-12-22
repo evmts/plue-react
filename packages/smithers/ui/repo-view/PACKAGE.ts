@@ -69,6 +69,7 @@ const unitTests = Smithers.NodeTest({
   srcs: [
     ...sources,
     Smithers.file("bunfig.toml"),
+    Smithers.file("test/fixtures/forms.vibe"),
     Smithers.glob("//packages/smithers/ui/repo-view/test/**/*.ts"),
     Smithers.glob("//packages/smithers/ui/repo-view/test/**/*.tsx"),
     Smithers.glob("//packages/smithers/ui/repo-view/test/**/*.snap"),
