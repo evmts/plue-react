@@ -18,7 +18,7 @@ import { inspect } from "node:util"
 const cwd = "packages/smithers/flows/engine-store"
 const old = BuildAndCheckTypeScriptPackage({
   testProgram: Smithers.file("//packages/smithers/flows/database/scripts/test-matrix.mjs"),
-  testData: ["test/fixtures/**/*.mjs"],
+  testData: ["test/fixtures/**/*.mjs", "README.md", "docs/**/*.md"],
   // The target runs both backend suites and their coverage merge under one deadline.
   testTimeoutMs: 2_400_000,
   reads: Object.values(WorkspaceSources({ cwd })),
