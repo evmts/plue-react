@@ -80,6 +80,21 @@ const start = async (entry) => {
   await load(entry)
 }
 
+// In a checkout, name the build CLI's project while importing its modules.
+// Otherwise a second cold compile makes vibelang/register prefill the full
+// executable's dependency tree, even for a small plan in a fresh replay jail.
+// Linked packages still use their own tsconfigs. Restore normal discovery
+// before loading workspace declarations or running any command.
+const withBuildProject = async (fromSource, bootstrap) => {
+  if (!fromSource || !checkout || process.env.VIBELANG_PROJECT !== undefined) return bootstrap()
+  process.env.VIBELANG_PROJECT = fileURLToPath(new URL("../build/build-cli/tsconfig.json", import.meta.url))
+  try {
+    return await bootstrap()
+  } finally {
+    delete process.env.VIBELANG_PROJECT
+  }
+}
+
 /**
  * Lighter Node-only build entry that defers durable engine and control-plane initialization
  * while preserving Node version checks, cache-secret stripping, effect resolution hooks,
@@ -105,7 +120,7 @@ const runBuildOnly = async (args, fromSource) => {
     "@smthrs/patterns": binUrl,
     "@smthrs/registry/Prompt/jsx-runtime": binUrl
   }, { deferTypeScript: fromSource })
-  const [Argv, Failure, Audience, BuildCli, Environment, Reporter, { packageVersion }] = await Promise.all([
+  const [Argv, Failure, Audience, BuildCli, Environment, Reporter, { packageVersion }] = await withBuildProject(fromSource, () => Promise.all([
     load(new URL(`${base}cli/Argv${ext}`, import.meta.url).href),
     load(new URL(`${base}internal/Failure${ext}`, import.meta.url).href),
     load("@smthrs/build-cli/Audience"),
@@ -113,7 +128,7 @@ const runBuildOnly = async (args, fromSource) => {
     load("@smthrs/build-cli/Environment"),
     load("@smthrs/build-cli/Reporter"),
     load(new URL(`${base}Version${ext}`, import.meta.url).href)
-  ])
+  ]))
   if (fromSource) installEffectResolution()
   const exitOnPipeClose = () => {
     process.exit(0)

@@ -102,7 +102,7 @@ registerHooks({ load(url, context, next) {
   return next(url, context);
 } });
 process.on("exit", () => writeFileSync(${JSON.stringify(receipt)}, JSON.stringify({
-  deferred, promoted: globalThis[pending] === undefined
+  deferred, promoted: globalThis[pending] === undefined, project: process.env.VIBELANG_PROJECT
 })));
 `)
   try {
@@ -129,12 +129,20 @@ export const Package = S.Package({ targets: { [Target.Check]: S.Shell.Test({ she
       ["--import", observe, cli, "ci", "//:startupCheck", "--plan", "--json"],
       {
         cwd: root,
-        env: childEnvironment({ PATH: process.env.PATH, HOME: root }),
+        env: childEnvironment({
+          PATH: process.env.PATH,
+          HOME: root,
+          VIBELANG_CACHE_DIR: join(root, "cold"),
+          VIBELANG_REGISTER_DEBUG: "1"
+        }),
         encoding: "utf8"
       }
     )
     expect(result.status, result.stdout + result.stderr).toBe(0)
     expect(result.stdout).toContain("//:startupCheck")
+    // A fresh checkout compiles the imported projects without warming every
+    // package reachable through the full CLI. Leave no project override behind.
+    expect(result.stderr).not.toContain("vibelang/register: prefill:")
     expect(JSON.parse(readFileSync(receipt, "utf8"))).toEqual({ deferred: true, promoted: true })
   } finally {
     rmSync(root, { recursive: true, force: true })
