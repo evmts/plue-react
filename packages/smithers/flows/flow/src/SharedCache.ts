@@ -165,7 +165,7 @@ interface MemEntry {
   error: unknown | undefined
   errorUpdatedAt: number | undefined
   inflight: Deferred.Deferred<unknown, unknown> | undefined
-  inflightFiber: Fiber.Fiber<void> | undefined
+  inflightFiber: Fiber.Fiber<unknown> | undefined
 }
 
 const toResult = <A>(entry: MemEntry, staleTime: number, fetching: boolean): CacheResult<A> => ({
@@ -199,7 +199,8 @@ export const makeStore = Effect.gen(function*() {
 
   const persistEntry = (resolved: string, entry: MemEntry): Effect.Effect<void> => {
     if (Option.isNone(persistence)) return Effect.void
-    if (!entries.has(resolved)) return Effect.void
+    // A cold fetch may finish after invalidation and a new miss for the same key.
+    if (entries.get(resolved) !== entry) return Effect.void
     return persistence.value.write(resolved, {
       data: entry.data,
       dataUpdatedAt: entry.dataUpdatedAt,
@@ -211,39 +212,22 @@ export const makeStore = Effect.gen(function*() {
   const doRevalidate = <A, E, R>(
     resolved: string,
     entry: MemEntry,
-    fn: () => Effect.Effect<A, E, R>,
-    signal: Deferred.Deferred<unknown, unknown>
-  ): Effect.Effect<void, never, R> =>
-    Effect.onInterrupt(
-      Effect.gen(function*() {
-        const exit = yield* Effect.exit(fn())
-        if (Exit.isSuccess(exit)) {
-          entry.data = exit.value
-          entry.dataUpdatedAt = Date.now()
-          entry.error = undefined
-          entry.errorUpdatedAt = undefined
-          yield* persistEntry(resolved, entry)
-          Deferred.doneUnsafe(signal, Exit.succeed(exit.value))
-        } else {
-          entry.error = exit.cause
-          entry.errorUpdatedAt = Date.now()
-          yield* persistEntry(resolved, entry)
-          Deferred.doneUnsafe(signal, exit as Exit.Exit<unknown, unknown>)
-        }
-        if (entry.inflight === signal) {
-          entry.inflight = undefined
-          entry.inflightFiber = undefined
-        }
-      }),
-      () =>
-        Effect.sync(() => {
-          if (entry.inflight === signal) {
-            entry.inflight = undefined
-            entry.inflightFiber = undefined
-          }
-          Deferred.doneUnsafe(signal, Exit.die("SharedCache: revalidation interrupted"))
-        })
-    )
+    fn: () => Effect.Effect<A, E, R>
+  ): Effect.Effect<Exit.Exit<A, E>, never, R> =>
+    Effect.gen(function*() {
+      const exit = yield* Effect.exit(Effect.suspend(fn))
+      if (Exit.isSuccess(exit)) {
+        entry.data = exit.value
+        entry.dataUpdatedAt = Date.now()
+        entry.error = undefined
+        entry.errorUpdatedAt = undefined
+      } else {
+        entry.error = exit.cause
+        entry.errorUpdatedAt = Date.now()
+      }
+      yield* persistEntry(resolved, entry)
+      return exit
+    })
 
   const ensureRevalidation = <A, E, R>(
     resolved: string,
@@ -255,9 +239,16 @@ export const makeStore = Effect.gen(function*() {
       const signal = Deferred.makeUnsafe<unknown, unknown>()
       entry.inflight = signal
       return Effect.map(
-        Effect.forkIn(doRevalidate(resolved, entry, fn, signal), storeScope),
+        Effect.forkIn(doRevalidate(resolved, entry, fn), storeScope),
         (fiber) => {
           entry.inflightFiber = fiber
+          // A scheduled refresh can be interrupted before its body starts.
+          // Observe the fiber itself so even that exit releases every waiter.
+          fiber.addObserver((result) => {
+            entry.inflight = undefined
+            entry.inflightFiber = undefined
+            Deferred.doneUnsafe(signal, Exit.isSuccess(result) ? result.value : result)
+          })
           return signal
         }
       )
@@ -303,18 +294,13 @@ export const makeStore = Effect.gen(function*() {
       if (entry !== undefined && entry.populated) {
         const age = Date.now() - entry.dataUpdatedAt
         if (age < gcTime) {
-          if (age < staleTime && !options.fresh) {
+          if (!options.fresh && age < staleTime) {
             return toResult<A>(entry, staleTime, entry.inflight !== undefined)
           }
-          if (age >= staleTime && !options.fresh) {
-            yield* ensureRevalidation(resolved, entry, options.fn)
-            return toResult<A>(entry, staleTime, true)
-          }
-          if (options.fresh) {
-            const signal = yield* ensureRevalidation(resolved, entry, options.fn)
-            yield* (Deferred.await(signal) as Effect.Effect<unknown, E>)
-            return toResult<A>(entry, staleTime, false)
-          }
+          const signal = yield* ensureRevalidation(resolved, entry, options.fn)
+          if (!options.fresh) return toResult<A>(entry, staleTime, true)
+          yield* (Deferred.await(signal) as Effect.Effect<unknown, E>)
+          return toResult<A>(entry, staleTime, false)
         }
         // Expired (past gcTime) — fall through to cold miss
       }
@@ -381,7 +367,7 @@ export const makeStore = Effect.gen(function*() {
     })
 
   const invalidateAllImpl: Effect.Effect<void> = Effect.gen(function*() {
-    const fibers: Array<Fiber.Fiber<void>> = []
+    const fibers: Array<Fiber.Fiber<unknown>> = []
     for (const [, entry] of entries) {
       if (entry.inflightFiber !== undefined) fibers.push(entry.inflightFiber)
     }
@@ -428,7 +414,9 @@ export const query = <A, E, R>(
   Effect.flatMap(SharedCacheStore, (store) => store.query(options))
 
 /**
- * Invalidates a single cache entry by key.
+ * Invalidates a single cache entry by key. A cold fetch already running can
+ * still answer its original caller. If it finishes after invalidation, it
+ * cannot start a write over a replacement entry in this store.
  *
  * @category mutations
  * @since 1.0.0
@@ -455,8 +443,7 @@ export const invalidateAll: Effect.Effect<void, never, SharedCacheStore> = Effec
  */
 export const withStore = <A, E, R>(
   effect: Effect.Effect<A, E, R | SharedCacheStore>
-): Effect.Effect<A, E, Exclude<R, SharedCacheStore>> =>
-  Effect.provide(effect, layer) as Effect.Effect<A, E, Exclude<R, SharedCacheStore>>
+): Effect.Effect<A, E, Exclude<R, SharedCacheStore>> => Effect.provide(effect, layer)
 
 // ---------------------------------------------------------------------------
 // Test utilities

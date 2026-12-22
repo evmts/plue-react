@@ -303,6 +303,121 @@ describe("SharedCache", () => {
       })))
   })
 
+  describe("invalidation during a fetch", () => {
+    for (const outcome of ["success", "failure", "interrupt"] as const) {
+      it.effect(`keeps the replacement after a late cold ${outcome}`, () =>
+        Effect.gen(function*() {
+          const store = yield* SharedCache.makeStore
+          const gate = yield* Deferred.make<string, TestError>()
+          const key = "replace"
+          const first = yield* Effect.forkChild(store.query({ key, fn: () => Deferred.await(gate) }), {
+            startImmediately: true
+          })
+          yield* store.invalidate(key)
+          const replacement = { key, fn: () => Effect.succeed("new"), staleTime: Infinity }
+          yield* store.query(replacement)
+          if (outcome === "interrupt") yield* Fiber.interrupt(first)
+          else if (outcome === "failure") yield* Deferred.fail(gate, new TestError({ message: "obsolete" }))
+          else yield* Deferred.succeed(gate, "old")
+          expect(Exit.isSuccess(yield* Fiber.await(first))).toBe(outcome === "success")
+
+          const read = { ...replacement, fn: () => Effect.die("lost replacement") }
+          expect((yield* store.query(read)).data).toBe("new")
+          const reopened = yield* SharedCache.makeStore
+          expect((yield* reopened.query(read)).data).toBe("new")
+        }).pipe(Effect.provide(SharedCache.layerMemoryPersistence)))
+    }
+
+    for (const all of [false, true]) {
+      it.effect(`interrupts background work and clears ${all ? "all keys" : "one key"} in persistence`, () =>
+        Effect.gen(function*() {
+          const store = yield* SharedCache.makeStore
+          const started = yield* Deferred.make<void>()
+          const stopped = yield* Deferred.make<void>()
+          const key = "refresh"
+          const seed = { fn: () => Effect.succeed("seed") }
+          yield* store.query({ key, ...seed })
+          yield* store.query({ key: "other", ...seed })
+          yield* store.query({
+            key,
+            fn: () =>
+              Deferred.succeed(started, undefined).pipe(
+                Effect.andThen(Effect.never),
+                Effect.onInterrupt(() => Deferred.succeed(stopped, undefined))
+              )
+          })
+          yield* Deferred.await(started)
+          const waiter = yield* Effect.forkChild(store.query({ key, ...seed, fresh: true }), { startImmediately: true })
+          yield* (all ? store.invalidateAll : store.invalidate(key))
+          expect(yield* Deferred.isDone(stopped)).toBe(true)
+          expect(Exit.isFailure(yield* Fiber.await(waiter))).toBe(true)
+          const reopened = yield* SharedCache.makeStore
+          const read = { fn: () => Effect.succeed("miss"), staleTime: Infinity }
+          expect((yield* reopened.query({ key, ...read })).data).toBe("miss")
+          expect((yield* reopened.query({ key: "other", ...read })).data).toBe(all ? "miss" : "seed")
+        }).pipe(Effect.provide(SharedCache.layerMemoryPersistence)))
+    }
+
+    it.effect("settles a fresh reader even if invalidation wins before the refresh starts", () =>
+      Effect.gen(function*() {
+        const key = "scheduled"
+        const store = yield* SharedCache.makeStore
+        yield* store.query({ key, fn: () => Effect.succeed("seed") })
+        const reader = yield* Effect.forkChild(store.query({ key, fresh: true, fn: () => Effect.never }), {
+          startImmediately: true
+        })
+        yield* store.invalidate(key)
+        expect(Exit.isFailure(yield* Fiber.await(reader))).toBe(true)
+      }))
+
+    it.effect("settles a fresh reader when invalidation interrupts the refresh write", () =>
+      Effect.gen(function*() {
+        const writing = yield* Deferred.make<void>()
+        const memory = SharedCache.makeMemoryPersistence()
+        const store = yield* SharedCache.makeStore.pipe(
+          Effect.provideService(SharedCache.SharedCachePersistence, {
+            ...memory,
+            write: (key, entry) =>
+              entry.data === "refresh"
+                ? Deferred.succeed(writing, undefined).pipe(Effect.andThen(Effect.never))
+                : memory.write(key, entry)
+          })
+        )
+        const key = "persisting"
+        yield* store.query({ key, fn: () => Effect.succeed("seed") })
+        const reader = yield* Effect.forkChild(store.query({ key, fresh: true, fn: () => Effect.succeed("refresh") }))
+        yield* Deferred.await(writing)
+        yield* store.invalidate(key)
+        expect(Exit.isFailure(yield* Fiber.await(reader))).toBe(true)
+        const retry = yield* store.query({ key, staleTime: Infinity, fn: () => Effect.succeed("new") })
+        expect(retry.data).toBe("new")
+      }))
+
+    it.effect("removes a persisted key before the new store has read it", () =>
+      Effect.gen(function*() {
+        const initial = yield* SharedCache.makeStore
+        yield* initial.query({ key: "disk", fn: () => Effect.succeed("old") })
+        const store = yield* SharedCache.makeStore
+        yield* store.invalidate("disk")
+        const result = yield* store.query({ key: "disk", fn: () => Effect.succeed("new"), staleTime: Infinity })
+        expect(result.data).toBe("new")
+      }).pipe(Effect.provide(SharedCache.layerMemoryPersistence)))
+
+    it.effect("joins an active refresh even when the cached value has expired", () =>
+      run(Effect.gen(function*() {
+        const key = "expired"
+        const gate = yield* Deferred.make<string>()
+        yield* SharedCache.query({ key, fn: () => Effect.succeed("old") })
+        yield* SharedCache.query({ key, fn: () => Deferred.await(gate) })
+        const waiter = yield* Effect.forkChild(
+          SharedCache.query({ key, gcTime: 0, fn: () => Effect.die("duplicate refresh") }),
+          { startImmediately: true }
+        )
+        yield* Deferred.succeed(gate, "fresh")
+        expect((yield* Fiber.join(waiter)).data).toBe("fresh")
+      })))
+  })
+
   describe("persistence", () => {
     it.effect("persists entries and loads them in a fresh store", () =>
       Effect.gen(function*() {
