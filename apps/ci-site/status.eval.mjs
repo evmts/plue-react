@@ -84,6 +84,8 @@ test("a reader can check CI from the guides without scripts or exposing operator
   page.setDefaultTimeout(4000)
   await page.goto(origin + "/docs/getting-started/quickstart")
   await page.getByRole("link", { name: "CI status", exact: true }).click()
+  // A link click can return after navigation commits, before the new document has been parsed.
+  await page.waitForURL(origin + "/status", { waitUntil: "domcontentloaded" })
   assert.equal(page.url(), origin + "/status")
   // Exercise the deployed probe contract against the actual rendered page.
   const probe = DEFAULT_CANARY_PROBES.find(p => p.id === "status:ci-html")
@@ -122,6 +124,7 @@ test("a reader can check CI from the guides without scripts or exposing operator
   await page.reload()
   assert.equal(await page.getByRole("cell", { name: "Unknown" }).count(), checks.length)
   await page.getByRole("link", { name: "Report an issue" }).click()
+  await page.waitForURL(origin + "/docs#report-issue", { waitUntil: "domcontentloaded" })
   assert.equal(page.url(), origin + "/docs#report-issue")
   assert.equal(await page.locator("#report-issue").count(), 1)
 
