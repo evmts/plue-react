@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-520 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+521 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -93,6 +93,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **ci-site:** wait for the linked document before checking status and support ([fa78f91ac9](https://github.com/smithersai/smithers/commit/fa78f91ac9628f0174d112d22f4bd6502ac26549))
 - **mvp:** show the private Cloud waitlist on the landing page ([bbc46b101a](https://github.com/smithersai/smithers/commit/bbc46b101a08399861b7eb7376e4a7f84b0161a4))
 - **build:** control lease expiry in cross-commit publication tests ([b29d38afc2](https://github.com/smithersai/smithers/commit/b29d38afc2841c3d9852efa0eced27c116476bec))
 - **ci:** pin every trial prompt to the verified Linux preview ([524c64b276](https://github.com/smithersai/smithers/commit/524c64b276253f7ac5b4bbcd7bf634428512cbbd))
