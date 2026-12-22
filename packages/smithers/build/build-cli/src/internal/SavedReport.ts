@@ -7,6 +7,8 @@
  * @since 1.0.0
  */
 
+import * as Option from "effect/Option"
+import * as Schema from "effect/Schema"
 import { createHash, randomUUID } from "node:crypto"
 import {
   closeSync,
@@ -159,6 +161,20 @@ const boundText = (redact: (text: string) => string, text: string, limit: number
   return lineBreak === -1 ? tail : tail.slice(lineBreak + 1).trimStart()
 }
 
+// Match the local CI reader's v1 plan contract. Unknown or incomplete plans
+// might belong to another tool or writer and must never enter the deletion set.
+const decodePlan = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Struct({
+  kind: Schema.Literal("ci"),
+  schema: Schema.Literal(1),
+  head: Schema.NullOr(Schema.String.check(Schema.isPattern(commitPattern))),
+  branch: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  dirty: Schema.optionalKey(Schema.Boolean),
+  workspace: Schema.String,
+  runner: Schema.Literals(["smithers-bun", "build-cli", "smithers-ci"]),
+  command: Schema.NonEmptyString,
+  startedAt: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))
+})))
+
 const pruneLocalRuns = (base: string, keep = maxLocalRuns): void => {
   const runs: Array<{ readonly id: string; readonly startedAt: number }> = []
   for (const entry of readdirSync(base)) {
@@ -168,15 +184,8 @@ const pruneLocalRuns = (base: string, keep = maxLocalRuns): void => {
       if (dir === undefined) continue
       const raw = readPrivateFile(join(dir, "plan.json"))
       if (raw === undefined) continue
-      const parsed: unknown = JSON.parse(raw)
-      if (
-        parsed !== null &&
-        typeof parsed === "object" &&
-        (parsed as { readonly kind?: unknown }).kind === "ci" &&
-        typeof (parsed as { readonly startedAt?: unknown }).startedAt === "number"
-      ) {
-        runs.push({ id: entry, startedAt: (parsed as { readonly startedAt: number }).startedAt })
-      }
+      const plan = decodePlan(raw)
+      if (Option.isSome(plan)) runs.push({ id: entry, startedAt: plan.value.startedAt })
     } catch {
       // Never touch unreadable or non-local entries during pruning.
     }
@@ -246,7 +255,7 @@ export const saveExecutionSummary = async (options: {
         label: row.label,
         durationMs: row.durationMs,
         error: row.error || `${row.label} failed`,
-        ...(row.fix === undefined ? {} : { fix: row.fix })
+        fix: row.fix
       }))
 
     const counts = {

@@ -234,6 +234,131 @@ describe("build-cli SavedReport persistence", () => {
     })
   })
 
+  it("bounds diagnostics and retains failure and cancellation evidence without cache keys", async () => {
+    const repo = makeTemp("saved-diagnostic-")
+    const home = makeTemp("saved-private-")
+    git(repo, "init", "-q", "--initial-branch=main")
+    const id = await saveExecutionSummary({
+      workspaceRoot: repo,
+      environment: { HOME: home, PATH: process.env["PATH"] },
+      summary: sampleSummary({
+        ok: false,
+        verb: "",
+        counts: { hit: 0, ran: 0, failed: 1, skipped: 0, cancelled: 1 },
+        results: [
+          {
+            label: "//:lint",
+            target: "Shell.Test",
+            durationMs: 2,
+            key: "",
+            status: "failed",
+            notStored: "a".repeat(1025),
+            notReused: "first".repeat(250) + "\nlast line"
+          },
+          { label: "//:build", target: "Shell.Build", durationMs: 0, key: "", status: "cancelled" }
+        ]
+      })
+    })
+    const base = join(
+      home,
+      ".local",
+      "state",
+      "smithers-ci",
+      "runs",
+      createHash("sha256").update(realpathSync(repo)).digest("hex")
+    )
+    const saved = JSON.parse(readFileSync(join(base, id!, "1", "report.json"), "utf8"))
+    expect(saved.command).toBe("ci")
+    expect(saved.counts.cancelled).toBe(1)
+    expect(saved.targets[0]).toMatchObject({ notStored: "a".repeat(1024), notReused: "last line" })
+    expect(saved.targets[0]).not.toHaveProperty("key")
+    expect(saved.failures[0]).toMatchObject({ error: "//:lint failed", fix: "Retry with smthrs ci //:lint" })
+  })
+
+  it("keeps unreadable and unrecognized entries out of retention, including newer plan schemas", async () => {
+    const repo = makeTemp("saved-retention-")
+    const state = makeTemp("saved-store-")
+    git(repo, "init", "-q", "--initial-branch=main")
+    const base = join(state, "smithers-ci", "runs", createHash("sha256").update(realpathSync(repo)).digest("hex"))
+    const save = (finishedAt: number, maxRuns: number) =>
+      saveExecutionSummary({
+        workspaceRoot: repo,
+        environment: { XDG_STATE_HOME: state, PATH: process.env["PATH"] },
+        summary: sampleSummary(),
+        finishedAt,
+        maxRuns
+      })
+    const first = (await save(1000, 2))!
+    const second = (await save(1000, 2))!
+    const original = JSON.parse(readFileSync(join(base, first, "plan.json"), "utf8"))
+    const retained = ["notes", ..."abcdef".split("").map((ch) => ch.repeat(32))]
+    for (const name of retained) {
+      const dir = join(base, name)
+      mkdirSync(dir, { mode: 0o700 })
+      const file = join(dir, "plan.json")
+      if (name.startsWith("a")) chmodSync(dir, 0o755)
+      else if (name.startsWith("b")) writeFileSync(file, "{", { mode: 0o600 })
+      else if (name.startsWith("c")) {
+        writeFileSync(file, JSON.stringify(original), { mode: 0o600 })
+        chmodSync(file, 0o644)
+      } else if (name.startsWith("d")) {
+        writeFileSync(file, JSON.stringify({ kind: "ci", startedAt: 1 }), { mode: 0o600 })
+      } else if (name.startsWith("e")) {
+        writeFileSync(file, JSON.stringify({ ...original, schema: 2, startedAt: 2 }), { mode: 0o600 })
+      }
+    }
+    const latest = (await save(2000, 2))!
+    const tieWinner = [first, second].sort((a, b) => b.localeCompare(a))[0]!
+    expect(readdirSync(base).sort()).toEqual([...retained, tieWinner, latest].sort())
+  })
+
+  it("skips missing workspaces, a checkout occupying the state directory and blocked state paths", async () => {
+    const home = makeTemp("saved-invalid-")
+    const repo = join(home, "smithers-ci")
+    const save = (state: string) =>
+      saveExecutionSummary({
+        workspaceRoot: repo,
+        environment: { XDG_STATE_HOME: state, PATH: process.env["PATH"] },
+        summary: sampleSummary()
+      })
+    expect(await save(home)).toBeUndefined()
+    mkdirSync(repo, { mode: 0o700 })
+    git(repo, "init", "-q")
+    expect(await save(home)).toBeUndefined()
+    const file = join(home, "file")
+    writeFileSync(file, "unchanged")
+    expect(await save(file)).toBeUndefined()
+    expect(readFileSync(file, "utf8")).toBe("unchanged")
+    expect(existsSync(join(repo, "runs"))).toBe(false)
+  })
+
+  it.skipIf(process.platform === "win32")(
+    "rejects malformed Git output and rechecks storage after the probe",
+    async () => {
+      const repo = makeTemp("saved-recheck-")
+      const home = makeTemp("saved-probe-")
+      git(repo, "init", "-q")
+      const save = () =>
+        saveExecutionSummary({
+          workspaceRoot: repo,
+          environment: { HOME: home, PATH: home },
+          summary: sampleSummary()
+        })
+      const probe = join(home, "git")
+      const parent = join(home, ".local", "state", "smithers-ci")
+      const base = join(parent, "runs", createHash("sha256").update(realpathSync(repo)).digest("hex"))
+      writeFileSync(probe, "#!/bin/sh\necho '# branch.oid broken'\necho '# branch.head main'\n", { mode: 0o700 })
+      const id = await save()
+      const { workspace } = JSON.parse(readFileSync(join(base, id!, "1", "report.json"), "utf8"))
+      expect(workspace).toMatchObject({ commit: null, branch: null })
+      expect(workspace).not.toHaveProperty("dirty")
+
+      writeFileSync(probe, "#!/bin/sh\n/bin/chmod 755 \"$HOME/.local/state/smithers-ci\"\n")
+      expect(await save()).toBeUndefined()
+      expect(readdirSync(base)).toEqual([id])
+    }
+  )
+
   it("enforces path confinement, suppression flags, non-git refusal, and pruning", async () => {
     const repo = makeTemp("build-cli-guard-repo-")
     const home = makeTemp("build-cli-guard-home-")
