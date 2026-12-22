@@ -1,20 +1,52 @@
-import { Cause, Effect, Stream } from "effect"
+/**
+ * Attach a forecast to an agent launch and record measured usage as the run progresses.
+ *
+ * @since 1.0.0-rc.29
+ */
+
+import * as Cause from "effect/Cause"
+import * as Effect from "effect/Effect"
+import * as Stream from "effect/Stream"
 import type * as Agent from "./Agent.ts"
 import * as SideQuestion from "./SideQuestion.ts"
 
+/**
+ * The quantity a strategy predicts. Wall time is measured in seconds.
+ *
+ * @category models
+ * @since 1.0.0-rc.29
+ */
 export type Unit = "turns" | "tokens" | "wall_seconds"
 
+/**
+ * A named forecast and the unit used to compare it with observed usage.
+ *
+ * @category models
+ * @since 1.0.0-rc.29
+ */
 export interface Strategy {
   readonly name: string
   readonly unit: Unit
 }
 
+/**
+ * Identifies one launch attempt within a run. A retry gets its own attempt number.
+ *
+ * @category models
+ * @since 1.0.0-rc.29
+ */
 export interface EstimateKey {
   readonly runId: string
   readonly launchId: string
   readonly attempt: number
 }
 
+/**
+ * A point estimate and its inclusive lower and upper bounds, all in the same unit.
+ *
+ * @category models
+ * @since 1.0.0-rc.29
+ */
 export interface EstimateValue {
   readonly strategy: string
   readonly unit: Unit
@@ -23,12 +55,24 @@ export interface EstimateValue {
   readonly high: number
 }
 
+/**
+ * The result of a forecast request. Check the status before using its values.
+ *
+ * @category models
+ * @since 1.0.0-rc.29
+ */
 export interface EstimateRecord {
   readonly key: EstimateKey
   readonly status: "available" | "unavailable" | "timeout" | "malformed"
-  readonly values: readonly EstimateValue[]
+  readonly values: ReadonlyArray<EstimateValue>
 }
 
+/**
+ * Run status and usage at the recorded time. An absent measurement is unknown.
+ *
+ * @category models
+ * @since 1.0.0-rc.29
+ */
 export interface OutcomeRecord {
   readonly key: EstimateKey
   readonly status: "running" | "completed" | "failed" | "stopped"
@@ -36,23 +80,43 @@ export interface OutcomeRecord {
   readonly actuals: Partial<Record<Unit, number>>
 }
 
+/**
+ * A timestamped sample of measured usage while the launch is running.
+ *
+ * @category models
+ * @since 1.0.0-rc.29
+ */
 export interface ProgressRecord {
   readonly key: EstimateKey
   readonly at: number
   readonly actuals: Partial<Record<Unit, number>>
 }
 
+/**
+ * The launch context, prepared question and strategy settings saved for replay. Treat
+ * prompts and history as private.
+ *
+ * @category models
+ * @since 1.0.0-rc.29
+ */
 export interface ClaimInput {
   readonly key: EstimateKey
   readonly startedAt: number
   readonly request: Readonly<SideQuestion.AdapterRequest>
   readonly context: SideQuestion.LaunchContext
-  readonly strategies: readonly Strategy[]
+  readonly strategies: ReadonlyArray<Strategy>
   readonly version: string
   readonly timeoutMs: number
   readonly representation: "snapshot" | "compacted" | "native"
 }
 
+/**
+ * Claims each launch attempt once and records forecasts, progress and outcomes. Hosts can
+ * track pending writes and drain them before shutdown.
+ *
+ * @category models
+ * @since 1.0.0-rc.29
+ */
 export interface Store {
   readonly claim: (input: ClaimInput) => boolean
   readonly estimate: (record: EstimateRecord) => void
@@ -62,35 +126,49 @@ export interface Store {
   readonly drain?: () => Promise<void>
 }
 
+/**
+ * An in-process store exposing the recorded claims, estimates, progress samples and
+ * outcomes in insertion order.
+ *
+ * @category models
+ * @since 1.0.0-rc.29
+ */
 export interface MemoryStore extends Store {
-  readonly claims: readonly ClaimInput[]
-  readonly estimates: readonly EstimateRecord[]
-  readonly outcomes: readonly OutcomeRecord[]
-  readonly progresses: readonly ProgressRecord[]
+  readonly claims: ReadonlyArray<ClaimInput>
+  readonly estimates: ReadonlyArray<EstimateRecord>
+  readonly outcomes: ReadonlyArray<OutcomeRecord>
+  readonly progresses: ReadonlyArray<ProgressRecord>
   readonly drain: () => Promise<void>
 }
 
+/**
+ * Create an empty store for one process. Await its drain method before inspecting results
+ * from background requests.
+ *
+ * @category constructors
+ * @since 1.0.0-rc.29
+ */
 export function createMemoryStore(): MemoryStore {
-  const claimsArr: ClaimInput[] = []
-  const estimatesArr: EstimateRecord[] = []
-  const outcomesArr: OutcomeRecord[] = []
-  const progressesArr: ProgressRecord[] = []
+  const claimsArr: Array<ClaimInput> = []
+  const estimatesArr: Array<EstimateRecord> = []
+  const outcomesArr: Array<OutcomeRecord> = []
+  const progressesArr: Array<ProgressRecord> = []
   const claimedKeys = new Set<string>()
-  const pending: Promise<void>[] = []
+  const pending: Array<Promise<void>> = []
 
   const keyStr = (k: EstimateKey): string => JSON.stringify([k.runId, k.launchId, k.attempt])
 
   return {
-    get claims(): readonly ClaimInput[] {
+    get claims(): ReadonlyArray<ClaimInput> {
       return claimsArr
     },
-    get estimates(): readonly EstimateRecord[] {
+    get estimates(): ReadonlyArray<EstimateRecord> {
       return estimatesArr
     },
-    get outcomes(): readonly OutcomeRecord[] {
+    get outcomes(): ReadonlyArray<OutcomeRecord> {
       return outcomesArr
     },
-    get progresses(): readonly ProgressRecord[] {
+    get progresses(): ReadonlyArray<ProgressRecord> {
       return progressesArr
     },
 
@@ -136,13 +214,20 @@ export function createMemoryStore(): MemoryStore {
   }
 }
 
+/**
+ * Selects the launch identity, model adapter, forecast strategies, deadline and
+ * destination for observations.
+ *
+ * @category models
+ * @since 1.0.0-rc.29
+ */
 export interface EstimateOptions {
   readonly identity: (
     opts: Agent.Options
   ) => { readonly runId: string; readonly launchId: string; readonly attempt: number }
-  readonly history?: (opts: Agent.Options) => readonly { readonly role: string; readonly content: string }[]
+  readonly history?: (opts: Agent.Options) => ReadonlyArray<{ readonly role: string; readonly content: string }>
   readonly adapter: SideQuestion.Adapter
-  readonly strategies: readonly Strategy[]
+  readonly strategies: ReadonlyArray<Strategy>
   readonly version: string
   readonly instruction: string
   readonly timeoutMs: number
@@ -153,7 +238,7 @@ export interface EstimateOptions {
 const VALID_UNITS: ReadonlySet<string> = new Set<Unit>(["turns", "tokens", "wall_seconds"])
 const ESTIMATE_VERSION = "v1"
 
-function buildPrompt(strategies: readonly Strategy[], instruction: string): string {
+function buildPrompt(strategies: ReadonlyArray<Strategy>, instruction: string): string {
   const units: Record<Unit, string> = {
     turns: "Number of agent turn-opened events emitted during the run",
     tokens: "Total tokens consumed (sum of all input and output tokens across all model calls)",
@@ -180,10 +265,10 @@ function buildPrompt(strategies: readonly Strategy[], instruction: string): stri
   })
 }
 
-function validateValues(raw: unknown, strategies: readonly Strategy[]): EstimateValue[] | undefined {
+function validateValues(raw: unknown, strategies: ReadonlyArray<Strategy>): Array<EstimateValue> | undefined {
   if (!Array.isArray(raw)) return undefined
   if (raw.length !== strategies.length) return undefined
-  const result: EstimateValue[] = []
+  const result: Array<EstimateValue> = []
   const seen = new Set<string>()
   for (const item of raw) {
     if (typeof item !== "object" || item === null) return undefined
@@ -218,6 +303,13 @@ function freezeContext(ctx: SideQuestion.LaunchContext): SideQuestion.LaunchCont
 
 const wrapped = new WeakSet<Agent.Service>()
 
+/**
+ * Wrap an agent to collect estimates alongside its event stream. Reusing an already
+ * wrapped agent preserves the original configuration.
+ *
+ * @category combinators
+ * @since 1.0.0-rc.29
+ */
 export function withEstimate<A extends Agent.Service>(agent: A, options: EstimateOptions): A {
   if (wrapped.has(agent)) return agent
 
@@ -244,11 +336,11 @@ export function withEstimate<A extends Agent.Service>(agent: A, options: Estimat
         }
         if (!Number.isSafeInteger(attempt) || attempt < 0) return inner
 
-        const strategies: readonly Strategy[] = Object.freeze(
+        const strategies: ReadonlyArray<Strategy> = Object.freeze(
           options.strategies.map((s) => Object.freeze({ name: s.name, unit: s.unit }))
         )
 
-        const historyItems: readonly { readonly role: string; readonly content: string }[] = options.history
+        const historyItems: ReadonlyArray<{ readonly role: string; readonly content: string }> = options.history
           ? options.history(opts)
           : []
 
@@ -285,7 +377,7 @@ export function withEstimate<A extends Agent.Service>(agent: A, options: Estimat
             modelId: options.adapter.modelId,
             system: "",
             messages: Object.freeze([]),
-            tools: Object.freeze([]) as readonly [],
+            tools: Object.freeze<[]>([]),
             maxOutputTokens: 0,
             representation: "snapshot" as const
           })

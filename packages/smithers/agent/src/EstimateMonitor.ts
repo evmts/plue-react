@@ -1,5 +1,19 @@
+/**
+ * Compare observed usage with forecasts and check scheduled starts against their
+ * deadlines.
+ *
+ * @since 1.0.0-rc.29
+ */
+
 import type * as Estimate from "./Estimate.ts"
 
+/**
+ * The launch state, elapsed milliseconds and per-strategy risk. Missing measurements have
+ * unknown risk.
+ *
+ * @category models
+ * @since 1.0.0-rc.29
+ */
 export interface ProgressReport {
   readonly key: Estimate.EstimateKey
   readonly estimateStatus: "available" | "timeout" | "unavailable" | "pending" | "malformed"
@@ -24,6 +38,13 @@ type ClaimInput = {
   readonly timeoutMs?: number | undefined
 }
 
+/**
+ * Build progress reports at the supplied time in milliseconds. Outcomes take precedence
+ * over earlier progress. Running launches over budget appear first.
+ *
+ * @category projections
+ * @since 1.0.0-rc.29
+ */
 export const project = (
   entries: ReadonlyArray<{
     readonly claim: ClaimInput
@@ -46,7 +67,7 @@ export const project = (
 
     let estimateStatus: ProgressReport["estimateStatus"]
     if (e.estimate !== undefined) {
-      estimateStatus = e.estimate.status as ProgressReport["estimateStatus"]
+      estimateStatus = e.estimate.status
     } else {
       const timeoutMs = e.claim.timeoutMs
       if (timeoutMs !== undefined && now - startedAt > timeoutMs) {
@@ -108,6 +129,13 @@ export const project = (
   })
 }
 
+/**
+ * One scheduled start with its grace period, optional claim and start times, and any
+ * evidence of recovery. Times are in milliseconds.
+ *
+ * @category models
+ * @since 1.0.0-rc.29
+ */
 export interface ScheduleObservation {
   readonly id: string
   readonly expectedAt: number
@@ -118,8 +146,21 @@ export interface ScheduleObservation {
   readonly recoveryEvidence?: string | undefined
 }
 
+/**
+ * How the observed claim and start compare with the expected time and grace period.
+ *
+ * @category models
+ * @since 1.0.0-rc.29
+ */
 export type StartStatus = "missed_unclaimed" | "claimed_no_start" | "late_start" | "on_time" | "due" | "upcoming"
 
+/**
+ * The initial start classification alongside the status after considering recovery
+ * evidence.
+ *
+ * @category models
+ * @since 1.0.0-rc.29
+ */
 export interface ScheduleResult {
   readonly id: string
   readonly expectedAt: number
@@ -132,6 +173,13 @@ export interface ScheduleResult {
   readonly status: StartStatus | "recovered"
 }
 
+/**
+ * Classify each scheduled start at the supplied time in milliseconds. Recovery evidence
+ * changes the current status while preserving the original start classification.
+ *
+ * @category projections
+ * @since 1.0.0-rc.29
+ */
 export const schedule = (rows: ReadonlyArray<ScheduleObservation>, now: number): ReadonlyArray<ScheduleResult> =>
   rows.map((r): ScheduleResult => {
     const deadline = r.expectedAt + r.graceMs

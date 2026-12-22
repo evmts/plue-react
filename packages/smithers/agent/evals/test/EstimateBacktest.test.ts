@@ -1,4 +1,4 @@
-import { Effect } from "effect"
+import { Cause, Effect, Exit } from "effect"
 import { describe, expect, it, vi } from "vitest"
 import { type OutcomeRecord, type ReplayInput, run, type VariantSettings } from "../src/EstimateBacktest.ts"
 
@@ -59,7 +59,6 @@ describe("EstimateBacktest", () => {
     }
 
     const report = await Effect.runPromise(run(inputs, outcomes, [variantA, variantB]))
-    console.log(JSON.stringify(report, null, 2))
 
     // Variant A: predicts 50 for actuals 60,160. errors=10,110. MAE=(10+110)/2=60
     // 50<=100 actual60<=100 => TN; 50<=100 actual160>100 => FN
@@ -140,8 +139,87 @@ describe("EstimateBacktest", () => {
     // prediction error => eligible but failed
     expect(v.eligible).toBe(1)
     expect(v.failed).toBe(1)
+    expect(v.failures.map((failure) => failure.code)).toEqual(["prediction_error"])
     expect(v.coverage).toBe(0)
     expect(v.mae).toBeNull()
+  })
+
+  const variantFor = (predict: VariantSettings["predict"]): VariantSettings => ({
+    name: "forecast",
+    prompt: "Estimate turns",
+    provider: "openai",
+    modelId: "m",
+    unit: "turns",
+    budget: 2,
+    predict
+  })
+
+  const singlePrediction = (predict: VariantSettings["predict"]) => {
+    const input = makeInput("failure", "openai")
+    return run([input], [{ key: input.key, status: "completed", actuals: { turns: 1 } }], [variantFor(predict)])
+  }
+
+  it.each(["launch", "variant", "outcome"])("rejects a duplicate %s before calling the predictor", async (kind) => {
+    const input = makeInput("dupe", "openai")
+    const outcome: OutcomeRecord = { key: input.key, status: "completed", actuals: { turns: 1 } }
+    let calls = 0
+    const variant = variantFor(() => {
+      calls++
+      return Effect.succeed(1)
+    })
+    const result = await Effect.runPromise(Effect.result(run(
+      kind === "launch" ? [input, structuredClone(input)] : [input],
+      kind === "outcome" ? [outcome, structuredClone(outcome)] : [outcome],
+      kind === "variant" ? [variant, { ...variant }] : [variant]
+    )))
+    expect(result).toMatchObject({ _tag: "Failure", failure: { code: "invalid_suite" } })
+    expect(calls).toBe(0)
+  })
+
+  it.each(
+    [
+      [null, "no_prediction"],
+      [undefined, "no_prediction"],
+      [-1, "invalid_prediction"],
+      [Number.NaN, "invalid_prediction"],
+      ["1", "invalid_prediction"]
+    ] as const
+  )("excludes unusable predictor output %s from error averages", async (value, code) => {
+    // A JavaScript predictor can return values outside the declared TypeScript contract.
+    const raw: unknown = value
+    const report = await Effect.runPromise(singlePrediction(() => Effect.succeed(raw as number)))
+    expect(report.variants[0]).toMatchObject({
+      eligible: 1,
+      failed: 1,
+      coverage: 0,
+      mae: null,
+      failures: [{ code }]
+    })
+  })
+
+  it("keeps an interrupted prediction interrupted", async () => {
+    const exit = await Effect.runPromiseExit(singlePrediction(() => Effect.interrupt))
+    expect(Exit.isFailure(exit) && Cause.hasInterrupts(exit.cause)).toBe(true)
+  })
+
+  it("surfaces a predictor defect as an executor failure instead of scoring it", async () => {
+    const result = await Effect.runPromise(Effect.result(singlePrediction(() => Effect.die(new Error("defect")))))
+    expect(result).toMatchObject({ _tag: "Failure", failure: { code: "executor", path: "cases['0']" } })
+  })
+
+  it("preserves interruption even alongside a typed prediction failure", async () => {
+    const cause = Cause.combine(Cause.fail(new Error("typed")), Cause.interrupt(1))
+    const exit = await Effect.runPromiseExit(singlePrediction(() => Effect.failCause(cause)))
+    expect(Exit.isFailure(exit) && Cause.hasInterrupts(exit.cause)).toBe(true)
+  })
+
+  it("retains the defect when a predictor also fails with a typed error", async () => {
+    const cause = Cause.combine(Cause.fail(new Error("typed")), Cause.die(new Error("crashed")))
+    const result = await Effect.runPromise(Effect.result(singlePrediction(() => Effect.failCause(cause))))
+    expect(result).toMatchObject({
+      _tag: "Failure",
+      failure: { code: "executor", path: "cases['0']", message: expect.stringContaining("crashed") }
+    })
   })
 
   it("excludes stopped and failed from eligible", async () => {

@@ -1,3 +1,10 @@
+/**
+ * Persist launch estimates in a local directory and join related records by launch
+ * attempt.
+ *
+ * @since 1.0.0-rc.29
+ */
+
 import type { Estimate } from "@smthrs/agent"
 import { createHash, randomUUID } from "node:crypto"
 import {
@@ -85,6 +92,13 @@ const validateRecordKey = (record: { readonly key: Estimate.EstimateKey }, expec
   return keyId(record.key) === expectedId
 }
 
+/**
+ * Open a file-backed estimate store. Claims, estimates and outcomes are immutable.
+ * Progress updates replace the previous sample.
+ *
+ * @category constructors
+ * @since 1.0.0-rc.29
+ */
 export const make = (directory: string): Estimate.Store => {
   verifyDir(directory)
   const pending: Array<Promise<void>> = []
@@ -133,6 +147,13 @@ export const make = (directory: string): Estimate.Store => {
   }
 }
 
+/**
+ * Group records by claim and validate each record key against its filename. Incomplete
+ * launches can lack estimates, progress or outcomes.
+ *
+ * @category reading
+ * @since 1.0.0-rc.29
+ */
 export const readAll = (directory: string): Array<{
   readonly claim: Estimate.ClaimInput
   readonly estimate?: Estimate.EstimateRecord

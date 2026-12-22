@@ -1,3 +1,9 @@
+/**
+ * Display local launch estimates and schedule observations from the command line.
+ *
+ * @since 1.0.0-rc.29
+ */
+
 import { project, schedule, type ScheduleObservation } from "@smthrs/agent/EstimateMonitor"
 import { type Cli, z } from "incur"
 import { readFileSync } from "node:fs"
@@ -13,6 +19,13 @@ const ScheduleObservationSchema = z.array(z.object({
   recoveryEvidence: z.string().optional()
 }))
 
+/**
+ * Register the estimates command for reading a local estimate directory or a schedule
+ * observation file.
+ *
+ * @category commands
+ * @since 1.0.0-rc.29
+ */
 export const appendEstimates = (cli: Cli.Cli, _config: unknown): Cli.Cli =>
   cli.command("estimates", {
     description: "Report estimate progress for local runs",
