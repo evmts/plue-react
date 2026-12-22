@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-515 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+520 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -93,6 +93,10 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **mvp:** show the private Cloud waitlist on the landing page ([bbc46b101a](https://github.com/smithersai/smithers/commit/bbc46b101a08399861b7eb7376e4a7f84b0161a4))
+- **build:** control lease expiry in cross-commit publication tests ([b29d38afc2](https://github.com/smithersai/smithers/commit/b29d38afc2841c3d9852efa0eced27c116476bec))
+- **ci:** pin every trial prompt to the verified Linux preview ([524c64b276](https://github.com/smithersai/smithers/commit/524c64b276253f7ac5b4bbcd7bf634428512cbbd))
+- **build:** restore cached coverage files on clean CI runners ([f19338ba61](https://github.com/smithersai/smithers/commit/f19338ba6108138a1b51f485a318c1a76d17b401))
 - **observability:** count checks against the selected revision and version ([5b83b36575](https://github.com/smithersai/smithers/commit/5b83b36575c4ad81ffb0e6bea266b33a95578dc1))
 - **engine-store:** include declared documentation in the matrix contract ([0f4caa95c1](https://github.com/smithersai/smithers/commit/0f4caa95c1e213aa8f0198cb7459ece8372902cc))
 - **build-cli:** advance the remote takeover lease at cancellation ([1e591ad653](https://github.com/smithersai/smithers/commit/1e591ad6535b507cc3c2e47849f85964b8df4bbd))
@@ -192,6 +196,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **ci:** reuse compiled code across CLI fixtures while preserving coverage ([f10e30166e](https://github.com/smithersai/smithers/commit/f10e30166e292d516faeee690bc04625a19a635e))
 - **ci:** avoid retrying deterministic failure fixtures ([e3ce4cc6aa](https://github.com/smithersai/smithers/commit/e3ce4cc6aa3e55701ec64b0c8f7d4928f4305847))
 - **build-cli:** resolve installed dependency paths once per plan ([d6d9250d82](https://github.com/smithersai/smithers/commit/d6d9250d8251c9d7d8a976ff56c469fa441c3b6b))
 - **cli:** scope cold checkout compilation to the build command ([41f900929e](https://github.com/smithersai/smithers/commit/41f900929ec9788cc91ddff29f3be2ce0770c68c))
