@@ -37,7 +37,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-457 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+459 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -81,6 +81,8 @@ a sanitized failure message when one is available.
 
 ### 🐛 Bug fixes
 
+- **evals:** preserve interrupted forecasts and reject duplicate outcomes before prediction ([95057ab3d0](https://github.com/smithersai/smithers/commit/95057ab3d0945e08251176ba32ba8d76731322ee))
+- **flows:** request help when commitment actions fail ([daf6d38b17](https://github.com/smithersai/smithers/commit/daf6d38b17bacce3614dfcdcbce28ba281a8af0a))
 - **database:** resolve storage failure paths through directory aliases ([1bbec91dee](https://github.com/smithersai/smithers/commit/1bbec91dee60ce114bb38c72172fa7f81677e77d))
 - **flows:** list SharedCache and refresh the agent and flows API references ([c2b224c971](https://github.com/smithersai/smithers/commit/c2b224c971c63ab7d4ef579813027d167458008b))
 - **agent:** report incomplete token totals as unknown and verify monitor decisions ([befa12fbfc](https://github.com/smithersai/smithers/commit/befa12fbfca455f58366502ebd3b89218b0ab5ff))
