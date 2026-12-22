@@ -90,6 +90,12 @@ there names:
 The program is then `node_modules/.bin/smthrs` in the first of those
 directories that has it.
 
+Keep that launcher and its dependencies inside the installed checkout. A
+link back to your development machine can fail during isolated planning.
+On current main, each offline macOS target run gets a short private
+temporary directory for its supervisor sockets. The directory is removed
+when the command finishes. This change is newer than the rc.28 preview.
+
 A target that reads a lockfile reads what its install brings, such as a tool
 in that directory's `node_modules/.bin`. So each directory whose lockfile a
 replayed target lists among its inputs is installed too, the same way, before

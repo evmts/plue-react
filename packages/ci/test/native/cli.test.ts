@@ -8,8 +8,9 @@ import { footer } from "../../src/native/index.vibe"
 import { unavailable } from "../../src/select/Failure.vibe"
 import { inProcess, modelLostFor } from "../cli/inProcess.vibe"
 import { bin, changed, type Outcome, recorder, snapshot, spawn, temporary } from "../cli/repo.ts"
-import { makeOwnWith, smthrs } from "./own.ts"
-import { commit } from "./repo.ts"
+import { offlineMac } from "../replay/place.ts"
+import { makeOwnWith, ownFiles, smthrs } from "./own.ts"
+import { commit, repository } from "./repo.ts"
 
 const made: Array<string> = []
 const keep = (path: string): string => {
@@ -31,6 +32,57 @@ const run = async (
 }
 
 describe("smithers-ci on a repository that builds with Smithers build", { timeout: 300_000 }, () => {
+  it.runIf(offlineMac())(
+    "gives each native run a private supervisor socket without the host planner",
+    async () => {
+      // A local npm install with no link to this checkout. A run can only
+      // produce a receipt after its supervisor has received a local message.
+      const program = `#!/usr/bin/env node
+const fs = require("node:fs")
+const net = require("node:net")
+const { tmpdir } = require("node:os")
+const { join } = require("node:path")
+const label = "//:a"
+if (process.argv.includes("--plan")) {
+  console.log(JSON.stringify({ verb: "ci", pattern: label, roots: [label],
+    targets: [{ label, target: "Shell.Test", keyPreview: "socket", cacheable: false, dependencies: [] }] }))
+} else {
+  const root = tmpdir()
+  if (!/^\\/private\\/tmp\\/smithers-ci-[A-Za-z0-9]{6}$/.test(root)) throw Error("not a private control directory")
+  fs.writeFileSync(join(root, "started"), label, { flag: "wx" })
+  const socket = join(fs.mkdtempSync(join(root, "sm-p-")), "s")
+  const server = net.createServer(client => client.end("ready"))
+  server.listen(socket, () => {
+    const client = net.createConnection(socket)
+    let response = ""
+    client.setEncoding("utf8")
+    client.on("data", chunk => { response += chunk })
+    client.on("end", () => {
+      if (response !== "ready") throw Error("missing supervisor response")
+      const results = [{ label, status: "ran", key: "socket", durationMs: 1 }]
+      fs.writeFileSync(process.argv[process.argv.indexOf("--results-file") + 1],
+        JSON.stringify({ ok: true, counts: { ran: 1, hit: 0, skipped: 0, failed: 0 }, results }))
+      server.close()
+    })
+  })
+}
+`
+      const root = keep(repository({
+        ...ownFiles(),
+        "tools/install.mjs": `import { mkdirSync, writeFileSync } from "node:fs"
+mkdirSync("node_modules/.bin", { recursive: true })
+writeFileSync("node_modules/.bin/smthrs", ${JSON.stringify(program)}, { mode: 0o755 })
+`
+      }))
+      const outcome = await run(["--commits", "1", "--json", "--no-trial", "--targets", "//:a"], root)
+      expect(outcome.code, outcome.stderr).toBe(exitCodes.ok)
+      const report = Schema.decodeUnknownSync(ReplayReport)(JSON.parse(outcome.stdout))
+      for (const mode of ["baseline", "normal"] as const) {
+        expect(report.commits[0]?.[mode].counts).toEqual({ ran: 1, hit: 0, skipped: 0, failed: 0 })
+      }
+    }
+  )
+
   it("replays the repository's own targets by default and says nothing was converted", async () => {
     const root = keep(makeOwnWith(smthrs))
     const before = snapshot(root)

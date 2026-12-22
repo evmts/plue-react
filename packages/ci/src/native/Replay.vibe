@@ -29,7 +29,8 @@ import {
   stepEnvironment
 } from "../replay/Environment.ts"
 import { type DiskWatch, diskWatch } from "../replay/Disk.vibe"
-import { probeWith } from "../replay/Jail.ts"
+import { jailed, probeWith, replayRoot } from "../replay/Jail.ts"
+import { macReplay } from "../worktree/Sandbox.ts"
 import {
   failuresOf,
   type LastFailures,
@@ -124,6 +125,38 @@ const noWorkspace =
  * @since 0.1.0
  */
 export type Host = ChildProcessSpawner | FileSystem.FileSystem | Path.Path
+
+// The repository's CLI needs a private Unix socket for its process supervisor.
+// Only the checkout's own paths are visible. Do not add host planner dependencies.
+const macExecution = (
+  reads: ReadonlyArray<string>,
+  writes: ReadonlyArray<string>,
+  argv: readonly [string, ...Array<string>],
+  sockets: string
+): readonly [string, ...Array<string>] =>
+  jailed(undefined, [], [], macReplay(reads, [...writes, sockets], sockets, argv, true))
+
+/**
+ * Command for the checkout's own CI execution. On macOS only, keep the
+ * supervisor's sockets in a fresh, short directory for the duration of the run.
+ *
+ * @category execution
+ * @since 1.0.0
+ */
+export effect function targetCommand(
+  place: Confined,
+  copy: string,
+  records: string,
+  argv: readonly [string, ...Array<string>]
+) {
+  if (place.mac === undefined) return held(place, [copy, records], argv)
+  const fs = try FileSystem.FileSystem
+  const sockets = try orFail(
+    fs.makeTempDirectoryScoped({ ...replayRoot, prefix: "smithers-ci-" }),
+    "could not make a control directory"
+  )
+  return macExecution(place.mac, [place.home, place.tmp, copy, records], argv, sockets)
+}
 
 /**
  * The workspace file the repository at `root` holds at `commit` and its owner
@@ -570,13 +603,13 @@ const replayIn = <R>(
       state: Installed,
       place: Confined,
       patterns: ReadonlyArray<string>
-    ): Execute<Host> => (targets) => effect {
+    ): Execute<Host> => (targets) => scoped(effect {
       if (!state.ok) return [notInstalled(state.reason)]
       const selected = (targets ?? patterns).filter((label) => label !== installLabel && label !== noRecordLabel)
       if (selected.length === 0) return []
       runs += 1
       const file = path.join(records, `run-${runs}.json`)
-      const [command, ...args] = held(place, [copy, records], [
+      const argv: readonly [string, ...Array<string>] = [
         state.smthrs,
         "ci",
         ...selected,
@@ -590,7 +623,8 @@ const replayIn = <R>(
         "--ui",
         "plain",
         ...jobs
-      ])
+      ]
+      const [command, ...args] = try targetCommand(place, copy, records, argv)
       // The cache's address and the recorder the person chose are what the copy's own `smthrs` gets beyond what a
       // target gets.
       const environment = {
@@ -614,7 +648,7 @@ const replayIn = <R>(
       // A run with no record is a commit `smthrs` could not plan: a failed commit, not a failed replay.
       if (output.exitCode !== 0 && recorded?.every((result) => result.status !== "failed")) return [noRecord(`smthrs ci exited ${output.exitCode}`)]
       return recorded ?? [noRecord(output.text)]
-    }
+    })
 
     /** The plan of the patterns in a copy; fast mode's rows are measured against the normal copy's. */
     effect function planOf(

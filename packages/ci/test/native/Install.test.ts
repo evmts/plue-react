@@ -23,7 +23,8 @@ import {
   readInstalls,
   smthrsBin
 } from "../../src/native/index.vibe"
-import { confine } from "../../src/replay/Confine.vibe"
+import { targetCommand } from "../../src/native/Replay.vibe"
+import { confine, held } from "../../src/replay/Confine.vibe"
 import { makePlace } from "../replay/place.ts"
 import { brokenInstall, ownFiles } from "./own.ts"
 import { temporary } from "./repo.ts"
@@ -136,6 +137,29 @@ describe("install", { timeout: 300_000 }, () => {
     const root = checkout(ownFiles())
     expect(await onNode(install(root, "WORKSPACE.ts", place()))).toEqual({ ok: true, smthrs: join(root, smthrsBin) })
     expect(existsSync(join(root, "node_modules/@smthrs/targets/package.json"))).toBe(true)
+  })
+
+  it("isolates supervisor directories from other runs and leaves planner paths out of target execution", async () => {
+    const base = place()
+    const mac = { ...base, mac: ["/fixture/tool"], macPlanner: { tmp: "/planner/tmp", paths: ["/planner/modules"] } }
+    const argv = ["/checkout/node_modules/.bin/smthrs", "ci", "//:a"] as const
+    const fixture = ["/checkout", "/records"] as const
+    const sockets = await onNode(Effect.scoped(Effect.gen(function*() {
+      expect(yield* targetCommand(base, ...fixture, argv)).toEqual(held(base, fixture, argv))
+      const paths: Array<string> = []
+      for (let i = 0; i < 2; i++) {
+        const command = yield* targetCommand(mac, ...fixture, argv)
+        const tmp = command.find((arg) => arg.startsWith("SOCKET="))!.slice("SOCKET=".length)
+        expect(existsSync(tmp)).toBe(true)
+        expect(command).toContain("TMPDIR=" + tmp)
+        expect(command.some((arg) => arg.includes("/planner/"))).toBe(false)
+        expect(command.slice(-3)).toEqual(argv)
+        paths.push(tmp)
+      }
+      return paths
+    })))
+    expect(new Set(sockets).size).toBe(2)
+    for (const path of sockets) expect(existsSync(path)).toBe(false)
   })
 
   it("uses the guard's npmrc only for npm installs under the macOS profile", async () => {
