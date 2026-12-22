@@ -39,9 +39,12 @@ Saved local CI reports distinguish an unknown Git revision from a branch
 with no commits. A missing working-tree status remains unknown in JSON.
 The build CLI keeps unrecognized run records during cleanup.
 
+On macOS, Smithers CI now gives each offline native target run a private
+directory for its supervisor sockets and removes it when the command ends.
+
 <!-- commits:1.0.0-rc.29 -->
 
-467 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+468 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -85,6 +88,7 @@ The build CLI keeps unrecognized run records during cleanup.
 
 ### 🐛 Bug fixes
 
+- **ci:** give each macOS native target run a private supervisor socket directory ([5ccc479acc](https://github.com/smithersai/smithers/commit/5ccc479acce9f9b2fae1783f7082f60a02abcf62))
 - **build-cli:** preserve unrecognized saved runs during retention cleanup ([98e07ed41d](https://github.com/smithersai/smithers/commit/98e07ed41de42463ea902eec967060d405e93986))
 - **ci:** distinguish unavailable Git evidence from new branches in saved reports ([18f387390a](https://github.com/smithersai/smithers/commit/18f387390a867a48dc5cd8cef50dafc6e7557563))
 - **flow:** keep the cache race explanation with the write guard and preserve the public declaration ([5df98c4152](https://github.com/smithersai/smithers/commit/5df98c41520988ee4375d667d7a504823b2b17a2))
