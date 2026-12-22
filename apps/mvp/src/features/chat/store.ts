@@ -54,6 +54,7 @@ import {
   Composer,
   CONNECTION,
   Connection,
+  type EditAnswer,
   HISTORY,
   History,
   Message,
@@ -211,6 +212,11 @@ export class ChatStore extends Context.Service<
     readonly draftWrites: Map<string, { readonly generation: string | undefined; readonly text: string; readonly persisted: Effect.Effect<void, unknown> }>
     readonly draftRevision: Ref.Ref<number>
     readonly pendingAsks: Ref.Ref<ReadonlyMap<string, Deferred.Deferred<QuestionSubmitted>>>
+    /**
+     * Unsent questions an Edit or a Retry is handling, by id, with what an Edit of it answers. Until it settles, Discard
+     * and Retry leave the question to it and an Edit shares that answer, so the question ends in one place.
+     */
+    readonly unsentClaims: Ref.Ref<ReadonlyMap<string, Deferred.Deferred<EditAnswer["outcome"]>>>
     /** The browser went offline (`true`) or online (`false`). */
     readonly browserOffline: (offline: boolean) => Effect.Effect<void>
     /** Whether the browser says it is online: `isOnline` at boot, then its `online` and `offline` events. */
@@ -618,6 +624,7 @@ const make = Effect.fnUntraced(function* (config: ChatConfig, host: ChatHost) {
     draftWrites: new Map(),
     draftRevision: yield* Ref.make(0),
     pendingAsks: yield* Ref.make<ReadonlyMap<string, Deferred.Deferred<QuestionSubmitted>>>(new Map()),
+    unsentClaims: yield* Ref.make<ReadonlyMap<string, Deferred.Deferred<EditAnswer["outcome"]>>>(new Map()),
     lead: leader.take,
     browserOffline: (offline) =>
       Effect.andThen(SubscriptionRef.set(browserOnline, !offline), update(() => ({ offline }))),

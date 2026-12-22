@@ -334,8 +334,41 @@ const dropUnsent = (id: string, action: "edit" | "discard" | "retry") =>
     yield* Effect.logInfo("unsent question handled").pipe(Effect.annotateLogs({ questionId: id, action }))
   })
 
-/** Keep the unsent row until this device has the replacement, including on a shared branch. */
-export const editUnsent = (id: string) =>
+type UnsentOutcome = EditAnswer["outcome"]
+
+/**
+ * Runs `action`, an Edit's or a Retry's, as the one thing happening to unsent question `id` until it answers: Discard and
+ * Retry leave the question to it, and an Edit answers what it answers (`ChatStore.unsentClaims`). When another action
+ * holds the question, runs `whenHeld` with that action's answer instead.
+ */
+const claimUnsent = (
+  id: string,
+  action: Effect.Effect<UnsentOutcome, never, ChatStore>,
+  whenHeld: (held: Deferred.Deferred<UnsentOutcome>) => Effect.Effect<UnsentOutcome, never, ChatStore>,
+) =>
+  Effect.flatMap(ChatStore, ({ unsentClaims }) => Effect.uninterruptibleMask((restore) => Effect.gen(function* () {
+    const pending = yield* Deferred.make<UnsentOutcome>()
+    const held = yield* Ref.modify(unsentClaims, (claims) => claims.has(id)
+      ? [claims.get(id), claims] as const
+      : [undefined, new Map(claims).set(id, pending)] as const)
+    if (held !== undefined) return yield* restore(whenHeld(held))
+    // Claim and release atomically, so cancellation cannot leave the question held.
+    return yield* restore(action).pipe(Effect.onExit((exit) =>
+      Effect.andThen(Deferred.done(pending, exit), Ref.update(unsentClaims, (claims) => { const next = new Map(claims); next.delete(id); return next }))))
+  })))
+
+/** Discard or Retry found the question held by an Edit or a Retry still under way: it is left to that one. */
+const leftUnsent = (id: string, action: "discard" | "retry") =>
+  Effect.logInfo("unsent question held").pipe(Effect.annotateLogs({ questionId: id, action }))
+
+/**
+ * Edit on an unsent question: its text becomes the draft of the conversation it was asked in. The unsent row stays
+ * until this device has stored that draft, including on a shared branch, and the question is this Edit's meanwhile.
+ */
+export const editUnsent = (id: string): Effect.Effect<UnsentOutcome, never, ChatStore> =>
+  claimUnsent(id, takeBackUnsent(id), (held) => Deferred.await(held)).pipe(Effect.annotateLogs({ feature: "chat" }))
+
+const takeBackUnsent = (id: string) =>
   Effect.gen(function* () {
     const store = yield* ChatStore
     const row = yield* unsentRow(id)
@@ -353,30 +386,45 @@ export const editUnsent = (id: string) =>
     if (store.draftWrites.get(key) === receipt) store.draftWrites.delete(key)
     if (saved._tag === "Failure" || Option.isNone(current) || current.value.generation !== generation) return "failed" as const
     if ((yield* placeNow) === conversationId) {
-      if ((yield* Ref.get(store.draftRevision)) !== revision) return "failed" as const
-      if ((yield* placeRow).shared) yield* setDraft(text)
-      else {
-        yield* mirrorDraft(text, generation)
+      if ((yield* placeRow).shared) {
+        // Others' typing changes a shared prompt but not this device's stored draft: only the revision shows it.
+        if ((yield* Ref.get(store.draftRevision)) !== revision) return "failed" as const
+        yield* setDraft(text)
+      } else {
+        // Typing here would have changed the stored draft's generation. Leaving and coming back during the save shows
+        // this stored draft (`show`), so the composer may have it already.
+        if ((yield* composerNow).generation !== generation) yield* mirrorDraft(text, generation)
         yield* changeComposer((composer) => { composer.saved = true })
       }
       yield* openComposer("button")
     }
     yield* dropUnsent(id, "edit")
     return "edited" as const
-  }).pipe(Effect.annotateLogs({ feature: "chat" }))
+  })
 
-/** Discard on an unsent question: it goes. */
+/** Discard on an unsent question: it goes, unless an Edit or a Retry of it is under way. Never waits. */
 export const discardUnsent = (id: string) =>
   Effect.gen(function* () {
+    const { unsentClaims } = yield* ChatStore
     if (Option.isNone(yield* unsentRow(id))) return
+    if ((yield* Ref.get(unsentClaims)).has(id)) return yield* leftUnsent(id, "discard")
     yield* dropUnsent(id, "discard")
   }).pipe(Effect.annotateLogs({ feature: "chat" }))
 
-/** Retry on a question the outbox couldn't take: the outbox takes it again, under its own ids, where it was. */
+/**
+ * Retry on a question the outbox couldn't take: the outbox takes it again, under its own ids, where it was, unless an
+ * Edit or a Retry of it is under way. An Edit meanwhile answers `sent` once the outbox has it.
+ */
 export const resendUnsent = (id: string) =>
+  claimUnsent(id, resend(id), () => Effect.as(leftUnsent(id, "retry"), "failed" as const)).pipe(
+    Effect.asVoid,
+    Effect.annotateLogs({ feature: "chat" }),
+  )
+
+const resend = (id: string) =>
   Effect.gen(function* () {
     const row = yield* unsentRow(id)
-    if (Option.isNone(row)) return
+    if (Option.isNone(row)) return "not_found" as const
     const { answerId, text, queuedAt, conversationId, homeConversationId, source, data } = row.value
     // The unsent row goes only once the outbox has the question again, so it never vanishes in between: until then
     // it hides the queued row. It is sent to the conversation it was asked in, from the view it was sent from.
@@ -391,8 +439,10 @@ export const resendUnsent = (id: string) =>
       ...(source === undefined ? {} : { source }),
       ...(data === undefined ? {} : { data }),
     }
-    if (yield* admit(again)) yield* dropUnsent(id, "retry")
-  }).pipe(Effect.annotateLogs({ feature: "chat" }))
+    if (!(yield* admit(again))) return "failed" as const
+    yield* dropUnsent(id, "retry")
+    return "sent" as const
+  })
 
 /**
  * Sends every question the outbox couldn't take, in the order asked: what a tab does when it comes to lead the outbox,

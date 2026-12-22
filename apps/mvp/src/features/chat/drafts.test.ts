@@ -5,7 +5,7 @@ import { appLayer, realServices } from "../../boot"
 import { failingWorker, nodeDevice, type NodeDevice } from "../../test/chatApi"
 import { Runs } from "../runs/runs.vibe"
 import { reads } from "../runs/store.vibe"
-import { editUnsent, setDraft } from "./actions"
+import { editUnsent, resendUnadmitted, setDraft } from "./actions"
 import { Chat } from "./chat"
 import { ChatStore } from "./store"
 
@@ -234,4 +234,64 @@ test.each(["navigate", "type"])("an unsent edit waits for storage while I %s", a
   await tab.runtime.dispose()
   const again = await open(host)
   expect(again.composer()).toMatchObject({ draft: action === "navigate" ? "original" : "newer" })
+})
+
+// Coming back shows the edit's stored draft in the composer (`show`) before the device answers. The edit still answers
+// `edited` and removes the row, so the question is never both the draft and unsent.
+test("an unsent edit survives leaving its conversation and coming back during its save", async () => {
+  const host = nodeDevice()
+  const tab = await open(host)
+  const store = await tab.runtime.runPromise(Effect.service(ChatStore))
+  const id = crypto.randomUUID()
+  await tab.runtime.runPromise(store.unsent.insert({
+    id, answerId: crypto.randomUUID(), text: "original", queuedAt: Date.now(), reason: "refused", conversationId: "branch-draft",
+  }).pipe(Effect.flatMap(tx => tx.persisted)))
+  const { entered, release, delayed } = holdDraftReceipt(store)
+  const editing = tab.runtime.runPromise(editUnsent(id).pipe(Effect.provideService(ChatStore, delayed)))
+  try {
+    await tab.runtime.runPromise(Deferred.await(entered))
+    await tab.chat.actions.show(null)
+    await tab.chat.actions.show("branch-draft")
+    expect(tab.composer()).toMatchObject({ draft: "original" })
+  } finally {
+    await tab.runtime.runPromise(Deferred.succeed(release, undefined))
+  }
+  expect(await editing).toBe("edited")
+  expect(tab.composer()).toMatchObject({ open: true, draft: "original", saved: true })
+  await vi.waitFor(() => expect(host.stored("chat-unsent")).toBe(0))
+  await tab.runtime.dispose()
+  const again = await open(host)
+  expect(again.composer()).toMatchObject({ draft: "original" })
+})
+
+// While Edit waits for the device, the row still offers Discard, and a tab that comes to lead sends not-admitted rows
+// again. Either side may win, but the question ends in one place: the composer's stored draft, or discarded, or the
+// outbox. Never the draft and the outbox both, and the edit answers an outcome rather than dying.
+test.each(["discard", "retry"] as const)("an unsent edit and a %s during its save keep the question in one place", async (other) => {
+  const host = nodeDevice()
+  const tab = await open(host)
+  const store = await tab.runtime.runPromise(Effect.service(ChatStore))
+  await tab.runtime.runPromise(store.lead)
+  const id = crypto.randomUUID()
+  await tab.runtime.runPromise(store.unsent.insert({
+    id, answerId: crypto.randomUUID(), text: "original", queuedAt: Date.now(), conversationId: "branch-draft",
+    reason: other === "retry" ? "not_admitted" : "refused",
+  }).pipe(Effect.flatMap(tx => tx.persisted)))
+  const { entered, release, delayed } = holdDraftReceipt(store)
+  const editing = tab.runtime.runPromise(editUnsent(id).pipe(Effect.provideService(ChatStore, delayed)))
+  try {
+    await tab.runtime.runPromise(Deferred.await(entered))
+    if (other === "discard") tab.chat.actions.discardUnsent(id)
+    else await tab.runtime.runPromise(resendUnadmitted)
+  } finally {
+    await tab.runtime.runPromise(Deferred.succeed(release, undefined))
+  }
+  const outcome = await editing
+  const taken = tab.composer()!.draft === "original"
+  expect(outcome === "edited").toBe(taken)
+  if (other === "retry") expect(store.asking.tanstack.get(id) !== undefined).toBe(!taken)
+  await vi.waitFor(() => expect(host.stored("chat-unsent")).toBe(0))
+  await tab.runtime.dispose()
+  const again = await open(host)
+  expect(again.composer()!.draft === "original").toBe(taken)
 })
