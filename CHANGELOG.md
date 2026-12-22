@@ -5,6 +5,10 @@ release (what changed and why it matters, with screenshots and examples), see
 the release notes at
 [smithers.sh/changelogs/1.0.0-rc.0](https://smithers.sh/changelogs/1.0.0-rc.0).
 
+## Unreleased
+
+[Advanced Setup](./.smithers/flows/advanced-setup/README.md) lets you preview, install, verify and remove the Smithers skill and optional session hooks for selected local Claude Code and Codex accounts. Existing installations need no migration.
+
 ## 1.0.0-rc.29 (2026-12-19)
 
 The CLI, workflow libraries and Smithers CI remain on the release candidate

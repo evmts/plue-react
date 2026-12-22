@@ -140,6 +140,8 @@ Smithers is language-agnostic and general-purpose. Alongside the `smithersai/*` 
 
 ## Documentation
 
+[Advanced Setup](./.smithers/flows/advanced-setup/README.md) is an optional workflow for people who want to install the Smithers skill and session hooks in selected Claude Code or Codex profiles. Most users can skip it.
+
 Read the [Smithers documentation](https://smithers.sh/docs/) for tutorials, guides, and the full reference. For the top-level build API, keep the [Smithers API cheat sheet](./packages/smithers/build/targets/docs/reference/cheat-sheet.md) handy: one file of TypeScript examples covering the whole `Smithers.*` surface. Inside this monorepo, browse the [library catalog](./docs/libraries.md), the [applications index](./apps/README.md), and the [ecosystem overview](./docs/architecture/ecosystem.md).
 
 ## Contributing

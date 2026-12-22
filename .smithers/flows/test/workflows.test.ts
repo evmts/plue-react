@@ -1,3 +1,4 @@
+import "./advanced-setup.mjs"
 import * as DurableEngineState from "@smthrs/engine-store/DurableEngineState"
 import { Action, Graph, HumanTask, Interpreter } from "@smthrs/flow"
 import * as DurableDeferred from "@smthrs/flow/DurableDeferred"
