@@ -100,7 +100,7 @@ out of both a committed row and a log line.
 [`@smthrs/flow`](../flow/docs/api.md) is re-exported flat, so all of its namespaces sit at
 the top level: `Action`, `Deadline`, `DurableClock`, `DurableDeferred`,
 `DurableQueue`, `ExternalJob`, `Fault`, `Flow`, `FlowRuntime`, `Graph`,
-`HumanTask`, `Interpreter`, `JournalDecode`, `Poll`, `RetryPolicy`, `RunMetrics`,
+`HumanTask`, `Interpreter`, `JournalDecode`, `Poll`, `RetryPolicy`, `RunMetrics`, `SharedCache`,
 `Sleep`, `SpanFailure`, `Stall`, `StepIdentity`, and `WaitFor`.
 
 `TimeTravel` from [`@smthrs/time-travel`](../time-travel/docs/api.md) is the second flat

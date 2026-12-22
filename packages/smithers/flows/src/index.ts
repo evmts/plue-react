@@ -32,7 +32,7 @@
  * *flat*, so all of its namespaces, `Action`, `Deadline`, `DurableClock`,
  * `DurableDeferred`, `DurableQueue`, `ExternalJob`, `Fault`, `Flow`,
  * `FlowRuntime`, `Graph`, `HumanTask`, `Interpreter`, `JournalDecode`, `Poll`,
- * `RetryPolicy`, `RunMetrics`, `Sleep`, `SpanFailure`, `Stall`, `StepIdentity`,
+ * `RetryPolicy`, `RunMetrics`, `SharedCache`, `Sleep`, `SpanFailure`, `Stall`, `StepIdentity`,
  * and `WaitFor`, sit at the
  * top level beside the infrastructure namespaces. Writing a flow is the point of
  * the library; `Flows.Flow.Flow.make` would be noise. `Interpreter` is part of
@@ -133,6 +133,7 @@ export const namespaces = [
   "RunStore",
   "Runtime",
   "Sandbox",
+  "SharedCache",
   "Sleep",
   "SpanFailure",
   "Stall",

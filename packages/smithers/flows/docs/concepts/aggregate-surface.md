@@ -34,7 +34,7 @@ const { SqlJournal } = JournalPackage
 [`@smthrs/flow`](../../flow/docs/api.md) is the one package re-exported flat. All of its namespaces,
 `Action`, `Deadline`, `DurableClock`, `DurableDeferred`, `DurableQueue`,
 `ExternalJob`, `Fault`, `Flow`, `FlowRuntime`, `Graph`, `HumanTask`,
-`Interpreter`, `JournalDecode`, `Poll`, `RetryPolicy`, `RunMetrics`, `Sleep`,
+`Interpreter`, `JournalDecode`, `Poll`, `RetryPolicy`, `RunMetrics`, `SharedCache`, `Sleep`,
 `SpanFailure`, `Stall`, `StepIdentity`, and `WaitFor`, sit at the top level
 beside the infrastructure namespaces.
 

@@ -112,7 +112,7 @@ answers a completed one from the journal on disk.
 [`@smthrs/flow`](https://github.com/smithersai/smithers/blob/main/packages/smithers/flows/flow/docs/README.md) is re-exported flat, so `Action`,
 `Deadline`, `DurableClock`, `DurableDeferred`, `DurableQueue`, `ExternalJob`,
 `Fault`, `Flow`, `FlowRuntime`, `Graph`, `HumanTask`, `Interpreter`,
-`JournalDecode`, `Poll`, `RetryPolicy`, `RunMetrics`, `Sleep`, `SpanFailure`,
+`JournalDecode`, `Poll`, `RetryPolicy`, `RunMetrics`, `SharedCache`, `Sleep`, `SpanFailure`,
 `Stall`, `StepIdentity`, and `WaitFor` sit at the top level. Writing a flow is the point
 of the library, and `Flows.Flow.Flow.make` would be noise.
 

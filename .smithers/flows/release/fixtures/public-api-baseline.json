@@ -4809,7 +4809,7 @@
       },
       "declarations": {
         "Runtime.d.ts": "9c63ad6662a53b70252bd78b6ef17f6d50213f08bebe8fadc7764fef4d344c28",
-        "index.d.ts": "2d2117d46ee1bf5e193217074c667a5bb2a1b53f6660a75e23a2eb3a4d033668",
+        "index.d.ts": "cddf5dc54d284657ab9dadf9c5757099139c982d17bceb132cf937d9eb784185",
         "internal/RegistryArgs.d.ts": "50a11574418857393368200faca06dfd3f6cf8f85a91faa3cfbe17f34ba1c31d",
         "internal/RuntimeOptions.d.ts": "59e9c674f66aaeea7ea6e0da60e372be5e1ee25a1309e79b2d9da0df87c8f0c4"
       }
