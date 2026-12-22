@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-499 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+501 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -91,6 +91,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **build-cli:** share the takeover clock across both sides of the lease test ([e2c7a23176](https://github.com/smithersai/smithers/commit/e2c7a23176d27fa4acbae760f7d1a0f6806366c1))
 - **ci:** align platform job tests and record reviewed formatter types ([4c47ab4785](https://github.com/smithersai/smithers/commit/4c47ab4785c216333de490487e87d00c5b1f234b))
 - **tui:** preserve scroll keys received with a submission ([cb62c5857c](https://github.com/smithersai/smithers/commit/cb62c5857c2b9c0d7f4ab38996063d3433ddcf07))
 - **observability:** satisfy flow lint on workflow timing arrays ([cb06673aed](https://github.com/smithersai/smithers/commit/cb06673aedc79d144cbb4d97716534c03e6ffa66))
@@ -206,6 +207,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📝 Documentation
 
+- **cli:** sync the API pages and combined reference for environment commands ([7fc24c8a88](https://github.com/smithersai/smithers/commit/7fc24c8a884b275f51802560fa424cce76849c19))
 - **agent:** document launch estimates, schedule monitoring and side questions ([ff62d3efbf](https://github.com/smithersai/smithers/commit/ff62d3efbf28ee65c084dd06f0b2e7328a0622bf))
 - **cli:** document run diagnosis exports and refresh the API baseline ([92af3570df](https://github.com/smithersai/smithers/commit/92af3570df40e558197b344de0ca37920d1df123))
 - **agent:** map the estimation guide and format its CLI integration ([39f62ca404](https://github.com/smithersai/smithers/commit/39f62ca40483721fb85f0c9f9709373c87580d38))
