@@ -273,7 +273,7 @@ describe("shared import closure planning", () => {
 const closure=S.ImportClosure({entries:[S.file("//entry.ts")]})
 const command=S.Shell.Test({shell:"true",data:[closure]})
 export const Package=S.Package({targets:{closure,command}})`,
-      { "entry.ts": 'export { value } from "./leaf.ts"\n', "leaf.ts": "export const value=1\n" }
+      { "entry.ts": "export { value } from \"./leaf.ts\"\n", "leaf.ts": "export const value=1\n" }
     )
     let requests = 0
     const server = createServer((_request, response) => {
