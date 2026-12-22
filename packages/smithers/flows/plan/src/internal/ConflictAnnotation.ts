@@ -94,28 +94,30 @@ const producedPaths = (effects: Plan.NodeEffects): ReadonlyArray<FileSet.Entry> 
 const describe = (entry: FileSet.Entry): string =>
   typeof entry === "string" ? entry : entry._tag === "TreeArtifact" ? entry.path : entry.include.join(",")
 
-/** @private */
+/**
+ * Return the matching declarations on the left, in order and with the
+ * author's original spelling. This applies to writes, reads and generation
+ * fences. The work budget in annotate still charges the full pair cost.
+ *
+ * @private
+ */
 const overlap = (
   left: ReadonlyArray<FileSet.Entry>,
   right: ReadonlyArray<FileSet.Entry>,
   overlaps: typeof FileSet.overlaps
-): ReadonlyArray<string> =>
-  left.flatMap((leftEntry) => right.some((rightEntry) => overlaps(leftEntry, rightEntry)) ? [describe(leftEntry)] : [])
-
-/**
- * The read declarations of one node that a writer's produced set covers. The
- * conflict pass compares write sets against write sets, so this relation is
- * the one it cannot see. Rendered the way {@link overlap} renders a write,
- * because a refusal names them.
- *
- * @private
- */
-const readOverlap = (
-  reads: ReadonlyArray<FileSet.ReadEntry>,
-  produced: ReadonlyArray<FileSet.Entry>,
-  overlaps: typeof FileSet.overlaps
-): ReadonlyArray<string> =>
-  reads.flatMap((entry) => produced.some((output) => overlaps(entry, output)) ? [describe(entry)] : [])
+): ReadonlyArray<string> => {
+  // Literal overlap is equality after folding. Avoid normalizing each path
+  // once per pair. Singletons, globs, trees and injected predicates keep
+  // the direct comparison.
+  if (
+    overlaps === FileSet.overlaps && left.length > 1 && right.length > 1 &&
+    left.every((entry) => typeof entry === "string") && right.every((entry) => typeof entry === "string")
+  ) {
+    const paths = new Set(right.map(FileSet.folded))
+    return left.filter((entry) => paths.has(FileSet.folded(entry)))
+  }
+  return left.flatMap((entry) => right.some((output) => overlaps(entry, output)) ? [describe(entry)] : [])
+}
 
 /**
  * Two passes over the graph.
@@ -366,7 +368,7 @@ export const annotate = (
           work += 32 + (produced === undefined ? 0 : reads.length * produced.length)
           if (work >= nextYield || pairs > 250_000) yield* checkpoint
           if (produced === undefined) continue
-          const paths = readOverlap(reads, produced, analysis.overlaps)
+          const paths = overlap(reads, produced, analysis.overlaps)
           if (paths.length === 0) continue
           // Already ordered, by a material edge, a serialize edge, or a path
           // through either.
@@ -442,7 +444,7 @@ export const writerFences = (nodes: ReadonlyArray<Plan.PlanNode>): ReadonlyMap<s
     for (const index of readers(produced)) {
       const reader = nodes[index]!
       if (reader.generation >= writer.generation) continue
-      if (readOverlap(reads[index]!, produced, FileSet.overlaps).length > 0) waits.push(reader.id)
+      if (overlap(reads[index]!, produced, FileSet.overlaps).length > 0) waits.push(reader.id)
     }
     if (waits.length > 0) fences.set(writer.id, waits)
   }

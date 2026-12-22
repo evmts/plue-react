@@ -128,6 +128,45 @@ describe("compiler file-effect candidates", () => {
     ])
   })
 
+  it("keeps the spelling, order and multiplicity of matching literals across folded aliases", async () => {
+    const left = ["Z", "missing", "cafe\u0301\\x", "Z", "*.ts"]
+    const right = ["CAFÉ/x", "z", "index.ts"]
+    const plan = await Effect.runPromise(withCrypto(compile([
+      draft("first", { writes: left }),
+      draft("second", { writes: right }),
+      draft("reader", { reads: ["other", "café/x"] })
+    ])))
+    expect(plan.nodes[0]!.conflicts[0]!.paths).toEqual(["Z", "cafe\u0301\\x", "Z"])
+    expect(plan.nodes[2]!.dependsOn).toEqual(["first", "second"])
+  })
+
+  it("matches pairwise comparison for multi-path writes, reads and mixed declarations", async () => {
+    const entries = FastCheck.array(
+      FastCheck.constantFrom("a", "A", "b", "c", "x/y", "X\\Y", "é", "e\u0301", "**"),
+      { minLength: 2, maxLength: 12 }
+    )
+    await FastCheck.assert(
+      FastCheck.asyncProperty(entries, entries, entries, async (left, right, reads) => {
+        const nodes = [
+          draft("first", { writes: left }),
+          draft("second", { writes: right }),
+          { ...draft("third"), effects: { writes: ["a", tree("x")], reads: [], boundaryMode: "hard" as const } },
+          draft("last", { writes: ["x/a", "c"] }),
+          draft("reader", { reads })
+        ]
+        const plan = withCrypto(compile(nodes))
+        const expected = await Effect.runPromise(plan.pipe(
+          Effect.provideService(Analysis, {
+            candidates: EffectCandidates.make,
+            overlaps: (a, b) => FileSet.overlaps(a, b)
+          })
+        ))
+        expect(await Effect.runPromise(plan)).toEqual(expected)
+      }),
+      params(80, 20261222)
+    )
+  })
+
   it("compiles 1,000 independent producer/reader pairs with linear exact overlap checks", async () => {
     const nodes = Array.from({ length: 1_000 }, (_, index) => [
       draft(`producer-${index}`, { writes: [`out/${index}.json`] }),

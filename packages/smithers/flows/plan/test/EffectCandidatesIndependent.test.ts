@@ -37,7 +37,8 @@ const compare = async (program: () => ReturnType<typeof Plan.compile>) => {
           return produced.map((_, index) => index)
         }
       },
-      overlaps: FileSet.overlaps
+      // Keep the oracle pairwise even for large, all-literal declarations.
+      overlaps: (left, right) => FileSet.overlaps(left, right)
     }))
   )
   expect(indexes).toBeGreaterThan(0)
