@@ -154,7 +154,7 @@ const VALID_UNITS: ReadonlySet<string> = new Set<Unit>(["turns", "tokens", "wall
 const ESTIMATE_VERSION = "v1"
 
 function buildPrompt(strategies: readonly Strategy[], instruction: string): string {
-  const units: Record<string, string> = {
+  const units: Record<Unit, string> = {
     turns: "Number of agent turn-opened events emitted during the run",
     tokens: "Total tokens consumed (sum of all input and output tokens across all model calls)",
     wall_seconds: "Wall-clock seconds elapsed from start to finish of the run"
@@ -175,7 +175,7 @@ function buildPrompt(strategies: readonly Strategy[], instruction: string): stri
   return JSON.stringify({
     version: ESTIMATE_VERSION,
     instruction,
-    strategies: strategies.map((s) => ({ name: s.name, unit: s.unit, unitDescription: units[s.unit] ?? s.unit })),
+    strategies: strategies.map((s) => ({ name: s.name, unit: s.unit, unitDescription: units[s.unit] })),
     responseSchema: schema
   })
 }
@@ -348,7 +348,7 @@ export function withEstimate<A extends Agent.Service>(agent: A, options: Estimat
             }
             options.store.estimate({ key, status: "available", values })
           } finally {
-            if (timer !== undefined) clearTimeout(timer)
+            clearTimeout(timer)
           }
         }).catch(() => {/* store failures must not affect caller */})
         options.store.track?.(task)
@@ -385,19 +385,16 @@ export function withEstimate<A extends Agent.Service>(agent: A, options: Estimat
                   }
                 } else if (ev._tag === "model-settled") {
                   const usage = ev.usage
-                  if (usage) {
-                    if (usage.totalTokens !== undefined && usage.totalTokens !== null) {
-                      tokensReported = true
-                      totalTokens += usage.totalTokens
-                    } else if (
-                      usage.inputTokens !== undefined && usage.inputTokens !== null &&
-                      usage.outputTokens !== undefined && usage.outputTokens !== null
-                    ) {
-                      tokensReported = true
-                      totalTokens += usage.inputTokens + usage.outputTokens
-                    } else {
-                      tokensIncomplete = true
-                    }
+                  // A missing settlement measurement makes the total unknown for the rest of the run.
+                  const tokens = usage?.totalTokens ??
+                    (usage?.inputTokens != null && usage.outputTokens != null
+                      ? usage.inputTokens + usage.outputTokens
+                      : undefined)
+                  if (tokens === undefined) {
+                    tokensIncomplete = true
+                  } else {
+                    tokensReported = true
+                    totalTokens += tokens
                   }
                   options.store.progress({ key, at: now(), actuals: actuals() })
                 }

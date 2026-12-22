@@ -330,3 +330,106 @@ describe("Estimate", () => {
     expect(store.outcomes[0]!.status).toBe("completed")
   })
 })
+
+describe("estimate boundaries", () => {
+  it("treats partial model usage as unknown even after a measured call", async () => {
+    const events = [
+      { _tag: "turn-opened" },
+      { _tag: "model-settled", usage: { inputTokens: 1, outputTokens: 2 } },
+      { _tag: "model-settled" },
+      { _tag: "model-settled", usage: { totalTokens: 8 } },
+      { _tag: "turn-closed", outcome: "suspended" },
+      { _tag: "suspended" }
+    ]
+    const store = Estimate.createMemoryStore()
+    const { now: _, ...options } = baseEstOpts(store)
+    const opts = makeOpts()
+    const { system: _system, ...withoutSystem } = opts
+    await collect(Estimate.withEstimate(makeAgent(events), options), withoutSystem)
+    await store.drain()
+    expect(store.claims[0]?.context.system).toEqual([])
+    expect(store.progresses.map((row) => row.actuals.tokens)).toEqual([undefined, 3, undefined, undefined])
+    expect(store.outcomes[0]?.status).toBe("stopped")
+    expect(store.outcomes[0]?.actuals.tokens).toBeUndefined()
+  })
+
+  it("rejects an adapter whose model attestation changes before the prediction is consumed", async () => {
+    const store = Estimate.createMemoryStore()
+    let firstRead = true
+    const adapter: SideQuestion.Adapter = {
+      ...makeAdapter(),
+      ask: async () => ({
+        provider: "test",
+        get modelId() {
+          if (!firstRead) return "other-model"
+          firstRead = false
+          return "test-model"
+        },
+        answer: JSON.stringify([{ strategy: "s1", unit: "turns", expected: 5, low: 2, high: 10 }])
+      })
+    }
+    await collect(Estimate.withEstimate(makeAgent(), baseEstOpts(store, adapter)))
+    await store.drain()
+    expect(store.estimates).toMatchObject([{ status: "unavailable", values: [] }])
+  })
+
+  it("keeps an interrupted parent stopped even when a background store write fails", async () => {
+    const store = Estimate.createMemoryStore()
+    const agent: Agent.Service = { run: () => Stream.fromEffect(Effect.interrupt) }
+    const wrapped = Estimate.withEstimate(
+      agent,
+      baseEstOpts({
+        ...store,
+        estimate: () => {
+          throw new Error("unavailable")
+        }
+      })
+    )
+    const result = await Effect.runPromiseExit(Stream.runCollect(erase(wrapped.run(makeOpts()))))
+    await store.drain()
+    expect(result._tag).toBe("Failure")
+    expect(store.outcomes[0]?.status).toBe("stopped")
+  })
+
+  it("ignores invalid claims before dispatch while still delivering parent events", async () => {
+    const store = Estimate.createMemoryStore()
+    const base = baseEstOpts(store)
+    const invalid = [
+      { timeoutMs: 0 },
+      { strategies: [] },
+      { strategies: [{ name: "", unit: "tokens" as const }] },
+      { strategies: [{ name: "duration", unit: "minutes" as Estimate.Unit }] },
+      { identity: () => ({ runId: "r", launchId: "l", attempt: -1 }) }
+    ]
+    for (const config of invalid) {
+      const result = await collect(Estimate.withEstimate(makeAgent(), { ...base, ...config }))
+      expect(Array.from(result)).toHaveLength(3)
+    }
+    expect(store.claims).toEqual([])
+  })
+
+  it("discards the whole prediction when any strategy is missing, duplicated or invalid", async () => {
+    const first = { strategy: "s1", unit: "turns", expected: 5, low: 2, high: 10 }
+    const second = { ...first, strategy: "s2", unit: "tokens" }
+    for (
+      const answer of [
+        "invalid",
+        "{}",
+        "[]",
+        JSON.stringify([first, second]).replace("\"low\":2", "\"low\":1e500"),
+        ...[null, first, { ...second, strategy: "s3" }, { ...second, unit: "turns" }, { ...second, expected: "5" }, {
+          ...second,
+          low: 6
+        }, { ...second, high: 4 }].map((item) => JSON.stringify([first, item]))
+      ]
+    ) {
+      const store = Estimate.createMemoryStore()
+      await collect(Estimate.withEstimate(makeAgent(), {
+        ...baseEstOpts(store, makeAdapter(answer)),
+        strategies: [{ name: "s1", unit: "turns" }, { name: "s2", unit: "tokens" }]
+      }))
+      await store.drain()
+      expect(store.estimates, answer).toMatchObject([{ status: "malformed", values: [] }])
+    }
+  })
+})

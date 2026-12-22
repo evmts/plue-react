@@ -142,7 +142,6 @@ export function prepare(input: PrepareInput): AdapterRequest {
   // Binary search for longest fitting compacted excerpt
   // Use deterministic JSON.stringify({excerpt: head + "…" + tail})
   const makeExcerpt = (len: number): string => {
-    if (len >= innerContextJson.length) return innerContextJson
     const head = Math.ceil(len / 2)
     const tail = len - head
     const headStr = innerContextJson.slice(0, head)
@@ -151,7 +150,8 @@ export function prepare(input: PrepareInput): AdapterRequest {
   }
 
   let lo = 0
-  let hi = innerContextJson.length
+  // The complete request already exceeded the input budget.
+  let hi = innerContextJson.length - 1
   let best = -1
 
   while (lo <= hi) {
