@@ -108,8 +108,8 @@ python3 switch_machines.py unlock --path ~/s/myproject/feature
 
 ## Recovery
 
-- **Receipt**: Each apply writes a receipt to `.git/switch-machines/receipt-<id>.json` recording the bundle ID, thread ID, host, timestamp, and status. Use receipts to identify what was applied.
-- **Stuck lock**: `unlock` removes the cooperative lock. Inspect `git status` and receipts in `.git/switch-machines/` manually before proceeding.
+- **Receipt**: Each apply writes `receipt-<id>.json` under `$(git rev-parse --absolute-git-dir)/switch-machines` recording the bundle ID, thread ID, host, timestamp, and status. Use receipts to identify what was applied.
+- **Stuck lock**: `unlock` removes the cooperative lock. Inspect `git status` and the receipts for this worktree before proceeding.
 - **Failed apply**: A pending receipt is preserved recording what was attempted. No automatic cleanup is performed. Never run a blanket reverse after partial failure — inspect actual state first.
 - **Retry**: Re-running `apply` with the same bundle returns the existing thread ID without reapplying, only when the apply lock is still active.
 - **Manual rollback**: Reverse patches from the receipt: `git apply -R < unstaged-patch`, then `git update-index --refresh && git apply --index -R < staged-patch`. Remove specific untracked files listed in the receipt only after confirming their content matches. Never use wildcard deletion.
@@ -122,7 +122,7 @@ python3 switch_machines.py unlock --path ~/s/myproject/feature
 - Tools and system items in chat are excluded (not transferred), not rejected; non-text user content items (images, etc.) are refused
 - No `git clean`, `git reset`, `git checkout`, or `--force`
 - `--output` is required and validated to be outside the worktree
-- Bundle stored at 0600 permissions; state kept outside worktree in `.git/switch-machines/`
+- Bundles use mode 0600. The state directory is `$(git rev-parse --absolute-git-dir)/switch-machines`, including in linked worktrees.
 - `fcntl.flock` per git directory prevents concurrent operations
 - Pending lock and receipt persisted before any mutation
 - Untracked files are never removed without first confirming content matches the bundle

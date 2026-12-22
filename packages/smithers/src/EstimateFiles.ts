@@ -20,32 +20,37 @@ import {
   writeFileSync
 } from "node:fs"
 import { dirname, join } from "node:path"
+import * as CliError from "./CliError.ts"
+
+const unsafeStore = (message: string) =>
+  new CliError.Refused({ fault: "policy", code: "unsafe_estimate_store", message })
+
+const invalidRecord = (message: string) =>
+  new CliError.Refused({ fault: "user", code: "invalid_estimate_record", message })
 
 const keyId = (key: Estimate.EstimateKey): string =>
   createHash("sha256")
     .update(JSON.stringify([key.runId, key.launchId, key.attempt]))
     .digest("hex")
 
+const verifyOwner = (owner: number): void => {
+  const uid = process.getuid?.()
+  if (uid === undefined) throw unsafeStore("Use a system that can verify the estimate store owner's user ID.")
+  if (owner !== uid) throw unsafeStore("Use an estimate directory and records owned by the current user.")
+}
+
 const verifyDir = (dir: string): void => {
   const s = lstatSync(dir)
-  if (s.isSymbolicLink()) throw new Error("Directory is a symlink")
-  if (!s.isDirectory()) throw new Error("Not a directory")
-  const mode = s.mode & 0o777
-  if (mode !== 0o700) throw new Error(`Directory permissions too open: ${mode.toString(8)}`)
-  const uid = process.getuid?.()
-  if (uid === undefined) throw new Error("Cannot determine uid")
-  if (s.uid !== uid) throw new Error("Directory not owned by current user")
+  if (!s.isDirectory()) throw unsafeStore("Select an estimate directory without using a symbolic link.")
+  if ((s.mode & 0o777) !== 0o700) throw unsafeStore("Set the estimate directory permissions to 0700.")
+  verifyOwner(s.uid)
 }
 
 const verifySafeFile = (path: string): void => {
   const s = lstatSync(path)
-  if (s.isSymbolicLink()) throw new Error("File is a symlink")
-  if (!s.isFile()) throw new Error("Not a regular file")
-  const mode = s.mode & 0o777
-  if ((mode & 0o077) !== 0) throw new Error("File permissions too open")
-  const uid = process.getuid?.()
-  if (uid === undefined) throw new Error("Cannot determine uid")
-  if (s.uid !== uid) throw new Error("File not owned by current user")
+  if (!s.isFile()) throw unsafeStore("Use regular files for estimate records. Symbolic links are unsupported.")
+  if ((s.mode & 0o077) !== 0) throw unsafeStore("Remove group and other permissions from the estimate records.")
+  verifyOwner(s.uid)
 }
 
 const readSafe = (path: string): string | undefined => {
@@ -181,13 +186,13 @@ export const readAll = (directory: string): Array<{
     try {
       parsed = JSON.parse(raw)
     } catch {
-      throw new Error(`Malformed JSON in ${f}`)
+      throw invalidRecord(`Repair the malformed JSON in ${f}.`)
     }
     if (parsed === null || typeof parsed !== "object" || !("key" in parsed)) {
-      throw new Error(`Missing key in ${f}`)
+      throw invalidRecord(`Restore the missing launch key in ${f}.`)
     }
     if (!validateRecordKey(parsed as { readonly key: Estimate.EstimateKey }, id)) {
-      throw new Error(`Mismatched key in ${f}`)
+      throw invalidRecord(`Correct the mismatched launch key in ${f}.`)
     }
     const g = groups.get(id)!
     if (kind === "claim") g.claim = parsed as Estimate.ClaimInput

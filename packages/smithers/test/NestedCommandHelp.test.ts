@@ -35,6 +35,8 @@ describe("supported nested command help", () => {
         "devtools",
         "logs",
         "monitor",
+        "estimates",
+        "why",
         "output",
         "pause",
         "cancel",
@@ -68,6 +70,8 @@ describe("supported nested command help", () => {
 
   it.each([
     "runs list",
+    "runs estimates",
+    "runs why",
     "runs signal",
     "runs logs",
     "runs resume",

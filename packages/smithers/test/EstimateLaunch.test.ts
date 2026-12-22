@@ -1,6 +1,6 @@
 import { Effect, Stream } from "effect"
 import { Cli } from "incur"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
@@ -16,6 +16,76 @@ describe("EstimateLaunch integration", () => {
     try {
       rmSync(dir, { recursive: true, force: true })
     } catch {}
+  })
+
+  const report = async (...args: Array<string>) => {
+    let output = "", code = 0
+    await appendEstimates(Cli.create("runs"), {}).serve(["estimates", ...args, "--json"], {
+      env: {},
+      stdout: (text) => {
+        output += text
+      },
+      exit: (value) => {
+        code = value
+      }
+    })
+    return { output, code }
+  }
+
+  it("identifies the two sources and exits with a usage error when neither is supplied", async () => {
+    const { code, output } = await report()
+    expect(code).toBe(2)
+    expect(output).toContain("missing_estimate_source")
+    expect(output).toContain("--directory")
+    expect(output).toContain("--schedule")
+  })
+
+  it("keeps private paths and schedule contents out of read errors", async () => {
+    dir = mkdtempSync(join(tmpdir(), "est-launch-"))
+    const path = join(dir, "private-project")
+    const missing = await report("--directory", path)
+    expect(missing.code).toBe(1)
+    expect(missing.output).toContain("unreadable_estimate_store")
+    expect(missing.output).not.toContain(path)
+    for (const raw of ["private-project", "[{\"id\":\"private-project\",\"expectedAt\":1,\"graceMs\":-1}]"]) {
+      writeFileSync(path, raw)
+      const { code, output } = await report("--schedule", path)
+      expect(code).toBe(1)
+      expect(output).toContain("invalid_estimate_schedule")
+      expect(output).not.toContain("private-project")
+    }
+  })
+
+  it.skipIf(!process.getuid)("refuses unsafe local files and explains how to repair damaged records", async () => {
+    dir = mkdtempSync(join(tmpdir(), "est-launch-"))
+    const read = () => report("--directory", dir)
+    chmodSync(dir, 0o755)
+    const open = await read()
+    expect(open.code).toBe(1)
+    expect(open.output).toContain("unsafe_estimate_store")
+    expect(open.output).toContain("0700")
+    chmodSync(dir, 0o700)
+    const record = join(dir, "a".repeat(64) + ".claim.json")
+    symlinkSync(dir, record)
+    expect((await read()).output).toContain("unsafe_estimate_store")
+    rmSync(record)
+    writeFileSync(record, "private-project")
+    chmodSync(record, 0o644)
+    expect((await read()).output).toContain("unsafe_estimate_store")
+    chmodSync(record, 0o600)
+    for (
+      const raw of [
+        "private-project",
+        "{}",
+        "{\"key\":{\"runId\":\"private-project\",\"launchId\":\"l\",\"attempt\":1}}"
+      ]
+    ) {
+      writeFileSync(record, raw)
+      const { code, output } = await read()
+      expect(code).toBe(1)
+      expect(output).toContain("invalid_estimate_record")
+      expect(output).not.toContain("private-project")
+    }
   })
 
   it("full lifecycle: estimate, CLI projection, outcome", async () => {

@@ -7,6 +7,7 @@
 import { project, schedule, type ScheduleObservation } from "@smthrs/agent/EstimateMonitor"
 import { type Cli, z } from "incur"
 import { readFileSync } from "node:fs"
+import * as CliError from "../CliError.ts"
 import * as EstimateFiles from "../EstimateFiles.ts"
 
 const ScheduleObservationSchema = z.array(z.object({
@@ -39,20 +40,40 @@ export const appendEstimates = (cli: Cli.Cli, _config: unknown): Cli.Cli =>
       const schedulePath = c.options.schedule
 
       if (dir === undefined && schedulePath === undefined) {
-        throw new Error("At least one of --directory or --schedule must be provided")
+        return c.error({
+          code: "missing_estimate_source",
+          message: "Provide --directory for local estimates, --schedule for schedule observations, or both.",
+          exitCode: 2
+        })
       }
 
       const now = Date.now()
       const result: Record<string, unknown> = {}
 
       if (dir !== undefined) {
-        const entries = EstimateFiles.readAll(dir)
-        result.progress = project(entries, now)
+        try {
+          result.progress = project(EstimateFiles.readAll(dir), now)
+        } catch (error) {
+          if (error instanceof CliError.Refused) return c.error({ code: error.code, message: error.message })
+          return c.error({
+            code: "unreadable_estimate_store",
+            message: "Check that --directory points to a readable estimate store with valid records."
+          })
+        }
       }
 
       if (schedulePath !== undefined) {
-        const raw: unknown = JSON.parse(readFileSync(schedulePath, "utf-8"))
-        const observations = ScheduleObservationSchema.parse(raw) as ReadonlyArray<ScheduleObservation>
+        let observations: ReadonlyArray<ScheduleObservation>
+        try {
+          const raw: unknown = JSON.parse(readFileSync(schedulePath, "utf-8"))
+          observations = ScheduleObservationSchema.parse(raw)
+        } catch {
+          return c.error({
+            code: "invalid_estimate_schedule",
+            message:
+              "Use a readable --schedule JSON array with id, expectedAt and non-negative graceMs for each observation."
+          })
+        }
         result.schedule = schedule(observations, now)
       }
 
