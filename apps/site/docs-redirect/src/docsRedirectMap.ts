@@ -60,6 +60,7 @@ export const DOCS_PAGES: ReadonlyMap<string, ReadonlyMap<string, string>> = new 
     ["/concepts/engine-port/", "https://github.com/smithersai/smithers/blob/main/packages/smithers/agent/docs/concepts/engine-port.md"],
     ["/concepts/policies/", "https://github.com/smithersai/smithers/blob/main/packages/smithers/agent/docs/concepts/policies.md"],
     ["/concepts/seats/", "https://github.com/smithersai/smithers/blob/main/packages/smithers/agent/docs/concepts/seats.md"],
+    ["/estimation/", "https://github.com/smithersai/smithers/blob/main/packages/smithers/agent/docs/estimation.md"],
     ["/guides/capabilities/", "https://github.com/smithersai/smithers/blob/main/packages/smithers/agent/docs/guides/capabilities.md"],
     ["/guides/control-plane-runs/", "https://github.com/smithersai/smithers/blob/main/packages/smithers/agent/docs/guides/control-plane-runs.md"],
     ["/guides/durable-model-call/", "https://github.com/smithersai/smithers/blob/main/packages/smithers/agent/docs/guides/durable-model-call.md"],

@@ -25,18 +25,18 @@ Use an owner-only local directory created with `mkdir -m 700 estimates`. Substit
 
 The estimation system tracks three units of resource consumption.
 
-| Unit | How it is measured | Notes |
-|---|---|---|
-| `turns` | Count of turn-opened events | Each new turn increments the counter by one |
-| `tokens` | Sum of `usage.totalTokens` for model settlements, falling back to `inputTokens + outputTokens` | Unknown if any settlement lacks both measures or no usage was reported |
-| `wall_seconds` | Seconds since the launch claim, including waits | Stops at the terminal record |
+| Unit           | How it is measured                                                                             | Notes                                                                  |
+| -------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `turns`        | Count of turn-opened events                                                                    | Each new turn increments the counter by one                            |
+| `tokens`       | Sum of `usage.totalTokens` for model settlements, falling back to `inputTokens + outputTokens` | Unknown if any settlement lacks both measures or no usage was reported |
+| `wall_seconds` | Seconds since the launch claim, including waits                                                | Stops at the terminal record                                           |
 
 Each strategy reports an expected value and optimistic and pessimistic bounds. Consumption above the expected value counts as an overrun. Below that threshold, consumption above 80% of the high bound gives a warning. Missing measurements have unknown risk. Check `estimateStatus` to distinguish a pending estimate from a failed or unavailable one.
 
 ## Wrapping an Agent
 
 ```ts
-import { Estimate, SideQuestion, type Agent } from "@smthrs/agent"
+import { type Agent, Estimate, SideQuestion } from "@smthrs/agent"
 import * as Files from "@smthrs/cli/EstimateFiles"
 
 function wrap(
@@ -44,7 +44,7 @@ function wrap(
   adapter: SideQuestion.Adapter,
   identity: Estimate.EstimateOptions["identity"],
   history: Estimate.EstimateOptions["history"],
-  directory: string,
+  directory: string
 ) {
   const store = Files.make(directory)
   return {
@@ -56,9 +56,9 @@ function wrap(
       version: "1",
       instruction: "Estimate remaining resource consumption for this task",
       timeoutMs: 30000,
-      strategies: [{ name: "time", unit: "wall_seconds" }],
+      strategies: [{ name: "time", unit: "wall_seconds" }]
     }),
-    store,
+    store
   }
 }
 ```
@@ -94,13 +94,13 @@ pnpm exec vitest run test/EstimateBacktest.test.ts --coverage.enabled=false --ma
 Run variants on the same held-out launch inputs. Predictors receive a frozen copy without the launch key or outcome. Keep prediction local unless you have explicit permission to send replay data. The example uses a constant 45-second predictor and a 120-second budget.
 
 ```ts
-import * as EstimateBacktest from "@smthrs/evals/EstimateBacktest"
 import * as Files from "@smthrs/cli/EstimateFiles"
+import * as EstimateBacktest from "@smthrs/evals/EstimateBacktest"
 import { Effect } from "effect"
 
 const rows = Files.readAll("./estimates")
-const inputs = rows.map(row => row.claim)
-const outcomes = rows.flatMap(row => row.outcome ? [row.outcome] : [])
+const inputs = rows.map((row) => row.claim)
+const outcomes = rows.flatMap((row) => row.outcome ? [row.outcome] : [])
 
 if (inputs.length === 0) {
   console.log("No inputs found, skipping eval")
