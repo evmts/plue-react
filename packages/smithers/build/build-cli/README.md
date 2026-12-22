@@ -81,12 +81,13 @@ Run `pnpm install` at the workspace root first; the catalog test loads all works
 
 Run `pnpm run check`, `pnpm run test --run`, and `pnpm run coverage --run`
 under a supported Node version. The suite runs two Vitest workers by default.
-Append `--fsModuleCache` to reuse transforms between runs. Coverage floors
-remain enabled at the measured baseline: statements `95.57%`, branches `91.16%`,
-functions `96.61%`, and lines `96.84%`. The conformance gate prevents a lower
-floor or weaker file override; add behavioral cases and raise these floors
-toward `100%`. Late stamp resolution (`src/StampExec.ts`) requires `100%`
-for every metric. Execution tests start real child CLIs and create temporary
+The Smithers `test` target stops scheduling tests after the first failure.
+Tests already running can finish. To see all failures, run `pnpm run test --run`
+directly in this package. Append `--fsModuleCache` to reuse transforms between
+runs. Passing still requires the full suite and 100% statement, branch,
+function and line coverage.
+
+Execution tests start real child CLIs and create temporary
 repositories outside this checkout, so cold process startup is part of their
 wall-clock cost. Linux execution fixtures also require `bubblewrap` on PATH.
 Install the pinned Rust toolchain for native executable fixtures.

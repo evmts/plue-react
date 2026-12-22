@@ -36,6 +36,23 @@ const browserProbes = new Map([
   ["//packages/smithers/ui/terminal-frame:browserProbes", "terminal-frame.browser.test.ts"]
 ])
 
+test("build CLI stops at the first failure without disabling coverage or changing the observer suite", async () => {
+  const index = await packageIndex()
+  const args = (name) => {
+    const label = "//packages/smithers/build/build-cli:" + name
+    const declaration = index.targets().find((target) => target.label === label)
+    assert.ok(declaration, label)
+    const runner = runnerFor(Target.metadata(declaration.target), index.workspace, "test")
+    return runner.slice(runner.indexOf("vitest"))
+  }
+  assert.deepEqual(args("test"), [
+    "vitest", "run", "--config", "vitest.config.ts", "--environment", "node", "--bail=1"
+  ])
+  assert.deepEqual(args("testObserve"), [
+    "vitest", "run", "--config", "vitest.observe.config.ts", "--environment", "node", "--coverage.enabled=false"
+  ])
+})
+
 test("terminal unit tests select their directory rather than matching browser test filenames", async () => {
   const index = await packageIndex()
   const declaration = index.targets().find((target) =>

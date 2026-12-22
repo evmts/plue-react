@@ -138,6 +138,9 @@ const test = Smithers.Vitest({
   // suites that record steps end to end with smthrs-observe.
   env: { SMTHRS_OBSERVE_WITH: "strace" },
   passWithNoTests: false,
+  // A failure attributed to installed-tree protection can trigger a retry.
+  // Stop a failing suite early on either attempt. A pass still needs every file.
+  bail: 1,
   // One unit per test file: `smithers-build units` reruns only the files a
   // change reaches. See docs/concepts/test-units.md in @smthrs/build.
   units: "file",

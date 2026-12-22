@@ -10,6 +10,7 @@ import * as Cargo from "@smthrs/targets/Cargo"
 import * as NodeBinary from "@smthrs/targets/NodeBinary"
 import * as NodeTest from "@smthrs/targets/NodeTest"
 import * as PackageManager from "@smthrs/targets/PackageManager"
+import * as Vitest from "@smthrs/targets/Vitest"
 import { parseWorkflow } from "../../../.smithers/flows/release/release-rehearsal.mjs"
 import { isMain, repoRoot } from "../scripts/workspace-packages.mjs"
 import { createPlanner, plannerEnvironment, plannerHasCredentials } from "./ci-planner.mjs"
@@ -157,15 +158,7 @@ export function runnerFor(metadata, workspace, verb) {
   if (metadata.target === "Vitest") {
     return PackageManager.exec(
       PackageManager.under(attrs.packageManager ?? workspace.packageManager, attrs.runtime),
-      [
-        "vitest",
-        "run",
-        ...(attrs.config === null ? [] : ["--config", attrs.config.path]),
-        "--environment",
-        attrs.environment,
-        ...(attrs.coverage ? [] : ["--coverage.enabled=false"]),
-        ...(attrs.passWithNoTests ? ["--passWithNoTests"] : [])
-      ]
+      ["vitest", ...Vitest.runArguments(attrs)]
     )
   }
   if (attrs.shell !== undefined) return ["/bin/sh", "-c", attrs.shell]

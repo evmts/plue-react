@@ -94,11 +94,9 @@ contains negative compilation tests for invalid rule/lane, command,
 output, service, and execution-policy combinations.
 
 The aggregate coverage gate includes every implementation file, including the
-extracted planner, runner, policy, and native rule modules. Its measured floors
-are statements `95.57%`, branches `91.16%`, functions `96.61%`, and lines
-`96.84%`, with no weaker file overrides. Conformance checks prevent the floors
-from falling. Add behavioral cases and raise the floors toward `100%`; moving
-code does not remove it from the gate.
+extracted planner, runner, policy, and native rule modules. The [Vitest configuration](../../vitest.config.ts)
+requires 100% statements, branches, functions and lines across `src/**`.
+A failed target can stop early. A passing run still meets all four thresholds.
 
 ## Current scheduler and dispatch owners
 
