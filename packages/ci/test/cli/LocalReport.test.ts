@@ -131,8 +131,8 @@ describe("LocalReport redaction, decoding, and rendering", () => {
     expect(decoded.targets[2]!.error).not.toContain("secret_value_xyz")
     expect(decoded.failures[0]!.error).toBe("Target failed.")
 
-    // Branch null and undefined coverage
-    const unborn = decodeLocalReport(JSON.stringify({
+    // An old report with no Git context cannot establish an unborn branch.
+    const unknown = decodeLocalReport(JSON.stringify({
       ...rawReport,
       ok: true,
       workspace: { name: "demo", commit: null, branch: null },
@@ -140,10 +140,10 @@ describe("LocalReport redaction, decoding, and rendering", () => {
       targets: [],
       failures: []
     }))!
-    expect(unborn.workspace.branch).toBeNull()
-    expect(localRunReason(unborn)).toBeNull()
-    expect(renderLocalReport(unborn)).toContain("commit: unborn")
-    expect(renderLocalReport(unborn)).toContain("passed")
+    expect(unknown.workspace.branch).toBeNull()
+    expect(localRunReason(unknown)).toBeNull()
+    expect(renderLocalReport(unknown)).toContain("commit: unknown")
+    expect(renderLocalReport(unknown)).toContain("passed")
 
     // Long and empty failure reasons + rendered output
     const longFail = decodeLocalReport(JSON.stringify({
@@ -177,6 +177,89 @@ describe("LocalReport redaction, decoding, and rendering", () => {
 })
 
 describe("Saved.ts and SavedProgram.vibe local CI & foreground replay integration", () => {
+  it("keeps unavailable Git evidence unknown across report, status and list", async () => {
+    const { root, env, home } = makeEnv()
+    git(root, "init", "--quiet", "--initial-branch=main")
+    commit(root, "first", { "a.txt": "hello" })
+    const id = saveLocalRunReport(root, { ...env, PATH: home }, {
+      runner: "build-cli",
+      command: "ci",
+      ok: true,
+      startedAt: 100,
+      finishedAt: 200,
+      targets: []
+    })!
+    expect(id).toMatch(/^[a-f0-9]{32}$/)
+    for (const args of [["status", id], ["report", id], ["report", "list"]]) {
+      const result = await runSavedController(args, root, env)
+      expect(result.code).toBe(0)
+      expect(result.out).toContain("unknown")
+      expect(result.out).not.toContain("unborn")
+    }
+    const status = await runSavedController(["status", id, "--json"], root, env)
+    expect(JSON.parse(status.out)).toMatchObject({ head: null, branch: null, dirty: null })
+    const report = await runSavedController(["report", id, "--json"], root, env)
+    const { workspace } = JSON.parse(report.out)
+    expect(workspace).toMatchObject({ commit: null, branch: null })
+    expect(workspace).not.toHaveProperty("dirty")
+  })
+
+  it.skipIf(process.platform === "win32")("does not infer a revision from incomplete Git output", async () => {
+    const { root, home, env } = makeEnv()
+    git(root, "init", "--quiet", "--initial-branch=main")
+    for (const output of ["# branch.head main", "# branch.oid (initial)", "# branch.oid invalid\n# branch.head main"]) {
+      writeFileSync(join(home, "git"), `#!/bin/sh\necho '${output}'\n`, { mode: 0o700 })
+      const id = saveLocalRunReport(root, { ...env, PATH: home }, {
+        runner: "smithers-ci",
+        command: "check",
+        startedAt: 100,
+        finishedAt: 200,
+        ok: true,
+        targets: []
+      })!
+      const status = await runSavedController(["status", id, "--json"], root, env)
+      expect(JSON.parse(status.out)).toMatchObject({ head: null, branch: null, dirty: null })
+    }
+  })
+
+  it("keeps a supplied commit without inferring the branch or a clean tree", async () => {
+    const { root, env } = makeEnv()
+    git(root, "init", "--quiet", "--initial-branch=main")
+    const revision = "b".repeat(40)
+    const id = saveLocalRunReport(root, env, {
+      runner: "smithers-ci",
+      command: "check",
+      startedAt: 100,
+      finishedAt: 200,
+      ok: true,
+      head: revision,
+      targets: []
+    })!
+    const status = await runSavedController(["status", id, "--json"], root, env)
+    expect(JSON.parse(status.out)).toMatchObject({ head: revision, branch: null, dirty: null })
+  })
+
+  it("reports a detached, dirty checkout despite inherited Git paths", async () => {
+    const { root, env, home } = makeEnv()
+    git(root, "init", "--quiet", "--initial-branch=main")
+    commit(root, "first", { "a.txt": "hello" })
+    const revision = head(root)
+    git(root, "checkout", "--quiet", "--detach")
+    writeFileSync(join(root, "a.txt"), "changed")
+    const id = saveLocalRunReport(root, { ...env, GIT_DIR: join(home, "other"), GIT_WORK_TREE: home }, {
+      runner: "build-cli",
+      command: "ci",
+      ok: true,
+      startedAt: 100,
+      finishedAt: 200,
+      targets: []
+    })!
+    const status = await runSavedController(["status", id, "--json"], root, env)
+    expect(JSON.parse(status.out)).toMatchObject({ head: revision, branch: null, dirty: true })
+    const report = await runSavedController(["report", id], root, env)
+    expect(report.out).toContain(revision.slice(0, 12) + " (dirty)")
+  })
+
   it("saves detached HEAD failures without inventing a branch or exit code", async () => {
     const { root, env } = makeEnv()
     git(root, "init", "--quiet", "--initial-branch=main")
@@ -324,6 +407,8 @@ describe("Saved.ts and SavedProgram.vibe local CI & foreground replay integratio
       startedAt: 300,
       finishedAt: 360,
       head: "not-valid-sha",
+      branch: "main",
+      dirty: false,
       targets: [
         { label: "//:fail", status: "failed", durationMs: 30, exitCode: 1, error: "lint error", fix: "fix it" },
         { label: "//:skip", status: "skipped", durationMs: 0, blockedBy: "//:fail" },
@@ -403,6 +488,8 @@ describe("Saved.ts and SavedProgram.vibe local CI & foreground replay integratio
 
     const reportFailHuman = await runSavedController(["report", failId], root, env)
     expect(reportFailHuman.code).toBe(1)
+    expect(reportFailHuman.out).toContain("commit: unknown")
+    expect(reportFailHuman.out).not.toContain("unborn")
     expect(reportFailHuman.out).toContain("lint error")
     expect(reportFailHuman.out).toContain("fix: fix it")
 

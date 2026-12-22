@@ -348,6 +348,25 @@ export const localRunReason = (report: LocalRunReport): string | null => {
 }
 
 /**
+ * A missing revision alone cannot distinguish a new branch from a failed
+ * Git read. Keep reports from older writers with missing context unknown.
+ *
+ * @throws {never}
+ *
+ * @category formatting
+ * @since 1.0.0
+ */
+export const localRevision = (
+  commit: string | null,
+  branch: string | null | undefined,
+  dirty: boolean | null | undefined,
+  length: number
+): string => {
+  if (commit !== null) return commit.slice(0, length)
+  return branch && dirty != null ? "unborn" : "unknown"
+}
+
+/**
  * Render a local CI run report as readable plain text.
  *
  * @throws {never}
@@ -355,10 +374,10 @@ export const localRunReason = (report: LocalRunReport): string | null => {
  * @since 1.0.0
  */
 export const renderLocalReport = (report: LocalRunReport): string => {
-  const commit = report.workspace.commit === null ? "unborn" : report.workspace.commit.slice(0, 12)
-  const branch = report.workspace.branch
-    ? ` (${report.workspace.branch}${report.workspace.dirty ? ", dirty" : ""})`
-    : ""
+  const { workspace } = report
+  const commit = localRevision(workspace.commit, workspace.branch, workspace.dirty, 12)
+  const details = [workspace.branch, workspace.dirty ? "dirty" : null].filter(Boolean).join(", ")
+  const branch = details ? ` (${details})` : ""
   const summary = [
     `${report.runner} ${report.command} · ${report.ok ? "passed" : "failed"} · ${Math.round(report.durationMs)}ms`,
     `workspace: ${report.workspace.name} · commit: ${commit}${branch}`,

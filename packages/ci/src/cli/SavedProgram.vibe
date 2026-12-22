@@ -6,7 +6,7 @@
  */
 
 import * as NodePath from "@effect/platform-node/NodePath"
-import { decodeLocalPlan, decodeLocalReport, localRunReason, renderLocalReport } from "./LocalReport.ts"
+import { decodeLocalPlan, decodeLocalReport, localRevision, localRunReason, renderLocalReport } from "./LocalReport.ts"
 import type { SavedHost } from "./Saved.ts"
 import type { execute } from "./SavedFlow.vibe"
 import { type Environment, split } from "./Restart.ts"
@@ -364,7 +364,7 @@ effect function show(record: Status, json: boolean) {
   else if ("kind" in record) {
     try Console.log([
       record.id, "ci", record.runner + " " + record.command, record.state,
-      record.head === null ? "unborn" : record.head.slice(0, 8),
+      localRevision(record.head, record.branch, record.dirty, 8),
       record.counts.hit + " hit, " + record.counts.ran + " ran, " + record.counts.failed + " failed",
       Math.round(record.elapsedMs / 1000) + "s"
     ].join(" · "))

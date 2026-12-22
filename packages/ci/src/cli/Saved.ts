@@ -250,28 +250,47 @@ const saveText = (file: string, bytes: string) => {
   renameSync(part, file)
 }
 
-const gitLine = (cwd: string, env: Environment, args: ReadonlyArray<string>): string | undefined => {
-  try {
-    return execFileSync("git", gitArguments(["--no-optional-locks", ...args]), {
-      cwd,
-      env,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-      timeout: 5000,
-      killSignal: "SIGKILL"
-    }).trim()
-  } catch {
-    return undefined
-  }
-}
+// Read the checkout once. A missing Git executable or a failed status is
+// neither a clean working tree nor proof that the branch has no commits.
+const unknownGit = { head: null, branch: null, dirty: undefined }
 
 const gitContext = (root: string, env: Environment) => {
-  const rawHead = gitLine(root, env, ["rev-parse", "--verify", "HEAD^{commit}"])
-  const head = rawHead !== undefined && commitPattern.test(rawHead) ? rawHead : null
-  const rawBranch = gitLine(root, env, ["symbolic-ref", "--short", "HEAD"])
-  const branch = rawBranch || null
-  const status = gitLine(root, env, ["status", "--porcelain"])
-  return { head, branch, dirty: status !== undefined && status.length > 0 }
+  try {
+    const status = execFileSync(
+      "git",
+      gitArguments([
+        "--no-optional-locks",
+        "status",
+        "--porcelain=v2",
+        "--branch",
+        "--no-ahead-behind"
+      ]),
+      {
+        cwd: root,
+        env: {
+          ...env,
+          GIT_DIR: join(root, ".git"),
+          GIT_WORK_TREE: root,
+          GIT_COMMON_DIR: undefined,
+          GIT_INDEX_FILE: undefined
+        },
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+        timeout: 5000,
+        killSignal: "SIGKILL"
+      }
+    )
+    const oid = /^# branch\.oid (.+)$/m.exec(status)?.[1]
+    const ref = /^# branch\.head (.+)$/m.exec(status)?.[1]
+    if (!oid || !ref || (oid !== "(initial)" && !commitPattern.test(oid))) return unknownGit
+    return {
+      head: oid === "(initial)" ? null : oid,
+      branch: ref === "(detached)" ? null : ref,
+      dirty: status.split(/\r?\n/).some((line) => line !== "" && !line.startsWith("# "))
+    }
+  } catch {
+    return unknownGit
+  }
 }
 
 const countsOf = (targets: ReadonlyArray<LocalRunTarget>): LocalRunCounts => {
@@ -368,11 +387,11 @@ export function saveLocalRunReport(
     const root = realpathSync(checkoutOf(cwd))
     if (!existsSync(join(root, ".git"))) return undefined
     const base = store(root, env, true)
-    const context = input.head === undefined ? gitContext(root, env) : {
-      head: input.head !== null && commitPattern.test(input.head) ? input.head : null,
-      branch: input.branch ?? null,
-      dirty: input.dirty ?? false
-    }
+    const context = input.head === undefined
+      ? gitContext(root, env)
+      : input.head !== null && !commitPattern.test(input.head)
+      ? unknownGit
+      : { head: input.head, branch: input.branch ?? null, dirty: input.dirty }
     const id = randomUUID().replaceAll("-", "")
     const startedAt = Math.max(0, Math.round(input.startedAt))
     const finishedAt = Math.max(startedAt, Math.round(input.finishedAt))
@@ -414,7 +433,7 @@ export function saveLocalRunReport(
       schema: 1,
       head: context.head,
       branch: context.branch,
-      dirty: context.dirty,
+      ...(context.dirty === undefined ? {} : { dirty: context.dirty }),
       workspace: workspaceName,
       runner: input.runner,
       command: redactLocalText(input.command, env),
@@ -434,7 +453,7 @@ export function saveLocalRunReport(
         name: workspaceName,
         commit: context.head,
         branch: context.branch,
-        dirty: context.dirty
+        ...(context.dirty === undefined ? {} : { dirty: context.dirty })
       },
       counts: countsOf(input.targets),
       targets,

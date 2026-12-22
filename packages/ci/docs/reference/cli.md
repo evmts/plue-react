@@ -116,6 +116,17 @@ URL you gave `apply`: the workflow holds that URL, so the files differ without
 it. The workflow `apply` writes runs this check as its first step; see
 [When your repository changes](../getting-started/quickstart.md#when-your-repository-changes).
 
+## Saved local runs
+
+Use `smithers-ci report list` to find a run ID, `smithers-ci status <id>` for its summary and
+`smithers-ci report <id>` for target results. The read-only MCP server exposes the same records
+through `status({id})` and `report({id})`.
+
+A new branch with no commits shows `unborn`. If Git was unavailable or the saved evidence is
+incomplete, the revision shows `unknown`. In JSON, a null commit alone does not identify an
+unborn branch. A missing or null `dirty` value means the working tree was not verified.
+A detached checkout can still have a known commit and uncommitted changes.
+
 ## Flags
 
 | Flag               | Commands                                                     | Default  | What it does                                                                                                                                                                                        |
