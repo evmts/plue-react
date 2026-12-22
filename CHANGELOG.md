@@ -37,10 +37,11 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-436 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+439 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **demos:** hand off a failed check between Pi Roam sessions through Smithers MCP ([6ff183606d](https://github.com/smithersai/smithers/commit/6ff183606d970ce5ec999199f729697d2fb8ce76))
 - **agent:** estimate isolated launches and report missed starts and overruns ([3aeea540ef](https://github.com/smithersai/smithers/commit/3aeea540ef00cf03235c7f5a13702f09e0d5e041))
 - **flows:** track chat commitments and verify completion evidence ([8d4f399c89](https://github.com/smithersai/smithers/commit/8d4f399c891a7f69f755143e983368ef970420be))
 - **skills:** hand off a paused Codex chat and worktree between trusted Macs ([0fd98d7e1e](https://github.com/smithersai/smithers/commit/0fd98d7e1e6dad868defade6f5c7d61c6e01e2da))
@@ -174,12 +175,14 @@ a sanitized failure message when one is available.
 
 ### 🧹 Chores
 
+- **build:** refresh factory and target declarations for current main ([814997bc68](https://github.com/smithersai/smithers/commit/814997bc68c3cf954839b0f541e7ef757dc0fc53))
 - **observability:** format workflow selector validation ([4f4cd7264e](https://github.com/smithersai/smithers/commit/4f4cd7264eeefb9a4dafac216355403602c021f6))
 - update Babel, trace adapters and the offline review renderer ([38c5bd21fc](https://github.com/smithersai/smithers/commit/38c5bd21fcf5fef6af75922118b299101d1513a7))
 - refresh 75 dependencies and the VibeLang and Bun toolchains ([ec536edc30](https://github.com/smithersai/smithers/commit/ec536edc3031a143941d8a4dcb0bf5dbe365bd92))
 
 ### 📦 Other changes
 
+- **ci:** provision declared CLI fixtures on every coverage shard ([4791a47d2d](https://github.com/smithersai/smithers/commit/4791a47d2d27825b5898f473dba80c69b27fdc64))
 - **test(sync):** distinguish private host data from participant UUIDs ([2430e115f5](https://github.com/smithersai/smithers/commit/2430e115f50416cf82c5e141c9b9c1a4fece1439))
 - **test(cli):** choose an addressable engine frame for history previews ([11cf0d9a72](https://github.com/smithersai/smithers/commit/11cf0d9a725cf0a4b5b18f3a2f969ebfb6aa0f09))
 - **test(ci):** enforce timeouts by package target across shard rebalancing ([c32a27821a](https://github.com/smithersai/smithers/commit/c32a27821a9803710abdb729c79e6158599af6cb))
