@@ -32,6 +32,8 @@ export type Topic = {
   readonly required: ReadonlyArray<string>
   /** Every member of a group must have the same nonempty subject. */
   readonly match?: ReadonlyArray<ReadonlyArray<string>>
+  /** Count passing rows only against the first source of each match group, a fresh reference. */
+  readonly countMatched?: boolean
 }
 
 export type History = {
@@ -120,6 +122,8 @@ function validate(options: Options, sources: ReadonlyMap<string, Source>, timeou
     if (
       !validKey(key) || !plain(topic.label, 120) || !ids.size || ids.size > 32 || ids.size !== topic.required.length ||
       topic.required.some((id) => !sources.has(id)) ||
+      (topic.countMatched !== undefined && typeof topic.countMatched !== "boolean") ||
+      (topic.countMatched && !topic.match?.length) ||
       topic.match?.some((group) =>
         group.length < 2 || new Set(group).size !== group.length || group.some((id) => !ids.has(id))
       )
@@ -196,7 +200,25 @@ function summarize(
   const failures = evidence.filter((item) => item.status === "fail")
   const gaps = evidence.filter((item) => item.status !== "pass" && item.status !== "fail")
   const verdict = failures.length ? "blocked" : conflicts.length || gaps.length ? "unknown" : "verified"
-  const passed = evidence.length - failures.length - gaps.length
+  // A good receipt can describe a different build. Keep the observation
+  // intact and compute applicability separately for each decision.
+  const excluded = new Set<string>()
+  if (topic.countMatched) {
+    const byId = new Map(evidence.map((row) => [row.id, row]))
+    for (const group of topic.match!) {
+      const reference = byId.get(group[0]!)!
+      for (const id of group) {
+        const row = byId.get(id)!
+        if (
+          row.status === "pass" &&
+          (reference.status !== "pass" || !reference.subject || row.subject !== reference.subject)
+        ) excluded.add(id)
+      }
+    }
+  }
+  const passed = evidence.length - failures.length - gaps.length - excluded.size
+  const progress = topic.countMatched ? { passed, total: evidence.length, excluded: [...excluded] } : undefined
+  const omitted = [...excluded].slice(0, 2).map((id) => sources.get(id)!.label).join(", ")
   // Overviews include only the first line. Explain why successful checks can
   // still be insufficient, without copying raw subjects or old details into it.
   const problems = [...failures, ...gaps]
@@ -216,13 +238,23 @@ function summarize(
   }
   const headline = [
     topic.label + " — " + verdict + " (" + passed + "/" + evidence.length + " checks passed)" +
-    (verdict === "verified" ? "" : " · " + reason()),
+    (verdict === "verified" ? "" : " · " + reason()) +
+    (excluded.size
+      ? " · No confirmed match for " + omitted + (excluded.size > 2 ? " (+" + (excluded.size - 2) + " more)" : "")
+      : ""),
     ...conflicts.map((group) =>
       "Identity missing or different for " + group.map((id) => sources.get(id)!.label).join(", ")
     ),
     ...problems.map((item) => item.label + " [" + item.status + "] " + item.detail)
   ].join("\n")
-  return { headline, verdict, asOf: new Date(now).toISOString(), conflicts, evidence }
+  return {
+    headline,
+    verdict,
+    asOf: new Date(now).toISOString(),
+    conflicts,
+    evidence,
+    ...(progress ? { progress } : {})
+  }
 }
 
 /** Create one reader per authorization boundary. Only healthy or explicitly
@@ -347,8 +379,15 @@ export function createReader(options: Options) {
       const result = topic ? summarize(topic, current, sources, at) : (() => {
         const decisions = overview!.topics.map((key) => {
           const member = topics.get(key)!
-          const { headline, verdict, conflicts } = summarize(member, current, sources, at)
-          return { topic: key, headline, verdict, conflicts, required: [...member.required] }
+          const { headline, verdict, conflicts, progress } = summarize(member, current, sources, at)
+          return {
+            topic: key,
+            headline,
+            verdict,
+            conflicts,
+            required: [...member.required],
+            ...(progress ? { progress } : {})
+          }
         })
         return {
           headline: [overview!.label, ...decisions.map((d) => d.headline.split("\n")[0])].join("\n"),

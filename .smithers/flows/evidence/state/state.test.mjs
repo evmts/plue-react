@@ -126,6 +126,54 @@ test('rejects ambiguous rosters, missing members, invalid deadlines and unusable
   }
 })
 
+test('countMatched separates passing receipts from checks valid for each reference', async () => {
+  const sources = [
+    source('main', { ...pass(), subject: 'revision-A' }),
+    source('ci', { ...pass(), subject: 'revision-B' }),
+    source('lint', { ...pass(), subject: 'revision-A' }),
+    source('version', { ...pass(), subject: 'v1' }),
+    source('install', { ...pass(), subject: 'v2' }),
+    source('docs')
+  ]
+  const config = options(sources, [['main', 'ci', 'lint'], ['version', 'install']])
+  config.topics.history = { ...config.topics.release, label: 'History' }
+  config.topics.release.countMatched = true
+  config.overviews = { both: { label: 'Both', topics: ['release', 'history'] } }
+  const reader = createReader(config)
+  const result = await answer(reader)
+  assert.equal(result.verdict, 'unknown')
+  assert.ok(result.evidence.every(item => item.status === 'pass'))
+  assert.deepEqual(result.progress, { passed: 4, total: 6, excluded: ['ci', 'install'] })
+  assert.match(result.headline.split('\n')[0], /4\/6 checks passed.*CI.*INSTALL/)
+  result.progress.excluded.length = 0
+  const both = await answer(reader, false, 'both')
+  assert.deepEqual(both.decisions[0].progress.excluded, ['ci', 'install'])
+  assert.equal(both.decisions[1].progress, undefined)
+  assert.match(both.headline, /Release .*4\/6 checks passed.*\nHistory .*6\/6 checks passed/)
+})
+
+test('a stale or missing reference cannot qualify fresh passes, including overlapping groups', async () => {
+  for (const ref of [{ ...pass(epoch - 100), subject: 'r' }, pass(), undefined]) {
+    const config = options([
+      recorded(info('main'), async () => ref),
+      source('ci', { ...pass(), subject: 'r' }),
+      source('failure', { ...pass(), status: 'fail', subject: 'r' })
+    ], [['main', 'ci'], ['main', 'ci', 'failure']])
+    config.topics.release.countMatched = true
+    const data = await answer(createReader(config))
+    assert.deepEqual(data.progress, {
+      passed: 0, total: 3, excluded: ref?.status === 'pass' && !ref.subject ? ['main', 'ci'] : ['ci']
+    })
+    assert.equal(data.verdict, 'blocked')
+    assert.match(data.headline.split('\n')[0], /FAILURE \[fail\].*CI/)
+  }
+  for (const override of [{ countMatched: 'yes' }, { countMatched: true, match: [] }]) {
+    const config = options([source('main'), source('ci')], [['main', 'ci']])
+    Object.assign(config.topics.release, override)
+    assert.throws(() => createReader(config), /Invalid topic/)
+  }
+})
+
 // Exhaust the two-source verdict table. Every failing pair and identity is printed for replay.
 test('fresh failures block even with other gaps, and only matching fresh passes verify', async () => {
   const states = ['pass', 'fail', 'pending', 'partial', 'stale', 'unavailable']

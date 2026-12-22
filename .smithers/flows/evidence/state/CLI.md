@@ -355,6 +355,20 @@ Return a short detail, the original timestamp in Unix milliseconds, and one of
 subject fails that comparison. Use a host receipt that binds the artifact
 version to its tested revision when checking both identities.
 
+To count only passes that apply to the selected revision or version, put
+the reference source first in each group and set `countMatched: true` on
+the topic. For example, use `match: [["main", "ci"], ["version", "install"]]`.
+A passing CI receipt for a previous revision stays visible in the evidence.
+It earns no credit for this decision. A missing, stale or unsuccessful
+reference also prevents credit for its group. An ungrouped pass counts
+normally. A pass in multiple groups must match every reference.
+
+The direct answer or each configured overview decision includes
+`progress.passed`, `progress.total` and `progress.excluded`. The last field
+lists the IDs of passing observations excluded from the count. Verdicts,
+conflict checks and individual observation statuses stay the same. Omit
+the option for a count of individual passes regardless of identity.
+
 Never share a cache between access scopes or independent deployments.
 A persistent store must implement both issue hooks to reuse cached results.
 A forced refresh cannot make an old receipt new. The CLI processes stdin
