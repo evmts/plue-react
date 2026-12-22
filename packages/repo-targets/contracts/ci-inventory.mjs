@@ -287,6 +287,7 @@ export async function resolveInventory() {
               required: ![true, "true"].includes(platform.advisory),
               runtimes,
               label: selected.label,
+              actionKey: selected.key ?? selected.keyPreview,
               selectedRoot: plan.roots.includes(selected.label),
               kind: metadata.kinds,
               rule: metadata.target,

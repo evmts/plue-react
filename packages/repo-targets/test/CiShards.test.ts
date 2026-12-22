@@ -83,7 +83,7 @@ function verify(jobs: Record<string, Job>, costs: Costs = { all: weights, tests:
     testDurations.push(patterns.reduce((sum, pattern) => sum + costs.tests.get(pattern)!, 0))
     return patterns.reduce((sum, pattern) => sum + costs.all.get(pattern)!, 0)
   })
-  assert.equal(Object.keys(jobs).filter((id) => id === "packages" || id.startsWith("packages-")).length, 9)
+  assert.equal(Object.keys(jobs).filter((id) => id === "packages-platform" || id.startsWith("packages-platform-")).length, 9)
   // Package selections are nonrecursive and disjoint. Hence each target root
   // has exactly one owner, with the CLI's manual/exclusive/host policy intact.
   assert.deepEqual(selections.sort(), packageRoots, "missing or duplicated target ownership")
@@ -231,19 +231,19 @@ it("the package suite lane covers every target once and stays inside the measure
 
 it("rejects a missing job, a dropped target, a duplicate and a complete but unbalanced split", () => {
   const missing = ci().jobs
-  delete missing.packages
-  expect(() => verify(missing)).toThrow(/missing packages/)
+  delete missing["packages-platform"]
+  expect(() => verify(missing)).toThrow(/missing packages-platform/)
   const dropped = ci().jobs
-  const step = dropped.packages!.steps.find((step) => step.name === stepName)!
+  const step = dropped["packages-platform"]!.steps.find((step) => step.name === stepName)!
   const pattern = step.run!.match(/'(\/\/[^']+)'/)![0]
   step.run = step.run!.replace(pattern, "")
   expect(() => verify(dropped)).toThrow()
   const duplicated = ci().jobs
-  const duplicate = duplicated["packages-2"]!.steps.find((step) => step.name === stepName)!
+  const duplicate = duplicated["packages-platform-2"]!.steps.find((step) => step.name === stepName)!
   duplicate.run = duplicate.run!.replace(" --jobs", ` ${pattern} --jobs`)
   expect(() => verify(duplicated)).toThrow(/ownership/)
   const unbalanced = ci().jobs
-  const destination = unbalanced.packages!.steps.find((step) => step.name === stepName)!
+  const destination = unbalanced["packages-platform"]!.steps.find((step) => step.name === stepName)!
   for (let index = 1; index < packageShards.length; index++) {
     const source = unbalanced[shardJobId("packages", index)]!.steps.find((step) => step.name === stepName)!
     const move = source.run!.match(/'(\/\/[^']+)'/)![0]

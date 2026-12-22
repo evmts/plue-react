@@ -75,6 +75,12 @@ unlisted failures, not that every target passed. Keep listed failures tied to
 their issues and inspect the reported results. See the
 [build CLI policy](packages/smithers/build/build-cli/docs/cli.md).
 
+The nine required Linux workspace shards own package tests. The separate
+`packages-platform` jobs run the same tests on macOS and Windows for advisory
+feedback. The inventory test checks every package selection against the required
+workspace by label and action key on the same host. If a key differs, investigate
+the inputs or runner before treating two checks as equivalent.
+
 The `cloud-contract` gate checks local commands against the generated CI
 workflow; `workspace` and `workspace-N` run shards 0 and N-1 of the `test` job.
 After changing the shard partition or regenerating

@@ -172,8 +172,12 @@ export const packageShards = evened(
     .map((shard) => shard.patterns)
 ).map((patterns) => ({ patterns, durationMs: patterns.reduce((sum, pattern) => sum + weight(pattern), 0) }))
 
-export const shardJobId = (lane: "test" | "packages", index: number): string =>
-  index === 0 ? lane : `${lane}-${index + 1}`
+// Old packages-* artifacts numbered Linux first. Give the two-host matrix
+// a distinct identity so its first result can never be taken for Linux.
+export const shardJobId = (lane: "test" | "packages", index: number): string => {
+  const id = lane === "packages" ? "packages-platform" : lane
+  return index === 0 ? id : `${id}-${index + 1}`
+}
 
 export const shardStep = (index: number) => ({
   pattern: packageShards[index]!.patterns[0]!,

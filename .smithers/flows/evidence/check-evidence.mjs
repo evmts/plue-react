@@ -75,7 +75,15 @@ export const unpackResults = (bytes, { maxTotal = 16 << 20, maxFile = 4 << 20 } 
 /** Accepted workflow identities; unknown hosts and job legs fail closed. */
 export const HOSTS = {
   CI: { workflow: '.github/workflows/ci.yml', events: ['push'], jobs: {
-    'test-0': 'workspace graph (coverage gates enforced)',
+    // Preserve historical artifacts. The workspace now uses a zero-based
+    // matrix. The two-host package jobs have distinct artifact identifiers.
+    ...Object.fromEntries(Array.from({ length: 9 }, (_, i) =>
+      [`test-${i}`, `workspace graph (coverage gates enforced) (shard ${i}/9)`])),
+    ...Object.fromEntries(Array.from({ length: 9 }, (_, i) =>
+      ['macos-latest', 'windows-latest'].map((os, leg) => [
+        `packages-platform${i ? '-' + (i + 1) : ''}-${leg}`,
+        `package suites${i ? ' ' + (i + 1) + '/9' : ''} (${os})`
+      ])).flat()),
     'repository-0': 'repository flows, apps and evals',
     'scripts-0': 'script gates', 'docs-0': 'published package documentation',
     'apps-e2e-0': 'apps e2e (Playwright T1)', 'rust-0': 'rust fmt + clippy + test',
@@ -192,7 +200,10 @@ export const verifyCiRun = ({ github, unpack, repo, landed, label, host = 'CI', 
       if (summary?.version !== 1 || !Array.isArray(summary.results)) return refuse('results_unreadable', { ...evidence, file: file.name })
       for (const row of summary.results) if (row?.label === label) {
         const parts = RESULTS.exec(artifact.name)
-        const jobName = policy.jobs[`${parts[1]}-${parts[2]}`]
+        const leg = `${parts[1]}-${parts[2]}`
+        const jobName = policy.jobs[leg]
+        const names = host === 'CI' && leg === 'test-0'
+          ? [jobName, 'workspace graph (coverage gates enforced)'] : [jobName]
         const attempt = Number(parts[3])
         if (!attempts.has(attempt)) {
           // GitHub's attempt endpoint may omit unchanged jobs from an earlier leg.
@@ -200,7 +211,7 @@ export const verifyCiRun = ({ github, unpack, repo, landed, label, host = 'CI', 
           if (previous === null) return refuse('truncated', evidence)
           attempts.set(attempt, previous)
         }
-        const matches = attempts.get(attempt).filter(job => job.name === jobName && job.run_attempt === attempt)
+        const matches = attempts.get(attempt).filter(job => names.includes(job.name) && job.run_attempt === attempt)
         if (!jobName || matches.length !== 1) return refuse('label_job', evidence)
         const [job] = matches
         if (host === 'reference-host' && (job.runner_name !== policy.runnerName || !Number.isSafeInteger(job.runner_id) || job.runner_id <= 0 || !policy.labels.every(label => job.labels?.includes(label)) || !qualifiedHost(job, summary, hosts))) return refuse('reference_host', evidence)

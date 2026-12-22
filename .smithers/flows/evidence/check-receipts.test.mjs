@@ -79,7 +79,7 @@ const ciFixture = (overrides = {}) => {
     'repos/o/r/actions/runs/7/attempts/2/jobs?per_page=100': { jobs: [{ id: 1, name: overrides.jobName ?? 'workspace graph (coverage gates enforced)', status: 'completed', conclusion: 'success', run_attempt: overrides.testAttempt ?? 2 }, ...(overrides.jobs ?? [])] },
     'repos/o/r/actions/runs/7/artifacts?per_page=100': { artifacts: [
       { id: 10, name: `smthrs-results-${overrides.artifactJob ?? 'test'}-0-2`, workflow_run: { id: 7 }, expired: false, digest: digest(latest), ...overrides.artifact },
-      { id: 11, name: `smthrs-results-${overrides.artifactJob ?? 'test'}-0-1`, workflow_run: { id: 7 }, expired: false, digest: digest(earlier) }
+      { id: 11, name: `smthrs-results-${overrides.artifactJob ?? 'test'}-${overrides.index ?? 0}-1`, workflow_run: { id: 7 }, expired: false, digest: digest(earlier) }
     ] }
   }
   const zips = { 'repos/o/r/actions/artifacts/10/zip': overrides.zip ?? latest, 'repos/o/r/actions/artifacts/11/zip': earlier }
@@ -91,6 +91,22 @@ test('CI receipt passes on the label\'s own status in the latest attempt, when a
   assert.equal(ok.pass, true); assert.equal(ok.reason, 'pass')
   assert.deepEqual(ok.evidence.rows.map(row => [row.artifact, row.status]), [['smthrs-results-test-0-2', 'ran']])
   assert.equal(ciFixture({ status: 'hit' }).pass, true)
+})
+
+test('current workspace and platform artifacts bind to the exact matrix row', () => {
+  for (let i = 0; i < 9; i++) {
+    const name = `workspace graph (coverage gates enforced) (shard ${i}/9)`
+    const artifact = { name: `smthrs-results-test-${i}-2` }
+    assert.equal(ciFixture({ artifact, index: i, jobName: name }).pass, true)
+    assert.equal(ciFixture({ artifact, index: i, jobName: name.replace(`${i}/9`, `${(i + 1) % 9}/9`) }).pass, false)
+    const suite = `package suites${i ? ' ' + (i + 1) + '/9' : ''}`
+    for (const [leg, os] of ['macos', 'windows'].entries()) {
+      const artifactJob = `packages-platform${i ? '-' + (i + 1) : ''}`
+      const artifact = { name: `smthrs-results-${artifactJob}-${leg}-2` }
+      assert.equal(ciFixture({ artifact, artifactJob, index: leg, jobName: `${suite} (${os}-latest)` }).pass, true)
+      assert.equal(ciFixture({ artifact, artifactJob, index: leg, jobName: `${suite} (ubuntu-latest)` }).pass, false)
+    }
+  }
 })
 
 test('shard receipts retain label verdicts and reject mismatched job identities', () => {

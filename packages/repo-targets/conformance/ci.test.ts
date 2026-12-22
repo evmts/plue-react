@@ -398,7 +398,7 @@ describe("ci conformance", () => {
       "jj git init --colocate"
     ]) assert.ok(commands.includes(command), command)
     assert.doesNotMatch(JSON.stringify(ci), /\/\/(?:ci\/|e2e:)/)
-    for (const id of Object.keys(ci.jobs).filter((id) => /^(?:test|packages)(?:-\d+)?$/.test(id))) {
+    for (const id of Object.keys(ci.jobs).filter((id) => /^(?:test|packages-platform)(?:-\d+)?$/.test(id))) {
       assert.ok(ci.jobs[id]!.steps.some((step) => step.uses === "oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6"))
     }
     // The serial fault matrix runs nightly in reliability.yml, not per push (009101820b, #3459).
@@ -410,18 +410,17 @@ describe("ci conformance", () => {
     assert.ok(steps.some((step) => /^jj-cli@\d+\.\d+\.\d+$/.test(step.with?.tool ?? "")))
   })
 
-  it("runs every package shard on every platform with the same advisory policy", () => {
+  it("runs each package shard only on the two advisory hosts", () => {
     const ci = readCi()
-    const shards = Object.entries(ci.jobs).filter(([id]) => /^packages(?:-\d+)?$/.test(id))
+    const shards = Object.entries(ci.jobs).filter(([id]) => /^packages-platform(?:-\d+)?$/.test(id))
     assert.equal(shards.length, 9)
     const slowTargets = ["//packages/ci:testReplay", "//packages/ci:testCli", "//packages/smithers/build/build-cli:*"]
     for (const [id, job] of shards) {
       assert.deepEqual(job.strategy, {
         "fail-fast": false,
         matrix: {
-          os: ["ubuntu-latest", "macos-latest", "windows-latest"],
+          os: ["macos-latest", "windows-latest"],
           include: [
-            { os: "ubuntu-latest", advisory: false },
             { os: "macos-latest", advisory: true },
             { os: "windows-latest", advisory: true }
           ]

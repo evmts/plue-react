@@ -1163,15 +1163,13 @@ jobs:
           "name": "smthrs-results-browser-0-${{ github.run_attempt }}"
           "path": "${{ runner.temp }}/smthrs-results"
           "if-no-files-found": "error"
-  "packages":
+  "packages-platform":
     name: "package suites (${{ matrix.os }})"
     strategy:
       fail-fast: false
       matrix:
-        os: ["ubuntu-latest", "macos-latest", "windows-latest"]
+        os: ["macos-latest", "windows-latest"]
         include:
-          - os: "ubuntu-latest"
-            advisory: false
           - os: "macos-latest"
             advisory: true
           - os: "windows-latest"
@@ -1271,18 +1269,16 @@ jobs:
         if: always()
         uses: "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
         with:
-          "name": "smthrs-results-packages-${{ strategy.job-index }}-${{ github.run_attempt }}"
+          "name": "smthrs-results-packages-platform-${{ strategy.job-index }}-${{ github.run_attempt }}"
           "path": "${{ runner.temp }}/smthrs-results"
           "if-no-files-found": "error"
-  "packages-2":
+  "packages-platform-2":
     name: "package suites 2/9 (${{ matrix.os }})"
     strategy:
       fail-fast: false
       matrix:
-        os: ["ubuntu-latest", "macos-latest", "windows-latest"]
+        os: ["macos-latest", "windows-latest"]
         include:
-          - os: "ubuntu-latest"
-            advisory: false
           - os: "macos-latest"
             advisory: true
           - os: "windows-latest"
@@ -1379,18 +1375,16 @@ jobs:
         if: always()
         uses: "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
         with:
-          "name": "smthrs-results-packages-2-${{ strategy.job-index }}-${{ github.run_attempt }}"
+          "name": "smthrs-results-packages-platform-2-${{ strategy.job-index }}-${{ github.run_attempt }}"
           "path": "${{ runner.temp }}/smthrs-results"
           "if-no-files-found": "error"
-  "packages-3":
+  "packages-platform-3":
     name: "package suites 3/9 (${{ matrix.os }})"
     strategy:
       fail-fast: false
       matrix:
-        os: ["ubuntu-latest", "macos-latest", "windows-latest"]
+        os: ["macos-latest", "windows-latest"]
         include:
-          - os: "ubuntu-latest"
-            advisory: false
           - os: "macos-latest"
             advisory: true
           - os: "windows-latest"
@@ -1519,18 +1513,16 @@ jobs:
         if: always()
         uses: "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
         with:
-          "name": "smthrs-results-packages-3-${{ strategy.job-index }}-${{ github.run_attempt }}"
+          "name": "smthrs-results-packages-platform-3-${{ strategy.job-index }}-${{ github.run_attempt }}"
           "path": "${{ runner.temp }}/smthrs-results"
           "if-no-files-found": "error"
-  "packages-4":
+  "packages-platform-4":
     name: "package suites 4/9 (${{ matrix.os }})"
     strategy:
       fail-fast: false
       matrix:
-        os: ["ubuntu-latest", "macos-latest", "windows-latest"]
+        os: ["macos-latest", "windows-latest"]
         include:
-          - os: "ubuntu-latest"
-            advisory: false
           - os: "macos-latest"
             advisory: true
           - os: "windows-latest"
@@ -1677,18 +1669,16 @@ jobs:
         if: always()
         uses: "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
         with:
-          "name": "smthrs-results-packages-4-${{ strategy.job-index }}-${{ github.run_attempt }}"
+          "name": "smthrs-results-packages-platform-4-${{ strategy.job-index }}-${{ github.run_attempt }}"
           "path": "${{ runner.temp }}/smthrs-results"
           "if-no-files-found": "error"
-  "packages-5":
+  "packages-platform-5":
     name: "package suites 5/9 (${{ matrix.os }})"
     strategy:
       fail-fast: false
       matrix:
-        os: ["ubuntu-latest", "macos-latest", "windows-latest"]
+        os: ["macos-latest", "windows-latest"]
         include:
-          - os: "ubuntu-latest"
-            advisory: false
           - os: "macos-latest"
             advisory: true
           - os: "windows-latest"
@@ -1825,18 +1815,16 @@ jobs:
         if: always()
         uses: "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
         with:
-          "name": "smthrs-results-packages-5-${{ strategy.job-index }}-${{ github.run_attempt }}"
+          "name": "smthrs-results-packages-platform-5-${{ strategy.job-index }}-${{ github.run_attempt }}"
           "path": "${{ runner.temp }}/smthrs-results"
           "if-no-files-found": "error"
-  "packages-6":
+  "packages-platform-6":
     name: "package suites 6/9 (${{ matrix.os }})"
     strategy:
       fail-fast: false
       matrix:
-        os: ["ubuntu-latest", "macos-latest", "windows-latest"]
+        os: ["macos-latest", "windows-latest"]
         include:
-          - os: "ubuntu-latest"
-            advisory: false
           - os: "macos-latest"
             advisory: true
           - os: "windows-latest"
@@ -1946,18 +1934,16 @@ jobs:
         if: always()
         uses: "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
         with:
-          "name": "smthrs-results-packages-6-${{ strategy.job-index }}-${{ github.run_attempt }}"
+          "name": "smthrs-results-packages-platform-6-${{ strategy.job-index }}-${{ github.run_attempt }}"
           "path": "${{ runner.temp }}/smthrs-results"
           "if-no-files-found": "error"
-  "packages-7":
+  "packages-platform-7":
     name: "package suites 7/9 (${{ matrix.os }})"
     strategy:
       fail-fast: false
       matrix:
-        os: ["ubuntu-latest", "macos-latest", "windows-latest"]
+        os: ["macos-latest", "windows-latest"]
         include:
-          - os: "ubuntu-latest"
-            advisory: false
           - os: "macos-latest"
             advisory: true
           - os: "windows-latest"
@@ -2067,18 +2053,16 @@ jobs:
         if: always()
         uses: "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
         with:
-          "name": "smthrs-results-packages-7-${{ strategy.job-index }}-${{ github.run_attempt }}"
+          "name": "smthrs-results-packages-platform-7-${{ strategy.job-index }}-${{ github.run_attempt }}"
           "path": "${{ runner.temp }}/smthrs-results"
           "if-no-files-found": "error"
-  "packages-8":
+  "packages-platform-8":
     name: "package suites 8/9 (${{ matrix.os }})"
     strategy:
       fail-fast: false
       matrix:
-        os: ["ubuntu-latest", "macos-latest", "windows-latest"]
+        os: ["macos-latest", "windows-latest"]
         include:
-          - os: "ubuntu-latest"
-            advisory: false
           - os: "macos-latest"
             advisory: true
           - os: "windows-latest"
@@ -2201,18 +2185,16 @@ jobs:
         if: always()
         uses: "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
         with:
-          "name": "smthrs-results-packages-8-${{ strategy.job-index }}-${{ github.run_attempt }}"
+          "name": "smthrs-results-packages-platform-8-${{ strategy.job-index }}-${{ github.run_attempt }}"
           "path": "${{ runner.temp }}/smthrs-results"
           "if-no-files-found": "error"
-  "packages-9":
+  "packages-platform-9":
     name: "package suites 9/9 (${{ matrix.os }})"
     strategy:
       fail-fast: false
       matrix:
-        os: ["ubuntu-latest", "macos-latest", "windows-latest"]
+        os: ["macos-latest", "windows-latest"]
         include:
-          - os: "ubuntu-latest"
-            advisory: false
           - os: "macos-latest"
             advisory: true
           - os: "windows-latest"
@@ -2352,6 +2334,6 @@ jobs:
         if: always()
         uses: "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
         with:
-          "name": "smthrs-results-packages-9-${{ strategy.job-index }}-${{ github.run_attempt }}"
+          "name": "smthrs-results-packages-platform-9-${{ strategy.job-index }}-${{ github.run_attempt }}"
           "path": "${{ runner.temp }}/smthrs-results"
           "if-no-files-found": "error"

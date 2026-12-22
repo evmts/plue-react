@@ -68,7 +68,7 @@ test("jobs selecting UI browser probes install the packages' pinned Chromium", (
     )
     .map(([id]) => id)
   assert.ok(browserJobs.includes("test"), "the workspace graph job must select browser probes")
-  assert.ok(browserJobs.some((id) => /^packages(?:-\d+)?$/.test(id)), "package shards must select browser probes")
+  assert.ok(browserJobs.some((id) => /^packages-platform(?:-\d+)?$/.test(id)), "package shards must select browser probes")
   for (const job of [...browserJobs, "release"]) {
     const steps = jobs[job].steps
     const install = steps.findIndex((step) => step.name === "Install Playwright browsers")
@@ -541,7 +541,11 @@ test("required CI resolves package, app, script and evaluation suites to real ru
       kinds: await RepoResolution.effectiveKinds(resolver, row.target)
     }))
   )
-  for (const [lane, kinds] of [["test", ["lint", "build", "test", "docs"]], ["packages", ["test"]]]) {
+  for (const [lane, platform, required, kinds] of [
+    ["test", "ubuntu-latest", true, ["lint", "build", "test", "docs"]],
+    ["packages-platform", "macos-latest", false, ["test"]],
+    ["packages-platform", "windows-latest", false, ["test"]]
+  ]) {
     const aggregateRoots = declarations.filter(({ row, kinds: declaredKinds }) =>
       kinds.some((verb) =>
         declaredKinds.includes(verb) &&
@@ -555,7 +559,7 @@ test("required CI resolves package, app, script and evaluation suites to real ru
     const owners = new Map()
     for (
       const row of inventory.rows.filter((row) =>
-        row.required && row.selectedRoot && row.platform === "ubuntu-latest" &&
+        row.required === required && row.selectedRoot && row.platform === platform &&
         (row.job === lane || row.job.startsWith(`${lane}-`))
       )
     ) {
@@ -572,7 +576,7 @@ test("required CI resolves package, app, script and evaluation suites to real ru
   const selected = (label, job) =>
     inventory.rows.filter((row) =>
       row.label === label &&
-      (row.job === job || (["test", "packages"].includes(job) && row.job.startsWith(`${job}-`))) && row.required &&
+      (row.job === job || (job === "test" && row.job.startsWith("test-"))) && row.required &&
       row.selectedRoot
     )
   for (
@@ -601,10 +605,9 @@ test("required CI resolves package, app, script and evaluation suites to real ru
       ["//.smithers/flows:checkRunner", "scripts"],
       ["//packages/repo-targets:webBundleContract", "browser"],
       [durableBrowser, "test"],
-      [durableBrowser, "packages"],
-      ...[...browserProbes.keys()].flatMap((label) => [[label, "test"], [label, "packages"]]),
+      ...[...browserProbes.keys()].map((label) => [label, "test"]),
       ["//packages/smithers/gateway:test", "test"],
-      ["//packages/smithers/flows/jj:test", "packages"]
+      ["//packages/smithers/flows/jj:test", "test"]
     ]
   ) assert.ok(selected(label, job).length, `${label} must be a required root of ${job}`)
   const inventoryRunner = selected("//packages/repo-targets:ciInventory", "test")[0].runner
@@ -615,12 +618,18 @@ test("required CI resolves package, app, script and evaluation suites to real ru
     "packages/repo-targets/contracts/ci-inventory.test.mjs",
     "packages/repo-targets/contracts/ci-terminal-media.test.mjs"
   ])
+  // Compare selections from both CLI verbs on the same checkout and host.
+  // A matching label alone could hide a different runner or different inputs.
   const packageTests = inventory.rows.filter((row) =>
-    (row.job === "packages" || row.job.startsWith("packages-")) && row.required && row.selectedRoot
+    /^packages-platform(?:-\d+)?$/.test(row.job) && row.selectedRoot
   )
-  assert.ok(packageTests.length > 100, "the complete package test graph must resolve")
+  assert.ok(new Set(packageTests.map((row) => row.label)).size > 100, "the complete package test graph must resolve")
   for (const row of packageTests) {
-    assert.ok(selected(row.label, "test").length, `${row.label} must also be selected by ci //packages/...`)
+    assert.ok(!row.required && ["macos-latest", "windows-latest"].includes(row.platform))
+    const owners = selected(row.label, "test")
+    assert.equal(owners.length, 1, `${row.label} must have one required workspace owner`)
+    assert.ok(row.actionKey, `${row.label} has no action key`)
+    assert.equal(owners[0].actionKey, row.actionKey, `${row.label} would execute a different action`)
   }
   assert.deepEqual(
     inventory.rows.filter((row) => row.job === "e2e-faults"),

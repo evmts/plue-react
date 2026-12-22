@@ -557,7 +557,7 @@ describe("real repository CI graph tool derivation", () => {
     const workflow = Yaml.parse(rendered) as { readonly jobs: Readonly<Record<string, RenderedJob>> }
     const jobs = workflow.jobs
 
-    // Host coverage matrix is preserved identically on all 9 package shards.
+    // The two advisory hosts are preserved on all 9 package shards.
     for (let index = 0; index < packageShards.length; index += 1) {
       const id = shardJobId("packages", index)
       const job = jobs[id]!
@@ -568,9 +568,8 @@ describe("real repository CI graph tool derivation", () => {
       expect(job.strategy).toEqual({
         "fail-fast": false,
         matrix: {
-          os: ["ubuntu-latest", "macos-latest", "windows-latest"],
+          os: ["macos-latest", "windows-latest"],
           include: [
-            { os: "ubuntu-latest", advisory: false },
             { os: "macos-latest", advisory: true },
             { os: "windows-latest", advisory: true }
           ]
@@ -578,45 +577,45 @@ describe("real repository CI graph tool derivation", () => {
       })
     }
 
-    // Playwright: installed ONLY on jobs that run browser probes or platform-browser; WebKit ONLY on test and packages-7.
+    // Playwright: installed ONLY on jobs that run browser probes or platform-browser; WebKit ONLY on test and packages-platform-7.
     const playwrightJobs = Object.entries(jobs)
       .filter(([, job]) => hasStep(job, "Install Playwright browsers"))
       .map(([id]) => id)
       .sort()
     expect(playwrightJobs).toEqual([
-      "packages-4",
-      "packages-5",
-      "packages-6",
-      "packages-7",
-      "packages-8",
+      "packages-platform-4",
+      "packages-platform-5",
+      "packages-platform-6",
+      "packages-platform-7",
+      "packages-platform-8",
       "repository",
       "test"
     ])
     // ui-styleguide:unitTests launches Chromium to verify the CSS cascade.
-    expect(stepRun(jobs["packages-6"]!, "Install Playwright browsers")).toContain("'chromium'")
+    expect(stepRun(jobs["packages-platform-6"]!, "Install Playwright browsers")).toContain("'chromium'")
     const webkitJobs = playwrightJobs.filter((id) =>
       stepRun(jobs[id]!, "Install Playwright browsers").includes("'webkit'")
     )
-    expect(webkitJobs).toEqual(["packages-7", "test"])
+    expect(webkitJobs).toEqual(["packages-platform-7", "test"])
 
     // Zig: installed ONLY on jobs selecting packages/ci test parts, build-cli:observe consumers, or releasePack.
     const zigJobs = Object.entries(jobs)
       .filter(([, job]) => hasStep(job, "Install Zig"))
       .map(([id]) => id)
       .sort()
-    expect(zigJobs).toEqual(["packages-2", "packages-3", "packages-4", "packages-5", "packages-9", "scripts", "test"])
+    expect(zigJobs).toEqual(["packages-platform-2", "packages-platform-3", "packages-platform-4", "packages-platform-5", "packages-platform-9", "scripts", "test"])
 
     // Go and Foundry: installed ONLY where Go/Foundry suites run.
     const goJobs = Object.entries(jobs)
       .filter(([, job]) => hasStep(job, "Install Go"))
       .map(([id]) => id)
       .sort()
-    expect(goJobs).toEqual(["packages-4", "packages-9", "test"])
+    expect(goJobs).toEqual(["packages-platform-4", "packages-platform-9", "test"])
     const foundryJobs = Object.entries(jobs)
       .filter(([, job]) => hasStep(job, "Install Foundry"))
       .map(([id]) => id)
       .sort()
-    expect(foundryJobs).toEqual(["packages-4", "test"])
+    expect(foundryJobs).toEqual(["packages-platform-4", "test"])
 
     // Native smithers-jj-export helper: omitted on docs, rust, rust-ffi, wasm-repro, browser.
     const nativeHelperJobs = Object.entries(jobs)
@@ -634,7 +633,7 @@ describe("real repository CI graph tool derivation", () => {
     expect(nativeHelperJobs).not.toContain("wasm-repro")
     expect(nativeHelperJobs).not.toContain("browser")
     expect(nativeHelperJobs).toContain("test")
-    expect(nativeHelperJobs).toContain("packages")
+    expect(nativeHelperJobs).toContain("packages-platform")
 
     // The cache, storage matrix and agent ModelStep tests start native PostgreSQL.
     const postgresJobs = Object.entries(jobs)
@@ -642,13 +641,13 @@ describe("real repository CI graph tool derivation", () => {
       .map(([id]) => id)
       .sort()
     expect(postgresJobs).toEqual([
-      "packages-3",
-      "packages-4",
-      "packages-5",
-      "packages-6",
-      "packages-7",
-      "packages-8",
-      "packages-9",
+      "packages-platform-3",
+      "packages-platform-4",
+      "packages-platform-5",
+      "packages-platform-6",
+      "packages-platform-7",
+      "packages-platform-8",
+      "packages-platform-9",
       "test"
     ])
 
@@ -658,28 +657,28 @@ describe("real repository CI graph tool derivation", () => {
       .map(([id]) => id)
       .sort()
     expect(dockerJobs).toEqual([
-      "packages",
-      "packages-2",
-      "packages-4",
-      "packages-5",
-      "packages-8",
-      "packages-9",
+      "packages-platform",
+      "packages-platform-2",
+      "packages-platform-4",
+      "packages-platform-5",
+      "packages-platform-8",
+      "packages-platform-9",
       "test"
     ])
 
-    // Ripgrep: installed ONLY on test, apps-e2e, and packages-9 (where @smthrs/std runs).
+    // Ripgrep: installed ONLY on test, apps-e2e, and packages-platform-9 (where @smthrs/std runs).
     const ripgrepJobs = Object.entries(jobs)
       .filter(([, job]) => hasStep(job, "Install ripgrep"))
       .map(([id]) => id)
       .sort()
-    expect(ripgrepJobs).toEqual(["apps-e2e", "packages-9", "test"])
+    expect(ripgrepJobs).toEqual(["apps-e2e", "packages-platform-9", "test"])
 
-    // jj: omitted on packages-2, docs, rust, wasm-repro, browser.
+    // jj: omitted on packages-platform-2, docs, rust, wasm-repro, browser.
     const jjJobs = Object.entries(jobs)
       .filter(([, job]) => hasStep(job, "Install jj"))
       .map(([id]) => id)
       .sort()
-    expect(jjJobs).not.toContain("packages-2")
+    expect(jjJobs).not.toContain("packages-platform-2")
     expect(jjJobs).not.toContain("docs")
     expect(jjJobs).not.toContain("rust")
     expect(jjJobs).not.toContain("wasm-repro")
@@ -699,14 +698,14 @@ describe("real repository CI graph tool derivation", () => {
     for (const pkg of workspaceResolution.capabilities.apt) expect(workspaceInstall).toContain(`'${pkg}'`)
     expect(workspaceInstall).toContain("sudo install -d -m 0755 /run/sshd")
     // The static CLI shard also needs the isolated keyring, SSH and recording fixtures.
-    expect(stepRun(jobs["packages"]!, "Install system packages")).toContain(
+    expect(stepRun(jobs["packages-platform"]!, "Install system packages")).toContain(
       "'bubblewrap' 'dbus' 'ffmpeg' 'gnome-keyring' 'libsecret-tools' 'openssh-server' 'strace'"
     )
-    expect(stepRun(jobs["packages-3"]!, "Install system packages")).toContain("'bubblewrap' 'ffmpeg' 'strace'")
-    expect(stepRun(jobs["packages-3"]!, "Install system packages")).not.toContain("'openssh-server'")
-    expect(stepRun(jobs["packages-2"]!, "Install system packages")).toContain("'bubblewrap' 'strace'")
-    expect(stepRun(jobs["packages-2"]!, "Install system packages")).not.toContain("'ffmpeg'")
-    expect(stepRun(jobs["packages-2"]!, "Install system packages")).not.toContain("'openssh-server'")
+    expect(stepRun(jobs["packages-platform-3"]!, "Install system packages")).toContain("'bubblewrap' 'ffmpeg' 'strace'")
+    expect(stepRun(jobs["packages-platform-3"]!, "Install system packages")).not.toContain("'openssh-server'")
+    expect(stepRun(jobs["packages-platform-2"]!, "Install system packages")).toContain("'bubblewrap' 'strace'")
+    expect(stepRun(jobs["packages-platform-2"]!, "Install system packages")).not.toContain("'ffmpeg'")
+    expect(stepRun(jobs["packages-platform-2"]!, "Install system packages")).not.toContain("'openssh-server'")
     expect(stepRun(jobs["apps-e2e"]!, "Install system packages")).toContain("'bubblewrap' 'ffmpeg' 'strace' 'tmux'")
     expect(hasStep(jobs["rust"]!, "Install system packages")).toBe(false)
     expect(hasStep(jobs["wasm-repro"]!, "Install system packages")).toBe(false)

@@ -676,7 +676,6 @@ const ci = Smithers.GithubCiGen({
     "rust",
     "wasm-repro",
     "browser",
-    ...packageShards.map((_, index) => shardJobId("packages", index)),
     "rust-ffi"
   ],
   jobs: [
@@ -819,13 +818,13 @@ const ci = Smithers.GithubCiGen({
         skipOtherHosts: true
       }]
       return {
-        // Every shard retains the same required Linux and advisory macOS/Windows
-        // policy. Each job owns disjoint package roots; dependencies may repeat.
+        // Required Linux tests run once in the workspace graph. ciInventory
+        // proves every platform test has the same action key there. Keep the
+        // other hosts advisory and give their two-row artifacts distinct IDs.
         id: shardJobId("packages", index),
         name: index === 0 ? "package suites" : `package suites ${index + 1}/${packageShards.length}`,
         matrixNameSuffix: "os" as const,
         matrix: [
-          { os: ubuntu, advisory: false },
           { os: "macos-latest", advisory: true },
           { os: "windows-latest", advisory: true }
         ],
