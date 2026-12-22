@@ -11,8 +11,8 @@ const pureExecutions = Math.max(25, Math.min(baseExecutions, 150))
 const ioExecutions = Math.max(15, Math.min(Math.ceil(baseExecutions / 3), 50))
 const seed = Number(process.env.EFFECT_FUZZ_SEED ?? "20261123")
 
-// A fresh in-memory SQLite database per execution, with a clock the property
-// moves by hand so creation order and timestamp ties are part of the input.
+// The matrix selects SQLite or PostgreSQL. Test clocks make creation order
+// and timestamp ties part of each generated input.
 const memoryLayer = Layer.mergeAll(TestMemory.layerWithDatabase, Logger.layer([]), TestClock.layer())
 
 const assertPassed = (report: Parameters<typeof Fuzz.formatReport>[0]): void => {
@@ -372,17 +372,17 @@ describe("@smthrs/memory note supersession stays a DAG", () => {
   ])
   type Op = typeof Op.Type
 
-  const property = (ops: ReadonlyArray<Op>) =>
+  const property = (ops: ReadonlyArray<Op>, pair: ReadonlyArray<Namespace.Namespace>) =>
     Effect.gen(function*() {
       const store = yield* MemoryStore.MemoryStore
       const sql = yield* SqlClient.SqlClient
-      const models: ReadonlyArray<SupersessionModel> = twins.map(() => ({ notes: new Map(), edges: new Set() }))
+      const models: ReadonlyArray<SupersessionModel> = pair.map(() => ({ notes: new Map(), edges: new Set() }))
       let now = 0
       // Both namespaces start with the same three accepted notes, so most
       // generated edges join real notes; `d` exists only once an operation puts it.
-      for (let index = 0; index < twins.length; index++) {
+      for (let index = 0; index < pair.length; index++) {
         for (const id of ["a", "b", "c"]) {
-          yield* store.putNote({ namespace: twins[index]!, id, text: `note ${id}`, tags: [], provenance: {} })
+          yield* store.putNote({ namespace: pair[index]!, id, text: `note ${id}`, tags: [], provenance: {} })
           models[index]!.notes.set(id, { status: "accepted", createdAtMs: now })
         }
       }
@@ -393,7 +393,7 @@ describe("@smthrs/memory note supersession stays a DAG", () => {
           now += op.ms
           continue
         }
-        const namespace = twins[op.ns]!
+        const namespace = pair[op.ns]!
         const model = models[op.ns]!
         if (op._tag === "put") {
           const targets = [...new Set(op.supersedes)].sort()
@@ -441,8 +441,8 @@ describe("@smthrs/memory note supersession stays a DAG", () => {
           if (note !== undefined) note.status = op.status
         }
 
-        for (let index = 0; index < twins.length; index++) {
-          const twin = twins[index]!
+        for (let index = 0; index < pair.length; index++) {
+          const twin = pair[index]!
           const expected = models[index]!
           const rows = yield* sql<{ readonly superseder_id: string; readonly target_id: string }>`
             SELECT superseder_id, target_id FROM memory_note_supersedes
@@ -466,12 +466,37 @@ describe("@smthrs/memory note supersession stays a DAG", () => {
         }
       }
       return true
-    }).pipe(Effect.provide(memoryLayer))
+    }).pipe(Effect.provide(TestClock.layer()))
+
+  const database = Layer.merge(TestMemory.layerWithDatabase, Logger.layer([]))
+  // Migrate the database once per run. Allocate both namespaces inside the
+  // effect so even a replay of the same effect starts with an empty graph.
+  // Note IDs still collide across the two namespaces as in the original model.
+  const makeProperty = () => {
+    let execution = 0
+    return (ops: ReadonlyArray<Op>) =>
+      Effect.suspend(() => {
+        const suffix = ++execution
+        return property(ops, twins.map(({ kind, id }) => ({ kind, id: `${id}-${suffix}` })))
+      })
+  }
 
   it("refuses every edge that would close a cycle and lists exactly the unsuperseded accepted notes", async () => {
     const arb = Arbitrary.schema(Schema.Array(Op).pipe(Schema.check(Schema.isMinLength(2), Schema.isMaxLength(24))))
-    const report = await Effect.runPromise(Fuzz.run(arb, property, { seed: seed + 1, executions: pureExecutions }))
+    const report = await Effect.runPromise(
+      Fuzz.run(arb, makeProperty(), { seed: seed + 1, executions: pureExecutions }).pipe(Effect.provide(database))
+    )
     assertPassed(report)
+  })
+
+  it("isolates repeated and reversed edge histories on one database", async () => {
+    const check = makeProperty()
+    const forward = check([{ _tag: "supersede", ns: 0, superseder: "a", target: "b" }])
+    const reverse = check([{ _tag: "supersede", ns: 0, superseder: "b", target: "a" }])
+    const results = await Effect.runPromise(
+      Effect.all([forward, reverse, forward], { concurrency: 1 }).pipe(Effect.provide(database))
+    )
+    expect(results).toEqual([true, true, true])
   })
 
   // The shrunk counterexample the property above found (seed 20261124, six
@@ -483,7 +508,7 @@ describe("@smthrs/memory note supersession stays a DAG", () => {
       { _tag: "supersede", ns: 0, superseder: "c", target: "a" },
       { _tag: "supersede", ns: 0, superseder: "a", target: "c" }
     ]
-    expect(await Effect.runPromise(property(counterexample))).toBe(true)
+    expect(await Effect.runPromise(property(counterexample, twins).pipe(Effect.provide(database)))).toBe(true)
 
     const result = await Effect.runPromise(
       Effect.gen(function*() {
