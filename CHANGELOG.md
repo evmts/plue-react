@@ -44,10 +44,11 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-521 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+524 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **flows:** run five engineering patterns with verified decision gates ([0e75af9e72](https://github.com/smithersai/smithers/commit/0e75af9e72cf56fb86e4b677e4b801fde8d2c030))
 - **observability:** identify repeated successful work across CI shards ([039b99cdf0](https://github.com/smithersai/smithers/commit/039b99cdf0df90813b8befd7f82bffb25e13d400))
 - **observability:** summarize cache reuse and delays across workspace shards ([fb849668ec](https://github.com/smithersai/smithers/commit/fb849668ec1f6d8b2d37a802bcacbf9269ade0bd))
 - **evidence:** separate workflow age, first job delay and outstanding queue time ([22bc2e69e6](https://github.com/smithersai/smithers/commit/22bc2e69e60e880a6ecb607de8f0ce5b9ac78d1e))
@@ -93,6 +94,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **mvp:** verify withdrawn access and declare fresh database requirements ([fb7cf882f3](https://github.com/smithersai/smithers/commit/fb7cf882f3b9cb0a49c14ab96b0e62033eeb5e5f))
 - **ci-site:** wait for the linked document before checking status and support ([fa78f91ac9](https://github.com/smithersai/smithers/commit/fa78f91ac9628f0174d112d22f4bd6502ac26549))
 - **mvp:** show the private Cloud waitlist on the landing page ([bbc46b101a](https://github.com/smithersai/smithers/commit/bbc46b101a08399861b7eb7376e4a7f84b0161a4))
 - **build:** control lease expiry in cross-commit publication tests ([b29d38afc2](https://github.com/smithersai/smithers/commit/b29d38afc2841c3d9852efa0eced27c116476bec))
@@ -197,6 +199,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **build:** resolve per-file import metadata locally during CI planning ([35a160e268](https://github.com/smithersai/smithers/commit/35a160e268f561950127b7298bf1b5d191bf575d))
 - **ci:** reuse compiled code across CLI fixtures while preserving coverage ([f10e30166e](https://github.com/smithersai/smithers/commit/f10e30166e292d516faeee690bc04625a19a635e))
 - **ci:** avoid retrying deterministic failure fixtures ([e3ce4cc6aa](https://github.com/smithersai/smithers/commit/e3ce4cc6aa3e55701ec64b0c8f7d4928f4305847))
 - **build-cli:** resolve installed dependency paths once per plan ([d6d9250d82](https://github.com/smithersai/smithers/commit/d6d9250d8251c9d7d8a976ff56c469fa441c3b6b))
