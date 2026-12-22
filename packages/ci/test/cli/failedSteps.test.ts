@@ -12,6 +12,11 @@ afterAll(() => {
 
 const missing = "smithers-ci-test-no-such-program"
 
+// These fixtures fail by construction. Check the first failure in both modes
+// without replaying it to detect flakiness. The middle-step case below keeps
+// the default, and test/replay/Reruns.test.ts covers the retry policy.
+const deterministic = ["--no-apply-check", "--reruns", "0"] as const
+
 /** A runner of this host's own system: smithers-ci replays a Linux job on Linux and a macOS job on a Mac. */
 const runner = process.platform === "darwin" ? "macos-latest" : "ubuntu-latest"
 
@@ -92,7 +97,7 @@ describe("smithers-ci on a repository where one job cannot pass here", { timeout
 
   it("with --no-trial runs every job, and the failing job fails each commit", async () => {
     const root = repositoryOf({ [file]: workflow("sh check.sh", failing), "check.sh": "exit 0\n" })
-    const outcome = await spawn(bin, ["--commits", "1", "--no-apply-check", "--no-trial"], root)
+    const outcome = await spawn(bin, ["--commits", "1", ...deterministic, "--no-trial"], root)
     expect(outcome.code, outcome.stderr).toBe(exitCodes.ok)
     expect(outcome.stdout).toContain("no speedup: the CI failed at every replayed commit")
     expect(outcome.stdout).not.toContain("fails on this machine")
@@ -104,11 +109,9 @@ describe("smithers-ci on a repository where one job cannot pass here", { timeout
     const outcome = await spawn(bin, [
       "--commits",
       "1",
-      "--no-apply-check",
+      ...deterministic,
       "--jobs",
       "1",
-      "--reruns",
-      "0",
       "--stall-minutes",
       "0.1"
     ], root)
@@ -146,7 +149,7 @@ describe("smithers-ci on a repository where normal mode gives another result tha
   it("prints the mismatches and what to do, and no speedup, as text and as JSON", async () => {
     const file = ".github/workflows/ci.yml"
     const root = repositoryOf({ [file]: workflow("sh fresh.sh"), "fresh.sh": fresh }, { "note.txt": "x\n" })
-    const outcome = await spawn(bin, ["--commits", "2", "--no-apply-check", "--no-trial"], root)
+    const outcome = await spawn(bin, ["--commits", "2", ...deterministic, "--no-trial"], root)
     expect(outcome.code, outcome.stderr).toBe(exitCodes.mismatch)
     const lines = outcome.stdout.split("\n")
     expect(lines[0]).toMatch(/^✗ \d+ mismatch(es)?$/)
@@ -155,7 +158,7 @@ describe("smithers-ci on a repository where normal mode gives another result tha
     )
     expect(outcome.stdout).not.toMatch(/× (faster|slower)/)
     expect(outcome.stdout).toMatch(/^\w{7} {2}normal {2}\S+ {2}pass → fail$/m)
-    const json = await spawn(bin, ["--commits", "2", "--no-apply-check", "--no-trial", "--json"], root)
+    const json = await spawn(bin, ["--commits", "2", ...deterministic, "--no-trial", "--json"], root)
     expect(json.code, json.stderr).toBe(exitCodes.mismatch)
     const report = JSON.parse(json.stdout) as Record<string, number>
     expect(report["mismatches"]).toBeGreaterThan(0)
@@ -183,8 +186,10 @@ describe("smithers-ci on a job whose middle step fails", { timeout: 600_000 }, (
     })
     const json = await spawn(bin, ["--commits", "1", "--no-apply-check", "--no-trial", "--json"], root)
     const report = JSON.parse(json.stdout) as {
+      readonly reruns: { readonly count: number }
       readonly commits: ReadonlyArray<Record<"baseline" | "normal", { readonly failures?: ReadonlyArray<unknown> }>>
     }
+    expect(report.reruns.count).toBe(2)
     const failure = expect.objectContaining({ reason: "the middle failed", exitCode: 7 })
     expect(report.commits[0]?.baseline.failures).toEqual([failure])
     // Not the first line of what stands around the step in the generated build file.
@@ -197,7 +202,7 @@ describe("smithers-ci on a job whose middle step fails", { timeout: 600_000 }, (
       [file]: steps("sh check.sh", "echo 'one'; echo 'two failed'; exit 6", "sh check.sh"),
       "check.sh": "exit 0\n"
     })
-    const outcome = await spawn(bin, ["--commits", "1", "--no-apply-check", "--no-trial"], root)
+    const outcome = await spawn(bin, ["--commits", "1", ...deterministic, "--no-trial"], root)
     const listed = outcome.stdout.split("\n").filter((line) => line.includes("exit 6"))
     expect(listed).toHaveLength(1)
     expect(listed[0]).toMatch(/^\w{7} {2}baseline, normal {2}\S.* {2}exit 6: two failed$/)
@@ -215,9 +220,11 @@ describe("smithers-ci on a step that fails and prints nothing", { timeout: 600_0
     readonly commits: ReadonlyArray<Record<"baseline" | "normal", { readonly failures?: ReadonlyArray<Failure> }>>
   }
   const failuresOf = async (root: string): Promise<Record<"baseline" | "normal", ReadonlyArray<Failure>>> => {
-    const json = await spawn(bin, ["--commits", "1", "--no-apply-check", "--no-trial", "--json"], root)
+    const json = await spawn(bin, ["--commits", "1", ...deterministic, "--no-trial", "--json"], root)
     expect(json.stdout, json.stderr).not.toBe("")
-    const commit = (JSON.parse(json.stdout) as Report).commits[0]
+    const report = JSON.parse(json.stdout) as Report
+    expect(report).not.toHaveProperty("reruns")
+    const commit = report.commits[0]
     return { baseline: commit?.baseline.failures ?? [], normal: commit?.normal.failures ?? [] }
   }
   const job = (name: string, ...steps: ReadonlyArray<string>): ReadonlyArray<string> => [
@@ -347,13 +354,13 @@ describe("smithers-ci on a repository whose CI fails here", { timeout: 600_000 }
       { "check.sh": "echo 'the check broke' >&2\nexit 7\n" },
       { "check.sh": "exit 0\n" }
     )
-    const outcome = await spawn(bin, ["--commits", "3", "--no-apply-check"], root)
+    const outcome = await spawn(bin, ["--commits", "3", ...deterministic], root)
     expect(outcome.code, outcome.stderr).toBe(exitCodes.ok)
     expect(outcome.stdout).toContain("Totals for replayed work only · 2 of 3 commits")
     expect(outcome.stdout).toContain("Median for 2 passing commits")
     expect(outcome.stdout).not.toMatch(/×|Median CI time/)
     expect(outcome.stdout).toMatch(/failed steps\n\w{7} {2}baseline, normal {2}\S+ {2}exit 7: the check broke\n/)
-    const json = await spawn(bin, ["--commits", "3", "--no-apply-check", "--json"], root)
+    const json = await spawn(bin, ["--commits", "3", ...deterministic, "--json"], root)
     const report = JSON.parse(json.stdout) as {
       readonly comparison: unknown
       readonly speedupCommits: number
