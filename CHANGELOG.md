@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-511 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+512 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -93,6 +93,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **engine-store:** include declared documentation in the matrix contract ([0f4caa95c1](https://github.com/smithersai/smithers/commit/0f4caa95c1e213aa8f0198cb7459ece8372902cc))
 - **build-cli:** advance the remote takeover lease at cancellation ([1e591ad653](https://github.com/smithersai/smithers/commit/1e591ad6535b507cc3c2e47849f85964b8df4bbd))
 - **release:** prepare dprint before measuring installed inputs ([7795ba8c4c](https://github.com/smithersai/smithers/commit/7795ba8c4cf0767270e2aaa16146bd99fb98d3bb))
 - **repo-view:** respect the Lean build deadline during cold test setup ([0810d9c372](https://github.com/smithersai/smithers/commit/0810d9c372bbb4093362c19e2c90b9e3d205afdc))
