@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-542 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+543 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -96,6 +96,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **ci:** track migration test inputs, handle sandbox denials and report target time shares ([6b16826c07](https://github.com/smithersai/smithers/commit/6b16826c077234ba5a7361a2f4c7c23c9c926174))
 - **site:** type live pattern requests and track stack imports in CI ([2a64ea8053](https://github.com/smithersai/smithers/commit/2a64ea8053ad626d2654f4de56de6e81a19192d2))
 - **targets:** keep Zig archive caching internal to the workflow generator ([d990431de8](https://github.com/smithersai/smithers/commit/d990431de81c9bdf4baaedf9c1ce9d968d7a9ebd))
 - **build-cli:** start the lease test clock when the competing build polls ([f3da784f60](https://github.com/smithersai/smithers/commit/f3da784f60412c969a70e87a15a76c28f1cac96d))
