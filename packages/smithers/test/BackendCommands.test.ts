@@ -631,6 +631,10 @@ describe("repository selection and transfer", () => {
           module: "NodeNext",
           moduleResolution: "NodeNext",
           strict: true,
+          // Both compiler invocations share only this fixture's dependency graph.
+          // The edited PACKAGE.ts must still produce the expected type error.
+          incremental: true,
+          tsBuildInfoFile: join(home, "cache-setup.tsbuildinfo"),
           noEmit: true,
           skipLibCheck: true,
           allowImportingTsExtensions: true,
