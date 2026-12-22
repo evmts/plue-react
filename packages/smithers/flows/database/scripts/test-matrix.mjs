@@ -1,10 +1,11 @@
 /** Run an owning package's existing suite on SQLite and a real PostgreSQL server. */
 import { spawn, spawnSync } from "node:child_process"
 import { randomBytes } from "node:crypto"
+import { realpathSync } from "node:fs"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { createServer } from "node:net"
 import { tmpdir, userInfo } from "node:os"
-import { join, relative } from "node:path"
+import { isAbsolute, join, relative } from "node:path"
 
 const children = new Set()
 let interrupted
@@ -66,11 +67,25 @@ const failedFiles = async (report) => {
   try {
     const { testResults } = JSON.parse(await readFile(report, "utf8"))
     const failed = testResults.filter((test) => test.status === "failed")
-    const files = failed
-      .map((test) => relative(process.cwd(), test.name).replaceAll("\\", "/"))
-      .filter((name) => /^[a-zA-Z0-9_./@ \[\]-]{1,160}$/.test(name) && !name.split("/").includes(".."))
-      .slice(0, 5)
     if (!failed.length) return ""
+    // Vitest and the launcher can see the same directory via a junction or
+    // different Windows short/long names. Compare physical paths on both sides.
+    const root = realpathSync.native(process.cwd())
+    const files = []
+    for (const { name } of failed) {
+      if (typeof name !== "string" || !isAbsolute(name)) continue
+      if (process.platform === "win32" && !/^[a-z]:[\\/]/i.test(name)) continue
+      let path
+      try {
+        path = relative(root, realpathSync.native(name)).replaceAll("\\", "/")
+      } catch {
+        // A removed fixture must not suppress the remaining failures.
+        continue
+      }
+      if (isAbsolute(path) || path.split("/").includes("..") || !/^[a-zA-Z0-9_./@ \[\]-]{1,160}$/.test(path)) continue
+      files.push(path)
+      if (files.length === 5) break
+    }
     if (!files.length) return ` — ${failed.length} failed file(s), paths omitted`
     const other = failed.length - files.length
     return " — " + files.join(", ") + (other ? ` (+${other} more)` : "")

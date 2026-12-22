@@ -157,4 +157,4 @@ Test fixtures can use `TestSchemas.schemaName(prefix)` from the root export for 
 
 ### Reading storage test failures
 
-Look for `Storage matrix failed` at the end of the build log. Each line identifies SQLite, PostgreSQL or the merge step. Coverage runs list up to five failed test files per backend when Vitest writes its report. A missing file list can mean the process exited before reporting. The merge can repeat a backend failure, so check the backend first. Temporary reports are removed with the test workspace.
+Look for `Storage matrix failed` at the end of the build log. Each line identifies SQLite, PostgreSQL or the merge step. Coverage runs list up to five failed test files per backend when Vitest writes its report. The summary resolves directory aliases and prints only paths relative to the package. Files outside the package and removed fixtures still count toward the failure total. A missing file list can mean the process exited before reporting. The merge can repeat a backend failure, so check the backend first. Temporary reports are removed with the test workspace.

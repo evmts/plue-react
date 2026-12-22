@@ -38,11 +38,16 @@ test("the matrix can launch its Vitest entry point from scratch", () => {
   }
 })
 
-for (const [fails, preserve] of [[false, false], [true, false], [false, true]]) {
-  test(`real SQLite/Postgres matrix and merged coverage leave no scratch after ${fails ? "failure" : preserve ? "publishing" : "success"}`, () => {
-    const root = mkdtempSync(join(tmpdir(), "m-"))
+for (const scenario of ["success", "failure", "publishing", "aliased failure"]) {
+  const aliased = scenario === "aliased failure"
+  const fails = scenario === "failure" || aliased
+  const preserve = scenario === "publishing"
+  test(`real SQLite/Postgres matrix and merged coverage leave no scratch after ${scenario}`, () => {
+    const directory = mkdtempSync(join(tmpdir(), "m-"))
+    const root = join(directory, "suite")
+    const alias = join(directory, "alias")
     const scratch = join(root, "t")
-    mkdirSync(scratch)
+    mkdirSync(scratch, { recursive: true })
     try {
       linkTools(root)
       writeFileSync(join(root, "package.json"), JSON.stringify({ type: "module" }))
@@ -53,12 +58,23 @@ for (const [fails, preserve] of [[false, false], [true, false], [false, true]]) 
           fails ? "(process.env.SMITHERS_TEST_PG_URL ? 2 : 1)" : 1
         }));`
       )
+      // Let Vitest report a different spelling of the same root. The linked
+      // sibling must still be omitted even though it appears under that root.
+      if (aliased) {
+        symlinkSync(root, alias, "junction")
+        const sibling = join(directory, "sibling")
+        mkdirSync(sibling)
+        symlinkSync(sibling, join(root, "linked"), "junction")
+        writeFileSync(join(sibling, "external.test.js"),
+          "test('external', () => expect(Boolean(process.env.SMITHERS_TEST_PG_URL)).toBe(false))")
+      }
       // Deliberately no globalSetup: Vitest's mergeReports never initializes it.
       writeFileSync(
         join(root, "vitest.config.js"),
         `
         import {tmpdir} from 'node:os'; import {join} from 'node:path';
-        export default {cacheDir:join(tmpdir(), 'vite'),test: {include:['case.test.js'], maxWorkers:1,
+        export default {cacheDir:join(tmpdir(), 'vite'),resolve:{preserveSymlinks:${aliased}},
+          test: {globals:${aliased},include:['case.test.js','linked/external.test.js'], maxWorkers:1,
           coverage:{enabled:true,provider:'v8',include:['value.js'],reporter:['json'],
           reportsDirectory:join(tmpdir(), 'flows-matrix-probe-coverage-' + process.pid)}}};
       `
@@ -67,6 +83,7 @@ for (const [fails, preserve] of [[false, false], [true, false], [false, true]]) 
       delete env.SMITHERS_TEST_PG_URL
       const result = spawnSync(process.execPath, [
         resolve("../smithers/flows/database/scripts/test-matrix.mjs"),
+        ...(aliased ? ["--root", alias] : []),
         ...(preserve
           ? [
             "--coverage.reportsDirectory",
@@ -95,11 +112,13 @@ for (const [fails, preserve] of [[false, false], [true, false], [false, true]]) 
         // The build transcript retains the last 80 lines after truncation.
         const tail = result.stderr.trim().split("\n").slice(-80).join("\n")
         assert.match(tail, /Storage matrix failed \(postgres\) — case\.test\.js/)
+        if (aliased) assert.match(tail, /Storage matrix failed \(postgres\) — case\.test\.js \(\+1 more\)/)
+        assert.doesNotMatch(tail, /Storage matrix failed .*external\.test\.js/)
         assert.doesNotMatch(tail, /Storage matrix failed \(sqlite\)/)
       }
       assert.deepEqual(readdirSync(scratch), [], "the real merge must write inside the matrix's cleanup scope")
     } finally {
-      rmSync(root, { recursive: true, force: true })
+      rmSync(directory, { recursive: true, force: true })
     }
   })
 }
