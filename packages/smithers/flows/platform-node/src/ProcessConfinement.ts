@@ -105,8 +105,9 @@ export interface Verification {
 interface Opened {
   readonly read: string
   readonly real: string
-  readonly dev: number
-  readonly ino: number
+  // Native file IDs can exceed the exact integer range of a JS number.
+  readonly dev: bigint
+  readonly ino: bigint
 }
 
 /**
@@ -229,7 +230,7 @@ export const make = (options: Options = {}): KernelProcessConfinement.Service =>
     if (!NodePath.isAbsolute(read)) return [read]
     try {
       const real = NodeFs.realpathSync(read)
-      const { dev, ino } = NodeFs.statSync(real)
+      const { dev, ino } = NodeFs.statSync(real, { bigint: true })
       return [{ read, real, dev, ino }]
     } catch {
       return []
@@ -351,7 +352,7 @@ export const make = (options: Options = {}): KernelProcessConfinement.Service =>
         const restored: Array<string> = []
         for (const open of opens) {
           if (typeof open === "string") throw new Error("a verification read is not an absolute path")
-          const now = NodeFs.statSync(open.read, { throwIfNoEntry: false })
+          const now = NodeFs.statSync(open.read, { bigint: true, throwIfNoEntry: false })
           if (
             now === undefined || now.dev !== open.dev || now.ino !== open.ino ||
             NodeFs.realpathSync(open.read) !== open.real

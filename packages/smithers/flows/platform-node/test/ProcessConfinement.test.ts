@@ -904,6 +904,29 @@ describe("verification confinement (#5436)", () => {
     expect(agent.args.map(plainWord).join(" ")).not.toContain("regex")
   })
 
+  it("distinguishes adjacent 64-bit file IDs above the safe integer range", async () => {
+    const f = fixture()
+    const read = NodePath.join(f.base, "shared")
+    NodeFs.writeFileSync(read, "operator value")
+    const stat = NodeFs.statSync
+    let id = 2n ** 54n
+    vi.spyOn(NodeFs, "statSync").mockImplementation(
+      ((path: NodeFs.PathLike, ...args: Array<unknown>) => {
+        const info = Reflect.apply(stat, NodeFs, [path, ...args])
+        if (String(path) !== read || !info) return info
+        return Object.assign(info, { ino: typeof info.ino === "bigint" ? id : Number(id) })
+      }) as typeof NodeFs.statSync
+    )
+    syncBuiltinESMExports()
+    const service = ProcessConfinement.make({ ...f, host: linuxHost(f), verification: { reads: [read] } })
+    const command = ChildProcess.make("fixture", [], { cwd: f.workspaceRoot })
+    await run(service.confine(command, open(f)))
+    id += 1n
+    expect(await run(Effect.flip(service.confine(command, open(f))))).toMatchObject({
+      reason: { _tag: "PermissionDenied", description: expect.stringContaining("no longer names") }
+    })
+  })
+
   it("refuses a run once a verification read no longer names what the operator opened", async () => {
     const f = fixture()
     const outside = NodePath.join(f.base, "shared")
