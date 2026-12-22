@@ -143,6 +143,7 @@ describe("Home.read", () => {
       { type: "markdown", path: "/etc/passwd" },
       { type: "markdown", path: "../secrets.md" },
       { type: "markdown", path: "docs/./a.md" },
+      { type: "markdown", path: "docs/<b>intro</b>.md" },
       { type: "markdown", path: "docs//a.md" },
       { type: "markdown", path: "docs\\a.md" },
       { type: "markdown", path: "docs/a.md?x" },

@@ -113,6 +113,7 @@ describe("Home.read, fuzzed", () => {
       {
         numRuns: 2000,
         examples: [
+          ["{\"blocks\":[{\"type\":\"markdown\",\"path\":\"<!--\"}]}"],
           ["{\"blocks\":[{\"type\":\"links\",\"links\":[{\"label\":\"a\",\"url\":\"https://a\"}]}]}"],
           ["{\"blocks\":[{\"type\":\"constructor\"},{\"type\":\"toString\"}]}"]
         ]

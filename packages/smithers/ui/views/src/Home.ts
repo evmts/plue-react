@@ -198,6 +198,7 @@ export const DocsUrl = Url.check(
  */
 export const RepositoryPath = Schema.NonEmptyString.check(
   Schema.isMaxLength(1024),
+  noHtml,
   Schema.makeFilter<string>((value) =>
     value.startsWith("/") || value.includes("\\") ||
       value.split("/").some((part) => part === "" || part === "." || part === "..") ||
