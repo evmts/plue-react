@@ -69,7 +69,6 @@ function verify(jobs: Record<string, Job>, costs: Costs = { all: weights, tests:
     const job = jobs[id]!
     assert.ok(job, `missing ${id}`)
     assert.equal(job.needs, undefined)
-    assert.equal(job["timeout-minutes"], 60)
     const steps = job.steps.filter((step) => step.name === stepName)
     assert.equal(steps.length, 1)
     const command = steps[0]!.run!
@@ -92,12 +91,11 @@ function verify(jobs: Record<string, Job>, costs: Costs = { all: weights, tests:
   for (const pattern of selections) {
     if (!pattern.endsWith(":*")) assert.ok(testLabels.has(pattern), `${pattern} is no test target`)
   }
-  // The bound is 80% of the job's 60 minutes, as 32 was of 40. With every target measured the lane holds 310
-  // target-minutes, so 32 could not hold for any split. A shard holding one package root cannot be split further,
-  // so the bound holds for the others and the job's limit for that one (//packages/smithers:* measures 52).
+  // Keep the original target budgets independent of the runner timeout.
+  // Dependencies and runner setup also consume wall time.
   const divisible = (values: ReadonlyArray<number>) => values.filter((_, index) => rootCounts[index]! > 1)
   assert.ok(Math.max(...divisible(durations)) <= 48 * 60_000, "shard exceeds 48 measured target-minutes")
-  assert.ok(Math.max(...durations) <= 60 * 60_000, "a single package exceeds the job's 60 minutes")
+  assert.ok(Math.max(...durations) <= 60 * 60_000, "a single package exceeds 60 measured target-minutes")
   assert.ok(spread(durations, rootCounts) <= 3 * 60_000, "shards differ by over three target-minutes")
   assert.ok(Math.max(...divisible(testDurations)) <= 48 * 60_000, "test shard exceeds 48 measured target-minutes")
   assert.ok(spread(testDurations, rootCounts) <= 4 * 60_000, "test shards differ by over four target-minutes")
@@ -129,6 +127,16 @@ const costsOf = (layout: ReadonlyArray<ReadonlyArray<string>>, minutes: Readonly
   new Map(layout.flatMap((patterns, index) =>
     patterns.map((pattern) => [pattern, minutes[index]! * 60_000 / patterns.length] as const)))
 
+it("keeps extra runner time with the slow suites after rebalancing", () => {
+  const { jobs } = ci()
+  expect(jobs.scripts!["timeout-minutes"]).toBe(90)
+  const slow = ["//packages/ci:testReplay", "//packages/ci:testCli", "//packages/smithers/build/build-cli:*"]
+  for (const [index, { patterns }] of packageShards.entries()) {
+    const id = shardJobId("packages", index)
+    expect(jobs[id]!["timeout-minutes"], id).toBe(patterns.some((pattern) => slow.includes(pattern)) ? 90 : 60)
+  }
+})
+
 /**
  * The workspace graph is one job over nine shards. Every shard plans every
  * package selection and runs `ci --shard <index>/9 --timings <path>`, so the
@@ -143,7 +151,7 @@ it("fans the workspace graph out to nine shards that each plan every package onc
   expect(job.name).toBe("workspace graph (coverage gates enforced) (shard ${{ matrix.shard }}/9)")
   expect(job.strategy).toEqual({ "fail-fast": false, matrix: { shard: [0, 1, 2, 3, 4, 5, 6, 7, 8] } })
   expect(job.needs).toBeUndefined()
-  expect(job["timeout-minutes"]).toBe(60)
+  expect(job["timeout-minutes"]).toBe(90)
   const steps = job.steps.filter((step) => step.name === "Workspace targets")
   expect(steps).toHaveLength(1)
   const command = steps[0]!.run!

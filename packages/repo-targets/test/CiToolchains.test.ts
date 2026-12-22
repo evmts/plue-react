@@ -551,7 +551,7 @@ describe("real repository CI graph tool derivation", () => {
       const job = jobs[id]!
       expect(job, id).toBeDefined()
       expect(job["runs-on"]).toBe("${{ matrix.os }}")
-      expect(job["timeout-minutes"]).toBe(60)
+      expect(job["timeout-minutes"]).toBe(attrs.jobs.find((declared) => declared.id === id)!.timeoutMinutes)
       expect(job["continue-on-error"]).toBe("${{ matrix.advisory }}")
       expect(job.strategy).toEqual({
         "fail-fast": false,

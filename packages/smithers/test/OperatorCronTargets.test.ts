@@ -47,6 +47,10 @@ const history = (root: string) =>
 const settled = (root: string) =>
   until(() => history(root), (items) => items.some((item) => item.outcome === "completed" || item.outcome === "failed"))
 
+// These tests fire manually. Keep the daily UTC tick half a day away so it
+// cannot add a second occurrence while the real scheduler is running.
+const manualSchedule = `0 ${(new Date().getUTCHours() + 12) % 24} * * *`
+
 const census = `const census = S.Shell.Run({ shell: "echo counted >> census.log", sandbox: "none" })`
 const nightly = (schedule: string) =>
   `${census}
@@ -56,20 +60,18 @@ export const Package = S.Package({ targets: { census, nightly: S.Cron({ schedule
 
 describe("S.Cron targets", () => {
   it("serve registers a PACKAGE.ts schedule and runs its target with no cron line", async () => {
-    const root = await workspace(nightly("*/10 * * * *"))
+    const root = await workspace(nightly(manualSchedule))
     await serving(root, async () => {
       const listed = await until(() => serve(root, ["list"]), (result) => result.data?.length === 1)
       expect(listed.data).toMatchObject([{
         id: "//:nightly",
         flowId: "system/target-run",
-        cron: "*/10 * * * *",
+        cron: manualSchedule,
         input: { run: ["//:census"], declaredBy: "//:nightly" },
         enabled: true
       }])
-      // The schedule's next occurrence is up to ten minutes away; a manual
-      // occurrence takes the same path through the scheduler.
       expect((await serve(root, ["fire", "//:nightly", "--occurrence", "1000"])).code).toBe(0)
-      expect(await settled(root)).toMatchObject([{ triggerId: "//:nightly", outcome: "completed" }])
+      expect(await settled(root)).toMatchObject([{ triggerId: "//:nightly", occurrence: 1000, outcome: "completed" }])
       expect(await readFile(join(root, "census.log"), "utf8")).toBe("counted\n")
     })
   }, 120_000)
@@ -78,7 +80,7 @@ describe("S.Cron targets", () => {
     const root = await workspace(
       `const first = S.Shell.Run({ shell: "echo first >> order.log", sandbox: "none" })
 const second = S.Shell.Run({ shell: "sleep 2; echo second >> order.log", sandbox: "none" })
-export const Package = S.Package({ targets: { first, second, nightly: S.Cron({ schedule: "0 3 * * *", refresh: [first], run: [second] }) } })`
+export const Package = S.Package({ targets: { first, second, nightly: S.Cron({ schedule: "${manualSchedule}", refresh: [first], run: [second] }) } })`
     )
     expect((await serve(root, ["sync"])).data).toEqual({ registered: ["//:nightly"], unchanged: [], withdrawn: [] })
     await serve(root, ["fire", "//:nightly", "--occurrence", "1000"])
@@ -107,7 +109,7 @@ export const Package = S.Package({ targets: { first, second, nightly: S.Cron({ s
     const root = await workspace(
       `const broken = S.Shell.Run({ shell: "echo census-is-broken; exit 3", sandbox: "none" })
 const after = S.Shell.Run({ shell: "echo after >> after.log", sandbox: "none" })
-export const Package = S.Package({ targets: { broken, after, nightly: S.Cron({ schedule: "0 3 * * *", refresh: [broken], run: [after] }) } })`
+export const Package = S.Package({ targets: { broken, after, nightly: S.Cron({ schedule: "${manualSchedule}", refresh: [broken], run: [after] }) } })`
     )
     await serve(root, ["sync"])
     await serve(root, ["fire", "//:nightly", "--occurrence", "1000"])
@@ -126,7 +128,7 @@ export const Package = S.Package({ targets: { broken, after, nightly: S.Cron({ s
     const root = await workspace(
       `${census}
 const broken = S.Shell.Run({ shell: "echo probe-unreadable; exit 3", sandbox: "none" })
-export const Package = S.Package({ targets: { census, broken, nightly: S.Cron({ schedule: "0 3 * * *", run: [census] }), probe: S.Cron({ schedule: "0 4 * * *", run: [broken] }) } })`
+export const Package = S.Package({ targets: { census, broken, nightly: S.Cron({ schedule: "${manualSchedule}", run: [census] }), probe: S.Cron({ schedule: "${manualSchedule}", run: [broken] }) } })`
     )
     await serve(root, ["sync"])
     expect((await serve(root, ["history"])).data).toEqual({ items: [], more: false })
@@ -247,7 +249,7 @@ export const Package = S.Package({ targets: { census, broken, nightly: S.Cron({ 
   })
 
   it("keeps serving registered schedules when the declarations cannot be read", async () => {
-    const root = await workspace(nightly("*/10 * * * *"))
+    const root = await workspace(nightly(manualSchedule))
     await serve(root, ["sync"])
     await declare(root, "export const Package = S.Package({ targets: { broken: S.NoSuchRule({}) } })")
     const refused = await serve(root, ["sync"])

@@ -691,7 +691,9 @@ const ci = Smithers.GithubCiGen({
       // shard also runs dependencies other shards own; leave setup headroom.
       shards: workspaceShards,
       shardTimings: workspaceShardTimings,
-      timeoutMinutes: 60,
+      // Runs 50898574165 and 50924812847 cut off several shards at 60 minutes
+      // while dependencies and coverage targets were still running.
+      timeoutMinutes: 90,
       // Retain byte-for-byte apt parity with hand-written `.github/workflows/release.yml`
       // (`pack-release.test.mjs`): `release.yml` installs `bubblewrap`, `ffmpeg`, `strace`,
       // while `packages` shard 0 installs the keyring/SSH packages explicitly.
@@ -733,8 +735,8 @@ const ci = Smithers.GithubCiGen({
       id: "scripts",
       name: "script gates",
       runsOn: ubuntu,
-      // Run 36369423415: 13m18s; leave room for uncached work.
-      timeoutMinutes: 60,
+      // Run 50924812847 reached the hour limit during the release smoke test.
+      timeoutMinutes: 90,
       toolchain: deriveJobToolchain(scriptsSteps, ciTools, {
         artifacts: Smithers.CiToolchain.Artifacts({
           artifact: "ci-test-tier-evidence",
@@ -809,7 +811,7 @@ const ci = Smithers.GithubCiGen({
       toolchain: deriveJobToolchain(browserSteps, ciTools, { linuxConfinement: false }),
       steps: browserSteps
     },
-    ...packageShards.map((_, index) => {
+    ...packageShards.map(({ patterns }, index) => {
       // Match the workspace gate's bound: each suite also runs Vitest workers,
       // so host-sized package concurrency multiplies process and memory load.
       const steps = [{
@@ -829,9 +831,12 @@ const ci = Smithers.GithubCiGen({
           { os: "macos-latest", advisory: true },
           { os: "windows-latest", advisory: true }
         ],
-        // 60, not 40: a package root is never split, and //packages/ci:test alone runs over 20 minutes on a runner
-        // (run 44878422382 cut package suites 7/9 at 40 minutes on all three machines with it still running).
-        timeoutMinutes: 60,
+        // These three suites hit the hour limit in both runs above. Follow
+        // their targets when the balancer moves them to another shard.
+        timeoutMinutes: patterns.some((pattern) =>
+          pattern === "//packages/ci:testReplay" || pattern === "//packages/ci:testCli" ||
+          pattern === "//packages/smithers/build/build-cli:*"
+        ) ? 90 : 60,
         // The runner exports the checkout before starting package commands,
         // including on Windows where a shell fallback is unavailable.
         toolchain: deriveJobToolchain(steps, ciTools, { requireNativeFilesystem: true }),

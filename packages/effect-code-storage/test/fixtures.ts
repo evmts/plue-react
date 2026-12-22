@@ -243,20 +243,26 @@ export const longBody = (size: number, chunkBytes = 64 * 1024) => {
 
 /**
  * How much longer `run(4 * n)` takes than `run(n)`: about 4 when its cost is linear in `n`, about 16 when it is
- * quadratic. Each size runs three times after a warm-up and keeps its fastest, so a pause can't pass for growth.
+ * quadratic. Warm both sizes, then alternate which runs first so neither gets a head start from JIT warm-up.
+ * Thread CPU time excludes scheduler delays on busy runners. The median pair limits the effect of GC pauses.
  */
 export const growth = async (run: (n: number) => Promise<unknown>, n: number): Promise<number> => {
-  const fastest = async (size: number) => {
-    let best = Number.POSITIVE_INFINITY
-    for (let round = 0; round < 3; round++) {
-      const start = performance.now()
-      await run(size)
-      best = Math.min(best, performance.now() - start)
-    }
-    return best
+  const measure = async (size: number) => {
+    const start = process.threadCpuUsage()
+    await run(size)
+    const elapsed = process.threadCpuUsage(start)
+    return elapsed.user + elapsed.system
   }
   await run(n)
-  return (await fastest(4 * n)) / (await fastest(n))
+  await run(4 * n)
+  const ratios: Array<number> = []
+  for (let round = 0; round < 7; round++) {
+    const largeFirst = round % 2 === 0
+    const first = await measure(largeFirst ? 4 * n : n)
+    const second = await measure(largeFirst ? n : 4 * n)
+    ratios.push(largeFirst ? first / second : second / first)
+  }
+  return ratios.sort((a, b) => a - b)[3]!
 }
 
 /** A body that sends `first` and then breaks, as a connection reset mid-response would. */
