@@ -4,7 +4,7 @@ This guide covers the new controls in this release of Smithers Flows.
 
 ## Inbox and Subscription Lifetime
 
-Open **Block settings** for a step and select **Subscribe** to collect its completed outputs in **Inbox**. Select **Subscribed · Unsubscribe** to stop collecting outputs for that step.
+Open **Block settings** for a step and select **Send output to Inbox** to collect its completed outputs in **Inbox**. Select **Sending to Inbox · Stop** to stop collecting outputs for that step.
 
 Subscriptions apply to that step in the current draft inside the current browser tab until the page reloads. Reloading clears active subscriptions and clears **Inbox** history.
 

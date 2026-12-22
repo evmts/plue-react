@@ -141,7 +141,7 @@ aside { background: var(--surface); padding: 21px 20px 0; overflow-y: auto; scro
 .glyph { display: grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; border-radius: 10px; background: var(--tone); color: white }
 .lines { display: grid; gap: 2px; min-width: 0 }
 .lines b, .lines small { overflow: hidden; text-overflow: ellipsis }
-.lines b { font-weight: 630; font-size: 15.5px; letter-spacing: -.025em }
+.lines b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; line-height: 1.2; font-weight: 630; font-size: 15.5px; letter-spacing: -.025em }
 .lines small { color: var(--text); font-weight: 460; font-size: 12px }
 .node > .ico { color: var(--text) }
 .slot, .empty-step {
@@ -561,7 +561,7 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
   #top .btn[data-action=export] svg { margin-right: 4px }
   .history button[title] { min-width: 24px }
 }
-[data-action=generate] { color: var(--accent) }
+[data-action=create-flow] { color: var(--accent) }
 #composer { width: 580px }
 #composer .muted, #generate-status:not(:empty), #composer .model-info { margin: 12px 0 }
 #generate-status { font-size: 13px; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 135px; overflow-y: auto }
@@ -576,7 +576,7 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
 .outline .outline { margin: 7px 0 0 }
 #composer .foot { flex-wrap: wrap }
 @media (max-width: 470px), (min-width: 851px) and (max-width: 1120px) {
-  .tools [data-action=generate] span { display: none }
+  .tools [data-action=create-flow] span { display: none }
 }
 @media (max-width: 355px) {
   .tools { gap: 4px; left: 7px; right: 7px }
@@ -839,6 +839,7 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
 
 .source-menu { position: relative }
 #advanced { position: absolute; top: calc(100% + 5px); right: 0; z-index: 2; white-space: nowrap }
+#advanced:not([hidden]) { display: grid }
 #advanced { padding: 5px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 5px 18px #0002 }
 #advanced .btn { width: 100%; justify-content: start; border: none; box-shadow: none }
 #advanced small { display: block; margin: 5px 0 0; padding: 8px 11px 2px; border-top: 1px solid var(--line); color: var(--muted) }

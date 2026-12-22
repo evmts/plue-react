@@ -424,6 +424,7 @@ if (process.env.SMITHERS_LIVE_MODEL_TESTS === "1") {
     assert.match(await rows.nth(1).textContent(), /apricot/i)
     assert.match(await rows.nth(2).textContent(), /apricot/i)
     await page.keyboard.press("Escape")
+    await page.click("#more")
     await action(page, "generate")
     await page.locator("#description").fill("Every Friday, summarize this week's meeting notes and list the next actions.")
     await page.locator("#use-model").check()
@@ -486,6 +487,7 @@ test("replacing a flow with a downstream block selected clears stale output cont
 test("generate previews paths, invalidates a stale plan and opens one undoable draft", async t => {
   const page = await open(t)
   const before = await draft(page)
+  await page.click("#more")
   await action(page, "generate")
   await page.locator('[data-example="0"]').click()
   await page.locator("#generate").click()
@@ -507,6 +509,7 @@ test("on small screens a description is inert text and cancel preserves the curr
   const name = page.locator("#name")
   const before = await name.inputValue()
   assert.ok((await name.boundingBox()).y < (await page.locator("#top").boundingBox()).height)
+  await page.click("#more")
   await action(page, "generate")
   await page.locator("#description").fill('Review <img src=x onerror="throw Error(1)"> then write a digest')
   await page.locator("#generate").click()
@@ -591,6 +594,7 @@ test("pattern library pluralizes 1 result, resets search on reopen, and generate
   await page.locator('#guide [data-action="close"]').click()
   await page.waitForSelector("#guide", { state: "hidden" })
 
+  await page.click("#more")
   await action(page, "generate")
   await page.locator('[data-example="2"]').click()
   await page.locator("#generate").click()
@@ -2351,7 +2355,7 @@ test("Inbox subscriptions collect only the requested step in this tab", async t 
   await page.keyboard.press("Escape")
   await page.keyboard.press("Escape")
   await page.click('[data-node="1"]')
-  await page.getByText("Subscribed · Unsubscribe").click()
+  await page.getByText("Sending to Inbox · Stop").click()
   await action(page, "play")
   await page.click("#start-run")
   await runStatus(page, "Completed")
@@ -2868,4 +2872,60 @@ test("marketing videos build local cuts, encode playable media, and clear obsole
   assert.equal(await page.isVisible("[data-movie]"), false)
   await page.click("#another-run")
   assert.equal(await page.locator(".film").count(), 0)
+})
+
+test("the More menu lists every action inside the canvas at each width", async t => {
+  const page = await open(t)
+  await page.keyboard.press("Escape")
+  for (const width of [320, 768, 1024, 1360]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.click("#more")
+    const boxes = await page.locator("#advanced button").evaluateAll(els => els.map(el => {
+      const { left, right, top, bottom } = el.getBoundingClientRect()
+      return { left, right, top, inside: el.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2)) }
+    }))
+    assert.equal(boxes.length, 7)
+    for (const [i, box] of boxes.entries()) {
+      assert.ok(box.inside && box.left >= 0 && box.right <= width, `item ${i} is reachable at ${width}px`)
+      if (i) assert.ok(box.top > boxes[i - 1].top, `item ${i} has its own row at ${width}px`)
+    }
+    await page.keyboard.press("Escape")
+  }
+})
+
+test("Delete removes the selected block, and never while typing or for the trigger", async t => {
+  const page = await open(t)
+  const names = () => page.locator("#world .node b").allInnerTexts()
+  const before = await names()
+  await page.click('[data-node="4"]')
+  await page.keyboard.press("Delete")
+  assert.deepEqual(await names(), before.filter(name => name !== "Summarize review"))
+  await page.keyboard.press("ControlOrMeta+z")
+  assert.deepEqual(await names(), before)
+  await page.click('[data-node="1"]')
+  await page.locator("#inspector [data-field=name]").press("Backspace")
+  assert.equal((await names()).length, before.length)
+  await page.click('[data-node="0"]')
+  await page.keyboard.press("Delete")
+  assert.equal((await names()).length, before.length)
+})
+
+test("a cleared flow name becomes Untitled flow", async t => {
+  const page = await open(t)
+  await page.fill("#name", "  ")
+  await page.locator("#name").blur()
+  assert.equal(await page.inputValue("#name"), "Untitled flow")
+  await page.reload()
+  assert.equal(await page.inputValue("#name"), "Untitled flow")
+})
+
+test("pattern search lists name matches first and clearing it restores the catalog", async t => {
+  const page = await open(t)
+  await action(page, "guide")
+  const names = () => page.locator("#catalog .card:visible h3").allInnerTexts()
+  const before = await names()
+  await page.fill("#search", "review")
+  assert.match((await names())[0], /review/i)
+  await page.fill("#search", "")
+  assert.deepEqual(await names(), before)
 })

@@ -33,7 +33,7 @@
     <aside id="library" aria-label="Block library">
       <div class="heading"><h2>Block library</h2><button class="narrow" data-action="close-library" data-icon="close" title="Close library"></button></div>
       <label class="lookup"><i data-icon="search"></i><input type="search" placeholder="Search blocks…" id="find" aria-label="Search blocks"><kbd>/</kbd></label>
-      <p class="learn">Press <strong>Play</strong> to test one run. See the skill and code in <strong>Preview</strong>. Exporting leaves triggers inactive. <a href="https://smithers.sh/docs/durable-flows/" target="_blank" rel="noopener">Learn about durable flows ↗</a></p>
+      <p class="learn"><a href="https://smithers.sh/docs/durable-flows/" target="_blank" rel="noopener">Learn about durable flows ↗</a></p>
       <div id="palette"></div>
       <a class="recover" href="https://patterns.smithers.sh/recover.html" target="_blank" rel="noreferrer">Recover a Patterns draft ↗</a>
 
@@ -44,10 +44,12 @@
         <button class="btn narrow" data-action="library" data-icon="blocks">Blocks</button>
         <button class="btn" data-action="guide" data-icon="book">Patterns <span id="total"></span></button>
         <button class="btn" data-action="templates" data-icon="templates" title="Templates and drafts"><span>Templates</span><i data-icon="down"></i></button>
-        <button class="btn" data-action="generate" data-icon="spark" title="Describe a flow"><span>Generate</span></button>
+        <button class="btn" data-action="create-flow" data-icon="spark" title="Create a workflow"><span>Create a workflow</span></button>
+        <button class="btn" data-action="new" data-icon="plus" title="New flow"><span>New flow</span></button>
         <div class="source-menu">
           <button class="btn" id="more" aria-expanded="false" aria-controls="advanced" aria-label="More" title="More">•••</button>
           <div id="advanced" hidden>
+            <button class="btn" data-action="generate" data-icon="spark">Generate with local AI</button>
             <button class="btn" data-action="setup" data-icon="settings">Setup</button>
             <button class="btn" data-action="inbox" data-icon="book">Inbox</button>
             <button class="btn" data-action="project-evals" data-icon="check">Project evals</button>
@@ -57,8 +59,6 @@
             <button class="btn" data-action="code" data-icon="code">Switch to code mode</button>
           </div>
         </div>
-        <button class="btn" data-action="create-flow" data-icon="spark" title="Create a workflow"><span>Create a workflow</span></button>
-        <button class="btn" data-action="new" data-icon="plus" title="New flow"><span>New flow</span></button>
       </div>
       <div class="zoom">
         <button title="Zoom out" data-action="out" data-icon="minus"></button>

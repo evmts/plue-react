@@ -25,8 +25,17 @@ export function library(guide, cards) {
         '<button class="btn" data-action="project-evals">Project evals</button>')
     }
     el.querySelector("[data-pattern=link]").innerHTML = icon("link", 15) + "Copy link"
-    return { el, topic: tags.topic, triggers }
+    return { el, grid: el.parentElement, name: cards[el.dataset.index].name.toLowerCase(), topic: tags.topic, triggers }
   })
+  const sections = [...guide.querySelectorAll(".section")]
+  const catalog = sections[0].parentElement
+  // Names answer a search before descriptions. An empty search restores catalog order.
+  function rank(query) {
+    const score = entry => query && entry.name.includes(query) ? 0 : 1
+    for (const entry of entries.toSorted((a, b) => score(a) - score(b))) entry.grid.append(entry.el)
+    const best = section => Math.min(...entries.filter(({ el }) => !el.hidden && section.contains(el)).map(score))
+    catalog.append(...sections.toSorted((a, b) => query ? best(a) - best(b) || 0 : 0))
+  }
   const active = {}
   function apply() {
     const query = search.value.trim().toLowerCase()
@@ -38,7 +47,8 @@ export function library(guide, cards) {
         !matchesTask(cards[el.dataset.index], query, el.dataset.search)
       if (!el.hidden) visible++
     }
-    for (const section of guide.querySelectorAll(".section")) {
+    rank(query)
+    for (const section of sections) {
       section.hidden = !section.querySelector(".card:not([hidden])")
     }
     guide.querySelector("#visible-count").textContent = visible + (visible === 1 ? " pattern" : " patterns")

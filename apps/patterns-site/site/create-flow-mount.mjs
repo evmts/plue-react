@@ -34,6 +34,7 @@ export function mountCreateFlow(studio, options) {
   root.className = "cfw-root"
   root.hidden = true
   studio.after(root)
+  let typed = ""
   let offered, wizard, timer, observer, rehearsal, editing, initial, lastStage, lastNode, deadline, remaining
   const nodes = flow => [flow.trigger, ...walk(flow.steps)]
   const action = (name, label) => '<button type="button" class="cfw-outline" data-cfw-action="' + name + '">' + label + '</button>'
@@ -116,7 +117,13 @@ export function mountCreateFlow(studio, options) {
     root.dataset.stage = stage
     root.classList.toggle("cfw-waiting", stage === Stage.describe || !agentStatus.connected)
     root.classList.toggle("cfw-active", stage > 0 && agentStatus.connected)
+    const describing = document.activeElement?.matches?.("#create-flow .cfw-request")
     root.innerHTML = sidebar + next
+    const request = root.querySelector(".cfw-request")
+    if (request) {
+      request.value = typed
+      if (describing) request.focus({ preventScroll: true })
+    }
     const undo = root.querySelector('[data-cfw-action="undo"]')
     if (undo) undo.disabled = !options.canUndo()
     if (agentStatus.connected) {
@@ -183,6 +190,17 @@ export function mountCreateFlow(studio, options) {
       } catch (e) { form.querySelector("p").textContent = e.message }
     }
   }
+  root.addEventListener("input", e => {
+    if (!e.target.matches(".cfw-request")) return
+    typed = e.target.value
+    root.querySelector(".cfw-request-error").textContent = ""
+  })
+  function describeWithoutAgent() {
+    try { wizard.start(typed) } catch (error) {
+      root.querySelector(".cfw-request-error").textContent = error.message
+      root.querySelector(".cfw-request").focus()
+    }
+  }
   root.addEventListener("click", e => {
     e.stopPropagation()
     if (!wizard) return
@@ -198,6 +216,7 @@ export function mountCreateFlow(studio, options) {
     if (cfwGo !== undefined) return wizard.goTo(Number(cfwGo))
     switch (a) {
       case "toggle-auto": wizard.toggleAuto(); break
+      case "describe": describeWithoutAgent(); break
       case "advance": wizard.advance(); break
       case "back": wizard.back(); break
       case "tour-next": wizard.tourNext(); break
@@ -213,13 +232,14 @@ export function mountCreateFlow(studio, options) {
     const s = options.getMcpBridge().getState()
     const label = options.clientName()
     wizard.setAgent(s.agentConnected ? label : "Connect an agent", s.agentConnected ? "MCP" :
-      s.status === "connected" ? "Waiting for connection" : s.status === "connecting" ? "Connecting…" : "Use Connect MCP above", s.agentConnected)
+      s.status === "connected" ? "Waiting for connection" : s.status === "connecting" ? "Connecting…" : "Optional", s.agentConnected)
     pause()
   }
   function open() {
     if (wizard) return
     if (offered && !offered.resolved) throw new Error("Finish the current decision first.")
     offered = null
+    typed = ""
     initial = JSON.stringify(options.getFlow())
     lastStage = lastNode = null
     root.hidden = false
@@ -246,7 +266,8 @@ export function mountCreateFlow(studio, options) {
     observer = new ResizeObserver(fit)
     observer.observe(root)
     document.addEventListener("visibilitychange",pause)
-    root.querySelector(".cfw-close")?.focus({ preventScroll: true })
+    const start = root.querySelector(".cfw-request") ?? root.querySelector(".cfw-close")
+    start?.focus({ preventScroll: true })
   }
   function close() {
     if (!wizard) return

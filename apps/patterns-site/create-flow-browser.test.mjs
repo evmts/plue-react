@@ -173,6 +173,20 @@ test("disconnected case: wizard opens without agent, shows manual state", async 
   const footer = await page.locator("#create-flow .cfw-footer").textContent()
   assert.ok(footer.includes("Connect MCP"), "offers MCP connection")
 
+  // The wizard also works without an agent.
+  const next = page.locator('[data-cfw-action="describe"]')
+  await next.click()
+  assert.match(await page.locator(".cfw-request-error").textContent(), /Describe the workflow/)
+  await page.locator(".cfw-request").fill("Every Friday at 9am UTC, review open issues then ask for approval then write a digest")
+  await next.click()
+  await page.locator('#create-flow[data-stage="1"]').waitFor()
+  for (let stage = 1; stage < 4; stage++) {
+    while (await page.locator("#create-flow").getAttribute("data-stage") === String(stage)) {
+      await page.locator('[data-cfw-action="advance"], [data-cfw-action="tour-next"]').last().click()
+    }
+  }
+  assert.match(await page.locator(".cfw-footer").textContent(), /Export draft/)
+
   await page.locator('[data-cfw-action="close"]').click()
 })
 

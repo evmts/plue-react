@@ -86,6 +86,7 @@ require("./rec.cjs")(async () => {
       "Review the proposal before replacing your draft",
       "Use local AI in Generate to plan a less structured request. This uses the same small model. Check for missing conditions and human decisions. You can stop generation, revise the request, or close the proposal without changing your draft."
     )
+    await c("#more")
     await a("generate")
     await fill("#description", "Summarize a release note and return a short title.")
     await c("#use-model")

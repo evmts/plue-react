@@ -454,14 +454,16 @@ suite("render functions", () => {
     assert.ok(html.includes(steps[0].name))
   })
 
-  test("describe step waits for chat and recommends dictation", () => {
-    const html = renderSidebar({
-      stage: 0, request: "my request", decision: null, autoNext: true,
-      agentStatus: { name: "Agent", detail: "Not connected", connected: false },
-      refs: [], checks: null, walkStep: 0
-    })
-    assert.ok(!html.includes("<textarea"))
-    assert.match(html, /recommend using dictation/)
+  test("describe step waits for a connected chat, offers a text box without one, and recommends dictation", () => {
+    for (const connected of [true, false]) {
+      const html = renderSidebar({
+        stage: 0, request: "my request", decision: null, autoNext: true,
+        agentStatus: { name: "Agent", detail: "", connected },
+        refs: [], checks: null, walkStep: 0
+      })
+      assert.equal(html.includes("<textarea"), !connected)
+      assert.match(html, /recommend using dictation/)
+    }
   })
 
   test("renderSidebar shows checks with errors", () => {

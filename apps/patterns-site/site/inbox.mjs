@@ -9,7 +9,7 @@ export function subscription(step) {
   button.dataset.subscription = ""
   button.title = "Receive completed outputs in Inbox for this step in this draft until reload."
   function update() {
-    button.textContent = inbox.subscribed(step) ? "Subscribed · Unsubscribe" : "Subscribe"
+    button.textContent = inbox.subscribed(step) ? "Sending to Inbox · Stop" : "Send output to Inbox"
   }
   button.onclick = () => {
     inbox.subscribe(step, !inbox.subscribed(step))
@@ -85,7 +85,7 @@ export function showInbox() {
           <small>${esc(item.workflow)} · ${esc(item.mode)}</small></summary>
           <pre>${esc(item.output)}</pre></details>`).join(""))
     }
-    if (!content.children.length) content.innerHTML = "<h3>Nothing here yet</h3><p>Subscribe in step settings to see outputs here after a run.</p>"
+    if (!content.children.length) content.innerHTML = "<h3>Nothing here yet</h3><p>Select Send output to Inbox in Block settings, then run the flow.</p>"
     if (playback.open) {
       observer.observe(playback, { childList: true, subtree: true, attributes: true, attributeFilter: ["open"] })
       observer.observe(content, { childList: true, subtree: true })

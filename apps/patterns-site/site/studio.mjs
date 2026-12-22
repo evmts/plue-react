@@ -345,11 +345,13 @@ function select(step, { restoreFocus = false } = {}) {
   }
   inspector.hidden = !step
   inspector.innerHTML = step ? settings(step, bindings(flow, step, view.nodes), isSubflowRef(step) ? callPanel(step) : "") : ""
-  if (step && !isSubflowRef(step)) inspector.querySelector(".type-label").after(subscription(step))
   if (step && !isTrigger(step.kind) && step.kind !== "approve") {
-    inspector.querySelector(".type-label").insertAdjacentHTML("afterend",
-      '<button class="btn" data-action="assign">' + (step.kind === "tool" ? "Setup" : "Assign agent") + '</button>')
+    // A tool cannot run before its setup. Everything else is optional.
+    const tool = step.kind === "tool"
+    inspector.querySelector(tool ? ".type-label" : ".config").insertAdjacentHTML(tool ? "afterend" : "beforeend",
+      '<button class="btn" data-action="assign">' + (tool ? "Setup" : "Assign agent") + '</button>')
   }
+  if (step && !isSubflowRef(step)) inspector.querySelector(".config").append(subscription(step))
   if (step && !isSubflowRef(step)) inspector.insertAdjacentHTML("beforeend", '<button class="btn" data-action="step-history">Step history</button>')
   inspectRequirements(liveDefinition(resolved()))
   highlight(flow, step, view.nodes)
@@ -891,6 +893,10 @@ document.addEventListener("focusout", ({target: el}) => {
     $(".named-inputs [role=alert]").textContent = ""
   }
   if (el.hasAttribute("data-lane") && !el.value.trim() && selected) el.value = lanes(selected)[Number(el.dataset.lane)]
+  if (el.id === "name" && !el.value.trim()) {
+    el.value = flow.name = "Untitled flow"
+    persist()
+  }
   lastField = null
 })
 
@@ -953,6 +959,13 @@ document.addEventListener("keydown", event => {
   }
   if (event.target.matches("input,textarea,select")) {
     if (event.key === "Enter" && event.target.matches("input")) event.target.blur()
+    return
+  }
+  if ((event.key === "Delete" || event.key === "Backspace") && selected && !isTrigger(selected.kind) && !activeSheet() &&
+    (event.target === document.body || event.target.closest("[data-node]"))) {
+    event.preventDefault()
+    cancelMove()
+    actions.delete()
     return
   }
   if (event.key === "/") {

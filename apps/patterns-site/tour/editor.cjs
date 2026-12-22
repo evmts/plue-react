@@ -381,6 +381,7 @@ require("./rec.cjs")(async () => {
         "Separate steps with “then” or a new line",
         "Generate turns a description into an editable proposal. Try the pull request example for a condition, then switch to the weekly digest for parallel work. The quick parser needs no download. Changing the description invalidates the old proposal. Use this flow accepts it as one edit."
       )
+      await c("#more")
       await a("generate")
       await c('[data-example="1"]')
       await c("#generate")
@@ -397,6 +398,7 @@ require("./rec.cjs")(async () => {
         "Monday at 10:00 UTC  /  Check suite",
         "Mention a pattern by its exact name to reuse it on a schedule. Here Check suite becomes a Monday morning task. Inspect the steps before accepting. Closing this dialog leaves your current flow intact."
       )
+      await c("#more")
       await a("generate")
       await fill("#description", "Every Monday at 10:00 UTC, use the Check suite pattern.")
       await c("#generate")
@@ -409,6 +411,7 @@ require("./rec.cjs")(async () => {
         "Set a stop condition and a hard limit of 1–20 passes",
         "The revision example creates a loop. Select Repeat, set a hard limit of two, and inspect the slot inside the loop. In dry run, answer No to revise once more. Then answer Yes to exit. A limit protects against a condition that never becomes true."
       )
+      await c("#more")
       await a("generate")
       await c('[data-example="2"]')
       await c("#generate")

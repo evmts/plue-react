@@ -214,7 +214,7 @@ export function renderSidebar(state) {
       }
       html += stageContent(state)
       if (state.error) html += '<p role="alert">' + esc(state.error) + '</p>'
-      if (stage > 0) html += '<p class="cfw-hint">' + (agentStatus.connected ? "Keep talking to " + esc(agentStatus.name) + " to refine this workflow." : "Reconnect your agent to continue.") + '</p>'
+      if (stage > 0) html += '<p class="cfw-hint">' + (agentStatus.connected ? "Keep talking to " + esc(agentStatus.name) + " to refine this workflow." : "Select Next to continue, or connect an agent to refine this workflow.") + '</p>'
       html += "</div>"
     }
     html += "</section>"
@@ -225,11 +225,16 @@ export function renderSidebar(state) {
 
 function stageContent(state) {
   const { stage, request, decision, refs, checks, autoNext, agentStatus } = state
+  const tip = `<div class="cfw-admonition" role="note"><b class="cfw-flex">${icon("spark", 16)} Tip</b><span class="cfw-tipcopy">We recommend using dictation.</span></div>`
+  if (stage === Stage.describe && !agentStatus.connected) {
+    return `<textarea class="cfw-request" rows="5" maxlength="2000" aria-label="Workflow description" placeholder="Every Friday at 9am UTC, review open issues, then ask for approval, then write a team digest."></textarea>
+      <p class="cfw-request-error" role="alert"></p>${tip}`
+  }
   if (stage === Stage.describe) {
     return `<small>For example</small>
       <div class="cfw-quote">"Every morning, check my agents across all machines. Show me who's blocked and what needs my attention."</div>
-      <div class="cfw-admonition" role="note"><b class="cfw-flex">${icon("spark", 16)} Tip</b><span class="cfw-tipcopy">We recommend using dictation.</span></div>
-      <div class="cfw-flex"><small class="cfw-listening"><i class="cfw-dot"></i> Waiting for ${agentStatus.connected ? esc(agentStatus.name) : "an agent"}…</small></div>`
+      ${tip}
+      <div class="cfw-flex"><small class="cfw-listening"><i class="cfw-dot"></i> Waiting for ${esc(agentStatus.name)}…</small></div>`
   }
   if (stage === Stage.search) {
     return `<div class="cfw-quote">${esc(request || "")}</div>
@@ -293,7 +298,8 @@ export function renderFooter(state) {
   html += '<span class="cfw-sp"></span>'
   if (stage === 0 && state.agentStatus) return state.agentStatus.connected
     ? '<small>Continue in your connected chat</small>'
-    : '<button class="cfw-primary" data-cfw-action="connect">Connect MCP</button>'
+    : '<button class="cfw-outline" data-cfw-action="connect">Connect MCP</button><span class="cfw-sp"></span>' +
+      `<button class="cfw-primary" data-cfw-action="describe">Next${icon("arrow", 16)}</button>`
   const disabled = stage === 0 && !request?.trim() || stage === Stage.review && state.checks && (!state.checks.tests.passed || state.checks.execution?.passed === false || state.checks.execution?.pending)
   const label = stage === Stage.review ? "Export draft" : "Next"
   html += `<button class="cfw-primary" data-cfw-action="advance"${disabled ? " disabled" : ""}>${label}${icon("arrow", 16)}</button>`
