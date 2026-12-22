@@ -11,7 +11,7 @@ import * as Fs from "node:fs/promises"
 import * as Os from "node:os"
 import * as NodePath from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
-import { Package as CiPackage } from "../PACKAGE.ts"
+import { Package as CiPackage, zigCacheShell } from "../PACKAGE.ts"
 
 const temporaryDirectories: Array<string> = []
 afterAll(async () => {
@@ -73,6 +73,10 @@ describe("//packages/ci testParts isolation and root labels", () => {
       expect(part.deps).toContain(CiPackage.lib)
       expect(part.deps).toContain(CiPackage.toolCaches)
     }
+
+    const warmsZig = (part: Vitest.Attrs) =>
+      part.deps?.some((dep) => (Target.metadata(dep).attrs as { readonly shell?: string }).shell === zigCacheShell)
+    expect([cli, replay, native, rest].map(warmsZig)).toEqual([true, false, false, true])
 
     // cacheModule, linkedDocs, and repositoryWorkflows belong ONLY to testRest.
     for (const part of [cli, replay, native]) {

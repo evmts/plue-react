@@ -4,11 +4,11 @@
  * that failed for a reason nothing named (R1-Astra-D3-005).
  */
 import { spawnSync } from "node:child_process"
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
-import { toolCachesShell } from "../PACKAGE.ts"
+import { toolCachesShell, zigCacheShell } from "../PACKAGE.ts"
 
 const created: Array<string> = []
 afterAll(() => {
@@ -16,7 +16,7 @@ afterAll(() => {
 })
 
 /** A workspace with the three required programs, each ending as `exits` says, and a `zig` that ends as `zig` says. */
-const workspace = (exits: { ci?: number; smthrs?: number; dprint?: number; zig?: number }) => {
+const workspace = (exits: { ci?: number; smthrs?: number; dprint?: number; zig?: number }, shell = toolCachesShell) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "tool-caches-")))
   created.push(root)
   const program = (file: string, text: string) => {
@@ -35,7 +35,7 @@ const workspace = (exits: { ci?: number; smthrs?: number; dprint?: number; zig?:
   const bin = join(root, "bin")
   if (exits.zig !== undefined) program("bin/zig", script("zig", exits.zig))
   else mkdirSync(bin)
-  const ran = spawnSync("/bin/sh", ["-c", toolCachesShell], {
+  const ran = spawnSync("/bin/sh", ["-c", shell], {
     cwd: root,
     encoding: "utf8",
     env: { PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin` }
@@ -54,7 +54,16 @@ describe("//packages/ci:toolCaches", () => {
   })
 
   it("lets zig's probe fail: it has no build.zig, and fills the cache before it looks for one", () => {
-    expect(workspace({ zig: 1 }).status).toBe(0)
+    const ran = workspace({ zig: 1 }, zigCacheShell)
+    expect(ran.status).toBe(0)
+    expect(readFileSync(join(ran.root, "ran"), "utf8")).toBe("zig ran\n")
+    expect(workspace({}, zigCacheShell).status).toBe(0)
+  })
+
+  it("starts no Zig build in the shared setup even when Zig is installed", () => {
+    const ran = workspace({ zig: 0 })
+    expect(ran.status).toBe(0)
+    expect(readFileSync(join(ran.root, "ran"), "utf8")).toBe("smthrs ran\ndprint ran\n")
   })
 
   it.each(

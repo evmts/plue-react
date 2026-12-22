@@ -135,7 +135,7 @@ export const AUDITED_TARGET_PROFILES: Readonly<Record<string, PartialToolCapabil
     zig: true,
     apt: ["bubblewrap", "strace"]
   },
-  "//packages/ci:toolCaches": { zig: true },
+  "//packages/ci:toolCaches": {},
   "//apps/debugger:test": { playwright: ["chromium"] },
   "//apps/sh:canaryTest": {},
   "//packages/repo-targets:bunCoverage": { bun: true },

@@ -39,18 +39,26 @@ const toolCacheEnv = {
   DPRINT_CACHE_DIR: "{smthrs:cache-directory}/tools/dprint"
 }
 
-// Filled before the suite starts, never inside a test's time limit. Zig fills an empty global cache once, in about
-// 200 s under load, before it does anything else; the programs the suite starts as processes (smithers-ci and smthrs)
-// compile their sources once; dprint fetches the plugins this package's configuration pins, which test/tools formats
-// with and a confined run cannot download. Then each answers in under a second.
-//
-// Zig is optional and its probe ends in an error by design: it has no build.zig, and fills the cache before it looks
-// for one. The other three are required. Each failure fails this target with what the command printed, so a plugin
-// that could not be fetched is reported here and the suite that needs it does not start (R1-Astra-D3-005).
+// Only the CLI and Zig project tests need a compiled build runner. Starting a cold
+// Zig build can cost 200 seconds under load. Native tests do not use it and replay
+// only asks for the version. The probe warms Zig before it looks for build.zig,
+// so a missing build file (or a host without Zig) is expected.
+export const zigCacheShell =
+  "if command -v zig > /dev/null; then (probe=\"$(mktemp -d)\" && trap 'rm -rf \"$probe\"' EXIT && cd \"$probe\" && zig build --print-configuration > /dev/null 2>&1) || true; fi"
+
+const zigCache = Smithers.Shell.Build({
+  shell: zigCacheShell,
+  env: { ZIG_GLOBAL_CACHE_DIR: toolCacheEnv.ZIG_GLOBAL_CACHE_DIR },
+  cache: false,
+  sandbox: "none"
+})
+
+// All four parts start the CLIs or use the pinned dprint plugins. Prepare these
+// outside test deadlines. Each required failure reports its original diagnostic
+// and stops the suite before a confined test tries to fetch a plugin.
 export const toolCachesShell = [
   "set -eu",
   "required() { log=\"$(mktemp)\"; if \"$@\" > \"$log\" 2>&1; then rm -f \"$log\"; else status=$?; echo \"toolCaches: $* failed ($status)\" >&2; cat \"$log\" >&2; rm -f \"$log\"; exit \"$status\"; fi; }",
-  "if command -v zig > /dev/null; then (probe=\"$(mktemp -d)\" && trap 'rm -rf \"$probe\"' EXIT && cd \"$probe\" && zig build --print-configuration > /dev/null 2>&1) || true; fi",
   "required node packages/ci/bin/smithers-ci.mjs --help",
   "required node_modules/.bin/smthrs --help",
   "(cd packages/ci && required node_modules/.bin/dprint output-file-paths)"
@@ -152,7 +160,7 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test, testParts
         "test/fixtures/*.json"
       ],
       reads: workspaceSources,
-      deps: [toolCaches],
+      deps: [toolCaches, zigCache],
       units: "file"
     },
     testReplay: {
@@ -232,7 +240,7 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test, testParts
         "PACKAGE.ts"
       ],
       reads: [...workspaceSources, cacheModule],
-      deps: [toolCaches, linkedDocs, repositoryWorkflows],
+      deps: [toolCaches, zigCache, linkedDocs, repositoryWorkflows],
       units: "file"
     }
   },
@@ -250,7 +258,7 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test, testParts
   // smithers-ci runs on Linux and macOS (docs/getting-started/quickstart.md), so its suite does too: on Windows the
   // package suites leave it out, as a person on Windows cannot run the program it tests.
   testHosts: ["linux", "darwin"],
-  testDeps: [toolCaches, linkedDocs, repositoryWorkflows],
+  testDeps: [toolCaches, zigCache, linkedDocs, repositoryWorkflows],
   cwd
 })
 
