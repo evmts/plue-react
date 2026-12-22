@@ -822,7 +822,7 @@ body:has(#create-flow:not([hidden])) #top [data-action=connect] {
 .cfw-edit div { display:flex; gap:10px; justify-content:flex-end }
 .cfw-edit [role=alert]:empty { display:none }
 .cfw-root [role=alert],.cfw-log-err { color:light-dark(#a43b31, #ffaaa3) }
-.cfw-floating { z-index:8; top:auto; bottom:20px; transform:translateX(-50%); z-index:50 }
+.cfw-floating { top:auto; bottom:20px; transform:translateX(-50%); z-index:50 }
 .cfw-floating button:hover { border-color:light-dark(#208362, #95daad) }
 .cfw-hint,.cfw-time { color:var(--cfw-mute); font-size:12px }
 .cfw-log small { overflow-wrap:anywhere; white-space:normal }

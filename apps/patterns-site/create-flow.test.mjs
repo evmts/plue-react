@@ -629,6 +629,19 @@ suite("dry run", () => {
     }
   })
 
+  test("concurrent approvals are still a manual stop", async () => {
+    const lists = ["Editor", "Publisher"].map(name => [block("approve", name, { text: "Approve?" })])
+    const result = await check(draft(block("parallel", "Reviews", { lists, text: "Compare" })))
+    assert.equal(result.partial, true)
+    assert.match(result.notes, /^Needs manual input at “(Editor|Publisher)”$/)
+  })
+
+  test("cancellation cannot be mistaken for a manual stop", async () => {
+    const abort = new AbortController()
+    abort.abort()
+    await assert.rejects(rehearse(draft(agent()), abort.signal), { name: "AbortError" })
+  })
+
   test("the real engine's action limit is a failure", async () => {
     let step = agent()
     for (let i = 0; i < 3; i++) step = block("repeat", "Loop " + i, { text: "Done?", limit: "20", lists: [[step]] })

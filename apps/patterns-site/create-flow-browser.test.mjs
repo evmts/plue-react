@@ -283,6 +283,8 @@ test("a review without an agent is not a failure, and connecting accepts a real 
   assert.equal(result.isError, false)
   await review.getByText("Name the digest owner.").waitFor()
   assert.match(await review.getAttribute("class"), /cfw-log-err/)
+  assert.doesNotMatch(await root.locator(".cfw-body").textContent(), /Export when ready/)
+  assert.ok(await root.getByRole("button", { name: "Export draft" }).isEnabled())
 })
 
 test("an oversized dry run blocks export even after rechecking", async t => {
@@ -598,4 +600,60 @@ test("takeover and decisions are advisory and do not execute the draft", async t
   assert.equal(answer.ui.playback.open, false)
   await root.locator('[data-cfw-action="undo"]').click()
   assert.deepEqual((await call()).payload.flow, before.flow)
+})
+
+test("the restored creator keeps keyboard focus on its current stage", async t => {
+  const page = await openPage(t)
+  await chooseWithoutAgent(page)
+  await page.locator('[data-cfw-choose="2"]').click()
+  await page.locator(".cfw-tour").waitFor()
+  await page.reload()
+  await page.locator(".cfw-tour").waitFor()
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.cfwGo ?? document.activeElement.tagName), "3")
+})
+
+test("an agent update keeps the open editor, selection and unsaved text", async t => {
+  const page = await openPage(t)
+  const token = await connectAgent(page)
+  await chooseWithoutAgent(page)
+  await page.locator('[data-cfw-choose="2"]').click()
+  const step = page.locator('[data-cfw-node-id="1"]')
+  await step.click()
+  const field = page.locator(".cfw-edit input")
+  await field.fill("Review tomorrow")
+  await field.press("Shift+ArrowLeft")
+  const selection = () => field.evaluate(el => [el.value, el.selectionStart, el.selectionEnd, document.activeElement === el])
+  const before = await selection()
+  await callTool(host.url, "get_studio_state", {}, { token })
+  await page.locator(".cfw-connected").waitFor()
+  assert.deepEqual(await selection(), before)
+  assert.ok(await page.locator(".cfw-edit").evaluate(el => el.matches(":modal")))
+  await field.press("Enter")
+  await page.locator(".cfw-edit").waitFor({ state: "detached" })
+  assert.equal(await step.getAttribute("title"), "Review tomorrow")
+})
+
+test("a review arriving while reading a wide landscape draft preserves both scroll positions", async t => {
+  const page = await openPage(t, { width: 812, height: 375 })
+  const token = await connectAgent(page)
+  const { flow } = (await callTool(host.url, "get_studio_state", {}, { token })).payload
+  await callTool(host.url, "guide_workflow", { request: "Review open issues", flow }, { token })
+  const root = page.locator("#create-flow")
+  await root.locator(".cfw-toggle").click()
+  await root.locator('[data-cfw-action="advance"]').click()
+  if (await root.locator('[data-cfw-choose="2"]').isVisible()) await root.locator('[data-cfw-choose="2"]').click()
+  await root.locator('[data-cfw-action="tour-next"]').click()
+  const { runId, revision } = state((await callTool(host.url, "get_studio_state", {}, { token })).payload).creator
+  const position = () => root.evaluate(el => [el.scrollTop, el.querySelector(".cfw-board").scrollLeft])
+  await root.evaluate(el => {
+    el.scrollTop = el.scrollHeight
+    const board = el.querySelector(".cfw-board")
+    board.scrollLeft = board.scrollWidth
+  })
+  const before = await position()
+  assert.ok(before.every(value => value > 0), "the draft scrolls in both directions")
+  const answer = await callTool(host.url, "review_draft", { runId, revision, passed: true, notes: "All good." }, { token })
+  assert.equal(answer.isError, false)
+  await root.getByText("All good.").waitFor()
+  assert.deepEqual(await position(), before)
 })

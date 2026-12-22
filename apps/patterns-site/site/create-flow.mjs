@@ -171,8 +171,10 @@ function exportNote(checks) {
   if (exportBlocked(checks)) return checks.execution?.pending
     ? "Export is available when the dry run finishes."
     : "Fix the failed check before you export."
-  if (checks?.execution?.partial) return "The dry run stopped for manual input. Later steps were not run. Export when ready."
-  return "Export when ready."
+  const review = checks?.review
+  const issues = review && !review.unavailable && !review.pending && !review.passed
+  const summary = issues ? "Check the agent’s feedback before exporting." : "Export when ready."
+  return checks?.execution?.partial ? "The dry run stopped for manual input. Later steps were not run. " + summary : summary
 }
 
 // ── Stale guard ─────────────────────────────────────────────

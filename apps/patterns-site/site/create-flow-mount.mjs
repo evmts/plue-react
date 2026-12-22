@@ -119,6 +119,9 @@ export function mountCreateFlow(studio, options) {
       if (stage === Stage.build) tour = renderTour(walkStep, steps.map(step => ({ step })))
     }
     const prev = root.querySelector(".cfw-board")
+    const top = root.scrollTop
+    const left = prev?.scrollLeft
+    const refsTop = prev?.querySelector(".cfw-ref-grid")?.scrollTop
     const timed = decision || stage === Stage.search || stage === Stage.build
     const clock = timed && agentStatus.connected && !error ? '<small class="cfw-time"></small>' : ""
     // Entering Choose clears an expanded reference. Resume its timer before
@@ -164,11 +167,16 @@ export function mountCreateFlow(studio, options) {
       try { sessionStorage.setItem(resumeKey, JSON.stringify({ request: state.request, draft: draftFlow, target: state.proposed })) } catch {}
     }
     fit()
-    if (focused && !editing && !describing) {
+    if (unchanged) {
+      root.scrollTop = top
+      root.querySelector(".cfw-board").scrollLeft = left
+      if (refsTop) root.querySelector(".cfw-ref-grid").scrollTop = refsTop
+    }
+    if (focused && !editing && !(describing && request)) {
       const previous = unchanged && selector && root.querySelectorAll(selector)[index]
       const target = previous && !previous.disabled ? previous : root.querySelector(".cfw-here .cfw-step")
       target?.focus({ preventScroll: true })
-      if (unchanged) target?.scrollIntoView({ block: "nearest", inline: "nearest" })
+      if (unchanged && target !== previous) target?.scrollIntoView({ block: "nearest", inline: "nearest" })
     }
     // Pointer activation on WebKit need not focus the button. Reveal the new
     // stage even when there is no keyboard focus to restore.
