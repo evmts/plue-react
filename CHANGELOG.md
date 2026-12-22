@@ -37,7 +37,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-446 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+449 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -163,6 +163,7 @@ a sanitized failure message when one is available.
 
 ### 📝 Documentation
 
+- **cli:** document run diagnosis exports and refresh the API baseline ([92af3570df](https://github.com/smithersai/smithers/commit/92af3570df40e558197b344de0ca37920d1df123))
 - **agent:** map the estimation guide and format its CLI integration ([39f62ca404](https://github.com/smithersai/smithers/commit/39f62ca40483721fb85f0c9f9709373c87580d38))
 - **evidence:** test the standalone starter and explain upgrade and rollback ([ca4b2bac2e](https://github.com/smithersai/smithers/commit/ca4b2bac2e1dd38cb86c5fbeceb4def326b302d2))
 - **ci:** keep Linux replay temporary files outside the masked home directory ([9d12e8e51f](https://github.com/smithersai/smithers/commit/9d12e8e51fbef5ae833717f7a86c63c23457d3d1))
@@ -180,6 +181,7 @@ a sanitized failure message when one is available.
 
 ### 🧹 Chores
 
+- **build:** refresh the target index for concurrent CLI sources ([600bd8c4b5](https://github.com/smithersai/smithers/commit/600bd8c4b5967a77c075fe53de33de8a798663a2))
 - **build:** refresh factory and target declarations for current main ([814997bc68](https://github.com/smithersai/smithers/commit/814997bc68c3cf954839b0f541e7ef757dc0fc53))
 - **observability:** format workflow selector validation ([4f4cd7264e](https://github.com/smithersai/smithers/commit/4f4cd7264eeefb9a4dafac216355403602c021f6))
 - update Babel, trace adapters and the offline review renderer ([38c5bd21fc](https://github.com/smithersai/smithers/commit/38c5bd21fcf5fef6af75922118b299101d1513a7))
@@ -187,6 +189,7 @@ a sanitized failure message when one is available.
 
 ### 📦 Other changes
 
+- **ci(agent):** run recovery tests on temporary PostgreSQL across hosted runners ([be0751446d](https://github.com/smithersai/smithers/commit/be0751446de30c0b83abba96023fc02921e72d41))
 - **style(sync):** format the presence frame assertion ([60943ac560](https://github.com/smithersai/smithers/commit/60943ac5602cd335d3cc840eccf1c6978449a864))
 - **style(demos):** apply the demo formatter to the Pi Roam handoff ([5c886be7fa](https://github.com/smithersai/smithers/commit/5c886be7fae4c08b3d9ae5abec3ed630690c31fc))
 - **ci:** provision declared CLI fixtures on every coverage shard ([4791a47d2d](https://github.com/smithersai/smithers/commit/4791a47d2d27825b5898f473dba80c69b27fdc64))
