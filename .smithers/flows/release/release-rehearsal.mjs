@@ -246,6 +246,7 @@ export const interpolate = (value, contexts) => {
  */
 export const localEquivalents = {
   "actions/upload-artifact": "the candidate tarballs and manifests remain in the declared local pack directory",
+  "actions/cache": "Install Zig verifies the local archive and downloads it on a cache miss",
   "actions/checkout": "this checkout is the tree under test",
   "docker://rhysd/actionlint": "the installed actionlint binary validates workflow syntax",
   "pnpm/action-setup": "pnpm on PATH",
@@ -257,9 +258,15 @@ export const localEquivalents = {
   "taiki-e/install-action": "the tool already installed on PATH"
 }
 
-const localEquivalent = (uses) => {
+export const localEquivalent = ({ uses, with: inputs }) => {
   const action = uses.split("@")[0]
   const equivalent = localEquivalents[action]
+  // Only this optional download has a local fallback. A new cache must
+  // document its own behavior before the driver can treat it as satisfied.
+  if (action === "actions/cache" && (
+    !/^\$\{\{ runner\.temp \}\}\/smithers-zig-\d+\.\d+\.\d+\.tar\.xz$/.test(inputs?.path) ||
+    Object.keys(inputs).some((key) => key !== "path" && key !== "key")
+  )) throw new Error("no documented local equivalent for this cache")
   if (equivalent === undefined) {
     throw new Error(`no documented local equivalent for the action ${uses}`)
   }
@@ -491,7 +498,7 @@ export const main = async (argv) => {
         conclude("success")
         continue
       }
-      announce("skipped", `GitHub action, locally: ${localEquivalent(step.uses)}`)
+      announce("skipped", `GitHub action, locally: ${localEquivalent(step)}`)
       conclude("success")
       continue
     }

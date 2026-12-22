@@ -8,6 +8,7 @@ import test from "node:test"
 import {
   evaluateExpression,
   interpolate,
+  localEquivalent,
   localEquivalents,
   parseWorkflow,
   rehearsalContexts,
@@ -764,6 +765,22 @@ test("the rehearsal driver documents a local equivalent for every action the rel
     .filter((action) => !(action in localEquivalents))
 
   assert.deepEqual(undocumented, [])
+})
+
+test("the optional Zig cache has a verified installer fallback and cannot stand in for other caches", () => {
+  const steps = release.jobs.publish.steps
+  const caches = steps.filter((step) => step.uses?.startsWith("actions/cache@"))
+  assert.equal(caches.length, 1)
+  const [cache] = caches
+  assert.match(localEquivalent(cache), /Install Zig/)
+  const install = steps[steps.indexOf(cache) + 1]
+  assert.equal(install.name, "Install Zig")
+  assert.ok(install.run.includes('file="' + cache.with.path.replace("${{ runner.temp }}", "$RUNNER_TEMP") + '"'))
+  assert.match(install.run, /shasum -a 256 -c/)
+  assert.match(install.run, /! verify_archive; then\s+curl [^\n]+\s+verify_archive\s+fi\s+tar /)
+  for (const extra of [{ path: "other" }, { "fail-on-cache-miss": true }]) {
+    assert.throws(() => localEquivalent({ ...cache, with: { ...cache.with, ...extra } }), /no documented local equivalent/)
+  }
 })
 
 test("the dispatch inputs keep the rehearsal safe by default", () => {
