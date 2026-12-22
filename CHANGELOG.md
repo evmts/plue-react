@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-509 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+511 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -93,6 +93,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **build-cli:** advance the remote takeover lease at cancellation ([1e591ad653](https://github.com/smithersai/smithers/commit/1e591ad6535b507cc3c2e47849f85964b8df4bbd))
 - **release:** prepare dprint before measuring installed inputs ([7795ba8c4c](https://github.com/smithersai/smithers/commit/7795ba8c4cf0767270e2aaa16146bd99fb98d3bb))
 - **repo-view:** respect the Lean build deadline during cold test setup ([0810d9c372](https://github.com/smithersai/smithers/commit/0810d9c372bbb4093362c19e2c90b9e3d205afdc))
 - **ci:** declare documentation and fixtures read by twelve test targets ([724e188292](https://github.com/smithersai/smithers/commit/724e1882922934d7aba522b6712da42453cc83fa))
@@ -189,6 +190,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **cli:** scope cold checkout compilation to the build command ([41f900929e](https://github.com/smithersai/smithers/commit/41f900929ec9788cc91ddff29f3be2ce0770c68c))
 - **ci:** skip Zig build warmup for native and replay suites ([64faa367a4](https://github.com/smithersai/smithers/commit/64faa367a40a57edabd8050c713a2855689093dd))
 - **ci:** wake finished step timers and defer compiler setup in checkout builds ([423c702824](https://github.com/smithersai/smithers/commit/423c7028243b65af9fbfd1a50d3b360ff20f6b56))
 - **cli:** load only the requested environment commands for profile operations ([9586fd4064](https://github.com/smithersai/smithers/commit/9586fd40646226e603292988c1bbb4c2ad387606))
