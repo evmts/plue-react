@@ -502,6 +502,19 @@ describe("reading a trace", () => {
     expect(trace.emptied.get("/w/out.txt")).toBe(4)
   })
 
+  it("reads strace's deletion marker after a descriptor without swallowing the next argument", () => {
+    const trace = read([
+      '100 newfstatat(4</w/old, data>(deleted), "",  <unfinished ...>',
+      '101 newfstatat(5</w/other>(deleted), "child", {st_mode=S_IFREG|0644, ...}, 0) = 0',
+      '100 <... newfstatat resumed>{st_mode=S_IFREG|0644, ...}, AT_EMPTY_PATH) = 0'
+    ].join("\n"))
+    expect(trace.refusals).toEqual([])
+    expect(paths(trace.found)).toEqual(["/w/old, data", "/w/other/child"])
+    expect(ObservedReads.split("3</w/x>(deleted)")).toEqual(["3</w/x>(deleted)"])
+    expect(read('100 newfstatat(4</w/old>(deleted), NULL, {}, 0) = 0').refusals)
+      .toContain("its trace omits the pathname for newfstatat")
+  })
+
   it("follows the working directory of each call", () => {
     const trace = read([
       "100 chdir(\"sub\")                      = 0",
@@ -2789,6 +2802,29 @@ describe("a path a record cannot hold as the run found it", () => {
     expect(changed(new Set(), withoutOutput)).toBe("output changed")
     await Fs.unlink(path)
     expect(changed(new Set())).toBeUndefined()
+  })
+
+  it("resolves ambiguous creation during a lookup only with proof of prior absence", async () => {
+    const { recorded, root } = await fixture()
+    const path = Path.join(root, "scratch")
+    const lines = [
+      `100 openat(AT_FDCWD<${root}>, "scratch", O_WRONLY|O_CREAT, 0644 <unfinished ...>`,
+      `101 stat("${path}", {st_mode=S_IFREG|0644, ...}) = 0`,
+      `100 <... openat resumed>) = 3<${path}>(deleted)`,
+      `100 unlink("${path}") = 0`
+    ]
+    const before = () => "-"
+    const record = recorded(lines, { before })
+    expect(record.reads).toEqual([["scratch", "-"]])
+    expect(ObservedReads.changed(record, root)).toBeUndefined()
+    expect(recorded(lines).reads).toEqual([["scratch", "-", "?"]])
+    const found = new Map([[path, "f:input"]])
+    expect(recorded(lines, { before, found }).reads).toEqual([["scratch", "-", "f:input"]])
+    const producers = [{ label: "//:generate", id: "generated", made: new Set([path]), touched: new Set([path]) }]
+    expect(recorded(lines, { before, producers }).given).toEqual([["scratch", "-", 0, "?"]])
+    expect(recorded([open(root, "scratch"), ...lines], { before }).reads).toEqual([["scratch", "-", "?"]])
+    await Fs.writeFile(path, "new input")
+    expect(ObservedReads.changed(record, root)).toBeDefined()
   })
 
   it("validates a producer's bytes before a consumer overwrites or deletes them", async () => {

@@ -569,6 +569,8 @@ export interface Trace {
   readonly emptied: ReadonlyMap<string, number>
   /** Names made by calls that require absence, by their first successful call. */
   readonly exclusive?: ReadonlyMap<string, number> | undefined
+  /** Names first seen during or after an open that could have created them, then removed. */
+  readonly possiblyCreated?: ReadonlySet<string> | undefined
   /** Targets that had to exist for a successful truncation without O_CREAT. */
   readonly required?: ReadonlyMap<string, number> | undefined
   /** Paths of links created or moved into place and later removed or overwritten. */
@@ -776,13 +778,14 @@ const stringEnd = (text: string, from: number): number => {
   }
 }
 
-/** Where a descriptor's path that starts before `from` ends: the `>` that ends the text or comes before `, `. */
+/** A descriptor ends before the next argument. strace can mark deletion inside or after the brackets. */
 const descriptorEnd = (text: string, from: number): number => {
   for (let index = from;;) {
     const close = text.indexOf(">", index)
     if (close === -1) return text.length
-    if (close + 1 === text.length) return close
-    if (text.charCodeAt(close + 1) === comma && close + 2 < text.length && space.test(text[close + 2]!)) return close
+    const end = text.startsWith("(deleted)", close + 1) ? close + 1 + "(deleted)".length : close + 1
+    if (end === text.length) return end - 1
+    if (text.charCodeAt(end) === comma && end + 1 < text.length && space.test(text[end + 1]!)) return end - 1
     index = close + 1
   }
 }
@@ -824,12 +827,13 @@ export const split = (text: string): ReadonlyArray<string> => {
  * it as it does a quoted string, and `<` and `>` too: `</tmp/a\nb\74c\76>` is the directory `a`, newline, `b<c>`.
  */
 const descriptorPath = (argument: string, keepDeleted = false): string | undefined => {
-  const match = /^(?:\d+|AT_FDCWD)<(.*)>$/s.exec(argument)
+  const match = /^(?:\d+|AT_FDCWD)<(.*)>(\(deleted\))?$/s.exec(argument)
   if (match === null) return undefined
   const raw = match[1]!
   // Nearly every path holds no escape, and is itself.
   const path = raw.includes("\\") ? unquote(`"${raw}"`) : raw
   if (path?.startsWith("/") !== true) return undefined
+  if (match[2] !== undefined) return keepDeleted ? `${path} (deleted)` : path
   return keepDeleted ? path : path.replace(/ \(deleted\)$/, "")
 }
 
@@ -1713,7 +1717,7 @@ const joinedFrom = (directory: string, rest: ReadonlyArray<string>): string => {
 }
 
 /** A descriptor as the tracer prints it with the file it names: `3</tmp/x>`, `1<pipe:[123]>`. */
-const decorated = /^(\d+)<(.*)>$/s
+const decorated = /^(\d+)<(.*)>(?:\(deleted\))?$/s
 
 /**
  * Why `smthrs-observe` stopped a run: its signals came faster than a
@@ -1886,6 +1890,7 @@ const readTrace = (
   const endedUnfollowed = new Map<string, number>()
   /** Where the call began that made each name the run made where nothing was: a directory, a link, a new file. */
   const began = new Map<string, number>()
+  const creating = new Map<string, number>()
   /**
    * The directories the run made with a call that only succeeds where nothing
    * was, and that are still the ones it made: a directory it removed or moved,
@@ -2239,8 +2244,14 @@ const readTrace = (
       }
     }
     const answered = ok && !supervised && result !== undefined ? decorated.exec(result) : null
-    const opened = answered === null ? undefined : descriptorPath(result!, true)
-    if (answered !== null) tableOf(pid).set(Number(answered[1]), opened ?? answered[2]!)
+    // A marker outside the brackets describes the descriptor after open.
+    // It is not part of the path the call reached. Preserve it in the table
+    // so a later lookup through a deleted descriptor still refuses.
+    const marked = answered !== null && result!.endsWith(">(deleted)")
+    const opened = answered === null ? undefined : descriptorPath(result!, !marked)
+    if (answered !== null) {
+      tableOf(pid).set(Number(answered[1]), marked && opened !== undefined ? `${opened} (deleted)` : opened ?? answered[2]!)
+    }
 
     /** The absolute path an argument names from a directory, or `undefined` when it names none. */
     const pathOf = (argument: string | undefined, base: string | undefined): string | undefined => {
@@ -2336,6 +2347,9 @@ const readTrace = (
       }
       if (!ok) return
       if (fresh && !made.has(path)) first(began, path, entered)
+      if (creates && !fresh && how === "changed" && entered < (creating.get(path) ?? Infinity)) {
+        creating.set(path, entered)
+      }
       if (how !== "changed") first(how === "made" ? made : emptied, path, at)
       if (how === "made") madePlain(path)
       // A call that only succeeds where nothing was says so: the name was not there when it began.
@@ -2901,6 +2915,7 @@ const readTrace = (
             listed,
             made,
             began,
+            creating,
             required,
             emptied,
             started,
@@ -3086,6 +3101,15 @@ const readTrace = (
       if (looked < made.get(path)! && ends.get(path)! > start) seen.delete(path)
     }
   }
+  // O_CREAT without O_EXCL can open an existing input. Keep the ambiguity only when
+  // no lookup had already proved presence before the open started.
+  const possiblyCreated = new Set<string>()
+  for (const [path, start] of creating) {
+    if (
+      removed.has(path) && (found.has(path) || unfollowed.has(path)) &&
+      (ended.get(path) ?? Infinity) > start && (endedUnfollowed.get(path) ?? Infinity) > start
+    ) possiblyCreated.add(path)
+  }
   // Every traced run starts a program, so a trace without a line is not a run's trace.
   if (root === undefined) refusals.add("its trace is empty")
   // The supervisor writes its last line when every process of the run has ended and every line is written.
@@ -3127,6 +3151,7 @@ const readTrace = (
     listed,
     made,
     exclusive: began,
+    ...(possiblyCreated.size === 0 ? {} : { possiblyCreated }),
     required,
     transientLinks,
     renamed,
@@ -3407,6 +3432,7 @@ export const servedBy = (
     listed: whole.listed,
     made: whole.made,
     exclusive: whole.exclusive,
+    possiblyCreated: whole.possiblyCreated,
     required: whole.required,
     transientLinks: whole.transientLinks,
     renamed: whole.renamed,
@@ -3498,6 +3524,8 @@ export const withServed = (own: Trace, served: ReadonlyArray<Trace>): Trace => {
     // the run read before the program wrote it is held as the run found it, and never as the program left it.
     made: joined((trace) => trace.made),
     exclusive: joined((trace) => trace.exclusive ?? new Map()),
+    // Interleaved traces do not establish which lookup came first.
+    possiblyCreated: served.length === 0 ? own.possiblyCreated : undefined,
     required: joined((trace) => trace.required ?? new Map()),
     transientLinks: united((trace) => trace.transientLinks),
     renamed: united((trace) => trace.renamed),
@@ -5235,6 +5263,16 @@ export const observe = (
     // could read with rights the build does not have, a failure of the disk. The state would say only that, for
     // every content the file may hold.
     if (unread(state)) return { refusal: unreadable(inside(path), state) }
+    // A lookup can see a scratch file between open and unlink. Require proof from the
+    // pre-run tree and keep absence as a dependency. A producer can supersede that tree.
+    if (
+      state === absent && entry.first === "found" && entry.changed && trace.possiblyCreated?.has(path) &&
+      under(path, options.root) && producerOf(path) === undefined &&
+      (options.found?.get(path) ?? options.before?.(path)) === absent
+    ) {
+      reads.push([inside(path), absent])
+      continue
+    }
     if (entry.first === "missing") {
       reads.push(state !== absent && entry.made ? [inside(path), state, absent] : [inside(path), absent])
       continue

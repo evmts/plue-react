@@ -246,6 +246,10 @@ export const raceOnce = async (
     root: workspace,
     ignore: [],
     startedMs,
+    // As in a disposable build, the untouched checkout supplies the state before the run.
+    before: (path) => path.startsWith(workspace + Path.sep)
+      ? ObservedReads.measure(Path.join(again, Path.relative(workspace, path)))
+      : undefined,
     ...(preFound.size === 0 ? {} : { found: preFound })
   })
   if ("refusal" in observed) return { status: 0, refusal: observed.refusal }
