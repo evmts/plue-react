@@ -70,6 +70,8 @@ test('an interactive MCP client can initialize, ping, discover and call the demo
   assert.equal(result.isError, false)
   assert.equal(result.structuredContent.evidence[0].status, 'pass')
   assert.match(result.content[0].text, /Sample build/)
+  assert.ok(result.content[0].text.includes('Answered at ' + result.structuredContent.asOf))
+  assert.ok(result.content[0].text.includes('Observed ' + result.structuredContent.evidence[0].observedAt))
   child.stdin.end()
   assert.deepEqual(await closed, [0, null])
 })

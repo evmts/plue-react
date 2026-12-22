@@ -148,6 +148,15 @@ async function bounded(source: Source, timeoutMs: number): Promise<Observation> 
   return result
 }
 
+function ageLabel(ms: number) {
+  if (ms < 1_000) return ms + " ms"
+  const seconds = Math.floor(ms / 1_000)
+  const hours = Math.floor(seconds / 3_600)
+  const minutes = Math.floor(seconds / 60) % 60
+  return [hours && hours + "h", minutes && minutes + "m", seconds % 60 && seconds % 60 + "s"]
+    .filter(Boolean).join(" ")
+}
+
 function project(source: Source, observation: Observation, now: number) {
   const { receipt, issue } = observation
   const quality = issue ?? (receipt && now - receipt.at >= source.ttlMs ? "stale" : undefined)
@@ -331,6 +340,10 @@ export function createReader(options: Options) {
       }
       // Take one clock reading after all shared observations have settled.
       const at = now()
+      // A wall clock adjustment can put an earlier read ahead of the answer.
+      for (const [id, item] of current) {
+        if (item.receipt && item.receipt.at > at) current.set(id, { issue: "invalid" })
+      }
       const result = topic ? summarize(topic, current, sources, at) : (() => {
         const decisions = overview!.topics.map((key) => {
           const member = topics.get(key)!
@@ -349,11 +362,12 @@ export function createReader(options: Options) {
           decision.conflicts.map((group) => decision.topic + " identity missing or different: " + group.join(", "))
         )
         : []
+      const answered = "Answered at " + result.asOf + " (UTC)"
       const lines = result.evidence.flatMap((item) => [
         [
           item.label + " [" + item.status + "] " + item.detail,
           item.subject,
-          item.observedAt,
+          item.ageMs === null ? null : "Observed " + item.observedAt + " (" + ageLabel(item.ageMs) + " old)",
           item.owner,
           item.url,
           item.next
@@ -363,7 +377,7 @@ export function createReader(options: Options) {
       return {
         isError: false,
         structuredContent: result,
-        content: [{ type: "text" as const, text: [result.headline, ...conflicts, ...lines].join("\n") }]
+        content: [{ type: "text" as const, text: [result.headline, answered, ...conflicts, ...lines].join("\n") }]
       }
     } catch {
       return error("State unavailable. Recheck the evidence store.")

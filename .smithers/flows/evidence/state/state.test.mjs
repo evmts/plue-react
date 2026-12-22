@@ -22,6 +22,61 @@ async function answer(reader, refresh = false, topic = 'release') {
   return data
 }
 
+test('text dates evidence against the answer clock across UTC midnight and failed refreshes', async () => {
+  let clock = epoch
+  const seen = recorded(info('seen'), async () => {
+    if (clock !== epoch) throw new Error()
+    return pass(epoch - 25)
+  })
+  const missing = recorded(info('missing'), async () => { throw new Error() })
+  const reader = createReader({
+    now: () => clock, sources: [seen, missing],
+    topics: {
+      build: { label: 'Build', required: ['seen'] },
+      deploy: { label: 'Deploy', required: ['missing'] }
+    },
+    overviews: { launch: { label: 'Launch', topics: ['build', 'deploy'] } }
+  })
+  const first = await reader.call({ topic: 'build' })
+  assert.match(first.content[0].text, /Answered at 2026-01-01T00:00:00.000Z/)
+  assert.match(first.content[0].text, /Observed 2025-12-31T23:59:59.975Z \(25 ms old\)/)
+  clock += 40
+  const cached = await reader.call({ topic: 'build' })
+  assert.match(cached.content[0].text, /\(65 ms old\)/)
+  clock += 3_661_000
+  const { content, structuredContent: data } = await reader.call({ topic: 'launch', refresh: true })
+  const text = content[0].text
+  assert.equal(text.split('Answered at ').length, 2)
+  assert.ok(text.includes('Answered at ' + data.asOf))
+  assert.equal(data.evidence[0].ageMs, 3_661_065)
+  assert.ok(text.includes('Observed ' + data.evidence[0].observedAt + ' (1h 1m 1s old)'))
+  assert.match(text, /SEEN \[unavailable\] Last known: ready/)
+  assert.equal(data.evidence[1].ageMs, null)
+  assert.match(text, /MISSING \[unavailable\] No verified observation/)
+  assert.equal(text.split('Observed ').length, 2)
+})
+
+test('a clock rollback while another source loads cannot certify a future observation', async () => {
+  let clock = epoch
+  const pause = Promise.withResolvers()
+  const reader = createReader({
+    now: () => clock,
+    sources: [source('build'), recorded(info('deploy'), async () => pause.promise)],
+    topics: {
+      build: { label: 'Build', required: ['build'] },
+      release: { label: 'Release', required: ['build', 'deploy'] }
+    }
+  })
+  await answer(reader, false, 'build')
+  const result = answer(reader)
+  clock -= 1
+  pause.resolve(pass(clock))
+  const data = await result
+  assert.equal(data.verdict, 'unknown')
+  assert.deepEqual(data.evidence.map(item => item.status), ['invalid', 'pass'])
+  assert.deepEqual(data.evidence.map(item => item.ageMs), [null, 0])
+})
+
 test('the advertised choices are the only questions that can read evidence', async () => {
   let reads = 0
   const reader = createReader(options([recorded(info('one'), async () => {

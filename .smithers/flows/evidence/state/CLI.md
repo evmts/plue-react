@@ -17,6 +17,13 @@ The command prints one JSON result. Read `content[0].text` for the summary or
 A successful query can return `blocked` or `unknown`. Check for `verified` explicitly.
 An invalid question or a startup failure exits with status 1.
 
+The summary dates the answer and each observation in UTC. Compare an observation
+with the answer time, even when your local calendar shows a different day. The
+age shown is the age at answer time, rounded down to seconds for ages of at
+least one second. Use `asOf`, `observedAt` and `ageMs` for exact values. A failed
+refresh can show a dated last known result. A source with no observation has
+no age. Always check the verdict before acting.
+
 ## Define your own topic
 
 Save the following as `runtime.mjs` beside `State.ts`. This example checks the
