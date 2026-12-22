@@ -873,6 +873,7 @@ export function App(props: AppProps) {
     followLive,
     clearInspection,
     workerScroll,
+    stopFollowing,
     snapToLive
   } = TranscriptView.useTranscriptView({
     renderer,
@@ -2333,6 +2334,7 @@ export function App(props: AppProps) {
       }
       if (key.name === "pageup" || key.name === "pagedown") {
         key.preventDefault()
+        stopFollowing()
         return panelScroll.current?.(key.name === "pageup" ? -1 : 1)
       }
     }
@@ -2634,7 +2636,12 @@ export function App(props: AppProps) {
       },
       shell: shellRunning,
       history: history.current,
-      scroll: scroll.current
+      scroll: {
+        scrollBy: (by, unit) => {
+          stopFollowing()
+          scroll.current?.scrollBy(by, unit)
+        }
+      }
     }, {
       stopSteering: () => flushSync(() => showTab("chat")),
       setText: (next) => setText(next),

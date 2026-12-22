@@ -520,6 +520,9 @@ export const useTranscriptView = (options: {
     inspectActivity,
     followLive,
     snapToLive,
+    // A scroll key can arrive after Enter but before the first native
+    // frame records the offset. Cancel both the pending aim and its retry.
+    stopFollowing: () => setLiveEdge(0),
     /** A new session starts at the live edge. */
     clearInspection: () => {
       cancelReveal()

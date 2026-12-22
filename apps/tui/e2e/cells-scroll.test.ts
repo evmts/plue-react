@@ -67,6 +67,16 @@ test("Cells preserves older messages and the live tail through an 80x24 PTY", as
     await tui.press(key.enter)
     await tui.until((screen) => screen.includes("Input received"))
     await receipt(tui, "input")
+
+    // Enter, navigation and the next draft arrive in one terminal read.
+    // The deferred send must leave the reader on the older messages.
+    await tui.press("Review earlier rows" + key.enter + "\x1b[5~".repeat(3) + "Next draft")
+    await tui.until((screen) => screen.includes("Next draft"))
+    expect(firstMessage(tui.screen())).toBeDefined()
+    expect(tui.screen()).not.toContain("Input received")
+    await tui.press("\x1b[6~".repeat(4))
+    await tui.until((screen) => screen.includes("Review earlier rows") && screen.includes("Input received"))
+    expect(tui.screen()).toContain("Next draft")
   } finally {
     tui.dispose()
     rmSync(root, { recursive: true, force: true })

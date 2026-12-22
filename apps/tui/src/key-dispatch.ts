@@ -596,7 +596,7 @@ export const composerKey = (key: KeyEvent, state: {
   readonly turn: { readonly stop: () => void } | undefined
   readonly shell: { readonly cancel: () => void } | undefined
   readonly history: Editor.History
-  readonly scroll: ScrollBoxRenderable | null
+  readonly scroll: Pick<ScrollBoxRenderable, "scrollBy"> | null
 }, act: {
   /** Back to the steered worker's tab. */
   readonly stopSteering: () => void

@@ -1025,6 +1025,40 @@ test("Escape after worker timeline inspection restores the worker's scroll, draf
 })
 
 test.each(["chat", "worker"] as const)(
+  "PageUp following Enter in the same burst keeps the newer %s scroll position",
+  async (target) => {
+    const answer = "Earlier line\n".repeat(80)
+    await stream(0, answer)
+    if (target === "worker") {
+      await delegate(turns[0]!.input)
+      await stream(1, answer)
+      await key("o", { ctrl: true })
+      await openWorker()
+    } else await finish(0, { _tag: "done", answer })
+    await drainDeferredScroll()
+    // Start both views at the live edge so PageUp can move a full half-page.
+    scroll().scrollTop = scroll().scrollHeight
+    await render()
+    const initial = scroll().scrollTop
+    expect(initial).toBeGreaterThan(scroll().viewport.height)
+    await type("Reply with exactly: hello")
+    await act(async () => {
+      setup!.mockInput.pressKey("RETURN")
+      setup!.mockInput.pressKey("\u001b[5~")
+      await setImmediate()
+    })
+    await render()
+    expect(turns).toHaveLength(2)
+    expect(composer().plainText).toBe("")
+    const position = scroll().scrollTop
+    expect(position).toBeGreaterThan(0)
+    expect(position).toBeLessThan(initial)
+    await drainDeferredScroll()
+    expect(scroll().scrollTop).toBe(position)
+  }
+)
+
+test.each(["chat", "worker"] as const)(
   "Enter while %s is scrolled up reveals the person's new message",
   async (target) => {
     await stream(0, "Old chat content\n".repeat(50))
