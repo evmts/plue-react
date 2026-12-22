@@ -14373,6 +14373,10 @@
       },
       {
         "kind": "file",
+        "path": ".smithers/flows/dependency-updates/test/dependency-updates.test.ts"
+      },
+      {
+        "kind": "file",
         "path": ".smithers/flows/evals/repo-prompt/suite.test.ts"
       },
       {
@@ -14383,6 +14387,14 @@
         "kind": "glob",
         "pattern": ".smithers/flows/**/*.ts",
         "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": ".smithers/factory.json"
+      },
+      {
+        "kind": "file",
+        "path": ".smithers/workflows/dependency-updates.ts"
       },
       {
         "kind": "file",
@@ -15339,6 +15351,10 @@
       {
         "kind": "file",
         "path": ".smithers/workflows/ci.ts"
+      },
+      {
+        "kind": "file",
+        "path": ".smithers/workflows/dependency-updates.ts"
       },
       {
         "kind": "file",

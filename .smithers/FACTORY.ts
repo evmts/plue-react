@@ -11,6 +11,7 @@ import { Smithers as S } from "@smthrs/targets"
 import { On, Trigger } from "@smthrs/triggers"
 import Canary from "./workflows/canary.ts"
 import Ci from "./workflows/ci.ts"
+import DependencyUpdates from "./workflows/dependency-updates.ts"
 import DocsFreshness from "./workflows/docs-freshness.ts"
 import Gardening from "./workflows/gardening.ts"
 import Gate from "./workflows/gate.vibe"
@@ -136,6 +137,16 @@ export const factory = S.Factory({
       flow: Canary,
       on: On.manual(),
       title: "Run Always-On Canary"
+    }),
+    "dependency-updates-weekly": Trigger.bind({
+      flow: DependencyUpdates,
+      on: On.cron("0 15 * * 1", { timezone: "UTC", overlap: "skip", catchUp: "none" }),
+      title: "Weekly Dependency Updates"
+    }),
+    "dependency-updates-manual": Trigger.bind({
+      flow: DependencyUpdates,
+      on: On.manual(),
+      title: "Run Dependency Updates"
     })
   },
   // For now GitHub writes main: a Change opens a GitHub pull request that a

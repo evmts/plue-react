@@ -1256,6 +1256,50 @@
       "flows": []
     },
     {
+      "id": "dependency-updates",
+      "description": "Scan configured manifests for outdated third-party packages, group compatible updates and report candidates. Preview-only on smithersai/smithers by default.",
+      "summary": null,
+      "featured": false,
+      "kind": "ts",
+      "path": ".smithers/workflows/dependency-updates.ts",
+      "capabilities": [],
+      "model": null,
+      "modelInvocable": true,
+      "inputSchema": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "run": {
+              "type": "string"
+            },
+            "repo": {
+              "type": "string"
+            },
+            "sha": {
+              "type": "string"
+            },
+            "ref": {
+              "type": "string"
+            },
+            "event": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "run",
+            "repo",
+            "sha",
+            "ref",
+            "event"
+          ],
+          "additionalProperties": true
+        },
+        "definitions": {}
+      },
+      "flows": []
+    },
+    {
       "id": "docs-freshness",
       "description": "Daily documentation freshness checks: docs sync parity, MVP architecture doc links, and site deployment validation.",
       "summary": null,
@@ -2503,6 +2547,20 @@
         "on": "manual",
         "flow": "canary",
         "title": "Run Always-On Canary"
+      },
+      {
+        "on": "cron",
+        "flow": "dependency-updates",
+        "title": "Weekly Dependency Updates",
+        "cron": "0 15 * * 1",
+        "timezone": "UTC",
+        "overlap": "skip",
+        "catchUp": "none"
+      },
+      {
+        "on": "manual",
+        "flow": "dependency-updates",
+        "title": "Run Dependency Updates"
       }
     ]
   }
