@@ -411,7 +411,9 @@ test("creator link opens directly, auto-selects the default and restores a check
     request,
     references: [{ kind: "project", flow: { ...before.flow, name: "Review open issues" } }]
   })
+  await root.locator('[data-cfw-ref="0"]').click()
   await root.locator('[data-cfw-action="advance"]').click()
+  await root.getByText("Pause countdown", { exact: true }).waitFor({ timeout: 1400 })
   const choice = (await invoke()).ui.decision
   assert.equal(choice.recommended, 1)
   await root.locator(".cfw-tour").waitFor({ timeout: 12000 })

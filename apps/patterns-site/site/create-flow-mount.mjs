@@ -101,6 +101,9 @@ export function mountCreateFlow(studio, options) {
     const prev = root.querySelector(".cfw-board")
     const timed = decision || stage === Stage.search || stage === Stage.build
     const clock = timed && !error ? '<small class="cfw-time"></small>' : ""
+    // Entering Choose clears an expanded reference. Resume its timer before
+    // rendering so the label and the countdown reflect the same state.
+    pause()
     const sidebar = '<aside class="cfw-sidebar">' + renderSidebar(state) + '<footer class="cfw-footer">' +
       clock + renderFooter(state) + '</footer></aside>'
     const body = stage === Stage.search ? scene :
@@ -136,7 +139,6 @@ export function mountCreateFlow(studio, options) {
       try { sessionStorage.setItem(resumeKey, JSON.stringify({ request: state.request, draft: draftFlow, target: state.proposed })) } catch {}
     }
     fit()
-    pause()
     options.getMcpBridge()?.notifyState()
   }
   function fit() {
