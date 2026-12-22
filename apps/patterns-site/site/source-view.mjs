@@ -125,9 +125,24 @@ export function sourceView(panel, notify, current, commit) {
     let start = 0
     for (let i = 0; i < index; i++) start += parts[i].length + JSON.stringify(fields[i].text).length
     start += parts[index].length + 1
+    const end = start + JSON.stringify(fields[index].step.text.trim()).length - 2
     raw.focus()
-    raw.setSelectionRange(start, start + JSON.stringify(fields[index].step.text.trim()).length - 2)
-    raw.scrollTop = (source.slice(0, start).split("\n").length - 4) * parseFloat(getComputedStyle(raw).lineHeight)
+    raw.setSelectionRange(start, end)
+    reveal(start, end)
+  }
+  // setSelectionRange does not scroll. Show the start of the selection, with
+  // extra context before it only where the selection leaves room.
+  function reveal(start, end) {
+    const { font, lineHeight, paddingLeft, paddingTop } = getComputedStyle(raw)
+    const pen = document.createElement("canvas").getContext("2d")
+    pen.font = font
+    const before = source.slice(0, start).split("\n")
+    const x = parseFloat(paddingLeft) + pen.measureText(before.at(-1)).width
+    const width = pen.measureText(source.slice(start, end)).width + parseFloat(paddingLeft)
+    const row = parseFloat(lineHeight)
+    const y = parseFloat(paddingTop) + (before.length - 1) * row
+    raw.scrollLeft = x - Math.max(raw.clientWidth / 4, raw.clientWidth - width)
+    raw.scrollTop = y - Math.min(3 * row, (raw.clientHeight - row) / 2)
   }
   cancel.onclick = () => {
     if (dirty() && !confirm(messages.discard)) return
