@@ -31,7 +31,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-414 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+418 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -64,6 +64,7 @@ a sanitized failure message when one is available.
 
 ### 🐛 Bug fixes
 
+- **platform-node:** order fast child exits after startup and preserve cleanup on faults ([cfb055bf91](https://github.com/smithersai/smithers/commit/cfb055bf9149bb9ffdd3177102a4726f5c096e7d))
 - **cli:** retain health discovery through shutdown and stabilize CLI integration tests ([c50d5c2aaa](https://github.com/smithersai/smithers/commit/c50d5c2aaac6d2330d49ad27fa63cd30445d30c6))
 - **platform-browser:** distinguish preparation failures from slow tab startup in fuzz tests ([59be1a513d](https://github.com/smithersai/smithers/commit/59be1a513d5288cdac794a661c3375b2f9649ac0))
 - **sandbox:** isolate process records across parallel filesystem fuzz runs ([7d239d03a2](https://github.com/smithersai/smithers/commit/7d239d03a291a88adb7c749c287f2bf576bd99e5))
@@ -159,6 +160,9 @@ a sanitized failure message when one is available.
 
 ### 📦 Other changes
 
+- **test(tui):** render chat submissions before asserting the answer form closed ([157d3394d6](https://github.com/smithersai/smithers/commit/157d3394d6378b605c62e388d48323d6e31290d2))
+- **test(smithers):** wait for the live run and seed fanout without a second executor ([6f1a8a5b5a](https://github.com/smithersai/smithers/commit/6f1a8a5b5a85b08bdeb001111cff2c33897eb6e3))
+- **test(sandbox):** cover both transports and each file path in bounded fuzz runs ([f6dffd0512](https://github.com/smithersai/smithers/commit/f6dffd0512ece35c4994cf29be65f29eeccfd9b0))
 - **ci:** give cold suites time to finish and isolate clock-sensitive checks ([34be1c030e](https://github.com/smithersai/smithers/commit/34be1c030e55cca35b43002055c0642a6e96a195))
 - **test(ci):** resolve temporary checkout paths before matching splitter probes ([b4533caaa8](https://github.com/smithersai/smithers/commit/b4533caaa84ca8d149651037145061c19a894d47))
 - **test(ui):** wait for terminal input focus before sending keys in Chromium ([07c639e4fe](https://github.com/smithersai/smithers/commit/07c639e4fe8232a7292134435e370fb0a7c182a9))
