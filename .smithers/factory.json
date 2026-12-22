@@ -187,6 +187,22 @@
       "flows": []
     },
     {
+      "id": "advanced-setup",
+      "description": "Advanced Setup (optional). Preview, install, verify or undo Smithers skills and hooks for selected local Claude Code and Codex profiles.",
+      "summary": null,
+      "featured": false,
+      "kind": "ts",
+      "path": ".smithers/flows/advanced-setup/flow.ts",
+      "capabilities": [
+        "fs:read:**",
+        "fs:write:**",
+        "proc:spawn:/bin/sh -c echo *"
+      ],
+      "model": null,
+      "modelInvocable": false,
+      "flows": []
+    },
+    {
       "id": "bench/gate",
       "description": "Run the scheduler and journal cost gate, or its scheduled timing observations.",
       "summary": null,
