@@ -117265,7 +117265,17 @@
       },
       {
         "kind": "glob",
-        "pattern": "packages/smithers/flows/engine-store/test/fixtures/**/*.mjs",
+        "pattern": "packages/smithers/flows/engine-store/test/fixtures/**/*.{mjs,cjs}",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/engine-store/scripts/**/*.{ts,mjs}",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/engine-store/PACKAGE.ts",
         "exclude": []
       },
       {

@@ -48,7 +48,9 @@ for (const [name, postgresUrl] of Object.entries(postgresUrls)) {
 
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
   testProgram: Smithers.file("//packages/smithers/flows/database/scripts/test-matrix.mjs"),
-  testData: ["test/fixtures/**/*.mjs", "README.md", "docs/**/*.md"],
+  // Docs scans scripts, Artifacts builds and loads both module formats, and
+  // MatrixEnvironment imports this declaration inside the confined runner.
+  testData: ["test/fixtures/**/*.{mjs,cjs}", "scripts/**/*.{ts,mjs}", "PACKAGE.ts", "README.md", "docs/**/*.md"],
   testEnv: postgresEnvironment,
   // One process runs the SQLite and PostgreSQL suites in sequence, then
   // merges coverage. The single-suite deadline can cut off PostgreSQL.
