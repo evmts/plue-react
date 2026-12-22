@@ -37,7 +37,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-454 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+455 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -193,6 +193,7 @@ a sanitized failure message when one is available.
 
 ### 📦 Other changes
 
+- **test(scorers):** discover both quickstarts on case-insensitive filesystems ([887001cf89](https://github.com/smithersai/smithers/commit/887001cf89e74df137bdd4201afdec8ad2a08b7e))
 - **test(ci):** check replay temporary directories on the actual host ([1c52119901](https://github.com/smithersai/smithers/commit/1c52119901e8060f31b884e2174e22ecf0171d33))
 - **ci(agent):** run recovery tests on temporary PostgreSQL across hosted runners ([be0751446d](https://github.com/smithersai/smithers/commit/be0751446de30c0b83abba96023fc02921e72d41))
 - **style(sync):** format the presence frame assertion ([60943ac560](https://github.com/smithersai/smithers/commit/60943ac5602cd335d3cc840eccf1c6978449a864))
