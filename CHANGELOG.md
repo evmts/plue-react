@@ -44,10 +44,11 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-481 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+482 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **mvp:** allow individual repository schedules without secrets ([81c1a0e067](https://github.com/smithersai/smithers/commit/81c1a0e0671099d3a3c8db6871383916fe926088))
 - **evidence:** link long-running CI jobs alongside failures ([8ad58fd58c](https://github.com/smithersai/smithers/commit/8ad58fd58ce7f8bdb4a761c31715a38a95098e36))
 - **flows:** verify examples and selectively refresh typed evidence ([19e2000e15](https://github.com/smithersai/smithers/commit/19e2000e1569c24fb682f59cdcbf69164bdfe8fd))
 - **cli:** explain rebuilds and diagnose runs from journal evidence ([d03226d6df](https://github.com/smithersai/smithers/commit/d03226d6dfb6ca452b71bb83a2219d7a9d452864))
