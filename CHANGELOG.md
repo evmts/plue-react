@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-468 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+469 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -88,6 +88,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **views:** apply the home reader’s no-HTML rule to Markdown paths ([cb56d5c7fb](https://github.com/smithersai/smithers/commit/cb56d5c7fb31d5cfb37b5abda73cbf0cad528a62))
 - **ci:** give each macOS native target run a private supervisor socket directory ([5ccc479acc](https://github.com/smithersai/smithers/commit/5ccc479acce9f9b2fae1783f7082f60a02abcf62))
 - **build-cli:** preserve unrecognized saved runs during retention cleanup ([98e07ed41d](https://github.com/smithersai/smithers/commit/98e07ed41de42463ea902eec967060d405e93986))
 - **ci:** distinguish unavailable Git evidence from new branches in saved reports ([18f387390a](https://github.com/smithersai/smithers/commit/18f387390a867a48dc5cd8cef50dafc6e7557563))
