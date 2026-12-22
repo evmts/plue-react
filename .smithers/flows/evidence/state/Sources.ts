@@ -263,6 +263,27 @@ function workflowTime(value: unknown, at: number): number | undefined {
   if (time <= at && new Date(time).toISOString() === value.slice(0, -1) + ".000Z") return time
 }
 
+// Cancellation may precede runner assignment or follow real work. A step
+// that ran inside the job interval distinguishes those cases without
+// assuming that a long cancellation was a timeout.
+function jobStart(job: Record<string, unknown>, at: number): number {
+  const start = workflowTime(job.started_at, at)
+  if (start === undefined) return NaN
+  if (job.status === "in_progress" || ["success", "failure", "timed_out", "neutral"].includes(String(job.conclusion))) {
+    return start
+  }
+  const end = workflowTime(job.completed_at, at)
+  if (job.conclusion !== "cancelled" || end === undefined || !Array.isArray(job.steps)) return NaN
+  for (const step of job.steps) {
+    if (!object(step) || step.status !== "completed" || (step.conclusion !== "success" && step.conclusion !== "failure")) {
+      continue
+    }
+    const observed = workflowTime(step.started_at, at)
+    if (observed !== undefined && observed >= start && observed <= end) return start
+  }
+  return NaN
+}
+
 // Only a fixed provider diagnostic can supply a limit. Durations alone
 // never establish a cause, and no annotation text enters a receipt.
 function timeoutMinutes(page: unknown, elapsedMs: number): number | undefined {
@@ -331,6 +352,7 @@ function jobSummary(
   // A queued job can already have a started_at equal to its creation time.
   // Use only actual starts. An invalid clock invalidates its entire minimum.
   const jobStarts: number[] = []
+  const possibleStarts: number[] = []
   const queueEntries: number[] = []
   const timedJobs: Array<{ id: number; name: string; start: number }> = []
   const openFailures = new Set<number>()
@@ -350,10 +372,12 @@ function jobSummary(
     ids.add(job.id)
     if (job.status === "queued") queueEntries.push(workflowTime(job.created_at, at) ?? NaN)
     if (job.status === "in_progress" || (job.status === "completed" && job.conclusion !== "skipped")) {
-      // Cancelled and startup-failure jobs may never have reached a runner.
-      const uncertain = job.status === "completed" &&
-        !["success", "failure", "timed_out", "neutral"].includes(String(job.conclusion))
-      jobStarts.push(uncertain ? NaN : workflowTime(job.started_at, at) ?? NaN)
+      const start = jobStart(job, at)
+      // A cancelled job with no steps could have started any time after
+      // creation, or never. Bound its effect without claiming that it ran.
+      if (job.conclusion === "cancelled" && Number.isNaN(start) && Array.isArray(job.steps) && !job.steps.length) {
+        possibleStarts.push(workflowTime(job.created_at, at) ?? NaN)
+      } else jobStarts.push(start)
     }
     if (typeof job.name === "string" && names.has(job.name)) reviewedNames.set(job.id, job.name)
     if (job.status === "completed") {
@@ -486,6 +510,7 @@ function jobSummary(
   return {
     stopped,
     timedJobs,
+    earliestPossible: Math.min(...possibleStarts),
     firstStart: ids.size === total && jobStarts.length ? Math.min(...jobStarts) : undefined,
     oldestQueued: ids.size === total && queueEntries.length ? Math.min(...queueEntries) : undefined,
     matrix,
@@ -738,7 +763,11 @@ export function githubWorkflow(
       const minutes = (ms: number) => Math.floor(ms / 60000) + " min"
       const parts = ["Workflow age", minutes(at - row.created)]
       if (summary?.firstStart !== undefined && summary.firstStart >= row.created) {
-        parts.push("First job after " + minutes(summary.firstStart - row.created))
+        const earliest = Math.min(summary.firstStart, summary.earliestPossible)
+        const delay = minutes(summary.firstStart - row.created)
+        if (earliest >= row.created && minutes(earliest - row.created) === delay) {
+          parts.push("First job after " + delay)
+        }
       }
       if (summary?.oldestQueued !== undefined && summary.oldestQueued >= row.created) {
         parts.push("Oldest queued job " + minutes(at - summary.oldestQueued))

@@ -660,6 +660,22 @@ test('separates first job delay from run age and open job waits without adding r
   assert.equal((await read([missing, waiting])).label, 'Workflow age · 200 min')
   const cancelled = { ...started, conclusion: 'cancelled' }
   assert.equal((await read([cancelled, active])).label, 'Workflow age · 200 min')
+  // GitHub reports a job killed by its watchdog as cancelled even after setup ran.
+  const setup = { status: 'completed', conclusion: 'success', started_at: '2025-12-31T22:40:01Z' }
+  const stopped = { ...cancelled, completed_at: '2025-12-31T23:58:00Z', steps: [setup] }
+  assert.equal((await read([stopped, active])).label, 'Workflow age · 200 min · First job after 120 min')
+  const empty = { ...cancelled, id: 11, created_at: started.started_at, steps: [] }
+  const later = { ...started, started_at: '2025-12-31T22:40:59Z' }
+  assert.equal((await read([empty, later])).label, 'Workflow age · 200 min · First job after 120 min')
+  assert.equal((await read([empty])).label, 'Workflow age · 200 min')
+  assert.equal((await read([empty, active])).label, 'Workflow age · 200 min')
+  assert.equal((await read([{ ...empty, created_at: null }, later])).label, 'Workflow age · 200 min')
+  for (const patch of [
+    { conclusion: 'skipped' }, { status: 'queued' }, { started_at: '2025-12-31T22:39:59Z' },
+    { started_at: '2025-12-31T23:58:01Z' }, { started_at: 'invalid' }
+  ]) {
+    assert.equal((await read([{ ...stopped, steps: [{ ...setup, ...patch }] }, active])).label, 'Workflow age · 200 min')
+  }
   for (const started_at of [null, '2025-12-31T20:39:00Z', '2026-01-01T00:00:01Z', 'private text']) {
     assert.equal((await read([{ ...started, started_at }, active])).label, 'Workflow age · 200 min')
   }

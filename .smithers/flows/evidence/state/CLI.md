@@ -253,7 +253,11 @@ creation to the first job start and the age of the oldest job still queued.
 These intervals can overlap. A queued workflow can have jobs in progress.
 Use the running job links for their elapsed times. GitHub retains the original
 creation time on reruns, so the reader omits the workflow clock on retries.
-Missing or inconsistent timestamps suppress the affected measurement.
+A cancelled job counts as started only when a completed step shows that
+work ran within the job interval. A cancelled job with no steps can only
+bound the delay by its creation time. The first job delay is shown only
+when both bounds agree to the minute. Cancellation alone does not establish
+a timeout. Missing or inconsistent timestamps suppress the affected measurement.
 
 For a full list on the inspected page, open `evidence[i].references` or
 read the indented lines below the source. Each completed failure has one link.
