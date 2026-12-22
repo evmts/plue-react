@@ -109,7 +109,10 @@ Version 1 supports 500 commitments, 50 evidence entries per item and messages
 up to 16,384 JavaScript string units. The recent message ledger is bounded.
 Back up the file privately before an upgrade. Preserve the version 1 file
 across compatible upgrades. An unreadable or incompatible file stops the run.
-Restore a known good copy before retrying.
+Restore a known good copy before retrying. Both `commitment/ExtractFailed`
+and `commitment/VerifyFailed` request operator help. These errors can cover
+input limits, store capacity or a file problem. Inspect the failure and correct
+its cause before replaying the action.
 
 The writer creates a private temporary file and renames it under an exclusive
 lock. If the lock is busy, wait for the active writer before retrying.

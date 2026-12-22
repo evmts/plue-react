@@ -10,7 +10,7 @@
  * - `@smthrs/plan`: Node.capture
  * - `effect`: Schema, Effect
  */
-import { Action, Flow } from "@smthrs/flow"
+import { Action, Fault, Flow } from "@smthrs/flow"
 import { Node } from "@smthrs/plan"
 import { Effect, Schema } from "effect"
 import { applyExtraction, extractFromMessage } from "./extract.ts"
@@ -39,6 +39,9 @@ export const ExtractResult = Schema.Struct({
 export class ExtractFailed extends Schema.TaggedError<ExtractFailed>()("commitment/ExtractFailed", {
   message: Schema.String
 }) {}
+
+// The stored error has no retry code. Ask for input or store repair before replay.
+Fault.register("commitment/ExtractFailed", "user")
 
 export const Extract = Action.make("commitment-extract/run", {
   implementationVersion,

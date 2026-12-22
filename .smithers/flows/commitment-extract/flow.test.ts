@@ -8,10 +8,10 @@
  */
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto"
 import { FlowEngine } from "@smthrs/engine"
-import { Interpreter } from "@smthrs/flow"
-import { Effect, Exit, Layer } from "effect"
+import { Fault, Interpreter } from "@smthrs/flow"
+import { Cause, Effect, Exit, Layer } from "effect"
 import assert from "node:assert/strict"
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, test } from "node:test"
@@ -950,7 +950,7 @@ test("failed evidence + same runId replay does not turn open to uncertain", () =
 
 test("capacity: throw on overflow instead of silent drop", () =>
   withStore(async () => {
-    const { writeFileSync, mkdirSync } = await import("node:fs")
+    const { mkdirSync } = await import("node:fs")
     const { dirname } = await import("node:path")
     const storePath = process.env["COMMITMENT_STORE"]!
     mkdirSync(dirname(storePath), { recursive: true })
@@ -977,4 +977,17 @@ test("capacity: throw on overflow instead of silent drop", () =>
     writeFileSync(storePath, JSON.stringify(full))
     const exit = await doExtract(msg("user", "I will add one more thing.", "cap1", "2026-12-21T00:00:01Z"), "cap1")
     assert.ok(Exit.isFailure(exit), "must fail when store is full")
+    assert.deepEqual(Fault.of(Cause.squash(exit.cause)), { class: "user", tag: "commitment/ExtractFailed" })
+  }))
+
+test("verification requests help for an unreadable store and leaves it intact", () =>
+  withStore(async () => {
+    const path = process.env["COMMITMENT_STORE"]!
+    writeFileSync(path, "incomplete record")
+    const exit = await doVerify({ evidence: [] }, "invalid-store")
+    assert.ok(Exit.isFailure(exit))
+    const fault = Fault.of(Cause.squash(exit.cause))
+    assert.deepEqual(fault, { class: "user", tag: "commitment/VerifyFailed" })
+    assert.equal(Fault.respond(fault, { attempt: 1, seatsLeft: 0, parksLeft: 1, replans: 0, veryHard: false }), "help")
+    assert.equal(readFileSync(path, "utf8"), "incomplete record")
   }))

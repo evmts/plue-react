@@ -12,7 +12,7 @@
  * - `@smthrs/plan`: Node.capture
  * - `effect`: Schema, Effect
  */
-import { Action, Flow } from "@smthrs/flow"
+import { Action, Fault, Flow } from "@smthrs/flow"
 import { Node } from "@smthrs/plan"
 import { Effect, Schema } from "effect"
 import {
@@ -79,6 +79,9 @@ export type VerifyResult = typeof VerifyResult.Type
 export class VerifyFailed extends Schema.TaggedError<VerifyFailed>()("commitment/VerifyFailed", {
   message: Schema.String
 }) {}
+
+// The stored error has no retry code. Ask for input or store repair before replay.
+Fault.register("commitment/VerifyFailed", "user")
 
 export const verifyCommitments = (
   file: CommitmentFile,
