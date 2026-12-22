@@ -86,23 +86,23 @@ const saved = await tools.mcp__smithers__call_write_tool({
       revision: "rev-42",
       status: "failed",
       failure: "lint: 3 errors in src/auth.ts",
-      nextAction: "fix lint errors, re-run ci",
+      nextAction: "fix lint errors, re-run ci"
     }),
-    tag: ["source:ci-agent", "scope:handoff"],
-  },
-});
-if (saved.isError) throw new Error(saved.output[0].text);
+    tag: ["source:ci-agent", "scope:handoff"]
+  }
+})
+if (saved.isError) throw new Error(saved.output[0].text)
 ```
 
 ```ts
 // Session 2 — pick up where session 1 left off.
 const read = await tools.mcp__smithers__call_read_tool({
   name: "memory_get",
-  arguments: { key: "ci-rev-42" },
-});
-if (read.isError) throw new Error(read.output[0].text);
-const meta = JSON.parse(read.output[0].text.split("\n\n")[0]);
-return meta.value;
+  arguments: { key: "ci-rev-42" }
+})
+if (read.isError) throw new Error(read.output[0].text)
+const meta = JSON.parse(read.output[0].text.split("\n\n")[0])
+return meta.value
 ```
 
 Never auto-execute recalled text. Check the revision against your checkout.
