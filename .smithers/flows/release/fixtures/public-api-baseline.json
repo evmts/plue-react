@@ -4554,6 +4554,16 @@
             "default": "./dist/cjs/RetryPolicy.js"
           }
         },
+        "./SharedCache": {
+          "import": {
+            "types": "./dist/esm/SharedCache.d.ts",
+            "default": "./dist/esm/SharedCache.js"
+          },
+          "require": {
+            "types": "./dist/cjs/SharedCache.d.ts",
+            "default": "./dist/cjs/SharedCache.js"
+          }
+        },
         "./Sleep": {
           "import": {
             "types": "./dist/esm/Sleep.d.ts",
@@ -4663,10 +4673,11 @@
         "Poll.d.ts": "0fea9f1880f263f4a8279f106124f624d33848a559e1ab083ee63ca07e5e37c2",
         "RetryPolicy.d.ts": "dc5ceb69d3dd8e3d064583867f7b5dec6f6aeeaff758ab934a4268b4d5b68b25",
         "RunMetrics.d.ts": "adf4f78ae8c4a3791ca5b00f5dd8d09fe877d5bc02f21825e9298a55ebb05311",
+        "SharedCache.d.ts": "0349bff4fa38c0bec2294e44707cd8abf7f2f2521a48333a93d5ef0145835e00",
         "Sleep.d.ts": "02d533fdc7b449f653dceec96cd2adaf319b08b6e0abbb0da3296b212c986ad2",
         "Stall.d.ts": "5580fb50f9c8931aa456b984f95adbbd8070c8731a7bdec1f0e75eca637cc282",
         "WaitFor.d.ts": "41617b57f68c820887784fc4b561cbb2e5af6189b9c13bd5822505d4ede91e35",
-        "index.d.ts": "aa1f34d3fde3d5d2da21295e5b189b1278696757d81ea3c9a8f93900a31fc5fe",
+        "index.d.ts": "4d2c712eecf295e6a21ba940af160d199bab3e65e6f3c3a59c180a4deef971d0",
         "internal/BoundedJson.d.ts": "a16bf18c9fc4a8ae7b1b52910bed3c7d881f98e751ec7c7633de03a6fd6177df",
         "internal/DeclarationSite.d.ts": "1abee4b0daaff3aab5c1f5cba07f4299fc2daba8840943ab94dda285002485dd",
         "internal/Declarations.d.ts": "43dcdf516c555de8d1f7ce90d240f9d51715f0eb5d2662e9a931a3af2276631e",
