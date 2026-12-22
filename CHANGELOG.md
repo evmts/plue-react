@@ -35,10 +35,12 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-426 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+428 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **flows:** add opt-in Advanced Setup for Claude Code and Codex profiles ([d9b1d435d5](https://github.com/smithersai/smithers/commit/d9b1d435d5a0544a96d1310f3f413cc811faeffd))
+- **flow:** add opt-in stale-while-revalidate queries for durable steps ([eabddc5e17](https://github.com/smithersai/smithers/commit/eabddc5e17b7ac4b80e129ae5e36d775732a34a4))
 - **flows:** expose native project evals in the editor and MCP ([d2046456af](https://github.com/smithersai/smithers/commit/d2046456af19d152e1abd492221a4157f15db779))
 - **evidence:** require each selected workflow job on the exact attempt ([a92827684f](https://github.com/smithersai/smithers/commit/a92827684fa4f0dfdc721f7c64cbe46449bd30b4))
 - **evidence:** verify deployed HTML against named checks in one bounded read ([12a099cbae](https://github.com/smithersai/smithers/commit/12a099cbae8f1e906ddee1e4e6cc36a64a7c64d4))
