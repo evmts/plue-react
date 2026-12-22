@@ -32,6 +32,25 @@ const realWorkflowPath = NodePath.resolve(
   "../../../../../.github/workflows/ci.yml"
 )
 
+// The workspace graph owns Linux. Each additional platform shard still
+// runs unconditionally, even though its result is advisory.
+const platformJobs = Array.from(
+  { length: 9 },
+  (_, index) => index === 0 ? "packages-platform" : `packages-platform-${index + 1}`
+)
+const pipelineJobs = [
+  "test",
+  "repository",
+  "scripts",
+  "docs",
+  "apps-e2e",
+  "rust",
+  "rust-ffi",
+  "wasm-repro",
+  "browser",
+  ...platformJobs
+]
+
 /**
  * The real pipeline, or a failure naming the path.
  *
@@ -653,24 +672,12 @@ describe("parseWorkflow", () => {
     const workflow = parseWorkflow(source)
     expect(workflow.name).toBe("CI")
     // SCOPE-3 (82b5490d) retired the legacy-app and Go jobs.
-    expect(workflow.jobs.map((job) => job.id)).toEqual([
-      "test",
-      "repository",
-      "scripts",
-      "docs",
-      "apps-e2e",
-      "rust",
-      "rust-ffi",
-      "wasm-repro",
-      "browser",
-      "packages",
-      ...Array.from({ length: 8 }, (_, index) => `packages-${index + 2}`)
-    ])
-    // The platform matrix parses as ONE job whose runner is the matrix
-    // expression, not as three copy-pasted jobs.
-    const matrix = workflow.jobs.find((job) => job.id === "packages")!
-    expect(matrix.runsOn).toBe("${{ matrix.os }}")
-    expect(matrix.continueOnError).toBe("${{ matrix.advisory }}")
+    expect(workflow.jobs.map((job) => job.id)).toEqual(pipelineJobs)
+    for (const id of platformJobs) {
+      const matrix = workflow.jobs.find((job) => job.id === id)!
+      expect(matrix.runsOn).toBe("${{ matrix.os }}")
+      expect(matrix.continueOnError).toBe("${{ matrix.advisory }}")
+    }
     // The workspace graph parses as ONE job over its shards, on one runner.
     expect(workflow.jobs.find((job) => job.id === "test")!.runsOn).toBe("ubuntu-latest")
     // Every job has at least a checkout, so no job parsed as empty.
@@ -684,23 +691,10 @@ describe("parseWorkflow", () => {
    */
   it("holds the flows pipeline's required jobs to running unconditionally", async () => {
     const source = await readReal()
-    const required = [
-      "test",
-      "repository",
-      "scripts",
-      "docs",
-      "apps-e2e",
-      "rust",
-      "rust-ffi",
-      "wasm-repro",
-      "browser",
-      "packages",
-      ...Array.from({ length: 8 }, (_, index) => `packages-${index + 2}`)
-    ]
-    expect(missingRequiredJobs(parseWorkflow(source), required)).toEqual([])
+    expect(missingRequiredJobs(parseWorkflow(source), pipelineJobs)).toEqual([])
     const skipped = source.replace(/^ {2}"browser":$/m, "  \"browser\":\n    if: false")
     expect(skipped).not.toBe(source)
-    expect(missingRequiredJobs(parseWorkflow(skipped), required)).toEqual(["browser (conditional)"])
+    expect(missingRequiredJobs(parseWorkflow(skipped), pipelineJobs)).toEqual(["browser (conditional)"])
     // The gate pinned to that job goes with it.
     const gate = [{
       name: "browser contract",
