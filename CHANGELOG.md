@@ -44,10 +44,11 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-485 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+487 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **evidence:** separate workflow age, first job delay and outstanding queue time ([22bc2e69e6](https://github.com/smithersai/smithers/commit/22bc2e69e60e880a6ecb607de8f0ce5b9ac78d1e))
 - **flows:** build and review workflows with a connected agent on the live canvas ([b8c0d8ad87](https://github.com/smithersai/smithers/commit/b8c0d8ad8764d1cf3b6633d1f2fb7d79d5eb3a63))
 - **mvp:** allow individual repository schedules without secrets ([81c1a0e067](https://github.com/smithersai/smithers/commit/81c1a0e0671099d3a3c8db6871383916fe926088))
 - **evidence:** link long-running CI jobs alongside failures ([8ad58fd58c](https://github.com/smithersai/smithers/commit/8ad58fd58ce7f8bdb4a761c31715a38a95098e36))
@@ -90,6 +91,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **flows:** refresh the decision label after inspecting a reference ([5b8f04ea0e](https://github.com/smithersai/smithers/commit/5b8f04ea0edb2e34ab4d00fb8327c6010baa02f7))
 - **build:** distinguish transient scratch files from removed inputs in Linux traces ([48b58e9ce3](https://github.com/smithersai/smithers/commit/48b58e9ce3bbf2f0f434e51aef4df8ea98ec008b))
 - **views:** apply the home reader’s no-HTML rule to Markdown paths ([cb56d5c7fb](https://github.com/smithersai/smithers/commit/cb56d5c7fb31d5cfb37b5abda73cbf0cad528a62))
 - **ci:** give each macOS native target run a private supervisor socket directory ([5ccc479acc](https://github.com/smithersai/smithers/commit/5ccc479acce9f9b2fae1783f7082f60a02abcf62))
