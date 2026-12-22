@@ -71,44 +71,46 @@ Use **Skill settings** to set a custom skill name, activation description, allow
 
 ## Create a Workflow
 
-Select **Create a workflow** in the toolbar or [open the creator directly](https://flows.smithers.sh/?create). Select **Connect MCP** and choose your agent to copy its prompt, then paste the prompt into that agent. Describe the workflow in your agent chat. We recommend dictation. The wizard walks through five stages: **Describe**, **Search**, **Choose**, **Build**, and **Review**.
+Select **Create a workflow** in the toolbar or [open the creator directly](https://flows.smithers.sh/?create). The creator follows the editor’s light or dark theme.
 
 ### Describe
 
-The sidebar waits for a workflow description. When a connected MCP agent calls `guide_workflow`, the wizard starts with the agent's request and any project or skill references. Without an agent, type a description in the text area and select **Next**. Use natural-language triggers ("Every Friday at 9am UTC") followed by steps separated by "then."
+Type what you want and select **Next**. Try “Every Friday at 9am UTC, review open issues, then ask for approval, then write a team digest.”
+
+To work with an agent, select **Connect MCP** and paste the prompt into your agent’s chat. Describe the workflow there. The agent can call `guide_workflow` with your request and any relevant project or skill references.
 
 ### Search
 
-The wizard scores the description against saved flows, catalog patterns, and project references. Up to three matches appear as reference cards on the right. Select a card to expand its detail view.
+The wizard scores the description against saved flows, catalog patterns, and project references. Up to three matches appear as reference cards. Select a card to expand its detail view.
 
 ### Choose
 
-A decision card presents viable approaches:
+When there’s a match, choose how to use it.
 
 - **Reuse unchanged** — Use the closest match as-is.
 - **Extend a match** — Clone and modify an existing workflow, preserving the original.
 - **Build from scratch** — Create new steps from the description.
 
-A saved draft from another workflow is never selected automatically. When you choose one yourself, its copy becomes visible in the connected session. The recommended option has a five-second countdown and advances automatically when **Auto-next** is on. Select any option to choose manually. The timer pauses when the tab is hidden, a dialog is open, or you are inspecting a reference. Auto-next selects only the recommended default and never authorizes external side effects.
+A saved draft from another workflow is never selected automatically. When you choose one yourself, its copy becomes visible in the connected session. With an agent connected and **Auto-next** on, the recommended option is chosen after five seconds. Without an agent, the creator waits for your choice. Select any option to choose manually. The timer pauses when the tab is hidden, a dialog is open, or you are inspecting a reference. Auto-next selects only the recommended default and never authorizes external side effects.
 
 ### Build
 
-The wizard creates a real editable flow on the canvas. A step-by-step walkthrough tour highlights each step by name. Click any node to edit its name and instructions inline. Each edit bumps the draft revision and reruns checks:
+Select a step on the canvas to edit its name and instructions. Press **Escape** to cancel or select **Save changes** to return to the step and rerun the checks. On a short screen, scroll past the walkthrough to see all the steps.
 
 - **Tests** — `readDraft` round-trip, `executableProblem`, and `exportSkill` validation.
-- **Dry run** — The creator rehearses one path without invoking models or external tools. It reports any manual checkpoint.
+- **Dry run** — The creator rehearses one path without invoking models or external tools. If an approval or a tool needs input, the dry run stops there. Later steps remain untested.
 - **Plan review** — The creator compares the trigger and step names with the proposal after each edit. A discrepancy is a prompt to inspect the change.
-- **Agent review** — The creator waits for a connected agent to submit a review. An agent submits `review_draft` with the exact `runId` and `revision`. Stale revisions are rejected.
+- **Agent review** — A review is optional. Connect an agent to request one. An agent submits `review_draft` with the exact `runId` and `revision`. Stale revisions are rejected.
 
 ### Review
 
-Inspect checks. Edit any step to rerun. Select **Export draft** to close the wizard and open the standard export dialog. Select **Back** to return to previous stages.
+If validation or the dry run fails, correct the draft before exporting. **Retry checks** repeats a failed dry run. You can export a draft that stopped for manual input. Select **Export draft** to preview the files or **Back** to revisit earlier stages.
 
 ### Controls
 
 | Control | Behavior |
 |---|---|
-| **Auto-next** toggle | Starts/stops the five-second countdown on decisions |
+| **Auto-next** toggle | With an agent connected, starts or stops automatic progress |
 | **Close** (top-right) | Returns to the standard editor; draft stays on canvas |
 | **Undo** | Reverts the last canvas change via the studio undo stack |
 | **Back** | Returns to the previous stage |

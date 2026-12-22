@@ -8,6 +8,17 @@ On a first visit to [Smithers Flows](https://flows.smithers.sh/), choose your ag
 
 Use **Connect MCP** on the toolbar to pair from the canvas. Keep the prompt private. Have the agent confirm the open flow. Ask it to suggest a pattern for a recurring job and explain the input, decisions and required services before editing or running. Use **Patterns** to choose one yourself. The connection alone does not register events or grant GitHub access.
 
+## Create a workflow
+
+[Open the creator](https://flows.smithers.sh/?create), type a description and
+select **Next**. You can choose a match or start from scratch. With a connected
+agent, turn off **Auto-next** to make each choice yourself.
+
+Select a step to edit it. **Save changes** runs the checks again. **Escape**
+discards the edit. Both return keyboard focus to the step. A dry run stops at
+an approval or a tool that needs input. You can still export the draft, but the
+remaining steps have not run. A failed dry run blocks export until corrected.
+
 ## Start on the canvas
 
 Open [Smithers Flows](https://flows.smithers.sh), choose **New flow** or a template,
@@ -308,6 +319,6 @@ node apps/patterns-site/export.mjs draft.json --prompt
 node apps/patterns-site/export.mjs draft.json > SKILL.md
 node apps/patterns-site/export.mjs draft.json --trigger > trigger.json
 node --test apps/patterns-site/*.test.mjs
-PATTERNS_URL=https://patterns.smithers.sh node --test apps/patterns-site/browser.test.mjs
+PATTERNS_URL=https://flows.smithers.sh node --test apps/patterns-site/browser.test.mjs
 SMITHERS_LIVE_MODEL_TESTS=1 node --test --test-name-pattern='real on-device' apps/patterns-site/browser.test.mjs
 ```
