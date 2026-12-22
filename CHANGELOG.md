@@ -31,7 +31,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-419 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+420 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -64,6 +64,7 @@ a sanitized failure message when one is available.
 
 ### 🐛 Bug fixes
 
+- **evidence:** date state answers and reject observations ahead of the answer clock ([28425d20f4](https://github.com/smithersai/smithers/commit/28425d20f4f7a36d09f0c6ff6c30662dd940e4b4))
 - **platform-node:** order fast child exits after startup and preserve cleanup on faults ([cfb055bf91](https://github.com/smithersai/smithers/commit/cfb055bf9149bb9ffdd3177102a4726f5c096e7d))
 - **cli:** retain health discovery through shutdown and stabilize CLI integration tests ([c50d5c2aaa](https://github.com/smithersai/smithers/commit/c50d5c2aaac6d2330d49ad27fa63cd30445d30c6))
 - **platform-browser:** distinguish preparation failures from slow tab startup in fuzz tests ([59be1a513d](https://github.com/smithersai/smithers/commit/59be1a513d5288cdac794a661c3375b2f9649ac0))
