@@ -31,7 +31,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-425 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+426 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -143,6 +143,7 @@ a sanitized failure message when one is available.
 
 ### 📝 Documentation
 
+- **evidence:** test the standalone starter and explain upgrade and rollback ([ca4b2bac2e](https://github.com/smithersai/smithers/commit/ca4b2bac2e1dd38cb86c5fbeceb4def326b302d2))
 - **ci:** keep Linux replay temporary files outside the masked home directory ([9d12e8e51f](https://github.com/smithersai/smithers/commit/9d12e8e51fbef5ae833717f7a86c63c23457d3d1))
 - **build-cli:** document Build API namespace and update barrel count ([baf509ad51](https://github.com/smithersai/smithers/commit/baf509ad513105f072f0bd4ddf737047ee523f4f))
 - **patterns-site:** capture thirteen new walkthrough chapters ([6c6b12b900](https://github.com/smithersai/smithers/commit/6c6b12b90097c426ffdd0fd0b68a596cc9300682))
