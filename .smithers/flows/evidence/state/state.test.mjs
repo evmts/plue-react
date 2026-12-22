@@ -1988,6 +1988,28 @@ test('a CI time budget includes the queue, never adds parallel job times and nee
   }
   assert.equal((await read([build, check], { ...finished, conclusion: 'failure' })).status, 'fail')
   const open = { ...run, status: 'pending', run_attempt: 1, created_at: stamp(300) }
+  const active = { ...open, status: 'in_progress', created_at: stamp(290) }
+  const running = { ...check, status: 'in_progress', conclusion: null, completed_at: null }
+  const broken = { ...build, conclusion: 'failure' }
+  const early = await read([running, broken], active)
+  assert.equal(early.status, 'fail')
+  assert.match(early.detail, /Required job failed.*age 290s.*Failed job · Build.*Running · Test for 260s/)
+  assert.deepEqual(early.references.slice(1).map(r => [r.label, r.url.split('/').pop()]),
+    [['Failed job · Build', '7'], ['Running job · Test', '8']])
+  assert.equal((await read([broken, running], finished)).status, "partial")
+  const terminal = await read([broken, check], finished)
+  assert.equal(terminal.status, 'fail')
+  assert.doesNotMatch(terminal.detail, /Running ·/)
+  const concurrent = await read([running, { ...running, name: 'Build', id: 7, started_at: stamp(270) }], active)
+  assert.equal(concurrent.status, 'pending')
+  assert.match(concurrent.detail, /Running · Build for 270s/)
+  for (const jobs of [[{ ...broken, name: 'do not echo' }], [broken, { ...build, id: 9 }],
+    [{ ...running, started_at: stamp(291) }], [{ ...running, completed_at: 'bad' }],
+    [{ ...running, steps: job.steps, started_at: undefined }], [{ ...broken, conclusion: 'cancelled' }]]) {
+    const uncertain = await read(jobs, active)
+    assert.equal(uncertain.status, 'pending')
+    assert.equal(uncertain.references.length, 1)
+  }
   const stalled = await read([], open)
   assert.equal(stalled.status, 'fail')
   assert.match(stalled.detail, /missed.*pending.*age 300s.*No jobs reported/)

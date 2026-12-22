@@ -526,6 +526,7 @@ function jobSummary(
   const intervals = required.size === 0 ? [] : page.jobs.map((job) => ({
     id: Number(job.id),
     name: required.has(job.name) ? String(job.name) : "",
+    outcome: job.status === "in_progress" && job.completed_at != null ? undefined : outcomes.get(job.name),
     start: jobStart(job, at),
     end: workflowTime(job.completed_at, at) ?? NaN
   }))
@@ -726,7 +727,7 @@ export function githubWorkflow(
         status: Receipt["status"],
         finding: string,
         timing: ReadonlyArray<string>,
-        job?: number
+        links: ReadonlyArray<{ label: string; id: number }> = []
       ): Receipt => ({
         at,
         subject,
@@ -734,7 +735,7 @@ export function githubWorkflow(
         detail: [finding + " · " + target, "Run " + id + " " + label, ...timing].join(" · "),
         references: [
           { label: "Workflow run " + id, path: path + (positive(attempt) ? "/attempts/" + attempt : "") },
-          ...(job ? [{ label: "Longest job", path: path + "/job/" + job }] : [])
+          ...links.map(({ label, id }) => ({ label, path: path + "/job/" + id }))
         ]
       })
       const created = row.created
@@ -743,15 +744,40 @@ export function githubWorkflow(
       }
       const limit = budgetSeconds * 1000
       const seconds = (ms: number) => Math.floor(ms / 1000) + "s"
-      if (!complete) {
+      // Only configured, unambiguous job names may provide early evidence.
+      // A failed step can still recover, so wait for a terminal job result.
+      const broken = summary?.intervals.filter((job) => job.name && failed(job.outcome)).sort((a, b) => a.id - b.id)[0]
+      if (!complete || !success || broken) {
+        const running = complete ?
+          undefined :
+          summary?.intervals.filter((job) => job.name && job.outcome === "in_progress" && job.start >= created).sort((
+            a,
+            b
+          ) => a.start - b.start || a.id - b.id)[0]
+        const links = [
+          ...(broken ? [{ label: "Failed job · " + broken.name, id: broken.id }] : []),
+          ...(running ? [{ label: "Running job · " + running.name, id: running.id }] : [])
+        ]
+        const details = [
+          summary?.counts ?? "Job detail unavailable",
+          ...(broken ? ["Failed job · " + broken.name] : []),
+          ...(running ? ["Running · " + running.name + " for " + seconds(at - running.start)] : [])
+        ]
+        if (complete) {
+          return receipt(
+            failure || broken ? "fail" : "partial",
+            broken ? "Required job failed" : "No successful run",
+            details,
+            links
+          )
+        }
         const late = at - created >= limit
-        return receipt(late ? "fail" : "pending", late ? "Target missed" : "Still open", [
-          "age " + seconds(at - created),
-          summary?.counts ?? "Job detail unavailable"
-        ])
-      }
-      if (!success) {
-        return receipt(failure ? "fail" : "partial", "No successful run", [summary?.counts ?? "Job detail unavailable"])
+        return receipt(
+          late || broken ? "fail" : "pending",
+          late ? "Target missed" : broken ? "Required job failed" : "Still open",
+          ["age " + seconds(at - created), ...details],
+          links
+        )
       }
       // A small or incomplete matrix must never appear to be a speedup.
       if (
@@ -780,7 +806,7 @@ export function githubWorkflow(
           "updated at " + seconds(row.updated - created),
           "longest " + longest.name + " " + seconds(longest.end - longest.start)
         ],
-        longest.id
+        [{ label: "Longest job", id: longest.id }]
       )
     }
     const root = repo + "/actions/runs/" + id
