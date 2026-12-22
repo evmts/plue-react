@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-471 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+472 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -212,6 +212,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(land):** install shared Vitest fixtures atomically across shards ([ba9813a27c](https://github.com/smithersai/smithers/commit/ba9813a27c04abc3ebaefb1654f2ac1a9776a1ab))
 - **test(ci):** check Git lock flags structurally across line breaks ([38872e8805](https://github.com/smithersai/smithers/commit/38872e880534286198ea345383c877535b300355))
 - **test(ci):** use portable jj patch fixtures and diagnose cache restore timeouts ([16e1e5718d](https://github.com/smithersai/smithers/commit/16e1e5718ddef988ca868e7dbffe00ef53fa52e5))
 - **test(jj):** run real version probes and cancellation checks without a shell or FIFO ([68f46f25fe](https://github.com/smithersai/smithers/commit/68f46f25fe15d27437c0df35528374b432b4be62))
