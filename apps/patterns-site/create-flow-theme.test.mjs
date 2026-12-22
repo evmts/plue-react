@@ -29,6 +29,7 @@ async function openPage(t, colorScheme, width = 1360) {
   await page.route("**/smithers-runtime.mjs", route => route.abort())
   await page.goto(host.url)
   await page.locator("#world .node").first().waitFor()
+  await page.locator("dialog[open]").waitFor()
   return page
 }
 
@@ -91,7 +92,6 @@ for (const scheme of ["light", "dark"]) {
   for (const width of [1360, 390]) {
     test(`${scheme} ${width}px: dismissing the welcome and creating a workflow keeps the Studio theme`, async t => {
       const page = await openPage(t, scheme, width)
-      await page.locator("dialog[open]").waitFor()
       await page.keyboard.press("Escape")
       await page.locator("dialog[open]").waitFor({ state: "detached" })
       const paper = await background(page, "#canvas")

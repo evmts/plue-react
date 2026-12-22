@@ -742,9 +742,16 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
   #guide .facets { margin: 8px 16px 0 }
 }
 @media (max-height: 600px) {
-  #guide .pills { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: none; padding: 4px; margin: -4px }
-  #guide .pills button { flex-shrink: 0 }
   .guide-body { padding-top: 14px }
+}
+@media (max-height: 360px) {
+  #guide { scroll-padding-top: 87px }
+  .guide-head .heading { height: 40px; padding-block: 4px }
+  .guide-head .guide-search { top: 40px; padding-block: 2px 4px }
+  .guide-head .filters { margin-top: 5px }
+}
+@media (max-width: 360px) {
+  #guide .filter { padding-inline: 4px }
 }
 @media (max-width: 980px) {
   .filename [data-action=share] span { display: none }
@@ -752,7 +759,7 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
 }
 @media (max-width: 720px) {
   #guide .facets { margin-top: 8px; gap: 6px }
-  #guide .pills button { padding: 4px 8px }
+  #guide .pills button { padding: 3px 6px }
   #guide .card-body { padding: 14px }
   .export-status { flex-basis: 100% }
   .tabs { gap: 0; justify-content: space-between }

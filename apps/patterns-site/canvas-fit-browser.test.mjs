@@ -1,30 +1,18 @@
 // Fit to screen must keep the flow clear of the floating canvas controls.
 // Run with: node --test apps/patterns-site/canvas-fit-browser.test.mjs
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
-import { createServer } from "node:http"
 import { after, before, test } from "node:test"
 import { chromium } from "playwright"
+import { startStudioWithMcp } from "./tour/studio-host.mjs"
 
-const types = { html: "text/html", css: "text/css", mjs: "text/javascript", svg: "image/svg+xml", woff2: "font/woff2" }
-const server = createServer((req, res) => {
-  const { pathname } = new URL(req.url, "http://localhost")
-  const path = pathname === "/" ? "/index.html" : pathname
-  if (!/^\/[a-zA-Z0-9/-]+\.\w+$/.test(path)) return res.writeHead(404).end()
-  const data = readFileSync(new URL("./site" + path, import.meta.url))
-  res.writeHead(200, { "Content-Type": types[path.split(".").at(-1)] }).end(data)
-})
-
-let browser, url
+let browser, host
 before(async () => {
-  await (await import("./build.mjs")).bundle()
-  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
-  url = "http://127.0.0.1:" + server.address().port
+  host = await startStudioWithMcp()
   browser = await chromium.launch()
 })
 after(async () => {
   await browser?.close()
-  server.close()
+  await host?.close()
 })
 
 async function open(t, width, height) {
@@ -36,7 +24,7 @@ async function open(t, width, height) {
     await page.close()
     assert.deepEqual(errors, [])
   })
-  await page.goto(url)
+  await page.goto(host.url)
   // The first visit opens the welcome dialog over the built-in flow.
   await page.locator('#popup.welcome [data-action="close"]').first().click()
   assert.equal(await page.inputValue("#name"), "Pull request review")
@@ -77,6 +65,8 @@ for (const [width, height] of [[375, 667], [390, 740], [320, 568], [568, 320], [
   test(`the whole flow clears the controls at ${width}x${height} and after rotation`, async t => {
     const page = await open(t, width, height)
     assert.deepEqual(await obstructed(page), [], "on load")
+    assert.ok(await page.locator(".setup-live").isVisible())
+    if (height === 320) assert.ok(parseInt(await page.locator("#percent").innerText(), 10) < 35)
     const initial = await camera(page)
     await page.locator('.zoom [data-action="in"]').click()
     assert.notEqual(await camera(page), initial)
@@ -113,18 +103,16 @@ test("a toolbar that wraps later refits, but keeps a manual zoom or pan", async 
   assert.equal(await camera(page), panned)
 })
 
-test("desktop keeps the centered fit", async t => {
-  const page = await open(t, 1400, 880)
-  assert.deepEqual(await obstructed(page), [])
-  const { actual, expected } = await page.evaluate(() => {
-    const canvas = document.querySelector("#canvas"), wires = document.querySelector(".wires")
-    const w = +wires.getAttribute("width"), h = +wires.getAttribute("height") + 15
-    const scale = Math.max(.35, Math.min(1, (canvas.clientWidth - 16) / w, (canvas.clientHeight - 132) / h))
-    const matrix = new DOMMatrix(getComputedStyle(document.querySelector("#world")).transform)
-    return {
-      actual: [matrix.a, matrix.e, matrix.f],
-      expected: [scale, (canvas.clientWidth - w * scale) / 2, Math.max(68, (canvas.clientHeight - h * scale) / 2)]
-    }
+for (const height of [880, 720]) {
+  test(`desktop fit centers the graph at 1400x${height}`, async t => {
+    const page = await open(t, 1400, height)
+    assert.deepEqual(await obstructed(page), [])
+    const canvas = await page.locator("#canvas").boundingBox()
+    const graph = await page.locator("#world .wires").boundingBox()
+    assert.ok(Math.abs(graph.x + graph.width / 2 - canvas.x - canvas.width / 2) < 1)
+    assert.ok(Math.abs(graph.y + graph.height / 2 - canvas.y - canvas.height / 2) < 12)
+    const percent = parseInt(await page.locator("#percent").innerText(), 10)
+    if (height === 880) assert.equal(percent, 100)
+    else assert.ok(percent < 100)
   })
-  actual.forEach((value, i) => assert.ok(Math.abs(value - expected[i]) < .1, `${actual} should equal ${expected}`))
-})
+}

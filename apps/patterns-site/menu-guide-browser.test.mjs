@@ -144,13 +144,16 @@ const usable = page => page.evaluate(() => {
   return { rows, share: rows / box.height }
 })
 
-for (const [width, height] of [[1366, 768], [1024, 400], [844, 390], [568, 320], [390, 844], [390, 664], [320, 568]]) {
+for (const [width, height] of [[1366, 768], [1024, 400], [800, 560], [844, 390], [568, 320], [390, 844], [390, 664], [320, 568]]) {
   test(`Patterns leaves room for results at ${width}x${height}`, async t => {
     const page = await open(t, width, height)
     await press(page, ".tools [data-action=guide]")
     for (const selector of ["#search", "#guide [data-action=close]", "[data-filter=all]", "[data-topic=all]", "[data-trigger=all]"]) {
       assert.ok(await hit(page, selector), selector + " is reachable on open")
     }
+    const clipped = await page.locator("#guide .pills, #guide .filters").evaluateAll(rows =>
+      rows.filter(row => row.scrollWidth > row.clientWidth).map(row => row.lastElementChild.textContent))
+    assert.deepEqual(clipped, [], "all filters are reachable without sideways scrolling")
     const box = await page.locator("#guide").boundingBox()
     await page.mouse.move(box.x + box.width / 2, box.y + box.height - 20)
     await page.mouse.wheel(0, 900)
