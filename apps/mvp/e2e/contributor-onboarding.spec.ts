@@ -12,7 +12,17 @@ test("landing page clearly explains the three contributor paths (BYOA free, Fork
     await expect(paths.getByText("Free", { exact: true })).toBeVisible()
     await expect(paths.getByRole("heading", { name: "Fork & maintain" })).toBeVisible()
     await expect(paths.getByRole("heading", { name: "Cloud sandboxes" })).toBeVisible()
-    await expect(paths.getByText("~$0.15/hr", { exact: false })).toBeVisible()
+    await expect(paths.getByText("Run Cloudflare branch sandboxes, terminals, and CI jobs.", { exact: true })).toBeVisible()
+    await expect(paths.getByText("Invite only", { exact: true })).toBeVisible()
+    const invite = paths.getByRole("link", { name: "Request an invite", exact: true })
+    await expect(invite).toBeVisible()
+    await expect(invite).toHaveAttribute("href", "https://ci.smithers.sh/invite")
+  })
+  await step("The landing advertises no price, rate or purchase", async () => {
+    const landing = page.locator(".landing")
+    for (const offer of [/\$\s*\d/, /\/\s*(?:hr|hour|min|minute|mo|month)\b/i, /\bper (?:hour|minute|month)\b/i, /pay as you go/i, /\bcredits?\b/i, /\bpricing\b/i]) {
+      await expect(landing).not.toContainText(offer)
+    }
   })
 })
 

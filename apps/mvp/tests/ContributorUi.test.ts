@@ -17,6 +17,8 @@ import { ForkActions } from "../src/features/fork/components/ForkActions"
 import { ForkProvider } from "../src/features/fork/components/ForkContext"
 import { forkRoute } from "../src/features/fork/contract"
 import { Fork } from "../src/features/fork/store.vibe"
+import { ThemeProvider } from "../src/features/theme/components/ThemeButton"
+import { Theme } from "../src/features/theme/theme.vibe"
 import { Landing } from "../src/screens/landing/Landing"
 import { nodeDevice, openTestApp } from "../src/test/chatApi"
 
@@ -43,7 +45,13 @@ describe("3rd-party contributor UI surfaces", () => {
       expect(html).toContain("Free")
       expect(html).toContain("Fork &amp; maintain")
       expect(html).toContain("Cloud sandboxes")
-      expect(html).toContain("~$0.15/hr")
+      expect(html).toContain("Run Cloudflare branch sandboxes, terminals, and CI jobs.")
+      expect(html).toContain("Invite only")
+      expect(html).toMatch(/<a href="https:\/\/ci\.smithers\.sh\/invite"[^>]*>Request an invite<\/a>/)
+      // Cloud is on a private waitlist: the landing advertises no price, rate or purchase.
+      for (const offer of [/\$\s*\d/, /\/\s*(?:hr|hour|min|minute|mo|month)\b/i, /\bper (?:hour|minute|month)\b/i, /pay as you go/i, /\bcredits?\b/i, /\bpricing\b/i]) {
+        expect(html).not.toMatch(offer)
+      }
     } finally {
       await app.dispose()
     }
@@ -124,12 +132,18 @@ describe("3rd-party contributor UI surfaces", () => {
         Layer.provide(Layer.succeed(HttpClient.HttpClient, http)),
       ),
     )
+    const app = openTestApp({ answers: false, host: nodeDevice() })
     try {
+      const theme = await app.runPromise(Effect.service(Theme))
       const billing = await rt.runPromise(Billing)
       await billing.queries.state.preload()
       await billing.actions.load()
       const html = await renderWithRouter(() =>
-        createElement(BillingProvider, { value: billing }, createElement(BillingSettings, { admin: true })),
+        createElement(
+          ThemeProvider,
+          { value: theme },
+          createElement(BillingProvider, { value: billing }, createElement(BillingSettings, { admin: true })),
+        ),
       )
       expect(html).toContain("Cloud compute &amp; credits")
       expect(html).toContain("$10.00")
@@ -138,7 +152,7 @@ describe("3rd-party contributor UI surfaces", () => {
         expect(html.includes(offer)).toBe(salesEnabled === true)
       }
     } finally {
-      await rt.dispose()
+      await Promise.all([app.dispose(), rt.dispose()])
     }
   })
 

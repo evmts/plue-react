@@ -50,7 +50,7 @@ All five machine gates (`Terminals`, `SandboxCalls`, `SocketChecks`, `stack/Api`
 
 ### 4. Contributor Onboarding & Minimal-Text UX
 
-- **Landing (`/`):** Keep the stylized wordmark and primary CTA; add a concise 3-card overview (**Bring your own agent · Free**, **Fork & maintain · Your repo**, **Cloud sandboxes · Pay as you go**).
+- **Landing (`/`):** Keep the stylized wordmark and primary CTA; add a concise 3-card overview (**Bring your own agent · Free**, **Fork & maintain · Your repo**, **Cloud sandboxes · Invite only**). Amended 2026-12-22: while Cloud is on a private waitlist, the landing shows no price or purchase offer and links to [Request an invite](https://ci.smithers.sh/invite). Billing behavior is unchanged ([pausing sales](../features/compute-billing.md#pausing-sales)).
 - **First-Run (`/app`):** Non-members see guided steps: Sign in → Pick or fork a repository (with quick links for featured repos) → Choose how to run (BYOA Free via MCP or Add Cloud Credits).
 - **Repo header & gates:** Signed-in non-maintainers see a one-click **Fork** button (transitioning to **Open your fork →** once forked), plus actionable `credits_required` prompts linking straight to `/app/settings#billing` or Connect Agent.
 - **Settings (`/app/settings`):** Every signed-in user sees **Cloud compute & credits** (balance, rate table, \$10/\$25/\$50 Stripe top-up buttons, usage ledger, and free BYOA alternative). Deployment Admins additionally see a **Grant credits** control.

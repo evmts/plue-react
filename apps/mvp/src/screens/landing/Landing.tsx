@@ -6,6 +6,7 @@ import { Link } from "@tanstack/react-router"
 import "./landing.css"
 
 const SOURCE_URL = "https://github.com/smithersai/smithers"
+const INVITE_URL = "https://ci.smithers.sh/invite"
 
 export function Landing() {
   const { queries } = useAuth()
@@ -58,9 +59,10 @@ export function Landing() {
               <CardContent className="landing-path-card">
                 <div className="landing-path-head">
                   <h2>Cloud sandboxes</h2>
-                  <Badge variant="muted">Pay as you go</Badge>
+                  <Badge variant="muted">Invite only</Badge>
                 </div>
-                <p>Run Cloudflare branch sandboxes, terminals, and CI jobs on prepaid credits (~$0.15/hr).</p>
+                <p>Run Cloudflare branch sandboxes, terminals, and CI jobs.</p>
+                <p><a href={INVITE_URL} target="_blank" rel="noopener noreferrer">Request an invite</a></p>
               </CardContent>
             </Card>
           </section>
