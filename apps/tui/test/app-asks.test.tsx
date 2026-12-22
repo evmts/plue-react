@@ -298,11 +298,15 @@ test.each([["choices", ["sum", "plus"]], ["free text", undefined]] as const)(
     await act(async () => {
       await setTimeout(500)
     })
+    // Exercise the case where the new turn starts before the next automatic frame.
+    setup!.renderer.maxFps = 1
+    await render()
     await act(async () => {
       setup!.renderer.stdin.emit("data", Buffer.from("nd x\r"))
       await setImmediate()
     })
     await waitFor(() => turns.length === 3)
+    await render()
     expect(frame()).not.toContain("enter Answer")
     expect(turns[2]!.input.prompt).toBe("and x")
     expect(settled).toBe(false)
@@ -478,6 +482,7 @@ test.each([
     await setImmediate()
   })
   await waitFor(() => turns.length === 3)
+  await render()
   expect(turns[2]!.input.prompt).toBe(prompt)
   expect(frame()).not.toContain("enter Answer")
   expect(settled).toBe(false)
