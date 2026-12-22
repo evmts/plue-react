@@ -5,6 +5,7 @@
  */
 
 import * as Input from "./Input.ts"
+import type * as Reference from "./Reference.ts"
 import * as Runtime from "./Runtime.ts"
 import type * as Target from "./Target.ts"
 import { Vitest } from "./Vitest.ts"
@@ -47,6 +48,8 @@ export interface Options {
    * anyway; `null` leaves the discovery implicit.
    */
   readonly config?: Input.File | null | undefined
+  /** Host programs the suite starts by name. Their bytes key the run. */
+  readonly tools?: ReadonlyArray<Reference.HostBin> | undefined
   /** @default ">=1.4.0" */
   readonly version?: ">=1.4.0" | undefined
   /** @default "node" */
@@ -86,6 +89,7 @@ export const BunSuite = (options: Options): ReturnType<typeof Vitest> =>
     sources: [options.sources ?? Input.glob("src/**/*.{ts,vibe}"), ...(options.data ?? [])],
     config: options.config === undefined ? Input.file("vitest.config.ts") : options.config,
     environment: options.environment ?? "node",
+    ...(options.tools === undefined ? {} : { tools: options.tools }),
     coverage: false,
     passWithNoTests: false,
     cwd: options.cwd

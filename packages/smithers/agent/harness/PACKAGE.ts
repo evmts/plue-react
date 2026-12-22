@@ -20,7 +20,13 @@ const standard = BuildAndCheckTypeScriptPackage({
     example: Input.file("examples/quickstart.vibe"),
     test: Input.file("test/quickstart.test.vibe")
   }],
-  testData: ["docs/api.md", "test/fixtures/batched-replies/*.md", "test/workerd/*.{mjs,json,jsonc}"]
+  testData: [
+    "docs/api.md",
+    "test/fixtures/batched-replies/*.md",
+    "test/fixtures/external/**",
+    "test/fixtures/rejected-cells/*.md",
+    "test/workerd/*.{mjs,json,jsonc}"
+  ]
 })
 
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = standard

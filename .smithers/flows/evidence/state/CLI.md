@@ -439,6 +439,13 @@ host's display map can appear. Keep provider logs and raw records out of
 the MCP response. Use `causes` for the aggregate counts, since a policy
 can prevent storage without adding a reason to the individual result.
 
+Use `confinement` to find up to four of the longest successful runs that
+explicitly reported failing with only their declared inputs. Each entry gives
+the display name, zero-based shard and full duration in milliseconds. Link to
+that shard's verified receipt. The duration includes both attempts, so it
+cannot predict time saved by fixing the inputs. An aggregate count alone
+never identifies a target. Missing keys still allow this diagnosis.
+
 To find work repeated across shards, inspect `repeated`. It counts only
 successful executions with the same target label and full build key on
 different shards. Each group contributes its runs beyond the first to

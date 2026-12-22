@@ -84656,6 +84656,16 @@
       },
       {
         "kind": "glob",
+        "pattern": "packages/smithers/agent/harness/test/fixtures/external/**",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/agent/harness/test/fixtures/rejected-cells/*.md",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
         "pattern": "packages/smithers/agent/harness/test/workerd/*.{mjs,json,jsonc}",
         "exclude": []
       },
@@ -91482,6 +91492,11 @@
       {
         "kind": "glob",
         "pattern": "packages/smithers/agent/model/test/fixtures/**",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/agent/model/CHANGELOG.md",
         "exclude": []
       },
       {
@@ -99881,6 +99896,10 @@
         "kind": "glob",
         "pattern": "packages/smithers/agent/triggers/docs/**/*.md",
         "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "packages/repo-targets/src/BuildAndCheckTypeScriptPackage.ts"
       }
     ],
     "outputs": [],
@@ -102443,6 +102462,10 @@
       {
         "kind": "file",
         "path": "packages/repo-targets/test-utils/effect-property.d.mts"
+      },
+      {
+        "kind": "file",
+        "path": ".smithers/workflows/gate.vibe"
       },
       {
         "kind": "file",
@@ -127720,6 +127743,10 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/flows/patterns/src/index.ts"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/flows/plan/vitest.config.ts"
       }
     ],
@@ -151906,6 +151933,10 @@
       },
       {
         "kind": "file",
+        "path": ".smithers/home.json"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/ui/views/vitest.config.ts"
       }
     ],
@@ -159695,6 +159726,11 @@
       {
         "kind": "glob",
         "pattern": "packages/testing/test/__fuzz__/**",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/testing/docs/guides/gate-a-scored-suite.md",
         "exclude": []
       },
       {

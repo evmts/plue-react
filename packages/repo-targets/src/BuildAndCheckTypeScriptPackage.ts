@@ -44,8 +44,8 @@ export interface TestPartOptions {
   readonly tests?: Input.Glob | ReadonlyArray<Input.Declared> | undefined
   /** Narrowed test-tree sources/helpers read by this part; defaults to package-level `testSources`. */
   readonly testSources?: Input.Glob | ReadonlyArray<Input.Declared> | undefined
-  /** Package-relative data globs read by this part; defaults to package-level `testData`. */
-  readonly testData?: ReadonlyArray<string> | undefined
+  /** Package-relative globs or exact files read by this part; defaults to package-level `testData`. */
+  readonly testData?: ReadonlyArray<string | Input.File> | undefined
   /** Additional declared sources for this part beyond package `sources`. */
   readonly extraSources?: ReadonlyArray<Input.Declared> | undefined
   /** Workspace file-group reads override for this part; defaults to package-level `reads`. */
@@ -133,8 +133,8 @@ export interface Options {
    * @default test/**\/*.{ts,vibe}
    */
   readonly testSources?: Input.Glob | undefined
-  /** Package-relative globs for data read by tests, included in the test cache inputs. */
-  readonly testData?: readonly string[] | undefined
+  /** Package-relative globs or exact files read by tests, included in the test cache inputs. */
+  readonly testData?: ReadonlyArray<string | Input.File> | undefined
   readonly tsconfig?: Input.File | undefined
   readonly testTsconfig?: Input.File | undefined
   readonly vitestConfig?: Input.File | null | undefined
@@ -147,7 +147,7 @@ export interface Options {
    */
   readonly testTimeoutMs?: number | undefined
   /**
-   * The programs the suite starts by name that its packages do not install,
+   * The programs the Node and Bun suites start by name outside the package,
    * such as `Host.bin("zig")`. Each is keyed by the bytes it runs, and a
    * confined run is shown only these beside the system's own.
    */
@@ -426,10 +426,11 @@ const buildPackage = (options: Options, deps: ReadonlyArray<Target.AnyTarget>): 
     Input.file("//packages/repo-targets/test-utils/vitest-root-temp.mjs"),
     Input.file("//packages/repo-targets/test-utils/effect-property.d.mts")
   ]
+  const testInput = (data: string | Input.File) => typeof data === "string" ? Input.glob(data) : data
   const suiteReads = [
     testSources,
     ...sharedVitestSupport,
-    ...(options.testData ?? []).map((pattern) => Input.glob(pattern))
+    ...(options.testData ?? []).map(testInput)
   ]
   const asInputList = (
     value: Input.Glob | ReadonlyArray<Input.Declared>
@@ -457,7 +458,7 @@ const buildPackage = (options: Options, deps: ReadonlyArray<Target.AnyTarget>): 
         ...partTestSources,
         ...sharedVitestSupport,
         ...(part?.extraSources ?? []),
-        ...partTestData.map((pattern) => Input.glob(pattern))
+        ...partTestData.map(testInput)
       ],
       config,
       environment: "node",
@@ -488,7 +489,7 @@ const buildPackage = (options: Options, deps: ReadonlyArray<Target.AnyTarget>): 
         Input.file("//packages/smithers/flows/database/src/TestSchemas.ts"),
         Input.file("//packages/repo-targets/test-utils/vitest-root-temp.mjs"),
         Input.file("//packages/repo-targets/test-utils/effect-property.d.mts"),
-        ...(options.testData ?? []).map((pattern) => Input.glob(pattern))
+        ...(options.testData ?? []).map(testInput)
       ],
       ...(options.testEnv === undefined ? {} : { env: options.testEnv }),
       ...(options.testHosts === undefined ? {} : { hosts: options.testHosts }),
@@ -500,6 +501,7 @@ const buildPackage = (options: Options, deps: ReadonlyArray<Target.AnyTarget>): 
     sources,
     tests,
     config: vitestConfig,
+    ...(options.testTools === undefined ? {} : { tools: options.testTools }),
     data: suiteReads
   }).provide(lib, ...deps, ...reads, ...(options.testDeps ?? []))
   const benches = options.benches ?? Input.glob("test/**/*.bench.{ts,vibe}")

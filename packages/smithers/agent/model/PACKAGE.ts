@@ -14,7 +14,7 @@ const workspaceSources = WorkspaceSources({ cwd })
 
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
   // The suite reads these package files beside its sources: docs and fixtures it holds the code to.
-  testData: ["test/fixtures/**", "README.md", "docs/**/*.md"],
+  testData: ["test/fixtures/**", "CHANGELOG.md", "README.md", "docs/**/*.md"],
   reads: [...Object.values(workspaceSources)],
   sources: Input.glob("{src,examples}/**/*.{ts,vibe}"),
   examples: [{

@@ -15,6 +15,7 @@ const workspaceSources = WorkspaceSources({ cwd })
 
 const { bench, bunTest, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
   reads: Object.values(workspaceSources),
+  testTools: [Smithers.Host.bin("jj")],
   sources: Smithers.glob("{src,examples}/**/*.{ts,vibe}"),
   examples: [{
     page: Smithers.file("docs/quickstart.md"),

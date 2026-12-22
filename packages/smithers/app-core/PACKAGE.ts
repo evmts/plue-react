@@ -7,6 +7,7 @@ const workspaceSources = WorkspaceSources({ cwd })
 
 const { check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
   reads: [...Object.values(workspaceSources)],
+  testData: [Smithers.file("//.smithers/workflows/gate.vibe")],
   cwd
 })
 

@@ -34,6 +34,7 @@ export function workspaceResults(
     return name && /^[a-zA-Z0-9 ._-]{1,40}$/.test(name) ? name : "target"
   }
   const executions = new Map<string, { name: string; runs: number; ms: number }>()
+  const confinement: Array<{ name: string; ms: number; shard: number }> = []
   let keysComplete = true
   const seen = new Set<number>()
   const totals = { hit: 0, ran: 0, failed: 0, skipped: 0 }
@@ -51,6 +52,7 @@ export function workspaceResults(
     seen.add(index)
     const counts = { hit: 0, ran: 0, failed: 0, skipped: 0 }
     const local = new Set<string>()
+    let retries = 0
     for (const row of report.results) {
       if (!object(row) || typeof row.label !== "string" || !row.label || row.label.length > 1024) return undefined
       if (local.has(row.label)) return undefined
@@ -63,6 +65,13 @@ export function workspaceResults(
       if (!duration(row.durationMs)) return undefined
       if (!slowest || row.durationMs > slowest.ms || (row.durationMs === slowest.ms && index < slowest.shard)) {
         slowest = { shard: index, ms: row.durationMs, name: displayName(row.label) }
+      }
+      // Aggregate policy counts cannot identify which targets actually retried.
+      if (status === "ran" && typeof row.notStored === "string" && reasons.get(row.notStored) === "confinement") {
+        retries++
+        confinement.push({ name: displayName(row.label), ms: row.durationMs, shard: index })
+        confinement.sort((a, b) => b.ms - a.ms || a.shard - b.shard || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+        if (confinement.length > 4) confinement.pop()
       }
       if (status === "ran" && shards.length > 1 && keysComplete) {
         // Older receipts can lack keys. Keep their other evidence, but never
@@ -92,6 +101,7 @@ export function workspaceResults(
     if (report.notStored !== undefined) {
       if (!Array.isArray(report.notStored) || report.notStored.length > 256) return undefined
       let total = 0
+      let reportedRetries = 0
       const distinct = new Set<string>()
       for (const item of report.notStored) {
         if (
@@ -102,8 +112,10 @@ export function workspaceResults(
         total += item.count
         distinct.add(item.reason)
         const reason = reasons.get(item.reason) ?? "other"
+        if (reason === "confinement") reportedRetries = item.count
         unstored.set(reason, (unstored.get(reason) ?? 0) + item.count)
       }
+      if (retries > reportedRetries) return undefined
     }
   }
   let groups = 0
@@ -143,5 +155,5 @@ export function workspaceResults(
       ] :
       [])
   ].join(" · ")
-  return { ...totals, rows, detail, complete: seen.size === expected, slowest, causes, repeated }
+  return { ...totals, rows, detail, complete: seen.size === expected, slowest, causes, repeated, confinement }
 }

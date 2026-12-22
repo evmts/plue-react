@@ -1802,6 +1802,34 @@ test('workspace evidence counts rows, preserves partial coverage and never forwa
   assert.equal(workspaceResults(2, [shard(0)], new Map([['//:compile', 'bad\nlabel']])).slowest.name, 'target')
 })
 
+test('rank only explicit confinement retries with approved names, independent of keys and shard order', () => {
+  const reason = 'it passed, but failed when confined to its declared inputs'
+  const run = (label, durationMs) => ({ label, durationMs, status: 'ran', notStored: reason })
+  const part = (index, results) => shard(index, {
+    results, counts: { ran: results.length, hit: 0, failed: 0, skipped: 0 },
+    notStored: [{ reason, count: results.length }]
+  })
+  const names = new Map([['a', 'Build'], ['b', 'Tests'], ['c', 'Docs']])
+  const a = part(0, [run('b', 20), run('a', 20), run('hidden', 55)])
+  const b = part(1, [run('a', 10), run('c', 20), run('b', 0)])
+  const expected = [
+    { name: 'target', ms: 55, shard: 0 },
+    { name: 'Build', ms: 20, shard: 0 },
+    { name: 'Tests', ms: 20, shard: 0 },
+    { name: 'Docs', ms: 20, shard: 1 }
+  ]
+  for (const shards of [[a, b], [b, a]]) {
+    assert.deepEqual(workspaceResults(2, shards, names).confinement, expected)
+  }
+  assert.deepEqual(workspaceResults(2, [shard(0)]).confinement, [])
+  const other = shard(0, {
+    results: [{ ...run('hidden', 90), notStored: reason + ' private' }, { label: 'cached', status: 'hit' }]
+  })
+  assert.deepEqual(workspaceResults(2, [other]).confinement, [])
+  assert.equal(workspaceResults(2, [part(0, [run('a', 9)]), shard(1, { notStored: [] })]).confinement.length, 1)
+  assert.equal(workspaceResults(2, [{ index: 0, report: { ...a.report, notStored: [{ reason, count: 1 }] } }]), undefined)
+})
+
 test('workspace evidence rejects ambiguous, missing or inconsistent measurements', () => {
   for (const reports of [[], [shard(0), shard(0)], [shard(2)], [shard(1, { shard: { index: 0, count: 2 } })]]) {
     assert.equal(workspaceResults(2, reports), undefined)

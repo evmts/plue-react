@@ -108,13 +108,14 @@ describe("BuildAndCheckTypeScriptPackage bunTest", () => {
     const targets = BuildAndCheckTypeScriptPackage({
       packageManager,
       cwd: "packages/example",
-      testData: ["docs/**/*.md"]
+      testData: ["docs/**/*.md", Input.file("//docs/shared.md")]
     })
     const bun = attrsOf<Vitest.Attrs>(targets.bunTest)
     const node = attrsOf<Vitest.Attrs>(targets.test)
     expect(bun.runtime).toEqual({ name: "bun", version: ">=1.4.0", executable: "bun" })
     expect(bun.coverage).toBe(false)
     expect(bun.sources).toEqual(node.sources)
+    expect(bun.sources).toContainEqual(Input.file("//docs/shared.md"))
     expect(bun.tests).toEqual(node.tests)
     expect(bun.config).toEqual(node.config)
     expect(bun.deps).toEqual(node.deps)
@@ -202,13 +203,16 @@ describe("BuildAndCheckTypeScriptPackage", () => {
     })
   })
 
-  it("names the programs the suite starts on the test target alone", () => {
+  it("declares the same programs for Node and Bun without changing command lines", () => {
     const standard = BuildAndCheckTypeScriptPackage({ packageManager, cwd: "packages/example" })
     const tools = [{ _tag: "HostBin", name: "zig" }, { _tag: "HostBin", name: "strace" }] as const
     const declared = BuildAndCheckTypeScriptPackage({ packageManager, cwd: "packages/example", testTools: tools })
     expect(attrsOf<Vitest.Attrs>(standard.test).tools).toBeUndefined()
     expect(Target.metadata(declared.test).attrs).toEqual({ ...attrsOf<Vitest.Attrs>(standard.test), tools })
     expect(plannedArgv(declared.test)).toEqual(plannedArgv(standard.test))
+    expect(attrsOf<Vitest.Attrs>(standard.bunTest).tools).toBeUndefined()
+    expect(Target.metadata(declared.bunTest).attrs).toEqual({ ...attrsOf<Vitest.Attrs>(standard.bunTest), tools })
+    expect(plannedArgv(declared.bunTest)).toEqual(plannedArgv(standard.bunTest))
     expect(Target.metadata(declared.check).attrs).toEqual(Target.metadata(standard.check).attrs)
   })
 

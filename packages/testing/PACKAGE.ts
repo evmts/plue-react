@@ -9,7 +9,7 @@ const workspaceSources = WorkspaceSources({ cwd })
 const standard = BuildAndCheckTypeScriptPackage({
   cwd,
   reads: Object.values(workspaceSources),
-  testData: ["test/__fuzz__/**"],
+  testData: ["test/__fuzz__/**", "docs/guides/gate-a-scored-suite.md"],
   // examples/ is type-checked and formatted with the tests, and run by
   // test/examples/; each example is documentation users copy, so it is not
   // held to the library lint rules.

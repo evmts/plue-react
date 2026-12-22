@@ -28,7 +28,7 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildA
   // held to the library lint rules.
   testSources: Smithers.glob("{test,examples}/**/*.{ts,vibe}"),
   // The search suites run ripgrep, which the search tools start when it is on PATH.
-  testTools: [Smithers.Host.bin("rg")],
+  testTools: [Smithers.Host.bin("rg"), Smithers.Host.bin("awk")],
   examples: [{
     page: Smithers.file("docs/quickstart.md"),
     example: Smithers.file("examples/quickstart.vibe"),

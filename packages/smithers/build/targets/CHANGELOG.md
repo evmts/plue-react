@@ -8,6 +8,10 @@ of it.
 
 ### Added
 
+- `BunSuite` accepts optional `tools` for programs the tests start by name.
+  Each program is available to confined tests and its contents key the run.
+  Existing suites without this option keep their original inputs.
+
 - `Shell.Test` accepts `observe: true` or `observe: { ignore: [...] }`: the
   build records every path a run looks at and reuses the result while each is
   unchanged. It requires `sandbox: "none"` and refuses `shards` and `services`.
