@@ -347,6 +347,15 @@ test('a single complete manifest checks the executable and exact dependency pin 
   const version = '1.0.0-rc.1'
   const data = { name, version, bin: 'run.js', dependencies: { core: version, floated: 'next' } }
   const manifest = await npmManifest(Response.json(data), name, 'next')
+  assert.equal(manifest.integrity, undefined)
+  for (const integrity of ['sha512-example', '', ' ', 42, ['invalid']]) {
+    const entry = await npmManifest(Response.json({ ...data, dist: { integrity } }), name, version)
+    assert.equal(entry.integrity, integrity === 'sha512-example' ? integrity : undefined)
+  }
+  await assert.rejects(npmManifest(Response.json(data, { headers: { 'Content-Range': 'bytes 0-10/20' } }), name, version))
+  const redirected = Response.json(data)
+  Object.defineProperty(redirected, 'redirected', { value: true })
+  await assert.rejects(npmManifest(redirected, name, version))
   assert.equal(manifest.version, version)
   assert.equal(manifest.declares('package'), true)
   assert.equal(manifest.declares('other'), false)

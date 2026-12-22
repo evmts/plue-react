@@ -107,14 +107,20 @@ function registryTarget(name: string, tag: string) {
 
 /** Validate the registry response before using any of its command or dependency declarations. */
 export async function npmManifest(response: Response, name: string, tag: string) {
+  if (response.redirected || response.headers.has("content-range")) {
+    await response.body?.cancel()
+    throw new Error("Incomplete registry response")
+  }
   const pkg = await documentJson(response, 200)
   if (
     !registryTarget(name, tag) || !object(pkg) || pkg.name !== name ||
     typeof pkg.version !== "string" || !version(pkg.version) || (version(tag) && pkg.version !== tag)
   ) throw new TypeError("Unexpected package")
-  const { bin, dependencies } = pkg
+  const { bin, dependencies, dist } = pkg
+  const integrity = object(dist) ? dist.integrity : undefined
   return {
     version: pkg.version,
+    integrity: typeof integrity === "string" && integrity.trim() ? integrity : undefined,
     declares(command: string) {
       const entry = object(bin) && Object.hasOwn(bin, command) ?
         bin[command]

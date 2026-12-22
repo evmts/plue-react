@@ -63,26 +63,46 @@ export function projections(dir, pin, runtime = readFileSync(join(root, ".node-v
   return changes
 }
 
-async function manifest(name, tag) {
+async function manifest(name, tag, get = fetch) {
+  // The static site builder only needs installedPin. Load the registry reader on refresh.
+  const { npmManifest } = await import("../../../.smithers/flows/evidence/state/Sources.ts")
   const url = "https://registry.npmjs.org/" + encodeURIComponent(name) + "/" + tag
-  const response = await fetch(url, { signal: AbortSignal.timeout(20000), redirect: "error" })
-  if (!response.ok) throw Error(url + " returned " + response.status)
-  const pkg = await response.json()
-  if (pkg.name !== name || !exact.test(pkg.version)) throw Error("Invalid package " + name)
+  const response = await get(url, { signal: AbortSignal.timeout(20000), redirect: "error" })
+  const pkg = await npmManifest(response, name, tag)
+  if (!exact.test(pkg.version)) throw Error("Invalid package " + name)
   return pkg
 }
 
-export async function publishedPin(current, get = manifest) {
-  const latest = await get("smithers-ci", "latest")
-  // Once stable is available, never silently opt stable users into an RC.
-  const tag = latest.version.startsWith("0.") ? "next" : "latest"
-  const [ci, cli, wrapper] = await Promise.all(["smithers-ci", "@smthrs/cli", "smthrs"].map(name => get(name, tag)))
-  const pin = ci.version
-  if (!exact.test(pin) || (tag === "latest" && pin.includes("-")) || pin.startsWith("0.") ||
-    cli.version !== pin || wrapper.version !== pin || !ci.bin?.["smithers-ci"] ||
-    !cli.bin?.smthrs || !cli.bin?.smithers || !wrapper.bin?.smthrs || !wrapper.bin?.smithers ||
-    ci.dependencies?.["@smthrs/cli"] !== pin || wrapper.dependencies?.["@smthrs/cli"] !== pin) {
+const packages = ["smithers-ci", "@smthrs/cli", "smthrs"]
+
+function checkRelease([ci, cli, wrapper], pin, tag) {
+  if (ci.version !== pin || cli.version !== pin || wrapper.version !== pin ||
+    !ci.declares("smithers-ci") || !cli.declares("smthrs") || !cli.declares("smithers") ||
+    !wrapper.declares("smthrs") || !wrapper.declares("smithers") ||
+    !ci.pins("@smthrs/cli", pin) || !wrapper.pins("@smthrs/cli", pin)) {
     throw Error("Incomplete npm release for " + tag)
+  }
+}
+
+export async function publishedPin(current, get = fetch) {
+  const latest = await manifest("smithers-ci", "latest", get)
+  // Read each tag once. During bootstrap only a preview may come from next.
+  const tag = latest.version.startsWith("0.") ? "next" : "latest"
+  const tagged = await Promise.all(packages.map(name =>
+    name === "smithers-ci" && tag === "latest" ? latest : manifest(name, tag, get)
+  ))
+  const pin = tagged[0].version
+  if (pin.startsWith("0.") || (tag === "next") !== pin.includes("-rc.")) {
+    throw Error("Unexpected npm release channel for " + tag)
+  }
+  checkRelease(tagged, pin, tag)
+  // The commands install exact versions. A dist-tag can propagate before those records do.
+  const pinned = await Promise.all(packages.map(name => manifest(name, pin, get)))
+  checkRelease(pinned, pin, pin)
+  for (const [i, pkg] of pinned.entries()) {
+    if (!pkg.integrity || pkg.integrity !== tagged[i].integrity) {
+      throw Error("Inconsistent npm integrity for " + packages[i])
+    }
   }
   const order = v => {
     const [major, minor, patch, rc = Infinity] = v.split(/\.|-rc\./).map(Number)
@@ -104,12 +124,12 @@ if (import.meta.main) {
     const names = new Set()
     for (const text of changes.values()) {
       for (const match of text.matchAll(/(@smthrs\/[\w-]+)@([\d.]+(?:-rc\.\d+)?)/g)) {
-        if (match[2] === pin) names.add(match[1])
+        if (match[2] === pin && !packages.includes(match[1])) names.add(match[1])
       }
     }
     for (const name of names) {
       const pkg = await manifest(name, pin)
-      if (pkg.version !== pin || !pkg.dist?.integrity) throw Error("Missing public package " + name)
+      if (pkg.version !== pin || !pkg.integrity) throw Error("Missing public package " + name)
     }
   }
   if (refresh || process.argv.includes("--write")) {

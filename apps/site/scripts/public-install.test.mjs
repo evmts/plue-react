@@ -7,11 +7,18 @@ import test from "node:test"
 import { installedPin, projections, publishedPin } from "./public-install.mjs"
 
 const root = fileURLToPath(new URL("../../../", import.meta.url))
-const registry = (latest, next) => async (name, tag) => ({
-  version: tag === "next" ? next : latest,
-  bin: { "smithers-ci": "ci", smthrs: "cli", smithers: "cli" },
-  dependencies: { "@smthrs/cli": tag === "next" ? next : latest }
-})
+const registry = (latest, next, respond = pkg => Response.json(pkg)) => async (url, options) => {
+  assert.equal(new URL(url).origin, "https://registry.npmjs.org")
+  assert.equal(options.redirect, "error")
+  const [name, tag] = new URL(url).pathname.slice(1).split("/").map(decodeURIComponent)
+  const version = tag === "next" ? next : tag === "latest" ? latest : tag
+  return respond({
+    name, version,
+    bin: name === "smithers-ci" ? { "smithers-ci": "ci" } : { smthrs: "cli", smithers: "cli" },
+    dependencies: { "@smthrs/cli": version },
+    dist: { integrity: "sha512-" + name + "-" + version }
+  }, tag)
+}
 
 test("prefer stable, allow a preview during bootstrap and reject downgrades", async () => {
   const preview = "1.0.0-rc.9"
@@ -21,17 +28,48 @@ test("prefer stable, allow a preview during bootstrap and reject downgrades", as
   await assert.rejects(publishedPin("1.0.1", registry("1.0.0", preview)), /rollback/)
 })
 
-test("partial publications, invalid tags and absent commands never update the pin", async () => {
-  for (const bad of [{ version: "2.0.0" }, { bin: {} }, { dependencies: {} }, { version: "latest" }]) {
-    const targets = bad.dependencies ? ["smithers-ci", "smthrs"] : ["smithers-ci", "@smthrs/cli", "smthrs"]
-    for (const target of targets) {
-      const get = async (name, tag) => ({
-        ...await registry("1.0.0")(name, tag), ...(name === target ? bad : {})
-      })
-      await assert.rejects(publishedPin("1.0.0", get))
+test("do not promote a stable build through next or an RC through latest", async () => {
+  const preview = "1.0.0-rc.9"
+  await assert.rejects(publishedPin(preview, registry("0.0.0", "1.0.0")), /channel/)
+  await assert.rejects(publishedPin(preview, registry(preview)), /channel/)
+  assert.throws(() => projections(root, "latest"))
+})
+
+test("read each tag once and cross-check every exact install before advancing", async () => {
+  const calls = []
+  const get = registry("1.0.0", undefined, (pkg, tag) => {
+    calls.push(pkg.name + "@" + tag)
+    return Response.json(pkg)
+  })
+  assert.equal(await publishedPin("1.0.0-rc.9", get), "1.0.0")
+  assert.deepEqual(calls.sort(), ["smithers-ci", "@smthrs/cli", "smthrs"].flatMap(
+    name => [name + "@latest", name + "@1.0.0"]
+  ).sort())
+})
+
+test("partial, mismatched or malformed releases never update the pin", async () => {
+  for (const target of ["smithers-ci", "@smthrs/cli", "smthrs"]) {
+    const commands = target === "smithers-ci" ? ["smithers-ci"] : ["smthrs", "smithers"]
+    for (const record of ["latest", "1.0.0"]) {
+      const reject = async bad => {
+        const get = registry("1.0.0", undefined, (pkg, tag) =>
+          pkg.name === target && tag === record ? bad(pkg) : Response.json(pkg))
+        await assert.rejects(publishedPin("1.0.0-rc.9", get), target + "@" + record)
+      }
+      await reject(pkg => Response.json(pkg, { status: 206 }))
+      await reject(() => new Response(null, { status: 404 }))
+      for (const patch of [
+        { version: "2.0.0" }, { version: "latest" }, { name: "other" }, { bin: {} },
+        { dist: {} }, { dist: { integrity: " " } }, { dist: { integrity: "sha512-other" } }
+      ]) await reject(pkg => Response.json({ ...pkg, ...patch }))
+      if (target !== "@smthrs/cli") await reject(pkg => Response.json({ ...pkg, dependencies: {} }))
+      for (const command of commands) {
+        for (const value of ["  ", [], true]) {
+          await reject(pkg => Response.json({ ...pkg, bin: { ...pkg.bin, [command]: value } }))
+        }
+      }
     }
   }
-  assert.throws(() => projections(root, "latest"))
 })
 
 test("public install commands match and the next refresh preserves historical evidence", t => {

@@ -134,7 +134,9 @@ version, malformed version or incomplete HTTP response rejects the read.
 Compare the returned `version` with the advertised release when using a
 moving tag. `declares(command)` checks for an executable entry and
 `pins(dependency, version)` checks for an exact dependency in `dependencies`.
-An installation and a successful run require separate evidence.
+The optional `integrity` string lets you compare the registry's declarations
+for a tag and an exact version. Redirects and ranged responses are rejected.
+Matching metadata alone cannot verify the downloaded bytes, installation or execution.
 
 ### Did the intended page reach users?
 

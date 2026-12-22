@@ -12,6 +12,13 @@ Check the **Public install commands** result and the resulting pin on main.
 The daily schedule retries delayed npm propagation. A push to main checks
 the current pin without advancing it. A rehearsal never triggers a refresh.
 
+The refresh compares all three tagged packages with their exact npm version
+records before editing files. It requires matching integrity declarations,
+the expected commands and exact CLI dependencies. It accepts a preview on
+`next` only while `smithers-ci@latest` is still on 0.x. If records disagree,
+keep the previous pin and recheck propagation. Clean installs and verification
+of downloaded artifacts remain separate release checks.
+
 ## Resume an archived release candidate
 
 Start a new `workflow_dispatch` of the existing **Release** workflow with the same `releaseTag` as the original candidate. Supply both `candidateRunId` (the completed Release run) and `candidateArtifactId` (its immutable `release-candidate-<run-id>` artifact ID). Leave `dryRun` enabled to verify the resume without publishing. Re-running the original run does not supply these new inputs and reuses its artifact name, so the workflow refuses any attempt after the first before its first gate; use a new dispatch for an archive resume. Empty archive inputs keep the normal new-candidate build, pack, and smoke path.
