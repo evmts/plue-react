@@ -163,7 +163,7 @@ describe("PresenceRoom", () => {
       expect(plain!.raw.sent).toHaveLength(1)
       for (const text of [...socket.raw.sent, ...plain!.raw.sent]) {
         expect(text).not.toContain(marker)
-        expect(text).not.toContain('"data"')
+        expect(text).not.toContain("\"data\"")
       }
     }))
 
