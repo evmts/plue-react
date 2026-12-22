@@ -37,10 +37,12 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-428 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+432 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **skills:** hand off a paused Codex chat and worktree between trusted Macs ([0fd98d7e1e](https://github.com/smithersai/smithers/commit/0fd98d7e1e6dad868defade6f5c7d61c6e01e2da))
+- **flows:** schedule policy-driven dependency previews on Smithers Cloud ([e68b3e8f25](https://github.com/smithersai/smithers/commit/e68b3e8f254c834752ba470c922919783cc9476a))
 - **flows:** add opt-in Advanced Setup for Claude Code and Codex profiles ([d9b1d435d5](https://github.com/smithersai/smithers/commit/d9b1d435d5a0544a96d1310f3f413cc811faeffd))
 - **flow:** add opt-in stale-while-revalidate queries for durable steps ([eabddc5e17](https://github.com/smithersai/smithers/commit/eabddc5e17b7ac4b80e129ae5e36d775732a34a4))
 - **flows:** expose native project evals in the editor and MCP ([d2046456af](https://github.com/smithersai/smithers/commit/d2046456af19d152e1abd492221a4157f15db779))
@@ -73,6 +75,8 @@ a sanitized failure message when one is available.
 
 ### 🐛 Bug fixes
 
+- **evidence:** verify npm identities and executable declarations against the advertised preview ([be44ad8f6d](https://github.com/smithersai/smithers/commit/be44ad8f6d9b1d240cae52b853cf06a5bb6c2f42))
+- **site:** keep the Advanced Setup link in generated project documentation ([7fb6e86b95](https://github.com/smithersai/smithers/commit/7fb6e86b959bedf015a765303ff2fb360278f1dd))
 - **ui:** clear interrupted timeline entrances when levels collapse ([0d4c35c6c4](https://github.com/smithersai/smithers/commit/0d4c35c6c43dc329a764c6d3b8435c33dabbf3c4))
 - **sandbox:** claim execution before publishing output on detached launch replay ([9ed0a6e1bb](https://github.com/smithersai/smithers/commit/9ed0a6e1bb593cca0831bb6577e01646278c72fb))
 - **evidence:** date state answers and reject observations ahead of the answer clock ([28425d20f4](https://github.com/smithersai/smithers/commit/28425d20f4f7a36d09f0c6ff6c30662dd940e4b4))
