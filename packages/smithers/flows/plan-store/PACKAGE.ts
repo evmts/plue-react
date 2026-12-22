@@ -11,8 +11,14 @@ const cwd = "packages/smithers/flows/plan-store"
 const workspaceSources = WorkspaceSources({ cwd })
 
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
-  // The suite reads these package files beside its sources: docs and fixtures it holds the code to.
-  testData: ["docs/**/*.md"],
+  // Split.test.ts follows runtime dependencies across these manifests. The
+  // NodeTest already includes this package's own manifest.
+  testData: [
+    "docs/**/*.md",
+    ...["canonical", "core", "crypto", "database", "keys", "patterns", "plan"].map((name) =>
+      Smithers.file(`//packages/smithers/flows/${name}/package.json`)
+    )
+  ],
   testProgram: Smithers.file("//packages/smithers/flows/database/scripts/test-matrix.mjs"),
   reads: Object.values(workspaceSources),
   sources: Input.glob("{src,examples}/**/*.{ts,vibe}"),

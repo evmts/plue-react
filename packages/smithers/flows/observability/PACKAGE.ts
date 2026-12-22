@@ -2,11 +2,38 @@ import { BuildAndCheckTypeScriptPackage, SdkRules, WorkspaceSources } from "@smt
 /** Standard package targets plus package-owned documentation generation. */
 import { Smithers } from "@smthrs/targets"
 import * as Input from "@smthrs/targets/Input"
+import { globSync } from "node:fs"
+import { join } from "node:path"
+import { libraryPackages, repoRoot } from "../../../repo-targets/scripts/workspace-packages.mjs"
 
 const cwd = "packages/smithers/flows/observability"
 const workspaceSources = WorkspaceSources({ cwd })
 
+// NoConsole.test.ts discovers packages by manifest and checks source at every
+// depth. Keep those reads on the suite, away from the library build.
+const consoleInputs = libraryPackages()
+  .filter(({ dir }) => !dir.split("/").some((part) => part === "ui" || part === "ui-styleguide" || part === "template"))
+  .map(({ dir }) =>
+    Smithers.Filegroup({
+      cwd: dir,
+      srcs: [
+        Smithers.glob("**/package.json"),
+        Smithers.glob("**/src/**/*.{ts,tsx,js,jsx,mjs,cjs}", { allowEmpty: true, exclude: ["**/dist/**"] })
+      ]
+    })
+  )
+
+// These fixtures contain nested PACKAGE.ts boundaries, so the build-cli
+// package glob cannot include them. NoConsole still walks their sources.
+const fixtureRoot = "packages/smithers/build/build-cli/test/fixtures"
+const fixtureInputs = globSync(["**/package.json", "**/src/**/*.{ts,tsx,js,jsx,mjs,cjs}"], {
+  cwd: join(repoRoot, fixtureRoot),
+  exclude: ["**/node_modules/**", "**/dist/**", "**/template/**"]
+}).map((path) => path.replaceAll("\\", "/")).sort().map((path) => Smithers.file(`//${fixtureRoot}/${path}`))
+
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
+  testDeps: consoleInputs,
+  testData: ["test/fixtures/artifact-esm.mjs", "test/fixtures/artifact-cjs.cjs", ...fixtureInputs],
   reads: Object.values(workspaceSources),
   sources: Input.glob("{src,examples}/**/*.{ts,vibe}"),
   examples: [{

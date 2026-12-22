@@ -80,15 +80,23 @@ const check = Smithers.Typecheck({
   cwd
 }).provide(lib, plan, crypto, keys, canonical, capability, fuzz, engineSourceInputs, ...reads)
 
+// Node and Bun run the same Trampoline and StableIdentity documentation checks.
+const suiteData = [
+  Smithers.file("PACKAGE.ts"),
+  Smithers.file("docs/concepts/suspension-and-replay.md"),
+  Smithers.file("docs/concepts/trampoline-rounds.md"),
+  Smithers.file("docs/guides/cancel-and-roll-back.md"),
+  Smithers.file("docs/guides/build-a-body.md"),
+  Smithers.file("docs/testing.md"),
+  Smithers.file("//packages/smithers/flows/engine/SourceInputs.ts")
+]
+
 const test = Smithers.Vitest({
   tests: [tests],
   sources: [
     sources,
     examples,
-    Smithers.file("PACKAGE.ts"),
-    Smithers.file("docs/guides/build-a-body.md"),
-    Smithers.file("docs/testing.md"),
-    Smithers.file("//packages/smithers/flows/engine/SourceInputs.ts")
+    ...suiteData
   ],
   config: Smithers.file("vitest.config.ts"),
   environment: "node",
@@ -171,10 +179,7 @@ const bunTest = Smithers.BunSuite({
     Smithers.file("tsconfig.test.json"),
     Smithers.file("//packages/repo-targets/test-utils/test-process-environment.mjs"),
     Smithers.file("//packages/repo-targets/test-utils/vitest-root-temp.mjs"),
-    Smithers.file("PACKAGE.ts"),
-    Smithers.file("docs/guides/build-a-body.md"),
-    Smithers.file("docs/testing.md"),
-    Smithers.file("//packages/smithers/flows/engine/SourceInputs.ts")
+    ...suiteData
   ]
 }).provide(lib, plan, crypto, keys, canonical, capability, fuzz, engineSourceInputs, ...reads)
 

@@ -21,7 +21,11 @@ const standard = BuildAndCheckTypeScriptPackage({
     test: Input.file("test/quickstart.test.vibe")
   }],
   testData: [
-    "docs/api.md",
+    // PackageConventions checks every shipped page. Calibration reads both committed JSON files.
+    "README.md",
+    "CHANGELOG.md",
+    "docs/**/*.md",
+    "test/calibration/*.json",
     "test/fixtures/batched-replies/*.md",
     "test/fixtures/external/**",
     "test/fixtures/rejected-cells/*.md",

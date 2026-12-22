@@ -84658,7 +84658,22 @@
       },
       {
         "kind": "glob",
-        "pattern": "packages/smithers/agent/harness/docs/api.md",
+        "pattern": "packages/smithers/agent/harness/README.md",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/agent/harness/CHANGELOG.md",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/agent/harness/docs/**/*.md",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/agent/harness/test/calibration/*.json",
         "exclude": []
       },
       {
@@ -93946,6 +93961,16 @@
         "exclude": []
       },
       {
+        "kind": "glob",
+        "pattern": "packages/smithers/agent/registry/README.md",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/agent/registry/docs/**/*.md",
+        "exclude": []
+      },
+      {
         "kind": "file",
         "path": "packages/smithers/agent/registry/vitest.config.ts"
       }
@@ -98707,7 +98732,42 @@
       },
       {
         "kind": "glob",
+        "pattern": "packages/smithers/agent/std/README.md",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/agent/std/CHANGELOG.md",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/agent/std/docs/api.md",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/agent/std/docs/reference/flows.md",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
         "pattern": "packages/smithers/agent/std/docs/guides/pin-a-checkpoint.md",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/agent/std/docs/guides/run-the-test-suite.md",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/agent/std/test/fixtures/webfetch/article.html",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/agent/std/test/fixtures/websearch/exa-success.json",
         "exclude": []
       },
       {
@@ -118647,6 +118707,18 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/flows/flow/docs/concepts/suspension-and-replay.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/flow/docs/concepts/trampoline-rounds.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/flow/docs/guides/cancel-and-roll-back.md"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/flows/flow/docs/guides/build-a-body.md"
       },
       {
@@ -119617,6 +119689,18 @@
       {
         "kind": "file",
         "path": "packages/smithers/flows/flow/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/flow/docs/concepts/suspension-and-replay.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/flow/docs/concepts/trampoline-rounds.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/flow/docs/guides/cancel-and-roll-back.md"
       },
       {
         "kind": "file",
@@ -125545,6 +125629,84 @@
         "path": "packages/repo-targets/test-utils/effect-property.d.mts"
       },
       {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/observability/test/fixtures/artifact-esm.mjs",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/observability/test/fixtures/artifact-cjs.cjs",
+        "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/chain-exec/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/force-spec/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/force-spec/src/Apps/Auction/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/force-spec/src/Apps/Order2/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/force-spec/src/Apps/Settings/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/force-spec/src/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/force-spec/src/Server/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/rsbuild-mini/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/rsbuild-mini/src/dep.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/rsbuild-mini/src/main.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/steps-form/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/target-body/dep/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/target-body/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/target-body/src/value.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/viem-node-spec/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/viem-node-spec/src/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/viem-node-spec/src/package.json"
+      },
+      {
         "kind": "file",
         "path": "packages/smithers/flows/observability/vitest.config.ts"
       }
@@ -127016,6 +127178,34 @@
         "kind": "glob",
         "pattern": "packages/smithers/flows/plan-store/docs/**/*.md",
         "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/canonical/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/core/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/crypto/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/database/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/keys/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/patterns/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/plan/package.json"
       }
     ],
     "outputs": [],
@@ -139196,6 +139386,10 @@
         "kind": "glob",
         "pattern": "packages/smithers/flows/sync/README.md",
         "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": ".node-version"
       },
       {
         "kind": "file",
@@ -158133,6 +158327,26 @@
       {
         "kind": "file",
         "path": "packages/repo-targets/test-utils/effect-property.d.mts"
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smthrs-deprecation/README.md",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smthrs-deprecation/docs/*.md",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smthrs-deprecation/bin/smthrs.mjs",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smthrs-deprecation/scripts/build.mjs",
+        "exclude": []
       },
       {
         "kind": "file",

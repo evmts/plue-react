@@ -6,6 +6,7 @@ const workspaceSources = WorkspaceSources({ cwd })
 
 const standard = BuildAndCheckTypeScriptPackage({
   cwd,
+  testData: ["README.md", "docs/*.md", "bin/smthrs.mjs", "scripts/build.mjs"],
   reads: [...Object.values(workspaceSources)]
 })
 

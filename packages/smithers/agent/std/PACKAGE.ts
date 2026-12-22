@@ -20,7 +20,16 @@ const cwd = "packages/smithers/agent/std"
 const workspaceSources = WorkspaceSources({ cwd })
 
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
-  testData: ["docs/guides/pin-a-checkpoint.md"],
+  testData: [
+    "README.md",
+    "CHANGELOG.md",
+    "docs/api.md",
+    "docs/reference/flows.md",
+    "docs/guides/pin-a-checkpoint.md",
+    "docs/guides/run-the-test-suite.md",
+    "test/fixtures/webfetch/article.html",
+    "test/fixtures/websearch/exa-success.json"
+  ],
   reads: [...Object.values(workspaceSources)],
   cwd,
   // examples/ is type-checked and formatted with the tests, and run by

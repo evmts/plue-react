@@ -18,7 +18,7 @@ import {
   writeFileSync
 } from "node:fs"
 import { tmpdir } from "node:os"
-import { basename, dirname, join, sep } from "node:path"
+import { basename, dirname, join, posix, sep } from "node:path"
 import { test } from "node:test"
 import { parseWorkflow } from "../../../.smithers/flows/release/release-rehearsal.mjs"
 import { planned, plannedInProcess, resolveInventory, root, runnerFor, targetInvocation } from "./ci-inventory.mjs"
@@ -237,6 +237,41 @@ for (const label of browserProbes.keys()) {
     })
   })
 }
+
+test("confined suites declare the fixtures, manifests and documentation their cases read", async () => {
+  // These paths were denied in Linux CI, forcing a second run without a reusable result.
+  const index = await packageIndex()
+  const targets = new Map(index.targets().map(({ label, target }) => [label, target]))
+  for (const [name, ...files] of [
+    ["smthrs-deprecation:test", "README.md", "docs/notice.md"],
+    ["smithers/agent/harness:test", "README.md", "test/calibration/completionClaimCorpus.json"],
+    ["smithers/agent/registry:test", "docs/api.md"],
+    ["smithers/agent/std:test", "test/fixtures/webfetch/article.html", "test/fixtures/websearch/exa-success.json"],
+    ["smithers/flows/plan-store:test", "//packages/smithers/flows/core/package.json"],
+    ["smithers/flows/sync:test", "//.node-version"],
+    ["smithers/flows/flow:test", "docs/concepts/suspension-and-replay.md"],
+    ["smithers/flows/flow:bunTest", "docs/concepts/suspension-and-replay.md"],
+    ["smithers/flows/observability:test", "//packages/smithers/agent/harness/src/internal/cellPrompt.ts"]
+  ]) {
+    const label = "//packages/" + name
+    const target = targets.get(label)
+    assert.ok(target, label)
+    const suite = Target.metadata(target)
+    const groups = suite.dependencies.map((dep) => Target.metadata(dep)).filter((dep) => dep.target === "Filegroup")
+    for (const file of files) {
+      const path = file.startsWith("//") ? file.slice(2) : posix.join(suite.attrs.cwd, file)
+      const declared = [suite, ...groups].some(({ attrs, inputs }) =>
+        inputs.some((input) => {
+          const local = posix.relative(attrs.cwd, path)
+          if (input._tag === "File") return input.path === "//" + path || input.path === local
+          return input._tag === "Glob" && !local.startsWith("../") && posix.matchesGlob(local, input.pattern) &&
+            !input.exclude.some((exclude) => posix.matchesGlob(local, exclude))
+        })
+      )
+      assert.ok(declared, `${label} must declare ${path}`)
+    }
+  }
+})
 
 test("the CI host-size suite always plans a fresh bundle", async () => {
   const index = await packageIndex()
