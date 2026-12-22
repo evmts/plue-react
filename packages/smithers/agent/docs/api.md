@@ -3,7 +3,7 @@ title: "API reference"
 description: "Every public export of @smthrs/agent: the Agent service, the AgentSession and AgentAction adapters, seats, the quota and budget policies, the capability catalog, and the durable engine port."
 ---
 
-`@smthrs/agent` exports thirty-five modules from its root entry point, and each is
+`@smthrs/agent` exports thirty-eight modules from its root entry point, and each is
 also importable from `@smthrs/agent/<Module>`:
 
 ```ts
@@ -69,6 +69,40 @@ stream. Increment the per-action sequence when evidence changes.
 Keep bytes in the host's ArtifactStore. Compare receipts to the trusted
 journal before reuse. Digests detect inconsistencies and carry no signature.
 Keep secrets out of identifiers and repair reasons.
+
+## Estimate
+
+`Estimate.withEstimate(agent, options)` wraps a service to request a
+prediction at launch. Supply an identity for each run, launch and attempt,
+an adapter, strategies, a timeout and a store. Choose turns, tokens or wall
+seconds for each strategy. A timeout or malformed prediction has no values.
+Treat it as missing data when comparing predictions with outcomes.
+
+Use `Estimate.createMemoryStore()` for a single process. Await the store's
+`drain()` before reading the results of background requests. For a durable
+setup, see the [estimation guide](./estimation.md).
+
+## EstimateMonitor
+
+`EstimateMonitor.project(entries, now)` combines each claim with available
+prediction, progress and outcome records. It lists running overruns first.
+Pass time in epoch milliseconds, even for strategies measured in seconds.
+
+`EstimateMonitor.schedule(rows, now)` checks expected starts independently
+of run records. After the grace period, a missing start is either
+`missed_unclaimed` or `claimed_no_start`. With recovery evidence, `status`
+becomes `recovered` and `startStatus` preserves the original classification.
+
+## SideQuestion
+
+`SideQuestion.prepare(input)` budgets a tool-free request against the
+context window, reserving space for the answer. It can shorten the supplied
+context. Only include history the selected provider may receive.
+
+`SideQuestion.ask(adapter, request, signal)` uses the adapter's fork for
+a native request and its ordinary request method for a snapshot. It checks
+the provider and model on both the request and response. Pass an abort
+signal to let the adapter cancel work.
 
 ## Example
 
