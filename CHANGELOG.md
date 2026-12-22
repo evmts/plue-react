@@ -31,7 +31,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-424 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+425 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -164,6 +164,7 @@ a sanitized failure message when one is available.
 
 ### 📦 Other changes
 
+- **test(cli):** choose an addressable engine frame for history previews ([11cf0d9a72](https://github.com/smithersai/smithers/commit/11cf0d9a725cf0a4b5b18f3a2f969ebfb6aa0f09))
 - **test(ci):** enforce timeouts by package target across shard rebalancing ([c32a27821a](https://github.com/smithersai/smithers/commit/c32a27821a9803710abdb729c79e6158599af6cb))
 - **test(engine-store):** check coverage comments without reloading the type graph ([51aec191a9](https://github.com/smithersai/smithers/commit/51aec191a96cbade117667f061bae112f029a6e6))
 - **test(tui):** render chat submissions before asserting the answer form closed ([157d3394d6](https://github.com/smithersai/smithers/commit/157d3394d6378b605c62e388d48323d6e31290d2))
