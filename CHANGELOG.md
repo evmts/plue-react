@@ -37,10 +37,11 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-439 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+444 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **cli:** explain rebuilds and diagnose runs from journal evidence ([d03226d6df](https://github.com/smithersai/smithers/commit/d03226d6dfb6ca452b71bb83a2219d7a9d452864))
 - **demos:** hand off a failed check between Pi Roam sessions through Smithers MCP ([6ff183606d](https://github.com/smithersai/smithers/commit/6ff183606d970ce5ec999199f729697d2fb8ce76))
 - **agent:** estimate isolated launches and report missed starts and overruns ([3aeea540ef](https://github.com/smithersai/smithers/commit/3aeea540ef00cf03235c7f5a13702f09e0d5e041))
 - **flows:** track chat commitments and verify completion evidence ([8d4f399c89](https://github.com/smithersai/smithers/commit/8d4f399c891a7f69f755143e983368ef970420be))
@@ -78,6 +79,8 @@ a sanitized failure message when one is available.
 
 ### 🐛 Bug fixes
 
+- **site:** verify tagged and exact npm manifests before updating install commands ([c69c4347df](https://github.com/smithersai/smithers/commit/c69c4347df331c70d223a575af2b193bd2a97c0b))
+- **flows:** let the registry pin and load Advanced Setup ([4d5ab33141](https://github.com/smithersai/smithers/commit/4d5ab331416fe985e76ef8a6451250c96117ec29))
 - **flow:** record the reviewed SharedCache API in the declaration baseline ([ed78d6b5e2](https://github.com/smithersai/smithers/commit/ed78d6b5e20044cd20445529b680f7dcd26ad918))
 - **evidence:** verify npm identities and executable declarations against the advertised preview ([be44ad8f6d](https://github.com/smithersai/smithers/commit/be44ad8f6d9b1d240cae52b853cf06a5bb6c2f42))
 - **site:** keep the Advanced Setup link in generated project documentation ([7fb6e86b95](https://github.com/smithersai/smithers/commit/7fb6e86b959bedf015a765303ff2fb360278f1dd))
@@ -159,6 +162,7 @@ a sanitized failure message when one is available.
 
 ### 📝 Documentation
 
+- **agent:** map the estimation guide and format its CLI integration ([39f62ca404](https://github.com/smithersai/smithers/commit/39f62ca40483721fb85f0c9f9709373c87580d38))
 - **evidence:** test the standalone starter and explain upgrade and rollback ([ca4b2bac2e](https://github.com/smithersai/smithers/commit/ca4b2bac2e1dd38cb86c5fbeceb4def326b302d2))
 - **ci:** keep Linux replay temporary files outside the masked home directory ([9d12e8e51f](https://github.com/smithersai/smithers/commit/9d12e8e51fbef5ae833717f7a86c63c23457d3d1))
 - **build-cli:** document Build API namespace and update barrel count ([baf509ad51](https://github.com/smithersai/smithers/commit/baf509ad513105f072f0bd4ddf737047ee523f4f))
@@ -182,6 +186,7 @@ a sanitized failure message when one is available.
 
 ### 📦 Other changes
 
+- **style(demos):** apply the demo formatter to the Pi Roam handoff ([5c886be7fa](https://github.com/smithersai/smithers/commit/5c886be7fae4c08b3d9ae5abec3ed630690c31fc))
 - **ci:** provision declared CLI fixtures on every coverage shard ([4791a47d2d](https://github.com/smithersai/smithers/commit/4791a47d2d27825b5898f473dba80c69b27fdc64))
 - **test(sync):** distinguish private host data from participant UUIDs ([2430e115f5](https://github.com/smithersai/smithers/commit/2430e115f50416cf82c5e141c9b9c1a4fece1439))
 - **test(cli):** choose an addressable engine frame for history previews ([11cf0d9a72](https://github.com/smithersai/smithers/commit/11cf0d9a725cf0a4b5b18f3a2f969ebfb6aa0f09))
