@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-512 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+513 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -191,6 +191,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **build-cli:** resolve installed dependency paths once per plan ([d6d9250d82](https://github.com/smithersai/smithers/commit/d6d9250d8251c9d7d8a976ff56c469fa441c3b6b))
 - **cli:** scope cold checkout compilation to the build command ([41f900929e](https://github.com/smithersai/smithers/commit/41f900929ec9788cc91ddff29f3be2ce0770c68c))
 - **ci:** skip Zig build warmup for native and replay suites ([64faa367a4](https://github.com/smithersai/smithers/commit/64faa367a40a57edabd8050c713a2855689093dd))
 - **ci:** wake finished step timers and defer compiler setup in checkout builds ([423c702824](https://github.com/smithersai/smithers/commit/423c7028243b65af9fbfd1a50d3b360ff20f6b56))
