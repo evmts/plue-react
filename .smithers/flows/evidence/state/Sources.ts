@@ -353,9 +353,9 @@ function jobSummary(
   const oldest = new Map<string, number>()
   // A queued job can already have a started_at equal to its creation time.
   // Use only actual starts. An invalid clock invalidates its entire minimum.
-  const jobStarts: number[] = []
-  const possibleStarts: number[] = []
-  const queueEntries: number[] = []
+  const jobStarts: Array<number> = []
+  const possibleStarts: Array<number> = []
+  const queueEntries: Array<number> = []
   const timedJobs: Array<{ id: number; name: string; start: number }> = []
   const openFailures = new Set<number>()
   const reviewedNames = new Map<number, string>()
