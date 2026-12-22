@@ -35,9 +35,13 @@ branch that only handles these bindings. A new run checks access again
 and reads fresh data. Use the binding’s `publicError` function to display
 a sanitized failure message when one is available.
 
+Saved local CI reports distinguish an unknown Git revision from a branch
+with no commits. A missing working-tree status remains unknown in JSON.
+The build CLI keeps unrecognized run records during cleanup.
+
 <!-- commits:1.0.0-rc.29 -->
 
-464 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+467 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -81,6 +85,9 @@ a sanitized failure message when one is available.
 
 ### 🐛 Bug fixes
 
+- **build-cli:** preserve unrecognized saved runs during retention cleanup ([98e07ed41d](https://github.com/smithersai/smithers/commit/98e07ed41de42463ea902eec967060d405e93986))
+- **ci:** distinguish unavailable Git evidence from new branches in saved reports ([18f387390a](https://github.com/smithersai/smithers/commit/18f387390a867a48dc5cd8cef50dafc6e7557563))
+- **flow:** keep the cache race explanation with the write guard and preserve the public declaration ([5df98c4152](https://github.com/smithersai/smithers/commit/5df98c41520988ee4375d667d7a504823b2b17a2))
 - **flow:** preserve replacements and settle waiting readers on cache invalidation ([f8d32306b5](https://github.com/smithersai/smithers/commit/f8d32306b533164ecf54ceb7d62736da7155059e))
 - **release:** recheck registry tarballs before promoting a resumed release ([e5ef461c0a](https://github.com/smithersai/smithers/commit/e5ef461c0a4a322f8915c1bf81f4f32f8f2519d8))
 - **cli:** explain estimate read failures and verify nested help and worktree paths ([2ce0bd6602](https://github.com/smithersai/smithers/commit/2ce0bd660242bd7bbce05789b2d8c9a15eb17acf))
