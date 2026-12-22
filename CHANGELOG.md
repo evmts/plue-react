@@ -31,10 +31,11 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-420 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+424 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **flows:** expose native project evals in the editor and MCP ([d2046456af](https://github.com/smithersai/smithers/commit/d2046456af19d152e1abd492221a4157f15db779))
 - **evidence:** require each selected workflow job on the exact attempt ([a92827684f](https://github.com/smithersai/smithers/commit/a92827684fa4f0dfdc721f7c64cbe46449bd30b4))
 - **evidence:** verify deployed HTML against named checks in one bounded read ([12a099cbae](https://github.com/smithersai/smithers/commit/12a099cbae8f1e906ddee1e4e6cc36a64a7c64d4))
 - **evidence:** explain conflicting checks in the first line of each state answer ([d08a9b0e58](https://github.com/smithersai/smithers/commit/d08a9b0e58298e4cf0782d917353297f3bffd308))
@@ -64,6 +65,8 @@ a sanitized failure message when one is available.
 
 ### 🐛 Bug fixes
 
+- **ui:** clear interrupted timeline entrances when levels collapse ([0d4c35c6c4](https://github.com/smithersai/smithers/commit/0d4c35c6c43dc329a764c6d3b8435c33dabbf3c4))
+- **sandbox:** claim execution before publishing output on detached launch replay ([9ed0a6e1bb](https://github.com/smithersai/smithers/commit/9ed0a6e1bb593cca0831bb6577e01646278c72fb))
 - **evidence:** date state answers and reject observations ahead of the answer clock ([28425d20f4](https://github.com/smithersai/smithers/commit/28425d20f4f7a36d09f0c6ff6c30662dd940e4b4))
 - **platform-node:** order fast child exits after startup and preserve cleanup on faults ([cfb055bf91](https://github.com/smithersai/smithers/commit/cfb055bf9149bb9ffdd3177102a4726f5c096e7d))
 - **cli:** retain health discovery through shutdown and stabilize CLI integration tests ([c50d5c2aaa](https://github.com/smithersai/smithers/commit/c50d5c2aaac6d2330d49ad27fa63cd30445d30c6))
@@ -161,6 +164,7 @@ a sanitized failure message when one is available.
 
 ### 📦 Other changes
 
+- **test(ci):** enforce timeouts by package target across shard rebalancing ([c32a27821a](https://github.com/smithersai/smithers/commit/c32a27821a9803710abdb729c79e6158599af6cb))
 - **test(engine-store):** check coverage comments without reloading the type graph ([51aec191a9](https://github.com/smithersai/smithers/commit/51aec191a96cbade117667f061bae112f029a6e6))
 - **test(tui):** render chat submissions before asserting the answer form closed ([157d3394d6](https://github.com/smithersai/smithers/commit/157d3394d6378b605c62e388d48323d6e31290d2))
 - **test(smithers):** wait for the live run and seed fanout without a second executor ([6f1a8a5b5a](https://github.com/smithersai/smithers/commit/6f1a8a5b5a85b08bdeb001111cff2c33897eb6e3))
