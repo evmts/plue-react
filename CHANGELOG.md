@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-495 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+496 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -91,6 +91,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **observability:** satisfy flow lint on workflow timing arrays ([cb06673aed](https://github.com/smithersai/smithers/commit/cb06673aedc79d144cbb4d97716534c03e6ffa66))
 - **platform-node:** preserve exact 64-bit file identities for verification reads ([a2db8cbb26](https://github.com/smithersai/smithers/commit/a2db8cbb263c2c9dee3b2d4434f23f6ae42dd9a9))
 - **evidence:** separate runnerless cancellations from CI execution time ([7b12363cc0](https://github.com/smithersai/smithers/commit/7b12363cc0cf1e364685654c23534ba871b9092d))
 - **evidence:** preserve proven queue delay after a running job is cancelled ([15cff68f2a](https://github.com/smithersai/smithers/commit/15cff68f2ab176e4bfc3dd1b10d92b4af865d502))
