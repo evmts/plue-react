@@ -178,6 +178,7 @@ suite("draft checks", () => {
     const flow = templates.review()
     const result = checkDraft(flow, 1, false)
     assert.equal(result.review.pending, false)
+    assert.equal(result.review.unavailable, true)
   })
 })
 
@@ -353,6 +354,28 @@ suite("wizard controller", () => {
     w.destroy()
   })
 
+  test("an outstanding review follows the connection and a submitted one survives it", () => {
+    const w = createWizard({ cards: [] })
+    const row = () => renderSidebar(w.state).match(/<div class="cfw-log[^>]*>(?:(?!<div).)*Agent review.*?<\/div>/)[0]
+    w.restore(templates.review(), "Review changes")
+    assert.match(row(), /^<div class="cfw-log">Agent review<small>Connect for review/)
+    w.setAgent("Codex", "MCP", true)
+    assert.match(row(), /cfw-spin.*Awaiting agent review/)
+    w.setAgent("Agent", "Optional", false)
+    assert.match(row(), /^<div class="cfw-log">Agent review<small>Connect for review/)
+    w.setAgent("Codex", "MCP", true)
+    const submit = (passed, notes) => w.setAgentReview({ runId: w.state.runId, revision: w.state.checks.revision, passed, notes })
+    submit(false, "Missing approval")
+    for (const connected of [false, true]) {
+      w.setAgent("Codex", "MCP", connected)
+      assert.match(row(), /cfw-log-err.*<svg.*Missing approval/)
+    }
+    submit(true, "Looks good")
+    w.setAgent("Agent", "Optional", false)
+    assert.match(row(), /^<div class="cfw-log"><svg.*Looks good/)
+    w.destroy()
+  })
+
   test("stale checks after draft edit", () => {
     const w = createWizard({ cards: [] })
     w.setDraft(templates.review())
@@ -483,7 +506,7 @@ suite("render functions", () => {
     decision.present(["A", "B"], 0)
     const html = renderSidebar({
       stage: Stage.choose, request: "test", decision, autoNext: true,
-      agentStatus: { name: "Agent", detail: "", connected: false },
+      agentStatus: { name: "Agent", detail: "", connected: true },
       refs: [{ name: "X", type: "skill" }], checks: null, walkStep: 0
     })
     assert.ok(html.includes("cfw-decision"))

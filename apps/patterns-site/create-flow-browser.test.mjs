@@ -57,8 +57,8 @@ async function finishTour(page) {
   }
 }
 
-async function connectAgent(page) {
-  await page.locator('[data-action="connect"]').click()
+async function connectAgent(page, opener = '[data-action="connect"]') {
+  await page.locator(opener).click()
   await page.locator("[data-action=pair-claude]").click()
   await page.locator("#popup.connect .mcp-status.live").waitFor()
   const snippet = await page.locator("#popup.connect pre").textContent()
@@ -223,8 +223,66 @@ test("the example request stops at its approval in the dry run and exports witho
   assert.doesNotMatch(await row("Dry run").getAttribute("class"), /cfw-log-err/)
   assert.match(await page.locator(".cfw-body").textContent(), /Later steps were not run\. Export when ready/)
   assert.match(await row("Agent review").textContent(), /Connect for review/)
+  assert.doesNotMatch(await row("Agent review").getAttribute("class"), /cfw-log-err/)
+  assert.equal(await row("Agent review").locator("svg, .cfw-spin").count(), 0)
   await page.getByRole("button", { name: "Export draft" }).click()
   await page.locator("#popup.preview").waitFor()
+})
+
+// Describe a workflow by hand and stop at the choice of approach.
+async function chooseWithoutAgent(page) {
+  const root = page.locator("#create-flow")
+  await page.locator('[data-action="create-flow"]').click()
+  await root.locator(".cfw-request").fill("Every Friday at 9am UTC, review open issues then summarize commits")
+  assert.equal(await root.locator(".cfw-canvas-caption p").textContent(), "Select Next to find existing workflows.")
+  await root.locator('[data-cfw-action="describe"]').click()
+  await root.locator('[data-cfw-action="advance"]').click()
+  await root.locator(".cfw-choice-sel").waitFor()
+  return root
+}
+
+test("a choice without an agent never counts down, and connecting starts the countdown", async t => {
+  const page = await openPage(t)
+  const root = await chooseWithoutAgent(page)
+  assert.equal(await root.locator('[data-cfw-action="toggle-auto"], .cfw-countdown').count(), 0)
+  assert.doesNotMatch(await root.locator(".cfw-body").textContent(), /countdown|Auto-next|Select Next/)
+  // Longer than the five-second countdown.
+  await page.waitForTimeout(6000)
+  assert.equal(await root.getAttribute("data-stage"), "2")
+
+  // Pairing alone is not a connection. The agent's first call is.
+  const token = await connectAgent(page)
+  assert.equal(await root.locator(".cfw-toggle").count(), 0)
+  await callTool(host.url, "get_studio_state", {}, { token })
+  await root.getByText("Pause countdown", { exact: true }).waitFor()
+  assert.equal(await root.locator(".cfw-toggle").getAttribute("aria-checked"), "true")
+  await root.locator(".cfw-tour").waitFor()
+})
+
+test("a review without an agent is not a failure, and connecting accepts a real result", async t => {
+  const page = await openPage(t)
+  const root = await chooseWithoutAgent(page)
+  await root.locator(".cfw-choice", { hasText: "Build from scratch" }).click()
+  await root.locator(".cfw-tour").waitFor()
+  assert.doesNotMatch(await root.locator(".cfw-body").textContent(), /Select Next/)
+  await finishTour(page)
+  const review = root.locator(".cfw-checks .cfw-log", { hasText: "Agent review" })
+  assert.match(await review.textContent(), /Connect for review/)
+  assert.doesNotMatch(await review.getAttribute("class"), /cfw-log-err/)
+  assert.equal(await root.locator(".cfw-toggle").count(), 0)
+  assert.doesNotMatch(await root.locator(".cfw-body").textContent(), /Select Next/)
+
+  const token = await connectAgent(page)
+  assert.match(await review.textContent(), /Connect for review/)
+  const { runId, revision } = state((await callTool(host.url, "get_studio_state", {}, { token })).payload).creator
+  await review.getByText("Awaiting agent review").waitFor()
+  assert.equal(await review.locator(".cfw-spin").count(), 1)
+  const result = await callTool(host.url, "review_draft", {
+    runId, revision, passed: false, notes: "Name the digest owner."
+  }, { token })
+  assert.equal(result.isError, false)
+  await review.getByText("Name the digest owner.").waitFor()
+  assert.match(await review.getAttribute("class"), /cfw-log-err/)
 })
 
 test("an oversized dry run blocks export even after rechecking", async t => {
@@ -432,17 +490,20 @@ test("auto-next toggle and wizard open/close cycle", async t => {
   assert.ok(await page.locator('#create-flow [data-cfw-action="close"]').isVisible())
   assert.ok(await page.locator("#create-flow").evaluate(el => el.classList.contains("cfw-waiting")))
 
+  assert.equal(await page.locator("#create-flow .cfw-graph-node").count(), 9)
+  const status = await page.locator("#create-flow .cfw-graph-current .cfw-graph-status").textContent()
+  assert.ok(status.includes("Waiting"))
+
+  // Auto-next needs a connected agent.
   const toggle = page.locator("#create-flow .cfw-toggle")
+  assert.equal(await toggle.count(), 0)
+  const token = await connectAgent(page, '#create-flow [data-cfw-action="connect"]')
+  await callTool(host.url, "get_studio_state", {}, { token })
   assert.equal(await toggle.getAttribute("aria-checked"), "true")
   await toggle.click()
   assert.equal(await toggle.getAttribute("aria-checked"), "false")
   await toggle.click()
   assert.equal(await toggle.getAttribute("aria-checked"), "true")
-
-  assert.equal(await page.locator("#create-flow .cfw-graph-node").count(), 9)
-
-  const status = await page.locator("#create-flow .cfw-graph-current .cfw-graph-status").textContent()
-  assert.ok(status.includes("Waiting"))
 
   await page.locator('[data-cfw-action="close"]').click()
   assert.ok(await page.locator("#studio").isVisible())

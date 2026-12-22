@@ -142,6 +142,11 @@ export function compareDraft(draft, requested) {
   return { findings, notes: findings.join(" · ") || "Trigger and step names match" }
 }
 
+// Without an agent nobody can review the draft. That is not a failed review.
+const awaitingReview = connected => connected
+  ? { passed: false, pending: true, notes: "Awaiting agent review" }
+  : { passed: false, pending: false, unavailable: true, notes: "Connect for review" }
+
 export function checkDraft(flow, revision, agentConnected = false) {
   const errors = []
   let roundTrip = false
@@ -155,7 +160,7 @@ export function checkDraft(flow, revision, agentConnected = false) {
   return {
     revision, roundTrip,
     tests: { passed: !errors.length, count: errors.length ? 0 : 3, errors },
-    review: { passed: false, pending: agentConnected, notes: agentConnected ? "Awaiting agent review" : "Connect for review" }
+    review: awaitingReview(agentConnected)
   }
 }
 
@@ -209,7 +214,8 @@ function stageStep(index, current, label) {
 export function renderSidebar(state) {
   const { stage, decision, autoNext, agentStatus } = state
   let html = '<div class="cfw-bar"><h1>Create a workflow</h1><span class="cfw-sp"></span>'
-  html += `<button class="cfw-toggle" role="switch" aria-checked="${autoNext}" data-cfw-action="toggle-auto">Auto-next <i class="cfw-toggle-track"><i class="cfw-toggle-thumb"></i></i></button>`
+  // Only a connected run advances by itself.
+  if (agentStatus.connected) html += `<button class="cfw-toggle" role="switch" aria-checked="${autoNext}" data-cfw-action="toggle-auto">Auto-next <i class="cfw-toggle-track"><i class="cfw-toggle-thumb"></i></i></button>`
   html += `<button class="cfw-close" data-cfw-action="close" aria-label="Close" title="Close">${icon("close", 18)}</button></div>`
   html += `<div class="cfw-agent"><div class="cfw-avatar">${icon("agent", 18)}</div><div><b>${esc(agentStatus.name || "Agent")}</b><small>${esc(agentStatus.detail || "Not connected")}</small></div><span class="cfw-sp"></span>`
   if (agentStatus.connected) html += `<small class="cfw-connected cfw-mini"><i class="cfw-dot"></i>Connected</small>`
@@ -220,12 +226,12 @@ export function renderSidebar(state) {
     if (i === stage) {
       html += '<div class="cfw-body">'
       if (decision?.kind === "agent") {
-        html += '<div class="cfw-decision"><b>' + esc(decision.question) + '</b><span class="cfw-countdown"></span>' +
+        html += '<div class="cfw-decision"><b>' + esc(decision.question) + '</b>' + (agentStatus.connected ? '<span class="cfw-countdown"></span>' : "") +
           decision.choices.map((label, i) => '<button class="cfw-choice" data-cfw-choose="' + i + '">' + esc(label) + (i === decision.recommended ? " · Default" : "") + '</button>').join("") + '</div>'
       }
       html += stageContent(state)
       if (state.error) html += '<p role="alert">' + esc(state.error) + '</p>'
-      if (stage > 0) html += '<p class="cfw-hint">' + (agentStatus.connected ? "Keep talking to " + esc(agentStatus.name) + " to refine this workflow." : "Select Next to continue, or connect an agent to refine this workflow.") + '</p>'
+      if (stage > 0 && agentStatus.connected) html += '<p class="cfw-hint">Keep talking to ' + esc(agentStatus.name) + ' to refine this workflow.</p>'
       html += "</div>"
     }
     html += "</section>"
@@ -254,7 +260,8 @@ function stageContent(state) {
   if (stage === Stage.choose) {
     let html = ""
     if (decision) {
-      html += `<div class="cfw-decision"><div class="cfw-flex"><b class="cfw-sp">Decision · ${esc(refs[state.selected]?.name || "Approach")}</b>
+      html += `<div class="cfw-decision"><div class="cfw-flex"><b class="cfw-sp">Decision · ${esc(refs[state.selected]?.name || "Approach")}</b>`
+      html += !agentStatus.connected ? "</div></div>" : `
         <span class="cfw-countdown">${autoNext && !decision.paused ? decision.remaining : "Ⅱ"}</span></div>
         <p>${autoNext && !decision.paused ? "Continuing with the highlighted option." : "Auto-next is paused."}</p>
         <button class="cfw-compact" data-cfw-action="toggle-auto">${autoNext && !decision.paused ? "Pause countdown" : "Resume countdown"}</button></div>`
@@ -295,8 +302,9 @@ function checksHtml(checks) {
       if (mark === "close") html += '<button type="button" class="cfw-compact" data-cfw-action="recheck">Retry checks</button>'
     }
     if (checks.analysis) html += '<div class="cfw-log">Plan review<small>' + esc(checks.analysis.notes || "Checking…") + '</small></div>'
-    const reviewIcon = checks.review.pending ? '<i class="cfw-spin"></i>' : (checks.review.passed ? icon("check", 16) : icon("close", 16))
-    html += `<div class="cfw-log${checks.review.pending || checks.review.passed ? "" : " cfw-log-err"}">${reviewIcon}Agent review<small>${esc(checks.review.notes || "Pending")}</small></div>`
+    const { pending, passed, unavailable, notes } = checks.review
+    const reviewIcon = unavailable ? "" : pending ? '<i class="cfw-spin"></i>' : icon(passed ? "check" : "close", 16)
+    html += `<div class="cfw-log${unavailable || pending || passed ? "" : " cfw-log-err"}">${reviewIcon}Agent review<small>${esc(notes || "Pending")}</small></div>`
     if (!checks.tests.passed && checks.tests.errors.length) {
       for (const err of checks.tests.errors) {
         html += `<div class="cfw-log cfw-log-err"><small>${esc(err.message)}</small></div>`
@@ -323,7 +331,7 @@ export function renderFooter(state) {
 }
 
 export function renderCanvasCaption(state) {
-  const { stage, refs, decision } = state
+  const { stage, refs, decision, agentStatus } = state
   const titles = [
     "Describe the workflow",
     refs?.length ? `${refs.length} match${refs.length > 1 ? "es" : ""} found` : "Start a new workflow",
@@ -332,7 +340,7 @@ export function renderCanvasCaption(state) {
     "Review the latest draft"
   ]
   const subs = [
-    "Your agent's response will start the search for existing workflows.",
+    agentStatus?.connected ? "Your agent's response will start the search for existing workflows." : "Select Next to find existing workflows.",
     "Open a workflow to see where it fits.",
     decision ? "Default · " + esc(decision.choices[decision.recommended]) : "Choose how to proceed.",
     "Select a step to change it.",
@@ -526,8 +534,8 @@ export function createWizard(options = {}) {
     get guard() { return guard },
     setAgent(name, detail, connected) {
       if (agentStatus.name === name && agentStatus.detail === detail && agentStatus.connected === connected) return
-      if (checks && !connected && checks.review.pending) checks.review = { pending: true, notes: "Reconnect for review." }
-      if (checks && connected && !agentStatus.connected && checks.review.pending !== false && !checks.review.passed) checks.review = { pending: true, notes: "Awaiting agent review" }
+      // A submitted review survives a disconnect. An outstanding one follows the connection.
+      if (checks?.review.pending || checks?.review.unavailable) checks.review = awaitingReview(connected)
       Object.assign(agentStatus, { name, detail, connected })
       notify()
     },
