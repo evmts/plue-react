@@ -31,7 +31,7 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-418 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+419 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -160,6 +160,7 @@ a sanitized failure message when one is available.
 
 ### 📦 Other changes
 
+- **test(engine-store):** check coverage comments without reloading the type graph ([51aec191a9](https://github.com/smithersai/smithers/commit/51aec191a96cbade117667f061bae112f029a6e6))
 - **test(tui):** render chat submissions before asserting the answer form closed ([157d3394d6](https://github.com/smithersai/smithers/commit/157d3394d6378b605c62e388d48323d6e31290d2))
 - **test(smithers):** wait for the live run and seed fanout without a second executor ([6f1a8a5b5a](https://github.com/smithersai/smithers/commit/6f1a8a5b5a85b08bdeb001111cff2c33897eb6e3))
 - **test(sandbox):** cover both transports and each file path in bounded fuzz runs ([f6dffd0512](https://github.com/smithersai/smithers/commit/f6dffd0512ece35c4994cf29be65f29eeccfd9b0))
