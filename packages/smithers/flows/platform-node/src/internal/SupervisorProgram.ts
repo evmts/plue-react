@@ -295,7 +295,7 @@ requests.on('data', (data) => {
           detached: false, stdio: descriptors
         });
       } catch (error) { spawnError(error); continue; }
-      target.once('spawn', () => {
+      const announce = () => {
         // Release every caller pipe copy. Keep the runtime's standard slots
         // valid so a later internal allocation cannot reuse a closed 0/1/2.
         if (config.standardFds !== undefined) {
@@ -311,13 +311,36 @@ requests.on('data', (data) => {
         }
         for (const fd of config.userFds) fs.closeSync(fd);
         send({ type: 'spawned', pid: target.pid, ...(guardian === undefined ? {} : { guardian: guardian.pid }) });
+      };
+      let startup = 'pending';
+      let pendingExit;
+      const reportExit = (code, signal) => {
+        targetDone = true;
+        if (startup === 'started') send({ type: 'exit', code, signal });
+        if (grouped) { stop(); settleVacantGroup(); }
+        else { killing = false; clearTimeout(timer); force(); }
+      };
+      target.once('spawn', () => {
+        try { announce(); }
+        catch (error) {
+          // The uncaught-exception handler reports the fault and forces
+          // cleanup. A direct owner must not wait for an already-seen exit.
+          startup = 'failed';
+          if (pendingExit) {
+            targetDone = true;
+            if (!grouped) killing = false;
+          }
+          throw error;
+        }
+        startup = 'started';
+        if (pendingExit) reportExit(...pendingExit);
       });
       target.once('error', spawnError);
       target.once('exit', (code, signal) => {
-        targetDone = true;
-        send({ type: 'exit', code, signal });
-        if (grouped) { stop(); settleVacantGroup(); }
-        else { killing = false; clearTimeout(timer); force(); }
+        // Bun queues spawn after native launch returns. A fast exit can be
+        // queued first. Never send exit or cleanup ahead of actual startup.
+        if (startup === 'pending') pendingExit = [code, signal];
+        else reportExit(code, signal);
       });
     } else throw new SupervisorFault('control_message_invalid', 'Invalid control message');
   }

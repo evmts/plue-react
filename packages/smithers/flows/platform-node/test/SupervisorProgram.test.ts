@@ -22,6 +22,8 @@ const program = (
   extra: {
     /** null: the guardian's launch failed and left no pid. */
     readonly guardianPid?: number | null
+    readonly deferSpawn?: boolean
+    readonly closeError?: Error
     readonly mode?: "group" | "direct"
     readonly userFds?: ReadonlyArray<number>
     readonly spawns?: Array<Spawned>
@@ -71,7 +73,10 @@ const program = (
     ])
   )
   const listing: { error?: Error } = {}
-  const target = Object.assign(new EventEmitter(), { pid: 4102 })
+  const target = Object.assign(new EventEmitter(), {
+    pid: 4102,
+    kill: (signal: string) => signals.push([4102, signal])
+  })
   const guardian = Object.assign(new EventEmitter(), { pid: guardianPid, stdin: new EventEmitter() })
   const runtime = Object.assign(new EventEmitter(), {
     pid: 4101,
@@ -83,7 +88,10 @@ const program = (
   const modules: Record<string, unknown> = {
     "node:os": { devNull: platform === "win32" ? "\\\\.\\nul" : "/dev/null" },
     "node:fs": {
-      closeSync: (fd: number) => released.push(fd),
+      closeSync: (fd: number) => {
+        if (extra.closeError) throw extra.closeError
+        released.push(fd)
+      },
       openSync: (path: string, flags: string) => {
         replacements.push([path, flags])
         return replacements.length - 1
@@ -141,6 +149,7 @@ const program = (
     acknowledgeCleanup
   })
   send({ type: "start" })
+  if (!extra.deferSpawn) target.emit("spawn")
   return {
     signals,
     timers,
@@ -161,10 +170,47 @@ const program = (
 }
 
 describe("supervisor stop policy", () => {
+  it("orders an early exit after the actual spawn event and before cleanup", () => {
+    const helper = program("SIGKILL", false, "darwin", undefined, undefined, true, { deferSpawn: true })
+    helper.target.emit("exit", 23, null)
+    expect(helper.statusFrames).toEqual([])
+    expect(helper.signals).toEqual([])
+    helper.target.emit("spawn")
+    expect(helper.released).toEqual([0, 1, 2])
+    expect(helper.statusFrames).toEqual([
+      { type: "spawned", pid: 4102, guardian: 4106 },
+      { type: "exit", code: 23, signal: null },
+      { type: "cleanup" }
+    ])
+  })
+
+  for (const earlyExit of [true, false]) {
+    it(`cleans up direct mode on failed stream detach with exit ${earlyExit ? "before" : "after"} spawn`, () => {
+      const closeError = new Error("close failed")
+      const helper = program("SIGKILL", false, "darwin", undefined, undefined, true, {
+        mode: "direct",
+        deferSpawn: true,
+        closeError
+      })
+      if (earlyExit) helper.target.emit("exit", 23, null)
+      expect(() => helper.target.emit("spawn")).toThrow(closeError)
+      helper.runtime.emit("uncaughtException", closeError)
+      if (!earlyExit) helper.target.emit("exit", null, "SIGKILL")
+      expect(helper.signals).toEqual(earlyExit ? [] : [[4102, "SIGKILL"]])
+      expect(helper.statusFrames).toEqual([{ type: "fault", message: "close failed" }, { type: "cleanup" }])
+      helper.send({ type: "cleanup_ack" })
+      expect(helper.signals.at(-1)).toEqual([4101, "SIGKILL"])
+    })
+  }
+
   it("keeps flushed terminal status alive until the host acknowledges receipt", () => {
     const helper = program("SIGKILL", false, "linux", undefined, undefined, true)
     helper.target.emit("exit", 0, null)
-    expect(helper.statusFrames).toEqual([{ type: "exit", code: 0, signal: null }, { type: "cleanup" }])
+    expect(helper.statusFrames).toEqual([
+      { type: "spawned", pid: 4102, guardian: 4106 },
+      { type: "exit", code: 0, signal: null },
+      { type: "cleanup" }
+    ])
     expect(helper.signals).toEqual([])
     helper.send({ type: "cleanup_ack" })
     expect(helper.signals).toEqual([[-4101, "SIGKILL"]])
@@ -173,7 +219,11 @@ describe("supervisor stop policy", () => {
   it("ends the acknowledged status stream before its forced-exit deadline", () => {
     const helper = program("SIGKILL", false, "linux", undefined, undefined, true)
     helper.target.emit("exit", 0, null)
-    expect(helper.statusFrames).toEqual([{ type: "exit", code: 0, signal: null }, { type: "cleanup" }])
+    expect(helper.statusFrames).toEqual([
+      { type: "spawned", pid: 4102, guardian: 4106 },
+      { type: "exit", code: 0, signal: null },
+      { type: "cleanup" }
+    ])
     expect(helper.status.writableEnded).toBe(true)
     expect(helper.signals).toEqual([])
     helper.timers[0]!.run()
@@ -230,14 +280,12 @@ describe("supervisor stop policy", () => {
 
   it("closes remapped Windows caller pipes without touching reserved CRT slots", () => {
     const helper = program("SIGTERM", false, "win32", [3, "ignore", 5])
-    helper.target.emit("spawn")
     expect(helper.released).toEqual([3, 5])
     expect(helper.replacements).toEqual([])
   })
   for (const platform of ["linux", "darwin", "win32"]) {
     it(`releases inherited pipes into the native null device on ${platform}`, () => {
       const helper = program("SIGTERM", false, platform)
-      helper.target.emit("spawn")
       const device = platform === "win32" ? "\\\\.\\nul" : "/dev/null"
       expect(helper.released).toEqual([0, 1, 2])
       expect(helper.replacements).toEqual([[device, "r"], [device, "w"], [device, "w"]])
@@ -308,7 +356,6 @@ describe("supervisor group guardian", () => {
 
   it("reports its guardian with the target's startup", () => {
     const helper = program("SIGTERM", false)
-    helper.target.emit("spawn")
     expect(helper.statusFrames).toContainEqual({ type: "spawned", pid: 4102, guardian: 4106 })
   })
 
@@ -323,7 +370,6 @@ describe("supervisor group guardian", () => {
 
   it("runs no guardian for a direct owner, which shares its host's group", () => {
     const helper = program("SIGTERM", false, "linux", undefined, undefined, false, { mode: "direct" })
-    helper.target.emit("spawn")
     expect(helper.spawns.map(([command]) => command)).toEqual(["fixture"])
     expect(helper.statusFrames).toContainEqual({ type: "spawned", pid: 4102 })
   })
