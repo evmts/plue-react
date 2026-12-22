@@ -84,6 +84,43 @@ const runFuzz = async <A>(
   expect(report._tag).toBe("Passed")
 }
 
+// Each SQL property owns one disposable schema. Distinct run IDs alone cannot
+// isolate global pending audits and abandoned fork intents between
+// examples. Clear the fixture rows before every execution, including shrinks.
+// Commit cleanup separately so the store still performs real commits and
+// rollbacks. Never wrap the property itself in a test transaction.
+const runSqlFuzz = async <A>(
+  arb: Parameters<typeof Fuzz.run<A>>[0],
+  prop: (input: A) => Effect.Effect<boolean, unknown, Layer.Success<typeof TestDatabase.layer>>,
+  options: { readonly seedOffset: number; readonly executions: number }
+) =>
+  Effect.runPromise(
+    Effect.gen(function*() {
+      yield* Migrations.run
+      const sql = yield* SqlClient.SqlClient
+      const db = yield* Effect.context<Layer.Success<typeof TestDatabase.layer>>()
+      const reset = sql.withTransaction(Effect.gen(function*() {
+        yield* sql`DELETE FROM flows_time_travel_receipts`
+        yield* sql`DELETE FROM flows_time_travel_audits`
+        yield* sql`DELETE FROM flows_time_travel_archive`
+        yield* sql`DELETE FROM flows_time_travel_snapshots`
+        yield* sql`DELETE FROM flows_time_travel_edges`
+        yield* sql`DELETE FROM flows_time_travel_fork_intents`
+        yield* sql`DELETE FROM flows_journal_events`
+        yield* sql`DELETE FROM flows_journal_generations`
+        yield* sql`DELETE FROM flows_attempts`
+        yield* sql`DELETE FROM flows_run_parents`
+        yield* sql`DELETE FROM flows_runs`
+        // The run deletion trigger writes tombstones and advances the revision.
+        yield* sql`DELETE FROM flows_run_changes`
+        yield* sql`UPDATE flows_run_source SET revision = 0`
+      }))
+      yield* Effect.promise(() =>
+        runFuzz(arb, (input) => reset.pipe(Effect.andThen(() => prop(input)), Effect.provide(db)), options)
+      )
+    }).pipe(Effect.provide(TestDatabase.layer))
+  )
+
 const idArb = Schema.String.pipe(Schema.check(Schema.isPattern(/^[a-zA-Z0-9_-]{1,20}$/)))
 const lineageKindArb = Schema.Literals(["child", "fork", "continuation"])
 
@@ -1295,6 +1332,29 @@ describe("@smthrs/time-travel fuzz suite", () => {
   // 5. Differential Fuzzing: MemoryTimeTravelStore vs SqlTimeTravelStore (Real SQLite!)
   // ---------------------------------------------------------------------------
   describe("MemoryTimeTravelStore vs SqlTimeTravelStore differential conformance", () => {
+    it("clears run revisions and deletion records before replaying the same fixture", async () => {
+      let executions = 0
+      await runSqlFuzz(
+        Arbitrary.schema(Schema.Boolean),
+        (remove) =>
+          Effect.gen(function*() {
+            const sql = yield* SqlClient.SqlClient
+            const [source] = yield* sql<{ revision: number }>`SELECT revision FROM flows_run_source`
+            const changes = yield* sql`SELECT 1 FROM flows_run_changes LIMIT 1`
+            if (Number(source?.revision) !== 0 || changes.length !== 0) return false
+            yield* sql`
+              INSERT INTO flows_runs (run_id, status, created_at_ms, state_json)
+              VALUES ('same-run', 'suspended', 0, '{}')
+            `
+            if (remove) yield* sql`DELETE FROM flows_runs WHERE run_id = 'same-run'`
+            executions++
+            return true
+          }),
+        { seedOffset: 25, executions: 3 }
+      )
+      expect(executions).toBe(3)
+    })
+
     it("snapshots, stateAt, attemptsAt, descendants, audits, receipts, archives & fork intents agree across Memory and SQLite", async () => {
       const arb = Arbitrary.schema(
         Schema.Struct({
@@ -1313,7 +1373,7 @@ describe("@smthrs/time-travel fuzz suite", () => {
           reclaimIntent: Schema.Boolean
         })
       )
-      await runFuzz(
+      await runSqlFuzz(
         arb,
         ({ snaps, querySeq, useStrangerOnArchive, forkFrameSeq, reclaimIntent }) =>
           Effect.gen(function*() {
@@ -1384,7 +1444,6 @@ describe("@smthrs/time-travel fuzz suite", () => {
             })
 
             const sqlRes = yield* Effect.gen(function*() {
-              yield* Migrations.run
               const sql = yield* SqlClient.SqlClient
               const sqlStore = yield* SqlTimeTravelStore.make
 
@@ -1510,7 +1569,7 @@ describe("@smthrs/time-travel fuzz suite", () => {
               const sqlOut = yield* runOps(sqlStore)
               const memOut = yield* runOps(memStore)
               return { sqlOut, memOut }
-            }).pipe(Effect.provide(TestDatabase.layer))
+            })
 
             const { sqlOut, memOut } = sqlRes
             if (sqlOut.snapChange !== memOut.snapChange) return false
@@ -1546,7 +1605,7 @@ describe("@smthrs/time-travel fuzz suite", () => {
           childHasInbound: Schema.Boolean
         })
       )
-      await runFuzz(
+      await runSqlFuzz(
         arb,
         (
           {
@@ -1637,7 +1696,6 @@ describe("@smthrs/time-travel fuzz suite", () => {
             ]
 
             const sqlOutcome = yield* Effect.gen(function*() {
-              yield* Migrations.run
               const sql = yield* SqlClient.SqlClient
               const sqlStore = yield* SqlTimeTravelStore.make
 
@@ -1708,7 +1766,7 @@ describe("@smthrs/time-travel fuzz suite", () => {
                 return { ok: false as const, code: res.failure.code }
               }
               return { ok: true as const, runId: res.success.runId }
-            }).pipe(Effect.provide(TestDatabase.layer))
+            })
 
             if (withRebinding && unknownCarriedChild) {
               return !sqlOutcome.ok && sqlOutcome.code === "invalid"
@@ -2203,14 +2261,13 @@ describe("@smthrs/time-travel fuzz suite", () => {
           rateLimited: Schema.Boolean
         })
       )
-      await runFuzz(
+      await runSqlFuzz(
         arb,
         ({ suffixCount, badDetachedPolicy, rateLimited }) =>
           Effect.gen(function*() {
             const lineage = "sql-rw/root"
             const jjMem = makeMemoryJj({ currentChangeId: "cur-ch", currentOperationId: "cur-op" })
             const result = yield* Effect.gen(function*() {
-              yield* Migrations.run
               const sql = yield* SqlClient.SqlClient
               yield* sql`
                 INSERT INTO flows_runs (run_id, status, created_at_ms, state_json)
@@ -2253,7 +2310,7 @@ describe("@smthrs/time-travel fuzz suite", () => {
                   }).pipe(Effect.provide(ttLayer))
                 )
               )
-            }).pipe(Effect.provide(TestDatabase.layer))
+            })
 
             if (badDetachedPolicy) {
               return Exit.isFailure(result) && TimeTravelError.fromCause(result.cause).code === "invalid"
