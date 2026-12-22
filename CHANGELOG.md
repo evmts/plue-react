@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-513 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+514 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -93,6 +93,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **observability:** count checks against the selected revision and version ([5b83b36575](https://github.com/smithersai/smithers/commit/5b83b36575c4ad81ffb0e6bea266b33a95578dc1))
 - **engine-store:** include declared documentation in the matrix contract ([0f4caa95c1](https://github.com/smithersai/smithers/commit/0f4caa95c1e213aa8f0198cb7459ece8372902cc))
 - **build-cli:** advance the remote takeover lease at cancellation ([1e591ad653](https://github.com/smithersai/smithers/commit/1e591ad6535b507cc3c2e47849f85964b8df4bbd))
 - **release:** prepare dprint before measuring installed inputs ([7795ba8c4c](https://github.com/smithersai/smithers/commit/7795ba8c4cf0767270e2aaa16146bd99fb98d3bb))
