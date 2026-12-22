@@ -37,10 +37,12 @@ a sanitized failure message when one is available.
 
 <!-- commits:1.0.0-rc.29 -->
 
-432 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+436 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **agent:** estimate isolated launches and report missed starts and overruns ([3aeea540ef](https://github.com/smithersai/smithers/commit/3aeea540ef00cf03235c7f5a13702f09e0d5e041))
+- **flows:** track chat commitments and verify completion evidence ([8d4f399c89](https://github.com/smithersai/smithers/commit/8d4f399c891a7f69f755143e983368ef970420be))
 - **skills:** hand off a paused Codex chat and worktree between trusted Macs ([0fd98d7e1e](https://github.com/smithersai/smithers/commit/0fd98d7e1e6dad868defade6f5c7d61c6e01e2da))
 - **flows:** schedule policy-driven dependency previews on Smithers Cloud ([e68b3e8f25](https://github.com/smithersai/smithers/commit/e68b3e8f254c834752ba470c922919783cc9476a))
 - **flows:** add opt-in Advanced Setup for Claude Code and Codex profiles ([d9b1d435d5](https://github.com/smithersai/smithers/commit/d9b1d435d5a0544a96d1310f3f413cc811faeffd))
@@ -75,6 +77,7 @@ a sanitized failure message when one is available.
 
 ### 🐛 Bug fixes
 
+- **flow:** record the reviewed SharedCache API in the declaration baseline ([ed78d6b5e2](https://github.com/smithersai/smithers/commit/ed78d6b5e20044cd20445529b680f7dcd26ad918))
 - **evidence:** verify npm identities and executable declarations against the advertised preview ([be44ad8f6d](https://github.com/smithersai/smithers/commit/be44ad8f6d9b1d240cae52b853cf06a5bb6c2f42))
 - **site:** keep the Advanced Setup link in generated project documentation ([7fb6e86b95](https://github.com/smithersai/smithers/commit/7fb6e86b959bedf015a765303ff2fb360278f1dd))
 - **ui:** clear interrupted timeline entrances when levels collapse ([0d4c35c6c4](https://github.com/smithersai/smithers/commit/0d4c35c6c43dc329a764c6d3b8435c33dabbf3c4))
@@ -177,6 +180,7 @@ a sanitized failure message when one is available.
 
 ### 📦 Other changes
 
+- **test(sync):** distinguish private host data from participant UUIDs ([2430e115f5](https://github.com/smithersai/smithers/commit/2430e115f50416cf82c5e141c9b9c1a4fece1439))
 - **test(cli):** choose an addressable engine frame for history previews ([11cf0d9a72](https://github.com/smithersai/smithers/commit/11cf0d9a725cf0a4b5b18f3a2f969ebfb6aa0f09))
 - **test(ci):** enforce timeouts by package target across shard rebalancing ([c32a27821a](https://github.com/smithersai/smithers/commit/c32a27821a9803710abdb729c79e6158599af6cb))
 - **test(engine-store):** check coverage comments without reloading the type graph ([51aec191a9](https://github.com/smithersai/smithers/commit/51aec191a96cbade117667f061bae112f029a6e6))
