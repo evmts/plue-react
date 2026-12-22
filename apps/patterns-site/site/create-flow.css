@@ -139,6 +139,7 @@
   position: relative;
 }
 .cfw-stage {
+  scroll-margin-block: 14px;
   position: relative;
   padding-bottom: 21px;
 }

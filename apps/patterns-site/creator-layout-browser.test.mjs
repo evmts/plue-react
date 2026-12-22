@@ -205,3 +205,20 @@ test("a short phone shows the entire step dialog, including the field label", as
   assert.ok(await last.evaluate(el => el === document.activeElement))
   assert.ok(await inView(last))
 })
+
+test("the review scrolls into view when the browser activates Finish without focusing it", async t => {
+  const page = await draft(t, 568, 320)
+  const next = page.locator('[data-cfw-action="tour-next"]')
+  for (let i = 0; i < 3; i++) await next.click()
+  await next.scrollIntoViewIfNeeded()
+  assert.equal((await next.innerText()).trim(), "Finish")
+  // WebKit leaves the page body focused on a pointer click.
+  await next.evaluate(button => { button.blur(); button.click() })
+  await settle(page)
+  const review = page.locator('[data-cfw-go="4"][aria-current=step]')
+  assert.ok(await inView(review))
+  assert.ok(await inView(page.locator(".cfw-checks .cfw-log").first()))
+  await page.locator('[data-cfw-action="back"]').click()
+  assert.ok(await inView(page.locator('[data-cfw-go="3"][aria-current=step]')))
+  assert.equal(await page.locator(".cfw-time").count(), 0)
+})

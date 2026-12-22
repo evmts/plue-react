@@ -120,7 +120,7 @@ export function mountCreateFlow(studio, options) {
     }
     const prev = root.querySelector(".cfw-board")
     const timed = decision || stage === Stage.search || stage === Stage.build
-    const clock = timed && !error ? '<small class="cfw-time"></small>' : ""
+    const clock = timed && agentStatus.connected && !error ? '<small class="cfw-time"></small>' : ""
     // Entering Choose clears an expanded reference. Resume its timer before
     // rendering so the label and the countdown reflect the same state.
     pause()
@@ -168,7 +168,14 @@ export function mountCreateFlow(studio, options) {
       const previous = unchanged && selector && root.querySelectorAll(selector)[index]
       const target = previous && !previous.disabled ? previous : root.querySelector(".cfw-here .cfw-step")
       target?.focus({ preventScroll: true })
-      target?.scrollIntoView({ block: "nearest", inline: "nearest" })
+      if (unchanged) target?.scrollIntoView({ block: "nearest", inline: "nearest" })
+    }
+    // Pointer activation on WebKit need not focus the button. Reveal the new
+    // stage even when there is no keyboard focus to restore.
+    if (prev && !unchanged && !document.querySelector("dialog[open]")) {
+      const section = root.querySelector(".cfw-here")
+      const box = section.getBoundingClientRect()
+      if (box.top < 0 || box.bottom > innerHeight) section.scrollIntoView({ block: "start" })
     }
     options.getMcpBridge()?.notifyState()
   }
