@@ -340,7 +340,8 @@ interface PlanContext {
   readonly environment: Readonly<Record<string, string | undefined>>
   /** The workspace's resolved Nix environment, when it declares one; its PATH is `environment`'s. */
   readonly nixEnvironment: NixExec.ResolvedEnvironment | undefined
-  /** Lazily opened cache store for plan-time closure rows and graph digests. */
+  /** Parsed import rows stay local. Graph digests may also be restored remotely. */
+  rowStore: CacheStore | undefined
   store: CacheStore | undefined
   storeWarned: boolean
   /** The remote cache the plan-time store reads through, when one is declared. */
@@ -417,24 +418,26 @@ export const PlanningServices = Context.Reference<PlanningServices>(
   }
 )
 
-/** Opens (once) the cache store the planner uses for closure rows and graph digests. */
-const planStore = async (context: PlanContext): Promise<CacheStore | undefined> => {
-  if (context.store !== undefined) return context.store
+/**
+ * Parsing imports requires the source text and its digest even on a hit. Keep
+ * these small rows local so a cold plan never waits for a network round trip
+ * per module. Resolve results can avoid a compile and still use the remote tier.
+ */
+const planStore = async (context: PlanContext, slot: "rowStore" | "store"): Promise<CacheStore | undefined> => {
+  if (context[slot] !== undefined) return context[slot]
   if (context.storeWarned) return undefined
+  const remote = slot === "store" ? context.remoteCache : undefined
   try {
-    context.store = await openCache({
+    context[slot] = await openCache({
       workspaceRoot: context.root,
       cacheDirectory: context.cacheDirectory,
-      // Planning can cache graph data locally. Only executed, confined targets warm peers.
-      endpoint: context.remoteCache?.enabled === false || context.remoteCache?.peerScope !== undefined
-        ? undefined :
-        context.remoteCache?.endpoint,
-      readToken: context.remoteCache?.readToken,
-      writeToken: context.remoteCache?.writeToken,
-      publishNamespace: context.remoteCache?.publishNamespace,
+      endpoint: remote?.enabled === false || remote?.peerScope !== undefined ? undefined : remote?.endpoint,
+      readToken: remote?.readToken,
+      writeToken: remote?.writeToken,
+      publishNamespace: remote?.publishNamespace,
       warn: context.log
     })
-    return context.store
+    return context[slot]
   } catch (cause) {
     context.storeWarned = true
     context.log(`smthrs: plan-time cache unavailable: ${Diagnostic.describe(cause)}`)
@@ -476,7 +479,7 @@ const closureResultOf = async (
 ): Promise<Compose.ClosureResult> => {
   const known = context.closureResults.get(label)
   if (known !== undefined) return known
-  const store = await planStore(context)
+  const store = await planStore(context, "rowStore")
   const result = await Resolver.closureOfEntries(
     {
       workspaceRoot: context.root,
@@ -546,7 +549,7 @@ const graphDigestOf = async (
 ): Promise<string | undefined> => {
   const known = context.graphDigests.get(resolveNode.label)
   if (known !== undefined) return known
-  const store = await planStore(context)
+  const store = await planStore(context, "store")
   const cached = store === undefined ? null : await store.get(resolveNode.keyPreview)
   if (cached !== null && cached.exitOk) {
     const result = decodeStoredResolve(cached.output)
@@ -4082,7 +4085,7 @@ const visit = async (
         digests: context.digests,
         walks: context.walks,
         nodes: context.nodes,
-        store: () => planStore(context),
+        store: () => planStore(context, "rowStore"),
         settledUnits: options.settledVitestUnits
       },
       node
@@ -4695,6 +4698,7 @@ const planContext = async (
         : { toolchainManifests: workspaceToolchain.manifestDigests }),
       implementation: await Planner.implementationFingerprint(options.signal)
     },
+    rowStore: undefined,
     store: undefined,
     storeWarned: false,
     remoteCache: options.remoteCache,
@@ -4852,7 +4856,7 @@ const planWithServices = async (
     }
   } finally {
     // The plan-time store is scoped to planning; execution opens its own.
-    if (context.store !== undefined) await context.store.close()
+    await Promise.all([context.rowStore?.close(), context.store?.close()])
     if (options.digests === undefined) await DigestIndexFile.save(index.root, options.cacheDirectory, digests, log)
     // Like the file digests, a cache: a save that fails costs the next plan a re-read.
     if (options.installedMemory === undefined) {
@@ -5037,9 +5041,9 @@ export const replanner = (
     })
   }
   const retire = async (place: string): Promise<void> => {
-    const store = contexts.get(place)?.store
+    const context = contexts.get(place)
     contexts.delete(place)
-    if (store !== undefined) await store.close()
+    await Promise.all([context?.rowStore?.close(), context?.store?.close()])
   }
   return {
     plan: (node, settled, when, place) => {
@@ -5053,6 +5057,7 @@ export const replanner = (
           context = {
             ...host,
             root: place,
+            rowStore: undefined,
             store: undefined,
             nodes: new Map(),
             visiting: new Set(),

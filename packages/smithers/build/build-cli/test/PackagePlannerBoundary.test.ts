@@ -7,6 +7,7 @@ import * as Exit from "effect/Exit"
 import * as Schema from "effect/Schema"
 import { execFileSync } from "node:child_process"
 import * as Fs from "node:fs/promises"
+import { createServer } from "node:http"
 import * as Os from "node:os"
 import * as Path from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
@@ -266,6 +267,49 @@ describe("declared tool refusal boundaries", () => {
 })
 
 describe("shared import closure planning", () => {
+  it("plans cold and warm import rows locally and rekeys the consumer when a dependency changes", async () => {
+    const { root, options } = await fixture(
+      `
+const closure=S.ImportClosure({entries:[S.file("//entry.ts")]})
+const command=S.Shell.Test({shell:"true",data:[closure]})
+export const Package=S.Package({targets:{closure,command}})`,
+      { "entry.ts": 'export { value } from "./leaf.ts"\n', "leaf.ts": "export const value=1\n" }
+    )
+    let requests = 0
+    const server = createServer((_request, response) => {
+      requests++
+      response.writeHead(404).end()
+    })
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+    try {
+      const address = server.address()
+      if (address === null || typeof address === "string") throw new Error("missing loopback address")
+      const plan = async () => {
+        const result = await PackageExec.plan({
+          ...options,
+          remoteCache: {
+            endpoint: "http://127.0.0.1:" + address.port,
+            credentials: { _tag: "anonymous", writeTokenEnv: "SMTHRS_TEST_UNUSED_CACHE_TOKEN" },
+            readToken: () => undefined,
+            writeToken: () => undefined,
+            publishNamespace: undefined
+          }
+        })
+        const command = result.nodes.get("//:command")
+        expect(command?.refusal).toBeUndefined()
+        expect(command?.keyPreview).toBeTruthy()
+        return command?.keyPreview
+      }
+      const cold = await plan()
+      expect(await plan()).toBe(cold)
+      await write(root, "leaf.ts", "export const value=42\n")
+      expect(await plan()).not.toBe(cold)
+      expect(requests).toBe(0)
+    } finally {
+      server.close()
+    }
+  })
+
   it.each([false, true])("shares memoized closures and its cache lifecycle (unavailable=%s)", async (unavailable) => {
     const { root, options } = await fixture(
       `
@@ -1128,14 +1172,24 @@ export const Package=S.Package({targets:{command}})`
 
 describe.runIf(onPath("mise"))("mise executable authority", () => {
   it("measures the real mise launcher with its declared pin", async () => {
-    const { options } = await fixture(
+    const { root, options } = await fixture(
       "export const Package=S.Package({targets:{command:S.Shell.Test({bin:S.Mise.bin('go')})}})",
       { "mise.toml": "[tools]\ngo=\"1.26.0\"\n" },
       "toolchains:[S.Mise({config:S.file('//mise.toml')})],"
     )
     const node = (await PackageExec.plan(options)).nodes.get("//:command")!
     expect(node.refusal).toBeUndefined()
-    expect(node.argv?.[0]).toMatch(/mise$/)
+    const toolPath = execFileSync("mise", ["which", "go"], { cwd: root, encoding: "utf8" }).trim()
+    expect(node.argv).toEqual([toolPath])
+    expect((node.keyMaterial.inputs as { readonly toolchain?: unknown }).toolchain).toMatchObject([{
+      resolution: {
+        tag: "MiseBin",
+        name: "go",
+        pinned: "1.26.0",
+        path: expect.stringMatching(/mise$/),
+        toolPath
+      }
+    }])
   })
 })
 

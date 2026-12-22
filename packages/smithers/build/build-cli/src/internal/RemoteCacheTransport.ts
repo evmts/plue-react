@@ -763,12 +763,12 @@ const isValidCasFileRef = (candidate: unknown): boolean => {
  * Classifies whether a stored output references verified CAS files, holds no
  * file references, or carries a malformed CAS manifest structure that must be
  * routed through `OutputCas` validation rather than a workspace fast path.
- * A result stored with its evidence is classified by the result it holds.
  *
  * @private
  * @since 1.0.0
  */
 export const inspectCasOutput = (output: unknown): "none" | "files" | "invalid" => {
+  // A result stored with its evidence is classified by the result it holds.
   const evidence = CacheEvidence.decode(output)
   return inspectManifests(evidence === undefined ? output : evidence.result)
 }
