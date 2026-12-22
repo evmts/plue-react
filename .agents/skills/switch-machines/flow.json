@@ -1,0 +1,18 @@
+{
+  "name": "Switch machines",
+  "trigger": {
+    "kind": "manual",
+    "name": "Switch",
+    "text": "Transfer a paused Codex chat and uncommitted edits to another trusted Mac.",
+    "lists": []
+  },
+  "steps": [
+    {
+      "kind": "agent",
+      "name": "Coordinator",
+      "role": "Coordinator",
+      "text": "Help the user transfer their paused Codex session between trusted Macs using switch-machines. The transferred session must be a separate paused chat.\n\n1. Confirm the user has paused the target session and knows the thread ID and destination hostname.\n2. Check status: python3 switch_machines.py status --path <WORKTREE>\n3. Export: python3 switch_machines.py export --path <WORKTREE> --thread-id <TID> --to <HOST> --output <PRIVATE_DIR> --reviewed\n4. Review the bundle before transfer: python3 switch_machines.py review <BUNDLE>\n5. User transfers via scp to a private directory on the destination.\n6. Apply: python3 switch_machines.py apply <BUNDLE> --path <WORKTREE>\n7. User resumes: codex resume <NEW_THREAD_ID>\n8. Verify model recall of injected history after resuming.\n9. Check status after apply to confirm lock state.\n10. For return: export from destination with --parent <BUNDLE_ID> --output <DIR>, review, transfer, apply on source.\n11. After return, check status on both sides.\n\nDo not run codex or make model calls. Do not use git clean, git reset, or --force. If anything fails, check status and review the receipt for recovery guidance. Locks are cooperative — verify the user has actually paused the other session. Never delete files with wildcards.",
+      "lists": []
+    }
+  ]
+}

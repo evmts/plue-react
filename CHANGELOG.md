@@ -7,6 +7,8 @@ the release notes at
 
 ## Unreleased
 
+[Switch machines](./.agents/skills/switch-machines/SKILL.md) moves a paused Codex conversation and uncommitted text edits between trusted Macs. Resume in a new thread on the same branch and commit. Use `show` to read imported messages that Codex omits from scrollback.
+
 [Advanced Setup](./.smithers/flows/advanced-setup/README.md) lets you preview, install, verify and remove the Smithers skill and optional session hooks for selected local Claude Code and Codex accounts. Existing installations need no migration.
 
 ## 1.0.0-rc.29 (2026-12-19)
