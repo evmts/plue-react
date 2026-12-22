@@ -34,11 +34,12 @@ for (const [name, make] of [["hosted", worker], ["self-hosted", service]]) {
       const a = Path.join(root, "a"), b = Path.join(root, "b")
       const statuses = [], warnings = []
       let fault = () => undefined
-      const open = (workspaceRoot, token = writer, timeouts) =>
+      const open = (workspaceRoot, token = writer, { timeouts, telemetry = false } = {}) =>
         openCache({
           workspaceRoot,
           endpoint: "https://cache.test",
           ...(timeouts === undefined ? {} : { timeouts }),
+          telemetry,
           readToken: () => reader,
           writeToken: () => token,
           warn: (line) => warnings.push(line),
@@ -172,7 +173,7 @@ for (const [name, make] of [["hosted", worker], ["self-hosted", service]]) {
           if (digests.includes(f.file.digest)) await new Promise((resolve) => setTimeout(resolve, 400))
           return f.handler(req)
         })
-        const cache = await f.open(f.a, writer, { get: 5000, put: 100 })
+        const cache = await f.open(f.a, writer, { timeouts: { get: 5000, put: 100 } })
         await cache.put(f.result.key, f.result)
         await cache.put(fast.key, fast)
         expect(f.actionCache.entries.has(f.result.key)).toBe(false)
@@ -204,9 +205,26 @@ for (const [name, make] of [["hosted", worker], ["self-hosted", service]]) {
           }
         })
         const started = performance.now()
-        expect(await (await f.open(f.b)).get(result.key)).not.toBeNull()
+        const cache = await f.open(f.b, writer, { telemetry: true })
+        const hit = await cache.get(result.key)
+        const elapsed = performance.now() - started
+        const { counts, phases } = cache.telemetry()
+        // Phase totals overlap across concurrent requests. Keep the wall-clock
+        // limit separate and only report aggregate timings and counters.
+        const timing = JSON.stringify({
+          elapsedMs: Math.round(elapsed),
+          peak,
+          downloads: counts.blobDownloads,
+          retries429: counts.retries429,
+          retriesTimeout: counts.retriesTimeout,
+          metadataMs: phases.metadataLookupMs,
+          summedDownloadMs: phases.downloadMs,
+          summedVerificationAndWriteMs: phases.verificationAndWriteMs
+        })
+        expect(hit, timing).not.toBeNull()
         // One at a time is 520 x 20ms = 10.4s of waiting alone.
-        expect(performance.now() - started).toBeLessThan(6000)
+        expect(elapsed, timing).toBeLessThan(6000)
+        expect(counts.blobDownloads).toBe(520)
         expect(peak).toBeGreaterThan(1)
         expect(peak).toBeLessThanOrEqual(8)
         expect(await Tree.verifyManifestBlobs(f.b, ".flows", manifest)).toBeUndefined()

@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect"
 import { execFileSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { dirname, join } from "node:path"
+import { dirname, join, posix } from "node:path"
 import { fileURLToPath } from "node:url"
 import type { Jj as JjService, Snapshot } from "../src/Jj.ts"
 import { Jj } from "../src/Jj.ts"
@@ -33,7 +33,8 @@ const writeFiles = (root: string, files: Files): void => {
 
 const actualNames = (root: string, prefix = ""): Array<string> =>
   readdirSync(join(root, prefix), { withFileTypes: true }).flatMap((entry) => {
-    const name = join(prefix, entry.name)
+    // Compare repository names with Git separators even on Windows.
+    const name = posix.join(prefix, entry.name)
     return entry.isDirectory() ? actualNames(root, name) : [name]
   }).sort()
 
@@ -49,9 +50,9 @@ const applyAndCheck = (patch: string, before: Files, after: Files): void => {
   try {
     writeFiles(target, before)
     const options = { cwd: target, input: patch, encoding: "utf8" as const }
-    execFileSync(gitBinary!, ["apply", "--check", "-"], options)
+    execFileSync(gitBinary!, ["-c", "core.autocrlf=false", "apply", "--check", "-"], options)
     expectFiles(target, before)
-    execFileSync(gitBinary!, ["apply", "-"], options)
+    execFileSync(gitBinary!, ["-c", "core.autocrlf=false", "apply", "-"], options)
     expectFiles(target, after)
   } finally {
     rmSync(target, { recursive: true, force: true })
@@ -86,30 +87,35 @@ const hostAt = async (host: "Node" | "Bun", root: string) => {
   }
 }
 
+// Exercise ambiguous Git headers on every filesystem. Windows cannot
+// materialize literal backslashes, double quotes or C0 controls. The
+// parser tests cover their exact spellings on every host.
+const unusualNames = (prefix: string): Files => ({
+  "nested dir/--two  spaces.txt": prefix + "nested path\n",
+  "diff --git a/left b/right.txt": prefix + "header path\n",
+  ...(process.platform === "win32" ? {} : {
+    "tab\tname.txt": prefix + "tab path\n",
+    "line\nbreak.txt": prefix + "newline path\n",
+    "line\ndiff --git a/forged b/forged\n--- a/forged\n+++ b/forged.txt": prefix + "adversarial path\n",
+    "carriage\rname.txt": prefix + "carriage path\n",
+    "control\u0001name.txt": prefix + "control path\n",
+    "back\\slash.txt": prefix + "backslash path\n",
+    "double\"quote.txt": prefix + "quote path\n"
+  })
+})
+
 const added: Files = {
   "ordinary.txt": "ordinary\n--- a/imaginary\n+++ b/imaginary\n@@ -0,0 +1 @@\ndiff --git a/imaginary b/imaginary\n",
-  "tab\tname.txt": "tab path\n",
-  "line\nbreak.txt": "newline path\n",
-  "line\ndiff --git a/forged b/forged\n--- a/forged\n+++ b/forged.txt": "adversarial path\n",
-  "carriage\rname.txt": "carriage path\n",
-  "control\u0001name.txt": "control path\n",
+  ...unusualNames(""),
   "space name.txt": "space path\n",
-  "back\\slash.txt": "backslash path\n",
-  "double\"quote.txt": "quote path\n",
   "empty-delete.txt": "",
   "nested/empty.txt": ""
 }
 
 const updated: Files = {
   "ordinary.txt": "changed\ndiff --git a/forged b/forged\n--- a/forged\n+++ b/forged\n",
-  "tab\tname.txt": "modified tab path\n",
-  "line\nbreak.txt": "modified newline path\n",
-  "line\ndiff --git a/forged b/forged\n--- a/forged\n+++ b/forged.txt": "modified adversarial path\n",
-  "carriage\rname.txt": "modified carriage path\n",
-  "control\u0001name.txt": "modified control path\n",
+  ...unusualNames("modified "),
   "space name.txt": "modified space path\n",
-  "back\\slash.txt": "modified backslash path\n",
-  "double\"quote.txt": "modified quote path\n",
   "nested/empty.txt": "",
   "empty-add.txt": "",
   "later.txt": "@@ -1 +1 @@\n+looks like a hunk\n"

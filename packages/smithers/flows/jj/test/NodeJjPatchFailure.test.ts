@@ -22,7 +22,8 @@ describe.skipIf(!installed() || gitBinary === undefined)("NodeJj real-host patch
   it("returns a typed error and releases the lock for a later diff", async () => {
     const repository = mkdtempSync(join(tmpdir(), "flows-jj-patch-failure-"))
     const target = mkdtempSync(join(tmpdir(), "flows-jj-patch-recovery-"))
-    const filename = "line\nbreak.txt"
+    // Invalid template metadata triggers the failure. Both names need quoting.
+    const filename = process.platform === "win32" ? "line break.txt" : "line\nbreak.txt"
     const contents = "recovered path\n"
     const key = "template-aliases.\"json(x)\""
 
@@ -52,8 +53,8 @@ describe.skipIf(!installed() || gitBinary === undefined)("NodeJj real-host patch
       execFileSync("jj", ["config", "unset", "--repo", key], { cwd: repository })
       const patch = await Effect.runPromise(jj.diff(empty.commitId, added.commitId))
       const options = { cwd: target, input: patch, encoding: "utf8" as const }
-      execFileSync(gitBinary!, ["apply", "--check", "-"], options)
-      execFileSync(gitBinary!, ["apply", "-"], options)
+      execFileSync(gitBinary!, ["-c", "core.autocrlf=false", "apply", "--check", "-"], options)
+      execFileSync(gitBinary!, ["-c", "core.autocrlf=false", "apply", "-"], options)
       expect(readFileSync(join(target, filename), "utf8")).toBe(contents)
     } finally {
       rmSync(target, { recursive: true, force: true })

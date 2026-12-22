@@ -18,6 +18,15 @@ describe("quoteGitPatchPaths", () => {
     expect(quoteGitPatchPaths(expected, metadata)).toBe(expected)
   })
 
+  it("quotes non-portable paths without treating embedded headers as another file", () => {
+    const name = "tab\tline\ndiff --git a/left b/right\r\\\"\u0001.txt"
+    const escaped = "tab\\tline\\ndiff --git a/left b/right\\r\\\\\\\"\\001.txt"
+    const raw = `diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n`
+    const expected = `diff --git "a/${escaped}" "b/${escaped}"\n--- "a/${escaped}"\n+++ "b/${escaped}"\n`
+    expect(quoteGitPatchPaths(raw, paths(name, name))).toBe(expected)
+    expect(quoteGitPatchPaths(expected, paths(name, name))).toBe(expected)
+  })
+
   it("uses Git octal escapes for control bytes", () => {
     const name = "control\u0001\u001f\u007fname"
     const raw = `diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n`
