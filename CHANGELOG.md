@@ -44,10 +44,11 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-503 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+504 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **observability:** summarize cache reuse and delays across workspace shards ([fb849668ec](https://github.com/smithersai/smithers/commit/fb849668ec1f6d8b2d37a802bcacbf9269ade0bd))
 - **evidence:** separate workflow age, first job delay and outstanding queue time ([22bc2e69e6](https://github.com/smithersai/smithers/commit/22bc2e69e60e880a6ecb607de8f0ce5b9ac78d1e))
 - **flows:** build and review workflows with a connected agent on the live canvas ([b8c0d8ad87](https://github.com/smithersai/smithers/commit/b8c0d8ad8764d1cf3b6633d1f2fb7d79d5eb3a63))
 - **mvp:** allow individual repository schedules without secrets ([81c1a0e067](https://github.com/smithersai/smithers/commit/81c1a0e0671099d3a3c8db6871383916fe926088))
