@@ -193,7 +193,11 @@ describe.skipIf(!jjInstalled)("the target as a jj bookmark", { timeout: 120_000 
     await run(queue.register({ id: 1, rev: 0 }, source))
     await run(Effect.gen(function*() {
       const fiber = yield* Effect.forkChild(queue.candidate(tree([1, 0]), 0))
-      yield* Effect.promise(() => vi.waitFor(() => expect(readFileSync(marker, "utf8")).toBe("started\n")))
+      // Several real jj commands run before finish starts. Wait for its marker
+      // on loaded runners, well within the lifetime of the sleeping process.
+      yield* Effect.promise(() =>
+        vi.waitFor(() => expect(readFileSync(marker, "utf8")).toBe("started\n"), { timeout: 10_000 })
+      )
       yield* Fiber.interrupt(fiber)
     }))
     expect(visible()).toEqual(before)
