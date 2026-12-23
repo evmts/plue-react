@@ -204,7 +204,7 @@ export const createEndpointTransport = (options: {
  * @since 1.0.0
  */
 export interface FastAdaptiveLimiter {
-  <A>(run: () => Promise<A>, priority?: number, signal?: AbortSignal): Promise<A>
+  <A>(run: (release: () => void) => Promise<A>, priority?: number, signal?: AbortSignal): Promise<A>
   /**
    * Halves admission for one refused exchange. `startedInEpoch` is the
    * {@link FastAdaptiveLimiter.epoch} read when that exchange started: a wave
@@ -262,7 +262,7 @@ export const makeFastAdaptiveLimiter = (
   }
 
   const limiter = async <A>(
-    run: () => Promise<A>,
+    run: (release: () => void) => Promise<A>,
     priority = 0,
     signal?: AbortSignal
   ): Promise<A> => {
@@ -289,12 +289,20 @@ export const makeFastAdaptiveLimiter = (
         signal?.addEventListener("abort", onAbort, { once: true })
       })
     }
-    try {
-      if (signal?.aborted) throw signal.reason ?? new LookupCancelled({ reason: "aborted" })
-      return await run()
-    } finally {
+    // A caller can hand completed network work off to a separate bounded
+    // stage. Its promise still owns the result, even if the waiter detaches.
+    let released = false
+    const release = (): void => {
+      if (released) return
+      released = true
       active -= 1
       wake()
+    }
+    try {
+      if (signal?.aborted) throw signal.reason ?? new LookupCancelled({ reason: "aborted" })
+      return await run(release)
+    } finally {
+      release()
     }
   }
 

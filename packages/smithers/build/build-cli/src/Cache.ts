@@ -1864,6 +1864,9 @@ class RemoteStore {
   // A transfer waiter detaches immediately on abort, even during a disk write.
   // Only the local write owns the temporary file, through its final unlink.
   private readonly blobWrites = new Map<AbortSignal, Promise<void>>()
+  // Only verified small bodies may leave both permits before publication.
+  // Keep this count until cleanup settles, even after timeout or cancellation.
+  private publishingSmall = 0
   private readonly uploads = createSharedOperationGroup<UploadOutcome>()
   // Restores take permits in the order they were requested, so the first
   // target to ask finishes first instead of every target finishing last.
@@ -1901,7 +1904,7 @@ class RemoteStore {
    */
   private async retrying(
     retryTimeout: boolean,
-    run: () => Promise<{ readonly status: number; readonly retryAfter?: string | null | undefined }>,
+    run: (release: () => void) => Promise<{ readonly status: number; readonly retryAfter?: string | null | undefined }>,
     priority = 0,
     signal?: AbortSignal
   ): Promise<number | "timeout" | "aborted"> {
@@ -1915,9 +1918,9 @@ class RemoteStore {
         // Each attempt takes its own permit, so a lowered admission holds
         // back retries too, and a backoff wait holds no permit.
         const answer = await this.transfers(
-          () => {
+          (release) => {
             epoch = this.transfers.epoch()
-            return run()
+            return run(release)
           },
           priority,
           signal
@@ -2047,11 +2050,11 @@ class RemoteStore {
         throw hydrationController.signal.reason ?? new LookupCancelled({ reason: "aborted" })
       }
       return this.work(
-        async () => {
+        async (release) => {
           if (abortReason !== undefined || hydrationFailed || hydrationController.signal.aborted) {
             throw hydrationController.signal.reason ?? new LookupCancelled({ reason: "aborted" })
           }
-          return run()
+          return run(release)
         },
         ticket,
         hydrationController.signal
@@ -2059,7 +2062,7 @@ class RemoteStore {
     }
 
     try {
-      const fetchBlob = async (digest: string, missingCount: number) => {
+      const fetchBlob = async (digest: string, missingCount: number, releaseWork?: () => void) => {
         if (abortReason !== undefined || hydrationFailed || hydrationController.signal.aborted) return false
         if (!ensurePlan(missingCount)) return false
         if (totalBudgetMs !== undefined) {
@@ -2074,7 +2077,7 @@ class RemoteStore {
         // every in-flight blob of this restore without allocating a timer per blob.
         const joined = await this.downloads.runOrJoin(
           digest,
-          (groupSignal) => this.download(cas, digest, ticket, groupSignal),
+          (groupSignal) => this.download(cas, digest, ticket, groupSignal, releaseWork),
           {
             signal: hydrationController.signal,
             startedAtMs: context.startedAtMs
@@ -2175,7 +2178,8 @@ class RemoteStore {
     cas: string,
     digest: string,
     priority: number,
-    groupSignal: AbortSignal
+    groupSignal: AbortSignal,
+    releaseWork?: () => void
   ): Promise<DownloadOutcome> {
     if (!canReadRemote(this.circuit) || groupSignal.aborted) return { ok: false, bytes: 0 }
     const endSpan = this.telemetry.beginRemoteSpan()
@@ -2184,7 +2188,7 @@ class RemoteStore {
       this.telemetry.inc("blobDownloads")
       const status = await this.retrying(
         false,
-        () =>
+        (releaseTransfer) =>
           withDeadline("get", this.artifactTimeouts.get, async (signal) => {
             const reqStart = performance.now()
             const response = await this.transport.fetch(`${this.endpoint}/cas/${digest}`, {
@@ -2212,11 +2216,24 @@ class RemoteStore {
             }
             this.economics.recordBlobDownload(ttfbMs, bodyMs, bytes.byteLength)
             const verifyStart = this.telemetry.enabled ? performance.now() : 0
-            const write = OutputCas.writeBlob(cas, digest, bytes, signal)
+            // Count the backing allocation, not just a slice of a larger response.
+            // If all eight writer slots are taken, keep the normal permits.
+            let handedOff = false
+            const write = OutputCas.writeBlob(cas, digest, bytes, signal, undefined, () => {
+              if (
+                releaseWork && bytes.buffer.byteLength <= 64 * 1024 && this.publishingSmall < remoteTransferConcurrency
+              ) {
+                this.publishingSmall++
+                handedOff = true
+                releaseTransfer()
+                releaseWork()
+              }
+            })
             this.blobWrites.set(groupSignal, write)
             try {
               await write
             } finally {
+              if (handedOff) this.publishingSmall--
               this.blobWrites.delete(groupSignal)
             }
             if (this.telemetry.enabled) {

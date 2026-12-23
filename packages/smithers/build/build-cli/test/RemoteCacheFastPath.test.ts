@@ -14,7 +14,7 @@ import * as Http from "node:http"
 import * as Os from "node:os"
 import * as NodePath from "node:path"
 import { gzipSync } from "node:zlib"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   type CachedResult,
   type CacheStore,
@@ -280,6 +280,75 @@ describe("endpoint-scoped transport pooling and fast concurrency slow-start", ()
     limiter.admitted()
     expect(limiter.capacity()).toBe(5)
   })
+
+  it("returns a handed-off permit exactly once even when the publisher fails", async () => {
+    const limit = makeFastAdaptiveLimiter(1)
+    const flush = gate()
+    const second = gate()
+    const started: Array<number> = []
+    const publisher = limit(async (release) => {
+      started.push(1)
+      release()
+      release()
+      await flush.opened
+      throw new Error("sync failed")
+    })
+    const next = limit(async () => {
+      started.push(2)
+      await second.opened
+    })
+    const last = limit(async () => {
+      started.push(3)
+    })
+    try {
+      expect(started).toEqual([1, 2])
+      flush.open()
+      await expect(publisher).rejects.toThrow("sync failed")
+      expect(started).toEqual([1, 2])
+    } finally {
+      flush.open()
+      second.open()
+      await Promise.allSettled([publisher, next, last])
+    }
+    expect(started).toEqual([1, 2, 3])
+  })
+
+  it("overlaps bounded small-file publication with GETs but waits for durable files before a hit", async () => {
+    const root = await workspace()
+    const { cache } = await open(root)
+    const blobs = Array.from({ length: 24 }, (_, i) => Buffer.from(`pipeline-${i}`))
+    remoteEntry(buildResult("pipeline", blobs.map(digestOf)), blobs)
+
+    // Hold real file syncs rather than assuming a particular disk speed.
+    const sample = await Fs.open(NodePath.join(root, "probe"), "w")
+    const prototype: Fs.FileHandle = Object.getPrototypeOf(sample)
+    await sample.close()
+    const original = prototype.sync
+    const flush = gate()
+    let waiting = 0, peak = 0, settled = false
+    const spy = vi.spyOn(prototype, "sync").mockImplementation(async function(this: Fs.FileHandle) {
+      waiting++
+      peak = Math.max(peak, waiting)
+      await flush.opened
+      waiting--
+      return original.call(this)
+    })
+    const hit = cache.get("pipeline").finally(() => {
+      settled = true
+    })
+    try {
+      await until(() => waiting > remoteTransferConcurrency)
+      expect(settled).toBe(false)
+      await expect(Fs.stat(casPath(root, digestOf(blobs[0]!)))).rejects.toMatchObject({ code: "ENOENT" })
+    } finally {
+      flush.open()
+      spy.mockRestore()
+      await hit
+    }
+    expect(peak).toBeLessThanOrEqual(2 * remoteTransferConcurrency)
+    expect(await hit).toMatchObject({ key: "pipeline" })
+    for (const bytes of blobs) expect(await Fs.readFile(casPath(root, digestOf(bytes)))).toEqual(bytes)
+  }, 15_000)
 
   it("ramps up during a cold transfer and restores full concurrency for the first warm batch", async () => {
     const blobsA = Array.from({ length: 16 }, (_, i) => Buffer.from(`cold-batch-${i}-${"a".repeat(1024)}`))

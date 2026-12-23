@@ -220,11 +220,13 @@ export const writeBlob = async (
   digest: string,
   bytes: Uint8Array,
   signal?: AbortSignal,
-  rename = Fs.rename
+  rename = Fs.rename,
+  onVerified?: () => void
 ): Promise<void> => {
   if (!hex.test(digest) || bytes.byteLength > chunkBytes || hash(bytes) !== digest) {
     throw new CasArtifactInvalid({ message: "CAS artifact failed verification" })
   }
+  onVerified?.()
   await publishBlob(cas, digest, bytes.byteLength, (handle) => handle.writeFile(bytes), signal, rename)
 }
 
@@ -378,7 +380,7 @@ export const prepare = async (
  * @category models
  * @since 1.0.0
  */
-export type Limiter = <A>(run: () => Promise<A>, priority?: number) => Promise<A>
+export type Limiter = <A>(run: (release?: () => void) => Promise<A>, priority?: number) => Promise<A>
 
 /**
  * A {@link Limiter} whose admission follows the service's answers.
@@ -467,15 +469,15 @@ export const makeLimiter = (maximum: number, initial = maximum): AdaptiveLimiter
 const visitAll = async <T>(
   items: Iterable<T>,
   limit: Limiter,
-  visit: (item: T) => Promise<boolean>
+  visit: (item: T, release?: () => void) => Promise<boolean>
 ): Promise<boolean> => {
   let ok = true
   let failure: { readonly cause: unknown } | undefined
   await Promise.all([...items].map((item) =>
-    limit(async () => {
+    limit(async (release) => {
       if (!ok || failure !== undefined) return
       try {
-        if (!await visit(item)) ok = false
+        if (!await visit(item, release)) ok = false
       } catch (cause) {
         failure ??= { cause }
       }
@@ -497,7 +499,9 @@ const visitAll = async <T>(
  * `limit` bounds every fetch, local verification, and assembly. Share one
  * limiter across concurrent hydrations to bound the whole process: each unit
  * holds at most one 16 MiB artifact in memory. The default runs one unit at a
- * time. The first missing artifact stops the work that has not started.
+ * time. A direct file fetch may release its permit after verification if a
+ * separate bounded writer takes over. Publication must still finish before
+ * the fetch resolves. The first missing artifact stops work not yet started.
  *
  * @category artifacts
  * @since 1.0.0
@@ -505,7 +509,11 @@ const visitAll = async <T>(
 export const hydrate = async (
   cas: string,
   output: unknown,
-  fetchBlob: (digest: string, missingCount: number) => Promise<boolean | { readonly verifiedBytes: number }>,
+  fetchBlob: (
+    digest: string,
+    missingCount: number,
+    release?: () => void
+  ) => Promise<boolean | { readonly verifiedBytes: number }>,
   limit: Limiter = makeLimiter(1),
   options: { readonly emptyAtStart?: boolean } = {}
 ): Promise<boolean> => {
@@ -530,11 +538,11 @@ export const hydrate = async (
   const budget = makeOutputBudget()
   const missing = [...files.values()].filter((file) => !complete.has(file.digest))
   for (const file of missing) budget.reference(file.index ?? file.digest)
-  const fetchedDirect = await visitAll(missing, limit, async (file) => {
+  const fetchedDirect = await visitAll(missing, limit, async (file, release) => {
     if (file.index !== undefined) {
       return await hasFile(cas, file.index) || (await fetchBlob(file.index, missing.length)) !== false
     }
-    const result = await fetchBlob(file.digest, missing.length)
+    const result = await fetchBlob(file.digest, missing.length, release)
     if (typeof result === "boolean") return result
     // The downloader already hashed and published these bytes. Account them
     // under the same permit and leave only local files and indexes to inspect.
