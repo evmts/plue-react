@@ -16,7 +16,18 @@ import { isAbsolute } from "node:path"
  */
 export const socketRoot = { directory: "/private/tmp", prefix: "smithers-ci-replay-" }
 const short = "sci-"
-const budget = Buffer.byteLength(socketRoot.directory + socketRoot.prefix)
+const maxVolumeBytes = Buffer.byteLength(socketRoot.directory + socketRoot.prefix) - Buffer.byteLength(short)
+
+/**
+ * Keep disk recovery instructions in sync with the planner socket limit.
+ * @throws {never}
+ * @category rendering
+ * @since 1.0.0
+ */
+export const scratchAdvice = (platform: NodeJS.Platform = process.platform): string =>
+  platform === "darwin"
+    ? `. On macOS use a writable folder under /Volumes/ whose resolved path is at most ${maxVolumeBytes} bytes`
+    : ""
 
 /**
  * A macOS planner socket fits under the original root. A short prefix lets a
@@ -34,7 +45,7 @@ export const macReplayRoot = (
   if (platform !== "darwin" || !isAbsolute(temp)) return socketRoot
   try {
     const directory = resolve(temp)
-    if (directory.startsWith("/Volumes/") && Buffer.byteLength(directory + short) <= budget) {
+    if (directory.startsWith("/Volumes/") && Buffer.byteLength(directory) <= maxVolumeBytes) {
       return { directory, prefix: short }
     }
   } catch {

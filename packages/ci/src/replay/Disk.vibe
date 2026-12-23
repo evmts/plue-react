@@ -13,6 +13,7 @@
 
 import type { Failure } from "../contract/Parts.vibe"
 import { gigabyte, heldUnder, sizeOf, type Space, spaceOf } from "./DiskSpace.ts"
+import { scratchAdvice } from "./ReplayRoot.ts"
 import { failure } from "./Summary.vibe"
 
 /**
@@ -106,7 +107,7 @@ export const stoppedLine = (folder: string, free: number, floor: number, held: n
   const [freeText, floorText] = apart(free, floor)
   const advice = machines >= machinesWorthJobs
     ? "Run it with fewer jobs at once (--jobs) or with more free space"
-    : `Free ${toFree(floor - free)} more on that disk, or set TMPDIR to a folder on a disk with more room`
+    : `Free ${toFree(floor - free)} more on that disk, or set TMPDIR to a folder on a disk with more room${scratchAdvice()}`
   return `the replay stopped before the disk filled: the disk that holds ${folder} has ${freeText} free, under the ` +
     `${floorText} a replay leaves free (5 GB, or 2% of the disk when that is more); the replay held ` +
     `${sizeOf(held)} there, ${sizeOf(machines)} of it in its jobs' machines. ${advice}`

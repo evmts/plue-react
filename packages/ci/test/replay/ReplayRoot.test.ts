@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { isPlannerLease, macReplayRoot } from "../../src/replay/ReplayRoot.ts"
+import { isPlannerLease, macReplayRoot, scratchAdvice } from "../../src/replay/ReplayRoot.ts"
 
 describe("the macOS replay directory", () => {
   const standard = { directory: "/private/tmp", prefix: "smithers-ci-replay-" }
@@ -16,6 +16,14 @@ describe("the macOS replay directory", () => {
     expect(macReplayRoot("darwin", "/tmp", () => {
       throw new Error("unavailable")
     })).toEqual(standard)
+  })
+
+  it("explains the mounted folder limit only where the short socket path is required", () => {
+    expect(scratchAdvice("darwin")).toBe(
+      ". On macOS use a writable folder under /Volumes/ whose resolved path is at most 27 bytes"
+    )
+    expect(scratchAdvice("linux")).toBe("")
+    expect(scratchAdvice("win32")).toBe("")
   })
 
   it("counts the resolved path in bytes, keeping the same room for socket names", () => {

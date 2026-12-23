@@ -120,8 +120,15 @@ const commitTwo = (root: string): void => {
   })
 }
 
-const stoppedHere =
+const standardStop =
   /^the replay stopped before the disk filled: the disk that holds \S+ has (\S+) GB free, under the (\S+) GB a replay leaves free \(5 GB, or 2% of the disk when that is more\); the replay held (\S+) GB there, (\S+) GB of it in its jobs' machines\. (Run it with fewer jobs at once \(--jobs\) or with more free space|Free \S+ GB more on that disk, or set TMPDIR to a folder on a disk with more room)$/
+
+const stoppedHere = process.platform === "darwin"
+  ? new RegExp(standardStop.source.replace(
+    "more room",
+    "more room\\. On macOS use a writable folder under /Volumes/ whose resolved path is at most 27 bytes"
+  ))
+  : standardStop
 
 describe("a replay on a disk its jobs would fill", () => {
   it("starts a job only once what the jobs before it left is gone, and says the most it held", async () => {

@@ -321,7 +321,10 @@ describe("a watch of the disk", () => {
     expect(stoppedLine("/replay", gb(4.97), gb(5), gb(0), gb(0))).toBe(
       "the replay stopped before the disk filled: the disk that holds /replay has 4.9 GB free, under the 5.0 GB a " +
         "replay leaves free (5 GB, or 2% of the disk when that is more); the replay held 0 GB there, 0 GB of it in " +
-        "its jobs' machines. Free 0.1 GB more on that disk, or set TMPDIR to a folder on a disk with more room"
+        "its jobs' machines. Free 0.1 GB more on that disk, or set TMPDIR to a folder on a disk with more room" +
+        (process.platform === "darwin"
+          ? ". On macOS use a writable folder under /Volumes/ whose resolved path is at most 27 bytes"
+          : "")
     )
     expect(stoppedLine("/replay", gb(4.99999), gb(5), gb(0), gb(0))).toContain("has 4.9 GB free, under the 5.0 GB")
     // A floor of 2% of a large disk is said in whole gigabytes, and so is a large shortfall.
