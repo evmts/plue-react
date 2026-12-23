@@ -232,9 +232,12 @@ q() {
  * refuses a directory or a dangling link, follows an existing link to its
  * file, and creates missing parents; it leaves the destination in `$d` and
  * the file whose metadata the write keeps (the destination, or FROM) in
- * `$f`. `l I LOCK` takes the cooperative lock directory LOCK with an
- * exclusive `mkdir`, leaving it in `$h`, and reports `#I` when another writer
- * holds it; a stale lock is never stolen. A refused `mkdir` whose LOCK is
+ * `$f`. `l I LOCK` takes the cooperative lock LOCK by creating a symbolic link
+ * there, leaving it in `$h`, and reports `#I` when another writer holds it; a
+ * stale lock is never stolen. `ln -s -T` refuses any existing entry, as the
+ * ordinary path's `mkdir` refuses the link. The `mkdir` utility is not used
+ * here: one that checks for the directory before creating it can report
+ * success when a rival creates it in between. A refused `ln` whose LOCK is
  * gone when it is checked, released by its holder in between, is tried
  * again, three times in all. `s I DEST META SIZE [OFFSET]`
  * stages write I: it copies SIZE bytes of standard input into a fresh
@@ -269,7 +272,7 @@ w() {
 }
 l() {
   lt=0
-  until e=$(mkdir -m 700 -- "$2" 2>&1); do
+  until e=$(ln -s -T -- .smithers-held "$2" 2>&1); do
     if [ -e "$2" ] || [ -L "$2" ]; then printf '#%s\\n' "$1"; exit 20; fi
     lt=$((lt + 1)); [ "$lt" -lt 3 ] || { printf '%s\\n' "$e" >&2; k "$1" lock; }
   done
@@ -358,7 +361,7 @@ export const commitScript = (
   return [
     commitFunctions,
     `A=; trap 'for y in "$t" "$A"${staged}; do [ -z "$y" ] || rm -f -- "$y"; done; ` +
-    `for y in "$h"${taken}; do [ -z "$y" ] || rm -rf -- "$y"; done' EXIT`,
+    `for y in "$h"${taken}; do [ -z "$y" ] || rm -f -- "$y"; done' EXIT`,
     ...compare,
     ...changes.flatMap(({ path, size }, index) => size === undefined ? [`r ${index} ${quote(path)}`] : []),
     ...writes.map((index) =>

@@ -175,9 +175,9 @@ export interface Committed {
  * `snapshot` answers one {@link Snapshot} per path, in order, reading the
  * paths in `read`. `commit` first compares every change's version with what
  * is there now and refuses the batch, changing nothing, if any differs. It
- * then creates missing parents, takes every change's `lock` with an
- * exclusive `mkdir` (refusing the batch if one is held, and never stealing
- * a stale one), stages each write in a temporary file beside its destination,
+ * then creates missing parents, takes every change's `lock` by exclusively
+ * creating an entry that an ordinary `mkdir` refuses. It never steals a stale
+ * lock. It stages each write in a temporary file beside its destination,
  * giving it the mode and owner of the file it replaces (or of `metadataFrom`),
  * compares every version again, and finally renames each write over its
  * destination and removes each removal, in order, releasing its locks

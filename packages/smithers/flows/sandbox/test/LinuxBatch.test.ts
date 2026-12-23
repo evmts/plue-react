@@ -181,7 +181,7 @@ describe("commit", () => {
       const body = lines.slice(lines.findIndex((line) => line.startsWith("A=; trap 'for y")))
       expect(body).toEqual([
         `A=; trap 'for y in "$t" "$A" "$t0" "$t2"; do [ -z "$y" ] || rm -f -- "$y"; done; ` +
-        `for y in "$h" "$h0" "$h1"; do [ -z "$y" ] || rm -rf -- "$y"; done' EXIT`,
+        `for y in "$h" "$h0" "$h1"; do [ -z "$y" ] || rm -f -- "$y"; done' EXIT`,
         "x 0 /work/a.txt 'v a.txt'",
         "x 1 /work/gone.txt 'v gone.txt'",
         "x 2 /work/new/b.txt 'v new/b.txt'",

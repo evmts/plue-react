@@ -437,23 +437,70 @@ describe.skipIf(!linuxUserland)("the std file flows on a real Linux userland", (
       }
     }))
 
-  it.live("takes a lock its holder released between the refused mkdir and the check", () =>
+  it.live("refuses a held lock on a guest whose mkdir reports success for a directory a rival just made", () =>
+    Effect.gen(function*() {
+      const workdir = tree("false-mkdir")
+      const target = join(workdir, "src", "a.py")
+      const directory = join(root, "false-mkdir-bin")
+      mkdirSync(directory)
+      const mkdir = spawnSync("sh", ["-c", "command -v mkdir"], { encoding: "utf8" }).stdout.trim()
+      // A mkdir that checks, creates, and forgives EEXIST for a directory: this
+      // is what it answers when the rival's mkdir lands after its check.
+      writeFileSync(
+        join(directory, "mkdir"),
+        `#!/bin/sh\nfor last in "$@"; do :; done\n` +
+          `case "$last" in *.lock) [ ! -d "$last" ] || exit 0 ;; esac\nexec '${mkdir}' "$@"\n`
+      )
+      chmodSync(join(directory, "mkdir"), 0o755)
+      const env = [`PATH=${directory}:${process.env["PATH"]}`]
+      const edit = Edit.run({ path: "src/a.py", oldString: "alpha", newString: "omega" })
+      const { env: paused, gate, started } = shims("false-mkdir-holder")
+      const holder = yield* Effect.forkChild(
+        real(workdir, Edit.run({ path: "src/a.py", oldString: "beta = 2", newString: "beta = 3" }), undefined, {
+          env: paused
+        })
+      )
+      yield* until(() => existsSync(started))
+      const [lock] = leftovers(join(workdir, "src")).filter((name) => name.endsWith(".lock"))
+      expect(lock).toBeDefined()
+      const refusal = {
+        _tag: "Failure",
+        failure: { code: "no_match", path: "src/a.py", message: expect.stringContaining(`${lock} is held`) }
+      }
+      try {
+        expect((yield* real(workdir, edit, undefined, { env })).result).toMatchObject(refusal)
+        expect(readFileSync(target, "utf8")).toBe("alpha = 1\nbeta = 2\n")
+      } finally {
+        writeFileSync(gate, "")
+      }
+      expect((yield* Fiber.join(holder)).result._tag).toBe("Success")
+      expect(readFileSync(target, "utf8")).toBe("alpha = 1\nbeta = 3\n")
+      expect(leftovers(join(workdir, "src"))).toEqual([])
+      // The ordinary path's lock is a directory; it is refused, and kept, too.
+      mkdirSync(join(workdir, "src", lock!))
+      expect((yield* real(workdir, edit, undefined, { env })).result).toMatchObject(refusal)
+      expect(readFileSync(target, "utf8")).toBe("alpha = 1\nbeta = 3\n")
+      expect(leftovers(join(workdir, "src"))).toEqual([lock])
+      expect(readdirSync(join(workdir, "src", lock!))).toEqual([])
+    }))
+
+  it.live("takes a lock its holder released between the refused ln and the check", () =>
     Effect.gen(function*() {
       const workdir = tree("released")
       const directory = join(root, "released-bin")
       const refused = join(directory, "refused")
       mkdirSync(directory)
-      const mkdir = spawnSync("sh", ["-c", "command -v mkdir"], { encoding: "utf8" }).stdout.trim()
-      // The first lock mkdir is refused as a held lock's is, and no lock is
+      const ln = spawnSync("sh", ["-c", "command -v ln"], { encoding: "utf8" }).stdout.trim()
+      // The first lock ln is refused as a held lock's is, and no lock is
       // there when the script looks: its holder released it in between.
       writeFileSync(
-        join(directory, "mkdir"),
+        join(directory, "ln"),
         `#!/bin/sh\ncase "$*" in *.lock*) if [ ! -e '${refused}' ]; then : > '${refused}'; ` +
           `for last in "$@"; do :; done; ` +
-          `printf "mkdir: cannot create directory '%s': File exists\\n" "$last" >&2; exit 1; fi ;; esac\n` +
-          `exec '${mkdir}' "$@"\n`
+          `printf "ln: failed to create symbolic link '%s': File exists\\n" "$last" >&2; exit 1; fi ;; esac\n` +
+          `exec '${ln}' "$@"\n`
       )
-      chmodSync(join(directory, "mkdir"), 0o755)
+      chmodSync(join(directory, "ln"), 0o755)
       const edit = Edit.run({ path: "src/a.py", oldString: "beta = 2", newString: "beta = 3" })
       const { result } = yield* real(workdir, edit, undefined, { env: [`PATH=${directory}:${process.env["PATH"]}`] })
       expect(existsSync(refused)).toBe(true)
