@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-657 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+660 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -262,6 +262,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **flows:** reuse declared library builds across artifact checks ([5dc41fe992](https://github.com/smithersai/smithers/commit/5dc41fe9923dc9cea98cede8e3a2ffc36799c857))
 - **targets:** run independent TUI test files in isolated Bun workers ([0498808406](https://github.com/smithersai/smithers/commit/0498808406bfb1cdeb030a019a5f9b0c8a41a0c8))
 - **tui:** handle help and invalid arguments before loading the agent ([b16557122f](https://github.com/smithersai/smithers/commit/b16557122f081a8e072c233b6d634fd0b71ec678))
 - **targets:** reuse compiled pinned plugins across dprint checks ([14ce1d1f7b](https://github.com/smithersai/smithers/commit/14ce1d1f7b36886d6bd8b8aff6ecaf6fc4ad0d4a))
@@ -336,6 +337,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📝 Documentation
 
+- **build-cli:** register the Linux recorder capability test and both required outcomes ([8c3b856590](https://github.com/smithersai/smithers/commit/8c3b856590aacdfb0584375b60bbedd1efd9ce81))
 - **work:** record Flows preflight results and pending release ([b721f9d665](https://github.com/smithersai/smithers/commit/b721f9d6657d556857a14da9fdcd1ade4a507d5a))
 - **work:** record UI bug bash fixes, checks and live build differences ([15ccc82f65](https://github.com/smithersai/smithers/commit/15ccc82f65d630c07ffd8145d18bedfc5a2798fb))
 - **flows:** explain manual creation and dry run outcomes ([e80d9438cd](https://github.com/smithersai/smithers/commit/e80d9438cda5e744143298a8d5bc08beb67a2537))
@@ -371,6 +373,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(testing):** cover a missing Windows system directory in the measured worker ([59cb7e7786](https://github.com/smithersai/smithers/commit/59cb7e7786dc7344aaa8ab6c1997b911acb16fd8))
 - **test(tui):** compress recorded delays in the print approval check ([1f08c5c435](https://github.com/smithersai/smithers/commit/1f08c5c435a12334cf7d9fa2d3f4aafdb9e73257))
 - **test(smithers):** wait for the terminal child PID before testing cancellation ([e09ecd5ad3](https://github.com/smithersai/smithers/commit/e09ecd5ad3e2ee9d9aff9cdc33c94760c2410860))
 - **test(build-cli):** verify Linux receipt success and explicit permission refusals ([ba40451a51](https://github.com/smithersai/smithers/commit/ba40451a51fb669eacac5ecac509ab66759a2012))
