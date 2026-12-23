@@ -5,10 +5,29 @@ import { dirname, join } from "node:path"
 import { tmpdir } from "node:os"
 import { fileURLToPath } from "node:url"
 import { randomUUID } from "node:crypto"
-import { prepare, verifyArtifacts, verifyManifest } from "./manifest.mjs"
+import { prepare, sourceFilter, verifyArtifacts, verifyManifest } from "./manifest.mjs"
 import { digest } from "./instrument.mjs"
 import { atomicJSON, collect, directories, receipt } from "./receipts.mjs"
 import { runCoverage } from "./run.mjs"
+
+it("matches Bun's Windows module paths against only the declared source files", () => {
+  const filter = sourceFilter(["D:\\project (copy)\\src\\a+b.ts", "D:\\project (copy)\\view.tsx"], "\\")
+  for (const path of ["D:\\project (copy)\\src\\a+b.ts", "D:/project (copy)/src/a+b.ts",
+    "D:\\project (copy)/src/a+b.ts", "D:/project (copy)/view.tsx"]) {
+    assert.ok(filter.test(path), path)
+  }
+  for (const path of ["D:/project copy/src/ab.ts", "D:/project (copy)/src/aab.ts",
+    "D:/project (copy)/viewXtsx", "D:/project (copy)/view.tsx.bak", "D:/project (copy)/undeclared.ts",
+    "C:/project (copy)/view.tsx"]) {
+    assert.ok(!filter.test(path), path)
+  }
+})
+
+it("keeps literal backslashes distinct from POSIX directory separators", () => {
+  const filter = sourceFilter(["/workspace/a\\b.ts"], "/")
+  assert.ok(filter.test("/workspace/a\\b.ts"))
+  assert.ok(!filter.test("/workspace/a/b.ts"))
+})
 
 const here = dirname(fileURLToPath(import.meta.url))
 const roster = ["source.ts", "entry.ts", "view.tsx", "types.d.ts"]

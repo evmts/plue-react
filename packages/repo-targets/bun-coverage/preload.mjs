@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto"
 import { readFileSync, realpathSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { observeChildren } from "./children.mjs"
-import { verifyArtifacts } from "./manifest.mjs"
+import { sourceFilter, verifyArtifacts } from "./manifest.mjs"
 import { receipt } from "./receipts.mjs"
 
 const prefix = "SMITHERS_BUN_COVERAGE_"
@@ -28,8 +28,7 @@ const recordError = (error) => {
 globalThis.__coverage__ = prepared.zero
 let owningSourceLoaded = false
 plugin({ name: "smithers-owning-source-coverage", setup(builder) {
-  const escaped = [...prepared.codes.keys()].map((path) => path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-  builder.onLoad({ filter: new RegExp(`^(?:${escaped.join("|")})$`) }, ({ path }) => {
+  builder.onLoad({ filter: sourceFilter(prepared.codes.keys()) }, ({ path }) => {
     const compiled = prepared.codes.get(realpathSync(path))
     if (!compiled) throw new Error(`JavaScript source missing from owning roster: ${path}`)
     if (!owningSourceLoaded) {

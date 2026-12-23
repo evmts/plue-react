@@ -3,6 +3,16 @@ import { readFileSync, realpathSync } from "node:fs"
 import { isAbsolute, relative, resolve, sep } from "node:path"
 import { digest, instrument, mapDigest, options, versions } from "./instrument.mjs"
 
+// Bun can hand the loader a slash-normalized Windows path even though the
+// manifest uses native separators. Only separators are interchangeable.
+// The loader still resolves the real path and requires an exact roster hit.
+export function sourceFilter(files, separator = sep) {
+  const escape = (part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  const patterns = [...files].map((path) =>
+    separator === "\\" ? path.split("\\").map(escape).join("[/\\\\]") : escape(path))
+  return new RegExp(`^(?:${patterns.join("|")})$`)
+}
+
 function ownerPath(root, path) {
   assert.ok(typeof path === "string" && !isAbsolute(path), "Source paths must be relative to the owning root")
   const absolute = resolve(root, path)
