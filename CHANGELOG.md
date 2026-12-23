@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-652 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+654 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -369,6 +369,8 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(smithers):** wait for the terminal child PID before testing cancellation ([e09ecd5ad3](https://github.com/smithersai/smithers/commit/e09ecd5ad3e2ee9d9aff9cdc33c94760c2410860))
+- **test(build-cli):** verify Linux receipt success and explicit permission refusals ([ba40451a51](https://github.com/smithersai/smithers/commit/ba40451a51fb669eacac5ecac509ab66759a2012))
 - **test(code-storage):** measure growth in batches on coarse CPU clocks ([9c6c8c6371](https://github.com/smithersai/smithers/commit/9c6c8c6371f58df30de7ef490236ee3aaab6e3cd))
 - **test(build):** exercise file metadata and path lookup across Windows and Unix ([2436f2e815](https://github.com/smithersai/smithers/commit/2436f2e815534f2374806c7e226fbba0ad37590f))
 - **style(views):** format the workspace homepage example ([b1479e0962](https://github.com/smithersai/smithers/commit/b1479e09628875d63deae9e04f47794eb0971a8a))
