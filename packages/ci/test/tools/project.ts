@@ -11,7 +11,7 @@ import { createRequire } from "node:module"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { hostRunner } from "../cli/repo.ts"
+import { hostRunner, reusingCompiledCode } from "../cli/repo.ts"
 
 /** The `packages/ci` directory. */
 export const packageRoot = fileURLToPath(new URL("../..", import.meta.url))
@@ -48,13 +48,19 @@ export interface Ran {
 }
 
 /** The environment a tool starts in: this process's, without what the test runner set for itself. */
-const environment = (extra: Readonly<Record<string, string>>): Record<string, string | undefined> => {
+const environment = (
+  extra: Readonly<Record<string, string>>,
+  script?: string
+): Record<string, string | undefined> => {
   const kept = Object.fromEntries(
     Object.entries(process.env).filter(([name]) =>
       !name.startsWith("VITEST") && name !== "NODE_V8_COVERAGE" && name !== "NODE_OPTIONS"
     )
   )
-  return { ...kept, CI: "1", NO_COLOR: "1", FORCE_COLOR: "0", ...extra }
+  // Only the CLI reuses toolCaches. Leave project tools and measured children alone,
+  // and apply explicit overrides last so a case can still disable compilation reuse.
+  const base = script === program && extra["NODE_V8_COVERAGE"] === undefined ? reusingCompiledCode(kept) : kept
+  return { ...base, CI: "1", NO_COLOR: "1", FORCE_COLOR: "0", ...extra }
 }
 
 /** Runs a Node script, or with `node` itself when `script` is `undefined`, in `cwd`. */
@@ -67,7 +73,7 @@ export const node = (
   const result = spawnSync(process.execPath, script === undefined ? [...args] : [script, ...args], {
     cwd,
     encoding: "utf8",
-    env: environment(extra),
+    env: environment(extra, script),
     maxBuffer: 64 * 1024 * 1024
   })
   return { status: result.status, output: `${result.stdout}${result.stderr}`, stdout: result.stdout }

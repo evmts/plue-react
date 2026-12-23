@@ -14,7 +14,7 @@ import { spawnSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { afterAll, describe, expect, it } from "vitest"
+import { afterAll, describe, expect, it, vi } from "vitest"
 import { ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { stateDirectory, workflowPath, workspacePath } from "../../src/generate/Render.ts"
 import { hostRunner, reusingCompiledCode } from "../cli/repo.ts"
@@ -35,6 +35,29 @@ const temporary = (): string => {
 afterAll(() => {
   removeProjects()
   for (const directory of scratch.splice(0)) rmSync(directory, { recursive: true, force: true })
+})
+
+it("keeps compiled CLI code outside the checkout without changing coverage or tool settings", () => {
+  const root = temporary()
+  const cache = temporary()
+  const probe = "process.stdout.write(JSON.stringify(require('node:module').getCompileCacheDir() ?? null))"
+  vi.stubEnv("NODE_COMPILE_CACHE", cache)
+  vi.stubEnv("NODE_DISABLE_COMPILE_CACHE", "1")
+  try {
+    const launch = (extra: Readonly<Record<string, string>>) => {
+      const result = node(root, program, ["--version"], extra)
+      expect(result.status, result.output).toBe(0)
+      return readdirSync(cache, { recursive: true, withFileTypes: true }).some((entry) => entry.isFile())
+    }
+    expect(launch({ NODE_DISABLE_COMPILE_CACHE: "1" })).toBe(false)
+    expect(launch({ NODE_V8_COVERAGE: temporary() })).toBe(false)
+    expect(launch({})).toBe(true)
+    expect(node(root, undefined, ["-e", probe]).stdout).toBe("null")
+    expect(process.env["NODE_DISABLE_COMPILE_CACHE"]).toBe("1")
+    expect(readdirSync(root)).toEqual([])
+  } finally {
+    vi.unstubAllEnvs()
+  }
 })
 
 /**
