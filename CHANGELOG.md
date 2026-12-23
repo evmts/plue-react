@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-612 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+614 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -338,6 +338,8 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(engine-store):** reap Windows child trees and hold the restart lease during recovery checks ([6c61e11200](https://github.com/smithersai/smithers/commit/6c61e11200b054161f1b817b7dc58655ad3c9a1e))
+- **ci:** keep per-backend timings and failing case positions in the database log tail ([8cea11045d](https://github.com/smithersai/smithers/commit/8cea11045d563a22c9d71695c4b274f1b78957e6))
 - **ci:** record reviewed declaration changes for cache restores, file locking and replay ([e10c709dc3](https://github.com/smithersai/smithers/commit/e10c709dc3355aadc52340daf5466c0952c67b26))
 - **test(testing):** use host paths for CLI and recording integration checks ([a9c600cb7e](https://github.com/smithersai/smithers/commit/a9c600cb7e8b72b52601e1bfb7001dc9cf34dcaf))
 - **ci:** retain replay root module documentation in declarations ([5e1c442664](https://github.com/smithersai/smithers/commit/5e1c442664add90b8e379493d0f75f6be2ad9803))
