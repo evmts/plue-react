@@ -103,6 +103,23 @@ describe("ProcessTable.queryWindows", () => {
       .toBe("123 256\n")
   })
 
+  // Exercise the fallback in the instrumented worker too. On Windows the
+  // host normally sets SystemRoot and the isolated child has separate coverage.
+  it("uses the standard Windows directory when the runner omits SystemRoot", () => {
+    const previous = process.env.SystemRoot
+    try {
+      delete process.env.SystemRoot
+      const row = ProcessTable.queryWindows({ pid: 1, columns: ["pid"] }, (command, _args, options) => {
+        expect(command).toBe("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe")
+        expect(options.env).toEqual({ SystemRoot: "C:\\Windows", PATH: "C:\\Windows\\System32" })
+        return result("1")
+      })
+      expect(row).toBe("1")
+    } finally {
+      if (previous !== undefined) process.env.SystemRoot = previous
+    }
+  })
+
   const scriptFor = (query: ProcessTable.Query): string => {
     let script = ""
     ProcessTable.queryWindows(query, (_command, args) => {
