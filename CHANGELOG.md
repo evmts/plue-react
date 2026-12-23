@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-668 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+669 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -379,6 +379,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(ci):** pin the preload launcher and check the native Cargo executable ([4a73244910](https://github.com/smithersai/smithers/commit/4a73244910418bb61e7c6680d342d39cf53e6fc1))
 - **test(release):** record four reviewed internal declarations ([02db91d487](https://github.com/smithersai/smithers/commit/02db91d487ff6a650550dc47a370f305224d5008))
 - **test(build-cli):** preserve nested JSON in the agent fixture across shells ([4c83bd919d](https://github.com/smithersai/smithers/commit/4c83bd919d6985b2c7c214305683ad34bd119b48))
 - **test(testing):** cover a missing Windows system directory in the measured worker ([59cb7e7786](https://github.com/smithersai/smithers/commit/59cb7e7786dc7344aaa8ab6c1997b911acb16fd8))
