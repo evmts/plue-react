@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-632 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+634 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -103,6 +103,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **ci:** preserve inventory snapshots across root aliases and correct Windows fixtures ([c9cbdcb237](https://github.com/smithersai/smithers/commit/c9cbdcb237aec842e2b2702bcc5be3f1cb352259))
 - **sandbox:** claim a job once when concurrent directory creation reports success ([129a34ce0c](https://github.com/smithersai/smithers/commit/129a34ce0ce667f2e8ef2fcbc53156c295b44447))
 - **build-cli:** identify failed test files after a passing retry and document plan options ([612a0aaf6a](https://github.com/smithersai/smithers/commit/612a0aaf6aa0413ce2703fe00f5bc4321305c901))
 - **build-cli:** keep file dependencies when interrupted reads resume without a result ([f97f37388a](https://github.com/smithersai/smithers/commit/f97f37388aa2b6994a413936209184b419b1778c))
@@ -254,6 +255,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **ci:** reuse root ignore rules across plans with identical inputs ([7cfc4742f9](https://github.com/smithersai/smithers/commit/7cfc4742f93cf8e50db2ee52472c8766f9ecabb3))
 - **ci:** scope checkout compilation and parallelize independent replay cases ([6d132ae38b](https://github.com/smithersai/smithers/commit/6d132ae38b12b718d5dccf5e9977aac22817b8b6))
 - **cli:** share compiled modules with recovery test hosts before checkout teardown ([b85bcbe114](https://github.com/smithersai/smithers/commit/b85bcbe11458f8c2d09ab748b1223b3d5d2ba2c5))
 - **build-cli:** resolve fixed module lookups for incremental test selection ([644ad4d3dc](https://github.com/smithersai/smithers/commit/644ad4d3dce8ec835340f3974d54f08ff406a903))
