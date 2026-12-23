@@ -439,6 +439,12 @@ host's display map can appear. Keep provider logs and raw records out of
 the MCP response. Use `causes` for the aggregate counts, since a policy
 can prevent storage without adding a reason to the individual result.
 
+Use `failedShards` for a complete list of failing shards in the available
+receipts. Each entry has a zero-based `shard`, a failure `count` and up to
+four of its longest `examples`. Link to each failing shard, and show the
+number omitted when space runs out. The existing `failures` field still
+ranks the four longest failures across the entire attempt.
+
 Use `failedAttempts` to rank the four longest measured failed confinement
 attempts. Each entry gives the display name, zero-based shard and milliseconds
 spent inside the discarded attempt. Link to that shard's verified receipt.

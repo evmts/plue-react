@@ -23,6 +23,8 @@ const reasons = new Map([
  * time separately and count rows including source groups, never a test pass rate.
  * Failures and confinement retries each include up to four longest examples
  * with host-approved names and zero-based shard indices for evidence links.
+ * failedShards also keeps counts and four examples per failing shard so that
+ * a long failure on one runner cannot hide an entire failing shard.
  */
 export function workspaceResults(
   expected: number,
@@ -40,6 +42,7 @@ export function workspaceResults(
   type Sample = { name: string; ms: number; shard: number }
   const confinement: Array<Sample> = []
   const failures: Array<Sample> = []
+  const failedShards: Array<{ shard: number; count: number; examples: Array<Sample> }> = []
   const failedAttempts: Array<Sample> = []
   // Bound the examples during ingestion. Totals still include every row.
   const rank = (examples: Array<Sample>, sample: Sample) => {
@@ -71,6 +74,7 @@ export function workspaceResults(
     ) return undefined
     seen.add(index)
     const counts = { hit: 0, ran: 0, failed: 0, skipped: 0 }
+    const examples: Array<Sample> = []
     const local = new Set<string>()
     let retries = 0
     for (const row of report.results) {
@@ -90,7 +94,11 @@ export function workspaceResults(
       if (!slowest || row.durationMs > slowest.ms || (row.durationMs === slowest.ms && index < slowest.shard)) {
         slowest = { shard: index, ms: row.durationMs, name: displayName(row.label) }
       }
-      if (status === "failed") rank(failures, { name: displayName(row.label), ms: row.durationMs, shard: index })
+      if (status === "failed") {
+        const failure = { name: displayName(row.label), ms: row.durationMs, shard: index }
+        rank(failures, failure)
+        rank(examples, failure)
+      }
       // Aggregate policy counts cannot identify which targets actually retried.
       if (status === "ran" && reason === "confinement") {
         // Older runners recorded a whole target even for remembered failures.
@@ -125,6 +133,7 @@ export function workspaceResults(
       }
     }
     for (const [kind, count] of Object.entries(counts)) if (report.counts[kind] !== count) return undefined
+    if (counts.failed) failedShards.push({ shard: index, count: counts.failed, examples })
     if (report.ok && counts.failed > 0) return undefined
     if (!report.ok && counts.failed === 0 && counts.skipped === 0) return undefined
     if (report.parts !== undefined) {
@@ -218,6 +227,7 @@ export function workspaceResults(
     repeated,
     confinement,
     failedAttempts,
+    failedShards: failedShards.sort((a, b) => a.shard - b.shard),
     failures
   }
 }

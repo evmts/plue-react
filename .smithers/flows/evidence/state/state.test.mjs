@@ -1968,6 +1968,30 @@ test('only measured failed bodies contribute discarded time, never the fallback 
   assert.equal(read(), undefined)
 })
 
+test('failing shards retain bounded names and exact counts even outside the global four', () => {
+  const failed = (index, n) => ({
+    index, report: {
+      version: 1, shard: { index, count: 3 }, ok: false,
+      results: Array.from({ length: n }, (_, i) => ({
+        label: 'secret-' + i, status: 'failed', durationMs: i + 10 * index, error: 'runner text'
+      })),
+      counts: { ran: 0, hit: 0, failed: n, skipped: 0 }
+    }
+  })
+  const reports = [failed(2, 8), failed(0, 1)]
+  const names = new Map([['secret-0', 'Inventory'], ['secret-7', 'unsafe\nlabel']])
+  const result = workspaceResults(3, reports, names)
+  assert.equal(result.complete, false)
+  assert.equal(result.failed, 9)
+  assert.deepEqual(result.failures.map(f => f.ms), [27, 26, 25, 24])
+  assert.deepEqual(result.failedShards, [
+    { shard: 0, count: 1, examples: [{ shard: 0, ms: 0, name: 'Inventory' }] },
+    { shard: 2, count: 8, examples: result.failures }
+  ])
+  assert.deepEqual(workspaceResults(3, reports.reverse(), names).failedShards, result.failedShards)
+  assert.doesNotMatch(JSON.stringify(result), /secret|unsafe|runner text/)
+})
+
 test('multiple keys for one label are separate and the first run contributes time only', () => {
   const reports = [1, 2, 3, 4, 5].map((n, index) => ({
     index, report: {
