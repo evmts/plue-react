@@ -20,7 +20,11 @@ const standard = BuildAndCheckTypeScriptPackage({
     example: Input.file("examples/quickstart.vibe"),
     test: Input.file("test/quickstart.test.vibe")
   }],
+  // The calibration tests create and inspect real jj working copies.
+  testTools: [Smithers.Host.bin("jj")],
   testData: [
+    "package.json",
+    "test/fixtures/*Journals.json",
     // PackageConventions checks every shipped page. Calibration reads both committed JSON files.
     "README.md",
     "CHANGELOG.md",

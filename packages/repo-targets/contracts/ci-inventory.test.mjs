@@ -242,6 +242,8 @@ test("confined suites declare the fixtures, manifests and documentation their ca
   // These paths were denied in Linux CI, forcing a second run without a reusable result.
   const index = await packageIndex()
   const targets = new Map(index.targets().map(({ label, target }) => [label, target]))
+  const harness = Target.metadata(targets.get("//packages/smithers/agent/harness:test"))
+  assert.ok(harness.attrs.tools?.some(tool => tool.name === "jj"), "calibration starts jj in a real repository")
   for (const [name, ...files] of [
     ["smthrs-deprecation:test", "README.md", "docs/notice.md"],
     ["smithers/build:check", "PACKAGE.ts", "infra/PACKAGE.ts", "build-cli/SourceInputs.ts", "//packages/ci/PACKAGE.ts"],
@@ -253,9 +255,21 @@ test("confined suites declare the fixtures, manifests and documentation their ca
       "spec/lean/cas_cobuild/CasStore.lean", "//packages/ci/bin/smithers-ci.mjs"
     ],
     ["smithers/ui/views:test", "test/fixtures/vibelang-llms.txt"],
-    ["smithers/agent/harness:test", "README.md", "test/calibration/completionClaimCorpus.json"],
+    [
+      "smithers/agent/harness:test", "README.md", "package.json", "test/calibration/completionClaimCorpus.json",
+      "test/fixtures/completionJournals.json", "test/fixtures/narrowingJournals.json", "test/fixtures/r97Journals.json",
+      "test/fixtures/wave10Journals.json"
+    ],
+    [
+      "smithers/flows/sandbox:test", "docs/limits.md", "eslint.config.js", "//eslint.invariants.js",
+      "//eslint.jsdoc.js", "test/fixtures/retained-job-child.mjs", "//packages/testing/src/ProcessTable.ts"
+    ],
+    ["smithers/flows/run-store:test", "test/fixtures/artifact-esm.mjs", "test/fixtures/artifact-cjs.cjs"],
     ["smithers/agent/registry:test", "docs/api.md"],
-    ["smithers/agent/std:test", "test/fixtures/webfetch/article.html", "test/fixtures/websearch/exa-success.json"],
+    [
+      "smithers/agent/std:test", "test/fixtures/webfetch/article.html", "test/fixtures/websearch/exa-success.json",
+      "//packages/smithers/flows/test/SpawnSpecifiers.ts"
+    ],
     ["smithers/flows/plan-store:test", "//packages/smithers/flows/core/package.json"],
     ["smithers/flows/sync:test", "//.node-version"],
     ["smithers/flows/flow:test", "docs/concepts/suspension-and-replay.md"],

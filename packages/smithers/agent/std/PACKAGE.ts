@@ -28,7 +28,9 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildA
     "docs/guides/pin-a-checkpoint.md",
     "docs/guides/run-the-test-suite.md",
     "test/fixtures/webfetch/article.html",
-    "test/fixtures/websearch/exa-success.json"
+    "test/fixtures/websearch/exa-success.json",
+    // ExecContainment shares its source scanner with the repository-wide gate.
+    Smithers.file("//packages/smithers/flows/test/SpawnSpecifiers.ts")
   ],
   reads: [...Object.values(workspaceSources)],
   cwd,

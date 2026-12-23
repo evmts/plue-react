@@ -16,6 +16,15 @@ const workspaceSources = WorkspaceSources({ cwd })
 const { bench, bunTest, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
   reads: Object.values(workspaceSources),
   testTools: [Smithers.Host.bin("jj")],
+  testData: [
+    "docs/limits.md",
+    "test/fixtures/retained-job-child.mjs",
+    Smithers.file("//packages/testing/src/ProcessTable.ts"),
+    // CoverageConfig loads the actual flat config and its shared rules.
+    "eslint.config.js",
+    Smithers.file("//eslint.invariants.js"),
+    Smithers.file("//eslint.jsdoc.js")
+  ],
   sources: Smithers.glob("{src,examples}/**/*.{ts,vibe}"),
   examples: [{
     page: Smithers.file("docs/quickstart.md"),
