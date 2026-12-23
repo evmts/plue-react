@@ -211,19 +211,23 @@ describe("captureOutDir records only links that decodeManifest restores", () => 
     await Fs.mkdir(NodePath.join(root, "dist", "lib"), { recursive: true })
     await Fs.mkdir(NodePath.join(root, "dist", "bin"), { recursive: true })
     await Fs.writeFile(NodePath.join(root, "dist", "lib", "tool.js"), "tool")
+    // Manifest entry paths use "/", but a link stores the exact text the
+    // host returns. Node writes backslashes for a relative link on Windows.
+    const target = NodePath.join("..", "lib", "tool.js")
     await Fs.symlink("../lib/tool.js", NodePath.join(root, "dist", "bin", "tool"))
+    expect(await Fs.readlink(NodePath.join(root, "dist", "bin", "tool"))).toBe(target)
     const captured = await PackageTree.captureOutDir(root, ".flows", "dist")
     // The cache stores the manifest as JSON and reads it back as untrusted input.
     const decoded = PackageTree.decodeManifest(JSON.parse(JSON.stringify(captured)))
     expect(decoded).toEqual(captured)
     if (decoded === undefined) throw new Error("the captured manifest did not decode")
     expect(decoded.entries.map((entry) => [entry.path, entry.kind, entry.target])).toEqual([
-      ["bin/tool", "link", "../lib/tool.js"],
+      ["bin/tool", "link", target],
       ["lib/tool.js", "file", ""]
     ])
     await Fs.rm(NodePath.join(root, "dist"), { recursive: true })
     await PackageTree.materializeManifest(root, ".flows", decoded)
-    expect(await Fs.readlink(NodePath.join(root, "dist", "bin", "tool"))).toBe("../lib/tool.js")
+    expect(await Fs.readlink(NodePath.join(root, "dist", "bin", "tool"))).toBe(target)
     expect(await Fs.readFile(NodePath.join(root, "dist", "bin", "tool"), "utf8")).toBe("tool")
     expect(await PackageTree.treeMatchesManifest(root, decoded)).toBeUndefined()
   })
@@ -231,12 +235,13 @@ describe("captureOutDir records only links that decodeManifest restores", () => 
   it("refuses a link whose target climbs above the outDir, naming the link", async () => {
     await Fs.mkdir(NodePath.join(root, "dist", "bin"), { recursive: true })
     await Fs.writeFile(NodePath.join(root, "secret.txt"), "host bytes")
+    const target = NodePath.join("..", "..", "secret.txt")
     await Fs.symlink("../../secret.txt", NodePath.join(root, "dist", "bin", "leak"))
     await expect(PackageTree.captureOutDir(root, ".flows", "dist")).rejects.toMatchObject({
       _tag: "smithers-build/OutDirLinkError",
       link: "bin/leak",
-      target: "../../secret.txt",
-      message: "declared outDir dist holds a symlink whose target leaves it: bin/leak -> ../../secret.txt"
+      target,
+      message: `declared outDir dist holds a symlink whose target leaves it: bin/leak -> ${target}`
     })
   })
 
