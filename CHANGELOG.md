@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-634 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+635 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -355,6 +355,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(jj):** run repository lock assertions through a native cross-platform child ([c980ca9e75](https://github.com/smithersai/smithers/commit/c980ca9e75e63dce3c61fcaa984cc4318e1a93cf))
 - **test(testing):** decode real frame metadata even when a media launcher drops stdout ([dc9cba38bc](https://github.com/smithersai/smithers/commit/dc9cba38bcc5326e088652ac8752a96a098c5a4a))
 - **test(ci):** run portable fixtures on the local host and isolate shell homes ([d0de1df4d2](https://github.com/smithersai/smithers/commit/d0de1df4d240a99c73c6462baaa1a0f9ed263a7a))
 - **ci:** synchronize the target index with Flow and Jujutsu guide inputs ([9650e0d539](https://github.com/smithersai/smithers/commit/9650e0d5394ccdb746e34c5be1aa7a4d0da1c13d))
