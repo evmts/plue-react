@@ -220,6 +220,13 @@ Letters and digits must be ASCII. Spaces and the characters `_ . ( ) , % / + -`
 are also supported. A failure can still link to its job when the step name is
 unrecognized. The reader omits unrecognized names from its output.
 
+If a status job repeats a failure from another job, use
+`jobs: ["Publish", "Check gate", "Status"]` and
+`failurePriority: ["Publish", "Check gate"]` to lead with the failed operation.
+Use unique exact names from `jobs`. The reader orders completed failures in
+the headline and links, preserving GitHub order for ties and unlisted jobs.
+This changes neither which jobs are required nor the verdict.
+
 For the latest run, set `requiredJobs: ["tests (linux)", "tests (windows)"]`
 to require both platforms. Use 1 to 50 unique exact names. This also checks
 successful pushes. Each configured job must appear exactly once and pass

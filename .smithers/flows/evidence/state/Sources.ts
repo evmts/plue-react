@@ -245,6 +245,8 @@ export type Workflow = {
   readonly steps?: ReadonlyArray<string>
   /** Exact matrix job names approved for display, independent of step names. */
   readonly jobs?: ReadonlyArray<string>
+  /** Show these completed failures first, in order. Names must also be in jobs. */
+  readonly failurePriority?: ReadonlyArray<string>
   /** Latest run only. Require one successful job per exact name, even on green push runs. */
   readonly requiredJobs?: ReadonlyArray<string>
   /** Separate first-attempt speed check. Require an exact job roster and a strictly shorter wall time. */
@@ -338,6 +340,7 @@ function jobSummary(
   revision: string,
   steps: ReadonlyArray<string>,
   names: ReadonlySet<string>,
+  priority: ReadonlyMap<string, number>,
   required: ReadonlySet<string>,
   at: number,
   history: boolean,
@@ -484,6 +487,12 @@ function jobSummary(
     const step = failedSteps.get(id)
     return step ? step + " failed" : undefined
   }
+  // A status watcher can finish before the operation it reports. Keep ties
+  // and unranked jobs in API order. Open work remains a separate signal.
+  if (priority.size) {
+    const rank = (id: number) => priority.get(reviewedNames.get(id) ?? "") ?? priority.size
+    failures.sort((a, b) => rank(a) - rank(b))
+  }
   const firstOpenFailure = openFailures.values().next().value
   const first = failures[0] ?? firstOpenFailure
   const open = firstOpenFailure === undefined ? undefined : {
@@ -565,11 +574,21 @@ export function githubWorkflow(
   now = Date.now
 ): Source {
   const { repository, file, branch, event, activity, activityLimit = 1, timeoutStep, budgetSeconds } = config
-  if ([config.steps, config.jobs, config.requiredJobs].some((list) => list !== undefined && !Array.isArray(list))) {
+  if (
+    [config.steps, config.jobs, config.requiredJobs, config.failurePriority].some((list) =>
+      list !== undefined && !Array.isArray(list)
+    )
+  ) {
     throw new TypeError("Invalid workflow selector")
   }
   const steps = [...(config.steps ?? [])]
   const names = new Set(config.jobs)
+  const priority = new Map((config.failurePriority ?? []).map((name, i) => [name, i] as const))
+  if (
+    priority.size !== (config.failurePriority?.length ?? 0) || [...priority.keys()].some((name) => !names.has(name))
+  ) {
+    throw new TypeError("Invalid workflow selector")
+  }
   const required = new Set(config.requiredJobs)
   if (
     !/^[\w-]{1,39}\/[\w-][\w.-]{0,99}$/.test(repository) || !/^[\w-][\w.-]{0,90}\.ya?ml$/.test(file) ||
@@ -669,6 +688,7 @@ export function githubWorkflow(
             run.subject,
             steps,
             names,
+            priority,
             required,
             at,
             history || inspectSuccess,

@@ -634,6 +634,25 @@ test('an unfinished workflow links the failing job without predicting the overal
   ])
 })
 
+test('rank completed failures ahead of status watchers without hiding other failures', async () => {
+  const spec = { ...workflowSpec, jobs: ['Watcher', 'Upload', 'Checks'], steps: ['Build', 'Publish'] }
+  const page = { total_count: 4, jobs: [
+    { ...job, name: 'Watcher' }, { ...job, id: 8, name: 'Checks' },
+    { ...job, id: 9 }, { ...job, id: 10, name: 'Upload', steps: [{ name: 'Publish', conclusion: 'failure' }] }
+  ] }
+  const done = { ...run, status: 'completed', conclusion: 'failure' }
+  const original = await answer(actions(page, done, spec).reader)
+  assert.match(original.headline, /Build failed · https:.*?job\/7/)
+  const result = await answer(actions(page, done, { ...spec, failurePriority: ['Upload', 'Checks'] }).reader)
+  assert.equal(result.verdict, original.verdict)
+  assert.match(result.headline, /4 failed.*Publish failed · https:.*?job\/10/)
+  assert.deepEqual(result.evidence[0].references.map(r => r.url.split('/').pop()), ['10', '8', '7', '9'])
+  assert.doesNotMatch(JSON.stringify(result), /do not echo/)
+  for (const failurePriority of [['Unreviewed'], ['Upload', 'Upload'], 'Upload']) {
+    assert.throws(() => actions(page, done, { ...spec, failurePriority }), /selector/)
+  }
+})
+
 test('percentage thresholds in long reviewed step names link only exact matches', async () => {
   const label = 'Require 100% coverage'.padEnd(64, 'A')
   const spec = { ...workflowSpec, steps: [label] }
