@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-631 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+632 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -254,6 +254,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **ci:** scope checkout compilation and parallelize independent replay cases ([6d132ae38b](https://github.com/smithersai/smithers/commit/6d132ae38b12b718d5dccf5e9977aac22817b8b6))
 - **cli:** share compiled modules with recovery test hosts before checkout teardown ([b85bcbe114](https://github.com/smithersai/smithers/commit/b85bcbe11458f8c2d09ab748b1223b3d5d2ba2c5))
 - **build-cli:** resolve fixed module lookups for incremental test selection ([644ad4d3dc](https://github.com/smithersai/smithers/commit/644ad4d3dce8ec835340f3974d54f08ff406a903))
 - **ci:** stop waiting for a replay marker when the CLI has already exited ([f9e688be89](https://github.com/smithersai/smithers/commit/f9e688be892d1010016f6c26151bffd694b20edc))
