@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-602 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+603 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -243,6 +243,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **build-cli:** overlap verified small cache writes with bounded downloads ([7e6a1dcc6d](https://github.com/smithersai/smithers/commit/7e6a1dcc6d6839a7825c9e9706a17dd0ead1166f))
 - **testing:** avoid cmdlet startup for Windows process checks ([b257d6c59a](https://github.com/smithersai/smithers/commit/b257d6c59a639874582ccfc1577ded2732aafc60))
 - **build-cli:** load filesystem and destination adapters only on demand ([94dbd6c784](https://github.com/smithersai/smithers/commit/94dbd6c7841326a9fc1bc96b929989a9107d552c))
 - **cli:** overlap independent recovery waits in bounded pairs ([435de2b8fe](https://github.com/smithersai/smithers/commit/435de2b8fe1c3e221e9d01a2567cc2bf6c530a35))
