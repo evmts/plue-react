@@ -4,6 +4,7 @@
  *
  * @since 1.0.0
  */
+
 import { realpathSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { isAbsolute } from "node:path"
