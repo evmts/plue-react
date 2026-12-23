@@ -3,7 +3,7 @@ import { Dprint, pluginPath } from "../src/Dprint.ts"
 import * as Exec from "../src/Exec.ts"
 import * as Input from "../src/Input.ts"
 import * as Target from "../src/Target.ts"
-import { plannedArgv } from "./plan.ts"
+import { plannedArgv, plannedCalls } from "./plan.ts"
 import { packageManager } from "./toolchain.ts"
 
 describe("Dprint", () => {
@@ -40,6 +40,28 @@ describe("Dprint", () => {
     expect(metadata.kinds).toEqual(["lint"])
     expect(metadata.cacheable).toBe(false)
     expect(metadata.inputs).toHaveLength(2)
+  })
+
+  it("shares compiled plugins only for checks with verified plugin paths", () => {
+    const plugin = { url: "https://plugins.dprint.dev/typescript-0.93.4.wasm", sha256: "c".repeat(64) }
+    const cache = (cwd: string, fix: boolean, plugins?: Array<typeof plugin>) => {
+      const target = Dprint({
+        packageManager,
+        cwd,
+        fix,
+        sources: [Input.glob("src/**/*.ts")],
+        config: Input.file("dprint.json"),
+        ...(plugins === undefined ? {} : { plugins })
+      })
+      const env = plannedCalls(target)[0]!.payload["env"] as Record<string, string> | undefined
+      return env?.["DPRINT_CACHE_DIR"]
+    }
+    const directory = `${Exec.cacheDirectoryToken}/tmp/tools/dprint`
+    expect(cache("packages/a", false, [plugin])).toBe(directory)
+    expect(cache("packages/b", false, [plugin])).toBe(directory)
+    expect(cache("packages/a", true, [plugin])).toBeUndefined()
+    expect(cache("packages/a", false, [])).toBeUndefined()
+    expect(cache("packages/a", false)).toBeUndefined()
   })
 
   it("loads each pinned plugin from its verified file, so dprint opens no connection", () => {

@@ -80,9 +80,12 @@ cannot do: it has no network. So dprint never fetches one here:
    `<cache>/dprint-plugins/<sha256>.wasm` only when its sha256 matches the pin.
    A kept file is checked against its pin again before each run, and fetched
    again when it does not match.
-3. dprint loads those files with `--plugins` and compiles them in the run's
-   own cache directory. A confined run is shown each file read-only and opens
-   no connection.
+3. dprint loads those files with `--plugins`. A confined run sees each file
+   read-only and opens no connection. For checks with pinned plugins, Smithers
+   sets `DPRINT_CACHE_DIR` to `<cache>/tmp/tools/dprint` so packages using the
+   same build cache can reuse compiled plugins. Each package keeps its own
+   configuration, source files and check result. Fix mode and checks without
+   pinned plugins use the tool's default cache location.
 
 A host with no network runs a check once the plugin files are kept. A
 configuration that extends another, one that is not plain JSON, and a plugin

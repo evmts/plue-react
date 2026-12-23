@@ -114,6 +114,11 @@ export const Dprint = Target.make("Dprint", {
   implementation: (attrs) =>
     Exec.runTool({
       cwd: attrs.cwd,
+      // Each confined tool has a fresh home. Keep compiled plugins under
+      // the existing writable tool cache, separate from the read-only pins.
+      ...(!attrs.fix && attrs.plugins !== undefined && attrs.plugins.length > 0
+        ? { env: { DPRINT_CACHE_DIR: `${Exec.cacheDirectoryToken}/tmp/tools/dprint` } }
+        : {}),
       argv: PackageManager.exec(attrs.packageManager, [
         "dprint",
         attrs.fix ? "fmt" : "check",
