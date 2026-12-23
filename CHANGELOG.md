@@ -44,10 +44,11 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-647 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+652 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **build-cli:** keep the slowest test file timings in truncated logs ([cfab4cd178](https://github.com/smithersai/smithers/commit/cfab4cd178d3ac21092515ddb01cdb9dddfcc3f3))
 - **evidence:** show active step timing on the matching job even when another job failed ([293fe6d9af](https://github.com/smithersai/smithers/commit/293fe6d9afb2efb611debdd447d65743dd1cc90a))
 - **evidence:** link failed operations before status watchers ([efc918dff2](https://github.com/smithersai/smithers/commit/efc918dff23a725bfe757a70a75a84843159bee3))
 - **database:** retain the longest SQLite and Postgres test spans ([02e1ecf9fa](https://github.com/smithersai/smithers/commit/02e1ecf9fa5074b56eca25526b8be976ff7a135b))
@@ -104,6 +105,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **ci:** sync the CLI environment helper into the target index ([627616c2a7](https://github.com/smithersai/smithers/commit/627616c2a789810b7b604c773aa42925e0a38b39))
 - **testing:** isolate Windows CLI profiles and temporary directories ([a4e8f8ce37](https://github.com/smithersai/smithers/commit/a4e8f8ce37e9e43fd136ca1410e2704370e338fd))
 - **build-cli:** give each file group its own cache entry ([67b0543318](https://github.com/smithersai/smithers/commit/67b054331859e7c92a3751a31ca2ba8f416009b4))
 - **engine-store:** declare lint rules, build helpers and cited pages in matrix inputs ([99c4b49c21](https://github.com/smithersai/smithers/commit/99c4b49c212dc908bf38515fbc8340e2d7c225e7))
@@ -260,6 +262,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **targets:** reuse compiled pinned plugins across dprint checks ([14ce1d1f7b](https://github.com/smithersai/smithers/commit/14ce1d1f7b36886d6bd8b8aff6ecaf6fc4ad0d4a))
 - **build-cli:** refill download slots while verified cache writes sync ([a29199039e](https://github.com/smithersai/smithers/commit/a29199039e12476ab2c3018e62146408abcf62a7))
 - **release:** check the API declarations built by the package graph ([ffb0003ff1](https://github.com/smithersai/smithers/commit/ffb0003ff1725b7cab67cf2d74adbe52978ab3a7))
 - **release:** run independent npm and pnpm consumer checks together ([b6048b1668](https://github.com/smithersai/smithers/commit/b6048b16681d4e1b58c927d89d2e6b4ecd5833da))
@@ -366,6 +369,8 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(code-storage):** measure growth in batches on coarse CPU clocks ([9c6c8c6371](https://github.com/smithersai/smithers/commit/9c6c8c6371f58df30de7ef490236ee3aaab6e3cd))
+- **test(build):** exercise file metadata and path lookup across Windows and Unix ([2436f2e815](https://github.com/smithersai/smithers/commit/2436f2e815534f2374806c7e226fbba0ad37590f))
 - **style(views):** format the workspace homepage example ([b1479e0962](https://github.com/smithersai/smithers/commit/b1479e09628875d63deae9e04f47794eb0971a8a))
 - **test(jj):** run repository lock assertions through a native cross-platform child ([c980ca9e75](https://github.com/smithersai/smithers/commit/c980ca9e75e63dce3c61fcaa984cc4318e1a93cf))
 - **test(testing):** decode real frame metadata even when a media launcher drops stdout ([dc9cba38bc](https://github.com/smithersai/smithers/commit/dc9cba38bcc5326e088652ac8752a96a098c5a4a))
