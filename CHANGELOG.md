@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-601 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+602 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -100,6 +100,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **ci:** keep native replay supervisor sockets on the short macOS path ([fc6e8f85af](https://github.com/smithersai/smithers/commit/fc6e8f85af64979dc1a0702d31f2fdf236dc0e60))
 - **flows:** preserve sandbox terminal sizing and use native Windows host paths ([8232f238f6](https://github.com/smithersai/smithers/commit/8232f238f6a1db94245fcce8f39e26cda2c28c24))
 - **ci:** use short macOS scratch volumes for replay on a full disk ([d03fbc5aff](https://github.com/smithersai/smithers/commit/d03fbc5aff373dd6d2373e810d177e3a370465c3))
 - **harbor:** check Compose sidecars on runners without PyYAML ([85384218c5](https://github.com/smithersai/smithers/commit/85384218c58456e90e85e465880107a0305b3d85))
