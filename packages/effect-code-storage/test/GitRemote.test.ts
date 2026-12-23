@@ -368,6 +368,25 @@ describe("GitRemote.ref", () => {
     expect(recorded.spans.find((span) => span.name === "GitRemote.ref")?.status._tag).toBe("Ended")
   })
 
+  test("the growth measurement distinguishes linear and quadratic work on a coarse CPU clock", async () => {
+    for (const exponent of [1, 2]) {
+      let micros = 0
+      const clock = () => Math.floor(micros / 15_625) * 15_625
+      const ratio = await growth(
+        async (size) => {
+          micros += 2000 * size ** exponent
+        },
+        1,
+        clock,
+        62_500
+      )
+      expect(Number.isFinite(ratio)).toBe(true)
+      if (exponent === 1) expect(ratio).toBeLessThan(8)
+      else expect(ratio).toBeGreaterThan(8)
+    }
+    await expect(growth(async () => {}, 1, () => 0, 62_500)).rejects.toThrow(/CPU clock/)
+  })
+
   test("reading an answer costs time linear in its refs, however finely the network cuts it", async () => {
     const refs = (n: number) =>
       encoder.encode(listed(...Array.from({ length: n }, (_, index) => `${SHA} refs/pull/${index}/head\n`)))

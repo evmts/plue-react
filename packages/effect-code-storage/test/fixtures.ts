@@ -241,20 +241,37 @@ export const longBody = (size: number, chunkBytes = 64 * 1024) => {
   })
 }
 
+const threadMicros = () => {
+  const { system, user } = process.threadCpuUsage()
+  return user + system
+}
+
 /**
  * How much longer `run(4 * n)` takes than `run(n)`: about 4 when its cost is linear in `n`, about 16 when it is
  * quadratic. Warm both sizes, then alternate which runs first so neither gets a head start from JIT warm-up.
  * Thread CPU time excludes scheduler delays on busy runners. The median pair limits the effect of GC pauses.
  */
-export const growth = async (run: (n: number) => Promise<unknown>, n: number): Promise<number> => {
+export const growth = async (
+  run: (n: number) => Promise<unknown>,
+  n: number,
+  now = threadMicros,
+  minimumMicros = process.platform === "win32" ? 62_500 : 1
+): Promise<number> => {
+  let batch = 1
   const measure = async (size: number) => {
-    const start = process.threadCpuUsage()
-    await run(size)
-    const elapsed = process.threadCpuUsage(start)
-    return elapsed.user + elapsed.system
+    const start = now()
+    for (let i = 0; i < batch; i++) await run(size)
+    return now() - start
   }
   await run(n)
   await run(4 * n)
+  // A single Windows lookup can finish within a CPU clock tick, turning
+  // a linear run into a division by zero. Calibrate on the smaller input,
+  // then time equal batches for both sizes. Never accept a stalled clock.
+  while (await measure(n) < minimumMicros) {
+    if (batch >= 128) throw new Error("CPU clock did not advance enough to measure growth")
+    batch *= 2
+  }
   const ratios: Array<number> = []
   for (let round = 0; round < 7; round++) {
     const largeFirst = round % 2 === 0
