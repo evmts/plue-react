@@ -44,10 +44,11 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-696 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+697 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **build-cli:** retain the first matching test frame in truncated CI logs ([6397871dfd](https://github.com/smithersai/smithers/commit/6397871dfde45ea95a988b270902fedd4966adb5))
 - **build-cli:** keep the slowest test file timings in truncated logs ([cfab4cd178](https://github.com/smithersai/smithers/commit/cfab4cd178d3ac21092515ddb01cdb9dddfcc3f3))
 - **evidence:** show active step timing on the matching job even when another job failed ([293fe6d9af](https://github.com/smithersai/smithers/commit/293fe6d9afb2efb611debdd447d65743dd1cc90a))
 - **evidence:** link failed operations before status watchers ([efc918dff2](https://github.com/smithersai/smithers/commit/efc918dff23a725bfe757a70a75a84843159bee3))
