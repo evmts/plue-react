@@ -54,7 +54,7 @@ for (const scenario of ["success", "failure", "publishing", "aliased failure"]) 
       writeFileSync(join(root, "value.js"), "export const value = 1;")
       writeFileSync(
         join(root, "case.test.js"),
-        `import { test, expect } from 'vitest'; import {value} from './value.js'; test('matrix', () => expect(value).toBe(${
+        `import { test, expect } from 'vitest'; import {value} from './value.js'; test('earlier', () => expect(value).toBe(1)); test('private case title', () => expect(value).toBe(${
           fails ? "(process.env.SMITHERS_TEST_PG_URL ? 2 : 1)" : 1
         }));`
       )
@@ -104,6 +104,7 @@ for (const scenario of ["success", "failure", "publishing", "aliased failure"]) 
       // The CLI retains a separate stderr tail even when test output fills stdout.
       assert.match(result.stderr, /Storage matrix sqlite passed after \d+ms/)
       assert.match(result.stderr, fails ? /Storage matrix postgres failed after \d+ms/ : /Storage matrix postgres passed after \d+ms/)
+      assert.match(result.stderr, /Storage matrix timings · sqlite \d+ms, postgres \d+ms, merge \d+ms/)
       assert.match(result.stderr, /Storage matrix merge (passed|failed) after \d+ms/)
       assert.doesNotMatch(result.stderr, /postgres:\/\//)
       if (preserve) assert.equal(existsSync(join(root, "published", "coverage-final.json")), true)
@@ -113,6 +114,8 @@ for (const scenario of ["success", "failure", "publishing", "aliased failure"]) 
         const tail = result.stderr.trim().split("\n").slice(-80).join("\n")
         assert.match(tail, /Storage matrix failed \(postgres\) — case\.test\.js/)
         if (aliased) assert.match(tail, /Storage matrix failed \(postgres\) — case\.test\.js \(\+1 more\)/)
+        assert.match(tail, /Storage matrix failed .*case\.test\.js.*file 1 case 2 of 2 \(assertion, \d+ms\)/)
+        assert.doesNotMatch(tail, /Storage matrix failed .*private case title|Storage matrix failed .*expected 1/)
         assert.doesNotMatch(tail, /Storage matrix failed .*external\.test\.js/)
         assert.doesNotMatch(tail, /Storage matrix failed \(sqlite\)/)
       }

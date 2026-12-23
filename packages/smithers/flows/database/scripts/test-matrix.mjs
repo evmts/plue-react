@@ -37,6 +37,7 @@ const run = (command, args, env = process.env) => new Promise((resolve, reject) 
 // Test output can fill the captured stdout tail before a timeout. Keep the active
 // phase on stderr even if the runner is killed before Vitest writes its report.
 // Only fixed phase labels and monotonic elapsed time belong here, never args or URLs.
+const timings = []
 const runPhase = async (phase, args, env) => {
   const start = performance.now()
   const elapsed = () => Math.round(performance.now() - start)
@@ -50,6 +51,7 @@ const runPhase = async (phase, args, env) => {
     throw error
   } finally {
     clearInterval(progress)
+    timings.push(`${phase} ${elapsed()}ms`)
   }
 }
 const port = () => new Promise((resolve, reject) => {
@@ -72,7 +74,8 @@ const failedFiles = async (report) => {
     // different Windows short/long names. Compare physical paths on both sides.
     const root = realpathSync.native(process.cwd())
     const files = []
-    for (const { name } of failed) {
+    const cases = []
+    for (const { name, assertionResults } of failed) {
       if (typeof name !== "string" || !isAbsolute(name)) continue
       if (process.platform === "win32" && !/^[a-z]:[\\/]/i.test(name)) continue
       let path
@@ -84,11 +87,27 @@ const failedFiles = async (report) => {
       }
       if (isAbsolute(path) || path.split("/").includes("..") || !/^[a-zA-Z0-9_./@ \[\]-]{1,160}$/.test(path)) continue
       files.push(path)
+      // The one-based position in Vitest's report distinguishes tests in the
+      // same file without echoing their titles, assertion data or stack traces.
+      if (Array.isArray(assertionResults)) {
+        const index = assertionResults.findIndex((row) => row?.status === "failed")
+        if (index >= 0) {
+          const { duration, failureMessages } = assertionResults[index]
+          const first = Array.isArray(failureMessages) ? failureMessages[0] : undefined
+          const prefix = typeof first === "string" ? first.slice(0, 80) : ""
+          const reason = /^AssertionError:/.test(prefix) ? "assertion"
+            : /^(?:Error: )?(?:Test|Hook) timed out/.test(prefix) ? "timeout"
+            : "failure"
+          const timing = Number.isFinite(duration) && duration >= 0 && duration < 86_400_000 ? `, ${Math.round(duration)}ms` : ""
+          cases.push(`file ${files.length} case ${index + 1} of ${assertionResults.length} (${reason}${timing})`)
+        }
+      }
       if (files.length === 5) break
     }
     if (!files.length) return ` — ${failed.length} failed file(s), paths omitted`
     const other = failed.length - files.length
-    return " — " + files.join(", ") + (other ? ` (+${other} more)` : "")
+    const details = cases.length ? " · " + cases.join(", ") : ""
+    return " — " + files.join(", ") + (other ? ` (+${other} more)` : "") + details
   } catch {
     // A worker can exit before writing its report. Preserve the original failure.
     return ""
@@ -174,6 +193,8 @@ try {
       summary.push("Storage matrix failed (merge)")
     }
   }
+  // Repeat the phase costs in the captured tail, after the coverage table.
+  if (timings.length) console.error(`Storage matrix timings · ${timings.join(", ")}`)
   if (failures.length) throw new AggregateError(failures, summary.join("\n"))
 } catch (error) {
   if (!interrupted) throw error
@@ -184,5 +205,7 @@ try {
   process.off("SIGINT", onInterrupt)
   process.off("SIGTERM", onTerminate)
   const failures = cleanup.filter((result) => result.status === "rejected").map((result) => result.reason)
+  // Repeat the phase costs in the captured tail, after the coverage table.
+  if (timings.length) console.error(`Storage matrix timings · ${timings.join(", ")}`)
   if (failures.length) throw new AggregateError(failures, "Storage matrix cleanup failed")
 }
