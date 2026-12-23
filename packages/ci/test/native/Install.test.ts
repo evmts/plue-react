@@ -151,6 +151,9 @@ describe("install", { timeout: 300_000 }, () => {
         const command = yield* targetCommand(mac, ...fixture, argv)
         const tmp = command.find((arg) => arg.startsWith("SOCKET="))!.slice("SOCKET=".length)
         expect(existsSync(tmp)).toBe(true)
+        // A replay checkout can use another volume. ProcessSupervisor only recognizes
+        // the fixed, short macOS prefix for its private sockets.
+        if (process.platform === "darwin") expect(tmp).toMatch(/^\/private\/tmp\/smithers-ci-[A-Za-z0-9]{6}$/)
         expect(command).toContain("TMPDIR=" + tmp)
         expect(command.some((arg) => arg.includes("/planner/"))).toBe(false)
         expect(command.slice(-3)).toEqual(argv)

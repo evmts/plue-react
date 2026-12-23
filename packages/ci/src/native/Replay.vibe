@@ -29,7 +29,7 @@ import {
   stepEnvironment
 } from "../replay/Environment.ts"
 import { type DiskWatch, diskWatch } from "../replay/Disk.vibe"
-import { jailed, probeWith, replayRoot } from "../replay/Jail.ts"
+import { jailed, plannerRoot, probeWith } from "../replay/Jail.ts"
 import { macReplay } from "../worktree/Sandbox.ts"
 import {
   failuresOf,
@@ -152,7 +152,7 @@ export effect function targetCommand(
   if (place.mac === undefined) return held(place, [copy, records], argv)
   const fs = try FileSystem.FileSystem
   const sockets = try orFail(
-    fs.makeTempDirectoryScoped({ ...replayRoot, prefix: "smithers-ci-" }),
+    fs.makeTempDirectoryScoped({ ...plannerRoot, prefix: "smithers-ci-" }),
     "could not make a control directory"
   )
   return macExecution(place.mac, [place.home, place.tmp, copy, records], argv, sockets)
