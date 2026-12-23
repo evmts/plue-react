@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-671 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+673 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -105,6 +105,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **ci:** declare Bun workspace manifests and exercise every cache runner ([33707a2a19](https://github.com/smithersai/smithers/commit/33707a2a19cd488243c9059a136a870a2ab551d5))
 - **ci:** explain the macOS replay scratch path limit on low disk space ([1dd91a721a](https://github.com/smithersai/smithers/commit/1dd91a721ac3ba648871681076a79e27e6ec4cc7))
 - **targets:** drain completed preload lookups when the runner falls behind ([0d573143c8](https://github.com/smithersai/smithers/commit/0d573143c8183f2e52ea441bded2c94f317ab933))
 - **build-cli:** reject conflicting install locks before reusing observed reads ([dafecc097d](https://github.com/smithersai/smithers/commit/dafecc097d220647c1e802b9ea96bec59f496dd8))
@@ -265,6 +266,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **ci:** declare the child sources scanned by Flows tests ([5b564d9acb](https://github.com/smithersai/smithers/commit/5b564d9acb8404d5d24166a01f6f43c739f4e043))
 - **ci:** delay only baseline cleanup in the wall-time test ([918a9acbb4](https://github.com/smithersai/smithers/commit/918a9acbb49278f03c39402d46871eecef71f86a))
 - **ci:** wait for disk pressure only in the interrupted replay mode ([8c942d1424](https://github.com/smithersai/smithers/commit/8c942d14247bd495ad7ae7e0ac3233e7f997c25a))
 - **cli:** scope cold checkout compilation to the command registry ([c1af9b00bf](https://github.com/smithersai/smithers/commit/c1af9b00bfc6fb01eb45d87b3d481de52965cdb8))
