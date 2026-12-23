@@ -16,7 +16,7 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { basename, join, resolve } from "node:path"
-import { test } from "node:test"
+import { after, test } from "node:test"
 import { pathToFileURL } from "node:url"
 import { overrideInbox } from "./review.mjs"
 
@@ -25,6 +25,17 @@ const sourceLoader = import.meta.resolve("vibelang/register")
 const script = resolve(import.meta.dirname, "commit.mjs")
 const { landWorkspace } = await import("./workspace.mjs")
 process.env.PATH = `${resolve(import.meta.dirname, "../../../node_modules/.bin")}:${process.env.PATH}`
+// The fixtures start a fresh production CLI for every gate. Reuse compiled
+// code only within this test file and leave V8 coverage runs unmodified.
+const cache = mkdtempSync(join(tmpdir(), "smithers-commit-compile-"))
+after(() => rmSync(cache, { recursive: true, force: true }))
+const compile = process.env.NODE_V8_COVERAGE || process.env.NODE_COMPILE_CACHE
+  ? {}
+  : { NODE_COMPILE_CACHE: cache }
+
+// Only the initial, identical declarations share an index. Every checkout
+// owns its file and every gate still reads the checkout after its edits.
+let initialIndex
 const copyHygiene = (directory) => {
   writeFileSync(
     join(directory, "pnpm-lock.yaml"),
@@ -122,6 +133,11 @@ export const Package = S.Package({ targets: {
     ""
   ].join("\n")
   for (const file of ["drift.yml", "ci.yml"]) writeFileSync(join(directory, ".github/workflows", file), workflowBytes)
+  if (initialIndex === undefined) initialIndex = generateIndex(directory)
+  else writeFileSync(join(directory, ".smithers/target-index.json"), initialIndex)
+}
+
+const generateIndex = (directory) => {
   const indexed = spawnSync(process.execPath, [
     "--import",
     sourceLoader,
@@ -129,9 +145,25 @@ export const Package = S.Package({ targets: {
     "target",
     "//:targetIndex",
     "--write"
-  ], { cwd: directory, encoding: "utf8", env: { ...process.env, NODE_OPTIONS: "" } })
+  ], { cwd: directory, encoding: "utf8", env: { ...process.env, ...compile, NODE_OPTIONS: "" } })
   assert.equal(indexed.status, 0, indexed.stderr + indexed.stdout)
+  return readFileSync(join(directory, ".smithers/target-index.json"), "utf8")
 }
+
+test("starting index matches regeneration in a second checkout after the first copy changes", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "smithers-index-checkouts-"))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const first = mkdtempSync(join(root, "first-")), second = mkdtempSync(join(root, "second-"))
+  const index = ".smithers/target-index.json"
+  copyHygiene(first)
+  writeFileSync(join(first, index), "[]")
+  copyHygiene(second)
+  const actual = readFileSync(join(second, index), "utf8")
+  rmSync(join(second, index))
+  assert.equal(actual, generateIndex(second))
+  assert.equal(readFileSync(join(first, index), "utf8"), "[]")
+})
+
 let commandNumber = 0
 const command = (cwd, bin, args, environment = {}) => {
   const number = ++commandNumber, started = performance.now()
@@ -163,6 +195,7 @@ const command = (cwd, bin, args, environment = {}) => {
     killSignal: "SIGKILL",
     env: {
       ...process.env,
+      ...compile,
       ...environment,
       NODE_OPTIONS: "",
       PATH: `${join(cwd, ".git/test-bin")}:${process.env.PATH}`,
