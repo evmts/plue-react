@@ -473,8 +473,12 @@ describe("decide: pnpm, Bun and npm", () => {
 
   it("splits an npm workspaces run, by name or by directory", () => {
     const npm: Repository = { ...plain, manager: "npm" }
-    expect(parts(plan(npm, "npm run test --workspaces --if-present"))["app"]?.command).toBe(
-      "npm run test --workspace=app --workspace=lib --if-present"
+    const split = parts(plan(npm, "npm run test --workspaces --if-present"))
+    expect(split["app"]?.command).toBe("npm run test --workspace=app --workspace=lib --if-present")
+    // npm also opens the manifests of unselected siblings, including packages without a test.
+    expect(split["app"]?.inputs).toEqual(
+      [...outside, "packages/app/**", "packages/lib/**", "packages/docs/package.json", "packages/lone/package.json"]
+        .sort()
     )
     expect(plan(npm, "npm run test --workspaces")).toEqual(whole)
     expect(Object.keys(parts(plan(npm, "npm run test -w lib -w ./packages/lone")))).toEqual(["lib", "lone"])

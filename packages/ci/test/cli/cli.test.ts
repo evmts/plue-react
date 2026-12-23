@@ -630,7 +630,7 @@ describe.concurrent("smithers-ci on a workspace", () => {
       expect(shells.filter((shell) => shell.endsWith(ending))).toHaveLength(1)
     }
     expect(targets).toContain(
-      `data: [S.glob("//*"), S.glob("//.github/**"), S.glob("//.smithers/**"), S.glob("//packages/*"), S.glob("//packages/a/**")]`
+      `data: [S.glob("//*"), S.glob("//.github/**"), S.glob("//.smithers/**"), S.glob("//packages/*"), S.glob("//packages/a/**"), S.glob("//packages/b/package.json")]`
     )
     expect(targets).toContain(`S.glob("//packages/a/**"), S.glob("//packages/b/**")]`)
   })

@@ -342,7 +342,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, WebCrypto.layer))("split", (it) => {
       const after = try split(root, ci([step("s", "npm run test --workspaces --if-present")]))
       const steps = byId(after)
       try Effect.try(() => {
-        expect(steps["s:a"]?.inputs).toEqual(["*", "packages/*", "packages/a/**", "packages/b/shared.json"])
+        expect(steps["s:a"]?.inputs).toEqual([
+          "*", "packages/*", "packages/a/**", "packages/b/package.json", "packages/b/shared.json",
+          "packages/c/package.json", "packages/d/package.json"
+        ])
         expect(steps["s:c"]?.inputs).toEqual(["**"])
         expect(steps["s:d"]?.inputs).toEqual(["**"])
       })
@@ -643,7 +646,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, WebCrypto.layer))("split", (it) => {
     provide FileSystem.FileSystem = observed {
       const before = ci([step("s", "npm run test --workspaces --if-present")])
       const after = byId(try splitStatic(root, before))
-      expect(after["s:a"]?.inputs).toEqual(["*", "packages/*", "packages/a/**", "packages/settings/**"])
+      expect(after["s:a"]?.inputs).toEqual([
+        "*", "packages/*", "packages/a/**", "packages/b/package.json", "packages/c/package.json", "packages/settings/**"
+      ])
       expect(after["s:b"]?.inputs).toEqual(["**"])
       expect(after["s:c"]?.inputs).toEqual(["**"])
     }

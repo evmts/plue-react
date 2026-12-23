@@ -22,7 +22,7 @@ import { afterAll, describe, expect, it } from "vitest"
 import type { ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { compiledCode } from "../../src/generate/Render.ts"
 import { probe } from "../../src/replay/Jail.ts"
-import { bin, commit, git, head, observes, remove, spawn } from "./repo.ts"
+import { bin, commit, git, head, hostRunner, observes, remove, spawn } from "./repo.ts"
 
 const made: Array<string> = []
 afterAll(() => made.forEach(remove))
@@ -36,13 +36,13 @@ const hasGo = spawnSync("go", ["version"]).status === 0
 const mounts = !("refusal" in probe())
 
 /** A workflow whose one job runs `commands`, one step each. */
-const workflowOf = (commands: ReadonlyArray<string>): string =>
+const workflowOf = (commands: ReadonlyArray<string>, runner: string): string =>
   [
     "name: CI",
     "on: [push]",
     "jobs:",
     "  test:",
-    "    runs-on: ubuntu-latest",
+    `    runs-on: ${runner}`,
     "    steps:",
     "      - uses: actions/checkout@v4",
     ...commands.map((command) => `      - run: ${command}`),
@@ -78,7 +78,8 @@ const ofATool: ReadonlyArray<string> = ["go-build", "tools"]
 /** The repository, with the value right: a job of one step, `go test ./...`, unless `commands` names its steps. */
 const repository = (
   prefix: string,
-  commands: ReadonlyArray<string> = ["go test ./..."]
+  commands: ReadonlyArray<string> = ["go test ./..."],
+  runner = "ubuntu-latest"
 ): { readonly base: string; readonly source: string } => {
   // Beside the temporary directory, as a runner's work directory and home are.
   const base = mkdtempSync(`/var/tmp/smithers-ci-${prefix}-`)
@@ -87,7 +88,7 @@ const repository = (
   mkdirSync(source)
   git(source, "init", "--quiet", "--initial-branch=main")
   commit(source, "base", {
-    ".github/workflows/ci.yml": workflowOf(commands),
+    ".github/workflows/ci.yml": workflowOf(commands, runner),
     "go.mod": "module example.test/stale\n\ngo 1.22\n",
     "x.go": "package x\n",
     "x_test.go": test,
@@ -185,10 +186,11 @@ const runner = (base: string, source: string) => {
 
 describe.skipIf(!hasGo)("a Go test that reads a file through a child process", () => {
   it("fails in normal mode at the commit that breaks the file, as in the baseline", async () => {
-    const { source } = repository("go-stale-replay")
+    const { source } = repository("go-stale-replay", ["go test ./..."], hostRunner)
     commit(source, "docs only", { "docs/readme.md": "# Fixture\n\nMore words.\n" })
     commit(source, "value broken", { "testdata/value.txt": "bad\n" })
     const outcome = await spawn(bin, ["--commits", "2", "--no-trial", "--no-apply-check", "--json"], source)
+    expect(outcome.code, outcome.stderr).toBe(0)
     const report = JSON.parse(outcome.stdout) as ReplayReport
     // Oldest first: the commit that changes a file no step reads, then the one that breaks the value.
     const [docs, broken] = report.commits

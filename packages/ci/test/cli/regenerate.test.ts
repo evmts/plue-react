@@ -14,7 +14,7 @@ import { parse as parseYaml } from "yaml"
 import { exitCodes } from "../../src/contract/Command.vibe"
 import { ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { workflowPath } from "../../src/generate/Render.ts"
-import { bin, commit, git, head, remove, repository, spawn, temporary, workspace } from "./repo.ts"
+import { bin, commit, git, head, hostRunner, remove, repository, spawn, temporary, workspace } from "./repo.ts"
 
 const made: Array<string> = []
 afterAll(() =>
@@ -106,7 +106,7 @@ describe("a pull request that adds a package", () => {
   it(
     "fails the generated workflow's first command, naming the file and the command, until apply runs again",
     async () => {
-      const root = workspace()
+      const root = workspace(hostRunner)
       made.push(root)
       await apply(root)
       commit(root, "apply")
@@ -118,9 +118,15 @@ describe("a pull request that adds a package", () => {
       expect(stale).toHaveLength(1)
       expect(stale[0]?.code).toBe(exitCodes.mismatch)
       expect(stale[0]?.output).toContain(".smithers/WORKSPACE.smithers is out of date: run smithers-ci apply\n")
-      // What the check stops: the targets written before the package existed never run its test, and pass.
+      // The stale targets never run c. On macOS, npm also reads the new manifest when
+      // resolving a and b, so the sandbox rejects those undeclared reads.
       const unchecked = runJob(root, commands.slice(1))
-      expect(unchecked.map((ran) => ran.code), unchecked.at(-1)?.output).toEqual(commands.slice(1).map(() => 0))
+      if (process.platform === "darwin") {
+        expect(unchecked.map((ran) => ran.code)).toEqual([...commands.slice(1, -1).map(() => 0), 1])
+        expect(unchecked.at(-1)?.output).toContain("sandbox: packages/c/package.json is outside the declared read set")
+      } else {
+        expect(unchecked.map((ran) => ran.code), unchecked.at(-1)?.output).toEqual(commands.slice(1).map(() => 0))
+      }
       expect(unchecked.map((ran) => ran.output).join("")).not.toMatch(/test-1-c|c fails here/)
 
       await apply(root)
@@ -130,6 +136,8 @@ describe("a pull request that adds a package", () => {
       expect(fresh[0]?.output).toBe("smithers-ci: the generated files are up to date\n")
       // The new package's test runs and fails.
       expect(fresh.at(-1)?.output).toMatch(/\/\/:ci\.yml-test-1-c +failed/)
+      expect(fresh.at(-1)?.output).toContain("c fails here")
+      expect(fresh.at(-1)?.output).not.toMatch(/\/\/:ci\.yml-test-1-[ab] +failed/)
     },
     900_000
   )

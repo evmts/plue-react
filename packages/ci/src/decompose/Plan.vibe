@@ -456,9 +456,9 @@ const entriesOf = (facts: Facts<unknown>, invocation: Invocation): ReadonlyArray
   if (invocation.runner === "npm" && having.length > 1 && workspace.packages.some((owner) =>
     npmDirectories(owner.directory).some((selector) => selector !== owner.name && runnable.has(selector))
   )) return undefined
-  // Bun reads workspace manifests to resolve filters before starting any selected script.
+  // npm and Bun read workspace manifests to resolve selectors before running a script.
   // The other packages' source files stay outside the target's declared reads.
-  const manifests = invocation.runner === "bun" && !single
+  const manifests = (invocation.runner === "bun" || invocation.runner === "npm") && !single
     ? workspace.packages.map((candidate) => `${candidate.directory}/package.json`)
     : []
   return having.map((owner): Entry => {

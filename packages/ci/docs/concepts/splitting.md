@@ -62,7 +62,10 @@ A package step's inputs are paths and globs from the repository root:
      A relative path is read from the file it is written in; when it names
      nothing there, it is also read from the package's directory, where a
      program runs.
-4. **What Turborepo's configuration declares:** `globalDependencies`, and task
+4. **Workspace manifests for npm and Bun.** Both tools read sibling
+   `package.json` files to select workspaces. A change to a sibling manifest
+   can rerun a check even when edits to that sibling's source leave it cached.
+5. **What Turborepo's configuration declares:** `globalDependencies`, and task
    `inputs` that start with `$TURBO_ROOT$` or leave the package.
 
 An alias is a definition, not a read. `"paths": { "@acme/ui": ["../ui/src"] }`
