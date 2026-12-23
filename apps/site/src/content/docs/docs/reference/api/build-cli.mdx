@@ -698,6 +698,18 @@ Services a target depends on. From `@smthrs/build-cli/ServiceSupervisor`.
 `ServiceError.reason` is one of `invalid-spec`, `spec-drift`, `spawn-failed`,
 `port-in-use`, `exited`, `readiness-timeout`, `init-failed`, or `unhealthy`.
 
+If the process supervisor times out before it asks the service to start
+(`startup_timeout`), Smithers retries the spawn once. Preparation and Docker
+container creation run only once. A timeout after activation can mean the
+service already ran, so Smithers reports that failure immediately. For a
+Docker service with a readiness probe, confirming `docker start` and waiting
+for the first successful probe share the declared readiness budget.
+
+Each service keeps up to one idle connection for its HTTP health checks.
+Every probe still sends a GET. The status code decides readiness even for a
+streaming body. Smithers closes incomplete responses and releases the
+connection pool when the service stops.
+
 ## AgentSession
 
 The agent-target execution surface: sessions, candidate overlays, gates, and
