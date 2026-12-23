@@ -57,6 +57,8 @@ describe("expanded safe flags and runner forms for locked installs", () => {
       ["npm", "ci", "--registry=https://packagefeedproxy.microsoft.io/npm/", "--fetch-retries=3"],
       ["pnpm", "install", "--frozen-lockfile", "--strict-peer-dependencies", "--shamefully-hoist"],
       ["pnpm", "install", "--frozen-lockfile=true", "--prefer-offline=true"],
+      ["pnpm", "install", "--frozen-lockfile=true", "--prefer-offline=false"],
+      ["uv", "run", "--locked", "pytest", "--locked=false"],
       ["yarn", "--immutable", "--skip-builds", "--no-inline-builds"],
       ["bun", "install", "--frozen-lockfile", "--linker=hoisted", "--omit=optional"],
       ["node", "--no-warnings", "/usr/lib/node_modules/npm/bin/npm-cli.js", "ci", "--engine-strict"],
@@ -70,6 +72,13 @@ describe("expanded safe flags and runner forms for locked installs", () => {
 
   it("negative control: rejects disabled lock flags, workspace scripts, eval node flags, and unknown flags", () => {
     const rejected = [
+      ["pnpm", "--frozen-lockfile=false", "install", "--frozen-lockfile"],
+      ["pnpm", "--frozen-lockfile", "install", "--frozen-lockfile=false"],
+      ["pnpm", "ci", "--frozen-lockfile=false"],
+      ["vp", "install", "--frozen-lockfile=false", "--immutable"],
+      ["yarn", "--immutable", "install", "--frozen-lockfile=false"],
+      ["cargo", "fetch", "--frozen", "--locked=false"],
+      ["uv", "run", "--locked", "--frozen=false", "pytest"],
       ["pnpm", "install", "--frozen-lockfile=false"],
       ["pnpm", "install", "--no-frozen-lockfile"],
       ["yarn", "install", "--immutable=false"],

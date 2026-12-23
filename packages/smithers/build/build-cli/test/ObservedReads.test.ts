@@ -5349,6 +5349,7 @@ describe("the stored records", () => {
         "text",
         { kind: "shell-test" },
         { ...stored, format: "smthrs-observed-reads/5" },
+        { ...stored, format: "smthrs-observed-reads/8" },
         { ...stored, records: "none" },
         { ...stored, records: [null] },
         { ...stored, records: ["text"] },

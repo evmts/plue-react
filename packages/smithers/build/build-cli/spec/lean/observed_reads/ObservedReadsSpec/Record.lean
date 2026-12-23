@@ -15,7 +15,7 @@ namespace ObservedReadsSpec
 open Lean (Json)
 
 /-- The format tag of a stored set of records. -/
-def format : String := "smthrs-observed-reads/8"
+def format : String := "smthrs-observed-reads/9"
 
 /-- Records kept for one declaration. -/
 def maximumRecords : Nat := 4

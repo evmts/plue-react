@@ -115,11 +115,13 @@ import { byCodeUnit } from "./Text.ts"
  * requires transport and bind ownership evidence for local connections.
  * Form 8 includes links and listings from producer-owned directories. Earlier
  * receipts cannot prove equality across different producer records.
+ * Form 9 excludes ambiguous installs with conflicting lock switches. Older
+ * records may have omitted their network dependencies.
  *
  * @category constants
  * @since 1.0.0
  */
-export const format = "smthrs-observed-reads/8"
+export const format = "smthrs-observed-reads/9"
 
 /**
  * Records kept for one declaration. A fresh checkout and a tree a run has
@@ -1204,6 +1206,11 @@ const lockedKind = (
   const start = verb === undefined ? command.at : command.at + 1
   const options = commandOf(flags, rest, start, installOptions[name])
   if (options === undefined) return undefined
+  // A disabled lock makes even a second spelling or an implicit lock (ci)
+  // ambiguous. Only inspect parsed manager flags, never a child command.
+  for (const flag of ["--frozen-lockfile", "--immutable", "--locked", "--frozen", "--require-hashes"]) {
+    if (command.disabled.has(flag) || options.disabled.has(flag)) return undefined
+  }
   if (name === "uv" && verb === "run") {
     // Only verbosity can precede the lock. The child command's own options never count.
     const first = rest.slice(start, options.at).find((word) => !["--verbose", "-v", "--quiet", "-q"].includes(word))
