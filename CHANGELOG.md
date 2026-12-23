@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-685 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+687 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -105,6 +105,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **ci:** declare npm workspace manifests and exercise native runner fixtures ([dc7487b29a](https://github.com/smithersai/smithers/commit/dc7487b29ac73e9b0bd5aa98c2da5261f53bed94))
 - **control:** derive the admission test schema from the native directory name ([43f57e8253](https://github.com/smithersai/smithers/commit/43f57e8253f37055f614c3fbee59fbae8614af30))
 - **control:** retry contended launch handoff writes without replaying the executor ([f42b6ea954](https://github.com/smithersai/smithers/commit/f42b6ea9548088b74ca0ee175be623a322fd53e4))
 - **ci:** verify declared and resolved Chromium runners on Windows ([16d40262b9](https://github.com/smithersai/smithers/commit/16d40262b9d828bfccd00c37b4d6d257ac0ad4c3))
@@ -393,6 +394,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(build):** check the first withheld cache result in completion order ([32ff7a5708](https://github.com/smithersai/smithers/commit/32ff7a57082444ccbc3ae354dde39dc5b7e2e82b))
 - **test(ci):** allow for jj startup before interrupting a running finish ([5fd380102c](https://github.com/smithersai/smithers/commit/5fd380102c8d2d85102fa094c5e111de0f7fdb88))
 - **test(ci):** lock the kept archive destination at extraction after a cache hit ([e376a2b84c](https://github.com/smithersai/smithers/commit/e376a2b84cf9f9532f3e540a7150fc2712b357c4))
 - **test(ci):** pin the preload launcher and check the native Cargo executable ([4a73244910](https://github.com/smithersai/smithers/commit/4a73244910418bb61e7c6680d342d39cf53e6fc1))
