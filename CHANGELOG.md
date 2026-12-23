@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-688 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+689 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -105,6 +105,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **cli:** require adopted modules to rejoin stale child inputs ([def0372027](https://github.com/smithersai/smithers/commit/def03720270475d709743fe7192a8ef6473f2925))
 - **ci:** declare npm workspace manifests and exercise native runner fixtures ([dc7487b29a](https://github.com/smithersai/smithers/commit/dc7487b29ac73e9b0bd5aa98c2da5261f53bed94))
 - **control:** derive the admission test schema from the native directory name ([43f57e8253](https://github.com/smithersai/smithers/commit/43f57e8253f37055f614c3fbee59fbae8614af30))
 - **control:** retry contended launch handoff writes without replaying the executor ([f42b6ea954](https://github.com/smithersai/smithers/commit/f42b6ea9548088b74ca0ee175be623a322fd53e4))
