@@ -147,13 +147,16 @@ const parkedOnAsk = (machines: string, log: Array<string>, key: string) =>
       return yield* Effect.die("expected an accepted run")
     }
     const runId = receipt.runId
-    const requested = yield* control.watch({ runId, follow: true }).pipe(
-      Stream.filter((event) => event.kind === "control.approval.requested"),
-      Stream.take(1),
+    // A request is visible before the executor commits the park. Editing the flow
+    // or answering then races the original drive, which still uses the old body.
+    const events = yield* control.watch({ runId, follow: true }).pipe(
+      Stream.takeUntil((event) => event.kind === "control.run.waiting-approval" || terminal.has(event.kind)),
       Stream.runCollect
     )
+    expect(events.at(-1)?.kind).toBe("control.run.waiting-approval")
+    const requested = events.find((event) => event.kind === "control.approval.requested")
     const approval = Schema.decodeUnknownSync(ControlSchema.ApprovalPayload)(
-      (requested[0]!.payload as { readonly payload: unknown }).payload
+      (requested!.payload as { readonly payload: unknown }).payload
     )
     return { control, runId, approval, log: [...log], sessions: yield* Effect.promise(() => readdir(machines)) }
   })
@@ -233,7 +236,8 @@ describe("a sandbox-selected flow on the shipped Node executor", () => {
           )
         )
         // The approval alone would resume unchanged code, which drift refuses.
-        yield* Effect.flip(parked.control.approve(parked.approval))
+        const refusal = yield* Effect.flip(parked.control.approve(parked.approval))
+        expect(refusal._tag).toBe("/control/CodeDrift")
         yield* parked.control.resume({
           runId: parked.runId,
           idempotencyKey: "native-sandbox:drift",
