@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-662 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+663 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -105,6 +105,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **targets:** drain completed preload lookups when the runner falls behind ([0d573143c8](https://github.com/smithersai/smithers/commit/0d573143c8183f2e52ea441bded2c94f317ab933))
 - **build-cli:** reject conflicting install locks before reusing observed reads ([dafecc097d](https://github.com/smithersai/smithers/commit/dafecc097d220647c1e802b9ea96bec59f496dd8))
 - **ci:** sync the CLI environment helper into the target index ([627616c2a7](https://github.com/smithersai/smithers/commit/627616c2a789810b7b604c773aa42925e0a38b39))
 - **testing:** isolate Windows CLI profiles and temporary directories ([a4e8f8ce37](https://github.com/smithersai/smithers/commit/a4e8f8ce37e9e43fd136ca1410e2704370e338fd))
