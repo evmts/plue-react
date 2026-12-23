@@ -275,30 +275,24 @@ const withoutNamespace = (url) => {
 }
 
 /**
- * The declaration module a resolved URL names, as a `file:` URL with no query.
- *
- * tsx re-encodes a nested import's own query into the pathname
- * (`…/PACKAGE.ts%3Fnamespace=…`) and appends its search parameters, so neither
- * the href nor the raw pathname ends in the file's extension. Cutting at the
- * encoded query first makes the match hold for a nested declaration module,
- * not only for the one an import started at.
- *
- * Returns `undefined` for everything that is not a declaration module.
+ * Split a resolved file URL once. tsx can encode a nested query into the
+ * pathname before appending its own namespace, so keep the path up to %3F.
+ * Keep admission checks separate: buildModuleUrl can admit a file later.
  */
-const fileModuleBase = (url) => {
+const fileModule = (url) => {
   if (!url.startsWith("file:")) return undefined
   const parsed = new URL(url)
   const encoded = parsed.pathname.search(/%3F/i)
-  const filePart = encoded === -1 ? parsed.pathname : parsed.pathname.slice(0, encoded)
-  return `file://${parsed.host}${filePart}`
+  const pathname = encoded === -1 ? parsed.pathname : parsed.pathname.slice(0, encoded)
+  return { parsed, pathname, base: `file://${parsed.host}${pathname}` }
 }
 
-const buildModuleBase = (url) => {
-  const base = fileModuleBase(url)
-  if (base === undefined) return undefined
-  const parsed = new URL(url)
-  if (parsed.searchParams.get(buildModuleParameter) === "1" || globalThis[admittedBuildModules]?.has(base)) return base
-  const pathname = decodeURIComponent(new URL(base).pathname)
+const fileModuleBase = (url) => fileModule(url)?.base
+
+const isBuildModule = ({ parsed, pathname: path, base }) => {
+  if (globalThis[admittedBuildModules]?.has(base)) return true
+  if (parsed.search && parsed.searchParams.get(buildModuleParameter) === "1") return true
+  const pathname = path.includes("%") ? decodeURIComponent(path) : path
   // File flows and the registry's content-pinned load siblings are authored
   // ES modules too, even when their repository declares type: commonjs.
   // PACKAGE.ts, WORKSPACE.ts, and the .smithers/*.ts siblings WORKSPACE.ts
@@ -307,13 +301,12 @@ const buildModuleBase = (url) => {
   // so the format pinned here is also what lets it load at all.
   // All are authored as ES modules regardless of the host repository's
   // package.json `type`, so their format is pinned here.
-  const declaration = /\/\.smithers-[a-f0-9]{64}-[^/]+\.ts$/.test(pathname) ||
+  return /\/\.smithers-[a-f0-9]{64}-[^/]+\.ts$/.test(pathname) ||
     /\/flows\/[^/]+\/flow\.ts$/.test(pathname) ||
     pathname.endsWith("/PACKAGE.ts") ||
     pathname.endsWith("/WORKSPACE.ts") ||
     pathname.endsWith("/.smithers/WORKSPACE.smithers") ||
     (pathname.includes("/.smithers/") && pathname.endsWith(".ts"))
-  return declaration ? base : undefined
 }
 
 /**
@@ -392,23 +385,20 @@ const formatHooks = {
     // tsx's namespace hook, which otherwise stamps a query onto node: URLs
     // and sends them through its file loader.
     if (isBuiltin(resolved.url)) return { ...resolved, format: "builtin" }
-    let base = buildModuleBase(resolved.url)
-    // Relative typed helpers are part of the admitted declaration's ESM
-    // evaluation. A CommonJS package default must not move their imports into
-    // the ordinary require graph, which has no bootstrap package ownership.
-    const parent = context.parentURL === undefined ? undefined : fileModuleBase(context.parentURL)
-    const helper = fileModuleBase(resolved.url)
+    const file = fileModule(resolved.url)
+    if (file === undefined) return resolved
+    if (isBuildModule(file)) return asBuildModule(resolved, file.base)
+    // Only a relative typed helper inherits a declaration's ESM format.
+    // Ordinary dependencies never need their importer parsed or classified.
     if (
-      base === undefined && parent !== undefined && helper !== undefined &&
-      (buildModuleBase(context.parentURL) !== undefined || declarationHelpers.has(parent)) &&
-      // tsx resolves directory indexes to file: URLs before this hook.
-      (specifier.startsWith("./") || specifier.startsWith("../") || specifier.startsWith("file:")) &&
-      /\.(?:ts|tsx|mts)$/.test(new URL(helper).pathname) && !new URL(helper).pathname.includes("/node_modules/")
-    ) {
-      declarationHelpers.add(helper)
-      base = helper
-    }
-    return base === undefined ? resolved : asBuildModule(resolved, base)
+      context.parentURL === undefined ||
+      !(specifier.startsWith("./") || specifier.startsWith("../") || specifier.startsWith("file:")) ||
+      !/\.(?:ts|tsx|mts)$/.test(file.pathname) || file.pathname.includes("/node_modules/")
+    ) return resolved
+    const parent = fileModule(context.parentURL)
+    if (parent === undefined || !(declarationHelpers.has(parent.base) || isBuildModule(parent))) return resolved
+    declarationHelpers.add(file.base)
+    return asBuildModule(resolved, file.base)
   }
 }
 

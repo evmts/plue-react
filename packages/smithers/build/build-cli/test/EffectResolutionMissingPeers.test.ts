@@ -98,7 +98,7 @@ describe("an installation without the effect peer", () => {
 })
 
 describe("an installation without the optional vibelang peer", () => {
-  it("installs VibeLang from the project in the working directory", async () => {
+  it("uses a project peer only when the caller explicitly preloads it", async () => {
     const directory = await project({
       "tsconfig.json": JSON.stringify({
         compilerOptions: {
@@ -115,13 +115,30 @@ describe("an installation without the optional vibelang peer", () => {
       "src/rules.vibe": "export function shout(text: string): string {\n  return text.toUpperCase()\n}\n",
       "PACKAGE.ts": "import { shout } from \"./src/rules.vibe\"\nexport const text: string = shout(\"hi\")\n"
     }, ["vibelang", "vibelang-runtime"])
-    const declared = run(
+    const entry = JSON.stringify(pathToFileURL(Path.join(directory, "PACKAGE.ts")).href)
+    // The same real project in two fresh processes. Automatic setup must not
+    // search the working directory, even when its peer would work.
+    const refused = run(
       directory,
       ["vibelang"],
       `
       resolver.installEffectResolution();
-      const module = await resolver.importDeclarationModule(
-        ${JSON.stringify(pathToFileURL(Path.join(directory, "PACKAGE.ts")).href)}, ${JSON.stringify(resolver)});
+      const result = await resolver.importDeclarationModule(${entry}, ${JSON.stringify(resolver)})
+        .then(() => ({ loaded: true }), error => ({ code: error.code, message: error.message }));
+      console.log(JSON.stringify(result));
+    `
+    )
+    expect(refused).toEqual({
+      code: "ERR_UNKNOWN_FILE_EXTENSION",
+      message: expect.stringContaining(Path.join(directory, "src/rules.vibe"))
+    })
+    const declared = run(
+      directory,
+      ["vibelang"],
+      `
+      await import("vibelang/register");
+      resolver.installEffectResolution();
+      const module = await resolver.importDeclarationModule(${entry}, ${JSON.stringify(resolver)});
       console.log(JSON.stringify({ text: module.text }));
     `
     )

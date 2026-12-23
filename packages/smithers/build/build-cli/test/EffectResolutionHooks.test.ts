@@ -50,12 +50,39 @@ describe("the format a declaration module evaluates in", () => {
     ["WORKSPACE.ts"],
     [".smithers/tools.ts"],
     ["flows/release/flow.ts"],
+    ["flows/release #1/flow.ts"],
     [`.smithers-${"a".repeat(64)}-registry.ts`]
   ])("runs %s as an ES module inside a CommonJS package", async (name) => {
     const directory = `commonjs-${name.replace(/[^a-z]/gi, "")}`
     await write(`${directory}/package.json`, "{\"type\":\"commonjs\"}\n")
     const url = await write(`${directory}/${name}`, `export const format: string = ${formatProbe}\n`)
     expect((await load(url)).format).toBe("module")
+  })
+
+  it("strips only the CommonJS virtual query from a declaration in an escaped path", async () => {
+    await write("team #1/package.json", "{\"type\":\"commonjs\"}\n")
+    const url = await write(
+      "team #1/entry.js",
+      `export const format = ${formatProbe}\nexport const self = import.meta.url\n`
+    )
+    // Supply the URL the older loader would return. A current tsx loader
+    // reattaches a caller's own query outside the format hook.
+    const resolver = new URL("../src/effect-resolution.js", import.meta.url).href
+    const script = await write(
+      "probe.mjs",
+      [
+        `import { installEffectResolution } from ${JSON.stringify(resolver)}`,
+        "installEffectResolution({}, { deferTypeScript: true })",
+        `const file = await import("${url}?smithers-build-module=1&tsx-commonjs-virtual-query=1&revision=two")`,
+        "console.log(JSON.stringify(file))"
+      ].join("\n")
+    )
+    const loaded = JSON.parse(execFileSync(process.execPath, [fileURLToPath(script)], { encoding: "utf8" }))
+    expect(loaded.format).toBe("module")
+    const resolved = new URL(String(loaded.self))
+    expect(resolved.pathname).toBe(new URL(url).pathname)
+    expect(resolved.searchParams.has("tsx-commonjs-virtual-query")).toBe(false)
+    expect(resolved.searchParams.get("revision")).toBe("two")
   })
 
   it("keeps an ordinary TypeScript file in its package's CommonJS format", async () => {
@@ -450,6 +477,8 @@ describe("a revision's files in place of the changed ones", () => {
     const entry = await write(
       "revision/PACKAGE.ts",
       [
+        "import value from \"data:text/javascript,export default 42\"",
+        "if (value !== 42) throw new Error(\"non-file import changed\")",
         "import { typed } from \"./typed.ts\"",
         "import { plain } from \"./plain.mjs\"",
         "import data from \"./data.json\" with { type: \"json\" }",
