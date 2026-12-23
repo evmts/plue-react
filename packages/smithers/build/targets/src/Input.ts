@@ -635,7 +635,7 @@ export const declaredDirectory = (
 
 interface IgnoreScope {
   readonly base: string
-  readonly matcher: ReturnType<typeof createIgnore>
+  readonly matcher: Pick<ReturnType<typeof createIgnore>, "test">
 }
 
 /**
@@ -965,6 +965,34 @@ const addFile = (scan: Scan, path: string): void => {
   scan.found.push(path)
 }
 
+// A serial planner may run many selections over one checkout. Always read
+// the rules again. Only the pure matcher's answers for identical text and
+// paths survive a walk. Keep one root per I/O adapter and retire it after a bounded volume
+// of queries because the ignore library remembers every path it tests.
+const rootRules = new WeakMap<SafeFs.Io, {
+  readonly root: string
+  readonly text: string
+  readonly matcher: IgnoreScope["matcher"]
+}>()
+
+const ignoreMatcher = (scan: Scan, relative: string, text: string): IgnoreScope["matcher"] => {
+  if (relative !== "" || text.length > 64 * 1024) return createIgnore().add(text)
+  const io = scan.io
+  const previous = rootRules.get(io)
+  if (previous?.root === scan.root && previous.text === text) return previous.matcher
+  const rules = createIgnore().add(text)
+  let remaining = 4 * 1024 * 1024
+  const matcher: IgnoreScope["matcher"] = {
+    test: (path) => {
+      remaining -= 64 + path.length
+      if (remaining <= 0 && rootRules.get(io)?.matcher === matcher) rootRules.delete(io)
+      return rules.test(path)
+    }
+  }
+  rootRules.set(io, { root: scan.root, text, matcher })
+  return matcher
+}
+
 /**
  * Reads one directory's `.gitignore`, or nothing when there is none.
  *
@@ -977,7 +1005,7 @@ const addFile = (scan: Scan, path: string): void => {
 const readIgnore = async (
   scan: Scan,
   relative: string
-): Promise<ReturnType<typeof createIgnore> | undefined> => {
+): Promise<IgnoreScope["matcher"] | undefined> => {
   checkCancelled(scan)
   if (!scan.sourceFilters) return undefined
   const read = await shared(scan, "ignore", relative, async () => {
@@ -987,7 +1015,10 @@ const readIgnore = async (
     )
     return text === undefined
       ? undefined
-      : { bytes: Buffer.byteLength(text, "utf8"), matcher: text === "" ? undefined : createIgnore().add(text) }
+      : {
+        bytes: Buffer.byteLength(text, "utf8"),
+        matcher: text === "" ? undefined : ignoreMatcher(scan, relative, text)
+      }
   })
   if (read === undefined) return undefined
   scan.ignoreBytes += read.bytes

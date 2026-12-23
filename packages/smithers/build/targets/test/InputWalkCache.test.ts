@@ -53,6 +53,44 @@ afterEach(async () => {
 })
 
 describe("Input.WalkCache", () => {
+  it("rereads ignore text and discovers new files on every fresh walk", async () => {
+    const { io, opened } = counting()
+    const list = () => Input.expandGlob(root, "", "cases/**", { io, walks: Input.makeWalkCache() })
+    const first = await list()
+    expect(first).not.toContain("cases/c0/run.log")
+    await write("cases/c0/new.txt", "new")
+    expect(await list()).toEqual([...first, "cases/c0/new.txt"].sort())
+    // Equal-length edits must invalidate the old decision, even within a clock tick.
+    await write(".gitignore", "*.txt\n")
+    expect(await list()).toEqual(["cases/c0/run.log", "cases/c1/.gitignore", "cases/helper.mjs"])
+    await write(".gitignore", "*.txt\n!cases/c1/local.txt\n")
+    expect(await list()).not.toContain("cases/c1/local.txt")
+    await write("cases/c1/.gitignore", "!local.txt\n")
+    expect(await list()).toContain("cases/c1/local.txt")
+    await write(".gitignore", "#" + "x".repeat(65536) + "\n*.log\n")
+    expect(await list()).not.toContain("cases/c0/run.log")
+    expect(opened.get(".gitignore")).toBe(6)
+    await Fs.rm(NodePath.join(root, ".gitignore"))
+    expect(await list()).toContain("cases/c0/run.log")
+  })
+
+  it("preserves decisions across a large walk and the next root matcher", async () => {
+    // Model a wide listing without creating thousands of files on the host.
+    const file = (await Fs.readdir(root, { withFileTypes: true })).find((entry) => entry.name === ".gitignore")!
+    const entries = Array.from(
+      { length: 16000 },
+      (_, i) => Object.create(file, { name: { value: "x".repeat(206) + i + ".log" } }) as typeof file
+    )
+    const io: SafeFs.Io = {
+      ...SafeFs.defaultIo,
+      readdir: async (path, limit) => path === root ? [file, ...entries] : SafeFs.defaultIo.readdir(path, limit)
+    }
+    const walks = Input.makeWalkCache()
+    expect(await Input.expandGlob(root, "", "*.log", { io, walks })).toEqual([])
+    expect(await Input.expandGlob(root, "", "*.log", { io })).toEqual([])
+    expect(await Input.expandGlob(root, "", "*.log", { io, walks })).toEqual([])
+  })
+
   it("lists each directory and reads each .gitignore once across expansions", async () => {
     const { io, listed, opened } = counting()
     const walks = Input.makeWalkCache()
