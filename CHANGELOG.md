@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-683 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+685 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -105,6 +105,8 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **control:** derive the admission test schema from the native directory name ([43f57e8253](https://github.com/smithersai/smithers/commit/43f57e8253f37055f614c3fbee59fbae8614af30))
+- **control:** retry contended launch handoff writes without replaying the executor ([f42b6ea954](https://github.com/smithersai/smithers/commit/f42b6ea9548088b74ca0ee175be623a322fd53e4))
 - **ci:** verify declared and resolved Chromium runners on Windows ([16d40262b9](https://github.com/smithersai/smithers/commit/16d40262b9d828bfccd00c37b4d6d257ac0ad4c3))
 - **agent:** run generated examples outside the checkout during CI planning ([6245307744](https://github.com/smithersai/smithers/commit/624530774435793389d2f1753f8b888eed8516e8))
 - **build-cli:** bound Docker startup and reuse health probe connections ([e480681307](https://github.com/smithersai/smithers/commit/e480681307f8fd4da54631cbf787b8dd437755ba))
