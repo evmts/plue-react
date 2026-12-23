@@ -131,6 +131,17 @@ export default { test: {
 } };`
       )
       writeFileSync(join(root, "measured.mjs"), "export const classify = value => value ? 'left' : 'right';\n")
+      mkdirSync(join(root, "test/fixtures"), { recursive: true })
+      // A real child records cache preparation in this run's scratch directory.
+      // Exclusive creation also fails if the graph is loaded more than once.
+      writeFileSync(
+        join(root, "test/fixtures/external-peer-scenario.ts"),
+        `import { writeFileSync } from "node:fs";
+import { getCompileCacheDir } from "node:module";
+import { join } from "node:path";
+if (!getCompileCacheDir() || process.argv.length !== 2) throw new Error("unexpected preparation");
+writeFileSync(join(process.env.NODE_COMPILE_CACHE, "prepared"), "", { flag: "wx" });`
+      )
       for (const phase of phases) {
         writeFileSync(
           join(root, `0${phase}.test.mjs`),
@@ -148,6 +159,7 @@ it(${JSON.stringify(phase)}, async () => {
   expect(classify(true)).toBe("left");
   expect(classify(false)).toBe("right");
   const nodeCache = join(dirname(process.env.VIBELANG_CACHE_DIR), "cache");
+  expect(existsSync(join(nodeCache, "prepared"))).toBe(true);
   const probe = "process.stdout.write(JSON.stringify({ vibe: process.env.VIBELANG_CACHE_DIR, node: process.env.NODE_COMPILE_CACHE, enabled: Boolean(require('node:module').getCompileCacheDir()), ambient: process.env.SMITHERS_LANES_AMBIENT_SENTINEL }))";
   const launched = spawnNodeSync(["-e", probe], { env: process.env, encoding: "utf8" });
   expect(launched.error).toBeUndefined();
@@ -191,6 +203,8 @@ it(${JSON.stringify(phase)}, async () => {
             TMP: scratch,
             TEMP: scratch,
             SMITHERS_LANES_SCRATCH_RECEIPT: join(root, "owned-work"),
+            NODE_DISABLE_COMPILE_CACHE: undefined,
+            NODE_V8_COVERAGE: undefined,
             SMITHERS_CLI_DISABLE_COMPILE_CACHE: "",
             SMITHERS_LANES_AMBIENT_SENTINEL: "must-not-be-forwarded",
             SMITHERS_LANES_FAIL_LAST: failure ? "1" : "0"

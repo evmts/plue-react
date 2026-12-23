@@ -219,6 +219,12 @@ const test = Smithers.Shell.Test({
     "SMITHERS_CLI_NODE_COMPILE_CACHE=\"$work/cache\" " +
     "SMITHERS_CLI_DISABLE_COMPILE_CACHE=\"${SMITHERS_CLI_DISABLE_COMPILE_CACHE-${NODE_DISABLE_COMPILE_CACHE-}}\" " +
     "VIBELANG_CACHE_DIR=\"$work/vibelang-cache\" && " +
+    // The first peer pair and binary tests otherwise compile the same host
+    // concurrently. Without a scenario argument this loads the graph only.
+    // Use the run's scratch cache and leave measured children and opt-outs alone.
+    "if [ -z \"$SMITHERS_CLI_DISABLE_COMPILE_CACHE\" ] && [ -z \"${NODE_DISABLE_COMPILE_CACHE-}\" ] && " +
+    "[ -z \"${NODE_V8_COVERAGE+x}\" ]; then " +
+    "node --import=vibelang/register --experimental-strip-types test/fixtures/external-peer-scenario.ts; fi && " +
     `${vitest} --bail=1 --fileParallelism --maxWorkers=6 --coverage.enabled=true --reporter=github-actions --reporter=verbose`
   ].join(" "),
   data: [
@@ -233,6 +239,8 @@ const test = Smithers.Shell.Test({
     Smithers.file("test/support/backend-fixture.ts"),
     Smithers.file("test/temporaryEnvironment.ts"),
     Smithers.file("test/fixtures/cli-exit-observer.ts"),
+    Smithers.file("test/fixtures/external-peer-scenario.ts"),
+    Smithers.file("test/fixtures/native-control-external-peer.ts"),
     Smithers.file("test/fixtures/runner/lanes.ts"),
     Smithers.file("//packages/smithers/agent/test/fixtures/acp-test-agent.mjs"),
     Smithers.file("test/fixtures/health-discovery-build.ts"),

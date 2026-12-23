@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, expect, it } from "vitest"
 import * as SafeFs from "../src/SafeFs.ts"
+import { waitForStatusTick } from "../test-support/statusTick.ts"
 
 let root: string
 let path: string
@@ -94,8 +95,7 @@ it("reads a file another checkout hard-linked while it was being read", async ()
 it("reads a file whose other name another checkout replaced, leaving its link count unchanged", async () => {
   await Fs.link(path, join(root, "store-link"))
   const entry = await SafeFs.resolveFile(path, { root })
-  // Past the filesystem's coarse status-time tick, so the ctime moves.
-  await new Promise((resolve) => setTimeout(resolve, 50))
+  await waitForStatusTick(path)
   await Fs.rm(join(root, "store-link"))
   await Fs.link(path, join(root, "store-link-2"))
   expect(await SafeFs.digestEntry(entry!, { root })).toMatch(/^[0-9a-f]{64}$/)
@@ -110,8 +110,7 @@ it("rejects a file whose status changed with no link made or removed", async () 
   stats.ctimeNs -= 1n
   await expect(SafeFs.digestEntry({ ...entry!, stats }, { root })).rejects.toThrow(/changed while it was being opened/)
   if (process.platform !== "win32") {
-    // Also exercise a real permission change past the filesystem's coarse tick.
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await waitForStatusTick(path)
     await Fs.chmod(path, 0o600)
     await expect(SafeFs.digestEntry(entry!, { root })).rejects.toThrow(/changed while it was being opened/)
   }

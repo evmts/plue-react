@@ -5,6 +5,7 @@ import * as NodePath from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import * as Input from "../src/Input.ts"
 import * as SafeFs from "../src/SafeFs.ts"
+import { waitForStatusTick } from "../test-support/statusTick.ts"
 
 let root: string
 
@@ -63,8 +64,7 @@ describe("SafeFs digest index", () => {
     const { io, opened } = counting()
     expect(await digest(path, io, digests)).toBe(sha256("alpha\n"))
     const { atime, mtime } = await Fs.stat(path)
-    // Past the coarsest kernel timestamp tick, so the rewrite's status-change time differs.
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await waitForStatusTick(path)
     await Fs.writeFile(path, "omega\n")
     await Fs.utimes(path, atime, mtime)
     expect(await digest(path, io, later(digests.rows))).toBe(sha256("omega\n"))
@@ -220,6 +220,7 @@ describe("SafeFs digest index", () => {
       path: "dir/a.txt",
       digest: sha256("alpha\n")
     }])
+    await waitForStatusTick(path)
     await Fs.writeFile(path, "omega\n")
     await Fs.utimes(path, before.atime, before.mtime)
     const second = later(first.rows)

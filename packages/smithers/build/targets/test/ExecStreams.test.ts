@@ -243,6 +243,23 @@ describe("bounded capture", () => {
     expect(result.stdout).toBe("a".repeat(Exec.outputLimit - 1))
   })
 
+  it("keeps a closed prefix intact when the UTF-8 decoder flushes at EOF", async () => {
+    // The astral character cannot fit in the last UTF-16 slot. The truncated
+    // sequence can only produce its replacement character at EOF, after the
+    // prefix has closed, regardless of how the pipe splits this single write.
+    const write = `process.stdout.write(Buffer.concat([
+      Buffer.from("a".repeat(${Exec.outputLimit - 1}) + "🙂"),
+      Buffer.from([0xe2, 0x98])
+    ]))`
+    const result = await succeeded(payload(write))
+    expect(result.stdout).toBe("a".repeat(Exec.outputLimit - 1))
+
+    // Failure diagnostics keep the tail, proving the final bytes did arrive.
+    const error = await failed(payload(`${write}; process.exitCode = 3`))
+    expect(error.exitCode).toBe(3)
+    expect(error.stdout.endsWith("🙂�")).toBe(true)
+  })
+
   it("carries the tail of each stream on a failure, not the head", async () => {
     const error = await failed(payload(
       `process.stdout.write('o'.repeat(10) + 'STDOUT-END');` +
