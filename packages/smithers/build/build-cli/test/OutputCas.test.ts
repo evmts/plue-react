@@ -53,6 +53,14 @@ describe("bounded output CAS", () => {
     expect(await Fs.readFile(blocked)).toEqual(body)
   })
 
+  it("removes the unpublished file when the wait before sync fails", async () => {
+    const cas = await fresh(), bytes = Buffer.from("interrupted")
+    await expect(writeBlob(cas, hash(bytes), bytes, undefined, undefined, undefined, async () => {
+      throw new Error("sync interrupted")
+    })).rejects.toThrow("sync interrupted")
+    expect(await Fs.readdir(cas)).toEqual([])
+  })
+
   it("verifies content, rejects non-files and symlinks, and heals corrupt blobs atomically", async () => {
     const cas = await fresh(), bytes = Buffer.from("hello"), digest = hash(bytes)
     expect(await hasFile(cas, digest)).toBe(false)

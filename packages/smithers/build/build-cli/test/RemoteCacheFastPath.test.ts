@@ -14,7 +14,7 @@ import * as Http from "node:http"
 import * as Os from "node:os"
 import * as NodePath from "node:path"
 import { gzipSync } from "node:zlib"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import {
   type CachedResult,
   type CacheStore,
@@ -315,34 +315,37 @@ describe("endpoint-scoped transport pooling and fast concurrency slow-start", ()
 
   it("overlaps bounded small-file publication with GETs but waits for durable files before a hit", async () => {
     const root = await workspace()
-    const { cache } = await open(root)
     const blobs = Array.from({ length: 24 }, (_, i) => Buffer.from(`pipeline-${i}`))
     remoteEntry(buildResult("pipeline", blobs.map(digestOf)), blobs)
 
-    // Hold real file syncs rather than assuming a particular disk speed.
-    const sample = await Fs.open(NodePath.join(root, "probe"), "w")
-    const prototype: Fs.FileHandle = Object.getPrototypeOf(sample)
-    await sample.close()
-    const original = prototype.sync
+    // Hold only this store's writes. No process-wide filesystem change or disk-speed assumption.
     const flush = gate()
     let waiting = 0, peak = 0, settled = false
-    const spy = vi.spyOn(prototype, "sync").mockImplementation(async function(this: Fs.FileHandle) {
-      waiting++
-      peak = Math.max(peak, waiting)
-      await flush.opened
-      waiting--
-      return original.call(this)
+    const { cache } = await open(root, {
+      io: {
+        beforeBlobSync: async () => {
+          waiting++
+          peak = Math.max(peak, waiting)
+          await flush.opened
+          waiting--
+        }
+      }
     })
     const hit = cache.get("pipeline").finally(() => {
       settled = true
     })
     try {
       await until(() => waiting > remoteTransferConcurrency)
+      const independent = await workspace()
+      const other = await open(independent)
+      const blob = Buffer.from("independent")
+      remoteEntry(buildResult("other", [digestOf(blob)]), [blob])
+      await expect(other.cache.get("other")).resolves.toMatchObject({ key: "other" })
+      expect(await Fs.readFile(casPath(independent, digestOf(blob)))).toEqual(blob)
       expect(settled).toBe(false)
       await expect(Fs.stat(casPath(root, digestOf(blobs[0]!)))).rejects.toMatchObject({ code: "ENOENT" })
     } finally {
       flush.open()
-      spy.mockRestore()
       await hit
     }
     expect(peak).toBeLessThanOrEqual(2 * remoteTransferConcurrency)

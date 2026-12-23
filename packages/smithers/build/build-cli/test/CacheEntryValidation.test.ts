@@ -206,6 +206,7 @@ describe("cache options are validated before any state is created", () => {
     [{ writeToken: "secret" }, "remote cache writeToken must be a function"],
     [{ fetch: "fetch" }, "remote cache fetch must be a function"],
     [{ warn: "stderr" }, "remote cache warn must be a function"],
+    [{ io: { beforeBlobSync: true } }, "cache I/O override beforeBlobSync must be a function"],
     [{ io: { rename: "mv" } }, "cache I/O override rename must be a function"],
     [
       { timeouts: { get: "100", put: 100 } },

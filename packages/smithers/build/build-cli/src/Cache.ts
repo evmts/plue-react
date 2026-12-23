@@ -607,6 +607,7 @@ const cacheIoNames = [
   "writeContents",
   "openDirectory",
   "syncHandle",
+  "beforeBlobSync",
   "closeHandle",
   "removeTemp"
 ] as const
@@ -923,6 +924,8 @@ export interface CacheIo {
   readonly rename?: (from: string, to: string) => Promise<void>
   readonly writeContents?: (handle: Fs.FileHandle, contents: string) => Promise<void>
   readonly openDirectory?: (directory: string) => Promise<Fs.FileHandle>
+  /** Wait before syncing a downloaded blob. The store always performs the real sync. */
+  readonly beforeBlobSync?: () => Promise<void>
   readonly syncHandle?: (handle: Fs.FileHandle) => Promise<void>
   readonly closeHandle?: (handle: Fs.FileHandle) => Promise<void>
   readonly removeTemp?: (temp: string) => Promise<void>
@@ -1389,6 +1392,9 @@ const normalizeCacheIo = (value: unknown): CacheIo => {
     ...(methods["openDirectory"] === undefined
       ? {}
       : { openDirectory: methods["openDirectory"] as NonNullable<CacheIo["openDirectory"]> }),
+    ...(methods["beforeBlobSync"] === undefined
+      ? {}
+      : { beforeBlobSync: methods["beforeBlobSync"] as NonNullable<CacheIo["beforeBlobSync"]> }),
     ...(methods["syncHandle"] === undefined
       ? {}
       : { syncHandle: methods["syncHandle"] as NonNullable<CacheIo["syncHandle"]> }),
@@ -1847,6 +1853,7 @@ class RemoteStore {
   private readonly artifactTimeouts: { readonly get: number; readonly put: number }
   private readonly economics: CacheEconomicsStore
   private readonly telemetry: TelemetryCollector
+  private readonly beforeBlobSync: CacheIo["beforeBlobSync"]
   private readonly circuit = createRemoteCircuitState()
   // Count completed metadata exchanges, not waiters sharing the same request.
   private lookupTimeouts = 0
@@ -2228,7 +2235,7 @@ class RemoteStore {
                 releaseTransfer()
                 releaseWork()
               }
-            })
+            }, this.beforeBlobSync)
             this.blobWrites.set(groupSignal, write)
             try {
               await write
@@ -2432,6 +2439,7 @@ class RemoteStore {
     readonly artifactTimeouts: { readonly get: number; readonly put: number }
     readonly economics: CacheEconomicsStore
     readonly telemetry: TelemetryCollector
+    readonly beforeBlobSync: CacheIo["beforeBlobSync"]
   }) {
     this.endpoint = options.endpoint.replace(/\/+$/, "")
     this.readToken = options.readToken
@@ -2443,6 +2451,7 @@ class RemoteStore {
     this.artifactTimeouts = options.artifactTimeouts
     this.economics = options.economics
     this.telemetry = options.telemetry
+    this.beforeBlobSync = options.beforeBlobSync
     const initialConcurrency = options.economics.warmInitialConcurrency(
       initialRemoteTransferConcurrency,
       remoteTransferConcurrency
@@ -2934,6 +2943,7 @@ export const openCache = async (opts: OpenCacheOptions): Promise<CacheStore> => 
   const remote = options.endpoint === undefined || transport === null || economics === null
     ? null
     : new RemoteStore({
+      beforeBlobSync: options.io.beforeBlobSync,
       endpoint: options.endpoint,
       readToken: options.readToken,
       writeToken: options.writeToken,

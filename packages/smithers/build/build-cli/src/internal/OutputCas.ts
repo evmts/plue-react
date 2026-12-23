@@ -176,7 +176,8 @@ const publishBlob = async (
   size: number,
   write: (handle: Fs.FileHandle) => Promise<void>,
   signal?: AbortSignal,
-  rename = Fs.rename
+  rename = Fs.rename,
+  beforeSync?: () => Promise<void>
 ): Promise<void> => {
   const temporary = Path.join(cas, digest + ".tmp-" + randomUUID())
   // A restore already created and checked the CAS directory. Avoid a recursive
@@ -190,6 +191,7 @@ const publishBlob = async (
   try {
     try {
       await write(handle)
+      if (beforeSync) await beforeSync()
       await handle.sync()
     } finally {
       await handle.close()
@@ -221,13 +223,14 @@ export const writeBlob = async (
   bytes: Uint8Array,
   signal?: AbortSignal,
   rename = Fs.rename,
-  onVerified?: () => void
+  onVerified?: () => void,
+  beforeSync?: () => Promise<void>
 ): Promise<void> => {
   if (!hex.test(digest) || bytes.byteLength > chunkBytes || hash(bytes) !== digest) {
     throw new CasArtifactInvalid({ message: "CAS artifact failed verification" })
   }
   onVerified?.()
-  await publishBlob(cas, digest, bytes.byteLength, (handle) => handle.writeFile(bytes), signal, rename)
+  await publishBlob(cas, digest, bytes.byteLength, (handle) => handle.writeFile(bytes), signal, rename, beforeSync)
 }
 
 const decodeIndex = (bytes: Uint8Array): ChunkIndex => {
