@@ -38,6 +38,22 @@ describe("ProcessTable.query", () => {
     expect(Number(row[1])).toBeGreaterThan(0)
   })
 
+  it("distinguishes a live process from an exited one on the real host", () => {
+    const state = (pid: number) => ProcessTable.query({ pid, columns: ["stat"], timeoutMs: 20_000 }).trim()
+    expect(state(process.pid)).not.toBe("")
+    const exited = spawnSync(process.execPath, ["-e", ""])
+    expect(exited.status).toBe(0)
+    expect(state(exited.pid)).toBe("")
+  }, 60_000)
+
+  it("reads the parent and start time of a real process", () => {
+    const row = ProcessTable.query({ pid: process.pid, columns: ["pid", "ppid", "lstart"], timeoutMs: 20_000 })
+    const [pid, ppid, ...started] = row.trim().split(/\s+/)
+    expect(Number(pid)).toBe(process.pid)
+    expect(Number(ppid)).toBe(process.ppid)
+    expect(started.join(" ")).toMatch(/^[A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2} \d{2}:\d{2}:\d{2} \d{4}$/)
+  }, 30_000)
+
   it("accepts an empty selected pid but refuses a failed full-table scan", () => {
     expect(
       ProcessTable.query(
@@ -76,14 +92,47 @@ describe("ProcessTable.queryWindows", () => {
       expect(options.env).toEqual({ SystemRoot: systemRoot, PATH: win32.join(systemRoot, "System32") })
       expect(options.env).not.toBe(process.env)
       expect(args.slice(0, 3)).toEqual(["-NoProfile", "-NonInteractive", "-Command"])
-      expect(args[3]).toContain("Get-CimInstance Win32_Process -Filter 'ProcessId = 123'")
-      expect(args[3]).toContain("WorkingSetSize / 1024")
+      expect(args[3]).toContain("$ErrorActionPreference = 'Stop'")
+      expect(args[3]).toContain("if ($p.Id -eq 123) {")
+      expect(args[3]).toContain("WorkingSet64 / 1024")
       expect(options.maxBuffer).toBe(64 * 1024 * 1024)
       expect(options.timeout).toBe(2000)
       return result("123 256\n")
     }
     expect(ProcessTable.query({ pid: 123, columns: ["pid", "rss"], timeoutMs: 2000, platform: "win32" }, spawn))
       .toBe("123 256\n")
+  })
+
+  const scriptFor = (query: ProcessTable.Query): string => {
+    let script = ""
+    ProcessTable.queryWindows(query, (_command, args) => {
+      script = args[3] ?? ""
+      return result("row")
+    })
+    return script
+  }
+
+  it("answers liveness from the kernel snapshot and refuses an incomplete one", () => {
+    for (const pid of [123, undefined]) {
+      const script = scriptFor({ columns: ["pid", "stat", "rss"], ...(pid === undefined ? {} : { pid }) })
+      expect(script).toContain("[System.Diagnostics.Process]::GetProcesses()")
+      expect(script).not.toContain("Win32_Process")
+      expect(script).toContain("if ($p.Id -eq $PID) { $seen = $true }")
+      expect(script).toContain("if (-not $seen) { throw 'Incomplete process snapshot' }")
+    }
+  })
+
+  it("asks WMI only for the requested properties", () => {
+    expect(scriptFor({ pid: 123, columns: ["ppid"] }))
+      .toContain("[wmisearcher]'SELECT ProcessId, ParentProcessId FROM Win32_Process WHERE ProcessId = 123'")
+    expect(scriptFor({ columns: ["pid", "stat", "comm"] }))
+      .toContain("[wmisearcher]'SELECT ProcessId, Name FROM Win32_Process'")
+  })
+
+  it("never spends the timeout on cmdlet discovery or module loading", () => {
+    for (const column of ["pid", "ppid", "stat", "comm", "args", "rss", "lstart"] as const) {
+      expect(scriptFor({ pid: 123, columns: [column] })).not.toMatch(/\b[A-Z][a-z]+-[A-Z][A-Za-z]+\b/)
+    }
   })
 
   it.each([undefined, "D:\\Windows Root"])(

@@ -80,6 +80,59 @@ export const query = (input: Query, spawn: Spawn = spawnSync): string => {
   throw new Error(`ps failed (${result.status}): ${result.stderr}`)
 }
 
+// A fresh shell spends part of the caller's deadline finding and loading
+// Get-CimInstance. Use the .NET snapshot or a projected WMI query directly.
+type WindowsColumn = Exclude<Column, "pgid">
+
+const windowsRow = (fields: ReadonlyArray<string>): string =>
+  `[Console]::Out.WriteLine((@(${fields.join(", ")}) -join ' '))`
+
+// Columns the kernel's process snapshot answers without a WMI round trip.
+// `comm` is absent because .NET strips the `.exe` that WMI reports.
+const snapshotExpressions: Partial<Record<WindowsColumn, string>> = {
+  pid: "[string]$p.Id",
+  stat: "'S'",
+  rss: "[string][math]::Ceiling([double]$p.WorkingSet64 / 1024)"
+}
+
+// The snapshot must contain the probe itself (`$PID`), so an incomplete
+// enumeration fails instead of reading as "the selected process is gone".
+const snapshotScript = (fields: ReadonlyArray<string>, pid: number | undefined): string => {
+  const row = pid === undefined ? windowsRow(fields) : `if ($p.Id -eq ${pid}) { ${windowsRow(fields)} }`
+  return [
+    "$seen = $false",
+    "foreach ($p in [System.Diagnostics.Process]::GetProcesses()) {",
+    "  if ($p.Id -eq $PID) { $seen = $true }",
+    `  ${row}`,
+    "}",
+    "if (-not $seen) { throw 'Incomplete process snapshot' }"
+  ].join("\n")
+}
+
+const wmiColumns: Record<WindowsColumn, { readonly property: string; readonly expression: string }> = {
+  pid: { property: "ProcessId", expression: "[string]$p.ProcessId" },
+  ppid: { property: "ParentProcessId", expression: "[string]$p.ParentProcessId" },
+  stat: { property: "ProcessId", expression: "'S'" },
+  comm: { property: "Name", expression: "[string]$p.Name" },
+  args: { property: "CommandLine", expression: "([string]$p.CommandLine -replace '[\\r\\n]+', ' ')" },
+  rss: {
+    property: "WorkingSetSize",
+    expression: "[string][math]::Ceiling([double]$p.WorkingSetSize / 1024)"
+  },
+  lstart: {
+    property: "CreationDate",
+    expression:
+      "[System.Management.ManagementDateTimeConverter]::ToDateTime($p.CreationDate).ToString('ddd MMM dd HH:mm:ss yyyy', [Globalization.CultureInfo]::InvariantCulture)"
+  }
+}
+
+const wmiScript = (columns: ReadonlyArray<WindowsColumn>, pid: number | undefined): string => {
+  const properties = [...new Set(["ProcessId", ...columns.map((column) => wmiColumns[column].property)])].join(", ")
+  const where = pid === undefined ? "" : ` WHERE ProcessId = ${pid}`
+  const row = windowsRow(columns.map((column) => wmiColumns[column].expression))
+  return `foreach ($p in ([wmisearcher]'SELECT ${properties} FROM Win32_Process${where}').Get()) { ${row} }`
+}
+
 /**
  * Windows has no `ps`; query the operating system's process records directly.
  *
@@ -89,19 +142,12 @@ export const query = (input: Query, spawn: Spawn = spawnSync): string => {
 export const queryWindows = ({ columns, pid, timeoutMs }: Query, spawn: Spawn = spawnSync): string => {
   validPid(pid)
   if (columns.includes("pgid")) throw new Error("Windows has no POSIX process groups")
-  const expressions: Record<Exclude<Column, "pgid">, string> = {
-    pid: "[string]$p.ProcessId",
-    ppid: "[string]$p.ParentProcessId",
-    stat: "'S'",
-    comm: "[string]$p.Name",
-    args: "([string]$p.CommandLine -replace '[\\r\\n]+', ' ')",
-    rss: "[string][math]::Ceiling([double]$p.WorkingSetSize / 1024)",
-    lstart: "$p.CreationDate.ToString('ddd MMM dd HH:mm:ss yyyy', [Globalization.CultureInfo]::InvariantCulture)"
-  }
-  const fields = columns.map((column) => expressions[column as Exclude<Column, "pgid">]).join(", ")
-  const filter = pid === undefined ? "" : ` -Filter 'ProcessId = ${pid}'`
-  const script =
-    `$ErrorActionPreference = 'Stop'; foreach ($p in (Get-CimInstance Win32_Process${filter})) { [Console]::Out.WriteLine((@(${fields}) -join ' ')) }`
+  const requested = columns as ReadonlyArray<WindowsColumn>
+  const snapshotFields = requested.flatMap((column) => snapshotExpressions[column] ?? [])
+  const body = snapshotFields.length === requested.length
+    ? snapshotScript(snapshotFields, pid)
+    : wmiScript(requested, pid)
+  const script = `$ErrorActionPreference = 'Stop'; ${body}`
   const systemRoot = process.env.SystemRoot ?? "C:\\Windows"
   if (!win32.isAbsolute(systemRoot) || win32.parse(systemRoot).root.length <= 1) {
     throw new Error("Windows process probe needs a fully qualified SystemRoot")
