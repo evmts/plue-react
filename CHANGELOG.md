@@ -44,10 +44,11 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-595 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+597 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **evidence:** show job waits and elapsed time even when CI fails ([6feb46cbbe](https://github.com/smithersai/smithers/commit/6feb46cbbe7573288133b85eb0f9ef98200fcb93))
 - **evidence:** count target executions that miss a strict time budget ([f1e22faf6a](https://github.com/smithersai/smithers/commit/f1e22faf6a307adc320cb897ca8f3b6746e49d9e))
 - **evidence:** show startup and planning from the slowest preparation on one shard ([56c7369657](https://github.com/smithersai/smithers/commit/56c736965718b3d9bd28580b99be5f990febe92c))
 - **state:** report every failing CI shard with bounded examples ([089f08ba12](https://github.com/smithersai/smithers/commit/089f08ba12ac56698ae445a1d385b77e22263b55))
@@ -240,6 +241,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **cli:** overlap independent recovery waits in bounded pairs ([435de2b8fe](https://github.com/smithersai/smithers/commit/435de2b8fe1c3e221e9d01a2567cc2bf6c530a35))
 - **migrate:** share one native compiler across each detection or check ([4131223cba](https://github.com/smithersai/smithers/commit/4131223cba10213e750d15a2aca2218fc25e1367))
 - **ci:** narrow replay worker startup and drain complete plans ([29e8a1f7d2](https://github.com/smithersai/smithers/commit/29e8a1f7d2752741fd329f3f8a78a961354ee604))
 - **ci:** reuse compiled CLI modules across runner contract tests ([6f7db50c95](https://github.com/smithersai/smithers/commit/6f7db50c9569e9d64182874d933b657e328975ad))
