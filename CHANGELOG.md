@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-623 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+624 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -100,6 +100,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **build-cli:** keep file dependencies when interrupted reads resume without a result ([f97f37388a](https://github.com/smithersai/smithers/commit/f97f37388aa2b6994a413936209184b419b1778c))
 - **build-cli:** isolate slow blob syncs to one cache in transfer tests ([0b8e561fc1](https://github.com/smithersai/smithers/commit/0b8e561fc10bb12fc49e6902906c2c2c8026cb9c))
 - **ci:** plan each workflow for its declared runner and verify child shutdown ([6403247227](https://github.com/smithersai/smithers/commit/64032472273c2853480e4392fe3890dbe283221d))
 - **registry:** match compiler file listings to native Windows diagnostic paths ([4e36e1c51f](https://github.com/smithersai/smithers/commit/4e36e1c51fc1311f2de5a42c410571e409f60b31))
