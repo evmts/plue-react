@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-615 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+618 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -245,6 +245,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **ci:** reuse bounded Git fixture snapshots with independent worktrees and indexes ([b2b84a7042](https://github.com/smithersai/smithers/commit/b2b84a7042feb054aa3b10d66e3bec2210e29c21))
 - **ci:** declare the guides read by Jujutsu and Flow tests ([5a2c6988f3](https://github.com/smithersai/smithers/commit/5a2c6988f378856e115f65d78ce66b37c5efc607))
 - **ci:** reuse compiled code in CLI checks and generate replay fixtures once ([f4183ee55b](https://github.com/smithersai/smithers/commit/f4183ee55bb2141da989cdb53a7eed7244c6b02d))
 - **cli:** defer the legacy command tree until invoked ([1a68dc4cb2](https://github.com/smithersai/smithers/commit/1a68dc4cb293a5d33bfd90264fa6f1148f70547e))
@@ -339,6 +340,8 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(ci):** run portable fixtures on the local host and isolate shell homes ([d0de1df4d2](https://github.com/smithersai/smithers/commit/d0de1df4d240a99c73c6462baaa1a0f9ed263a7a))
+- **ci:** synchronize the target index with Flow and Jujutsu guide inputs ([9650e0d539](https://github.com/smithersai/smithers/commit/9650e0d5394ccdb746e34c5be1aa7a4d0da1c13d))
 - **test(engine-store):** reap Windows child trees and hold the restart lease during recovery checks ([6c61e11200](https://github.com/smithersai/smithers/commit/6c61e11200b054161f1b817b7dc58655ad3c9a1e))
 - **ci:** keep per-backend timings and failing case positions in the database log tail ([8cea11045d](https://github.com/smithersai/smithers/commit/8cea11045d563a22c9d71695c4b274f1b78957e6))
 - **ci:** record reviewed declaration changes for cache restores, file locking and replay ([e10c709dc3](https://github.com/smithersai/smithers/commit/e10c709dc3355aadc52340daf5466c0952c67b26))
