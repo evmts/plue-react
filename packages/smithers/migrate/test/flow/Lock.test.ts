@@ -54,6 +54,8 @@ interface Message {
 }
 const worker = (root: string, reportDir = ".smithers-migrate", mode = "normal") => {
   const child = spawn(process.execPath, [
+    // Checkpoint loads workflow steps written in VibeLang in this separate Node process.
+    "--import=vibelang/register",
     fileURLToPath(new URL("../fixtures/lock/worker.ts", import.meta.url)),
     root,
     reportDir,

@@ -76,16 +76,19 @@ const makeSession = (compiler: CompilerService = liveCompiler) => {
   const trees = new Map<string, Map<string, ts.SourceFile>>()
   let opened = false
   let closed = false
-  const api = compiler.open({
-    cwd: directory,
-    fs: {
-      readFile: (name) => files.get(name) ?? null,
-      fileExists: (name) => files.has(name),
-      directoryExists: (name) => name === directory,
-      getAccessibleEntries: () => ({ files: [], directories: [] }),
-      realpath: (name) => name
-    }
-  })
+  // A scan of manifests alone needs no compiler process.
+  let active: ReturnType<CompilerService["open"]> | undefined
+  const open = () =>
+    compiler.open({
+      cwd: directory,
+      fs: {
+        readFile: (name) => files.get(name) ?? null,
+        fileExists: (name) => files.has(name),
+        directoryExists: (name) => name === directory,
+        getAccessibleEntries: () => ({ files: [], directories: [] }),
+        realpath: (name) => name
+      }
+    })
   return {
     parse: (file: string, text: string): ts.SourceFile => {
       if (closed) throw new Error("TypeScript syntax session is closed")
@@ -104,6 +107,7 @@ const makeSession = (compiler: CompilerService = liveCompiler) => {
       )
       // This virtual input is reused for different sources. Keep transferred
       // trees in our path/content cache, not the native API's filename cache.
+      const api = active ??= open()
       api.clearSourceFileCache()
       const snapshot = api.updateSnapshot(
         opened
@@ -125,7 +129,7 @@ const makeSession = (compiler: CompilerService = liveCompiler) => {
     close: () => {
       closed = true
       trees.clear()
-      api.close()
+      active?.close()
     }
   }
 }

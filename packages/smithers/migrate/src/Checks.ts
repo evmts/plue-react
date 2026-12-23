@@ -131,8 +131,8 @@ const property = (
  * declares nothing, and a flow the registry will not list is a flow nobody can
  * run.
  */
-const declaresDescription = (file: string, text: string): boolean => {
-  const options = defaultDescriptor(Ts.parse(file, text))
+const declaresDescription = (source: ts.SourceFile): boolean => {
+  const options = defaultDescriptor(source)
   if (options === undefined) return false
   const value = property(options, "description")
   if (value === undefined) return false
@@ -200,9 +200,9 @@ const delegateTarget = (value: ts.Expression | ts.MethodDeclaration): string | u
  */
 const describesTheFlowItDeclares = (
   file: string,
-  text: string
+  text: string,
+  source: ts.SourceFile
 ): ReadonlyArray<{ file: string; line: number; message: string }> => {
-  const source = Ts.parse(file, text)
   const options = defaultDescriptor(source)
   // A module with no descriptor at all is already reported by the description
   // check; saying it twice would only hide which contract it broke.
@@ -285,8 +285,8 @@ export const marker = "TODO(migrate-smithers-v1)"
  * JSX text and template tails cannot become comments. Interpolations remain
  * code because their expressions are separate nodes in the syntax tree.
  */
-const inspectSource = (file: string, text: string) => {
-  const source = Ts.parse(file, text)
+const inspectSource = (file: string, text: string, parse: typeof Ts.parse) => {
+  const source = parse(file, text)
   const code = text.split("")
   Ts.forEachNode(source, (node) => {
     if (
@@ -426,6 +426,7 @@ export const run = (
   Effect.gen(function*() {
     const path = yield* Path.Path
     const absolute = (file: string): string => path.join(root, ...file.split("/"))
+    const parse = yield* Ts.session
     const flowsDir = unit.verification.discovery.flowsDir
     const specifierContext = unit.specifiers
 
@@ -438,7 +439,7 @@ export const run = (
     const inFlows = (file: string): boolean => file === flowsDir || file.startsWith(`${flowsDir}/`)
     const isSource = /\.(ts|tsx|js|jsx|mjs|mts|cjs|cts)$/
     const sources = new Map(
-      [...texts].filter(([file]) => isSource.test(file)).map(([file, text]) => [file, inspectSource(file, text)])
+      [...texts].filter(([file]) => isSource.test(file)).map(([file, text]) => [file, inspectSource(file, text, parse)])
     )
 
     const results: Array<CheckResult> = []
@@ -487,7 +488,7 @@ export const run = (
     check(
       "no escape hatch introduced",
       [...sources].flatMap(([file, inspected]) => {
-        const before = escapeHatches(file, inspectSource(file, checkpointFiles.sources.get(file) ?? ""))
+        const before = escapeHatches(file, inspectSource(file, checkpointFiles.sources.get(file) ?? "", parse))
         // Per kind, so swapping one hatch for another is caught. Examples in
         // old prompts do not grant an allowance for new executable hatches.
         return [...escapeHatches(file, inspected)].flatMap(([kind, found]) => found.slice(before.get(kind)!.length))
@@ -559,7 +560,7 @@ export const run = (
       "every flow module declares a description",
       flowModules.flatMap((file) => {
         const text = texts.get(file) ?? ""
-        return declaresDescription(file, text)
+        return declaresDescription(parse(file, text))
           ? []
           : [{
             file,
@@ -572,7 +573,10 @@ export const run = (
 
     check(
       "every flow module's descriptor describes the flow it declares",
-      flowModules.flatMap((file) => describesTheFlowItDeclares(file, texts.get(file) ?? ""))
+      flowModules.flatMap((file) => {
+        const text = texts.get(file) ?? ""
+        return describesTheFlowItDeclares(file, text, parse(file, text))
+      })
     )
 
     const reportedFiles = new Set(reported.map((entry) => `${entry.file}::${entry.construct}`))
@@ -600,7 +604,7 @@ export const run = (
     results.push(yield* runState(root, checkpointFiles))
 
     return results
-  })
+  }).pipe(Effect.scoped)
 
 /**
  * Whether every 0.x run-state path holds exactly the bytes the checkpoint

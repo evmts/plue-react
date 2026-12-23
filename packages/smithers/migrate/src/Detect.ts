@@ -730,10 +730,11 @@ const resolveRelative = (
 export const scan = (
   root: string,
   options: ScanOptions = {},
-  parse: typeof Ts.parse = Ts.parse
+  parse?: typeof Ts.parse
 ): Effect.Effect<Detection, MigrateError, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function*() {
     const path = yield* Path.Path
+    const parseSource = parse ?? (yield* Ts.session)
     const walked = yield* Fs.walkReport(root, options.ignore === undefined ? {} : { ignore: options.ignore })
     const files = walked.files
     const fileSet = new Set(files)
@@ -982,7 +983,7 @@ export const scan = (
         pragmaMatch = pragmaRegexp.exec(text)
       }
 
-      const parsed = parse(file, text)
+      const parsed = parseSource(file, text)
       Ts.forEachNode(parsed, (node) => {
         if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node)) jsxFiles.add(file)
       })
@@ -1291,7 +1292,7 @@ export const scan = (
     for (const workflow of workflowFiles) {
       const text = sources.get(workflow.path)
       if (text === undefined) continue
-      const parsed = parse(workflow.path, text)
+      const parsed = parseSource(workflow.path, text)
       Ts.forEachNode(parsed, (node) => {
         if (!ts.isJsxSelfClosingElement(node) && !ts.isJsxOpeningElement(node)) return
         if (Ts.tagName(node) !== "UI" && Ts.tagName(node) !== "TUI") return
@@ -1482,7 +1483,7 @@ export const scan = (
       warnings,
       sources
     }
-  })
+  }).pipe(Effect.scoped)
 
 /**
  * Every version a lockfile resolved the `effect` package to, deduplicated and

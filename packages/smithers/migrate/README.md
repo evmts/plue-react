@@ -59,6 +59,8 @@ Two gates stand before any edit, and both exit 3 with the project untouched. Per
 
 ## The scanner API
 
+Each standalone `Detect.scan` or `Checks.run` starts at most one TypeScript compiler, on the first source file. The full `Scan.scan` pipeline shares its compiler with detection. A session reuses syntax trees only when both the file path and content match. It releases the compiler and its cache when the operation ends, including on failure or interruption.
+
 The root entry point exports these namespaces; each is also importable from `@smthrs/migrate/<Module>`. The [API reference](https://github.com/smithersai/smithers/blob/main/packages/smithers/migrate/docs/api.md) names every export, its signature, and where to import it from.
 
 | Module           | Description                                                                                                                                              |

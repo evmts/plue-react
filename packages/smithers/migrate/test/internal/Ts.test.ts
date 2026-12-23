@@ -1,7 +1,11 @@
 import * as Cause from "effect/Cause"
 import * as Effect from "effect/Effect"
+import { mkdirSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 import { API } from "typescript-7/unstable/sync"
 import { describe, expect, it } from "vitest"
+import * as Checks from "../../src/Checks.ts"
+import * as Detect from "../../src/Detect.ts"
 import * as Ts from "../../src/internal/Ts.ts"
 import * as Scan from "../../src/Scan.ts"
 import { copyFixture, nodeLayer } from "../fixtures/helpers.ts"
@@ -49,6 +53,46 @@ describe("scan compiler session", () => {
     const workflow = result.detection.sources.get("simple-workflow.jsx")!
     expect(inputs.filter((text) => text === workflow)).toHaveLength(1)
     expect(result.inventory.some((entry) => entry.construct === "Task")).toBe(true)
+  })
+
+  it("opens one compiler for standalone detection and closes it after the last pass", async () => {
+    const { counts, compiler, inputs } = observedCompiler()
+    const result = await Effect.runPromise(
+      Detect.scan(copyFixture("jsx-single")).pipe(
+        Effect.provide(nodeLayer),
+        Effect.provideService(Ts.Compiler, compiler)
+      )
+    )
+    expect(inputs.filter((text) => text === result.sources.get("simple-workflow.jsx"))).toHaveLength(1)
+    expect(counts).toMatchObject({ opens: 1, closes: 1 })
+  })
+
+  it("reuses each changed flow across checks and compares its separate checkpoint tree", async () => {
+    const { counts, compiler, inputs } = observedCompiler()
+    const root = copyFixture("jsx-single")
+    const unit = (await Effect.runPromise(Scan.scan(root).pipe(Effect.provide(nodeLayer)))).units[0]!
+    const dir = unit.verification.discovery.flowsDir + "/example"
+    mkdirSync(join(root, dir), { recursive: true })
+    const file = dir + "/flow.ts"
+    const body = "export default Flow.make(\"example\", { payload: {}, description: \"ok\", body: () => 1 })"
+    const old = "export const previous = true"
+    writeFileSync(join(root, file), body)
+    const checkpoint = { sources: new Map([[file, old]]), digests: new Map<string, string>() }
+    const results = await Effect.runPromise(
+      Checks.run(root, unit, [file], checkpoint).pipe(
+        Effect.provide(nodeLayer),
+        Effect.provideService(Ts.Compiler, compiler)
+      )
+    )
+    expect(results.filter((check) => !check.ok)).toEqual([])
+    expect(inputs).toEqual([body, old])
+    expect(counts).toEqual({ opens: 1, closes: 1, snapshots: 2 })
+  })
+
+  it("opens no native compiler for a session with nothing to parse", async () => {
+    const { counts, compiler } = observedCompiler()
+    await Effect.runPromise(Ts.session.pipe(Effect.scoped, Effect.provideService(Ts.Compiler, compiler)))
+    expect(counts).toEqual({ opens: 0, closes: 0, snapshots: 0 })
   })
 
   it("still returns a usable tree from an isolated parse", () => {
