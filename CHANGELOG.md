@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-586 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+587 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -236,6 +236,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **ci:** track matrix prerequisites and workspace inventory reads ([41727d9789](https://github.com/smithersai/smithers/commit/41727d97890646bc4a478309ef1a7242513c2473))
 - **ci:** reuse compiled CLI code in project tool tests ([c432959249](https://github.com/smithersai/smithers/commit/c4329592495366687493c59ede6de277fa112811))
 - **ci:** declare tools and fixtures read by four Linux suites ([d6790d3cbd](https://github.com/smithersai/smithers/commit/d6790d3cbd39375d6e269f2cdccfd89e91099f9f))
 - **build-cli:** classify resolved files once and skip unrelated importer lookups ([232c913e64](https://github.com/smithersai/smithers/commit/232c913e64aa2634b387237b5caca0acf102fe0b))
