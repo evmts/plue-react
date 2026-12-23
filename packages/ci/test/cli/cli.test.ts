@@ -476,9 +476,23 @@ describe.each(Object.entries(ways))("smithers-ci %s", (_way, exec) => {
 })
 
 describe.concurrent("smithers-ci on main's parts, as the installed program", () => {
-  it("prints help", async () => {
-    const outcome = await spawn(bin, ["--help"], repo())
-    expect(outcome.code).toBe(exitCodes.ok)
+  it("prints help without loading the Redis client", async () => {
+    // Check actual startup work without a timing threshold or a second CLI process.
+    const probe = `
+      import { registerHooks } from "node:module"
+      registerHooks({
+        resolve(name, context, next) {
+          if (name === "redis" || name.startsWith("@redis/")) throw new Error("Help loaded " + name)
+          return next(name, context)
+        }
+      })
+    `
+    const outcome = await spawn(
+      "--import",
+      ["data:text/javascript," + encodeURIComponent(probe), bin, "--help"],
+      repo()
+    )
+    expect(outcome.code, outcome.stderr).toBe(exitCodes.ok)
     expect(outcome.stdout).toContain("SUBCOMMANDS")
   })
 

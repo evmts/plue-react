@@ -16,7 +16,9 @@
  * @since 0.1.0
  */
 
-import { NodeStdio, NodeTerminal } from "@effect/platform-node"
+// The platform index also loads the Redis client on every CLI start.
+import * as NodeStdio from "@effect/platform-node/NodeStdio"
+import * as NodeTerminal from "@effect/platform-node/NodeTerminal"
 import type * as NodeControlModule from "@smthrs/cli/NodeControl"
 import { WebCrypto } from "@smthrs/crypto"
 import { FlowEngine } from "@smthrs/engine"
