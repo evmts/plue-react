@@ -1,6 +1,7 @@
 /** Serial CLI host with a deadline enforced outside the planner's event loop. */
 import { fork } from "node:child_process"
 import { once } from "node:events"
+import { realpath } from "node:fs/promises"
 import { isMain } from "../scripts/workspace-root.mjs"
 
 const credentialKeys = new Set([
@@ -124,8 +125,14 @@ if (isMain(import.meta) && process.argv[2] === "--worker") {
         }
         snapshot ??= await openPackageIndex({ workspace })
       }
+      // The CLI compares --workspace to the canonical index root exactly.
+      // Use that spelling only when the caller's path resolves to the same
+      // root. A package subdirectory must retain its own selection context.
+      const directory = batch && metadata && workspace !== snapshot.root && await realpath(workspace) === snapshot.root
+        ? snapshot.root
+        : workspace
       const value = verb === "inventory" ? await resolveInventory() :
-        metadata ? await inventoryPlan(verb, pattern, workspace, batch ? snapshot : undefined, selection) :
+        metadata ? await inventoryPlan(verb, pattern, directory, batch ? snapshot : undefined, selection) :
         await plannedInProcess(verb, pattern, workspace)
       process.send({ type: "plan", value })
     } catch (error) {

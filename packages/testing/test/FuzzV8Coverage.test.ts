@@ -283,7 +283,7 @@ describe("FuzzV8Coverage", () => {
   })
 
   it("guides @smthrs/fuzz to a hidden multi-branch bug using real Node V8 coverage without spans or observe", () => {
-    const moduleUrl = fileURLToPath(new URL("../src/FuzzV8Coverage.ts", import.meta.url))
+    const moduleUrl = new URL("../src/FuzzV8Coverage.ts", import.meta.url).href
     const script = `
       import { Fuzz } from "@smthrs/fuzz"
       import { Arbitrary, Effect, Schema } from "effect"

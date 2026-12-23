@@ -135,6 +135,8 @@ describe("ProcessTable.queryWindows", () => {
     }
   })
 
+  // Set test values after Node starts. On Windows an inherited SYSTEMROOT
+  // can override SystemRoot when spawn sorts case-insensitive environment keys.
   it.each([undefined, "D:\\Windows Root"])(
     "pins the Windows shell with SystemRoot %s and an untrusted PATH",
     (root) => {
@@ -142,13 +144,17 @@ describe("ProcessTable.queryWindows", () => {
         "--input-type=module",
         "-e",
         `import { queryWindows } from ${JSON.stringify(new URL("../src/ProcessTable.ts", import.meta.url).href)};
+       const root = ${JSON.stringify(root)};
+       if (root === undefined) delete process.env.SystemRoot;
+       else process.env.SystemRoot = root;
+       process.env.PATH = "untrusted";
        queryWindows({ pid: 1, columns: ["pid"] }, (command, _args, options) => {
          process.stdout.write(JSON.stringify({ command, env: options.env }));
          return { stdout: "1", status: 0 };
        });`
       ], {
         encoding: "utf8",
-        env: { ...process.env, SystemRoot: root, PATH: "untrusted", NODE_OPTIONS: "" }
+        env: { ...process.env, NODE_OPTIONS: "" }
       })
       expect(child.status, child.stderr).toBe(0)
       const systemRoot = root ?? "C:\\Windows"
@@ -167,12 +173,13 @@ describe("ProcessTable.queryWindows", () => {
         "--input-type=module",
         "-e",
         `import { queryWindows } from ${JSON.stringify(new URL("../src/ProcessTable.ts", import.meta.url).href)};
+         process.env.SystemRoot = ${JSON.stringify(root)};
          let calls = 0;
          try {
            queryWindows({ pid: 1, columns: ["pid"] }, () => { calls++; return { stdout: "1", status: 0 }; });
            process.stdout.write(JSON.stringify({ calls }));
          } catch (error) { process.stdout.write(JSON.stringify({ calls, error: error.message })); }`
-      ], { encoding: "utf8", env: { ...process.env, SystemRoot: root, NODE_OPTIONS: "" } })
+      ], { encoding: "utf8", env: { ...process.env, NODE_OPTIONS: "" } })
       expect(child.status, child.stderr).toBe(0)
       expect(JSON.parse(child.stdout)).toEqual({
         calls: 0,

@@ -52,7 +52,7 @@ describe("isolated real CLI driver", () => {
       expect(output.env.SMITHERS_DISABLE_SYSTEM_KEYRING).toBe("1")
       expect(Object.hasOwn(output.env, "SMITHERS_TOKEN")).toBe(false)
       expect(Object.hasOwn(output.env, "SMTHRS_AMBIENT_MARKER")).toBe(false)
-      expect(output.env.XDG_CONFIG_HOME).toBe(`${value.driver.home}/config`)
+      expect(output.env.XDG_CONFIG_HOME).toBe(join(value.driver.home, "config"))
       const allowedKeys = new Set(Object.keys(value.driver.env))
       if (process.platform === "win32") allowedKeys.add("SystemRoot")
       // CoreFoundation can add this even when Node starts with an empty environment.

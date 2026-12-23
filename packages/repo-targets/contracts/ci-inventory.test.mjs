@@ -512,13 +512,22 @@ test("planning loads workspace declarations in a child without cache or registry
   const plan = () => batch.inventoryPlan("test", ["//:check"], directory)
   assert.deepEqual((await plan()).roots, ["//:check"])
   assert.equal(await batch.verifyInventory(), true)
+  // Alternate spellings of the same root must also keep one declaration
+  // snapshot. Use a dot segment so every platform exercises this case.
+  const alias = directory + sep + "."
+  const viaAlias = createPlanner({ inventoryRoot: alias })
+  t.after(() => viaAlias.close())
+  const aliasPlan = () => viaAlias.inventoryPlan("test", ["//:check"], alias)
   const original = await plan()
+  assert.deepEqual(await aliasPlan(), original)
   writeFileSync(input, "changed")
   assert.notEqual((await plan()).targets[0].key, original.targets[0].key, "each selection hashes current input bytes")
   writeFileSync(input, "initial")
   const declaration = join(directory, "PACKAGE.ts")
   writeFileSync(declaration, readFileSync(declaration, "utf8").replace('shell: "true"', 'shell: "false"'))
   assert.deepEqual(await plan(), original, "the batch must keep its original declarations")
+  assert.deepEqual(await aliasPlan(), original, "the canonical root must keep the same batch snapshot")
+  await assert.rejects(viaAlias.verifyInventory(), /declarations changed during CI inventory/)
   await assert.rejects(batch.verifyInventory(), /declarations changed during CI inventory/)
   assert.notDeepEqual(await plan(), original, "the next worker must open the new declarations")
 })
