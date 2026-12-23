@@ -18,6 +18,7 @@ import { layer } from "../../src/cli/Host.vibe"
 import { parts } from "../../src/cli/parts.vibe"
 import { pushRefused } from "../../src/replay/Environment.ts"
 import { Options } from "../../src/replay/index.vibe"
+import { replayRoot } from "../../src/replay/Jail.ts"
 import { probe, unjailed } from "../../src/replay/Jail.ts"
 import { git, hostRunner, recorder, remove, temporary } from "./repo.ts"
 
@@ -139,7 +140,7 @@ describe("smithers-ci on a repository whose CI pushes", () => {
       // Each full job ID exceeds seven characters, so its machine uses the short hashed directory name.
       const job = step === "explicit-url" ? "pushes" : step
       const leaf = createHash("sha256").update(`ci.yml:${job}`).digest("hex").slice(0, 16)
-      expect(home).toMatch(new RegExp(`/smithers-ci-replay-[^/]+/machines/[0-9a-f]{16}/${leaf}/home$`))
+      expect(home).toMatch(new RegExp(`/${replayRoot.prefix}[a-zA-Z0-9]{6}/machines/[0-9a-f]{16}/${leaf}/home$`))
       byStep.set(step, new Set([...(byStep.get(step) ?? []), home]))
     }
     expect([...byStep.values()].map((each) => each.size)).toEqual([...byStep.values()].map(() => 1))

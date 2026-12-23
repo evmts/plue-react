@@ -25,7 +25,7 @@ describe("a replay's temporary directory", () => {
     mkdirSync(under, { recursive: true })
     const outcome = await spawn(bin, ["replay", "--commits", "1", "--json"], root, { ...process.env, TMPDIR: under })
     if (process.platform === "darwin") {
-      // A macOS replay uses its own short path in /private/tmp regardless of TMPDIR.
+      // This deeply nested path cannot fit the macOS planner socket. Replay uses /private/tmp.
       expect(outcome.code, outcome.stderr).toBe(exitCodes.ok)
       expect(JSON.parse(outcome.stdout)).toMatchObject({
         commits: [{ commit: head(root), baseline: { ok: true }, normal: { ok: true } }],
@@ -40,6 +40,6 @@ describe("a replay's temporary directory", () => {
       )
     }
     // It left no directory of its own behind.
-    expect(readdirSync(under).filter((name) => name.startsWith("smithers-ci-"))).toEqual([])
+    expect(readdirSync(under).filter((name) => name.startsWith("smithers-ci-") || name.startsWith("sci-"))).toEqual([])
   })
 })

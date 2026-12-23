@@ -8,6 +8,7 @@ import { afterAll, describe, expect, it } from "vitest"
 import type { Failure, ReplayParts } from "../../src/contract/Parts.vibe"
 import { skippedPart } from "../../src/replay/Environment.ts"
 import { run } from "../../src/replay/index.vibe"
+import { replayRoot } from "../../src/replay/Jail.ts"
 import { remove, temporary } from "../cli/repo.ts"
 import { job, makeSmallRepository } from "./fixture.ts"
 import { options, parts } from "./TestParts.vibe"
@@ -31,7 +32,7 @@ describe("a replay's temporary directory", () => {
         ...real,
         makeTempDirectory: (settings?: Parameters<typeof real.makeTempDirectory>[0]) =>
           real.makeTempDirectory(
-            settings?.prefix === "smithers-ci-replay-" ? { ...settings, directory: under } : settings
+            settings?.prefix === replayRoot.prefix ? { ...settings, directory: under } : settings
           )
       }))
     )
@@ -43,9 +44,9 @@ describe("a replay's temporary directory", () => {
       )
     )
     expect(failure).toMatchObject({ code: "unsupported", part: "replay" })
-    expect(failure.message).toContain(`${under}/smithers-ci-replay-`)
+    expect(failure.message).toContain(`${under}/${replayRoot.prefix}`)
     expect(failure.message).toContain("is under a directory named .cache")
-    expect(readdirSync(under).filter((name) => name.startsWith("smithers-ci-"))).toEqual([])
+    expect(readdirSync(under).filter((name) => name.startsWith(replayRoot.prefix))).toEqual([])
   })
 
   it("names the first part of a path that is such a directory, and only a whole part", () => {

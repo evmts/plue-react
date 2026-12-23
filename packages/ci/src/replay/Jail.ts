@@ -12,6 +12,7 @@ import { readdirSync, realpathSync, statSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, isAbsolute, join } from "node:path"
 import { inPlainWords } from "./Reads.vibe"
+import { macRoot, socketRoot } from "./ReplayRoot.ts"
 
 /**
  * The files and directories of a home directory that hold a credential: the
@@ -665,14 +666,21 @@ export function packageManagerTool(search: string | undefined, command: "npm" | 
  * @category resolution
  * @since 1.0.0
  */
-export const replayRootFor = (platform: NodeJS.Platform) =>
-  platform === "darwin"
-    ? { directory: "/private/tmp", prefix: "smithers-ci-replay-" }
-    : { prefix: "smithers-ci-replay-" }
+export const replayRootFor = (platform: NodeJS.Platform, root = socketRoot) =>
+  platform === "darwin" ? root : { prefix: "smithers-ci-replay-" }
+
+/**
+ * ProcessSupervisor recognizes only /private/tmp/smithers-ci-XXXXXX as
+ * planner scratch on macOS. Its sockets stay there even when a separate
+ * volume holds the much larger checkouts, build caches and job homes.
+ * @category constants
+ * @since 1.0.0
+ */
+export const plannerRoot = replayRootFor(process.platform)
 
 /**
  * Where this machine can fit the replay's sockets.
  * @category constants
  * @since 1.0.0
  */
-export const replayRoot = replayRootFor(process.platform)
+export const replayRoot = replayRootFor(process.platform, macRoot)

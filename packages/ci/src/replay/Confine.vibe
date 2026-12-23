@@ -38,7 +38,7 @@ import {
   type Mask,
   packageManagerTool,
   type Probe,
-  replayRoot,
+  plannerRoot,
   temporaryOf,
   temporaryRoots,
   unjailed
@@ -350,7 +350,7 @@ export effect function confine(
         }
       }
       effect function planner() {
-        const tmp = try fs.makeTempDirectoryScoped({ ...replayRoot, prefix: "smithers-ci-" })
+        const tmp = try fs.makeTempDirectoryScoped({ ...plannerRoot, prefix: "smithers-ci-" })
         return { paths: pathsForPlanner, tmp }
       }
       return {

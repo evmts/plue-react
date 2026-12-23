@@ -77,6 +77,7 @@ import {
   toolsOn,
   unjailed
 } from "../../src/replay/Jail.ts"
+import { macRoot } from "../../src/replay/ReplayRoot.ts"
 import { macProgram } from "../../src/worktree/Sandbox.ts"
 import { inventoryWith, job, linkTargets, smthrs } from "./fixture.ts"
 import { placeIn } from "./place.ts"
@@ -601,6 +602,7 @@ describe("macOS replay", () => {
     expect(probeMac({ SMITHERS_CI_REQUIRE_JAIL: "1" })).not.toHaveProperty("mac")
     expect(probeMac({ SMITHERS_CI_ALLOW_UNCONFINED: "1" })).not.toHaveProperty("mac")
     expect(replayRootFor("darwin")).toEqual({ directory: "/private/tmp", prefix: "smithers-ci-replay-" })
+    expect(replayRootFor("darwin", macRoot)).toEqual(macRoot)
     expect(replayRootFor("linux")).toEqual({ prefix: "smithers-ci-replay-" })
     await expect(scoped(confine(directory("offline"), probeMac, () => Effect.void, [], true, {})))
       .rejects.toThrow("macOS replay is offline and cannot grant access to a container daemon")
@@ -689,6 +691,7 @@ describe("macOS replay", () => {
         const planner = place.macPlanner!
         expect(planner.paths).toEqual(dependencies)
         expect(existsSync(planner.tmp)).toBe(true)
+        if (process.platform === "darwin") expect(planner.tmp).toMatch(/^\/private\/tmp\/smithers-ci-[a-zA-Z0-9]{6}$/)
         paths.push(planner.tmp)
         const run = held(place, [], [process.execPath, source, "ci"])
         const step = held(place, [], ["/bin/sh", "-c", "true"])

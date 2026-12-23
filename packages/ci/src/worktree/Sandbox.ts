@@ -7,6 +7,7 @@
 import { macBaseProfile } from "@smthrs/platform-node/NodeGitWorkspace"
 import { existsSync } from "node:fs"
 import { dirname } from "node:path"
+import { isPlannerLease, macRoot } from "../replay/ReplayRoot.ts"
 
 /** Resolve the Apple Git launcher before wrapping it in a clean environment.
  * @category process
@@ -41,9 +42,7 @@ export const macReplay = (
     "(allow file-read-metadata (literal \"/\") (literal \"/private\") (literal \"/private/var\") (literal \"/tmp\") (literal \"/private/tmp\") (literal \"/private/var/tmp\") (literal \"/var/tmp\") (literal \"/var\"))"
   ]
   if (planner) {
-    const leases = writes.find((dir) =>
-      /^\/private\/tmp\/smithers-ci-replay-[a-zA-Z0-9]{6}\/planner-machines$/.test(dir)
-    )
+    const leases = writes.find((dir) => isPlannerLease(dir, macRoot))
     if (leases) {
       flags.push("-D", "LEASES=" + leases)
       grants.push(

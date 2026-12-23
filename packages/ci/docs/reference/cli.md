@@ -438,6 +438,15 @@ held space it would give back; otherwise the line says how much to free, as in
 With `--json` that line is the report's `stopped` field. The same line goes to
 standard error, and the program exits `4`.
 
+On macOS, replay uses `/private/tmp` by default. To use a different disk,
+choose a writable temporary folder on a trusted mounted volume. For example,
+if the volume is named `Scratch`, create a private folder with
+`mkdir -m 700 /Volumes/Scratch/ci` and run `export TMPDIR=/Volumes/Scratch/ci`.
+The resolved folder must start with `/Volumes/` and fit in 27 bytes so that
+the planner's Unix socket path fits. Longer paths and unavailable volumes
+fall back to `/private/tmp`. The planner keeps a small private directory in
+`/private/tmp` for process control. Check available space with `df -h "$TMPDIR"`.
+
 On Linux, keep `TMPDIR` outside `$HOME`. Bubblewrap can report
 `Read-only file system` when the replay folder is inside the masked home
 directory. Check `df -h /var/tmp` and, if that directory is writable and has

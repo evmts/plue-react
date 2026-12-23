@@ -15,6 +15,7 @@ import { syncBuiltinESMExports } from "node:module"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { macRoot } from "../../src/replay/ReplayRoot.ts"
 import { runWorkspaceCommand } from "../../src/worktree/Command.vibe"
 import { macProgram, macReplay } from "../../src/worktree/Sandbox.ts"
 import { workspace } from "../../src/worktree/Workspace.ts"
@@ -243,7 +244,7 @@ it("passes replay paths as data and limits writable roots to the explicit output
 })
 
 it("restricts planner socket grants to the scratch directory and a matching machine lease root", () => {
-  const machines = "/private/tmp/smithers-ci-replay-Ab3de6/planner-machines"
+  const machines = join(macRoot.directory, macRoot.prefix + "Ab3de6", "planner-machines")
   const replay = (path: string, planner: boolean) => macReplay([], [path], root, ["git", "status"], planner)
   expect(replay(machines, false).some((arg) => arg.startsWith("LEASES="))).toBe(false)
   const wrong = replay(machines + "/child", true)

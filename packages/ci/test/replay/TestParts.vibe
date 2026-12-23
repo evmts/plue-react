@@ -14,6 +14,7 @@ import { Options } from "../../src/replay/index.vibe"
 import type * as Scoring from "../../src/select/Scoring.vibe"
 import { linkTargets, smthrs } from "./fixture.ts"
 import { unconfined } from "./place.ts"
+import { replayRoot } from "../../src/replay/Jail.ts"
 import { noUpkeep } from "../../src/replay/Git.vibe"
 
 const name = (step: Step, variant: number): string => `${step.id}_${variant}`
@@ -252,7 +253,7 @@ export const keepingWork = (kept: Array<string>) => Layer.effect(FileSystem.File
   return {
     ...real,
     makeTempDirectory: (options?: Parameters<FileSystem.FileSystem["makeTempDirectory"]>[0]) =>
-      options?.prefix === "smithers-ci-replay-"
+      options?.prefix === replayRoot.prefix
         ? tap(real.makeTempDirectory(options), (directory) => sync(() => { kept.push(directory) }))
         : real.makeTempDirectory(options),
     remove: (path, options) => kept.includes(path) ? Effect.void : real.remove(path, options)
