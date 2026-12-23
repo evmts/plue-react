@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-619 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+620 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -341,6 +341,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(testing):** decode real frame metadata even when a media launcher drops stdout ([dc9cba38bc](https://github.com/smithersai/smithers/commit/dc9cba38bcc5326e088652ac8752a96a098c5a4a))
 - **test(ci):** run portable fixtures on the local host and isolate shell homes ([d0de1df4d2](https://github.com/smithersai/smithers/commit/d0de1df4d240a99c73c6462baaa1a0f9ed263a7a))
 - **ci:** synchronize the target index with Flow and Jujutsu guide inputs ([9650e0d539](https://github.com/smithersai/smithers/commit/9650e0d5394ccdb746e34c5be1aa7a4d0da1c13d))
 - **test(engine-store):** reap Windows child trees and hold the restart lease during recovery checks ([6c61e11200](https://github.com/smithersai/smithers/commit/6c61e11200b054161f1b817b7dc58655ad3c9a1e))
