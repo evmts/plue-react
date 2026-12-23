@@ -87,9 +87,8 @@ const check = Smithers.Typecheck({
 // denominator is measured. See packages/repo-targets/contracts/README.md.
 const unitTests = Smithers.NodeTest({
   runtime: Smithers.Runtime.Bun({ version: ">=1.4.0" }),
-  runner: Smithers.testSuite(["./test"]),
-  // The hosted suite took 500s even with CLI help cut off at 60s. Leave
-  // room for the serial source CLI starts while bounding the whole suite.
+  // Each file gets a fresh preload and scratch directory. Keep tmux e2e cases serial.
+  runner: Smithers.testSuite(["./test"], { bunWorkers: 3 }),
   timeout: "15m",
   srcs: sources,
   cwd

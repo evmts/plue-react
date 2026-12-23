@@ -76,7 +76,9 @@ export const TestSuite = Schema.Struct({
    * 3× wall time. Delete this option when no callers remain
    * (https://github.com/smithersai/smithers/issues/3696).
    */
-  isolate: Schema.optional(Schema.Boolean)
+  isolate: Schema.optional(Schema.Boolean),
+  /** Run Bun test files in isolated workers. Omit to retain the runner's default scheduling. */
+  bunWorkers: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(64)))
 })
 
 /**
@@ -160,7 +162,7 @@ export const testRunner = (tests: readonly [Input.File, ...Array<Input.File>]): 
  */
 export const testSuite = (
   paths: readonly [string, ...Array<string>],
-  options: Pick<TestSuite, "isolate"> = {}
+  options: Pick<TestSuite, "isolate" | "bunWorkers"> = {}
 ): TestSuite => TestSuite.make({ name: "suite", paths, ...options })
 
 /**

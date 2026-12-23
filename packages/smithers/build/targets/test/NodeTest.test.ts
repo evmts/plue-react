@@ -95,6 +95,27 @@ describe("NodeTest", () => {
     }
   })
 
+  it("plans isolated file workers only for Bun, preserving every suite path", () => {
+    for (const bunWorkers of [1, 3, 64]) {
+      for (const declared of [bun, runtime]) {
+        const runner = NodeTest.testSuite(["src", "scripts"], { bunWorkers, isolate: true })
+        const target = NodeTest.NodeTest({ runtime: declared, runner, srcs: [] })
+        const payload = Exec.Payload.make(plannedCalls(target)[0]!.payload as never)
+        expect(payload.argv).toEqual(
+          declared === bun
+            ? ["bun", "test", `--parallel=${bunWorkers}`, "src", "scripts"]
+            : ["node", "--test", "src", "scripts"]
+        )
+      }
+    }
+  })
+
+  it("rejects invalid worker counts before scheduling any tests", () => {
+    for (const bunWorkers of [0, -1, 1.5, 65, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => NodeTest.testSuite(["src"], { bunWorkers })).toThrow()
+    }
+  })
+
   it("runs an entry point with its declared arguments", () => {
     const attrs = attrsOf<NodeTest.Attrs>(NodeTest.NodeTest({
       runtime,

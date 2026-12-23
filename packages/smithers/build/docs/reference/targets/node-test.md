@@ -72,6 +72,14 @@ unchanged, for a target whose `cwd` is the package.
 <runtime> <runner argv>
 ```
 
+For independent files, `Smithers.testSuite(["./test"], { bunWorkers: 3 })`
+runs `bun test --parallel=3 ./test`. Choose 1 to 64 workers on a Bun version
+with `--parallel` support. Each file gets an isolated global environment
+even when `isolate` is omitted or false. Workers still share the filesystem
+and ports. Use private scratch directories and unique ports, or leave suites
+that share resources serial. Omitting `bunWorkers` preserves the existing
+command. Node ignores both Bun options.
+
 ## Inputs
 
 Collected from the attrs: the runner's declared files and every entry in `srcs`.

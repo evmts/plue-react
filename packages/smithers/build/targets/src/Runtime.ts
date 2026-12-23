@@ -587,13 +587,20 @@ export const evaluate = (
 export const test = (
   declared: Runtime | undefined,
   files: ReadonlyArray<string>,
-  options: { readonly isolate?: boolean | undefined } = {}
+  options: {
+    readonly isolate?: boolean | undefined
+    readonly bunWorkers?: number | undefined
+  } = {}
 ): Array<string> => {
   const runtime = required(declared)
   switch (runtime.name) {
     case "node":
       return [runtime.executable, ...preloads(runtime), "--test", ...files]
     case "bun":
+      // Bun's parallel runner isolates each file, including its preload and cleanup hooks.
+      if (options.bunWorkers !== undefined) {
+        return [runtime.executable, "test", `--parallel=${options.bunWorkers}`, ...files]
+      }
       return [runtime.executable, "test", ...(options.isolate === true ? ["--isolate"] : []), ...files]
   }
 }
