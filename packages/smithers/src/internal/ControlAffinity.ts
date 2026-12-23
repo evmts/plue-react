@@ -12,12 +12,16 @@ import { Cause, Clock, Duration, Effect, Option, Schema } from "effect"
 interface Options {
   readonly runs: RunStore.Service
   readonly engineRuns?: RunStore.Service | undefined
+  readonly joining?: ((parent: string, child: string) => boolean) | undefined
   readonly canRetryReleased?: ((executionId: string, ancestorId: string) => Effect.Effect<boolean, unknown>) | undefined
   readonly claimant: Ownership.OwnerId
   readonly isAlive?: Ownership.LivenessCheck | undefined
 }
 
 const ParkedOwner = Schema.Struct({ parkedBy: Schema.optionalKey(Schema.String), updatedAt: Schema.Number })
+const decodeCode = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Struct({ executionDigest: Schema.optionalKey(Schema.String) }))
+)
 const decodeState = Schema.decodeUnknownEffect(Schema.fromJsonString(RunState))
 const decodePark = Schema.decodeUnknownOption(Schema.fromJsonString(ParkedOwner))
 const decodeOwner = Schema.decodeUnknownOption(Schema.fromJsonString(Ownership.OwnerId))
@@ -30,7 +34,7 @@ const decodeOwner = Schema.decodeUnknownOption(Schema.fromJsonString(Ownership.O
  * @private
  */
 export const make =
-  ({ runs, engineRuns, claimant, canRetryReleased, isAlive = HostLiveness.sameHostPidProbe }: Options) =>
+  ({ runs, engineRuns, claimant, canRetryReleased, joining, isAlive = HostLiveness.sameHostPidProbe }: Options) =>
   (runId: string): Effect.Effect<boolean> =>
     Effect.gen(function*() {
       const readControl = (id: string) =>
@@ -67,6 +71,9 @@ export const make =
       if (native.cancelRequestedAtMs !== null) return true
       let state = yield* decodeState(native.stateJson)
       if (state.cancellation !== undefined) return true
+      const joinedParent = native.status === "running" && state.onParentExit === "cancel"
+        ? state.parentExecutionId
+        : undefined
       const released = native.status === "suspended" && state.result === undefined
       const seen = new Set([runId])
       for (;;) {
@@ -78,6 +85,18 @@ export const make =
         seen.add(parent)
         const control = yield* readControl(parent)
         if (control !== undefined) {
+          // An adopted module retains the original adapter tag for replay. Its
+          // new body can issue a different child at the same call site. A stale
+          // heartbeat alone must not run the old input through the new handler.
+          // Rejoining that exact child still goes through all ownership checks.
+          if (joinedParent !== undefined && native.runId !== runId && state.flowName.startsWith("registry/entry/")) {
+            const summary = yield* decodeCode(control.stateJson)
+            if (
+              summary.executionDigest !== undefined &&
+              !state.flowName.startsWith(`registry/entry/${summary.executionDigest}/`) &&
+              !joining?.(joinedParent, runId)
+            ) return false
+          }
           if (control.status !== "suspended") {
             if (!(yield* admitsRunning(control))) return false
             return released ? yield* canRetryReleased?.(runId, parent) ?? Effect.succeed(false) : true

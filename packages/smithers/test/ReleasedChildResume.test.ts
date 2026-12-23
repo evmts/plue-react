@@ -913,6 +913,59 @@ it.effect("keeps root admission fail-closed for native read failures but admits 
     })
   ))
 
+it.effect("requires the adopted module to rejoin its exact running child before stale recovery", () =>
+  withStores((f) =>
+    Effect.gen(function*() {
+      const previous = "a".repeat(64)
+      const adopted = "b".repeat(64)
+      yield* f.controlRuns.create("root", JSON.stringify({ executionDigest: adopted }))
+      for (const [id, digest] of [["old", previous], ["current", adopted]] as const) {
+        yield* f.engineRuns.create(
+          id,
+          JSON.stringify({
+            version: 1,
+            flowName: `registry/entry/${digest}/example`,
+            payload: {},
+            parentExecutionId: "root"
+          })
+        )
+      }
+      for (
+        const [id, parent, policy] of [
+          ["obsolete", "old", "cancel"],
+          ["rejoined", "old", "cancel"],
+          ["detached", "old", "detach"],
+          ["unchanged", "current", "cancel"]
+        ] as const
+      ) {
+        yield* f.engineRuns.create(
+          id,
+          JSON.stringify({
+            version: 1,
+            flowName: "child",
+            payload: {},
+            parentExecutionId: parent,
+            onParentExit: policy
+          })
+        )
+        expect((yield* f.engineRuns.claimAndOwn(id, yield* f.engineRuns.get(id), owner, 0))._tag).toBe("Activated")
+      }
+      yield* TestClock.adjust(Duration.toMillis(Ownership.heartbeatStaleAfter) + 1)
+      const admit = ControlAffinity.make({
+        runs: f.controlRuns,
+        engineRuns: f.engineRuns,
+        claimant: owner,
+        joining: (parent, child) => parent === "old" && child === "rejoined"
+      })
+      expect(yield* admit("obsolete")).toBe(false)
+      expect(yield* admit("rejoined")).toBe(true)
+      expect(yield* admit("unchanged")).toBe(true)
+      expect(yield* admit("detached")).toBe(true)
+      yield* f.engineRuns.requestCancel("obsolete", yield* Clock.currentTimeMillis)
+      expect(yield* admit("obsolete")).toBe(true)
+    })
+  ).pipe(Effect.provide(TestClock.layer())))
+
 for (const nativeState of ["running", "released", "cancelled", "settled"] as const) {
   for (
     const parentState of [

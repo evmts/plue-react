@@ -289,8 +289,29 @@ export const make = (
       read: () => unowned,
       drain: () => unowned
     })
+    // A recovered module can call the same child again. Track the exact edge for
+    // the duration of the join, including overlapping calls to the same child.
+    const joins = new Map<string, number>()
+    const edge = (parent: string, child: string) => JSON.stringify([parent, child])
+    const joining = (parent: string, child: string) => joins.has(edge(parent, child))
     const runtime = FlowRuntime.FlowRuntime.of({
       ...engine,
+      execute: (flow, options) =>
+        Effect.flatMap(Effect.serviceOption(FlowRuntime.FlowInstance), (parent) => {
+          const run = engine.execute(flow, options)
+          if (options.discard || Option.isNone(parent)) return run
+          const key = edge(parent.value.executionId, options.executionId)
+          return Effect.acquireUseRelease(
+            Effect.sync(() => joins.set(key, (joins.get(key) ?? 0) + 1)),
+            () => run,
+            () =>
+              Effect.sync(() => {
+                const remaining = joins.get(key)! - 1
+                if (remaining === 0) joins.delete(key)
+                else joins.set(key, remaining)
+              })
+          )
+        }),
       register: (flow, handler, options) =>
         engine.register(flow, (payload, executionId) =>
           Effect.scoped(Effect.gen(function*() {
@@ -368,5 +389,5 @@ export const make = (
             )
           })), options)
     })
-    return { runtime, steering }
+    return { runtime, steering, joining }
   })

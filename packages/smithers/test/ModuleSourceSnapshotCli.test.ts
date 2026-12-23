@@ -351,7 +351,17 @@ export function helper(marker: string) { appendFileSync(marker, "${version}\\n")
     })
   }, 240_000)
 
-  it.each(["pinned", "missing-manifest", "lockfile", "adopt", "adopt-missing-manifest", "adopt-lockfile"] as const)(
+  it.each(
+    [
+      "pinned",
+      "missing-manifest",
+      "lockfile",
+      "adopt",
+      "adopt-missing-manifest",
+      "adopt-lockfile",
+      "adopt-same-entry"
+    ] as const
+  )(
     "resumes after SIGKILL with execution authority (%s)",
     async (mode) => {
       await withHost(async (root, command) => {
@@ -411,6 +421,24 @@ export function helper(marker: string) { appendFileSync(marker, "${version}\\n")
           if (mode === "lockfile" || mode === "adopt-lockfile") {
             await writeFile(join(root, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n# changed\n")
           }
+          if (mode === "adopt-same-entry") {
+            // Only helper and layer change. The resumed parent must be able to
+            // rejoin the original second child with its unchanged payload.
+            await cp(join(fixture, "snapshot", "flow.ts"), join(root, ".smithers", "flows", "snapshot", "flow.ts"))
+          }
+          // A slow restart also makes the killed child eligible for the independent
+          // heartbeat sweep. Age just that fixture lease, leaving control claims alone.
+          if (mode === "adopt-lockfile" || mode === "adopt-same-entry") {
+            const db = new DatabaseSync(join(root, ".flows", "engine.db"))
+            try {
+              const expired = db.prepare(
+                "UPDATE flows_runs SET heartbeat_at_ms = ? WHERE status = 'running' AND json_extract(state_json, '$.flowName') = 'snapshot/Child'"
+              ).run(Date.now() - 60_000)
+              expect(expired.changes).toBe(1)
+            } finally {
+              db.close()
+            }
+          }
           await rm(join(root, "pause"))
           const adopt = mode.startsWith("adopt")
           const arguments_ = ["runs", "resume", "run-1", ...(adopt ? ["--allow-code-drift"] : []), "--json"]
@@ -430,10 +458,14 @@ export function helper(marker: string) { appendFileSync(marker, "${version}\\n")
           } else {
             expect(resumed.code, JSON.stringify(resumed)).toBe(0)
             expect(resumed.stdout).not.toContain("CodeDrift")
+            // A second write to observed-2 could mask the obsolete invocation.
+            const changedEntry = adopt && mode !== "adopt-same-entry"
+            const obsolete = changedEntry ? "approved-entry" : "unapproved-entry"
+            await expect(readFile(join(root, `second-${obsolete}`), "utf8")).rejects.toMatchObject({ code: "ENOENT" })
             for (const index of [2, 3]) {
               expect(await readFile(join(root, `observed-${index}`), "utf8"))
                 .toBe(
-                  `${adopt ? "unapproved" : "approved"}-entry/${adopt ? "unapproved" : "approved"}-helper/${
+                  `${changedEntry ? "unapproved" : "approved"}-entry/${adopt ? "unapproved" : "approved"}-helper/${
                     adopt ? "unapproved" : "approved"
                   }-layer/${index}`
                 )

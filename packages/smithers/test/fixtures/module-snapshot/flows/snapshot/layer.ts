@@ -44,6 +44,8 @@ export const layer = Layer.mergeAll(
       if (index === 2) yield* fs.writeFileString(`${root}/second-started`, "")
       while (index === 2 && (yield* fs.exists(`${root}/pause`))) yield* Effect.sleep("20 millis")
       const result = `${entry}/${helperVersion}/${layerVersion}/${index}`
+      // Keep evidence even if the new invocation writes the same output last.
+      if (index === 2) yield* fs.writeFileString(`${root}/second-${entry}`, result)
       const filename = `${root}/observed-${index}`
       yield* fs.writeFileString(filename, result)
       if (index === 1 && edit) yield* changeSource(root)

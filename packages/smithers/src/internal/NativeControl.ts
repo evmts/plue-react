@@ -1994,6 +1994,7 @@ export const make = (
           runs: yield* RunStore.RunStore.pipe(Effect.provide(engine.stores)),
           engineRuns: yield* RunStore.RunStore,
           canRetryReleased: releasedChildResume.canRetryReleased,
+          joining: authority?.joining,
           claimant: { hostId: hostname(), pid: process.pid, nonce: "control-admission" }
         })
         // Reuse the same ownership/consent policy at the native writer fence.
