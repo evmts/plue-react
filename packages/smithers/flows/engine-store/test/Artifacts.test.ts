@@ -39,8 +39,11 @@ describe("built artifacts", () => {
   it(
     "preserves service identity between root and subpath exports",
     () => {
-      const build = spawnSync(process.execPath, ["scripts/build.mjs"], { cwd: packageRoot, encoding: "utf8" })
-      expect(build.status, `${build.error?.message ?? ""}\n${build.stdout ?? ""}\n${build.stderr ?? ""}`).toBe(0)
+      // A standalone Vitest invocation has no Smithers lib prerequisite.
+      if (process.env["SMITHERS_TEST_BUILT_PACKAGE"] !== "engine-store") {
+        const build = spawnSync(process.execPath, ["scripts/build.mjs"], { cwd: packageRoot, encoding: "utf8" })
+        expect(build.status, `${build.error?.message ?? ""}\n${build.stdout ?? ""}\n${build.stderr ?? ""}`).toBe(0)
+      }
       execFileSync(process.execPath, ["--import=vibelang/register", "test/fixtures/artifact-esm.mjs"], {
         cwd: packageRoot
       })

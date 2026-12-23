@@ -94,7 +94,11 @@ function verify(Package) {
   for (const name of names) assert.equal(environment[name], process.env[name])
   assert.equal(environment.MATRIX_UNRELATED_CREDENTIAL, undefined)
   for (const name of ["PGPASSWORD", "PGPASSFILE", "PGSERVICE", "PGSERVICEFILE"]) assert.equal(environment[name], undefined)
-  assert.deepEqual(Object.keys(call.payload.env), names.filter((name) => process.env[name] !== undefined))
+  assert.equal(environment.SMITHERS_TEST_BUILT_PACKAGE, "engine-store")
+  assert.deepEqual(Object.keys(call.payload.env), [
+    "SMITHERS_TEST_BUILT_PACKAGE",
+    ...names.filter((name) => process.env[name] !== undefined)
+  ])
 }
 
 // Keep the loader and build libraries warm. The declaration itself runs

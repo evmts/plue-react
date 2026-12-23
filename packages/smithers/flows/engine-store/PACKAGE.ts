@@ -59,7 +59,7 @@ for (const [name, postgresUrl] of Object.entries(postgresUrls)) {
 
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
   testProgram: Smithers.file("//packages/smithers/flows/database/scripts/test-matrix.mjs"),
-  // Docs scans scripts, Artifacts builds and loads both module formats, and
+  // Docs scans scripts, Artifacts loads both module formats, and
   // MatrixEnvironment imports this declaration inside the confined runner.
   testDeps: Object.values(probeSources),
   testData: [
@@ -92,7 +92,8 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildA
     Smithers.file("//packages/repo-targets/scripts/workspace-packages.mjs"),
     Smithers.pnpmWorkspace("//pnpm-workspace.yaml")
   ],
-  testEnv: postgresEnvironment,
+  // The matrix reads the lib dependency. Neither backend may overwrite its output.
+  testEnv: { SMITHERS_TEST_BUILT_PACKAGE: "engine-store", ...postgresEnvironment },
   // One process runs the SQLite and PostgreSQL suites in sequence, then
   // merges coverage. The single-suite deadline can cut off PostgreSQL.
   testTimeoutMs: 2_400_000,
