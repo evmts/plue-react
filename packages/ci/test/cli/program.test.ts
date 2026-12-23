@@ -368,6 +368,35 @@ describe("a signal", () => {
 
   // The baseline runs the step first, then normal mode runs it again as a generated target under smthrs.
   const during = [["SIGTERM", "the baseline"], ["SIGINT", "the baseline"], ["SIGTERM", "normal mode"]] as const
+  // A child that failed its preflight can never write the marker. Stop
+  // polling on close, preserving the full startup budget for a live replay.
+  const waitForStep = async (started: () => boolean, done: Promise<Outcome>) => {
+    let closed: Outcome | undefined
+    void done.then((outcome) => {
+      closed = outcome
+    })
+    await until(
+      () => {
+        if (closed) throw new Error(`replay exited with code ${closed.code} before the step could be interrupted`)
+        return started()
+      },
+      "the step to start",
+      250_000
+    )
+  }
+
+  it("reports a replay that exits before writing its startup marker", async () => {
+    const done = Promise.resolve({ code: 4, stdout: "", stderr: "" })
+    await expect(waitForStep(() => false, done)).rejects.toThrow("replay exited with code 4")
+  })
+
+  it("accepts a step that starts before the replay closes", async () => {
+    let checks = 0
+    const done = new Promise<Outcome>(() => {})
+    await waitForStep(() => ++checks === 2, done)
+    expect(checks).toBe(2)
+  })
+
   for (const [signal, phase] of during) {
     it(`${signal} sent to the real program during ${phase} leaves no directory and no child`, async () => {
       const work = scratch()
@@ -403,7 +432,7 @@ describe("a signal", () => {
       const started = (): boolean =>
         existsSync(join(temp, "started"))
         || replays().some((name) => made(name).some((way) => existsSync(join(temp, name, "tmp", way, "started"))))
-      await until(started, "the step to start", 250_000).catch((error: Error) => {
+      await waitForStep(started, running.done).catch((error: Error) => {
         running.signal("SIGTERM")
         throw new Error(`${error.message}; the program printed:\n${running.printed().stderr}`)
       })
