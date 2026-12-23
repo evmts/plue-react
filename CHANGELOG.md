@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-678 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+682 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -105,6 +105,9 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **ci:** verify declared and resolved Chromium runners on Windows ([16d40262b9](https://github.com/smithersai/smithers/commit/16d40262b9d828bfccd00c37b4d6d257ac0ad4c3))
+- **agent:** run generated examples outside the checkout during CI planning ([6245307744](https://github.com/smithersai/smithers/commit/624530774435793389d2f1753f8b888eed8516e8))
+- **build-cli:** bound Docker startup and reuse health probe connections ([e480681307](https://github.com/smithersai/smithers/commit/e480681307f8fd4da54631cbf787b8dd437755ba))
 - **swebench:** run backfill commands through directory aliases ([d0d727cea7](https://github.com/smithersai/smithers/commit/d0d727cea7c4d062c75454155dcd1d69ebe4fc32))
 - **ci:** verify the resolved browser test shell on Windows ([92d2d6cfcc](https://github.com/smithersai/smithers/commit/92d2d6cfcc8bf10cbed4b7e413888dbd296f8012))
 - **ci:** declare Bun workspace manifests and exercise every cache runner ([33707a2a19](https://github.com/smithersai/smithers/commit/33707a2a19cd488243c9059a136a870a2ab551d5))
@@ -268,6 +271,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **effect-tanstack-db:** avoid per-commit journal creation in migration fuzzing ([ae2a080e3a](https://github.com/smithersai/smithers/commit/ae2a080e3a2573e41f36eab6a2c3b8baacaf905c))
 - **migrate:** reuse a compiler within each schema fuzz case ([7c9aaf1f44](https://github.com/smithersai/smithers/commit/7c9aaf1f444ff90f089d76f5dca7aae1f08461c6))
 - **cli:** overlap peer host imports before run admission ([7dfc0d235c](https://github.com/smithersai/smithers/commit/7dfc0d235cf2fc15e5088d27c4db16716cb44b60))
 - **engine-store:** reuse the Smithers build in both database test runs ([da7dd53793](https://github.com/smithersai/smithers/commit/da7dd53793f6c769748a5caff23150a9e0c35f81))
