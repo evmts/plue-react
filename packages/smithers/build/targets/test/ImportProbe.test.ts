@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect"
 import * as Fs from "node:fs/promises"
 import * as Os from "node:os"
 import * as Path from "node:path"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import * as Exec from "../src/Exec.ts"
 import * as Probe from "../src/internal/ImportProbe.ts"
 import * as Runtime from "../src/Runtime.ts"
@@ -30,6 +30,40 @@ describe("Node import probe protocol", () => {
       detail: "probe exited\nresolver diagnostic"
     })
   })
+})
+
+it("drains a successful preload response even when the deadline fires before stdout is read", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+  try {
+    const { promise, resolve } = Promise.withResolvers<Probe.Answer>()
+    const child = Probe.start("node:path", process.cwd(), Exec.inheritedValues(["SYSTEMROOT"]), resolve)
+    // Reproduce a busy runner servicing overdue timers before its pending pipe reads.
+    child.stdout!.pause()
+    const kill = vi.spyOn(child, "kill")
+    child.once("exit", () => {
+      vi.advanceTimersByTime(60_000)
+      child.stdout!.resume()
+    })
+    expect(await promise).toEqual({ kind: "resolved", url: "node:path" })
+    expect(kill).toHaveBeenCalledOnce()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it("still terminates a running preload probe at the deadline", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+  try {
+    const { promise, resolve } = Promise.withResolvers<Probe.Answer>()
+    const child = Probe.start("node:path", process.cwd(), Exec.inheritedValues(["SYSTEMROOT"]), resolve)
+    vi.advanceTimersByTime(59_999)
+    expect(child.killed).toBe(false)
+    vi.advanceTimersByTime(1)
+    expect(child.killed).toBe(true)
+    expect((await promise).kind).toBe("failed")
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it("refuses a malformed package manifest reported by the real Node resolver", async () => {

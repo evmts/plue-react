@@ -22,7 +22,6 @@ import * as Option from "effect/Option"
 import * as PlatformError from "effect/PlatformError"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
-import * as NodeChildProcess from "node:child_process"
 import * as NodeFs from "node:fs"
 import * as NodePath from "node:path"
 import * as NodeUrl from "node:url"
@@ -97,19 +96,6 @@ const resolveScriptToken = (value: string): string =>
 const importToken = /(?<=^|\s)\{smthrs:import:(\S+?)\}(?=\s|$)/g
 
 /**
- * The probe that asks Node where `--import` would load one specifier from its
- * working directory: `resolved <url>`, or `missing` when no package there
- * provides it.
- */
-const importProbe = [
-  "try { process.stdout.write(`resolved ${import.meta.resolve(process.argv[1])}`) }",
-  "catch (cause) {",
-  "  if (cause?.code !== \"ERR_MODULE_NOT_FOUND\" && cause?.code !== \"ERR_PACKAGE_PATH_NOT_EXPORTED\") throw cause",
-  "  process.stdout.write(\"missing\")",
-  "}"
-].join("\n")
-
-/**
  * The URL Node's `--import` loads for one bare specifier from `cwd`, or
  * `undefined` when no package there provides it.
  *
@@ -126,19 +112,15 @@ const resolvedBareImport = (
   refuse: (message: string) => ExecError
 ): Effect.Effect<string | undefined, ExecError> =>
   Effect.callback<string | undefined, ExecError>((resume) => {
-    NodeChildProcess.execFile(
-      process.execPath,
-      ["--input-type=module", "--eval", importProbe, specifier],
-      { cwd, encoding: "utf8", env: inheritedValues(["SYSTEMROOT"]), timeout: 60_000, windowsHide: true },
-      (error, stdout, stderr) => {
-        const answer = ImportProbe.parse(error, stdout, stderr)
-        if (answer.kind === "resolved") resume(Effect.succeed(answer.url))
-        else if (answer.kind === "missing") resume(Effect.succeed(undefined))
-        else {resume(Effect.fail(refuse(
-            `cannot resolve the runtime preload ${JSON.stringify(specifier)} from ${cwd}: ${answer.detail}`
-          )))}
+    ImportProbe.start(specifier, cwd, inheritedValues(["SYSTEMROOT"]), (answer) => {
+      if (answer.kind === "resolved") resume(Effect.succeed(answer.url))
+      else if (answer.kind === "missing") resume(Effect.succeed(undefined))
+      else {
+        resume(Effect.fail(refuse(
+          `cannot resolve the runtime preload ${JSON.stringify(specifier)} from ${cwd}: ${answer.detail}`
+        )))
       }
-    )
+    })
   })
 
 /**
