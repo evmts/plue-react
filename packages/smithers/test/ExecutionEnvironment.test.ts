@@ -451,31 +451,30 @@ describe("process lifecycle boundaries", () => {
     expect(await Environments.run(profile, [process.execPath, "-e", "process.kill(process.pid,'SIGTERM')"], source))
       .toBe(143)
     const ready = join(root, "terminal.pid")
+    // Reproduce a read between creation of the receipt and publication of the child PID.
+    await writeFile(ready, "")
     const controller = new AbortController()
     const running = Environments.run(
       profile,
       [
         process.execPath,
         "-e",
-        "require('node:fs').writeFileSync(process.argv[1],String(process.pid));process.on('SIGTERM',()=>{});setInterval(()=>{},1000)",
+        "process.on('SIGTERM',()=>{});require('node:fs').writeFileSync(process.argv[1],String(process.pid));setInterval(()=>{},1000)",
         ready
       ],
       source,
       { terminal: true, signal: controller.signal }
     )
-    let pid = 0
-    for (let i = 0; i < 200; i++) {
-      try {
-        pid = Number(await readFile(ready, "utf8"))
-        break
-      } catch {
-        await new Promise((resolve) => setTimeout(resolve, 10))
-      }
+    try {
+      const pid = await waitForPid(ready)
+      expect(pid).toBeGreaterThan(0)
+      controller.abort()
+      expect(await running).toBe(130)
+      expect(() => process.kill(pid, 0)).toThrow()
+    } finally {
+      controller.abort()
+      await running.catch(() => {})
     }
-    expect(pid).toBeGreaterThan(0)
-    controller.abort()
-    expect(await running).toBe(130)
-    expect(() => process.kill(pid, 0)).toThrow()
   })
 })
 
