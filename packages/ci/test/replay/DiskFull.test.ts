@@ -16,7 +16,7 @@ import { files } from "../../src/generate/index.vibe"
 import { gigabyte } from "../../src/replay/DiskSpace.ts"
 import { Options, Progress, run, WorkDirectory } from "../../src/replay/index.vibe"
 import { text } from "../../src/report/Text.vibe"
-import { job, linkTargets, makeSmallRepository, smthrs } from "./fixture.ts"
+import { job, linkTargets, makeEmptyDirectory, makeSmallRepository, smthrs } from "./fixture.ts"
 import { unconfined } from "./place.ts"
 import { smallDisk } from "./SmallDisk.vibe"
 import { parts } from "./TestParts.vibe"
@@ -211,13 +211,18 @@ describe("a replay on a disk its jobs would fill", () => {
   }, 600_000)
 
   it("ends a mode's run when the disk would fill while Smithers build runs it", async () => {
-    // Another program takes 7 GB of the disk 10 s after normal mode starts, while its step waits two minutes.
-    const root = track(makeSmallRepository([job("wait", "sleep 120")]))
+    // Only the normal run can see the disk fill. Record the real baseline step instead of
+    // sleeping through it. TestParts supplies COUNTER to the baseline alone, as in fixture.ts.
+    const baseline = join(track(makeEmptyDirectory()), "baseline")
+    const step = "if [ -n \"${COUNTER:-}\" ]; then echo baseline > \"$COUNTER\"; else sleep 120; fi"
+    const root = track(makeSmallRepository([job("wait", step, { env: { COUNTER: baseline } })]))
+    // Another program takes 7 GB ten seconds into normal mode while the target still sleeps.
     const filled = (since: (way: string) => number | undefined): number => {
       const normal = since("normal")
       return normal !== undefined && Date.now() - normal > 10_000 ? gb(7) : 0
     }
     const { result } = await replay(root, 1, gb(9), [], 2, filled)
+    expect(existsSync(baseline)).toBe(true)
     // Had the run been waited for, the replay would have reported its one commit: it reports none, and why.
     const report = result as ReplayReport
     expect(report.commits).toEqual([])
