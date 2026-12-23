@@ -503,9 +503,14 @@ describe("BuildCliWave9I ObservedReads, AgentSession, PackageIndex, PackageLoade
                 }))'\n`,
                 { mode: 0o755 }
               )
+              // Pass JSON as data. Shell printf implementations disagree on escapes in the format string.
+              const message = JSON.stringify({
+                type: "item.completed",
+                item: { type: "agent_message", text: JSON.stringify({ findings: [], edits: [], note: "ok" }) }
+              })
               await Fs.writeFile(
                 fakeCodexMcp,
-                `#!/bin/sh\nprintf '{"type":"item.completed","item":{"type":"agent_message","text":"{\\"findings\\":[],\\"edits\\":[],\\"note\\":\\"ok\\"}"}}\\n'\n`,
+                `#!/bin/sh\nprintf '%s\\n' '${message}'\n`,
                 { mode: 0o755 }
               )
 
