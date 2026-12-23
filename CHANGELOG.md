@@ -44,10 +44,11 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-590 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+591 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **evidence:** count target executions that miss a strict time budget ([f1e22faf6a](https://github.com/smithersai/smithers/commit/f1e22faf6a307adc320cb897ca8f3b6746e49d9e))
 - **evidence:** show startup and planning from the slowest preparation on one shard ([56c7369657](https://github.com/smithersai/smithers/commit/56c736965718b3d9bd28580b99be5f990febe92c))
 - **state:** report every failing CI shard with bounded examples ([089f08ba12](https://github.com/smithersai/smithers/commit/089f08ba12ac56698ae445a1d385b77e22263b55))
 - **flows:** measure full first-attempt CI time including queue waits ([4f4b37dfe9](https://github.com/smithersai/smithers/commit/4f4b37dfe962ff2fe82bb8848d1d06b8bad1a2ed))
