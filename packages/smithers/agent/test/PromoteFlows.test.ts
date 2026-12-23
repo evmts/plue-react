@@ -28,13 +28,13 @@ import * as Executable from "@smthrs/registry/Executable"
 import * as Registry from "@smthrs/registry/Registry"
 import { Context, Effect, FileSystem, Layer, Option, Schema, Stream } from "effect"
 import { join } from "node:path"
-import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 import * as Agent from "../src/Agent.ts"
 import * as FlowStore from "../src/FlowStore.ts"
 import * as PromoteFlows from "../src/PromoteFlows.ts"
 import { layer as scriptedCompletionJudge } from "../src/ScriptedJudge.ts"
 import * as Seat from "../src/Seat.ts"
+import { exampleProject } from "./ExampleProject.ts"
 import * as Safety from "./Safety.ts"
 
 const call = (flowName: string, input: unknown): Cell.Call =>
@@ -120,10 +120,7 @@ const promoteAndCall = async (capabilityEnvelope: ReadonlyArray<Capability.Capab
   await Effect.runPromise(
     Effect.scoped(Effect.gen(function*() {
       const fs = yield* FileSystem.FileSystem
-      const root = yield* fs.makeTempDirectoryScoped({
-        directory: fileURLToPath(new URL(".", import.meta.url)),
-        prefix: ".promotion-"
-      })
+      const root = exampleProject(yield* fs.makeTempDirectoryScoped({ prefix: "promotion-" }))
       const flows = join(root, ".smithers", "flows")
       yield* fs.makeDirectory(flows, { recursive: true })
       const registry = yield* Registry.make({ sources: [{ source: "project", root: flows, naming: "path" }] })
@@ -246,12 +243,11 @@ describe("flows/show-script", () => {
     expect(shown.outcome).toBe("success")
     const template = (shown.value as { template: string }).template
     const platform = Layer.merge(NodeFileSystem.layer, NodePath.layer)
-    const testDirectory = fileURLToPath(new URL(".", import.meta.url))
 
     await Effect.runPromise(
       Effect.gen(function*() {
         const fs = yield* FileSystem.FileSystem
-        const root = yield* fs.makeTempDirectoryScoped({ directory: testDirectory, prefix: ".promotion-" })
+        const root = exampleProject(yield* fs.makeTempDirectoryScoped({ prefix: "promotion-" }))
         const flows = join(root, ".smithers", "flows")
         const example = join(flows, "example")
         yield* fs.makeDirectory(example, { recursive: true })

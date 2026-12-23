@@ -1,8 +1,9 @@
 import { spawnSync } from "node:child_process"
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { fileURLToPath } from "node:url"
 import { expect, it } from "vitest"
+import { exampleProject } from "./ExampleProject.ts"
 
 const quickstart = readFileSync(new URL("../docs/quickstart.md", import.meta.url), "utf8")
 
@@ -17,9 +18,9 @@ it("executes every quickstart code block and prints its documented result", () =
   expect(code).toHaveLength(4)
   expect(output).toHaveLength(1)
 
-  const directory = mkdtempSync(join(fileURLToPath(new URL("..", import.meta.url)), ".quickstart-example-"))
+  const directory = mkdtempSync(join(tmpdir(), "quickstart-example-"))
   try {
-    const path = join(directory, "quickstart.ts")
+    const path = join(exampleProject(directory), "quickstart.ts")
     writeFileSync(path, code.join("\n"))
     const result = spawnSync(process.execPath, ["--experimental-strip-types", "--import=vibelang/register", path], {
       encoding: "utf8",
