@@ -220,9 +220,9 @@ describe("child-process containment conformance", () => {
       + "It runs only the trusted `smithers-jj-export --process-info <pid>` helper with fixed arguments."
     ],
     [
-      "smithers/build/targets/src/Exec.ts",
-      "The `@smthrs/targets` native host executor (`ExecLive`) and its bounded 60-second `node --eval` "
-      + "import-resolution probe (`ImportProbe`), outside a durable flow host."
+      "smithers/build/targets/src/internal/ImportProbe.ts",
+      "The native target executor resolves a preload with its own Node executable outside a durable flow host. "
+      + "The probe runs a fixed script with a 60-second deadline."
     ],
     [
       "smithers/build/targets/src/JobKeeper.ts",
@@ -404,6 +404,7 @@ describe("child-process containment conformance", () => {
       ["ci/src/cli/Saved.ts", [`execFileSync("git")`, "spawn(process.execPath)", `execFileSync("git")`]],
       ["ci/src/predictive/BenchmarkCli.ts", [`execFileSync("git")`]],
       ["ci/src/predictive/Snapshot.ts", [`execFileSync("git")`]],
+      ["smithers/build/targets/src/internal/ImportProbe.ts", ["execFile(process.execPath)"]],
       ["smithers/flows/platform-node/src/internal/GitWorkspaceHost.ts", [
         `execFileSync("/usr/bin/git")`,
         `execFileSync("/bin/cp")`

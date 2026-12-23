@@ -797,7 +797,8 @@ test("required CI resolves package, app, script and evaluation suites to real ru
   )
   const native = selected("//packages/smithers/flows/jj-wasm:cargoTest", "rust")
   assert.equal(native.length, 1)
-  assert.equal(basename(native[0].runner[0]), "cargo")
+  // The planner records the resolved host executable even for a Linux workflow.
+  assert.equal(basename(native[0].runner[0]), process.platform === "win32" ? "cargo.exe" : "cargo")
   assert.deepEqual(native[0].runner.slice(1), ["test", "-p", "flows-jj", "--locked"])
   assert.equal(native[0].cwd, ".")
   assert.ok(native[0].inputs.some((input) => input.path === "//Cargo.lock"))
