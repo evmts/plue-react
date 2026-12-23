@@ -2713,8 +2713,8 @@ const executeWith = (
         if (yield* joined(() => CacheEvidence.attemptFailed(root, cacheDirectory, identity, writer))) {
           unstored(
             node,
-            failedConfined,
-            `, on an earlier run; it is tried again a day after that run, once its declaration changes, ` +
+            `${failedConfined}, on an earlier run`,
+            `; it is tried again a day after that run, once its declaration changes, ` +
               `or by another build of Smithers build. The confined run's output is in ${evidencePath}`
           )
           return yield* unproven
@@ -2722,6 +2722,7 @@ const executeWith = (
         const buffered: Array<readonly ["stdout" | "stderr", string]> = []
         // A failed attempt is discarded whole, so a test runner is told to
         // stop at its first failure; a passing run is the same run either way.
+        const attemptStarted = performance.now()
         const attempt = yield* run(scratch, (stream, text) => {
           buffered.push([stream, text])
         }, node.rule === "Vitest" ? { ...(node.attrs as object), bail: 1 } : node.attrs)
@@ -2729,8 +2730,12 @@ const executeWith = (
           for (const [stream, text] of buffered) live(stream, text)
           return { exit: attempt, evidenced: true }
         }
+        // Measure only the discarded body. The fallback and a remembered
+        // failure must never contribute to this run's failed attempt time.
+        const failedMs = performance.now() - attemptStarted
         const exit = yield* runDeclared(node, run, live)
         if (Exit.isSuccess(exit)) {
+          parts.spend(node.label, "failedConfinement", failedMs)
           // What a failed target prints: the tool's own captured output, past
           // the line limit of the live view, with the sandbox's reading of it.
           const failure = Executor.describeFailure(Cause.squash(attempt.cause))

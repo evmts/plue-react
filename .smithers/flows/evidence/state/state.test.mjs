@@ -1915,7 +1915,7 @@ test('a cache hit and a failed attempt never count as successful repeated work',
   assert.doesNotMatch(JSON.stringify(result), /hidden|unsafe|ddddd/)
 })
 
-test('time shares count whole groups and every retried target, excluding hits and skips', () => {
+test('time shares count whole groups and legacy confinement rows, excluding hits and skips', () => {
   const reason = 'it passed, but failed when confined to its declared inputs'
   const run = (label, durationMs) => ({ status: 'ran', label, durationMs, notStored: reason, key: 'b'.repeat(64) })
   const a = shard(0, {
@@ -1927,16 +1927,45 @@ test('time shares count whole groups and every retried target, excluding hits an
     results: [run('a', 100), { status: 'failed', label: 'f', durationMs: 400 },
       { status: 'hit', label: 'g', durationMs: 999 }, { status: 'skipped', label: 'h' }]
   })
-  assert.equal(workspaceResults(2, [a, b]).timeDetail, 'Summed target time · repeated groups 20.0%, retried targets 60.0%')
-  assert.equal(workspaceResults(2, [a]).timeDetail, 'Summed target time · retried targets 100.0%')
+  assert.equal(workspaceResults(2, [a, b]).timeDetail, 'Summed target time · repeated groups 20.0%, confinement rows 60.0%')
+  assert.equal(workspaceResults(2, [a]).timeDetail, 'Summed target time · confinement rows 100.0%')
   assert.equal(workspaceResults(2, [a, shard(1)]).timeDetail, undefined)
   assert.equal(workspaceResults(2, [shard(0)]).timeDetail, undefined)
   a.report.results.forEach(row => { row.durationMs = 0 })
   assert.equal(workspaceResults(2, [a]).timeDetail, undefined)
   a.report.results[0].durationMs = 0.001
-  assert.match(workspaceResults(2, [a, b]).timeDetail, /repeated groups 20.0%, retried targets 20.0%/)
+  assert.match(workspaceResults(2, [a, b]).timeDetail, /repeated groups 20.0%, confinement rows 20.0%/)
   b.report.results[0].durationMs = 0
-  assert.match(workspaceResults(2, [a, b]).timeDetail, /repeated groups <0.1%, retried targets <0.1%/)
+  assert.match(workspaceResults(2, [a, b]).timeDetail, /repeated groups <0.1%, confinement rows <0.1%/)
+})
+
+test('only measured failed bodies contribute discarded time, never the fallback or a remembered failure', () => {
+  const reason = 'it passed, but failed when confined to its declared inputs'
+  const prior = reason + ', on an earlier run'
+  const row = (label, durationMs, elapsed) => ({
+    label, status: 'ran', durationMs, notStored: reason, parts: { ms: { failedConfinement: elapsed } }
+  })
+  const results = [row('big', 7000, 400), row('private', 2000, 1800),
+    { label: 'remembered', durationMs: 1000, status: 'ran', notStored: prior }]
+  const part = shard(0, { results, counts: { ran: 3, failed: 0, skipped: 0, hit: 0 },
+    notStored: [{ reason, count: 2 }, { reason: prior, count: 1 }] })
+  const read = () => workspaceResults(2, [part], new Map([['big', 'Build']]))
+  const result = read()
+  assert.equal(result.timeDetail, 'Summed target time · confinement rows 90.0%, discarded attempts 22.0% (2s)')
+  assert.deepEqual(result.failedAttempts, [{ name: 'target', shard: 0, ms: 1800 }, { name: 'Build', shard: 0, ms: 400 }])
+  assert.deepEqual(result.causes, [['confinement', 2], ['prior confinement', 1]])
+  assert.doesNotMatch(JSON.stringify(result), /private|remembered/)
+  for (const invalid of [-1, 'private', 7001, null, NaN, Infinity]) {
+    results[0].parts.ms.failedConfinement = invalid
+    assert.equal(read(), undefined)
+  }
+  results[0].parts.ms.failedConfinement = 7000.04
+  assert.equal(read().failedAttempts[0].ms, 7000)
+  delete results[0].parts
+  assert.doesNotMatch(read().timeDetail, /discarded attempts/)
+  assert.equal(read().failedAttempts.length, 1)
+  results[2].parts = { ms: { failedConfinement: 20 } }
+  assert.equal(read(), undefined)
 })
 
 test('multiple keys for one label are separate and the first run contributes time only', () => {

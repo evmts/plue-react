@@ -9,6 +9,7 @@ const object = (x: unknown): x is Record<string, unknown> => typeof x === "objec
 const duration = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x) && x >= 0 && x <= 604_800_000
 const reasons = new Map([
   ["it passed, but failed when confined to its declared inputs", "confinement"],
+  ["it passed, but failed when confined to its declared inputs, on an earlier run", "prior confinement"],
   ["an installed tree changed after it was planned", "install changed"],
   ["the inputs of a target it waits for changed while that one ran", "dependency changed"],
   ["the target declares cache: false", "cache off"],
@@ -39,6 +40,7 @@ export function workspaceResults(
   type Sample = { name: string; ms: number; shard: number }
   const confinement: Array<Sample> = []
   const failures: Array<Sample> = []
+  const failedAttempts: Array<Sample> = []
   // Bound the examples during ingestion. Totals still include every row.
   const rank = (examples: Array<Sample>, sample: Sample) => {
     examples.push(sample)
@@ -49,6 +51,9 @@ export function workspaceResults(
   // part of a retry is avoidable time. Never present these shares as savings.
   let executedMs = 0
   let retryMs = 0
+  let failedMs = 0
+  let measured = 0
+  let confined = 0
   let retriesComplete = true
   let keysComplete = true
   const seen = new Set<number>()
@@ -74,6 +79,9 @@ export function workspaceResults(
       local.add(row.label)
       const status = row.status
       if (status !== "ran" && status !== "hit" && status !== "failed" && status !== "skipped") return undefined
+      const reason = typeof row.notStored === "string" ? reasons.get(row.notStored) : undefined
+      const timing = object(row.parts) && object(row.parts.ms) ? row.parts.ms.failedConfinement : undefined
+      if (timing !== undefined && (status !== "ran" || reason !== "confinement")) return undefined
       counts[status]++
       totals[status]++
       if (status !== "ran" && status !== "failed") continue
@@ -84,7 +92,18 @@ export function workspaceResults(
       }
       if (status === "failed") rank(failures, { name: displayName(row.label), ms: row.durationMs, shard: index })
       // Aggregate policy counts cannot identify which targets actually retried.
-      if (status === "ran" && typeof row.notStored === "string" && reasons.get(row.notStored) === "confinement") {
+      if (status === "ran" && reason === "confinement") {
+        // Older runners recorded a whole target even for remembered failures.
+        // Only a separate timer proves that this run discarded an attempt.
+        if (timing !== undefined) {
+          // The parts ledger rounds to tenths of a millisecond.
+          if (!duration(timing) || timing > row.durationMs + 0.05) return undefined
+          const ms = Math.min(timing, row.durationMs)
+          measured++
+          failedMs += ms
+          rank(failedAttempts, { name: displayName(row.label), ms, shard: index })
+        }
+        confined++
         retries++
         retryMs += row.durationMs
         rank(confinement, { name: displayName(row.label), ms: row.durationMs, shard: index })
@@ -181,7 +200,10 @@ export function workspaceResults(
   const shares = executedMs > 0 ?
     [
       ...(repeated?.groups ? ["repeated groups " + share(repeated.totalMs)] : []),
-      ...(retriesComplete && confinement.length ? ["retried targets " + share(retryMs)] : [])
+      ...(retriesComplete && confined ? ["confinement rows " + share(retryMs)] : []),
+      ...(retriesComplete && measured > 0 && measured === confined ?
+        ["discarded attempts " + share(failedMs) + " (" + elapsed(failedMs) + ")"] :
+        [])
     ] :
     []
   const timeDetail = shares.length ? "Summed target time · " + shares.join(", ") : undefined
@@ -195,6 +217,7 @@ export function workspaceResults(
     causes,
     repeated,
     confinement,
+    failedAttempts,
     failures
   }
 }

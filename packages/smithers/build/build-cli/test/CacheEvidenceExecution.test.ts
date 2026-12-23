@@ -251,9 +251,8 @@ const fixture = async (options: FixtureOptions = {}) => {
   const planned = (names: ReadonlyArray<string>) =>
     plan({ index, cacheDirectory: ".flows", verb: "auto", patterns: names.map(label), environment })
   const logs: Array<string> = []
-  /** Plans and executes the named targets; answers each one's status by name. */
-  const run = async (...names: ReadonlyArray<string>): Promise<Record<string, string>> => {
-    const summary = await withPath(environment.PATH, async () =>
+  const report = (...names: ReadonlyArray<string>) =>
+    withPath(environment.PATH, async () =>
       execute(await planned(names), {
         index,
         cacheDirectory: ".flows",
@@ -262,6 +261,9 @@ const fixture = async (options: FixtureOptions = {}) => {
         environment,
         log: (line) => logs.push(line)
       }))
+  /** Plans and executes the named targets; answers each one's status by name. */
+  const run = async (...names: ReadonlyArray<string>): Promise<Record<string, string>> => {
+    const summary = await report(...names)
     return Object.fromEntries(summary.results.map((result) => [result.label.split(":")[1]!, result.status]))
   }
   const node = async (name: string) => (await planned([name])).nodes.get(label(name))!
@@ -278,6 +280,7 @@ const fixture = async (options: FixtureOptions = {}) => {
     host,
     write,
     inPackage,
+    report,
     run,
     node,
     planned,
@@ -595,6 +598,18 @@ describe("a confined run", () => {
     expect(await run("test")).toEqual({ test: "failed" })
     await write(inPackage("source.ts"), "export const value = 1\n")
     expect(await run("test")).toEqual({ test: "hit" })
+  })
+
+  confinedIt("times a discarded attempt once and identifies a remembered failure separately", async () => {
+    const { report } = await fixture({ behaviour: "/bin/cat data.txt > /dev/null" })
+    const first = (await report("test")).results.find((row) => row.label === "//pkg:test")!
+    const again = (await report("test")).results.find((row) => row.label === "//pkg:test")!
+    expect(first.status).toBe("ran")
+    expect(first.parts?.ms["failedConfinement"]).toBeGreaterThan(0)
+    expect(first.parts?.ms["failedConfinement"]).toBeLessThanOrEqual(first.durationMs + 0.05)
+    expect(again.status).toBe("ran")
+    expect(again.notStored).toBe(`${first.notStored}, on an earlier run`)
+    expect(again.parts?.ms["failedConfinement"]).toBeUndefined()
   })
 
   confinedIt("never reuses a run that read a file its declaration does not name", async () => {
