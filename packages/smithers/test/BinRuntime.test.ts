@@ -32,6 +32,7 @@ import {
   processBudget,
   refusal,
   run,
+  runIn,
   scriptedHost,
   shim,
   temporaryDirectoryPrefix
@@ -97,7 +98,14 @@ describe("the SQLite-only database contract", processBudget, () => {
     ["runs", "logs", "absent"],
     ["approvals", "list"]
   ])("refuses SMITHERS_BACKEND=mysql, which a script exports rather than passes (%s %s)", (...args) => {
-    const result = run([...args, "--json"], { SMITHERS_BACKEND: "mysql", SMITHERS_REMOTE: "" })
+    // A saved remote profile can route these local database checks to the login prompt.
+    const result = inEmptyDirectory((cwd) =>
+      runIn(cwd, [...args, "--json"], {
+        XDG_CONFIG_HOME: join(cwd, ".config"),
+        SMITHERS_BACKEND: "mysql",
+        SMITHERS_REMOTE: ""
+      })
+    )
 
     expect(result.status).toBe(1)
     expect(JSON.parse(result.stdout).message).toBe(Environment.unsupportedBackendMessage)
@@ -130,19 +138,9 @@ describe("the SQLite-only database contract", processBudget, () => {
       zeroX.exec("CREATE TABLE _smithers_runs (id TEXT PRIMARY KEY)")
       zeroX.close()
 
-      const result = spawnNodeSync([
-        "--no-warnings",
-        "--import",
-        scriptedHost,
-        executable,
-        "runs",
-        "list",
-        "--json"
-      ], {
-        cwd,
-        encoding: "utf8",
-        timeout: 180_000,
-        env: { ...process.env }
+      const result = runIn(cwd, ["runs", "list", "--json"], {
+        XDG_CONFIG_HOME: join(cwd, ".config"),
+        SMITHERS_REMOTE: ""
       })
 
       expect(result.status).toBe(1)
@@ -349,6 +347,9 @@ describe("flow start outside a repository", processBudget, () => {
       // The command's own modules prove the observer saw this graph.
       expect(loads("cli/ControlBridge.ts")).toBe(true)
       expect(loads("cli/ControlCommands.ts")).toBe(true)
+      // Register the fleet commands without initializing their local collectors.
+      expect(loads("commands/Node.ts")).toBe(true)
+      expect(loads("node/Collectors.ts")).toBe(false)
       expect(
         ["Command.ts", "Legacy.ts", "Doctor.ts", "ClaudeMirror.ts", "commands/Migrate.ts", "commands/Claude.ts"]
           .filter(loads)

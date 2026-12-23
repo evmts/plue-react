@@ -9,9 +9,6 @@ import { Cli, z } from "incur"
 import { hostname } from "node:os"
 import * as McpRemote from "../cli/McpRemote.ts"
 import * as CliError from "../CliError.ts"
-import { defaultNodeId, inspectLocalSession, makeCollectorsLayer } from "../node/Collectors.ts"
-import * as McpClient from "../node/McpClient.vibe"
-import * as NodeDaemon from "../node/NodeDaemon.vibe"
 import { packageVersion } from "../Version.ts"
 
 const resolveToken = (origin: string, explicit?: string): string => {
@@ -53,6 +50,8 @@ export const createNodeCli = () =>
       run: async (c) => {
         const origin = McpRemote.normalizeOrigin(c.options.origin)
         const token = resolveToken(origin, c.options.token)
+        const { defaultNodeId, makeCollectorsLayer } = await import("../node/Collectors.ts")
+        const NodeDaemon = await import("../node/NodeDaemon.vibe")
         const nodeId = c.options.nodeId ?? defaultNodeId()
         const name = c.options.name ?? hostname()
         const collectors = makeCollectorsLayer({
@@ -87,6 +86,8 @@ export const createNodeCli = () =>
       }),
       run: async (c) => {
         if (c.options.local) {
+          const { defaultNodeId, makeCollectorsLayer } = await import("../node/Collectors.ts")
+          const NodeDaemon = await import("../node/NodeDaemon.vibe")
           const nodeId = defaultNodeId()
           const collectors = makeCollectorsLayer({
             nodeId,
@@ -114,6 +115,7 @@ export const createNodeCli = () =>
         }
         const origin = McpRemote.normalizeOrigin(c.options.origin)
         const token = resolveToken(origin, c.options.token)
+        const McpClient = await import("../node/McpClient.vibe")
         return await Effect.runPromise(
           McpClient.callTool({ origin, token }, "fleet_overview", {
             includeEnded: c.options.includeEnded
@@ -127,6 +129,7 @@ export const createNodeCli = () =>
         session: z.string().describe("Session key or substring to inspect")
       }),
       run: async (c) => {
+        const { defaultNodeId, inspectLocalSession } = await import("../node/Collectors.ts")
         const nodeId = defaultNodeId()
         return inspectLocalSession(
           {
