@@ -143,6 +143,7 @@
     "@effect/sql-pg": "4.1.1"
   },
   "patchedDependencies": {
+    "vibelang@0.0.13": "patches/vibelang@0.0.13.patch",
     "@opentelemetry/otlp-transformer@0.222.0": "patches/@opentelemetry__otlp-transformer@0.222.0.patch",
     "alchemy@2.0.0-beta.85": "patches/alchemy@2.0.0-beta.85.patch",
     "@alchemy.run/cloudflare@2.0.0-beta.85": "patches/@alchemy.run__cloudflare@2.0.0-beta.85.patch",

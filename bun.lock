@@ -3450,6 +3450,7 @@
     },
   },
   "patchedDependencies": {
+    "vibelang@0.0.13": "patches/vibelang@0.0.13.patch",
     "alchemy@2.0.0-beta.85": "patches/alchemy@2.0.0-beta.85.patch",
     "@tanstack/db-sqlite-persistence-core@0.4.11": "patches/@tanstack__db-sqlite-persistence-core@0.4.11.patch",
     "@alchemy.run/cloudflare@2.0.0-beta.85": "patches/@alchemy.run__cloudflare@2.0.0-beta.85.patch",

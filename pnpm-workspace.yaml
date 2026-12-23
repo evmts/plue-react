@@ -114,6 +114,9 @@ patchedDependencies:
   # Remove when upstream preserves both contracts; apps/vibelang/test/coverageProvider.test.vibe checks JS/Vibe positives and gaps.
   "@vitest/coverage-v8@5.0.0": patches/@vitest__coverage-v8@5.0.0.patch
   # VibeLang 0.0.13 uses inline-source-map.mjs with a split sourceMappingURL directive; the 0.0.8 loader patch is upstream.
+  # 0.0.13 compares slash-separated compiler file listings with native diagnostic paths. Remove when upstream
+  # normalizes both on Windows. Prompt.test.ts must restore the approved flow beside an invalid working copy.
+  "vibelang@0.0.13": patches/vibelang@0.0.13.patch
   # TanStack DB's SQLite persistence sends every statement on its own, about 35 to restore one collection, and each is
   # a round trip to the engine worker over SharedSqlite (~2 ms). The patches give its driver `batch` and
   # `transactionBatch` over the database's `executeBatch`, and restore a collection in about five batches: schema once

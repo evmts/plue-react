@@ -1,0 +1,12 @@
+diff --git a/project.mjs b/project.mjs
+--- a/project.mjs
++++ b/project.mjs
+@@ -113,7 +113,7 @@
+       // Keep existing input paths even when their spelling resembles a
+       // comment. Once file listing starts, missing paths remain inputs too.
+       !(diagnostic && /^\/[*/]/.test(line.trim()) && !existsSync(line.trim()))) {
+-      files.push(line.trim())
++      files.push(resolve(root, line.trim()))
+       diagnostic = undefined
+     } else if (diagnostic && line) {
+       diagnostic.text += "\n" + line
