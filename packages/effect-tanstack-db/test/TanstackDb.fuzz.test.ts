@@ -59,8 +59,12 @@ const Op = Schema.Union([
   })
 ])
 
-const openSqlite = (path: string) => {
+const openSqlite = (path: string, journal: "default" | "wal" = "default") => {
   const database = new DatabaseSync(path)
+  // The migration fixture commits many small writes per case. Keep the
+  // on-disk close/reopen and full sync without recreating a rollback journal
+  // on every commit. The persistence fixture still uses SQLite's default.
+  if (journal === "wal") database.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL")
   return {
     execute: async <T>(sql: string, params: ReadonlyArray<unknown> = []): Promise<ReadonlyArray<T>> => {
       const statement = database.prepare(sql)
@@ -709,7 +713,7 @@ describe("@smthrs/effect-tanstack-db comprehensive fuzz invariants", () => {
 
             // Real SQLite Migrations.apply: create v1 local + synced + retired + undeclared collections, then apply v2!
             const pLayer = Persistence.layer({
-              open: () => openSqlite(dbPath),
+              open: () => openSqlite(dbPath, "wal"),
               make: (db) => createBrowserWASQLitePersistence({ database: db })
             })
             yield* Effect.scoped(
@@ -746,7 +750,7 @@ describe("@smthrs/effect-tanstack-db comprehensive fuzz invariants", () => {
               })
             ).pipe(Effect.provide(pLayer), Effect.provide(silentLogger))
 
-            const rawDb = openSqlite(dbPath)
+            const rawDb = openSqlite(dbPath, "wal")
             try {
               const sql = Migrations.promiseSql(rawDb)
               const report1 = yield* Migrations.apply(reg1, sql).pipe(Effect.provide(silentLogger))
