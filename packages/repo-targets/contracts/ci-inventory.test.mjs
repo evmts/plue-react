@@ -18,7 +18,7 @@ import {
   writeFileSync
 } from "node:fs"
 import { tmpdir } from "node:os"
-import { basename, dirname, join, posix, sep } from "node:path"
+import { basename, dirname, join, posix, sep, win32 } from "node:path"
 import { test } from "node:test"
 import { parseWorkflow } from "../../../.smithers/flows/release/release-rehearsal.mjs"
 import { planned, plannedInProcess, resolveInventory, root, runnerFor, runnerHost, targetInvocation } from "./ci-inventory.mjs"
@@ -164,7 +164,7 @@ test("CI collects packaged terminal failure artifacts even when a test fails", (
   }
 })
 
-const assertE2eRunner = (row) => {
+const assertE2eRunner = (row, plannerHost) => {
   const { label } = row
   const name = label.split(":").at(-1)
   if (/^browser|^e2e|faults$/i.test(name)) {
@@ -175,8 +175,16 @@ const assertE2eRunner = (row) => {
   }
   if (label === durableBrowser) {
     assert.equal(row.rule, "Shell.Test")
-    assert.deepEqual(row.runner, [
-      "/bin/sh",
+    // The declaration uses /bin/sh. On Windows the planner resolves that
+    // host tool to an absolute sh.exe path, even for a Linux workflow.
+    const [shell, ...args] = row.runner
+    if (plannerHost === "win32") {
+      assert.ok(win32.isAbsolute(shell))
+      assert.equal(win32.basename(shell).toLowerCase(), "sh.exe")
+    } else {
+      assert.equal(shell, "/bin/sh")
+    }
+    assert.deepEqual(args, [
       "-c",
       "cd packages/smithers/flows/platform-browser && node ./node_modules/vitest/vitest.mjs run --config vitest.browser.config.ts"
     ])
@@ -213,12 +221,19 @@ test("the durable browser suite has a classified real Chromium runner", async ()
   const declaration = index.targets().find((target) => target.label === label)
   assert.ok(declaration, "the browser durability suite must remain declared")
   const metadata = Target.metadata(declaration.target)
-  assertE2eRunner({
+  const row = {
     label,
     rule: metadata.target,
     runner: runnerFor(metadata, index.workspace, "test"),
     inputs: metadata.attrs.data
-  })
+  }
+  assertE2eRunner(row)
+  const withShell = (shell) => ({ ...row, runner: [shell, ...row.runner.slice(1)] })
+  const gitShell = String.raw`C:\Program Files\Git\usr\bin\sh.exe`
+  assertE2eRunner(withShell(gitShell), "win32")
+  assert.throws(() => assertE2eRunner(withShell(gitShell), "linux"))
+  assert.throws(() => assertE2eRunner(withShell("sh.exe"), "win32"))
+  assert.throws(() => assertE2eRunner(withShell(gitShell.replace("sh.exe", "bash.exe")), "win32"))
   assert.throws(() => assertE2eRunner({ label: "//packages/unknown:browserTest" }), /classify and verify/)
 })
 
@@ -808,7 +823,7 @@ test("required CI resolves package, app, script and evaluation suites to real ru
     if (jobs[row.job].steps.some((step) => step.with?.["node-version-file"] === ".node-version")) {
       assert.ok(row.runtimes.includes(`Node ${nodeRelease}`), row.job + " must report the pinned Node release")
     }
-    assertE2eRunner(row)
+    assertE2eRunner(row, process.platform)
     if (/unitTests$/.test(row.label)) {
       // Each unit step must name and execute a unit runner, never claim
       // browser coverage.
