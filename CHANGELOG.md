@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-581 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+582 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -234,6 +234,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **build-cli:** classify resolved files once and skip unrelated importer lookups ([232c913e64](https://github.com/smithersai/smithers/commit/232c913e64aa2634b387237b5caca0acf102fe0b))
 - **ci:** reuse the declaration index within a verified inventory batch ([91833ce87e](https://github.com/smithersai/smithers/commit/91833ce87e2b76ae981bd495bc3dc5bb169ee7e7))
 - **ci:** skip loading Redis when starting the CLI ([e5fd47054f](https://github.com/smithersai/smithers/commit/e5fd47054f501b7ec53eda1d597d4c13ac58ff6e))
 - **ci:** declare missing views and infrastructure suite inputs ([dbf859c288](https://github.com/smithersai/smithers/commit/dbf859c2884e97d4229c3dd114636200725fe859))
