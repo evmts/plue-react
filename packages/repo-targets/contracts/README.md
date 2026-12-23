@@ -17,6 +17,17 @@ job id `browser` is pinned by the release roster test; it does not claim E2E
 execution. Every selected browser/E2E/faults suite name must map to its real
 Playwright or serial fault runner.
 
+The inventory plans each distinct command for its declared runner. For example,
+a Mac inspecting an Ubuntu job includes Linux-only tests. The inventory passes
+`planHost` to the embedded CLI for read-only plans and preserves any
+`--skip-other-hosts` flag from the workflow. Unknown runner labels fail the
+inventory. A real execution always checks the host where it runs.
+
+Each row's `platform` identifies the workflow runner. The report's top-level
+`platform` identifies the machine that measured the checkout. Compare action
+keys within that report to check that two commands select the same work.
+Use the runner's results to verify execution and cache hits.
+
 `platform-browser:browserTest` is a required root of both package selections.
 The inventory verifies its `Shell.Test` command, declared browser config,
 browser test glob and Playwright Chromium harness. The focused regression is

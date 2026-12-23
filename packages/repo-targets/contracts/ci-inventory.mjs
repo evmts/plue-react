@@ -63,6 +63,7 @@ export function targetInvocation(run) {
     pattern,
     ...(additionalPatterns.length ? { additionalPatterns } : {}),
     jobs,
+    ...(skipOtherHosts ? { skipOtherHosts } : {}),
     ...(sharded ? { shards: Number(sharded[1]) } : {}),
     ...(timings === undefined ? {} : { timings }),
     ...(knownRed === undefined ? {} : { knownRed }),
@@ -102,7 +103,7 @@ export function planned(verb, pattern, workspace = root) {
  * Its parent enforces the deadline, independent of this host's event loop.
  * The repo-contract test also compares its full output with the executable.
  */
-export async function plannedInProcess(verb, pattern, workspace = root, planIndex) {
+export async function plannedInProcess(verb, pattern, workspace = root, planIndex, selection) {
   // An external caller can use this export too. Workspace declarations read the
   // real process environment, so isolate that invocation before importing them.
   if (plannerHasCredentials()) {
@@ -120,7 +121,11 @@ export async function plannedInProcess(verb, pattern, workspace = root, planInde
   let status = 0
   await main({
     planIndex,
-    argv: [verb, ...[pattern].flat(), "--plan", "--json", "--workspace", workspace],
+    planHost: selection?.host,
+    argv: [
+      verb, ...[pattern].flat(), ...(selection?.skipOtherHosts ? ["--skip-other-hosts"] : []),
+      "--plan", "--json", "--workspace", workspace
+    ],
     env: plannerEnvironment(),
     stdout: {
       write: (text) => {
@@ -173,22 +178,22 @@ export function runnerFor(metadata, workspace, verb) {
  * the same plan inside the serial worker. Preserve the external JSON shape
  * and send only the fields used by the inventory across the worker boundary.
  */
-export async function inventoryPlan(verb, patterns, workspace, planIndex) {
+export async function inventoryPlan(verb, patterns, workspace, planIndex, selection) {
   if (plannerHasCredentials()) {
     const planner = createPlanner()
     try {
-      return await planner.inventoryPlan(verb, patterns, workspace)
+      return await planner.inventoryPlan(verb, patterns, workspace, selection)
     } finally {
       await planner.close()
     }
   }
-  if (verb === "ci") return plannedInProcess(verb, patterns, workspace, planIndex)
+  if (verb === "ci") return plannedInProcess(verb, patterns, workspace, planIndex, selection)
   const plans = channel("smithers.build.package-plan")
   const seen = []
   const observe = (nodes) => seen.push(nodes)
   plans.subscribe(observe)
   try {
-    const plan = await plannedInProcess(verb, patterns, workspace, planIndex)
+    const plan = await plannedInProcess(verb, patterns, workspace, planIndex, selection)
     if (seen.length !== 1) throw new Error(`Expected one package plan, observed ${seen.length}`)
     const targets = plan.targets.map((target) => {
       const node = seen[0].get(target.label)
@@ -202,6 +207,14 @@ export async function inventoryPlan(verb, patterns, workspace, planIndex) {
   } finally {
     plans.unsubscribe(observe)
   }
+}
+
+/** Interpret the runner declared by the workflow, even when inspecting it elsewhere. */
+export function runnerHost(os) {
+  if (/^ubuntu-/.test(os)) return "linux"
+  if (/^macos-/.test(os)) return "darwin"
+  if (/^windows-/.test(os)) return "win32"
+  throw new Error("Unknown CI runner " + os)
 }
 
 export async function resolveInventory() {
@@ -227,23 +240,6 @@ export async function resolveInventory() {
         if (!invocation) continue
         const { verb, pattern, additionalPatterns = [] } = invocation
         const patterns = [pattern, ...additionalPatterns]
-        const identity = `${verb} ${patterns.join(" ")}`
-        if (!selections.has(identity)) {
-          console.error(`Resolving CI selection: ${identity}`)
-          try {
-            const started = performance.now()
-            const plan = await planner.inventoryPlan(verb, patterns, root)
-            console.error(JSON.stringify({ ciSelection: identity, cliDurationMs: performance.now() - started }))
-            selections.set(identity, plan)
-          } catch (error) {
-            // Retain the other real selections for diagnosis; neither this CLI
-            // nor the repo-contract test can pass with an unresolved command.
-            console.error(JSON.stringify({ ciSelection: identity, status: "failed", error: String(error) }))
-            selectionErrors.push({ command: identity, error: String(error) })
-            selections.set(identity, { roots: [], targets: [] })
-          }
-        }
-        const plan = selections.get(identity)
         const platforms = job.strategy?.matrix?.include ?? [{ os: job["runs-on"], advisory: false }]
         // Read setup-node's pinned release from its version file as well as inline versions.
         const runtimes = job.steps.flatMap((entry) =>
@@ -261,16 +257,34 @@ export async function resolveInventory() {
           if (!channel) throw new Error("Rust tier has no pinned channel")
           runtimes.push(`Rust ${channel}`)
         }
-        for (const selected of plan.targets) {
-          const metadata = selected
-          if (
-            metadata === undefined || typeof metadata.target !== "string" || !Array.isArray(metadata.kinds) ||
-            metadata.attrs == null
-          ) {
-            throw new Error(`Selected target has no runner metadata: ${selected.label}`)
+        for (const platform of platforms) {
+          const host = runnerHost(platform.os)
+          const identity = host + " " + `${verb} ${patterns.join(" ")}` + (invocation.skipOtherHosts ? " --skip-other-hosts" : "")
+          if (!selections.has(identity)) {
+            console.error(`Resolving CI selection: ${identity}`)
+            try {
+              const started = performance.now()
+              const plan = await planner.inventoryPlan(verb, patterns, root, { host, skipOtherHosts: invocation.skipOtherHosts })
+              console.error(JSON.stringify({ ciSelection: identity, cliDurationMs: performance.now() - started }))
+              selections.set(identity, plan)
+            } catch (error) {
+              // Retain the other real selections for diagnosis; neither this CLI
+              // nor the repo-contract test can pass with an unresolved command.
+              console.error(JSON.stringify({ ciSelection: identity, status: "failed", error: String(error) }))
+              selectionErrors.push({ command: identity, error: String(error) })
+              selections.set(identity, { roots: [], targets: [] })
+            }
           }
-          const attrs = metadata.attrs
-          for (const platform of platforms) {
+          const plan = selections.get(identity)
+          for (const selected of plan.targets) {
+            const metadata = selected
+            if (
+              metadata === undefined || typeof metadata.target !== "string" || !Array.isArray(metadata.kinds) ||
+              metadata.attrs == null
+            ) {
+              throw new Error(`Selected target has no runner metadata: ${selected.label}`)
+            }
+            const attrs = metadata.attrs
             rows.push({
               job: jobId,
               step: step.name,

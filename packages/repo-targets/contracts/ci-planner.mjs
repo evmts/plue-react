@@ -71,7 +71,7 @@ export const createPlanner = ({ inventoryRoot } = {}) => {
     previous.kill("SIGKILL")
     await exited
   }
-  const request = async (verb, pattern, workspace, timeoutMs, metadata = false) => {
+  const request = async (verb, pattern, workspace, timeoutMs, metadata = false, selection) => {
     // The child inherits none of the parent's flags (including --test).
     // The VibeLang loader is explicit because it imports workspace sources.
     child ??= fork(new URL(import.meta.url), inventoryRoot ? ["--worker", inventoryRoot] : ["--worker"], {
@@ -80,7 +80,7 @@ export const createPlanner = ({ inventoryRoot } = {}) => {
       env: plannerEnvironment()
     })
     try {
-      return await requestPlan(child, { verb, pattern, workspace, metadata }, { timeoutMs })
+      return await requestPlan(child, { verb, pattern, workspace, metadata, selection }, { timeoutMs })
     } catch (error) {
       await close()
       throw error
@@ -88,7 +88,7 @@ export const createPlanner = ({ inventoryRoot } = {}) => {
   }
   return {
     plan: request,
-    inventoryPlan: (verb, pattern, workspace) => request(verb, pattern, workspace, undefined, true),
+    inventoryPlan: (verb, pattern, workspace, selection) => request(verb, pattern, workspace, undefined, true, selection),
     verifyInventory: () => request("verify-inventory", [], inventoryRoot),
     inventory: (workspace) => request("inventory", workspace, workspace, 10 * 60_000),
     close
@@ -102,7 +102,7 @@ if (isMain(import.meta) && process.argv[2] === "--worker") {
   const entry = import("./ci-inventory.mjs")
   const inventoryRoot = process.argv[3]
   let snapshot
-  process.on("message", async ({ verb, pattern, workspace, metadata }) => {
+  process.on("message", async ({ verb, pattern, workspace, metadata, selection }) => {
     try {
       const { inventoryPlan, plannedInProcess, resolveInventory } = await entry
       // A snapshot belongs to this credential-free child and to this one batch.
@@ -125,7 +125,7 @@ if (isMain(import.meta) && process.argv[2] === "--worker") {
         snapshot ??= await openPackageIndex({ workspace })
       }
       const value = verb === "inventory" ? await resolveInventory() :
-        metadata ? await inventoryPlan(verb, pattern, workspace, batch ? snapshot : undefined) :
+        metadata ? await inventoryPlan(verb, pattern, workspace, batch ? snapshot : undefined, selection) :
         await plannedInProcess(verb, pattern, workspace)
       process.send({ type: "plan", value })
     } catch (error) {

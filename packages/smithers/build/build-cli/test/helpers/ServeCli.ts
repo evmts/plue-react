@@ -12,6 +12,7 @@ import type * as Reporter from "../../src/Reporter.ts"
 import { executionPresentation } from "../fixtures/presentation.ts"
 
 export interface ServeOptions {
+  readonly planHost?: RuntimeConfig["planHost"]
   readonly planIndex?: RuntimeConfig["planIndex"]
   /** The remote-cache endpoint override passed to the real CLI. */
   readonly cacheUrl?: string | undefined
@@ -57,6 +58,7 @@ export const serve = async (
   // the ambient environment gets the same treatment the real CLI gives it.
   if (options.environment === undefined) Environment.anchorSearchPath(process.env, process.cwd())
   await makeCli({
+    planHost: options.planHost,
     planIndex: options.planIndex,
     cacheUrl: options.cacheUrl,
     cacheToken: options.cacheToken,

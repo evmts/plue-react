@@ -244,6 +244,8 @@ export interface CiFlags extends ExecutionFlags {
  * @slop
  */
 export interface RuntimeConfig {
+  /** Host eligibility for read-only inventory plans. Action keys still measure the local checkout. */
+  readonly planHost?: NodeJS.Platform | undefined
   /** Immutable declarations for a batch of root-level plans. Execution always opens the checkout. */
   readonly planIndex?: PackageIndex.PackageIndex | undefined
   /** Scoped discovery, CI plan-time and receipt I/O; omitted, the CLI uses its real host. */
@@ -951,6 +953,7 @@ export const runPackageVerb = async (
       plan: flags.plan,
       includeExclusive: flags.includeExclusive,
       skipOtherHosts: flags.skipOtherHosts,
+      planHost: flags.plan ? config.planHost : undefined,
       lifecycle: flags.lifecycle,
       jobs: flags.jobs,
       readCache: flags.cache,
@@ -1170,6 +1173,7 @@ export const runCi = async (
                   plan: flags.plan,
                   includeExclusive: flags.includeExclusive,
                   skipOtherHosts: flags.skipOtherHosts,
+                  planHost: flags.plan ? config.planHost : undefined,
                   lifecycle: flags.lifecycle,
                   jobs: flags.jobs,
                   readCache: flags.cache,
@@ -1822,6 +1826,7 @@ const runSelected = async (
     plan: flags.plan,
     includeExclusive: flags.includeExclusive,
     skipOtherHosts: flags.skipOtherHosts,
+    planHost: flags.plan ? config.planHost : undefined,
     lifecycle: flags.lifecycle,
     approvals: config.approvals
   }

@@ -13,6 +13,7 @@ import * as PackageExec from "../src/PackageExec.ts"
 import { PackageIndex } from "../src/PackageIndex.ts"
 import * as PackageLoader from "../src/PackageLoader.ts"
 import * as TargetIndex from "../src/TargetIndex.ts"
+import { serve } from "./helpers/ServeCli.ts"
 
 let root: string
 let index: PackageIndex
@@ -47,6 +48,16 @@ export const Package = S.Package({ targets: {
 } })
 `
   )
+  await Fs.mkdir(Path.join(root, "foreign"))
+  const other = process.platform === "linux" ? "darwin" : "linux"
+  await Fs.writeFile(
+    Path.join(root, "foreign/PACKAGE.ts"),
+    `import { Smithers as S } from "@smthrs/targets"
+export const Package = S.Package({ targets: {
+  foreign: S.Shell.Test({ shell: "true", hosts: ["${other}"] })
+} })
+`
+  )
   index = PackageIndex.make(await PackageLoader.load(await PackageDiscovery.discover(root)))
 })
 
@@ -58,6 +69,27 @@ const plan = (pattern: string, platform: NodeJS.Platform): Promise<PackageExec.P
   PackageExec.plan({ index, cacheDirectory: ".flows", verb: "test", patterns: [pattern], plan: true, platform })
 
 describe("declared platforms", () => {
+  it("selects the requested inventory host only for plans, with comparable local keys", async () => {
+    for (const verb of ["test", "ci"]) {
+      const args = [verb, "//packages/a:*", "--plan", "--json"]
+      const linux = await serve(root, args, { planHost: "linux" })
+      const mac = await serve(root, args, { planHost: "darwin" })
+      for (const result of [linux, mac]) expect(result.exitCode, result.output + result.logs).toBe(0)
+      expect(JSON.parse(linux.output).roots).toContain("//packages/a:linuxOnly")
+      expect(JSON.parse(mac.output).roots).toEqual(["//packages/a:unit"])
+      const key = (output: string) => {
+        const unit = JSON.parse(output).targets.find((row: { label: string }) => row.label === "//packages/a:unit")
+        return unit.key ?? unit.keyPreview
+      }
+      expect(key(mac.output)).toBeTruthy()
+      expect(key(linux.output)).toEqual(key(mac.output))
+    }
+    const other = process.platform === "linux" ? "darwin" : "linux"
+    const execution = await serve(root, ["test", "//foreign:foreign"], { planHost: other })
+    expect(execution.exitCode).not.toBe(0)
+    expect(execution.output + execution.logs).toContain("runs only on " + other)
+  })
+
   it("applies host filtering to nonrecursive package wildcards", async () => {
     expect((await plan("//packages/a:*", "linux")).roots).toContain("//packages/a:linuxOnly")
     expect((await plan("//packages/a:*", "darwin")).roots).toEqual(["//packages/a:unit"])

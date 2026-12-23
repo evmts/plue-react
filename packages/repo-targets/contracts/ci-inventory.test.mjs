@@ -21,7 +21,7 @@ import { tmpdir } from "node:os"
 import { basename, dirname, join, posix, sep } from "node:path"
 import { test } from "node:test"
 import { parseWorkflow } from "../../../.smithers/flows/release/release-rehearsal.mjs"
-import { planned, plannedInProcess, resolveInventory, root, runnerFor, targetInvocation } from "./ci-inventory.mjs"
+import { planned, plannedInProcess, resolveInventory, root, runnerFor, runnerHost, targetInvocation } from "./ci-inventory.mjs"
 import { createPlanner, plannerEnvironment, requestPlan } from "./ci-planner.mjs"
 
 // Every case reads the same declarations, so they share one index instead of
@@ -326,6 +326,14 @@ test("the CI host-size suite always plans a fresh bundle", async () => {
   assert.equal(plan.nodes.get(label).cacheable, false, "the host bundle must be measured by a fresh execution")
 })
 
+test("inventory distinguishes host eligibility from the machine inspecting CI", () => {
+  assert.equal(runnerHost("ubuntu-latest"), "linux")
+  assert.equal(runnerHost("macos-15"), "darwin")
+  assert.equal(runnerHost("windows-latest"), "win32")
+  assert.throws(() => runnerHost("unrecognized"), /Unknown CI runner/)
+  assert.equal(targetInvocation("pnpm exec smthrs test '//packages/a:*' --skip-other-hosts").skipOtherHosts, true)
+})
+
 test("CI command discovery retains diagnostic options and refuses unknown selection syntax", () => {
   for (const options of ["--jobs 2 --verbose", "--verbose --jobs 2"]) {
     assert.deepEqual(targetInvocation(`pnpm exec smthrs ci '//packages/...' ${options}`), {
@@ -514,51 +522,65 @@ test("planning loads workspace declarations in a child without cache or registry
   await assert.rejects(batch.verifyInventory(), /declarations changed during CI inventory/)
   assert.notDeepEqual(await plan(), original, "the next worker must open the new declarations")
 })
-test("CI planning hard-kills a child that ignores SIGTERM and blocks synchronously", async (t) => {
-  const child = spawn(process.execPath, [
-    "--input-type=module",
-    "--eval",
-    `
-    process.on("SIGTERM", () => process.send("ignored", () => {
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0)
-    }))
-    process.on("message", () => {
-      process.send("planning")
-    })
-    process.send("ready")
-  `
-  ], { stdio: ["ignore", "ignore", "inherit", "ipc"] })
-  t.after(async () => {
-    if (child.exitCode !== null || child.signalCode !== null) return
-    const exited = once(child, "exit")
-    child.kill("SIGKILL")
-    await exited
-  })
-  assert.equal((await once(child, "message"))[0], "ready")
-  const timers = new Map()
-  const result = requestPlan(child, { verb: "test", pattern: "//:stubborn" }, {
-    setTimer: (callback, ms) => {
-      timers.set(ms, callback)
-      return ms
-    },
-    clearTimer: (timer) => {
-      timers.delete(timer)
-    }
-  })
-  const rejected = assert.rejects(result, /Planning test \/\/:stubborn timed out after 120000ms/)
-  assert.equal((await once(child, "message"))[0], "planning")
-  const ignored = once(child, "message")
-  timers.get(120_000)()
-  assert.equal((await ignored)[0], "ignored", "SIGTERM reaches the real child first")
-  assert.ok(timers.has(1_000), "a separate grace timer must enforce SIGKILL")
-  const exited = once(child, "exit")
-  timers.get(1_000)()
-  assert.deepEqual(await exited, [null, "SIGKILL"])
-  await rejected
-  assert.equal(timers.size, 0, "completion releases both timers")
-})
 
-test("CI planning cancels the hard deadline after cooperative SIGTERM completion", async (t) => {
+// Windows ends a process on SIGTERM without running its handler. Exercise
+// that exit path on every host, plus real catchable signals where supported.
+const catchable = process.platform !== "win32"
+for (const blockFirst of catchable ? [true, false] : [true]) {
+  const name = blockFirst
+    ? "CI planning releases the grace timer when SIGTERM ends a blocked child"
+    : "CI planning hard-kills a child that ignores SIGTERM and blocks synchronously"
+  test(name, { timeout: 30_000 }, async (t) => {
+    const child = spawn(process.execPath, [
+      "--input-type=module",
+      "--eval",
+      `
+      const block = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0)
+      const blockFirst = process.argv[1] === "block"
+      if (!blockFirst) process.on("SIGTERM", () => process.send("ignored", block))
+      process.on("message", () => {
+        process.send("planning", blockFirst ? block : undefined)
+      })
+      process.send("ready")
+    `,
+      blockFirst ? "block" : "ignore"
+    ], { env: plannerEnvironment(), stdio: ["ignore", "ignore", "inherit", "ipc"] })
+    t.after(async () => {
+      if (child.exitCode !== null || child.signalCode !== null) return
+      const exited = once(child, "exit")
+      child.kill("SIGKILL")
+      await exited
+    })
+    assert.equal((await once(child, "message"))[0], "ready")
+    const timers = new Map()
+    const result = requestPlan(child, { verb: "test", pattern: "//:stubborn" }, {
+      setTimer: (callback, ms) => {
+        timers.set(ms, callback)
+        return ms
+      },
+      clearTimer: (timer) => {
+        timers.delete(timer)
+      }
+    })
+    const rejected = assert.rejects(result, /Planning test \/\/:stubborn timed out after 120000ms/)
+    assert.equal((await once(child, "message"))[0], "planning")
+    const exited = once(child, "exit")
+    const ignored = blockFirst ? undefined : once(child, "message")
+    timers.get(120_000)()
+    assert.ok(timers.has(1_000), "a separate grace timer must enforce SIGKILL")
+    if (ignored) {
+      assert.equal((await ignored)[0], "ignored", "SIGTERM reaches the real child first")
+      timers.get(1_000)()
+      assert.deepEqual(await exited, [null, "SIGKILL"])
+    } else {
+      assert.deepEqual(await exited, [null, "SIGTERM"])
+    }
+    await rejected
+    assert.equal(timers.size, 0, "completion releases both timers")
+  })
+}
+
+test("CI planning cancels the hard deadline after SIGTERM completion", { timeout: 30_000 }, async (t) => {
   const child = spawn(process.execPath, [
     "--input-type=module",
     "--eval",
@@ -567,7 +589,7 @@ test("CI planning cancels the hard deadline after cooperative SIGTERM completion
     process.on("message", () => process.send("planning"))
     process.send("ready")
   `
-  ], { stdio: ["ignore", "ignore", "inherit", "ipc"] })
+  ], { env: plannerEnvironment(), stdio: ["ignore", "ignore", "inherit", "ipc"] })
   t.after(async () => {
     if (child.exitCode !== null || child.signalCode !== null) return
     const exited = once(child, "exit")
@@ -589,8 +611,13 @@ test("CI planning cancels the hard deadline after cooperative SIGTERM completion
   assert.equal((await once(child, "message"))[0], "planning")
   timers.get(120_000)()
   await rejected
-  assert.equal(timers.size, 0, "cooperative completion clears the grace timer")
-  assert.equal(child.signalCode, null, "cooperative completion does not need SIGKILL")
+  assert.equal(timers.size, 0, "completion clears the grace timer")
+  if (catchable) {
+    assert.equal(child.signalCode, null, "cooperative completion does not need SIGKILL")
+    assert.equal(child.exitCode, null, "the child replied without exiting")
+  } else {
+    assert.equal(child.signalCode, "SIGTERM", "Windows terminates the child before it can reply")
+  }
 })
 
 test("release smoke retains packing, fresh execution and its measured Exec deadline", async () => {
@@ -673,6 +700,7 @@ test("required CI resolves package, app, script and evaluation suites to real ru
         !PackageExec.wildcardOmits(row.target, {
           verb,
           unattended: lane === "test",
+          platform: runnerHost(platform),
           artifactRun: shardIndex.factory?.factory.lifecycle?.tests.artifact.run
         })
       )
@@ -739,7 +767,8 @@ test("required CI resolves package, app, script and evaluation suites to real ru
     "packages/repo-targets/contracts/ci-inventory.test.mjs",
     "packages/repo-targets/contracts/ci-terminal-media.test.mjs"
   ])
-  // Compare selections from both CLI verbs on the same checkout and host.
+  // Host eligibility follows each runner. Compare action keys on the same
+  // inspecting machine and checkout, never as remote cache receipts.
   // A matching label alone could hide a different runner or different inputs.
   const packageTests = inventory.rows.filter((row) =>
     /^packages-platform(?:-\d+)?$/.test(row.job) && row.selectedRoot

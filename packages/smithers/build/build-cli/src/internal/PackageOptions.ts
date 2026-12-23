@@ -128,6 +128,8 @@ export interface RunOptions {
    * Defaults to `process.platform`; tests inject one.
    */
   readonly platform?: NodeJS.Platform | undefined
+  /** Host eligibility for read-only inventory plans. Action keys still measure the local checkout. */
+  readonly planHost?: NodeJS.Platform | undefined
   /**
    * The plan runs with nobody attending it: the aggregate `ci` verb. Roots
    * whose rule spawns an agent under a verb `ci` aggregates (`Docs.Page`

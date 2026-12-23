@@ -26,6 +26,8 @@ import * as Presentation from "./Presentation.ts"
  * @since 1.0.0
  */
 export interface Host extends BuildHost {
+  /** Host eligibility for read-only inventory plans. Action keys still measure the local checkout. */
+  readonly planHost?: NodeJS.Platform | undefined
   /** Optional declaration snapshot for read-only plans of one checkout. */
   readonly planIndex?: Runtime["planIndex"]
   readonly waitForDisconnect?: ((signal: AbortSignal) => Promise<void>) | undefined
@@ -120,6 +122,7 @@ const runMain = async (
     if (controller.signal.aborted) return
     const cli = makeCli({
       planIndex: host.planIndex,
+      planHost: host.planHost,
       effectContext,
       ...cache,
       signal: controller.signal,

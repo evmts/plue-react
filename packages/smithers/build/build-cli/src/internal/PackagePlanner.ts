@@ -4753,7 +4753,7 @@ const planWithServices = async (
   // its exclusive dependencies.
   const wildcardRoots = new Set<string>()
   const rootLabels = options.rootLabels === undefined ? undefined : new Set(options.rootLabels)
-  const platform = options.platform ?? process.platform
+  const platform = (options.plan === true ? options.planHost : undefined) ?? options.platform ?? process.platform
   for (const pattern of refresh === undefined ? options.patterns : []) {
     const parsedPattern = Label.parse(pattern, index.currentPackage ?? "")
     const wildcard = Label.isWildcard(parsedPattern)
