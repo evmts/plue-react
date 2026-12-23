@@ -19,7 +19,7 @@ import * as SqlClient from "effect/sql/SqlClient"
 import * as Statement from "effect/sql/Statement"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { basename, join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { Control, type Service as ControlService } from "../src/Control.ts"
 import { ClaimLost, InvalidInput, PersistenceError, PlanDigestMismatch, RunNotFound } from "../src/ControlError.ts"
@@ -1373,7 +1373,7 @@ describe("SqlControlRuntime", () => {
 
 it("commits the run and its idempotency receipt before handing it to the executor", async () => {
   const directory = mkdtempSync(join(tmpdir(), "control-admission-"))
-  const schema = directory.split("/").at(-1)!.replaceAll("-", "_")
+  const schema = basename(directory).replaceAll("-", "_")
   const postgres = process.env.SMITHERS_TEST_PG_URL ? new URL(process.env.SMITHERS_TEST_PG_URL) : undefined
   postgres?.searchParams.set("schema", schema)
   const filename = postgres?.toString() ?? join(directory, "control.db")
