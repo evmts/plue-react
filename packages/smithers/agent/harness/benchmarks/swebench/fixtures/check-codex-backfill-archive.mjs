@@ -29,6 +29,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync
 } from "node:fs"
 import { tmpdir } from "node:os"
@@ -59,7 +60,11 @@ const makeRig = (name) => {
   const fbc = join(fb, "codex")
   mkdirSync(bin, { recursive: true })
   mkdirSync(fb, { recursive: true })
-  cpSync(join(root, "lib"), join(rig, "lib"), { recursive: true })
+  // Exercise both CLI entry points through a directory alias, as on macOS
+  // where /var and /private/var can name the same temporary directory.
+  const helpers = join(rig, "helpers")
+  cpSync(join(root, "lib"), helpers, { recursive: true })
+  symlinkSync(helpers, join(rig, "lib"), "junction")
   cpSync(join(root, "codex-backfill.sh"), join(rig, "codex-backfill.sh"))
   writeFileSync(
     join(fb, "manifest.jsonl"),

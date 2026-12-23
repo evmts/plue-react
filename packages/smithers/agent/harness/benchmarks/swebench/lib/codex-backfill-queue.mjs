@@ -165,4 +165,4 @@ const main = () => {
   }
 }
 
-if (import.meta.filename === process.argv[1]) main()
+if (import.meta.main) main()

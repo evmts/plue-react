@@ -83,4 +83,4 @@ const main = () => {
   if (total !== null) process.stdout.write(`${total}\n`)
 }
 
-if (import.meta.filename === process.argv[1]) main()
+if (import.meta.main) main()
