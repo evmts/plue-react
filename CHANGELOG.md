@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-639 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+641 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -258,6 +258,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **land:** reuse the pristine target index and compiled CLI across disposable fixtures ([4da37fb22c](https://github.com/smithersai/smithers/commit/4da37fb22cbb9a6aeac6c9781240ca3f1327a213))
 - **targets:** read workspace home schemas without loading the renderer ([bec4bb0141](https://github.com/smithersai/smithers/commit/bec4bb0141e04142778e28e4ea8fcbff8f2f4ecd))
 - **ci:** reuse root ignore rules across plans with identical inputs ([7cfc4742f9](https://github.com/smithersai/smithers/commit/7cfc4742f93cf8e50db2ee52472c8766f9ecabb3))
 - **ci:** scope checkout compilation and parallelize independent replay cases ([6d132ae38b](https://github.com/smithersai/smithers/commit/6d132ae38b12b718d5dccf5e9977aac22817b8b6))
@@ -359,6 +360,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **style(views):** format the workspace homepage example ([b1479e0962](https://github.com/smithersai/smithers/commit/b1479e09628875d63deae9e04f47794eb0971a8a))
 - **test(jj):** run repository lock assertions through a native cross-platform child ([c980ca9e75](https://github.com/smithersai/smithers/commit/c980ca9e75e63dce3c61fcaa984cc4318e1a93cf))
 - **test(testing):** decode real frame metadata even when a media launcher drops stdout ([dc9cba38bc](https://github.com/smithersai/smithers/commit/dc9cba38bcc5326e088652ac8752a96a098c5a4a))
 - **test(ci):** run portable fixtures on the local host and isolate shell homes ([d0de1df4d2](https://github.com/smithersai/smithers/commit/d0de1df4d240a99c73c6462baaa1a0f9ed263a7a))
