@@ -3,6 +3,7 @@ import { mkdtempSync } from "node:fs"
 import { rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { setTimeout as delay } from "node:timers/promises"
 import { registerRootCleanup } from "./vitest-root-temp.mjs"
 
 const rows = (options) => {
@@ -20,10 +21,37 @@ const rows = (options) => {
   })
 }
 
+// SIGKILL queues a signal. A busy runner can still schedule the teardown before
+// the child exits. Observe only the recorded PIDs, never signal them a second
+// time, and leave zombie collection to their new parent.
+export const waitForOrphanExit = async (pids, timeoutMs = 5_000) => {
+  const deadline = performance.now() + timeoutMs
+  let remaining = pids
+  while (remaining.length > 0) {
+    const result = spawnSync("ps", ["-p", remaining.join(","), "-o", "pid=,stat="], {
+      encoding: "utf8",
+      env: { LC_ALL: "C", PATH: "/usr/bin:/bin" },
+      timeout: 5_000
+    })
+    if (result.error) throw result.error
+    // Both BSD and procps return 1 for an empty selection.
+    if (result.status === 1 && !result.stderr.trim() && !result.stdout.trim()) return
+    if (result.status !== 0) throw new Error(`ps failed (${result.status}): ${result.stderr}`)
+    remaining = result.stdout.trim().split("\n").flatMap((line) => {
+      const [pid, state] = line.trim().split(/\s+/)
+      if (!state || !/^\d+$/.test(pid)) throw new Error("Unexpected process status from ps")
+      return state.startsWith("Z") ? [] : [Number(pid)]
+    })
+    if (remaining.length === 0) return
+    if (performance.now() >= deadline) throw new Error(`Orphan processes still running: ${remaining.join(", ")}`)
+    await delay(10)
+  }
+}
+
 // Vitest stops a fork with SIGTERM, then SIGKILL 500 ms later, so a wedged worker runs no teardown and no exit hook, and
 // the child it started (Miniflare's workerd, a test's fixture) is orphaned. This run's TMPDIR in the environment says
 // whose orphan it is. Returns the commands it killed; never prints an environment.
-export const reapOrphans = (directory) => {
+export const reapOrphans = async (directory) => {
   if (process.platform === "win32") return []
   const orphans = rows(["eww"]).filter((row) => row.ppid === 1 && row.args.includes(`TMPDIR=${directory}`))
   if (orphans.length === 0) return []
@@ -45,6 +73,7 @@ export const reapOrphans = (directory) => {
       if (cause.code !== "ESRCH") throw cause
     }
   }
+  await waitForOrphanExit([...doomed.keys()])
   return [...doomed.values()].map((row) => row.args)
 }
 
@@ -56,7 +85,7 @@ export function setup(project) {
   // Vitest closes the worker pool before these callbacks, including on cancellation.
   project.vitest.onClose(async () => {
     try {
-      for (const command of reapOrphans(directory)) {
+      for (const command of await reapOrphans(directory)) {
         process.stderr.write(`[test-process-environment] killed a process its worker orphaned: ${command}\n`)
       }
     } finally {
