@@ -67,6 +67,7 @@ const fixture = (
     readonly replayLaunch?: true | "idempotentMkdir"
     readonly withoutSetsid?: boolean
     readonly delayLaunch?: boolean
+    readonly idempotentJobMkdir?: boolean
     readonly ownerExitRace?: boolean
   } = {}
 ) =>
@@ -145,6 +146,16 @@ os.execvp(sys.argv[1],sys.argv[1:])
       )
       chmodSync(join(bin, "sleep"), 0o755)
       chmodSync(join(bin, "setsid"), 0o755)
+      path = `${bin}:${process.env.PATH}`
+    }
+    if (mode.idempotentJobMkdir) {
+      // Some providers report success for a directory that already exists.
+      const mkdir = execFileSync("/bin/sh", ["-c", "command -v mkdir"], { encoding: "utf8" }).trim()
+      writeFileSync(
+        join(bin, "mkdir"),
+        `#!/bin/sh\ncase "$1" in */jobs/*) set -- -p "$@" ;; esac\nexec ${CommandLine.quote(mkdir)} "$@"\n`
+      )
+      chmodSync(join(bin, "mkdir"), 0o755)
       path = `${bin}:${process.env.PATH}`
     }
     if (mode.ownerExitRace === true) {
@@ -388,6 +399,28 @@ describe("retained directory process conformance", () => {
       expect(() => process.kill(nested, 0)).toThrow()
       yield* job.cancel(handle, f.key)
       expect(yield* job.status(handle, f.key)).toEqual({ _tag: "Lost" })
+    })))
+  it.live("a repeated successful job mkdir cannot replace a live launcher", () =>
+    withPlatform(Effect.gen(function*() {
+      const f = yield* fixture({ idempotentJobMkdir: true })
+      const { ready, release, provider } = gate(f.provider, f.root)
+      const job = Sandbox.job(provider, f.options)
+      const starting = yield* Effect.forkChild(job.start(undefined, f.key))
+      yield* waitFor(ready)
+      const owner = join(f.directory, "owner")
+      const first = readFileSync(owner, "utf8")
+      const handle = yield* job.start(undefined, f.key).pipe(
+        Effect.ensuring(Effect.sync(() => writeFileSync(release, "")))
+      )
+      expect(readFileSync(owner, "utf8")).toBe(first)
+      expect(yield* Fiber.join(starting)).toEqual(handle)
+      expect(yield* exited(job, handle, f.key)).toMatchObject({ exitCode: 7 })
+      expect(readFileSync(join(f.checkout, "starts"), "utf8")).toBe("worker")
+      // A completed job still owns its directory even without the launcher pid.
+      rmSync(owner)
+      expect(yield* job.start(undefined, f.key)).toEqual(handle)
+      expect(existsSync(owner)).toBe(false)
+      expect(readFileSync(join(f.directory, "launches"), "utf8").trim().split("\n")).toHaveLength(1)
     })))
   it.live("a cancelled mkdir winner cannot launch work after a concurrent start observes it", () =>
     withPlatform(Effect.gen(function*() {

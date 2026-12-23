@@ -197,10 +197,12 @@ else
         } & wait $! 2>/dev/null) </dev/null >/dev/null 2>>${at("launch.err")} &
 fi
 launched=$!`
-        // The mkdir winner records its launcher pid as `owner`. Any failure
-        // before the worker claims its fence takes that fence, so no delayed
-        // worker can run, and removes the directory, so a retry with this key
-        // launches again. A tombstoned directory stays. A later start that finds
+        // An idempotent mkdir can report success to both launchers. Only the
+        // exclusive creator of owner prepares the job. Wait for the pid bytes
+        // because the file is visible between creation and the first write.
+        // On failure before the worker starts, the launcher claims the worker
+        // fence to stop delayed work, then removes the directory for a retry.
+        // A tombstoned directory stays. A later start that finds
         // an unsettled directory whose owner is dead takes it over the same way.
         // It asks whether the owner is alive before whether the job settled: the
         // owner exits once its worker publishes the pid, so a dead owner seen
@@ -215,8 +217,12 @@ cat ${at("launch.err")} >&2 2>/dev/null
 if mkdir ${at("worker")} 2>/dev/null && test ! -e ${at("cancelled")}; then rm -rf ${q(directory)}; fi
 exit 125
 }
+claim() (
+if settled || test -f ${at("key")}; then exit 1; fi
+set -C
+printf '%s\n' "$$" 2>/dev/null >${at("owner")}
+)
 prepare() {
-printf '%s\n' "$$" >${at("owner.tmp")} && mv ${at("owner.tmp")} ${at("owner")} || abandon
 printf %s ${q(key)} >${at("key.tmp")} && mv ${at("key.tmp")} ${at("key")} || abandon
 cd ${q(checkout)} && git rev-parse --verify ${q(`${options.capture?.base ?? "HEAD"}^{commit}`)} >${
           at("base")
@@ -233,10 +239,10 @@ done
 fi
 }
 settled() { test -f ${at("pid")} || test -f ${at("exit")} || test -e ${at("cancelled")}; }
-if mkdir ${q(directory)} 2>/dev/null; then
+if mkdir ${q(directory)} 2>/dev/null && claim; then
 prepare
 else
-i=0; while test -d ${q(directory)} && test ! -f ${
+i=0; while test -d ${q(directory)} && test ! -s ${
           at("owner")
         } && ! settled; do i=$((i+1)); test "$i" -lt 200 || break; sleep 0.01; done
 test -d ${q(directory)} || exit 125
@@ -259,7 +265,7 @@ fi` :
         }
 if ! kill -0 "$owner" 2>/dev/null && ! settled; then
 if mkdir ${at("worker")} 2>/dev/null && test ! -e ${at("cancelled")}; then
-rm -rf ${q(directory)} && mkdir ${q(directory)} || exit 125
+rm -rf ${q(directory)} && mkdir ${q(directory)} && claim || exit 125
 prepare
 else
 exit 125
