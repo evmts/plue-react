@@ -119045,6 +119045,14 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/flows/flow/docs/quickstart.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/flow/docs/README.md"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/flows/engine/SourceInputs.ts"
       },
       {
@@ -120027,6 +120035,14 @@
       {
         "kind": "file",
         "path": "packages/smithers/flows/flow/docs/testing.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/flow/docs/quickstart.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/flow/docs/README.md"
       },
       {
         "kind": "file",
@@ -121081,7 +121097,17 @@
       },
       {
         "kind": "glob",
-        "pattern": "packages/smithers/flows/jj/docs/quickstart.md",
+        "pattern": "packages/smithers/flows/jj/README.md",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/jj/CHANGELOG.md",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/jj/docs/**/*.md",
         "exclude": []
       },
       {
