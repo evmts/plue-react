@@ -442,8 +442,11 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); 
   .history { margin: 0; padding: 0 4px }
   #top { gap: 6px; padding-right: 12px }
 }
+/* Layout can change before the media query listener runs. Keep the active
+   library control mounted until the handler opens the sheet or moves focus. */
+#library.open [data-action="close-library"]:focus { display: inline-flex !important }
 @media (max-width: 850px) {
-  #library:not(.open) { display: none }
+  #library:not(.open):not(:focus-within) { display: none }
   #library { position: absolute; inset: 0 auto 0 0; width: min(290px, 92vw); box-shadow: 5px 0 25px #20382816 }
   .narrow { display: inline-flex !important }
   #studio:has(#source[hidden]):is(:has(#inspector:not([hidden])), :has(#library.open))::after {

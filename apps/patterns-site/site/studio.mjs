@@ -1150,7 +1150,7 @@ studio.addEventListener("click", event => {
   else if (openSheet === libraryEl) closeLibrary(true)
 })
 sheet.addEventListener("change", () => {
-  // Read focus before layout: the browser drops it from an element the new width hides.
+  // Capture focus before changing the sheet class hides the phone close button.
   const active = document.activeElement
   const inLibrary = libraryEl.contains(active)
   if (!sheet.matches) libraryEl.classList.remove("open")

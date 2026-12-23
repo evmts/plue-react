@@ -129,8 +129,13 @@ test("a focused search result remains usable when the library becomes a sheet", 
   await page.locator("#find").fill("approval")
   const result = page.locator("#palette button").first()
   await result.focus()
-  await resize(page, phone)
-  assert.ok(await result.evaluate(el => el === document.activeElement))
+  // Include both edges of the breakpoint. A blur before the media event
+  // leaves the page body focused and the result unavailable to Enter.
+  for (const width of [850, 851, 849, desktop.width, phone.width]) {
+    await resize(page, { width, height: phone.height })
+    assert.equal(await library(page).getAttribute("role"), width <= 850 ? "dialog" : null)
+    assert.ok(await result.evaluate(el => el === document.activeElement), "focused result at " + width)
+  }
   const count = await page.locator("#world .node").count()
   await page.keyboard.press("Enter")
   assert.equal(await page.locator("#world .node").count(), count + 1)
