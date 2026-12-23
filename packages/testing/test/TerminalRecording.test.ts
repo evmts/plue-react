@@ -39,7 +39,8 @@ describe("reproducible terminal evidence", () => {
         "logged_in: false\ntoken_set: false"
       )
       // Decode with a second real process: a header alone cannot prove animation.
-      const { execute } = yield* Effect.promise(() => import("../src/RealCliDriver.ts"))
+      // Windows tool launchers can return success with an empty stdout pipe.
+      // Have ffprobe write into this recording's fresh, scoped directory.
       const decoded = yield* execute({
         executable: tools.probe,
         args: [
@@ -52,14 +53,17 @@ describe("reproducible terminal evidence", () => {
           "stream=nb_read_frames,width,height",
           "-of",
           "json",
+          "-o",
+          "stream.json",
           first.gif
         ],
         env: options.env,
         cwd: out
       })
       expect(decoded.code, decoded.stderr).toBe(0)
-      expect(decoded.stdout, "ffprobe stream metadata").not.toBe("")
-      const video = JSON.parse(decoded.stdout).streams[0]
+      const metadata = yield* fs.readFileString(`${out}/stream.json`)
+      expect(metadata, "ffprobe stream metadata").not.toBe("")
+      const video = JSON.parse(metadata).streams[0]
       expect(video.width).toBe(424)
       expect(video.height).toBe(176)
       expect(Number(video.nb_read_frames)).toBeGreaterThan(1)
@@ -89,12 +93,15 @@ describe("reproducible terminal evidence", () => {
           "frame=pts_time,duration_time",
           "-of",
           "json",
+          "-o",
+          "frame.json",
           evidence.gif
         ]
       })
       expect(result.code, result.stderr).toBe(0)
-      expect(result.stdout, "ffprobe frame metadata").not.toBe("")
-      const frames = JSON.parse(result.stdout).frames as Array<{ pts_time: string; duration_time: string }>
+      const metadata = yield* fs.readFileString(`${out}/frame.json`)
+      expect(metadata, "ffprobe frame metadata").not.toBe("")
+      const frames = JSON.parse(metadata).frames as Array<{ pts_time: string; duration_time: string }>
       expect(frames.map((frame) => [Number(frame.pts_time), Number(frame.duration_time)]))
         .toEqual([[0, 0.25], [0.25, 0.25]])
       const cast = (yield* fs.readFileString(evidence.cast)).trim().split("\n").map((line) => JSON.parse(line))
