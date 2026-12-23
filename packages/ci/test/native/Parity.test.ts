@@ -25,6 +25,7 @@ import { modelFailingAfter, rowsOfEachCommit } from "../replay/TestParts.vibe"
 import { hour, jumping } from "../replay/WallClock.vibe"
 import {
   installScript,
+  linkedPlannerEnv,
   lockfile,
   makeOwnWith,
   manifest,
@@ -89,6 +90,11 @@ const replay = (
 const ownOf = (request: ReplayRequest, parts: Parts, file = "WORKSPACE.ts") =>
   own(request, parts, file) as unknown as Effect.Effect<ReplayReport, Failure, never>
 
+const linkedOwn = (...args: Parameters<typeof ownOf>) =>
+  ownOf(...args).pipe(
+    Effect.updateService(Options, (options) => ({ ...options, environment: linkedPlannerEnv(process.env) }))
+  )
+
 const refused = (attempt: Promise<unknown>): Promise<Failure> =>
   attempt.then(
     () => {
@@ -125,7 +131,7 @@ describe("a model that stops answering at the second of three commits", { timeou
 
   it("keeps the baseline and normal mode of every commit, and the report says why fast mode has no number", async () => {
     const { commits, root } = threeCommits()
-    const report = await replay(ownOf(request(root), asking), {}, modelFailingAfter(1) as never)
+    const report = await replay(linkedOwn(request(root), asking), {}, modelFailingAfter(1) as never)
 
     expect(Schema.decodeUnknownSync(ReplayReport)(report)).toEqual(report)
     expect(report.commits.map((entry) => entry.commit)).toEqual(commits)
@@ -149,7 +155,7 @@ describe("a model that stops answering at the second of three commits", { timeou
 
   it("keeps fast mode's numbers when the model answers every commit", async () => {
     const { root } = threeCommits()
-    const report = await replay(ownOf(request(root), asking), {}, modelFailingAfter(10) as never)
+    const report = await replay(linkedOwn(request(root), asking), {}, modelFailingAfter(10) as never)
     expect(report.fastNotMeasured).toBeUndefined()
     expect(report.commits.every((entry) => entry.fast !== undefined)).toBe(true)
     expect(report.selection).toBeDefined()
@@ -161,7 +167,7 @@ describe("a model that stops answering at the second of three commits", { timeou
       ...partsFor("none"),
       score: () => Effect.fail({ code: "command-failed", message: "the ledger is full", part: "select" })
     }
-    const failure = await refused(replay(ownOf(request(root), failing)))
+    const failure = await refused(replay(linkedOwn(request(root), failing)))
     expect(failure).toMatchObject({ code: "command-failed", message: "the ledger is full" })
   })
 })
@@ -172,7 +178,7 @@ describe("a commit fast mode cannot plan", { timeout: 900_000 }, () => {
     const root = keep(repository(before))
     commit(root, "add the workspace", { "WORKSPACE.ts": workspaceText ?? "", "PACKAGE.ts": packageText ?? "" })
     const report = await replay(
-      ownOf({ root, commits: 2, modes: ["normal", "fast"], settings: fastSettings }, partsFor("none"))
+      linkedOwn({ root, commits: 2, modes: ["normal", "fast"], settings: fastSettings }, partsFor("none"))
     )
     expect(report.commits[0]?.fast).toMatchObject({ ok: false, counts: { hit: 0, ran: 0, failed: 1, skipped: 0 } })
     expect(report.commits[1]?.fast?.counts).toEqual({ hit: 0, ran: 1, failed: 0, skipped: 2 })
@@ -183,7 +189,7 @@ describe("a commit fast mode cannot plan", { timeout: 900_000 }, () => {
     const root = keep(repository({ ...ownFiles(), "tools/install.mjs": "process.exit(1)\n" }))
     commit(root, "fix the install", { "tools/install.mjs": installScript(smthrs) })
     const report = await replay(
-      ownOf({ root, commits: 2, modes: ["fast"], settings: fastSettings }, partsFor("none"))
+      linkedOwn({ root, commits: 2, modes: ["fast"], settings: fastSettings }, partsFor("none"))
     )
     expect(report.commits[0]?.fast).toMatchObject({ ok: false, counts: { hit: 0, ran: 0, failed: 1, skipped: 0 } })
     expect(report.mismatches).toBe(0)
@@ -209,7 +215,7 @@ describe("each commit runs its own CI", { timeout: 900_000 }, () => {
 
   it("replays an older commit with the patterns its own CI names", async () => {
     const { first, root, second } = renamed()
-    const report = await replay(ownOf({ root, commits: 2, modes: ["normal"] }, partsFor("none")))
+    const report = await replay(linkedOwn({ root, commits: 2, modes: ["normal"] }, partsFor("none")))
     expect(report.commits.map((entry) => entry.commit)).toEqual([first, second])
     expect(report.commits[0]?.baseline.counts).toEqual({ hit: 0, ran: 2, failed: 0, skipped: 0 })
     expect(report.commits[0]?.normal).toMatchObject({ ok: true })
@@ -222,7 +228,7 @@ describe("each commit runs its own CI", { timeout: 900_000 }, () => {
     const { root } = renamed()
     let reads = 0
     const counting: Parts = { ...partsFor("none"), read: (at) => Effect.suspend(() => (reads += 1, read(at))) }
-    const report = await replay(ownOf({ root, commits: 2, modes: ["normal"], targets: ["//:a"] }, counting))
+    const report = await replay(linkedOwn({ root, commits: 2, modes: ["normal"], targets: ["//:a"] }, counting))
     expect(reads).toBe(1)
     expect(report.commits.map((entry) => entry.baseline.counts.ran)).toEqual([1, 1])
   })
@@ -254,7 +260,7 @@ describe("each commit runs its own CI", { timeout: 900_000 }, () => {
       "remove old.sh"
     )
     const head = git(root, "rev-parse", "HEAD").trim()
-    const report = await replay(ownOf({ root, commits: 3, modes: ["normal"] }, refusing))
+    const report = await replay(linkedOwn({ root, commits: 3, modes: ["normal"] }, refusing))
     expect(report.notReplayedCommits?.map((entry) => entry.commit)).toEqual([first, second])
     expect(report.notReplayedCommits?.[0]?.reason).toBe("the workflow does not parse")
     expect(report.commits.map((entry) => entry.commit)).toEqual([head])
@@ -270,7 +276,7 @@ describe("each commit runs its own CI", { timeout: 900_000 }, () => {
           ? read(at)
           : Effect.fail({ code: "command-failed", message: "the disk is gone", part: "inventory" })
     }
-    const failure = await refused(replay(ownOf({ root, commits: 2, modes: ["normal"] }, refusing)))
+    const failure = await refused(replay(linkedOwn({ root, commits: 2, modes: ["normal"] }, refusing)))
     expect(failure.message).toBe("the disk is gone")
   })
 
@@ -291,7 +297,7 @@ describe("each commit runs its own CI", { timeout: 900_000 }, () => {
     }))
     git(root, "rm", "--quiet", "-r", ".smithers")
     commit(root, "move the workspace to the root", ownFiles())
-    const report = await replay(ownOf({ root, commits: 2, modes: ["normal"] }, partsFor("none")))
+    const report = await replay(linkedOwn({ root, commits: 2, modes: ["normal"] }, partsFor("none")))
     expect(report.commits[0]?.baseline.counts).toEqual(allPass)
     expect(report.commits[1]?.baseline.counts).toEqual(allPass)
   })
@@ -371,7 +377,7 @@ describe("what a commit's commands can reach", { timeout: 900_000 }, () => {
     const path = process.env["PATH"]
     process.env["PATH"] = `${bin}:${path}`
     try {
-      const report = await replay(ownOf({ root, commits: 1, modes: ["normal"] }, partsFor("none")))
+      const report = await replay(linkedOwn({ root, commits: 1, modes: ["normal"] }, partsFor("none")))
       expect(report.commits[0]?.normal.counts).toEqual(allPass)
     } finally {
       process.env["PATH"] = path
@@ -385,7 +391,7 @@ describe("what a report of a repository's own targets says", { timeout: 900_000 
     const root = keep(repository(ownFiles()))
     commit(root, "break a", { "a.sh": "exit 1\n" })
     commit(root, "fix a", { "a.sh": "exit 0\n" })
-    const report = await replay(ownOf({ root, commits: 3, modes: ["normal"] }, partsFor("none")))
+    const report = await replay(linkedOwn({ root, commits: 3, modes: ["normal"] }, partsFor("none")))
     expect(report.commits.map((entry) => entry.baseline.ok)).toEqual([true, false, true])
     expect(report.speedupCommits).toBe(2)
     const passed = report.commits.filter((entry) => entry.baseline.ok)
@@ -398,7 +404,7 @@ describe("what a report of a repository's own targets says", { timeout: 900_000 
     const root = keep(makeOwnWith(smthrs))
     const report = await Effect.runPromise(
       Effect.provide(
-        jumping("checkout", ownOf({ root, commits: 1, modes: ["normal", "fast"] }, partsFor("none"))),
+        jumping("checkout", linkedOwn({ root, commits: 1, modes: ["normal", "fast"] }, partsFor("none"))),
         NodeServices.layer
       ) as Effect.Effect<ReplayReport, Failure>
     )

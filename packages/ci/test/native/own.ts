@@ -6,11 +6,21 @@
 import { chmodSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { offlineMac } from "../replay/place.ts"
 import { commit, repository, temporary } from "./repo.ts"
 
 /** This checkout's `smthrs`, and the targets package a workspace file imports. */
 export const smthrs = fileURLToPath(new URL("../../../../node_modules/.bin/smthrs", import.meta.url))
 const targetsPackage = fileURLToPath(new URL("../../../../node_modules/@smthrs/targets", import.meta.url))
+
+/**
+ * Only for our synthetic repositories whose installScript links back to this checkout.
+ * The offline Mac profile denies that link and macOS cannot nest the real targets'
+ * Seatbelt profiles under another one. Keep the default for local installs and
+ * refusal tests. Never change the test process's environment or a strict request.
+ */
+export const linkedPlannerEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
+  offlineMac(env) ? { ...env, SMITHERS_CI_ALLOW_UNCONFINED: "1" } : env
 
 export const workspace = `import { Smithers as S } from "@smthrs/targets"
 export const Workspace = S.Workspace("own", {

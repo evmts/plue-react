@@ -10,7 +10,7 @@ import { exitCodes } from "../../src/contract/Command.vibe"
 import { ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { inProcess } from "../cli/inProcess.vibe"
 import { type Outcome, recorder, temporary } from "../cli/repo.ts"
-import { brokenInstall, toolFiles } from "./own.ts"
+import { brokenInstall, linkedPlannerEnv, toolFiles } from "./own.ts"
 import { commit, repository } from "./repo.ts"
 
 const made: Array<string> = []
@@ -25,7 +25,7 @@ const environment = { HOME: keep(temporary("home")), PATH: process.env["PATH"] }
 /** The program in this process, with its console recorded. */
 const run = async (args: ReadonlyArray<string>, root: string): Promise<Outcome> => {
   const sink = recorder()
-  const code = await inProcess(args, root, parts, sink.service as never, environment)
+  const code = await inProcess(args, root, parts, sink.service as never, linkedPlannerEnv(environment))
   return { code, stdout: sink.stdout(), stderr: sink.stderr() }
 }
 

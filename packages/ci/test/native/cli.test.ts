@@ -9,7 +9,7 @@ import { unavailable } from "../../src/select/Failure.vibe"
 import { inProcess, modelLostFor } from "../cli/inProcess.vibe"
 import { bin, changed, type Outcome, recorder, snapshot, spawn, temporary } from "../cli/repo.ts"
 import { offlineMac } from "../replay/place.ts"
-import { makeOwnWith, ownFiles, smthrs } from "./own.ts"
+import { linkedPlannerEnv, makeOwnWith, ownFiles, smthrs } from "./own.ts"
 import { commit, repository } from "./repo.ts"
 
 const made: Array<string> = []
@@ -24,10 +24,11 @@ const environment = { HOME: keep(temporary("home")), PATH: process.env["PATH"] }
 const run = async (
   args: ReadonlyArray<string>,
   root: string,
-  model?: Parameters<typeof inProcess>[7]
+  model?: Parameters<typeof inProcess>[7],
+  env: NodeJS.ProcessEnv = environment
 ): Promise<Outcome> => {
   const sink = recorder()
-  const code = await inProcess(args, root, parts, sink.service as never, environment, undefined, undefined, model)
+  const code = await inProcess(args, root, parts, sink.service as never, env, undefined, undefined, model)
   return { code, stdout: sink.stdout(), stderr: sink.stderr() }
 }
 
@@ -83,10 +84,20 @@ writeFileSync("node_modules/.bin/smthrs", ${JSON.stringify(program)}, { mode: 0o
     }
   )
 
+  it.runIf(offlineMac(environment))("refuses a launcher linked to the host checkout by default", async () => {
+    const root = keep(makeOwnWith(smthrs))
+    const outcome = await run(["--commits", "1"], root)
+    expect(outcome.code, outcome.stderr).toBe(exitCodes.unsupported)
+    expect(outcome.stderr).toContain("smthrs ci --plan exited 126")
+    expect(outcome.stderr).toContain("keep the launcher and its dependencies inside the replay checkout")
+  })
+
+  const linked = linkedPlannerEnv(environment)
+
   it("replays the repository's own targets by default and says nothing was converted", async () => {
     const root = keep(makeOwnWith(smthrs))
     const before = snapshot(root)
-    const outcome = await run(["--commits", "1"], root)
+    const outcome = await run(["--commits", "1"], root, undefined, linked)
     expect(outcome.code, outcome.stderr).toBe(exitCodes.ok)
     expect(outcome.stdout.trimEnd().endsWith(`\n\n${footer("WORKSPACE.ts")}`)).toBe(true)
     expect(outcome.stdout).not.toContain("apply would write")
@@ -99,7 +110,12 @@ writeFileSync("node_modules/.bin/smthrs", ${JSON.stringify(program)}, { mode: 0o
 
   it("replays the patterns --targets names and prints the report as JSON, as a process", async () => {
     const root = keep(makeOwnWith(smthrs))
-    const outcome = await spawn(bin, ["replay", "--commits", "1", "--json", "--targets", "//:a,//:b"], root)
+    const outcome = await spawn(
+      bin,
+      ["replay", "--commits", "1", "--json", "--targets", "//:a,//:b"],
+      root,
+      linkedPlannerEnv(process.env)
+    )
     expect(outcome.code, outcome.stderr).toBe(exitCodes.ok)
     const report = Schema.decodeUnknownSync(ReplayReport)(JSON.parse(outcome.stdout))
     expect(report.commits).toHaveLength(1)
@@ -126,7 +142,7 @@ writeFileSync("node_modules/.bin/smthrs", ${JSON.stringify(program)}, { mode: 0o
     const root = keep(makeOwnWith(smthrs))
     commit(root, "a change the model cannot be asked about", { "b.sh": "# two\nexit 0\n", "notes.md": "two\n" })
     const lost = modelLostFor((items) => items.some((item) => item.changedFileExtensions.includes(".md")))
-    const outcome = await run(["--mode", "both", "--commits", "2"], root, lost)
+    const outcome = await run(["--mode", "both", "--commits", "2"], root, lost, linked)
     const why = unavailable({ _tag: "flows/model/ClassifierError", code: "unreachable" } as never)
     expect(outcome.code, outcome.stderr).toBe(exitCodes.failed)
     expect(outcome.stdout).toContain("2 commits · 0 mismatches")

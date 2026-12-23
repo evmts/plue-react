@@ -25,6 +25,7 @@ import { unconfined } from "../replay/place.ts"
 import {
   fakeSmthrs,
   installScript,
+  linkedPlannerEnv,
   makeOwn,
   makeOwnWith,
   type Own,
@@ -103,10 +104,13 @@ describe("replaying six real commits of a repository's own targets", () => {
       run(neverGeneric)(
         request(repo.root, { commits: 6, modes: ["normal", "fast"], settings: { scoreCutoff: 0.5, countCutoff: 0 } }),
         partsFor(repo.commits[0]!)
-      ).pipe(Effect.provideService(Progress, {
-        say: (line) => Effect.sync(() => void said.push(line)),
-        completed: (pair) => Effect.sync(() => void completed.push(pair))
-      }))
+      ).pipe(
+        Effect.updateService(Options, (options) => ({ ...options, environment: linkedPlannerEnv(process.env) })),
+        Effect.provideService(Progress, {
+          say: (line) => Effect.sync(() => void said.push(line)),
+          completed: (pair) => Effect.sync(() => void completed.push(pair))
+        })
+      )
     )
   }, 2_700_000)
 
