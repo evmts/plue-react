@@ -2,6 +2,7 @@ import { execFile } from "node:child_process"
 import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
 import { describe, expect, it } from "vitest"
+import { childEnvironment } from "./support/node-child.ts"
 
 const execute = promisify(execFile)
 const fixture = fileURLToPath(new URL("./fixtures/external-peer-scenario.ts", import.meta.url))
@@ -19,6 +20,7 @@ const pair = (name: string, scenarios: ReadonlyArray<readonly [string, string]>)
           mode,
           String(Date.now() + timeout - 10_000)
         ], {
+          env: childEnvironment(),
           timeout,
           maxBuffer: 1024 * 1024
         })

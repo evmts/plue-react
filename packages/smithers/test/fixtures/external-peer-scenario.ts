@@ -8,6 +8,7 @@ import assert from "node:assert/strict"
 import { execFileSync, spawn } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { access, copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
+import { flushCompileCache, getCompileCacheDir } from "node:module"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
@@ -123,6 +124,9 @@ if (
     fileURLToPath(new URL("./external-peer-flow.ts", import.meta.url)),
     join(root, ".smithers", "flows", "external-peer", "flow.ts")
   )
+  // Both hosts import the same control stack while this process is still alive.
+  // Publish its compiled modules now, before Node would flush them at exit.
+  if (getCompileCacheDir() !== undefined) flushCompileCache()
   const observer = spawn(process.execPath, ["--experimental-strip-types", fixture, "observer", root], {
     stdio: ["ignore", "pipe", "pipe"]
   })
