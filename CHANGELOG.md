@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-675 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+678 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -105,6 +105,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **swebench:** run backfill commands through directory aliases ([d0d727cea7](https://github.com/smithersai/smithers/commit/d0d727cea7c4d062c75454155dcd1d69ebe4fc32))
 - **ci:** verify the resolved browser test shell on Windows ([92d2d6cfcc](https://github.com/smithersai/smithers/commit/92d2d6cfcc8bf10cbed4b7e413888dbd296f8012))
 - **ci:** declare Bun workspace manifests and exercise every cache runner ([33707a2a19](https://github.com/smithersai/smithers/commit/33707a2a19cd488243c9059a136a870a2ab551d5))
 - **ci:** explain the macOS replay scratch path limit on low disk space ([1dd91a721a](https://github.com/smithersai/smithers/commit/1dd91a721ac3ba648871681076a79e27e6ec4cc7))
@@ -267,6 +268,8 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **migrate:** reuse a compiler within each schema fuzz case ([7c9aaf1f44](https://github.com/smithersai/smithers/commit/7c9aaf1f444ff90f089d76f5dca7aae1f08461c6))
+- **cli:** overlap peer host imports before run admission ([7dfc0d235c](https://github.com/smithersai/smithers/commit/7dfc0d235cf2fc15e5088d27c4db16716cb44b60))
 - **engine-store:** reuse the Smithers build in both database test runs ([da7dd53793](https://github.com/smithersai/smithers/commit/da7dd53793f6c769748a5caff23150a9e0c35f81))
 - **ci:** declare the child sources scanned by Flows tests ([5b564d9acb](https://github.com/smithersai/smithers/commit/5b564d9acb8404d5d24166a01f6f43c739f4e043))
 - **ci:** delay only baseline cleanup in the wall-time test ([918a9acbb4](https://github.com/smithersai/smithers/commit/918a9acbb49278f03c39402d46871eecef71f86a))
