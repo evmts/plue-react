@@ -123,8 +123,19 @@ const loadRuntime = async () => {
     "@smthrs/integrations": binUrl,
     "@smthrs/patterns": binUrl,
     "@smthrs/registry/Prompt/jsx-runtime": binUrl
-  })
-  const session = await importCli("BuildSession")
+  }, { deferTypeScript: fromSource })
+  // Match the checkout build launcher. A fresh replay cache needs only the
+  // build project. Restore project discovery and enable declaration transforms
+  // before the first request, including when the worker stays warm.
+  const setProject = fromSource && process.env.VIBELANG_PROJECT === undefined
+  if (setProject) process.env.VIBELANG_PROJECT = join(cliRoot, "build", "build-cli", "tsconfig.json")
+  let session
+  try {
+    session = await importCli("BuildSession")
+  } finally {
+    if (setProject) delete process.env.VIBELANG_PROJECT
+  }
+  if (fromSource) installEffectResolution()
   session.prepare()
   return session
 }
@@ -220,10 +231,19 @@ const runPipeMode = async () => {
     // Shutdown drains admitted jobs in FIFO order per the lifecycle spec.
     // A termination signal cancels outstanding work and awaits its cleanup.
     if (code !== 0) for (const job of pending) job.cancelled = true
-    if (draining) return
+    if (draining) {
+      // A signal can interrupt a graceful flush blocked by a stopped reader.
+      if (code !== 0) queue.finally(() => process.exit(code))
+      return
+    }
     draining = true
     if (activeController !== null) activeController.abort(new Error(reason))
-    queue.finally(() => process.exit(code))
+    // A plan can exceed the pipe buffer. On normal shutdown, wait for all
+    // admitted frames (including done) to reach stdout before exiting.
+    queue.finally(() => {
+      if (code !== 0) process.exit(code)
+      else rawStdoutWrite("", () => process.exit(code))
+    })
   }
   // A run and its cancellation can arrive in the same read, before the first
   // queued continuation starts. Keep cancellation on that job, never on a future ID.
