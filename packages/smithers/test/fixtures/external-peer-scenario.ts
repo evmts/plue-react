@@ -164,6 +164,12 @@ if (
     // Kill both native hosts before execFile's timeout terminates the fixture.
     process.exit(143)
   }
+  // execFile closes its pipes when the deadline expires. Report progress
+  // while they are still open, even if a host stalls during scope teardown.
+  const reportAt = Number(process.argv[3])
+  const watchdog = Number.isFinite(reportAt)
+    ? setTimeout(diagnose, Math.max(0, reportAt - Date.now())).unref()
+    : undefined
   process.once("SIGTERM", terminate)
   try {
     await poll(async () => {
@@ -325,11 +331,14 @@ if (
         if (mode === "cancel") {
           enter("public cancellation")
           yield* control.cancel({ runId, idempotencyKey: "cancel-peer" })
+          enter("cancellation requested; waiting for durable settlement")
           yield* Effect.promise(() =>
             poll(() => rows(root).every((row) => row.status === "cancelled"), "public cancellation convergence")
           )
           assert.deepEqual(yield* Effect.promise(() => workers(root)), [first])
+          enter("durable cancellation settled; waiting for worker exit")
           yield* Effect.promise(() => poll(() => !alive(first.pid), "external worker cancellation"))
+          enter("worker stopped; closing peer scope")
           return
         }
         if (mode === "recover" || releasing) {
@@ -445,6 +454,7 @@ if (
     process.stderr.write(`Original host:\n${stderr}\nObserver host:\n${observerOutput}\n`)
     throw error
   } finally {
+    enter("host cleanup")
     process.removeListener("SIGTERM", terminate)
     observer.kill("SIGKILL")
     await observerExited
@@ -457,6 +467,7 @@ if (
         process.kill(worker.pid, "SIGKILL")
       } catch {}
     }
+    clearTimeout(watchdog)
     await rm(root, { recursive: true, force: true, maxRetries: 5 })
   }
   process.stdout.write(`Original host:\n${stderr}\nObserver host:\n${observerOutput}\n`)
