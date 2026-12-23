@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-642 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+643 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -258,6 +258,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **release:** run independent npm and pnpm consumer checks together ([b6048b1668](https://github.com/smithersai/smithers/commit/b6048b16681d4e1b58c927d89d2e6b4ecd5833da))
 - **release:** bound parallel declaration builds and drain failed checks ([7045382acc](https://github.com/smithersai/smithers/commit/7045382accd2fc008e1132f78ca8d7138c34cf56))
 - **land:** reuse the pristine target index and compiled CLI across disposable fixtures ([4da37fb22c](https://github.com/smithersai/smithers/commit/4da37fb22cbb9a6aeac6c9781240ca3f1327a213))
 - **targets:** read workspace home schemas without loading the renderer ([bec4bb0141](https://github.com/smithersai/smithers/commit/bec4bb0141e04142778e28e4ea8fcbff8f2f4ecd))
