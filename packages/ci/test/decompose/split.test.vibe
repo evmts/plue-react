@@ -542,8 +542,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, WebCrypto.layer))("split", (it) => {
     const before = ci([step("s", "bun run --filter 'a' test")])
     provide FileSystem.FileSystem = observed {
       const after = stepsOf(try splitStatic(root, before))
+      // Bun reads b's manifest for selection. Its lockfile entry alone must
+      // still leave b's source and setup.js outside the input set.
       expect(after.map((step) => step.inputs)).toEqual([
-        ["*", "packages/*", "packages/a/**", "packages/c/**", "packages/d/**"]
+        ["*", "packages/*", "packages/a/**", "packages/b/package.json", "packages/c/**", "packages/d/**"]
       ])
     }
     expect(reads.filter((file) => /lock|shrinkwrap/.test(file)).sort()).toEqual([
@@ -554,7 +556,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, WebCrypto.layer))("split", (it) => {
     try fs.symlink("packages/b/setup.js", root + "/bun.lock")
     const linked = byId(try splitStatic(root, before))
     expect(linked["s"]?.inputs).toEqual([
-      "*", "packages/*", "packages/a/**", "packages/b/setup.js", "packages/c/**", "packages/d/**"
+      "*", "packages/*", "packages/a/**", "packages/b/package.json", "packages/b/setup.js", "packages/c/**", "packages/d/**"
     ])
   })
 

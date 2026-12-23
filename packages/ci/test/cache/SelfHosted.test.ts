@@ -4,13 +4,13 @@
  */
 
 import { spawnSync } from "node:child_process"
-import { existsSync, mkdirSync, readFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs"
 import { join, relative } from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { parse as parseYaml } from "yaml"
 import { noSharedCache, workflowPath } from "../../src/generate/Render.ts"
-import { bin, commit, git, remove, spawn, temporary } from "../cli/repo.ts"
+import { bin, commit, git, observes, remove, spawn, temporary } from "../cli/repo.ts"
 import { freePort, host, hostable, type Hosted, migrations, service } from "./host.ts"
 
 const repositoryRoot = fileURLToPath(new URL("../../../../", import.meta.url))
@@ -74,7 +74,8 @@ const applied = async (files: Readonly<Record<string, string>>, args: ReadonlyAr
 
 /** A fresh clone: the files of the newest commit and nothing a run left behind. */
 const clone = (origin: string): string => {
-  const root = keep(temporary("cache-clone"))
+  // A macOS runner's TMPDIR alone can use most of the machine socket's 103 bytes.
+  const root = keep(process.platform === "darwin" ? mkdtempSync("/private/tmp/sc-") : temporary("cache-clone"))
   git(root, "clone", "--quiet", origin, ".")
   expect(existsSync(join(root, ".flows"))).toBe(false)
   return root
@@ -157,6 +158,7 @@ interface WorkflowStep {
 }
 
 interface Job {
+  readonly strategy?: { readonly matrix: { readonly include?: ReadonlyArray<{ readonly leg?: number }> } }
   readonly steps: ReadonlyArray<WorkflowStep>
   readonly if?: string
   readonly needs?: string
@@ -189,6 +191,21 @@ const run = (root: string, settings: Settings) => {
   } else {
     expect(JSON.stringify(job)).not.toContain("secrets.SMITHERS_CACHE_WRITE_TOKEN")
   }
+  if (settings.publish !== undefined && !writing) expect(jobs["cache-publish"]).toBeUndefined()
+  // On macOS a job with its own machine gets a separate runner. GitHub
+  // substitutes the leg before the shell selects the targets from legs.txt.
+  const legs = job.strategy?.matrix.include?.map((row) => row.leg) ?? [undefined]
+  const attempts = legs.map((leg) => runLeg(root, settings, job, writing, leg))
+  expect(attempts.length).toBeGreaterThan(0)
+  return {
+    code: attempts.find((attempt) => attempt.code !== 0)?.code ?? 0,
+    output: attempts.map((attempt) => attempt.output).join("\n"),
+    given: attempts[0]!.given,
+    statuses: Object.fromEntries(attempts.flatMap((attempt) => Object.entries(attempt.statuses)))
+  }
+}
+
+const runLeg = (root: string, settings: Settings, job: Job, writing: boolean, leg: number | undefined) => {
   const step = job.steps.find((entry) => entry.run?.includes("smthrs ci")) as WorkflowStep
   expect(Object.keys(step.env ?? {})).toEqual([
     "NODE_COMPILE_CACHE",
@@ -203,11 +220,14 @@ const run = (root: string, settings: Settings) => {
     ["SMITHERS_CACHE_URL", "SMITHERS_CACHE_TOKEN"].map((name) => [name, evaluate(step.env?.[name] as string, settings)])
   )
   // Each clone is a runner of its own: its temporary directory is beside the checkout, never in it.
-  const runner = `${root}.runner`
+  const runner = leg === undefined ? `${root}.runner` : `${root}.runner-${leg}`
   if (!existsSync(runner)) mkdirSync(keep(runner))
   // The CLI refuses to overwrite a results file, so each run names its own.
   const resultsFile = join(runner, `results-${++runs}.json`)
-  const command = (step.run as string).replace(
+  const script = step.run as string
+  const selected = leg === undefined ? script : script.replace("${{ matrix.leg }}", String(leg))
+  expect(selected).not.toContain("${{ matrix.leg }}")
+  const command = selected.replace(
     /^(?:npx .* smthrs|"\$RUNNER_TEMP\/smithers-cli\/node" "\$RUNNER_TEMP"\/smithers-cli\/node_modules\/\.bin\/smthrs) /,
     `"$NODE" "$SMTHRS" `
   ).replaceAll(
@@ -231,7 +251,6 @@ const run = (root: string, settings: Settings) => {
   delete environment["SMITHERS_COBUILD_DOMAIN"]
   // macOS has no generated writer. Seed the real service with a trusted local CLI invocation there.
   if (settings.publish !== undefined && !writing) {
-    expect(jobs["cache-publish"]).toBeUndefined()
     environment["SMITHERS_CACHE_TOKEN"] = settings.writer
   }
   const result = spawnSync("bash", ["-c", `${command} --results-file "$1"`, "bash", resultsFile], {
@@ -251,7 +270,7 @@ const run = (root: string, settings: Settings) => {
     : { results: [] }
   const short = (label: string): string => label.replace(/^\/\/:ci\.yml-/, "").replace(/-1/, "")
   return {
-    code: result.status,
+    code: result.status ?? 1,
     output: `${result.stdout}${result.stderr}`,
     given,
     statuses: Object.fromEntries(record.results.map((target) => [short(target.label), target.status]))
@@ -295,13 +314,14 @@ describe.runIf(hostable && confines)("a cache you host yourself", () => {
     expect(stored()).toBe(before + 2)
 
     // The same clone again, with no token: the package results are local.
-    // On Linux the publisher never ran lint, so verification must still run it.
+    // Linux never published lint. A machine without a recorder must rerun
+    // that unrestricted step even when its confined siblings hit locally.
     const again = run(a, {})
     expect(again.output).toContain("remote cache off: no credentials")
     expect(again.statuses).toEqual({
       "test-a": "hit",
       "test-b": "hit",
-      lint: process.platform === "linux" ? "ran" : "hit"
+      lint: process.platform === "linux" || !observes ? "ran" : "hit"
     })
 
     // Clone B, a pull request, has no results of its own. It is given the token that only reads, and both stored

@@ -456,7 +456,12 @@ describe("decide: pnpm, Bun and npm", () => {
 
   it("splits a Bun filter run, and refuses one that may include the root", () => {
     const bun: Repository = { ...plain, manager: "bun" }
-    expect(parts(plan(bun, "bun run --filter '*' test"))["app"]?.command).toBe("bun run --filter app --filter lib test")
+    const split = parts(plan(bun, "bun run --filter '*' test"))
+    expect(split["app"]?.command).toBe("bun run --filter app --filter lib test")
+    expect(split["app"]?.inputs).toEqual(
+      [...outside, "packages/app/**", "packages/lib/**", "packages/docs/package.json", "packages/lone/package.json"]
+        .sort()
+    )
     expect(Object.keys(parts(plan(bun, "bun run --workspaces --if-present test")))).toEqual(["app", "lib", "lone"])
     // Without --if-present a package without the script fails the run.
     expect(plan(bun, "bun run --workspaces test")).toEqual(whole)

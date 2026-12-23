@@ -456,6 +456,11 @@ const entriesOf = (facts: Facts<unknown>, invocation: Invocation): ReadonlyArray
   if (invocation.runner === "npm" && having.length > 1 && workspace.packages.some((owner) =>
     npmDirectories(owner.directory).some((selector) => selector !== owner.name && runnable.has(selector))
   )) return undefined
+  // Bun reads workspace manifests to resolve filters before starting any selected script.
+  // The other packages' source files stay outside the target's declared reads.
+  const manifests = invocation.runner === "bun" && !single
+    ? workspace.packages.map((candidate) => `${candidate.directory}/package.json`)
+    : []
   return having.map((owner): Entry => {
     // Nothing says this task does not need its dependencies' task first, as
     // a build does, so each package's command runs them too.
@@ -469,7 +474,7 @@ const entriesOf = (facts: Facts<unknown>, invocation: Invocation): ReadonlyArray
         invocation.tasks.some((task) => reachesWide(graph.named(name) as Package, task))
       ),
       starts: [owner],
-      globs: []
+      globs: manifests
     }
   })
 }
