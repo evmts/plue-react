@@ -157,4 +157,6 @@ Test fixtures can use `TestSchemas.schemaName(prefix)` from the root export for 
 
 ### Reading storage test failures
 
+Use `Storage matrix timings` at the end of the log to compare SQLite, PostgreSQL and coverage merge time. When a coverage run writes its Vitest report, `Storage matrix test spans` lists up to five files per backend with the longest interval from the first test start to the last test finish. Files can overlap and these intervals exclude module loading. Use the phase timings for elapsed time.
+
 Look for `Storage matrix failed` at the end of the build log. Each line identifies SQLite, PostgreSQL or the merge step. Coverage runs list up to five failed test files per backend when Vitest writes its report. The summary resolves directory aliases and prints only paths relative to the package. Files outside the package and removed fixtures still count toward the failure total. A missing file list can mean the process exited before reporting. The merge can repeat a backend failure, so check the backend first. Temporary reports are removed with the test workspace.

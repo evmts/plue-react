@@ -58,6 +58,13 @@ for (const scenario of ["success", "failure", "publishing", "aliased failure"]) 
           fails ? "(process.env.SMITHERS_TEST_PG_URL ? 2 : 1)" : 1
         }));`
       )
+      // One scenario has more timed files than the log budget on each backend.
+      if (preserve) {
+        for (let index = 0; index < 6; index++) {
+          writeFileSync(join(root, `extra-${index}.test.js`),
+            "import { test, expect } from 'vitest'; import { value } from './value.js'; test('extra', () => expect(value).toBe(1))")
+        }
+      }
       // Let Vitest report a different spelling of the same root. The linked
       // sibling must still be omitted even though it appears under that root.
       if (aliased) {
@@ -74,7 +81,7 @@ for (const scenario of ["success", "failure", "publishing", "aliased failure"]) 
         `
         import {tmpdir} from 'node:os'; import {join} from 'node:path';
         export default {cacheDir:join(tmpdir(), 'vite'),resolve:{preserveSymlinks:${aliased}},
-          test: {globals:${aliased},include:['case.test.js','linked/external.test.js'], maxWorkers:1,
+          test: {globals:${aliased},include:['case.test.js','linked/external.test.js','extra-*.test.js'], maxWorkers:1,
           coverage:{enabled:true,provider:'v8',include:['value.js'],reporter:['json'],
           reportsDirectory:join(tmpdir(), 'flows-matrix-probe-coverage-' + process.pid)}}};
       `
@@ -106,6 +113,22 @@ for (const scenario of ["success", "failure", "publishing", "aliased failure"]) 
       assert.match(result.stderr, fails ? /Storage matrix postgres failed after \d+ms/ : /Storage matrix postgres passed after \d+ms/)
       assert.match(result.stderr, /Storage matrix timings · sqlite \d+ms, postgres \d+ms, merge \d+ms/)
       assert.match(result.stderr, /Storage matrix merge (passed|failed) after \d+ms/)
+      // Keep the costliest files even when Vitest's normal output is truncated.
+      const spans = result.stderr.trim().split("\n").slice(-80).filter((line) => line.startsWith("Storage matrix test spans "))
+      assert.equal(spans.length, 2)
+      for (const [index, backend] of ["sqlite", "postgres"].entries()) {
+        const prefix = `Storage matrix test spans (${backend}) · `
+        assert.ok(spans[index].startsWith(prefix))
+        const entries = spans[index].slice(prefix.length).split(", ")
+        assert.equal(entries.length, preserve ? 5 : 1)
+        const times = entries.map((entry) => {
+          assert.match(entry, /^(?:case|extra-[0-5])\.test\.js \d+ms$/)
+          return Number.parseInt(entry.split(" ")[1], 10)
+        })
+        assert.deepEqual(times, [...times].sort((a, b) => b - a))
+      }
+      assert.doesNotMatch(spans.join("\n"), /private case title|external\.test\.js|expected 1/)
+      assert.equal(result.stderr.split("Storage matrix timings · ").length, 2)
       assert.doesNotMatch(result.stderr, /postgres:\/\//)
       if (preserve) assert.equal(existsSync(join(root, "published", "coverage-final.json")), true)
       if (fails) {

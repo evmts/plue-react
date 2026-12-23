@@ -64,28 +64,43 @@ const port = () => new Promise((resolve, reject) => {
 })
 // The build log can omit everything between the first 200 and last 80 lines.
 // Keep failed files with their backend, without printing assertion data or test titles.
-const failedFiles = async (report) => {
+const spans = []
+const localFile = (root, name) => {
+  if (typeof name !== "string" || !isAbsolute(name)) return
+  if (process.platform === "win32" && !/^[a-z]:[\\/]/i.test(name)) return
+  try {
+    // Resolve aliases on both sides, including Windows short names and junctions.
+    const path = relative(root, realpathSync.native(name)).replaceAll("\\", "/")
+    if (!isAbsolute(path) && !path.split("/").includes("..") && /^[a-zA-Z0-9_./@ \[\]-]{1,160}$/.test(path)) return path
+  } catch {
+    // A removed fixture must not suppress the remaining files.
+  }
+}
+const summarizeReport = async (backend, report) => {
   if (!report) return ""
   try {
     const { testResults } = JSON.parse(await readFile(report, "utf8"))
+    const root = realpathSync.native(process.cwd())
+    // Vitest's JSON interval spans the first to last test in a file. Parallel
+    // files overlap, so rank them individually and never sum them as wall time.
+    const slowest = []
+    const measured = testResults.filter(({ startTime, endTime }) =>
+      Number.isFinite(startTime) && Number.isFinite(endTime) && endTime > startTime && endTime - startTime < 86_400_000
+    ).sort((a, b) => (b.endTime - b.startTime) - (a.endTime - a.startTime))
+    for (const { name, startTime, endTime } of measured) {
+      const path = localFile(root, name)
+      if (!path) continue
+      slowest.push(`${path} ${Math.round(endTime - startTime)}ms`)
+      if (slowest.length === 5) break
+    }
+    if (slowest.length) spans.push(`Storage matrix test spans (${backend}) · ${slowest.join(", ")}`)
     const failed = testResults.filter((test) => test.status === "failed")
     if (!failed.length) return ""
-    // Vitest and the launcher can see the same directory via a junction or
-    // different Windows short/long names. Compare physical paths on both sides.
-    const root = realpathSync.native(process.cwd())
     const files = []
     const cases = []
     for (const { name, assertionResults } of failed) {
-      if (typeof name !== "string" || !isAbsolute(name)) continue
-      if (process.platform === "win32" && !/^[a-z]:[\\/]/i.test(name)) continue
-      let path
-      try {
-        path = relative(root, realpathSync.native(name)).replaceAll("\\", "/")
-      } catch {
-        // A removed fixture must not suppress the remaining failures.
-        continue
-      }
-      if (isAbsolute(path) || path.split("/").includes("..") || !/^[a-zA-Z0-9_./@ \[\]-]{1,160}$/.test(path)) continue
+      const path = localFile(root, name)
+      if (!path) continue
       files.push(path)
       // The one-based position in Vitest's report distinguishes tests in the
       // same file without echoing their titles, assertion data or stack traces.
@@ -181,8 +196,10 @@ try {
       })
     } catch (error) {
       failures.push(error)
-      summary.push(`Storage matrix failed (${backend})${await failedFiles(report)}`)
+      summary.push(`Storage matrix failed (${backend})${await summarizeReport(backend, report)}`)
+      continue
     }
+    await summarizeReport(backend, report)
   }
   if (coverage && !interrupted) {
     try {
@@ -193,8 +210,6 @@ try {
       summary.push("Storage matrix failed (merge)")
     }
   }
-  // Repeat the phase costs in the captured tail, after the coverage table.
-  if (timings.length) console.error(`Storage matrix timings · ${timings.join(", ")}`)
   if (failures.length) throw new AggregateError(failures, summary.join("\n"))
 } catch (error) {
   if (!interrupted) throw error
@@ -205,7 +220,8 @@ try {
   process.off("SIGINT", onInterrupt)
   process.off("SIGTERM", onTerminate)
   const failures = cleanup.filter((result) => result.status === "rejected").map((result) => result.reason)
-  // Repeat the phase costs in the captured tail, after the coverage table.
+  // Keep one bounded summary after both the coverage table and server shutdown.
+  for (const line of spans) console.error(line)
   if (timings.length) console.error(`Storage matrix timings · ${timings.join(", ")}`)
   if (failures.length) throw new AggregateError(failures, "Storage matrix cleanup failed")
 }
