@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-660 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+662 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -105,6 +105,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **build-cli:** reject conflicting install locks before reusing observed reads ([dafecc097d](https://github.com/smithersai/smithers/commit/dafecc097d220647c1e802b9ea96bec59f496dd8))
 - **ci:** sync the CLI environment helper into the target index ([627616c2a7](https://github.com/smithersai/smithers/commit/627616c2a789810b7b604c773aa42925e0a38b39))
 - **testing:** isolate Windows CLI profiles and temporary directories ([a4e8f8ce37](https://github.com/smithersai/smithers/commit/a4e8f8ce37e9e43fd136ca1410e2704370e338fd))
 - **build-cli:** give each file group its own cache entry ([67b0543318](https://github.com/smithersai/smithers/commit/67b054331859e7c92a3751a31ca2ba8f416009b4))
@@ -373,6 +374,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(build-cli):** preserve nested JSON in the agent fixture across shells ([4c83bd919d](https://github.com/smithersai/smithers/commit/4c83bd919d6985b2c7c214305683ad34bd119b48))
 - **test(testing):** cover a missing Windows system directory in the measured worker ([59cb7e7786](https://github.com/smithersai/smithers/commit/59cb7e7786dc7344aaa8ab6c1997b911acb16fd8))
 - **test(tui):** compress recorded delays in the print approval check ([1f08c5c435](https://github.com/smithersai/smithers/commit/1f08c5c435a12334cf7d9fa2d3f4aafdb9e73257))
 - **test(smithers):** wait for the terminal child PID before testing cancellation ([e09ecd5ad3](https://github.com/smithersai/smithers/commit/e09ecd5ad3e2ee9d9aff9cdc33c94760c2410860))
