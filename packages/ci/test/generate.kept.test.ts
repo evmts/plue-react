@@ -140,11 +140,18 @@ describe("the step that puts a job's checkout in the workspace", () => {
     0,
     0
   ))
-  const restore = (kept: string, workspace: string) =>
-    spawnSync("bash", ["-c", String(files?.["run"])], {
-      encoding: "utf8",
-      env: { PATH: process.env["PATH"], SMTHRS_KEPT: kept, GITHUB_WORKSPACE: workspace }
-    })
+  const restore = (kept: string, workspace: string) => {
+    // Hosted macOS shell startup expects HOME. Keep it outside both checkouts.
+    const home = mkdtempSync(join(tmpdir(), "smithers-ci-kept-home-"))
+    try {
+      return spawnSync("bash", ["-c", String(files?.["run"])], {
+        encoding: "utf8",
+        env: { HOME: home, PATH: process.env["PATH"], SMTHRS_KEPT: kept, GITHUB_WORKSPACE: workspace }
+      })
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
+  }
 
   it("leaves the workspace as it is, and fails, when the run ended before it kept the checkout", () => {
     const workspace = mkdtempSync(join(tmpdir(), "smithers-ci-kept-"))

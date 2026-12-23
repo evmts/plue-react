@@ -24,7 +24,7 @@ import { generatedMark } from "../../src/native/Workspace.vibe"
 import { Options } from "../../src/replay/Replay.vibe"
 import { fullDisk, inProcess, noTempDirectory } from "./inProcess.vibe"
 import { parts } from "./parts.vibe"
-import { bin, commit, git, recorder, remove, spawnWith, temporary } from "./repo.ts"
+import { bin, commit, git, hostRunner, recorder, remove, spawnWith, temporary } from "./repo.ts"
 
 const made: Array<string> = []
 afterAll(() => made.forEach(remove))
@@ -40,7 +40,7 @@ const workflow = (jobs: ReadonlyArray<readonly [name: string, command: string, n
     "jobs:",
     ...jobs.flatMap(([name, command, needs]) => [
       `  ${name}:`,
-      "    runs-on: ubuntu-latest",
+      `    runs-on: ${hostRunner}`,
       ...(needs === undefined ? [] : [`    needs: ${needs}`]),
       "    steps:",
       "      - uses: actions/checkout@v4",
@@ -294,7 +294,6 @@ describe("apply, when Smithers build refuses", { timeout: 600_000 }, () => {
   })
 
   it("plans and runs apply --check on a partial/shallow promisor clone even when origin is offline", async () => {
-    const hostRunner = process.platform === "darwin" ? "macos-latest" : "ubuntu-latest"
     const hostWorkflow = (command: string): string =>
       [
         "name: CI",

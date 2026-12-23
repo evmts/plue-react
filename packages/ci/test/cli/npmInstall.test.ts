@@ -13,7 +13,7 @@
  */
 import { afterAll, describe, expect, it } from "vitest"
 import type { ReplayReport } from "../../src/contract/ReplayReport.vibe"
-import { bin, commit, git, remove, spawn, temporary } from "./repo.ts"
+import { bin, commit, git, hostRunner, remove, spawn, temporary } from "./repo.ts"
 
 const made: Array<string> = []
 afterAll(() => made.forEach(remove))
@@ -23,7 +23,7 @@ const workflow = [
   "on: [push]",
   "jobs:",
   "  test:",
-  "    runs-on: ubuntu-latest",
+  `    runs-on: ${hostRunner}`,
   "    steps:",
   "      - uses: actions/checkout@v4",
   "      - run: npm install",

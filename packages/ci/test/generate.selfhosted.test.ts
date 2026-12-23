@@ -111,13 +111,15 @@ describe("the workflow on a self-hosted runner", () => {
 /** Runs the check a self-hosted runner gets, with `programs` as the only programs on its PATH. */
 const check = (programs: Readonly<Record<string, string>>) => {
   const bin = mkdtempSync(join(tmpdir(), "smithers-ci-runner-bin-"))
-  made.push(bin)
+  // Hosted macOS shell startup expects HOME. It must not add programs to PATH.
+  const home = mkdtempSync(join(tmpdir(), "smithers-ci-runner-home-"))
+  made.push(bin, home)
   for (const [name, text] of Object.entries(programs)) {
     writeFileSync(join(bin, name), text)
     chmodSync(join(bin, name), 0o755)
   }
   const ran = spawnSync("/bin/bash", ["-e", "-c", selfHostedCheck("it gives each job a /tmp of its own")], {
-    env: { PATH: bin },
+    env: { PATH: bin, HOME: home },
     encoding: "utf8"
   })
   return { status: ran.status, stdout: ran.stdout, stderr: ran.stderr }

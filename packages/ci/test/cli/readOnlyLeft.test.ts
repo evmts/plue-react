@@ -8,11 +8,13 @@
  * directories and all. The replay still removes its directory and prints its
  * report: the real program, the real `smthrs`, one small repository.
  */
-import { readdirSync } from "node:fs"
+import { mkdirSync, readdirSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import { exitCodes } from "../../src/contract/Command.vibe"
 import type { ReplayReport } from "../../src/contract/ReplayReport.vibe"
-import { bin, changed, commit, git, remove, snapshot, spawnWith, temporary } from "./repo.ts"
+import { bin, changed, commit, git, hostRunner, remove, snapshot, spawnWith, temporary } from "./repo.ts"
 
 const made: Array<string> = []
 const keep = (path: string): string => {
@@ -36,7 +38,7 @@ const workflow = [
   "on: [push]",
   "jobs:",
   "  build:",
-  "    runs-on: ubuntu-latest",
+  `    runs-on: ${hostRunner}`,
   "    steps:",
   "      - uses: actions/checkout@v4",
   `      - run: ${JSON.stringify(leaves)}`,
@@ -51,7 +53,11 @@ describe("a job that leaves read-only directories in its home", () => {
     // Two commits: the run before the counted commit leaves its machines too, as every run but a replay's first does.
     commit(root, "docs only", { "docs/readme.md": "# Fixture\n\nMore words.\n" })
     // The replay's directory is made in the temporary directory the program is given: this one holds no other.
-    const temp = keep(temporary("read-only-left-tmp"))
+    // Vitest provides a private temporary root. A short path also keeps the
+    // macOS planner socket on that volume instead of falling back to /private/tmp.
+    const temp = join(tmpdir(), "ro")
+    mkdirSync(temp)
+    keep(temp)
     const before = snapshot(root)
     const outcome = await spawnWith(bin, ["--commits", "1", "--no-apply-check", "--json"], root, { TMPDIR: temp })
     expect(outcome.code, outcome.stderr).toBe(exitCodes.ok)
@@ -63,6 +69,6 @@ describe("a job that leaves read-only directories in its home", () => {
     const normal = report.commits[0]?.normal.counts
     expect([(normal?.hit ?? 0) + (normal?.ran ?? 0), normal?.failed, normal?.skipped]).toEqual([1, 0, 0])
     expect(report.mismatches).toBe(0)
-    expect(readdirSync(temp).filter((name) => name.startsWith("smithers-ci-"))).toEqual([])
+    expect(readdirSync(temp).filter((name) => name.startsWith("smithers-ci-") || name.startsWith("sci-"))).toEqual([])
   }, 540_000)
 })
