@@ -162,6 +162,7 @@ const recordsRights = process.platform === "linux" &&
   !("reason" in ObservedReads.observer({ ...ExecSandbox.host(), supervisor: undefined }))
 
 describe("the results file of a step that requests a file's rights", () => {
+  // See packages/repo-targets/contracts/test-pins.md. The recorder workflow requires both outcomes.
   it.skipIf(!recordsRights && expectedRights === undefined)("names the programs requesting rights", async () => {
     expect(recordsRights).toBe(true)
     const denied = executionServicesLive.noNewPrivileges()
