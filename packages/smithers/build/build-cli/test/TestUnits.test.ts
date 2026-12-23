@@ -20,7 +20,7 @@ import * as TestUnitGraph from "../src/internal/TestUnitGraph.ts"
 import * as TestUnitSchedule from "../src/internal/TestUnitSchedule.ts"
 import { byCodeUnit, sha256Hex } from "../src/internal/Text.ts"
 import { PackageIndex } from "../src/PackageIndex.ts"
-import type * as Resolver from "../src/Resolver.ts"
+import * as Resolver from "../src/Resolver.ts"
 import * as TestUnits from "../src/TestUnits.ts"
 import { writeExecutable } from "./helpers/Executable.ts"
 import { write } from "./helpers/WriteFile.ts"
@@ -581,6 +581,22 @@ describe("the build tool's own sources", () => {
         })
       }]
     })
+
+  it("keeps the loader, planner and installed compiler visible to test unit discovery", async () => {
+    const entries = [
+      ["PackageLoader.ts", "node:module"],
+      ["Planner.ts", "@smthrs/targets"],
+      ["internal/ModuleEvidence.ts", "typescript-7/package.json"]
+    ] as const
+    for (const [file, dependency] of entries) {
+      const path = NodePath.join(repository, cli, "src", file)
+      const imports = Resolver.extractSpecifiers(path, await Fs.readFile(path, "utf8"))
+      expect(imports.filter((site) => site.dynamic), file).toEqual([])
+      expect(imports.map((site) => site.specifier), file).toContain(dependency)
+    }
+    // This library comes from the installed compiler, outside the fallback set.
+    expect(Facts.knownTypeScriptLibs().has("es2023.array")).toBe(true)
+  })
 
   it("selects every target unless the caller attributes tool sources itself", () => {
     const strict = Affected.select(index(), [`//${cli}:test`], [`${cli}/src/Label.ts`])

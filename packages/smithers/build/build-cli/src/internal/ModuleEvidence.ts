@@ -18,7 +18,7 @@ import * as SafeFs from "@smthrs/targets/SafeFs"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import * as NodeFs from "node:fs"
-import { createRequire, isBuiltin } from "node:module"
+import { createRequire, findPackageJSON, isBuiltin } from "node:module"
 import * as NodePath from "node:path"
 import { version as typescriptVersion } from "typescript-7"
 import * as ts from "typescript-7/unstable/ast"
@@ -744,8 +744,11 @@ const resolveTypeScriptLibInfo = (): { readonly dir: string; readonly libs: Read
   let dir = ""
   try {
     const req = createRequire(import.meta.url)
-    const tsReq = createRequire(req.resolve("typescript-7/package.json"))
-    const platformPkg = tsReq.resolve(`@typescript/typescript-${process.platform}-${process.arch}/package.json`)
+    // The native libraries belong to the pinned compiler's optional dependency.
+    // Anchor lookup at its manifest so nested and hoisted installs agree.
+    const compiler = req.resolve("typescript-7/package.json")
+    const platformPkg = findPackageJSON(`@typescript/typescript-${process.platform}-${process.arch}`, compiler)
+    if (!platformPkg) throw new Error("TypeScript platform package not installed")
     dir = NodeFs.realpathSync(NodePath.join(NodePath.dirname(platformPkg), "lib"))
     for (const name of NodeFs.readdirSync(dir)) {
       const match = /^lib\.(.+)\.d\.ts$/i.exec(name)

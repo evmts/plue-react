@@ -737,9 +737,11 @@ export const fingerprintSources = async (
 
 const cliSourceDirectory = NodePath.dirname(fileURLToPath(import.meta.url))
 
-const loadedModuleRoot = (name: string, specifier: string): SourceRoot => ({
+// Resolve literal package names at the call sites so test-unit analysis can
+// follow their dependencies. The bundle still resolves only its external tsx.
+const loadedModuleRoot = (name: string, url: string): SourceRoot => ({
   name,
-  directory: NodePath.dirname(fileURLToPath(import.meta.resolve(specifier)))
+  directory: NodePath.dirname(fileURLToPath(url))
 })
 
 /**
@@ -756,7 +758,10 @@ export const productionSourceRoots = (): ReadonlyArray<SourceRoot> => {
   // but tsx, so that file and tsx are the bytes that decide an execution.
   const bundle = (globalThis as { [bundleKey]?: { readonly url: string } })[bundleKey]
   return bundle !== undefined
-    ? [{ name: "bundle", directory: NodePath.dirname(fileURLToPath(bundle.url)) }, loadedModuleRoot("tsx", "tsx")]
+    ? [
+      { name: "bundle", directory: NodePath.dirname(fileURLToPath(bundle.url)) },
+      loadedModuleRoot("tsx", import.meta.resolve("tsx"))
+    ]
     : separateSourceRoots()
 }
 
@@ -764,21 +769,21 @@ const bundleKey: unique symbol = Symbol.for("smthrs/bundle") as never
 
 const separateSourceRoots = (): ReadonlyArray<SourceRoot> => [
   { name: "cli", directory: cliSourceDirectory },
-  loadedModuleRoot("targets", "@smthrs/targets"),
-  loadedModuleRoot("platform-node", "@smthrs/platform-node"),
-  loadedModuleRoot("build", "@smthrs/build"),
-  loadedModuleRoot("canonical", "@smthrs/canonical"),
-  loadedModuleRoot("crypto", "@smthrs/crypto"),
-  loadedModuleRoot("engine", "@smthrs/engine"),
-  loadedModuleRoot("flow", "@smthrs/flow"),
-  loadedModuleRoot("keys", "@smthrs/keys"),
-  loadedModuleRoot("plan", "@smthrs/plan"),
-  loadedModuleRoot("effect", "effect"),
-  loadedModuleRoot("effect-platform-node", "@effect/platform-node"),
-  loadedModuleRoot("effect-platform-node-shared", "@effect/platform-node-shared"),
-  loadedModuleRoot("ignore", "ignore"),
-  loadedModuleRoot("minimatch", "minimatch"),
-  loadedModuleRoot("tsx", "tsx")
+  loadedModuleRoot("targets", import.meta.resolve("@smthrs/targets")),
+  loadedModuleRoot("platform-node", import.meta.resolve("@smthrs/platform-node")),
+  loadedModuleRoot("build", import.meta.resolve("@smthrs/build")),
+  loadedModuleRoot("canonical", import.meta.resolve("@smthrs/canonical")),
+  loadedModuleRoot("crypto", import.meta.resolve("@smthrs/crypto")),
+  loadedModuleRoot("engine", import.meta.resolve("@smthrs/engine")),
+  loadedModuleRoot("flow", import.meta.resolve("@smthrs/flow")),
+  loadedModuleRoot("keys", import.meta.resolve("@smthrs/keys")),
+  loadedModuleRoot("plan", import.meta.resolve("@smthrs/plan")),
+  loadedModuleRoot("effect", import.meta.resolve("effect")),
+  loadedModuleRoot("effect-platform-node", import.meta.resolve("@effect/platform-node")),
+  loadedModuleRoot("effect-platform-node-shared", import.meta.resolve("@effect/platform-node-shared")),
+  loadedModuleRoot("ignore", import.meta.resolve("ignore")),
+  loadedModuleRoot("minimatch", import.meta.resolve("minimatch")),
+  loadedModuleRoot("tsx", import.meta.resolve("tsx"))
 ]
 
 let fingerprint: string | undefined

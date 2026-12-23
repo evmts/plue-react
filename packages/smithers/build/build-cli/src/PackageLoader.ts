@@ -378,8 +378,6 @@ interface StaticScan {
   readonly files: ReadonlyArray<string>
 }
 
-const resolveProbe = "smthrs-declaration-resolve:"
-
 /**
  * The URL `specifier` resolves to when imported from `parentURL`, through the
  * process's registered module hooks with `import` conditions, exactly as the
@@ -389,9 +387,13 @@ const resolveProbe = "smthrs-declaration-resolve:"
  */
 const resolveImport = (specifier: string, parentURL: string): string | undefined => {
   let url: string | undefined
+  // Use the built-in that the probe returns. Only intercept this one
+  // synchronous lookup, never a nested resolution by an existing hook.
+  let probing = true
   const hooks = registerHooks({
     resolve(request, context, nextResolve) {
-      if (request !== resolveProbe) return nextResolve(request, context)
+      if (!probing || request !== "node:module") return nextResolve(request, context)
+      probing = false
       try {
         url = nextResolve(specifier, { ...context, parentURL }).url
       } catch {
@@ -401,7 +403,7 @@ const resolveImport = (specifier: string, parentURL: string): string | undefined
     }
   })
   try {
-    import.meta.resolve(resolveProbe)
+    import.meta.resolve("node:module")
   } finally {
     hooks.deregister()
   }
