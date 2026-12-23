@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-626 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+627 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -100,6 +100,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **sandbox:** claim a job once when concurrent directory creation reports success ([129a34ce0c](https://github.com/smithersai/smithers/commit/129a34ce0ce667f2e8ef2fcbc53156c295b44447))
 - **build-cli:** identify failed test files after a passing retry and document plan options ([612a0aaf6a](https://github.com/smithersai/smithers/commit/612a0aaf6aa0413ce2703fe00f5bc4321305c901))
 - **build-cli:** keep file dependencies when interrupted reads resume without a result ([f97f37388a](https://github.com/smithersai/smithers/commit/f97f37388aa2b6994a413936209184b419b1778c))
 - **build-cli:** isolate slow blob syncs to one cache in transfer tests ([0b8e561fc1](https://github.com/smithersai/smithers/commit/0b8e561fc10bb12fc49e6902906c2c2c8026cb9c))
