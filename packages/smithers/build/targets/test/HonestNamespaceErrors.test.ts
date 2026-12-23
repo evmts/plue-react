@@ -18,7 +18,7 @@ import * as ToolBuild from "../src/ToolBuild.ts"
 import * as Workspace from "../src/WorkspaceDeclaration.ts"
 
 it("contains reflection failures from a real partially initialized module namespace", async () => {
-  const root = await Fs.mkdtemp(join(tmpdir(), "honest-module-namespace-"))
+  const root = await Fs.mkdtemp(join(tmpdir(), "honest namespace #-"))
   const key = "__honest_namespace_" + randomUUID().replaceAll("-", "_")
   const hooks = process as unknown as Record<string, unknown>
   let probed = false
@@ -78,7 +78,7 @@ export const [noop] = [null];
     )
     const require = createRequire(new URL("../../build-cli/package.json", import.meta.url))
     const { tsImport } = await import(pathToFileURL(require.resolve("tsx/esm/api")).href)
-    await tsImport(file, import.meta.url)
+    await tsImport(pathToFileURL(file).href, import.meta.url)
     expect(probed).toBe(true)
   } finally {
     delete hooks[key]

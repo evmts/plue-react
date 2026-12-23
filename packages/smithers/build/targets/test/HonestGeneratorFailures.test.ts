@@ -104,7 +104,10 @@ it("allows a no-output generator check without inventing drift", async () => {
   expect(await Fs.readFile(join(root, "value"), "utf8")).toBe("original")
 })
 
-it.each(["parent-absent", "parent-io", "fifo"] as const)(
+// Keep the real pipe wherever mkfifo creates one. Windows shims create a
+// regular file, so exercise the same metadata boundary on every platform.
+const fifoCases = process.platform === "win32" ? [] : ["fifo"] as const
+it.each(["parent-absent", "parent-io", "fifo-metadata", ...fifoCases] as const)(
   "handles an unrecoverable declared output before starting a generator: %s",
   async (fault) => {
     await Fs.mkdir(join(root, "nested"))
@@ -114,11 +117,16 @@ it.each(["parent-absent", "parent-io", "fifo"] as const)(
       const { promisify } = await import("node:util")
       await Fs.rm(join(root, "nested/value"))
       await promisify(execFile)("mkfifo", [join(root, "nested/value")])
+      expect((await Fs.lstat(join(root, "nested/value"))).isFIFO()).toBe(true)
     }
     const io: typeof Fs = {
       ...Fs,
       lstat: async (...args) => {
-        if (args[0] === join(root, "nested") && fault !== "fifo") {
+        if (fault === "fifo-metadata" && args[0] === join(root, "nested/value")) {
+          const stats = await Fs.lstat(args[0])
+          return Object.assign(stats, { mode: 0o010600, isFIFO: () => true, isFile: () => false })
+        }
+        if (args[0] === join(root, "nested") && fault.startsWith("parent-")) {
           throw Object.assign(new Error("parent unavailable"), { code: fault === "parent-absent" ? "ENOENT" : "EIO" })
         }
         return Fs.lstat(...args)

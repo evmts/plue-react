@@ -55,7 +55,7 @@ const payload = (leaves: boolean): Exec.Payload => ({
       "fs.writeFileSync('pid.part', String(child.pid)); fs.renameSync('pid.part', 'pid'); " +
       "child.unref(); setTimeout(() => process.exit(0), 200);"
     ]
-    : ["/bin/sh", "-c", "echo done"],
+    : [process.execPath, "-e", "process.stdout.write('done\\n')"],
   env: {},
   secrets: [],
   expectedExitCodes: [0],

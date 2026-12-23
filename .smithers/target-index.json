@@ -156730,6 +156730,14 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/test/fixtures/external-peer-scenario.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/test/fixtures/native-control-external-peer.ts"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/test/fixtures/runner/lanes.ts"
       },
       {
