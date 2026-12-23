@@ -88,6 +88,8 @@ const suiteData = [
   Smithers.file("docs/guides/cancel-and-roll-back.md"),
   Smithers.file("docs/guides/build-a-body.md"),
   Smithers.file("docs/testing.md"),
+  Smithers.file("docs/quickstart.md"),
+  Smithers.file("docs/README.md"),
   Smithers.file("//packages/smithers/flows/engine/SourceInputs.ts")
 ]
 
