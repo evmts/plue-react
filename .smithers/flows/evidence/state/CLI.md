@@ -439,6 +439,16 @@ host's display map can appear. Keep provider logs and raw records out of
 the MCP response. Use `causes` for the aggregate counts, since a policy
 can prevent storage without adding a reason to the individual result.
 
+To find what would miss a strict five-minute goal even if all failing checks
+were fixed, pass `{ budgetMs: 300_000 }` as the fourth argument. `budget.ran`
+counts successful executions at or above the limit, `budget.failed` counts
+failed ones and `budget.shards` counts distinct affected shards. For a passing
+example, link `budget.longestPassing.shard` to its receipt when present.
+Use a positive integer in milliseconds. Equality misses a strict deadline.
+Hits and skips are excluded. Multiple executions can overlap and the same
+target can run on several shards. Zero observed misses cannot certify the
+whole workflow, which also includes queueing, setup and other jobs.
+
 Use `preparation` to answer how long Smithers took before executing targets.
 It identifies the received shard with the longest combined startup and
 planning time and returns `shard`, `startMs`, `planMs`, `totalMs` and a

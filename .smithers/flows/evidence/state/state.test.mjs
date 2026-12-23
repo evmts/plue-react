@@ -1802,6 +1802,52 @@ test('workspace evidence counts rows, preserves partial coverage and never forwa
   assert.equal(workspaceResults(2, [shard(0)], new Map([['//:compile', 'bad\nlabel']])).slowest.name, 'target')
 })
 
+test('a strict target budget counts successful and failed executions on the measured shards only', () => {
+  const reports = [1, 0].map(index => shard(index, {
+    ok: false, counts: { ran: 3, failed: 1, hit: 1, skipped: 1 }, notStored: [],
+    results: [
+      { label: 'secret', status: 'ran', durationMs: 300000 },
+      { label: 'below', status: 'ran', durationMs: 299999.99 },
+      { label: 'pass', status: 'ran', durationMs: 500000 },
+      { label: 'broken', status: 'failed', durationMs: 600000 },
+      { label: 'restored', status: 'hit', durationMs: 800000 },
+      { label: 'left out', status: 'skipped', durationMs: 800000 }
+    ]
+  }))
+  const names = new Map([['pass', 'Replay']])
+  const measured = rows => workspaceResults(2, rows, names, { budgetMs: 300000 })
+  const budget = measured(reports).budget
+  assert.deepEqual(budget, {
+    budgetMs: 300000, shards: 2, ran: 4, failed: 2,
+    longestPassing: { name: 'Replay', ms: 500000, shard: 0 }
+  })
+  assert.deepEqual(measured(reports.toReversed()).budget, budget)
+  const partial = measured([reports[0]])
+  assert.equal(partial.complete, false)
+  assert.deepEqual(partial.budget, {
+    budgetMs: 300000, shards: 1, ran: 2, failed: 1,
+    longestPassing: { name: 'Replay', ms: 500000, shard: 1 }
+  })
+  assert.equal(measured([shard(0), reports[0]]).budget.shards, 1)
+  assert.deepEqual(measured([shard(0)]).budget, {
+    budgetMs: 300000, shards: 0, ran: 0, failed: 0, longestPassing: undefined
+  })
+  const tied = structuredClone(reports)
+  tied[1].report.results[0].durationMs = 500000
+  assert.equal(workspaceResults(2, tied, new Map([...names, ['secret', 'Build']]), {
+    budgetMs: 300000
+  }).budget.longestPassing.name, 'Build')
+  const failsOnly = workspaceResults(2, reports, names, { budgetMs: 600000 })
+  assert.equal(failsOnly.budget.failed, 2)
+  assert.equal(failsOnly.budget.longestPassing, undefined)
+  assert.equal(workspaceResults(2, reports).budget, undefined)
+  assert.equal(workspaceResults(2, reports, undefined, { budgetMs: 300000 }).budget.longestPassing.name, 'target')
+  assert.doesNotMatch(JSON.stringify(measured(reports)), /secret|broken|restored|left out/)
+  for (const budgetMs of [NaN, Infinity, -1, 0, 0.1, '300000', null, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(workspaceResults(2, reports, names, { budgetMs }), undefined)
+  }
+})
+
 test('rank only explicit confinement retries with approved names, independent of keys and shard order', () => {
   const reason = 'it passed, but failed when confined to its declared inputs'
   const run = (label, durationMs) => ({ label, durationMs, status: 'ran', notStored: reason })

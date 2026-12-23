@@ -23,14 +23,18 @@ const reasons = new Map([
  * time separately and count rows including source groups, never a test pass rate.
  * Failures and confinement retries each include up to four longest examples
  * with host-approved names and zero-based shard indices for evidence links.
+ * An optional strict budget counts executions taking at least budgetMs.
+ * Successful and failed executions are separate. Queueing is outside this measure.
  * failedShards also keeps counts and four examples per failing shard so that
  * a long failure on one runner cannot hide an entire failing shard.
  */
 export function workspaceResults(
   expected: number,
   shards: ReadonlyArray<WorkspaceShard>,
-  labels: ReadonlyMap<string, string> = new Map()
+  labels: ReadonlyMap<string, string> = new Map(),
+  { budgetMs }: { readonly budgetMs?: number } = {}
 ) {
+  if (budgetMs !== undefined && (!Number.isSafeInteger(budgetMs) || budgetMs <= 0)) return undefined
   if (!Number.isInteger(expected) || expected < 1 || expected > 64 || !shards.length || shards.length > expected) {
     return undefined
   }
@@ -40,14 +44,20 @@ export function workspaceResults(
   }
   const executions = new Map<string, { name: string; runs: number; ms: number }>()
   type Sample = { name: string; ms: number; shard: number }
+  const overBudget = new Set<number>()
+  let slowPassed = 0
+  let slowFailed = 0
+  let longestPassing: Sample | undefined
   const confinement: Array<Sample> = []
   const failures: Array<Sample> = []
   const failedShards: Array<{ shard: number; count: number; examples: Array<Sample> }> = []
   const failedAttempts: Array<Sample> = []
+  const compare = (a: Sample, b: Sample) =>
+    b.ms - a.ms || a.shard - b.shard || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
   // Bound the examples during ingestion. Totals still include every row.
   const rank = (examples: Array<Sample>, sample: Sample) => {
     examples.push(sample)
-    examples.sort((a, b) => b.ms - a.ms || a.shard - b.shard || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    examples.sort(compare)
     if (examples.length > 4) examples.pop()
   }
   // Durations overlap. Neither the first run of a group nor the successful
@@ -92,6 +102,17 @@ export function workspaceResults(
       totals[status]++
       if (status !== "ran" && status !== "failed") continue
       if (!duration(row.durationMs)) return undefined
+      // Compare the original milliseconds. A run just below the limit
+      // can round to the same display time as one that missed it.
+      if (budgetMs !== undefined && row.durationMs >= budgetMs) {
+        overBudget.add(index)
+        if (status === "failed") slowFailed++
+        else {
+          slowPassed++
+          const sample = { name: displayName(row.label), ms: row.durationMs, shard: index }
+          if (!longestPassing || compare(sample, longestPassing) < 0) longestPassing = sample
+        }
+      }
       executedMs += row.durationMs
       if (!slowest || row.durationMs > slowest.ms || (row.durationMs === slowest.ms && index < slowest.shard)) {
         slowest = { shard: index, ms: row.durationMs, name: displayName(row.label) }
@@ -242,6 +263,9 @@ export function workspaceResults(
     rows,
     detail,
     timeDetail,
+    ...(budgetMs === undefined ? {} : {
+      budget: { budgetMs, shards: overBudget.size, ran: slowPassed, failed: slowFailed, longestPassing }
+    }),
     preparation,
     complete: seen.size === expected,
     slowest,
