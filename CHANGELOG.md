@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-698 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+699 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -282,6 +282,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **cli:** defer fleet collectors and isolate local database checks ([ea0582a154](https://github.com/smithersai/smithers/commit/ea0582a154e9879ed5b709d1bf4570d53622b333))
 - **testing:** share CLI startup compilation and stabilize stream and filesystem checks ([8a6258d668](https://github.com/smithersai/smithers/commit/8a6258d668f138ecdd16782ecebdf16168d08631))
 - **views:** run isolated QuickJS property cases in parallel batches ([26cb8a0ebf](https://github.com/smithersai/smithers/commit/26cb8a0ebfca7a6806fbcbdf912412cc33051388))
 - **effect-tanstack-db:** avoid per-commit journal creation in migration fuzzing ([ae2a080e3a](https://github.com/smithersai/smithers/commit/ae2a080e3a2573e41f36eab6a2c3b8baacaf905c))
