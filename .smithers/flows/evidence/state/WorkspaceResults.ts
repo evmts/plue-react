@@ -281,3 +281,44 @@ export function workspaceResults(
     failures
   }
 }
+
+/**
+ * Compare observed result rows to one complete earlier attempt. A label can
+ * run on multiple shards with different keys. Match any prior key for that
+ * label, independent of placement. Matching says nothing about storage or
+ * eligibility. Only the receipt's hit count proves reuse.
+ */
+export function compareWorkspaceKeys(
+  expected: number,
+  current: ReadonlyArray<WorkspaceShard>,
+  baseline: ReadonlyArray<WorkspaceShard>
+) {
+  const sample = workspaceResults(expected, current)
+  if (!sample || !workspaceResults(expected, baseline)?.complete) return undefined
+  const earlier = new Map<string, Set<string>>()
+  let matched = 0
+  let changed = 0
+  let added = 0
+  for (const prior of [true, false]) {
+    const shards = prior ? baseline : current
+    for (const { report } of shards) {
+      if (!object(report) || !Array.isArray(report.results)) return undefined
+      for (const row of report.results) {
+        if (
+          !object(row) || typeof row.label !== "string" || typeof row.key !== "string" ||
+          !/^[a-f0-9]{64}$/.test(row.key)
+        ) {
+          return undefined
+        }
+        const keys = earlier.get(row.label)
+        if (prior) {
+          if (keys) keys.add(row.key)
+          else earlier.set(row.label, new Set([row.key]))
+        } else if (!keys) added++
+        else if (keys.has(row.key)) matched++
+        else changed++
+      }
+    }
+  }
+  return { rows: sample.rows, complete: sample.complete, matched, changed, added }
+}

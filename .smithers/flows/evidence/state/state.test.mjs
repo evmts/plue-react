@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createReader } from './State.ts'
-import { workspaceResults } from './WorkspaceResults.ts'
+import { compareWorkspaceKeys, workspaceResults } from './WorkspaceResults.ts'
 import { documentJson, endpoint, githubWorkflow, htmlPage, npmCommand, npmManifest, recorded } from './Sources.ts'
 
 const epoch = Date.UTC(2026, 0, 1)
@@ -1784,6 +1784,26 @@ const shard = (index, overrides = {}) => ({
     notStored: [{ reason: 'it passed, but failed when confined to its declared inputs', count: 1 }],
     ...overrides
   }
+})
+
+test('key comparison follows moved rows without exposing keys or implying hits', () => {
+  const keyed = (index, name, key) => shard(index, {
+    results: [{ label: name, status: 'ran', durationMs: 42, key }, { label: 'private', status: 'hit', key: 'e'.repeat(64) }]
+  })
+  const baseline = [keyed(0, 'private build', 'a'.repeat(64)), keyed(1, 'private build', 'b'.repeat(64))]
+  const moved = keyed(0, 'private build', 'b'.repeat(64))
+  const changed = keyed(1, 'private build', 'c'.repeat(64))
+  assert.deepEqual(compareWorkspaceKeys(2, [changed, moved], baseline),
+    { rows: 4, complete: true, matched: 3, changed: 1, added: 0 })
+  assert.deepEqual(compareWorkspaceKeys(2, [keyed(1, 'new', 'b'.repeat(64))], baseline),
+    { rows: 2, complete: false, matched: 1, changed: 0, added: 1 })
+  assert.equal(compareWorkspaceKeys(2, baseline, baseline).matched, 4)
+  for (const invalid of [[], [moved, moved], [shard(0), moved], [keyed(1, 'private', 'c'.repeat(64)), moved],
+    [keyed(1, 'test', 'x'.repeat(64)), moved], [keyed(1, 'test', undefined), moved]]) {
+    assert.equal(compareWorkspaceKeys(2, invalid, baseline), undefined)
+    assert.equal(compareWorkspaceKeys(2, baseline, invalid), undefined)
+  }
+  assert.equal(compareWorkspaceKeys(2, [moved], [changed]), undefined)
 })
 
 test('workspace evidence counts rows, preserves partial coverage and never forwards runner text', () => {

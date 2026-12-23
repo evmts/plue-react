@@ -439,6 +439,17 @@ host's display map can appear. Keep provider logs and raw records out of
 the MCP response. Use `causes` for the aggregate counts, since a policy
 can prevent storage without adding a reason to the individual result.
 
+To check whether the same inputs appeared on an earlier run, call
+`compareWorkspaceKeys(expected, current, baseline)` with two independently
+verified shard sets for the same workspace. Keep the revision and attempt
+links for both. A partial current sample sets `complete` to false. A partial
+baseline or any missing or malformed key leaves the comparison undefined.
+Each current row, including source groups, counts once. `matched` means the
+same label and key appeared on any baseline shard. `changed` counts labels
+seen only with other keys, and `added` counts labels absent from the baseline.
+Even a matching row might have failed or never reached a shared cache.
+Use `workspaceResults` for actual hits.
+
 To find what would miss a strict five-minute goal even if all failing checks
 were fixed, pass `{ budgetMs: 300_000 }` as the fourth argument. `budget.ran`
 counts successful executions at or above the limit, `budget.failed` counts
