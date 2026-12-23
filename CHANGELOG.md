@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-618 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+619 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -245,6 +245,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **ci:** stop waiting for a replay marker when the CLI has already exited ([f9e688be89](https://github.com/smithersai/smithers/commit/f9e688be892d1010016f6c26151bffd694b20edc))
 - **ci:** reuse bounded Git fixture snapshots with independent worktrees and indexes ([b2b84a7042](https://github.com/smithersai/smithers/commit/b2b84a7042feb054aa3b10d66e3bec2210e29c21))
 - **ci:** declare the guides read by Jujutsu and Flow tests ([5a2c6988f3](https://github.com/smithersai/smithers/commit/5a2c6988f378856e115f65d78ce66b37c5efc607))
 - **ci:** reuse compiled code in CLI checks and generate replay fixtures once ([f4183ee55b](https://github.com/smithersai/smithers/commit/f4183ee55bb2141da989cdb53a7eed7244c6b02d))
