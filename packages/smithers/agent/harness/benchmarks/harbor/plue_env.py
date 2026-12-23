@@ -630,8 +630,21 @@ def compose_sidecars(environment_dir: Path | str) -> list[str]:
     for name in ("docker-compose.yaml", "docker-compose.yml", "compose.yaml", "compose.yml"):
         path = Path(environment_dir) / name
         if path.is_file():
-            import yaml
-            services = (yaml.safe_load(path.read_text()) or {}).get("services") or {}
+            try:
+                import yaml
+            except ModuleNotFoundError as error:
+                if error.name != "yaml":
+                    raise
+                # A workspace install provides yaml even on runners with bare Python.
+                # Resolve it from this adapter, independently of the task directory.
+                parser = Path(__file__).resolve().with_name("compose-services.mjs")
+                result = subprocess.run(
+                    ["node", str(parser)], cwd=parser.parent, input=path.read_bytes(),
+                    stdout=subprocess.PIPE, check=True, timeout=15,
+                )
+                services = json.loads(result.stdout)
+            else:
+                services = (yaml.safe_load(path.read_text()) or {}).get("services") or {}
             return sorted(name for name in services if name != "main")
     return []
 

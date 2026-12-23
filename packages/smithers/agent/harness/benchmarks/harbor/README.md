@@ -20,7 +20,10 @@ The model is called from the host, so the container keeps the task's
 
 This is an **operator-run** benchmark. It spends a model seat, needs docker and
 the task images, and is not a CI gate. `./verify.sh` is the offline check of the
-adapter's own logic and is the only thing here CI runs.
+adapter's own logic and is the only thing here CI runs. Compose checks use
+PyYAML when available. On a bare Python installation, run the workspace
+install first so Node can use the pinned `yaml` package. A parser failure
+stops the check.
 
 ## Layout
 

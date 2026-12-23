@@ -13,6 +13,7 @@ const offline = Smithers.Shell.Test({
   summary: "Check the Harbor adapter's prompt, environment, journal fold and trajectory without docker or a model.",
   script: Smithers.file("verify.sh"),
   data: [
+    Smithers.file("compose-services.mjs"),
     Smithers.glob("//packages/smithers/agent/harness/benchmarks/harbor/*.{py,md,sh}"),
     Smithers.glob("//packages/smithers/agent/harness/benchmarks/harbor/fixtures/**")
   ],

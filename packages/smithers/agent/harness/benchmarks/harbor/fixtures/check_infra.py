@@ -276,6 +276,11 @@ def check_sidecars() -> None:
             "services:\n  main:\n    environment:\n    - A=1\n"
             "  event-feed:\n    image: x\n  kafka:\n    image: y\n")
         assert plue_env.compose_sidecars(env_dir) == ["event-feed", "kafka"]
+        # A merged service must be counted even on a bare Python install.
+        (env_dir / "docker-compose.yaml").write_text(
+            "x-services: &shared {queue: {image: q}}\n"
+            "services: {<<: *shared, main: {}, 'cache-v2': {image: x}}\n")
+        assert plue_env.compose_sidecars(env_dir) == ["cache-v2", "queue"]
         (env_dir / "docker-compose.yaml").write_text("services:\n  main:\n    cap_add: [SYS_PTRACE]\n")
         assert plue_env.compose_sidecars(env_dir) == []
         (env_dir / "docker-compose.yaml").write_text("services:\n  main:\n  loadgen:\n    image: z\n")
