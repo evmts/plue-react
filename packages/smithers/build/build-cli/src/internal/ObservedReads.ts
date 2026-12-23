@@ -3028,8 +3028,14 @@ const readTrace = (
       // strace 6.19 can resume with the comma after a descriptor. The
       // space before <unfinished ...> belongs to the marker, not the fd.
       // Preserve the separator when the comma was already on the first line.
+      // A thread that ends inside the call can leave a second marker before
+      // the unknown result. Keep the original arguments as dependencies.
       const tail = rest.slice(resumed[0].length)
-      rest = (tail.startsWith(",") ? open.text.trimEnd() : open.text) + tail
+      if (/^\s+<unfinished \.\.\.>\)\s+= \?(?: <unavailable>)?$/.test(tail)) {
+        rest = open.text.trimEnd() + ") = ?"
+      } else {
+        rest = (tail.startsWith(",") ? open.text.trimEnd() : open.text) + tail
+      }
       directoryRace(pid, open.text, false)
     } else if (!rest.endsWith("<unfinished ...>")) {
       directoryRace(pid, rest, true)

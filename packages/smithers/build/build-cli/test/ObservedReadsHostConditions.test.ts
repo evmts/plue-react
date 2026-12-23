@@ -7,7 +7,8 @@ import { expect, test } from "vitest"
 import { markStart, reaperPath, supervisorPath, unsupervised } from "../src/internal/ObservedReads.ts"
 
 test("reports an installation without a supervisor and leaves reaping unavailable", () => {
-  const dir = Fs.mkdtempSync(join(tmpdir(), "observed-installation-"))
+  // File URL resolution follows macOS's /var alias. Compare both lookups in the same physical directory.
+  const dir = Fs.realpathSync(Fs.mkdtempSync(join(tmpdir(), "observed-installation-")))
   try {
     const manifest = join(dir, "package.json")
     const entry = join(dir, "entry.mjs")

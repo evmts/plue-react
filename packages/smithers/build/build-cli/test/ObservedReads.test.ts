@@ -1495,6 +1495,20 @@ describe("reading a trace", () => {
     expect([...trace.changed]).toEqual(["/w/new.txt"])
   })
 
+  it("distinguishes an interrupted resume from marker text in a filename or a malformed result", () => {
+    const trace = read([
+      "100 stat(\"file <unfinished ...>\" <unfinished ...>",
+      "100 <... stat resumed> <unfinished ...>)      = ? <unavailable>"
+    ].join("\n"))
+    expect(trace.refusals).toEqual([])
+    expect(paths(trace.found)).toEqual(["/w/file <unfinished ...>"])
+    const malformed = read([
+      "100 stat(\"file\" <unfinished ...>",
+      "100 <... stat resumed> <unfinished ...>) = 0"
+    ].join("\n"))
+    expect(malformed.refusals).toEqual(["its trace holds a path that cannot be read: \"file\"  <unfinished ...>"])
+  })
+
   it("stores nothing when a call that succeeded names its path by an address", () => {
     expect(read("100 openat(AT_FDCWD</w>, 0x1c2e122eccd0, O_RDONLY) = 3").refusals)
       .toEqual(["its trace holds a path that cannot be read: 0x1c2e122eccd0"])
@@ -1955,6 +1969,22 @@ describe("recording what a run read", () => {
     expect(stored).toEqual({ reads: [["bin/tool", "l:../src/a.txt", "-"], ["index", "-"]], lists: [], left: true })
     await Fs.rm(Path.join(root, "bin"), { recursive: true })
     expect(ObservedReads.changed(stored, root)).toBeUndefined()
+  })
+
+  it("keeps the file dependency when a resumed call ends at the pathname", async () => {
+    const { record, root, rows } = await setup()
+    const stored = rows(record([
+      "100 stat(\"src/a.txt\" <unfinished ...>",
+      `101 stat("${root}/src/b.txt", {st_mode=S_IFREG}) = 0`,
+      "100 <... stat resumed> <unfinished ...>) = ?"
+    ]))
+    expect(stored).toEqual(rows(record([
+      "100 stat(\"src/a.txt\") = ?",
+      `101 stat("${root}/src/b.txt", {st_mode=S_IFREG}) = 0`
+    ])))
+    expect(ObservedReads.changed(stored, root)).toBeUndefined()
+    await Fs.writeFile(Path.join(root, "src", "a.txt"), "edited")
+    expect(ObservedReads.changed(stored, root)).toBe("src/a.txt changed")
   })
 
   it("invalidates a resumed directory read when the listing changes", async () => {
