@@ -176,13 +176,12 @@ if (
     : undefined
   process.once("SIGTERM", terminate)
   try {
-    await poll(async () => {
-      if (observer.exitCode !== null) throw new Error(`Observer exited: ${observerOutput}`)
-      return access(join(root, "observer-ready")).then(() => true, () => false)
-    }, "peer registration before launch")
-    enter("original host launch and public run admission")
+    // Load both hosts together. Only the observer may open the control
+    // layer until it reports registration. Closing the pipe without the
+    // launch message cannot admit a run.
+    enter("host startup and observer registration")
     const original = spawn(process.execPath, ["--experimental-strip-types", fixture, "original", root], {
-      stdio: ["ignore", "pipe", "pipe"]
+      stdio: ["pipe", "pipe", "pipe"]
     })
     original.stdout?.on("data", (chunk) => {
       stderr += String(chunk)
@@ -192,8 +191,19 @@ if (
     })
     owner = original
     exited = new Promise<void>((resolve) => original.on("exit", () => resolve()))
+    original.stdin.on("error", (error) => {
+      stderr += String(error)
+    })
     await poll(async () => {
-      if (original.exitCode !== null) throw new Error(`Owner exited: ${stderr}`)
+      if (observer.exitCode !== null || observer.signalCode !== null) {
+        throw new Error(`Observer exited: ${observerOutput}`)
+      }
+      return access(join(root, "observer-ready")).then(() => true, () => false)
+    }, "peer registration before launch")
+    enter("observer registered; public run admission")
+    original.stdin.end("launch")
+    await poll(async () => {
+      if (original.exitCode !== null || original.signalCode !== null) throw new Error(`Owner exited: ${stderr}`)
       if (rows(root).some((row) => row.status === "failed")) {
         throw new Error(`Execution failed before external spawn: ${stderr}`)
       }

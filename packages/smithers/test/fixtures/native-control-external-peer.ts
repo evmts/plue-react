@@ -4,11 +4,14 @@ import { Control } from "@smthrs/control"
 import { Effect } from "effect"
 import { access, writeFile } from "node:fs/promises"
 import { join } from "node:path"
+import { text } from "node:stream/consumers"
 import * as NodeControl from "../../src/NodeControl.ts"
 
 export const host = (root: string) => NodeControl.layerControl({ root, evaluator: ScriptedJudge.layer })
 if (process.argv[2] === "original") {
   const root = process.argv[3]!
+  if (await text(process.stdin) !== "launch") throw new Error("Missing owner launch message")
+  await access(join(root, "observer-ready"))
   NodeRuntime.runMain(
     Effect.gen(function*() {
       const control = yield* Control.Control
