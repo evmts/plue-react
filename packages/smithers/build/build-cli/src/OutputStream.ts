@@ -205,6 +205,14 @@ export const make = (options: {
                 // A timing hint must never hide a failure summary.
               }
             }
+            const frame = failures[stream].frame()
+            if (frame !== undefined) {
+              try {
+                options.write(stream, `… first omitted test frame: ${frame}\n`)
+              } catch {
+                // A closed writer cannot suppress the file summary or tail.
+              }
+            }
             const files = failures[stream].summary()
             if (files === "") continue
             try {

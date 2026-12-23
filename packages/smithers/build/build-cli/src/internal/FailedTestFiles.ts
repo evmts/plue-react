@@ -21,6 +21,7 @@ export const make = () => {
   const names = new Set<string>()
   let size = 0
   let full = false
+  let firstFrame: string | undefined
   const addPath = (path: string) => {
     if (full) return
     const name = path.replaceAll("\\", "/")
@@ -32,13 +33,21 @@ export const make = () => {
   }
   const add = (line: string) => {
     const row = line.trimStart()
+    if (firstFrame === undefined) {
+      const frame = /^❯ +([^\s:]+):([1-9]\d{0,7}):([1-9]\d{0,7})\s*$/.exec(row)
+      if (frame) {
+        const name = frame[1]!.replaceAll("\\", "/")
+        if (names.has(name)) firstFrame = name + ":" + frame[2] + ":" + frame[3]
+        return
+      }
+    }
     const match = /^(FAIL|❯) +(\S+)(?=\s)/.exec(row)
     if (!match) return
     if (match[1] === "❯" && !/^ +\(\d+ tests? \| [1-9]\d* failed\b/.test(row.slice(match[0].length))) return
     addPath(match[2]!)
   }
   const summary = () => [...names, ...(full ? ["…"] : [])].join(", ")
-  return { add, addPath, summary }
+  return { add, addPath, frame: () => firstFrame, summary }
 }
 
 /**

@@ -94,6 +94,13 @@ one second in the omitted lines. Repeats use the longest observed duration.
 These times can overlap across workers. The summary is a diagnostic only and
 does not affect test results or captured output.
 
+For a truncated Vitest failure, look for `first omitted test frame` and
+`failed test files in omitted output`. Each stream reports at most one
+location, such as `test/example.test.ts:42:7`, when the omitted frame
+matches a relative test path already listed as failing on that stream.
+Open that line and column at the tested commit to start investigating.
+The hint omits test titles, assertion messages and absolute paths.
+
 Execution tests start real child CLIs and create temporary
 repositories outside this checkout, so cold process startup is part of their
 wall-clock cost. Linux execution fixtures also require `bubblewrap` on PATH.

@@ -173,6 +173,59 @@ describe("bounded live subprocess output", () => {
     ])
   })
 
+  it("reports only the first matching omitted Vitest frame on each pipe", () => {
+    const lines: Array<readonly ["stdout" | "stderr", string]> = []
+    const observer = OutputStream.make({
+      maximumLines: 0,
+      lastLines: 1,
+      environment: { API_TOKEN: "private-value" },
+      write: (stream, text) => lines.push([stream, text])
+    })
+    observer.onStderr(Buffer.from(" FAIL  test/NativeSandbox.test.ts > private title\n"))
+    observer.onStderr(Buffer.from(" FAIL  test/private-value.test.ts > redacted\n"))
+    for (
+      const frame of [
+        "test/private-value.test.ts:1:1",
+        "/tmp/test/NativeSandbox.test.ts:1:1",
+        "test/unrelated.test.ts:1:1",
+        "test/NativeSandbox.test.ts:1:1 extra data",
+        "test/NativeSandbox.test.ts:1:0",
+        "test/NativeSandbox.test.ts:123456789:2"
+      ]
+    ) {
+      observer.onStderr(Buffer.from(" ❯ " + frame + "\n"))
+    }
+    const frame = Buffer.from(" ❯ \u001b[33mtest/NativeSandbox.test.ts:252:45\u001b[0m\n")
+    for (const byte of frame) observer.onStderr(Buffer.from([byte]))
+    observer.onStderr(Buffer.from(" ❯ test/NativeSandbox.test.ts:260:3\n"))
+    observer.onStdout(Buffer.from(" ❯ test/NativeSandbox.test.ts:4:1\n"))
+    observer.onStdout(Buffer.from(" FAIL  tests\\other.spec.vibe > title\n ❯ tests\\other.spec.vibe:8:2\nend\n"))
+    observer.close()
+    expect(lines.filter(([, line]) => line.includes("test frame"))).toEqual([
+      ["stdout", "… first omitted test frame: tests/other.spec.vibe:8:2\n"],
+      ["stderr", "… first omitted test frame: test/NativeSandbox.test.ts:252:45\n"]
+    ])
+    expect(lines.flat().join("")).not.toMatch(/private|extra data|unrelated/)
+    expect(FailedTestFiles.fromAttempt(lines)).toBe("tests/other.spec.vibe, test/NativeSandbox.test.ts")
+    expect(lines.at(-1)).toEqual(["stdout", "end\n"])
+  })
+
+  it("keeps the failure list and tail if a test frame cannot be written", () => {
+    const lines: Array<string> = []
+    const observer = OutputStream.make({
+      maximumLines: 0,
+      lastLines: 1,
+      write: (_, line) => {
+        if (line.includes("test frame")) throw new Error("closed")
+        lines.push(line)
+      }
+    })
+    observer.onStdout(Buffer.from(" FAIL  test/file.test.ts\n ❯ test/file.test.ts:17:6\nlast\n"))
+    observer.close()
+    expect(lines).toContain("… failed test files in omitted output: test/file.test.ts\n")
+    expect(lines.at(-1)).toBe("last\n")
+  })
+
   it("limits discarded attempts to distinct relative test paths from the head, omitted middle and tail", () => {
     const lines: Array<readonly ["stdout" | "stderr", string]> = []
     const observer = OutputStream.make({
