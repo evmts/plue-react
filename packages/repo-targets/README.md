@@ -25,7 +25,9 @@ Root development dependencies make this package available to repository declarat
 
 The default globs name VibeLang `.vibe` files beside `.ts` ones, `src/**/*.{ts,vibe}`, `test/**/*.test.{ts,vibe}`, and `test/**/*.{ts,vibe}`, so every target reads a package's `.vibe` modules and `test` is keyed on them. `check` runs `vibelang`, which checks TypeScript and VibeLang together. The package's `vitest.config.ts` runs the `vibelang-vite` plugin, which compiles the `.vibe` files the suite loads.
 
-`BuildAndCheckTypeScriptPackage` accepts `testData: readonly string[]` for package-relative fixture globs, for example `testData: ["test/fixtures/*.mjs", "test/fixtures/*.cjs"]`. These files join the test target inputs so fixture edits invalidate cached test results. The default is empty.
+Use `testData` for inputs a suite reads alongside its source files. Strings are globs such as `"test/fixtures/*.mjs"`. Use `Smithers.file("//docs/shared.md")` for an exact file and `Smithers.pnpmWorkspace("//pnpm-workspace.yaml")` when a test reads workspace membership and manifests. Changes to those inputs invalidate the test result. Leave out `testData` for suites with no extra files.
+
+Use `testDeps` for prerequisites specific to the tests. A package-owned `testProgram` receives these dependencies just like the Vitest and Bun runners. The package library and type check keep their own inputs.
 
 `pnpm --filter @smthrs/repo-targets test` enforces 100% V8 coverage across `src/**`. Both required CI package selections reach its declared Vitest target, `//packages/repo-targets:test`. The suite checks the actual CLI discovery result and the target's runner configuration, so a declared test script alone cannot satisfy that contract.
 

@@ -20,7 +20,8 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildA
   buildExtraDirs: ["vendor"],
   // Scanners copy entire legacy projects, including hidden workflow trees.
   // Docs and the facade generator are exercised directly by the suite.
-  testData: ["README.md", "docs/**/*.md", "scripts/generate-facade-exports.mjs", "test/fixtures/**"],
+  testTools: [Smithers.Host.bin("git"), Smithers.Host.bin("jj")],
+  testData: ["package.json", "README.md", "docs/**/*.md", "scripts/generate-facade-exports.mjs", "test/fixtures/**"],
   reads: [...Object.values(workspaceSources)],
   sources: Input.glob("{src,examples}/**/*.ts"),
   // The shared builder declares the private Effect adapter validator as an

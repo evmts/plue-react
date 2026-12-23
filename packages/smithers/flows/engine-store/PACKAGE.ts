@@ -17,6 +17,17 @@ import * as Input from "@smthrs/targets/Input"
 const cwd = "packages/smithers/flows/engine-store"
 const workspaceSources = WorkspaceSources({ cwd })
 
+// MatrixEnvironment loads this declaration and its build libraries in a
+// child process. Only the matrix needs their additional source groups.
+const probeSources = {
+  "sources-packages-repo-targets": Smithers.Filegroup({ cwd: "packages/repo-targets", srcs: [Input.glob("src/**")] }),
+  ...Object.fromEntries(
+    Object.entries(WorkspaceSources({ cwd: "packages/repo-targets" })).filter(([name]) =>
+      name !== "sources-packages-smithers-flows-engine-store" && !(name in workspaceSources)
+    )
+  )
+}
+
 // Declared env appears in plans, so an external connection must carry no
 // password or libpq credential/config-file indirection. The stock matrix's
 // private disposable-server password stays inside its existing runner.
@@ -50,7 +61,17 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildA
   testProgram: Smithers.file("//packages/smithers/flows/database/scripts/test-matrix.mjs"),
   // Docs scans scripts, Artifacts builds and loads both module formats, and
   // MatrixEnvironment imports this declaration inside the confined runner.
-  testData: ["test/fixtures/**/*.{mjs,cjs}", "scripts/**/*.{ts,mjs}", "PACKAGE.ts", "README.md", "docs/**/*.md"],
+  testDeps: Object.values(probeSources),
+  testData: [
+    "test/fixtures/**/*.{mjs,cjs}",
+    "scripts/**/*.{ts,mjs}",
+    "PACKAGE.ts",
+    "README.md",
+    "docs/**/*.md",
+    Smithers.file("//packages/repo-targets/contracts/check-test-pins.mjs"),
+    Smithers.file("//packages/repo-targets/scripts/workspace-packages.mjs"),
+    Smithers.pnpmWorkspace("//pnpm-workspace.yaml")
+  ],
   testEnv: postgresEnvironment,
   // One process runs the SQLite and PostgreSQL suites in sequence, then
   // merges coverage. The single-suite deadline can cut off PostgreSQL.
@@ -335,6 +356,7 @@ export const Package = Smithers.Package({
     lint,
     test,
     ...securityReview,
-    ...workspaceSources
+    ...workspaceSources,
+    ...probeSources
   }
 })

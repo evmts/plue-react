@@ -44,8 +44,8 @@ export interface TestPartOptions {
   readonly tests?: Input.Glob | ReadonlyArray<Input.Declared> | undefined
   /** Narrowed test-tree sources/helpers read by this part; defaults to package-level `testSources`. */
   readonly testSources?: Input.Glob | ReadonlyArray<Input.Declared> | undefined
-  /** Package-relative globs or exact files read by this part; defaults to package-level `testData`. */
-  readonly testData?: ReadonlyArray<string | Input.File> | undefined
+  /** Globs, files or workspace manifests read by this part; defaults to package-level `testData`. */
+  readonly testData?: ReadonlyArray<string | Input.File | Input.PnpmWorkspace> | undefined
   /** Additional declared sources for this part beyond package `sources`. */
   readonly extraSources?: ReadonlyArray<Input.Declared> | undefined
   /** Workspace file-group reads override for this part; defaults to package-level `reads`. */
@@ -133,8 +133,8 @@ export interface Options {
    * @default test/**\/*.{ts,vibe}
    */
   readonly testSources?: Input.Glob | undefined
-  /** Package-relative globs or exact files read by tests, included in the test cache inputs. */
-  readonly testData?: ReadonlyArray<string | Input.File> | undefined
+  /** Globs, files or workspace manifests read by tests, included in the test cache inputs. */
+  readonly testData?: ReadonlyArray<string | Input.File | Input.PnpmWorkspace> | undefined
   readonly tsconfig?: Input.File | undefined
   readonly testTsconfig?: Input.File | undefined
   readonly vitestConfig?: Input.File | null | undefined
@@ -426,7 +426,7 @@ const buildPackage = (options: Options, deps: ReadonlyArray<Target.AnyTarget>): 
     Input.file("//packages/repo-targets/test-utils/vitest-root-temp.mjs"),
     Input.file("//packages/repo-targets/test-utils/effect-property.d.mts")
   ]
-  const testInput = (data: string | Input.File) => typeof data === "string" ? Input.glob(data) : data
+  const testInput = (data: string | Input.File | Input.PnpmWorkspace) => typeof data === "string" ? Input.glob(data) : data
   const suiteReads = [
     testSources,
     ...sharedVitestSupport,
@@ -495,7 +495,7 @@ const buildPackage = (options: Options, deps: ReadonlyArray<Target.AnyTarget>): 
       ...(options.testHosts === undefined ? {} : { hosts: options.testHosts }),
       timeout: `${options.testTimeoutMs ?? 1_200_000}ms`,
       cwd
-    }).provide(lib, ...deps, ...reads)
+    }).provide(lib, ...deps, ...reads, ...(options.testDeps ?? []))
   const bunTest = BunSuite({
     cwd,
     sources,

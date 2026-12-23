@@ -16,12 +16,31 @@ import { suppliedEnv } from "./packages/repo-targets/contracts/check-test-pins.m
 import { readFileSync } from "node:fs"
 import { inspect } from "node:util"
 const cwd = "packages/smithers/flows/engine-store"
+const workspaceSources = WorkspaceSources({ cwd })
+const probeSources = {
+  "sources-packages-repo-targets": Smithers.Filegroup({ cwd: "packages/repo-targets", srcs: [Input.glob("src/**")] }),
+  ...Object.fromEntries(
+    Object.entries(WorkspaceSources({ cwd: "packages/repo-targets" })).filter(([name]) =>
+      name !== "sources-packages-smithers-flows-engine-store" && !(name in workspaceSources)
+    )
+  )
+}
 const old = BuildAndCheckTypeScriptPackage({
   testProgram: Smithers.file("//packages/smithers/flows/database/scripts/test-matrix.mjs"),
-  testData: ["test/fixtures/**/*.{mjs,cjs}", "scripts/**/*.{ts,mjs}", "PACKAGE.ts", "README.md", "docs/**/*.md"],
+  testDeps: Object.values(probeSources),
+  testData: [
+    "test/fixtures/**/*.{mjs,cjs}",
+    "scripts/**/*.{ts,mjs}",
+    "PACKAGE.ts",
+    "README.md",
+    "docs/**/*.md",
+    Smithers.file("//packages/repo-targets/contracts/check-test-pins.mjs"),
+    Smithers.file("//packages/repo-targets/scripts/workspace-packages.mjs"),
+    Smithers.pnpmWorkspace("//pnpm-workspace.yaml")
+  ],
   // The target runs both backend suites and their coverage merge under one deadline.
   testTimeoutMs: 2_400_000,
-  reads: Object.values(WorkspaceSources({ cwd })),
+  reads: Object.values(workspaceSources),
   sources: Input.glob("{src,examples}/**/*.{ts,vibe}"),
   examples: [{
     page: Input.file("docs/quickstart.md"),

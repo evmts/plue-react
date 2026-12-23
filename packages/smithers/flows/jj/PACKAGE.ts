@@ -12,7 +12,8 @@ const workspaceSources = WorkspaceSources({ cwd })
 
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
   // The conformance suite loads the committed wasm build.
-  testData: ["wasm/**"],
+  testData: ["wasm/**", "docs/quickstart.md", Smithers.file("//packages/testing/src/ProcessTable.ts")],
+  testTools: [Smithers.Host.bin("jj")],
   reads: Object.values(workspaceSources),
   cwd,
   sources: Smithers.glob("{src,examples}/**/*.{ts,vibe}"),

@@ -25,7 +25,13 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildA
   }],
   // The example projects examples 16 and 24 discover flows in read their
   // markdown descriptors off disk at run time.
-  testData: ["examples/**/*.mdx", "docs/**/*.md"]
+  testData: [
+    "examples/**/*.mdx",
+    "docs/**/*.md",
+    // The barrel test derives the public namespace from each package's group.
+    Smithers.file("//packages/repo-targets/conformance/readWorkspaceInventory.ts"),
+    Smithers.pnpmWorkspace("//pnpm-workspace.yaml")
+  ]
 })
 
 const importRules = ImportRules({

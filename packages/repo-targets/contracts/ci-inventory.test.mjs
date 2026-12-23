@@ -242,6 +242,15 @@ test("confined suites declare the fixtures, manifests and documentation their ca
   // These paths were denied in Linux CI, forcing a second run without a reusable result.
   const index = await packageIndex()
   const targets = new Map(index.targets().map(({ label, target }) => [label, target]))
+  for (const name of ["flows", "flows/engine-store"]) {
+    const suite = Target.metadata(targets.get(`//packages/smithers/${name}:test`))
+    assert.ok(suite.inputs.some(input => input._tag === "PnpmWorkspace" && input.path === "//pnpm-workspace.yaml"),
+      `${name} reads workspace manifests`)
+  }
+  for (const [name, ...tools] of [["flows/jj", "jj"], ["migrate", "git", "jj"]]) {
+    const suite = Target.metadata(targets.get(`//packages/smithers/${name}:test`))
+    for (const tool of tools) assert.ok(suite.attrs.tools?.some(bin => bin.name === tool), `${name} starts ${tool}`)
+  }
   const harness = Target.metadata(targets.get("//packages/smithers/agent/harness:test"))
   assert.ok(harness.attrs.tools?.some(tool => tool.name === "jj"), "calibration starts jj in a real repository")
   for (const [name, ...files] of [
@@ -263,6 +272,14 @@ test("confined suites declare the fixtures, manifests and documentation their ca
     [
       "smithers/flows/sandbox:test", "docs/limits.md", "eslint.config.js", "//eslint.invariants.js",
       "//eslint.jsdoc.js", "test/fixtures/retained-job-child.mjs", "//packages/testing/src/ProcessTable.ts"
+    ],
+    ["smithers/migrate:test", "package.json"],
+    ["smithers/flows:test", "//packages/repo-targets/conformance/readWorkspaceInventory.ts"],
+    ["smithers/flows/jj:test", "docs/quickstart.md", "//packages/testing/src/ProcessTable.ts"],
+    [
+      "smithers/flows/engine-store:test", "//packages/repo-targets/contracts/check-test-pins.mjs",
+      "//packages/repo-targets/scripts/workspace-packages.mjs", "//packages/smithers/build/targets/test-support/plan.ts",
+      "//packages/repo-targets/src/BuildAndCheckTypeScriptPackage.ts"
     ],
     ["smithers/flows/run-store:test", "test/fixtures/artifact-esm.mjs", "test/fixtures/artifact-cjs.cjs"],
     ["smithers/agent/registry:test", "docs/api.md"],

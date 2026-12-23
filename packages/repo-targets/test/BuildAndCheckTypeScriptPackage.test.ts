@@ -843,6 +843,25 @@ describe("BuildAndCheckTypeScriptPackage declaration failures", () => {
   })
 })
 
+it("keeps workspace membership and test prerequisites local to the matrix", () => {
+  const workspace = Input.pnpmWorkspace("//pnpm-workspace.yaml")
+  const group = Filegroup.Filegroup({ srcs: [Input.glob("src/**")], cwd: "packages/other" })
+  const targets = BuildAndCheckTypeScriptPackage({
+    packageManager,
+    cwd: "packages/example",
+    testProgram: Input.file("test-matrix.mjs"),
+    testData: [workspace],
+    testDeps: [group]
+  })
+  expect(Target.metadata(targets.test).dependencies).toEqual([targets.lib, group])
+  expect(attrsOf<NodeTest.Attrs>(targets.test).srcs).toContainEqual(workspace)
+  expect(attrsOf<Vitest.Attrs>(targets.bunTest).sources).toContainEqual(workspace)
+  for (const target of [targets.lib, targets.check, targets.lint]) {
+    expect(Target.metadata(target).dependencies).not.toContain(group)
+    expect(Target.metadata(target).inputs).not.toContainEqual(workspace)
+  }
+})
+
 it("runs a package-owned test matrix with the same source and dependency boundary", () => {
   const targets = BuildAndCheckTypeScriptPackage({
     packageManager,
