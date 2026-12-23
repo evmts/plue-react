@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-654 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+657 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -262,6 +262,8 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **targets:** run independent TUI test files in isolated Bun workers ([0498808406](https://github.com/smithersai/smithers/commit/0498808406bfb1cdeb030a019a5f9b0c8a41a0c8))
+- **tui:** handle help and invalid arguments before loading the agent ([b16557122f](https://github.com/smithersai/smithers/commit/b16557122f081a8e072c233b6d634fd0b71ec678))
 - **targets:** reuse compiled pinned plugins across dprint checks ([14ce1d1f7b](https://github.com/smithersai/smithers/commit/14ce1d1f7b36886d6bd8b8aff6ecaf6fc4ad0d4a))
 - **build-cli:** refill download slots while verified cache writes sync ([a29199039e](https://github.com/smithersai/smithers/commit/a29199039e12476ab2c3018e62146408abcf62a7))
 - **release:** check the API declarations built by the package graph ([ffb0003ff1](https://github.com/smithersai/smithers/commit/ffb0003ff1725b7cab67cf2d74adbe52978ab3a7))
@@ -369,6 +371,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(tui):** compress recorded delays in the print approval check ([1f08c5c435](https://github.com/smithersai/smithers/commit/1f08c5c435a12334cf7d9fa2d3f4aafdb9e73257))
 - **test(smithers):** wait for the terminal child PID before testing cancellation ([e09ecd5ad3](https://github.com/smithersai/smithers/commit/e09ecd5ad3e2ee9d9aff9cdc33c94760c2410860))
 - **test(build-cli):** verify Linux receipt success and explicit permission refusals ([ba40451a51](https://github.com/smithersai/smithers/commit/ba40451a51fb669eacac5ecac509ab66759a2012))
 - **test(code-storage):** measure growth in batches on coarse CPU clocks ([9c6c8c6371](https://github.com/smithersai/smithers/commit/9c6c8c6371f58df30de7ef490236ee3aaab6e3cd))
