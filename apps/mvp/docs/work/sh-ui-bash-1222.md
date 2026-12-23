@@ -1,7 +1,7 @@
 ---
 title: Smithers website and workflow editor UI bug bash
 owner: Codex UI bash 1222
-status: done
+status: blocked
 updated: 2026-12-22
 area: sh
 links: [../../../sh/e2e/sh.spec.ts, ../../../patterns-site/Flows-guide.md, ../features/patterns-studio.md]
@@ -55,3 +55,22 @@ host, Node test runner and Playwright. No new library or deployment change.
   fallback and pattern search order failed there and passed locally on main.
   The deployed creator still forced dark mode at the last check. No Flows
   deployment was performed in this session.
+
+## Deployment follow-up
+
+During preflight the browser sometimes blurred a focused block before the
+viewport change event reached the editor. In 10 of 36 Chromium runs the
+phone layout lost the selected search result. Preserve the focused control
+through the layout change, then let the existing sheet handler take over.
+
+The corrected layout kept focus through 36 of 36 resizes in Chromium and
+36 of 36 in WebKit. The build and 203 targeted tests passed with no skips.
+On both engines, at 1360px and 390px, the local creator followed light,
+dark and light again while open. In the same check before deployment, the
+public creator stayed dark across all four browser and viewport combinations.
+
+The fixes are on main through `4660f2819ca0`. Publishing is blocked.
+Cloudflare rejected the configured deployment token, the existing Wrangler
+session could not refresh and the device approval expired. No Worker was
+changed. Deploy the Flows site with Alchemy after sign-in and rerun the
+public browser checks.
