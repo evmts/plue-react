@@ -101,6 +101,11 @@ matches a relative test path already listed as failing on that stream.
 Open that line and column at the tested commit to start investigating.
 The hint omits test titles, assertion messages and absolute paths.
 
+When the recorder build needs to download Zig, it tries the pinned archive
+up to three times on transient network errors or HTTP 408, 502, 503 and 504.
+A checksum mismatch rejects the archive immediately, before extraction.
+The next build can reuse the verified installation.
+
 Execution tests start real child CLIs and create temporary
 repositories outside this checkout, so cold process startup is part of their
 wall-clock cost. Linux execution fixtures also require `bubblewrap` on PATH.

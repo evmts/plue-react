@@ -13,6 +13,7 @@ import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { basename, dirname, join } from "node:path"
+import { setTimeout as delay } from "node:timers/promises"
 
 const [url, expected, directory] = process.argv.slice(2)
 if (directory === undefined) {
@@ -23,9 +24,31 @@ const fail = (line) => {
   console.error(line)
   process.exit(1)
 }
-const response = await fetch(url).catch((error) => fail(`${url}: ${error.cause?.message ?? error.message}`))
-if (!response.ok) fail(`${url} answered ${response.status}`)
-const bytes = Buffer.from(await response.arrayBuffer())
+// Only retry temporary failures of the archive GET. Keep verification and extraction outside the loop.
+const transient = new Set([
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_HEADERS_TIMEOUT",
+  "UND_ERR_BODY_TIMEOUT",
+  "UND_ERR_SOCKET",
+  "ECONNRESET",
+  "ETIMEDOUT",
+  "EAI_AGAIN"
+])
+const download = async () => {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const response = await fetch(url)
+      if (response.ok) return Buffer.from(await response.arrayBuffer())
+      if (attempt === 3 || ![408, 502, 503, 504].includes(response.status)) fail(`${url} answered ${response.status}`)
+      await response.body?.cancel()
+    } catch (error) {
+      const cause = error.cause ?? error
+      if (attempt === 3 || !transient.has(cause.code)) fail(`${url}: ${cause.message}`)
+    }
+    await delay(250 * attempt)
+  }
+}
+const bytes = await download()
 const actual = createHash("sha256").update(bytes).digest("hex")
 if (actual !== expected) fail(`${url} has sha256 ${actual}, not the ${expected} zig publishes for it`)
 mkdirSync(dirname(directory), { recursive: true })

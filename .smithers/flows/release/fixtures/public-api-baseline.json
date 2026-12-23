@@ -1439,7 +1439,7 @@
         "internal/DigestIndexFile.d.ts": "4ac32a48e108016cb67d903b91867ba536b510c0e68833a50da3d5ada2828b2f",
         "internal/DprintPlugins.d.ts": "77a3aebb5c5950e9eb778d87354e0fd3ea770f9510369d4475c1040606ff1682",
         "internal/EnvironmentReads.d.ts": "af9db9a7125b6f03768422aef1ef1fdc504de47671e0615ca0f13cdaca5f3761",
-        "internal/FailedTestFiles.d.ts": "6156a12227693b80cbd771708e56d1b5d02556f22b0d668bebf84d7b8ce93aa9",
+        "internal/FailedTestFiles.d.ts": "b344eb035f10c8103baba8d2667348be0c6de2f3288cd0d0f10e42721c82fca7",
         "internal/FilePublicationHost.d.ts": "9c093a83c60ad3d81b07e129db831d739a841b3e1e9519d374af602c4bb81287",
         "internal/Fs.d.ts": "2912c18a31651448999873b9b1fe6994709ef9c78b1cc0718e69ed5560a4b6d0",
         "internal/FullDisk.d.ts": "a72ff61da1011d2658d662a11ccdadd2bf61f27dec2ee5e61e551445d69e2dcb",

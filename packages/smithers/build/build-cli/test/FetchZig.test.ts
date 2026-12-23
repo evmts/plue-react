@@ -46,10 +46,17 @@ const sha256 = (bytes: Buffer): string => createHash("sha256").update(bytes).dig
 // The server runs in a process of its own: `findZig` waits for the fetch as a build does, and blocks this one.
 const server = `
 const fs = require("node:fs")
-const [file, status, log] = process.argv.slice(1)
+const [file, reply, log] = process.argv.slice(1)
+let first = true
 const bytes = fs.readFileSync(file)
 require("node:http").createServer((request, response) => {
   fs.appendFileSync(log, request.url + "\\n")
+  if (first && reply === "disconnect") {
+    first = false
+    request.socket.destroy()
+    return
+  }
+  const status = reply === "disconnect" ? "200" : reply
   if (request.url !== "/0.17.1/${name}.tar.xz" || status !== "200") {
     response.writeHead(status === "200" ? 404 : Number(status)).end()
     return
@@ -61,7 +68,7 @@ require("node:http").createServer((request, response) => {
 /** Serves `bytes` at zig's path for the archive, or `status`; counts the requests. */
 const serve = async (
   bytes: Buffer,
-  status = 200
+  status: number | "disconnect" = 200
 ): Promise<{ readonly url: string; readonly requests: () => number }> => {
   const directory = temporary()
   const file = Path.join(directory, "archive")
@@ -104,6 +111,23 @@ describe("findZig", () => {
     expect(NodeFs.readdirSync(cache)).toEqual([name])
   })
 
+  it("restarts a disconnected download and caches only the verified archive", async () => {
+    const bytes = archive("0.17.1")
+    const server = await serve(bytes, "disconnect")
+    const cache = temporary()
+    const found = findZig({
+      named: undefined,
+      onPath: missing(),
+      host: "linux-x64",
+      cache,
+      downloads: server.url,
+      archives: { "linux-x64": [name, sha256(bytes)] as const }
+    })
+    expect(found).toEqual({ zig: Path.join(cache, name, "zig") })
+    expect(server.requests()).toBe(2)
+    expect(NodeFs.readdirSync(cache)).toEqual([name])
+  })
+
   it("runs nothing from an archive whose sum is not zig's, and keeps nothing of it", async () => {
     const bytes = archive("0.17.1")
     const server = await serve(bytes)
@@ -122,11 +146,12 @@ describe("findZig", () => {
         sha256(bytes)
       }, not the ${published} zig publishes for it`
     })
+    expect(server.requests()).toBe(1)
     expect(NodeFs.readdirSync(cache)).toEqual([])
   })
 
-  it("says what the server answered when the archive cannot be fetched", async () => {
-    const server = await serve(Buffer.alloc(0), 503)
+  it.each([[503, 3], [404, 1]] as const)("reports HTTP %i after %i requests", async (status, attempts) => {
+    const server = await serve(Buffer.alloc(0), status)
     const found = findZig({
       named: undefined,
       onPath: missing(),
@@ -136,8 +161,10 @@ describe("findZig", () => {
       archives: { "linux-x64": [name, "0".repeat(64)] as const }
     })
     expect(found).toEqual({
-      problem: `zig 0.17.1 is not installed, and fetching it failed: ${server.url}/0.17.1/${name}.tar.xz answered 503`
+      problem:
+        `zig 0.17.1 is not installed, and fetching it failed: ${server.url}/0.17.1/${name}.tar.xz answered ${status}`
     })
+    expect(server.requests()).toBe(attempts)
   })
 
   it("says so when nothing listens where the archive is fetched from", () => {
