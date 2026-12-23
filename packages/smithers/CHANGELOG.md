@@ -4,6 +4,9 @@
 
 ### Added
 
+- Hosts can supply an optional `planIndex` to reuse package declarations for
+  read-only plans from the same checkout. Refresh the index after edits.
+
 - Add estimation subsystem with Estimate, EstimateMonitor, SideQuestion namespaces and CLI estimate reporting command.
 
 - `smthrs runs why <run-id>` diagnoses why a run rebuilt, what changed, where

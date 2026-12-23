@@ -666,7 +666,10 @@ export function packageManagerTool(search: string | undefined, command: "npm" | 
  * @category resolution
  * @since 1.0.0
  */
-export const replayRootFor = (platform: NodeJS.Platform, root = socketRoot) =>
+export const replayRootFor = (
+  platform: NodeJS.Platform,
+  root = socketRoot
+): { directory: string; prefix: string } | { directory?: never; prefix: string } =>
   platform === "darwin" ? root : { prefix: "smithers-ci-replay-" }
 
 /**

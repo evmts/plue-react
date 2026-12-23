@@ -170,8 +170,10 @@ export function workspaceResults(
         if (!duration(start)) return undefined
         started++
         const totalMs = start + plan
-        if (!longestSetup || totalMs > longestSetup.totalMs ||
-          (totalMs === longestSetup.totalMs && index < longestSetup.shard)) {
+        if (
+          !longestSetup || totalMs > longestSetup.totalMs ||
+          (totalMs === longestSetup.totalMs && index < longestSetup.shard)
+        ) {
           longestSetup = { shard: index, startMs: start, planMs: plan, totalMs }
         }
       }
@@ -251,12 +253,14 @@ export function workspaceResults(
     ] :
     []
   const seconds = (ms: number) => ms === 0 ? "0s" : ms < 100 ? "<0.1s" : (ms / 1000).toFixed(1) + "s"
-  const preparation = started === seen.size && longestSetup ? {
-    ...longestSetup,
-    detail: "Longest startup and planning · shard " + longestSetup.shard + " · " +
-      seconds(longestSetup.totalMs) + " total · " + seconds(longestSetup.startMs) + " startup · " +
-      seconds(longestSetup.planMs) + " planning"
-  } : undefined
+  const preparation = started === seen.size && longestSetup ?
+    {
+      ...longestSetup,
+      detail: "Longest startup and planning · shard " + longestSetup.shard + " · " +
+        seconds(longestSetup.totalMs) + " total · " + seconds(longestSetup.startMs) + " startup · " +
+        seconds(longestSetup.planMs) + " planning"
+    } :
+    undefined
   const timeDetail = shares.length ? "Summed target time · " + shares.join(", ") : undefined
   return {
     ...totals,

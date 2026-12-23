@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `RuntimeConfig.planIndex` lets callers share a package index across a batch
+  of read-only plans. Execution still reads the checkout.
+
 - Whole-workspace checks now wait in the scheduler while ordinary targets run
   in parallel. The scheduler accepts additional barriers through
   `ScheduleOptions.exclusiveLabels`. The execution lock and wildcard selection
