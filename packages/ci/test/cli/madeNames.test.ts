@@ -22,7 +22,7 @@ import { afterAll, describe, expect, it } from "vitest"
 import type { ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { compiledCode } from "../../src/generate/Render.ts"
 import { probe } from "../../src/replay/Jail.ts"
-import { bin, commit, git, head, observes, remove, spawnWith } from "./repo.ts"
+import { bin, commit, git, head, observes, remove, reusingCompiledCode, spawnWith } from "./repo.ts"
 
 const made: Array<string> = []
 afterAll(() => made.forEach(remove))
@@ -127,7 +127,11 @@ describe.skipIf(recorders.length === 0)("a job that makes a name where its commi
 
     it(`fails in the CI \`apply\` writes, on a runner that restored the run before, with ${recorder}`, async () => {
       const { base, source } = repository(`made-names-applied-${recorder}`)
-      const applied = spawnSync(process.execPath, [bin, "apply"], { cwd: source, encoding: "utf8" })
+      const applied = spawnSync(process.execPath, [bin, "apply"], {
+        cwd: source,
+        encoding: "utf8",
+        env: reusingCompiledCode(process.env)
+      })
       expect(applied.status, applied.stderr).toBe(0)
       commit(source, "apply")
       const before = head(source)
@@ -153,7 +157,7 @@ describe.skipIf(recorders.length === 0)("a job that makes a name where its commi
             cwd: checkout,
             encoding: "utf8",
             maxBuffer: 64 * 1024 * 1024,
-            env: {
+            env: reusingCompiledCode({
               ...process.env,
               HOME: home,
               CI: "true",
@@ -171,7 +175,7 @@ describe.skipIf(recorders.length === 0)("a job that makes a name where its commi
               NODE_COMPILE_CACHE: join(state, compiledCode),
               SMTHRS_OBSERVE_WITH: recorder,
               ...(mounts ? { SMTHRS_MACHINE_OWN_TMP: "required" } : {})
-            }
+            })
           }
         )
         const record = JSON.parse(readFileSync(results, "utf8")) as {

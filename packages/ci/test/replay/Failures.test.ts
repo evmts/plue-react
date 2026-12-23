@@ -346,9 +346,18 @@ describe("a replay that cannot run", () => {
             return { ...file, content }
           })
         })
-      await replay(root, { files })
+      const said: Array<string> = []
+      const progress = Layer.succeed(Progress, { say: (line) => Effect.sync(() => void said.push(line)) })
+      const host = Layer.merge(options, progress) as never
+      // `apply` generates these files and runs no job. With no commit to count, a replay does the same: it reads the
+      // newest commit's CI from its own copy and generates from it, and starts neither the baseline nor `smthrs`.
+      const setup = await replay(root, { files }, { commits: 0 }, host)
+      expect(setup.commits).toEqual([])
+      expect(said.filter((line) => /^\d+\/\d+ /.test(line))).toEqual([])
+      const written = content
+      expect(written).toContain(generatedMark)
       mkdirSync(join(root, ".smithers"))
-      writeFileSync(join(root, workspacePath), state === "different" ? `${content}\n// old version\n` : content)
+      writeFileSync(join(root, workspacePath), state === "different" ? `${written}\n// old version\n` : written)
       if (state === "obsolete") {
         mkdirSync(join(root, ".smithers", "ci"))
         writeFileSync(
@@ -360,9 +369,11 @@ describe("a replay that cannot run", () => {
       execFileSync("git", ["-c", "user.name=Replay", "-c", "user.email=replay@example.com", "commit", "-qm", "apply"], {
         cwd: root
       })
-      const said: Array<string> = []
-      const progress = Layer.succeed(Progress, { say: (line) => Effect.sync(() => void said.push(line)) })
-      const report = await replay(root, { files }, { applied: true }, Layer.merge(options, progress) as never)
+      said.length = 0
+      content = ""
+      const report = await replay(root, { files }, { applied: true }, host)
+      // The full replay generated the very text the setup committed.
+      expect(content).toBe(written)
       expect(report.mismatches).toBe(0)
       if (state === "identical") expect(report.appliedMs).toBeUndefined()
       else expect(report.appliedMs).toBeGreaterThan(0)

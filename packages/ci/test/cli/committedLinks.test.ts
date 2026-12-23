@@ -33,7 +33,7 @@ import { afterAll, describe, expect, it } from "vitest"
 import type { ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { compiledCode } from "../../src/generate/Render.ts"
 import { probe } from "../../src/replay/Jail.ts"
-import { bin, commit, git, head, observes, remove, spawnWith } from "./repo.ts"
+import { bin, commit, git, head, observes, remove, reusingCompiledCode, spawnWith } from "./repo.ts"
 
 const made: Array<string> = []
 afterAll(() => made.forEach(remove))
@@ -178,7 +178,11 @@ describe.skipIf(recorders.length === 0)("a repository that commits links, some l
       const run = (subject: string, attempt: number) => {
         // The files apply writes, at the commit, then a fresh clone at the same path and an empty home.
         git(source, "checkout", "--quiet", "-B", "main", subjects.get(subject)!)
-        const applied = spawnSync(process.execPath, [bin, "apply"], { cwd: source, encoding: "utf8" })
+        const applied = spawnSync(process.execPath, [bin, "apply"], {
+          cwd: source,
+          encoding: "utf8",
+          env: reusingCompiledCode(process.env)
+        })
         expect(applied.status, applied.stderr).toBe(0)
         commit(source, `apply at ${subject}`)
         const sha = head(source)
@@ -198,7 +202,7 @@ describe.skipIf(recorders.length === 0)("a repository that commits links, some l
             cwd: checkout,
             encoding: "utf8",
             maxBuffer: 64 * 1024 * 1024,
-            env: {
+            env: reusingCompiledCode({
               ...process.env,
               HOME: home,
               CI: "true",
@@ -216,7 +220,7 @@ describe.skipIf(recorders.length === 0)("a repository that commits links, some l
               NODE_COMPILE_CACHE: join(state, compiledCode),
               SMTHRS_OBSERVE_WITH: recorder,
               ...(mounts ? { SMTHRS_MACHINE_OWN_TMP: "required" } : {})
-            }
+            })
           }
         )
         const record = JSON.parse(readFileSync(results, "utf8")) as {

@@ -13,6 +13,7 @@ import { afterAll, describe, expect, it } from "vitest"
 import { exitCodes } from "../../src/contract/Command.vibe"
 import { ambientEnvironment } from "../../src/replay/Environment.ts"
 import { gitArguments } from "../../src/replay/Git.vibe"
+import { reusingCompiledCode } from "./repo.ts"
 
 const ciBin = fileURLToPath(new URL("../../bin/smithers-ci.mjs", import.meta.url))
 const smthrsBin = fileURLToPath(new URL("../../../smithers/bin/smithers.mjs", import.meta.url))
@@ -75,7 +76,7 @@ describe("Fresh Copy-Prompt onboarding journey E2E", () => {
     const stateDir = makeTemp("smithers-ci-onboard-state-")
     const markerDir = makeTemp("smithers-ci-onboard-markers-")
     const env: Record<string, string | undefined> = {
-      ...ambientEnvironment(),
+      ...reusingCompiledCode(ambientEnvironment()),
       HOME: home,
       XDG_STATE_HOME: join(home, "state"),
       XDG_CACHE_HOME: join(home, "cache")

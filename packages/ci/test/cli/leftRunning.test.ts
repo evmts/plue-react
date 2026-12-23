@@ -16,7 +16,7 @@ import { afterAll, describe, expect, it } from "vitest"
 import type { ReplayReport } from "../../src/contract/ReplayReport.vibe"
 import { compiledCode, notesPath, workspacePath } from "../../src/generate/Render.ts"
 import { probe } from "../../src/replay/Jail.ts"
-import { bin, commit, git, head, observes, remove, spawn } from "./repo.ts"
+import { bin, commit, git, head, observes, remove, reusingCompiledCode, spawn } from "./repo.ts"
 
 const made: Array<string> = []
 afterAll(() => made.forEach(remove))
@@ -193,7 +193,7 @@ describe.runIf(keeps)("a job whose step leaves a server running for the next ste
           cwd: checkout,
           encoding: "utf8",
           maxBuffer: 64 * 1024 * 1024,
-          env: {
+          env: reusingCompiledCode({
             ...process.env,
             HOME: home,
             CI: "true",
@@ -211,7 +211,7 @@ describe.runIf(keeps)("a job whose step leaves a server running for the next ste
             RUNNER_OS: "Linux",
             NODE_COMPILE_CACHE: join(state, compiledCode),
             SMTHRS_MACHINE_OWN_TMP: "required"
-          }
+          })
         }
       )
       const record = JSON.parse(readFileSync(results, "utf8")) as {
