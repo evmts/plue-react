@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-563 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+564 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -96,6 +96,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **ci:** recognize Windows module separators in Bun coverage ([93208ea20f](https://github.com/smithersai/smithers/commit/93208ea20f40a34d7e2563f332a98bcf76c4b4ce))
 - **ci:** type the catalog and mutation inputs used by workspace targets ([492df54a87](https://github.com/smithersai/smithers/commit/492df54a87870bbd9ce9ad8206c00fb9d8a31f4c))
 - **flows:** scroll the selected instruction into view when code editing begins ([afc483705b](https://github.com/smithersai/smithers/commit/afc483705b20f172da0d438736adbe1c9406e86b))
 - **flows:** clear validation and undo notices when they become stale ([466a74caf8](https://github.com/smithersai/smithers/commit/466a74caf8379768b125eda674e04f166aa568ea))
