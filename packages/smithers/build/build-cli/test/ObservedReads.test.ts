@@ -1638,7 +1638,21 @@ describe("measuring", () => {
     await Fs.symlink("file.txt", Path.join(root, "link"))
     const file = ObservedReads.measure(Path.join(root, "file.txt"))
     expect(file).toMatch(/^f:[0-9a-f]{64}$/)
-    expect(ObservedReads.measure(Path.join(root, "tool"))).toBe(`${file}:x`)
+    const tool = Path.join(root, "tool")
+    // Windows regular files have no POSIX execute bits. Check both modes on
+    // every host as well as the actual mode returned by the filesystem.
+    expect(ObservedReads.measure(tool)).toBe(process.platform === "win32" ? file : `${file}:x`)
+    for (const mode of [0o644, 0o744, 0o654, 0o645]) {
+      const io: ObservedReads.Io = {
+        ...ObservedReads.defaultIo,
+        lstat: (path) => {
+          const stats = ObservedReads.defaultIo.lstat(path)
+          stats.mode = (stats.mode & ~0o777) | mode
+          return stats
+        }
+      }
+      expect(ObservedReads.measure(tool, io)).toBe(mode === 0o644 ? file : `${file}:x`)
+    }
     expect(ObservedReads.measure(Path.join(root, "dir"))).toBe("d")
     expect(ObservedReads.measure(Path.join(root, "link"))).toBe("l:file.txt")
     expect(ObservedReads.measure(Path.join(root, "missing"))).toBe("-")
@@ -3573,7 +3587,7 @@ describe("what a run read that an earlier step wrote", () => {
       Path.join(root, "out/built.txt"),
       Path.join(root, "out/removed.txt"),
       Path.join(root, "src/a.txt")
-    ])
+    ].sort())
     expect(wrote.record.left).toBe(true)
     // A run whose every written path is gone again, or is the build's own, left nothing.
     const cleaned = observe([

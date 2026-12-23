@@ -203,10 +203,30 @@ it("does not overwrite a destination created while scaffold files are being writ
   expect(await Fs.readFile(join(root, "packages/created/peer"), "utf8")).toBe("kept")
 })
 it("refuses a FIFO included in a declared output tree", async () => {
-  const { execFile } = await import("node:child_process")
-  const { promisify } = await import("node:util")
-  await promisify(execFile)("mkfifo", [join(root, "out/pipe")])
-  await expect(ToolBuild.measureOutput(root, ".", "out")).rejects.toThrow(/not a file or a directory/)
+  // Windows mkfifo shims can leave an ordinary file. Supply FIFO metadata
+  // through the capture seam on all hosts, with a real directory listing.
+  const pipe = join(root, "out/pipe")
+  await Fs.writeFile(pipe, "")
+  const fifo: ToolBuild.CaptureIo = {
+    ...io,
+    lstat: async (path) => {
+      const stats = await Fs.lstat(path, { bigint: true })
+      // Node always answers false for isFIFO() on Windows, even with S_IFIFO.
+      return path === pipe
+        ? Object.assign(stats, { mode: 0o010600n, isFIFO: () => true, isFile: () => false })
+        : stats
+    }
+  }
+  expect((await fifo.lstat(pipe)).isFIFO()).toBe(true)
+  await expect(ToolBuild.measureOutput(root, ".", "out", { io: fifo })).rejects.toThrow(/not a file or a directory/)
+  if (process.platform !== "win32") {
+    const { execFile } = await import("node:child_process")
+    const { promisify } = await import("node:util")
+    await Fs.unlink(pipe)
+    await promisify(execFile)("mkfifo", [pipe])
+    expect((await Fs.lstat(pipe)).isFIFO()).toBe(true)
+    await expect(ToolBuild.measureOutput(root, ".", "out")).rejects.toThrow(/not a file or a directory/)
+  }
 })
 
 it("keeps unrelated parent entries while reclaiming scaffold temporaries", async () => {

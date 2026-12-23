@@ -103,10 +103,18 @@ it("reads a file whose other name another checkout replaced, leaving its link co
 
 it("rejects a file whose status changed with no link made or removed", async () => {
   const entry = await SafeFs.resolveFile(path, { root })
-  // Past the filesystem's coarse status-time tick, so the change is visible.
-  await new Promise((resolve) => setTimeout(resolve, 50))
-  await Fs.chmod(path, 0o600)
-  await expect(SafeFs.digestEntry(entry!, { root })).rejects.toThrow(/changed while it was being opened/)
+  // Supply a different admission ctime while keeping the actual file open,
+  // size, mtime and link count unchanged. A Windows chmod can be a no-op.
+  const stats = await Fs.lstat(path, { bigint: true })
+  expect(stats.nlink).toBe(1n)
+  stats.ctimeNs -= 1n
+  await expect(SafeFs.digestEntry({ ...entry!, stats }, { root })).rejects.toThrow(/changed while it was being opened/)
+  if (process.platform !== "win32") {
+    // Also exercise a real permission change past the filesystem's coarse tick.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    await Fs.chmod(path, 0o600)
+    await expect(SafeFs.digestEntry(entry!, { root })).rejects.toThrow(/changed while it was being opened/)
+  }
 })
 
 it("rejects a file changed between admission and descriptor open", async () => {

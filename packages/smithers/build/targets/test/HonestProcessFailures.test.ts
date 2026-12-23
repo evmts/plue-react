@@ -5,7 +5,7 @@ import * as Sink from "effect/Sink"
 import * as Stream from "effect/Stream"
 import * as Fs from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { delimiter, join } from "node:path"
 import { afterEach, beforeEach, expect, it } from "vitest"
 import * as Exec from "../src/Exec.ts"
 import { Process } from "../src/internal/Process.ts"
@@ -180,13 +180,23 @@ it("fails closed for an unsupported build sandbox mechanism on every host", asyn
 it("searches the complete PATH without treating empty entries or duplicate directories as executables", async () => {
   const executable = join(root, "tool")
   await Fs.writeFile(executable, "#!/bin/sh\nexit 0\n", { mode: 0o755 })
-  expect(Exec.findAllOnPath("tool", { PATH: ":" + root + ":" + root + ":" }, { platform: "linux" })).toEqual([
-    executable
-  ])
+  // A drive letter contains a colon. Use the same host delimiter as the
+  // search without PATHEXT, even when testing that search on Windows.
+  const search = ["", root, root, ""].join(delimiter)
+  expect(Exec.findAllOnPath("tool", { PATH: search }, { platform: "linux" })).toEqual([executable])
   expect(Exec.findAllOnPath("tool", {}, { platform: "linux" })).toEqual([])
-  await Fs.writeFile(join(root, "tool.EXE"), "not executable", { mode: 0o644 })
-  expect(Exec.findAllOnPath("tool", { PATH: root, PATHEXT: ".EXE" }, { platform: "win32" })).toEqual([])
-  await Fs.chmod(join(root, "tool.EXE"), 0o755)
+  const candidate = join(root, "tool.EXE")
+  const env = { PATH: root, PATHEXT: ".EXE" }
+  await Fs.mkdir(candidate)
+  expect(Exec.findAllOnPath("tool", env, { platform: "win32" })).toEqual([])
+  await Fs.rmdir(candidate)
+  await Fs.writeFile(candidate, "tool", { mode: 0o644 })
+  // X_OK on Windows checks existence. PATHEXT still has to match.
+  expect(Exec.findAllOnPath("tool", env, { platform: "win32" })).toEqual(
+    process.platform === "win32" ? [candidate] : []
+  )
+  await Fs.chmod(candidate, 0o755)
+  expect(Exec.findAllOnPath("tool", { ...env, PATHEXT: ".CMD" }, { platform: "win32" })).toEqual([])
   expect(Exec.findAllOnPath("tool", { PATH: root + ";" + root, PATHEXT: ".EXE" }, { platform: "win32" })).toEqual([
     join(root, "tool.EXE")
   ])
