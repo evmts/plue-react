@@ -44,10 +44,12 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-627 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+630 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **database:** retain the longest SQLite and Postgres test spans ([02e1ecf9fa](https://github.com/smithersai/smithers/commit/02e1ecf9fa5074b56eca25526b8be976ff7a135b))
+- **evidence:** compare workspace keys across verified CI attempts ([bfa43b599e](https://github.com/smithersai/smithers/commit/bfa43b599ef21660f3b5e656c12f6bf41e2a4b08))
 - **evidence:** show job waits and elapsed time even when CI fails ([6feb46cbbe](https://github.com/smithersai/smithers/commit/6feb46cbbe7573288133b85eb0f9ef98200fcb93))
 - **evidence:** count target executions that miss a strict time budget ([f1e22faf6a](https://github.com/smithersai/smithers/commit/f1e22faf6a307adc320cb897ca8f3b6746e49d9e))
 - **evidence:** show startup and planning from the slowest preparation on one shard ([56c7369657](https://github.com/smithersai/smithers/commit/56c736965718b3d9bd28580b99be5f990febe92c))
@@ -251,6 +253,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **cli:** share compiled modules with recovery test hosts before checkout teardown ([b85bcbe114](https://github.com/smithersai/smithers/commit/b85bcbe11458f8c2d09ab748b1223b3d5d2ba2c5))
 - **build-cli:** resolve fixed module lookups for incremental test selection ([644ad4d3dc](https://github.com/smithersai/smithers/commit/644ad4d3dce8ec835340f3974d54f08ff406a903))
 - **ci:** stop waiting for a replay marker when the CLI has already exited ([f9e688be89](https://github.com/smithersai/smithers/commit/f9e688be892d1010016f6c26151bffd694b20edc))
 - **ci:** reuse bounded Git fixture snapshots with independent worktrees and indexes ([b2b84a7042](https://github.com/smithersai/smithers/commit/b2b84a7042feb054aa3b10d66e3bec2210e29c21))
