@@ -122,3 +122,37 @@ test("resizing leaves focus outside the library alone", async t => {
   await page.locator(".cfw-request").fill("Review open issues")
   await stays(".cfw-request")
 })
+
+test("a focused search result remains usable when the library becomes a sheet", async t => {
+  const page = await open(t, desktop)
+  await page.locator('#inspector [data-action="deselect"]').click()
+  await page.locator("#find").fill("approval")
+  const result = page.locator("#palette button").first()
+  await result.focus()
+  await resize(page, phone)
+  assert.ok(await result.evaluate(el => el === document.activeElement))
+  const count = await page.locator("#world .node").count()
+  await page.keyboard.press("Enter")
+  assert.equal(await page.locator("#world .node").count(), count + 1)
+  assert.ok(await library(page).isHidden())
+  assert.ok(await inspector(page).isVisible())
+})
+
+test("resizing while editing code keeps focus and the unsaved selection", async t => {
+  const page = await open(t, desktop)
+  await page.locator("#more").click()
+  await page.locator('[data-action="code"]').click()
+  await page.locator('[data-source="edit"]').click()
+  const source = page.locator("#source textarea")
+  await page.keyboard.type("An unfinished edit")
+  await page.keyboard.press("Shift+ArrowLeft")
+  const selection = () => source.evaluate(el => [el.value, el.selectionStart, el.selectionEnd])
+  const before = await selection()
+  assert.ok(before[0].includes("An unfinished edit"))
+  for (const viewport of [phone, desktop]) {
+    await resize(page, viewport)
+    assert.ok(await focused(page, "#source textarea"))
+    assert.deepEqual(await selection(), before)
+    assert.equal(await library(page).getAttribute("role"), null)
+  }
+})
