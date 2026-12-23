@@ -1,5 +1,7 @@
 import { NodeHost } from "@smthrs/platform-node"
 import { Effect, FileSystem } from "effect"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import * as ProcessTable from "../src/ProcessTable.ts"
 import * as Driver from "../src/RealCliDriver.ts"
@@ -11,7 +13,7 @@ const node = (source: string, options: Partial<Driver.Options> = {}) =>
 
 describe("isolated real CLI driver", () => {
   it("supports an executable with no arguments or input", async () => {
-    expect(await run(Driver.execute({ executable: process.execPath, cwd: "/tmp" })))
+    expect(await run(Driver.execute({ executable: process.execPath, cwd: tmpdir() })))
       .toEqual({ code: 0, stdout: "", stderr: "" })
   })
 
@@ -46,7 +48,7 @@ describe("isolated real CLI driver", () => {
       expect(output.args).toEqual(["a b", "$(false)", "'quoted'"])
       expect(output.env.HOME).toBe(value.driver.home)
       expect(output.env.FIXTURE).toBe("kept")
-      expect(output.env.SMITHERS_AUTH_FILE).toBe(`${value.driver.home}/auth.json`)
+      expect(output.env.SMITHERS_AUTH_FILE).toBe(join(value.driver.home, "auth.json"))
       expect(output.env.SMITHERS_DISABLE_SYSTEM_KEYRING).toBe("1")
       expect(Object.hasOwn(output.env, "SMITHERS_TOKEN")).toBe(false)
       expect(Object.hasOwn(output.env, "SMTHRS_AMBIENT_MARKER")).toBe(false)

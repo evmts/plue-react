@@ -21,7 +21,8 @@ describe("reproducible terminal evidence", () => {
       const recording = yield* Recording.make({ ...options, columns: 40, rows: 8 })
       yield* recording.capture("Signed out", "logged_in: false\ntoken_set: false")
       yield* recording.capture("Open repository", "https://smithers.sh/team/repository")
-      const first = yield* recording.write(yield* directory)
+      const out = yield* directory
+      const first = yield* recording.write(out)
       const second = yield* recording.write(yield* directory)
       expect(yield* fs.readFile(first.gif)).toEqual(yield* fs.readFile(second.gif))
       expect(yield* fs.readFileString(first.cast)).toBe(yield* fs.readFileString(second.cast))
@@ -54,8 +55,10 @@ describe("reproducible terminal evidence", () => {
           first.gif
         ],
         env: options.env,
-        cwd: "/tmp"
+        cwd: out
       })
+      expect(decoded.code, decoded.stderr).toBe(0)
+      expect(decoded.stdout, "ffprobe stream metadata").not.toBe("")
       const video = JSON.parse(decoded.stdout).streams[0]
       expect(video.width).toBe(424)
       expect(video.height).toBe(176)
@@ -89,7 +92,8 @@ describe("reproducible terminal evidence", () => {
           evidence.gif
         ]
       })
-      expect(result.code).toBe(0)
+      expect(result.code, result.stderr).toBe(0)
+      expect(result.stdout, "ffprobe frame metadata").not.toBe("")
       const frames = JSON.parse(result.stdout).frames as Array<{ pts_time: string; duration_time: string }>
       expect(frames.map((frame) => [Number(frame.pts_time), Number(frame.duration_time)]))
         .toEqual([[0, 0.25], [0.25, 0.25]])
