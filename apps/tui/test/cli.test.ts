@@ -91,6 +91,27 @@ it("print mode delegates, waits for its children and prints their aggregate", ()
   expect(printed.stdout).not.toContain("Unknown flow")
 }, 30_000)
 
+it.each([
+  { flag: "--help", status: 0 },
+  { flag: "--unknown", status: 1 }
+])("handles $flag before loading the agent runtime", ({ flag, status }) => {
+  const app = resolve(import.meta.dir, "../src/main.tsx")
+  const probe = `Bun.plugin({
+    name: "refuse-runtime",
+    setup(build) {
+      build.onLoad({ filter: /\\/src\\/run\\.tsx$/ }, () => { throw new Error("agent runtime loaded") })
+    }
+  })
+  process.argv = ${JSON.stringify(["bun", app, flag])}
+  await import(${JSON.stringify(app)})`
+  const result = spawnSync("bun", ["-e", probe], { encoding: "utf8", env: childEnv() })
+  expect(result.status, result.stderr).toBe(status)
+  expect(result.stderr).not.toContain("agent runtime loaded")
+  expect(status === 0 ? result.stdout : result.stderr).toContain(
+    status === 0 ? "Usage: smithers-tui" : "Run smithers-tui --help"
+  )
+})
+
 it.each([{ args: ["--help"] }, { args: ["--print", "ping"] }])(
   "does not load terminal libraries for %j",
   ({ args }) => {

@@ -11,4 +11,16 @@ if (problem !== undefined) {
   process.stderr.write(`${problem}\n`)
   process.exit(1)
 }
-await import("./run.tsx")
+// Handle help and invalid arguments before loading the model, session and flow runtime.
+const Cli = await import("./cli.ts")
+const parsed = Cli.parse(process.argv.slice(2), process.cwd())
+if ("help" in parsed) {
+  console.log(Cli.usage)
+  process.exit(0)
+}
+if ("error" in parsed) {
+  console.error(`${parsed.error}\nRun smithers-tui --help for usage.`)
+  process.exit(1)
+}
+const { run } = await import("./run.tsx")
+await run(parsed)
