@@ -19,7 +19,6 @@ import { z } from "incur"
 import { randomBytes } from "node:crypto"
 import { format } from "node:util"
 import * as CliError from "../CliError.ts"
-import { cli as legacyCli } from "../Command.ts"
 import * as ExecutionTarget from "../history/ExecutionTarget.ts"
 import * as GatewayHistory from "../history/GatewayHistory.ts"
 import * as HistoryWorkspace from "../history/History.ts"
@@ -262,6 +261,9 @@ export const invoke = async (
   runtime: Runtime = {}
 ): Promise<unknown> => {
   const { output: progressOutput, policy } = display(options, runtime)
+  // Only this deprecated adapter parses with the retained Effect tree. Loading
+  // it here keeps its migration, doctor and mirror modules out of every start.
+  const { cli: legacyCli } = await import("../Command.ts")
   const values: Array<unknown> = []
   const outputConsole: Console.Console = Object.assign(Object.create(console), {
     error: (...items: ReadonlyArray<unknown>) => {

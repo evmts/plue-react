@@ -17,7 +17,9 @@ import {
 import { stripTypeScriptTypes } from "node:module"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
+import { pathToFileURL } from "node:url"
 import { describe, expect, it } from "vitest"
+import * as ControlBridge from "../src/cli/ControlBridge.ts"
 import * as Environment from "../src/Environment.ts"
 import { Version } from "../src/index.ts"
 import {
@@ -292,6 +294,67 @@ describe("flow start outside a repository", processBudget, () => {
       expect(result.stdout).toContain("code: no_flows")
       expect(existsSync(join(cwd, ".flows"))).toBe(false)
     }))
+
+  it("refuses without loading the retained Effect command tree", () =>
+    inEmptyDirectory((cwd) => {
+      const log = join(cwd, "modules.json")
+      // Observes the real process's module loading and changes none of it.
+      const observer = `
+        import { registerHooks } from "node:module"
+        import { writeFileSync } from "node:fs"
+        const urls = new Set()
+        registerHooks({
+          resolve(specifier, context, next) {
+            const resolved = next(specifier, context)
+            urls.add(resolved.url)
+            return resolved
+          },
+          load(url, context, next) {
+            urls.add(url)
+            return next(url, context)
+          }
+        })
+        process.on("exit", () => writeFileSync(${JSON.stringify(log)}, JSON.stringify([...urls])))
+      `
+      const result = spawnNodeSync([
+        "--no-warnings",
+        "--import",
+        `data:text/javascript,${encodeURIComponent(observer)}`,
+        executable,
+        "flow",
+        "start",
+        "missing"
+      ], {
+        cwd,
+        encoding: "utf8",
+        timeout: 180_000,
+        env: { ...process.env, HOME: cwd, NODE_OPTIONS: "" }
+      })
+      expect(result.error).toBeUndefined()
+      expect(result.stdout).toContain("code: no_flows")
+
+      const loaded = (JSON.parse(readFileSync(log, "utf8")) as ReadonlyArray<string>).map((url) => url.split("?")[0]!)
+      const loads = (path: string) => loaded.includes(pathToFileURL(join(packageRoot, "src", path)).href)
+      // The command's own modules prove the observer saw this graph.
+      expect(loads("cli/ControlBridge.ts")).toBe(true)
+      expect(loads("cli/ControlCommands.ts")).toBe(true)
+      expect(
+        ["Command.ts", "Legacy.ts", "Doctor.ts", "ClaudeMirror.ts", "commands/Migrate.ts", "commands/Claude.ts"]
+          .filter(loads)
+      ).toEqual([])
+    }))
+
+  it("still runs the retained Effect command tree through ControlBridge.invoke", async () => {
+    const cwd = mkdtempSync(temporaryDirectoryPrefix)
+    try {
+      const listed = await ControlBridge.invoke(["ls"], { root: cwd, quiet: true }, {
+        environment: { ...process.env, SMITHERS_REMOTE: "" }
+      })
+      expect(listed).toMatchObject({ _tag: "flows" })
+    } finally {
+      rmSync(cwd, { recursive: true, force: true })
+    }
+  })
 })
 
 describe("the signal exit codes", processBudget, () => {
