@@ -312,6 +312,15 @@ time, rounded down. Only reviewed names on the first page with valid UTC start
 times qualify. Existing failure, required-job and sibling links keep their
 places. Missing links do not establish an empty queue or a stalled job.
 
+Set `runningSteps: true` and list exact step names in `steps` to see where
+time is going even when another job failed. For example, in
+`Running job · Linux · 40 min · Install packages · 35 min`, the job started
+40 minutes ago and its current step started 35 minutes ago. These overlap.
+The reader uses the existing jobs response. It omits the step if the clock
+falls outside the job, multiple steps appear active, the name is unlisted
+or the combined label exceeds 160 characters. A long duration alone cannot
+distinguish a slow command from a runner that stopped sending updates.
+
 Match its full SHA to your independent branch source. A dispatch SHA alone
 cannot identify an artifact built from a different checkout.
 

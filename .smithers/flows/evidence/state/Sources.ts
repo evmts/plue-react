@@ -245,6 +245,8 @@ export type Workflow = {
   readonly steps?: ReadonlyArray<string>
   /** Exact matrix job names approved for display, independent of step names. */
   readonly jobs?: ReadonlyArray<string>
+  /** Append a reviewed active step and its own elapsed minutes to a running job link. */
+  readonly runningSteps?: boolean
   /** Show these completed failures first, in order. Names must also be in jobs. */
   readonly failurePriority?: ReadonlyArray<string>
   /** Latest run only. Require one successful job per exact name, even on green push runs. */
@@ -331,6 +333,19 @@ async function timeoutNotice(get: Get, path: string, signal: AbortSignal, elapse
   return Promise.race([read(), expired])
 }
 
+// A job can outlive many steps. A step clock needs one unambiguous active
+// step on that same job, even if only one of two labels would be visible.
+function runningStep(raw: unknown, steps: ReadonlyArray<string>, start: number, at: number) {
+  if (!Array.isArray(raw)) return
+  const active = raw.filter((step) => object(step) && step.status === "in_progress")
+  if (active.length !== 1) return
+  const step = active[0]
+  if (step.conclusion != null || step.completed_at != null) return
+  const name = steps.find((value) => value === step.name)
+  const time = workflowTime(step.started_at, at)
+  if (name && time !== undefined && time >= start) return name + " · " + Math.floor((at - time) / 60000) + " min"
+}
+
 // Use the attempt endpoint. A rerun can change the outcome without changing
 // the run ID or the revision. Untrusted names, URLs and annotations stay out.
 function jobSummary(
@@ -344,6 +359,7 @@ function jobSummary(
   required: ReadonlySet<string>,
   at: number,
   history: boolean,
+  runningSteps: boolean,
   timeout?: { readonly step: string; readonly prefix: string }
 ) {
   if (
@@ -361,7 +377,7 @@ function jobSummary(
   const jobStarts: Array<number> = []
   const possibleStarts: Array<number> = []
   const queueEntries: Array<number> = []
-  const timedJobs: Array<{ id: number; name: string; start: number }> = []
+  const timedJobs: Array<{ id: number; name: string; start: number; step?: string | undefined }> = []
   const openFailures = new Set<number>()
   const reviewedNames = new Map<number, string>()
   const unassigned = new Map<number, string>()
@@ -399,7 +415,10 @@ function jobSummary(
         running++
         const name = reviewedNames.get(job.id)
         const start = workflowTime(job.started_at, at)
-        if (name && start !== undefined) timedJobs.push({ id: job.id, name, start })
+        if (name && start !== undefined) {
+          const step = runningSteps ? runningStep(job.steps, steps, start, at) : undefined
+          timedJobs.push({ id: job.id, name, start, step })
+        }
       } else if (job.status === "queued") queued++
     }
     // A job may be cancelled in the queue. Its timestamps alone describe
@@ -581,6 +600,10 @@ export function githubWorkflow(
   ) {
     throw new TypeError("Invalid workflow selector")
   }
+  const runningSteps = config.runningSteps ?? false
+  if (config.runningSteps !== undefined && typeof config.runningSteps !== "boolean") {
+    throw new TypeError("Invalid workflow selector")
+  }
   const steps = [...(config.steps ?? [])]
   const names = new Set(config.jobs)
   const priority = new Map((config.failurePriority ?? []).map((name, i) => [name, i] as const))
@@ -692,6 +715,7 @@ export function githubWorkflow(
             required,
             at,
             history || inspectSuccess,
+            runningSteps,
             timeout
           )
           // Keep validated jobs if the optional lookup fails. Use the same
@@ -921,8 +945,10 @@ export function githubWorkflow(
       const running = summary.timedJobs.filter((job) => !labels.has(job.id))
         .sort((a, b) => a.start - b.start || a.id - b.id)
       for (const job of running.slice(0, Math.min(3, 50 - references.length))) {
+        const label = "Running job · " + job.name + " · " + Math.floor((at - job.start) / 60000) + " min"
+        const timed = job.step ? label + " · " + job.step : label
         references.push({
-          label: "Running job · " + job.name + " · " + Math.floor((at - job.start) / 60000) + " min",
+          label: timed.length <= 160 ? timed : label,
           path: "/" + repository + "/actions/runs/" + id + "/job/" + job.id
         })
       }

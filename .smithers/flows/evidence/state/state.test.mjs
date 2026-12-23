@@ -1741,6 +1741,39 @@ test('link the longest running reviewed jobs independently of a failure on anoth
   ].map(([label, id]) => ({ label, url: 'https://github.com/example/team/actions/runs/42/job/' + id })))
 })
 
+test('a reviewed active step keeps its own clock and link after a different job failed', async () => {
+  const start = '2025-12-31T23:20:00Z'
+  const step = { name: 'Install packages', status: 'in_progress', started_at: '2025-12-31T23:24:55Z' }
+  const spec = { ...workflowSpec, jobs: ['Linux'], steps: ['Build', step.name], runningSteps: true }
+  async function read(steps, options = spec) {
+    const active = { ...job, id: 8, name: options.jobs[0], started_at: start, status: 'in_progress', conclusion: null, steps }
+    const { reader, calls } = actions({ total_count: 2, jobs: [job, active] }, run, options)
+    const result = await answer(reader)
+    assert.equal(calls.length, 2)
+    assert.equal(result.verdict, 'unknown')
+    const [failed, running] = result.evidence[0].references
+    assert.equal(failed.label, 'Failed job · Build')
+    assert.ok(failed.url.endsWith('/job/7'))
+    assert.ok(running.url.endsWith('/job/8'))
+    assert.doesNotMatch(JSON.stringify(result), /private label/)
+    return running.label
+  }
+  const base = 'Running job · Linux · 40 min'
+  assert.equal(await read([step]), base + ' · Install packages · 35 min')
+  assert.equal(await read([{ ...step, started_at: start }]), base + ' · Install packages · 40 min')
+  assert.equal(await read([step], { ...spec, runningSteps: false }), base)
+  for (const steps of [
+    [], [step, step], [step, { ...step, name: 'private label' }], [{ ...step, name: 'private label' }],
+    [{ ...step, started_at: '2025-12-31T23:19:59Z' }], [{ ...step, started_at: '2026-01-01T00:00:01Z' }],
+    [{ ...step, started_at: 'private label' }], [{ ...step, started_at: null }],
+    [{ ...step, conclusion: 'success' }], [{ ...step, completed_at: start }], [{ ...step, status: 'queued' }]
+  ]) assert.equal(await read(steps), base)
+  const long = 'a'.repeat(64)
+  assert.equal(await read([{ ...step, name: long }], { ...spec, jobs: [long], steps: ['Build', long] }),
+    'Running job · ' + long + ' · 40 min')
+  assert.throws(() => actions({}, run, { ...spec, runningSteps: 'yes' }), /Invalid workflow selector/)
+})
+
 test('running job times must be canonical and cannot replace a failed step or a required job', async () => {
   const active = { ...job, name: 'Linux', status: 'in_progress', conclusion: null, steps: [] }
   const spec = { ...workflowSpec, jobs: ['Linux'] }
