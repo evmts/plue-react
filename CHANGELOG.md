@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-664 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+666 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -265,6 +265,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **cli:** scope cold checkout compilation to the command registry ([c1af9b00bf](https://github.com/smithersai/smithers/commit/c1af9b00bfc6fb01eb45d87b3d481de52965cdb8))
 - **flows:** reuse declared library builds across artifact checks ([5dc41fe992](https://github.com/smithersai/smithers/commit/5dc41fe9923dc9cea98cede8e3a2ffc36799c857))
 - **targets:** run independent TUI test files in isolated Bun workers ([0498808406](https://github.com/smithersai/smithers/commit/0498808406bfb1cdeb030a019a5f9b0c8a41a0c8))
 - **tui:** handle help and invalid arguments before loading the agent ([b16557122f](https://github.com/smithersai/smithers/commit/b16557122f081a8e072c233b6d634fd0b71ec678))
@@ -376,6 +377,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(release):** record four reviewed internal declarations ([02db91d487](https://github.com/smithersai/smithers/commit/02db91d487ff6a650550dc47a370f305224d5008))
 - **test(build-cli):** preserve nested JSON in the agent fixture across shells ([4c83bd919d](https://github.com/smithersai/smithers/commit/4c83bd919d6985b2c7c214305683ad34bd119b48))
 - **test(testing):** cover a missing Windows system directory in the measured worker ([59cb7e7786](https://github.com/smithersai/smithers/commit/59cb7e7786dc7344aaa8ab6c1997b911acb16fd8))
 - **test(tui):** compress recorded delays in the print approval check ([1f08c5c435](https://github.com/smithersai/smithers/commit/1f08c5c435a12334cf7d9fa2d3f4aafdb9e73257))
