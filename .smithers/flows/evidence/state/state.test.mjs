@@ -2099,6 +2099,33 @@ test('a CI time budget includes the queue, never adds parallel job times and nee
   const terminal = await read([broken, check], finished)
   assert.equal(terminal.status, 'fail')
   assert.doesNotMatch(terminal.detail, /Running ·/)
+  assert.match(early.detail, /first job after 10s.*280s since first start/)
+  assert.match(terminal.detail, /first job after 30s.*last job finished at 298s/)
+  const slowFailure = await read([broken, check], { ...finished, conclusion: 'failure', created_at: stamp(400) })
+  assert.match(slowFailure.detail, /Required job failed.*first job after 120s.*last job finished at 388s/)
+  const queued = { ...build, status: 'queued', conclusion: null, completed_at: null,
+    started_at: stamp(289), created_at: stamp(263) }
+  const waiting = await read([queued, running], active)
+  assert.match(waiting.detail, /first job after 30s.*260s since first start.*oldest queued job 263s/)
+  assert.doesNotMatch(waiting.detail, /first job after 1s/)
+  const queuedOnly = await read([queued], active)
+  assert.match(queuedOnly.detail, /oldest queued job 263s/)
+  assert.doesNotMatch(queuedOnly.detail, /first job after|since first start/)
+  for (const badClock of [stamp(291), stamp(-1), 'bad']) {
+    const inconsistent = await read([{ ...queued, created_at: badClock }, running], active)
+    assert.doesNotMatch(inconsistent.detail, /oldest queued job/)
+  }
+  for (const uncertainJob of [
+    { ...broken, started_at: stamp(310) },
+    { ...broken, completed_at: stamp(287) },
+    { ...broken, status: 'in_progress', conclusion: null, completed_at: stamp(10) },
+    { ...broken, started_at: 'missing' },
+    { ...broken, conclusion: 'cancelled', steps: [], created_at: stamp(289) }
+  ]) {
+    assert.doesNotMatch((await read([uncertainJob, running], active)).detail, /first job after|since first start/)
+  }
+  assert.doesNotMatch((await read([broken], finished)).detail, /last job finished/)
+  assert.doesNotMatch((await read([broken, { ...check, completed_at: stamp(1) }], finished)).detail, /last job finished/)
   const concurrent = await read([running, { ...running, name: 'Build', id: 7, started_at: stamp(270) }], active)
   assert.equal(concurrent.status, 'pending')
   assert.match(concurrent.detail, /Running · Build for 270s/)

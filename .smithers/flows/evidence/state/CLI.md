@@ -522,6 +522,12 @@ commit. Refresh the topic before making a release decision.
 
 The clock starts at workflow creation and includes queue time. A run still
 open at 300 seconds has missed the target. Overlapping jobs count once.
+While a run is open, the timing answer separates the wait for the first
+job, elapsed time since that start, and the age of the oldest queued job.
+Those intervals can overlap. A queued job's start field cannot prove it
+ran. Missing or ambiguous clocks are omitted. A failed run can still
+show the last finish when the required job list and timestamps agree.
+
 For a successful first attempt, the last job finish is a lower bound and
 the workflow update is an upper bound. A later edit can move that update.
 When the bounds straddle the deadline the result stays uncertain. A pass

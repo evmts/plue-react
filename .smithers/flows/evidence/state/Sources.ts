@@ -763,6 +763,38 @@ export function githubWorkflow(
           ...(broken ? ["Failed job · " + broken.name] : []),
           ...(running ? ["Running · " + running.name + " for " + seconds(at - running.start)] : [])
         ]
+        // GitHub may give a queued job a started_at before any runner picks
+        // it up. Use the validated clocks, and omit an ambiguous first start.
+        const first = summary?.firstStart
+        const updated = row.updated
+        const validStarts = summary && first !== undefined && first >= created && first <= summary.earliestPossible &&
+          summary.intervals.every((job) => {
+            if (!job.name || !job.outcome || job.outcome === "duplicate") return false
+            if (job.outcome === "in_progress") return !complete && job.start >= created
+            if (job.outcome === "success" || failed(job.outcome)) {
+              return job.start >= created && job.end >= job.start &&
+                (!complete || (updated !== undefined && job.end <= updated))
+            }
+            return true
+          })
+        if (validStarts) {
+          details.push("first job after " + seconds(first - created))
+          if (!complete) details.push(seconds(at - first) + " since first start")
+        }
+        const queued = summary?.oldestQueued
+        if (!complete && queued !== undefined && queued >= created) {
+          details.push("oldest queued job " + seconds(at - queued))
+        }
+        // A failure is still useful timing evidence. Require an unambiguous
+        // complete roster before claiming when the last job finished.
+        if (
+          complete && validStarts &&
+          summary.intervals.length === required.size &&
+          summary.intervals.every((job) => job.outcome === "success" || failed(job.outcome))
+        ) {
+          const last = Math.max(...summary.intervals.map((job) => job.end))
+          details.push("last job finished at " + seconds(last - created))
+        }
         if (complete) {
           return receipt(
             failure || broken ? "fail" : "partial",
