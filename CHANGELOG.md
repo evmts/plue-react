@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-603 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+604 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -333,6 +333,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(build-cli):** verify host-native link text through cache capture and restore ([d3162035ff](https://github.com/smithersai/smithers/commit/d3162035ff86f3f021ee5a8a637e71f7f457d4fc))
 - **test(platform-browser):** separate retry time from cross-tab delivery ([188e5b43f0](https://github.com/smithersai/smithers/commit/188e5b43f0105d8ef91a0f0006d652d38f55bb87))
 - **ci:** preserve the optional replay directory and sync planning types and target index ([bab1a008ef](https://github.com/smithersai/smithers/commit/bab1a008ef761c228fcd34e2d152dca30045a43d))
 - **test(flows):** exercise rotation while using Blocks and editing code ([6180261e72](https://github.com/smithersai/smithers/commit/6180261e72e17e7538fe1eee6179a79f6d1d814a))
