@@ -303,6 +303,7 @@ describe("flow start outside a repository", processBudget, () => {
         import { registerHooks } from "node:module"
         import { writeFileSync } from "node:fs"
         const urls = new Set()
+        let during
         registerHooks({
           resolve(specifier, context, next) {
             const resolved = next(specifier, context)
@@ -310,11 +311,14 @@ describe("flow start outside a repository", processBudget, () => {
             return resolved
           },
           load(url, context, next) {
+            if (url.split("?")[0].endsWith("/src/Cli.ts")) during = process.env.VIBELANG_PROJECT
             urls.add(url)
             return next(url, context)
           }
         })
-        process.on("exit", () => writeFileSync(${JSON.stringify(log)}, JSON.stringify([...urls])))
+        process.on("exit", () => writeFileSync(${JSON.stringify(log)}, JSON.stringify({
+          urls: [...urls], during, after: process.env.VIBELANG_PROJECT
+        })))
       `
       const result = spawnNodeSync([
         "--no-warnings",
@@ -328,12 +332,19 @@ describe("flow start outside a repository", processBudget, () => {
         cwd,
         encoding: "utf8",
         timeout: 180_000,
-        env: { ...process.env, HOME: cwd, NODE_OPTIONS: "" }
+        env: { ...process.env, HOME: cwd, NODE_OPTIONS: "", VIBELANG_PROJECT: undefined }
       })
       expect(result.error).toBeUndefined()
       expect(result.stdout).toContain("code: no_flows")
 
-      const loaded = (JSON.parse(readFileSync(log, "utf8")) as ReadonlyArray<string>).map((url) => url.split("?")[0]!)
+      const observed = JSON.parse(readFileSync(log, "utf8")) as {
+        readonly urls: ReadonlyArray<string>
+        readonly during?: string
+        readonly after?: string
+      }
+      expect(observed.during).toBe(join(packageRoot, "tsconfig.json"))
+      expect(observed.after).toBeUndefined()
+      const loaded = observed.urls.map((url) => url.split("?")[0]!)
       const loads = (path: string) => loaded.includes(pathToFileURL(join(packageRoot, "src", path)).href)
       // The command's own modules prove the observer saw this graph.
       expect(loads("cli/ControlBridge.ts")).toBe(true)

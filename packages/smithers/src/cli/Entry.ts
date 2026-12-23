@@ -10,7 +10,7 @@ import * as Positionals from "@smthrs/build-cli/Positionals"
 import * as Redaction from "@smthrs/journal/Redaction"
 import { type Context, Effect } from "effect"
 import { Cli } from "incur"
-import { profileInvocation } from "../internal/Bootstrap.ts"
+import { profileInvocation, withRegistryProject } from "../internal/Bootstrap.ts"
 import * as Failure from "../internal/Failure.ts"
 import * as Invocation from "../internal/Invocation.ts"
 import { monitorArguments, normalizeArguments } from "./Arguments.ts"
@@ -118,7 +118,10 @@ const runMain = async (
       stderr: host.stderr.isTTY,
       mcp
     })
-    const makeCli = profileInvocation(host.argv) ? profileCli : (await import("../Cli.ts")).makeCli
+    const executable = host.env === process.env ? process.argv[1] : undefined
+    const makeCli = profileInvocation(host.argv)
+      ? profileCli
+      : (await withRegistryProject(() => import("../Cli.ts"), host.env, executable)).makeCli
     if (controller.signal.aborted) return
     const cli = makeCli({
       planIndex: host.planIndex,
