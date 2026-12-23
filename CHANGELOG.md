@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-673 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+674 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -105,6 +105,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **ci:** verify the resolved browser test shell on Windows ([92d2d6cfcc](https://github.com/smithersai/smithers/commit/92d2d6cfcc8bf10cbed4b7e413888dbd296f8012))
 - **ci:** declare Bun workspace manifests and exercise every cache runner ([33707a2a19](https://github.com/smithersai/smithers/commit/33707a2a19cd488243c9059a136a870a2ab551d5))
 - **ci:** explain the macOS replay scratch path limit on low disk space ([1dd91a721a](https://github.com/smithersai/smithers/commit/1dd91a721ac3ba648871681076a79e27e6ec4cc7))
 - **targets:** drain completed preload lookups when the runner falls behind ([0d573143c8](https://github.com/smithersai/smithers/commit/0d573143c8183f2e52ea441bded2c94f317ab933))
