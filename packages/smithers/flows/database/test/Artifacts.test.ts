@@ -26,7 +26,10 @@ describe("built artifacts", () => {
   it(
     "preserves constructor identity between root and subpath exports",
     () => {
-      run("../../../repo-targets/scripts/build.mjs", budgets.build)
+      // Smithers supplies the exact lib output under test. A direct Vitest run must build it first.
+      if (process.env["SMITHERS_TEST_BUILT_PACKAGE"] !== "database") {
+        run("../../../repo-targets/scripts/build.mjs", budgets.build)
+      }
       run("test/fixtures/artifact-esm.mjs", budgets.runtime)
       run("test/fixtures/artifact-cjs.cjs", budgets.runtime)
       // Runtime identity is only half of what is published. This type-checks a

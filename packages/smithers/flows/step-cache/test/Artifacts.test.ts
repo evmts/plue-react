@@ -61,7 +61,10 @@ describe("built artifacts", () => {
   it(
     "preserves constructor identity between root and subpath exports",
     () => {
-      run(["scripts/build.mjs"], budgets.build)
+      // Smithers supplies the exact lib output under test. A direct Vitest run must build it first.
+      if (process.env["SMITHERS_TEST_BUILT_PACKAGE"] !== "step-cache") {
+        run(["scripts/build.mjs"], budgets.build)
+      }
       run(["test/fixtures/artifact-esm.mjs"], budgets.runtime)
       run(["test/fixtures/artifact-cjs.cjs"], budgets.runtime)
     },

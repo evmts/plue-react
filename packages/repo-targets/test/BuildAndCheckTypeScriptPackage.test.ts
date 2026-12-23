@@ -19,6 +19,8 @@ import { Package as PluginPackage } from "../../smithers/agent/plugin/PACKAGE.ts
 import { Package as RegistryPackage } from "../../smithers/agent/registry/PACKAGE.ts"
 import * as Discovery from "../../smithers/agent/registry/src/Discovery.ts"
 import { inputPackage } from "../../smithers/build/build-cli/src/internal/InputPackage.ts"
+import { Package as DatabasePackage } from "../../smithers/flows/database/PACKAGE.ts"
+import { Package as ObservabilityPackage } from "../../smithers/flows/observability/PACKAGE.ts"
 import { Package as StepCachePackage } from "../../smithers/flows/step-cache/PACKAGE.ts"
 import { BuildAndCheckTypeScriptPackage } from "../src/BuildAndCheckTypeScriptPackage.ts"
 import { WorkspaceSources } from "../src/WorkspaceSources.ts"
@@ -329,14 +331,39 @@ describe("BuildAndCheckTypeScriptPackage test data", () => {
   })
 
   /** Every package-relative file a test target's inputs name, with its globs expanded against the checkout. */
-  const declaredInputs = (test: Target.AnyTarget): ReadonlyArray<string> => {
-    const cwd = resolve(import.meta.dirname, "../../..", attrsOf<{ readonly cwd: string }>(test).cwd)
+  const declaredInputs = (
+    test: Target.AnyTarget,
+    directory = attrsOf<{ readonly cwd: string }>(test).cwd
+  ): ReadonlyArray<string> => {
+    const cwd = resolve(import.meta.dirname, "../../..", directory)
     return Target.metadata(test).inputs.flatMap((input) => {
       if (input._tag === "Glob") return globSync(input.pattern, { cwd, exclude: [...input.exclude] })
       if (input._tag === "File") return [input.path]
       return []
     }).map((path) => path.replaceAll("\\", "/"))
   }
+
+  it("tests the library from the dependency graph and keys all artifact consumers", () => {
+    const matrix = Target.metadata(DatabasePackage.docs).dependencies.find((target) =>
+      Target.metadata(target).target === "NodeTest"
+    )
+    expect(matrix).toBeDefined()
+    for (const [suite, lib, name] of [
+      [matrix!, DatabasePackage.lib, "database"],
+      [DatabasePackage.test, DatabasePackage.lib, "database"],
+      [ObservabilityPackage.test, ObservabilityPackage.lib, "observability"],
+      [StepCachePackage.test, StepCachePackage.lib, "step-cache"]
+    ] as const) {
+      expect(Target.metadata(suite).dependencies, name).toContain(lib)
+      expect(attrsOf<{ readonly env: Record<string, string> }>(suite).env, name).toMatchObject({
+        SMITHERS_TEST_BUILT_PACKAGE: name
+      })
+      const paths = declaredInputs(suite, `packages/smithers/flows/${name}`)
+      expect(paths, name).toContain("test/fixtures/artifact-esm.mjs")
+      expect(paths, name).toContain("test/fixtures/artifact-cjs.cjs")
+      if (name === "database") expect(paths).toContain("test/fixtures/artifact-types.mjs")
+    }
+  })
 
   it("declares both artifact fixtures executed by the plugin suite", () => {
     const paths = declaredInputs(PluginPackage.test)

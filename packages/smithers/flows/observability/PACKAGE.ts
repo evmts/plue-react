@@ -32,6 +32,7 @@ const fixtureInputs = globSync(["**/package.json", "**/src/**/*.{ts,tsx,js,jsx,m
 }).map((path) => path.replaceAll("\\", "/")).sort().map((path) => Smithers.file(`//${fixtureRoot}/${path}`))
 
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
+  testEnv: { SMITHERS_TEST_BUILT_PACKAGE: "observability" },
   testDeps: consoleInputs,
   testData: ["test/fixtures/artifact-esm.mjs", "test/fixtures/artifact-cjs.cjs", ...fixtureInputs],
   reads: Object.values(workspaceSources),

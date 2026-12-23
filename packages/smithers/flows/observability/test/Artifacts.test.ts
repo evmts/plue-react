@@ -18,7 +18,10 @@ describe("built artifacts", () => {
   it(
     "loads every published wildcard module in ESM and CJS without splitting root identity",
     () => {
-      execFileSync(process.execPath, ["scripts/build.mjs"], { cwd: packageRoot })
+      // Smithers supplies the exact lib output under test. A direct Vitest run must build it first.
+      if (process.env["SMITHERS_TEST_BUILT_PACKAGE"] !== "observability") {
+        execFileSync(process.execPath, ["scripts/build.mjs"], { cwd: packageRoot })
+      }
       const artifactRoot = mkdtempSync(join(packageRoot, ".artifacts-"))
       try {
         const manifest = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf8"))

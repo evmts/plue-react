@@ -30,6 +30,12 @@ const testSupport = Smithers.Filegroup({
     Smithers.file("//packages/smithers/build/targets/test-support/plan.ts"),
     Smithers.file("//packages/smithers/build/build-cli/src/internal/InputPackage.ts"),
     Smithers.file("//packages/smithers/flows/engine-store/PACKAGE.ts"),
+    ...["database", "observability", "step-cache"].flatMap((name) => [
+      Smithers.file(`//packages/smithers/flows/${name}/PACKAGE.ts`),
+      Smithers.file(`//packages/smithers/flows/${name}/test/fixtures/artifact-esm.mjs`),
+      Smithers.file(`//packages/smithers/flows/${name}/test/fixtures/artifact-cjs.cjs`)
+    ]),
+    Smithers.file("//packages/smithers/flows/database/test/fixtures/artifact-types.mjs"),
     // `NativeCoverage.test.ts` evaluates a child's declaration module through the CLI's tsx resolution.
     Smithers.file("//packages/smithers/build/build-cli/src/effect-resolution.js"),
     // The registry cache-input regression reads its declarations, discovery sources, fixtures, and production flow.

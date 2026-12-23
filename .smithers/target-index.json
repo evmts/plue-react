@@ -75373,6 +75373,46 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/flows/database/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/database/test/fixtures/artifact-esm.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/database/test/fixtures/artifact-cjs.cjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/observability/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/observability/test/fixtures/artifact-esm.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/observability/test/fixtures/artifact-cjs.cjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/step-cache/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/step-cache/test/fixtures/artifact-esm.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/step-cache/test/fixtures/artifact-cjs.cjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/database/test/fixtures/artifact-types.mjs"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/build/build-cli/src/effect-resolution.js"
       }
     ],
@@ -115858,6 +115898,18 @@
     ],
     "cacheable": false,
     "inputs": [
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/database/test/fixtures/artifact-esm.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/database/test/fixtures/artifact-cjs.cjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/database/test/fixtures/artifact-types.mjs"
+      },
       {
         "kind": "file",
         "path": "packages/smithers/flows/database/scripts/test-matrix.mjs"

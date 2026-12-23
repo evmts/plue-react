@@ -16,9 +16,18 @@ import * as Input from "@smthrs/targets/Input"
 const cwd = "packages/smithers/flows/database"
 const workspaceSources = WorkspaceSources({ cwd })
 
+// Both the documentation matrix and the adapter suite exercise the same built library.
+const artifactFixtures = [
+  Smithers.file("test/fixtures/artifact-esm.mjs"),
+  Smithers.file("test/fixtures/artifact-cjs.cjs"),
+  Smithers.file("test/fixtures/artifact-types.mjs")
+]
+const artifactEnv = { SMITHERS_TEST_BUILT_PACKAGE: "database" }
+
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint } = BuildAndCheckTypeScriptPackage({
+  testEnv: artifactEnv,
   // The suite reads these package files beside its sources: docs and fixtures it holds the code to.
-  testData: ["docs/**/*.md"],
+  testData: ["docs/**/*.md", ...artifactFixtures],
   testProgram: Smithers.file("//packages/smithers/flows/database/scripts/test-matrix.mjs"),
   reads: Object.values(workspaceSources),
   sources: Input.glob("{src,examples}/**/*.{ts,vibe}"),
@@ -112,6 +121,7 @@ const test = Smithers.Shell.Test({
   shell: "cd packages/smithers/flows/database && node scripts/test-matrix.mjs",
   data: [
     lib,
+    ...artifactFixtures,
     Smithers.file("scripts/test-matrix.mjs"),
     Smithers.glob("src/**/*.ts"),
     Smithers.glob("test/**/*.ts"),
@@ -129,6 +139,7 @@ const test = Smithers.Shell.Test({
   timeout: "20m",
   hosts: ["linux"],
   env: {
+    ...artifactEnv,
     SMITHERS_TEST_PG_URL: "postgres://postgres:smithers-adapter-test@127.0.0.1:55436/smithers_adapter_test",
     SMITHERS_TEST_PGBOUNCER_URL: "postgres://postgres:smithers-adapter-test@127.0.0.1:56440/smithers_adapter_test"
   },
