@@ -165,6 +165,10 @@ When a confined attempt fails and the fallback passes, the row's
 milliseconds. It overlaps the target duration. A previously remembered
 failure adds `, on an earlier run` to the storage reason and has no timer.
 Older receipts without a timer cannot establish the discarded duration.
+When the discarded run reports failed suites, the current `not cached`
+line lists recognized relative test paths from Vitest and storage matrix
+summaries. It omits test titles and assertions. The fallback still determines
+the verdict. A remembered failure has no new test output to report.
 The record carries `recorder`, `{ name, why? }`, when the run had a target
 that asks to be observed: what recorded the files it read (`smthrs-observe`,
 `strace`, or `none`), and why when it is not `smthrs-observe` on x86_64 or

@@ -72,6 +72,7 @@ import * as CacheEvidence from "./CacheEvidence.ts"
 import * as Cobuild from "./Cobuild.ts"
 import * as DigestIndexFile from "./DigestIndexFile.ts"
 import * as DprintPlugins from "./DprintPlugins.ts"
+import * as FailedTestFiles from "./FailedTestFiles.ts"
 import * as FullDisk from "./FullDisk.ts"
 import * as GoCache from "./GoCache.ts"
 import * as HeldOutput from "./HeldOutput.ts"
@@ -2740,6 +2741,7 @@ const executeWith = (
           // the line limit of the live view, with the sandbox's reading of it.
           const failure = Executor.describeFailure(Cause.squash(attempt.cause))
           const denied = CacheEvidence.deniedLines(failure)
+          const files = FailedTestFiles.fromAttempt(buffered)
           yield* joined(() =>
             CacheEvidence.rememberFailedAttempt(root, cacheDirectory, identity, writer, {
               label: node.label,
@@ -2750,7 +2752,9 @@ const executeWith = (
           unstored(
             node,
             failedConfined,
-            `${denied.length === 0 ? "" : `: ${denied.join("; ")}`}; the confined run's output is in ${evidencePath}`
+            (denied.length === 0 ? "" : `: ${denied.join("; ")}`) +
+              (files ? `; failed test files in discarded attempt: ${files}` : "") +
+              `; the confined run's output is in ${evidencePath}`
           )
         }
         return { exit, evidenced: false }

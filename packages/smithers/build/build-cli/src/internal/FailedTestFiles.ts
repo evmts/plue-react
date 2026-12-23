@@ -1,0 +1,65 @@
+/**
+ * Bounded test file summaries shared by the live observer and discarded attempts.
+ *
+ * @since 1.0.0
+ */
+
+/**
+ * Prefix used by the observer for failures outside its retained lines.
+ * @category diagnostics
+ * @since 1.0.0
+ */
+export const omittedPrefix = "… failed test files in omitted output: "
+
+/**
+ * Keep relative test paths from redacted Vitest rows. Never copy an
+ * assertion, title or entire discarded line into a diagnostic.
+ * @category diagnostics
+ * @since 1.0.0
+ */
+export const make = () => {
+  const names = new Set<string>()
+  let size = 0
+  let full = false
+  const addPath = (path: string) => {
+    if (full) return
+    const name = path.replaceAll("\\", "/")
+    if (!/^(?:tests?|src)\/[\w./-]+\.(?:test|spec)\.(?:[cm]?[jt]sx?|vibe)$/.test(name)) return
+    if (name.includes("..") || names.has(name)) return
+    size += name.length + 2
+    if (names.size >= 32 || size > 1500) full = true
+    else names.add(name)
+  }
+  const add = (line: string) => {
+    const row = line.trimStart()
+    const match = /^(FAIL|❯) +(\S+)(?=\s)/.exec(row)
+    if (!match) return
+    if (match[1] === "❯" && !/^ +\(\d+ tests? \| [1-9]\d* failed\b/.test(row.slice(match[0].length))) return
+    addPath(match[2]!)
+  }
+  const summary = () => [...names, ...(full ? ["…"] : [])].join(", ")
+  return { add, addPath, summary }
+}
+
+/**
+ * A failed attempt is buffered until the fallback supplies the verdict.
+ * Its middle may already have been folded by OutputStream. Validate those
+ * names just like ordinary rows because a tool can print the same prefix.
+ * @category diagnostics
+ * @since 1.0.0
+ */
+export const fromAttempt = (output: ReadonlyArray<readonly ["stdout" | "stderr", string]>): string => {
+  const files = make()
+  for (const [, line] of output) {
+    const row = line.trim()
+    const matrix = /^(?:AggregateError: )?Storage matrix failed \((?:postgres|sqlite)\) — /.exec(row)
+    const start = matrix?.[0] ?? (row.startsWith(omittedPrefix) ? omittedPrefix : undefined)
+    if (start === undefined) {
+      files.add(line)
+      continue
+    }
+    const list = row.slice(start.length).split(" · ", 1)[0]!.replace(/ \(\+\d+ more\)$/, "")
+    for (const name of list.split(", ")) files.addPath(name)
+  }
+  return files.summary()
+}

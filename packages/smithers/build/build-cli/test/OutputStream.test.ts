@@ -1,5 +1,6 @@
 import { inspect } from "node:util"
 import { describe, expect, it } from "vitest"
+import * as FailedTestFiles from "../src/internal/FailedTestFiles.ts"
 import * as OutputStream from "../src/OutputStream.ts"
 
 describe("bounded live subprocess output", () => {
@@ -111,6 +112,34 @@ describe("bounded live subprocess output", () => {
       "stderr: FAIL  test/tail.test.ts\n",
       "stderr:end\n"
     ])
+  })
+
+  it("limits discarded attempts to distinct relative test paths from the head, omitted middle and tail", () => {
+    const lines: Array<readonly ["stdout" | "stderr", string]> = []
+    const observer = OutputStream.make({
+      maximumLines: 1,
+      lastLines: 2,
+      environment: { API_TOKEN: "private-value" },
+      write: (stream, line) => lines.push([stream, line])
+    })
+    observer.onStdout(Buffer.from(" FAIL test/first.test.ts > title\n"))
+    observer.onStderr(Buffer.from(" FAIL tests\\middle.spec.js > reason\nmore\n"))
+    observer.onStderr(
+      Buffer.from("AggregateError: Storage matrix failed (postgres) — test/log.test.ts · file 1 case 3 of 5\n")
+    )
+    observer.onStdout(Buffer.from(" FAIL test/private-value.test.ts > assertion\n"))
+    observer.close()
+    expect(FailedTestFiles.fromAttempt(lines)).toBe("test/first.test.ts, tests/middle.spec.js, test/log.test.ts")
+    expect(FailedTestFiles.fromAttempt([
+      [
+        "stderr",
+        "… failed test files in omitted output: /outside.test.js, test/../bad.test.ts, test/a.test.ts > title"
+      ],
+      ["stderr", "Storage matrix failed (sqlite) — test/a.test.ts, src/b.spec.vibe (+3 more)"],
+      ["stdout", " FAIL test/a.test.ts > assertion\n"],
+      ["stdout", "Storage matrix failed (merge)"]
+    ])).toBe("test/a.test.ts, src/b.spec.vibe")
+    expect(FailedTestFiles.fromAttempt([])).toBe("")
   })
 
   it("handles byte-split color codes before redacting and recognizing a failed file", () => {

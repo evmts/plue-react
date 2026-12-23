@@ -734,6 +734,18 @@ describe("a confined run", () => {
     expect(failed.logs.filter((line) => line.includes("run-output"))).toEqual(["//pkg:test: run-output"])
   })
 
+  confinedIt("keeps the failing test path when only the fallback succeeds", async () => {
+    const { run, logs } = await fixture({
+      behaviour: "if ! /bin/cat data.txt > /dev/null; then echo ' FAIL test/input.test.ts > private title'; exit 1; fi"
+    })
+    expect(await run("test")).toEqual({ test: "ran" })
+    expect(logs.join("\n")).toContain("failed test files in discarded attempt: test/input.test.ts")
+    expect(logs.join("\n")).not.toContain("private title")
+    const before = logs.length
+    expect(await run("test")).toEqual({ test: "ran" })
+    expect(logs.slice(before).join("\n")).not.toContain("test/input.test.ts")
+  })
+
   confinedIt("tells a test runner to stop at its first failure only on an attempt it would discard", async () => {
     const reports = "case \" $* \" in *\" --bail=1 \"*) echo stops-early ;; *) echo runs-all ;; esac"
     const lines = (logs: ReadonlyArray<string>): ReadonlyArray<string> =>

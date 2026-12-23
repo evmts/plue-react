@@ -107,6 +107,8 @@ no interruption signal, and no exit hook.
 
 ```ts
 interface RuntimeConfig {
+  readonly planHost?: NodeJS.Platform | undefined
+  readonly planIndex?: PackageIndex.PackageIndex | undefined
   readonly cliName?: string | undefined
   readonly cliVersion?: string | undefined
   readonly cliDescription?: string | undefined
@@ -132,6 +134,8 @@ This block is the one copy; the other pages link here.
 
 | Field            | Replaces                                                                                                                      |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `planHost`       | The platform for read-only plan eligibility. Keys measure the local checkout. Execution uses the actual host.                 |
+| `planIndex`      | The declaration graph for plans at the same workspace root with the default workspace file and cache directory.               |
 | `cliName`        | The binary name in help and usage output. Defaults to `smithers-build`.                                                       |
 | `cliVersion`     | The version `--version` prints. Defaults to this package's version.                                                           |
 | `cliDescription` | The one-line description help output leads with.                                                                              |

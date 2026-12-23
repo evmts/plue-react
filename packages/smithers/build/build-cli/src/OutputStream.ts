@@ -7,6 +7,7 @@ import * as Redaction from "@smthrs/journal/Redaction"
 import { StringDecoder } from "node:string_decoder"
 import { stripVTControlCharacters } from "node:util"
 import * as Environment from "./Environment.ts"
+import * as FailedTestFiles from "./internal/FailedTestFiles.ts"
 
 /**
  * A per-process observer, with independent UTF-8 decoders for the two pipes.
@@ -69,28 +70,6 @@ const knownSecrets = (
     : new RegExp(values.map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g")
 }
 
-// Only index redacted, evicted Vitest rows. Keep relative test paths, never
-// assertion text, test names, absolute paths or whole discarded lines.
-const omittedFailures = () => {
-  const names = new Set<string>()
-  let size = 0
-  let full = false
-  const add = (line: string) => {
-    if (full) return
-    const row = line.trimStart()
-    const match = /^(FAIL|❯) +((?:tests?|src)[/\\][\w./\\-]+\.(?:test|spec)\.(?:[cm]?[jt]sx?|vibe))(?=\s)/.exec(row)
-    if (!match) return
-    const name = match[2]!.replaceAll("\\", "/")
-    if (name.includes("..") || names.has(name)) return
-    if (match[1] === "❯" && !/^ +\(\d+ tests? \| [1-9]\d* failed\b/.test(row.slice(match[0].length))) return
-    size += name.length + 2
-    if (names.size >= 32 || size > 1500) full = true
-    else names.add(name)
-  }
-  const summary = () => [...names, ...(full ? ["…"] : [])].join(", ")
-  return { add, summary }
-}
-
 /**
  * Complete lines are redacted before truncation or display, including split secrets
  * and values spanning lines (a PEM block, a `util.inspect` concatenation).
@@ -124,7 +103,7 @@ export const make = (options: {
   let closed = false
   // The newest lines past the limit, in the order they arrived, and how many older ones were let go.
   const last: Array<readonly ["stdout" | "stderr", string]> = []
-  const failures = { stdout: omittedFailures(), stderr: omittedFailures() }
+  const failures = { stdout: FailedTestFiles.make(), stderr: FailedTestFiles.make() }
   let unseen = 0
   const emit = (stream: "stdout" | "stderr", redacted: () => ReadonlyArray<string>): void => {
     try {
@@ -195,7 +174,7 @@ export const make = (options: {
             const files = failures[stream].summary()
             if (files === "") continue
             try {
-              options.write(stream, `… failed test files in omitted output: ${files}\n`)
+              options.write(stream, `${FailedTestFiles.omittedPrefix}${files}\n`)
             } catch {
               // A closed pipe must not suppress the other pipe's summary or the tail.
             }
