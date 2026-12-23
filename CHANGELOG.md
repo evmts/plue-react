@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-614 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+615 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -245,6 +245,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **ci:** declare the guides read by Jujutsu and Flow tests ([5a2c6988f3](https://github.com/smithersai/smithers/commit/5a2c6988f378856e115f65d78ce66b37c5efc607))
 - **ci:** reuse compiled code in CLI checks and generate replay fixtures once ([f4183ee55b](https://github.com/smithersai/smithers/commit/f4183ee55bb2141da989cdb53a7eed7244c6b02d))
 - **cli:** defer the legacy command tree until invoked ([1a68dc4cb2](https://github.com/smithersai/smithers/commit/1a68dc4cb293a5d33bfd90264fa6f1148f70547e))
 - **build-cli:** overlap verified small cache writes with bounded downloads ([7e6a1dcc6d](https://github.com/smithersai/smithers/commit/7e6a1dcc6d6839a7825c9e9706a17dd0ead1166f))
