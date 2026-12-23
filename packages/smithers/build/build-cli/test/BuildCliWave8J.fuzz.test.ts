@@ -517,16 +517,31 @@ describe("BuildCliWave8J — Machine.keep, runKept, Kept corruption, InstallRefr
                   await runPackage(opts)
                   await cleanDeps()
                   const lockedDir = Path.join(root, "deps")
-                  await Fs.mkdir(lockedDir, { recursive: true })
-                  await Fs.chmod(lockedDir, 0o555)
+                  // Ubuntu's mkdir -p observes deps. Creating it before lookup invalidates
+                  // the install, so lock the destination only when tar starts extraction.
+                  const lockOnExtract = Path.join(base, "lock-on-extract")
+                  await Fs.writeFile(
+                    lockOnExtract,
+                    `#!/bin/sh
+set -eu
+if [ "$1" = "-C" ]; then
+  /bin/mkdir -p "$2/deps"
+  /bin/chmod 0555 "$2/deps"
+fi
+exec tar "$@"
+`,
+                    { mode: 0o755 }
+                  )
                   try {
                     await Fs.writeFile(Path.join(root, "tests", "t.txt"), "test 3\n")
                     logs.length = 0
-                    const rLocked = await runPackage(opts)
+                    const rLocked = await runPackage(opts, withTarBin(lockOnExtract))
+                    expect(statuses(rLocked)["install"]).toBe("hit")
+                    expect((await Fs.stat(lockedDir)).mode & 0o777).toBe(0o555)
                     expect(statuses(rLocked)["test"]).toBeDefined()
                     expect(logs).toContain("//:install  what it left could not be put back; it runs for //:test")
                   } finally {
-                    await Fs.chmod(lockedDir, 0o755)
+                    if (NodeFs.existsSync(lockedDir)) await Fs.chmod(lockedDir, 0o755)
                   }
                 }
 
