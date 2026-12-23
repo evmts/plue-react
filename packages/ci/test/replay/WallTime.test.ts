@@ -100,7 +100,7 @@ describe("the wall time of one commit", () => {
   }, 600_000)
 
   it("does not wait for removing what a job left: a CI machine is thrown away", async () => {
-    // Making a job's checkout, home and temporary directory ready to remove takes 30 s each time. The baseline removes
+    // Making the baseline job's directories ready to remove takes 30 s in total. The baseline removes
     // a job's as it ends, beside the run (the disk holds only the jobs that run at once), and its wall time does not
     // wait for it. Smithers build removes a mode's machines with a command nobody waits for (MachineExecution).
     const commit = (await replay("removal")).commits[0]

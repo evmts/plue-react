@@ -1,6 +1,6 @@
 /** A clock a test moves ahead, to see which parts of a replay a wall time holds. */
 import { ChildProcessSpawner, make as makeSpawner } from "effect/process/ChildProcessSpawner"
-import { Options } from "../../src/replay/index.vibe"
+import { Options, Progress } from "../../src/replay/index.vibe"
 import { linkTargets, planner } from "./fixture.ts"
 import { noUpkeep } from "../../src/replay/Git.vibe"
 
@@ -32,6 +32,18 @@ export const jumping = <A, E, R>(moment: "prepare" | "checkout" | "removal", wor
     monotonicTimeNanos: live.monotonicTimeNanos,
     sleep: (duration) => live.sleep(duration)
   }
+  // The same chmod also runs for trials, mode setup and final teardown. Hold
+  // the single baseline job's cleanup once and prove it drained before normal.
+  let baseline = false
+  let held = false
+  const say = (line: string) => effect {
+    if (moment !== "removal") return
+    if (line.endsWith(" baseline")) baseline = true
+    if (line.endsWith(" normal")) {
+      if (!held) return try die(new Error("baseline cleanup did not finish its hold"))
+      baseline = false
+    }
+  }
   const processes = makeSpawner((process) => {
     // On a copy a step has written, git runs in the jail, so `git checkout` is looked for among a command's words.
     const words = process._tag === "StandardCommand" ? [process.command, ...process.args.map(String)] : []
@@ -39,15 +51,16 @@ export const jumping = <A, E, R>(moment: "prepare" | "checkout" | "removal", wor
     const git = words.findIndex((word) => word === "git" || word.endsWith("/git"))
     const checkout = git >= 0 && words[git + 1 + noUpkeep.length] === "checkout"
     if (moment === "checkout" && checkout) ahead += hour
-    if (moment === "removal" && words[0] === "chmod") {
+    if (baseline && !held && words[0] === "chmod") {
       return effect {
         try live.sleep(Duration.millis(removalHold))
+        held = true
         return try real.spawn(process)
       }
     }
     return real.spawn(process)
   })
-  provide Clock.Clock = clock, ChildProcessSpawner = processes, Options = {
+  provide Clock.Clock = clock, ChildProcessSpawner = processes, Progress = { say }, Options = {
     smthrs: planner,
     reruns: 1,
     prepare: (directory) =>
