@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-565 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+578 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -96,6 +96,15 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **flows:** return focus to the menu or toolbar after closing a dialog ([19c7cdc230](https://github.com/smithersai/smithers/commit/19c7cdc230ed663efca188c1d40bf372a5fa6ac3))
+- **flows:** keep block search focused across responsive layout changes ([96357b392a](https://github.com/smithersai/smithers/commit/96357b392a24b990955e9946089605cfebd8f24e))
+- **flows:** keep keyboard focus below pinned pattern filters ([343c287877](https://github.com/smithersai/smithers/commit/343c2878772d49f48fd7720ff3f8596c80fe5a6e))
+- **flows:** preserve focus and scroll position across reviews and reloads ([deaa0aec40](https://github.com/smithersai/smithers/commit/deaa0aec4001408ba3e4024994b057d569611cea))
+- **flows:** reveal review after touch navigation and hide inactive timers ([3f7cff503f](https://github.com/smithersai/smithers/commit/3f7cff503ff51869454df88f67a2759dca97db44))
+- **flows:** show countdown and review states only when they apply ([564272f4d0](https://github.com/smithersai/smithers/commit/564272f4d07ac6e6ba3338d10652377a37771dd8))
+- **flows:** preserve keyboard focus through creator navigation and step edits ([943e9e18da](https://github.com/smithersai/smithers/commit/943e9e18da52cfafca818f443856c89613748ab3))
+- **flows:** keep editable steps clear of the walkthrough on short screens ([032d83b2fc](https://github.com/smithersai/smithers/commit/032d83b2fc4211c0d19cb4ab6a7be0df66443774))
+- **flows:** distinguish manual stops from dry run failures and guard draft export ([ecfab1ae7d](https://github.com/smithersai/smithers/commit/ecfab1ae7ddfc93cd692f2cd2596cca374becf24))
 - **ci:** recognize Windows module separators in Bun coverage ([93208ea20f](https://github.com/smithersai/smithers/commit/93208ea20f40a34d7e2563f332a98bcf76c4b4ce))
 - **ci:** type the catalog and mutation inputs used by workspace targets ([492df54a87](https://github.com/smithersai/smithers/commit/492df54a87870bbd9ce9ad8206c00fb9d8a31f4c))
 - **flows:** scroll the selected instruction into view when code editing begins ([afc483705b](https://github.com/smithersai/smithers/commit/afc483705b20f172da0d438736adbe1c9406e86b))
@@ -224,6 +233,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **ci:** declare missing views and infrastructure suite inputs ([dbf859c288](https://github.com/smithersai/smithers/commit/dbf859c2884e97d4229c3dd114636200725fe859))
 - **ci:** measure discarded attempts separately from successful reruns ([5833869ce0](https://github.com/smithersai/smithers/commit/5833869ce02aeb6facec9ea047c1c8fee3b73fa1))
 - **ci:** declare missing test inputs so confined runs can be reused ([c65a0cc707](https://github.com/smithersai/smithers/commit/c65a0cc7074d6b0c312d169ca1cf8d72d3d19f9e))
 - **build-cli:** reuse declaration imports within each workspace plan ([bef6f6d4ef](https://github.com/smithersai/smithers/commit/bef6f6d4ef75a069b8fdfe06f8db6cc960f3a10e))
@@ -266,6 +276,8 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📝 Documentation
 
+- **work:** record UI bug bash fixes, checks and live build differences ([15ccc82f65](https://github.com/smithersai/smithers/commit/15ccc82f65d630c07ffd8145d18bedfc5a2798fb))
+- **flows:** explain manual creation and dry run outcomes ([e80d9438cd](https://github.com/smithersai/smithers/commit/e80d9438cda5e744143298a8d5bc08beb67a2537))
 - **work:** track Smithers UI bug bash ([d622a7dadd](https://github.com/smithersai/smithers/commit/d622a7dadd548bc1e21aefcb7bae0b38964799aa))
 - **flows:** format the CI duration example ([2fe3a10afa](https://github.com/smithersai/smithers/commit/2fe3a10afa03219a7348a4d2ad11c39bf7069627))
 - **cli:** sync the API pages and combined reference for environment commands ([7fc24c8a88](https://github.com/smithersai/smithers/commit/7fc24c8a884b275f51802560fa424cce76849c19))
@@ -298,6 +310,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(flows):** exercise rotation while using Blocks and editing code ([6180261e72](https://github.com/smithersai/smithers/commit/6180261e72e17e7538fe1eee6179a79f6d1d814a))
 - **test(targets):** cover Bun suite host tool forwarding ([a89c9843d5](https://github.com/smithersai/smithers/commit/a89c9843d51facdb4bff7c77b839fc3655844384))
 - **test(ci):** check the exact generated dprint setup command ([627f88a608](https://github.com/smithersai/smithers/commit/627f88a6085e0a01ee55a538b7a9995e53a3545a))
 - **test(ci):** isolate loopback listeners, settle peer cleanup and scan distribution sources once ([f372efc858](https://github.com/smithersai/smithers/commit/f372efc858a1de2051b516a80952c012beb41704))
