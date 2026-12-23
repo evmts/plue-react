@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-693 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+694 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -105,6 +105,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **testing:** observe actual turn holds before releasing or interrupting workers ([3369f98d51](https://github.com/smithersai/smithers/commit/3369f98d517c0ac38d637acd1df4fde3a0e8d0c7))
 - **ci:** refresh the target index and make build fixtures portable ([9613d5237c](https://github.com/smithersai/smithers/commit/9613d5237c6b3dae9e1542a0d57a17f6b79869b4))
 - **testing:** confirm orphaned workers exit before closing a test run ([7e87982ca9](https://github.com/smithersai/smithers/commit/7e87982ca99ac55684c32f9030428f485c81c4ad))
 - **cli:** require adopted modules to rejoin stale child inputs ([def0372027](https://github.com/smithersai/smithers/commit/def03720270475d709743fe7192a8ef6473f2925))
