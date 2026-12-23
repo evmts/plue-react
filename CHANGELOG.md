@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-593 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+595 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -240,6 +240,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **migrate:** share one native compiler across each detection or check ([4131223cba](https://github.com/smithersai/smithers/commit/4131223cba10213e750d15a2aca2218fc25e1367))
 - **ci:** narrow replay worker startup and drain complete plans ([29e8a1f7d2](https://github.com/smithersai/smithers/commit/29e8a1f7d2752741fd329f3f8a78a961354ee604))
 - **ci:** reuse compiled CLI modules across runner contract tests ([6f7db50c95](https://github.com/smithersai/smithers/commit/6f7db50c9569e9d64182874d933b657e328975ad))
 - **ci:** track matrix prerequisites and workspace inventory reads ([41727d9789](https://github.com/smithersai/smithers/commit/41727d97890646bc4a478309ef1a7242513c2473))
@@ -325,6 +326,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **ci:** preserve the optional replay directory and sync planning types and target index ([bab1a008ef](https://github.com/smithersai/smithers/commit/bab1a008ef761c228fcd34e2d152dca30045a43d))
 - **test(flows):** exercise rotation while using Blocks and editing code ([6180261e72](https://github.com/smithersai/smithers/commit/6180261e72e17e7538fe1eee6179a79f6d1d814a))
 - **test(targets):** cover Bun suite host tool forwarding ([a89c9843d5](https://github.com/smithersai/smithers/commit/a89c9843d51facdb4bff7c77b839fc3655844384))
 - **test(ci):** check the exact generated dprint setup command ([627f88a608](https://github.com/smithersai/smithers/commit/627f88a6085e0a01ee55a538b7a9995e53a3545a))
