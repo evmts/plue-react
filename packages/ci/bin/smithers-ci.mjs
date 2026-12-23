@@ -437,12 +437,11 @@ const localToolsFooter = `\nLocal tools
 // of every command in the package. Only compile what this entry loads.
 // Restore discovery before the command reads the user's workspace.
 const loadCommand = async (source, installed) => {
-  if (!checkout) return import(at(installed))
-  const setProject = process.env.VIBELANG_PROJECT === undefined
+  const setProject = checkout && process.env.VIBELANG_PROJECT === undefined
   if (setProject) process.env.VIBELANG_PROJECT = fileURLToPath(new URL("../tsconfig.json", import.meta.url))
   try {
-    await import("vibelang/register")
-    return await import(at(source))
+    if (checkout) await import("vibelang/register")
+    return await import(at(checkout ? source : installed))
   } finally {
     if (setProject) delete process.env.VIBELANG_PROJECT
   }
