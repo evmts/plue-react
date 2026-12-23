@@ -55,12 +55,18 @@ by those packages; this lane changes none of their thresholds or exclusions.
 ### Failure propagation and cache identity
 
 `runner-contract.test.mjs` creates disposable workspaces and uses the real CLI:
-the Bun server assertion, a browser DOM assertion through the actual PR
-Playwright wrapper, and a Vitest coverage threshold all fail the target.
+a Bun server assertion and a Vitest coverage threshold each fail the target.
 The coverage sentinel first passes its assertion, so an assertion failure
 cannot accidentally stand in for a coverage failure. Captured runner logs stay
-inside each temporary fixture and are removed with it; assertion failures
+inside each temporary fixture and are removed with it. Assertion failures
 include the runner output.
+
+Each invocation starts a fresh CLI process. These processes can reuse Node
+compilation work in a temporary directory outside the fixtures. The suite
+deletes its directory on exit and leaves caller-owned caches alone. V8
+coverage and explicit cache opt-outs take precedence. Each workspace keeps
+its own Smithers result cache, so the warm-hit and invalidation checks still
+exercise the real build graph.
 
 The current general NodeTest and Vitest runners are uncacheable. The inventory
 ratchets that policy until their ambient helpers, fixtures, configs, dependency

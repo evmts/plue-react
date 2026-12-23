@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process"
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { test } from "node:test"
+import { after, test } from "node:test"
 import { repoRoot as root } from "../scripts/workspace-packages.mjs"
 
 const cli = join(root, "packages/smithers/src/bin.ts")
@@ -61,12 +61,44 @@ test("runner assertion diagnostics retain the output tail after a long preamble"
   })
 })
 
+// Each invocation still starts a real CLI. Share only compiled code across
+// these processes, outside all fixture trees and their Smithers result caches.
+let ownedCache
+after(() => {
+  if (ownedCache) rmSync(ownedCache, { recursive: true, force: true })
+})
+function cliEnvironment(env) {
+  const child = { ...env, SMITHERS_CACHE_URL: "", SMITHERS_CACHE_TOKEN: "" }
+  if (env.NODE_V8_COVERAGE !== undefined || env.SMITHERS_CLI_DISABLE_COMPILE_CACHE) {
+    delete child.NODE_COMPILE_CACHE
+    child.NODE_DISABLE_COMPILE_CACHE = "1"
+  } else if (!env.NODE_DISABLE_COMPILE_CACHE && env.NODE_COMPILE_CACHE === undefined) {
+    ownedCache ??= mkdtempSync(join(tmpdir(), "smithers-runner-compile-"))
+    child.NODE_COMPILE_CACHE = ownedCache
+  }
+  return child
+}
+
+test("CLI compilation stays local to the suite and respects coverage and cache overrides", () => {
+  const cache = cliEnvironment({}).NODE_COMPILE_CACHE
+  assert.ok(existsSync(cache))
+  assert.equal(cliEnvironment({}).NODE_COMPILE_CACHE, cache)
+  const caller = { NODE_COMPILE_CACHE: "caller-cache" }
+  assert.equal(cliEnvironment(caller).NODE_COMPILE_CACHE, caller.NODE_COMPILE_CACHE)
+  assert.equal(cliEnvironment({ NODE_DISABLE_COMPILE_CACHE: "1" }).NODE_COMPILE_CACHE, undefined)
+  for (const key of ["NODE_V8_COVERAGE", "SMITHERS_CLI_DISABLE_COMPILE_CACHE"]) {
+    const child = cliEnvironment({ ...caller, [key]: "1" })
+    assert.equal(child.NODE_COMPILE_CACHE, undefined)
+    assert.equal(child.NODE_DISABLE_COMPILE_CACHE, "1")
+  }
+})
+
 function run(directory, name) {
   // Failure sentinels need the complete diagnostic tail: Playwright can emit
   // installation output before the assertion that this contract must observe.
   const result = spawnSync(process.execPath, [cli, "test", "//:sentinel", "--workspace", directory, "--json", "--verbose"], {
     cwd: directory, encoding: "utf8", timeout: 90_000, maxBuffer: 4 * 1024 * 1024,
-    env: { ...process.env, SMITHERS_CACHE_URL: "", SMITHERS_CACHE_TOKEN: "" }
+    env: cliEnvironment(process.env)
   })
   const text = `${result.stdout ?? ""}${result.stderr ?? ""}`
   writeFileSync(join(directory, `${name}.log`), text)
