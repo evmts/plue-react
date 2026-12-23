@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-689 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+690 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -396,6 +396,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(release):** record reviewed internal CLI recovery declarations ([b18b2612fd](https://github.com/smithersai/smithers/commit/b18b2612fdd9654b95237c562335ef8d3fb45c5c))
 - **test(build):** check the first withheld cache result in completion order ([32ff7a5708](https://github.com/smithersai/smithers/commit/32ff7a57082444ccbc3ae354dde39dc5b7e2e82b))
 - **test(ci):** allow for jj startup before interrupting a running finish ([5fd380102c](https://github.com/smithersai/smithers/commit/5fd380102c8d2d85102fa094c5e111de0f7fdb88))
 - **test(ci):** lock the kept archive destination at extraction after a cache hit ([e376a2b84c](https://github.com/smithersai/smithers/commit/e376a2b84cf9f9532f3e540a7150fc2712b357c4))
