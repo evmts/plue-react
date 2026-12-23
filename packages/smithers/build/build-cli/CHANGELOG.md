@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Plain builds and plans now load the filesystem workspace adapter and the
+  destination broker only when requested. The workspace service type and
+  destination policy checks are unchanged.
+
 - `RuntimeConfig.planIndex` lets callers share a package index across a batch
   of read-only plans. Execution still reads the checkout.
 

@@ -11,7 +11,6 @@
 
 import { Action, type FlowRuntime } from "@smthrs/flow"
 import type * as Node from "@smthrs/plan/Node"
-import { DestinationProxy } from "@smthrs/platform-node"
 import * as ScopedProcess from "@smthrs/platform-node/ScopedProcess"
 import * as Cause from "effect/Cause"
 import * as Clock from "effect/Clock"
@@ -1915,6 +1914,11 @@ const confined = (
     )
     const brokerRoot = yield* DestinationBrokerRoot
     if (destinations !== undefined) {
+      // A plain build does not need the full Node runtime. Load the broker only for a destination policy.
+      const { DestinationProxy } = yield* Effect.tryPromise({
+        try: () => import("@smthrs/platform-node"),
+        catch: preparationError
+      })
       const { socket, token } = yield* DestinationProxy.isolated(destinations, confinement.workspaceRoot, brokerRoot)
         .pipe(Effect.mapError(preparationError))
       command = DestinationProxy.wrap(resolved.argv, socket)

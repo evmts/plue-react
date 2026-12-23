@@ -4,8 +4,8 @@
  * @since 1.0.0
  */
 
-import { NodeSfsWorkspace } from "@smthrs/platform-node"
-import { SfsWorkspace } from "@smthrs/sandbox"
+import type { SfsWorkspace } from "@smthrs/sandbox"
+import { parseMode as parseSfsMode } from "@smthrs/sandbox/SfsWorkspace"
 import * as AgentTarget from "@smthrs/targets/AgentTarget"
 import type * as BundlerTarget from "@smthrs/targets/BundlerTarget"
 import type * as Compose from "@smthrs/targets/Compose"
@@ -1061,7 +1061,7 @@ const executeWith = (
       : undefined
     // Opt-in private CoW SFS machine workspaces (`SMTHRS_SFS=auto|required|shadow`).
     // Default (`off` / unset) leaves native machine checkouts untouched.
-    const sfsMode = SfsWorkspace.parseMode(hostEnvironment["SMTHRS_SFS"])
+    const sfsMode = parseSfsMode(hostEnvironment["SMTHRS_SFS"])
     const needsSfs = sfsMode !== "off" && machinesKept !== undefined
     const sfsScope = needsSfs ? yield* Scope.make() : undefined
     if (sfsScope !== undefined) {
@@ -1081,7 +1081,7 @@ const executeWith = (
       ? undefined
       : services.sfsWorkspace ??
         (yield* Scope.provide(sfsScope!)(
-          NodeSfsWorkspace.make({
+          (yield* Effect.promise(() => import("@smthrs/platform-node/NodeSfsWorkspace"))).make({
             defaultMode: sfsMode,
             environment: hostEnvironment,
             stateDir: NodePath.join(resolvedCacheDir, "sfs"),

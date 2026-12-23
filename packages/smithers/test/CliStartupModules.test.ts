@@ -97,12 +97,20 @@ import { registerHooks } from "node:module";
 import { writeFileSync } from "node:fs";
 const pending = Symbol.for("smthrs/effect-resolution-typescript-bootstrap");
 let deferred = false;
+const optional = [
+  "/platform-node/src/NativeRuntime.ts",
+  "/platform-node/src/DestinationProxy.ts",
+  "/platform-node/src/NodeSfsWorkspace.ts",
+  "/sandbox/src/index.ts"
+];
+const unexpected = [];
 registerHooks({ load(url, context, next) {
+  if (optional.some(path => url.endsWith(path))) unexpected.push(url);
   if (url.endsWith("/build-cli/src/Cli.ts")) deferred = typeof globalThis[pending] === "function";
   return next(url, context);
 } });
 process.on("exit", () => writeFileSync(${JSON.stringify(receipt)}, JSON.stringify({
-  deferred, promoted: globalThis[pending] === undefined, project: process.env.VIBELANG_PROJECT
+  unexpected, deferred, promoted: globalThis[pending] === undefined, project: process.env.VIBELANG_PROJECT
 })));
 `)
   try {
@@ -143,7 +151,8 @@ export const Package = S.Package({ targets: { [Target.Check]: S.Shell.Test({ she
     // A fresh checkout compiles the imported projects without warming every
     // package reachable through the full CLI. Leave no project override behind.
     expect(result.stderr).not.toContain("vibelang/register: prefill:")
-    expect(JSON.parse(readFileSync(receipt, "utf8"))).toEqual({ deferred: true, promoted: true })
+    // Planning does not allocate a workspace or start a destination broker.
+    expect(JSON.parse(readFileSync(receipt, "utf8"))).toEqual({ unexpected: [], deferred: true, promoted: true })
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
