@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-643 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+645 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -104,6 +104,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **build-cli:** give each file group its own cache entry ([67b0543318](https://github.com/smithersai/smithers/commit/67b054331859e7c92a3751a31ca2ba8f416009b4))
 - **engine-store:** declare lint rules, build helpers and cited pages in matrix inputs ([99c4b49c21](https://github.com/smithersai/smithers/commit/99c4b49c212dc908bf38515fbc8340e2d7c225e7))
 - **ci:** make the checkout-only compiler import explicit to the dependency gate ([20607825d4](https://github.com/smithersai/smithers/commit/20607825d490eac1573c37b27e16e627aa96104f))
 - **ci:** preserve inventory snapshots across root aliases and correct Windows fixtures ([c9cbdcb237](https://github.com/smithersai/smithers/commit/c9cbdcb237aec842e2b2702bcc5be3f1cb352259))
@@ -258,6 +259,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **release:** check the API declarations built by the package graph ([ffb0003ff1](https://github.com/smithersai/smithers/commit/ffb0003ff1725b7cab67cf2d74adbe52978ab3a7))
 - **release:** run independent npm and pnpm consumer checks together ([b6048b1668](https://github.com/smithersai/smithers/commit/b6048b16681d4e1b58c927d89d2e6b4ecd5833da))
 - **release:** bound parallel declaration builds and drain failed checks ([7045382acc](https://github.com/smithersai/smithers/commit/7045382accd2fc008e1132f78ca8d7138c34cf56))
 - **land:** reuse the pristine target index and compiled CLI across disposable fixtures ([4da37fb22c](https://github.com/smithersai/smithers/commit/4da37fb22cbb9a6aeac6c9781240ca3f1327a213))
