@@ -24,18 +24,11 @@
  * @since 1.0.0
  */
 
-import * as Views from "@smthrs/views"
+import * as Format from "@smthrs/views/Home"
 import * as Result from "effect/Result"
 import * as Schema from "effect/Schema"
 import * as SchemaIssue from "effect/SchemaIssue"
 import * as NodeUtil from "node:util/types"
-
-/**
- * The home file's format, one copy: `@smthrs/views`' `Home`, which the app
- * reads the file with. Every constant, schema and block below is that
- * package's own, under the names this module has always exported.
- */
-const Format = Views.Home
 
 /**
  * Maximum length of one block's title or one link's label (`Home.maximumTitleLength` of `@smthrs/views`).

@@ -2778,6 +2778,22 @@
         }
       },
       "reason": "Share explicitly cached results between durable runs while refreshing stale entries."
+    },
+    {
+      "name": "@smthrs/views",
+      "subpath": "./Home",
+      "development": "./src/Home.ts",
+      "published": {
+        "import": {
+          "types": "./dist/esm/Home.d.ts",
+          "default": "./dist/esm/Home.js"
+        },
+        "require": {
+          "types": "./dist/cjs/Home.d.ts",
+          "default": "./dist/cjs/Home.js"
+        }
+      },
+      "reason": "Use the existing homepage schema from build declarations without loading the renderer and agent harness."
     }
   ],
   "removed": [

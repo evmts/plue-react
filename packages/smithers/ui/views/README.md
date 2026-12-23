@@ -19,6 +19,18 @@ decision [0004](../../../../apps/mvp/docs/decisions/0004-agent-ui-codemode-and-r
 
 **Documentation:** [`docs/`](docs/README.md)
 
+## Read a workspace homepage
+
+Use the Home entry point to parse a workspace homepage without loading the
+renderer, TSX compiler or agent harness. It shares the same schemas and
+functions as the root package's `Home` namespace.
+
+```ts
+import * as Home from "@smthrs/views/Home"
+
+const page = Home.read('{"blocks":[{"type":"text","text":"Welcome."}]}')
+```
+
 ## Install
 
 Install it with its peer dependency; it is published under the `next` tag

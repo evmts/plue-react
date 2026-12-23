@@ -13398,6 +13398,16 @@
             "types": "./dist/cjs/index.d.ts",
             "default": "./dist/cjs/index.js"
           }
+        },
+        "./Home": {
+          "import": {
+            "types": "./dist/esm/Home.d.ts",
+            "default": "./dist/esm/Home.js"
+          },
+          "require": {
+            "types": "./dist/cjs/Home.d.ts",
+            "default": "./dist/cjs/Home.js"
+          }
         }
       },
       "declarations": {

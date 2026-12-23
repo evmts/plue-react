@@ -8,11 +8,34 @@
  * `Factory.test.ts`.
  */
 import * as Views from "@smthrs/views"
+import * as Format from "@smthrs/views/Home"
+import { execFileSync } from "node:child_process"
 import { describe, expect, it } from "vitest"
 import * as Home from "../src/Home.ts"
 import { voltaireHome } from "./fixtures/VoltaireHome.ts"
 
 describe("the home blocks", () => {
+  it("loads the shared format in a fresh build process without starting the renderer", () => {
+    expect(Format.Block).toBe(Views.Home.Block)
+    expect(Format.read).toBe(Views.Home.read)
+    // Vitest has already loaded the barrel in this process. Guard the actual
+    // source import in a new process so a regression cannot hide in its cache.
+    const source = new URL("../src/Home.ts", import.meta.url).href
+    const script = `
+      import { registerHooks } from "node:module"
+      registerHooks({
+        resolve(name, context, next) {
+          if (name === "@smthrs/views" || name === "@smthrs/harness") throw new Error(name)
+          return next(name, context)
+        }
+      })
+      const home = await import(${JSON.stringify(source)})
+      process.stdout.write(home.Text({ text: "ready" }).text)
+    `
+    expect(execFileSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8" }))
+      .toBe("ready")
+  })
+
   it("declare frozen plain values that carry their type", () => {
     const text = Home.Text({ title: "About", text: "Smithers builds itself with Smithers." })
     expect(text).toEqual({ type: "text", title: "About", text: "Smithers builds itself with Smithers." })

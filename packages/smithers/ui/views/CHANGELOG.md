@@ -15,6 +15,9 @@
 
 ### Added
 
+- `@smthrs/views/Home` exposes the existing homepage reader and schemas
+  independently. The root `Home` export stays available.
+
 - `ViewCode.check`: checks a renderer's TSX module (imports, exports, refused
   names, properties, elements and attributes, script URLs, HTML comment
   tokens, undeclared `data-event` literals, 64 KB) and compiles it with
