@@ -30,7 +30,9 @@ import {
   pnpmIgnoredBuilds,
   readQuickstart,
   refuseUnsupportedEffect,
+  runConsumerMatrix,
   runConsumerProfile,
+  runManagerChecks,
   runQuickstartConsumer,
   specName,
 } from "./release-consumers.mjs"
@@ -38,6 +40,53 @@ import { releaseRegistry } from "./release-registry.mjs"
 import { stagePackage } from "./pack-release.mjs"
 import { publicInstallVersion } from "./set-release-version.mjs"
 import { repoRoot } from "../../../packages/repo-targets/scripts/workspace-packages.mjs"
+
+test("npm and pnpm start together and return receipts in request order", async () => {
+  for (const order of [["npm", "pnpm"], ["pnpm", "npm"]]) {
+    const events = []
+    const { promise, resolve } = Promise.withResolvers()
+    const run = runManagerChecks(order, async (manager) => {
+      events.push(manager)
+      if (manager === order[0]) await promise
+      events.push("done " + manager)
+      return manager
+    })
+    assert.deepEqual(events, [...order, "done " + order[1]])
+    resolve()
+    assert.deepEqual(await run, order)
+    assert.deepEqual(events, [...order, "done " + order[1], "done " + order[0]])
+  }
+})
+
+test("an unexpected manager failure cannot close the registry during a sibling install", async () => {
+  const events = []
+  const { promise, resolve } = Promise.withResolvers()
+  const run = runManagerChecks(["npm", "pnpm"], async (manager) => {
+    if (manager === "npm") throw new Error("npm failed")
+    await promise
+    events.push("pnpm finished")
+  }).finally(() => events.push("registry closed"))
+  const check = assert.rejects(run, /npm failed/)
+  await new Promise((done) => setImmediate(done))
+  assert.deepEqual(events, [])
+  resolve()
+  await check
+  assert.deepEqual(events, ["pnpm finished", "registry closed"])
+})
+
+test("custom manager lists keep serial cache access", async () => {
+  for (const order of [[], ["pnpm"], ["npm", "npm"], ["npm", "pnpm", "npm"]]) {
+    let active = false
+    const results = await runManagerChecks(order, async (manager) => {
+      assert.equal(active, false)
+      active = true
+      await Promise.resolve()
+      active = false
+      return manager
+    })
+    assert.deepEqual(results, order)
+  }
+})
 
 // Synthetic credentials a release job could hold. No real credential is read (#5185).
 const sentinels = {
@@ -549,7 +598,7 @@ const withRegistries = async (prefix, rosters, body) => {
       registries.push(registry)
       restoreRegistry()
       restoreRegistry = useRegistry(registry.url)
-      await body(name, registry, entries.filter((entry) => entry.name.startsWith("@smthrs/")))
+      await body(name, registry, entries.filter((entry) => entry.name.startsWith("@smthrs/")), directory)
     }
   } finally {
     restoreRegistry()
@@ -557,6 +606,26 @@ const withRegistries = async (prefix, rosters, body) => {
     rmSync(root, { recursive: true, force: true })
   }
 }
+
+test("the matrix reports both managers in order when real installs admit an unsupported peer", async () => {
+  await withRegistries("smithers-matrix-order-", {
+    admitting: [
+      { name: "@smthrs/database", version: "1.0.0", peerDependencies: { effect: ">=" + UNSUPPORTED_EFFECT_VERSION } },
+      { name: "effect", version: UNSUPPORTED_EFFECT_VERSION }
+    ]
+  }, async (_, _registry, entries, directory) => {
+    await assert.rejects(
+      runConsumerMatrix(directory, entries, { profiles: [], managers: ["pnpm", "npm"] }),
+      (error) => {
+        assert.ok(error instanceof AggregateError)
+        assert.equal(error.errors.length, 2)
+        assert.match(error.errors[0].message, /^pnpm unsupported Effect: .*must be refused/)
+        assert.match(error.errors[1].message, /^npm unsupported Effect: .*must be refused/)
+        return true
+      }
+    )
+  })
+})
 
 test("each manager refuses an Effect below the supported range, and the gate fails when a library admits it", { timeout: 5 * 60_000 }, async () => {
   const version = "1.0.0"

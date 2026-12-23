@@ -870,6 +870,25 @@ export const refuseUnsupportedEffect = async (manager, registryUrl, entries, eff
   }
 }
 
+/**
+ * npm and pnpm use distinct stores and disposable projects. Keep each store's
+ * installs serial, and keep the shared candidate registry alive until both
+ * clients finish, even when one rejects outside its profile-level checks.
+ */
+export const runManagerChecks = async (managers, check) => {
+  const order = [...managers]
+  if (order.length !== 2 || !order.includes("npm") || !order.includes("pnpm")) {
+    const results = []
+    for (const manager of order) results.push(await check(manager))
+    return results
+  }
+  const settled = await Promise.allSettled(order.map(async (manager) => check(manager)))
+  return settled.map((result) => {
+    if (result.status === "rejected") throw result.reason
+    return result.value
+  })
+}
+
 export const runConsumerMatrix = async (directory, entries, {
   profiles = minimalProfiles(entries),
   managers = ["npm", "pnpm"],
@@ -905,7 +924,9 @@ export const runConsumerMatrix = async (directory, entries, {
       ? []
       : profiles.filter((profile) => profile.name === "node" || profile.name === "cli-default")
         .map((profile) => onEffect(profile, latestEffect, "latest"))
-    for (const manager of managers) {
+    const reports = await runManagerChecks(managers, async (manager) => {
+      const results = []
+      const failures = []
       for (const profile of [...profiles, ...latest]) {
         try {
           results.push(await runConsumerProfile(profile, manager, registry.url, { runtime }))
@@ -964,6 +985,12 @@ export const runConsumerMatrix = async (directory, entries, {
           console.error(error.message)
         }
       }
+      return { results, failures }
+    })
+    // Preserve receipt and error order regardless of which manager finishes first.
+    for (const report of reports) {
+      results.push(...report.results)
+      failures.push(...report.failures)
     }
     // A profile an application also installs with Bun runs a third time.
     for (const profile of profiles.filter((profile) => profile.bunInstall === true)) {

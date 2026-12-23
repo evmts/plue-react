@@ -82,6 +82,16 @@ gh workflow run release.yml --ref main \
 
 This path checks out that exact commit and verifies its ancestry to `origin/main`. It runs every existing version, changelog, source, build, and smoke gate, archives the tested candidate, installs and starts the packed CLI on the four installer platforms, and skips publication. The intended tag need not exist. A stale changelog fails its gate. The release lanes below determine whether this stops publication. The candidate records the checked-out source SHA and intended release label.
 
+### Time the installed consumer checks
+
+From the repository root, point `PACK_DIR` at a verified candidate directory containing `manifest.json` and its tarballs. Use the same archive and the same initial cache state for each comparison.
+
+```bash
+time node .smithers/flows/release/release-consumers.mjs "${PACK_DIR:?Set PACK_DIR to the verified pack directory}"
+```
+
+npm and pnpm run side by side against one local registry. Each manager installs one project at a time in a fresh directory. Their output can interleave. Both finish before the Bun profiles run, and the receipt preserves manager order. Compare the individual `consumer ok` lines and final `consumerMatrix` counts as well as elapsed time. This command runs only the consumer matrix. It neither publishes packages nor replaces the full release checks.
+
 ### Prereleases
 
 A suffixed version such as `1.0.0-rc.1` is a prerelease. It publishes under the npm `next` dist-tag only. The publish job runs two parallel lanes.
