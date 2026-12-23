@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-597 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+598 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -100,6 +100,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **flows:** preserve sandbox terminal sizing and use native Windows host paths ([8232f238f6](https://github.com/smithersai/smithers/commit/8232f238f6a1db94245fcce8f39e26cda2c28c24))
 - **ci:** use short macOS scratch volumes for replay on a full disk ([d03fbc5aff](https://github.com/smithersai/smithers/commit/d03fbc5aff373dd6d2373e810d177e3a370465c3))
 - **harbor:** check Compose sidecars on runners without PyYAML ([85384218c5](https://github.com/smithersai/smithers/commit/85384218c58456e90e85e465880107a0305b3d85))
 - **build:** align the Bun lockfile with the root patterns dependency ([a7a16af60a](https://github.com/smithersai/smithers/commit/a7a16af60a27700759287a6556eb941eb5e8ced8))
