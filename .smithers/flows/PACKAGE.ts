@@ -1024,16 +1024,16 @@ const releaseSuite = Smithers.NodeTest({
  * Every public package's declarations hash to the reviewed
  * `release/fixtures/public-api-baseline.json`.
  *
- * Compiles with each package's release compiler into an isolated temporary
- * tree. Private adapter declarations use the same producer as publication;
- * packing and the full package JavaScript builds remain separate gates.
+ * Compare the declarations that the library targets produced for packing,
+ * including private adapters. Keep every library as a direct dependency so
+ * this check works on its own, on a clean build and after cache replay.
  *
  * @since 1.0.0
  * @category build
  */
 const apiBaseline = Smithers.NodeBinary({
   entry: Smithers.file("//.smithers/flows/release/check-api-baseline.mjs"),
-  args: ["--build-declarations"],
+  args: [],
   timeout: "30m",
   srcs: [
     ...releaseSources,

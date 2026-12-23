@@ -6,7 +6,9 @@ The local `release/runbook` offers an interactive cut and publish path. A person
 
 ## Check declaration drift
 
-Run `pnpm exec smthrs build '//.smithers/flows:apiBaseline'` from the repository root. Smithers resolves the library targets first. The comparison then emits declarations into a temporary tree using each package’s release compiler. It runs up to four compilers at once, allowing one per available CPU and per 2 GiB of available memory, with a minimum of one. A failure stops new work and waits for active writes before cleanup. Fix the first reported package and retry. Review any API change before updating the baseline.
+Run `pnpm exec smthrs build '//.smithers/flows:apiBaseline'` from the repository root. Smithers builds or restores every library before comparing the declarations in `dist/esm` and the private adapters in `dist/vendor` with the reviewed baseline. These are the same files the release pack consumes. Missing declarations or a changed API fail the check.
+
+For an independent comparison from source, run `node .smithers/flows/release/check-api-baseline.mjs --build-declarations`. This emits declarations into a temporary tree using each package’s release compiler. It runs up to four compilers at once, allowing one per available CPU and per 2 GiB of available memory, with a minimum of one. A failure stops new work and waits for active writes before cleanup. If the two checks disagree, inspect the library outputs and cache inputs before updating the baseline. Review every API change first.
 
 ## Refresh public install commands
 

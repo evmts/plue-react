@@ -19,6 +19,12 @@ test("packing reuses graph builds only after every published library has settled
     assert.ok(pack.dependencies.includes(`//${directory}:lib`), `${directory} must build before packing`)
   }
   assert.ok(pack.dependencies.includes("//.smithers/flows:apiBaseline"))
+  const baseline = plan.targets.find((target) => target.label === "//.smithers/flows:apiBaseline")
+  assert.ok(baseline, "the release must check the declaration baseline")
+  assert.deepEqual(Smithers.Target.metadata(Package.apiBaseline).attrs.args, [], "compare the declarations that ship")
+  for (const directory of readWorkspaceManifests().keys()) {
+    assert.ok(baseline.dependencies.includes(`//${directory}:lib`), `${directory} must build before API comparison`)
+  }
 })
 
 test("the shipping-links gate depends on the site build even when selected alone", () => {

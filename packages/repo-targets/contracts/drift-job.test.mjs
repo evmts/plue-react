@@ -146,7 +146,7 @@ test('API baseline and docs drift targets are check-only and independent of rele
   const api = source.match(/const apiBaseline\s*=\s*Smithers\.NodeBinary\(\{([\s\S]*?\n\}\)\.provide\([\s\S]*?)(?=\n\n)/)?.[1]
   assert.ok(api, 'apiBaseline must use NodeBinary')
   assert.match(api, /check-api-baseline\.mjs/)
-  assert.match(api, /--build-declarations/)
+  assert.match(api, /args:\s*\[\s*\]/, 'compare the library outputs without a second compiler pass')
   assert.match(api, /\.provide\(Smithers\.Target\.subtree\("\/\/packages\/\.\.\.",\s*"lib"\)\)/)
   assert.doesNotMatch(api, /releasePack/)
   const release = source.match(/const releasePack\s*=\s*Smithers\.NodeBinary\(\{([\s\S]*?\n\}\)\.provide\([\s\S]*?)(?=\n\n)/)?.[1]
@@ -414,6 +414,16 @@ test('CLI combines declaration build and baseline update from current source', a
       '-p', join(packageRoot, 'tsconfig.json'), '--outDir', join(releaseRoot, 'packages/example/dist/esm'),
     ], { cwd: root })
     assert.deepEqual(baseline.packages, apiSurface(root, releaseRoot))
+    // The graph supplies the normal release emit. A missing or altered output
+    // must fail even when compiling the untouched source again would pass.
+    await assert.rejects(runCli(), /ENOENT.*dist[/\\]esm/)
+    const dist = join(packageRoot, 'dist')
+    await cp(join(releaseRoot, 'packages/example/dist'), dist, { recursive: true })
+    assert.match((await runCli()).stdout, /Declaration baseline matches 1 public packages/)
+    await writeFile(join(dist, 'esm/index.d.ts'), 'export declare function value(input: boolean): boolean;\n')
+    await assert.rejects(runCli(), /Declaration\/API drift requires compatibility review/)
+    assert.deepEqual(JSON.parse(await readFile(baselinePath, 'utf8')), baseline)
+    await rm(dist, { recursive: true })
     const firstHash = baseline.packages['@smthrs/example'].declarations['index.d.ts']
     await assert.rejects(readdir(join(packageRoot, 'dist')), { code: 'ENOENT' })
 
