@@ -795,6 +795,7 @@ const miss = (reason: string): Probe => ({ ok: false, reason })
  * service was then reported unhealthy and torn down.
  */
 interface ProbeContext {
+  readonly agent?: NodeHttp.Agent | undefined
   readonly cwd: string
   readonly environment: Readonly<Record<string, string>>
 }
@@ -923,14 +924,20 @@ const probeOnce = (
       } else {
         const url = new URL(readiness.http)
         const get = url.protocol === "https:" ? NodeHttps.get : NodeHttp.get
-        const request = get(url, (response) => {
+        let complete = false
+        const request = get(url, { agent: context.agent }, (response) => {
           response.resume()
           // A client response always carries the parsed status code.
           const status = response.statusCode!
-          settle(status > 0 && status < 500 ? { ok: true } : miss(`GET ${readiness.http} answered ${status}`))
+          // Let the parser finish this packet before deciding whether the
+          // socket can be reused. Never wait for a streaming response body.
+          queueMicrotask(() => {
+            complete = response.complete
+            settle(status > 0 && status < 500 ? { ok: true } : miss(`GET ${readiness.http} answered ${status}`))
+          })
         })
         cleanup = () => {
-          request.destroy()
+          if (!complete) request.destroy()
         }
         request.on(
           "error",
@@ -1085,7 +1092,8 @@ const awaitReadiness = (
   parsed: ParsedSpec,
   readiness: Readiness,
   tail: () => string,
-  context: ProbeContext
+  context: ProbeContext,
+  remainingMs: number
 ): Effect.Effect<void, ServiceError> =>
   Effect.suspend(() => {
     const attemptMs = "port" in readiness
@@ -1099,6 +1107,10 @@ const awaitReadiness = (
         message: `service ${parsed.spec.key} was not ready within ${parsed.readinessTimeoutMs}ms: ${lastMiss}`,
         outputTail: tail()
       })
+    if (remainingMs <= 0) {
+      lastMiss = "container activation consumed the readiness deadline"
+      return Effect.fail(timeout())
+    }
     return probeOnce(readiness, attemptMs, context).pipe(
       Effect.flatMap((result) => {
         if (result.ok) return Effect.void
@@ -1106,7 +1118,7 @@ const awaitReadiness = (
         return Effect.fail(timeout())
       }),
       Effect.retry(Schedule.spaced(readinessPollMs)),
-      Effect.timeoutOrElse({ duration: parsed.readinessTimeoutMs, orElse: () => Effect.fail(timeout()) })
+      Effect.timeoutOrElse({ duration: remainingMs, orElse: () => Effect.fail(timeout()) })
     )
   })
 
@@ -1353,7 +1365,17 @@ const startService = (
     )
     // Every hook and the service itself run in the declared cwd under this
     // environment; the probes run there too.
-    const probeContext: ProbeContext = { cwd: parsed.spec.cwd, environment }
+    // Keep burst probes from consuming the host's ephemeral ports. A new
+    // service at the same address must never inherit an old connection.
+    const readiness = parsed.spec.readiness
+    let agent: NodeHttp.Agent | undefined
+    if (readiness !== undefined && "http" in readiness) {
+      const Agent = new URL(readiness.http).protocol === "https:" ? NodeHttps.Agent : NodeHttp.Agent
+      const pool = new Agent({ keepAlive: true, maxFreeSockets: 1, timeout: 1_000 })
+      yield* Effect.addFinalizer(() => Effect.sync(() => pool.destroy()))
+      agent = pool
+    }
+    const probeContext: ProbeContext = { cwd: parsed.spec.cwd, environment, agent }
     yield* runPrepare(parsed, environment)
     // Cleanup hooks run after the owned process scope closes, including when
     // readiness or startup fails. They use the same bounded process adapter.
@@ -1367,7 +1389,13 @@ const startService = (
       )
     }
     const argv = parsed.spec.docker === undefined ? secretBoundary.argv : parsed.spec.argv
+    // A busy host can take longer than a single supervisor handshake to
+    // confirm docker start. Charge that time to the declared readiness
+    // deadline instead of restarting a container that may already be live.
+    const activating = parsed.spec.docker !== undefined && readiness !== undefined
+    const launchedAt = yield* Clock.monotonicTimeNanos
     const handle = yield* spawn({
+      activationTimeoutMs: activating ? parsed.readinessTimeoutMs : undefined,
       command: argv[0],
       args: argv.slice(1),
       cwd: parsed.spec.cwd,
@@ -1375,14 +1403,27 @@ const startService = (
       stdin: "ignore",
       killSignal: parsed.stopSignal,
       forceKillAfter: parsed.stopGraceMs
-    }).pipe(Effect.mapError((cause) =>
-      new ServiceError({
-        key,
-        reason: "spawn-failed",
-        message: `service ${key} could not be spawned: ${processError(cause)}`,
-        outputTail: ""
-      })
-    ))
+    }).pipe(
+      // ScopedProcess has reaped the owner and never requested activation on
+      // startup_timeout. Retry only that spawn, leaving setup and Docker
+      // creation outside the retry. An activation timeout may have run code.
+      Effect.retry({
+        times: 1,
+        while: (error) =>
+          error.reason._tag === "TimedOut" &&
+          error.cause instanceof Error &&
+          "code" in error.cause &&
+          error.cause.code === "startup_timeout"
+      }),
+      Effect.mapError((cause) =>
+        new ServiceError({
+          key,
+          reason: "spawn-failed",
+          message: `service ${key} could not be spawned: ${processError(cause)}`,
+          outputTail: ""
+        })
+      )
+    )
     const consume = (source: typeof handle.stdout, decoder: TextDecoder, write: (chunk: Uint8Array) => void) =>
       source.pipe(Stream.runForEach((chunk) =>
         Effect.sync(() => {
@@ -1439,8 +1480,9 @@ const startService = (
       )
     )
     if (parsed.spec.readiness !== undefined) {
+      const elapsedMs = activating ? Number((yield* Clock.monotonicTimeNanos) - launchedAt) / 1_000_000 : 0
       yield* Effect.raceFirst(
-        awaitReadiness(parsed, parsed.spec.readiness, tail.read, probeContext),
+        awaitReadiness(parsed, parsed.spec.readiness, tail.read, probeContext, parsed.readinessTimeoutMs - elapsedMs),
         Deferred.await(unhealthy)
       )
       // A passing probe proves a listener, not this service: one that lost its

@@ -596,6 +596,17 @@ fetch(${JSON.stringify(url)}).then(r => process.exit(r.ok ? 0 : 1)).catch(() => 
     expect(Date.now() - started).toBeGreaterThanOrEqual(400)
   })
 
+  it("accepts HTTP readiness headers without waiting for an endless body", async () => {
+    const port = await freePort()
+    await run(Effect.scoped(Effect.gen(function*() {
+      const supervisor = yield* ServiceSupervisor.make
+      const handle = yield* supervisor.acquire(serverSpec("//x:stream-ready", port, [], {
+        readiness: { http: `http://127.0.0.1:${port}/stream`, timeout: "10s" }
+      }))
+      expect(alive(handle.pid)).toBe(true)
+    })))
+  })
+
   it("port readiness gates a consumer behind a delayed listen", async () => {
     const port = await freePort()
     const body = await run(Effect.scoped(Effect.gen(function*() {
@@ -802,9 +813,20 @@ describe("health", () => {
         }
       )
     })
-    const sample = JSON.parse(output) as { probes: number; before: number; after: number; status: number }
+    const sample = JSON.parse(output) as {
+      probes: number
+      before: number
+      after: number
+      status: number
+      requests: number
+      connections: number
+    }
     expect(sample.status).toBe(mode === "healthy" ? 200 : 500)
     expect(sample.probes).toBe(22_500)
+    // Include readiness and the driver's final independent status request.
+    expect(sample.requests).toBe(sample.probes + 2)
+    expect(sample.connections).toBeGreaterThan(0)
+    expect(sample.connections).toBeLessThan(sample.probes / 10)
     expect(sample.before).toBeGreaterThan(0)
     expect(sample.after).toBeGreaterThan(0)
     // Twenty thousand more completed probes must not retain one generator

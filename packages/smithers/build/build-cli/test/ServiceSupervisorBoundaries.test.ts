@@ -461,6 +461,49 @@ describe("process boundary faults", () => {
       })).pipe(Effect.provideService(ProcessSpawner, spawner))
     )
 
+  const timedOut = (code: string) =>
+    PlatformError.systemError({
+      _tag: "TimedOut",
+      module: "ChildProcess",
+      method: "spawn",
+      cause: Object.assign(new Error("missed deadline"), { code })
+    })
+
+  it("retries an unstarted service once and shares the live process", async () => {
+    let attempts = 0
+    const spawner: { readonly spawn: typeof ScopedProcess.spawn } = {
+      spawn: (options) => ++attempts === 1 ? Effect.fail(timedOut("startup_timeout")) : ScopedProcess.spawn(options)
+    }
+    const [first, second] = await run(
+      Effect.scoped(Effect.gen(function*() {
+        const supervisor = yield* ServiceSupervisor.make
+        const first = yield* supervisor.acquire(spec)
+        const second = yield* supervisor.acquire(spec)
+        return [first.pid, second.pid] as const
+      })).pipe(Effect.provideService(ProcessSpawner, spawner))
+    )
+    expect(attempts).toBe(2)
+    expect(first).toBe(second)
+  })
+
+  it.each(
+    [
+      ["startup_timeout", 2],
+      ["activation_timeout", 1],
+      ["supervisor_timeout", 1]
+    ] as const
+  )("bounds the retry count for %s", async (code, expected) => {
+    let attempts = 0
+    const error = await flippedUnder({
+      spawn: () => {
+        attempts++
+        return Effect.fail(timedOut(code))
+      }
+    })
+    expect(error).toMatchObject({ reason: "spawn-failed" })
+    expect(attempts).toBe(expected)
+  })
+
   it("fails a live service whose output pipe breaks, naming the native cause", async () => {
     const error = await flippedUnder(rewriting((handle) => ({
       ...handle,

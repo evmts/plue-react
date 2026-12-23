@@ -33,11 +33,21 @@ if (has("--ignore-sigterm")) {
   })
 }
 
+let requests = 0
+let connections = 0
 let wedged = false
 let flapRemaining = 0
 
 const server = http.createServer((request, response) => {
   const url = new URL(request.url ?? "/", `http://127.0.0.1:${port}`)
+  if (url.pathname === "/stream") {
+    response.write("ready")
+    return
+  }
+  if (url.pathname === "/health") {
+    response.setHeader("x-requests", String(++requests))
+    response.setHeader("x-connections", String(connections))
+  }
   if (url.pathname === "/wedge") {
     wedged = true
     console.log("wedged: answering 500 from now on")
@@ -66,6 +76,10 @@ const server = http.createServer((request, response) => {
     return
   }
   response.end("ok")
+})
+
+server.on("connection", () => {
+  connections++
 })
 
 setTimeout(() => {

@@ -1,5 +1,5 @@
 import * as ScopedProcess from "@smthrs/platform-node/ScopedProcess"
-import { Cause, Deferred, Effect, Exit, Fiber, Scope, Sink, Stream } from "effect"
+import { Cause, Clock, Deferred, Effect, Exit, Fiber, Scope, Sink, Stream } from "effect"
 import { ExitCode, makeHandle, ProcessId } from "effect/process/ChildProcessSpawner"
 import { describe, expect, it } from "vitest"
 import * as DockerExec from "../src/DockerExec.ts"
@@ -206,6 +206,42 @@ const holdConsumer = (handle: ServiceSupervisor.ServiceHandle) =>
   })
 
 describe("Docker invocation ownership", () => {
+  it("charges Docker activation to readiness without starting the same container twice", async () => {
+    const host = dockerHost()
+    const spec = await specFor("slow-start", "/workspace")
+    const starts: Array<number | undefined> = []
+    let elapsed = 0n
+    const failure = await Effect.runPromise(Effect.scoped(Effect.gen(function*() {
+      const live = yield* Clock.Clock
+      const clock: Clock.Clock = {
+        currentTimeMillisUnsafe: () => live.currentTimeMillisUnsafe(),
+        currentTimeMillis: live.currentTimeMillis,
+        currentTimeNanosUnsafe: () => live.currentTimeNanosUnsafe(),
+        currentTimeNanos: live.currentTimeNanos,
+        monotonicTimeNanosUnsafe: () => live.monotonicTimeNanosUnsafe() + elapsed,
+        monotonicTimeNanos: Effect.map(live.monotonicTimeNanos, (now) => now + elapsed),
+        sleep: (duration) => live.sleep(duration)
+      }
+      const supervisor = yield* ServiceSupervisor.make.pipe(
+        Effect.provideService(ProcessSpawner, {
+          spawn: (options) => {
+            if (options.args?.[0] === "start") {
+              starts.push(options.activationTimeoutMs)
+              elapsed += 1_000_000_000n
+            }
+            return host.spawn(options)
+          }
+        }),
+        Effect.provideService(Clock.Clock, clock)
+      )
+      return yield* Effect.flip(supervisor.acquire(spec)).pipe(Effect.provideService(Clock.Clock, clock))
+    })))
+    expect(failure.reason).toBe("readiness-timeout")
+    expect(starts).toEqual([1_000])
+    expect(host.commands.map((args) => args[0])).toEqual(["create", "start", "rm"])
+    expect(host.containers.size).toBe(0)
+  })
+
   for (const createCleanupFails of [false, true]) {
     it(`removes its created container when create client cleanup fails=${createCleanupFails}`, async () => {
       const cleanupFailure = new Error("create client cleanup could not be verified")

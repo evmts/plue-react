@@ -51,7 +51,7 @@ const program = Effect.gen(function*() {
     }
   }
 
-  const status = yield* Effect.scoped(Effect.gen(function*() {
+  const result = yield* Effect.scoped(Effect.gen(function*() {
     const supervisor = yield* ServiceSupervisor.make
     const handle = yield* supervisor.acquire({
       key: "//fixtures:health-memory",
@@ -69,11 +69,15 @@ const program = Effect.gen(function*() {
       return yield* Effect.promise(async () => {
         const response = await fetch(`http://127.0.0.1:${port}/health`)
         await response.text()
-        return response.status
+        return {
+          status: response.status,
+          requests: Number(response.headers.get("x-requests")),
+          connections: Number(response.headers.get("x-connections"))
+        }
       })
     }))
   })).pipe(Effect.provideService(Clock.Clock, clock))
-  return { probes: probes - 1, before, after, status }
+  return { probes: probes - 1, before, after, ...result }
 })
 
 NodeRuntime.runMain(program.pipe(Effect.tap((sample) => Effect.sync(() => console.log(JSON.stringify(sample))))))
