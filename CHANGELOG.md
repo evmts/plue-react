@@ -44,10 +44,11 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-638 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+639 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **evidence:** show active step timing on the matching job even when another job failed ([293fe6d9af](https://github.com/smithersai/smithers/commit/293fe6d9afb2efb611debdd447d65743dd1cc90a))
 - **evidence:** link failed operations before status watchers ([efc918dff2](https://github.com/smithersai/smithers/commit/efc918dff23a725bfe757a70a75a84843159bee3))
 - **database:** retain the longest SQLite and Postgres test spans ([02e1ecf9fa](https://github.com/smithersai/smithers/commit/02e1ecf9fa5074b56eca25526b8be976ff7a135b))
 - **evidence:** compare workspace keys across verified CI attempts ([bfa43b599e](https://github.com/smithersai/smithers/commit/bfa43b599ef21660f3b5e656c12f6bf41e2a4b08))
