@@ -117698,6 +117698,79 @@
         "exclude": []
       },
       {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/engine-store/eslint.config.js",
+        "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "eslint.invariants.js"
+      },
+      {
+        "kind": "file",
+        "path": "eslint.jsdoc.js"
+      },
+      {
+        "kind": "file",
+        "path": "packages/repo-targets/scripts/build-library.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/repo-targets/scripts/private-effect-adapters.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/artifacts/docs/api.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/database/docs/decisions/0001-run-writer-locks.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/engine/docs/api.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/engine/docs/concepts/trampoline-rounds.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/flow/docs/concepts/flows-and-actions.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/journal/docs/README.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/journal/docs/api.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/plan/docs/api.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/plan/docs/concepts/step-keys.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/sandbox/docs/api.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/step-cache/docs/api.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/time-travel/docs/README.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/flows/time-travel/docs/concepts/frames-and-lineage.md"
+      },
+      {
         "kind": "file",
         "path": "packages/repo-targets/contracts/check-test-pins.mjs"
       },

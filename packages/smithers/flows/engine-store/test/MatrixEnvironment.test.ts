@@ -13,7 +13,7 @@ import { BuildAndCheckTypeScriptPackage, WorkspaceSources } from "@smthrs/repo-t
 import * as Input from "@smthrs/targets/Input"
 import { plannedCalls } from "@smthrs/targets/test-support/plan"
 import { suppliedEnv } from "./packages/repo-targets/contracts/check-test-pins.mjs"
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import { inspect } from "node:util"
 const cwd = "packages/smithers/flows/engine-store"
 const workspaceSources = WorkspaceSources({ cwd })
@@ -25,6 +25,18 @@ const probeSources = {
     )
   )
 }
+// Match Docs.test.ts independently so a new cross-package citation must
+// enter the matrix key before a cached run can stand in for checking it.
+const cited = new Set()
+for (const dir of ["src", "scripts", "test"]) {
+  for (const name of readdirSync(cwd + "/" + dir, { recursive: true })) {
+    if (!name.endsWith(".ts") && !name.endsWith(".mjs")) continue
+    const source = readFileSync(cwd + "/" + dir + "/" + name, "utf8")
+    for (const [, path] of source.matchAll(/\\x60(packages[/A-Za-z0-9_.-]+[/]docs[/][A-Za-z0-9_./-]+[.]mdx?)\\x60/g)) {
+      if (!path.startsWith(cwd + "/")) cited.add(path)
+    }
+  }
+}
 const old = BuildAndCheckTypeScriptPackage({
   testProgram: Smithers.file("//packages/smithers/flows/database/scripts/test-matrix.mjs"),
   testDeps: Object.values(probeSources),
@@ -34,6 +46,12 @@ const old = BuildAndCheckTypeScriptPackage({
     "PACKAGE.ts",
     "README.md",
     "docs/**/*.md",
+    "eslint.config.js",
+    Smithers.file("//eslint.invariants.js"),
+    Smithers.file("//eslint.jsdoc.js"),
+    Smithers.file("//packages/repo-targets/scripts/build-library.mjs"),
+    Smithers.file("//packages/repo-targets/scripts/private-effect-adapters.mjs"),
+    ...[...cited].sort().map((path) => Smithers.file("//" + path)),
     Smithers.file("//packages/repo-targets/contracts/check-test-pins.mjs"),
     Smithers.file("//packages/repo-targets/scripts/workspace-packages.mjs"),
     Smithers.pnpmWorkspace("//pnpm-workspace.yaml")
