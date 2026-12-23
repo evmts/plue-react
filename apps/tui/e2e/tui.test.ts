@@ -2609,7 +2609,9 @@ describe("approvals", () => {
         PATH: process.env.PATH ?? "",
         HOME: process.env.HOME ?? "",
         SMITHERS_TUI_REPLAY: fixture,
-        SMITHERS_TUI_REPLAY_SPEED: "20",
+        // Print mode checks final output and real edits. Compress only the recorded pauses:
+        // a denied call repeats the last reply until the full 40-frame budget is exhausted.
+        SMITHERS_TUI_REPLAY_SPEED: "10000",
         SMITHERS_TUI_SESSION_DIR: mkdtempSync(join(tmpdir(), "tui-sessions-"))
       }
       if (approve !== undefined) env.SMITHERS_TUI_APPROVE = approve
@@ -2617,8 +2619,6 @@ describe("approvals", () => {
       const result = spawnSync("bun", [join(app, "src", "main.tsx"), cwd, "-p", prompt, ...args], {
         env,
         encoding: "utf8",
-        // The replay seat keeps replaying after a denial until the 40-frame
-        // budget ends the run: about 80 s at speed 20. A hang never ends.
         timeout: 150_000
       })
       return { ...result, ms: Date.now() - started, originalMath, math: readFileSync(join(cwd, "math.js"), "utf8") }
