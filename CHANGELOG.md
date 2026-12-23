@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-608 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+612 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -100,6 +100,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **flows:** keep the focused block available across layout changes ([4660f2819c](https://github.com/smithersai/smithers/commit/4660f2819ca0880b4eacf2dc38c9904050a53f7b))
 - **sandbox:** acquire batch edit locks with exclusive symbolic links ([ee4cb60ae4](https://github.com/smithersai/smithers/commit/ee4cb60ae4f09ca384ee4e2c653399b0a8d1f556))
 - **ci:** keep native replay supervisor sockets on the short macOS path ([fc6e8f85af](https://github.com/smithersai/smithers/commit/fc6e8f85af64979dc1a0702d31f2fdf236dc0e60))
 - **flows:** preserve sandbox terminal sizing and use native Windows host paths ([8232f238f6](https://github.com/smithersai/smithers/commit/8232f238f6a1db94245fcce8f39e26cda2c28c24))
@@ -244,6 +245,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **ci:** reuse compiled code in CLI checks and generate replay fixtures once ([f4183ee55b](https://github.com/smithersai/smithers/commit/f4183ee55bb2141da989cdb53a7eed7244c6b02d))
 - **cli:** defer the legacy command tree until invoked ([1a68dc4cb2](https://github.com/smithersai/smithers/commit/1a68dc4cb293a5d33bfd90264fa6f1148f70547e))
 - **build-cli:** overlap verified small cache writes with bounded downloads ([7e6a1dcc6d](https://github.com/smithersai/smithers/commit/7e6a1dcc6d6839a7825c9e9706a17dd0ead1166f))
 - **testing:** avoid cmdlet startup for Windows process checks ([b257d6c59a](https://github.com/smithersai/smithers/commit/b257d6c59a639874582ccfc1577ded2732aafc60))
@@ -301,6 +303,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📝 Documentation
 
+- **work:** record Flows preflight results and pending release ([b721f9d665](https://github.com/smithersai/smithers/commit/b721f9d6657d556857a14da9fdcd1ade4a507d5a))
 - **work:** record UI bug bash fixes, checks and live build differences ([15ccc82f65](https://github.com/smithersai/smithers/commit/15ccc82f65d630c07ffd8145d18bedfc5a2798fb))
 - **flows:** explain manual creation and dry run outcomes ([e80d9438cd](https://github.com/smithersai/smithers/commit/e80d9438cda5e744143298a8d5bc08beb67a2537))
 - **work:** track Smithers UI bug bash ([d622a7dadd](https://github.com/smithersai/smithers/commit/d622a7dadd548bc1e21aefcb7bae0b38964799aa))
@@ -335,6 +338,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **ci:** record reviewed declaration changes for cache restores, file locking and replay ([e10c709dc3](https://github.com/smithersai/smithers/commit/e10c709dc3355aadc52340daf5466c0952c67b26))
 - **test(testing):** use host paths for CLI and recording integration checks ([a9c600cb7e](https://github.com/smithersai/smithers/commit/a9c600cb7e8b72b52601e1bfb7001dc9cf34dcaf))
 - **ci:** retain replay root module documentation in declarations ([5e1c442664](https://github.com/smithersai/smithers/commit/5e1c442664add90b8e379493d0f75f6be2ad9803))
 - **test(build-cli):** verify host-native link text through cache capture and restore ([d3162035ff](https://github.com/smithersai/smithers/commit/d3162035ff86f3f021ee5a8a637e71f7f457d4fc))
