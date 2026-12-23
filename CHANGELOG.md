@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-663 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+664 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -105,6 +105,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **ci:** explain the macOS replay scratch path limit on low disk space ([1dd91a721a](https://github.com/smithersai/smithers/commit/1dd91a721ac3ba648871681076a79e27e6ec4cc7))
 - **targets:** drain completed preload lookups when the runner falls behind ([0d573143c8](https://github.com/smithersai/smithers/commit/0d573143c8183f2e52ea441bded2c94f317ab933))
 - **build-cli:** reject conflicting install locks before reusing observed reads ([dafecc097d](https://github.com/smithersai/smithers/commit/dafecc097d220647c1e802b9ea96bec59f496dd8))
 - **ci:** sync the CLI environment helper into the target index ([627616c2a7](https://github.com/smithersai/smithers/commit/627616c2a789810b7b604c773aa42925e0a38b39))
