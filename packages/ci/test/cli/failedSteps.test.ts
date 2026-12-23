@@ -5,6 +5,8 @@ import { exitCodes } from "../../src/contract/Command.vibe"
 import { commit, git, temporary } from "../native/repo.ts"
 import { bin, head, spawn } from "./repo.ts"
 
+// Each case owns its repositories. The CLI configuration bounds concurrent
+// subprocesses per worker, and cleanup waits for the entire file.
 const made: Array<string> = []
 afterAll(() => {
   for (const root of made) rmSync(root, { recursive: true, force: true })
@@ -42,7 +44,7 @@ const repositoryOf = (...commits: ReadonlyArray<Readonly<Record<string, string>>
   return root
 }
 
-describe("smithers-ci on a repository where one job cannot pass here", { timeout: 600_000 }, () => {
+describe.concurrent("smithers-ci on a repository where one job cannot pass here", { timeout: 600_000 }, () => {
   const file = ".github/workflows/ci.yml"
   const failing = "echo no docker here >&2; exit 1"
 
@@ -129,7 +131,9 @@ describe("smithers-ci on a repository where one job cannot pass here", { timeout
   })
 })
 
-describe("smithers-ci on a repository where normal mode gives another result than the CI", { timeout: 600_000 }, () => {
+describe.concurrent("smithers-ci on a repository where normal mode gives another result than the CI", {
+  timeout: 600_000
+}, () => {
   // Fail only the generated target. The macOS sandbox uses the planner's own
   // machines directory. Linux mounts it at the same path as the baseline, so
   // there the keeper or build process distinguishes the two runs.
@@ -166,7 +170,7 @@ describe("smithers-ci on a repository where normal mode gives another result tha
   })
 })
 
-describe("smithers-ci on a job whose middle step fails", { timeout: 600_000 }, () => {
+describe.concurrent("smithers-ci on a job whose middle step fails", { timeout: 600_000 }, () => {
   const steps = (...commands: ReadonlyArray<string>): string =>
     [
       "on: push",
@@ -209,7 +213,7 @@ describe("smithers-ci on a job whose middle step fails", { timeout: 600_000 }, (
   })
 })
 
-describe("smithers-ci on a step that fails and prints nothing", { timeout: 600_000 }, () => {
+describe.concurrent("smithers-ci on a step that fails and prints nothing", { timeout: 600_000 }, () => {
   const file = ".github/workflows/ci.yml"
   interface Failure {
     readonly step: string
@@ -329,7 +333,7 @@ describe("smithers-ci on a step that fails and prints nothing", { timeout: 600_0
   })
 })
 
-describe("smithers-ci on a repository whose CI fails here", { timeout: 600_000 }, () => {
+describe.concurrent("smithers-ci on a repository whose CI fails here", { timeout: 600_000 }, () => {
   it("exits 3 with the first failure and no speedup when no step ever passes", async () => {
     const file = ".github/workflows/ci.yml"
     const root = repositoryOf({ [file]: workflow(`${missing} --version`) }, { "note.txt": "a change\n" })

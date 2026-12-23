@@ -85,6 +85,10 @@ it.skipIf(process.platform === "win32")("warms a cold peer and verifies outputs 
     const run = async (cwd: string, publish: boolean | "revoked", ...args: Array<string>) => {
       const env = {
         HOME: home, PATH: process.env.PATH, TMPDIR: process.env.TMPDIR,
+        // Reuse only compiler output. These six independent CLI launches
+        // must still read and write their own workspace action caches.
+        NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE,
+        VIBELANG_CACHE_DIR: process.env.VIBELANG_CACHE_DIR,
         SMITHERS_CACHE_URL: `http://127.0.0.1:${address.port}`,
         SMITHERS_CACHE_READ_TOKEN: publish === "revoked" ? revoked : reader,
         ...(publish === true ? { SMITHERS_CACHE_WRITE_TOKEN: writer } : {})

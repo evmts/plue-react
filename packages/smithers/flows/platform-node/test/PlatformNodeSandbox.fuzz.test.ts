@@ -32,6 +32,26 @@ describe("@smthrs/platform-node ProcessSandbox, DestinationProxy, ProcessReaper 
     fs.writeFileSync(path.join(outside, "secret.txt"), "OUTSIDE-SECRET")
     fs.symlinkSync(outside, path.join(workspaceRoot, "escape-link"), "dir")
 
+    // Every generated host sees the same installed tools. Snapshot the
+    // filesystem probes for those directories once per property run, while
+    // still resolving the toolchain for every generated set of host facts.
+    // Workspace probes, including changed files and links, always stay live.
+    const systemProbe = <A>(probe: (file: string) => A) => {
+      const seen = new Map<string, A>()
+      return (file: string): A => {
+        if (!file.startsWith("/usr/bin/") && !file.startsWith("/bin/")) return probe(file)
+        if (!seen.has(file)) seen.set(file, probe(file))
+        return seen.get(file) as A
+      }
+    }
+    const machine = ProcessSandbox.host()
+    const probes = {
+      exists: systemProbe(machine.exists),
+      isDirectory: systemProbe(machine.isDirectory),
+      realpath: machine.realpath && systemProbe(machine.realpath),
+      readlink: machine.readlink && systemProbe(machine.readlink)
+    }
+
     try {
       const arb = Arbitrary.schema(
         Schema.Struct({
@@ -120,7 +140,7 @@ describe("@smthrs/platform-node ProcessSandbox, DestinationProxy, ProcessReaper 
 
               const launched = ProcessSandbox.launcher("node", "/usr/bin:/bin", [], workspaceRoot, hostFacts)
               if (typeof launched.program !== "string" || !Array.isArray(launched.reads)) return false
-              const tc = ProcessSandbox.toolchain("/usr/bin:/bin", workspaceRoot, hostFacts)
+              const tc = ProcessSandbox.toolchain("/usr/bin:/bin", workspaceRoot, { ...hostFacts, ...probes })
               if (!Array.isArray(tc.reads) || !Array.isArray(tc.links)) return false
               const tcReads = ProcessSandbox.toolchainReads("/usr/bin:/bin", workspaceRoot, hostFacts)
               if (!Array.isArray(tcReads)) return false

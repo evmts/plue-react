@@ -433,45 +433,58 @@ const localToolsFooter = `\nLocal tools
   mcp                 Start a read-only code mode server on stdio
 `
 
+// Without a project, the second cold import prefills the dependency tree
+// of every command in the package. Only compile what this entry loads.
+// Restore discovery before the command reads the user's workspace.
+const loadCommand = async (source, installed) => {
+  if (!checkout) return import(at(installed))
+  const setProject = process.env.VIBELANG_PROJECT === undefined
+  if (setProject) process.env.VIBELANG_PROJECT = fileURLToPath(new URL("../tsconfig.json", import.meta.url))
+  try {
+    await import("vibelang/register")
+    return await import(at(source))
+  } finally {
+    if (setProject) delete process.env.VIBELANG_PROJECT
+  }
+}
+
 const runUnbundled = async (args, environment) => {
   if (args[0] === "worktree" || args[0] === "sandbox") {
-    if (checkout) await import("vibelang/register")
-    const { runWorkspaceCommand } = await import(at(checkout ? "../worktree/Command.vibe" : "../worktree/Command.js"))
+    const { runWorkspaceCommand } = await loadCommand("../worktree/Command.vibe", "../worktree/Command.js")
     return await runWorkspaceCommand(args, process.cwd(), environment)
   }
-  if (checkout) await import("vibelang/register")
   if (args[0] === "github") {
-    const { github } = await import(at(checkout ? "../live/GitHub.vibe" : "../live/GitHub.js"))
+    const { github } = await loadCommand("../live/GitHub.vibe", "../live/GitHub.js")
     return await github(args.slice(1), environment)
   }
   if (args[0] === "compare") {
-    const { compare } = await import(at(checkout ? "../live/Compare.vibe" : "../live/Compare.js"))
+    const { compare } = await loadCommand("../live/Compare.vibe", "../live/Compare.js")
     return await compare(args.slice(1))
   }
   if (args[0] === "reproduce") {
-    const { reproduce } = await import(at(checkout ? "../live/Check.vibe" : "../live/Check.js"))
+    const { reproduce } = await loadCommand("../live/Check.vibe", "../live/Check.js")
     return await reproduce(args.slice(1), process.cwd(), environment)
   }
   if (args[0] === "setup") {
-    const { setup } = await import(at(checkout ? "../live/Setup.vibe" : "../live/Setup.js"))
+    const { setup } = await loadCommand("../live/Setup.vibe", "../live/Setup.js")
     return await setup(args.slice(1), process.cwd(), environment)
   }
   if (args[0] === "check") {
-    const { check } = await import(at(checkout ? "../live/Check.vibe" : "../live/Check.js"))
+    const { check } = await loadCommand("../live/Check.vibe", "../live/Check.js")
     return await check(args.slice(1), process.cwd(), environment)
   }
   if (args[0] === "predict") {
-    const { predict } = await import(at(checkout ? "../predictive/Cli.vibe" : "../predictive/Cli.js"))
+    const { predict } = await loadCommand("../predictive/Cli.vibe", "../predictive/Cli.js")
     return await predict(args.slice(1), process.cwd(), environment)
   }
   if (args[0] === "mcp") {
-    const { serve } = await import(at(checkout ? "../mcp/Server.vibe" : "../mcp/Server.js"))
+    const { serve } = await loadCommand("../mcp/Server.vibe", "../mcp/Server.js")
     return await serve(args.slice(1), process.cwd(), process.argv[1], {
       state: environment.XDG_STATE_HOME,
       strict: environment.SMITHERS_CI_REQUIRE_JAIL === "1"
     })
   }
-  const { main } = await import(at(checkout ? "main.vibe" : "main.js"))
+  const { main } = await loadCommand("main.vibe", "main.js")
   const { listenTo } = await import(at(checkout ? "Signals.ts" : "Signals.js"))
   return await main(args, process.cwd(), environment, listenTo(process))
 }
@@ -512,8 +525,7 @@ const run = async () => {
     ["status", "report", "resume", "stop"].includes(args[0]) ||
     (args[0] === "bench" && args.includes("--background"))
   ) {
-    if (checkout) await import("vibelang/register")
-    const { runSaved } = await import(at(checkout ? "Saved.ts" : "Saved.js"))
+    const { runSaved } = await loadCommand("Saved.ts", "Saved.js")
     return await runSaved(args, process.cwd(), environment)
   }
 

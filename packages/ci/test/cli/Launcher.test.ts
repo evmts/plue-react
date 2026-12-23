@@ -724,6 +724,40 @@ describe("native standalone binary discovery, trust boundaries and fallback", ()
   })
 })
 
+it("scopes checkout compilation to the CLI project and restores discovery before running the command", () => {
+  const root = realpathSync(tempDir("smithers-ci-startup-"))
+  const receipt = join(root, "observed.json")
+  const observe = "data:text/javascript," + encodeURIComponent(`
+import { registerHooks } from "node:module"
+import { writeFileSync } from "node:fs"
+const projects = []
+registerHooks({ resolve(specifier, context, next) {
+  if (specifier === "vibelang/register") projects.push(process.env.VIBELANG_PROJECT)
+  return next(specifier, context)
+} })
+process.on("exit", () => writeFileSync(${JSON.stringify(receipt)}, JSON.stringify({
+  projects, after: process.env.VIBELANG_PROJECT
+})))
+`)
+  const result = spawnSync(process.execPath, ["--import", observe, launcherPath, "check", "--help"], {
+    cwd: root,
+    env: {
+      HOME: root,
+      PATH: process.env.PATH,
+      TMPDIR: tmpdir(),
+      VIBELANG_CACHE_DIR: process.env.VIBELANG_CACHE_DIR,
+      NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE
+    },
+    encoding: "utf8",
+    timeout: 60_000
+  })
+  expect(result.status, result.stderr).toBe(0)
+  expect(result.stdout).toContain("smithers-ci check")
+  expect(JSON.parse(readFileSync(receipt, "utf8"))).toEqual({
+    projects: [realpathSync(join(packageRoot, "tsconfig.json"))]
+  })
+})
+
 describe("installed launcher subprocess behavior and parity", () => {
   it("prints the installed package version outside a repository without loading the bundle", () => {
     const cwd = tempDir("smithers-ci-version-")
