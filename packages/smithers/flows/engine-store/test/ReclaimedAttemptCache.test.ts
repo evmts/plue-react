@@ -67,17 +67,31 @@ interface Ran {
 /** Real time for the store's own I/O, with the test clock held still. */
 const pause = Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, 5)))
 
+/** How many times {@link until} asks before it gives up. */
+const turns = 4000
+
+/**
+ * Turns between sweep ticks while the survivor holds a lease that must not
+ * lapse. A lease lapses once `heartbeatWriteTolerance` of test time passes
+ * without a confirmed renewal, so a whole wait at this pace moves the clock at
+ * most half of that: no stall of the store, however long, can lapse the lease.
+ */
+const leaseSafeTurns = Math.ceil(
+  turns / Math.max(1, Math.floor(Duration.toMillis(Ownership.heartbeatWriteTolerance) / heartbeatMs / 2))
+)
+
 /**
  * Waits for `done`, moving the test clock one heartbeat, and so one sweep
- * tick, per quarter second of real time. The clock never outruns the store:
- * a lease the survivor holds renews long before it could lapse, on SQLite and
- * on PostgreSQL alike.
+ * tick, at once and then every `turnsPerTick` turns. The default is about a
+ * quarter second of real time. Nothing makes the clock wait for the store's
+ * lease writes, so a case whose outcome depends on a lease the survivor
+ * already holds passes {@link leaseSafeTurns}.
  */
-const until = <R>(done: Effect.Effect<boolean, unknown, R>) =>
+const until = <R>(done: Effect.Effect<boolean, unknown, R>, turnsPerTick = 50) =>
   Effect.gen(function*() {
-    for (let turn = 0; turn < 4000; turn++) {
+    for (let turn = 0; turn < turns; turn++) {
       if (yield* done) return true
-      if (turn % 50 === 0) yield* TestClock.adjust(heartbeatMs)
+      if (turn % turnsPerTick === 0) yield* TestClock.adjust(heartbeatMs)
       yield* pause
     }
     return yield* done
@@ -324,13 +338,18 @@ describe("a reclaimed attempt reuses the step cache (issue #3898)", () => {
             const restarted = yield* Effect.forkScoped(execute(restart))
             yield* Deferred.await(entered)
             // The sweep steals the orphan and its re-drive dispatches `Test`.
-            const stolen = yield* until(Effect.sync(() =>
-              spans.some((span) =>
-                span.name === "FlowEngine.actionExecute" &&
-                span.attributes.get("runId") === orphan &&
-                span.attributes.get("action") === ReclaimedAttemptFlow.Test.name
-              )
-            ))
+            // The restart holds its lease throughout: were it to lapse, the
+            // restart would be released mid-`Test` and run the body again.
+            const stolen = yield* until(
+              Effect.sync(() =>
+                spans.some((span) =>
+                  span.name === "FlowEngine.actionExecute" &&
+                  span.attributes.get("runId") === orphan &&
+                  span.attributes.get("action") === ReclaimedAttemptFlow.Test.name
+                )
+              ),
+              leaseSafeTurns
+            )
             // Give the dispatch real time to reach the step: a body that runs
             // beside the restart's shows up here.
             for (let turn = 0; turn < 100 && ran.test.length < 2; turn++) yield* pause
@@ -342,6 +361,7 @@ describe("a reclaimed attempt reuses the step cache (issue #3898)", () => {
               stolen,
               concurrent,
               restarted: result,
+              restartDecisions: yield* decisions(restart),
               reclaimed: yield* statusOf(orphan),
               result: yield* resultOf(engine, orphan),
               decisions: yield* decisions(orphan),
@@ -352,6 +372,8 @@ describe("a reclaimed attempt reuses the step cache (issue #3898)", () => {
     })
 
     expect(observed.stolen).toBe(true)
+    // The restart kept its lease, so a second body below is never its own re-drive.
+    expect(observed.restartDecisions).not.toContainEqual(expect.objectContaining({ decision: "interrupt-released" }))
     expect(observed.decisions).toContainEqual(
       expect.objectContaining({ decision: "stolen-and-activated", evidence: "same-host-pid-dead" })
     )

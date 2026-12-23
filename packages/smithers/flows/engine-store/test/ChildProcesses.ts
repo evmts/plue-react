@@ -18,8 +18,10 @@ import {
   type SpawnOptions,
   type SpawnOptionsWithoutStdio,
   type SpawnOptionsWithStdioTuple,
+  spawnSync,
   type StdioPipe
 } from "node:child_process"
+import { parse, win32 } from "node:path"
 import type { Readable, Writable } from "node:stream"
 
 /**
@@ -32,9 +34,36 @@ const live = new Set<ChildProcess>()
 
 const exited = (child: ChildProcess): boolean => child.exitCode !== null || child.signalCode !== null
 
-/** Signals the child's whole process group. False when the group is already gone. */
+/**
+ * Windows has no process groups, and a negative pid there reports ESRCH and kills nothing. `taskkill /T` walks the
+ * tree from the leader instead, as platform-node's `ProcessReaper` does: absolute path, inert cwd, minimal environment.
+ *
+ * An exited leader is refused. Node holds the leader's process handle until it reports the exit, and Windows does not
+ * reuse a pid while a handle is open, so the pid is this child's own until then and may be a stranger's afterwards.
+ */
+const killWindowsTree = (child: ChildProcess, signal: NodeJS.Signals): boolean => {
+  if (child.pid === undefined || exited(child)) return false
+  const systemRoot = process.env.SystemRoot
+  const root = systemRoot !== undefined && win32.isAbsolute(systemRoot) ? systemRoot : "C:\\Windows"
+  const result = spawnSync(win32.join(root, "System32", "taskkill.exe"), ["/pid", String(child.pid), "/T", "/F"], {
+    cwd: parse(process.execPath).root,
+    env: { SystemRoot: root },
+    stdio: "ignore",
+    timeout: 10_000
+  })
+  if (result.status === 0) return true
+  // Ends the leader through its handle, so `kill` cannot wait on a live one. False when it was already gone.
+  if (!child.kill(signal)) return false
+  throw new Error(`taskkill could not end the tree of ${child.pid} (${result.status})`, { cause: result.error })
+}
+
+/**
+ * Signals the child's whole process group. False when the group is already gone.
+ * On Windows, forcibly ends the child's process tree, whatever the signal; false once the child has exited.
+ */
 export const killGroup = (child: ChildProcess, signal: NodeJS.Signals = "SIGKILL"): boolean => {
   if (child.pid === undefined) return false
+  if (process.platform === "win32") return killWindowsTree(child, signal)
   try {
     return process.kill(-child.pid, signal)
   } catch (cause) {
@@ -78,7 +107,10 @@ for (const signal of ["SIGHUP", "SIGINT", "SIGTERM"] as const) {
   })
 }
 
-/** `node:child_process.spawn`, with the child leading a new process group that `reap` kills. */
+/**
+ * `node:child_process.spawn`, with the child leading a new process group that `reap` kills.
+ * On Windows the child stays attached, so libuv's job object also ends it if the worker dies without teardown.
+ */
 export function spawn(
   command: string,
   args: ReadonlyArray<string>,
@@ -91,7 +123,7 @@ export function spawn(
 ): ChildProcessByStdio<Writable, Readable, Readable>
 export function spawn(command: string, args: ReadonlyArray<string>, options: SpawnOptions): ChildProcess
 export function spawn(command: string, args: ReadonlyArray<string>, options: SpawnOptions = {}): ChildProcess {
-  const child = spawnChild(command, args, { ...options, detached: true })
+  const child = spawnChild(command, args, { ...options, detached: process.platform !== "win32" })
   live.add(child)
   return child
 }

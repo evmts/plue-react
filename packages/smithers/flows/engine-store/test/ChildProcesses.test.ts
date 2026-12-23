@@ -61,3 +61,41 @@ it("refuses an already exited child without waiting for the deadline", async () 
     "child exited before durable frontier with 0"
   )
 })
+
+it("reaps a live child and reports its group gone afterwards", async () => {
+  const child = launch("setInterval(() => {}, 1000)")
+  expect(ChildProcesses.pids()).toEqual([child.pid])
+  await ChildProcesses.reap()
+  expect(child.exitCode !== null || child.signalCode !== null).toBe(true)
+  expect(ChildProcesses.pids()).toEqual([])
+  expect(ChildProcesses.killGroup(child)).toBe(false)
+})
+
+it("kills a grandchild along with the child that started it", async () => {
+  // The grandchild inherits stdout, so the pipe closes only once both processes are gone. On Windows it is detached
+  // to leave the leader's libuv job object, so only a tree kill reaches it. Its own timer bounds a leak in a red run.
+  const child = launch(String.raw`
+    require("node:child_process").spawn(process.execPath, [
+      "-e", "console.log('ready-to-kill'); setTimeout(() => {}, 90000)"
+    ], { stdio: ["ignore", "inherit", "inherit"], detached: process.platform === "win32" });
+    setInterval(() => {}, 1000);
+  `)
+  const closed = new Promise<void>((resolve) => child.once("close", () => resolve()))
+  await ChildProcesses.waitForLine(child, ready, options)
+  await ChildProcesses.kill(child)
+  await closed
+})
+
+it.runIf(process.platform === "win32")(
+  "never signals the pid of an exited child, which Windows may reuse",
+  async () => {
+    const child = launch("process.exit(0)")
+    await new Promise<void>((resolve) => child.once("exit", () => resolve()))
+    const bystander = launch("setInterval(() => {}, 1000)")
+    // Stands in for reuse: the exited child's pid now names another live process.
+    Object.assign(child, { pid: bystander.pid })
+    expect(ChildProcesses.killGroup(child)).toBe(false)
+    // True only if the bystander was still running.
+    expect(ChildProcesses.killGroup(bystander)).toBe(true)
+  }
+)
