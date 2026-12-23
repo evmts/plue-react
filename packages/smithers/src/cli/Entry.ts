@@ -26,6 +26,8 @@ import * as Presentation from "./Presentation.ts"
  * @since 1.0.0
  */
 export interface Host extends BuildHost {
+  /** Optional declaration snapshot for read-only plans of one checkout. */
+  readonly planIndex?: Runtime["planIndex"]
   readonly waitForDisconnect?: ((signal: AbortSignal) => Promise<void>) | undefined
 }
 
@@ -117,6 +119,7 @@ const runMain = async (
     const makeCli = profileInvocation(host.argv) ? profileCli : (await import("../Cli.ts")).makeCli
     if (controller.signal.aborted) return
     const cli = makeCli({
+      planIndex: host.planIndex,
       effectContext,
       ...cache,
       signal: controller.signal,

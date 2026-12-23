@@ -2,6 +2,7 @@ import * as Fs from "node:fs/promises"
 import * as Os from "node:os"
 import * as NodePath from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
+import { openPackageIndex } from "../src/Cli.ts"
 import { repositoryPnpmVersion } from "./helpers/RepositoryPnpm.ts"
 import { serve } from "./helpers/ServeCli.ts"
 import { write } from "./helpers/WriteFile.ts"
@@ -40,6 +41,33 @@ const temporaryWorkspace = async (): Promise<string> =>
   tracked(Fs.realpath(await Fs.mkdtemp(NodePath.join(Os.tmpdir(), "smthrs-package-cli-"))))
 
 describe("PACKAGE.ts CLI", () => {
+  it("uses an embedded declaration snapshot only for matching root plans", async () => {
+    const root = await temporaryWorkspace()
+    const other = await temporaryWorkspace()
+    for (const dir of [root, other]) {
+      await write(dir, "WORKSPACE.ts", workspaceModule(".flows"))
+      await write(dir, "PACKAGE.ts", packageModule)
+    }
+    const planIndex = await openPackageIndex({ workspace: root })
+    const renamed = packageModule.replace("run: S.Shell.Run", "renamed: S.Shell.Run")
+    await write(root, "PACKAGE.ts", renamed)
+    await write(other, "PACKAGE.ts", renamed)
+    const plan = ["target", "//:run", "--plan", "--json"]
+    const fromSnapshot = await serve(root, plan, { planIndex })
+    expect(fromSnapshot.exitCode, fromSnapshot.output).toBe(0)
+    expect(fromSnapshot.output).toContain("//:run")
+    for (
+      const [dir, args] of [
+        [root, ["target", "//:renamed"]],
+        [other, ["target", "//:renamed", "--plan"]],
+        [root, ["target", "//:renamed", "--plan", "--cache-dir", ".other"]]
+      ] as const
+    ) {
+      const fresh = await serve(dir, args, { planIndex })
+      expect(fresh.exitCode, fresh.output + fresh.logs).toBe(0)
+    }
+  })
+
   // The vitest process cwd is the build-cli package, which is outside every
   // temporary workspace, so each query here also proves the outside-cwd
   // path: absolute patterns never need a current package.

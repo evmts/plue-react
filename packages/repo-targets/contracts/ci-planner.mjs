@@ -61,7 +61,7 @@ export const requestPlan = (child, request, {
   })
 
 /** One child keeps loaded CLI modules across selections; failed children are never reused. */
-export const createPlanner = () => {
+export const createPlanner = ({ inventoryRoot } = {}) => {
   let child
   const close = async () => {
     const previous = child
@@ -74,7 +74,7 @@ export const createPlanner = () => {
   const request = async (verb, pattern, workspace, timeoutMs, metadata = false) => {
     // The child inherits none of the parent's flags (including --test).
     // The VibeLang loader is explicit because it imports workspace sources.
-    child ??= fork(new URL(import.meta.url), ["--worker"], {
+    child ??= fork(new URL(import.meta.url), inventoryRoot ? ["--worker", inventoryRoot] : ["--worker"], {
       execArgv: [`--import=${import.meta.resolve("vibelang/register")}`],
       stdio: ["ignore", "inherit", "inherit", "ipc"],
       env: plannerEnvironment()
@@ -89,6 +89,7 @@ export const createPlanner = () => {
   return {
     plan: request,
     inventoryPlan: (verb, pattern, workspace) => request(verb, pattern, workspace, undefined, true),
+    verifyInventory: () => request("verify-inventory", [], inventoryRoot),
     inventory: (workspace) => request("inventory", workspace, workspace, 10 * 60_000),
     close
   }
@@ -99,11 +100,33 @@ if (isMain(import.meta) && process.argv[2] === "--worker") {
   // Awaiting the cycle at module scope leaves the child with unsettled TLA.
   for (const key of Object.keys(process.env).filter(isCredential)) delete process.env[key]
   const entry = import("./ci-inventory.mjs")
+  const inventoryRoot = process.argv[3]
+  let snapshot
   process.on("message", async ({ verb, pattern, workspace, metadata }) => {
     try {
       const { inventoryPlan, plannedInProcess, resolveInventory } = await entry
-      const plan = metadata ? inventoryPlan : plannedInProcess
-      const value = verb === "inventory" ? await resolveInventory() : await plan(verb, pattern, workspace)
+      // A snapshot belongs to this credential-free child and to this one batch.
+      // Ordinary planning requests, including other workspaces, never borrow it.
+      const batch = inventoryRoot !== undefined && inventoryRoot === workspace
+      if (batch && (metadata || verb === "verify-inventory")) {
+        const { openPackageIndex } = await import("@smthrs/build-cli/Cli")
+        if (verb === "verify-inventory") {
+          const current = await openPackageIndex({ workspace })
+          // PackageLoader interns graphs by the digest of their import closure.
+          const rows = current.targets()
+          if (!snapshot || snapshot.workspace !== current.workspace || snapshot.targets().length !== rows.length ||
+            snapshot.targets().some((row, i) => row.label !== rows[i].label || row.target !== rows[i].target)) {
+            throw new Error("Workspace declarations changed during CI inventory. Run the inventory again.")
+          }
+          snapshot = undefined
+          process.send({ type: "plan", value: true })
+          return
+        }
+        snapshot ??= await openPackageIndex({ workspace })
+      }
+      const value = verb === "inventory" ? await resolveInventory() :
+        metadata ? await inventoryPlan(verb, pattern, workspace, batch ? snapshot : undefined) :
+        await plannedInProcess(verb, pattern, workspace)
       process.send({ type: "plan", value })
     } catch (error) {
       process.send({ type: "plan", error: String(error) })

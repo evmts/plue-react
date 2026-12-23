@@ -96,12 +96,13 @@ export function planned(verb, pattern, workspace = root) {
 
 /**
  * Run serial inventory selections through the public CLI's real process host.
- * Each invocation still parses argv, discovers declarations and plans afresh.
+ * Each invocation parses argv and plans afresh. Only one inventory batch may
+ * share immutable declarations, which its worker rechecks before returning.
  * Sharing loaded modules in the persistent child avoids CLI startup per row.
  * Its parent enforces the deadline, independent of this host's event loop.
  * The repo-contract test also compares its full output with the executable.
  */
-export async function plannedInProcess(verb, pattern, workspace = root) {
+export async function plannedInProcess(verb, pattern, workspace = root, planIndex) {
   // An external caller can use this export too. Workspace declarations read the
   // real process environment, so isolate that invocation before importing them.
   if (plannerHasCredentials()) {
@@ -118,6 +119,7 @@ export async function plannedInProcess(verb, pattern, workspace = root) {
   let stderr = ""
   let status = 0
   await main({
+    planIndex,
     argv: [verb, ...[pattern].flat(), "--plan", "--json", "--workspace", workspace],
     env: plannerEnvironment(),
     stdout: {
@@ -171,7 +173,7 @@ export function runnerFor(metadata, workspace, verb) {
  * the same plan inside the serial worker. Preserve the external JSON shape
  * and send only the fields used by the inventory across the worker boundary.
  */
-export async function inventoryPlan(verb, patterns, workspace) {
+export async function inventoryPlan(verb, patterns, workspace, planIndex) {
   if (plannerHasCredentials()) {
     const planner = createPlanner()
     try {
@@ -180,13 +182,13 @@ export async function inventoryPlan(verb, patterns, workspace) {
       await planner.close()
     }
   }
-  if (verb === "ci") return plannedInProcess(verb, patterns, workspace)
+  if (verb === "ci") return plannedInProcess(verb, patterns, workspace, planIndex)
   const plans = channel("smithers.build.package-plan")
   const seen = []
   const observe = (nodes) => seen.push(nodes)
   plans.subscribe(observe)
   try {
-    const plan = await plannedInProcess(verb, patterns, workspace)
+    const plan = await plannedInProcess(verb, patterns, workspace, planIndex)
     if (seen.length !== 1) throw new Error(`Expected one package plan, observed ${seen.length}`)
     const targets = plan.targets.map((target) => {
       const node = seen[0].get(target.label)
@@ -216,7 +218,7 @@ export async function resolveInventory() {
   const selections = new Map()
   const selectionErrors = []
   const rows = []
-  const planner = createPlanner()
+  const planner = createPlanner({ inventoryRoot: root })
   try {
     // Every real command is planned, including aggregate CI, build, test, docs and lint.
     for (const [jobId, job] of Object.entries(workflow.jobs)) {
@@ -299,6 +301,8 @@ export async function resolveInventory() {
         }
       }
     }
+    // A failed selection discards its child. Preserve that command's diagnostic.
+    if (selections.size > 0 && selectionErrors.length === 0) await planner.verifyInventory()
     return {
       schemaVersion: 1,
       node: process.version,

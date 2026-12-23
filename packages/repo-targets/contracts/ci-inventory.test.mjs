@@ -413,7 +413,7 @@ test("CI inventory plans without building packages or the site", async () => {
 })
 
 test("planning loads workspace declarations in a child without cache or registry credentials", async (t) => {
-  const directory = mkdtempSync(join(tmpdir(), "planner-credentials-"))
+  const directory = realpathSync(mkdtempSync(join(tmpdir(), "planner-credentials-")))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   const keys = [
     "SMITHERS_CACHE_URL",
@@ -457,11 +457,28 @@ test("planning loads workspace declarations in a child without cache or registry
     join(directory, "PACKAGE.ts"),
     `
     import { Smithers as S } from "@smthrs/targets"
-    export const Package = S.Package({ targets: { check: S.Shell.Test({ shell: "true" }) } })
+    export const Package = S.Package({ targets: { check: S.Shell.Test({ shell: "true", data: [S.file("note.txt")] }) } })
   `
   )
+  const input = join(directory, "note.txt")
+  writeFileSync(input, "initial")
   assert.deepEqual(planned("test", "//:check", directory).roots, ["//:check"])
   assert.deepEqual((await plannedInProcess("test", "//:check", directory)).roots, ["//:check"])
+
+  const batch = createPlanner({ inventoryRoot: directory })
+  t.after(() => batch.close())
+  const plan = () => batch.inventoryPlan("test", ["//:check"], directory)
+  assert.deepEqual((await plan()).roots, ["//:check"])
+  assert.equal(await batch.verifyInventory(), true)
+  const original = await plan()
+  writeFileSync(input, "changed")
+  assert.notEqual((await plan()).targets[0].key, original.targets[0].key, "each selection hashes current input bytes")
+  writeFileSync(input, "initial")
+  const declaration = join(directory, "PACKAGE.ts")
+  writeFileSync(declaration, readFileSync(declaration, "utf8").replace('shell: "true"', 'shell: "false"'))
+  assert.deepEqual(await plan(), original, "the batch must keep its original declarations")
+  await assert.rejects(batch.verifyInventory(), /declarations changed during CI inventory/)
+  assert.notDeepEqual(await plan(), original, "the next worker must open the new declarations")
 })
 test("CI planning hard-kills a child that ignores SIGTERM and blocks synchronously", async (t) => {
   const child = spawn(process.execPath, [

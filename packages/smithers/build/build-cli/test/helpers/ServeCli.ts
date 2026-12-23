@@ -5,13 +5,14 @@
  * exactly what the run wrote there and never patches the process streams.
  */
 import type * as Audience from "../../src/Audience.ts"
-import { makeCli, normalizeArgv } from "../../src/Cli.ts"
+import { makeCli, normalizeArgv, type RuntimeConfig } from "../../src/Cli.ts"
 import * as Environment from "../../src/Environment.ts"
 import type * as PackageExec from "../../src/PackageExec.ts"
 import type * as Reporter from "../../src/Reporter.ts"
 import { executionPresentation } from "../fixtures/presentation.ts"
 
 export interface ServeOptions {
+  readonly planIndex?: RuntimeConfig["planIndex"]
   /** The remote-cache endpoint override passed to the real CLI. */
   readonly cacheUrl?: string | undefined
   /** The cache credential passed to the runtime, outside fixture declarations. */
@@ -56,6 +57,7 @@ export const serve = async (
   // the ambient environment gets the same treatment the real CLI gives it.
   if (options.environment === undefined) Environment.anchorSearchPath(process.env, process.cwd())
   await makeCli({
+    planIndex: options.planIndex,
     cacheUrl: options.cacheUrl,
     cacheToken: options.cacheToken,
     presentation: options.presentation ?? executionPresentation,

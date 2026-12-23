@@ -244,6 +244,8 @@ export interface CiFlags extends ExecutionFlags {
  * @slop
  */
 export interface RuntimeConfig {
+  /** Immutable declarations for a batch of root-level plans. Execution always opens the checkout. */
+  readonly planIndex?: PackageIndex.PackageIndex | undefined
   /** Scoped discovery, CI plan-time and receipt I/O; omitted, the CLI uses its real host. */
   readonly services?: Layer.Layer<never> | undefined
   readonly cliName?: string | undefined
@@ -903,6 +905,18 @@ const failFastOf = (
     undefined :
     KnownRed.blocks(list, { platform: process.platform, today: KnownRed.today(), advisory: advisoryLabels(index) })
 
+// An embedded inventory may plan many commands against the same declaration graph.
+// Reuse neither action keys nor selected targets. An alternate root, cache boundary
+// or workspace file changes discovery, and a real execution always starts fresh.
+const executionIndex = (flags: ExecutionFlags, config: RuntimeConfig) => {
+  config.signal?.throwIfAborted()
+  const index = config.planIndex
+  return flags.plan && index !== undefined && !index.currentPackage && flags.workspace === index.root &&
+      flags.workspaceFile === undefined && flags.cacheDir === undefined
+    ? index
+    : openPackageIndex(flags, config)
+}
+
 /**
  * Runs one execution verb through the build executor.
  * @category execution
@@ -917,7 +931,7 @@ export const runPackageVerb = async (
 ): Promise<Executor.Summary | PackageExec.PlanReport> => {
   // A mistyped shard must not cost a plan.
   const shard = shardOf(flags)
-  const index = await openPackageIndex(flags, config)
+  const index = await executionIndex(flags, config)
   const cacheDirectory = cacheDirectoryOf(index, flags, config)
   // The WORKSPACE.ts declaration and SMITHERS_CACHE_URL both reach execution
   // here, under the workspace declaration's precedence.
@@ -1110,7 +1124,7 @@ export const runCi = async (
     }
     Shards.measure(path, content, measured)
   }
-  const index = await openPackageIndex(flags, config)
+  const index = await executionIndex(flags, config)
   const pattern = patterns.join(" ")
   const remote = flags.remote === undefined ? undefined : remoteOf(index, flags.remote)
   if (remote !== undefined && flags.workers !== undefined) {
