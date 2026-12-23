@@ -7,15 +7,28 @@ import {
 } from "@smthrs/repo-targets"
 /** Standard package targets. */
 import { Smithers } from "@smthrs/targets"
+import { workspacePackages } from "../../repo-targets/scripts/workspace-packages.mjs"
 
 const cwd = "packages/smithers/flows"
 const workspaceSources = WorkspaceSources({ cwd })
+
+// RawErrorSites scans each child package's src, including platforms outside
+// the import graph. Only the test needs those extra source groups.
+const scanSources = Object.fromEntries(
+  workspacePackages().flatMap(({ dir }) => {
+    if (!dir.startsWith(`${cwd}/`) || dir.slice(cwd.length + 1).includes("/")) return []
+    const label = `sources-${dir.replaceAll("/", "-")}`
+    if (Object.hasOwn(workspaceSources, label)) return []
+    return [[label, Smithers.Filegroup({ cwd: dir, srcs: [Smithers.glob("src/**/*.{ts,tsx,vibe,vibex}")] })]]
+  })
+)
 
 // examples/ is type-checked and formatted with the tests, and run by
 // test/examples/; each example is documentation users copy, so it is not held
 // to the library lint rules.
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
   reads: Object.values(workspaceSources),
+  testDeps: Object.values(scanSources),
   cwd,
   testSources: Smithers.glob("{test,examples}/**/*.{ts,vibe}"),
   examples: [{
@@ -171,6 +184,7 @@ export const Package = Smithers.Package({
     importRules,
     test,
     ...securityReview,
-    ...workspaceSources
+    ...workspaceSources,
+    ...scanSources
   }
 })

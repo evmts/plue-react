@@ -142480,6 +142480,26 @@
     }
   },
   {
+    "label": "//packages/smithers/flows:sources-packages-smithers-flows-merge-queue",
+    "package": "packages/smithers/flows",
+    "name": "sources-packages-smithers-flows-merge-queue",
+    "rule": "Filegroup",
+    "kinds": [],
+    "cacheable": true,
+    "inputs": [
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/merge-queue/src/**/*.{ts,tsx,vibe,vibex}",
+        "exclude": []
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "packages/smithers/flows/PACKAGE.ts"
+    }
+  },
+  {
     "label": "//packages/smithers/flows:sources-packages-smithers-flows-observability",
     "package": "packages/smithers/flows",
     "name": "sources-packages-smithers-flows-observability",
@@ -142596,6 +142616,66 @@
     }
   },
   {
+    "label": "//packages/smithers/flows:sources-packages-smithers-flows-platform-browser",
+    "package": "packages/smithers/flows",
+    "name": "sources-packages-smithers-flows-platform-browser",
+    "rule": "Filegroup",
+    "kinds": [],
+    "cacheable": true,
+    "inputs": [
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/platform-browser/src/**/*.{ts,tsx,vibe,vibex}",
+        "exclude": []
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "packages/smithers/flows/PACKAGE.ts"
+    }
+  },
+  {
+    "label": "//packages/smithers/flows:sources-packages-smithers-flows-platform-bun",
+    "package": "packages/smithers/flows",
+    "name": "sources-packages-smithers-flows-platform-bun",
+    "rule": "Filegroup",
+    "kinds": [],
+    "cacheable": true,
+    "inputs": [
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/platform-bun/src/**/*.{ts,tsx,vibe,vibex}",
+        "exclude": []
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "packages/smithers/flows/PACKAGE.ts"
+    }
+  },
+  {
+    "label": "//packages/smithers/flows:sources-packages-smithers-flows-platform-cloudflare",
+    "package": "packages/smithers/flows",
+    "name": "sources-packages-smithers-flows-platform-cloudflare",
+    "rule": "Filegroup",
+    "kinds": [],
+    "cacheable": true,
+    "inputs": [
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/platform-cloudflare/src/**/*.{ts,tsx,vibe,vibex}",
+        "exclude": []
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "packages/smithers/flows/PACKAGE.ts"
+    }
+  },
+  {
     "label": "//packages/smithers/flows:sources-packages-smithers-flows-platform-node",
     "package": "packages/smithers/flows",
     "name": "sources-packages-smithers-flows-platform-node",
@@ -142673,6 +142753,26 @@
       {
         "kind": "glob",
         "pattern": "packages/smithers/flows/sandbox/{tsconfig,jsconfig,vibe.config}.json",
+        "exclude": []
+      }
+    ],
+    "outputs": [],
+    "dependencies": [],
+    "source": {
+      "file": "packages/smithers/flows/PACKAGE.ts"
+    }
+  },
+  {
+    "label": "//packages/smithers/flows:sources-packages-smithers-flows-secrets",
+    "package": "packages/smithers/flows",
+    "name": "sources-packages-smithers-flows-secrets",
+    "rule": "Filegroup",
+    "kinds": [],
+    "cacheable": true,
+    "inputs": [
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/flows/secrets/src/**/*.{ts,tsx,vibe,vibex}",
         "exclude": []
       }
     ],
@@ -142936,13 +143036,18 @@
       "//packages/smithers/flows:sources-packages-smithers-flows-journal",
       "//packages/smithers/flows:sources-packages-smithers-flows-kernel",
       "//packages/smithers/flows:sources-packages-smithers-flows-keys",
+      "//packages/smithers/flows:sources-packages-smithers-flows-merge-queue",
       "//packages/smithers/flows:sources-packages-smithers-flows-observability",
       "//packages/smithers/flows:sources-packages-smithers-flows-patterns",
       "//packages/smithers/flows:sources-packages-smithers-flows-plan",
       "//packages/smithers/flows:sources-packages-smithers-flows-plan-store",
+      "//packages/smithers/flows:sources-packages-smithers-flows-platform-browser",
+      "//packages/smithers/flows:sources-packages-smithers-flows-platform-bun",
+      "//packages/smithers/flows:sources-packages-smithers-flows-platform-cloudflare",
       "//packages/smithers/flows:sources-packages-smithers-flows-platform-node",
       "//packages/smithers/flows:sources-packages-smithers-flows-run-store",
       "//packages/smithers/flows:sources-packages-smithers-flows-sandbox",
+      "//packages/smithers/flows:sources-packages-smithers-flows-secrets",
       "//packages/smithers/flows:sources-packages-smithers-flows-step-cache",
       "//packages/smithers/flows:sources-packages-smithers-flows-sync",
       "//packages/smithers/flows:sources-packages-smithers-flows-time-travel",
