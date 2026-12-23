@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-591 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+592 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -99,6 +99,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **harbor:** check Compose sidecars on runners without PyYAML ([85384218c5](https://github.com/smithersai/smithers/commit/85384218c58456e90e85e465880107a0305b3d85))
 - **build:** align the Bun lockfile with the root patterns dependency ([a7a16af60a](https://github.com/smithersai/smithers/commit/a7a16af60a27700759287a6556eb941eb5e8ced8))
 - **build:** typecheck the CI launcher declaration and track its consumers ([bae889cdc4](https://github.com/smithersai/smithers/commit/bae889cdc4b8f8e38d822f06f665cffdcf93b3bd))
 - **flows:** return focus to the menu or toolbar after closing a dialog ([19c7cdc230](https://github.com/smithersai/smithers/commit/19c7cdc230ed663efca188c1d40bf372a5fa6ac3))
