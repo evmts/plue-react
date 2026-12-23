@@ -82,7 +82,8 @@ RUN apt-get update \
   && echo 'umask 002' >> /etc/bash.bashrc \
   && echo 'umask 002' >> /etc/profile \
   && ln -s /bin/sleep /usr/local/bin/smithers-idle
-COPY tmux.conf /etc/tmux.conf
+# A checkout with umask 077 otherwise makes tmux.conf readable only by root.
+COPY --chmod=0644 tmux.conf /etc/tmux.conf
 COPY cli/ /opt/smthrs/
 RUN cd /opt/smthrs \
   && npm install --omit=dev --ignore-scripts --no-audit --no-fund \

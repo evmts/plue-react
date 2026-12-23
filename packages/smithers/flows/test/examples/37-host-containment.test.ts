@@ -14,6 +14,7 @@ import { spawnSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { fileURLToPath } from "node:url"
 import { killHost, main } from "../../examples/37-host-containment.ts"
 
 const directory = mkdtempSync(join(tmpdir(), "flows-examples-containment-"))
@@ -223,7 +224,7 @@ it("reports a host startup failure on stderr and exits unsuccessfully", () => {
   const child = spawnSync(process.execPath, [
     "--import",
     import.meta.resolve("vibelang/register"),
-    new URL("../../examples/37-host-containment-host.ts", import.meta.url).pathname,
+    fileURLToPath(new URL("../../examples/37-host-containment-host.ts", import.meta.url)),
     databaseDirectory,
     "failed-host"
   ], {

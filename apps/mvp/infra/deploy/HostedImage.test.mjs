@@ -10,3 +10,8 @@ test("the CI image installs and verifies the Linux target sandbox and Smithers C
     assert.ok(commands.some(command => command.includes(`&& ${tool} --version`)), tool)
   }
 })
+
+test("a private checkout still gives terminal users the system tmux settings", () => {
+  const recipe = readFileSync(new URL("../sandbox/Dockerfile", import.meta.url), "utf8")
+  assert.match(recipe, /^COPY --chmod=0644 tmux\.conf \/etc\/tmux\.conf$/m)
+})

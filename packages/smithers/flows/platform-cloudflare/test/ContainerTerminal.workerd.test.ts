@@ -23,6 +23,7 @@ import { build } from "esbuild"
 import { Log, LogLevel, Miniflare, type WebSocket } from "miniflare"
 import { execFileSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
+import { setTimeout as delay } from "node:timers/promises"
 import { fileURLToPath } from "node:url"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import type { ContainerTerminal } from "../src/index.ts"
@@ -167,12 +168,22 @@ let markers = 0
  * its own marker; the last one read is returned with the size.
  */
 const sizeBecomes = async (viewer: Viewer, size: string) => {
+  const started = performance.now()
   for (let attempt = 1;; attempt++) {
     const marker = `S${++markers}-`
     viewer.type(`echo ${marker}$(stty size | tr ' ' x)\r`)
     await viewer.until((v) => new RegExp(`${marker}\\d+x\\d+`).test(v.text), marker)
     const seen = new RegExp(`${marker}(\\d+x\\d+)`).exec(viewer.text)![1]!
-    if (seen === size || attempt === 20) return { size: seen, line: `${marker}${seen}` }
+    if (seen === size || attempt === 20) {
+      return {
+        size: seen,
+        line: `${marker}${seen}`,
+        reads: attempt,
+        elapsedMs: Math.round(performance.now() - started)
+      }
+    }
+    // Twenty back-to-back stty calls can finish before the container applies the resize.
+    await delay(50)
   }
 }
 
@@ -368,7 +379,14 @@ describe.skipIf(!("socketPath" in docker))(`ContainerTerminal in workerd with a 
 
     // The owner's resize sizes the shell.
     owner.socket.send(TerminalProtocol.encodeResize(120, 40))
-    expect((await sizeBecomes(owner, "40x120")).size).toBe("40x120")
+    const resized = await sizeBecomes(owner, "40x120")
+    receipts.resizeMs = resized.elapsedMs
+    receipts.resizeReads = resized.reads
+    if (resized.size !== "40x120") {
+      const panes = await exec(["tmux", "list-panes", "-t", `=${terminal}`, "-F", "#{pane_width}x#{pane_height}"])
+      console.error("terminal resize", { ...resized, panes: panes.stdout.trim() })
+    }
+    expect(resized.size).toBe("40x120")
 
     // Owner input reaches the shell as typed, and the shell's state is the
     // owner's: what it sets survives the owner's socket.
