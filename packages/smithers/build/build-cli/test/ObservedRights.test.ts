@@ -22,6 +22,7 @@ import * as Effect from "effect/Effect"
 import { execFileSync, spawnSync } from "node:child_process"
 import * as NodeFs from "node:fs"
 import * as Fs from "node:fs/promises"
+import { tmpdir } from "node:os"
 import * as Path from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
 import type * as Executor from "../src/Executor.ts"
@@ -163,7 +164,7 @@ const theirs = expect.stringMatching(/^\/.*\/tools\/id$/)
  * be gained, and on CI, so a CI that cannot is red instead of quietly dropping the case; elsewhere its name says why
  * it is skipped.
  */
-const gains = !executionServicesLive.noNewPrivileges()
+const gains = process.platform === "linux" && !executionServicesLive.noNewPrivileges()
 const runsGaining = gains || process.env["CI"] === "true"
 const gaining = (name: string): string =>
   runsGaining ? name : `${name} (skipped: needs a process that may gain privileges; no_new_privs is set)`
@@ -340,7 +341,7 @@ describe.skipIf(process.platform !== "linux")("the programs a run started that a
 
 describe("a remembered need for rights", () => {
   it("answers the build and the recorder that wrote it, and nothing for a record that is not one", async () => {
-    const root = await Fs.realpath(await Fs.mkdtemp(Path.join("/var/tmp", "smithers-rights-")))
+    const root = await Fs.realpath(await Fs.mkdtemp(Path.join(tmpdir(), "smithers-rights-")))
     temporary.push(root)
     const identity = "e".repeat(64)
     const writer = { build: "build-1", recorder: "strace" }

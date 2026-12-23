@@ -16,6 +16,7 @@ on:
       - "packages/smithers/build/build-cli/scripts/build-observe.mjs"
       - "packages/smithers/build/build-cli/src/**"
       - "packages/smithers/build/build-cli/test/RecordedCalls.test.ts"
+      - "packages/smithers/build/build-cli/test/CliBranches.test.ts"
       - "packages/smithers/build/build-cli/test/helpers/KernelProbe.ts"
       - "packages/smithers/build/build-cli/test/ObserveSupervisor.test.ts"
       - "packages/smithers/build/build-cli/test/ObservedReadsExecution.test.ts"
@@ -30,6 +31,7 @@ on:
       - "packages/smithers/build/build-cli/scripts/build-observe.mjs"
       - "packages/smithers/build/build-cli/src/**"
       - "packages/smithers/build/build-cli/test/RecordedCalls.test.ts"
+      - "packages/smithers/build/build-cli/test/CliBranches.test.ts"
       - "packages/smithers/build/build-cli/test/helpers/KernelProbe.ts"
       - "packages/smithers/build/build-cli/test/ObserveSupervisor.test.ts"
       - "packages/smithers/build/build-cli/test/ObservedReadsExecution.test.ts"
@@ -99,6 +101,16 @@ jobs:
         env:
           SMTHRS_OBSERVE_WITH: strace
         run: pnpm --dir packages/smithers/build/build-cli exec vitest run test/ObservedReadsExecution.test.ts test/MachineExecution.test.ts --coverage.enabled=false
+      # The ordinary runner must cover success. Restrict a second child to check the refusal too.
+      - name: Verify CLI rights receipts
+        env:
+          SMTHRS_OBSERVE_WITH: strace
+        shell: bash
+        run: |
+          check=(pnpm --dir packages/smithers/build/build-cli exec vitest run test/CliBranches.test.ts
+                 -t 'names the programs requesting rights' --coverage.enabled=false)
+          SMTHRS_TEST_RIGHTS=allowed "${check[@]}"
+          SMTHRS_TEST_RIGHTS=denied setpriv --no-new-privs "${check[@]}"
   generated:
     name: Generated job (${{ matrix.os }})
     strategy:

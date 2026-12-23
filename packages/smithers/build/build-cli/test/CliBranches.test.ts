@@ -155,16 +155,17 @@ const jsonCommand = async (
   return { ...result, data: JSON.parse(result.envelope) }
 }
 
-/**
- * A host where an observed step's program may gain its file's rights: Linux with a recorder, in a process with no
- * no_new_privs; on CI the case runs, and is red where that cannot be.
- */
-const gainsRights = process.platform === "linux" &&
-  !("reason" in ObservedReads.observer({ ...ExecSandbox.host(), supervisor: undefined })) &&
-  (!executionServicesLive.noNewPrivileges() || process.env["CI"] === "true")
+// The workspace runner can inherit no_new_privs. The recorder workflow also runs this case
+// directly in both states and requires the selected state, even when a recorder is missing.
+const expectedRights = process.env["SMTHRS_TEST_RIGHTS"]
+const recordsRights = process.platform === "linux" &&
+  !("reason" in ObservedReads.observer({ ...ExecSandbox.host(), supervisor: undefined }))
 
-describe("the results file of a step that gained a file's rights", () => {
-  it.skipIf(!gainsRights)("names the programs it gained them from", async () => {
+describe("the results file of a step that requests a file's rights", () => {
+  it.skipIf(!recordsRights && expectedRights === undefined)("names the programs requesting rights", async () => {
+    expect(recordsRights).toBe(true)
+    const denied = executionServicesLive.noNewPrivileges()
+    if (expectedRights !== undefined) expect(denied ? "denied" : "allowed").toBe(expectedRights)
     const root = await packageFixture()
     // Beside the temporary directory, as a runner's tools are: git keeps no set-user-id bit.
     const tools = await Fs.realpath(await Fs.mkdtemp(NodePath.join("/var/tmp", "smthrs-cli-rights-")))
@@ -186,9 +187,18 @@ export const Package = S.Package({ targets: {
       git(root, "add", "-A")
       git(root, "-c", "user.email=t@t.t", "-c", "user.name=t", "commit", "-qm", "rights")
       const result = await jsonCommand(root, ["test", "//:own", "--results-file", "rights.json"])
-      expect(result.exitCode, result.envelope + result.stderr).toBe(0)
+      expect(result.exitCode, result.envelope + result.stderr).toBe(denied ? 1 : 0)
+      if (denied) {
+        expect(result.data.code).toBe("targets_failed")
+        expect(result.stderr).toContain(
+          `it started ${id}, which needs rights its jail takes away, and this run has no new privileges itself`
+        )
+      }
       const receipt = JSON.parse(await Fs.readFile(NodePath.join(root, "rights.json"), "utf8"))
-      expect(receipt.results).toEqual([expect.objectContaining({ label: "//:own", status: "ran", rights: [id] })])
+      expect(receipt.ok).toBe(!denied)
+      expect(receipt.results).toEqual([
+        expect.objectContaining({ label: "//:own", status: denied ? "failed" : "ran", rights: [id] })
+      ])
     } finally {
       await Fs.rm(tools, { recursive: true, force: true })
     }

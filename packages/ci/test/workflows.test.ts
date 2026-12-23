@@ -232,6 +232,17 @@ describe("recorder.yml", () => {
     }
     expect(on["push"]?.paths).toEqual(on["pull_request"]?.paths)
   })
+  it("checks both Linux permission states through the CLI without relaxing runner protections", () => {
+    const { jobs, on } = workflow("recorder")
+    expect(on["push"]?.paths).toContain("packages/smithers/build/build-cli/test/CliBranches.test.ts")
+    const step = stepOf(jobs["recorder"] as Job, "Verify CLI rights receipts")
+    expect(step.if).toBeUndefined()
+    expect(step).not.toHaveProperty("continue-on-error")
+    expect(step.env?.["SMTHRS_OBSERVE_WITH"]).toBe("strace")
+    expect(step.run).toContain("test/CliBranches.test.ts")
+    expect(step.run).toContain("SMTHRS_TEST_RIGHTS=allowed \"${check[@]}\"")
+    expect(step.run).toContain("SMTHRS_TEST_RIGHTS=denied setpriv --no-new-privs \"${check[@]}\"")
+  })
 })
 
 describe("npm-dist-tag.yml", () => {
