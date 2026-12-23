@@ -16,6 +16,7 @@ import * as Schedule from "effect/Schedule"
 import * as Schema from "effect/Schema"
 import * as Scope from "effect/Scope"
 import * as Stream from "effect/Stream"
+import * as TestClock from "effect/testing/TestClock"
 import { BrowserEngine, StoragePersistence, TabChannel } from "../src/index.ts"
 import * as Protocol from "../src/internal/Protocol.ts"
 import * as Engines from "./fixtures/Engines.ts"
@@ -449,7 +450,7 @@ describe("BrowserEngine.runs", () => {
     )
   })
 
-  it.live.each(["Leader", "RunChanged"] as const)(
+  it.effect.each(["Leader", "RunChanged"] as const)(
     "cancels a pending retry after a %s notice recovers the read",
     (notice) =>
       Effect.gen(function*() {
@@ -465,6 +466,14 @@ describe("BrowserEngine.runs", () => {
           Stream.runForEach((input) => {
             const message = Protocol.decode(input)
             if (message?._tag !== "List") return Effect.void
+            if (message.cursor === "barrier") {
+              return leader.post(Protocol.encode({
+                _tag: "Replied",
+                client: message.client,
+                id: message.id,
+                result: { runs: [], cursor: null }
+              }))
+            }
             lists++
             return leader.post(Protocol.encode(
               lists === 1
@@ -480,16 +489,22 @@ describe("BrowserEngine.runs", () => {
           Stream.runDrain,
           Effect.forkChild
         )
+        // The channel is real. A round trip drains earlier messages in order while the retry clock stands still.
+        const barrier = engine.list({ cursor: "barrier" })
         yield* Deferred.await(refused)
+        yield* barrier
         yield* leader.post(Protocol.encode(
           notice === "Leader"
             ? { _tag: "Leader" }
             : { _tag: "RunChanged", executionId: "changed", eventType: "settled" }
         ))
-        // Recovery must not wait for the old retry, and that retry must not read again later.
-        yield* Effect.sleep("100 millis")
+        yield* barrier
+        // The notice alone recovers the read before the 250 ms backoff. Crossing it must add no further read.
+        yield* TestClock.adjust(100)
+        yield* barrier
         expect(snapshots).toBe(1)
-        yield* Effect.sleep("300 millis")
+        yield* TestClock.adjust(300)
+        yield* barrier
         expect(lists).toBe(2)
         expect(snapshots).toBe(1)
         yield* Fiber.interrupt(reads)
