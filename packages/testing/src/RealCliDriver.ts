@@ -8,6 +8,7 @@
 import { Data, Effect, FileSystem, Path, Stream } from "effect"
 import * as ChildProcess from "effect/process/ChildProcess"
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
+import { cliEnvironment } from "./internal/CliEnvironment.ts"
 
 /**
  * A bounded command failed before yielding an exit receipt.
@@ -117,8 +118,7 @@ export const make = (options: Options) =>
     const root = yield* fs.makeTempDirectoryScoped({ prefix: "smthrs-cli-" })
     const home = path.join(root, "home")
     const cwd = path.join(root, "project")
-    const env = {
-      ...options.env,
+    const state = {
       HOME: home,
       XDG_CONFIG_HOME: path.join(home, "config"),
       XDG_CACHE_HOME: path.join(home, "cache"),
@@ -131,6 +131,7 @@ export const make = (options: Options) =>
       SMITHERS_AUDIENCE: "human",
       NO_COLOR: "1"
     }
+    const env: typeof state = cliEnvironment(path, options.env ?? {}, state)
     for (
       const directory of [
         home,

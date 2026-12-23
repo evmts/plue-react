@@ -13022,6 +13022,7 @@
         "TurnLog.d.ts": "0eb45820a2964ee7f60508bf9d3f0475b459b68af13e946c99fa1635aff85575",
         "Vitest.d.ts": "c92a0e1a832aca5523569c2ca27efda30b7945573d84169226ac8ef7a14a2ec9",
         "index.d.ts": "cf46fb7889dcceb1a54343cdb95ecaaeec27a51678ded4b7a956064e6a558aa0",
+        "internal/CliEnvironment.d.ts": "3c6b39742a44dac0de0007beb3fe9c8766dfb0cd24a8aa4a725ba5b37112c3c2",
         "internal/Execution.d.ts": "10b97add564555190438970f2e1229f3b672156a5007a942c8690c04e7ca01a0",
         "internal/FuzzRegistration.d.ts": "d0457f7c192b88adc2feeecbfe55d40f35a720499107d98b862d406eb8454c8c",
         "internal/MemoryEngineOwner.d.ts": "9513017610204e72fc0bdf806ea7efa82a59430eb8868a2339eafd1f33d3e328",

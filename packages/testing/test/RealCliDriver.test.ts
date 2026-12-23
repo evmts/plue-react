@@ -1,8 +1,9 @@
 import { NodeHost } from "@smthrs/platform-node"
 import { Effect, FileSystem } from "effect"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, posix, win32 } from "node:path"
 import { describe, expect, it } from "vitest"
+import { cliEnvironment } from "../src/internal/CliEnvironment.ts"
 import * as ProcessTable from "../src/ProcessTable.ts"
 import * as Driver from "../src/RealCliDriver.ts"
 
@@ -54,7 +55,20 @@ describe("isolated real CLI driver", () => {
       expect(Object.hasOwn(output.env, "SMTHRS_AMBIENT_MARKER")).toBe(false)
       expect(output.env.XDG_CONFIG_HOME).toBe(join(value.driver.home, "config"))
       const allowedKeys = new Set(Object.keys(value.driver.env))
-      if (process.platform === "win32") allowedKeys.add("SystemRoot")
+      if (process.platform === "win32") {
+        expect(output.env.USERPROFILE).toBe(value.driver.home)
+        expect(output.env.HOMEDRIVE + output.env.HOMEPATH).toBe(value.driver.home)
+        expect(output.env.TEMP).toBe(value.driver.env.TMPDIR)
+        expect(output.env.TMP).toBe(value.driver.env.TMPDIR)
+        expect(output.env.USERNAME).toBe("smithers-test")
+        // libuv supplies system locations when spawning with a custom environment.
+        for (const key of Object.keys(output.env)) {
+          if (["SYSTEMROOT", "SYSTEMDRIVE", "WINDIR"].includes(key.toUpperCase())) {
+            expect(output.env[key]).toBe(process.env[key])
+            allowedKeys.add(key)
+          }
+        }
+      }
       // CoreFoundation can add this even when Node starts with an empty environment.
       if (process.platform === "darwin" && Object.hasOwn(output.env, "__CF_USER_TEXT_ENCODING")) {
         expect(output.env.__CF_USER_TEXT_ENCODING).toMatch(/^0x[0-9a-f]+:0x[0-9a-f]+:0x[0-9a-f]+$/i)
@@ -64,6 +78,45 @@ describe("isolated real CLI driver", () => {
     } finally {
       if (previous === undefined) delete process.env.SMTHRS_AMBIENT_MARKER
       else process.env.SMTHRS_AMBIENT_MARKER = previous
+    }
+  })
+
+  it("keeps Windows profile, identity and temporary paths inside the journey", () => {
+    for (const root of ["D:\\scratch\\test", "\\\\server\\share\\test"]) {
+      const state = {
+        HOME: win32.join(root, "home"),
+        TMPDIR: win32.join(root, "tmp"),
+        XDG_CONFIG_HOME: win32.join(root, "config"),
+        XDG_DATA_HOME: win32.join(root, "data"),
+        SMITHERS_AUTH_FILE: win32.join(root, "auth.json")
+      }
+      const env = cliEnvironment(win32, {
+        Path: "explicit",
+        Home: "outside",
+        UserProfile: "outside",
+        Temp: "outside",
+        tmp: "outside",
+        sMiThErS_Auth_File: "outside",
+        FIXTURE: "kept"
+      }, state)
+      expect(env).toMatchObject({
+        ...state,
+        USERPROFILE: state.HOME,
+        TEMP: state.TMPDIR,
+        TMP: state.TMPDIR,
+        USERNAME: "smithers-test",
+        USERDOMAIN: "",
+        LOGONSERVER: "",
+        APPDATA: state.XDG_CONFIG_HOME,
+        LOCALAPPDATA: state.XDG_DATA_HOME,
+        PATH: "explicit",
+        FIXTURE: "kept"
+      })
+      expect(env.HOMEDRIVE! + env.HOMEPATH!).toBe(state.HOME)
+      expect(Object.values(env)).not.toContain("outside")
+      expect(cliEnvironment(win32, {}, state)).toMatchObject({ PATH: "" })
+      const original = { Home: "case-sensitive", HOME: "outside" }
+      expect(cliEnvironment(posix, original, state)).toEqual({ Home: "case-sensitive", ...state })
     }
   })
 

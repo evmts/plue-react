@@ -166,6 +166,10 @@ const prompt = `${BuiltinScript.tag({ ask: true, hold: "t2" })} Add a greeting t
 
 See the [guide](./docs/guides/script-a-model.md).
 
+## Isolated CLI journeys
+
+`RealCliDriver.make` gives each journey a temporary home, working directory and configuration. Supply the executable by absolute path or pass an explicit `PATH`. Windows children also use the journey’s profile, application data and temporary directories. The driver overrides case variants of these names and supplies a fixed test identity. Windows can still provide its system directories. The scope cleans up the journey when it closes.
+
 ## Seven modules stay off the root barrel
 
 The root entry point exports module namespaces, including `RealCliDriver`
