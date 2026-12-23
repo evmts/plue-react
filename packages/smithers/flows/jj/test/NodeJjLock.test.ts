@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@effect/vitest"
+import { afterAll, beforeAll, describe, expect, it } from "@effect/vitest"
 import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
@@ -6,19 +6,7 @@ import * as Schedule from "effect/Schedule"
 import * as TestClock from "effect/testing/TestClock"
 import { execFileSync } from "node:child_process"
 import { existsSync } from "node:fs"
-import {
-  chmod,
-  mkdir,
-  mkdtemp,
-  open,
-  readdir,
-  readFile,
-  realpath,
-  rm,
-  rmdir,
-  unlink,
-  writeFile
-} from "node:fs/promises"
+import { link, mkdir, mkdtemp, readdir, readFile, realpath, rm, rmdir, unlink, writeFile } from "node:fs/promises"
 import { hostname, tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -64,28 +52,34 @@ const checkoutOf = (from: string): string => {
 }
 const checkout = checkoutOf(fileURLToPath(new URL("..", import.meta.url)))
 
+// CreateProcess cannot launch a shell script. Build once for the host, then
+// give each case a private name and controls, just like NodeJjVersion.
+const executable = process.platform === "win32" ? "jj-shim.exe" : "jj-shim"
+let compiled: string
+beforeAll(async () => {
+  compiled = await mkdtemp(join(tmpdir(), "flows-jj-lock-probe-"))
+  execFileSync("bun", [
+    "build",
+    "--compile",
+    "--no-compile-autoload-dotenv",
+    "--no-compile-autoload-bunfig",
+    join(import.meta.dirname, "fixtures", "lock-probe.ts"),
+    "--outfile",
+    join(compiled, executable)
+  ], { cwd: compiled, stdio: "pipe" })
+})
+afterAll(async () => {
+  if (compiled) await rm(compiled, { recursive: true, force: true })
+})
+
 const fixture = <A, E, R>(use: (root: string) => Effect.Effect<A, E, R>) =>
   Effect.acquireUseRelease(
     Effect.promise(async () => {
       const root = await realpath(await mkdtemp(join(tmpdir(), "flows-jj-lock-")))
       await mkdir(join(root, ".jj", "repo"), { recursive: true })
       await mkdir(join(root, "nested"))
-      const binary = join(root, "jj-shim")
-      await writeFile(
-        binary,
-        `#!/bin/sh
-if [ "$1" = "--version" ]; then echo "jj 0.39.0"; exit 0; fi
-printf '%s\\n' "$*" >> calls
-: > started
-echo $$ > child-pid.tmp
-mv child-pid.tmp child-pid
-while [ -f hold ]; do /bin/sleep 0.01; done
-# Git diff, its path metadata, and revert's changed paths describe an empty change.
-if [ "$1" = "diff" ]; then exit 0; fi
-if [ "$1" = op ]; then echo 0abc; else printf "0abc\\nkkkk\\n"; fi
-`
-      )
-      await chmod(binary, 0o755)
+      const binary = join(root, executable)
+      await link(join(compiled, executable), binary)
       const previous = process.env.SMITHERS_JJ_PATH
       process.env.SMITHERS_JJ_PATH = binary
       return { root, previous }
@@ -203,24 +197,8 @@ describe("NodeJj repository locks", () => {
       Effect.acquireUseRelease(
         Effect.promise(async () => {
           const gate = join(root, "version-gate")
-          execFileSync("mkfifo", [gate])
-          await writeFile(
-            join(root, "jj-shim"),
-            `#!/bin/sh
-cd "\${0%/*}"
-if [ "$1" = "--version" ]; then
-  exec 3< version-gate
-  echo ready > ready.tmp
-  /bin/mv ready.tmp ready
-  read version <&3
-  echo "$version"
-else
-  : > started
-  if [ "$1" = op ]; then echo 0abc; else printf "0abc\\nkkkk\\n"; fi
-fi
-`
-          )
-          return open(gate, "r+")
+          await writeFile(gate, "")
+          return gate
         }),
         (gate) =>
           Effect.acquireUseRelease(
@@ -246,9 +224,9 @@ fi
                     }
                   }
                 })
-                // The FIFO holds a real child; only the test clock advances.
+                // The version gate holds a real child; only the test clock advances.
                 yield* TestClock.adjust(5_200)
-                yield* Effect.promise(() => gate.writeFile("jj 0.39.0\n"))
+                yield* Effect.promise(() => rm(gate))
                 const error = yield* Fiber.join(snapshotting)
                 expect(error).toMatchObject({ code: "unknown", module: "NodeJj", method: "snapshot" })
                 expect(error.message).toContain("repository lock failed")
@@ -256,7 +234,7 @@ fi
               }),
             (snapshotting) => Fiber.interrupt(snapshotting)
           ),
-        (gate) => Effect.promise(() => gate.close())
+        (gate) => Effect.promise(() => rm(gate, { force: true }))
       )
     ))
 
@@ -648,7 +626,9 @@ fi
               })
             )
           ))
-          yield* Effect.promise(() => inspection)
+          // A failed version probe must surface its actual error instead of
+          // leaving the test waiting forever for an inspection that cannot run.
+          yield* Effect.raceFirst(Effect.promise(() => inspection), Effect.asVoid(Fiber.await(pending)))
           yield* TestClock.adjust(31)
           expect((yield* Fiber.join(pending)).message).toContain("timed out waiting")
           expect(existsSync(join(lock, owner!))).toBe(true)
@@ -716,17 +696,7 @@ fi
       Effect.gen(function*() {
         // The shim runs while its operation holds both fences, so it sees
         // whether the lock it names is held at that moment.
-        const shim = (lock: string) =>
-          Effect.promise(() =>
-            writeFile(
-              join(root, "jj-shim"),
-              `#!/bin/sh
-if [ "$1" = "--version" ]; then echo "jj 0.39.0"; exit 0; fi
-pwd > "${root}/cwd"
-if [ -e "${lock}" ]; then : > "${root}/held"; else rm -f "${root}/held"; fi
-`
-            )
-          )
+        const shim = (lock: string) => Effect.promise(() => writeFile(join(root, "observe-lock"), lock))
         const status = Effect.flatMap(Effect.provide(Jj, NodeJj.layer), (jj) => jj.status())
         // Positive control: run from a jj workspace, the unbound layer holds its lock.
         yield* shim(join(root, ".jj", "smithers.lock"))
