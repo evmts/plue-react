@@ -84,6 +84,65 @@ describe("bounded live subprocess output", () => {
     expect(lines.join("")).not.toContain(secret)
   })
 
+  it("keeps the five longest distinct Vitest file times from each omitted pipe", () => {
+    const lines: Array<string> = []
+    const observer = OutputStream.make({
+      maximumLines: 1,
+      lastLines: 1,
+      environment: { API_TOKEN: "private-value" },
+      write: (pipe, line) => lines.push(`${pipe}:${line}`)
+    })
+    observer.onStdout(Buffer.from(" ✓ test/head.test.ts (1 test) 90000ms\n"))
+    for (const n of [1, 3, 2, 6, 5, 4]) {
+      observer.onStdout(Buffer.from(` ✓ test/${n}.test.ts (2 tests) ${n}000ms\n`))
+    }
+    for (const n of [9, 7]) {
+      const chunk = Buffer.from(` \u001b[32m✓ test/3.test.ts\u001b[0m (2 tests | 1 skipped) ${n}000ms\n`)
+      for (const byte of chunk) observer.onStdout(Buffer.from([byte]))
+    }
+    observer.onStderr(Buffer.from(" ❯ tests\\flow.spec.vibe (1 test | 1 failed) 1300ms\n"))
+    for (
+      const file of [
+        "test/private-value.test.ts",
+        "../test/bad.test.ts",
+        "test/../bad.test.ts",
+        "test/ignored.ts",
+        "/test/abs.test.ts",
+        "test/" + "a".repeat(300) + ".test.ts"
+      ]
+    ) {
+      observer.onStderr(Buffer.from(` ✓ ${file} (1 test) 9999ms\n`))
+    }
+    observer.onStderr(
+      Buffer.from(" ✓ test/title.test.ts (1 test) 30000ms private details\n ✓ test/fast.test.ts (1 test) 999ms\n")
+    )
+    observer.onStdout(Buffer.from(" ✓ test/tail.test.ts (1 test) 95000ms\n"))
+    observer.close()
+    expect(lines.filter((line) => line.includes("slowest"))).toEqual([
+      "stdout:… slowest omitted test files: test/3.test.ts 9000ms, test/6.test.ts 6000ms, test/5.test.ts 5000ms, test/4.test.ts 4000ms, test/2.test.ts 2000ms\n",
+      "stderr:… slowest omitted test files: tests/flow.spec.vibe 1300ms\n"
+    ])
+    expect(lines.join("")).not.toContain("private")
+    expect(lines).toContain("stderr:… failed test files in omitted output: tests/flow.spec.vibe\n")
+    expect(lines.at(-1)).toContain("test/tail.test.ts")
+  })
+
+  it("still reports failures and the tail if a timing summary cannot be written", () => {
+    const lines: Array<string> = []
+    const observer = OutputStream.make({
+      maximumLines: 0,
+      lastLines: 1,
+      write: (_, line) => {
+        if (line.includes("slowest")) throw new Error("closed")
+        lines.push(line)
+      }
+    })
+    observer.onStdout(Buffer.from(" ❯ test/bad.test.ts (2 tests | 1 failed) 1000ms\nend\n"))
+    observer.close()
+    expect(lines[1]).toBe("… failed test files in omitted output: test/bad.test.ts\n")
+    expect(lines.at(-1)).toBe("end\n")
+  })
+
   it("keeps failed suite paths from the omitted middle on their original pipes without test details", () => {
     const lines: Array<string> = []
     const observer = OutputStream.make({

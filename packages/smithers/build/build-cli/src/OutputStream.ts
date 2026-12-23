@@ -70,6 +70,30 @@ const knownSecrets = (
     : new RegExp(values.map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g")
 }
 
+// Only accept complete, already redacted Vitest file rows. Retain bounded
+// relative paths and milliseconds, never test titles, diagnostics or source.
+const slowFiles = () => {
+  const top: Array<{ path: string; ms: number }> = []
+  const add = (line: string) => {
+    const row = line.trim()
+    if (!row.endsWith("ms")) return
+    const match =
+      /^[✓❯] +(\S{1,240}) +\(\d+ tests?(?: \| \d+ (?:failed|skipped|todo|expected fail))*\) +([1-9]\d{3,8})ms$/.exec(
+        row
+      )
+    if (!match) return
+    const path = match[1]!.replaceAll("\\", "/")
+    if (path.includes("..") || !/^(?:tests?|src)\/[\w./-]+\.(?:test|spec)\.(?:[cm]?[jt]sx?|vibe)$/.test(path)) return
+    const ms = Number(match[2])
+    const previous = top.find((file) => file.path === path)
+    if (previous) previous.ms = Math.max(previous.ms, ms)
+    else top.push({ path, ms })
+    top.sort((a, b) => b.ms - a.ms)
+    if (top.length > 5) top.pop()
+  }
+  return { add, summary: () => top.map(({ path, ms }) => `${path} ${ms}ms`).join(", ") }
+}
+
 /**
  * Complete lines are redacted before truncation or display, including split secrets
  * and values spanning lines (a PEM block, a `util.inspect` concatenation).
@@ -104,6 +128,7 @@ export const make = (options: {
   // The newest lines past the limit, in the order they arrived, and how many older ones were let go.
   const last: Array<readonly ["stdout" | "stderr", string]> = []
   const failures = { stdout: FailedTestFiles.make(), stderr: FailedTestFiles.make() }
+  const timings = { stdout: slowFiles(), stderr: slowFiles() }
   let unseen = 0
   const emit = (stream: "stdout" | "stderr", redacted: () => ReadonlyArray<string>): void => {
     try {
@@ -123,6 +148,7 @@ export const make = (options: {
         if (last.length > lastLines) {
           const [pipe, dropped] = last.shift()!
           failures[pipe].add(dropped)
+          timings[pipe].add(dropped)
           unseen += 1
         }
       }
@@ -171,6 +197,14 @@ export const make = (options: {
       try {
         if (first !== undefined && unseen > 0) {
           for (const stream of ["stdout", "stderr"] as const) {
+            const slow = timings[stream].summary()
+            if (slow !== "") {
+              try {
+                options.write(stream, `… slowest omitted test files: ${slow}\n`)
+              } catch {
+                // A timing hint must never hide a failure summary.
+              }
+            }
             const files = failures[stream].summary()
             if (files === "") continue
             try {

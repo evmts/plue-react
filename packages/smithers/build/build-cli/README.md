@@ -87,6 +87,13 @@ directly in this package. Append `--fsModuleCache` to reuse transforms between
 runs. Passing still requires the full suite and 100% statement, branch,
 function and line coverage.
 
+When a subprocess exceeds the live log limit, Smithers keeps the beginning
+and end of its output. Between them, look for `slowest omitted test files`.
+Each output stream lists up to five distinct Vitest files that took at least
+one second in the omitted lines. Repeats use the longest observed duration.
+These times can overlap across workers. The summary is a diagnostic only and
+does not affect test results or captured output.
+
 Execution tests start real child CLIs and create temporary
 repositories outside this checkout, so cold process startup is part of their
 wall-clock cost. Linux execution fixtures also require `bubblewrap` on PATH.
