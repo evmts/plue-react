@@ -1476,9 +1476,11 @@ describe("unconfined bundler publication", () => {
       )
       expect(result.ok, JSON.stringify(result.results)).toBe(true)
       expect(Object.fromEntries(shares)).toEqual({ "//:files": enforceable, "//:graph": false, "//:bundle": false })
-      expect(notes.join("\n")).toContain(
-        `smthrs: remote cache publication skipped: //:${enforceable ? "graph" : "files"} ran unconfined`
-      )
+      // Files and graph run concurrently. The single warning names the first result kept local.
+      const firstLocal = [...shares].find(([, shared]) => shared === false)?.[0]
+      const warnings = notes.filter((line) => line.includes("remote cache publication skipped:"))
+      expect(warnings).toHaveLength(1)
+      expect(warnings[0]).toContain(`smthrs: remote cache publication skipped: ${firstLocal} ran unconfined`)
       await expect(Fs.stat(Path.join(root, "launched"))).rejects.toMatchObject({ code: "ENOENT" })
     }
   )
