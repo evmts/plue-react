@@ -2009,8 +2009,11 @@ const makeRuntime = (
           Effect.map((rows) => rows.length > 0),
           Effect.mapError(persistence("read pending launch"))
         ),
+      // Handoff can race a peer recording an idempotent request. Retry only
+      // the fenced SQL writes on contention, never the executor between them.
       takeLaunch: (id, includeLegacy = false) =>
-        sql<{ handing_nonce: string }>`UPDATE control_runs SET launch_pending = 2, handing_nonce = runs.owner_nonce
+        writer.write(
+          sql<{ handing_nonce: string }>`UPDATE control_runs SET launch_pending = 2, handing_nonce = runs.owner_nonce
           FROM flows_runs AS runs WHERE control_runs.run_id = ${id} AND runs.run_id = control_runs.run_id
           AND runs.status = 'running' AND runs.owner_host_id = ${owner.hostId} AND runs.owner_pid = ${owner.pid}
           AND (
@@ -2018,15 +2021,16 @@ const makeRuntime = (
             OR (launch_pending = 2 AND handing_nonce <> runs.owner_nonce)
             OR (${includeLegacy ? 1 : 0} = 1 AND launch_pending = 0 AND handing_nonce IS NULL)
           )
-          RETURNING handing_nonce`.pipe(
+          RETURNING handing_nonce`
+        ).pipe(
           Effect.map((rows) => rows[0]?.handing_nonce),
           Effect.mapError(persistence("claim pending launch"))
         ),
       // 0 is reserved for pre-0011 legacy rows; completed handoffs record 3 so a
       // later pause+resume back to accepted is never misread as a legacy stranded launch.
       finishLaunch: (id, nonce, pending) =>
-        sql`UPDATE control_runs SET launch_pending = ${pending ? 1 : 3}, handing_nonce = NULL
-          WHERE run_id = ${id} AND handing_nonce = ${nonce}`.pipe(
+        writer.write(sql`UPDATE control_runs SET launch_pending = ${pending ? 1 : 3}, handing_nonce = NULL
+          WHERE run_id = ${id} AND handing_nonce = ${nonce}`).pipe(
           Effect.asVoid,
           Effect.mapError(persistence("finish launch"))
         ),

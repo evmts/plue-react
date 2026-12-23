@@ -7,11 +7,12 @@
  * read the recorded receipt back, so nothing ever launched it (#2175).
  */
 import { Registry } from "@smthrs/registry"
-import { Deferred, Effect, Exit, Layer } from "effect"
+import { Deferred, Effect, Exit, Fiber, Layer } from "effect"
 import * as SqlClient from "effect/sql/SqlClient"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { DatabaseSync } from "node:sqlite"
 import { afterAll, expect, it } from "vitest"
 import { Control } from "../src/Control.ts"
 import { PersistenceError } from "../src/ControlError.ts"
@@ -258,6 +259,41 @@ it("a live claimant retains its in-flight handoff until another owner proves it 
   expect(calls).toEqual(["dispatch:stranded-caller-reservation"])
   expect(Exit.isSuccess(await run(stack(filename, 303, peer), retry(planned.value)))).toBe(true)
   expect(calls).toHaveLength(1)
+})
+
+it.each(["take", "finish"])("retries the %s handoff write after SQLite contention", async (phase) => {
+  const filename = join(directory, `handoff-lock-${phase}.sqlite`)
+  const behindPeer = <A>(write: Effect.Effect<A, PersistenceError>) =>
+    Effect.gen(function*() {
+      const peer = new DatabaseSync(filename)
+      try {
+        peer.exec("BEGIN IMMEDIATE")
+        // Run the first attempt under contention. Release the lock as soon
+        // as the write yields, without relying on a timer or machine speed.
+        const fiber = yield* write.pipe(Effect.forkChild({ startImmediately: true }))
+        peer.exec("ROLLBACK")
+        return yield* Fiber.join(fiber)
+      } finally {
+        peer.close()
+      }
+    })
+  await Effect.runPromise(
+    Effect.gen(function*() {
+      const card = yield* admit
+      const runtime = yield* ControlRuntime
+      const launch = yield* runtime.launch(card.planId, card.digest, card.envelope)
+      if (launch._tag !== "Started") throw new Error("expected an admitted run")
+      const id = launch.run.runId
+      const take = runtime.takeLaunch(id)
+      const nonce = yield* phase === "take" ? behindPeer(take) : take
+      expect(nonce).toBeDefined()
+      expect(yield* runtime.takeLaunch(id)).toBeUndefined()
+      const finish = runtime.finishLaunch(id, nonce!, false)
+      yield* phase === "finish" ? behindPeer(finish) : finish
+      expect(yield* runtime.launchPending(id)).toBe(false)
+      expect(yield* runtime.takeLaunch(id, true)).toBeUndefined()
+    }).pipe(Effect.provide(stack(filename, 101, ControlExecutor.makeNoop())), Effect.scoped)
+  )
 })
 
 it("the memory owner can retry a failed handoff and ignores an obsolete release", async () => {
