@@ -175,10 +175,10 @@ const assertE2eRunner = (row, plannerHost) => {
   }
   if (label === durableBrowser) {
     assert.equal(row.rule, "Shell.Test")
-    // The declaration uses /bin/sh. On Windows the planner resolves that
-    // host tool to an absolute sh.exe path, even for a Linux workflow.
+    // Inventory falls back to the declared /bin/sh when a plan omits
+    // argv. A Windows plan can also carry the resolved host executable.
     const [shell, ...args] = row.runner
-    if (plannerHost === "win32") {
+    if (plannerHost === "win32" && shell !== "/bin/sh") {
       assert.ok(win32.isAbsolute(shell))
       assert.equal(win32.basename(shell).toLowerCase(), "sh.exe")
     } else {
@@ -228,11 +228,15 @@ test("the durable browser suite has a classified real Chromium runner", async ()
     inputs: metadata.attrs.data
   }
   assertE2eRunner(row)
+  assertE2eRunner(row, "win32")
   const withShell = (shell) => ({ ...row, runner: [shell, ...row.runner.slice(1)] })
   const gitShell = String.raw`C:\Program Files\Git\usr\bin\sh.exe`
   assertE2eRunner(withShell(gitShell), "win32")
   assert.throws(() => assertE2eRunner(withShell(gitShell), "linux"))
   assert.throws(() => assertE2eRunner(withShell("sh.exe"), "win32"))
+  assert.throws(() => assertE2eRunner(withShell("sh"), "win32"))
+  assert.throws(() => assertE2eRunner(withShell("/usr/bin/sh"), "win32"))
+  assert.throws(() => assertE2eRunner(withShell("/bin/bash"), "win32"))
   assert.throws(() => assertE2eRunner(withShell(gitShell.replace("sh.exe", "bash.exe")), "win32"))
   assert.throws(() => assertE2eRunner({ label: "//packages/unknown:browserTest" }), /classify and verify/)
 })
