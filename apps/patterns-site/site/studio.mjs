@@ -852,6 +852,11 @@ document.addEventListener("click", event => {
     if (!selected.inputs.length) delete selected.inputs
     return update(selected, false)
   }
+  // WebKit leaves the body focused after a pointer click. Native dialogs
+  // restore focus to the active element they find when they open.
+  if (document.activeElement === document.body && el.closest("#top, .tools, .setup-live") && isVisible(el)) {
+    el.focus({ preventScroll: true })
+  }
   if (action === "save-skill-settings") event.preventDefault()
   try { actions[action](el) } catch (error) {
     if (error.name !== "SubflowError") throw error

@@ -34,7 +34,6 @@ function setupMenu(current, notify) {
     const issue = problem(flow)
     if (issue) notify(issue)
     else download(exportTypeScript(flow), "flow.ts", "text/plain")
-    more.focus()
   }
   const canvas = menu.closest("#canvas")
   // The canvas clips its children, so keep the menu inside it and scroll the rest.
@@ -56,6 +55,11 @@ function setupMenu(current, notify) {
   menu.addEventListener("wheel", event => event.stopPropagation())
   menu.parentElement.addEventListener("focusout", event => {
     if (!menu.hidden && event.relatedTarget && !menu.parentElement.contains(event.relatedTarget)) toggle(false)
+  })
+  // The command will be hidden when the dialog closes. Give the browser a
+  // visible return target before the delegated action opens its dialog.
+  menu.addEventListener("click", event => {
+    if (event.target.closest("button")) more.focus({ preventScroll: true })
   })
   more.onclick = () => toggle(menu.hidden)
   document.addEventListener("click", event => {

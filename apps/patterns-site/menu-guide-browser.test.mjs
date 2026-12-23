@@ -280,3 +280,29 @@ test("short screens keep every filter reachable from the keyboard",async t => {
   await page.keyboard.press("Enter")
   assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-pressed")), "true")
 })
+
+test("closing a command dialog returns keyboard focus to More", async t => {
+  const page = await open(t, 390, 844)
+  for (const action of ["generate", "inbox", "project-evals", "run-history", "setup"]) {
+    await page.locator("#more").press("Enter")
+    await page.locator('#advanced [data-action="' + action + '"]').press("Enter")
+    await page.locator("dialog[open]").first().waitFor()
+    await page.keyboard.press("Escape")
+    await page.locator("dialog[open]").first().waitFor({ state: "detached" })
+    assert.ok(await page.evaluate(() => document.activeElement.id === "more"), action)
+    assert.equal(await page.locator("#more").getAttribute("aria-expanded"), "false")
+  }
+})
+
+test("a toolbar dialog has a return target even when clicks leave the body focused", async t => {
+  const page = await open(t, 1366, 768)
+  for (const action of ["templates", "preview", "skill-settings", "export", "connect", "guide", "setup", "play"]) {
+    const button = page.locator('[data-action="' + action + '"]:visible').first()
+    // WebKit does not focus the invoking button on pointer activation.
+    await button.evaluate(el => { document.activeElement.blur(); el.click() })
+    await page.locator("dialog[open]").first().waitFor()
+    await page.keyboard.press("Escape")
+    await page.locator("dialog[open]").first().waitFor({ state: "detached" })
+    assert.ok(await button.evaluate(el => el === document.activeElement), action)
+  }
+})
