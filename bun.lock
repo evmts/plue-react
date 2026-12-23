@@ -23,6 +23,7 @@
         "@smthrs/harness": "workspace:*",
         "@smthrs/journal": "workspace:*",
         "@smthrs/kernel": "workspace:*",
+        "@smthrs/patterns": "workspace:*",
         "@smthrs/plan": "workspace:*",
         "@smthrs/repo-targets": "workspace:*",
         "@smthrs/rpc": "workspace:*",
