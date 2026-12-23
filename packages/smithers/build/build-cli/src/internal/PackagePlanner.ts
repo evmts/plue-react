@@ -3864,6 +3864,9 @@ const visit = async (
     body: {
       flow: target._tag,
       target: rule,
+      // Separate packages often declare the same source group. Cache records
+      // are label-bound, so one shared key would overwrite the other labels.
+      ...(rule === "Filegroup" ? { label } : {}),
       // `metadata.implementationDigest` is deliberately absent: function
       // identity carries per-process entropy (closures cannot be inspected),
       // so it can never answer a cross-process hit. The ambient

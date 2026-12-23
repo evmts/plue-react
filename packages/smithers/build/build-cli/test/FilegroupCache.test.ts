@@ -36,7 +36,8 @@ it("stores Filegroup successes, reads them on reuse, and misses when member byte
         packagePath: "",
         value: S.Package({
           targets: {
-            sources: S.Filegroup({ srcs: [S.file("input.txt")] })
+            sources: S.Filegroup({ srcs: [S.file("input.txt")] }),
+            sibling: S.Filegroup({ srcs: [S.file("input.txt")] })
           }
         })
       }]
@@ -51,7 +52,18 @@ it("stores Filegroup successes, reads them on reuse, and misses when member byte
       exitOk: true
     })
     expect((await PackageExec.run(options)).results).toMatchObject([{ label: "//:sources", status: "hit" }])
+    // A second declaration can name exactly the same files. Executing it on
+    // its own must not replace the first label's receipt in the shared store.
+    const sibling = { ...options, patterns: ["//:sibling"] }
+    const other = await PackageExec.plan(sibling)
+    expect((await PackageExec.execute(other, sibling)).results).toMatchObject([{ label: "//:sibling", status: "ran" }])
+    expect((await PackageExec.run(options)).results).toMatchObject([{ label: "//:sources", status: "hit" }])
+    expect((await PackageExec.run(sibling)).results).toMatchObject([{ label: "//:sibling", status: "hit" }])
+    const otherKey = other.nodes.get("//:sibling")!.keyPreview
+    expect(otherKey).not.toBe(plan.nodes.get("//:sources")!.keyPreview)
+    expect(await cache.get(otherKey)).toMatchObject({ label: "//:sibling", exitOk: true })
     await writeFile(join(root, "input.txt"), "second")
+    expect((await PackageExec.run(sibling)).results).toMatchObject([{ label: "//:sibling", status: "ran" }])
     const changed = await PackageExec.plan(options)
     expect(changed.nodes.get("//:sources")!.keyPreview).not.toBe(plan.nodes.get("//:sources")!.keyPreview)
     expect((await PackageExec.execute(changed, options)).results).toMatchObject([{ status: "ran" }])
