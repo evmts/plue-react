@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-667 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+668 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -265,6 +265,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **ci:** delay only baseline cleanup in the wall-time test ([918a9acbb4](https://github.com/smithersai/smithers/commit/918a9acbb49278f03c39402d46871eecef71f86a))
 - **ci:** wait for disk pressure only in the interrupted replay mode ([8c942d1424](https://github.com/smithersai/smithers/commit/8c942d14247bd495ad7ae7e0ac3233e7f997c25a))
 - **cli:** scope cold checkout compilation to the command registry ([c1af9b00bf](https://github.com/smithersai/smithers/commit/c1af9b00bfc6fb01eb45d87b3d481de52965cdb8))
 - **flows:** reuse declared library builds across artifact checks ([5dc41fe992](https://github.com/smithersai/smithers/commit/5dc41fe9923dc9cea98cede8e3a2ffc36799c857))
