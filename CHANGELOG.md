@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-635 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+638 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -103,6 +103,8 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **engine-store:** declare lint rules, build helpers and cited pages in matrix inputs ([99c4b49c21](https://github.com/smithersai/smithers/commit/99c4b49c212dc908bf38515fbc8340e2d7c225e7))
+- **ci:** make the checkout-only compiler import explicit to the dependency gate ([20607825d4](https://github.com/smithersai/smithers/commit/20607825d490eac1573c37b27e16e627aa96104f))
 - **ci:** preserve inventory snapshots across root aliases and correct Windows fixtures ([c9cbdcb237](https://github.com/smithersai/smithers/commit/c9cbdcb237aec842e2b2702bcc5be3f1cb352259))
 - **sandbox:** claim a job once when concurrent directory creation reports success ([129a34ce0c](https://github.com/smithersai/smithers/commit/129a34ce0ce667f2e8ef2fcbc53156c295b44447))
 - **build-cli:** identify failed test files after a passing retry and document plan options ([612a0aaf6a](https://github.com/smithersai/smithers/commit/612a0aaf6aa0413ce2703fe00f5bc4321305c901))
@@ -255,6 +257,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **targets:** read workspace home schemas without loading the renderer ([bec4bb0141](https://github.com/smithersai/smithers/commit/bec4bb0141e04142778e28e4ea8fcbff8f2f4ecd))
 - **ci:** reuse root ignore rules across plans with identical inputs ([7cfc4742f9](https://github.com/smithersai/smithers/commit/7cfc4742f93cf8e50db2ee52472c8766f9ecabb3))
 - **ci:** scope checkout compilation and parallelize independent replay cases ([6d132ae38b](https://github.com/smithersai/smithers/commit/6d132ae38b12b718d5dccf5e9977aac22817b8b6))
 - **cli:** share compiled modules with recovery test hosts before checkout teardown ([b85bcbe114](https://github.com/smithersai/smithers/commit/b85bcbe11458f8c2d09ab748b1223b3d5d2ba2c5))
