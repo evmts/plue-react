@@ -9,6 +9,7 @@
  */
 import { ReviewDocsAgainstCode, ReviewJsdocAgainstCode, WorkspaceSources } from "@smthrs/repo-targets"
 import { Smithers } from "@smthrs/targets"
+import { Package as ciPackage } from "../../../ci/PACKAGE.ts"
 import { sourceFiles as cliSources, testHelpers as cliTestHelpers } from "../build-cli/SourceInputs.ts"
 
 const cwd = "packages/smithers/build/infra"
@@ -76,6 +77,16 @@ const suite = Smithers.Vitest({
   // vitest-root-temp.mjs.
   sources: [
     ...sources,
+    // build-inputs.test.ts checks the formatting scope against this configuration.
+    Smithers.file("dprint.json"),
+    // Operator guide examples and the Lean fixture digest are executed in the suite.
+    Smithers.file("README.md"),
+    Smithers.file("CACHE-TRUST.md"),
+    Smithers.file("worker/test/fixtures/cas-cobuild.json"),
+    Smithers.glob("spec/lean/cas_cobuild/*.lean"),
+    Smithers.file("spec/lean/cas_cobuild/check.mjs"),
+    Smithers.file("spec/lean/cas_cobuild/lakefile.toml"),
+    Smithers.file("spec/lean/cas_cobuild/lean-toolchain"),
     Smithers.file("//packages/repo-targets/test-utils/coverage-teardown.mjs"),
     Smithers.file("//packages/repo-targets/test-utils/test-process-environment.mjs"),
     Smithers.file("//packages/repo-targets/test-utils/vitest-root-temp.mjs")
@@ -84,7 +95,7 @@ const suite = Smithers.Vitest({
   environment: "node",
   passWithNoTests: false,
   cwd
-}).provide(cliSources, cliTestHelpers)
+}).provide(cliSources, cliTestHelpers, ciPackage.cliSources)
 
 /**
  * Lints the worker and the operator scripts.

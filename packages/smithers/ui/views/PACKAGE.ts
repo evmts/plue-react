@@ -18,7 +18,7 @@ const workspaceSources = WorkspaceSources({ cwd })
 
 const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildAndCheckTypeScriptPackage({
   reads: [...Object.values(workspaceSources)],
-  testData: [Smithers.file("//.smithers/home.json")],
+  testData: [Smithers.file("//.smithers/home.json"), "test/fixtures/vibelang-llms.txt"],
   sources: Input.glob("{src,examples}/**/*.ts"),
   cwd
 }).provide(harnessPackage.lib, cryptoPackage.lib, flowPackage.lib)

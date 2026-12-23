@@ -106396,6 +106396,39 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/build/infra/dprint.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/infra/README.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/infra/CACHE-TRUST.md"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/infra/worker/test/fixtures/cas-cobuild.json"
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/build/infra/spec/lean/cas_cobuild/*.lean",
+        "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/infra/spec/lean/cas_cobuild/check.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/infra/spec/lean/cas_cobuild/lakefile.toml"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/infra/spec/lean/cas_cobuild/lean-toolchain"
+      },
+      {
+        "kind": "file",
         "path": "packages/repo-targets/test-utils/coverage-teardown.mjs"
       },
       {
@@ -106413,6 +106446,7 @@
     ],
     "outputs": [],
     "dependencies": [
+      "//packages/ci:cliSources",
       "//packages/smithers/build/build-cli:sourceFiles",
       "//packages/smithers/build/build-cli:testHelpers"
     ],
@@ -152160,6 +152194,11 @@
       {
         "kind": "file",
         "path": ".smithers/home.json"
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/ui/views/test/fixtures/vibelang-llms.txt",
+        "exclude": []
       },
       {
         "kind": "file",

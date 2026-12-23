@@ -244,6 +244,12 @@ test("confined suites declare the fixtures, manifests and documentation their ca
   const targets = new Map(index.targets().map(({ label, target }) => [label, target]))
   for (const [name, ...files] of [
     ["smthrs-deprecation:test", "README.md", "docs/notice.md"],
+    [
+      "smithers/build/infra:suite", "dprint.json", "README.md", "CACHE-TRUST.md",
+      "worker/test/fixtures/cas-cobuild.json", "spec/lean/cas_cobuild/check.mjs",
+      "spec/lean/cas_cobuild/CasStore.lean", "//packages/ci/bin/smithers-ci.mjs"
+    ],
+    ["smithers/ui/views:test", "test/fixtures/vibelang-llms.txt"],
     ["smithers/agent/harness:test", "README.md", "test/calibration/completionClaimCorpus.json"],
     ["smithers/agent/registry:test", "docs/api.md"],
     ["smithers/agent/std:test", "test/fixtures/webfetch/article.html", "test/fixtures/websearch/exa-success.json"],
