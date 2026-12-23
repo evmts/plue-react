@@ -73,12 +73,82 @@ export const temporary = (prefix: string): string => mkdtempSync(join(realpathSy
 /** Removes a directory made by {@link temporary} or {@link repository}. */
 export const remove = (path: string): void => rmSync(path, { recursive: true, force: true })
 
+/** One entry of a directory held in memory, by its path from the top; a directory comes before what it holds. */
+type Held =
+  | { readonly kind: "directory"; readonly path: string; readonly mode: number }
+  | { readonly kind: "file"; readonly path: string; readonly mode: number; readonly bytes: Buffer }
+  | { readonly kind: "link"; readonly path: string; readonly target: string }
+
+/** Everything under `root`, `.git` and its empty directories included. */
+const hold = (root: string): ReadonlyArray<Held> => {
+  const held: Array<Held> = []
+  const walk = (directory: string): void => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const at = join(directory, entry.name)
+      const path = relative(root, at)
+      if (entry.isSymbolicLink()) held.push({ kind: "link", path, target: readlinkSync(at) })
+      else {
+        const mode = statSync(at).mode & 0o777
+        if (entry.isDirectory()) {
+          held.push({ kind: "directory", path, mode })
+          walk(at)
+        } else held.push({ kind: "file", path, mode, bytes: readFileSync(at) })
+      }
+    }
+  }
+  walk(root)
+  return held
+}
+
+/** Writes what {@link hold} gave into the empty directory `root`: files of its own, sharing none. */
+const writeHeld = (root: string, held: ReadonlyArray<Held>): void => {
+  for (const entry of held) {
+    const at = join(root, entry.path)
+    if (entry.kind === "directory") mkdirSync(at, { mode: entry.mode })
+    else if (entry.kind === "link") symlinkSync(entry.target, at)
+    else writeFileSync(at, entry.bytes, { mode: entry.mode })
+  }
+}
+
+/** What git made for each list of subjects this test file asked {@link repository} for, as it was before any case. */
+const built = new Map<string, ReadonlyArray<Held>>()
+
 /**
  * A git repository with a justfile and one commit per subject, each changing
  * one more file. A subject holding `[mismatch]` makes the test replay report a
  * mismatch for that commit.
+ *
+ * Git makes the first repository of each list of subjects. Making one starts
+ * two git processes per commit, each of which stops every concurrent case of
+ * the worker, and hundreds of cases ask for the same one. So a later call
+ * writes the same bytes to a directory of its own and starts git once.
  */
 export const repository = (subjects: ReadonlyArray<string> = ["first", "second", "third"]): string => {
+  // Keep a bounded set of small histories. Generated and long histories
+  // can have a different subject on every call.
+  if (subjects.length > 10 || subjects.some((subject) => subject.length > 256)) return build(subjects)
+  const key = JSON.stringify(subjects)
+  const held = built.get(key)
+  if (held === undefined) {
+    const root = build(subjects)
+    if (built.size === 8) built.clear()
+    built.set(key, hold(root))
+    return root
+  }
+  const root = temporary("repo")
+  try {
+    writeHeld(root, held)
+    // The new files have different inodes and timestamps. Refresh before
+    // plumbing commands or the first status check observes a stale index.
+    git(root, "update-index", "--refresh")
+    return root
+  } catch (error) {
+    remove(root)
+    throw error
+  }
+}
+
+const build = (subjects: ReadonlyArray<string>): string => {
   const root = temporary("repo")
   git(root, "init", "--quiet", "--initial-branch=main")
   writeFileSync(join(root, "justfile"), justfile)
