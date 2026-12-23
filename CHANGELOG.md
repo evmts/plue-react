@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-670 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+671 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -379,6 +379,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(ci):** allow for jj startup before interrupting a running finish ([5fd380102c](https://github.com/smithersai/smithers/commit/5fd380102c8d2d85102fa094c5e111de0f7fdb88))
 - **test(ci):** lock the kept archive destination at extraction after a cache hit ([e376a2b84c](https://github.com/smithersai/smithers/commit/e376a2b84cf9f9532f3e540a7150fc2712b357c4))
 - **test(ci):** pin the preload launcher and check the native Cargo executable ([4a73244910](https://github.com/smithersai/smithers/commit/4a73244910418bb61e7c6680d342d39cf53e6fc1))
 - **test(release):** record four reviewed internal declarations ([02db91d487](https://github.com/smithersai/smithers/commit/02db91d487ff6a650550dc47a370f305224d5008))
