@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-582 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+583 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -97,6 +97,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **build:** typecheck the CI launcher declaration and track its consumers ([bae889cdc4](https://github.com/smithersai/smithers/commit/bae889cdc4b8f8e38d822f06f665cffdcf93b3bd))
 - **flows:** return focus to the menu or toolbar after closing a dialog ([19c7cdc230](https://github.com/smithersai/smithers/commit/19c7cdc230ed663efca188c1d40bf372a5fa6ac3))
 - **flows:** keep block search focused across responsive layout changes ([96357b392a](https://github.com/smithersai/smithers/commit/96357b392a24b990955e9946089605cfebd8f24e))
 - **flows:** keep keyboard focus below pinned pattern filters ([343c287877](https://github.com/smithersai/smithers/commit/343c2878772d49f48fd7720ff3f8596c80fe5a6e))
