@@ -4,6 +4,10 @@ When Will requests a Smithers npm release (HOST-13), the release agent obtains F
 
 The local `release/runbook` offers an interactive cut and publish path. A person choosing that path answers its explicit confirmations. For an agent-run release, use the Release workflow. The tag-triggered Release workflow has its own source, credential, environment and integrity checks. Stable publication requires every blocking gate. For prereleases the candidate can publish while the separate gates lane is still running or has failed. Use the verified archive procedure below to resume a partially published train.
 
+## Check declaration drift
+
+Run `pnpm exec smthrs build '//.smithers/flows:apiBaseline'` from the repository root. Smithers resolves the library targets first. The comparison then emits declarations into a temporary tree using each package’s release compiler. It runs up to four compilers at once, allowing one per available CPU and per 2 GiB of available memory, with a minimum of one. A failure stops new work and waits for active writes before cleanup. Fix the first reported package and retry. Review any API change before updating the baseline.
+
 ## Refresh public install commands
 
 After verifying the published packages, consumer tags and clean installs, run

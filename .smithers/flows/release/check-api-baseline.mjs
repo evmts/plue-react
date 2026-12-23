@@ -1,9 +1,10 @@
 /** Declaration drift is a review gate, not a semantic compatibility verdict. */
-import { spawnSync } from "node:child_process"
+import { execFile } from "node:child_process"
 import { createHash } from "node:crypto"
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { availableParallelism, tmpdir } from "node:os"
 import { join } from "node:path"
+import { promisify } from "node:util"
 import ts from "typescript"
 import {
   copyInputDeclarations,
@@ -141,51 +142,77 @@ export const assertApiBaseline = (expected, actual) => {
   }
 }
 
+const compile = promisify(execFile)
+
+// Packages read workspace sources and write only their own temporary dist.
+// Reserve 2 GiB per compiler, including its private adapter build.
+const compilerSlots = () =>
+  Math.max(1, Math.min(4, availableParallelism(), Math.floor((process.availableMemory?.() ?? 0) / 2 ** 31)))
+
+/** Stop taking packages on failure, then drain active writes before the caller removes their tree. */
+export const compileDeclarations = async (packages, emit, slots = compilerSlots()) => {
+  if (!Number.isSafeInteger(slots) || slots < 1) throw new RangeError("Expected a positive compiler count")
+  const pending = packages.entries()
+  let failure
+  const worker = async () => {
+    while (!failure) {
+      const next = pending.next()
+      if (next.done) return
+      const [index, member] = next.value
+      try {
+        await emit(member)
+      } catch (error) {
+        // Report the first failing package in workspace order, independent of timing.
+        if (!failure || index < failure.index) failure = { index, error }
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(slots, packages.length) }, worker))
+  if (failure) throw failure.error
+}
+
 /** Compile release declarations and their private adapter types without shared outputs. */
 export const withDeclarationBuild = async (root, check) => {
   const output = mkdtempSync(join(tmpdir(), "smithers-api-declarations-"))
   try {
-    for (const { dir, name, manifest } of libraryPackages(root)) {
-      if (manifest.private) continue
+    const packages = libraryPackages(root).filter(({ manifest }) => !manifest.private)
+    await compileDeclarations(packages, async ({ dir, name }) => {
       const packageRoot = join(root, dir)
       const directory = join(output, dir, "dist/esm")
       // Packages may pin different TypeScript versions; use the release
       // compiler and its own configuration: the package's tsc, or vibelang
       // when VibeLang sources are in reach, as its build does.
       const compiler = packageCompiler(packageRoot)
-      const result = spawnSync(process.execPath, [
-        compiler.path,
-        "-p",
-        "tsconfig.json",
-        "--outDir",
-        directory,
-        "--noEmit",
-        "false",
-        "--declaration",
-        "--emitDeclarationOnly",
-        "--declarationMap",
-        "false",
-        "--incremental",
-        "false",
-        "--composite",
-        "false"
-      ], {
-        cwd: packageRoot,
-        encoding: "utf8"
-      })
-      if (result.error || result.status !== 0) {
+      try {
+        await compile(process.execPath, [
+          compiler.path,
+          "-p",
+          "tsconfig.json",
+          "--outDir",
+          directory,
+          "--noEmit",
+          "false",
+          "--declaration",
+          "--emitDeclarationOnly",
+          "--declarationMap",
+          "false",
+          "--incremental",
+          "false",
+          "--composite",
+          "false"
+        ], { cwd: packageRoot, encoding: "utf8" })
+      } catch (cause) {
         throw new Error(
-          `${name}: declaration emit with ${compiler.name} failed: ${
-            result.error?.message ?? result.signal ?? result.status
-          }
-${result.stderr ?? ""}
-${result.stdout ?? ""}`
+          `${name}: declaration emit with ${compiler.name} failed: ${cause.signal ?? cause.code ?? cause.message}
+${cause.stderr ?? ""}
+${cause.stdout ?? ""}`,
+          { cause }
         )
       }
       portableDeclarationFiles(directory)
       copyInputDeclarations(join(packageRoot, "src"), directory)
       await buildPrivateEffectAdapters(packageRoot, { distRoot: join(output, dir, "dist") })
-    }
+    })
     return await check(output)
   } finally {
     rmSync(output, { recursive: true, force: true })

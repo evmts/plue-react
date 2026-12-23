@@ -13,7 +13,76 @@ import {
 } from "../../../packages/repo-targets/scripts/build-library.mjs"
 import { buildPrivateEffectAdapters } from "../../../packages/repo-targets/scripts/private-effect-adapters.mjs"
 import { repoRoot } from "../../../packages/repo-targets/scripts/workspace-packages.mjs"
-import { apiSurface, assertApiBaseline, canonicalDeclaration, withDeclarationBuild } from "./check-api-baseline.mjs"
+import {
+  apiSurface,
+  assertApiBaseline,
+  canonicalDeclaration,
+  compileDeclarations,
+  withDeclarationBuild
+} from "./check-api-baseline.mjs"
+
+it("bounds declaration compilers and visits each package exactly once", async () => {
+  const members = ["a", "b", "c", "d", "e"]
+  for (const slots of [1, 2, 8]) {
+    const seen = []
+    let active = 0, peak = 0
+    await compileDeclarations(members, async (member) => {
+      seen.push(member)
+      peak = Math.max(peak, ++active)
+      await Promise.resolve()
+      active--
+    }, slots)
+    assert.deepEqual(seen, members)
+    assert.equal(peak, Math.min(slots, members.length))
+    assert.equal(active, 0)
+  }
+  await assert.rejects(compileDeclarations(members, () => {}, 0), /positive compiler count/)
+})
+
+it("drains active declarations before cleanup and reports the earliest failed package in workspace order", async () => {
+  const events = []
+  let release
+  const gate = new Promise((resolve) => { release = resolve })
+  const run = compileDeclarations(["first", "second", "untouched"], async (member) => {
+    events.push(member)
+    if (member === "first") await gate
+    events.push("failed " + member)
+    throw new Error(member)
+  }, 2).finally(() => events.push("cleanup"))
+  const checked = assert.rejects(run, /^Error: first$/)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(events, ["first", "second", "failed second"])
+  release()
+  await checked
+  assert.deepEqual(events, ["first", "second", "failed second", "failed first", "cleanup"])
+})
+
+it("keeps real compiler diagnostics and never compares a partially emitted workspace", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "smithers-api-failure-"))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  writeFileSync(join(root, "pnpm-workspace.yaml"), "packages:\n  - \"packages/*\"\n")
+  for (const name of ["broken", "valid"]) {
+    const member = join(root, "packages", name)
+    mkdirSync(join(member, "src"), { recursive: true })
+    writeFileSync(join(member, "package.json"), JSON.stringify({
+      name: "@smthrs/" + name,
+      publishConfig: { exports: { ".": "./dist/esm/index.js" } }
+    }))
+    writeFileSync(join(member, "tsconfig.json"), JSON.stringify({
+      compilerOptions: { rootDir: "src", skipLibCheck: true, types: [] },
+      include: ["src"]
+    }))
+    symlinkSync(join(repoRoot, "node_modules"), join(member, "node_modules"), "dir")
+    writeFileSync(join(member, "src/index.ts"), "export const count: number = " + (name === "broken" ? "false" : "1"))
+  }
+  await assert.rejects(
+    withDeclarationBuild(root, () => assert.fail("must not compare partial output")),
+    /@smthrs\/broken: declaration emit with tsc failed:[\s\S]*TS2322/
+  )
+  writeFileSync(join(root, "packages/broken/src/index.ts"), "export const count: number = 2")
+  const surface = await withDeclarationBuild(root, (output) => apiSurface(root, output))
+  assert.deepEqual(Object.keys(surface), ["@smthrs/broken", "@smthrs/valid"])
+})
 
 it("detects signature changes through private declarations even when export paths stay fixed", () => {
   const root = mkdtempSync(join(tmpdir(), "smithers-api-baseline-"))
