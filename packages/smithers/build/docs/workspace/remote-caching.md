@@ -238,7 +238,9 @@ Each unit holds at most one 16 MiB artifact in memory, so a handle holds a
 bounded amount however many targets restore at once.
 Once a direct download passes its digest check, up to eight small files can
 finish writing while the next downloads begin. Each must fit in a backing
-buffer of at most 64 KiB (512 KiB total). Larger buffers, indexes and chunks
+buffer of at most 64 KiB (512 KiB total). When a slot opens, the oldest
+verified small write still holding its permits can release them immediately,
+even if its own disk sync is still in progress. Larger buffers, indexes and chunks
 keep their permits. The restore still waits for file sync and atomic
 publication before reporting a hit.
 Files are streamed while hashing and split into bounded buffers; downloads are

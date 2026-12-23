@@ -353,6 +353,67 @@ describe("endpoint-scoped transport pooling and fast concurrency slow-start", ()
     for (const bytes of blobs) expect(await Fs.readFile(casPath(root, digestOf(bytes)))).toEqual(bytes)
   }, 15_000)
 
+  it.each([false, true])("refills download permits as earlier small writes finish (cancel: %s)", async (cancel) => {
+    const root = await workspace()
+    const width = remoteTransferConcurrency
+    const blobs = Array.from({ length: 3 * width }, (_, i) => Buffer.from(`refill-${i}`))
+    remoteEntry(buildResult("refill", blobs.map(digestOf)), blobs)
+
+    // Reach the steady-state transfer bound before pausing disk writes.
+    const warm = Array.from({ length: 2 * width }, (_, i) => Buffer.from(`warm-refill-${i}`))
+    remoteEntry(buildResult("prime", warm.map(digestOf)), warm)
+    const primer = await open(root)
+    await expect(primer.cache.get("prime")).resolves.toMatchObject({ key: "prime" })
+    await primer.cache.close()
+
+    // Make the first wave occupy the extra writer slots before any later
+    // response can be verified. Keep the second wave on disk until the third starts.
+    const firstReady = gate(), first = gate(), rest = gate()
+    let requests = 0, writes = 0, pending = 0, peak = 0
+    intercept = async ({ method, path }) => {
+      if (method === "GET" && path.startsWith("/cas/") && ++requests > width) await firstReady.opened
+      return undefined
+    }
+    const { cache } = await open(root, {
+      io: {
+        beforeBlobSync: async () => {
+          const number = ++writes
+          peak = Math.max(peak, ++pending)
+          if (number === width) firstReady.open()
+          await (number <= width ? first : rest).opened
+          pending--
+        }
+      }
+    })
+    const directory = NodePath.dirname(casPath(root, digestOf(blobs[0]!)))
+    const localFiles = async () =>
+      (await Fs.readdir(directory)).filter((name) => !warm.some((blob) => digestOf(blob) === name))
+    const controller = new AbortController()
+    const hit = cache.get("refill", { signal: controller.signal })
+    try {
+      await until(() => writes === 2 * width)
+      if (cancel) {
+        controller.abort()
+        expect(await hit).toBeNull()
+        first.open()
+        // The first wave must clean up without promoting cancelled writes.
+        await expect.poll(localFiles).toHaveLength(width)
+      } else {
+        first.open()
+        await until(() => writes === 3 * width)
+      }
+    } finally {
+      firstReady.open()
+      first.open()
+      rest.open()
+      await hit
+    }
+    if (cancel) await expect.poll(localFiles).toHaveLength(0)
+    else expect(await hit).toMatchObject({ key: "refill" })
+    expect(peak).toBe(2 * width)
+    expect(requests).toBe(cancel ? 2 * width : blobs.length)
+  }, 15_000)
+
   it("ramps up during a cold transfer and restores full concurrency for the first warm batch", async () => {
     const blobsA = Array.from({ length: 16 }, (_, i) => Buffer.from(`cold-batch-${i}-${"a".repeat(1024)}`))
     const blobsB = Array.from({ length: 16 }, (_, i) => Buffer.from(`warm-batch-${i}-${"b".repeat(1024)}`))

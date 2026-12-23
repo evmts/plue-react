@@ -1874,6 +1874,7 @@ class RemoteStore {
   // Only verified small bodies may leave both permits before publication.
   // Keep this count until cleanup settles, even after timeout or cancellation.
   private publishingSmall = 0
+  private readonly waitingSmall = new Set<() => void>()
   private readonly uploads = createSharedOperationGroup<UploadOutcome>()
   // Restores take permits in the order they were requested, so the first
   // target to ask finishes first instead of every target finishing last.
@@ -2223,24 +2224,36 @@ class RemoteStore {
             }
             this.economics.recordBlobDownload(ttfbMs, bodyMs, bytes.byteLength)
             const verifyStart = this.telemetry.enabled ? performance.now() : 0
-            // Count the backing allocation, not just a slice of a larger response.
-            // If all eight writer slots are taken, keep the normal permits.
+            // Fill a free writer slot even if verification finished while all
+            // slots were busy. Waiting writes keep both permits until promoted.
             let handedOff = false
+            const handOff = releaseWork && (() => {
+              if (signal.aborted) return
+              this.publishingSmall++
+              handedOff = true
+              releaseTransfer()
+              releaseWork()
+            })
             const write = OutputCas.writeBlob(cas, digest, bytes, signal, undefined, () => {
-              if (
-                releaseWork && bytes.buffer.byteLength <= 64 * 1024 && this.publishingSmall < remoteTransferConcurrency
-              ) {
-                this.publishingSmall++
-                handedOff = true
-                releaseTransfer()
-                releaseWork()
-              }
+              // Count the backing allocation, not just a slice of a larger response.
+              if (!handOff || bytes.buffer.byteLength > 64 * 1024) return
+              if (this.publishingSmall < remoteTransferConcurrency) handOff()
+              else this.waitingSmall.add(handOff)
             }, this.beforeBlobSync)
             this.blobWrites.set(groupSignal, write)
             try {
               await write
             } finally {
-              if (handedOff) this.publishingSmall--
+              if (handedOff) {
+                this.publishingSmall--
+                for (const promote of this.waitingSmall) {
+                  this.waitingSmall.delete(promote)
+                  promote()
+                  if (this.publishingSmall === remoteTransferConcurrency) break
+                }
+              } else if (handOff) {
+                this.waitingSmall.delete(handOff)
+              }
               this.blobWrites.delete(groupSignal)
             }
             if (this.telemetry.enabled) {
