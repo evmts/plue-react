@@ -18,6 +18,7 @@ import * as Verify from "../src/flow/Verify.ts"
 import * as CliScripts from "../src/internal/CliScripts.ts"
 import * as Jsonc from "../src/internal/Jsonc.ts"
 import * as PathText from "../src/internal/PathText.ts"
+import * as Ts from "../src/internal/Ts.ts"
 import * as Inventory from "../src/Inventory.ts"
 import * as Mapping from "../src/Mapping.ts"
 import * as Report from "../src/Report.ts"
@@ -91,7 +92,10 @@ describe("@smthrs/migrate Wave 10 deep fuzzing", () => {
         Fuzz.run(
           arb,
           ({ scriptCase, zodCase, mappingCase, pathCase }) =>
-            Effect.sync(() => {
+            Effect.gen(function*() {
+              // Share one native compiler across a generated input's schema
+              // operations, then release it before the next case or shrink.
+              const parse = yield* Ts.session
               // 1. CliScripts.rewrite (CliScripts.ts L40-239)
               const flowName = (p: string) => p.replace(/^.*\//, "").replace(/\.tsx?$/, "")
               const scriptMap: Record<typeof scriptCase, string> = {
@@ -197,10 +201,10 @@ describe("@smthrs/migrate Wave 10 deep fuzzing", () => {
                 ]
               }
               for (const chain of zodChains[zodCase]) {
-                const cls = ZodSchemaHints.classify(chain)
+                const cls = ZodSchemaHints.classify(chain, parse)
                 expect(cls).toBeDefined()
-                ZodSchemaHints.print(chain)
-                ZodSchemaHints.printField(chain)
+                ZodSchemaHints.print(chain, parse)
+                ZodSchemaHints.printField(chain, parse)
               }
 
               // 5. Mapping classify/snippet/byImport/markdownTable (Mapping.ts L1009-1676)
@@ -303,7 +307,7 @@ describe("@smthrs/migrate Wave 10 deep fuzzing", () => {
               expect(effVers.length).toBeGreaterThanOrEqual(1)
 
               return true
-            }),
+            }).pipe(Effect.scoped),
           { seed, executions: fastExec }
         )
       )
@@ -397,7 +401,7 @@ describe("@smthrs/migrate Wave 10 deep fuzzing", () => {
                   const scanRes = yield* Scan.scan(root)
                   expect(scanRes.detection.warnings.length).toBeGreaterThanOrEqual(0)
                   expect(scanRes.units.length).toBeGreaterThanOrEqual(1)
-                  const zodHints = ZodSchemaHints.hints(scanRes.detection)
+                  const zodHints = ZodSchemaHints.hints(scanRes.detection, yield* Ts.session)
                   expect(zodHints.length).toBeGreaterThanOrEqual(1)
                 } else if (variant === "cyclesReexportsAndForeign") {
                   writeFileSync(
@@ -540,7 +544,7 @@ describe("@smthrs/migrate Wave 10 deep fuzzing", () => {
                 rmSync(outside, { recursive: true, force: true })
                 rmSync(gwDir, { recursive: true, force: true })
               }
-            }).pipe(Effect.provide(NodeServices.layer), Effect.provide(silentLog)),
+            }).pipe(Effect.scoped, Effect.provide(NodeServices.layer), Effect.provide(silentLog)),
           { seed: seed + 1, executions: ioExec }
         )
       )
@@ -1205,6 +1209,7 @@ describe("@smthrs/migrate Wave 10 deep fuzzing", () => {
           scenarioArb,
           ({ mode, checkViolation, cliCase }) =>
             Effect.gen(function*() {
+              const parse = yield* Ts.session
               const root = mkdtempSync(join(tmpdir(), "w10-mig-p3-"))
               try {
                 const mkHit = (
@@ -1237,9 +1242,9 @@ describe("@smthrs/migrate Wave 10 deep fuzzing", () => {
                     }),
                     childAgents: "break"
                   })
-                  expect(Mapping.snippet(wfOk)).toContain("export default Flow.make")
-                  expect(Mapping.snippet(wfOk)).toContain("breakValue")
-                  expect(Mapping.snippet(wfOk)).toContain("AgentAction.AgentFailure")
+                  expect(Mapping.snippet(wfOk, parse)).toContain("export default Flow.make")
+                  expect(Mapping.snippet(wfOk, parse)).toContain("breakValue")
+                  expect(Mapping.snippet(wfOk, parse)).toContain("AgentAction.AgentFailure")
                   // Missing output / unresolved payload -> undefined
                   const wfNoOut = mkHit("Workflow", ["name"], {
                     name: "wf-bad",
@@ -1403,8 +1408,8 @@ describe("@smthrs/migrate Wave 10 deep fuzzing", () => {
                   "z.custom(() => true)"
                 ]
                 for (const zexpr of zodExprs) {
-                  ZodSchemaHints.print(zexpr)
-                  ZodSchemaHints.printField(zexpr)
+                  ZodSchemaHints.print(zexpr, parse)
+                  ZodSchemaHints.printField(zexpr, parse)
                 }
                 writeFileSync(
                   join(root, "tsconfig.json"),
@@ -1492,7 +1497,7 @@ describe("@smthrs/migrate Wave 10 deep fuzzing", () => {
               } finally {
                 rmSync(root, { recursive: true, force: true })
               }
-            }).pipe(Effect.provide(NodeServices.layer), Effect.provide(silentLog)),
+            }).pipe(Effect.scoped, Effect.provide(NodeServices.layer), Effect.provide(silentLog)),
           { seed: seed + 4, executions: Math.min(ioExec, 24) }
         )
       )
