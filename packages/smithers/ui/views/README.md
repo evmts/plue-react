@@ -28,7 +28,7 @@ functions as the root package's `Home` namespace.
 ```ts
 import * as Home from "@smthrs/views/Home"
 
-const page = Home.read('{"blocks":[{"type":"text","text":"Welcome."}]}')
+const page = Home.read("{\"blocks\":[{\"type\":\"text\",\"text\":\"Welcome.\"}]}")
 ```
 
 ## Install
