@@ -337,9 +337,20 @@ describe("Wave-6 testing scripts, models, server, CLI, process table & CLI drive
               messages: s.withMessages
             })
 
+            // Logging can finish after many scheduler turns. Observe the actual
+            // registration, or fail immediately if the turn exits without holding.
+            const expectHeld = (key: string, fiber: Fiber.Fiber<unknown, unknown>) =>
+              Effect.gen(function*() {
+                while ((yield* gate.held()).length === 0 && fiber.pollUnsafe() === undefined) {
+                  yield* Effect.sleep("2 millis")
+                }
+                expect(yield* gate.held()).toEqual([key])
+                expect(fiber.pollUnsafe()).toBeUndefined()
+              })
+
             // Hold and interrupt a waiter cleanly
-            const interruptedFiber = yield* Effect.forkDetach(gate.hold(`intr-${s.key}`))
-            yield* Effect.yieldNow
+            const interruptedFiber = yield* Effect.forkChild(gate.hold(`intr-${s.key}`))
+            yield* expectHeld(`intr-${s.key}`, interruptedFiber)
             yield* Fiber.interrupt(interruptedFiber)
             expect(yield* gate.held()).not.toContain(`intr-${s.key}`)
 
@@ -377,11 +388,10 @@ describe("Wave-6 testing scripts, models, server, CLI, process table & CLI drive
             expect(scripted.providerName).toBe("fallback-prov")
 
             // Held turn blocks until released; release is sticky
-            const heldFiber = yield* Effect.forkDetach(
+            const heldFiber = yield* Effect.forkChild(
               Stream.runCollect(scripted.stream(makeReq("s", "u", `hold-${s.modelId}`)))
             )
-            for (let i = 0; i < 50 && !(yield* gate.held()).includes(s.key); i++) yield* Effect.sleep("2 millis")
-            expect(yield* gate.held()).toContain(s.key)
+            yield* expectHeld(s.key, heldFiber)
             yield* gate.release(s.key)
             const heldEvents = yield* Fiber.join(heldFiber)
             expect(heldEvents.some((e) => e.type === "text-delta" && e.text === s.replyText)).toBe(true)
