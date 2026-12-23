@@ -439,6 +439,14 @@ host's display map can appear. Keep provider logs and raw records out of
 the MCP response. Use `causes` for the aggregate counts, since a policy
 can prevent storage without adding a reason to the individual result.
 
+Use `preparation` to answer how long Smithers took before executing targets.
+It identifies the received shard with the longest combined startup and
+planning time and returns `shard`, `startMs`, `planMs`, `totalMs` and a
+display-ready `detail`. Both phases come from that shard. Queue time and
+runner setup are outside these measurements. Link the observation to the
+same attempt and keep the partial-shard notice visible. If any received
+report lacks either phase, the combined measurement is unavailable.
+
 Use `failedShards` for a complete list of failing shards in the available
 receipts. Each entry has a zero-based `shard`, a failure `count` and up to
 four of its longest `examples`. Link to each failing shard, and show the

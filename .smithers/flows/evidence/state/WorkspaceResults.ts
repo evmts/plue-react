@@ -65,6 +65,8 @@ export function workspaceResults(
   let slowest: { shard: number; ms: number; name: string } | undefined
   let planMs = 0
   let planned = 0
+  let started = 0
+  let longestSetup: { shard: number; startMs: number; planMs: number; totalMs: number } | undefined
   for (const { index, report } of shards) {
     if (
       !Number.isInteger(index) || index < 0 || index >= expected || seen.has(index) ||
@@ -140,6 +142,18 @@ export function workspaceResults(
       if (!object(report.parts) || !object(report.parts.ms) || !duration(report.parts.ms.plan)) return undefined
       planned++
       planMs = Math.max(planMs, report.parts.ms.plan)
+      // Parts.beforeRun records successive phases. Independent maxima can
+      // describe a delay that no single runner experienced.
+      const { start, plan } = report.parts.ms
+      if (start !== undefined) {
+        if (!duration(start)) return undefined
+        started++
+        const totalMs = start + plan
+        if (!longestSetup || totalMs > longestSetup.totalMs ||
+          (totalMs === longestSetup.totalMs && index < longestSetup.shard)) {
+          longestSetup = { shard: index, startMs: start, planMs: plan, totalMs }
+        }
+      }
     }
     // Some policies are recorded only in the aggregate, not in individual rows.
     if (report.notStored !== undefined) {
@@ -215,12 +229,20 @@ export function workspaceResults(
         [])
     ] :
     []
+  const seconds = (ms: number) => ms === 0 ? "0s" : ms < 100 ? "<0.1s" : (ms / 1000).toFixed(1) + "s"
+  const preparation = started === seen.size && longestSetup ? {
+    ...longestSetup,
+    detail: "Longest startup and planning · shard " + longestSetup.shard + " · " +
+      seconds(longestSetup.totalMs) + " total · " + seconds(longestSetup.startMs) + " startup · " +
+      seconds(longestSetup.planMs) + " planning"
+  } : undefined
   const timeDetail = shares.length ? "Summed target time · " + shares.join(", ") : undefined
   return {
     ...totals,
     rows,
     detail,
     timeDetail,
+    preparation,
     complete: seen.size === expected,
     slowest,
     causes,

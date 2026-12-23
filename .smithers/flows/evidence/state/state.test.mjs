@@ -2073,3 +2073,27 @@ test('a CI time budget includes the queue, never adds parallel job times and nee
     assert.throws(() => actions({}, run, { ...spec, ...fields }), /Invalid workflow selector/)
   }
 })
+
+test('startup and planning use the same shard and never add independent maxima', () => {
+  const timed = (index, start, plan) => shard(index, { parts: { ms: { start, plan, answer: 40000 } } })
+  const a = timed(0, 12000, 22000)
+  const b = timed(1, 4309.7, 40361.2)
+  const summary = workspaceResults(2, [b, a])
+  assert.equal(summary.preparation.shard, 1)
+  assert.equal(summary.preparation.startMs, 4309.7)
+  assert.equal(summary.preparation.planMs, 40361.2)
+  assert.equal(summary.preparation.totalMs, 4309.7 + 40361.2)
+  assert.equal(summary.preparation.detail, 'Longest startup and planning · shard 1 · 44.7s total · 4.3s startup · 40.4s planning')
+  assert.deepEqual(workspaceResults(2, [a, b]).preparation, summary.preparation)
+  assert.equal(workspaceResults(2, [timed(1, 2000, 32000), a]).preparation.shard, 0)
+  const partial = workspaceResults(2, [a])
+  assert.equal(partial.complete, false)
+  assert.equal(partial.preparation.shard, 0)
+  assert.match(workspaceResults(2, [timed(0, 0, 5)]).preparation.detail, /<0.1s total · 0s startup · <0.1s planning/)
+  for (const legacy of [shard(1), shard(1, { parts: undefined })]) {
+    assert.equal(workspaceResults(2, [a, legacy]).preparation, undefined)
+  }
+  for (const start of [-1, Infinity, NaN, 'privacy-marker', null, 604800001]) {
+    assert.equal(workspaceResults(2, [timed(0, start, 200)]), undefined)
+  }
+})
