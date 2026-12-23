@@ -30,7 +30,19 @@ const standard = BuildAndCheckTypeScriptPackage({
 
 const bench = standard.bench
 const lib = standard.lib
-const check = standard.check
+// PackageTargets imports this declaration, which imports the infrastructure
+// suite and its CI launcher inputs. The no-emit test project therefore spans
+// packages/. The production compiler still emits only from src/.
+const packageDeclarations = Smithers.Filegroup({
+  cwd: "packages/smithers/build",
+  srcs: [
+    Smithers.file("PACKAGE.ts"),
+    Smithers.file("infra/PACKAGE.ts"),
+    Smithers.file("build-cli/SourceInputs.ts"),
+    Smithers.file("//packages/ci/PACKAGE.ts")
+  ]
+})
+const check = standard.check.provide(packageDeclarations)
 const fmt = standard.fmt
 /** Every registered build command needs an inventory link and a section. */
 const docs = Smithers.DocsParity({
@@ -173,7 +185,7 @@ const test = Smithers.Vitest({
   environment: "node",
   passWithNoTests: false,
   cwd: "packages/smithers/build"
-}).provide(lib, infraPackage.docsFiles)
+}).provide(lib, infraPackage.docsFiles, packageDeclarations)
 
 /**
  * Runs the self-hosted cache service's suite.
@@ -491,6 +503,7 @@ export const Package = Smithers.Package({
     lib,
     lint,
     newPackage,
+    packageDeclarations,
     reviewDocsAgainstCode,
     reviewJsdocAgainstCode,
     test,

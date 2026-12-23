@@ -37,6 +37,8 @@ const sources = [
   Smithers.file("sandbox/Dockerfile"),
   Smithers.file("package.json"),
   Smithers.file("PACKAGE.ts"),
+  Smithers.file("//packages/ci/PACKAGE.ts"),
+  Smithers.file("//packages/smithers/build/build-cli/SourceInputs.ts"),
   Smithers.file("vitest.config.ts"),
   Smithers.file("tsconfig.worker.json"),
   Smithers.file("tsconfig.node.json"),
