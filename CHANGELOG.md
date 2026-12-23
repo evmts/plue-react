@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-620 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+621 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -100,6 +100,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **registry:** match compiler file listings to native Windows diagnostic paths ([4e36e1c51f](https://github.com/smithersai/smithers/commit/4e36e1c51fc1311f2de5a42c410571e409f60b31))
 - **flows:** keep the focused block available across layout changes ([4660f2819c](https://github.com/smithersai/smithers/commit/4660f2819ca0880b4eacf2dc38c9904050a53f7b))
 - **sandbox:** acquire batch edit locks with exclusive symbolic links ([ee4cb60ae4](https://github.com/smithersai/smithers/commit/ee4cb60ae4f09ca384ee4e2c653399b0a8d1f556))
 - **ci:** keep native replay supervisor sockets on the short macOS path ([fc6e8f85af](https://github.com/smithersai/smithers/commit/fc6e8f85af64979dc1a0702d31f2fdf236dc0e60))
