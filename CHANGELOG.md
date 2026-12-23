@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-674 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+675 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -267,6 +267,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **engine-store:** reuse the Smithers build in both database test runs ([da7dd53793](https://github.com/smithersai/smithers/commit/da7dd53793f6c769748a5caff23150a9e0c35f81))
 - **ci:** declare the child sources scanned by Flows tests ([5b564d9acb](https://github.com/smithersai/smithers/commit/5b564d9acb8404d5d24166a01f6f43c739f4e043))
 - **ci:** delay only baseline cleanup in the wall-time test ([918a9acbb4](https://github.com/smithersai/smithers/commit/918a9acbb49278f03c39402d46871eecef71f86a))
 - **ci:** wait for disk pressure only in the interrupted replay mode ([8c942d1424](https://github.com/smithersai/smithers/commit/8c942d14247bd495ad7ae7e0ac3233e7f997c25a))
