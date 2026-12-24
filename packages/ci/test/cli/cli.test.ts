@@ -566,7 +566,9 @@ describe.concurrent("smithers-ci on main's parts, as the installed program", () 
       `${at} normal`,
       // A jailed replay can start a coordinator for the normal build. Check its timing in place so a
       // failed startup, a duplicate message or a missing replay phase still fails this assertion.
-      ...(progress.length === 5 ? [expect.stringMatching(/^smithers-ci: Build coordinator ready after \d+ ms\.$/)] : []),
+      ...(progress.length === 5
+        ? [expect.stringMatching(/^smithers-ci: Build coordinator ready after \d+ ms\.$/)]
+        : []),
       // The newest commit once more, with the files generated for this replay.
       `${at} with files generated for replay`
     ])
