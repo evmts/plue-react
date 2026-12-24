@@ -52,7 +52,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-747 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+749 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -438,6 +438,8 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(ci):** isolate guided preview checks from the standard Quickstart ([bcce30e12e](https://github.com/smithersai/smithers/commit/bcce30e12edbe0e3ae5ecb70170e9bdb29053a98))
+- Shard eligible Vitest suites in generated CI and verify graph-first installation ([7f90020879](https://github.com/smithersai/smithers/commit/7f90020879ee796f5e70b00f409a536a3f55dae2))
 - Verify and retain existing compressed observation records on cache updates ([f691fa8ee8](https://github.com/smithersai/smithers/commit/f691fa8ee8746765d939922e660026d0bff09528))
 - Inspect the generated CI graph and time onboarding before history replay ([a0e531fd60](https://github.com/smithersai/smithers/commit/a0e531fd6004cf75dbee54d5cb4895ed99d7e3e3))
 - **test(build-cli):** verify real Linux permission refusals and unrestricted reruns ([1c6e983178](https://github.com/smithersai/smithers/commit/1c6e98317832dc7ee382c24ed3a3c50fa8ad4aad))
