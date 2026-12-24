@@ -1,5 +1,7 @@
 // Tab-local block identity and exact change lists. IDs never enter the saved flow,
 // so drafts, exports and revisions stay byte-for-byte what they were.
+import { componentChanges } from "./component-diff.mjs"
+import { loadStandard } from "./component-library.mjs"
 import { lanes } from "./flow.mjs"
 import { indexNodes } from "./workflow-ops.mjs"
 
@@ -96,21 +98,24 @@ function displaced(before, after, named) {
   return after.filter(id => !kept.has(id))
 }
 
-function fieldChanges(before, after) {
+function fieldChanges(before, after, load) {
   const show = (step, field) => {
     const value = field === "labels" ? lanes(step).join(", ") : step[field]
     return value === undefined ? "" : typeof value === "string" ? value : JSON.stringify(value)
   }
+  const component = before.text === after.text ? null : componentChanges(before, after, load)
   return [...new Set(["labels", ...Object.keys(before), ...Object.keys(after)])]
     .filter(field => !["lists", "key"].includes(field) && show(before, field) !== show(after, field))
-    .map(field => ({ field, label: FIELD_NAMES[field] ?? field, before: show(before, field), after: show(after, field) }))
+    .flatMap(field => field === "text" && component ? component
+      : { field, label: FIELD_NAMES[field] ?? field, before: show(before, field), after: show(after, field) })
 }
 
 /**
  * List what changed between two `{ flow, ids }` versions in canvas order. A container's
- * contents count as `inside` when they were added or removed with it.
+ * contents count as `inside` when they were added or removed with it. `load(id)` finds
+ * the component definition that names its settings.
  */
-export function diffFlows(before, after, named = new Set()) {
+export function diffFlows(before, after, named = new Set(), load = loadStandard) {
   const old = rows(before), now = rows(after), changes = []
   const inside = (map, other, row) => [...map.values()].filter(({ id, parentId }) => {
     if (other.has(id)) return false
@@ -140,7 +145,7 @@ export function diffFlows(before, after, named = new Set()) {
       changes.push({ ...base, type: "added", inside: inside(now, old, row), fields: [] })
       continue
     }
-    const fields = fieldChanges(was.step, row.step)
+    const fields = fieldChanges(was.step, row.step, load)
     if (moved.has(row.id)) changes.push({ ...base, type: "moved", fields })
     else if (fields.length) changes.push({ ...base, type: "updated", fields })
   }
@@ -193,7 +198,7 @@ export function landing(before, after, id) {
 }
 
 /** Apply several edits to a private copy. Later edits index into the result of earlier ones. */
-export function planChanges(base, changes, run, nextId) {
+export function planChanges(base, changes, run, nextId, load) {
   if (!Array.isArray(changes) || !changes.length || changes.length > 20) throw new Error("Propose 1 to 20 changes.")
   let next = base
   const named = new Set()
@@ -202,7 +207,7 @@ export function planChanges(base, changes, run, nextId) {
     catch (error) { throw new Error(`Change ${i + 1}: ${error.message}`) }
     if (change.tool === "move_block") named.add(next.ids[next.selectedNodeIndex])
   })
-  const plan = { flow: next.flow, ids: next.ids, diff: diffFlows(base, next, named) }
+  const plan = { flow: next.flow, ids: next.ids, diff: diffFlows(base, next, named, load) }
   if (!plan.diff.changes.length && !plan.diff.renamed) throw new Error("These changes leave the flow as it is.")
   return plan
 }

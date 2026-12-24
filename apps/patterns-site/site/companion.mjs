@@ -3,11 +3,13 @@
 import { agentAsk } from "./agent-ask.mjs"
 import { blockIds, changeText, diffFlows, landing, planChanges, plans, summarizeDiff, trace } from "./agent-diff.mjs"
 import { agentOverlay } from "./agent-overlay.mjs"
+import { instanceCommands } from "./component-ops.mjs"
 import { esc } from "./icons.mjs"
+import { isSubflowRef } from "./subflows.mjs"
 import { indexNodes } from "./workflow-ops.mjs"
 
 const PROPOSABLE = new Set(["rename_workflow", "set_trigger", "add_block", "insert_pattern", "update_block",
-  "move_block", "duplicate_block", "delete_block", "manage_lanes", "connect_output"])
+  "move_block", "duplicate_block", "delete_block", "manage_lanes", "connect_output", ...instanceCommands])
 
 export function companion(canvas, sync, host) {
   let paused = false, activity = "Connected", online = false
@@ -69,7 +71,8 @@ export function companion(canvas, sync, host) {
     if (!pending() || proposal.base !== text()) return { changes: [], ghosts: [] }
     const { slots } = host.view(), before = { flow: host.flow(), ids: ids.list(host.flow()) }
     const changes = proposal.plan.diff.changes.map(c => ({ ...c, pending: true, step: stepOf(c.id) }))
-    const gaps = new Map()
+    const gaps = new Map(), planned = indexNodes(proposal.plan.flow)
+    const glyph = ({ id, kind }) => isSubflowRef(planned[proposal.plan.ids.indexOf(id)].step) ? "box" : kind
     for (const change of changes) {
       if (change.type !== "added" && change.type !== "moved") continue
       const at = landing(before, proposal.plan, change.id)
@@ -77,7 +80,7 @@ export function companion(canvas, sync, host) {
       if (slot) gaps.set(slot, [...gaps.get(slot) ?? [], change])
     }
     return { changes, ghosts: [...gaps].map(([{ x, y }, list]) => ({
-      x, y, kind: list[0].kind, names: list[0].name, more: list.length - 1, numbers: list.map(c => c.number).join(", ")
+      x, y, kind: glyph(list[0]), names: list[0].name, more: list.length - 1, numbers: list.map(c => c.number).join(", ")
     })) }
   }
 
@@ -365,7 +368,7 @@ export function companion(canvas, sync, host) {
       editing = true
       const done = () => {
         editing = false
-        const diff = diffFlows(from, { flow: host.flow(), ids: ids.list(host.flow()) }, subject)
+        const diff = diffFlows(from, { flow: host.flow(), ids: ids.list(host.flow()) }, subject, host.component)
         subject = undefined
         const opened = !diff.kept && diff.changes.some(c => c.type === "added") && from.ids.length > 1
         const count = host.view().nodes.length
@@ -388,7 +391,7 @@ export function companion(canvas, sync, host) {
       const plan = planChanges(base, changes, (flow, change) => {
         if (!PROPOSABLE.has(change?.tool)) throw new Error("Choose a tool from: " + [...PROPOSABLE].join(", ") + ".")
         return mutate(flow, change.tool, change.arguments ?? {})
-      }, ids.nextId)
+      }, ids.nextId, host.component)
       clear()
       proposal = { id: "proposal-" + ++proposals, status: "pending", summary: summary.trim(), base: text(), plan }
       activity = "Waiting for your decision"

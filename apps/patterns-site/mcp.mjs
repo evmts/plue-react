@@ -4,7 +4,7 @@
 import { exportTypeScript, flowManifest, installPrompt } from "./site/codegen.mjs"
 import { projectEval } from "./site/project-evals.mjs"
 import { matchesTask } from "./site/search.mjs"
-import { expandStandard, listComponents, matches, standardLibrary } from "./site/component-ops.mjs"
+import { expandStandard, instanceCommands, listComponents, matches, standardLibrary } from "./site/component-ops.mjs"
 import { componentReadTools, componentSessionTools } from "./site/component-tools.mjs"
 import { catalog } from "./catalog-data.mjs"
 import { pinProperties, settingProperties } from "./site/control-ops.mjs"
@@ -457,8 +457,8 @@ const SESSION_TOOLS = [
           items: {
             type: "object", required: ["tool"], additionalProperties: false,
             properties: {
-              tool: { type: "string", enum: ["rename_workflow", "set_trigger", "add_block", "insert_pattern", "update_block", "move_block", "duplicate_block", "delete_block", "manage_lanes", "connect_output"] },
-              arguments: { type: "object", description: "Arguments of that tool." }
+              tool: { type: "string", enum: ["rename_workflow", "set_trigger", "add_block", "insert_pattern", "update_block", "move_block", "duplicate_block", "delete_block", "manage_lanes", "connect_output", ...instanceCommands] },
+              arguments: { type: "object", description: "Arguments of that tool. Component edits change one instance. create_component and fork_component write the library, so they can't be proposed." }
             }
           }
         }
@@ -622,7 +622,7 @@ export function negotiateVersion(requested) {
 
 function instructions(hasSession) {
   if (hasSession) {
-    return "Shared canvas. Inspect get_studio_state. Explain with point_at. Act on places the person pointed at in ui.agent.request. Preview edits for review with propose_changes.Show recommendations in the guide. Respect takeover and approvals. If ui.creator is open, call guide_workflow for the requested draft. Follow ui.creator with get_studio_state, review the built graph with review_draft after each edit and use present_decision only for real alternatives. Never take a timed choice as authorization."
+    return "Shared canvas. Inspect get_studio_state. Explain with point_at. Act on places the person pointed at in ui.agent.request. Preview edits for review with propose_changes. Show recommendations in the guide. Respect takeover and approvals. If ui.creator is open, call guide_workflow for the requested draft. Follow ui.creator with get_studio_state, review the built graph with review_draft after each edit and use present_decision only for real alternatives. Never take a timed choice as authorization."
   }
   return "Smithers Flows MCP server. " +
     `Browse the ${allCards.length}-pattern catalog (list_patterns, get_pattern), author and validate workflows (author_flow for JavaScript, create_workflow, validate_workflow), ` +

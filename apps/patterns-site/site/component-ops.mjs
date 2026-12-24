@@ -287,6 +287,8 @@ const mutators = {
   insert_component: applyInsertComponent, configure_component: applyConfigureComponent,
   connect_component: applyConnectComponent, create_component: applyCreateComponent, fork_component: applyForkComponent
 }
+// These change one instance on the canvas and never the library, so an agent can propose them.
+export const instanceCommands = ["insert_component", "configure_component", "connect_component"]
 export const isComponentCommand = name => Object.hasOwn(mutators, name)
 export const applyComponentCommand = (flow, command, args, library = standardLibrary) => mutators[command](flow, args, library)
 

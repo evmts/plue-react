@@ -2,7 +2,7 @@ import { connectPanel } from "./onboarding.mjs"
 import { decorate, openSetup } from "./setup.mjs"
 import { children, callPanel, subflowEditor } from "./subflow-editor.mjs"
 import { isSubflowRef } from "./subflows.mjs"
-import { applyComponentCommand, isComponentCommand } from "./component-ops.mjs"
+import { applyComponentCommand, instanceCommands, isComponentCommand } from "./component-ops.mjs"
 import { componentStudio } from "./component-studio.mjs"
 import { openTriggerTest } from "./trigger-test.mjs"
 import { sourceView } from "./source-view.mjs"
@@ -55,6 +55,7 @@ const agent = companion(canvas, () => mcpBridge?.notifyState(true), {
   flow: () => flow,
   root: () => components.host(), // The agent's flow while a person edits a component.
   blocked: () => components.scoped(),
+  component: children.load,
   view: () => view,
   camera: () => ({ scale, tx, ty }),
   notify: (...args) => notify(...args),
@@ -1504,7 +1505,9 @@ async function executeStudioCommand(command, args = {}) {
     delete_block: () => applyDeleteBlock(flow, args),
     manage_lanes: () => applyManageLanes(flow, args),
     connect_output: () => applyConnectOutput(flow, args),
-    ...(isComponentCommand(command) ? { [command]: () => applyComponentCommand(flow, command, args, children) } : {})
+    // A command that saves to the library is only reachable by its own name, never from a proposal.
+    ...Object.fromEntries([...instanceCommands, ...(isComponentCommand(command) ? [command] : [])]
+      .map(name => [name, () => applyComponentCommand(flow, name, args, children)]))
   })
 
   if (command === "propose_changes") {
@@ -1515,7 +1518,7 @@ async function executeStudioCommand(command, args = {}) {
 
   if (Object.hasOwn(mutatorsFor(flow, args), command)) {
     const focusIndex = document.activeElement?.dataset.node
-    const outcome = agent.run(draft => mutatorsFor(draft, args)[command](), !isComponentCommand(command))
+    const outcome = agent.run(draft => mutatorsFor(draft, args)[command](), !isComponentCommand(command) || instanceCommands.includes(command))
     const settle = agent.edit()
     checkpoint()
     flow = outcome.flow

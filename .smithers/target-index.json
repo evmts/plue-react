@@ -56175,6 +56175,34 @@
       },
       {
         "kind": "file",
+        "path": "apps/patterns-site/agent-diff.test.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/cache-evidence.test.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/cache-inspect.test.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/component.test.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/run-trace.test.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/controls.test.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/controls-export.test.mjs"
+      },
+      {
+        "kind": "file",
         "path": "apps/patterns-site/mcp.test.mjs"
       },
       {
@@ -56225,6 +56253,23 @@
       {
         "kind": "file",
         "path": "apps/patterns-site/runtime.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/cache-inspect.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/cache-inspect-store.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/evidence-engine.mjs"
+      },
+      {
+        "kind": "glob",
+        "pattern": "apps/patterns-site/evidence-fixtures/*.json",
+        "exclude": []
       },
       {
         "kind": "glob",

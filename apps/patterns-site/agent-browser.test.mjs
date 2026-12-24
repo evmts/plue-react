@@ -260,6 +260,83 @@ test("a proposal changes nothing until the person accepts, and one undo restores
   assert.equal((await agent("propose_changes", { summary: "Bad", changes: [{ tool: "ui_control", arguments: { action: "run_workflow" } }] })).isError, true)
 })
 
+test("an agent proposes component edits, and only Accept changes the flow", async t => {
+  const { page, ok, agent, read, token } = await pair(t, { template: "blank" })
+  const { components } = await ok("list_components")
+  const review = components.find(item => item.name === "Code Review")
+  await read()
+  await ok("set_trigger", { kind: "pull", name: "On PR", text: "main", event: "opened" })
+  await ok("add_block", { kind: "agent", name: "Report", role: "Writer", text: "Report the outcome of" })
+  const { selectedNodeIndex: _, ...start } = await ok("ui_control", { action: "select_block", nodeIndex: 1 })
+  const stored = () => page.evaluate(() => Object.keys(localStorage).filter(key => key.includes(".child.")))
+  const undo = page.locator('[data-action="undo"]').first()
+  const saved = await stored(), report = start.nodes.at(-1).blockId
+  const changes = [
+    { tool: "insert_component", arguments: { componentId: review.id, index: 0, settings: { threshold: "91" } } },
+    { tool: "configure_component", arguments: { nodeIndex: 1, settings: { approval: "always" } } },
+    { tool: "connect_component", arguments: { sourceNodeIndex: 1, output: "verdict", targetNodeIndex: 2 } }
+  ]
+
+  const asked = await ok("propose_changes", { summary: "Review before reporting", changes })
+  assert.deepEqual(asked.flow, start.flow)
+  assert.equal(asked.selectedNodeIndex, 1, "a preview keeps the selection")
+  assert.deepEqual(asked.ui.agent.proposal.changes.map(c => [c.type, c.name]), [["added", "Code Review"], ["updated", "Report"]])
+  assert.match(await page.locator(".agent-ghost").innerText(), /1\s*Code Review/)
+  assert.equal(await page.locator(".node.component").count(), 0)
+
+  // Reject leaves everything as it was.
+  await page.getByRole("button", { name: "Reject" }).click()
+  assert.deepEqual((await read()).flow, start.flow)
+
+  const again = await ok("propose_changes", { summary: "Review before reporting", changes })
+  await page.getByRole("button", { name: "Accept" }).click()
+  await page.locator(".node.component").waitFor()
+  const accepted = await read()
+  assert.match(accepted.flow.steps[0].text, /@threshold="91"\n@approval="always"/)
+  assert.match(accepted.flow.steps[1].text, /\{\{code-review-verdict\}\}/)
+  assert.deepEqual(accepted.nodes.slice(1).map(n => n.blockId), [again.ui.agent.proposal.changes[0].blockId, report])
+  await undo.click()
+  assert.deepEqual((await read()).flow, start.flow, "one undo restores the flow")
+
+  // Direct edits keep both blocks' identity too, even when connecting rewrites both.
+  const inserted = await ok("insert_component", { componentId: review.id, index: 0 })
+  const ids = inserted.nodes.map(n => n.blockId)
+  const wired = await ok("connect_component", { sourceNodeIndex: 1, output: "verdict", targetNodeIndex: 2 })
+  assert.deepEqual(wired.nodes.map(n => n.blockId), ids)
+
+  // A setting reads as its name and value, with the default as the starting point.
+  const tuned = await ok("propose_changes", { summary: "Raise the bar", changes: [
+    { tool: "configure_component", arguments: { nodeIndex: 1, settings: { threshold: "95", approval: "never" } } }
+  ] })
+  const [{ blockId, fields }] = tuned.ui.agent.proposal.changes
+  assert.equal(blockId, ids[1])
+  assert.deepEqual(fields.map(f => [f.label, f.before, f.after]), [["Passing score", "80", "95"], ["Human approval", "When checks fail", "Never"]])
+  assert.match(await card(page).innerText(), /Passing score\s+80\s+95/)
+  await page.getByRole("button", { name: "Accept" }).click()
+  assert.deepEqual((await read()).nodes.map(n => n.blockId), ids)
+  await undo.click()
+  assert.deepEqual((await read()).flow, wired.flow)
+
+  // The library is the person's. A proposal can't write it, even after a valid change.
+  for (const [tool, args] of [["fork_component", { nodeIndex: 1 }], ["create_component", { name: "Mine", firstNodeIndex: 1, lastNodeIndex: 1 }]]) {
+    const refused = await agent("propose_changes", { summary: "Save it", changes: [
+      { tool: "configure_component", arguments: { nodeIndex: 1, settings: { threshold: "95" } } }, { tool, arguments: args }
+    ] })
+    assert.equal(refused.isError, true)
+    assert.match(JSON.stringify(refused.payload), /Change 2: Choose a tool from/)
+  }
+  const invalid = await agent("propose_changes", { summary: "Too high", changes: [
+    { tool: "configure_component", arguments: { nodeIndex: 1, settings: { threshold: "900" } } }
+  ] })
+  assert.match(JSON.stringify(invalid.payload), /from 0 to 100/)
+  assert.deepEqual((await read()).flow, wired.flow)
+  assert.deepEqual(await stored(), saved)
+
+  const { tools } = (await mcpCall(host.url, "tools/list", {}, { token })).json.result
+  const allowed = tools.find(x => x.name === "propose_changes")?.inputSchema.properties.changes.items.properties.tool.enum
+  assert.deepEqual(allowed?.filter(x => /component/.test(x)), ["insert_component", "configure_component", "connect_component"])
+})
+
 test("Follow is opt-in, the person's gesture pauses it, and Jump leaves it paused", async t => {
   const { page, control, read } = await pair(t)
   await control({ action: "zoom", mode: "set", scale: 2 })

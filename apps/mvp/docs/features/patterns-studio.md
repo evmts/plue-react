@@ -150,6 +150,11 @@ Ask the agent to preview a group of edits with `propose_changes`. Select a
 change to locate it. **Revise** returns a note, **Reject** keeps your draft,
 and **Accept** applies the group in one undoable edit. If you edit the draft
 first, ask for a fresh proposal. Accepting an edit never runs the workflow.
+For example, point at a comment step and ask “Add Code Review before this
+step. Require 90/100 and send the findings to the comment.” The agent can
+propose inserting the component, changing its passing score and connecting
+the output in a single group. The proposal applies to that instance. Saving
+a new definition or forking one into **Mine** is a separate operation.
 Direct editing commands still apply immediately.
 
 An edit to a built-in makes a personal copy in this browser. Open **Templates** to name it. **Save current** updates your version. **Fork new variant** starts another from your draft changes and keeps the previous save. Reopen saved variants from the list grouped by origin. Download a draft for a portable copy. Local variants do not automatically sync across devices.
