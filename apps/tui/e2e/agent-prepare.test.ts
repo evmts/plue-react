@@ -1,6 +1,6 @@
 /** Actual discovery, preparation failure and recovery in the public terminal. */
 import { afterEach, expect, it } from "bun:test"
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import * as Session from "../src/session.ts"
@@ -25,6 +25,17 @@ it("an invalid agent effort fails before execution, exposes its refusal, and ret
   const markdown = (effort: string) =>
     `---\ndescription: Review one file\nmodel: sol\neffort: ${effort}\n---\nReview the named file only.\n`
   writeFileSync(source, markdown("impossible"))
+  const parentRecords = () => {
+    // Session.create makes both directories lazily. The first poll can precede either one.
+    if (!existsSync(sessions)) return []
+    const folder = readdirSync(sessions, { withFileTypes: true }).find((entry) => entry.isDirectory())
+    if (folder === undefined) return []
+    return readdirSync(join(sessions, folder.name)).filter((name) => name.endsWith(".jsonl"))
+      .flatMap((name) => Session.load(join(sessions, folder.name, name)))
+  }
+  const tab = () => parentRecords().filter((record) => record.type === "tab").at(-1)?.tab
+
+  expect(tab()).toBeUndefined()
   tui = await Tui.start({
     cwd,
     command: `${bunCommand} ${join(app, "src", "main.tsx")} ${cwd}`,
@@ -42,13 +53,6 @@ it("an invalid agent effort fails before execution, exposes its refusal, and ret
     await tui!.press(key.escape)
     await tui!.press(key.enter)
   }
-  const parentRecords = () => {
-    const folder = readdirSync(sessions, { withFileTypes: true }).find((entry) => entry.isDirectory())!
-    return readdirSync(join(sessions, folder.name)).filter((name) => name.endsWith(".jsonl"))
-      .flatMap((name) => Session.load(join(sessions, folder.name, name)))
-  }
-  const tab = () => parentRecords().filter((record) => record.type === "tab").at(-1)?.tab
-
   await submit("/flows")
   await tui.until((screen) => screen.includes("Flows") && screen.includes("review"), 10_000, "discovered")
   await tui.press(key.escape)

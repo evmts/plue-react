@@ -143115,6 +143115,22 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/vitest.config.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/test/support/cli-sequencer.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/agent/vitest.config.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/vitest.config.ts"
+      },
+      {
+        "kind": "file",
         "path": "packages/repo-targets/conformance/readWorkspaceInventory.ts"
       },
       {

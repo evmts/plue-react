@@ -25,3 +25,6 @@ four measures. All four cases also passed in a temporary checkout with
 only the declared configuration files and installed dependencies. Adding
 a missing global setup path to that copy made all four fail because no
 inner tests ran. The hosted Linux result is still pending.
+
+The generated target index now lists all four test inputs. The Smithers
+target-index check ran all 59 targets from an empty cache without failures.
