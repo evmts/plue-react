@@ -20,13 +20,13 @@
 
 <a id="quickstart"></a>
 
-Try the **local preview** in a trusted TypeScript repository on Linux with working bubblewrap and Git. Use Node.js 26.15.1 for this walkthrough. Fetch at least 11 first-parent commits. The oldest is a warmup and the next ten are measured.
+Try the **local preview** in a trusted TypeScript repository on Linux with working bubblewrap and Git. Use Node.js 26.15.1 for this walkthrough. Start timing before checkout. Inspect the build graph before replay.
 
 ```sh
-bunx smithers-ci@1.0.0-rc.28 --commits 10
+bunx smithers-ci@1.0.0-rc.28 inventory --json
 ```
 
-With npm, run `npx smithers-ci@1.0.0-rc.28 --commits 10`. Keep the version pin. If npm’s `latest` package has no executable, use the exact package shown here. Check [which jobs ran](docs/getting-started/quickstart.md) and confirm the results agree before comparing times.
+With npm, run `npx smithers-ci@1.0.0-rc.28 inventory --json`. Keep the version pin. If npm’s `latest` package has no executable, use the exact package shown here. Check [which jobs ran](docs/getting-started/quickstart.md) and confirm the results agree before comparing times.
 
 Leave room for the replay and its temporary copies. Smithers reserves 5 GB or 2% of the disk, whichever is larger.
 
@@ -66,9 +66,9 @@ npx --yes smithers-ci@1.0.0-rc.28 inventory
 
 If the repository requires pnpm, run `pnpm dlx smithers-ci@1.0.0-rc.28 inventory`.
 
-### 2. Benchmark 10 commits
+### 2. Verify the build graph before timing history
 
-Ensure at least 11 first-parent commits are fetched (1 warmup + 10 measured):
+Follow the [graph verification guide](docs/getting-started/quickstart.md#verify-the-build-graph) and time the first paired result. For the extended comparison, ensure at least 11 first-parent commits are fetched (1 warmup + 10 measured):
 
 ```sh
 git rev-list --first-parent --count --max-count=11 HEAD

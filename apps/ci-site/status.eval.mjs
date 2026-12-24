@@ -109,7 +109,7 @@ test("a reader can check CI from the guides without scripts or exposing operator
   assert.match(summary, /Pinned preview checks passed/)
   assert.match(summary, /Cloud checks failed/)
   assert.match(summary, /Default npm install failed/)
-  assert.ok(summary.includes("npx --yes smithers-ci@" + installedPin() + " --commits 10 --json"))
+  assert.ok(summary.includes("npx --yes smithers-ci@" + installedPin() + " inventory"))
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   raw[1].ok = raw[10].ok = 1
   raw[0].ok = 0

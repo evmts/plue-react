@@ -60,6 +60,23 @@ Check that your build supports `smithers-ci setup --help` and `smithers-ci repro
 | `smithers-ci replay`    | Replay past commits and print the replay report.                                                          |
 
 Replay leaves your checkout alone unless you direct `--out` there.
+### Inspect the proposed build graph
+
+Run `smithers-ci apply --check --json` in a source build that lists
+`--json` in `apply --help`. The command writes nothing. Exit 1 means the
+listed files would change. Exit 0 means the generated files already match.
+`apply --json` without `--check` exits 2 to prevent accidental writes.
+
+The result includes the final `inventory`, `notReplayed` jobs, file `changes`
+and `targetMap.targets`. Group entries by job, variant and original step.
+Distinct labels within one group show how the generator split it. A repeated
+label across groups identifies shared work. A label alone says nothing about
+cache hits. `inventoryMs` measures reading CI and `planMs` measures splitting,
+generating, checking paths and validating the build plan, including replans.
+Measure total wall time separately to include startup and tool installation.
+An existing native workspace keeps its own targets. Use `inventory --json`
+and inspect those targets directly.
+
 Both `setup` and `apply` can write CI files. `apply` checks every path
 before it writes any, so a refusal (exit `3`) leaves nothing written. It
 refuses, and names the path, when:
@@ -144,7 +161,7 @@ A detached checkout can still have a known commit and uncommitted changes.
 | `--reruns`         | `smithers-ci`, `smithers-ci replay`                          | `1`      | How many times a failed step runs again to tell a flaky failure from a broken one; 0 turns it off.                                                                                                  |
 | `--stall-minutes`  | `smithers-ci`, `smithers-ci replay`                          | `10`     | Stop a step whose processes use no CPU and print nothing for this many minutes; it counts as failed.                                                                                                |
 | `--out`            | `smithers-ci`, `smithers-ci replay`                          | none     | Also write the report as an HTML file here.                                                                                                                                                         |
-| `--json`           | `smithers-ci`, `smithers-ci inventory`, `smithers-ci replay` | `false`  | Print the document as JSON.                                                                                                                                                                         |
+| `--json`           | `smithers-ci`, `smithers-ci apply`, `smithers-ci inventory`, `smithers-ci replay` | `false`  | Print the document as JSON.                                                                                                                                                                         |
 | `--allow-root`     | `smithers-ci`, `smithers-ci replay`                          | `false`  | Replay even when run as root, where a past commit's commands could change this machine.                                                                                                             |
 | `--check`          | `smithers-ci apply`                                          | `false`  | Write nothing; name each file apply would change, and exit 1 if there is one.                                                                                                                       |
 | `--allow-docker`   | `smithers-ci`, `smithers-ci replay`, `smithers-ci apply`     | `false`  | Take the jobs that run docker or podman too, and let a replayed step reach a container daemon, which can read and write every file of this machine.                                                 |

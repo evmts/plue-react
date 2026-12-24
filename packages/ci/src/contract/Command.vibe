@@ -98,7 +98,7 @@ export const flags = {
     help: "Stop a step whose processes use no CPU and print nothing for this many minutes; it counts as failed."
   },
   out: { on: ["", "replay"], default: "", help: "Also write the report as an HTML file here." },
-  json: { on: ["", "inventory", "replay"], default: "false", help: "Print the document as JSON." },
+  json: { on: ["", "apply", "inventory", "replay"], default: "false", help: "Print the document as JSON." },
   "allow-root": {
     on: ["", "replay"],
     default: "false",
@@ -183,6 +183,7 @@ export const syntax = {
  */
 export const documents = {
   "": "ReplayReport",
+  apply: "ApplyPreview",
   inventory: "Inventory",
   replay: "ReplayReport"
 } as const

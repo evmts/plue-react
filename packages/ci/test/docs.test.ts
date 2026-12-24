@@ -211,7 +211,7 @@ describe("command reference", () => {
       reference.replace(/(\| `--commits` +\|[^|]+\| +)`20`/, "$1`50`"),
       reference.replace("How many past commits to replay.", "How many commits to replay."),
       reference.replace(/\| `smithers-ci replay` +\|/, "| `smithers-ci rerun` |"),
-      reference.replace(/(\| `--json` +\| `smithers-ci`), `smithers-ci inventory`/, "$1"),
+      reference.replace(/(\| `--json` +\| `smithers-ci`), `smithers-ci apply`/, "$1"),
       reference.replace(/\| `3` +\| `unsupported`/, "| `4` | `unsupported`"),
       reference.replace(/^\| `--out` .*\n/m, ""),
       reference.replace(/^\| `AI_GATEWAY_API_KEY` .*\n/m, ""),
@@ -371,19 +371,19 @@ describe("every docs page", () => {
     ])
   })
 
-  it("shows ten measured commits and a separate warmup in both package introductions", () => {
+  it("starts both package introductions with inventory before the longer comparison", () => {
     for (const page of ["README.md", "scripts/npm-readme.md"]) {
       const intro = read(page).split("## ")[0]!
-      expect(intro, page).toMatch(/^bunx smithers-ci@\S+ --commits 10$/m)
-      expect(intro, page).toContain("11 first-parent commits")
-      expect(intro, page).toContain("warmup")
-      expect(read(page), page).toMatch(/npx smithers-ci@\S+ --commits 10`/)
+      expect(intro, page).toMatch(/^bunx smithers-ci@\S+ inventory --json$/m)
+      expect(read(page), page).toContain("11 first-parent commits")
+      expect(read(page), page).toContain("warmup")
+      expect(read(page), page).toMatch(/npx smithers-ci@\S+ inventory --json`/)
     }
   })
 
   it("checks every launcher in the copied prompt before setup and replay", () => {
     const guide = read("docs/getting-started/quickstart.md")
-    const prompt = guide.match(/^> (Benchmark .+)$/m)![1]!
+    const prompt = guide.match(/^> (Optimize .+)$/m)![1]!
     const pin = guide.match(/^npx --yes smithers-ci@(\d\S+) inventory$/m)![1]!
     for (const copy of [prompt, read("scripts/site/onboarding-prompt.md")]) {
       expect(copy).toContain(": \"${tool:?missing tool directory}\" \"${preview:?missing preview}\"")
@@ -419,11 +419,19 @@ describe("every docs page", () => {
       expect(copy).not.toMatch(/or `flaky` is present|or flaky is present/)
       expect(copy).toContain(`npm view smithers-ci@${pin} version`)
       expect([...copy.matchAll(/smithers-ci@([^\s")]+)/g)].map((match) => match[1]))
-        .toEqual([pin, "$preview", "$preview"])
-      expect(copy).toContain("npm view \"smithers-ci@$preview\" engines.node")
+        .toEqual([pin, "$preview"])
+      expect(copy).toContain("version engines.node --json")
       expect(copy).toContain("npm install --no-audit --no-fund --prefix \"$tool\" \"smithers-ci@$preview\"")
       expect(copy).toContain("\"$launcher\" \"$cli\" inventory --json")
-      expect(copy).toContain("\"$launcher\" \"$cli\" --commits 10 --json")
+      const plan = copy.indexOf("apply --check --json")
+      const pilot = copy.indexOf("--commits 1 --json")
+      expect(plan).toBeGreaterThan(setup)
+      expect(copy).toContain("targetMap.targets")
+      expect(copy).toContain("implementation-only edit")
+      expect(copy).toContain("deliberately failing check")
+      expect(copy).toContain("time to this first verified result")
+      expect(pilot).toBeGreaterThan(plan)
+      expect(copy.indexOf('--commits 10 --json')).toBeGreaterThan(pilot)
       expect(copy).not.toMatch(/Node(?:\.js)? \d/)
       expect(copy.slice(0, setup)).toMatch(/stop before cloning, setup,? or execution/)
     }
@@ -461,10 +469,10 @@ describe("every docs page", () => {
       "page.md: unknown command `smithers-ci rerun`"
     ])
     const html =
-      "<p><code>bunx smithers-ci@1.0.0-rc.23 apply --json</code> and <code>smithers-ci --cache=URL</code></p>"
+      "<p><code>bunx smithers-ci@1.0.0-rc.23 apply --out</code> and <code>smithers-ci --cache=URL</code></p>"
     expect(surfaceProblems("page.html", html)).toEqual({
-      problems: ["page.html: `smithers-ci apply` does not accept `--json`"],
-      uses: ["apply", "--json", "", "--cache"]
+      problems: ["page.html: `smithers-ci apply` does not accept `--out`"],
+      uses: ["apply", "--out", "", "--cache"]
     })
   })
 
@@ -763,7 +771,7 @@ describe("onboarding prompt schema contract", () => {
   })
 
   it("keeps every schema field, flag and run variable referenced by both prompts aligned with contracts", () => {
-    const prompt = read("docs/getting-started/quickstart.md").match(/^> (Benchmark .+)$/m)![1]!
+    const prompt = read("docs/getting-started/quickstart.md").match(/^> (Optimize .+)$/m)![1]!
     const onboarding = read("scripts/site/onboarding-prompt.md")
     const topFields = new Set(Object.keys(ReplayReport.ReplayReport.fields))
     const commitFields = new Set(Object.keys(ReplayReport.ReplayCommit.fields))

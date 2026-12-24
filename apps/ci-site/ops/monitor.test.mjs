@@ -274,10 +274,10 @@ test("only fresh bug-worker receipts appear, without private report text or hist
   assert.deepEqual([...emails.keys()], ["ci/" + fresh])
 })
 
-test("the built homepage probes the executable from the actual ten-commit command, ignoring sentence punctuation", async (t) => {
+test("the built homepage probes the executable from the actual inventory command, ignoring sentence punctuation", async (t) => {
   const { readFileSync } = await import("node:fs")
   const page = readFileSync(new URL("../../../packages/ci/docs/splash/index.html", import.meta.url), "utf8")
-  const pin = page.match(/smithers-ci@(\S+) --commits 10/)[1]
+  const pin = page.match(/smithers-ci@(\S+) inventory/)[1]
   const { tick, stream } = fixture(t)
   const lookups = []
   const request = async (url) => {

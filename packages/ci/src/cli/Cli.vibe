@@ -20,7 +20,7 @@ import {
   Inventory,
   keepingPrograms,
   keptOnRunner,
-  type NotReplayed,
+  NotReplayed,
   notReplayed,
   ownWorkspace,
   refusal,
@@ -42,6 +42,7 @@ import {
 } from "../contract/Parts.vibe"
 import { reasonsSentence, wholeScriptSentence } from "../contract/Reasons.vibe"
 import { comparisonOf, ReplayReport } from "../contract/ReplayReport.vibe"
+import { path as targetMapPath, TargetMap } from "../contract/TargetMap.vibe"
 import { Progress } from "../replay/index.vibe"
 import { wakeAfter } from "./Signals.ts"
 import { replayClock } from "./Stage.vibe"
@@ -134,6 +135,19 @@ export function lineOf(failure: Failure): string {
       : `${Surface.name}: ${failure.part}: ${failure.message}`
   )
 }
+
+/** The final generated graph and its setup cost, from apply --check --json. */
+const ApplyPreview = Schema.Struct({
+  inventory: Inventory,
+  targetMap: TargetMap,
+  notReplayed: Schema.Array(NotReplayed),
+  changes: Schema.Array(Schema.Struct({
+    path: Schema.NonEmptyString,
+    change: Schema.Literals(["missing", "differs", "unused"])
+  })),
+  inventoryMs: Schema.Number,
+  planMs: Schema.Number
+})
 
 const failed = (message: string): Failure => ({ code: "command-failed", message, part: "cli" })
 
@@ -600,7 +614,9 @@ function commandOf<R>(root: string, directory: string, parts: Parts<R>, status: 
         let refused: ReadonlyArray<NotReplayed> = []
         if (parts.planned !== undefined) refused = try parts.planned(root, all)
         // The target map is the program's own document: it is not written into the repository.
-        if (refused.length === 0) return { files: writtenFiles(all), checked }
+        if (refused.length === 0) {
+          return { files: writtenFiles(all), checked, inventory, mapFile: all.find((file) => file.path === targetMapPath) }
+        }
         inventory = refusedIn(inventory, refused)
       }
     }
@@ -728,10 +744,36 @@ function commandOf<R>(root: string, directory: string, parts: Parts<R>, status: 
 
   const readForApply = () => provideService(parts.read(root), WorkflowEvents, { applied: true })
 
-  const apply = Command.make("apply", { cache, check: checkOnly, allowDocker }, effect (input) => {
+  const apply = Command.make("apply", { cache, check: checkOnly, allowDocker, json }, effect (input) => {
+    if (input.json && !input.check) {
+      try Console.error(`${Surface.name}: use apply --check --json to inspect the plan without writing files`)
+      try settle(Surface.exitCodes.usage)
+      return
+    }
+    const start = try Clock.currentTimeMillis
     // Every path was checked before the first is written, so a refusal leaves nothing written.
     const read = allowed(try readForApply(), input.allowDocker)
-    const { files, checked } = try generate(read, input.cache, input.allowDocker)
+    const scanned = try Clock.currentTimeMillis
+    const { files, checked, inventory, mapFile } = try generate(read, input.cache, input.allowDocker)
+    if (input.json) {
+      // Only the final plan has dropped refused jobs and their dependents. Never split or plan it twice.
+      const planned = try Clock.currentTimeMillis
+      if (mapFile === undefined) throw failed("the generator returned no target map")
+      const targetMap = Schema.decodeUnknownEffect(Schema.fromJsonString(TargetMap))(mapFile.content) catch effect (error) => {
+        throw { code: "invalid-document", message: error.message, part: "generate" } satisfies Failure
+      }
+      const preview = {
+        inventory: withStaticExclusions(inventory),
+        targetMap,
+        notReplayed: notReplayed(inventory),
+        changes: checked.changes,
+        inventoryMs: Math.max(0, scanned - start),
+        planMs: Math.max(0, planned - scanned)
+      }
+      try Console.log(try documentOf(ApplyPreview, preview, "generate"))
+      try settle(checked.changes.length === 0 ? Surface.exitCodes.ok : Surface.exitCodes.mismatch)
+      return
+    }
     if (input.check) {
       // What the writes below would change, from the same files: nothing is written.
       for (const change of checked.changes) try Console.log(changeLine(change))

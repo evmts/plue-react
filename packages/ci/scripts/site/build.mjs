@@ -15,7 +15,7 @@ const root = join(import.meta.dirname, "../..")
 const read = path => readFileSync(join(root, path), "utf8")
 const repo = "https://github.com/smithersai/smithers"
 const quickstart = read("docs/getting-started/quickstart.md")
-const benchmark = quickstart.match(/^> (Benchmark .+)$/m)[1]
+const benchmark = quickstart.match(/^> (Optimize .+)$/m)[1]
 const onboardingPrompt = readFileSync(join(import.meta.dirname, "onboarding-prompt.md"), "utf8").trim()
 const setup = read("docs/getting-started/affected.md").match(/^> (Use \$smithers-ci .+)$/m)[1]
 const prompts = [
@@ -29,8 +29,8 @@ const prompts = [
   ["rollback", "Undo setup", "Preview a rollback of the Smithers CI change. Preserve unrelated edits and wait for approval."]
 ]
 
-const lead = "Compare fresh and reused checks on ten commits in a trusted TypeScript repository."
-if (!quickstart.includes(previewCommand)) throw new Error("Expected the public ten-commit command in the quickstart")
+const lead = "Optimize your TypeScript build graph and measure how much work CI can reuse."
+if (!quickstart.includes(previewCommand)) throw new Error("Expected the pinned inventory command in the quickstart")
 
 function feature(h, id, title, copy, href, action, example) {
   return h.section.class("mechanism").attr("id", id).attr("aria-labelledby", id + "-heading").children(
@@ -47,7 +47,7 @@ function tryNowSection(h, promptText) {
   return h.section.class("mechanism try-now").attr("id", "try-now").attr("aria-labelledby", "try-now-heading").children(
     h.div.children(
       h.h2.attr("id", "try-now-heading").children("Try right now"),
-      h.p.class("lead").children("Paste one prompt into your coding agent. Compare fresh and reused checks over 10 commits in a disposable copy of your repository."),
+      h.p.class("lead").children("Paste one prompt into your coding agent. Inspect the graph, test a change and measure setup time before replaying history."),
       h.div.class("try-actions").children(
         copyPrompt(h, "try-now", promptText, true),
         h.a.class("preview-link action").attr("href", "/docs").children("Read docs")
@@ -64,7 +64,7 @@ function landing(h, promptText) {
         h.h1.children(h.em.children("Fail fast"), " ", h.span.children("Reuse work")),
         h.p.class("lead").children(lead),
         h.div.class("manual-start").children(
-          h.a.attr("href", "/docs/getting-started/quickstart#run-it").children("Linux with bubblewrap · Git · Node.js 22.19+ · 11 first-parent commits"),
+          h.a.attr("href", "/docs/getting-started/quickstart#run-it").children("Linux with bubblewrap · Git · Node.js 22.19+ · Inspect CI first"),
           h.code.children(previewCommand)
         ),
         h.div.class("dock").attr("id", "benchmark").children(

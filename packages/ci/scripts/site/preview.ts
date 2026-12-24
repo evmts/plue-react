@@ -7,5 +7,5 @@ import project from "../../../../apps/site/src/data/project.json" with { type: "
 export function previewRelease() {
   const version = project.install.cli.match(/^npm install -g @smthrs\/cli@(\d+\.\d+\.\d+(?:-rc\.\d+)?)$/)?.[1]
   if (!version) throw new Error("Expected a pinned public CLI version")
-  return { version, command: "npx --yes smithers-ci@" + version + " --commits 10 --json" }
+  return { version, command: "npx --yes smithers-ci@" + version + " inventory" }
 }

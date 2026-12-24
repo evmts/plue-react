@@ -61,6 +61,29 @@ const secret = "s3cr3t-cache-token"
 const filesIn = (directory: string): ReadonlyArray<string> =>
   readdirSync(directory, { recursive: true, encoding: "utf8" })
 
+describe("plan inspection", () => {
+  it.each(["missing", "malformed"])("reports a %s target map without writing", async (kind) => {
+    const root = repo()
+    const before = snapshot(root)
+    const all = await generated(root, parts, environment)
+    const files = all.flatMap((file) =>
+      file.path !== TargetMap.path ? [file] : kind === "missing" ? [] : [{ ...file, content: "{}" }]
+    )
+    const sink = recorder()
+    const code = await inProcess(
+      ["apply", "--check", "--json"],
+      root,
+      { ...parts, files: () => Effect.succeed(files), planned: () => Effect.succeed([]) },
+      sink.service as never,
+      environment
+    )
+    expect(code).toBe(exitCodes.failed)
+    expect(sink.stdout()).toBe("")
+    expect(sink.stderr()).toContain(kind === "missing" ? "no target map" : "generate")
+    expect(changed(before, snapshot(root))).toEqual([])
+  })
+})
+
 describe.each(Object.entries(ways))("smithers-ci apply %s", (_way, exec) => {
   describe.concurrent("a shared cache URL", () => {
     it("exits 2 on a URL with a user name or a password, names the token variable and never prints the secret", async () => {
@@ -111,6 +134,28 @@ describe.each(Object.entries(ways))("smithers-ci apply %s", (_way, exec) => {
       ".smithers/WORKSPACE.smithers is missing: run smithers-ci apply",
       ".smithers/.npmignore is missing: run smithers-ci apply"
     ]
+
+    it("previews the validated target map and onboarding timings without writing files", async () => {
+      const root = repo()
+      const before = snapshot(root)
+      const result = await exec(["apply", "--check", "--json"], root)
+      expect(result.code, result.stderr).toBe(exitCodes.mismatch)
+      const plan = JSON.parse(result.stdout)
+      expect(plan.changes).toHaveLength(missing.length)
+      expect(plan.inventory.jobs.length).toBeGreaterThan(0)
+      expect(plan.targetMap.targets.length).toBeGreaterThan(0)
+      expect(plan.targetMap.targets[0].job).toBe(plan.inventory.jobs[0].id)
+      expect(plan.notReplayed).toEqual([])
+      expect(plan.inventoryMs).toBeGreaterThanOrEqual(0)
+      expect(plan.planMs).toBeGreaterThanOrEqual(0)
+      expect(changed(before, snapshot(root))).toEqual([])
+      expect((await exec(["apply", "--json"], root)).code).toBe(exitCodes.usage)
+      expect(changed(before, snapshot(root))).toEqual([])
+      expect((await exec(["apply"], root)).code).toBe(exitCodes.ok)
+      const after = await exec(["apply", "--check", "--json"], root)
+      expect(after.code, after.stderr).toBe(exitCodes.ok)
+      expect(JSON.parse(after.stdout)).toMatchObject({ changes: [], targetMap: plan.targetMap })
+    })
 
     it("names each file apply would write, exits 1 and writes nothing", async () => {
       const root = repo()

@@ -51,7 +51,7 @@ export function invitation(h) {
           "We’re testing ways to reduce repeated work across coding agents and GitHub. Savings aren’t guaranteed."),
         h.p.children("Join the private waitlist. We review each request. Access isn’t automatic."),
         h.p.children(h.a.attr("href", "/docs/getting-started/quickstart").children("Try the local benchmark without signup →"),
-          " Run the pinned CLI on a trusted TypeScript repo on Linux with working bubblewrap. It measures 10 commits after one warmup commit.")
+          " Run the pinned CLI on a trusted TypeScript repo on Linux with working bubblewrap. Inspect the build graph first. Verify a warmup and one change before replaying more history.")
       ),
       h.div.class("project").children(
         field(h, "email", "Email", "email", 254),
