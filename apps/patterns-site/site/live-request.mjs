@@ -1,5 +1,19 @@
 import { researchDefinitions } from "./research.mjs"
 
+/**
+ * A flow the editor can run, with its input limits and optional presentation.
+ * @typedef {object} LiveDefinition
+ * @property {string} id
+ * @property {string} name
+ * @property {string} label
+ * @property {number} maxLength
+ * @property {number} [requestLimit] Request size limit when it differs from maxLength.
+ * @property {string} [sample]
+ * @property {boolean} [film] Whether the shared video factory generates the source.
+ * @property {boolean} [research] Whether this is a research workflow.
+ */
+
+/** @type {LiveDefinition[]} */
 export const definitions = [
   {"id":"product-launch-video","name":"Product launch video","film":true,"label":"Product and captions (JSON)","maxLength":3500,"sample":"{\"product\":\"Folio\",\"captions\":[\"One inbox for every idea.\",\"Drop in a voice note.\",\"Find it by topic.\",\"Try it today.\"]}"},
   {"id":"feature-walkthrough-video","name":"Feature walkthrough video","film":true,"label":"Product and captions (JSON)","maxLength":3500,"sample":"{\"product\":\"Tempo\",\"captions\":[\"Make a shared playlist.\",\"Choose a collection.\",\"Add your favorite tracks.\",\"Invite a friend.\",\"Start listening together.\"]}"},

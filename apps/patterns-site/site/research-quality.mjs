@@ -1,7 +1,18 @@
 // Editor definitions for the test and release quality workflows in live/.
 const flaky = { test: "checkout retries a declined card", environment: "linux-chromium", revision: "a17c8f2" }
+/**
+ * @param {string} revision
+ * @param {string[]} pixels
+ */
 const image = (revision, pixels) => ({ revision, width: 4, height: 2, rgba: pixels.join("") })
 const [paper, blue, navy] = ["ffffffff", "2563ebff", "1e3a8aff"]
+/**
+ * @param {string} slice
+ * @param {"canary" | "control"} role
+ * @param {number} requests
+ * @param {number} errors
+ * @param {number} p95Ms
+ */
 const canary = (slice, role, requests, errors, p95Ms) =>
   ({ slice, role, revision: role === "canary" ? "a17c8f2" : "92d0e88", window: "2026-12-23T10:00Z/PT30M", requests, errors, p95Ms })
 
