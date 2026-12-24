@@ -53,6 +53,16 @@
   settlement and warns when retrying earlier could repeat completed work.
   A completed sibling with the same action name is no longer selected silently.
 
+- `AgentAction` resolves a fallback seat only when the run reaches it, so an
+  unavailable backup no longer fails a step whose primary answers. A fallback
+  the host cannot resolve is skipped for the next one. When every seat is
+  spent, the step fails with the last provider error as its `cause` and names
+  the unavailable fallbacks in its message, and a quota refusal still parks.
+  Each fallback's availability is recorded per model call, so a resumed run
+  takes the seats it took before. If a fallback it recorded as available no
+  longer resolves, the step fails with `SeatUnresolved`.
+  `seat-failed-over` and `model-parked` now carry the refused seat's own error
+  code instead of `unknown` when a later seat could not be selected (#5473).
 - A scoped `StandardFlows.memory` binding no longer hashes its handler's
   source text into the key of its `remember` and `recall` calls. The scope's
   body digest took `Function.prototype.toString` of the handler beside the

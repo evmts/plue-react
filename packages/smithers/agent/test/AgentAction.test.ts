@@ -2309,8 +2309,8 @@ describe("AgentAction seat auto", () => {
     expect(routed).toHaveLength(1)
     expect((routed[0]!.state as SeatRouter.State).task).toBe("Review this diff:\n-  old\n+  new")
     expect((routed[0]!.state as SeatRouter.State).flow).toBe("agent/test/Routed")
-    // The receipt names the routed seat's model; the route's backups are the run's fallbacks.
-    expect(asked).toEqual(["opus", "opus", "sol"])
+    // The receipt names the routed seat's model; the unused backup is never resolved.
+    expect(asked).toEqual(["opus", "opus"])
     expect(seen.slice(0, 3).map((event) => event._tag)).toEqual(["seat-routed", "decision-settled", "discipline-armed"])
     expect(seen[0]).toMatchObject({
       declared: "auto",
@@ -2491,7 +2491,7 @@ describe("AgentAction seat auto", () => {
 
     expect(result).toEqual({ approved: true, issues: [] })
     expect(routed).toHaveLength(1)
-    expect(asked).toEqual(["opus", "sol", "anthropic:repairer"])
+    expect(asked).toEqual(["opus", "anthropic:repairer"])
   })
 
   it("routes two executions of one step independently", async () => {
@@ -2527,7 +2527,7 @@ describe("AgentAction seat auto", () => {
       "Review this diff:\nfirst",
       "Review this diff:\nsecond"
     ])
-    expect(asked).toEqual(["sonnet", "opus", "sol"])
+    expect(asked).toEqual(["sonnet", "opus"])
   })
 
   describe("a panel route", () => {
@@ -3083,5 +3083,443 @@ describe("AgentAction ordered fallback seats", () => {
     )
     expect(results).toEqual([{ approved: true, issues: [] }, { approved: true, issues: [] }])
     expect(contacted).toEqual(["first", "second"])
+  })
+
+  describe("resolved on demand", () => {
+    const approves = answering(`{"approved":true,"issues":[]}`)
+    const approved = { approved: true, issues: [] }
+    const Ordered = AgentAction.make("agent/test/OrderedReview", {
+      payload: { diff: Schema.String },
+      output: Review,
+      seat: ["anthropic:first", "anthropic:second", "anthropic:third"],
+      prompt: ({ diff }) => diff
+    })
+    const OrderedFlow = Flow.make("agent/test/OrderedReviewFlow", {
+      payload: { diff: Schema.String },
+      success: Review,
+      error: AgentAction.AgentFailure,
+      body: (input) => Ordered.call(input)
+    })
+    const down = (model: string) =>
+      new ModelError({ code: "provider_internal", message: `${model} is down`, httpStatus: 503 })
+    const unavailable = (id: string) =>
+      Effect.fail(new Seat.SeatUnresolved({ seat: id, message: `${id} has no credential` }))
+
+    type Request = Parameters<Model.Model["stream"]>[0]
+    /** A refusal, a cell to answer with, or a call that never answers. */
+    type Reply = ModelError | string | Effect.Effect<never>
+
+    /** One run's wiring, recording each seat resolved, each model called and each event emitted. */
+    const fixture = (options: {
+      /** What each model does with a call; a model that is not named approves. */
+      readonly models?: Readonly<Record<string, (call: number, request: Request) => Reply>>
+      /** Replaces the resolver's answer for the seats it names. */
+      readonly resolve?: Readonly<
+        Record<string, (seat: Seat.Seat) => Effect.Effect<Seat.Seat, Seat.SeatUnresolved>>
+      >
+      readonly step?: typeof Ordered.layer
+      readonly safety?: Layer.Layer<QuotaPolicy.QuotaClassifier | Budget.Budget>
+      readonly engine?: Layer.Layer<FlowRuntime.FlowRuntime>
+    }) => {
+      const asked: Array<string> = []
+      const contacted: Array<string> = []
+      const events: Array<AgentEvent.AgentEvent> = []
+      const model = Model.make({
+        stream: (request) =>
+          Stream.suspend(() => {
+            contacted.push(request.modelId)
+            const call = contacted.filter((id) => id === request.modelId).length
+            const reply = options.models?.[request.modelId]?.(call, request) ?? approves
+            if (typeof reply === "string") return scripted([reply], []).stream(request)
+            return reply instanceof ModelError ? Stream.fail(reply) : Stream.fromEffect(reply)
+          })
+      })
+      const resolver = SeatResolver.layer({
+        resolve: (id) =>
+          Effect.suspend(() => {
+            asked.push(id)
+            const seat = Seat.make({ id, modelId: Seat.modelIdOf(id), model, route, contextWindowTokens: 200_000 })
+            return options.resolve?.[id]?.(seat) ?? Effect.succeed(seat)
+          })
+      })
+      const layers = Layer.merge(
+        Layer.mergeAll(options.step ?? Ordered.layer, Interpreter.layer(OrderedFlow)).pipe(
+          Layer.provideMerge(AgentAction.layerHost({
+            ...host,
+            modelRetryPolicy: RetryPolicy.make({ initialMs: 1, factor: 1, maxMs: 1, maxAttempts: 1 })
+          })),
+          Layer.provideMerge(resolver),
+          Layer.provideMerge(Layer.mergeAll(Agent.layer, Agent.layerDefaults, scriptedCompletionJudge)),
+          Layer.provideMerge(options.safety ?? Safety.layer),
+          Layer.provideMerge(Action.layerImplementations),
+          Layer.provideMerge(options.engine ?? FlowEngine.layerMemory),
+          Layer.provideMerge(NodeCrypto.layer)
+        ),
+        EventSink.layer({ emit: (event) => Effect.sync(() => void events.push(event)) })
+      )
+      const run = (executionId: string) =>
+        OrderedFlow.execute({ diff: "change" }, { executionId }).pipe(Effect.provide(layers))
+      return { asked, contacted, events, layers, run }
+    }
+
+    it("neither resolves nor calls an unavailable backup when the primary answers", async () => {
+      const { asked, contacted, events, run } = fixture({
+        resolve: {
+          "anthropic:second": () => unavailable("anthropic:second"),
+          "anthropic:third": () => unavailable("anthropic:third")
+        }
+      })
+      expect(await Effect.runPromise(run("on-demand-primary"))).toEqual(approved)
+      expect(asked).toEqual(["anthropic:first"])
+      expect(contacted).toEqual(["first"])
+      expect(events.some((event) => event._tag === "seat-failed-over")).toBe(false)
+    })
+
+    it("skips an unavailable backup for the next one and credits the seat that was refused", async () => {
+      const { asked, contacted, events, run } = fixture({
+        models: { first: () => down("first") },
+        resolve: { "anthropic:second": () => unavailable("anthropic:second") }
+      })
+      expect(await Effect.runPromise(run("on-demand-skip"))).toEqual(approved)
+      expect(asked).toEqual(["anthropic:first", "anthropic:second", "anthropic:third"])
+      expect(contacted).toEqual(["first", "third"])
+      expect(events.filter((event) => event._tag === "model-selected").map((event) => event.seat))
+        .toEqual(["anthropic:first", "anthropic:third"])
+      expect(events.filter((event) => event._tag === "seat-failed-over")).toMatchObject([{
+        from: "anthropic:first",
+        to: "anthropic:third",
+        code: "provider_internal",
+        httpStatus: 503
+      }])
+    })
+
+    it.each(
+      [
+        { thirdResolves: true, contacts: ["first", "third"], last: "third is down" },
+        { thirdResolves: false, contacts: ["first"], last: "first is down" }
+      ] as const
+    )(
+      "fails with the last provider error and names every unavailable backup (third resolves: $thirdResolves)",
+      async ({ contacts, last, thirdResolves }) => {
+        const { asked, contacted, run } = fixture({
+          models: { first: () => down("first"), third: () => down("third") },
+          resolve: {
+            "anthropic:second": () => unavailable("anthropic:second"),
+            ...(thirdResolves ? {} : { "anthropic:third": () => unavailable("anthropic:third") })
+          }
+        })
+        const failure = await Effect.runPromise(Effect.flip(run(`on-demand-total-${thirdResolves}`)))
+        expect(asked).toEqual(["anthropic:first", "anthropic:second", "anthropic:third"])
+        expect(contacted).toEqual(contacts)
+        expect(failure).toBeInstanceOf(HarnessError)
+        expect(failure).toMatchObject({
+          code: "model_failed",
+          cause: { code: "provider_internal", message: last, httpStatus: 503 }
+        })
+        expect(failure.message).toContain("anthropic:second has no credential")
+        expect(failure.message.includes("anthropic:third has no credential")).toBe(!thirdResolves)
+      }
+    )
+
+    it("does not name a backup that a later frame resolved and called", async () => {
+      let resolutions = 0
+      const { asked, contacted, run } = fixture({
+        models: {
+          first: () => down("first"),
+          second: () => down("second"),
+          third: (call) => call === 1 ? "console.log('next frame')" : down("third")
+        },
+        resolve: {
+          "anthropic:second": (seat) => ++resolutions === 1 ? unavailable("anthropic:second") : Effect.succeed(seat)
+        }
+      })
+      const failure = await Effect.runPromise(Effect.flip(run("on-demand-recovered")))
+      expect(asked).toEqual(["anthropic:first", "anthropic:second", "anthropic:third", "anthropic:second"])
+      expect(contacted).toEqual(["first", "third", "first", "second", "third"])
+      expect(failure).toMatchObject({ code: "model_failed", cause: { message: "third is down", httpStatus: 503 } })
+      expect(failure.message).not.toContain("unavailable fallback seats")
+    })
+
+    describe("under an alias", () => {
+      const step = AgentAction.implement(Ordered, {
+        seat: ["anthropic:first", "backup"],
+        prompt: ({ diff }) => diff
+      })
+
+      it.each([
+        new ModelError({ code: "rate_limited", message: "wait", httpStatus: 429, retryAfterMillis: 60_000 }),
+        new ModelError({ code: "out_of_credit", message: "empty", httpStatus: 402, quotaScope: "model" })
+      ])("does not call a backup whose resolved model was already refused ($code)", async (refusal) => {
+        const { asked, contacted, run } = fixture({
+          step,
+          models: { first: () => refusal },
+          resolve: { backup: (seat) => Effect.succeed(Seat.make({ ...seat, modelId: "first" })) }
+        })
+        const failure = await Effect.runPromise(Effect.flip(run(`on-demand-alias-${refusal.code}`)))
+        expect(asked).toEqual(["anthropic:first", "backup"])
+        expect(contacted).toEqual(["first"])
+        expect(failure).toMatchObject({ code: "model_failed", cause: { code: refusal.code } })
+      })
+
+      it("fails over on context overflow to the model the alias resolves to", async () => {
+        const { asked, contacted, events, run } = fixture({
+          step,
+          models: { first: () => new ModelError({ code: "context_overflow", message: "too long", httpStatus: 400 }) },
+          resolve: {
+            backup: (seat) =>
+              Effect.succeed(Seat.make({ ...seat, modelId: "wide-model", contextWindowTokens: 1_000_000 }))
+          }
+        })
+        expect(await Effect.runPromise(run("on-demand-alias-overflow"))).toEqual(approved)
+        expect(asked).toEqual(["anthropic:first", "backup"])
+        expect(contacted).toEqual(["first", "wide-model"])
+        expect(events.filter((event) => event._tag === "seat-failed-over")).toMatchObject([{
+          from: "anthropic:first",
+          to: "backup",
+          code: "context_overflow"
+        }])
+      })
+    })
+
+    it("parks on the primary's quota refusal when no backup is available, asking for each once per try", async () => {
+      const executionId = "on-demand-quota"
+      const { asked, contacted, events, layers } = fixture({
+        models: {
+          first: (call) =>
+            call === 3 ? approves : new ModelError({
+              code: "rate_limited",
+              message: "wait",
+              httpStatus: 429,
+              resetAtEpochMillis: call * 1_000
+            })
+        },
+        resolve: {
+          "anthropic:second": () => unavailable("anthropic:second"),
+          "anthropic:third": () => unavailable("anthropic:third")
+        },
+        safety: Layer.merge(Budget.layerUnbounded(), QuotaPolicy.layerDefault())
+      })
+      const observed = await Effect.runPromise(
+        Effect.gen(function*() {
+          const running = yield* OrderedFlow.execute({ diff: "change" }, { executionId }).pipe(
+            Effect.forkChild({ startImmediately: true })
+          )
+          // Time passes only while the run is parked. Passing a reset early is
+          // harmless: the recorded wake is the instant the provider named.
+          while (running.pollUnsafe() === undefined) {
+            const result = yield* OrderedFlow.poll(executionId)
+            if (Option.isSome(result) && result.value._tag === "Suspended") yield* TestClock.adjust("1 second")
+            yield* Effect.yieldNow
+          }
+          const value = yield* Fiber.join(running)
+          const journal = yield* Journal.Journal
+          yield* journal.flush
+          const page = yield* journal.entries({ runId: JournalEvent.RunId.make(executionId), limit: 1_000 })
+          return { value, entries: page.entries }
+        }).pipe(Effect.provide(layers), Effect.provide(TestJournal.layer()), Effect.provide(TestClock.layer()))
+      )
+      expect(observed.value).toEqual(approved)
+      expect(contacted).toEqual(["first", "first", "first"])
+      // This action owns the park and runs the agent with `capacity.park`
+      // off, so the evidence is its journaled decision, not `model-parked`.
+      expect(
+        observed.entries.filter((entry) => entry.eventType === QuotaPolicy.quotaParkedEvent)
+          .map((entry) => entry.payload)
+      ).toMatchObject([
+        { action: "agent/test/OrderedReview", wakeAt: 1_000, source: "reset" },
+        { action: "agent/test/OrderedReview", wakeAt: 2_000, source: "reset" }
+      ])
+      expect(events.some((event) => event._tag === "model-parked")).toBe(false)
+      // Each wake re-enters the step, which resolves its primary again. Each
+      // refused try asks for both backups once, and no replay asks again.
+      expect(asked).toEqual([
+        "anthropic:first",
+        "anthropic:second",
+        "anthropic:third",
+        "anthropic:first",
+        "anthropic:second",
+        "anthropic:third",
+        "anthropic:first"
+      ])
+    })
+
+    it.each(
+      [
+        {
+          name: "replays a backup's recorded answer when it resolves again",
+          before: true,
+          after: true,
+          calls: ["first/1", "second/1", "second/2", "second/2"],
+          askedAfter: ["anthropic:first", "anthropic:second"]
+        },
+        {
+          name: "fails when the backup that answered no longer resolves, and buys no second answer",
+          before: true,
+          after: false,
+          calls: ["first/1", "second/1", "second/2"],
+          askedAfter: ["anthropic:first", "anthropic:second"]
+        },
+        {
+          name: "keeps skipping a backup it recorded as unavailable once that one resolves",
+          before: false,
+          after: true,
+          calls: ["first/1", "third/1", "third/2", "third/2"],
+          askedAfter: ["anthropic:first", "anthropic:third"]
+        }
+      ] as const
+    )("on a resume, $name", async ({ after, askedAfter, before, calls: expected }) => {
+      const executionId = `on-demand-resume-${before}-${after}`
+      /** Every provider call of both processes, as `model/frame`. A re-keyed first frame would appear twice. */
+      const calls: Array<string> = []
+      const answers = (model: string, next: Reply) => (_call: number, request: Request): Reply => {
+        const frame = JSON.stringify(request.messages).includes("printed-by-frame-1") ? 2 : 1
+        calls.push(`${model}/${frame}`)
+        return frame === 1 ? "console.log('printed-by-frame-1')" : next
+      }
+      const incarnation = (hostId: string, resolves: boolean, next: Reply) =>
+        Effect.map(
+          EngineStore.make({ owner: { hostId }, journalSource: hostId, isAlive: () => Effect.succeed(false) }),
+          (engine) =>
+            fixture({
+              engine: Layer.succeed(FlowRuntime.FlowRuntime)(engine),
+              models: {
+                first: () => {
+                  calls.push("first/1")
+                  return new ModelError({
+                    code: "out_of_credit",
+                    message: "empty",
+                    httpStatus: 402,
+                    quotaScope: "model"
+                  })
+                },
+                second: answers("second", next),
+                third: answers("third", next)
+              },
+              resolve: resolves ? {} : { "anthropic:second": () => unavailable("anthropic:second") }
+            })
+        )
+      const stores = Layer.mergeAll(
+        Layer.sync(DurableEngineState.DurableEngineState)(DurableEngineState.makeMemory),
+        StepBoundary.layerTest(),
+        Layer.succeed(Jj.Jj)(Jj.make({
+          snapshot: () => Effect.succeed({ commitId: "seat-snapshot" as never, changeId: "seat-snapshot" as never }),
+          restore: () => Effect.void,
+          diff: () => Effect.succeed(""),
+          workspaceAdd: () => Effect.void,
+          workspaceForget: () => Effect.void,
+          status: () => Effect.succeed("")
+        })),
+        TestStores.layer()
+      )
+      const observed = await Effect.runPromise(
+        Effect.gen(function*() {
+          const reached = yield* Deferred.make<void>()
+          // The second frame's call hangs until the process dies under it.
+          const hangs = Deferred.succeed(reached, undefined).pipe(Effect.andThen(Effect.never))
+          yield* Effect.scoped(Effect.gen(function*() {
+            const { run } = yield* incarnation("seat-before", before, hangs)
+            const running = yield* run(executionId).pipe(Effect.forkChild({ startImmediately: true }))
+            yield* Effect.raceFirst(Deferred.await(reached), Effect.asVoid(Fiber.await(running)))
+            yield* Fiber.interrupt(running)
+          }))
+          return yield* Effect.scoped(Effect.gen(function*() {
+            const { asked, run } = yield* incarnation("seat-after", after, approves)
+            return { asked, result: yield* Effect.result(run(executionId)) }
+          }))
+        }).pipe(Effect.provide(stores), Effect.provide(NodeCrypto.layer))
+      )
+      expect(calls).toEqual(expected)
+      expect(observed.asked).toEqual(askedAfter)
+      expect(observed.result).toMatchObject(
+        before && !after
+          ? {
+            _tag: "Failure",
+            failure: {
+              _tag: "@smthrs/agent/Seat/SeatUnresolved",
+              seat: "anthropic:second",
+              message: "anthropic:second has no credential"
+            }
+          }
+          : { _tag: "Success", success: approved }
+      )
+    })
+
+    it.each([false, true])(
+      "resolves a backup once and keeps it across frames (host refreshes it: %s)",
+      async (refreshes) => {
+        let refreshed = 0
+        const { asked, contacted, events, run } = fixture({
+          models: {
+            // A spent model is skipped by every later frame, so the second frame opens on the backup.
+            first: () =>
+              new ModelError({ code: "out_of_credit", message: "empty", httpStatus: 402, quotaScope: "model" }),
+            second: (call) => call === 1 ? "console.log('next frame')" : approves
+          },
+          resolve: {
+            "anthropic:second": (seat) =>
+              Effect.succeed(
+                refreshes
+                  ? Seat.make({
+                    ...seat,
+                    refresh: () =>
+                      Effect.sync(() => {
+                        refreshed++
+                        return seat
+                      })
+                  })
+                  : seat
+              )
+          }
+        })
+        expect(await Effect.runPromise(run(`on-demand-frames-${refreshes}`))).toEqual(approved)
+        expect(asked).toEqual(["anthropic:first", "anthropic:second"])
+        expect(contacted).toEqual(["first", "second", "second"])
+        expect(refreshed).toBe(refreshes ? 2 : 0)
+        // A settled backup is named on the record of the call it serves; a
+        // host-refreshed one has no model to name before its refresh.
+        expect(events.filter((event) => event._tag === "model-requested").map((event) => event.request.modelId))
+          .toEqual(refreshes ? ["first"] : ["first", "second"])
+      }
+    )
+
+    it("interrupts a backup's resolution at the action's deadline and asks for no other seat", async () => {
+      let interrupted = false
+      const failure = await Effect.runPromise(
+        Effect.gen(function*() {
+          const entered = yield* Deferred.make<void>()
+          const { asked, contacted, run } = fixture({
+            step: AgentAction.implement(Ordered, {
+              seat: ["anthropic:first", "anthropic:second", "anthropic:third"],
+              prompt: ({ diff }) => diff,
+              timeout: 20
+            }),
+            models: { first: () => down("first") },
+            resolve: {
+              "anthropic:second": () =>
+                Deferred.succeed(entered, void 0).pipe(
+                  Effect.andThen(Effect.never),
+                  Effect.onInterrupt(() =>
+                    Effect.sync(() => {
+                      interrupted = true
+                    })
+                  )
+                )
+            }
+          })
+          const running = yield* run("on-demand-cancel").pipe(
+            Effect.flip,
+            Effect.forkChild({ startImmediately: true })
+          )
+          yield* Deferred.await(entered)
+          yield* TestClock.adjust("20 millis")
+          const failure = yield* Fiber.join(running)
+          expect(asked).toEqual(["anthropic:first", "anthropic:second"])
+          expect(contacted).toEqual(["first"])
+          return failure
+        }).pipe(Effect.provide(TestClock.layer()), Effect.scoped)
+      )
+      expect(interrupted).toBe(true)
+      expect(failure.message).toContain("timed out")
+    })
   })
 })

@@ -93,7 +93,7 @@ import * as CallIdentity from "./internal/CallIdentity.ts"
 import * as PromptChild from "./internal/PromptChild.ts"
 import * as MemoryMine from "./MemoryMine.ts"
 import * as QuotaPolicy from "./QuotaPolicy.ts"
-import * as Seat from "./Seat.ts"
+import type * as Seat from "./Seat.ts"
 import type * as SeatResolver from "./SeatResolver.ts"
 import * as StandardFlows from "./StandardFlows.ts"
 
@@ -729,8 +729,11 @@ const withCapacity = (
   >
 ): EngineLike.EngineLike => {
   const primary = seats[0]!.engine
-  const cooling = new Map<string, QuotaPolicy.Park>()
-  const coolingFor = (entry: { readonly key: string; readonly accountKey: string }): QuotaPolicy.Park | undefined => {
+  // The first route to recover can differ from the last one called.
+  // Keep its refusal with its deadline so the parked event names both.
+  type Cooldown = QuotaPolicy.Park & { readonly code: AgentEvent.ModelParked["code"] }
+  const cooling = new Map<string, Cooldown>()
+  const coolingFor = (entry: { readonly key: string; readonly accountKey: string }): Cooldown | undefined => {
     const model = cooling.get(entry.key)
     const account = cooling.get(entry.accountKey)
     return (model?.wakeAt ?? 0) > (account?.wakeAt ?? 0) ? model : account ?? model
@@ -816,8 +819,15 @@ const withCapacity = (
               }))
             }).pipe(Effect.result)
             if (resolvedEntry._tag === "Failure") {
-              lastError = resolvedEntry.failure
-              previous = index
+              // A seat that could not be selected was never asked, so it does
+              // not replace the refusal that sent the call looking for one.
+              yield* Effect.annotateLogs(Effect.logWarning("A model seat could not be selected"), {
+                seat: entry.seat.id
+              })
+              if (lastError === undefined) {
+                lastError = resolvedEntry.failure
+                previous = index
+              }
               tried.add(index)
               continue
             }
@@ -845,7 +855,7 @@ const withCapacity = (
               return Stream.fail(lastError!)
             }
             const source = earliest.park.source === "text" ? "default" : earliest.park.source
-            const code = Option.getOrUndefined(QuotaPolicy.modelErrorOf(lastError))?.code ?? "unknown"
+            const code = earliest.park.code
             const parkName = `agent/capacity/${seats[0]!.seat.id}/${earliest.park.wakeAt}/${parkCount++}`
             yield* Action.make({
               name: `${parkName}/parked`,
@@ -968,7 +978,7 @@ const withCapacity = (
                   // adapters can state either scope without parsing provider prose.
                   const scope = model!.quotaScope ??
                     (model!.code === "quota_exceeded" || model!.httpStatus === 529 ? "account" : "model")
-                  cooling.set(scope === "account" ? entry.accountKey : entry.key, park)
+                  cooling.set(scope === "account" ? entry.accountKey : entry.key, { ...park, code: model!.code })
                 }
                 lastError = error as Model.ModelFailure | HarnessError
                 tried.add(selected)
@@ -1167,30 +1177,33 @@ const runProductionUnmeasured: Service["run"] = (options) =>
             run: resolver.run
           })
           const calls: FlowEngineLike.CallRunner = { ...decorated, run: (call) => executeTool(decorated.run, call) }
-          const makePort = (seat: Seat.Seat) =>
+          // The port reads its seat at each call, so a refreshed seat's model
+          // is called under its own provider name. `FlowEngineLike.make` reads
+          // neither at construction: only `sealStep` and `resolve` do, and both
+          // run after the seat's refresh. Neither is key material: a call's key
+          // digests the step's material and the request the route prepared, so
+          // a replay whose seat resolves again derives the same key.
+          const makePort = (selected: () => Seat.Seat) =>
             FlowEngineLike.make({
-              model: seat.model,
-              route: seat.route,
+              get model() {
+                return selected().model
+              },
+              get route() {
+                return selected().route
+              },
               calls,
               layers,
               capabilities: { envelope },
               modelRetryPolicy: options.modelRetryPolicy
             })
           const seats = [options.seat, ...(options.fallbackSeats ?? [])]
-          const ports = yield* Effect.forEach(seats, (seat) => {
-            if (seat.refresh === undefined) {
-              return Effect.map(makePort(seat), (engine) => ({ seat, engine, update: (_next: Seat.Seat) => {} }))
-            }
-            return Effect.gen(function*() {
+          const ports = yield* Effect.forEach(seats, (seat) =>
+            Effect.gen(function*() {
               // One port owns the durable activity registration for the whole
               // invocation. Refresh its delegates before sealing, never replace
               // the port and capture an earlier call's event sink.
               let selected = seat
-              const engine = yield* makePort(Seat.make({
-                ...seat,
-                model: { ...seat.model, stream: (request) => selected.model.stream(request) },
-                route: { prepare: (request) => selected.route.prepare(request) }
-              }))
+              const engine = yield* makePort(() => selected)
               return {
                 seat,
                 engine,
@@ -1198,8 +1211,7 @@ const runProductionUnmeasured: Service["run"] = (options) =>
                   selected = next
                 }
               }
-            })
-          })
+            }))
           const capacityServices = yield* Effect.context<
             | FlowRuntime.FlowRuntime
             | FlowRuntime.FlowInstance

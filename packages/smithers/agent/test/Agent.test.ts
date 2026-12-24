@@ -463,6 +463,39 @@ describe("capacity seat chain", () => {
     expect(calls).toBe(2)
   })
 
+  it("reports the refusal of the first seat to recover, even when the last fallback refused differently", async () => {
+    const events: AgentEvent.AgentEvent[] = []
+    const primary = Model.make({
+      stream: () =>
+        Stream.fail(new ModelError({ code: "rate_limited", message: "wait", retryAfterMillis: 1_000, httpStatus: 429 }))
+    })
+    const fallback = Seat.make({
+      id: "backup",
+      modelId: "backup",
+      model: Model.make({
+        stream: () =>
+          Stream.fail(
+            new ModelError({ code: "quota_exceeded", message: "wait", retryAfterMillis: 3_000, httpStatus: 429 })
+          )
+      }),
+      route: { prepare: () => Effect.succeed({ ...prepared, routeId: "route-b" }) },
+      contextWindowTokens: 0
+    })
+    const outcome = await drive(
+      collect({
+        model: primary,
+        registry: registryOf([]),
+        fallbackSeats: [fallback],
+        capacity: { park: true, maxParkMillis: 5_000 },
+        sink: events
+      }).pipe(Effect.provide(TestClock.layer()))
+    )
+    expect(outcome._tag).toBe("suspended")
+    expect(events.filter((event) => event._tag === "model-parked")).toEqual([
+      expect.objectContaining({ seat: "anthropic:test-model", code: "rate_limited", wakeAt: 1_000 })
+    ])
+  })
+
   it("keeps the primary cooldown when its fallback cannot refresh", async () => {
     const events: AgentEvent.AgentEvent[] = []
     let calls = 0
@@ -499,7 +532,12 @@ describe("capacity seat chain", () => {
     expect(calls).toBe(1)
     expect(refreshes).toBe(1)
     expect(events.filter((event) => event._tag === "model-parked")).toEqual([
-      expect.objectContaining({ seat: "anthropic:test-model", code: "unknown", source: "retry-after", wakeAt: 1_000 })
+      expect.objectContaining({
+        seat: "anthropic:test-model",
+        code: "rate_limited",
+        source: "retry-after",
+        wakeAt: 1_000
+      })
     ])
   })
 
