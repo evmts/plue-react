@@ -52,7 +52,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-729 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+730 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -432,6 +432,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(engine-store):** verify parallel drive steps without assuming start order ([631953e518](https://github.com/smithersai/smithers/commit/631953e518ec26a61d6885af17b4ee54473716f1))
 - **style(ci):** format the replay coordinator timing assertion ([40ee477b0b](https://github.com/smithersai/smithers/commit/40ee477b0be25883559ef6be039bbe2383460ca5))
 - **flows:** type research sample inputs and optional live metadata for the site build ([66dd6f73dc](https://github.com/smithersai/smithers/commit/66dd6f73dc5d3dcb9a53da55c4620a296e4e9be9))
 - **test(ci):** validate coordinator timing in CLI replay progress ([39e2d88466](https://github.com/smithersai/smithers/commit/39e2d88466a9e9231263dca802f7c25f2a80f7f0))
