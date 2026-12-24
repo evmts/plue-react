@@ -166,6 +166,9 @@ describe("pending cancellation sweep races", () => {
           return (yield* runs.get("c-later")).status === "cancelled"
         }))
         expect(afters.slice(0, 2)).toEqual([undefined, "a-progress"])
+        // The sweep schedules independent drives in cursor order. The later
+        // row can settle while the retried row is still owned and running.
+        yield* TestDatabase.until(runs.get("b-outage").pipe(Effect.map((row) => row.status === "cancelled")))
         for (const id of ["a-progress", "b-outage", "c-later"]) {
           expect(yield* runs.get(id)).toMatchObject({ status: "cancelled", owner: null, claim: null })
         }
