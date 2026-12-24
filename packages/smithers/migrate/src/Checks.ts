@@ -651,7 +651,10 @@ export const runState = (
     // that map holds only the paths that existed when it was taken.
     for (const runStateRoot of checkpointFiles.runStateRoots ?? []) {
       for (const file of yield* Fs.walkAll(absolute(runStateRoot))) {
-        const relative = `${runStateRoot}/${file}`
+        // Earlier checkpoints appended a slash even to a native Windows path.
+        // The byte check above already verified each recorded file by its original key.
+        if (checkpointFiles.digests.has(`${runStateRoot}/${file}`)) continue
+        const relative = Fs.runStateChild(path, runStateRoot, file)
         // The flows directory is carved out of the run-state roots it sits in.
         const carved = checkpointFiles.carve !== undefined &&
           (relative === checkpointFiles.carve || relative.startsWith(`${checkpointFiles.carve}/`))

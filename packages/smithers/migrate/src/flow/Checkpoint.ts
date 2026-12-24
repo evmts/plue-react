@@ -416,7 +416,7 @@ export const digest = (
           const entries = yield* fs.readDirectory(target(relative)).pipe(
             Effect.mapError(io(`could not list the run-state path "${relative}"`))
           )
-          for (const entry of [...entries].sort()) yield* walk(`${relative}/${entry}`, false)
+          for (const entry of [...entries].sort()) yield* walk(Fs.runStateChild(path, relative, entry), false)
           return
         }
         const bytes = yield* fs.readFile(target(relative)).pipe(

@@ -27,7 +27,8 @@ import {
 } from "node:fs"
 import { userInfo } from "node:os"
 import { tmpdir } from "node:os"
-import { join, relative } from "node:path"
+import { join, relative, sep } from "node:path"
+import * as Checks from "../../src/Checks.ts"
 
 const platform = NodeServices.layer
 
@@ -470,6 +471,31 @@ describe("Checkpoint.take on git", () => {
         path: join(gateway, "workspace.json"),
         digest: createHash("sha256").update(readFileSync(join(gateway, "workspace.json"))).digest("hex")
       }])
+    }).pipe(Effect.provide(platform)))
+
+  it.effect("verifies native and older gateway keys without hiding file changes", () =>
+    Effect.gen(function*() {
+      const root = scratch("project")
+      const gateway = scratch("gateway") + sep
+      const nested = join(gateway, "nested")
+      mkdirSync(nested)
+      const file = join(nested, "state.json")
+      writeFileSync(file, "original")
+      const digest = createHash("sha256").update("original").digest("hex")
+      const legacy = `${gateway}/nested/state.json`
+      const check = (key: string) =>
+        Checks.runState(root, { sources: new Map(), digests: new Map([[key, digest]]), runStateRoots: [gateway] })
+
+      expect(yield* Checkpoint.digest(root, [gateway])).toEqual([{ path: file, digest }])
+      expect((yield* check(file)).ok).toBe(true)
+      expect((yield* check(legacy)).ok).toBe(true)
+      writeFileSync(file, "updated")
+      const added = join(nested, "new.json")
+      writeFileSync(added, "{}")
+      const result = yield* check(legacy)
+      expect(result.findings).toHaveLength(2)
+      expect(result.findings).toContainEqual({ file: legacy, line: 1, message: expect.stringContaining("changed") })
+      expect(result.findings).toContainEqual({ file: added, line: 1, message: expect.stringContaining("added") })
     }).pipe(Effect.provide(platform)))
 
   it.effect("leaves the report directory without a temporary file behind every JSON it writes", () =>

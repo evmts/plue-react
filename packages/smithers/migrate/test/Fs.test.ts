@@ -21,7 +21,7 @@ import {
   writeFileSync
 } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, posix, win32 } from "node:path"
 import * as Fs from "../src/internal/Fs.ts"
 import { nodeLayer } from "./fixtures/helpers.ts"
 
@@ -36,6 +36,22 @@ process.on("exit", () => {
 })
 
 const write = (file: string, text: string) => Fs.writeAtomic(file, text).pipe(Effect.provide(nodeLayer))
+
+describe("Fs.runStateChild", () => {
+  it("preserves drive and network roots when appending a nested gateway file", () => {
+    for (const root of ["C:\\", "C:\\state\\gateway", "\\\\server\\share\\gateway"]) {
+      const nested = Fs.runStateChild(win32, root, "nested")
+      const expected = win32.join(root, "nested", "state.json")
+      expect(Fs.runStateChild(win32, nested, "state.json")).toBe(expected)
+      expect(Fs.runStateChild(win32, root, "nested/state.json")).toBe(expected)
+    }
+  })
+
+  it("keeps project keys portable and POSIX filenames intact", () => {
+    expect(Fs.runStateChild(win32, ".smithers", "runs/1")).toBe(".smithers/runs/1")
+    expect(Fs.runStateChild(posix, "/state/", "a\\b")).toBe("/state/a\\b")
+  })
+})
 
 describe("Fs.writeAtomic", () => {
   it.effect("writes the file and leaves no temporary behind", () =>

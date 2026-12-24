@@ -118,6 +118,18 @@ export interface WalkOptions {
   readonly maxDepth?: number | undefined
 }
 
+/**
+ * Gateway files use native absolute paths. Project entries always use slash-separated keys.
+ *
+ * @since 1.0.0
+ * @private
+ */
+export const runStateChild = (
+  path: Pick<Path.Path, "isAbsolute" | "join">,
+  root: string,
+  child: string
+): string => path.isAbsolute(root) ? path.join(root, child) : `${root}/${child}`
+
 const relative = (root: string, path: Path.Path, absolute: string): string => {
   const value = path.relative(root, absolute)
   return value.split(path.sep).join("/")
