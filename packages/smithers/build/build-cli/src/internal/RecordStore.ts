@@ -149,14 +149,39 @@ const tap = (hash: ReturnType<typeof createHash>, count: { bytes: number }): Tra
     }
   })
 
+/** A declaration can retain earlier immutable records. Remember the compressed bytes already verified for them. */
+const loaded = new WeakMap<ObservedReads.Record, { readonly cas: string; readonly reference: Reference }>()
+
+/** Recheck the compressed bytes instead of sorting, encoding and compressing every input again. */
+const stillStored = async (cas: string, record: ObservedReads.Record): Promise<Reference | undefined> => {
+  const from = loaded.get(record)
+  if (from === undefined || from.cas !== NodePath.resolve(cas)) return undefined
+  const { reference } = from
+  const { O_NOFOLLOW, O_NONBLOCK, O_RDONLY } = NodeFs.constants
+  try {
+    await using handle = await Fs.open(NodePath.join(cas, reference.digest), O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+    const stats = await handle.stat()
+    if (!stats.isFile() || stats.size !== reference.bytes) return undefined
+    const hash = createHash("sha256")
+    for await (const chunk of handle.createReadStream()) hash.update(chunk)
+    return hash.digest("hex") === reference.digest ? reference : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /**
  * Writes one record into the content store, compressed, and answers how the
- * cache entry names it. A record already there is not written again.
+ * cache entry names it. A record already there is not written again: one
+ * {@link read} from this content store keeps the reference it was read under
+ * while its bytes are still there.
  *
  * @category storing
  * @since 1.0.0
  */
 export const write = async (cas: string, record: ObservedReads.Record): Promise<Reference> => {
+  const kept = await stillStored(cas, record)
+  if (kept !== undefined) return kept
   await Fs.mkdir(cas, { recursive: true })
   const temporary = NodePath.join(cas, `.record-${process.pid}-${randomBytes(8).toString("hex")}`)
   const hash = createHash("sha256")
@@ -384,7 +409,9 @@ export const read = async (
       ...(head.served === undefined ? {} : { served: head.served }),
       id: head.id
     })
-    return record !== undefined && ObservedReads.pathsOf(record) === reference.paths ? record : undefined
+    if (record === undefined || ObservedReads.pathsOf(record) !== reference.paths) return undefined
+    loaded.set(record, { cas: NodePath.resolve(cas), reference: Object.freeze({ ...reference }) })
+    return record
   } catch {
     return undefined
   }

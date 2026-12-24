@@ -387,6 +387,90 @@ describe("the records of reads in the content store", () => {
     )
   })
 
+  describe("storing a record it read again", () => {
+    /** The record's lines compressed at another level, as another build or zlib might have written them. */
+    const otherwiseCompressed = async (
+      cas: string,
+      record: ObservedReads.Record
+    ): Promise<{ readonly reference: RecordStore.Reference; readonly bytes: Buffer }> => {
+      const scratch = await store()
+      const ours = await RecordStore.write(scratch, record)
+      const bytes = Zlib.gzipSync(Zlib.gunzipSync(NodeFs.readFileSync(Path.join(scratch, ours.digest))), { level: 1 })
+      const digest = createHash("sha256").update(bytes).digest("hex")
+      expect(digest).not.toBe(ours.digest)
+      await Fs.mkdir(cas, { recursive: true })
+      await Fs.writeFile(Path.join(cas, digest), bytes)
+      return { reference: { digest, paths: ours.paths, bytes: bytes.length }, bytes }
+    }
+    /** The one record an entry names, read as a build reads the records it is about to store again. */
+    const readFrom = async (cas: string, reference: RecordStore.Reference): Promise<ObservedReads.Record> => {
+      const { records, unread } = await RecordStore.loadAll(cas, {
+        kind: "observed",
+        format: ObservedReads.format,
+        records: [reference]
+      })
+      expect(unread).toEqual([])
+      return records[0]!
+    }
+
+    it("names the bytes it read, and writes nothing, for a record read from this content store", async () => {
+      const cas = await store()
+      const { reference, bytes } = await otherwiseCompressed(cas, full)
+      const earlier = await readFrom(cas, reference)
+      const before = await Fs.readdir(cas)
+      const { ino } = await Fs.stat(Path.join(cas, reference.digest))
+      const entry = await RecordStore.save(cas, ObservedReads.store(plain, [earlier])!)
+      // The new record is written; the one read is named as it was, its file untouched.
+      expect(entry.records[1]).toEqual(reference)
+      expect((await Fs.readdir(cas)).sort()).toEqual([...before, entry.records[0]!.digest].sort())
+      expect((await Fs.stat(Path.join(cas, reference.digest))).ino).toBe(ino)
+      expect(await Fs.readFile(Path.join(cas, reference.digest))).toEqual(bytes)
+      // Read back, it is the same record.
+      const fresh = { ...plain, reads: [["a", "f:00"], ["b", "-"]] as const }
+      expect(await RecordStore.load(cas, entry)).toEqual([fresh, sorted])
+    })
+
+    it("writes the record again when the original disappears or its content changes", async () => {
+      const cas = await store()
+      for (const replace of [
+        (file: string) => Fs.rm(file),
+        (file: string) => Fs.writeFile(file, "short"),
+        async (file: string) => Fs.writeFile(file, Buffer.alloc((await Fs.stat(file)).size))
+      ]) {
+        const { reference } = await otherwiseCompressed(cas, full)
+        const earlier = await readFrom(cas, reference)
+        await replace(Path.join(cas, reference.digest))
+        const written = await RecordStore.write(cas, earlier)
+        // Written as this build writes it: under the digest of its own bytes, and readable.
+        expect(written.digest).not.toBe(reference.digest)
+        expect(await RecordStore.read(cas, written)).toEqual(sorted)
+        await Fs.rm(Path.join(cas, written.digest))
+      }
+      // A directory where its file was is no file of its size.
+      const { reference } = await otherwiseCompressed(cas, plain)
+      const earlier = await readFrom(cas, reference)
+      await Fs.rm(Path.join(cas, reference.digest))
+      await Fs.mkdir(Path.join(cas, reference.digest))
+      expect((await RecordStore.write(cas, earlier)).digest).not.toBe(reference.digest)
+    })
+
+    it("writes into another content store, and writes a record it did not read, whatever it holds", async () => {
+      const cas = await store()
+      const { reference } = await otherwiseCompressed(cas, full)
+      const earlier = await readFrom(cas, reference)
+      const other = await store()
+      const there = await RecordStore.write(other, earlier)
+      expect(there.digest).not.toBe(reference.digest)
+      expect(await RecordStore.read(other, there)).toEqual(sorted)
+      // An equal record that was not read here is encoded, not looked up.
+      const copy = await RecordStore.write(cas, { ...earlier })
+      expect(copy.digest).not.toBe(reference.digest)
+      // The same content store named another way is the same content store.
+      const same = await RecordStore.write(Path.join(cas, "..", "cas"), earlier)
+      expect(same).toEqual(reference)
+    })
+  })
+
   it("is the cache directory's content store", () => {
     expect(RecordStore.contentStore("/w", ".smithers/cache")).toBe(Path.join("/w", ".smithers", "cache", "cas"))
   })
