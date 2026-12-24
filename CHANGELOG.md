@@ -46,7 +46,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-707 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+708 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -108,6 +108,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **engine-store:** verify process cleanup and crash exits across platforms ([973f90c26f](https://github.com/smithersai/smithers/commit/973f90c26ffe4a934c0695168b6d27e5d0faa361))
 - **ci:** pass the run-owned compile cache to native CLI children ([308052125e](https://github.com/smithersai/smithers/commit/308052125eadad5b0fb49d88da452b4860741ff2))
 - **build-cli:** separate the run ID helper's module header from its import ([d4860144a0](https://github.com/smithersai/smithers/commit/d4860144a048f507fc6ce44b414d43295d060a73))
 - **tui:** include approval mode in the coverage roster ([e44ce00808](https://github.com/smithersai/smithers/commit/e44ce0080878204fc88341072e60fb3c37c4c56b))
