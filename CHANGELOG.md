@@ -9,8 +9,6 @@ the release notes at
 
 Smithers CI starts fewer helper processes around shell steps and saves step outcomes only when another step can use them. It still passes environment changes, paths and outputs to later steps.
 
-Smithers build on Linux no longer rejects a step's entire trace when a program asks to open a relative path with an invalid directory descriptor. It still refuses reuse if a lookup could have read a file from an unknown directory.
-
 Smithers CI can reuse one build process across eligible commits when only the installed fast build bundle is available. Existing workflows and the option to disable the coordinator still work.
 
 Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on a different GitHub run ID. The commands still run and their exit codes still count. Smithers checks for reuse again on every eighth workflow run and on retries. An uncached first attempt can mean more work on a retry. Existing caches and workflow files need no migration.

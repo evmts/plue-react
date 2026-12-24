@@ -549,20 +549,10 @@ describe("reading a trace", () => {
     expect(paths(trace.missing)).toEqual(["/missing", "/w/sub/nope", "/w/third/fa"])
   })
 
-  it("distinguishes a rejected directory descriptor from a lookup under an unknown directory", () => {
-    const trace = read([
-      "100 openat(1, \".\", O_RDONLY|O_DIRECTORY) = -1 EBADF (Bad file descriptor)",
-      "100 openat(9, \"never-looked-up\", O_RDONLY) = -1 EBADF (Bad file descriptor)",
-      "100 openat(AT_FDCWD, \"real\", O_RDONLY) = 3</w/real>"
-    ].join("\n"))
-    expect(trace.refusals).toEqual([])
-    expect(paths(trace.found)).toEqual(["/w/real"])
-    expect(paths(trace.missing)).toEqual([])
-    for (const result of ["3", "-1 ENOENT (No such file or directory)", "-1 EACCES (Permission denied)"]) {
-      expect(read(`100 openat(1, ".", O_RDONLY|O_DIRECTORY) = ${result}`).refusals).toContain(
-        "its trace does not say which directory \".\" was read from"
-      )
-    }
+  it("refuses a synthetic openat failure from a recorder that could not place the descriptor", () => {
+    // The native recorder emits this line before the kernel executes the original call.
+    const trace = read("100 openat(1, \".\", O_RDONLY) = -1 EBADF (Bad file descriptor)")
+    expect(trace.refusals).toEqual(["its trace does not say which directory \".\" was read from"])
   })
 
   it("stores nothing when a relative path has no known directory", () => {

@@ -7,6 +7,6 @@ updated: 2026-12-23
 links: []
 ---
 
-In a diagnostic replay of softprops/action-gh-release, each measured commit reported an unknown directory for a relative lookup of the current directory. The recorded call was `openat(1, ".", ...)` with `EBADF`. The kernel rejected the descriptor before looking up the path. See [openat(2)](https://man7.org/linux/man-pages/man2/open.2.html).
+A replay of softprops/action-gh-release reported an unknown directory. The Linux recorder can synthesize an `openat` line ending with `EBADF` before the system call completes. A real return value and a placeholder look identical to the trace reader. The reader must refuse reuse when it cannot identify the directory, even when the line appears to report a failed lookup.
 
-Keep checking every other lookup. Tests distinguish the invalid descriptor from successful, missing and permission-denied paths under an unknown directory and keep unrelated reads from the same step. The build CLI type check and lint passed. The Linux recorder suites passed 584 tests with two existing conditional skips.
+Restored the conservative reader. Treat these traces as incomplete until the recorder can provide positive evidence. The earlier replay that ignored them still missed on every step.

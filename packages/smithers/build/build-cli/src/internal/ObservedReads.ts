@@ -2284,9 +2284,6 @@ const readTrace = (
       // An empty path names the descriptor itself, which the run already opened.
       if (text === "") return base
       if (base === undefined) {
-        // Linux openat(2) rejects a relative path with EBADF before looking up a
-        // name when the directory descriptor is invalid. No file was consulted.
-        if (name === "openat" && errno === "EBADF" && /^-?\d+$/.test(args[0] ?? "")) return undefined
         refusals.add(`its trace does not say which directory ${JSON.stringify(text)} was read from`)
         return undefined
       }
