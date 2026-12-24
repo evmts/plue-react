@@ -46,7 +46,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-704 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+705 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -108,6 +108,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **tui:** include approval mode in the coverage roster ([e44ce00808](https://github.com/smithersai/smithers/commit/e44ce0080878204fc88341072e60fb3c37c4c56b))
 - **ci:** refresh the target index and verify cancellation checkpoints ([d7efdf42a0](https://github.com/smithersai/smithers/commit/d7efdf42a0b5d2ebbc222c67404de9baa783f0e8))
 - **swebench:** enforce benchmark pins through symlinked launch paths ([b5910c3c9c](https://github.com/smithersai/smithers/commit/b5910c3c9cf3cbb0d76fc1c6288f7ed01ecffca9))
 - **build-cli:** retry transient Zig downloads and record the reviewed internal declaration ([6f2a17a906](https://github.com/smithersai/smithers/commit/6f2a17a90667481f73ec72e8901b385ae8c70802))
