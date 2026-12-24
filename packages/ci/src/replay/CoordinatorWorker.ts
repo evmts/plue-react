@@ -111,6 +111,20 @@ const loadRuntime = async () => {
   const cliPkg = join(cliRoot, "package.json")
   const fromSource =
     existsSync(join(cliRoot, "src", "bin.ts")) && existsSync(join(cliRoot, "..", "..", "pnpm-workspace.yaml"))
+  const bundle = join(cliRoot, "dist", "bundle-build", "bin.js")
+  const origin = join(cliRoot, "bin", "bundle-origin.mjs")
+  if (!fromSource && process.env.SMITHERS_DISABLE_BUNDLE !== "1" && existsSync(bundle) && existsSync(origin)) {
+    const { registerHooks } = await import("node:module")
+    const url = pathToFileURL(bundle).href
+    const { resolveHooks } = await import(pathToFileURL(origin).href)
+    const hooks = registerHooks(resolveHooks(url))
+    // The one-shot CLI fingerprints the installed bundle. Falling through to
+    // separate modules would put warm results under a different cache key.
+    const mod = await import(url)
+    if (typeof mod.openBuildSession === "function") return mod.openBuildSession()
+    hooks.deregister()
+    throw new Error("installed build bundle does not support sessions")
+  }
   const baseDir = fromSource ? join(cliRoot, "src") : join(cliRoot, "dist", "esm")
   const ext = fromSource ? ".ts" : ".js"
   const req = createRequire(cliPkg)

@@ -3,7 +3,8 @@
  * the separate modules do, each on a small real tree, and the real bundle.
  */
 import assert from "node:assert/strict"
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { spawnSync } from "node:child_process"
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { build } from "esbuild"
 import { builtinModules, createRequire, registerHooks } from "node:module"
 import { tmpdir } from "node:os"
@@ -424,6 +425,68 @@ test("the lightweight build bundle is smaller, deterministic, and omits the unif
     )
     assert.doesNotMatch(fastText, /__SMTHRS_CHAINS__/)
     assert.match(fastText, /export\s*\{[^}]*\brunBuild\b/)
+    assert.match(fastText, /export\s*\{[^}]*\bopenBuildSession\b/)
+    // The session and one-shot command must use the same implementation fingerprint.
+    // Exercise built bytes from an installed layout outside the source checkout.
+    await withTree({
+      "cli/package.json": { name: "@smthrs/cli", type: "module" },
+      "cli/bin/bundle-origin.mjs": readFileSync(join(cliRoot, "bin/bundle-origin.mjs"), "utf8"),
+      "cli/dist/bundle-build/bin.js": fastText,
+      "work/.smithers/WORKSPACE.ts": `import { Smithers as S } from "@smthrs/targets"
+export const Workspace = S.Workspace("session", {
+  repository: "https://example.invalid/session",
+  cache: S.Cache({ directory: ".flows" }),
+  host: S.Host({ bins: ["sh"] })
+})`,
+      "work/PACKAGE.ts": `import { Smithers as S } from "@smthrs/targets"
+export const Package = S.Package({ targets: {
+  check: S.Shell.Test({ shell: "test -s input", data: [S.file("//input")], sandbox: "none" })
+} })`,
+      "work/dispatch.mjs": `
+import { registerHooks } from "node:module"
+import { writeFileSync } from "node:fs"
+import { resolveHooks } from "../cli/bin/bundle-origin.mjs"
+const url = new URL("../cli/dist/bundle-build/bin.js", import.meta.url).href
+registerHooks(resolveHooks(url))
+const bundle = await import(url)
+const args = ["ci", "//:check", "--json"]
+if (process.argv[2] === "session") {
+  const session = bundle.openBuildSession()
+  for (const value of ["a", "b"]) {
+    writeFileSync("input", value)
+    let output = ""
+    const code = await session.execute({
+      args, environment: process.env, signal: new AbortController().signal,
+      stdout: { write: (text) => { output += text }, isTTY: false },
+      stderr: process.stderr
+    })
+    if (code !== 0) throw Error(output)
+    console.log(JSON.stringify(JSON.parse(output)))
+  }
+} else {
+  await bundle.runBuild({ args })
+}`
+    }, (root) => {
+      symlinkSync(join(cliRoot, "node_modules"), join(root, "cli/node_modules"), "junction")
+      const invoke = (mode) => {
+        const run = spawnSync(process.execPath, ["dispatch.mjs", mode], {
+          cwd: join(root, "work"),
+          env: { HOME: root, PATH: process.env.PATH },
+          encoding: "utf8",
+          timeout: 90_000
+        })
+        assert.equal(run.status, 0, run.stderr + run.stdout)
+        const reports = mode === "session" ? run.stdout.trim().split("\n") : [run.stdout]
+        return reports.map((line) => {
+          const report = JSON.parse(line)
+          assert.ok(report.results?.length === 1, line)
+          return report.results[0].status
+        })
+      }
+      assert.deepEqual(invoke("session"), ["ran", "ran"])
+      assert.deepEqual(invoke("one-shot"), ["hit"])
+    })
+
 
     // Shared declaration packages resolve from the lightweight bundle's table with their published addresses.
     for (const specifier of ["effect", "effect/Schema", "@smthrs/targets", "@smthrs/plan", "@smthrs/core", "@smthrs/flow", "@smthrs/registry/Prompt/jsx-runtime"]) {

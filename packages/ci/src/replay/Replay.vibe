@@ -1129,11 +1129,15 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
         coordinatorArgv(entry),
         []
       )
+      const bootStarted = try Clock.currentTimeMillis
       const worker = try Scope.provide(openCoordinator(command, site.copy, startEnv(site)), replayScope)
+      const bootMs = (try Clock.currentTimeMillis) - bootStarted
       if (worker === undefined) {
         failedCoordinators.add(site.cache)
+        try progress.say(`Build coordinator startup failed after ${bootMs} ms. Starting a new process for each command.`)
         return undefined
       }
+      try progress.say(`Build coordinator ready after ${bootMs} ms.`)
       const opened = { declaration: actual, worker, cpuSession: cpu.session(worker.pid) }
       coordinators.set(site.cache, opened)
       return opened

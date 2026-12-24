@@ -83,3 +83,69 @@ export const Package = S.Package({ targets: { [Target.Check]: S.Shell.Test({ she
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+it.each(["bundled", "legacy", "disabled"])("selects the correct session runtime for a %s installation", (mode) => {
+  const root = mkdtempSync(join(tmpdir(), "coord-installed-"))
+  try {
+    const cli = join(root, "bin", "smithers.mjs")
+    mkdirSync(join(root, "bin"))
+    mkdirSync(join(root, "dist", "bundle-build"), { recursive: true })
+    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "@smthrs/cli", type: "module" }))
+    writeFileSync(cli, "throw new Error(\"unexpected one-shot startup\")")
+    writeFileSync(join(root, "bin", "bundle-origin.mjs"), "export const resolveHooks = () => ({})")
+    const bundle = join(root, "dist", "bundle-build", "bin.js")
+    const session = `let count = 0
+export const prepare = () => {}
+export const execute = async ({ environment, stdout }) => {
+  stdout.write(String(++count) + ":" + environment.REQUEST)
+  return 0
+}`
+    if (mode === "bundled") {
+      writeFileSync(bundle, session + "\nexport const openBuildSession = () => ({ execute })")
+    } else {
+      const build = join(root, "node_modules", "@smthrs", "build-cli")
+      mkdirSync(build, { recursive: true })
+      writeFileSync(join(build, "package.json"), JSON.stringify({ type: "module" }))
+      writeFileSync(join(build, "effect-resolution.js"), "export const installEffectResolution = () => {}")
+      mkdirSync(join(root, "dist", "esm"))
+      writeFileSync(join(root, "dist", "esm", "BuildSession.js"), session)
+      writeFileSync(bundle, mode === "legacy" ? "export const runBuild = () => {}" : "throw Error('disabled')")
+    }
+    const tag = workerTag()
+    const [node, ...args] = coordinatorArgv({
+      node: process.execPath,
+      cliEntry: cli,
+      rawCliEntry: cli,
+      withToken: false
+    })
+    const input = encodeFrame({ type: "hello", tag }) +
+      ["one", "two"].map((id) =>
+        encodeFrame({
+          type: "run",
+          id,
+          args: ["--version"],
+          cwd: root,
+          env: { REQUEST: id },
+          outputMode: "all"
+        })
+      ).join("") + encodeFrame({ type: "shutdown" })
+    const child = spawnSync(node, args, {
+      cwd: root,
+      input,
+      env: plannerEnvironment({ HOME: root, SMITHERS_DISABLE_BUNDLE: mode === "disabled" ? "1" : "0" }),
+      encoding: "utf8",
+      timeout: 30_000
+    })
+    if (mode === "legacy") {
+      expect(child.status).toBe(1)
+      expect(child.stdout).toContain("installed build bundle does not support sessions")
+      return
+    }
+    expect(child.status, child.stderr).toBe(0)
+    const events = child.stdout.trimEnd().split("\n").map((line) => parseCoordinatorEvent(line, tag))
+    expect(events.flatMap((event) => event?.type === "chunk" ? [event.data] : [])).toEqual(["1:one", "2:two"])
+    expect(events.flatMap((event) => event?.type === "done" ? [event.exitCode] : [])).toEqual([0, 0])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

@@ -360,6 +360,7 @@ const fullEntrySource = (tables) => [
 ].join("\n")
 
 const buildEntrySource = (tables) => [
+  `import * as Session from "./src/BuildSession.ts"`,
   ...tables.map((_, index) => `import { modules as modules${index} } from "smthrs-bundle:owned/${index}"`),
   `import * as Audience from "@smthrs/build-cli/Audience"`,
   `import * as BuildCli from "@smthrs/build-cli/Cli"`,
@@ -379,13 +380,7 @@ const buildEntrySource = (tables) => [
   `}`,
   `const cliBinMeta = __smthrsOriginMeta("@smthrs/cli", "dist/esm/bin.js")`,
   `const defaultApprovalsMeta = __smthrsOriginMeta("@smthrs/cli", "dist/esm/cli/TargetApprovals.js")`,
-  `export const runBuild = async ({ args = process.argv.slice(2), approvalsUrl } = {}) => {`,
-  `  const unsupported = refusal(process.versions.node, process.execPath)`,
-  `  if (unsupported !== undefined) {`,
-  `    process.stderr.write(\`\${unsupported}\\n\`)`,
-  `    process.exitCode = 1`,
-  `    return`,
-  `  }`,
+  `const installRuntime = () => {`,
   `  globalThis[Symbol.for(${JSON.stringify(bundleKey)})] = bundleTable`,
   `  const cliBinUrl = cliBinMeta.url`,
   `  installEffectResolution({`,
@@ -394,6 +389,21 @@ const buildEntrySource = (tables) => [
   `    "@smthrs/patterns": cliBinUrl,`,
   `    "@smthrs/registry/Prompt/jsx-runtime": cliBinUrl`,
   `  })`,
+  `}`,
+  `export const openBuildSession = () => {`,
+  `  installRuntime()`,
+  `  Session.prepare()`,
+  `  return Session`,
+  `}`,
+  `export const runBuild = async ({ args = process.argv.slice(2), approvalsUrl } = {}) => {`,
+  `  const unsupported = refusal(process.versions.node, process.execPath)`,
+  `  if (unsupported !== undefined) {`,
+  `    process.stderr.write(\`\${unsupported}\\n\`)`,
+  `    process.exitCode = 1`,
+  `    return`,
+  `  }`,
+  `  installRuntime()`,
+  `  const cliBinUrl = cliBinMeta.url`,
   `  const exitOnPipeClose = () => {`,
   `    process.exit(0)`,
   `  }`,
@@ -499,6 +509,20 @@ const buildEntrySource = (tables) => [
 const entryModules = (owned, entrySource = fullEntrySource) => ({
   name: "smthrs-bundle-entry",
   setup(context) {
+    // A persistent session defers the same approval store as a one-shot build.
+    // Keep the full command tree out of both until a target requests approval.
+    if (entrySource === buildEntrySource) {
+      context.onResolve({ filter: /^\.\/internal\/BuildApprovals\.ts$/ }, ({ importer }) =>
+        importer === join(packageRoot, "src/BuildSession.ts") ? { path: "approvals", namespace: "smthrs-bundle" } : undefined
+      )
+      context.onLoad({ filter: /^approvals$/, namespace: "smthrs-bundle" }, () => ({
+        loader: "js",
+        contents: [
+          `const address = __smthrsOriginMeta("@smthrs/cli", "dist/esm/cli/TargetApprovals.js")`,
+          `export const lazyTargetApprovals = { granted: async (request) => (await import(address.url)).store.granted(request) }`
+        ].join("\n")
+      }))
+    }
     const tables = [...owned.keys()]
     context.onResolve({ filter: /^smthrs-bundle:/ }, ({ path }) => ({ path: path.slice("smthrs-bundle:".length), namespace: "smthrs-bundle" }))
     context.onLoad({ filter: /^entry$/, namespace: "smthrs-bundle" }, () => ({
