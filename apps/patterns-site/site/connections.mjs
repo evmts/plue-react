@@ -1,9 +1,11 @@
 import { connectionError, outputKey, reference, sources, usedKeys, walk } from "./flow.mjs"
+import { componentBindings, componentKey } from "./component-frame.mjs"
+import { acceptsText } from "./controls.mjs"
 import { esc, icon } from "./icons.mjs"
 
 export function bindings(flow, step, nodes) {
   const prior = sources(flow, step)
-  if (!prior.length) return ""
+  if (!prior.length || !acceptsText(step)) return ""
   return `<div class="bindings">
     <strong>Insert output</strong><small>Click or drag into the prompt</small>
     <div>${(flow.trigger.inputs ?? []).map(item =>
@@ -11,7 +13,7 @@ export function bindings(flow, step, nodes) {
     ).join("")}${prior.map(source => {
       const index = nodes.findIndex(n => n.step === source)
       return `<button draggable="true" data-bind="${index}" title="${esc(source.name)}">${icon("flow", 15)}<span>${esc(source.name)}</span></button>`
-    }).join("")}</div>
+    }).join("")}${componentBindings(prior, nodes)}</div>
     <small role="alert"></small></div>`
 }
 
@@ -24,7 +26,8 @@ export function highlight(flow, selected, nodes) {
   const referenced = key => !!key && !!selected?.text.includes("{{" + key + "}}")
   const named = flow.trigger.inputs?.some(item => referenced(item.key))
   for (const port of document.querySelectorAll("[data-output], [data-bind], [data-bind-key]")) {
-    const key = port.dataset.bindKey ?? outputKey(nodes[port.dataset.output ?? port.dataset.bind].step)
+    const step = nodes[port.dataset.output ?? port.dataset.bind]?.step
+    const key = port.dataset.bindKey ?? (port.dataset.componentOut ? componentKey(step, port.dataset.componentOut) : outputKey(step))
     port.classList.toggle("connected", referenced(key) || (port.dataset.output === "0" && !!named))
   }
   const wireLayer = document.querySelector(".wires")
@@ -52,12 +55,13 @@ export function highlight(flow, selected, nodes) {
 export function connect(current, checkpoint, update, notify) {
   let source, hover
   const field = "#inspector textarea[data-field=text]"
-  function insert({ output, bind, bindKey }, node) {
-    const { flow, selected, nodes } = current()
+  function insert({ output, bind, bindKey, componentOut }, node) {
+    const { flow, selected, nodes, publish } = current()
     const from = bindKey ? flow.trigger : nodes[output ?? bind].step
     const to = node ? nodes[node.dataset.node].step : selected
-    if (to.kind === "tool" && to.role === "Subflow") return notify("Choose inputs when adding a subflow.")
+    if (to.kind === "tool" && to.role === "Subflow") return notify("Choose its inputs in the block settings.")
     if (!sources(flow, to).includes(from)) return notify("Choose a later block on the same path.")
+    if (!acceptsText(to)) return notify(to.name + " already receives the previous result.")
     const input = document.querySelector(field)
     const start = node ? to.text.length : input.selectionStart
     const end = node ? start : input.selectionEnd
@@ -65,7 +69,7 @@ export function connect(current, checkpoint, update, notify) {
     const lead = start > 0 && !/\s$/.test(before) ? " " : ""
     const trail = afterText.length > 0 && !/^\s/.test(afterText) ? " " : ""
     checkpoint()
-    const ref = bindKey ? "{{" + bindKey + "}}" : reference(flow, from)
+    const ref = bindKey ? "{{" + bindKey + "}}" : componentOut ? "{{" + publish(from, componentOut) + "}}" : reference(flow, from)
     const token = lead + ref + trail
     to.text = before + token + afterText
     update(to, false)
@@ -78,9 +82,10 @@ export function connect(current, checkpoint, update, notify) {
     const bind = e.target.closest("[data-bind], [data-bind-key]")
     if (bind) insert(bind.dataset)
     const port = e.target.closest("[data-output]")
-    if (port) {
+    // A component pin offers its own list of compatible targets.
+    if (port && !port.dataset.componentOut) {
       if (current().selected) insert(port.dataset)
-      else notify("Select a later block or drag this output onto it.")
+      else current().choose(Number(port.dataset.output))
     }
   })
   document.addEventListener("dragstart", e => {

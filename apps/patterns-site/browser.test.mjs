@@ -2623,6 +2623,8 @@ test("shift selection previews external inputs and rejects invalid edits", async
   await page.locator('[data-node="1"]').click()
   await page.locator('#inspector textarea[data-field=text]').fill("Review {{input}}")
   await page.locator('[data-node="2"]').click({ modifiers: ["Shift"] })
+  assert.match(await page.locator("#component-selection").innerText(), /4 selected/)
+  await page.locator("#component-selection [data-action=convert-child]").click()
   assert.match(await page.locator("[data-summary]").innerText(), /4 selected/)
   assert.match(await page.locator("[data-summary]").innerText(), /\{\{input\}\}/)
   await page.locator("[data-confirm]").click()
@@ -2884,7 +2886,11 @@ test("the More menu lists every action inside the canvas at each width", async t
       const { left, right, top, bottom } = el.getBoundingClientRect()
       return { left, right, top, inside: el.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2)) }
     }))
-    assert.equal(boxes.length, 7)
+    assert.deepEqual((await page.locator("#advanced button").allInnerTexts()).map(text => text.trim()), [
+      "Generate with local AI", ...width <= 360 ? ["Point at blocks"] : [], "Setup", "Inbox", "Project evals",
+      "Run history", "Download flow.ts", "Switch to code mode"
+    ])
+    assert.equal(boxes.length, width <= 360 ? 8 : 7)
     for (const [i, box] of boxes.entries()) {
       assert.ok(box.inside && box.left >= 0 && box.right <= width, `item ${i} is reachable at ${width}px`)
       if (i) assert.ok(box.top > boxes[i - 1].top, `item ${i} has its own row at ${width}px`)

@@ -7,9 +7,10 @@ import {
   connectionError,
   days,
   events,
+  conditionSources,
   exportSkill,
+  hasPaths,
   insert,
-  isFork,
   isTrigger,
   lanes,
   outputKey,
@@ -21,6 +22,8 @@ import {
   types,
   walk
 } from "./flow.mjs"
+import { applySettings, describeSettings, pinText, serializeSettings } from "./control-ops.mjs"
+import { isControl } from "./controls.mjs"
 import { describe } from "./generate.mjs"
 import { patternFlow } from "./patterns.mjs"
 
@@ -44,6 +47,7 @@ export function makeBlock(spec, expectTrigger = false) {
   if (expectTrigger && spec.inputs !== undefined) fields.inputs = spec.inputs
   if (spec.labels !== undefined) fields.labels = spec.labels
   const created = block(spec.kind, fields.name ?? types[spec.kind].label, fields)
+  applySettings(created, spec)
   const expectedLanes = lanes(created).length
   if (spec.lists !== undefined) {
     if (!Array.isArray(spec.lists) || spec.lists.length !== expectedLanes) {
@@ -111,6 +115,7 @@ export function serializeNodes(flow) {
     if (step.threshold !== undefined) item.threshold = step.threshold
     if (step.limit !== undefined) item.limit = step.limit
     if (step.key !== undefined) item.key = step.key
+    Object.assign(item, serializeSettings(step))
     if (step.lists.length) {
       item.lanes = lanes(step).map((label, i) => ({
         laneIndex: i,
@@ -188,7 +193,7 @@ function getEntry(entries, nodeIndex, label = "nodeIndex") {
   return entries[nodeIndex]
 }
 
-function resolveSlot(flow, entries, position = {}) {
+export function resolveSlot(flow, entries, position = {}) {
   const { afterNodeIndex, parentNodeIndex, laneIndex, index } = position
   if (afterNodeIndex !== undefined && parentNodeIndex !== undefined) {
     throw new Error("Specify either afterNodeIndex or parentNodeIndex, not both.")
@@ -307,10 +312,11 @@ export function applyUpdateBlock(flow, args) {
       step.role = String(args.role)
     }
     if (args.threshold !== undefined) {
-      if (step.kind !== "eval" || !/^(?:100|[1-9]?\d)$/.test(String(args.threshold))) throw new Error("Set an eval score from 0 to 100.")
+      if (!["eval", "suite", "optimizer"].includes(step.kind) || !/^(?:100|[1-9]?\d)$/.test(String(args.threshold))) throw new Error("Set an eval score from 0 to 100.")
       step.threshold = String(args.threshold)
     }
-    if (args.limit !== undefined) {
+    applySettings(step, args)
+    if (args.limit !== undefined && !isControl(step.kind)) {
       if (step.kind !== "repeat") throw new Error("Only repeat blocks have a limit field.")
       step.limit = String(args.limit)
       if (!/^([1-9]|1\d|20)$/.test(step.limit)) throw new Error("Set a repeat limit between 1 and 20.")
@@ -328,7 +334,7 @@ export function applyUpdateBlock(flow, args) {
       step.event = String(args.event)
     }
     if (args.laneLabels !== undefined) {
-      if (step.kind !== "branch" && !isFork(step.kind)) {
+      if (!hasPaths(step.kind)) {
         throw new Error("Only multi-path blocks support laneLabels.")
       }
       if (!Array.isArray(args.laneLabels) || args.laneLabels.length !== step.lists.length) {
@@ -384,7 +390,7 @@ export function applyManageLanes(flow, args) {
     const entries = indexNodes(next)
     const entry = getEntry(entries, args.nodeIndex)
     const step = entry.step
-    if (step.kind !== "branch" && !isFork(step.kind)) {
+    if (!hasPaths(step.kind)) {
       throw new Error(`Block "${step.name}" (${step.kind}) does not support adding or removing lanes.`)
     }
     const labels = [...lanes(step)]
@@ -435,10 +441,14 @@ export function applyConnectOutput(flow, args) {
     const source = getEntry(entries, args.sourceNodeIndex, "sourceNodeIndex")
     const target = getEntry(entries, args.targetNodeIndex, "targetNodeIndex")
     if (target.nodeIndex === 0) throw new Error("Cannot connect an output into the trigger block.")
-    if (!sources(next, target.step).includes(source.step)) {
+    if (!(args.pin === undefined ? sources : conditionSources)(next, target.step).includes(source.step)) {
       throw new Error(`Output from "${source.step.name}" is not in scope for "${target.step.name}". Choose an earlier block on the same path.`)
     }
     const token = reference(next, source.step)
+    if (args.pin !== undefined) {
+      target.step.text = pinText(source.step, target.step, outputKey(source.step), args)
+      return { selectedStep: target.step, meta: { token, sourceKey: outputKey(source.step), targetText: target.step.text } }
+    }
     const position = args.position ?? "append"
     if (position === "prepend") {
       target.step.text = token + (target.step.text && !/^\s/.test(target.step.text) ? " " : "") + target.step.text
@@ -483,7 +493,8 @@ export function listBlockTypes() {
     ...(def.event !== undefined ? { defaultEvent: def.event, allowedEvents: events } : {}),
     ...(def.threshold !== undefined ? { defaultThreshold: def.threshold } : {}),
     ...(def.limit !== undefined ? { defaultLimit: def.limit } : {}),
-    ...(def.lanes !== undefined ? { defaultLanes: def.lanes } : {})
+    ...(def.lanes !== undefined ? { defaultLanes: def.lanes } : {}),
+    ...describeSettings(kind)
   }))
 }
 

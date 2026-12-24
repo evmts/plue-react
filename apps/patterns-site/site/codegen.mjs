@@ -1,3 +1,5 @@
+import { canFail, conditionExpr, controlAction, controlEmitter, controlHelpers, controlImports, hasAction, needsRounds, protectedSteps, requirements, reservedNames, typedCondition } from "./codegen-controls.mjs"
+import { isControl } from "./controls.mjs"
 import { planImports } from "./dependencies.mjs"
 import { liveDefinition } from "./live.mjs"
 import { sources as liveSources } from "./live-sources.mjs"
@@ -174,16 +176,6 @@ export function instructionTemplate(flow) {
   }
 }
 
-// Steps whose action is called by the flow that owns `list`. A nested repeat
-// is a separate flow, so its check and body belong to that flow instead.
-function* direct(list) {
-  for (const step of list) {
-    if (step.kind === "repeat") continue
-    yield step
-    for (const sub of step.lists) yield* direct(sub)
-  }
-}
-
 function generate(flow, literal) {
   const error = problem(flow)
   if (error) throw new Error(error)
@@ -200,7 +192,9 @@ function generate(flow, literal) {
 
   // Allocate unique action identifiers for every step in traversal order
   const usedIds = new Set(["Action", "Flow", "Node", "On", "Trigger", "Schema", "FlowState", "JSON", "Object", "String", "Error"])
-  if (repeats.length) usedIds.add("FlowRound")
+  const rounds = needsRounds(flow.steps), guarded = protectedSteps(flow.steps)
+  if (rounds) usedIds.add("FlowRound")
+  for (const name of reservedNames(flow.steps)) usedIds.add(name)
   const usedTags = new Set()
   const stepMeta = new Map()
   const uniqueId = (base, fallback) => {
@@ -226,14 +220,15 @@ function generate(flow, literal) {
   // from the main flow and from every action tag.
   const flowTags = new Set([slug, ...usedTags])
   const loopMeta = new Map()
-  for (const step of repeats) {
-    const id = uniqueId(step.name + " Loop", "Step")
-    const base = `${slug}/${skillName(step.name)}-loop`
+  function uniqueFlow(name, suffix) {
+    const id = uniqueId(name, "Step")
+    const base = `${slug}/${suffix}`
     let tag = base, n = 2
     while (flowTags.has(tag)) tag = base + "-" + n++
     flowTags.add(tag)
-    loopMeta.set(step, { id, tag })
+    return { id, tag }
   }
+  for (const step of repeats) loopMeta.set(step, uniqueFlow(step.name + " Loop", skillName(step.name) + "-loop"))
 
   const lines = [
     `/**`,
@@ -241,56 +236,51 @@ function generate(flow, literal) {
     ` * Durable plan using @smthrs/flow, @smthrs/plan, and @smthrs/triggers.`,
     ` * Provide each exported action with .toLayer before running. Register the trigger separately.`,
     ` */`,
-    ...planImports,
+    ...controlImports(planImports, flow.steps),
     ``,
     `const FlowState = Schema.Struct({`,
     `  value: Schema.String,`,
     `  values: Schema.Record(Schema.String, Schema.String)`,
     `})`,
-    ...(repeats.length ? [`const FlowRound = Schema.Struct({ state: FlowState, pass: Schema.Number })`] : []),
-    ``
+    ...(rounds ? [`const FlowRound = Schema.Struct({ state: FlowState, pass: Schema.Number })`] : []),
+    ``,
+    ...controlHelpers(flow.steps, slug)
   ]
 
   // Emit Action.make declarations
   for (const [step, meta] of stepMeta.entries()) {
     const hint = formatHint(step)
     const promptDoc = [step.text.trim(), step.kind === "eval" ? `Score 0–100 with evidence. Pass at ${step.threshold}.` : hint].filter(Boolean).join(" ").replaceAll("*/", "* /")
+    const declare = (doc, payload, success) => lines.push(
+      `/** ${doc} */`,
+      `export const ${meta.id} = Action.make(${JSON.stringify(meta.actionTag)}, {`,
+      `  payload: ${payload},`,
+      `  success: ${success}${guarded.has(step) ? ",\n  error: Schema.String" : ""}`,
+      `})`,
+      ``
+    )
+    if (!hasAction(step)) continue
     if (step.kind === "branch") {
-      lines.push(`/** Condition: ${promptDoc} */`)
-      lines.push(`export const ${meta.id} = Action.make(${JSON.stringify(meta.actionTag)}, {`)
-      lines.push(`  payload: { state: FlowState, options: Schema.Array(Schema.String) },`)
-      lines.push(`  success: Schema.Struct({ choice: Schema.Literals([${step.lists.map((_, i) => i).join(", ")}]), state: FlowState })`)
-      lines.push(`})`)
-      lines.push(``)
+      declare(`Condition: ${promptDoc}`, `{ state: FlowState, options: Schema.Array(Schema.String) }`,
+        `Schema.Struct({ choice: Schema.Literals([${step.lists.map((_, i) => i).join(", ")}]), state: FlowState })`)
     } else if (step.kind === "repeat") {
-      lines.push(`/** Stop condition (up to ${step.limit} passes): ${promptDoc} */`)
-      lines.push(`export const ${meta.id} = Action.make(${JSON.stringify(meta.actionTag)}, {`)
-      lines.push(`  payload: { state: FlowState, pass: Schema.Number },`)
-      lines.push(`  success: Schema.Struct({ stop: Schema.Boolean, state: FlowState })`)
-      lines.push(`})`)
-      lines.push(``)
+      declare(`Stop condition (up to ${step.limit} passes): ${promptDoc}`, `{ state: FlowState, pass: Schema.Number }`,
+        `Schema.Struct({ stop: Schema.Boolean, state: FlowState })`)
+    } else if (step.kind === "debate") {
+      declare(`Referee (${lanes(step).join(", ").replaceAll("*/", "* /")}): ${promptDoc}`, `{ state: FlowState }`, schemaForStep(step))
     } else if (isFork(step.kind)) {
-      lines.push(`/** Join (${lanes(step).join(", ").replaceAll("*/", "* /")}): ${promptDoc} */`)
-      lines.push(`export const ${meta.id} = Action.make(${JSON.stringify(meta.actionTag)}, {`)
-      lines.push(`  payload: { state: FlowState, results: Schema.Record(Schema.String, Schema.String) },`)
-      lines.push(`  success: ${schemaForStep(step)}`)
-      lines.push(`})`)
-      lines.push(``)
+      declare(`Join (${lanes(step).join(", ").replaceAll("*/", "* /")}): ${promptDoc}`,
+        `{ state: FlowState, results: Schema.Record(Schema.String, Schema.String) }`, schemaForStep(step))
     } else if (step.kind === "approve") {
-      lines.push(`/** Human approval gate: ${promptDoc} */`)
-      lines.push(`export const ${meta.id} = Action.make(${JSON.stringify(meta.actionTag)}, {`)
-      lines.push(`  payload: { state: FlowState, request: Schema.String },`)
-      lines.push(`  success: Schema.Struct({ approved: Schema.Boolean, note: Schema.optionalKey(Schema.String) })`)
-      lines.push(`})`)
-      lines.push(``)
+      declare(`Human approval gate: ${promptDoc}`, `{ state: FlowState, request: Schema.String }`,
+        `Schema.Struct({ approved: Schema.Boolean, note: Schema.optionalKey(Schema.String) })`)
+    } else if (isControl(step.kind)) {
+      const { doc, payload, success } = controlAction(step)
+      declare(doc, payload, success)
     } else {
       const roleNote = step.role ? ` (${step.role.trim().replaceAll("*/", "* /")})` : ""
-      lines.push(`/** ${step.kind}${roleNote}: ${promptDoc} */`)
-      lines.push(`export const ${meta.id} = Action.make(${JSON.stringify(meta.actionTag)}, {`)
-      lines.push(`  payload: { state: FlowState, instruction: Schema.String },`)
-      lines.push(`  success: ${schemaForStep(step)}`)
-      lines.push(`})`)
-      lines.push(``)
+      declare(`${step.kind}${roleNote}: ${promptDoc}`,
+        `{ state: FlowState, instruction: Schema.String${step.model ? ", model: Schema.String" : ""}${step.effort ? ", effort: Schema.String" : ""} }`, schemaForStep(step))
     }
   }
 
@@ -308,18 +298,19 @@ function generate(flow, literal) {
   const map = (source, label, param, body) =>
     `Node.map(${source}, ${cap(label, param, body)})`
 
-  function actionWithText(step, field, text) {
+  function actionWithText(step, field, text, extra = "") {
     const meta = stepMeta.get(step)
     const value = literal(step, text)
-    if (!text.includes("{{")) return `${meta.id}.call({ state, ${field}: ${value} })`
+    if (!text.includes("{{")) return `${meta.id}.call({ state, ${field}: ${value}${extra} })`
     const resolved = map("Node.succeed(state)", meta.id + "Resolve", "current: typeof FlowState.Type",
       `${value}.replace(/{{([a-zA-Z0-9_-]+)}}/g, (_, key: string) => current.values[key])`)
-    return bind(resolved, meta.id + "Input", field, `${meta.id}.call({ state, ${field} })`)
+    return bind(resolved, meta.id + "Input", field, `${meta.id}.call({ state, ${field}${extra} })`)
   }
 
   function saveStateExpr(step) {
     const value = step.kind === "eval"
       ? `(result.score >= ${Number(step.threshold)} ? "PASS" : "FAIL") + " · " + result.score + "/100\\n" + result.evidence`
+      : step.kind === "suite" ? `(result.passed ? "PASS" : "FAIL") + " · " + result.score + "/100\\n" + result.evidence`
       : schemaForStep(step) === "Schema.String" ? "result" : "JSON.stringify(result)"
     const values = step.key ? `{ ...state.values, ${JSON.stringify(step.key)}: value }` : "state.values"
     return map("Node.succeed({ state, result })", stepMeta.get(step).id + "Save", "{ state, result }",
@@ -335,7 +326,9 @@ function generate(flow, literal) {
     let expr = inputExpr
     for (const step of list) {
       const meta = stepMeta.get(step)
-      if (isFork(step.kind)) {
+      if (isControl(step.kind)) {
+        expr = emitControl(step, expr)
+      } else if (isFork(step.kind)) {
         const keys = new Set()
         const laneEntries = step.lists.map((sub, i) => {
           const base = camelCase(lanes(step)[i], `path${i + 1}`)
@@ -363,7 +356,10 @@ function generate(flow, literal) {
             `${pad}  else: () => ${emitChoice(idx + 1, pad + "  ")}\n` +
             `${pad}})`
         }
-        const decideCall = `${meta.id}.call({ state, options: ${JSON.stringify(labels)} })`
+        const condition = typedCondition(step)
+        const decideCall = condition
+          ? map("Node.succeed(state)", meta.id + "Decide", "current: typeof FlowState.Type", `({ choice: ${conditionExpr(condition, "current.values")} ? 0 : 1, state: current })`)
+          : `${meta.id}.call({ state, options: ${JSON.stringify(labels)} })`
         const choiceExpr = emitChoice(0, indent + "    ")
         const afterBranch = saveOutput(choiceExpr, step)
         const routed = bind(decideCall, meta.id + "Route", "route", `\n${indent}    ${afterBranch}`)
@@ -383,7 +379,8 @@ function generate(flow, literal) {
       } else {
         const hint = formatHint(step)
         const instruction = [step.text.trim(), hint].filter(Boolean).join(" ")
-        const call = actionWithText(step, "instruction", instruction)
+        const call = actionWithText(step, "instruction", instruction,
+          (step.model ? `, model: ${JSON.stringify(step.model)}` : "") + (step.effort ? `, effort: ${JSON.stringify(step.effort)}` : ""))
         const done = bind(call, meta.id + "Done", "result", saveStateExpr(step))
         expr = bind(expr, meta.id, "state", `\n${indent}  ${done}`)
       }
@@ -399,9 +396,10 @@ function generate(flow, literal) {
   const loopLines = []
   function emitLoop(step) {
     const meta = stepMeta.get(step), loop = loopMeta.get(step), limit = Number(step.limit)
-    const needs = [step, ...direct(step.lists[0])]
-      .map(used => `Action.Requirement<${JSON.stringify(stepMeta.get(used).actionTag)}>`)
-    const fails = [...walk(step.lists[0])].some(inner => inner.kind === "approve")
+    const condition = typedCondition(step)
+    const needs = [...(condition ? [] : [`Action.Requirement<${JSON.stringify(meta.actionTag)}>`]),
+      ...requirements(step.lists[0], used => stepMeta.get(used).actionTag, slug)]
+    const fails = guarded.has(step) || canFail(step.lists[0], guarded)
     const tag = JSON.stringify(loop.tag)
     const entry = `Node.capture({ version: "studio/2", loop: ${tag}, limit: ${limit} }, round => {`
     const passed = emitSequence(step.lists[0], "Node.succeed(round.state)", "    ")
@@ -413,12 +411,15 @@ function generate(flow, literal) {
       `        then: next => Flow.done(next.state),\n` +
       `        else: next => ${loop.id}.to({ state: next.state, pass: next.pass })\n` +
       `      })`
-    const checked = bind(`${meta.id}.call({ state: afterPass, pass: round.pass })`, meta.id + "Gate", "checked",
+    const check = condition
+      ? map("Node.succeed(afterPass)", meta.id + "Decide", "current: typeof FlowState.Type", `({ stop: ${conditionExpr(condition, "current.values")}, state: current })`)
+      : `${meta.id}.call({ state: afterPass, pass: round.pass })`
+    const checked = bind(check, meta.id + "Gate", "checked",
       `\n      ${gate}`)
     loopLines.push(
       `/** One pass per round, at most ${limit}. Interpret it with the actions it calls, next to the flow that enters it. */`,
       `type ${loop.id} = Flow.Flow<${tag}, typeof FlowRound, typeof FlowState, typeof Schema.${fails ? "String" : "Never"},`,
-      `  ${needs.join(" | ")}>`,
+      `  ${needs.join(" | ") || "never"}>`,
       `export const ${loop.id}: ${loop.id} = Flow.make(${tag}, {`,
       `  payload: FlowRound,`,
       `  success: FlowState,`,
@@ -432,6 +433,10 @@ function generate(flow, literal) {
       ``
     )
   }
+
+  const emitControl = controlEmitter({ meta: step => stepMeta.get(step), cap, bind, map, literal, labels: lanes, emitSequence,
+    saveStateExpr, saveOutput, actionWithText, hoist: declaration => loopLines.push(...declaration),
+    uniqueFlow: (name, suffix) => uniqueFlow(name, skillName(suffix)) })
 
   const payloadFields = [
     `    input: Schema.String`,
@@ -449,7 +454,7 @@ function generate(flow, literal) {
   lines.push(payloadFields.join(",\n"))
   lines.push(`  },`)
   lines.push(`  success: Schema.String,`)
-  if ([...stepMeta.keys()].some(step => step.kind === "approve")) lines.push(`  error: Schema.String,`)
+  if (canFail(flow.steps, guarded)) lines.push(`  error: Schema.String,`)
   lines.push(`  body: Node.capture({ version: "studio/2", actions: ${JSON.stringify([...usedTags])} }, payload => {`)
   lines.push(`    const initial = Node.succeed({ value: payload.input, values: ${initValues} })`)
   lines.push(`    const finalState = ${finalState}`)

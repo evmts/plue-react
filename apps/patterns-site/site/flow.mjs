@@ -1,6 +1,8 @@
-import { types, formats, lanes, isTrigger, block, isFork } from "./blocks.mjs"
+import { types, formats, lanes, isTrigger, block, isFork, hasPaths } from "./blocks.mjs"
+import { parseCondition, scored } from "./conditions.mjs"
+import { controlCaption, controlInstruction, controlProblem, invalidControl, isControl, modelHint } from "./controls.mjs"
 import { dependencyNotes } from "./dependencies.mjs"
-export { types, formats, lanes, isTrigger, block, isFork }
+export { types, formats, lanes, isTrigger, block, isFork, hasPaths }
 
 export const templates = {
   review: () => ({
@@ -91,7 +93,7 @@ export function caption(step) {
     case "fanout": return `${step.lists.length} parallel paths`
     case "gather": return `${step.lists.length} independent sources`
     case "repeat": return `Repeat · Up to ${step.limit} times`
-    default: return [types[step.kind].label, step.role].filter(Boolean).join(" · ")
+    default: return controlCaption(step) ?? [types[step.kind].label, step.role].filter(Boolean).join(" · ")
   }
 }
 
@@ -140,8 +142,9 @@ export function readDraft(raw) {
     for (const key of Object.keys(sample)) {
       if (key !== "lists" && typeof step[key] !== typeof sample[key]) invalid()
     }
+    if (invalidControl(step)) invalid()
     if (step.labels !== undefined) {
-      if ((!isFork(step.kind) && step.kind !== "branch") || !Array.isArray(step.labels) ||
+      if (!hasPaths(step.kind) || !Array.isArray(step.labels) ||
         step.labels.length < 2 || step.labels.length > 6 ||
         step.labels.some(label => !word(label) || label.length > 48 || /[\r\n]/.test(label))) invalid()
     }
@@ -190,6 +193,10 @@ function uniqueKey(name, keys) {
   return key
 }
 
+// A component call names the outputs that later steps use, one `>output=key` line each.
+export const publishedKeys = step => step.kind === "tool" && step.role === "Subflow"
+  ? Array.from(step.text.matchAll(/^>[a-z0-9-]+=([a-z0-9-]+)$/gm), match => match[1]) : []
+
 export function usedKeys(flow) {
   const keys = new Set(["input"])
   for (const item of flow.trigger.inputs ?? []) {
@@ -197,15 +204,21 @@ export function usedKeys(flow) {
   }
   for (const step of walk(flow.steps)) {
     if (step.key) keys.add(step.key)
+    for (const key of publishedKeys(step)) keys.add(key)
     // A new block must never silently take over a deleted connection.
     for (const match of step.text.matchAll(token)) keys.add(match[1])
   }
   return keys
 }
 
+// A repeat decides after its body, so its stop condition may read the results
+// on the body's main path.
+export const conditionSources = (flow, step) =>
+  [...sources(flow, step), ...(step.kind === "repeat" ? step.lists[0] : [])]
+
 export function availableKeys(flow, target) {
-  const prior = sources(flow, target)
-  const keys = new Set(prior.map(outputKey).filter(Boolean))
+  const prior = conditionSources(flow, target)
+  const keys = new Set(prior.flatMap(step => [outputKey(step), ...publishedKeys(step)]).filter(Boolean))
   if (prior.includes(flow.trigger)) {
     for (const item of flow.trigger.inputs ?? []) {
       if (item?.key) keys.add(item.key)
@@ -227,6 +240,11 @@ export function cloneStep(flow, step) {
       const key = uniqueKey(item.name, keys)
       remap.set(item.key, key)
       item.key = key
+    }
+    for (const old of publishedKeys(item)) {
+      const key = uniqueKey(old, keys)
+      remap.set(old, key)
+      item.text = item.text.replace(new RegExp("^(>[a-z0-9-]+=)" + old + "$", "m"), "$1" + key)
     }
   }
   for (const item of walk([copy])) {
@@ -267,6 +285,14 @@ export function diagnose(flow) {
     }
     const missing = connectionError(flow, step)
     if (missing) return { message: missing, step, field: "text" }
+    const issue = controlProblem(step)
+    if (issue) return { ...issue, step }
+    const condition = ["branch", "repeat"].includes(step.kind) && parseCondition(step.text)
+    if (condition) {
+      const source = conditionSources(flow, step).find(item => item.key === condition.key)
+      if (source && !scored(source)) return { message: `${source.name} has no score. Connect an Eval or Eval suite to ${step.name}.`, step, field: "text" }
+      if (step.kind === "branch" && step.lists.length !== 2) return { message: `${step.name} needs two paths to use a verdict or score.`, step, field: "text" }
+    }
     if (step.role !== undefined && !word(step.role)) {
       return { message: `Choose a role or tool for ${step.name}.`, step, field: "role" }
     }
@@ -291,7 +317,8 @@ export const problem = flow => diagnose(flow)?.message
 // Local calls must be expanded before any engine or exporter sees them.
 export function executableProblem(flow) {
   return problem(flow) ?? ([...walk(flow.steps)].some(step => step.kind === "tool" && step.role === "Subflow")
-    ? "Open this flow in its original browser to resolve local subflows." : undefined)
+    ? "Open this flow in its original browser to resolve local subflows."
+    : [...walk(flow.steps)].some(step => step.kind === "tool" && step.role === "Component slot") ? "Slots only work inside a component." : undefined)
 }
 
 export function skillName(name) {
@@ -346,7 +373,8 @@ function instructions(list, referenced, indent = "") {
     const role = step.role?.trim()
     const text = step.text.replace(/\r\n?/g, "\n")
     const hint = formatHint(step)
-    const body = hint ? `${text} ${hint}` : text
+    const runWith = modelHint(step)
+    const body = (hint ? `${text} ${hint}` : text) + (kind === "suite" ? "" : runWith)
     const marker = `${index + 1}. `
     const pad = indent + " ".repeat(marker.length)
     const write = str => lines.push(str.split("\n").map(line => line ? pad + line : "").join("\n"))
@@ -358,11 +386,12 @@ function instructions(list, referenced, indent = "") {
       case "approve": write(`Ask a person for approval. ${text} Stop here unless they explicitly approve.`); break
       case "output": write(`Produce this output. ${body}`); break
       case "branch": write(`Evaluate this condition and follow only the matching path. ${text}`); break
-      case "eval": write(`Score the previous result from 0 to 100. Return PASS at ${step.threshold} or above, otherwise FAIL, with the score and evidence. Rubric: ${text}`); break
+      case "eval": write(`Score the previous result from 0 to 100. Return PASS at ${step.threshold} or above, otherwise FAIL, with the score and evidence. Rubric: ${text}${runWith}`); break
       case "fanout": write("Fan out the same input to all paths concurrently."); break
       case "gather": write("Gather evidence from each source independently and concurrently."); break
       case "parallel": write("Run all paths independently on the same input, concurrently when available."); break
       case "repeat": write(`Run the following steps up to ${limit} times. Stop early when this is true — ${text}`); break
+      default: if (isControl(kind)) write(controlInstruction({ ...step, text }) + (kind === "suite" && runWith ? "\n" + runWith.trim() : ""))
     }
     step.lists.forEach((children, i) => {
       if (kind !== "repeat") write(`- **${lanes(step)[i].trim()}**`)

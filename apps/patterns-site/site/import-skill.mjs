@@ -1,6 +1,7 @@
 // Bidirectional SKILL.md importer: losslessly round-trips Patterns-exported
 // skills and converts arbitrary Agent Skills Markdown into editable blocks.
-import { block, days, defaultDescription, events, readDraft, skillName } from "./flow.mjs"
+import { block, days, defaultDescription, events, hasPaths, isFork, readDraft, skillName } from "./flow.mjs"
+import { parseControl, readModelHint, takesModel } from "./controls.mjs"
 
 function unquoteYaml(raw) {
   const s = raw.trim()
@@ -133,7 +134,9 @@ function parsePatternsList(lines, startIndex, baseIndent) {
       i++
     }
     while (bodyLines.length && !bodyLines.at(-1)) bodyLines.pop()
-    const bodyText = bodyLines.join("\n").trim()
+    // Earlier exports carry no model line, so their text is read unchanged.
+    const { body: bodyText, fields: runWith } = readModelHint(bodyLines.join("\n").trim().replace(/\n(?=Run it [^\n]*$)/, " "))
+    const control = parseControl(bodyText)
 
     let step
     const agentM = bodyText.match(/^Act as ([^.\n]+)\.\s*([\s\S]*)$/)
@@ -142,7 +145,7 @@ function parsePatternsList(lines, startIndex, baseIndent) {
     const outputM = bodyText.match(/^Produce this output\.\s*([\s\S]*)$/)
     const branchM = bodyText.match(/^Evaluate this condition and follow only the matching path\.\s*([\s\S]*)$/)
     const evalM = bodyText.match(/^Score the previous result from 0 to 100\. Return PASS at (100|[1-9]?\d) or above, otherwise FAIL, with the score and evidence\. Rubric: ([\s\S]*)$/)
-    const fork = bodyText.startsWith("Fan out the same input") ? "fanout" :
+    const fork = control && isFork(control.kind) ? control.kind : bodyText.startsWith("Fan out the same input") ? "fanout" :
       bodyText.startsWith("Gather evidence from each source") ? "gather" :
       bodyText.startsWith("Run all paths independently on the same input") ? "parallel" : null
     const repeatM = bodyText.match(/^Run the following steps up to (\d+) times\. Stop early when this is true — ([\s\S]*)$/)
@@ -189,10 +192,27 @@ function parsePatternsList(lines, startIndex, baseIndent) {
       }
       const joinInfo = extractFormat(joinLines.join("\n").trim() || "Combine the results and note disagreements.")
       step = block(fork, rawName.trim().slice(0, 80), {
+        ...control?.fields,
         ...joinInfo,
         labels: labels.length >= 2 ? labels.slice(0, 6) : ["A", "B"],
         lists: lists.length >= 2 ? lists.slice(0, 6) : [[block("agent")], [block("agent")]]
       })
+    } else if (control) {
+      const labels = [], lists = []
+      while (i < lines.length) {
+        if (!lines[i].trim()) { i++; continue }
+        const laneM = lines[i].startsWith(padPrefix) && lines[i].slice(padLen).match(/^- \*\*(.+?)\*\*$/)
+        if (!laneM) break
+        labels.push(laneM[1].trim().slice(0, 48))
+        const child = parsePatternsList(lines, i + 1, padLen + 2)
+        lists.push(child.steps.length ? child.steps : [block("agent")])
+        i = child.next
+      }
+      const sample = block(control.kind)
+      // A hand-edited skill may lose a path. Keep the block's own shape.
+      const complete = hasPaths(control.kind) ? lists.length >= 2 && lists.length <= 6 : lists.length === sample.lists.length
+      step = block(control.kind, rawName.trim().slice(0, 80), { ...control.fields,
+        ...(complete ? { lists, ...(hasPaths(control.kind) ? { labels } : {}) } : { lists: sample.lists.map((_, n) => lists[n] ?? [block("agent")]) }) })
     } else if (repeatM) {
       const child = parsePatternsList(lines, i, padLen)
       i = child.next
@@ -216,6 +236,7 @@ function parsePatternsList(lines, startIndex, baseIndent) {
       step = block("agent", rawName.trim().slice(0, 80), { text: bodyText || rawName.trim() })
     }
 
+    if (takesModel(step.kind)) Object.assign(step, runWith)
     if (key) step.key = key
     steps.push(step)
   }

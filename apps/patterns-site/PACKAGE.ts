@@ -55,6 +55,13 @@ const links = Smithers.NodeTest({
   runner: Smithers.testRunner([
     Smithers.file("//apps/patterns-site/links.test.mjs"),
     Smithers.file("//apps/patterns-site/flow.test.mjs"),
+    Smithers.file("//apps/patterns-site/agent-diff.test.mjs"),
+    Smithers.file("//apps/patterns-site/cache-evidence.test.mjs"),
+    Smithers.file("//apps/patterns-site/cache-inspect.test.mjs"),
+    Smithers.file("//apps/patterns-site/component.test.mjs"),
+    Smithers.file("//apps/patterns-site/run-trace.test.mjs"),
+    Smithers.file("//apps/patterns-site/controls.test.mjs"),
+    Smithers.file("//apps/patterns-site/controls-export.test.mjs"),
     Smithers.file("//apps/patterns-site/mcp.test.mjs"),
     Smithers.file("//apps/patterns-site/live.test.mjs")
   ]),
@@ -71,6 +78,10 @@ const links = Smithers.NodeTest({
     Smithers.file("//apps/patterns-site/cloud-run.mjs"),
     Smithers.file("//apps/patterns-site/build.mjs"),
     Smithers.file("//apps/patterns-site/runtime.mjs"),
+    Smithers.file("//apps/patterns-site/cache-inspect.mjs"),
+    Smithers.file("//apps/patterns-site/cache-inspect-store.mjs"),
+    Smithers.file("//apps/patterns-site/evidence-engine.mjs"),
+    Smithers.glob("//apps/patterns-site/evidence-fixtures/*.json"),
     Smithers.glob("//apps/patterns-site/live/*.ts"),
     ...linked
   ]

@@ -1,14 +1,16 @@
-import { caption, lanes, types } from "./flow.mjs"
+import { caption, lanes, types, walk } from "./flow.mjs"
+import { face } from "./component-frame.mjs"
+import { conditionLabel, parseCondition, scored } from "./conditions.mjs"
+import { closing, isControl } from "./controls.mjs"
 import { esc, icon } from "./icons.mjs"
+import { blockHeight as height, bodyHeight, exceptional, frame, framed, outline, suiteRows } from "./shapes.mjs"
 
-const height = 82, gap = 68
+const gap = 68
 
-// The tab and matching socket stay the same size on every canvas block.
-function shape(trigger, width) {
+function triggerShape(width) {
   const right = width - 12
-  const top = trigger ? "H" + right : "H27c6 0 6 7 12 7h17c6 0 6-7 12-7H" + right
   return `<svg class="shape" width="${width}" height="91" aria-hidden="true">
-    <path d="M12 1${top}Q${width-1} 1 ${width-1} 12V70Q${width-1} 81 ${right} 81H68c-6 0-6 7-12 7H39c-6 0-6-7-12-7H12Q1 81 1 70V12Q1 1 12 1Z"/>
+    <path d="M12 1H${right}Q${width-1} 1 ${width-1} 12V70Q${width-1} 81 ${right} 81H68c-6 0-6 7-12 7H39c-6 0-6-7-12-7H12Q1 81 1 70V12Q1 1 12 1Z"/>
   </svg>`
 }
 
@@ -17,34 +19,34 @@ export function tile(kind) {
   return `<button class="tile ${color}" data-kind="${kind}">${icon(kind, 19)}${label}${icon("grip", 15)}</button>`
 }
 
-// One outline encloses the entire body, including nested forks and loops.
-// Only the header and the return bar are interactive, leaving the body clear.
-function loopShape(w, h) {
-  const r = w - 12, b = h - 1
-  return `<svg class="shape loop-shape" width="${w}" height="${h + 9}" aria-hidden="true">
-    <path d="M12 1H27c6 0 6 7 12 7h17c6 0 6-7 12-7H${r}q11 0 11 11V70q0 11-11 11H33q-12 0-12 12
-      V${b-49}q0 11 12 11H${r}q11 0 11 11V${b-11}q0 11-11 11H68c-6 0-6 7-12 7H39c-6 0-6-7-12-7H12
-      q-11 0-11-11V12Q1 1 12 1Z"/>
-  </svg>`
-}
-
 // Each nested list occupies its widest row. The incoming wire is also
 // the insertion target, so even empty arms have a reachable drop slot.
 export function draw(flow, selected, compact = false, creator = false) {
   const width = compact ? 196 : 266, lane = compact ? 218 : 316
   const nodes = [], slots = [], pieces = [], wires = []
   const connectors = []
-  const spans = new Map()
+  const spans = new Map(), faces = new Map()
+  const component = step => {
+    if (creator) return
+    if (!faces.has(step)) faces.set(step, face(step, width, draw))
+    return faces.get(step)
+  }
   function measure(list) {
-    const span = Math.max(lane, ...list.map(step => step.lists.reduce((n, sub) => n + measure(sub), step.kind === "repeat" ? 48 : 0)))
+    const span = Math.max(lane, ...list.map(step => component(step)?.width + 50 || step.lists.reduce((n, sub) => n + measure(sub), framed(step) ? 48 : 0)))
     spans.set(list, span)
     return span
   }
   const w = measure(flow.steps)
-  const wire = (x, y, a, b, pattern) => {
+  const condition = step => {
+    const typed = ["branch", "repeat"].includes(step.kind) && parseCondition(step.text)
+    const source = typed && [...walk(flow.steps)].find(item => item.key === typed.key)
+    return source && conditionLabel(typed, source.name)
+  }
+  const wire = (x, y, a, b, pattern, exception) => {
     const mid = Math.round((y + b) / 2)
     const curve = `M${x} ${y} V${y + 5} C${x} ${mid + 14} ${a} ${mid - 14} ${a} ${b - 5} V${b}`
-    if (!pattern?.join) return wires.push(curve)
+    if (exception) return connectors.push(`<path class="exception-wire" d="${curve}"/>`)
+    if (!pattern?.join && !pattern?.close) return wires.push(curve)
     const r = Math.sign(a - x) * 12
     const path = pattern === types.fanout && r
       ? `M${x} ${y}V${mid-12}q0 12 ${r} 12H${a-r}q${r} 0 ${r} 12V${b}`
@@ -52,21 +54,32 @@ export function draw(flow, selected, compact = false, creator = false) {
     connectors.push(`<path class="pattern-wire ${pattern.color}" d="${path}"/>`)
   }
   function node(step, list, x, y, w = width) {
+    const reference = component(step)
     const { kind, name } = step
-    const id = nodes.push({ step, list, x, y, width: w }) - 1
+    const tall = bodyHeight(step)
+    const id = nodes.push({ step, list, x, y, width: w, height: reference?.height ?? tall }) - 1
+    if (reference) {
+      pieces.push(reference.render({ id, x, y, attributes: `data-node="${id}" aria-pressed="${step === selected}"` }))
+      return { id }
+    }
     const position = pieces.length
-    const render = outline => `<button class="node ${types[kind].color}${compact ? " small" : ""}" data-${creator ? "cfw-node-id" : "node"}="${id}" style="left:${x-w/2}px;top:${y}px;width:${w}px"
+    const render = shape => `<button class="node ${types[kind].color}${compact ? " small" : ""}${isControl(kind) || kind === "approve" ? " shape-" + kind : ""}" data-${creator ? "cfw-node-id" : "node"}="${id}" style="left:${x-w/2}px;top:${y}px;width:${w}px${tall === height ? "" : `;height:${tall}px`}"
       aria-pressed="${step === selected}" aria-label="Edit ${esc(name)}" title="${esc(name)}">
-      ${outline}<span class="glyph">${icon(kind, 23)}</span>
-      <span class="lines"><b>${esc(name || types[kind].label)}</b><small>${kind === "tool" && step.role === "Subflow" ? "Subflow" : esc(caption(step))}</small>
+      ${shape}<span class="glyph">${icon(kind, 23)}</span>
+      <span class="lines"><b>${esc(name || types[kind].label)}</b><small>${kind === "tool" && step.role === "Subflow" ? "Subflow" : esc(kind === "branch" && condition(step) || caption(step))}</small>
         ${kind === "eval" && /^\d{1,3}$/.test(step.threshold) ? `<span aria-hidden="true" class="score-track" style="--pass:${Math.min(100, Number(step.threshold))}%"></span>` : ""}
       </span>
       ${list && !creator ? icon("grip", 16) : ""}
     </button>`
-    pieces.push(kind === "repeat" ? "" : render(shape(list === null, width)))
+    pieces.push(framed(step) ? "" : render(list === null ? triggerShape(width) : outline(step, width, tall)))
+    if (kind === "suite") pieces.push(suiteRows(step, id, x - w / 2, y, w, creator))
+    if (!creator && scored(step)) for (const [pin, type, mark, dy] of [["verdict", "Pass or fail", "M6 1l5 5-5 5-5-5z", 18], ["score", "Number", "M2 2h8v8H2z", 64]]) {
+      pieces.push(`<button class="pin rose" draggable="true" data-pin="${pin}" data-pin-node="${id}" style="left:${x+w/2}px;top:${y+dy}px"
+        title="${pin === "score" ? "Score" : "Verdict"} · ${type}. Choose where it goes." aria-label="${esc(name)} ${pin}"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="${mark}"/></svg></button>`)
+    }
     if (!creator) pieces.push(`<button class="port ${types[kind].color}" draggable="true" data-output="${id}" style="left:${x+w/2}px;top:${y+41}px"
       title="Drag output from ${esc(name)} into a later block or prompt" aria-label="Output of ${esc(name)}">${icon("arrow", 12)}</button>`)
-    return { id, close: h => { pieces[position] = render(loopShape(w, h)) } }
+    return { id, close: h => { pieces[position] = render(frame(step, w, h)) } }
   }
   function control(step, id, className, x, y, w, content) {
     const tag = creator ? "span" : "button"
@@ -85,11 +98,11 @@ export function draw(flow, selected, compact = false, creator = false) {
   }
   function sequence(list, x, y) {
     for (const [index, step] of list.entries()) {
-      const loop = step.kind === "repeat"
-      const w = loop ? spans.get(step.lists[0]) + 48 - (lane - width) : width
+      const loop = framed(step)
+      const w = loop ? spans.get(step.lists[0]) + 48 - (lane - width) : component(step)?.width ?? width
       const { id, close } = node(step, list, x, y, w)
       const top = y
-      y += height
+      y += component(step)?.height ?? bodyHeight(step)
       if (loop) {
         const body = step.lists[0], center = x + 12
         const distance = body.length ? 58 : 74
@@ -102,8 +115,9 @@ export function draw(flow, selected, compact = false, creator = false) {
           slot(body, body.length, center, y + 31)
           y += 60
         }
-        control(step, id, "loop-return", x, y, w,
-          `<b>Until</b><span>${esc(step.text)}</span>${icon("repeat", 17)}`)
+        control(step, id, "loop-return", x, y, w, step.kind === "repeat"
+          ? `<b>Until</b><span>${esc(condition(step) || step.text)}</span>${icon("repeat", 17)}`
+          : `<b>${types[step.kind].close}</b><span>${esc(closing(step))}</span>${icon(step.kind, 17)}`)
         y += 39
         close(y - top)
       } else if (step.lists.length) {
@@ -111,7 +125,7 @@ export function draw(flow, selected, compact = false, creator = false) {
         const ends = step.lists.map((sub, i) => {
           const center = left + spans.get(sub) / 2
           left += spans.get(sub)
-          wire(x, y, center, y + 96, types[step.kind])
+          wire(x, y, center, y + 96, types[step.kind], exceptional(step, i))
           slot(sub, 0, center, y + 70, lanes(step)[i])
           return { x: center, y: sub.length ? sequence(sub, center, y + 96) : y + 96 }
         })
@@ -121,10 +135,10 @@ export function draw(flow, selected, compact = false, creator = false) {
           if (end.y < bottom) wires.push(`M${end.x} ${end.y}V${bottom}`)
           wire(end.x, bottom, x, y, types[step.kind])
         }
-        const join = types[step.kind].join
+        const own = isControl(step.kind), join = types[step.kind].join ?? types[step.kind].close
         if (join) {
-          control(step, id, "fork-join", x, y, width,
-            icon(step.kind === "fanout" ? "fanin" : "synthesis", 21) + `<b>${join}</b><span>${ends.length} inputs</span>`)
+          control(step, id, "fork-join" + (own ? " closes-" + step.kind : ""), x, y, width,
+            icon(own ? step.kind : step.kind === "fanout" ? "fanin" : "synthesis", 21) + `<b>${join}</b><span>${own ? esc(closing(step)) : ends.length + " inputs"}</span>`)
           y += 48
         }
       }

@@ -1,0 +1,75 @@
+{
+  "verb": "test",
+  "pattern": "//...",
+  "jobs": 16,
+  "durationMs": 431.8172920000002,
+  "counts": {
+    "hit": 0,
+    "ran": 3,
+    "failed": 0,
+    "skipped": 0
+  },
+  "ok": true,
+  "results": [
+    {
+      "label": "//:integration",
+      "target": "Shell.Test",
+      "status": "ran",
+      "durationMs": 115.32091700000001,
+      "key": "c2bf604d01092447ed5294fd8c9db7eae46b4655e75d8a48f4261cee237d1bc6",
+      "parts": {
+        "ms": {
+          "step": 111.3
+        }
+      }
+    },
+    {
+      "label": "//:api",
+      "target": "Shell.Test",
+      "status": "ran",
+      "durationMs": 311.35112500000014,
+      "key": "cbe3bef64686605bc641498ddd8b695620a041523254544de2bfb52e78fa3c45",
+      "parts": {
+        "ms": {
+          "step": 142.2
+        }
+      }
+    },
+    {
+      "label": "//:docs",
+      "target": "Shell.Test",
+      "status": "ran",
+      "durationMs": 308.8252090000001,
+      "key": "f6d186ce37401b1ba8e82a0d690904956b25172dd59fc674ef7f5aab9f95ea72",
+      "parts": {
+        "ms": {
+          "step": 145
+        }
+      }
+    }
+  ],
+  "parts": {
+    "ms": {
+      "start": 2134.8,
+      "plan": 577,
+      "answer": 0.2
+    }
+  },
+  "cta": {
+    "description": "Suggested commands:",
+    "commands": [
+      {
+        "command": "smithers-build explain '//:integration' --workspace '/example/project'",
+        "description": "Inspect the target and its dependencies"
+      },
+      {
+        "command": "smithers-build targets --workspace '/example/project'",
+        "description": "Discover available targets"
+      },
+      {
+        "command": "smithers-build cache status --workspace '/example/project'",
+        "description": "Inspect local cache usage"
+      }
+    ]
+  }
+}

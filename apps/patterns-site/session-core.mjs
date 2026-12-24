@@ -1,6 +1,7 @@
 // Portable Patterns live studio session state machine.
 // Runs inside the Cloudflare Durable Object (session.ts) and local test harnesses.
 import { catalog } from "./catalog-data.mjs"
+import { applyComponentCommand, isComponentCommand } from "./site/component-ops.mjs"
 import { readDraft, templates } from "./site/flow.mjs"
 import {
   applyAddBlock,
@@ -90,13 +91,14 @@ function makeError(code, message, extra) {
 
 const FLOW_WRITES = new Set([
   "guide_workflow",
+  "propose_changes", // Changes nothing itself, but its block indexes must match a fresh read.
   "set_workflow", "rename_workflow", "set_trigger", "add_block", "insert_pattern", "update_block",
   "move_block", "duplicate_block", "delete_block", "manage_lanes", "connect_output"
 ])
 const FLOW_UI_WRITES = new Set(["undo", "redo", "open_variant"])
 
 export function isFlowWrite(command, args) {
-  return FLOW_WRITES.has(command) || (command === "ui_control" && FLOW_UI_WRITES.has(args?.action))
+  return FLOW_WRITES.has(command) || isComponentCommand(command) || (command === "ui_control" && FLOW_UI_WRITES.has(args?.action))
 }
 
 // A revision names the exact flow content, so an edit that is later reverted
@@ -433,7 +435,7 @@ export class SessionCore {
       }, COMMAND_TIMEOUT_MS)
       this.pending.set(id, { resolve, reject, timer, read, tokenHash })
       try {
-        ws.send(JSON.stringify({ type: "command", id, command, args, base }))
+        ws.send(JSON.stringify({ type: "command", id, command, args, base, peek: read ? undefined : true }))
       } catch (error) {
         clearTimeout(timer)
         this.pending.delete(id)
@@ -464,7 +466,11 @@ export class SessionCore {
     if (record.ui.agent?.paused) {
       throw makeError("agent_paused", "The person has taken over this tab. Wait for them to resume agent control.")
     }
-    if (!record.agentVersion) record.agentBaseHash = await sha256Hex(JSON.stringify(record.flow))
+    if (command === "propose_changes") {
+      throw makeError("browser_not_connected", "A proposal needs an open browser tab where the person can review it.",
+        record.origin ? { studioHint: `${record.origin}/?session=${record.sessionId}` } : undefined)
+    }
+    if (!record.agentVersion) record.agentBaseHash =await sha256Hex(JSON.stringify(record.flow))
 
     if (command === "ui_control") {
       const action = args?.action
@@ -548,6 +554,10 @@ export class SessionCore {
         outcome = applyConnectOutput(record.flow, args)
         break
       default:
+        if (isComponentCommand(command)) {
+          outcome = applyComponentCommand(record.flow, command, args)
+          break
+        }
         throw makeError("unknown_command", `Unknown studio command "${command}".`)
     }
     snapshot()

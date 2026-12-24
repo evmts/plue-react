@@ -1,7 +1,10 @@
 import { connectors } from "./connector-catalog.mjs"
 import { installTargets } from "./codegen.mjs"
-import { days, events, formats, isFork, isTrigger, lanes, templates, types } from "./flow.mjs"
+import { days, events, formats, hasPaths, isFork, isTrigger, lanes, templates, types } from "./flow.mjs"
 import { tile } from "./canvas.mjs"
+import { componentLabel, shelf } from "./component-frame.mjs"
+import { checksEditor, checkTiles, modelInputs, settingInputs } from "./control-panel.mjs"
+import { isFramed } from "./controls.mjs"
 import { esc, icon } from "./icons.mjs"
 
 const button = (action, glyph, label, css = "btn") =>
@@ -10,15 +13,20 @@ const heading = (name, action = "close") =>
   `<div class="heading"><h2>${name}</h2><button data-action="${action}" title="Close" aria-label="Close">${icon("close")}</button></div>`
 
 export function palette(query = "", stepsOnly = false) {
+  const show = globalThis.document?.querySelector("[data-shelf][aria-pressed=true]")?.dataset.shelf ?? "all"
+  const components = show === "all" || show === "components" ? shelf(query) : ""
   const normalize = value => value.toLowerCase().replace(/[- /]+/g, "")
   const groups = new Map()
   for (const [kind, { label, group }] of Object.entries(types)) {
     if ((stepsOnly && isTrigger(kind)) || !normalize(group + label).includes(normalize(query))) continue
+    if (show === "components" || (show === "evaluators") !== ["eval", "suite"].includes(kind) && show !== "all") continue
     if (!groups.has(group)) groups.set(group, [])
     groups.get(group).push(tile(kind))
   }
-  return [...groups].map(([title, tiles]) => `<section><h3>${title}</h3>${tiles.join("")}</section>`).join("") ||
-    '<p class="muted">No matching blocks</p>'
+  const checks = !stepsOnly && (show === "evaluators" || (query && show === "all")) && checkTiles(query)
+  if (checks) groups.set("Checks", [checks])
+  return components + [...groups].map(([title, tiles]) => `<section><h3>${title}</h3>${tiles.join("")}</section>`).join("") ||
+    (components ? "" : '<p class="muted">No matching blocks</p>')
 }
 
 const connectorRole = item => `connectors.${item.service}.${item.name}`
@@ -51,9 +59,10 @@ export function settings(step, outputs = "", call = "") {
   const select = (key, title, options) => `<label>${title}<select data-field="${key}">${Object.entries(options)
     .map(([value, label]) => `<option value="${value}" ${step[key] === value ? "selected" : ""}>${label}</option>`).join("")}</select></label>`
   const triggers = Object.fromEntries(Object.keys(types).filter(isTrigger).map(k => [k, types[k].label]))
-  return `${heading("Block settings", "deselect")}
+  const component = componentLabel(step)
+  return `${heading(component ? "Component settings" : "Block settings", "deselect")}
     <div class="config">
-      <div class="type-label ${type.color}"><span class="glyph">${icon(kind, 20)}</span>${type.label}</div>
+      ${component}<div class="type-label ${type.color}"><span class="glyph">${icon(kind, 20)}</span>${type.label}</div>
       ${isTrigger(kind) ? select("kind", "Trigger", triggers) : ""}
       ${input("name", "Block name")}
       ${call || `
@@ -65,7 +74,9 @@ export function settings(step, outputs = "", call = "") {
       ${kind === "schedule" ? '<p class="muted" id="schedule-preview"></p>' : ""}
       ${kind === "eval" ? input("threshold", "Passing score (0–100)", 'type="number" min="0" max="100" step="1"') : ""}
       ${kind === "repeat" ? input("limit", "Maximum iterations", 'type="number" min="1" max="20"') : ""}
-      ${kind === "pull" || kind === "push" ? input("text", type.field, 'type="text" maxlength="255"') :
+      ${settingInputs(step)}${checksEditor(step)}${modelInputs(step)}
+      ${type.quiet ? "" : kind === "memory" ? input("text", type.field, 'type="text" maxlength="64" spellcheck="false"') :
+        kind === "pull" || kind === "push" ? input("text", type.field, 'type="text" maxlength="255"') :
         `<label>${type.field}<textarea rows="6" data-field="text" maxlength="6000">${esc(step.text)}</textarea></label>`}
       ${kind === "tool" ? `<details class="muted"><summary>Incoming events (${eventTypes.length})</summary>
         <p>Configure these triggers on your host.</p>
@@ -77,18 +88,19 @@ export function settings(step, outputs = "", call = "") {
       `}
       ${isTrigger(kind) ? button("test-trigger", "bolt", "Test trigger") : ""}
       <div class="paths">${lanes(step).map((label, i) => `<div>
-        ${kind === "repeat" ? button("lane-0", "plus", "Add inside repeat") :
+        ${isFramed(kind) ? button("lane-0", "plus", kind === "repeat" ? "Add inside repeat" : "Add inside") :
+          !hasPaths(kind) ? `<span>${esc(label)}</span><button data-action="lane-${i}" title="Append step to ${esc(label)}">${icon("plus")}</button>` :
           `<input aria-label="Path ${i+1} name" data-lane="${i}" maxlength="48" value="${esc(label)}">
            <button data-action="lane-${i}" title="Append step to path ${i+1}">${icon("plus")}</button>
            ${step.lists.length > 2 && !step.lists[i].length ? `<button data-action="drop-${i}" title="Remove empty path">${icon("delete")}</button>` : ""}`}
       </div>`).join("")}
-      ${type.lanes?.length === 2 && step.lists.length < 6 ? button("extend", "plus", "Add path") : ""}</div>
+      ${hasPaths(kind) && step.lists.length < 6 ? button("extend", "plus", "Add path") : ""}</div>
     </div>
     <div class="config-actions">
       ${button("after", "plus", "Add step after")}
       ${isTrigger(kind) ? "" : `
         ${button("wrap", "repeat", "Wrap in repeat")}
-        ${button("convert-child", "flow", "Convert to subflow")}<div>${button("duplicate", "copy", "Duplicate")}${button("move", "move", "Move")}</div>
+        <div>${button("make-component", "box", "Make component")}${button("select-range", "blocks", "Select range")}</div>${button("convert-child", "flow", "Convert to subflow")}<div>${button("duplicate", "copy", "Duplicate")}${button("move", "move", "Move")}</div>
         ${button("delete", "delete", "Delete block", "danger")}`}
     </div>`
 }

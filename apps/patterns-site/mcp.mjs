@@ -4,7 +4,10 @@
 import { exportTypeScript, flowManifest, installPrompt } from "./site/codegen.mjs"
 import { projectEval } from "./site/project-evals.mjs"
 import { matchesTask } from "./site/search.mjs"
+import { expandStandard, listComponents, matches, standardLibrary } from "./site/component-ops.mjs"
+import { componentReadTools, componentSessionTools } from "./site/component-tools.mjs"
 import { catalog } from "./catalog-data.mjs"
+import { pinProperties, settingProperties } from "./site/control-ops.mjs"
 import { readDraft, types, isTrigger } from "./site/flow.mjs"
 import { patternFlow } from "./site/patterns.mjs"
 import {
@@ -69,6 +72,7 @@ const POSITION_PROPS = {
 }
 
 const HEADLESS_TOOLS = [
+  ...componentReadTools,
   {
     name: "project_eval",
     description: "Prepare a native Smithers eval in a trusted local project or inspect supplied results. Call empty for discovery, then provide the eval list JSON (names only) and selected suite for a local command. Verify locally and run only with permission. Supply the saved run or compare JSON to see cases and verdict. Only send data approved for sharing. Never executes code or writes baselines.",
@@ -224,6 +228,7 @@ const CREATE_SESSION_TOOL = {
 }
 
 const SESSION_TOOLS = [
+  ...componentSessionTools(POSITION_PROPS),
   {
     name: "guide_workflow",
     description: "Start the guided creator in the live browser with the person's request. Include relevant, shareable local skill or project drafts if available. Inspect ui.creator in get_studio_state for progress. When a draft is built, edit it with ordinary block tools and review each revision with review_draft.",
@@ -318,8 +323,9 @@ const SESSION_TOOLS = [
         name: { type: "string", description: "Block title." },
         text: { type: "string", description: "Instructions, condition, stop criterion, approval request, or output format." },
         role: { type: "string", description: "Agent role (for agent) or tool name (for tool)." },
-        threshold: { type: "string", description: "Passing score from 0 to 100 (eval)." },
-        limit: { type: "string", description: "Maximum iterations 1..20 (for repeat)." },
+        threshold: { type: "string", description: "Passing score from 0 to 100 (eval, suite) or target score (optimizer)." },
+        limit: { type: "string", description: "Repeat passes 1..20, map items, retry attempts, or debate and optimizer rounds." },
+        ...settingProperties,
         labels: { type: "array", items: { type: "string" }, description: "2 to 6 custom lane labels (for branch, parallel, fanout or gather)." },
         lists: { type: "array", items: { type: "array", items: { type: "object" } }, description: "Optional nested step arrays matching the block's lanes." },
         ...POSITION_PROPS
@@ -353,8 +359,9 @@ const SESSION_TOOLS = [
         name: { type: "string" },
         text: { type: "string" },
         role: { type: "string" },
-        threshold: { type: "string", description: "Passing score from 0 to 100 (eval)." },
+        threshold: { type: "string", description: "Passing score from 0 to 100 (eval, suite) or target score (optimizer)." },
         limit: { type: "string" },
+        ...settingProperties,
         time: { type: "string" },
         days: { type: "string" },
         event: { type: "string", enum: ["opened", "synchronize", "reopened", "closed"] },
@@ -430,7 +437,55 @@ const SESSION_TOOLS = [
       properties: {
         sourceNodeIndex: { type: "integer", minimum: 0, description: "Upstream block index (0 = trigger {{input}})." },
         targetNodeIndex: { type: "integer", minimum: 1, description: "Downstream block index that receives the reference." },
-        position: { type: "string", enum: ["append", "prepend", "replace"], description: "Where to insert the {{key}} reference in target.text (default 'append')." }
+        position: { type: "string", enum: ["append", "prepend", "replace"], description: "Where to insert the {{key}} reference in target.text (default 'append')." },
+        ...pinProperties
+      },
+      additionalProperties: false
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false }
+  },
+  {
+    name: "propose_changes",
+    description: "Preview a group of edits on the live canvas without changing the flow. The person accepts, revises or rejects the whole group. Later changes index into the result of earlier ones. Read ui.agent.proposal in get_studio_state for the decision. Never runs the workflow.",
+    inputSchema: {
+      type: "object",
+      required: ["summary", "changes"],
+      properties: {
+        summary: { type: "string", minLength: 1, maxLength: 160, description: "Short public reason, e.g. 'Add a security pass before the branch'." },
+        changes: {
+          type: "array", minItems: 1, maxItems: 20,
+          items: {
+            type: "object", required: ["tool"], additionalProperties: false,
+            properties: {
+              tool: { type: "string", enum: ["rename_workflow", "set_trigger", "add_block", "insert_pattern", "update_block", "move_block", "duplicate_block", "delete_block", "manage_lanes", "connect_output"] },
+              arguments: { type: "object", description: "Arguments of that tool." }
+            }
+          }
+        }
+      },
+      additionalProperties: false
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false }
+  },
+  {
+    name: "inspect_workflow",
+    description: "Switch the canvas between build, debug, compare and cache, and drive the debugger. Debug: set breakpoints, then run with ui_control run_workflow; pause, resume or step a run you started; seek a finished run; pin a step's output; rerun from a step, reusing earlier results; fork the run's version. Compare: read metrics and choose versions. review_promotion opens the review; only the person can promote. Cache: show_evidence draws a build report or run log you collected, then point_at_evidence explains one step. Runs started by the person and files they import stay private.",
+    inputSchema: {
+      type: "object",
+      required: ["action"],
+      properties: {
+        action: { type: "string", enum: ["state", "set_mode", "breakpoint", "clear_breakpoints", "inspect", "pause", "resume", "step", "seek", "pin", "unpin", "rerun", "fork_run", "set_baseline", "set_candidate", "review_promotion", "show_evidence", "point_at_evidence"] },
+        mode: { type: "string", enum: ["build", "debug", "compare", "cache"], description: "For set_mode." },
+        nodeIndex: { type: "integer", minimum: 0, description: "For breakpoint, inspect, pin, unpin and rerun: block index from get_studio_state." },
+        enabled: { type: "boolean", description: "For breakpoint: false removes it (default true)." },
+        position: { type: "integer", minimum: 0, description: "For seek: number of events shown." },
+        revision: { type: "string", description: "For set_baseline and set_candidate: a revision from compare.versions." },
+        evidence: { type: "string", maxLength: 256000, description: "For show_evidence: JSON or JSONL text from smthrs test --json, smthrs runs logs --format jsonl, or cache-inspect.mjs. The person sees it marked as yours. Up to 256 KB with graph." },
+        graph: { type: "string", maxLength: 256000, description: "For show_evidence: optional smthrs graph --json text covering every target in the evidence." },
+        title: { type: "string", minLength: 1, maxLength: 60, description: "For show_evidence: short name the person sees, such as Warm build." },
+        evidenceId: { type: "string", description: "For point_at_evidence: an evidenceId from show_evidence (default: the latest)." },
+        stepId: { type: ["string", "null"], description: "For point_at_evidence: a target or step ID from that evidence, or null to stop pointing." },
+        message: { type: "string", maxLength: 120, description: "For point_at_evidence: short explanation shown beside the step." }
       },
       additionalProperties: false
     },
@@ -468,6 +523,8 @@ const SESSION_TOOLS = [
           description: "UI action to perform."
         },
         nodeIndex: { type: ["integer", "null"], description: "For point_at or select_block: block index (0..N) or null to deselect." },
+        blockIds: { type: "array", minItems: 1, maxItems: 20, items: { type: "string" }, description: "For point_at: outline these blocks by blockId from get_studio_state or ui.agent.request. IDs survive edits in this tab." },
+        sourceNodeIndex: { type: "integer", minimum: 0, description: "For point_at with nodeIndex: also trace the route from this block's output." },
         variantName: { type: "string", minLength: 1, maxLength: 80, description: "Required for save_variant to fork a named local copy. Optional for save_current to update or name the current variant. Built-ins are never overwritten." },
         variantId: { type: "string", description: "For open_variant: an ID from ui.variants.items in the current workflow family." },
         mode: { type: "string", enum: ["in", "out", "reset", "fit", "set"], description: "For zoom." },
@@ -565,7 +622,7 @@ export function negotiateVersion(requested) {
 
 function instructions(hasSession) {
   if (hasSession) {
-    return "Shared canvas. Inspect get_studio_state. Explain with point_at. Show recommendations in the guide. Respect takeover and approvals. If ui.creator is open, call guide_workflow for the requested draft. Follow ui.creator with get_studio_state, review the built graph with review_draft after each edit and use present_decision only for real alternatives. Never take a timed choice as authorization."
+    return "Shared canvas. Inspect get_studio_state. Explain with point_at. Act on places the person pointed at in ui.agent.request. Preview edits for review with propose_changes.Show recommendations in the guide. Respect takeover and approvals. If ui.creator is open, call guide_workflow for the requested draft. Follow ui.creator with get_studio_state, review the built graph with review_draft after each edit and use present_decision only for real alternatives. Never take a timed choice as authorization."
   }
   return "Smithers Flows MCP server. " +
     `Browse the ${allCards.length}-pattern catalog (list_patterns, get_pattern), author and validate workflows (author_flow for JavaScript, create_workflow, validate_workflow), ` +
@@ -643,6 +700,12 @@ async function callTool(name, rawArgs, deps) {
     const catalogAnswer = handleCatalogTool(name, args)
     if (catalogAnswer !== undefined) return okResult(catalogAnswer)
 
+    if (name === "list_components") {
+      const state = deps.hasSession ? await deps.callSession("get_studio_state", { peek: true }) : null
+      const components = state?.ui?.components ?? listComponents(standardLibrary)
+      return okResult({ components: args.query ? components.filter(item => matches(item, String(args.query))) : components })
+    }
+
     if (name === "project_eval") {
       if (Object.keys(args).some(key => !["artifact", "suite", "showInStudio"].includes(key)) ||
           (args.showInStudio !== undefined && typeof args.showInStudio !== "boolean")) {
@@ -701,14 +764,14 @@ async function callTool(name, rawArgs, deps) {
     if (name === "validate_workflow") {
       if (args.flow !== undefined) {
         const flow = normalizeFlow(args.flow)
-        return okResult(validateWorkflow(flow))
+        return okResult(validateWorkflow(expandStandard(flow)))
       }
       if (!deps.hasSession) {
         return errResult("missing_flow", "Provide a flow argument in headless mode, or connect to a live studio session.")
       }
       // Derived answers do not show the agent the flow, so they are not reads.
       const state = await deps.callSession("get_studio_state", { peek: true })
-      return okResult(validateWorkflow(state.flow))
+      return okResult(validateWorkflow(state.ui?.expanded ?? expandStandard(state.flow)))
     }
 
     if (name === "export_skill") {
@@ -720,13 +783,13 @@ async function callTool(name, rawArgs, deps) {
       }
       if (args.flow !== undefined) {
         const flow = normalizeFlow(args.flow)
-        return okResult(render(flow))
+        return okResult(render(expandStandard(flow)))
       }
       if (!deps.hasSession) {
         return errResult("missing_flow", "Provide a flow argument in headless mode, or connect to a live studio session.")
       }
       const state = await deps.callSession("get_studio_state", { peek: true })
-      return okResult(render(state.flow))
+      return okResult(render(state.ui?.expanded ?? expandStandard(state.flow)))
     }
 
     if (SESSION_ONLY_TOOL_NAMES.has(name)) {
@@ -782,7 +845,7 @@ async function readResource(uri, deps) {
       return { contents: [{ uri, mimeType: "application/json", text: JSON.stringify(state.flow, null, 2) }] }
     }
     if (uri === "patterns://session/skill") {
-      const skill = exportWorkflowSkill(state.flow)
+      const skill = exportWorkflowSkill(state.ui?.expanded ?? expandStandard(state.flow))
       return { contents: [{ uri, mimeType: "text/markdown", text: skill.markdown }] }
     }
   }

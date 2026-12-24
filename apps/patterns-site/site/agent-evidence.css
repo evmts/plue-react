@@ -1,0 +1,17 @@
+/* The agent's marks in the cache graph. The ring and arrow come from agent.css. */
+.evidence-layer { position: absolute; inset: 0 auto auto 0; pointer-events: none; z-index: 2 }
+.evidence-layer > * { position: absolute }
+.evidence-layer .agent-ring { outline-offset: 4px; border-radius: 10px }
+.evidence-layer .agent-pointer { scale: 1 }
+.cache-graph .evidence-layer svg { inset: auto 0 0 auto; fill: var(--agent); stroke: var(--agent-paper); stroke-width: 1.3 }
+.evidence-layer p {
+  width: max-content; max-width: 224px; margin: 0; padding: 7px 10px; border-radius: 9px; overflow-wrap: anywhere;
+  border: 1.5px solid var(--agent); background: var(--agent-paper); color: var(--ink); font: 520 12.5px/1.4 Geist, system-ui;
+}
+.evidence-layer i { scroll-margin: 12px 12px 110px }
+/* Room to scroll the explanation clear of the agent bar. */
+#mode-view:has(.evidence-layer) { padding-bottom: 120px }
+/* The library belongs to Build. studio.css shows this button on narrow screens. */
+body[data-workspace]:not([data-workspace=build]) .tools .narrow { display: none !important }
+.evidence-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+.from-agent { padding: 3px 9px; border-radius: 7px; border: 1.5px solid var(--agent); color: var(--agent); font-size: 12.5px; font-weight: 580 }

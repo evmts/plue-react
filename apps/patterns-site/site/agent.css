@@ -1,0 +1,109 @@
+/* Agent guidance never consumes the person's selection ring or the run badge. */
+:root { --agent: light-dark(#0b7a5c, #4fd0a4); --agent-paper: light-dark(#fffefa, #17211c); --agent-gone: light-dark(#a83f35, #ff9d8f) }
+#agent-activity:not([hidden]) {
+  display: flex; align-items: center; gap: 6px; position: absolute; z-index: 4;
+  bottom: 62px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px);
+  width: max-content; padding: 5px 6px 5px 12px; border-radius: 12px;
+  background: #183c40; color: #fff; font-size: 13px; cursor: default;
+}
+/* Stay clear of the selection bar and the debug timeline. */
+#canvas:has(> #component-selection:not([hidden])) { --agent-clear: 64px }
+body[data-workspace=debug] #canvas { --agent-clear: calc(var(--timeline, 110px) + 16px) }
+#canvas #agent-activity { bottom: calc(62px + var(--agent-clear, 0px)) }
+#canvas #agent-jump[data-side=down] { bottom: calc(108px + var(--agent-clear, 0px)) }
+#agent-activity span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; margin-right: 4px }
+#agent-activity button { flex: none; background: #e5fff5; color: #104239; border-radius: 8px; padding: 6px 9px }
+#agent-activity [data-follow] { background: transparent; color: #d7f3e8; box-shadow: inset 0 0 0 1px #ffffff45 }
+#agent-activity [data-follow][aria-pressed=true] { background: #2f8a6c; color: #fff; box-shadow: none }
+
+#agent-layer { position: absolute; inset: 0 auto auto 0; pointer-events: none; z-index: 2; --agent-size: 1 }
+#agent-layer > * { position: absolute }
+.agent-ring, .agent-change, .agent-asked { border-radius: 14px; outline: 2px solid var(--agent); outline-offset: 7px }
+.agent-asked { outline-style: dashed }
+.agent-change.pending { outline-style: dashed }
+.agent-change.removed { outline-color: var(--agent-gone); background: color-mix(in srgb, var(--paper) 55%, transparent) }
+.agent-pointer { left: 0; top: 0; scale: var(--agent-size); transform-origin: 0 0 }
+.agent-pointer svg { position: absolute; right: 0; bottom: 0; fill: var(--agent); stroke: var(--agent-paper); stroke-width: 1.3; stroke-linejoin: round; overflow: visible }
+.agent-pointer b {
+  position: absolute; left: 0; bottom: 14px; padding: 0 7px; border-radius: 6px;
+  background: var(--agent); color: light-dark(#fff, #0c1f18); font: 600 12px/20px Geist, system-ui;
+}
+.agent-badge {
+  display: inline-flex; align-items: center; gap: 4px; padding: 0 7px 0 2px; border-radius: 10px; white-space: nowrap;
+  background: var(--agent-paper); color: var(--agent); border: 1.5px solid currentColor; font: 600 11.5px/18px Geist, system-ui;
+  scale: var(--agent-size); translate: -100% -100%; transform-origin: 100% 100%;
+}
+.agent-badge.gap { translate: 0 0; transform-origin: 0 0 }
+.agent-badge.removed { color: var(--agent-gone) }
+.agent-badge b, .agent-ghost b, #agent-card li b {
+  min-width: 16px; padding: 0 4px; border-radius: 8px; text-align: center; background: var(--agent); color: var(--agent-paper); font: 650 11px/16px Geist, system-ui;
+}
+.agent-badge.removed b, #agent-card li b.removed { background: var(--agent-gone) }
+.agent-badge i { font-style: normal }
+.far .agent-badge span { display: none }
+.agent-ghost {
+  display: flex; align-items: center; gap: 7px; max-width: 250px; height: 38px; padding: 0 12px 0 8px; translate: -50% -50%;
+  border: 1.8px dashed var(--agent); border-radius: 11px; background: var(--agent-paper); color: var(--agent); font: 600 13px/1 Geist, system-ui; white-space: nowrap;
+}
+.agent-ghost span { overflow: hidden; text-overflow: ellipsis; line-height: 1.4 }
+.agent-ghost svg { flex: none }
+.agent-route { left: 0; top: 0; overflow: visible; fill: none; stroke: var(--agent); stroke-width: 2.4; stroke-dasharray: 7 5 }
+.agent-route circle { stroke-dasharray: none; fill: var(--agent-paper) }
+.agent-leaving { display: flex; align-items: center; gap: 13px; isolation: isolate; height: 82px; padding: 0 13px 0 17px; font-weight: 520 }
+
+#agent-jump:not([hidden]) { position: absolute; z-index: 4; height: 34px; color: var(--agent); border-color: currentColor }
+#agent-jump::before { content: "↓" }
+#agent-jump[data-side=up]::before { content: "↑" }
+#agent-jump[data-side=left]::before { content: "←" }
+#agent-jump[data-side=right]::before { content: "→" }
+#agent-jump:is([data-side=up], [data-side=down]) { left: 50%; transform: translateX(-50%) }
+#agent-jump[data-side=up] { top: 68px }
+#agent-jump[data-side=down] { bottom: 108px }
+#agent-jump:is([data-side=left], [data-side=right]) { top: 50%; transform: translateY(-50%) }
+#agent-jump[data-side=left] { left: 12px }
+#agent-jump[data-side=right] { right: 12px }
+
+#agent-point { margin-right: 3px; border-right: 1px solid var(--line); border-radius: 6px 0 0 6px }
+/* agent-ask.mjs adds the More command at this same breakpoint. */
+@media (max-width: 360px), (max-height: 360px) {
+  .zoom #agent-point { display: none }
+}
+#agent-point[aria-pressed=true] { background: var(--agent); color: var(--agent-paper) }
+#canvas.pointing, #canvas.pointing :is(.node, .slot, .port, .loop-return, .fork-join) { cursor: crosshair }
+#canvas.pointing #world :is(.node, .slot, .port):hover { outline: 2px dashed var(--agent); outline-offset: 7px }
+
+#agent-card:not([hidden]) {
+  position: absolute; z-index: 5; left: 21px; bottom: 108px; width: 300px; max-width: calc(100% - 24px); max-height: calc(100% - 180px); overflow: auto;
+  display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
+  box-shadow: 0 8px 26px #0002; cursor: default; touch-action: pan-y; overflow-wrap: anywhere;
+}
+#agent-card[data-corner~=top]:not([hidden]) { top: var(--card-top); bottom: auto }
+#agent-card[data-corner~=right]:not([hidden]) { left: auto; right: 21px }
+#agent-card > strong { font-size: 14px; line-height: 1.35 }
+#agent-card > div { display: grid; gap: 10px }
+#agent-card textarea { width: 100%; height: 60px; min-height: 44px; padding: 9px 10px; resize: vertical; border: 1px solid var(--line); border-radius: 8px; background: var(--field); font-size: 13px }
+#agent-card ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px }
+#agent-card li button { display: flex; gap: 8px; width: 100%; padding: 6px; justify-content: start; align-items: baseline; white-space: normal; text-align: left; font-size: 13px }
+#agent-card li > span { padding: 6px; font-size: 13px }
+#agent-card li p { padding: 0 6px 6px 32px; font-size: 12.5px; line-height: 1.45 }
+#agent-card li p span { color: var(--muted) }
+#agent-card del { color: var(--agent-gone) }
+#agent-card ins { color: var(--agent); text-decoration: none }
+#agent-card .foot { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; border: 0 }
+#agent-card .foot .btn { height: 34px }
+#agent-card p { font-size: 13px }
+#agent-card [role=alert] { color: var(--agent-gone) }
+.agent-chips { display: flex; flex-wrap: wrap; gap: 6px }
+.agent-chips > span { display: inline-flex; max-width: 100%; border: 1px solid var(--agent); border-radius: 8px; color: var(--agent) }
+.agent-chips button { min-width: 28px; min-height: 28px; padding: 0 8px; font-size: 12.5px }
+.agent-chips button:first-child { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.agent-chips button:last-child { padding: 0 6px }
+
+@media (max-width: 600px) {
+  #agent-card[data-corner]:not([hidden]) { left: 12px; right: 12px; width: auto; max-height: 46% }
+  #agent-card .foot .btn, .agent-chips button { min-height: 44px }
+}
+@media (max-height: 500px) {
+  #agent-card:not([hidden]) { bottom: 58px; max-height: calc(100% - 70px) }
+}
+body:has(#playback[open]) :is(#agent-card, #agent-jump, .agent-badge, .agent-change, .agent-ghost) { display: none }

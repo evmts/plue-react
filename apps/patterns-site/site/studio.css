@@ -1,4 +1,9 @@
 @import "./onboarding.css";
+@import "./modes.css";
+@import "./component.css";
+@import "./agent.css";
+@import "./agent-evidence.css";
+@import "./blocks.css";
 @font-face { font-family: Geist; src: url("./fonts/Geist.woff2"); font-weight: 100 900; font-display: swap }
 :root {
   color-scheme: light;
@@ -862,21 +867,6 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
 .connect summary { cursor: pointer; color: var(--accent); font-weight: 550; font-size: 13px; padding-block: 4px }
 .connect pre { max-height: 32dvh; margin-bottom: 0 }
 .connect .foot { border-top: 1px solid var(--line); padding-top: 16px; justify-content: space-between }
-
-/* Agent guidance never consumes the user's selection ring or the run badge. */
-#agent-activity:not([hidden]) {
-  display: flex; align-items: center; gap: 10px; position: absolute; z-index: 4;
-  bottom: 62px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px);
-  width: max-content; padding: 5px 6px 5px 12px; border-radius: 12px;
-  background: #183c40; color: #fff; font-size: 13px; cursor: default;
-}
-#agent-activity span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
-#agent-activity button { flex: none; background: #e5fff5; color: #104239; border-radius: 8px; padding: 6px 9px }
-#world .node.agent-target { box-shadow: 0 0 0 3px #099983, 0 0 22px #0db49f80 }
-#world .node.agent-target::before {
-  content: "Agent"; position: absolute; left: 6px; top: -17px; border-radius: 6px;
-  background: #09695f; color: white; font: 600 12px/20px system-ui; padding: 0 7px;
-}
 
 /* Keep the canvas mounted at the same size behind the source editor. */
 #source { position: absolute; inset: 0; z-index: 3; background: var(--surface); display: flex; flex-direction: column; padding: 0 clamp(10px, 3vw, 52px) 18px }

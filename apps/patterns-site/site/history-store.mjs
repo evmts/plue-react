@@ -30,17 +30,19 @@ function serialize(family, fn) {
 }
 
 export function beginHistory(flow, { family, variant }, mode, capture, secrets, notify, inputs = {}) {
+  const runId = crypto.randomUUID()
   let recorder
   try {
-    recorder = startRecord(flow, { runId: crypto.randomUUID(), flowId: family,
+    recorder = startRecord(flow, { runId, flowId: family,
       mode, capture, secrets, now: Date.now })
   } catch {
     notify("History unavailable for this run.")
-    return { event() {}, finish() {} }
+    return { runId, event() {}, finish() {} }
   }
   const timings = new Map()
   const nodes = [flow.trigger, ...walk(flow.steps)]
   return {
+    runId,
     event(step, status, text, provenance) {
       const now = Date.now()
       const first = timings.get(step)?.first ?? now
@@ -53,13 +55,14 @@ export function beginHistory(flow, { family, variant }, mode, capture, secrets, 
       }
       recorder.observe({ step, status, text, provenance })
     },
-    finish(status) {
+    // `evidence` holds what the trace measured: version, timeline, usage and scores.
+    finish(status, evidence = {}) {
       const record = recorder.finish({ status })
       const elapsed = nodes.map(node => {
         const timing = timings.get(node)
         return timing?.active ? timing.last - timing.first : null
       })
-      serialize(family, () => storage.saveRun({ ...record, elapsed, variant: scrub(variant, secrets) }))
+      serialize(family, () => storage.saveRun({ ...record, ...evidence, elapsed, variant: scrub(variant, secrets) }))
         .catch(() => notify("Could not save this run to history."))
     }
   }

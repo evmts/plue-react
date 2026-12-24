@@ -1,3 +1,5 @@
+import { controlFields, controlTypes } from "./controls.mjs"
+
 // A draft is an outline of one Markdown prompt flow. Its nested lists are
 // the editable steps in SKILL.md, never a separate executor or run graph.
 export const types = {
@@ -14,6 +16,7 @@ export const types = {
   repeat: { label: "Repeat", group: "Logic", color: "blue", field: "Stop when", text: "All checks pass.", limit: "3", lanes: ["Do"] },
   fanout: { label: "Fan out / fan in", group: "Patterns", color: "teal", field: "Fan in", text: "Merge the results in path order. Keep the evidence and flag any conflicts.", lanes: ["A", "B"], join: "Fan in" },
   gather: { label: "Gather & synthesize", group: "Patterns", color: "indigo", field: "Synthesis", text: "Synthesize the findings into one answer. Cite each source and explain disagreements.", lanes: ["Source A", "Source B"], join: "Synthesize" },
+  ...controlTypes,
   output: { label: "Output", group: "Results", color: "green", field: "Output format", text: "Return a concise summary with supporting evidence." }
 }
 
@@ -25,19 +28,34 @@ export const formats = {
 }
 
 export const isFork = kind => kind === "parallel" || Boolean(types[kind]?.join)
+// Blocks whose paths a person can add, rename and remove.
+export const hasPaths = kind => kind === "branch" || kind === "race" || isFork(kind)
 export const lanes = step => step.labels ?? types[step.kind].lanes ?? []
 export const isTrigger = kind => types[kind].group === "Triggers"
 
 export function block(kind, name = types[kind].label, fields = {}) {
   const { text, role, time, days, event, limit, threshold, lanes = [] } = types[kind]
-  return { kind, name, text, role, time, days, event, limit, ...(threshold ? { threshold } : {}), lists: lanes.map(() => []), ...fields }
+  return { kind, name, text, role, time, days, event, limit, ...(threshold ? { threshold } : {}), ...controlFields(kind), lists: lanes.map(() => []), ...fields }
+}
+
+const presets = {
+  map: [[["agent", "Process item", "Complete the task for this one item."]]],
+  race: [[["agent", "Fast answer", "Answer directly from the supplied input."]], [["agent", "Careful answer", "Check the supplied input, then answer."]]],
+  quorum: ["First", "Second", "Third"].map(name => [["agent", name + " reviewer", "Review the input independently. State your conclusion and evidence."]]),
+  retry: [[["tool", "Fetch data", "Fetch the requested data and return it."]]],
+  timeout: [[["agent", "Full analysis", "Analyze the input in depth."]], [["output", "Short answer", "Return a brief answer from the supplied input."]]],
+  catch: [[["tool", "Run task", "Complete the task and return its result."]], [["agent", "Recover", "Read the error. Explain what failed and give the safest next step."]]],
+  debate: [[["agent", "Argue for", "Make the strongest case for the proposal. Answer the latest objection."]], [["agent", "Argue against", "Make the strongest case against the proposal. Answer the latest point."]]],
+  optimizer: [[["agent", "Propose", "Improve the previous candidate using its feedback. Return only the new candidate."]], [["suite", "Score", "Check the candidate against {{input}}."]]]
 }
 
 // Library presets start with editable work on every path. The data model
 // also accepts empty paths while a user is building a flow.
 export function libraryBlock(kind) {
   const step = block(kind)
-  if (!types[kind].join) return step
+  const preset = presets[kind]
+  if (preset) step.lists = preset.map(items => items.map(([kind, name, text]) => block(kind, name, { text })))
+  if (preset || !types[kind].join) return step
   const gather = kind === "gather"
   step.name = gather ? "Gather" : "Fan out"
   const paths = gather ? [

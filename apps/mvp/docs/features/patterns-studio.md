@@ -81,6 +81,53 @@ replaced draft during the current session.
 with the link can read it. Keep credentials and private material out of
 shared flows. Opening a link preserves the local draft until an edit.
 
+## Reuse a component
+
+Choose **Code Review** from **Smithers** in the block library. Connect the
+change to review, adjust the reviewers and passing score, and choose when to
+ask for human approval. Add a check to the checks slot. Connect the findings
+to a summary or the verdict to a decision. Editing one instance leaves other
+reviews unchanged. **Research brief** and **Release check** use the same
+mechanism.
+
+Start with **New component**, or select one step and Shift-click another
+on the same path. Choose **Make component** or press Command-G (Control-G
+on Windows and Linux). Choose **Subflow** for the original subflow editor.
+Give inputs and outputs names and types. Expose
+settings for values that can vary between uses. Add a slot where a caller can
+supply steps. Save a version to **Mine**. Fork a Smithers component to keep
+your own definition. Existing instances keep their version.
+
+With a connected agent, use `list_components`, `insert_component`,
+`configure_component` and `connect_component`. Use `create_component` to
+save a definition or selection and `fork_component` to copy an instance into
+your library. Run and export expand the component into its underlying steps.
+
+## Choose what runs
+
+Use **Map** to apply a body to each item with a concurrency limit. **Race**
+keeps the first success. **Quorum** waits for the number of successes you
+choose. Put retries around the steps that can safely repeat. For a slow call
+use **Timeout** with a fallback path. Use **Try / catch** to handle failure.
+**Debate** gives opposing views to a referee. **Optimizer** alternates a
+proposal with a score and keeps the best result.
+
+Use **Memory** to save or read a named value in a namespace. In the
+browser, keep it for this tab, 7 days, 30 days or until you clear it.
+Dry runs do not save values. A host without a store keeps values only
+for the current run.
+
+An **Eval suite** combines checks on a result. Choose a rubric, unit test
+results, schema, exact match, registered scorer, token budget, latency or
+regression threshold. Pick required checks or a weighted score. A missing
+measurement is unavailable. A check on test results needs the test output
+from a previous step.
+
+Use the zoom menu for an overview at 25% or 50%. At 150% or 200% you
+can edit settings directly on the block. Choose the score or verdict
+output of an evaluation to see compatible conditions. A score can set
+a numeric threshold. A verdict can branch on pass or fail or end a loop.
+
 ## Dreaming
 
 Open **Patterns → Dreaming** to review what an agent should remember between sessions. The draft defaults to 02:00 UTC daily. Opening it leaves scheduling off.
@@ -92,6 +139,18 @@ Use **Dry run** with fictional excerpts first. For live use, bind **Read project
 ## Guide, take over and save a variant
 
 The connected agent can point to a block without moving your selection. The label shows which step it means. **Take over** pauses agent control while you edit. **Resume agent** hands it back. Disconnect to revoke access. If both sides edited during a disconnect, choose which draft to use and recover the other with Undo.
+
+Choose **Point** near the zoom controls to mark a block, an output or an insertion
+point. Add a note and choose **Ask**. A connected agent can read the request
+in `ui.agent.request`. Selecting a target alone sends no request. Use **Follow**
+to move the view with the agent or **Jump to agent** to see one target. You
+can keep working while the agent explains a step.
+
+Ask the agent to preview a group of edits with `propose_changes`. Select a
+change to locate it. **Revise** returns a note, **Reject** keeps your draft,
+and **Accept** applies the group in one undoable edit. If you edit the draft
+first, ask for a fresh proposal. Accepting an edit never runs the workflow.
+Direct editing commands still apply immediately.
 
 An edit to a built-in makes a personal copy in this browser. Open **Templates** to name it. **Save current** updates your version. **Fork new variant** starts another from your draft changes and keeps the previous save. Reopen saved variants from the list grouped by origin. Download a draft for a portable copy. Local variants do not automatically sync across devices.
 
@@ -196,6 +255,75 @@ downloads the input and recorded decisions and results, which may be sensitive.
 The trace stays separate from saved drafts and skills. Parallel paths share
 a single local inference context, so their model calls queue. A run expanding
 past 512 actions is refused before work starts.
+
+## Debug a run
+
+Switch to **Debug**. Set a breakpoint beside a block, choose **Run**, and
+start playback. **Step** advances one step. Use the timeline and iteration
+picker to inspect an earlier pass. Reading the trace makes no model call.
+A provider that omits token or cost data leaves that measurement unavailable.
+
+Pin a recorded result to test changes downstream. A pin applies to matching
+work with the same incoming data. Review the reuse plan before rerunning
+from a step. Earlier work that changed runs again. A pin is a testing choice,
+separate from Smithers' durable cache.
+
+## Compare variants
+
+Run two variants on the same inputs. In **Compare**, choose a baseline,
+candidate and recorded inputs or saved evals. Inspect changed steps and
+case regressions. Only matched cases contribute to the comparison. Scores
+from different evaluator revisions are not comparable.
+
+Review the candidate before promoting it. Promotion changes the comparison
+baseline in this browser. It can be undone and never deploys a workflow.
+A connected agent can use `inspect_workflow` to show the comparison and ask
+you to review it. The final choice stays with you.
+
+## Inspect an incremental build
+
+Use **Cache** to inspect evidence from a trusted checkout. Capture the
+dependency graph and a run of your usual targets. For example, in a small
+test repository with Smithers Build installed, run
+
+```sh
+pnpm exec smithers-build graph '//...' --format json > /tmp/graph.json
+pnpm exec smithers-build test '//...' --format json > /tmp/first.json
+pnpm exec smithers-build test '//...' --format json > /tmp/second.json
+```
+
+Import the reports and graph together. Change one input, run the same tests
+again and compare the new report. Follow the changed target to its consumers.
+A saved Smithers CI `report.json` also carries outcomes. Include the graph
+from the same revision for dependency edges. A graph alone says nothing about
+which targets actually ran.
+
+For a durable workflow, import the run journal in JSON Lines format. A cache
+read links to its producer run and event when recorded. Durable replay uses
+the run's own recorded work. A cache write, a skipped step and missing evidence
+are distinct. A fast run alone never establishes a hit.
+
+A connected agent can present its own report or journal with
+`inspect_workflow` and `show_evidence`, then use `point_at_evidence` to
+explain one target. Look for **From agent**. Importing a file yourself
+does not give the agent access to its contents.
+
+To check the current local cache, run the inspector from the Smithers
+checkout with explicit paths to the files from your project. Import the
+resulting JSON in **Cache**.
+
+```sh
+node apps/patterns-site/cache-inspect.mjs /tmp/second.json \
+  --cache /path/to/project/.flows/cache --graph /tmp/graph.json > /tmp/build-cache.json
+node apps/patterns-site/cache-inspect.mjs /tmp/run.jsonl \
+  --db /path/to/state.sqlite > /tmp/run-cache.json
+```
+
+**Local cache** reports what the inspector could verify at inspection time.
+A result may have been evicted or replaced since execution. For SQLite,
+compare the current entry with the recording identified by the original
+run and event. The inspector omits stored result bodies. Review labels and
+other project metadata before sharing the file.
 
 ## Run project evals
 

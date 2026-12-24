@@ -1,0 +1,129 @@
+/* Shapes. shapes.mjs draws every outline; these are the marks inside them. */
+.shape { overflow: visible }
+.shape-line { fill: none; stroke: var(--tone); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+.shape-line.faint { stroke: var(--stroke) }
+.shape-fill { fill: var(--tone); stroke: none; opacity: .55 }
+.shape-stack { fill: none; stroke: var(--stroke); stroke-width: 1.6; stroke-linecap: round }
+#world .shape-race { padding-right: 24px }
+#world .shape-debate { padding: 0 24px 0 28px }
+#world .shape-memory { padding-top: 14px }
+#world :is(.shape-timeout, .shape-approve) { padding-right: 46px }
+.shape-timeout > .ico, .shape-approve > .ico, .shape-race > .ico { display: none }
+.shape-quorum .lines { padding-bottom: 6px }
+.exception-wire { stroke: #ce5b1e; stroke-width: 2; stroke-dasharray: 6 5 }
+
+/* Where paths meet, each control closes in its own way. */
+.fork-join[class*=closes-] { gap: 9px }
+.fork-join.closes-race { border-radius: 12px 4px 4px 12px; border-right-width: 7px; border-right-style: double }
+.fork-join.closes-quorum, .fork-join.closes-debate { border-radius: 22px }
+.fork-join.closes-timeout { border-radius: 8px 24px 24px 8px }
+.fork-join.closes-catch { border-style: dashed solid solid }
+.fork-join.closes-optimizer { border-radius: 4px 4px 16px 16px }
+
+/* Eval suite */
+#world .shape-suite { align-items: flex-start; padding-top: 18px }
+.check-row {
+  position: absolute; height: 24px; min-width: 0; padding: 0 8px; gap: 7px; justify-content: flex-start; cursor: grab;
+  color: var(--text); font-size: 12px; font-weight: 540; border: 1px solid var(--stroke); border-radius: 7px; background: var(--surface);
+}
+#world .check-row { min-height: 24px }
+button.check-row:not(:disabled):hover { background: var(--surface); border-color: var(--tone) }
+.check-row::before { content: ""; position: absolute; inset: -3px 0 -2px } /* A drop between rows still has a position. */
+.check-row > svg { flex: none }
+.check-row > svg:last-child { margin-left: auto; opacity: .5 }
+.check-row small { margin-left: auto; font-size: 11px }
+.check-row small + svg:last-child { margin-left: 0 }
+.check-row span { overflow: hidden; text-overflow: ellipsis }
+.check-row.more { justify-content: center; border-style: dashed; cursor: pointer }
+.check-row.drop, .node.refuse, .check-row.refuse { outline: 2px solid var(--accent); outline-offset: 2px }
+.node.refuse, .check-row.refuse { outline-color: #b0483e; cursor: not-allowed }
+.trend { margin-left: auto; display: flex; align-items: center; gap: 6px; color: var(--text); font-size: 15px; font-variant-numeric: tabular-nums }
+.trend + .ico { display: none }
+.trend svg { fill: none; stroke: var(--tone); stroke-width: 1.8; stroke-linejoin: round; overflow: visible }
+.trend-mark { stroke: var(--stroke); stroke-width: 1; stroke-dasharray: 3 3 }
+
+/* Typed pins. The shape names the type without color. */
+#world .pin {
+  position: absolute; transform: translate(-50%, -50%); min-width: 20px; min-height: 20px; width: 20px; height: 20px; border-radius: 50%;
+  color: var(--tone); cursor: copy;
+}
+.pin svg { pointer-events: none; fill: var(--surface); stroke: currentColor; stroke-width: 1.7; overflow: visible }
+.pin::after { content: ""; position: absolute; inset: -4px }
+button.pin:not(:disabled):is(:hover, :focus-visible) { background: none }
+.pin:is(:hover, :focus-visible) svg { fill: currentColor }
+
+/* Semantic zoom: names first, then one fact, then inline controls. */
+[data-zoom=overview] :is(.lines small, .pin, .port, .trend svg, .score-track, .check-row :is(span, small), .check-row svg:last-child, .fork-join span, .loop-return span, .connection, .shape-line.faint, .component-pins) { display: none }
+[data-zoom=overview] .lines b { font-size: 21px }
+[data-zoom=overview] .node.small .lines b { font-size: 18px }
+[data-zoom=overview] .check-row { justify-content: center }
+[data-zoom=overview] :is(.fork-join, .loop-return) { font-size: 18px }
+[data-zoom=overview] .node:is([aria-pressed=true], [data-status]) { outline-width: 5px }
+.inline-fields { position: absolute; display: flex; gap: 6px; height: 26px }
+.inline-fields label { display: flex; align-items: center; gap: 5px; min-width: 0; flex: 1 1 0; font-size: 10.5px; white-space: nowrap; color: var(--muted) }
+.inline-fields label:has(span) { flex: 0 1 auto }
+.inline-fields :is(input, select) { height: 24px; padding: 0 5px; font-size: 11.5px; border-radius: 5px; line-height: 1 }
+.inline-fields [type=number] { width: 48px; padding-right: 1px }
+[data-zoom=detail] .node:not(.component):not([data-node="0"]) .lines { align-self: flex-start; margin-top: 17px }
+[data-zoom=detail] #world .shape-suite:is(.node) .lines { margin-top: 0 }
+[data-zoom=detail] .node:not(.component):not([data-node="0"]) .lines b { -webkit-line-clamp: 1 }
+[data-zoom=detail] #world:has(.inline-fields) .node:not(.component):not([data-node="0"]):not(.shape-approve, .tool-block) .lines > :is(small, .score-track) { visibility: hidden }
+#zoom-menu { position: relative; display: grid; place-items: center; width: 24px; height: 32px; color: var(--muted); border-radius: 6px }
+#zoom-menu:hover { background: var(--paper) }
+#zoom-menu:focus-within { outline: 2px solid var(--accent) }
+#zoom-level { position: absolute; inset: 0; height: 100%; padding: 0; border: 0; opacity: 0; cursor: pointer }
+
+/* Inspector and library */
+.field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px }
+.condition-editor { display: grid; gap: 12px }
+.checks-editor { display: grid; gap: 8px; font-size: 13px; min-width: 0 }
+.checks-editor strong { font-weight: 550 }
+.checks-editor ol { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none }
+.checks-editor li { position: relative }
+.checks-editor details { border: 1px solid var(--line); border-radius: 8px; background: var(--field) }
+.checks-editor details[open] { padding-bottom: 11px }
+.checks-editor summary { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 98px 0 11px; cursor: pointer; list-style: none }
+.checks-editor summary::-webkit-details-marker { display: none }
+.checks-editor summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px }
+.checks-editor summary svg { flex: none; color: #ad3969 }
+.checks-editor summary span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.checks-editor details label { padding: 7px 11px 0 }
+.checks-editor textarea { min-height: 60px }
+.check-tools { position: absolute; top: 4px; right: 4px; display: flex }
+#inspector .check-tools button { min-width: 28px; min-height: 28px; color: var(--muted) }
+.check-tools [data-by="-1"] svg { transform: rotate(180deg) }
+.memory-saved { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted) }
+.paths div > span { flex: 1; align-self: center; font-size: 13px }
+.check-tile {
+  justify-content: flex-start; height: 34px; padding: 0 12px; gap: 9px; font-size: 12.5px; color: var(--text); cursor: grab;
+  border: 1px dashed var(--stroke); background: var(--surface);
+}
+.check-tile:not(:disabled):hover { border-style: solid; background: var(--tint) }
+.component-scope [data-action=assign] { display: none }
+.component-readonly .pin { display: none }
+body:has(#playback[open]) .pin { display: none }
+
+@media (max-width: 850px) {
+  #inspector .check-tools button { min-width: 40px; min-height: 44px }
+  .checks-editor summary { min-height: 44px }
+  .checks-editor summary { padding-right: 130px }
+  .check-tools { top: 1px }
+  .check-tile { height: 44px }
+}
+@media (pointer: coarse) {
+  .pin::after { inset: -12px }
+}
+@media (prefers-color-scheme: dark) {
+  .exception-wire { stroke: #f0965f }
+  .shape-line, .trend svg { stroke: var(--text) }
+  .shape-line.faint { stroke: var(--stroke) }
+  .shape-fill { fill: var(--text) }
+  #world .pin, .checks-editor summary svg { color: var(--text) }
+  .node.refuse, .check-row.refuse { outline-color: #f29a90 }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pin svg { transition: transform .14s ease }
+  .pin:is(:hover, :focus-visible) svg { transform: scale(1.2) }
+  .inline-fields { animation: inline-open .14s ease-out }
+}
+@keyframes inline-open { from { opacity: 0 } }

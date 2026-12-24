@@ -18,7 +18,9 @@ after(async () => {
   await host?.close()
 })
 
-const commands = ["Generate with local AI", "Setup", "Inbox", "Project evals", "Run history", "Download flow.ts", "Switch to code mode"]
+const everywhere = ["Generate with local AI", "Setup", "Inbox", "Project evals", "Run history", "Download flow.ts", "Switch to code mode"]
+// The smallest screens hide the canvas Point button, so More carries it.
+const commandsAt = (width, height) => width <= 360 || height <= 360 ? everywhere.toSpliced(1, 0, "Point at blocks") : everywhere
 const sizes = [[1366, 768], [1024, 768], [900, 420], [844, 390], [568, 320], [390, 844], [320, 568]]
 
 async function open(t, width, height) {
@@ -54,6 +56,8 @@ async function press(page, selector) {
 
 const command = index => `#advanced .btn:nth-of-type(${index + 1})`
 
+const listed = async page => (await page.locator("#advanced .btn").allInnerTexts()).map(text => text.trim())
+
 async function reach(page, index) {
   const menu = await page.locator("#advanced").boundingBox()
   await page.mouse.move(menu.x + menu.width / 2, menu.y + menu.height / 2)
@@ -63,7 +67,7 @@ async function reach(page, index) {
     await page.mouse.wheel(0, 30)
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
   }
-  assert.fail(commands[index] + " cannot be reached with the wheel")
+  assert.fail((await listed(page))[index] + " cannot be reached with the wheel")
 }
 
 async function assertInsideCanvas(page) {
@@ -77,11 +81,11 @@ async function assertInsideCanvas(page) {
 }
 
 for (const [width, height] of sizes) test(`More reaches every command at ${width}x${height}`, async t => {
-  const page = await open(t, width, height)
+  const page = await open(t, width, height), commands = commandsAt(width, height)
   const world = () => page.locator("#world").getAttribute("style")
   await press(page, "#more")
   await assertInsideCanvas(page)
-  assert.deepEqual((await page.locator("#advanced .btn").allInnerTexts()).map(text => text.trim()), commands)
+  assert.deepEqual(await listed(page), commands)
   const camera = await world()
   for (let i = 0; i < commands.length; i++) await reach(page, i)
   assert.equal(await world(), camera, "scrolling the menu leaves the canvas still")
@@ -108,8 +112,11 @@ test("More works from the keyboard, follows a resize and dismisses", async t => 
       return menu.left >= canvas.left && menu.right <= canvas.right && menu.bottom <= canvas.bottom
     })
     await assertInsideCanvas(page)
+    assert.deepEqual(await listed(page), commandsAt(width, height))
   }
   await page.setViewportSize({ width: 568, height: 320 })
+  const commands = commandsAt(568, 320)
+  await page.locator("#advanced").getByText("Point at blocks").waitFor()
   for (let i = 0; i < commands.length; i++) {
     assert.ok(await page.locator(command(i)).evaluate(el => el === document.activeElement), commands[i] + " has focus")
     await page.waitForFunction(selector => {

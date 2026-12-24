@@ -1,6 +1,6 @@
 // Live browser-to-MCP session bridge and connection prompt for Smithers Flows.
 // The connection copy and live evals use exactly the same standing guidance.
-export const studioGuidance = "Call get_studio_state first. Paused? Read only. Otherwise explain with point_at (no change). Clarify unclear goals. Offer samples. Edit/run only on request. When ui.creator is open, use guide_workflow with my description. Check get_studio_state as the draft changes and send review_draft for each new runId and revision. Use present_decision only for genuinely viable alternatives, never to approve actions."
+export const studioGuidance = "Call get_studio_state first. Paused? Read only. Otherwise explain with point_at (no change). When I point at blocks, act on ui.agent.request. Clarify unclear goals. Offer samples. Edit/run only on request. To let me review first, use propose_changes and read ui.agent.proposal for my decision. When ui.creator is open, use guide_workflow with my description. Check get_studio_state as the draft changes and send review_draft for each new runId and revision. Use present_decision only for genuinely viable alternatives, never to approve actions."
 
 const STORAGE_KEY = "smithers.patterns.mcp.v1"
 
@@ -235,6 +235,8 @@ export function createMcpBridge(controller, onStatusChange) {
           const state = controller.getState()
           if (socket.readyState === WebSocket.OPEN) {
             socket.send(JSON.stringify({ type: "result", id: msg.id, ok: true, result, state }))
+            // Validation and export read the flow without showing the agent this state.
+            if (result?.ui && !msg.peek) controller.delivered?.()
           }
         } catch (err) {
           const state = controller.getState()

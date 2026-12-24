@@ -120,6 +120,8 @@ export function mountCreateFlow(studio, options) {
     }
     const prev = root.querySelector(".cfw-board")
     const top = root.scrollTop
+    // On a phone the page scrolls instead of the creator.
+    const pageTop = document.scrollingElement.scrollTop
     const left = prev?.scrollLeft
     const refsTop = prev?.querySelector(".cfw-ref-grid")?.scrollTop
     const timed = decision || stage === Stage.search || stage === Stage.build
@@ -169,6 +171,7 @@ export function mountCreateFlow(studio, options) {
     fit()
     if (unchanged) {
       root.scrollTop = top
+      document.scrollingElement.scrollTop = pageTop
       root.querySelector(".cfw-board").scrollLeft = left
       if (refsTop) root.querySelector(".cfw-ref-grid").scrollTop = refsTop
     }

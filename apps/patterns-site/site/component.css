@@ -1,0 +1,184 @@
+/* Library */
+#shelf-filter { display: flex; gap: 2px; margin: 8px 0; padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper) }
+#shelf-filter button { flex: 1 1 auto; font-size: 11.5px; min-height: 26px; padding: 0 5px; color: var(--muted); border: 1px solid transparent }
+#shelf-filter [aria-pressed=true] { color: var(--ink); background: var(--surface); border-color: var(--line) }
+#new-component { flex: none; height: 34px }
+.component-tile span { overflow: hidden; text-overflow: ellipsis }
+
+/* Folded frame */
+.node.component { align-items: flex-start; padding-top: 20px }
+.node.component .shape { overflow: visible }
+.component-shape { --back: color-mix(in srgb, var(--stroke) 45%, var(--surface)) }
+.component-shape .component-back { fill: var(--back); filter: none }
+.component-shape .component-fold { fill: none; filter: none }
+.node.component .lines { padding-right: 34px; gap: 1px }
+.component-facts { white-space: nowrap }
+.component-frame { position: absolute; pointer-events: none }
+button[title].component-toggle {
+  position: absolute; top: 26px; right: 12px; width: 30px; height: 30px; pointer-events: auto; color: var(--text);
+}
+button[title].component-toggle:hover { background: color-mix(in srgb, var(--stroke) 35%, transparent) }
+.component-toggle[aria-expanded=true] svg { transform: rotate(180deg) }
+.component-toggle svg { transition: transform .18s ease }
+.component-pins { position: absolute; left: 12px; right: 8px; bottom: 9px; display: flex; gap: 4px; overflow: hidden; padding: 2px }
+button[title].port.component-pin {
+  position: static; transform: none; pointer-events: auto; min-width: 0; min-height: 24px; height: 24px; padding: 0 5px; gap: 4px;
+  border-radius: 7px; border-width: 1px; font-size: 11px; font-weight: 560; background: var(--surface); flex: 0 1 auto;
+}
+.component-pin span { overflow: hidden; text-overflow: ellipsis }
+button[title].port.component-pin:hover { border-color: var(--tone) }
+.type-mark { flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round }
+.node.component.expanded .lines { padding-right: 160px }
+.node.component.expanded .component-facts { display: none }
+.node.green.component { padding-top: 20px }
+.component-frame.expanded::before {
+  content: ""; position: absolute; inset: 67px 2px 43px 9px; border-block: 1px solid var(--stroke);
+  background: color-mix(in srgb, var(--paper) 62%, transparent);
+}
+.component-in {
+  position: absolute; top: 28px; right: 50px; max-width: 120px; height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 8px;
+  border: 1px solid var(--stroke); border-radius: 7px; background: var(--surface); color: var(--text); font-size: 12px; font-weight: 560; white-space: nowrap;
+}
+.component-in span { overflow: hidden; text-overflow: ellipsis }
+.component-frame.expanded .component-pins { justify-content: flex-end; align-items: center; left: 22px; right: 12px; gap: 6px }
+.component-frame.expanded .component-pin { font-size: 12px; padding: 0 8px }
+/* An expanded component keeps its outputs when the canvas is zoomed out, or its footer is empty. */
+[data-zoom=overview] .component-frame.expanded .component-pins,
+[data-zoom=overview] .component-frame.expanded .component-pin:not(.component-readonly *) { display: flex }
+.component-pins > b { margin-right: auto; color: var(--text); font-size: 13px; font-weight: 600 }
+
+/* Expanded summary. component-summary.mjs sets every height. */
+.component-body {
+  position: absolute; top: 76px; left: 20px; right: 12px; display: grid; gap: 9px; margin: 0; padding: 0; list-style: none;
+  animation: component-open .2s ease-out;
+}
+.component-body ul { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none }
+.component-body :is(b, small) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.component-body b { color: var(--ink); font-size: 16px; font-weight: 620; letter-spacing: -.02em }
+.component-body small { font-size: 13.5px }
+.component-body .glyph { width: 28px; height: 28px; border-radius: 8px }
+.summary-row, .summary-bar, .summary-lane {
+  position: relative; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0 12px 0 9px; color: var(--text);
+  border: 1.4px solid var(--stroke); border-radius: 10px; background: var(--tint); box-shadow: 0 2px var(--stroke);
+}
+.summary-bar { border-radius: 8px; padding-left: 14px }
+.summary-row > small, .summary-bar > small { margin-left: auto }
+.summary-bar > svg { flex: none }
+.summary-row.amber { border-radius: 10px 24px 24px 10px; padding-right: 20px }
+.summary-fork { position: relative; display: grid; gap: 9px; align-content: start }
+.summary-fork.inline { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.9fr) }
+.summary-fork.inline .summary-bar { gap: 8px; padding: 0 8px 0 10px }
+.summary-fork.inline .summary-bar small { display: none }
+.summary-lane { gap: 7px; padding: 0 5px }
+.summary-lane > span:last-child { display: grid; min-width: 0; line-height: 1.2 }
+.component-body .summary-lane b { font-size: 15px }
+.component-body .summary-lane small { font-size: 13px }
+.component-body .summary-lane .glyph { width: 25px; height: 28px }
+.summary-lane.empty { background: none; border-style: dashed; box-shadow: none; padding-left: 12px }
+/* A stem joins each row to the one above it, or a path to its condition beside it. */
+.component-body > li + li::before, .summary-lane::before, ul + .summary-bar::before {
+  content: ""; position: absolute; left: 50%; top: -10px; height: 8px; border-left: 1.8px solid var(--stroke);
+}
+.inline .summary-lane::before { left: -10px; top: 50%; width: 9px; height: 0; border: 0; border-top: 1.8px solid var(--stroke) }
+.component-body > .inline::before { left: 16.5% }
+.summary-checks { display: flex; gap: 4px; min-width: 0; overflow: hidden }
+.summary-checks i {
+  font-style: normal; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 1px 7px;
+  border: 1px solid var(--stroke); border-radius: 6px; background: var(--surface);
+}
+@keyframes component-open { from { opacity: 0 } }
+@media (prefers-reduced-motion: reduce) {
+  .component-body { animation: none }
+  .component-toggle svg { transition: none }
+}
+.component-slot .shape { stroke-dasharray: 6 5; fill: var(--surface) }
+.node.component-selected { outline: 2px dashed var(--accent); outline-offset: 4px }
+
+/* Selection and breadcrumb bars */
+#component-selection, #component-bar {
+  position: absolute; z-index: 3; display: flex; align-items: center; gap: 8px; cursor: default; padding: 7px 8px 7px 14px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 11px; box-shadow: 0 5px 20px #12241818; font-size: 13px;
+}
+#component-selection { left: 50%; bottom: 66px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px) }
+#component-bar { top: 14px; left: 21px; right: 21px; flex-wrap: wrap }
+#component-bar nav { display: flex; align-items: center; gap: 7px; min-width: 0; margin-right: auto }
+#component-bar nav button { color: var(--accent); min-width: 0; padding: 0 6px }
+#component-bar nav button span { overflow: hidden; text-overflow: ellipsis; max-width: 200px }
+#component-bar nav strong { white-space: nowrap }
+#component-bar [role=alert] { color: #b0483e; font-weight: 550; overflow-wrap: anywhere }
+#component-bar [role=alert]:empty { display: none }
+#component-bar .btn, #component-selection .btn { height: 34px }
+.component-scope :is(.tools, #new-component, #top .btn, .filename button, #count) { display: none }
+.component-scope #world ~ .setup-live.setup-live { display: none }
+.component-scope #canvas { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent) }
+.component-scope [data-action=convert-child], .component-scope [data-action=make-component], .component-scope [data-action=select-range],
+.component-scope [data-action=assign], .component-scope [data-action=ask-agent], .component-scope [data-action=step-history] { display: none }
+.component-readonly :is(.slot, .port, .empty-step) { display: none }
+.component-interface-button { display: none }
+
+/* Inspector */
+.component-panel { display: grid; gap: 18px; min-width: 0 }
+.component-panel p { font-size: 13px }
+.component-label { display: flex; gap: 10px; align-items: center; font-weight: 600; color: var(--text); border-block: 1px solid var(--line); padding: 14px 0 }
+.component-label .glyph { width: 36px; height: 36px }
+.component-label > span:last-child { display: grid; min-width: 0; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere }
+.component-label small { font-size: 12.5px; font-weight: 460 }
+/* Its own settings configure a component, so the tool label, tool setup and a second version line are noise. */
+.component-label ~ :is(.type-label, [data-action=assign]), .component-source:not(:has(button)) { display: none }
+.component-source { color: var(--muted); display: flex; align-items: center; justify-content: space-between }
+.component-source button { color: var(--accent); padding: 3px 7px }
+.component-heading { display: flex; align-items: center; min-height: 28px; gap: 2px; font-size: 13px }
+.component-heading strong { font-weight: 570; margin-right: auto }
+.component-heading button, .component-item summary button, .component-row button { min-width: 28px; min-height: 28px; color: var(--muted); flex: none }
+.component-group { display: grid; gap: 7px; min-width: 0 }
+.component-field { display: grid; gap: 4px }
+.component-field [aria-invalid=true] { border-color: #b0483e }
+.component-toggle-field { display: flex; align-items: center; justify-content: space-between }
+.component-toggle-field input { width: 18px; height: 18px; accent-color: var(--accent) }
+.component-item { border: 1px solid var(--line); border-radius: 8px; background: var(--field) }
+.component-item summary { display: flex; align-items: center; gap: 6px; min-height: 36px; padding-left: 11px; cursor: pointer; font-size: 13px; list-style: none }
+.component-item summary::-webkit-details-marker { display: none }
+.component-item summary span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.component-item[class*=" "] summary > svg { color: var(--tone) }
+.component-item[open] { padding-bottom: 11px }
+.component-item label { padding: 5px 11px 0 }
+.component-up svg { transform: rotate(180deg) }
+.component-empty { color: var(--muted); font-size: 12.5px; border: 1px dashed var(--line); border-radius: 8px; padding: 8px 11px }
+.component-input span { display: flex; align-items: center; gap: 6px }
+.component-output {
+  justify-content: flex-start; min-height: 38px; padding: 4px 11px; border: 1px solid var(--line); background: var(--field); font-size: 13px; min-width: 0;
+}
+.component-output span small { color: var(--muted); font-weight: 420; margin-left: 6px }
+.component-output > small { margin-left: auto; color: var(--accent); overflow: hidden; text-overflow: ellipsis }
+.component-actions { display: flex; flex-wrap: wrap; gap: 8px }
+.component-actions .btn { flex: 1 1 auto }
+.component-panel > [role=alert], .component-interface > [role=alert] { color: #b0483e; font-size: 13px }
+.component-panel > [role=alert]:empty, .component-interface > [role=alert]:empty { display: none }
+.component-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 96px) 28px; align-items: center; gap: 5px }
+.component-row:not(:has(select, small)) { grid-template-columns: minmax(0, 1fr) 28px }
+.component-row :is(input, select) { font-size: 13px; padding: 7px 8px }
+.component-row small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.component-expose { border: 1px solid var(--line); border-radius: 9px; padding: 8px 12px 11px; margin: 0; display: grid; gap: 7px; min-width: 0 }
+.component-expose legend { font-size: 13px; font-weight: 570; padding: 0 4px }
+.component-picker .heading h2 { display: flex; align-items: center; gap: 8px }
+.component-targets button { min-width: 0 }
+.component-targets button span { overflow: hidden; text-overflow: ellipsis }
+.component-targets button small { margin-left: auto; color: var(--muted) }
+@media (max-width: 1100px) {
+  .component-interface-button { display: inline-flex }
+}
+@media (max-width: 850px) {
+  .component-heading button, .component-item summary button, .component-row button, .component-source button { min-width: 40px; min-height: 40px }
+  .component-row { grid-template-columns: minmax(0, 1fr) minmax(0, 100px) 40px }
+  .component-row:not(:has(select, small)) { grid-template-columns: minmax(0, 1fr) 40px }
+  .component-item summary, .component-output { min-height: 44px }
+  .component-panel [data-component-action]:not(:disabled) { touch-action: manipulation }
+}
+@media (max-width: 640px) {
+  #component-bar { left: 8px; right: 8px; top: 8px; padding: 7px }
+  #component-bar nav { flex-basis: 100% }
+  #component-selection { bottom: 60px }
+}
+@media (prefers-color-scheme: dark) {
+  #component-bar [role=alert], .component-panel > [role=alert], .component-interface > [role=alert] { color: #f29a90 }
+}

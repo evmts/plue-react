@@ -2,6 +2,8 @@ import { connectPanel } from "./onboarding.mjs"
 import { decorate, openSetup } from "./setup.mjs"
 import { children, callPanel, subflowEditor } from "./subflow-editor.mjs"
 import { isSubflowRef } from "./subflows.mjs"
+import { applyComponentCommand, isComponentCommand } from "./component-ops.mjs"
+import { componentStudio } from "./component-studio.mjs"
 import { openTriggerTest } from "./trigger-test.mjs"
 import { sourceView } from "./source-view.mjs"
 import { companion, guideView } from "./companion.mjs"
@@ -12,6 +14,8 @@ import { showInbox, subscription } from "./inbox.mjs"
 import { openProjectEvals } from "./project-panel.mjs"
 import { openHistory } from "./run-history.mjs"
 import { openRun } from "./playback.mjs"
+import { mountModes } from "./modes.mjs"
+import { revisionOf } from "./run-trace.mjs"
 import { addInput, bindings, connect, editInput, highlight } from "./connections.mjs"
 import { connectPrompt, createMcpBridge } from "./mcp-bridge.mjs"
 import { download, skillFiles } from "./skill-io.mjs"
@@ -37,6 +41,8 @@ import {
   summarizeFlow
 } from "./workflow-ops.mjs"
 import { libraryBlock } from "./blocks.mjs"
+import { blockCanvas } from "./block-canvas.mjs"
+import { usesModel } from "./controls.mjs"
 import { draw } from "./canvas.mjs"
 import { icon } from "./icons.mjs"
 import { palette, picker, settings, syncConnector, skillPanel, templatePanel } from "./panels.mjs"
@@ -45,7 +51,16 @@ const $ = selector => document.querySelector(selector)
 const studio = $("#studio"), libraryEl = $("#library")
 const canvas = $("#canvas"), world = $("#world"), popup = $("#popup"), inspector = $("#inspector")
 const cards = JSON.parse($("#catalog-data").textContent).sections.flatMap(section => section.items)
-const agent = companion(canvas, () => mcpBridge?.notifyState(true))
+const agent = companion(canvas, () => mcpBridge?.notifyState(true), {
+  flow: () => flow,
+  root: () => components.host(), // The agent's flow while a person edits a component.
+  blocked: () => components.scoped(),
+  view: () => view,
+  camera: () => ({ scale, tx, ty }),
+  notify: (...args) => notify(...args),
+  pan(x, y) { tx = x; ty = y; camera() },
+  apply(next) { checkpoint(); flow = next; update(null, !zoomViewport) }
+})
 const compact = matchMedia("(max-width: 1100px)")
 const sheet = matchMedia("(max-width: 850px)")
 const focusableSelector = [
@@ -220,7 +235,15 @@ function inspectRequirements(program) {
 }
 
 function persist(edited = true) {
+  if (components.scoped()) {
+    components.keep()
+    $("#saved").textContent = ""
+    $('[data-action="undo"]').disabled = !past.length
+    $('[data-action="redo"]').disabled = !future.length
+    return
+  }
   createFlow?.syncDraft()
+  agent.paint()
   const previous = installed
   installed = liveDefinition(resolved())
   inspectRequirements(installed)
@@ -277,6 +300,8 @@ function camera() {
   canvas.style.backgroundPosition = `${tx}px ${ty}px`
   canvas.style.backgroundSize = 20 * Math.max(scale, .65) + "px " + 20 * Math.max(scale, .65) + "px"
   $("#percent").textContent = Math.round(scale * 100) + "%"
+  agent.camera()
+  blocks.camera(scale)
   mcpBridge?.notifyState()
 }
 
@@ -289,12 +314,12 @@ function freeArea() {
   const boxes = selector => [...canvas.querySelectorAll(selector)].map(el => el.getBoundingClientRect())
     .filter(box => box.width && box.height)
     .map(box => ({ left: box.left - origin.left, right: box.right - origin.left, top: box.top - origin.top, bottom: box.bottom - origin.top }))
-  const tools = boxes(".tools > *"), footer = boxes(".zoom, .setup-live, #count")
+  const tools = boxes(".tools > *, #component-bar"), footer = boxes(".zoom, .setup-live, #count, #timeline")
   const below = (left, right, least) => Math.max(least, ...tools
     .filter(box => box.left < right && box.right > left).map(box => box.bottom + gap))
   const area = (left, right, top, bottom) => ({ left, right, top, bottom,
     scale: Math.min(1, (right - left) / view.w, (bottom - top) / view.h) })
-  const band = area(8, w - 8, below(0, w, 68), Math.min(h - 64, ...footer.map(box => box.top - gap)))
+  const band = area(8, w - 8, below(0, w, tools.length ? 68 : 16), Math.min(h - 64, ...footer.map(box => box.top - gap)))
   if (band.scale >= .35 || (w >= 580 && h >= 400)) return { ...band, least: .35 }
   const left = Math.max(8, ...footer.filter(box => box.left < w / 2).map(box => box.right + gap))
   const right = Math.min(w - 8, ...footer.filter(box => box.left >= w / 2).map(box => box.left - gap))
@@ -324,6 +349,14 @@ function zoom(value, x = canvas.clientWidth / 2, y = canvas.clientHeight / 2) {
   camera()
 }
 
+// The selected block stays still while the detail around it changes.
+function zoomTo(value) {
+  const at = view.nodes.find(node => node.step === selected)
+  const x = at && at.x * scale + tx, y = at && (at.y + 41) * scale + ty
+  if (at && x > 0 && y > 0 && x < canvas.clientWidth && y < canvas.clientHeight) zoom(value, x, y)
+  else zoom(value)
+}
+
 function paint(refresh = true) {
   const plain = resolved()
   codeView.refresh(plain)
@@ -331,7 +364,10 @@ function paint(refresh = true) {
   view = draw(flow, selected, canvas.clientWidth < 580)
   world.innerHTML = view.html
   if (!liveDefinition(plain)) decorate(plain, view.nodes, world, children.original)
-  agent.paint(view.nodes)
+  agent.paint()
+  components.paint()
+  blocks.paint()
+  modes.painted()
   if (refresh) highlight(flow, selected, view.nodes)
   $("#count").textContent = view.nodes.length + (view.nodes.length === 1 ? " block" : " blocks")
   if ($("#name").value !== flow.name) $("#name").value = flow.name
@@ -398,15 +434,18 @@ function select(step, { restoreFocus = false } = {}) {
     inspectorReturnIndex = view.nodes.findIndex(n => n.step === step)
   }
   inspector.hidden = !step
-  inspector.innerHTML = step ? settings(step, bindings(flow, step, view.nodes), isSubflowRef(step) ? callPanel(step) : "") : ""
-  if (step && !isTrigger(step.kind) && step.kind !== "approve") {
+  inspector.innerHTML = step ? settings(step, bindings(flow, step, view.nodes), isSubflowRef(step) ? components.panel(step) ?? callPanel(step) : "") : ""
+  const tool = step?.kind === "tool"
+  if (step && !isTrigger(step.kind) && (tool || usesModel(step))) {
     // A tool cannot run before its setup. Everything else is optional.
-    const tool = step.kind === "tool"
     inspector.querySelector(tool ? ".type-label" : ".config").insertAdjacentHTML(tool ? "afterend" : "beforeend",
       '<button class="btn" data-action="assign">' + (tool ? "Setup" : "Assign agent") + '</button>')
   }
   if (step && !isSubflowRef(step)) inspector.querySelector(".config").append(subscription(step))
   if (step && !isSubflowRef(step)) inspector.insertAdjacentHTML("beforeend", '<button class="btn" data-action="step-history">Step history</button>')
+  if (step) inspector.insertAdjacentHTML("beforeend", '<button class="btn" data-action="ask-agent">Ask agent</button>')
+  components.inspect(step)
+  blocks.inspect(step)
   inspectRequirements(liveDefinition(resolved()))
   highlight(flow, step, view.nodes)
   for (const el of world.querySelectorAll("[data-node], [data-control]")) {
@@ -483,6 +522,8 @@ function after(step) {
 }
 
 function add(step, slot = after(selected), from) {
+  if (components.readonly()) return
+  if (components.scoped() && !Array.isArray(step) && isTrigger(step.kind)) return notify("A component starts from its inputs.")
   if (!Array.isArray(step) && isTrigger(step.kind)) {
     checkpoint()
     flow.trigger = step
@@ -511,6 +552,7 @@ function changeTrigger(kind) {
 }
 
 function load(next, context = originFor(next)) {
+  if (components.scoped()) return notify("Save or cancel this component first.")
   checkpoint()
   variants.context = context
   flow = next
@@ -655,6 +697,89 @@ const childEditor = subflowEditor({
   }
 })
 const selectedIndex = () => view.nodes.findIndex(n => n.step === selected)
+const components = componentStudio({
+  canvas, world, inspector, popup, modal, notify, checkpoint, sheet, select, fit, paint,
+  state: () => ({ flow, selected, nodes: view.nodes }),
+  commit(next, index) {
+    checkpoint()
+    flow = next
+    update(index === null ? null : indexNodes(flow)[index].step)
+  },
+  touch() { paint(); persist() },
+  refresh: step => update(step, false),
+  shelve: () => { $("#palette").innerHTML = palette($("#find").value) },
+  snapshot: () => ({ flow, selected: Math.max(0, selectedIndex()), past: [...past], future: [...future] }),
+  swap(next, saved = { selected: 0, past: [], future: [] }) {
+    past.splice(0, past.length, ...saved.past)
+    future.splice(0, future.length, ...saved.future)
+    flow = next
+    lastField = null
+    update(saved.selected ? indexNodes(flow)[saved.selected].step : null)
+  }
+})
+const blocks = blockCanvas({
+  canvas, world, inspector, popup, modal, notify, checkpoint, select, zoomTo, add,
+  state: () => ({ flow, selected, nodes: view.nodes }),
+  family: () => variants.context.family,
+  original: children.original,
+  readonly: () => components.readonly(),
+  commit(next, index) {
+    checkpoint()
+    flow = next
+    update(indexNodes(flow)[index].step)
+  },
+  touch() { paint(); persist() },
+  refresh: step => update(step, false)
+})
+function versionName() {
+  const { items, currentId, dirty } = variants.summary(flow)
+  const variant = items.find(item => item.id === currentId)?.name
+  return variant ? variant + (dirty ? " (edited)" : "") : flow.name
+}
+function runFlow({ version, ...options } = {}) {
+  let plain
+  try { plain = children.expand(flow) } catch (error) { return notify(error.message) }
+  if (version?.flow && version.revision !== revisionOf(plain)) {
+    load(version.source ?? version.flow, version.variantId ? variants.open(version.variantId).context : { ...variants.context, currentId: null })
+    return runFlow(options)
+  }
+  const issue = diagnose(flow) ?? diagnose(plain)
+  if (issue) return reportIssue(issue)
+  hideNotice()
+  select(null)
+  openRun(plain, notify, download, undefined, { family: variants.context.family, refreshCanvas: paint, original: children.original,
+    memory: blocks.memory, scored: blocks.score, variant: versionName(), debug: modes.debug, docked: modes.mode === "debug", owner: agentOwnsRun, ...options })
+}
+const modes = mountModes({
+  canvas, studio, world, notify, fit, paint, select, versionName,
+  run: runFlow, view: () => view, flow: () => flow, plain: resolved, context: () => variants.context,
+  original: step => children.original(step),
+  versions: () => variants.summary(flow).items.flatMap(({ id, name }) => {
+    try {
+      const { flow: source } = variants.open(id)
+      return [{ id, name, source, flow: children.expand(source) }]
+    } catch { return [] }
+  }),
+  fork(next, revision) {
+    if (components.scoped()) return notify("Save or cancel this component first.")
+    const previous = variants.context
+    if (revision !== revisionOf(resolved())) next = readDraft(JSON.stringify(next))
+    else next = flow
+    const name = variants.save(next, true, undefined, true)
+    checkpoint(null, undefined, previous)
+    flow = next
+    update(null, true, false)
+    notify("Forked · " + name)
+  },
+  blocked: () => components.scoped() || createFlow?.isActive(),
+  agentCanRead: () => !agent.state(view.nodes).paused,
+  startAsAgent() {
+    const start = $("#playback #start-run")
+    if (!start || !$("#playback").open) throw new Error("The run could not be opened.")
+    agentRuns.add(start)
+    start.click()
+  }
+})
 const files = skillFiles({ client: () => mcpClient, current: () => children.expand(flow), load, modal, popup, notify, reportIssue })
 const actions = {
   setup: () => openSetup(children.expand(flow), paint),
@@ -664,7 +789,10 @@ const actions = {
   },
   "test-trigger": () => openTriggerTest(() => children.expand(flow)),
   ...files.actions,
-  "convert-child": () => childEditor.convert(selectedIndex()),
+  "convert-child": () => { const [first, last] = components.range(); childEditor.convert(first, last) },
+  "make-component": () => components.make(),
+  "new-component": () => components.create(after(selected)),
+  "select-range": () => components.pick(),
   "open-child": () => {
     try { childEditor.open(selectedIndex()) } catch (error) { notify(error.message) }
   },
@@ -709,6 +837,12 @@ const actions = {
   },
   "create-flow": () => { createFlow.open() },
   generate: () => { hideNotice(); compose(cards, load) },
+  "ask-agent": () => {
+    const range = [...world.querySelectorAll(".component-selected[data-node]")].map(el => view.nodes[el.dataset.node].step)
+    const steps = range.length ? range : [selected]
+    if (sheet.matches) select(null)
+    agent.ask(steps)
+  },
   inbox: showInbox,
   "project-evals": () => {
     $("#guide").close()
@@ -720,24 +854,13 @@ const actions = {
     const plain = children.expand(flow)
     return openHistory(plain, variants.context.family, children.expandedStep(plain, selected))
   },
-  play: () => {
-    let plain
-    try { plain = children.expand(flow) } catch (error) { return notify(error.message) }
-    const issue = diagnose(flow) ?? diagnose(plain)
-    if (issue) return reportIssue(issue)
-    hideNotice()
-    select(null)
-    const { family, currentId } = variants.context
-    const { items, dirty } = variants.summary(flow)
-    const variant = items.find(item => item.id === currentId)?.name
-    openRun(plain, notify, download, undefined, { family, refreshCanvas: paint, original: children.original, variant: variant ? variant + (dirty ? " (edited)" : "") : flow.name })
-  },
+  play: () => runFlow(),
   undo: () => history(past, future),
   redo: () => history(future, past),
   rename: () => { $("#name").focus(); $("#name").select() },
-  in: () => zoom(scale * 1.2),
-  out: () => zoom(scale / 1.2),
-  reset: () => zoom(1),
+  in: () => zoomTo(scale * 1.2),
+  out: () => zoomTo(scale / 1.2),
+  reset: () => zoomTo(1),
   fit,
   new: () => load(templates.blank()),
   templates: () => modal(templatePanel(variants.panel(flow))),
@@ -802,10 +925,11 @@ document.addEventListener("click", event => {
     return
   }
   if (node !== undefined) {
+    if (components.picked(Number(node))) return
     const first = selectedIndex()
     if (event.shiftKey && first > 0 && Number(node) > 0) {
       if (view.nodes[first].list !== view.nodes[node].list) return notify("Choose adjacent steps on the same path.")
-      return childEditor.convert(Math.min(first, node), Math.max(first, node))
+      return components.extend(first, Number(node))
     }
     return select(view.nodes[node].step)
   }
@@ -817,6 +941,16 @@ document.addEventListener("click", event => {
     $("#guide").close()
     if (pattern === "open") return load(draft, originFor(draft, true))
     return add(draft.steps, target)
+  }
+  if (el.dataset.shelf) {
+    for (const item of document.querySelectorAll("[data-shelf]")) item.setAttribute("aria-pressed", String(item === el))
+    $("#palette").innerHTML = palette($("#find").value)
+    return
+  }
+  if (kind === "component") {
+    const slot = popup.open ? target : after(selected)
+    popup.close()
+    return components.readonly() ? undefined : components.insert(el.dataset.component, slot)
   }
   if (kind) {
     if (isTrigger(kind)) return changeTrigger(kind)
@@ -866,6 +1000,7 @@ document.addEventListener("click", event => {
     el.focus({ preventScroll: true })
   }
   if (action === "save-skill-settings") event.preventDefault()
+  if (components.blocks(action)) return notify("Save or cancel this component first.")
   try { actions[action](el) } catch (error) {
     if (error.name !== "SubflowError") throw error
     popup.close()
@@ -947,7 +1082,8 @@ document.addEventListener("input", ({ target: el }) => {
       return
     }
     selected[field] = el.value
-    if (field === "text" && !["push", "pull", "repeat"].includes(selected.kind)) highlight(flow, selected, view.nodes)
+    if (!el.value && ["model", "effort"].includes(field)) delete selected[field]
+    if (field === "text" && !["push", "pull", "repeat", "memory"].includes(selected.kind)) highlight(flow, selected, view.nodes)
     else paint()
     persist()
   }
@@ -1024,12 +1160,16 @@ document.addEventListener("keydown", event => {
     if (event.key === "Enter" && event.target.matches("input")) event.target.blur()
     return
   }
-  if ((event.key === "Delete" || event.key === "Backspace") && selected && !isTrigger(selected.kind) && !activeSheet() &&
+  if ((event.key === "Delete" || event.key === "Backspace") && selected && !components.readonly() && !isTrigger(selected.kind) && !activeSheet() &&
     (event.target === document.body || event.target.closest("[data-node]"))) {
     event.preventDefault()
     cancelMove()
     actions.delete()
     return
+  }
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "g" && !event.shiftKey) {
+    event.preventDefault()
+    return components.make()
   }
   if (event.key === "/") {
     if (activeSheet() === inspector) return
@@ -1086,6 +1226,7 @@ function destination(x, y, trigger, wrapping) {
 document.addEventListener("pointerdown", event => {
   if (event.button !== 0 || !event.isPrimary || $("dialog[open]") || moving) return
   const el = event.target.closest(".node, .tile")
+  if (el && components.readonly()) return
   if (el?.dataset.node === "0" || (!el && event.target !== canvas)) return
   if (el?.matches(".tile") && event.pointerType === "touch") return
   const source = el && view.nodes[el.dataset.node]
@@ -1115,7 +1256,7 @@ document.addEventListener("pointermove", event => {
   g.ghost.style.left = event.clientX + 12 + "px"
   g.ghost.style.top = event.clientY + 12 + "px"
   g.dest?.el.classList.remove("drop", "wrapping")
-  g.dest = destination(event.clientX, event.clientY, !g.source && isTrigger(g.el.dataset.kind), g.el.dataset.kind === "repeat")
+  g.dest = destination(event.clientX, event.clientY, !g.source && g.el.dataset.kind !== "component" && isTrigger(g.el.dataset.kind), g.el.dataset.kind === "repeat")
   g.dest?.el.classList.add(g.dest.slot?.wrap ? "wrapping" : "drop")
 })
 
@@ -1130,6 +1271,7 @@ function finish(event) {
   if (!g.drag && !g.el) select(null)
   if (!g.dest) return
   if (g.source) add(g.source.step, g.dest.slot, g.source.list)
+  else if (g.el.dataset.component) components.insert(g.el.dataset.component, g.dest.slot)
   else if (isTrigger(g.el.dataset.kind)) changeTrigger(g.el.dataset.kind)
   else add(libraryBlock(g.el.dataset.kind), g.dest.slot)
 }
@@ -1226,11 +1368,18 @@ function playbackSnapshot() {
 }
 
 function getStudioState() {
-  const selectedIndex = selected ? view.nodes.findIndex(n => n.step === selected) : null
+  // An agent keeps seeing the flow while a person edits one of its components.
+  const flow = components.host()
+  const selectedIndex = selected && !components.scoped() ? view.nodes.findIndex(n => n.step === selected) : null
+  const summary = summarizeFlow(flow, selectedIndex !== null && selectedIndex >= 0 ? selectedIndex : null)
+  const blockIds = agent.ids.list(flow)
   return {
-    ...summarizeFlow(flow, selectedIndex !== null && selectedIndex >= 0 ? selectedIndex : null),
+    ...summary,
+    nodes: summary.nodes.map((node, i) => ({ ...node, blockId: blockIds[i] })),
     ui: {
       ...createFlow?.summary(),
+      ...components.summary(),
+      ...([...walk(flow.steps)].some(isSubflowRef) ? { expanded: expandedState(flow) } : {}),
       dialog: activeDialogName(),
       view: sourcePanel.hidden ? "canvas" : "code",
       source: codeView.state(),
@@ -1246,6 +1395,11 @@ function getStudioState() {
       playback: playbackSnapshot()
     }
   }
+}
+
+// Saved components exist only in this browser, so an agent exports from here.
+function expandedState(flow) {
+  try { return children.expand(flow) } catch { /* The export reports the missing version. */ }
 }
 
 // Resolve when the runner reaches a decision or settles. A slow run still returns
@@ -1268,6 +1422,13 @@ function waitForPlayback() {
   })
 }
 
+// Show what an agent's undo or redo changed, like any other agent edit.
+function travel(from, to) {
+  const settle = agent.edit()
+  try { history(from, to, true) } catch (error) { settle.cancel(); throw error }
+  settle()
+}
+
 async function executeStudioCommand(command, args = {}) {
   if (command === "get_studio_state") return getStudioState()
 
@@ -1275,12 +1436,14 @@ async function executeStudioCommand(command, args = {}) {
   agent.check()
   const action = command === "ui_control" ? args.action : command
   if (action !== "point_at") {
-    if (document.activeElement?.matches("#name, #variant-name, #inspector input, #inspector textarea") && !["notify", "zoom", "pan"].includes(action)) {
+    if (document.activeElement?.matches("#name, #variant-name, #inspector input, #inspector textarea, #world [data-inline]") && !["notify", "zoom", "pan"].includes(action)) {
       throw new Error("The person is editing a field. Wait for them to finish.")
     }
-    agent.action(String(action).replaceAll("_", " "))
+    // Moving the view or posting a notice keeps what the agent is showing.
+    if (!["notify", "zoom", "pan"].includes(action)) agent.action(String(action).replaceAll("_", " "))
   }
 
+  if (components.scoped() && !["notify", "zoom", "pan"].includes(action)) throw new Error("The person is editing a component. Wait for them to finish.")
   if (createFlow.isEditing()) throw new Error("Wait for the person to finish editing the step.")
   if (command === "guide_workflow") {
     if ($("dialog[open]")) throw new Error("Close the current dialog first.")
@@ -1313,13 +1476,24 @@ async function executeStudioCommand(command, args = {}) {
     return openProjectEvals(args)
   }
 
+  if (command === "inspect_workflow") {
+    if (!sourcePanel.hidden || $("dialog:modal")) throw new Error("Return to the canvas first.")
+    await modes.command(args)
+    if (args.action === "rerun") await waitForPlayback()
+    return { workspace: modes.summary() }
+  }
+  // An edit shows on the canvas where the person can follow it.
+  if (!["ui_control", "project_eval"].includes(command)) modes.setMode("build")
+
   if (command === "set_workflow") {
     const next = normalizeFlow(args.flow)
+    const settle = agent.edit()
     load(next)
+    settle()
     return getStudioState()
   }
 
-  const mutators = {
+  const mutatorsFor = (flow, args) => ({
     rename_workflow: () => applyRenameWorkflow(flow, args),
     set_trigger: () => applySetTrigger(flow, args),
     add_block: () => applyAddBlock(flow, args),
@@ -1329,12 +1503,20 @@ async function executeStudioCommand(command, args = {}) {
     duplicate_block: () => applyDuplicateBlock(flow, args),
     delete_block: () => applyDeleteBlock(flow, args),
     manage_lanes: () => applyManageLanes(flow, args),
-    connect_output: () => applyConnectOutput(flow, args)
+    connect_output: () => applyConnectOutput(flow, args),
+    ...(isComponentCommand(command) ? { [command]: () => applyComponentCommand(flow, command, args, children) } : {})
+  })
+
+  if (command === "propose_changes") {
+    if ($("dialog[open]") || !sourcePanel.hidden || createFlow.isActive()) throw new Error("Return to the canvas before proposing changes.")
+    agent.propose(args, (draft, tool, input) => mutatorsFor(draft, input)[tool]())
+    return getStudioState()
   }
 
-  if (Object.hasOwn(mutators, command)) {
+  if (Object.hasOwn(mutatorsFor(flow, args), command)) {
     const focusIndex = document.activeElement?.dataset.node
-    const outcome = mutators[command]()
+    const outcome = agent.run(draft => mutatorsFor(draft, args)[command](), !isComponentCommand(command))
+    const settle = agent.edit()
     checkpoint()
     flow = outcome.flow
     paint(false)
@@ -1343,6 +1525,8 @@ async function executeStudioCommand(command, args = {}) {
     persist()
     if (focusIndex != null) world.querySelector('[data-node="' + focusIndex + '"]')?.focus({ preventScroll: true })
     else if (!zoomViewport) fit()
+    if (outcome.meta?.component) $("#palette").innerHTML = palette($("#find").value)
+    settle()
     return { ...getStudioState(), ...outcome.meta }
   }
 
@@ -1360,8 +1544,8 @@ async function executeStudioCommand(command, args = {}) {
         manageVariant(act, args)
         return getStudioState()
       case "point_at":
-        if (!sourcePanel.hidden && args.nodeIndex != null) throw new Error("Code view is open. Switch to show_canvas before pointing.")
-        agent.point(view.nodes, args.nodeIndex, args.message)
+        if (!sourcePanel.hidden && (args.nodeIndex != null || args.blockIds)) throw new Error("Code view is open. Switch to show_canvas before pointing.")
+        agent.point(view.nodes, args)
         return getStudioState()
       case "select_block": {
         if (args.nodeIndex === null || args.nodeIndex === undefined) {
@@ -1376,12 +1560,12 @@ async function executeStudioCommand(command, args = {}) {
       }
       case "undo": {
         if (!past.length) throw new Error("Nothing to undo.")
-        history(past, future, true)
+        travel(past, future)
         return getStudioState()
       }
       case "redo": {
         if (!future.length) throw new Error("Nothing to redo.")
-        history(future, past, true)
+        travel(future, past)
         return getStudioState()
       }
       case "zoom": {
@@ -1538,13 +1722,14 @@ async function executeStudioCommand(command, args = {}) {
   throw new Error(`Unknown studio command "${command}".`)
 }
 
-connect(() => ({ flow, selected, nodes: view.nodes }), checkpoint, update, notify)
+connect(() => ({ flow, selected, nodes: view.nodes, publish: components.publish, choose: blocks.choose }), checkpoint, update, notify)
 $("#palette").innerHTML = palette()
 if (restored) showDraftStatus()
 paint()
 select(selected)
 mcpBridge = createMcpBridge({
   getState: getStudioState,
+  delivered: () => agent.delivered(),
   restorePause(paused) { agent.setPaused(paused) },
   keepLocalFlow(agentFlow) {
     checkpoint(null, JSON.stringify(agentFlow), originFor(agentFlow))
@@ -1552,6 +1737,7 @@ mcpBridge = createMcpBridge({
     notifyUndo("Kept this draft. Undo restores the agent’s version.")
   },
   applySyncedFlow(nextFlow, nextSelectedIndex) {
+    components.leave()
     if (JSON.stringify(nextFlow) === JSON.stringify(flow)) {
       select(nextSelectedIndex === null ? null : view.nodes[nextSelectedIndex]?.step ?? null)
       return
@@ -1586,6 +1772,7 @@ createFlow = mountCreateFlow(studio, {
 })
 refreshConnectDialog()
 createFlow.restore()
+components.restore()
 new ResizeObserver(() => {
   paint()
   // Opening the inspector can queue a resize before a user or agent sets zoom.
@@ -1607,6 +1794,7 @@ async function openLink() {
     for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close()
     createFlow.close()
     cancelMove()
+    components.leave()
     checkpoint()
     flow = linked.flow
     installed = liveDefinition(resolved())

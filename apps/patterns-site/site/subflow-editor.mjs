@@ -1,4 +1,5 @@
 import { lanes, problem, readDraft, reference, sources, walk } from "./flow.mjs"
+import { loadStandard } from "./component-library.mjs"
 import { esc, icon } from "./icons.mjs"
 import { expandSubflows, extractSubflow, isSubflowRef, parseReference, referenceBlock } from "./subflows.mjs"
 import { indexNodes } from "./workflow-ops.mjs"
@@ -11,6 +12,8 @@ export function childLibrary(storage) {
   const originals = new WeakMap()
   function load(id) {
     if (!/^[a-f0-9]{32}$/.test(id)) return
+    const standard = loadStandard(id)
+    if (standard) return standard
     try {
       const raw = storage().getItem(prefix + id)
       if (raw) return readDraft(raw)
@@ -46,14 +49,16 @@ export function childLibrary(storage) {
       expansions.set(flow, { revision, plain, nodes })
       return plain
     },
+    save(id, child) {
+      if (!/^[a-f0-9]{32}$/.test(id) || load(id) || storage().getItem(prefix + id) !== null) throw new Error("This version already exists. Reopen the editor.")
+      storage().setItem(prefix + id, JSON.stringify(child))
+    },
     commit({ flow, child, id }) {
       readDraft(JSON.stringify(flow))
       const plain = expandSubflows(flow, key => child && key === id ? child : load(key))
       const issue = problem(plain)
       if (issue) throw new Error(issue)
-      if (!child) return
-      if (!/^[a-f0-9]{32}$/.test(id) || storage().getItem(prefix + id) !== null) throw new Error("This version already exists. Reopen the editor.")
-      storage().setItem(prefix + id, JSON.stringify(child))
+      if (child) this.save(id, child)
     }
   }
 }

@@ -1,0 +1,41 @@
+{
+  "pattern": "//...",
+  "format": "text",
+  "graph": "//:api\n//:docs\n//:integration\n  -data-> //:api",
+  "roots": [
+    "//:api",
+    "//:docs",
+    "//:integration"
+  ],
+  "targets": [
+    {
+      "label": "//:api",
+      "target": "Shell.Test",
+      "kinds": [
+        "test"
+      ]
+    },
+    {
+      "label": "//:docs",
+      "target": "Shell.Test",
+      "kinds": [
+        "test"
+      ]
+    },
+    {
+      "label": "//:integration",
+      "target": "Shell.Test",
+      "kinds": [
+        "test"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "//:integration",
+      "to": "//:api",
+      "kind": "data"
+    }
+  ],
+  "warnings": []
+}

@@ -1,6 +1,8 @@
 // The browser host compiles the same outline as skill export to a Smithers
 // plan. The engine owns dependencies, execution, fan-out and branch selection.
 import { isFork } from "./site/blocks.mjs"
+import { controlPlan, controlSize } from "./site/control-plan.mjs"
+import { isControl } from "./site/controls.mjs"
 import { FlowEngine } from "@smthrs/engine"
 import { Action, Flow, Interpreter } from "@smthrs/flow"
 import { Node } from "@smthrs/plan"
@@ -25,8 +27,9 @@ export function plan(steps, input, initialValues = {}) {
   let size = 0
   function visit(list, times = 1) {
     for (const step of list) {
-      const count = step.kind === "repeat" ? Number(step.limit) : 1
-      size += times * (step.lists.length ? 2 + (step.kind === "repeat" ? count : 0) : 1)
+      const control = isControl(step.kind) ? controlSize(step) : undefined
+      const count = control?.times ?? (step.kind === "repeat" ? Number(step.limit) : 1)
+      size += times * (control?.own ?? (step.lists.length ? 2 + (step.kind === "repeat" ? count : 0) : 1))
       if (size > 512) throw new Error("This run expands to more than 512 actions. Reduce the repeat limits or run a smaller section.")
       order.push(step)
       for (const child of step.lists) visit(child, times * count)
@@ -36,11 +39,15 @@ export function plan(steps, input, initialValues = {}) {
   function call(step, state, phase = "run", parts = {}) {
     return Run.call({ id: order.indexOf(step) + 1, phase, state, parts })
   }
+  const control = controlPlan({ Node, bind, call, sequence,
+    capture: (label, body) => Node.capture({ ...scope, ...label, position: ++position }, body) })
   function sequence(list, prior) {
     let result = prior
     for (const step of list) {
       const start = bind(result, state => call(step, state))
-      if (isFork(step.kind)) {
+      if (isControl(step.kind)) {
+        result = control(step, start)
+      } else if (isFork(step.kind)) {
         result = bind(start, state => {
           const lanes = step.lists.map((items, i) => [String(i), sequence(items, Node.succeed(state))])
           return bind(Node.all(Object.fromEntries(lanes)), parts => call(step, state, "join", parts))
@@ -88,7 +95,8 @@ export async function execute(steps, input, action, signal, initialValues = {}, 
       const active = AbortSignal.any([signal, interrupted])
       active.throwIfAborted()
       const value = await action(compiled.steps[id - 1], phase, JSON.parse(state),
-        Object.values(parts).map(part => JSON.parse(part).value), active, effect => Effect.runPromiseWith(context)(effect, { signal: active }))
+        parts.error === undefined ? Object.values(parts).map(part => JSON.parse(part).value) : [], active,
+        effect => Effect.runPromiseWith(context)(effect, { signal: active }), parts)
       active.throwIfAborted()
       return JSON.stringify(value)
     },

@@ -2,6 +2,7 @@
 // every provider, GitHub App connection and agent through its registry; a
 // saved selection only names them. Nothing here creates a capability, reads a
 // global, calls the network or holds a credential. See NOTES.md.
+import { usesModel } from "./controls.mjs"
 import { requirements } from "./dependencies.mjs"
 
 // The implicit provider for tools the host already passes to play().
@@ -56,7 +57,7 @@ export function outline(flow) {
 }
 
 // What a run needs from the host, as roles and positions only. In a bound
-// run every step except a tool or an approval asks the assigned agent.
+// run every step that uses a model asks the assigned agent.
 export function needs(flow) {
   const steps = outline(flow)
   const event = own({ pull: "pull_request", push: "push" }, flow.trigger.kind)
@@ -64,7 +65,7 @@ export function needs(flow) {
   if (event) github.event = event
   return {
     tools: steps.filter(({ step }) => step.kind === "tool").map(({ at, step }) => ({ at, role: step.role?.trim() ?? "" })),
-    agents: steps.filter(({ step }) => step.kind !== "tool" && step.kind !== "approve").map(({ at }) => at),
+    agents: steps.filter(({ step }) => usesModel(step)).map(({ at }) => at),
     github
   }
 }

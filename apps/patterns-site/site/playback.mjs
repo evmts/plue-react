@@ -8,7 +8,8 @@ import { runReview, setupReview } from "./live-review.mjs"
 import { editBrief, showFilm } from "./film.mjs"
 import { liveDefinition } from "./live.mjs"
 import { liveModes, runLive } from "./live-play.mjs"
-import { caption, isFork, problem, walk } from "./flow.mjs"
+import { caption, isTrigger, problem, walk } from "./flow.mjs"
+import { usesModel } from "./controls.mjs"
 import { esc, icon } from "./icons.mjs"
 import { cached } from "./local-model.mjs"
 import { isReviewStarter, play, reviewExamples } from "./run.mjs"
@@ -52,7 +53,7 @@ function executionModes(review) {
     ${connected ? '<p class="muted" data-mode-panel="mcp" hidden>Model steps send prompts to your connected agent.</p>' : ""}`
 }
 
-const modelStep = step => isFork(step.kind) || ["branch", "repeat", "agent", "output", "eval"].includes(step.kind)
+const modelStep = step => !isTrigger(step.kind) && usesModel(step)
 
 function question(parent, { step, message, choices, signal, placeholder, initialValue }) {
   return new Promise((resolve, reject) => {
@@ -62,7 +63,7 @@ function question(parent, { step, message, choices, signal, placeholder, initial
     if (step.kind === "approve") el.dataset.review = ""
     // Only opt in path choices, tool results and simulated model outputs.
     // Approval and installed review prompts must stay with the human reviewer.
-    if (step.kind === "tool" || modelStep(step)) {
+    if (["tool", "branch", "repeat"].includes(step.kind) || modelStep(step)) {
       el.dataset.agentAnswer = choices ? "choice" : "text"
     }
     el.innerHTML = `<p>${esc(message)}</p>${choices ? "" :
@@ -200,7 +201,7 @@ export function openRun(flow, notify, download, hostServices, context = { family
   for (const button of dialog.querySelectorAll("[data-records]")) {
     button.onclick = () => openHistory(flow, context.family)
   }
-  let recording
+  let recording, tracing
   const trace = find("#trace"), status = find("#run-status"), setup = find("#run-setup")
   const start = find("#start-run"), stop = find("#stop-run"), input = find("#run-input")
   let disposeFilm
@@ -323,6 +324,7 @@ export function openRun(flow, notify, download, hostServices, context = { family
     if (controller.signal.aborted || !dialog.open) return
     text = safeText(text)
     recording?.event(step, phase, result ?? text, provenance)
+    tracing?.event(step, phase, text, { decision, provenance })
     let el = rows.get(step)
     const index = nodes.indexOf(step)
     if (!el || el.dataset.status === "done") {
@@ -344,6 +346,7 @@ export function openRun(flow, notify, download, hostServices, context = { family
     if (phase === "done") {
       if (step !== t) completed++
       inbox.record(flow, context.original?.(step) ?? step, text, mode, decision)
+      if (!provenance && mode !== "dry" && mode !== "sample") context.scored?.(step, text)
     }
     showProgress()
     const compact = !live && mode !== "dry" && mode !== "sample" && ["writing", "done"].includes(phase)
@@ -424,6 +427,9 @@ export function openRun(flow, notify, download, hostServices, context = { family
     const record = recording = beginHistory(flow, context, mode, find("#keep-results").checked,
       [api?.key, find("#cloud-token")?.value.trim()].filter(Boolean), notify, inputs)
     find("#keep-results").checked = false
+    // Only a flow the engine runs step by step can pause, reuse or pin.
+    tracing = context.debug?.begin(flow, { runId: record.runId, family: context.family, mode, input: runInput, inputs,
+      controlled: !!context.docked && !(live && mode !== "dry"), rerun: context.rerun, owner: context.owner })
     let outcome = "failed"
     setup.hidden = start.hidden = true
     stop.hidden = false
@@ -484,9 +490,10 @@ export function openRun(flow, notify, download, hostServices, context = { family
         return
       }
       const { execute } = await import("./smithers-runtime.mjs")
-      const result = await play(flow, runInput, { signal, emit, ask, execute, host: hostServices,
-        mode, inputs, api, runModelStep, fetch: hostServices?.fetch, local: hostServices?.local,
-        ...(mode === "providers" ? liveOptions(flow) : {}),
+      const send = hostServices?.fetch ?? ((...args) => globalThis.fetch(...args))
+      const result = await play(flow, runInput, { signal, emit, ask, execute: tracing?.wrap(execute, emit) ?? execute, host: hostServices,
+        mode, inputs, api, runModelStep, fetch: mode === "api" && tracing ? tracing.fetch(send) : hostServices?.fetch, local: hostServices?.local,
+        ...(mode === "providers" ? liveOptions(flow) : {}), ...(mode === "dry" ? {} : { memory: context.memory }),
         stepThrough: mode === "dry" && !!find("#step-through")?.checked,
         manual: !!find("#manual-paths")?.checked, cache: mode === "local" && !!find(".cache")?.checked })
       if (signal.aborted) return
@@ -503,8 +510,9 @@ export function openRun(flow, notify, download, hostServices, context = { family
         : safeText(String(e?.message ?? e))
       if (live && mode !== "dry" && !signal.aborted) emit({ step: flow.steps[0], status: "failed", text: status.textContent })
     } finally {
-      record.finish(signal.aborted ? "stopped" : outcome)
-      recording = undefined
+      const ended = signal.aborted ? "stopped" : outcome
+      record.finish(ended, tracing?.finish(ended))
+      recording = tracing = undefined
       if (reviewing && mode === "cloud" && dialog.contains(start)) find("#cloud-token").value = ""
       controller.abort()
       if (!dialog.contains(start)) return
@@ -541,6 +549,21 @@ export function openRun(flow, notify, download, hostServices, context = { family
       setup.dataset.runtime = "ready"
     }, () => { setup.dataset.runtime = "unavailable" })
   }
-  dialog.showModal()
+  const { prefill, preview } = context
+  if (prefill) {
+    input.value = prefill.input ?? ""
+    for (const [key, value] of Object.entries(prefill.inputs ?? {})) {
+      const field = setup.querySelector(`[data-run-input="${CSS.escape(key)}"]`)
+      if (field) field.value = value
+    }
+    if (setup.querySelector(`[data-run-mode="${CSS.escape(prefill.mode ?? "")}"]`)) switchMode(prefill.mode)
+    const example = mode === "sample" ? reviewExamples.findIndex(item => item.diff === prefill.input) : -1
+    if (example >= 0) { find("#sample-case").value = example; find("#sample-case").onchange() }
+  }
+  if (preview) setup.insertAdjacentHTML("afterbegin", `<div class="rerun-preview">${preview.map(([name, value]) =>
+    `<div class="fact"><span>${esc(name)}</span><b>${esc(value)}</b></div>`).join("")}</div>`)
+  // Debug keeps the canvas and its timeline usable beside the run.
+  if (context.docked) dialog.show()
+  else dialog.showModal()
   find("[data-run-input]")?.focus()
 }
