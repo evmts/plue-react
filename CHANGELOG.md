@@ -52,7 +52,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-744 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+747 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -307,6 +307,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **cli:** report missing local flow projects before loading the command registry ([66300f9974](https://github.com/smithersai/smithers/commit/66300f997449798067c8783a2048d248aeae434d))
 - **cli:** defer GitHub clients until stack operations or integration probes ([0ddb9de0dd](https://github.com/smithersai/smithers/commit/0ddb9de0dd805080d294043f6c8249433dbc4b26))
 - **build:** avoid redundant removals on cached CI restores ([36810e638f](https://github.com/smithersai/smithers/commit/36810e638ff73639805d279cc3ee38d2469cf945))
 - **ci:** avoid redundant shell helpers and empty step state ([a14360e0ea](https://github.com/smithersai/smithers/commit/a14360e0eaeb7cd2bcbda90158cf119fb0589e34))
@@ -437,6 +438,8 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- Verify and retain existing compressed observation records on cache updates ([f691fa8ee8](https://github.com/smithersai/smithers/commit/f691fa8ee8746765d939922e660026d0bff09528))
+- Inspect the generated CI graph and time onboarding before history replay ([a0e531fd60](https://github.com/smithersai/smithers/commit/a0e531fd6004cf75dbee54d5cb4895ed99d7e3e3))
 - **test(build-cli):** verify real Linux permission refusals and unrestricted reruns ([1c6e983178](https://github.com/smithersai/smithers/commit/1c6e98317832dc7ee382c24ed3a3c50fa8ad4aad))
 - **test(cli):** verify both test tiers against the files on disk ([16eea9eed6](https://github.com/smithersai/smithers/commit/16eea9eed6449a5200b4da32a5bcef570570f271))
 - **test(cli):** run startup deadlines before the parallel process suites ([77360ec42f](https://github.com/smithersai/smithers/commit/77360ec42f4fc0d2e76cac88fb3100e1da5f7b48))
