@@ -1,6 +1,7 @@
 import { Action, Flow, FlowRuntime, Interpreter } from "@smthrs/flow"
 import { Node } from "@smthrs/plan"
 import { Effect, FileSystem, Layer, Schema } from "effect"
+import { getCompileCacheDir } from "node:module"
 
 const Hold = Action.make("cancel-activity/Hold", {
   payload: { marker: Schema.String },
@@ -36,7 +37,8 @@ export const layer = Layer.mergeAll(
   Effect.gen(function*() {
     const fs = yield* FileSystem.FileSystem
     // An owner-controlled readiness boundary; repeated execution is visible.
-    yield* fs.writeFileString(marker, `${process.pid}\n`, { flag: "a" })
+    const cached = getCompileCacheDir() !== undefined
+    yield* fs.writeFileString(marker, `${process.pid} ${cached}\n`, { flag: "a" })
     return yield* Effect.never
   }), { implementationVersion: "cancel-activity/v1" })))
 

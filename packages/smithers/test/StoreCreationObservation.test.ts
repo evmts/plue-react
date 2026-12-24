@@ -5,6 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, expect, it } from "vitest"
+import { childEnvironment } from "./support/node-child.ts"
 
 const root = fileURLToPath(new URL("../../../", import.meta.url))
 const directories: Array<string> = []
@@ -116,7 +117,7 @@ const peer = (mode: string, file: string, creator?: string) => {
     ...(creator ? [creator] : [])
   ], {
     cwd: root,
-    env: { ...process.env, SMITHERS_BACKEND: "sqlite" },
+    env: { ...childEnvironment(), SMITHERS_BACKEND: "sqlite" },
     stdio: ["pipe", "pipe", "pipe"]
   })
   children.push(child)
@@ -335,7 +336,7 @@ it("the real CLI identifies an interrupted fresh store without an older-schema d
     "--json"
   ], {
     cwd: root,
-    env: { ...process.env, SMITHERS_REMOTE: "", SMITHERS_BACKEND: "sqlite" },
+    env: { ...childEnvironment(), SMITHERS_REMOTE: "", SMITHERS_BACKEND: "sqlite" },
     stdio: ["pipe", "pipe", "pipe"]
   })
   children.push(child)

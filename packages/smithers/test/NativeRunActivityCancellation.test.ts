@@ -15,6 +15,7 @@ import { expect, it, vi } from "vitest"
 import * as RunActivity from "../src/cli/RunActivity.ts"
 import * as NodeControl from "../src/NodeControl.ts"
 import { Child, layer as fixtureLayer } from "./fixtures/run-activity-cancellation/flow.ts"
+import { childEnvironment } from "./support/node-child.ts"
 
 const bin = fileURLToPath(new URL("../src/bin.ts", import.meta.url))
 const preload = fileURLToPath(new URL("./fixtures/scripted-native-host.ts", import.meta.url))
@@ -28,7 +29,12 @@ const command = (root: string, args: ReadonlyArray<string>) => {
     ["--no-warnings", "--import", preload, bin, ...args, "--root", root, "--json"],
     {
       cwd: root,
-      env: { ...process.env, SMITHERS_REMOTE: "", SMITHERS_BACKEND: "sqlite", XDG_CONFIG_HOME: join(root, "config") }
+      env: {
+        ...childEnvironment(),
+        SMITHERS_REMOTE: "",
+        SMITHERS_BACKEND: "sqlite",
+        XDG_CONFIG_HOME: join(root, "config")
+      }
     }
   )
   let stdout = "", stderr = ""
@@ -108,7 +114,15 @@ it(
         await delay(25)
       }
       const entered = readFileSync(marker, "utf8")
-      expect(entered).toBe(`${runner.child.pid}\n`)
+      // The real child should reuse the CI run's cache even though Vitest
+      // disables caching in its measured workers. Keep caller opt-outs intact.
+      const cached = entered.endsWith(" true\n")
+      expect(entered).toBe(`${runner.child.pid} ${cached}\n`)
+      if (process.env.SMITHERS_CLI_NODE_COMPILE_CACHE !== undefined) {
+        expect(cached).toBe(
+          !process.env.SMITHERS_CLI_DISABLE_COMPILE_CACHE && process.env.NODE_V8_COVERAGE === undefined
+        )
+      }
       const page = await jsonCommand(root, ["runs", "list"])
       expect(page.items).toHaveLength(1)
       const runId: string = page.items[0].runId

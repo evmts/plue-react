@@ -8,6 +8,7 @@ import { DatabaseSync } from "node:sqlite"
 import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
 import { describe, expect, it } from "vitest"
+import { childEnvironment } from "./support/node-child.ts"
 
 const run = promisify(execFile)
 const bin = fileURLToPath(new URL("../src/bin.ts", import.meta.url))
@@ -67,7 +68,7 @@ const withHost = async (test: (root: string, command: Command) => Promise<void>)
       ], {
         cwd: root,
         env: {
-          ...process.env,
+          ...childEnvironment(),
           XDG_CONFIG_HOME: join(root, "config"),
           AI_GATEWAY_API_KEY: "",
           SMITHERS_REMOTE: "",
@@ -257,7 +258,7 @@ export function helper(marker: string) { appendFileSync(marker, "${version}\\n")
       ], {
         cwd: root,
         env: {
-          ...process.env,
+          ...childEnvironment(),
           XDG_CONFIG_HOME: join(root, "config"),
           AI_GATEWAY_API_KEY: "",
           SMITHERS_REMOTE: "",
@@ -312,7 +313,7 @@ export function helper(marker: string) { appendFileSync(marker, "${version}\\n")
         ], {
           cwd: root,
           env: {
-            ...process.env,
+            ...childEnvironment(),
             XDG_CONFIG_HOME: join(root, "config"),
             AI_GATEWAY_API_KEY: "",
             SMITHERS_REMOTE: "",
@@ -382,7 +383,7 @@ export function helper(marker: string) { appendFileSync(marker, "${version}\\n")
         ], {
           cwd: root,
           env: {
-            ...process.env,
+            ...childEnvironment(),
             XDG_CONFIG_HOME: join(root, "config"),
             AI_GATEWAY_API_KEY: "",
             SMITHERS_REMOTE: "",
@@ -499,7 +500,7 @@ export function helper(marker: string) { appendFileSync(marker, "${version}\\n")
         ], {
           cwd: root,
           env: {
-            ...process.env,
+            ...childEnvironment(),
             XDG_CONFIG_HOME: join(root, "config"),
             AI_GATEWAY_API_KEY: "",
             SMITHERS_REMOTE: "",
