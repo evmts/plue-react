@@ -7,7 +7,12 @@ import * as Application from "../../src/Application.ts"
 import * as NodeControl from "../../src/NodeControl.ts"
 
 /** Only native cleanup is interrupted; requests, consensus and journals remain real. */
-export const commitCancelBeforeCleanup = async (root: string, runId: string): Promise<void> => {
+export const commitCancelBeforeCleanup = async (
+  root: string,
+  runId: string,
+  progress?: (stage: string) => void
+): Promise<void> => {
+  let interruptedRun: string | undefined
   const registry = NodeControl.layerRegistry(root)
   const engine = NodeControl.engineDurable(root, registry)
   const native = NodeControl.layerExecutor(registry, engine, root, {
@@ -18,7 +23,12 @@ export const commitCancelBeforeCleanup = async (root: string, runId: string): Pr
   const checkpoint = Layer.effect(ControlExecutor.ControlExecutor)(
     Effect.map(ControlExecutor.ControlExecutor, (executor) => ({
       ...executor,
-      settleCancelledPark: () => Effect.interrupt
+      settleCancelledPark: (request: ControlExecutor.CancelRequest) =>
+        Effect.suspend(() => {
+          interruptedRun = request.runId
+          progress?.("postcommit cleanup interrupted")
+          return Effect.interrupt
+        })
     }))
   ).pipe(Layer.provide(native))
   const control = Application.layer({ root, startsRuns: false }, registry, engine, checkpoint) as Layer.Layer<
@@ -27,9 +37,12 @@ export const commitCancelBeforeCleanup = async (root: string, runId: string): Pr
   const exit = await Effect.runPromise(
     Effect.gen(function*() {
       const service = yield* Control.Control
+      progress?.("checkpoint host ready")
       return yield* service.cancel({ runId, idempotencyKey: "3412-cancel-crash-checkpoint" })
     }).pipe(Effect.exit, Effect.provide(control), Effect.scoped)
   )
+  // An unrelated interruption during startup or cancellation must not satisfy the fixture.
+  assert.equal(interruptedRun, runId, "expected the postcommit checkpoint for the requested run")
   assert(Exit.isFailure(exit), "the fixture must interrupt at postcommit cleanup")
   assert(Cause.hasInterruptsOnly(exit.cause), "only the explicit cleanup checkpoint may interrupt")
 }

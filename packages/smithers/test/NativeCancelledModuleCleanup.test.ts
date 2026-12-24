@@ -60,7 +60,11 @@ it.each(["new request", "committed request before native cleanup", "cancel with 
   async (mode) => {
     const root = await realpath(await mkdtemp(join(tmpdir(), "smithers-cancelled-module-")))
     const started = Date.now()
-    const progress: Array<{ stage: string; elapsedMs: number; executions: ReturnType<typeof rows> }> = []
+    const progress: Array<{ stage: string; elapsedMs: number; executions?: ReturnType<typeof rows> }> = []
+    // In-flight checkpoints must not open another database connection during a mutation.
+    const mark = (stage: string) => {
+      progress.push({ stage, elapsedMs: Date.now() - started })
+    }
     const record = (stage: string) => progress.push({ stage, elapsedMs: Date.now() - started, executions: rows(root) })
     onTestFailed(() => console.error("Metadata cancellation progress", JSON.stringify(progress)))
     try {
@@ -92,7 +96,9 @@ it.each(["new request", "committed request before native cleanup", "cancel with 
       expect(before.some((row) => row.status === "suspended")).toBe(true)
       expect(before.every((row) => row.cancel_requested_at_ms === null)).toBe(true)
       if (mode !== "new request") {
-        await commitCancelBeforeCleanup(root, runId)
+        mark("opening checkpoint host")
+        await commitCancelBeforeCleanup(root, runId, mark)
+        mark("checkpoint host closed")
         const requested = rows(root).find((row) => row.run_id === runId)!
         expect(["suspended", "cancelled"]).toContain(requested.status)
         expect(requested.cancel_requested_at_ms).not.toBeNull()
@@ -122,16 +128,20 @@ it.each(["new request", "committed request before native cleanup", "cancel with 
             Effect.flatMap(() => Effect.die("unsafe import unexpectedly returned"))
           )
       })
+      mark("opening cancellation host")
       const receipt = await Effect.runPromise(
         Effect.gen(function*() {
           const control = yield* Control.Control
+          mark("cancellation host ready")
           const receipt = yield* control.cancel({ runId, idempotencyKey: "3412-cancel" })
           record("cancel recorded")
           // 88f998de permits fenced cancellation from metadata in any host,
           // without loading the run's module. Keep this host open across its
           // cleanup tick instead of racing that tick with a suspended snapshot.
           yield* until(() => rows(root).every((row) => row.status === "cancelled"), "metadata cancellation").pipe(
-            Effect.ensuring(Effect.sync(() => record("native cleanup observed")))
+            Effect.onExit((exit) =>
+              Effect.sync(() => record(exit._tag === "Success" ? "native cleanup observed" : "native cleanup failed"))
+            )
           )
           return receipt
         }).pipe(
