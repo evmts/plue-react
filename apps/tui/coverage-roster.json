@@ -4,6 +4,7 @@
   "src/agents.ts",
   "src/app-view.tsx",
   "src/app.tsx",
+  "src/approval-mode.ts",
   "src/approvals.ts",
   "src/ask.ts",
   "src/asks.ts",
