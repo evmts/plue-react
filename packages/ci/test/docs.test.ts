@@ -208,7 +208,7 @@ describe("command reference", () => {
 
   it("disagrees with contract 7 when a default, a help text, a command or an exit code drifts", () => {
     const drifts = [
-      reference.replace(/(\| `--commits` +\|[^|]+\| +)`20`/, "$1`50`"),
+      reference.replace(/(\| `--commits` +\|[^|]+\| +)`1`/, "$1`50`"),
       reference.replace("How many past commits to replay.", "How many commits to replay."),
       reference.replace(/\| `smithers-ci replay` +\|/, "| `smithers-ci rerun` |"),
       reference.replace(/(\| `--json` +\| `smithers-ci`), `smithers-ci apply`/, "$1"),

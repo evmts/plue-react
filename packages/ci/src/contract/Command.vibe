@@ -40,7 +40,7 @@ export const commands = {
  * @since 0.1.0
  */
 export const flags = {
-  commits: { on: ["", "replay"], default: "20", help: "How many past commits to replay." },
+  commits: { on: ["", "replay"], default: "1", help: "How many past commits to replay." },
   mode: { on: ["", "replay"], default: "normal", help: "normal, fast, or both." },
   jobs: {
     on: ["", "replay"],

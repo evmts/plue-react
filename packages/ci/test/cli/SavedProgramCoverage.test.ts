@@ -64,7 +64,7 @@ describe("saved benchmark handoff", () => {
   it("stops an unresponsive owner at the polling deadline and accepts its eventual cancellation", async () => {
     const { start, root, env, host, run, queue } = journal({ XDG_STATE_HOME: undefined })
     const { started, id, folder, save, deliver } = await start()
-    expect(JSON.parse(started.out)).toMatchObject({ state: "starting", commits: 10, attempt: 1 })
+    expect(JSON.parse(started.out)).toMatchObject({ state: "starting", commits: 1, attempt: 1 })
     save("owner", process.pid)
     writeFileSync(join(folder, "progress"), "smithers-ci: 1/10 abc baseline\nprivate diagnostics")
     expect((await run(["status", id])).out).toContain("smithers-ci: 1/10 abc baseline\nCheck back")

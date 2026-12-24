@@ -13,7 +13,7 @@ import { evaluate } from "./Cell.vibe"
 
 const record = (x: unknown): x is Record<string, unknown> => x !== null && typeof x === "object" && !Array.isArray(x)
 
-const defaultBenchCommits = 10
+const defaultBenchCommits = 1
 const inspection = ["capabilities", "worktrees", "status", "report", "compare"]
 const actions = ["check", "bench", "stop", "resume"]
 const operators = (allowRun: boolean) => allowRun ? [...inspection, ...actions] : inspection

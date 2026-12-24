@@ -14,8 +14,8 @@ Run `smithers-ci [command] [flags]` from anywhere in a Git checkout.
 Smithers finds the repository root and works on the whole project.
 
 - **Inspect CI** with `smithers-ci inventory`.
-- **Compare ten commits** with `bunx smithers-ci@1.0.0-rc.28 --commits 10`.
-  Check the [requirements](../getting-started/quickstart.md) first.
+- [Verify the graph](../getting-started/quickstart.md#verify-the-build-graph), then **pilot one pair** with `bunx smithers-ci@1.0.0-rc.28 --commits 1`.
+  Specify the count explicitly on older releases, which may default to 20.
 - **Prioritize live checks** with [Predictive CI](../predictive-ci.md).
   Check for `predict` in your build's help before using those examples.
 
@@ -148,7 +148,7 @@ A detached checkout can still have a known commit and uncommitted changes.
 
 | Flag               | Commands                                                     | Default  | What it does                                                                                                                                                                                        |
 | ------------------ | ------------------------------------------------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--commits`        | `smithers-ci`, `smithers-ci replay`                          | `20`     | How many past commits to replay.                                                                                                                                                                    |
+| `--commits`        | `smithers-ci`, `smithers-ci replay`                          | `1`      | How many past commits to replay.                                                                                                                                                                    |
 | `--mode`           | `smithers-ci`, `smithers-ci replay`                          | `normal` | normal, fast, or both.                                                                                                                                                                              |
 | `--jobs`           | `smithers-ci`, `smithers-ci replay`                          | none     | Most jobs to run at once, in the baseline and in each mode; the default is this machine's core count divided by 4, at least 1, as a GitHub runner gives each job 4 cores.                           |
 | `--cache`          | `smithers-ci`, `smithers-ci replay`, `smithers-ci apply`     | none     | URL of a shared cache, with no user name or password; its token is read from SMITHERS_CACHE_TOKEN.                                                                                                  |
@@ -506,10 +506,10 @@ These shortcuts belong to this build's executable. Check the installed
 program's help before using them with an older registry version. Each command
 below follows `smithers-ci`.
 
-1. Use `bench --commits 10` for ten measured commits in the foreground.
-   To leave and come back, use `bench --background --commits 10` and save
-   the ID it prints. Both default to ten measured commits. Keep 11 first-parent
-   commits so the preceding commit can warm the cache. Override the count
+1. [Verify the graph](../getting-started/quickstart.md#verify-the-build-graph) first.
+   Use `bench` or `bench --background` and save the ID it prints. Both default to
+   one measured commit after a separate warmup. Verify matching results before
+   using `bench --commits 10` with 11 first-parent commits. Override the count
    with `--commits N` (1–100 in the background). Only run a
    repository whose scripts you trust. The normal replay protections apply.
 2. Check `status ID` for elapsed time, progress and completed pairs. An

@@ -86,10 +86,10 @@ it.effect("admits only the exact command grammar at the host boundary", () => Ef
     "bench",
     "--json",
     "--commits",
-    "10",
+    "1",
     "--background"
   ])
-  expect(argumentsFor("bench", {}, true)).toEqual(["bench", "--json", "--commits", "10", "--background"])
+  expect(argumentsFor("bench", {}, true)).toEqual(["bench", "--json", "--commits", "1", "--background"])
   expect(argumentsFor("bench", { commits: 4, background: false }, true)).toEqual(["bench", "--json", "--commits", "4"])
   expect(argumentsFor("bench", { background: 1 }, true)).toBeUndefined()
   expect(argumentsFor("bench", {}, false)).toBeUndefined()
@@ -139,7 +139,7 @@ for (const run of [false, true]) {
         "compare",
         ...(run ? ["check", "bench", "stop", "resume"] : [])
       ])
-      expect(catalog.benchmark?.commits.default).toBe(run ? 10 : undefined)
+      expect(catalog.benchmark?.commits.default).toBe(run ? 1 : undefined)
       expect(catalog.benchmark?.background).toBe(run ? true : undefined)
       expect(refused.result.isError).toBe(true)
     })
@@ -165,7 +165,7 @@ it.live("hands off the default benchmark and can inspect and stop it by saved ID
     const { started, status, stopped } = JSON.parse(frame.result.content[0].text)
     expect(started.result.id).toMatch(/^[a-f0-9]{32}$/)
     for (const step of [started, status, stopped]) {
-      expect(step).toMatchObject({ ok: true, result: { id: started.result.id, commits: 10, attempt: 1 } })
+      expect(step).toMatchObject({ ok: true, result: { id: started.result.id, commits: 1, attempt: 1 } })
     }
     expect(stopped.result.code).not.toBeNull()
   })

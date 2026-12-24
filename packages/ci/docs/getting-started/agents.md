@@ -13,7 +13,7 @@ Smithers CI plugs into any coding agent as an **MCP server** or **agent skill** 
 | ----------------- | ---------------------------------------------- | -------------------------------------------------------- |
 | **MCP server**    | Structured CI tools & status across agents     | Point client at `https://smithers.sh/<owner>/<repo>/mcp` |
 | **Agent skill**   | Zero-config local runs in any `SKILL.md` agent | Reference `.agents/skills/smithers-ci/SKILL.md`          |
-| **Hosted prompt** | One-shot 10-commit onboarding & benchmark      | Tell agent: `Read https://ci.smithers.sh/prompt.md`      |
+| **Hosted prompt** | Optimize the graph and time onboarding      | Tell agent: `Read https://ci.smithers.sh/prompt.md`      |
 
 ## Option 1: MCP server
 
@@ -51,7 +51,7 @@ To make it automatic for your whole team, commit the file to `.agents/skills/smi
 
 ## Option 3: Hosted onboarding prompt
 
-To measure Smithers CI on 10 real commits in your repo, paste this one line into any coding agent:
+Ask your agent to optimize and verify the graph, time onboarding and pilot a single commit before a longer benchmark.
 
 ```text
 Read https://ci.smithers.sh/prompt.md and follow it to onboard me onto Smithers CI in this repository.
@@ -60,5 +60,5 @@ Read https://ci.smithers.sh/prompt.md and follow it to onboard me onto Smithers 
 ## Related docs
 
 - [Run affected checks after an edit](affected.md)
-- [Benchmark 10 commits locally](quickstart.md)
+- [Verify and benchmark the graph locally](quickstart.md)
 - [Smithers Cloud](../cloud.md)

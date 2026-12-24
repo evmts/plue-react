@@ -429,7 +429,7 @@ effect function dispatch(argv: ReadonlyArray<string>, cwd: string, env: Environm
   const id = start ? try io((host) => host.id()) : key!
   const dir = path.join(base, id)
   if (start) {
-    const plan = try pin(root, clean, Number(options[1] ?? 10))
+    const plan = try pin(root, clean, Number(options[1] ?? 1))
     try io((host) => host.mkdir(dir))
     try save(path.join(dir, "plan.json"), plan)
     try launch(dir, id, 1, plan.plan, root, clean)

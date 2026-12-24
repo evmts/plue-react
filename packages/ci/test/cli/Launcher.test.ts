@@ -829,7 +829,7 @@ describe("installed launcher subprocess behavior and parity", () => {
       inProcEnv: null
     })
 
-    // Top-level --help keeps Local tools footer; bench rewrites to replay --commits 10; status routes to Saved.js.
+    // Top-level --help keeps Local tools footer; bench rewrites to replay --commits 1; status routes to Saved.js.
     const help = spawnSync(process.execPath, [synth.bin, "--help"], { cwd: repo, encoding: "utf8", env: baseEnv })
     expect(help.status, help.stderr).toBe(0)
     expect(help.stdout).toContain("bundled help")
@@ -837,7 +837,7 @@ describe("installed launcher subprocess behavior and parity", () => {
 
     const bench = spawnSync(process.execPath, [synth.bin, "bench"], { cwd: repo, encoding: "utf8", env: baseEnv })
     expect(bench.status, bench.stderr).toBe(0)
-    expect(JSON.parse(bench.stdout)).toMatchObject({ mode: "bundle", args: ["replay", "--commits", "10"] })
+    expect(JSON.parse(bench.stdout)).toMatchObject({ mode: "bundle", args: ["replay", "--commits", "1"] })
     for (const args of [["--commits", "3"], ["--commits=2"]]) {
       const explicit = spawnSync(process.execPath, [synth.bin, "bench", ...args], {
         cwd: repo,

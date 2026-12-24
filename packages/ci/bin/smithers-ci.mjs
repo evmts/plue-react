@@ -406,7 +406,7 @@ const isBundleMissingError = (cause, bundleUrl) => {
 const localHelp = new Map([
   [
     "bench",
-    "bench [replay flags]\nsmithers-ci bench --background [--commits 1..100] [--json]\nBoth default to 10 measured commits plus a separate warmup. See smithers-ci replay --help for foreground flags."
+    "bench [replay flags]\nsmithers-ci bench --background [--commits 1..100] [--json]\nVerify the generated graph with apply --check first. Both default to one measured commit plus a separate warmup. Use --commits 10 for an extended comparison. See smithers-ci replay --help for foreground flags."
   ],
   ["status", "status ID [--json]"],
   ["report", "report ID [--json]\nsmithers-ci report list [--json]"],
@@ -420,7 +420,7 @@ const localHelp = new Map([
 ])
 
 const localToolsFooter = `\nLocal tools
-  bench               Compare ten commits here or with --background
+  bench               Pilot one commit here or with --background
   status, report      Inspect a saved benchmark by ID
   stop, resume        Control a saved benchmark by ID
   compare             Print a comparison workflow (optional --whatsabi)
@@ -530,7 +530,7 @@ const run = async () => {
 
   if (args[0] === "bench") {
     args[0] = "replay"
-    if (!args.some((arg) => arg === "--commits" || arg.startsWith("--commits="))) args.push("--commits", "10")
+    if (!args.some((arg) => arg === "--commits" || arg.startsWith("--commits="))) args.push("--commits", "1")
   }
 
   let code

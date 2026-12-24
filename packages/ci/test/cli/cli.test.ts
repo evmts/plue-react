@@ -138,7 +138,7 @@ describe.each(Object.entries(ways))("smithers-ci %s", (_way, exec) => {
         expect(help.stdout.includes(`--${flag}`), `--${flag}`).toBe(on.includes(""))
       }
       expect(help.stdout).toContain("Writes nothing to the repository.")
-      expect(help.stdout).toContain("How many past commits to replay. Default: 20.")
+      expect(help.stdout).toContain("How many past commits to replay. Default: 1.")
       expect(help.stdout).not.toContain("--version")
       expect(help.stdout).not.toContain("--completions")
     })
@@ -161,9 +161,11 @@ describe.each(Object.entries(ways))("smithers-ci %s", (_way, exec) => {
         const where = command === "" ? "the default command" : command
         it(`${accepted ? "accepts" : "refuses with exit 2"} --${flag} on ${where}`, async () => {
           const args = [...(command === "" ? [] : [command]), ...sample(flag, `${scratch()}/report.html`)]
+          // apply JSON is a preview. Refusal without --check is exercised by apply.test.ts.
+          if (command === "apply" && flag === "json") args.push("--check")
           const outcome = await exec(args, repo())
           // A fresh repository has none of the generated files, so the check finds them missing.
-          if (accepted) expect(outcome.code, outcome.stderr).toBe(flag === "check" ? exitCodes.mismatch : exitCodes.ok)
+          if (accepted) expect(outcome.code, outcome.stderr).toBe(args.includes("--check") ? exitCodes.mismatch : exitCodes.ok)
           else {
             expect(outcome.code).toBe(exitCodes.usage)
             expect(outcome.stdout).toBe("")
@@ -214,11 +216,11 @@ describe.each(Object.entries(ways))("smithers-ci %s", (_way, exec) => {
       const outcome = await exec([], root)
       expect(outcome.code, outcome.stderr).toBe(exitCodes.ok)
       expect(outcome.stdout).toContain("× faster")
-      expect(outcome.stdout).toContain("3 commits · 0 mismatches")
+      expect(outcome.stdout).toContain("1 commit · 0 mismatches")
       expect(outcome.stdout).toContain(
         `smithers-ci apply would write ${files.length} files. This run wrote nothing to the repository.`
       )
-      expect(requestOf(outcome.stderr)).toEqual({ root, commits: 20, modes: ["normal"], ...measuring })
+      expect(requestOf(outcome.stderr)).toEqual({ root, commits: 1, modes: ["normal"], ...measuring })
       expect(changed(before, snapshot(root))).toEqual([])
     })
 
@@ -228,7 +230,7 @@ describe.each(Object.entries(ways))("smithers-ci %s", (_way, exec) => {
       const outcome = await exec(["--json"], root)
       expect(outcome.code, outcome.stderr).toBe(exitCodes.ok)
       const report = decode(ReplayReport, outcome.stdout)
-      expect(report.commits).toHaveLength(3)
+      expect(report.commits).toHaveLength(1)
       expect(report.fastWallMs).toBeUndefined()
       expect(changed(before, snapshot(root))).toEqual([])
     })
@@ -282,7 +284,7 @@ describe.each(Object.entries(ways))("smithers-ci %s", (_way, exec) => {
       const root = repo()
       const outcome = await exec(["--mode", "fast"], root)
       expect(outcome.code).toBe(exitCodes.ok)
-      expect(requestOf(outcome.stderr)).toEqual({ root, commits: 20, modes: ["fast"], ...measuring })
+      expect(requestOf(outcome.stderr)).toEqual({ root, commits: 1, modes: ["fast"], ...measuring })
     })
 
     it("resolves a relative --out against the repository, the one file it writes", async () => {
