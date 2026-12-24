@@ -409,8 +409,16 @@ const writeCache = (key: string, value: ModuleAnalysis): void => {
   cachedBytes += bytes
 }
 
-const moduleKey = (path: string, bytes: Buffer): string =>
-  `${syntaxExtension(path)}\0${createHash("sha256").update(bytes).digest("hex")}`
+const moduleKey = (path: string, digest: string): string => `${syntaxExtension(path)}\0${digest}`
+
+/**
+ * The syntax walk starts from a runtime binding, import.meta or an import of process. A bare
+ * "env" elsewhere (as in "environment") cannot introduce one. Leave all escapes and every
+ * occurrence of these roots to the parser, including import followed by Unicode whitespace.
+ */
+const mayReadEnvironment = (bytes: Buffer): boolean =>
+  bytes.includes("process") || bytes.includes("Bun") || bytes.includes("globalThis") ||
+  bytes.includes("import") || bytes.includes("\\")
 
 /**
  * Collect the supplied names read by a group of modules. Keep all names if
@@ -500,7 +508,8 @@ export const collect = (names: ReadonlyArray<string>, parse = parseModules) => {
       uncertain()
     }
   }
-  const source = (path: string, bytes: Buffer) => {
+  /** `digest` is the SHA-256 of `bytes` in hex, from a caller that already took it over these same bytes. */
+  const source = (path: string, bytes: Buffer, digest?: string) => {
     if (complete() || /\.d\.(?:[cm]?ts|vibe)$/i.test(path)) return
     if (
       !bytes.includes("env") && !bytes.includes("\\u") && !bytes.includes("\\x") &&
@@ -508,9 +517,10 @@ export const collect = (names: ReadonlyArray<string>, parse = parseModules) => {
       !bytes.includes("globalThis")
     ) return
     if (bytes.length > sourceLimit) return uncertain()
+    if (!mayReadEnvironment(bytes)) return
     let key: string | undefined
     if (useCache) {
-      key = moduleKey(path, bytes)
+      key = moduleKey(path, digest ?? createHash("sha256").update(bytes).digest("hex"))
       const cached = readCache(key)
       if (cached !== undefined) {
         apply(cached)

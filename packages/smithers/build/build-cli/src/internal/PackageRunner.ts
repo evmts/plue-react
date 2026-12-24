@@ -108,6 +108,7 @@ import * as PeerCache from "./PeerCache.ts"
 import * as RecordStore from "./RecordStore.ts"
 import * as RulePolicy from "./RulePolicy.ts"
 import * as NativeRules from "./rules/NativeRules.ts"
+import * as RunPinned from "./RunPinned.ts"
 import * as SfsObserved from "./SfsObserved.ts"
 import { byCodeUnit, posix, sha256Hex } from "./Text.ts"
 import * as TreeGate from "./TreeGate.ts"
@@ -3871,6 +3872,8 @@ const executeWith = (
     const runningBy = new Map<string, ObservedReads.Record>()
     /** The answered targets whose files were put back, or that ran in their place. */
     const putBack = new Set<string>()
+    /** Steps with evidence of potential reuse. Keep recording their producers too. */
+    const potentiallyReusable = new Set<string>()
     /** Where what an observed run left is kept: beside the cache, never among a target's inputs. */
     const keptDirectory = NodePath.join(root, ...cacheDirectory.split("/"), "kept")
     const keptStem = (observed: NonNullable<PackageNode["observed"]>, archive: string): string =>
@@ -4450,6 +4453,7 @@ const executeWith = (
           const stored = (yield* recordsOf(node, node.observed!.key, recorder)).records
           if (stored.length === 0) continue
           records.set(node.label, stored)
+          if (!RunPinned.pinned(stored, node.observed!.variables)) potentiallyReusable.add(node.label)
           kept.set(node.label, new Set(stored.map((record) => record.id!)))
         }
         const real = yield* joined(async () => NodeFs.realpathSync(root))
@@ -4970,6 +4974,18 @@ const executeWith = (
             )
           }
           wroteHere.delete(node.label)
+          // Never turn a miss into a hit. We still trace the real command above, including its exit status,
+          // rights and background processes. Save the cost of hashing and archiving its outputs when recent
+          // records only served individual CI runs. A later step with a reusable record still needs its producers.
+          if (
+            machine !== undefined && left.length === 0 && servers.length === 0 &&
+            Exit.isSuccess(parsed) && parsed.value.refusals.length === 0 &&
+            !RunPinned.probe(observed.variables) && RunPinned.pinned(earlier, observed.variables) &&
+            !awaitedBy(node, (label) => potentiallyReusable.has(label))
+          ) {
+            unstored(node, RunPinned.reason)
+            return green("ran")
+          }
           // The run named the machine's temporary directory `/tmp` where the host gave it one.
           const mounts: ReadonlyArray<readonly [string, string]> =
             machine === undefined || (yield* joined(ownTmp)) === undefined

@@ -4419,9 +4419,10 @@ const holding = (names: ReadonlyArray<string>, files: ReadonlyArray<string>): Re
 
 /**
  * The file system as one reading of a trace sees it: the status of each path
- * is asked for once. The run has ended, so a second answer would say the
- * same, and a reading that resolves, measures and checks ten thousand paths
- * asked three times over.
+ * and the names in each directory are asked for once. The run has ended, so
+ * a second answer would say the same, and a reading that resolves, measures
+ * and checks ten thousand paths asked three times over. A directory's own,
+ * produced and listed names then all come from one listing of it.
  *
  * `status` answers `undefined` where nothing is. On the host it asks without
  * an error for a missing path: Node takes about 20 µs to build one, against
@@ -4437,6 +4438,7 @@ const onceEach = (io: Io): Io & { readonly status: (path: string) => NodeFs.Stat
     string,
     NodeFs.Stats | { readonly missing: unknown } | { readonly failed: unknown } | undefined
   >()
+  const listed = new Map<string, ReadonlyArray<string>>()
   const host = io.lstat === defaultIo.lstat
   const ask = (
     path: string
@@ -4460,6 +4462,11 @@ const onceEach = (io: Io): Io & { readonly status: (path: string) => NodeFs.Stat
   return {
     ...io,
     status,
+    readdir: (path) => {
+      let names = listed.get(path)
+      if (names === undefined) listed.set(path, names = io.readdir(path))
+      return names
+    },
     lstat: (path) => {
       const stats = ask(path)
       // A caller that wants the error for a path the host said nothing is at asks the host for it: that is rare,
@@ -4631,7 +4638,7 @@ export const observe = (
           }
           if (source) {
             if (bytesRead > EnvironmentReads.sourceLimit) sourceReads.uncertain()
-            else sourceReads.source(file, parts.length === 1 ? parts[0]! : Buffer.concat(parts))
+            else sourceReads.source(file, parts.length === 1 ? parts[0]! : Buffer.concat(parts), digest)
           }
           for (const name of found) {
             const files = naming.get(name)
@@ -5579,7 +5586,8 @@ export const observe = (
         continue
       } else if (made.has(path) || movedNames.has(path)) {
         try {
-          for (const child of io.readdir(path)) {
+          // Listed anew: a child that appeared while the reads were measured is not in what is kept.
+          for (const child of (options.io ?? defaultIo).readdir(path)) {
             const childPath = path === "/" ? `/${child}` : `${path}/${child}`
             if (visible(childPath) && !survivorSet.has(childPath)) {
               incomplete = true

@@ -7,6 +7,8 @@ the release notes at
 
 ## Unreleased
 
+Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on a different GitHub run ID. The commands still run and their exit codes still count. Smithers checks for reuse again on every eighth workflow run and on retries. An uncached first attempt can mean more work on a retry. Existing caches and workflow files need no migration.
+
 [Switch machines](./.agents/skills/switch-machines/SKILL.md) moves a paused Codex conversation and uncommitted text edits between trusted Macs. Resume in a new thread on the same branch and commit. Use `show` to read imported messages that Codex omits from scrollback.
 
 [Advanced Setup](./.smithers/flows/advanced-setup/README.md) lets you preview, install, verify and remove the Smithers skill and optional session hooks for selected local Claude Code and Codex accounts. Existing installations need no migration.
