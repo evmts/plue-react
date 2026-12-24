@@ -46,7 +46,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-701 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+704 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -108,6 +108,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **ci:** refresh the target index and verify cancellation checkpoints ([d7efdf42a0](https://github.com/smithersai/smithers/commit/d7efdf42a0b5d2ebbc222c67404de9baa783f0e8))
 - **swebench:** enforce benchmark pins through symlinked launch paths ([b5910c3c9c](https://github.com/smithersai/smithers/commit/b5910c3c9cf3cbb0d76fc1c6288f7ed01ecffca9))
 - **build-cli:** retry transient Zig downloads and record the reviewed internal declaration ([6f2a17a906](https://github.com/smithersai/smithers/commit/6f2a17a90667481f73ec72e8901b385ae8c70802))
 - **ci:** wait for durable approval park and document macOS replay coverage ([cc301081a9](https://github.com/smithersai/smithers/commit/cc301081a945c939cf8edfcee4e4d9e27309895b))
@@ -285,6 +286,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **build-cli:** avoid archiving repeated run-specific CI misses ([3823c5e3df](https://github.com/smithersai/smithers/commit/3823c5e3df155906a9511fd90896b9bf0047fb53))
 - **tui:** reject invalid startup settings before loading the agent runtime ([fc8ade296e](https://github.com/smithersai/smithers/commit/fc8ade296e44d20f816e6eab6781e295e5379aa8))
 - **cli:** defer fleet collectors and isolate local database checks ([ea0582a154](https://github.com/smithersai/smithers/commit/ea0582a154e9879ed5b709d1bf4570d53622b333))
 - **testing:** share CLI startup compilation and stabilize stream and filesystem checks ([8a6258d668](https://github.com/smithersai/smithers/commit/8a6258d668f138ecdd16782ecebdf16168d08631))
@@ -399,6 +401,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🧹 Chores
 
+- **build-cli:** record reviewed internal declarations for CI reuse ([a607e65776](https://github.com/smithersai/smithers/commit/a607e65776ac6e9cc7c5692c855f5318344214a3))
 - **flows:** index engineering and film workflow inputs ([f34114de2e](https://github.com/smithersai/smithers/commit/f34114de2e45bb5172cd7a87bdcf416d33f5f751))
 - **ci:** format checks and record reviewed build CLI declarations ([8b810ddad4](https://github.com/smithersai/smithers/commit/8b810ddad42c5283f65973252026caadf0fef19a))
 - **build:** refresh the target index for concurrent CLI sources ([600bd8c4b5](https://github.com/smithersai/smithers/commit/600bd8c4b5967a77c075fe53de33de8a798663a2))
