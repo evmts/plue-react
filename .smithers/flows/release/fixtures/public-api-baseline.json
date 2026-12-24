@@ -409,8 +409,8 @@
       },
       "declarations": {
         "Acp.d.ts": "057adf2a706bcf30e7e68a87df7c67ff0c2171f4b40c42f563e1aa7b1835b393",
-        "Agent.d.ts": "5411fee505b6eacdb8b4bd4dd55ddaac0c0a02457d6f5af51dbe162574909adb",
-        "AgentAction.d.ts": "e5f85ec34b73bfe523dea8a2592fbf1667b45233a7529cd0cd562e08f460c16e",
+        "Agent.d.ts": "95e8cff7dc5736c7cec99672dab402a8a25db81b64b80192cc84d0d077940ca8",
+        "AgentAction.d.ts": "6db17d14aa9c545f472ecb7ecc303b7308aff3b9fa71d7da1c98857def4ad23a",
         "AgentFiles.d.ts": "6b6fc0f16802d001a74118a3e301246a133f2fdcf5156d596e4ae15dbc00416a",
         "AgentRunner.d.ts": "a3fe795551f96192cd9b59cd398a35de2f4f29aab05683418e8f2fcae49758f1",
         "AgentSession.d.ts": "ad20dd2745061da914401b3eeb67a57dcc174defaa1a23109e7268a016376b8f",
