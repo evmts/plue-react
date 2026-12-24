@@ -46,7 +46,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-710 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+711 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -417,6 +417,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(ci):** select the host runner and report per-commit replay failures ([5b709ceb82](https://github.com/smithersai/smithers/commit/5b709ceb825da273a4f85e849edf2c4d7993590e))
 - **test(merge-queue):** check the saved handover filename on Windows and POSIX ([5c68f16ddb](https://github.com/smithersai/smithers/commit/5c68f16ddb5fa91b224fd839b7c034212f405e6d))
 - **test(release):** record reviewed internal CLI recovery declarations ([b18b2612fd](https://github.com/smithersai/smithers/commit/b18b2612fdd9654b95237c562335ef8d3fb45c5c))
 - **test(build):** check the first withheld cache result in completion order ([32ff7a5708](https://github.com/smithersai/smithers/commit/32ff7a57082444ccbc3ae354dde39dc5b7e2e82b))
