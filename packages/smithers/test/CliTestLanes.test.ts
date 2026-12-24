@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process"
 import {
   existsSync,
+  globSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -21,6 +22,7 @@ const vitest = join(dirname(createRequire(import.meta.url).resolve("vitest/packa
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`
 interface Discovery {
   readonly files: Array<string>
+  readonly groups: Record<string, number>
   readonly maxWorkers: number
   readonly fileParallelism: boolean
   readonly coverageRequested?: boolean
@@ -38,6 +40,7 @@ try {
   registerRootCleanup(ctx);
   const files = await new ctx.config.sequence.sequencer(ctx).sort(await ctx.globTestSpecifications(filter));
   console.log(JSON.stringify({ files: files.map((file) => file.moduleId),
+    groups: Object.fromEntries(files.map((file) => [file.moduleId, file.project.config.sequence.groupOrder])),
     maxWorkers: ctx.config.maxWorkers, fileParallelism: ctx.config.fileParallelism,
     coverageRequested: options.coverage?.enabled, thresholds: ctx.config.coverage.thresholds }));
 } finally { await ctx.close(); }`,
@@ -61,7 +64,15 @@ it("schedules every default CLI file once in one bounded pool with the configure
   const actual = discover(commands[0]!)
   const standard = discover([])
   const faults = discover(["--config", "vitest.faults.config.ts"]).files
-  const bothTiers = discover(["--exclude", "**/node_modules/**"]).files
+  // Vitest does not forward --exclude to inline projects. Count the files on
+  // disk independently so a missing or duplicated test in either tier fails.
+  const bothTiers = globSync("test/**/*.test.{ts,vibe}", { cwd, exclude: ["**/node_modules/**"] })
+    .map((file) => join(cwd, file))
+  const startup = join(cwd, "test/BinFlowStart.test.ts")
+  expect(actual.groups[startup]).toBe(1)
+  for (const file of actual.files) {
+    if (file !== startup) expect(actual.groups[file]).toBe(2)
+  }
   expect(actual.maxWorkers).toBe(6)
   expect(actual.fileParallelism).toBe(true)
   expect(actual.coverageRequested).toBe(true)

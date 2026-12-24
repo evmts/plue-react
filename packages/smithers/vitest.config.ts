@@ -21,6 +21,7 @@ export default defineConfig({
     // `vitest.faults.config.ts` instead, serially and without coverage: its
     // cases kill process groups and bind ports, which no unit suite sharing
     // this machine can survive beside them.
+    exclude: [...configDefaults.exclude, "test/faults/**"],
     // Measure the two ten-second process deadlines before the six workers
     // launch competing CLIs. Both groups share one run and coverage gate.
     projects: [
@@ -32,8 +33,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: "cli",
-          include: ["test/**/*.test.{ts,vibe}"],
-          exclude: [...configDefaults.exclude, "test/faults/**", startup],
+          include: ["test/**/*.test.{ts,vibe}", `!${startup}`],
           sequence: { groupOrder: 2 }
         }
       }
