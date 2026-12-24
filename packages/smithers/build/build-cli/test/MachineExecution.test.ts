@@ -897,6 +897,22 @@ describe("an observed target on a machine", () => {
     expect(logs).toContain("//:kept  runs again: /smthrs-machine/tmp/compiled/code changed")
   })
 
+  tracedIt("restores a removal even when the step also removed its own temporary files", async () => {
+    const { logs, run, write } = await fixture(() => {
+      // a.txt is present again on a fresh checkout. The scratch file never was.
+      const setup = on("job", "mkdir -p deps && cp a.txt deps/a && rm a.txt && : > ~/.seen && rm ~/.seen")
+      return {
+        setup,
+        check: on("job", "test ! -e a.txt && test ! -e ~/.seen && grep -q a deps/a && grep -q b b.txt", [setup])
+      }
+    })
+    expect(await run(["check"])).toEqual({ setup: "ran", check: "ran" })
+    logs.length = 0
+    await write("b.txt", "b, changed\n")
+    expect(await run(["check"])).toEqual({ setup: "hit", check: "ran" })
+    expect(logs).toContain("//:setup  what it left is put back for //:check")
+  })
+
   tracedIt("is answered in another checkout that restored the cache, and its files are put back there", async () => {
     // What a CI machine does between two runs: a fresh checkout somewhere, and the cache directory carried over.
     const targets = () => {

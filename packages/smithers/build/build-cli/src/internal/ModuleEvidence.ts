@@ -748,11 +748,12 @@ const resolveTypeScriptLibInfo = (): { readonly dir: string; readonly libs: Read
     // Anchor lookup at its manifest so nested and hoisted installs agree.
     const compiler = req.resolve("typescript-7/package.json")
     const platformPkg = findPackageJSON(`@typescript/typescript-${process.platform}-${process.arch}`, compiler)
-    if (!platformPkg) throw new Error("TypeScript platform package not installed")
-    dir = NodeFs.realpathSync(NodePath.join(NodePath.dirname(platformPkg), "lib"))
-    for (const name of NodeFs.readdirSync(dir)) {
-      const match = /^lib\.(.+)\.d\.ts$/i.exec(name)
-      if (match !== null) libs.add(match[1]!.toLowerCase())
+    if (platformPkg) {
+      dir = NodeFs.realpathSync(NodePath.join(NodePath.dirname(platformPkg), "lib"))
+      for (const name of NodeFs.readdirSync(dir)) {
+        const match = /^lib\.(.+)\.d\.ts$/i.exec(name)
+        if (match !== null) libs.add(match[1]!.toLowerCase())
+      }
     }
   } catch {
     // Fallback lib set above stays valid when platform package layout differs.

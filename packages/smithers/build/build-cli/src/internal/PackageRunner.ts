@@ -4253,7 +4253,17 @@ const executeWith = (
                 ObservedReads.keptName(name, temporary()) || (machine !== undefined && Machine.own(name))
               )
             ) return undefined
-            for (const name of gone) await Fs.rm(found(fromKept(real, name)), { recursive: true, force: true })
+            for (const name of gone) {
+              const path = found(fromKept(real, name))
+              // An install can remove thousands of scratch files it made itself. Avoid a trip through the worker
+              // pool for each absent name. Check the entry itself so a dangling link is still removed.
+              const entry = NodeFs.lstatSync(path, { throwIfNoEntry: false })
+              if (entry === undefined) continue
+              // A file needs only an unlink. Fall back to the same removal if the entry changed meanwhile.
+              const remove = () => Fs.rm(path, { recursive: true, force: true })
+              if (entry.isDirectory()) await remove()
+              else await Fs.unlink(path).catch(remove)
+            }
             return {
               made: new Set(paths.made.map((name) => found(fromKept(real, name)))),
               touched: new Set(paths.touched.map((name) => found(fromKept(real, name)))),

@@ -7,6 +7,8 @@ the release notes at
 
 ## Unreleased
 
+Smithers CI avoids asking the file system to remove missing temporary files when restoring a cached step. TypeScript test selection uses its fallback library list directly when the optional compiler package is absent.
+
 Smithers CI starts fewer helper processes around shell steps and saves step outcomes only when another step can use them. It still passes environment changes, paths and outputs to later steps.
 
 Smithers CI can reuse one build process across eligible commits when only the installed fast build bundle is available. Existing workflows and the option to disable the coordinator still work.
