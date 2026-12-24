@@ -1,6 +1,6 @@
-import { types, formats, lanes, isTrigger, block } from "./blocks.mjs"
+import { types, formats, lanes, isTrigger, block, isFork } from "./blocks.mjs"
 import { dependencyNotes } from "./dependencies.mjs"
-export { types, formats, lanes, isTrigger, block }
+export { types, formats, lanes, isTrigger, block, isFork }
 
 export const templates = {
   review: () => ({
@@ -51,6 +51,18 @@ export function* walk(steps) {
   }
 }
 
+// A repeat publishes the final result of its body. Move the output key
+// with it so later steps keep their existing references.
+export function wrapInRepeat(step, list, index) {
+  const child = list[index]
+  if (child.key) {
+    step.key = child.key
+    delete child.key
+  }
+  step.lists[0].push(child)
+  list[index] = step
+}
+
 // Slots point between siblings. Moving a control moves all its contents.
 export function insert(source, slot, from) {
   let { list, index } = slot
@@ -75,6 +87,9 @@ export function caption(step) {
     case "schedule": return `${days[step.days]} · ${step.time} UTC`
     case "manual": return "Manual trigger"
     case "branch": return step.lists.length > 2 ? `Switch · ${step.lists.length} paths` : types.branch.label
+    case "eval": return `Pass ≥ ${step.threshold}/100`
+    case "fanout": return `${step.lists.length} parallel paths`
+    case "gather": return `${step.lists.length} independent sources`
     case "repeat": return `Repeat · Up to ${step.limit} times`
     default: return [types[step.kind].label, step.role].filter(Boolean).join(" · ")
   }
@@ -126,7 +141,7 @@ export function readDraft(raw) {
       if (key !== "lists" && typeof step[key] !== typeof sample[key]) invalid()
     }
     if (step.labels !== undefined) {
-      if (!["parallel", "branch"].includes(step.kind) || !Array.isArray(step.labels) ||
+      if ((!isFork(step.kind) && step.kind !== "branch") || !Array.isArray(step.labels) ||
         step.labels.length < 2 || step.labels.length > 6 ||
         step.labels.some(label => !word(label) || label.length > 48 || /[\r\n]/.test(label))) invalid()
     }
@@ -255,6 +270,9 @@ export function diagnose(flow) {
     if (step.role !== undefined && !word(step.role)) {
       return { message: `Choose a role or tool for ${step.name}.`, step, field: "role" }
     }
+    if (step.kind === "eval" && !/^(?:100|[1-9]?\d)$/.test(step.threshold)) {
+      return { message: "Set a whole passing score from 0 to 100.", step, field: "threshold" }
+    }
     if (step.kind === "repeat" && !/^([1-9]|1\d|20)$/.test(step.limit)) {
       return { message: "Set a repeat limit between 1 and 20.", step, field: "limit" }
     }
@@ -340,6 +358,9 @@ function instructions(list, referenced, indent = "") {
       case "approve": write(`Ask a person for approval. ${text} Stop here unless they explicitly approve.`); break
       case "output": write(`Produce this output. ${body}`); break
       case "branch": write(`Evaluate this condition and follow only the matching path. ${text}`); break
+      case "eval": write(`Score the previous result from 0 to 100. Return PASS at ${step.threshold} or above, otherwise FAIL, with the score and evidence. Rubric: ${text}`); break
+      case "fanout": write("Fan out the same input to all paths concurrently."); break
+      case "gather": write("Gather evidence from each source independently and concurrently."); break
       case "parallel": write("Run all paths independently on the same input, concurrently when available."); break
       case "repeat": write(`Run the following steps up to ${limit} times. Stop early when this is true — ${text}`); break
     }
@@ -347,7 +368,7 @@ function instructions(list, referenced, indent = "") {
       if (kind !== "repeat") write(`- **${lanes(step)[i].trim()}**`)
       lines.push(...instructions(children, referenced, pad + (kind === "repeat" ? "" : "  ")))
     })
-    if (kind === "parallel") {
+    if (isFork(kind)) {
       lines.push("")
       write(`Wait for ${step.lists.length === 2 ? "both" : "all"} paths. ${body}`)
     }

@@ -9,6 +9,7 @@ import {
   events,
   exportSkill,
   insert,
+  isFork,
   isTrigger,
   lanes,
   outputKey,
@@ -34,9 +35,9 @@ export function makeBlock(spec, expectTrigger = false) {
   }
   const fields = {}
   const sample = block(spec.kind)
-  for (const field of ["name", "text", "role", "time", "days", "event", "limit"]) {
+  for (const field of ["name", "text", "role", "time", "days", "event", "limit", "threshold"]) {
     if (spec[field] !== undefined && sample[field] !== undefined) {
-      fields[field] = field === "limit" || field === "days" ? String(spec[field]) : spec[field]
+      fields[field] = field === "threshold" || field === "limit" || field === "days" ? String(spec[field]) : spec[field]
     }
   }
   if (spec.key !== undefined) fields.key = spec.key
@@ -107,6 +108,7 @@ export function serializeNodes(flow) {
     if (step.time !== undefined) item.time = step.time
     if (step.days !== undefined) item.days = step.days
     if (step.event !== undefined) item.event = step.event
+    if (step.threshold !== undefined) item.threshold = step.threshold
     if (step.limit !== undefined) item.limit = step.limit
     if (step.key !== undefined) item.key = step.key
     if (step.lists.length) {
@@ -304,6 +306,10 @@ export function applyUpdateBlock(flow, args) {
       if (step.role === undefined) throw new Error(`Block kind "${step.kind}" does not have a role field.`)
       step.role = String(args.role)
     }
+    if (args.threshold !== undefined) {
+      if (step.kind !== "eval" || !/^(?:100|[1-9]?\d)$/.test(String(args.threshold))) throw new Error("Set an eval score from 0 to 100.")
+      step.threshold = String(args.threshold)
+    }
     if (args.limit !== undefined) {
       if (step.kind !== "repeat") throw new Error("Only repeat blocks have a limit field.")
       step.limit = String(args.limit)
@@ -322,8 +328,8 @@ export function applyUpdateBlock(flow, args) {
       step.event = String(args.event)
     }
     if (args.laneLabels !== undefined) {
-      if (!["branch", "parallel"].includes(step.kind)) {
-        throw new Error("Only branch and parallel blocks support laneLabels.")
+      if (step.kind !== "branch" && !isFork(step.kind)) {
+        throw new Error("Only multi-path blocks support laneLabels.")
       }
       if (!Array.isArray(args.laneLabels) || args.laneLabels.length !== step.lists.length) {
         throw new Error(`Provide exactly ${step.lists.length} lane labels.`)
@@ -378,7 +384,7 @@ export function applyManageLanes(flow, args) {
     const entries = indexNodes(next)
     const entry = getEntry(entries, args.nodeIndex)
     const step = entry.step
-    if (!["branch", "parallel"].includes(step.kind)) {
+    if (step.kind !== "branch" && !isFork(step.kind)) {
       throw new Error(`Block "${step.name}" (${step.kind}) does not support adding or removing lanes.`)
     }
     const labels = [...lanes(step)]
@@ -409,7 +415,7 @@ export function applyManageLanes(flow, args) {
       if (!Number.isInteger(i) || i < 0 || i >= labels.length) {
         throw new Error(`Invalid laneIndex ${i}. Valid range: 0..${labels.length - 1}.`)
       }
-      if (step.lists.length <= 2) throw new Error("Branch and parallel blocks must keep at least 2 paths.")
+      if (step.lists.length <= 2) throw new Error("Keep at least 2 paths.")
       if (step.lists[i].length > 0 && !args.force) {
         throw new Error(`Path "${labels[i]}" is not empty. Delete its blocks first or pass force: true.`)
       }
@@ -475,6 +481,7 @@ export function listBlockTypes() {
     ...(def.time !== undefined ? { defaultTime: def.time } : {}),
     ...(def.days !== undefined ? { defaultDays: def.days, allowedDays: days } : {}),
     ...(def.event !== undefined ? { defaultEvent: def.event, allowedEvents: events } : {}),
+    ...(def.threshold !== undefined ? { defaultThreshold: def.threshold } : {}),
     ...(def.limit !== undefined ? { defaultLimit: def.limit } : {}),
     ...(def.lanes !== undefined ? { defaultLanes: def.lanes } : {})
   }))

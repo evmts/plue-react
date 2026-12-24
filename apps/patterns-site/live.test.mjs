@@ -659,3 +659,37 @@ test("marketing timelines agree across Play and standalone exports, with bounded
     }
   }
 })
+
+test("exported Fan out joins both results before Eval scores the combined output", async () => {
+  const { exportTypeScript } = await import("./site/codegen.mjs")
+  const { block } = await import("./site/blocks.mjs")
+  const flow = { name: "Quality", trigger: block("manual"), steps: [
+    block("fanout", "Collect", { lists: [[block("agent", "Trim")], [block("agent", "Upper")]] }),
+    block("eval", "Grade", { threshold: "90", text: "Require two nonempty strings." })
+  ] }
+  const run = await compileProgram(exportTypeScript(flow) + `
+    import { Interpreter } from "@smthrs/flow"
+    import { FlowEngine } from "@smthrs/engine"
+    import * as Effect from "effect/Effect"
+    import * as Layer from "effect/Layer"
+    import * as Digest from "effect/crypto/Digest"
+    import * as SecureRandom from "effect/crypto/SecureRandom"
+    export async function run(input) {
+      const actions = Layer.mergeAll(
+        Trim.toLayer(({ state }) => Effect.succeed(state.value.trim())),
+        Upper.toLayer(({ state }) => Effect.succeed(state.value.toUpperCase())),
+        CollectJoin.toLayer(({ results }) => Effect.succeed(JSON.stringify([results.a, results.b]))),
+        Grade.toLayer(({ state }) => Effect.succeed({
+          score: JSON.parse(state.value).every(Boolean) ? 90 : 0, evidence: state.value
+        }))
+      )
+      const runtime = Interpreter.layerWithImplementations(Quality, actions).pipe(
+        Layer.provideMerge(FlowEngine.layerMemory),
+        Layer.provideMerge(Layer.merge(Digest.layerWebCrypto, SecureRandom.layerWebCrypto))
+      )
+      return Effect.runPromise(Quality.execute({ input }, { executionId: crypto.randomUUID() }).pipe(Effect.provide(runtime)))
+    }
+  `)
+  assert.equal(await run(" sample "), 'PASS · 90/100\n["sample"," SAMPLE "]')
+  assert.equal(await run(" "), 'FAIL · 0/100\n[""," "]')
+})

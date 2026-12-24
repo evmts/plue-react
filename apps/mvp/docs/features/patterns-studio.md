@@ -23,7 +23,8 @@ remaining steps have not run. A failed dry run blocks export until corrected.
 
 Open [Smithers Flows](https://flows.smithers.sh), choose **New flow** or a template,
 and name the flow. Choose a trigger, then drag steps onto a connector or a block.
-Dropping on a block inserts after it. The **+** buttons also work by keyboard
+Dropping on a block inserts after it, except when dragging **Repeat** from
+the library. The **+** buttons also work by keyboard
 or touch. Select a block to edit its instructions, move it with its contents,
 duplicate it or remove it. Search **Patterns** for any example.
 Filter by category, topic and trigger together. **Approval-gated** finds
@@ -34,6 +35,23 @@ keeps your trigger and inserts the example after the selection. To choose an
 exact location, including inside a path, use **+ → Insert pattern**. Each copy
 is independent. Rename paths, add up to six and remove empty extra paths in
 block settings. Undo reverses each insertion as a unit.
+
+Drag **Repeat** onto a step or choose **Wrap in repeat** in its settings.
+Use the **+** inside the blue edge to add work to each pass. The **+** below
+the return bar adds work after the loop. Select **Until** to edit the stop
+condition. The loop returns the last result, even at the iteration limit.
+
+**Fan out / fan in** sends the same input to each path and waits for all
+results. **Gather & synthesize** starts with evidence and counterpoints.
+Select **Fan in** or **Synthesize** to edit how to combine the answers.
+Each pattern is one block with editable paths and one output.
+
+Add **Eval** after a step, edit the rubric and set a passing score from
+0 to 100. The assigned model scores the previous result and supplies evidence.
+An equal or higher score passes. A lower score returns FAIL and the flow
+continues. Use the verdict in an **If / else** or **Repeat** condition to
+control what runs next. A missing score or evidence stops the run.
+Dry runs simulate the output. Project eval suites still run in your project.
 
 Drag the arrow on a block onto a later block to add its output to the
 prompt. In block settings, click an **Insert output** chip at the text cursor

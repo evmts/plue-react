@@ -1,6 +1,6 @@
 import { connectors } from "./connector-catalog.mjs"
 import { installTargets } from "./codegen.mjs"
-import { days, events, formats, isTrigger, lanes, templates, types } from "./flow.mjs"
+import { days, events, formats, isFork, isTrigger, lanes, templates, types } from "./flow.mjs"
 import { tile } from "./canvas.mjs"
 import { esc, icon } from "./icons.mjs"
 
@@ -10,9 +10,10 @@ const heading = (name, action = "close") =>
   `<div class="heading"><h2>${name}</h2><button data-action="${action}" title="Close" aria-label="Close">${icon("close")}</button></div>`
 
 export function palette(query = "", stepsOnly = false) {
+  const normalize = value => value.toLowerCase().replace(/[- /]+/g, "")
   const groups = new Map()
   for (const [kind, { label, group }] of Object.entries(types)) {
-    if ((stepsOnly && isTrigger(kind)) || !(group + " " + label).toLowerCase().includes(query.trim().toLowerCase())) continue
+    if ((stepsOnly && isTrigger(kind)) || !normalize(group + label).includes(normalize(query))) continue
     if (!groups.has(group)) groups.set(group, [])
     groups.get(group).push(tile(kind))
   }
@@ -62,6 +63,7 @@ export function settings(step, outputs = "", call = "") {
       ${kind === "pull" ? select("event", "Activity", events) : ""}
       ${kind === "schedule" ? select("days", "Run on", days) + input("time", "Time (UTC)", 'type="time"') : ""}
       ${kind === "schedule" ? '<p class="muted" id="schedule-preview"></p>' : ""}
+      ${kind === "eval" ? input("threshold", "Passing score (0–100)", 'type="number" min="0" max="100" step="1"') : ""}
       ${kind === "repeat" ? input("limit", "Maximum iterations", 'type="number" min="1" max="20"') : ""}
       ${kind === "pull" || kind === "push" ? input("text", type.field, 'type="text" maxlength="255"') :
         `<label>${type.field}<textarea rows="6" data-field="text" maxlength="6000">${esc(step.text)}</textarea></label>`}
@@ -70,7 +72,7 @@ export function settings(step, outputs = "", call = "") {
         ${eventTypes.map(item => `<p>${esc(connectorRole(item))} · ${esc(item.fields.join(", "))}</p>`).join("")}
       </details>` : ""}
       ${kind === "manual" ? namedInputs(step.inputs ?? []) : outputs}
-      ${["agent", "output", "parallel", "tool"].includes(kind) ? select("format", "Expected output", formats) : ""}
+      ${isFork(kind) || ["agent", "output", "tool"].includes(kind) ? select("format", "Expected output", formats) : ""}
       ${step.format && step.format !== "text" ? input("fields", formatLabels[step.format], 'type="text" maxlength="300"') : ""}
       `}
       ${isTrigger(kind) ? button("test-trigger", "bolt", "Test trigger") : ""}
@@ -85,6 +87,7 @@ export function settings(step, outputs = "", call = "") {
     <div class="config-actions">
       ${button("after", "plus", "Add step after")}
       ${isTrigger(kind) ? "" : `
+        ${button("wrap", "repeat", "Wrap in repeat")}
         ${button("convert-child", "flow", "Convert to subflow")}<div>${button("duplicate", "copy", "Duplicate")}${button("move", "move", "Move")}</div>
         ${button("delete", "delete", "Delete block", "danger")}`}
     </div>`

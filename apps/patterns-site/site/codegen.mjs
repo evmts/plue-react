@@ -4,7 +4,7 @@ import { sources as liveSources } from "./live-sources.mjs"
 // Compiles a validated Patterns flow into idiomatic Smithers TypeScript,
 // an "Add to project" prompt, copy-paste per-agent install commands, and a
 // ready-to-unzip skill archive.
-import { binding, formatHint, lanes, executableProblem as problem, skillName, walk } from "./flow.mjs"
+import { binding, isFork, formatHint, lanes, executableProblem as problem, skillName, walk } from "./flow.mjs"
 
 export const installTargets = {
   claude: { label: "Claude Code", dir: name => `.claude/skills/${name}` },
@@ -130,6 +130,7 @@ function camelCase(value, fallback = "value") {
 }
 
 function schemaForStep(step) {
+  if (step.kind === "eval") return "Schema.Struct({ score: Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 100 }))), evidence: Schema.NonEmptyString })"
   const items = [...new Set((step.fields ?? "").split(",").map(s => s.trim()).filter(Boolean))]
   if (step.format === "json" && items.length) {
     const fields = items.map(k => `[${JSON.stringify(k)}]: Schema.String`).join(", ")
@@ -211,7 +212,7 @@ function generate(flow, literal) {
 
   const flowIdent = uniqueId(flow.name, "Workflow")
   for (const step of walk(flow.steps)) {
-    const suffix = step.kind === "repeat" ? "Check" : step.kind === "parallel" ? "Join" : ""
+    const suffix = step.kind === "repeat" ? "Check" : isFork(step.kind) ? "Join" : ""
     const id = uniqueId(step.name + (suffix ? " " + suffix : ""), "Step")
     const base = `${slug}/${skillName(step.name)}${suffix ? "-" + suffix.toLowerCase() : ""}`
     let actionTag = base, n = 2
@@ -253,7 +254,7 @@ function generate(flow, literal) {
   // Emit Action.make declarations
   for (const [step, meta] of stepMeta.entries()) {
     const hint = formatHint(step)
-    const promptDoc = [step.text.trim(), hint].filter(Boolean).join(" ").replaceAll("*/", "* /")
+    const promptDoc = [step.text.trim(), step.kind === "eval" ? `Score 0–100 with evidence. Pass at ${step.threshold}.` : hint].filter(Boolean).join(" ").replaceAll("*/", "* /")
     if (step.kind === "branch") {
       lines.push(`/** Condition: ${promptDoc} */`)
       lines.push(`export const ${meta.id} = Action.make(${JSON.stringify(meta.actionTag)}, {`)
@@ -268,7 +269,7 @@ function generate(flow, literal) {
       lines.push(`  success: Schema.Struct({ stop: Schema.Boolean, state: FlowState })`)
       lines.push(`})`)
       lines.push(``)
-    } else if (step.kind === "parallel") {
+    } else if (isFork(step.kind)) {
       lines.push(`/** Join (${lanes(step).join(", ").replaceAll("*/", "* /")}): ${promptDoc} */`)
       lines.push(`export const ${meta.id} = Action.make(${JSON.stringify(meta.actionTag)}, {`)
       lines.push(`  payload: { state: FlowState, results: Schema.Record(Schema.String, Schema.String) },`)
@@ -317,7 +318,9 @@ function generate(flow, literal) {
   }
 
   function saveStateExpr(step) {
-    const value = schemaForStep(step) === "Schema.String" ? "result" : "JSON.stringify(result)"
+    const value = step.kind === "eval"
+      ? `(result.score >= ${Number(step.threshold)} ? "PASS" : "FAIL") + " · " + result.score + "/100\\n" + result.evidence`
+      : schemaForStep(step) === "Schema.String" ? "result" : "JSON.stringify(result)"
     const values = step.key ? `{ ...state.values, ${JSON.stringify(step.key)}: value }` : "state.values"
     return map("Node.succeed({ state, result })", stepMeta.get(step).id + "Save", "{ state, result }",
       `{ const value = ${value}; return { value, values: ${values} } }`)
@@ -332,7 +335,7 @@ function generate(flow, literal) {
     let expr = inputExpr
     for (const step of list) {
       const meta = stepMeta.get(step)
-      if (step.kind === "parallel") {
+      if (isFork(step.kind)) {
         const keys = new Set()
         const laneEntries = step.lists.map((sub, i) => {
           const base = camelCase(lanes(step)[i], `path${i + 1}`)

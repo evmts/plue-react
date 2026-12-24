@@ -5,7 +5,7 @@ import { exportTypeScript, flowManifest, installPrompt } from "./site/codegen.mj
 import { projectEval } from "./site/project-evals.mjs"
 import { matchesTask } from "./site/search.mjs"
 import { catalog } from "./catalog-data.mjs"
-import { readDraft } from "./site/flow.mjs"
+import { readDraft, types, isTrigger } from "./site/flow.mjs"
 import { patternFlow } from "./site/patterns.mjs"
 import {
   buildWorkflow,
@@ -42,7 +42,7 @@ const allCards = catalog.sections.flatMap(section =>
   section.items.map(item => ({ section: section.key, sectionTitle: section.title, ...item }))
 )
 
-const BLOCK_KINDS = ["agent", "tool", "approve", "branch", "parallel", "repeat", "output"]
+const BLOCK_KINDS = Object.keys(types).filter(kind => !isTrigger(kind))
 const TRIGGER_KINDS = ["manual", "schedule", "pull", "push"]
 
 const POSITION_PROPS = {
@@ -54,7 +54,7 @@ const POSITION_PROPS = {
   parentNodeIndex: {
     type: "integer",
     minimum: 1,
-    description: "Insert inside a branch, parallel, or repeat block at this index."
+    description: "Insert inside a branch, parallel, fanout, gather or repeat block at this index."
   },
   laneIndex: {
     type: "integer",
@@ -85,7 +85,7 @@ const HEADLESS_TOOLS = [
   },
   {
     name: "author_flow",
-    description: "Compose a new Smithers workflow in isolated JavaScript. Return flow(name, steps, trigger?) using block(kind, name, fields?). Use list_block_types for fields. Nested branch, parallel and repeat blocks take lists of steps in fields.lists. Example: return flow('Triage', ['Risk', 'Effort'].map(name => block('agent', name, {text: 'Estimate ' + name}))) . No imports, network or host calls. Returns the editable draft and Smithers TypeScript without running it. Set applyToStudio to true to replace the connected canvas.",
+    description: "Compose a new Smithers workflow in isolated JavaScript. Return flow(name, steps, trigger?) using block(kind, name, fields?). Use list_block_types for fields. Nested branch, parallel, fanout, gather and repeat blocks take lists of steps in fields.lists. Example: return flow('Triage', ['Risk', 'Effort'].map(name => block('agent', name, {text: 'Estimate ' + name}))) . No imports, network or host calls. Returns the editable draft and Smithers TypeScript without running it. Set applyToStudio to true to replace the connected canvas.",
     inputSchema: {
       type: "object",
       required: ["code"],
@@ -309,7 +309,7 @@ const SESSION_TOOLS = [
   },
   {
     name: "add_block",
-    description: "Add a new block (agent, tool, approve, branch, parallel, repeat, or output) to the workflow, optionally with nested child lists for control blocks, and select it on the canvas.",
+    description: "Add a new block (see list_block_types) to the workflow, optionally with nested child lists for control blocks, and select it on the canvas.",
     inputSchema: {
       type: "object",
       required: ["kind"],
@@ -318,8 +318,9 @@ const SESSION_TOOLS = [
         name: { type: "string", description: "Block title." },
         text: { type: "string", description: "Instructions, condition, stop criterion, approval request, or output format." },
         role: { type: "string", description: "Agent role (for agent) or tool name (for tool)." },
+        threshold: { type: "string", description: "Passing score from 0 to 100 (eval)." },
         limit: { type: "string", description: "Maximum iterations 1..20 (for repeat)." },
-        labels: { type: "array", items: { type: "string" }, description: "2 to 6 custom lane labels (for branch or parallel)." },
+        labels: { type: "array", items: { type: "string" }, description: "2 to 6 custom lane labels (for branch, parallel, fanout or gather)." },
         lists: { type: "array", items: { type: "array", items: { type: "object" } }, description: "Optional nested step arrays matching the block's lanes." },
         ...POSITION_PROPS
       },
@@ -352,11 +353,12 @@ const SESSION_TOOLS = [
         name: { type: "string" },
         text: { type: "string" },
         role: { type: "string" },
+        threshold: { type: "string", description: "Passing score from 0 to 100 (eval)." },
         limit: { type: "string" },
         time: { type: "string" },
         days: { type: "string" },
         event: { type: "string", enum: ["opened", "synchronize", "reopened", "closed"] },
-        laneLabels: { type: "array", items: { type: "string" }, description: "Replacement labels for every lane of a branch or parallel block." }
+        laneLabels: { type: "array", items: { type: "string" }, description: "Replacement labels for every lane of a branch, parallel, fanout or gather block." }
       },
       additionalProperties: false
     },
@@ -404,12 +406,12 @@ const SESSION_TOOLS = [
   },
   {
     name: "manage_lanes",
-    description: "Add, rename, or remove a path/lane on a branch or parallel block (2 to 6 lanes).",
+    description: "Add, rename, or remove a path/lane on a branch, parallel, fanout or gather block (2 to 6 lanes).",
     inputSchema: {
       type: "object",
       required: ["nodeIndex", "action"],
       properties: {
-        nodeIndex: { type: "integer", minimum: 1, description: "Index of the branch or parallel block." },
+        nodeIndex: { type: "integer", minimum: 1, description: "Index of the branch, parallel, fanout or gather block." },
         action: { type: "string", enum: ["add", "rename", "remove"] },
         laneIndex: { type: "integer", minimum: 0, description: "0-based lane index (required for rename and remove)." },
         label: { type: "string", description: "Lane label (required for rename, optional for add)." },

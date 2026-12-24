@@ -31,14 +31,17 @@ export function highlight(flow, selected, nodes) {
   wireLayer?.querySelectorAll(".connection").forEach(path => path.remove())
   const target = nodes.find(node => node.step === selected)
   if (target && wireLayer) {
-    const offset = document.querySelector(".node").offsetWidth / 2
     for (const port of document.querySelectorAll(".port.connected")) {
       const start = nodes[port.dataset.output]
-      const x = start.x + offset, end = target.x + offset
-      const outer = Math.max(x, end) + 32
+      const x = start.x + start.width / 2, end = target.x + target.width / 2
+      // A reference may pass an entire loop or several parallel lanes.
+      // Follow the outside edge until the target row is clear.
+      const via = nodes.filter(node => node.y > start.y && node.y < target.y)
+      const outer = Math.max(x, end, ...via.map(node => node.x + node.width / 2)) + 20
+      const y = start.y + 41, bottom = target.y + 18
       const path = document.createElementNS("http://www.w3.org/2000/svg", "path")
       path.setAttribute("class", "connection")
-      path.setAttribute("d", `M${x} ${start.y+41} C${outer} ${start.y+41} ${outer} ${target.y+18} ${end} ${target.y+18}`)
+      path.setAttribute("d", `M${x} ${y} H${outer-12} q12 0 12 12 V${bottom-12} q0 12 -12 12 H${end}`)
       wireLayer.append(path)
     }
   }

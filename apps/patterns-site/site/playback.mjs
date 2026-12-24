@@ -8,7 +8,7 @@ import { runReview, setupReview } from "./live-review.mjs"
 import { editBrief, showFilm } from "./film.mjs"
 import { liveDefinition } from "./live.mjs"
 import { liveModes, runLive } from "./live-play.mjs"
-import { caption, problem, walk } from "./flow.mjs"
+import { caption, isFork, problem, walk } from "./flow.mjs"
 import { esc, icon } from "./icons.mjs"
 import { cached } from "./local-model.mjs"
 import { isReviewStarter, play, reviewExamples } from "./run.mjs"
@@ -52,6 +52,8 @@ function executionModes(review) {
     ${connected ? '<p class="muted" data-mode-panel="mcp" hidden>Model steps send prompts to your connected agent.</p>' : ""}`
 }
 
+const modelStep = step => isFork(step.kind) || ["branch", "repeat", "agent", "output", "eval"].includes(step.kind)
+
 function question(parent, { step, message, choices, signal, placeholder, initialValue }) {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted()
@@ -60,7 +62,7 @@ function question(parent, { step, message, choices, signal, placeholder, initial
     if (step.kind === "approve") el.dataset.review = ""
     // Only opt in path choices, tool results and simulated model outputs.
     // Approval and installed review prompts must stay with the human reviewer.
-    if (["branch", "repeat", "tool", "agent", "output", "parallel"].includes(step.kind)) {
+    if (step.kind === "tool" || modelStep(step)) {
       el.dataset.agentAnswer = choices ? "choice" : "text"
     }
     el.innerHTML = `<p>${esc(message)}</p>${choices ? "" :
@@ -150,7 +152,7 @@ export function openRun(flow, notify, download, hostServices, context = { family
   const nodes = [flow.trigger, ...walk(flow.steps)]
   const live = liveDefinition(flow)
   const tools = live ? [] : [...new Map(nodes.filter(s => s.kind === "tool").map(s => [s.role.trim(), s])).values()]
-  const modelSteps = !live && nodes.some(s => ["agent", "output", "parallel", "branch", "repeat"].includes(s.kind))
+  const modelSteps = !live && nodes.some(modelStep)
   const timer = live?.id === "durable-timer"
   const reviewing = timer || ["human-approval", "human-task", "wait-for-signal"].includes(live?.id)
   const conditions = !live && nodes.some(s => ["branch", "repeat"].includes(s.kind))

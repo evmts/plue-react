@@ -93,6 +93,9 @@ aside { background: var(--surface); padding: 21px 20px 0; overflow-y: auto; scro
 .amber { --tone: #ab7410; --tint: #fff3cc; --stroke: #e4c56b; --text: #795208 }
 .blue { --tone: #316ec0; --tint: #e4efff; --stroke: #95b9e9; --text: #244e89 }
 .green { --tone: #208362; --tint: #ddf4e8; --stroke: #83c5ac; --text: #155c45 }
+.rose { --tone: #ad3969; --tint: #ffeaef; --stroke: #df98af; --text: #922b54 }
+.teal { --tone: #087878; --tint: #dff5f2; --stroke: #75bdb7; --text: #125f60 }
+.indigo { --tone: #5159b5; --tint: #e9ebfe; --stroke: #a1a8e9; --text: #414896 }
 .tile {
   position: relative; justify-content: flex-start; gap: 11px;
   color: var(--text); background: var(--tint);
@@ -125,13 +128,48 @@ aside { background: var(--surface); padding: 21px 20px 0; overflow-y: auto; scro
 #world { position: absolute; inset: 0 auto auto 0; transform-origin: 0 0 }
 .wires { position: absolute; left: 0; top: 0; pointer-events: none; fill: none; stroke: var(--wire); stroke-width: 1.7 }
 .node {
-  position: absolute; width: 266px; height: 82px; text-align: left; justify-content: flex-start;
+  position: absolute; isolation: isolate; width: 266px; height: 82px; text-align: left; justify-content: flex-start;
   gap: 13px; padding: 0 13px 0 17px; border-radius: 13px; cursor: grab; touch-action: none;
 }
 .node:not(:disabled):hover { background: none }
 .shape {
   position: absolute; inset: 0; z-index: -1; fill: var(--tint); stroke: var(--stroke); stroke-width: 1.6;
   filter: drop-shadow(0 2px 0 var(--stroke)) drop-shadow(0 4px 5px #2038280b);
+}
+.pattern-wire { stroke: var(--tone); stroke-width: 2 }
+.score-track {
+  position: relative; width: 100%; height: 4px; border-radius: 4px; margin-top: 3px;
+  background: linear-gradient(to right, var(--stroke) var(--pass), var(--tone) var(--pass));
+}
+.score-track::after {
+  content: ""; position: absolute; left: var(--pass); top: -2px; height: 8px;
+  width: 2px; border-radius: 2px; background: var(--text); transform: translateX(-50%);
+}
+.lines:has(small:nth-of-type(2)) .score-track { display: none }
+.node:has(.loop-shape)[aria-pressed=true]:not(:focus-visible,.invalid,[data-status]) { outline: none }
+.loop-shape { pointer-events: none }
+.loop-return, .fork-join {
+  position: absolute; display: flex; align-items: center; gap: 8px;
+  padding: 0 16px; color: var(--text); font-size: 13px; white-space: nowrap;
+}
+.loop-return { height: 39px; padding-left: 30px }
+.loop-return span { min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.loop-return svg { margin-left: auto; flex: none }
+.loop-return:not(:disabled):hover { background: transparent; text-decoration: underline }
+.fork-join {
+  height: 48px; border-radius: 12px; background: var(--tint); border: 1.6px solid var(--stroke);
+  box-shadow: 0 2px var(--stroke); padding: 0 12px;
+}
+.fork-join span { font-size: 12px; margin-left: auto }
+.fork-join:not(:disabled):hover, .fork-join[aria-pressed=true] { background: var(--tint); border-color: var(--tone) }
+.node.wrapping::before {
+  content: ""; position: absolute; inset: -26px -10px -12px -16px;
+  border: solid #316ec0; border-width: 22px 0 10px 10px; border-radius: 12px;
+  pointer-events: none;
+}
+.node.wrapping::after {
+  content: "Wrap in repeat"; position: absolute; top: -25px; left: 0;
+  color: white; font-size: 12px; font-weight: 650; pointer-events: none;
 }
 .node:hover .shape, .node[aria-pressed=true] .shape { stroke: var(--tone); stroke-width: 2 }
 .node[aria-pressed=true] { outline: 3px solid color-mix(in srgb, var(--tone) 20%, transparent); outline-offset: 3px }
@@ -423,9 +461,12 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); 
 @media (max-width: 600px) {
   .tools [data-action=templates] :is(span, i), #total { display: none }
 }
+@media (max-height: 1000px) {
+  #palette section { margin-top: 12px; gap: 6px }
+  #palette .tile { height: clamp(33px, 4vh, 39px) }
+  .learn { margin: 0 0 12px }
+}
 @media (max-height: 850px) {
-  #palette section { margin-top: 14px; gap: 7px }
-  #palette .tile { height: 35px }
   aside { padding-top: 15px }
   .config { margin-top: 14px; gap: 15px }
 }
@@ -487,6 +528,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); 
   }
   .orange { --tint: #402b1d; --stroke: #9b5e37; --text: #ffc793 }
   .violet { --tint: #332947; --stroke: #8060a8; --text: #d2baff }
+  .rose { --tint: #422235; --stroke: #b26886; --text: #ffbad5 }
+  .teal { --tint: #133635; --stroke: #498b87; --text: #9ce5dd }
+  .indigo { --tint: #262947; --stroke: #737bc0; --text: #c0c5ff }
   .blue { --tint: #1c304a; --stroke: #537db0; --text: #a8ccff }
   .amber { --tint: #3c3218; --stroke: #8e7535; --text: #f2d089 }
   .green { --tint: #18392c; --stroke: #447e63; --text: #9ce6c3 }
@@ -507,8 +551,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); 
   .slot svg { width: 18px; height: 18px }
 }
 @media (max-height: 810px) {
-  #palette section { margin-top: 12px; gap: 6px }
-  #palette .tile { height: 33px }
   #palette { padding-bottom: 14px }
 }
 button[title].port {

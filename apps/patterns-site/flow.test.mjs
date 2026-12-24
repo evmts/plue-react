@@ -789,3 +789,49 @@ test("skill install targets preserve the delimited flow data and ignore unrecogn
     }
   }
 })
+
+test("wrapping an output keeps downstream references and encloses the whole fork at both canvas sizes", async () => {
+  const { wrapInRepeat } = await import("./site/flow.mjs")
+  const { libraryBlock } = await import("./site/blocks.mjs")
+  for (const kind of ["fanout", "gather"]) {
+    const flow = templates.blank(), fork = libraryBlock(kind), loop = block("repeat")
+    fork.labels = ["Pros", "Cons"]
+    flow.steps.push(fork, block("eval", "Check", { text: "Check " + reference(flow, fork), threshold: "92" }))
+    wrapInRepeat(loop, flow.steps, 0)
+    assert.equal(problem(roundtrip(flow)), undefined)
+    assert.equal(fork.key, undefined)
+    assert.equal(flow.steps[1].text, "Check {{" + loop.key + "}}")
+    const skill = exportSkill(flow)
+    const restored = importSkill(skill.markdown)
+    assert.equal(restored.steps[0].lists[0][0].kind, kind)
+    assert.equal(restored.steps[1].threshold, "92")
+    assert.equal(exportSkill(restored).markdown, skill.markdown)
+    for (const compact of [true, false]) {
+      const { nodes, slots, html } = draw(restored, null, compact)
+      assert.deepEqual(nodes.slice(1).map(n => n.step.kind), ["repeat", kind, "agent", "agent", "eval"])
+      const [header, , left, right, next] = nodes.slice(1)
+      assert.ok(header.x - header.width / 2 + 21 < left.x - left.width / 2)
+      assert.ok(header.x + header.width / 2 > right.x + right.width / 2)
+      const append = slots.find(s => s.list === header.step.lists[0] && s.index === 1)
+      assert.ok(append.y > right.y + 82 && append.y < next.y)
+      assert.match(html, /class="loop-return/)
+      assert.match(html, /class="fork-join/)
+    }
+  }
+})
+
+test("Eval rejects invalid thresholds and malformed model scores and applies the inclusive pass boundary", async () => {
+  const { evalResult } = await import("./site/run.mjs")
+  const flow = templates.blank(), judge = block("eval")
+  flow.steps.push(judge)
+  for (const threshold of ["", "101", "-1", "80.5"]) {
+    judge.threshold = threshold
+    assert.equal(diagnose(flow).field, "threshold")
+    assert.throws(() => exportTypeScript(flow), /passing score/)
+  }
+  for (const raw of ["PASS", "-1\nnone", "101\nnone", "80\n  ", "80.5\nmaybe", "80"]) {
+    assert.throws(() => evalResult(raw, "80"), /Eval needs/)
+  }
+  assert.equal(evalResult("80\nCited.", "80"), "PASS · 80/100\nCited.")
+  assert.equal(evalResult("79\r\nMissing link.", "80"), "FAIL · 79/100\nMissing link.")
+})

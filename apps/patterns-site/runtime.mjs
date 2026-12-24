@@ -1,5 +1,6 @@
 // The browser host compiles the same outline as skill export to a Smithers
 // plan. The engine owns dependencies, execution, fan-out and branch selection.
+import { isFork } from "./site/blocks.mjs"
 import { FlowEngine } from "@smthrs/engine"
 import { Action, Flow, Interpreter } from "@smthrs/flow"
 import { Node } from "@smthrs/plan"
@@ -39,7 +40,7 @@ export function plan(steps, input, initialValues = {}) {
     let result = prior
     for (const step of list) {
       const start = bind(result, state => call(step, state))
-      if (step.kind === "parallel") {
+      if (isFork(step.kind)) {
         result = bind(start, state => {
           const lanes = step.lists.map((items, i) => [String(i), sequence(items, Node.succeed(state))])
           return bind(Node.all(Object.fromEntries(lanes)), parts => call(step, state, "join", parts))

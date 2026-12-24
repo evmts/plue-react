@@ -20,7 +20,7 @@ import { mountCreateFlow } from "./create-flow-mount.mjs"
 import { originFor, variantsFor } from "./variants.mjs"
 import { library } from "./guide.mjs"
 import { patternFlow } from "./patterns.mjs"
-import { block, cloneStep, diagnose, insert, isTrigger, lanes, executableProblem as problem, readDraft, skillName, templates, walk } from "./flow.mjs"
+import { block, wrapInRepeat, cloneStep, diagnose, insert, isTrigger, lanes, executableProblem as problem, readDraft, skillName, templates, walk } from "./flow.mjs"
 import {
   applyAddBlock,
   applyConnectOutput,
@@ -36,6 +36,7 @@ import {
   normalizeFlow,
   summarizeFlow
 } from "./workflow-ops.mjs"
+import { libraryBlock } from "./blocks.mjs"
 import { draw } from "./canvas.mjs"
 import { icon } from "./icons.mjs"
 import { palette, picker, settings, syncConnector, skillPanel, templatePanel } from "./panels.mjs"
@@ -408,8 +409,8 @@ function select(step, { restoreFocus = false } = {}) {
   if (step && !isSubflowRef(step)) inspector.insertAdjacentHTML("beforeend", '<button class="btn" data-action="step-history">Step history</button>')
   inspectRequirements(liveDefinition(resolved()))
   highlight(flow, step, view.nodes)
-  for (const el of world.querySelectorAll("[data-node]")) {
-    el.setAttribute("aria-pressed", String(view.nodes[el.dataset.node].step === step))
+  for (const el of world.querySelectorAll("[data-node], [data-control]")) {
+    el.setAttribute("aria-pressed", String(view.nodes[el.dataset.node ?? el.dataset.control].step === step))
   }
   libraryEl.classList.remove("open")
   libraryReturnFocus = null
@@ -487,7 +488,8 @@ function add(step, slot = after(selected), from) {
     flow.trigger = step
   } else {
     const before = JSON.stringify(flow)
-    if (Array.isArray(step)) slot.list.splice(slot.index, 0, ...step)
+    if (slot.wrap) wrapInRepeat(step, slot.list, slot.index - 1)
+    else if (Array.isArray(step)) slot.list.splice(slot.index, 0, ...step)
     else if (!insert(step, slot, from)) return notify("A block can’t go inside itself.")
     const afterJson = JSON.stringify(flow)
     if (afterJson === before) return
@@ -758,6 +760,7 @@ const actions = {
   library: () => openLibrary(),
   "close-library": () => closeLibrary(true),
   after: () => choose(after(selected)),
+  wrap: () => add(block("repeat"), { ...after(selected), wrap: true }),
   move: () => {
     moving = view.nodes.find(n => n.step === selected)
     select(null)
@@ -793,6 +796,11 @@ document.addEventListener("click", event => {
     cancelMove()
     if (slot !== undefined) return add(source.step, view.slots[slot], source.list)
   }
+  if (el.dataset.control !== undefined) {
+    select(view.nodes[el.dataset.control].step)
+    inspector.querySelector("[data-field=text]")?.focus()
+    return
+  }
   if (node !== undefined) {
     const first = selectedIndex()
     if (event.shiftKey && first > 0 && Number(node) > 0) {
@@ -814,7 +822,7 @@ document.addEventListener("click", event => {
     if (isTrigger(kind)) return changeTrigger(kind)
     const slot = popup.open ? target : after(selected)
     popup.close()
-    return add(block(kind), slot)
+    return add(libraryBlock(kind), slot)
   }
   if (!action) return
   if (action.startsWith("drop-")) {
@@ -939,7 +947,7 @@ document.addEventListener("input", ({ target: el }) => {
       return
     }
     selected[field] = el.value
-    if (field === "text" && !["push", "pull"].includes(selected.kind)) highlight(flow, selected, view.nodes)
+    if (field === "text" && !["push", "pull", "repeat"].includes(selected.kind)) highlight(flow, selected, view.nodes)
     else paint()
     persist()
   }
@@ -1053,13 +1061,17 @@ canvas.addEventListener("wheel", event => {
   }
 }, { passive: false })
 
-function destination(x, y, trigger) {
+function destination(x, y, trigger, wrapping) {
   const bounds = canvas.getBoundingClientRect()
   if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) return
   const cx = (x - bounds.left - tx) / scale, cy = (y - bounds.top - ty) / scale
   if (trigger) return { el: $('[data-node="0"]') }
   const node = document.elementFromPoint(x, y)?.closest("[data-node]")
-  if (node) return { el: node, slot: after(view.nodes[node.dataset.node].step) }
+  if (node) {
+    const slot = after(view.nodes[node.dataset.node].step)
+    if (wrapping && node.dataset.node !== "0") slot.wrap = true
+    return { el: node, slot }
+  }
   let closest = Infinity, match
   view.slots.forEach((slot, i) => {
     const distance = Math.hypot(slot.x - cx, slot.y - cy)
@@ -1102,9 +1114,9 @@ document.addEventListener("pointermove", event => {
   }
   g.ghost.style.left = event.clientX + 12 + "px"
   g.ghost.style.top = event.clientY + 12 + "px"
-  g.dest?.el.classList.remove("drop")
-  g.dest = destination(event.clientX, event.clientY, !g.source && isTrigger(g.el.dataset.kind))
-  g.dest?.el.classList.add("drop")
+  g.dest?.el.classList.remove("drop", "wrapping")
+  g.dest = destination(event.clientX, event.clientY, !g.source && isTrigger(g.el.dataset.kind), g.el.dataset.kind === "repeat")
+  g.dest?.el.classList.add(g.dest.slot?.wrap ? "wrapping" : "drop")
 })
 
 function finish(event) {
@@ -1113,13 +1125,13 @@ function finish(event) {
   gesture = null
   g.ghost?.remove()
   canvas.classList.remove("moving")
-  g.dest?.el.classList.remove("drop")
+  g.dest?.el.classList.remove("drop", "wrapping")
   if (event.type === "pointercancel") return
   if (!g.drag && !g.el) select(null)
   if (!g.dest) return
   if (g.source) add(g.source.step, g.dest.slot, g.source.list)
   else if (isTrigger(g.el.dataset.kind)) changeTrigger(g.el.dataset.kind)
-  else add(block(g.el.dataset.kind), g.dest.slot)
+  else add(libraryBlock(g.el.dataset.kind), g.dest.slot)
 }
 document.addEventListener("pointerup", finish)
 document.addEventListener("pointercancel", finish)

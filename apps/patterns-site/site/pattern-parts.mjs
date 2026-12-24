@@ -10,6 +10,7 @@ export const loop = (name, text, steps, limit = 3) => block("repeat", name, { te
 function paths(kind, name, text, lanes) {
   return block(kind, name, { text, labels: Object.keys(lanes), lists: Object.values(lanes).map(item => [item].flat()) })
 }
+export const fanOut = (name, lanes, text) => paths("fanout", name, text, lanes)
 export const choose = (name, text, lanes) => paths("branch", name, text, lanes)
 export const together = (name, lanes, text = "Combine the labeled results. Keep sources and disagreements visible.") =>
   paths("parallel", name, text, lanes)

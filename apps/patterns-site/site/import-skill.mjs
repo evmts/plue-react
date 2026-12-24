@@ -141,7 +141,10 @@ function parsePatternsList(lines, startIndex, baseIndent) {
     const approveM = bodyText.match(/^Ask a person for approval\.\s*([\s\S]*?)(?:\s*Stop here unless they explicitly approve\.)?$/)
     const outputM = bodyText.match(/^Produce this output\.\s*([\s\S]*)$/)
     const branchM = bodyText.match(/^Evaluate this condition and follow only the matching path\.\s*([\s\S]*)$/)
-    const parallelM = bodyText.match(/^Run all paths independently on the same input/)
+    const evalM = bodyText.match(/^Score the previous result from 0 to 100\. Return PASS at (100|[1-9]?\d) or above, otherwise FAIL, with the score and evidence\. Rubric: ([\s\S]*)$/)
+    const fork = bodyText.startsWith("Fan out the same input") ? "fanout" :
+      bodyText.startsWith("Gather evidence from each source") ? "gather" :
+      bodyText.startsWith("Run all paths independently on the same input") ? "parallel" : null
     const repeatM = bodyText.match(/^Run the following steps up to (\d+) times\. Stop early when this is true — ([\s\S]*)$/)
 
     if (branchM) {
@@ -161,7 +164,7 @@ function parsePatternsList(lines, startIndex, baseIndent) {
         labels: labels.length >= 2 ? labels.slice(0, 6) : ["Yes", "No"],
         lists: lists.length >= 2 ? lists.slice(0, 6) : [[block("agent")], [block("output")]]
       })
-    } else if (parallelM) {
+    } else if (fork) {
       const labels = [], lists = []
       while (i < lines.length) {
         if (!lines[i].trim()) { i++; continue }
@@ -185,7 +188,7 @@ function parsePatternsList(lines, startIndex, baseIndent) {
         }
       }
       const joinInfo = extractFormat(joinLines.join("\n").trim() || "Combine the results and note disagreements.")
-      step = block("parallel", rawName.trim().slice(0, 80), {
+      step = block(fork, rawName.trim().slice(0, 80), {
         ...joinInfo,
         labels: labels.length >= 2 ? labels.slice(0, 6) : ["A", "B"],
         lists: lists.length >= 2 ? lists.slice(0, 6) : [[block("agent")], [block("agent")]]
@@ -199,6 +202,8 @@ function parsePatternsList(lines, startIndex, baseIndent) {
         limit: String(limitNum),
         lists: [child.steps.length ? child.steps : [block("agent")]]
       })
+    } else if (evalM) {
+      step = block("eval", rawName.trim().slice(0, 80), { threshold: evalM[1], text: evalM[2] })
     } else if (agentM) {
       step = block("agent", rawName.trim().slice(0, 80), { role: agentM[1].trim().slice(0, 80), ...extractFormat(agentM[2].trim() || rawName) })
     } else if (toolM) {

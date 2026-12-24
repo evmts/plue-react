@@ -50,6 +50,7 @@ function extractTrigger(description) {
 }
 
 function simple(text) {
+  if (/^(?:eval|evaluate|score)\b/i.test(text)) return block("eval", title(text), { text })
   if (/\b(approval|approve|sign[ -]?off|human review)\b/i.test(text)) return block("approve", "Human approval", { text })
   if (/^(?:send|post|publish|notify|deploy|run |fetch|collect|search|look up|open |create (?:a )?(?:ticket|issue|pull request)|use )/i.test(text)) {
     const tool = text.match(/\b(?:GitHub|Slack|Linear|Notion|Jira|Email|Git|Calendar)\b/i)

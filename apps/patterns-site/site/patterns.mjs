@@ -1,4 +1,4 @@
-import { task, use, ask, result, loop, choose, together, input, scheduled, pull, push, checks, verdict, review, report, quiet, parallelWork } from "./pattern-parts.mjs"
+import { fanOut, task, use, ask, result, loop, choose, together, input, scheduled, pull, push, checks, verdict, review, report, quiet, parallelWork } from "./pattern-parts.mjs"
 import { recipes } from "./recipes.mjs"
 
 const primitives = {
@@ -213,8 +213,9 @@ const composites = {
   "Oneshot": input("A single goal and required evidence.", task("Complete goal", "Solve the goal in one pass with evidence."), review(), verdict()),
   "Fan-out / fan-in": input("A job that can be split into independent parts.",
     task("Split", "Divide the job into three non-overlapping parts A, B and C."),
-    parallelWork("Fan out", ["A", "B", "C"], "Process only your partition."),
-    result("Merge", "Reassemble the outputs in order and flag missing parts.")),
+    fanOut("Fan out", Object.fromEntries(["A", "B", "C"].map(label =>
+      [label, task(label, "Process only partition " + label + ".")])),
+    "Reassemble the outputs in order and flag missing parts.")),
   "Map / reduce": input("A collection, a mapping rule and a reducer.",
     task("Partition", "Split the indexed items into three balanced partitions."),
     parallelWork("Map", ["Batch A", "Batch B", "Batch C"], "Apply the same mapping rule once per item in your partition."),
