@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-699 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+700 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -106,6 +106,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **swebench:** enforce benchmark pins through symlinked launch paths ([b5910c3c9c](https://github.com/smithersai/smithers/commit/b5910c3c9cf3cbb0d76fc1c6288f7ed01ecffca9))
 - **build-cli:** retry transient Zig downloads and record the reviewed internal declaration ([6f2a17a906](https://github.com/smithersai/smithers/commit/6f2a17a90667481f73ec72e8901b385ae8c70802))
 - **ci:** wait for durable approval park and document macOS replay coverage ([cc301081a9](https://github.com/smithersai/smithers/commit/cc301081a945c939cf8edfcee4e4d9e27309895b))
 - **ci:** separate macOS host-linked replay fixtures from default isolation checks ([860349bd2b](https://github.com/smithersai/smithers/commit/860349bd2b8321887f40c4070417cb8cee1b8d57))
