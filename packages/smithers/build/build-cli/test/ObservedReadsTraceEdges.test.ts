@@ -18,6 +18,29 @@ const option = (value: number, result = "0") =>
 const outside = [`it reached a program outside the run on local port ${localPort}`]
 
 describe("trace socket endpoints", () => {
+  it("refuses a native Unix connection that may have overlapped a later bind", () => {
+    const endpoint = "{sa_family=AF_UNIX, sun_path=\"/workspace/sock\"}"
+    const listener = bind(endpoint)
+    const request = connect(endpoint)
+    const external = "it reached a program outside the run through the socket \"/workspace/sock\""
+    const uncertain = `a program it connected to started while it connected, or ${external}`
+    const native = (...lines: Array<string>) => read(["100 +++ smthrs-observe 1 +++", ...lines, "100 +++ complete +++"])
+    const refused = native(request, listener)
+    expect(refused.refusals).toEqual([uncertain])
+    expect(refused.outside).toEqual([uncertain])
+    expect(native(listener, request).refusals).toEqual([])
+    expect(native(request).outside).toEqual([external])
+    expect(native(request, listener.replace("/workspace/sock", "/workspace/other")).outside).toEqual([external])
+    expect(read([request, listener]).outside).toEqual([external])
+    expect(native(request, listener.replace("= 0", "= -1 EADDRINUSE")).outside).toEqual([external])
+    expect(native(request.replace("= 0", "= -1 EINPROGRESS"), listener).outside).toEqual([external])
+    const abstract = "{sa_family=AF_UNIX, sun_path=@\"bus\"}"
+    expect(native(connect(abstract), bind(abstract)).outside).toEqual([
+      "it reached a program outside the run through the socket @\"bus\""
+    ])
+    expect(native(`100 sendto(4, "", 0, 0, ${endpoint}, 28) = 0`, listener).outside).toEqual([external])
+  })
+
   it("uses a proven dual-stack TCP wildcard for both address families", () => {
     expect(read([server, option(0), bind(v6("::")), client, connect(v6("::")), connect(v4("0.0.0.0"))]).outside)
       .toEqual([])

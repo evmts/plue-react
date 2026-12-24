@@ -2024,15 +2024,14 @@ const readTrace = (
   /** Those the run itself listens on. */
   const listened = new Set<string>()
   /** The sockets and ports the run reached before anything of it listened there, with what reaching them says. */
-  const unbound: Array<
-    readonly [
-      key: string,
-      how: string,
-      end: number,
-      wildcard?: string,
-      dual?: { port: string; socket: string } | undefined
-    ]
-  > = []
+  const unbound: Array<{
+    key: string
+    how: string
+    end: number
+    wildcard?: string | undefined
+    dual?: { port: string; socket: string } | undefined
+    nativePathConnect?: boolean
+  }> = []
   /**
    * The sockets the run bound to port 0, where the system chooses the port, as strace names a socket
    * (`socket:[<inode>]`). The trace says which port that was only where the run asked (`getsockname`): a program
@@ -2164,7 +2163,7 @@ const readTrace = (
       : spelled(`${cwd}/${named}`)
     return { raw, key: path, path }
   }
-  const reachAddress = (pid: number, address: string, socket?: string): void => {
+  const reachAddress = (pid: number, address: string, socket?: string, connecting = false): void => {
     const family = /sa_family=([^,}]+)/.exec(address)?.[1]
     if (family === undefined || family === "AF_UNSPEC" || family === "0") return
     if (family === "AF_NETLINK") {
@@ -2188,7 +2187,14 @@ const readTrace = (
     if (family === "AF_UNIX") {
       const unix = unixName(address, cells.get(pid)!.path)
       if (unix.key === undefined) reach("it reached a program outside the run through the socket it was given")
-      else unbound.push([`unix:${unix.key}`, `it reached a program outside the run through the socket ${unix.raw}`, at])
+      else {
+        unbound.push({
+          key: `unix:${unix.key}`,
+          how: `it reached a program outside the run through the socket ${unix.raw}`,
+          end: at,
+          nativePathConnect: supervised && connecting && unix.path !== undefined
+        })
+      }
     } else if (family === "AF_INET" || family === "AF_INET6") {
       if (!loopback(address)) {
         // The first connection is named; a run that opened one usually opened many.
@@ -2207,16 +2213,13 @@ const readTrace = (
         if (endpoint === undefined) reach(how)
         else {
           const dual = endpoint.ipv4 && transport === "tcp" ? dualPorts.get(endpoint.port) : undefined
-          unbound.push([
-            endpoint.key,
+          unbound.push({
+            key: endpoint.key,
             how,
-            at,
-            endpoint.wildcard,
-            dual === undefined ? undefined : {
-              port: endpoint.port,
-              socket: dual
-            }
-          ])
+            end: at,
+            wildcard: endpoint.wildcard,
+            dual: dual === undefined ? undefined : { port: endpoint.port, socket: dual }
+          })
         }
       }
     } else if (family === "AF_PACKET") {
@@ -2792,7 +2795,7 @@ const readTrace = (
           if (errno === "ENOENT" || errno === "ECONNREFUSED") looked(socket)
           return
         }
-        return reachAddress(pid, address, socketOf(args[0]))
+        return reachAddress(pid, address, fd, ok)
       }
       case "unshare": {
         if (!ok) return
@@ -3133,13 +3136,15 @@ const readTrace = (
   for (const [pid, open] of pending) cutOff(pid, open)
   // An overlapping bind may finish later. A bind begun after the connection returned could not have answered it.
   const ownedAt = (key: string, end: number): boolean => inside.has(key) || (bound.get(key) ?? Infinity) <= end
-  for (const [key, how, end, wildcard, dual] of unbound) {
+  for (const { key, how, end, wildcard, dual, nativePathConnect } of unbound) {
     if (ownedAt(key, end) || (wildcard !== undefined && ownedAt(wildcard, end))) continue
     if (
       dual !== undefined && !ipv4Binds.has(dual.port) && !reusable.has(dual.socket) &&
       dualPorts.get(dual.port) === dual.socket
     ) continue
-    reach(how)
+    // The native recorder orders calls by entry, then corrects the connect result in place.
+    // A later bind of that path could have answered it. Keep refusing reuse either way.
+    reach(nativePathConnect && bound.has(key) ? `a program it connected to started while it connected, or ${how}` : how)
   }
   // A build tool that wrote its lockfile chose a version: the lockfile it read did not fix what it fetched.
   for (const [build, connection] of pinnedConnections) {
