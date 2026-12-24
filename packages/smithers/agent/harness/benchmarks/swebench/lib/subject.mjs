@@ -360,7 +360,7 @@ const optionValue = (name) => {
   return index < 0 ? undefined : options[index + 1]
 }
 
-if (process.argv[1] === new URL(import.meta.url).pathname) {
+if (import.meta.main) {
   // Comparing every package against HEAD costs two `git` processes per
   // package. A wave re-verifies the stamp on every CLI invocation and the
   // stamp does not depend on that comparison, so `--expect` on its own skips

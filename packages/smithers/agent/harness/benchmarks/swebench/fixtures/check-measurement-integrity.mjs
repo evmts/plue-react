@@ -146,7 +146,11 @@ test("subject pins include resolved entries and package manifest bytes", () => {
     put(manifestPath, manifest)
     mkdirSync(join(directory, "packages/smithers/node_modules/@smthrs"), { recursive: true })
     symlinkSync("../../agent/harness", join(directory, "packages/smithers/node_modules/@smthrs/harness"))
+    // Like macOS temporary directories, the launch path need not be Node's resolved module path.
+    const alias = join(directory, "subject link.mjs")
+    symlinkSync(script, alias)
     const pin = join(directory, "subject.json")
+    const checkAlias = () => spawnSync(process.execPath, [alias, "--expect", pin, "--quiet"], { encoding: "utf8" })
     const run = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: "utf8" })
     // Read in a fresh process so Node's package-resolution cache cannot mask edits.
     const record = () => {
@@ -162,7 +166,9 @@ test("subject pins include resolved entries and package manifest bytes", () => {
     }
     const original = record()
     assert.deepEqual(original.refusals, [])
+    assert.equal(checkAlias().status, 3)
     writeFileSync(pin, JSON.stringify(original))
+    assert.equal(checkAlias().status, 0)
     assert.equal(run("--expect", pin, "--quiet").status, 0)
     for (
       const changed of [
@@ -176,6 +182,7 @@ test("subject pins include resolved entries and package manifest bytes", () => {
       assert.equal(current.packages["@smthrs/harness"].hash, original.packages["@smthrs/harness"].hash)
       assert.notEqual(current.stamp, original.stamp)
       assert.equal(run("--expect", pin, "--quiet").status, 4)
+      assert.equal(checkAlias().status, 4)
     }
   })
 })
