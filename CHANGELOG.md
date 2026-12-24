@@ -52,7 +52,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-732 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+733 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -433,6 +433,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(release):** record reviewed migration path declaration ([52c3e9c0b2](https://github.com/smithersai/smithers/commit/52c3e9c0b2410dc3a2449672ab9439fda26251b6))
 - **test(ci):** exercise replay cleanup on the host runner ([59575c0450](https://github.com/smithersai/smithers/commit/59575c0450f64b40d57bfb604302fc2942c42a37))
 - **test(engine-store):** verify parallel drive steps without assuming start order ([631953e518](https://github.com/smithersai/smithers/commit/631953e518ec26a61d6885af17b4ee54473716f1))
 - **style(ci):** format the replay coordinator timing assertion ([40ee477b0b](https://github.com/smithersai/smithers/commit/40ee477b0be25883559ef6be039bbe2383460ca5))
