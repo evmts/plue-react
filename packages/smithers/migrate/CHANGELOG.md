@@ -62,6 +62,11 @@
 
 ### Fixed
 
+- On Windows, migration records no longer report a failed write when the
+  system denies flushing a read-only directory after a successful rename.
+  File sync remains mandatory. A power loss can still lose the directory
+  entry on systems that deny this flush.
+
 - Gateway checkpoints use native paths on Windows. Verification recognizes
   older checkpoint paths and still reports changed or newly added files.
 

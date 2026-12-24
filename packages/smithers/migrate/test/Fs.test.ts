@@ -8,6 +8,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as FileSystem from "effect/FileSystem"
+import * as Path from "effect/Path"
 import * as PlatformError from "effect/PlatformError"
 import {
   existsSync,
@@ -147,12 +148,17 @@ describe("Fs.writeAtomic never opens a temporary name that already exists", () =
 
 describe("Fs.writeAtomic is durable before it succeeds", () => {
   /** A filesystem that records every open, write, sync and rename, and can fail one sync. */
-  const traced = (fs: FileSystem.FileSystem, trace: Array<string>, failing?: "file" | "directory") => {
-    const failure = PlatformError.systemError({ _tag: "Unknown", module: "FileSystem", method: "sync" })
+  const traced = (
+    fs: FileSystem.FileSystem,
+    trace: Array<string>,
+    failing?: "file" | "directory" | "open",
+    failure = PlatformError.systemError({ _tag: "Unknown", module: "FileSystem", method: "sync" })
+  ) => {
     const io: FileSystem.FileSystem = {
       ...fs,
-      open: (path, options) =>
-        fs.open(path, options).pipe(
+      open: (path, options) => {
+        if (failing === "open" && options?.flag === "r") return Effect.fail(failure)
+        return fs.open(path, options).pipe(
           Effect.map((handle) => {
             const kind = options?.flag === "r" ? "directory" : "file"
             trace.push(`open ${kind}`)
@@ -164,11 +170,45 @@ describe("Fs.writeAtomic is durable before it succeeds", () => {
               Effect.tap(handle.writeAll(bytes), () => Effect.sync(() => trace.push("write file")))
             return Object.create(handle, { sync: { value: sync }, writeAll: { value: writeAll } }) as FileSystem.File
           })
-        ),
+        )
+      },
       rename: (from, to) => Effect.tap(fs.rename(from, to), () => Effect.sync(() => trace.push("rename")))
     }
     return { io, failure }
   }
+
+  it.each(
+    [
+      ["\\", "directory", true],
+      ["/", "directory", false],
+      ["\\", "file", false],
+      ["\\", "open", false]
+    ] as const
+  )("handles %s sync permission denial at %s", async (sep, operation, allowed) => {
+    await Effect.runPromise(
+      Effect.gen(function*() {
+        const root = scratch()
+        const file = join(root, "pending-unit.json")
+        const path = yield* Path.Path
+        const denied = PlatformError.systemError({
+          _tag: "PermissionDenied",
+          module: "FileSystem",
+          method: operation === "open" ? "open" : "sync"
+        })
+        const trace: Array<string> = []
+        const { io } = traced(yield* FileSystem.FileSystem, trace, operation, denied)
+        const writeRecord = Fs.writeAtomic(file, "RECORD\n").pipe(
+          Effect.provideService(FileSystem.FileSystem, io),
+          Effect.provideService(Path.Path, Path.Path.of({ ...path, sep }))
+        )
+        if (allowed) yield* writeRecord
+        else expect(yield* Effect.flip(writeRecord)).toBe(denied)
+        if (operation === "file") expect(readdirSync(root)).toEqual([])
+        else expect(readFileSync(file, "utf8")).toBe("RECORD\n")
+        if (operation === "directory") expect(trace.at(-1)).toBe("sync directory")
+      }).pipe(Effect.provide(nodeLayer))
+    )
+  })
 
   it.effect("syncs the temporary file before the rename and the directory after it", () =>
     Effect.gen(function*() {

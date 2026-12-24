@@ -438,10 +438,10 @@ let atomicCounter = 0
  * project — is never opened: the writer moves on to the next counter, so only
  * the file this call created is renamed over the target.
  *
- * The write is durable before it succeeds: the temporary file's bytes are
- * synced before the rename, and the containing directory after it, so a
- * caller that goes on to edit the project never does so while its recovery
- * record is still only in the filesystem cache.
+ * Sync the temporary file before renaming it, then sync the containing
+ * directory. Windows can deny the flush of a read-only directory handle.
+ * In that case the file bytes are synced but the directory entry may not
+ * survive a power loss.
  *
  * The caller keeps its own error mapping: this fails with the platform's
  * error, exactly as `fs.writeFileString` would.
@@ -477,9 +477,12 @@ export const writeAtomic = (
       // the report directory refuses entries that are not the tool's own.
       Effect.onError(() => fs.remove(temporary, { force: true }).pipe(Effect.ignore))
     )
-    // The rename is durable only once the directory entry is: until then a
-    // power loss can drop the record the caller is about to rely on.
-    yield* Effect.scoped(Effect.flatMap(fs.open(path.dirname(file), { flag: "r" }), (directory) => directory.sync))
+    // Only the sync on an already-open Windows directory can be denied.
+    // Keep file sync, rename, directory open and close failures visible.
+    yield* Effect.scoped(Effect.flatMap(fs.open(path.dirname(file), { flag: "r" }), (directory) =>
+      directory.sync.pipe(
+        Effect.catchIf((error) => path.sep === "\\" && error.reason._tag === "PermissionDenied", () => Effect.void)
+      )))
   })
 
 /**
