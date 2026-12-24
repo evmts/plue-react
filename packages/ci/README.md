@@ -18,8 +18,6 @@
   <a href="docs/cloud.md">Cloud</a>
 </p>
 
-<a id="quickstart"></a>
-
 Try the **local preview** in a trusted TypeScript repository on Linux with working bubblewrap and Git. Use Node.js 26.15.1 for this walkthrough. Start timing before checkout. Inspect the build graph before replay.
 
 ```sh
@@ -44,7 +42,7 @@ Start with a TypeScript project. Run the [inventory](#1-inventory-your-ci) first
 
 ---
 
-## Onboard with your coding agent
+## Quickstart
 
 Paste this into any coding agent:
 

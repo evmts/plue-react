@@ -1,6 +1,7 @@
 /**
  * Safe recognition of non-watch Vitest commands, coverage-merging and runtime
- * dependency preservation, and explicit safe opt-in file-level unit splitting.
+ * dependency preservation, the default split into `--shard` steps, and
+ * explicit safe opt-in file-level unit splitting.
  *
  * Never drops coverage merging or thresholds, always classifies workspace
  * dependencies as full runtime dependencies (never declaration-only), tracks
@@ -651,6 +652,115 @@ export const splitVitestStep = (
       ...(step.name === undefined ? {} : { name: `${step.name} (${relative})` }),
       from: step.id,
       inOrder: true
+    }
+  })
+}
+
+// A shard is planned for at least this many test files, so its Vitest start-up stays small beside its tests.
+const shardFiles = 8
+// The most shards one step becomes. Each runs Vitest once more when every shard has to run again.
+const shardLimit = 16
+
+// Vitest 1 to 3 leave these out by default and Vitest 4 runs them, so a file here is not surely one Vitest runs.
+const versionExcludedSegment = new Set(["dist", "cypress", ".idea", ".git", ".cache", ".output", ".temp"])
+const versionExcludedConfig =
+  /^(?:karma|rollup|webpack|vite|vitest|jest|ava|babel|nyc|cypress|tsup|build|eslint|prettier)\.config\./
+
+/**
+ * The test files of `target` that every Vitest release from 1 on runs: the
+ * discovered files, less those Vitest 1 to 3 leave out by default.
+ *
+ * @category planning
+ * @since 1.0.0
+ * @throws {never}
+ */
+export const surelyRunFiles = (target: Pick<RecognizedVitest, "cwd" | "testFiles">): ReadonlyArray<string> => {
+  const prefix = target.cwd === "" ? "" : `${target.cwd}/`
+  return target.testFiles.filter((file) => {
+    const segments = file.slice(prefix.length).split("/")
+    const name = segments.pop()!
+    return !segments.some((segment) => versionExcludedSegment.has(segment)) && !versionExcludedConfig.test(name)
+  })
+}
+
+/**
+ * How many shards a suite of `files` test files becomes: the largest power
+ * of two, at most 16, that leaves at least 8 files to each shard and at
+ * least as many files to each shard as there are shards. A power of two keeps
+ * most files in their shard when the suite grows past a bound.
+ *
+ * Vitest gives shard `i` of `n` the files from `(i - 1) * ceil(files / n)`
+ * on, so with `files <= n * (n - 1)` the last shard can get none, and Vitest
+ * fails a run that finds no test file. `files >= n * n` rules that out.
+ *
+ * @category planning
+ * @since 1.0.0
+ * @throws {never}
+ */
+export const shardCountFor = (files: number): number => {
+  let count = 1
+  while (count < shardLimit && count * 2 * Math.max(shardFiles, count * 2) <= files) count *= 2
+  return count
+}
+
+/**
+ * How {@link shardVitestStep} writes its steps. `wrapperManager` is the
+ * package manager whose script runs Vitest, when one does. `parallel` is true
+ * when the suite ran its files at the same time, so its shards may too.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface ShardPlan {
+  readonly wrapperManager: Manager | undefined
+  readonly parallel: boolean
+}
+
+/**
+ * Splits a recognized, coverage-disabled, unsharded Vitest step into
+ * `vitest --shard=<i>/<n>` steps that run observed (`inputs: undefined`).
+ * Vitest picks each shard's files when it runs, so the shards run every test
+ * file the suite runs, including a file added after the split. The steps keep
+ * the command, flags, working directory, environment, secrets and runner, and
+ * name Vitest's results cache under `node_modules/.vite/vitest` as what they
+ * share. Returns `undefined` for fewer than 16 test files, a script run by a
+ * package manager that may read the flag itself, or a command with more than
+ * one command.
+ *
+ * @category planning
+ * @since 1.0.0
+ * @throws {never}
+ */
+export const shardVitestStep = (
+  step: Step,
+  target: RecognizedVitest,
+  plan: ShardPlan
+): ReadonlyArray<Step> | undefined => {
+  if (target.shard !== undefined || target.coverage.mode !== "disabled" || plan.wrapperManager === "nub") {
+    return undefined
+  }
+  const count = shardCountFor(surelyRunFiles(target).length)
+  if (count < 2 || step.command.includes(">")) return undefined
+  const active = commands(step.command)?.filter((command) => !isInertLine(command))
+  const only = active?.length === 1 ? active[0] : undefined
+  if (only === undefined || only.end === undefined) return undefined
+  // npm reads an option after the script's name itself; pnpm, Yarn and Bun pass it on, and some pass `--` on too.
+  const hasDoubleDash = only.words.some((word) => word.text === "--")
+  if (hasDoubleDash && plan.wrapperManager !== "npm") return undefined
+  const separator = plan.wrapperManager === "npm" && !hasDoubleDash ? " -- " : " "
+  const head = step.command.slice(0, only.end)
+  const tail = step.command.slice(only.end)
+  const shares = [`${target.cwd === "" ? "" : `${target.cwd}/`}node_modules/.vite/vitest`]
+  return Array.from({ length: count }, (_, index): Step => {
+    const shard = `${index + 1}/${count}`
+    return {
+      ...step,
+      id: `${step.id}:shard-${index + 1}-of-${count}`,
+      command: `${head}${separator}--shard=${shard}${tail}`,
+      ...(step.name === undefined ? {} : { name: `${step.name} (shard ${shard})` }),
+      from: step.id,
+      ...(plan.parallel ? { atOnce: true } : { inOrder: true }),
+      shares
     }
   })
 }

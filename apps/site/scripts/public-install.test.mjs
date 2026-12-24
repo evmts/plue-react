@@ -96,15 +96,16 @@ test("public install commands match and the next refresh preserves historical ev
   // Manual commands and agent prompts follow the published pin. Each prompt
   // checks the launcher separately from the workflow runtime.
   function checkPreview(text, pin, copies, path) {
-    assert.equal(text.split(`npm view smithers-ci@${pin} version`).length - 1, copies, path)
+    assert.equal(text.split(`npm view smithers-ci@${pin} version engines.node --json`).length - 1, copies, path)
     assert.doesNotMatch(text, /smithers-ci@(?:next|latest)\b/, path)
-    assert.equal(text.match(/npm view "smithers-ci@\$preview" engines\.node/g)?.length, copies, path)
+    assert.equal(text.match(/\$cli" apply --check --json/g)?.length, copies, path)
+    assert.ok(text.indexOf("--commits 1 --json") > text.indexOf("apply --check --json"), path)
     assert.equal(text.match(/--prefix "\$tool" "smithers-ci@\$preview"/g)?.length, copies, path)
   }
   for (const path of ["packages/ci/docs/README.md", "packages/ci/docs/getting-started/quickstart.md"]) {
     assert.equal(runtime.has(path), false, path)
     const updated = changed.get(path)
-    assert.ok(updated.includes(`npx --yes smithers-ci@${next} --commits 10`), path)
+    assert.ok(updated.includes(`npx --yes smithers-ci@${next} inventory`), path)
     checkPreview(updated, next, 1, path)
   }
   for (const path of ["packages/ci/scripts/site/onboarding-prompt.md", "packages/ci/docs/splash/index.html"]) {
@@ -112,7 +113,7 @@ test("public install commands match and the next refresh preserves historical ev
     const copies = path.endsWith(".html") ? 2 : 1
     checkPreview(original, current, copies, path)
     checkPreview(changed.get(path), next, copies, path)
-    const command = pin => `<code>npx --yes smithers-ci@${pin} --commits 10 --json</code>`
+    const command = pin => `<code>npx --yes smithers-ci@${pin} inventory</code>`
     if (path.endsWith(".html")) assert.ok(original.includes(command(current)))
     // The prompt copies and the homepage command hold the only literal versions.
     const pins = original.match(/smithers-ci@v?\d[\w.-]*/g)

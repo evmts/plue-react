@@ -299,7 +299,8 @@ const enqueueFlagConfigs = (
 effect function readTypedFiles(
   tree: Tree,
   steps: ReadonlyArray<Step>,
-  workspace: Workspace | undefined
+  workspace: Workspace | undefined,
+  manifests?: ReadonlyMap<string, string | null>
 ): ReadonlyMap<string, string | null>!! {
   const found = new Map<string, string | null>()
   const queue: Array<string> = ["package.json"]
@@ -319,7 +320,8 @@ effect function readTypedFiles(
   while (queue.length > 0) {
     const file = queue.shift()!
     if (found.has(file) || !tree.files.has(file)) continue
-    const content = (try text(tree, file)) ?? null
+    const known = manifests?.get(file)
+    const content = known === undefined ? (try text(tree, file)) ?? null : known
     found.set(file, content)
     if (content === null) continue
     const dir = dirnameOf(file)
@@ -377,9 +379,11 @@ effect function loadTree(root: string): Tree!Failure!(FileSystem.FileSystem | Pa
  *   steps (`inputs: undefined`, `inOrder: true`) so generated postinstall
  *   inputs are counted by observed reads. The default requires --ignore-scripts.
  *   Set true only when hooks cannot change the workspace graph or scripts.
- * - `vitestFileUnits`: explicit safe opt-in that splits verified,
- *   coverage-disabled Vitest steps with at least two test files into observed
- *   per-file steps (`inputs: undefined`, `inOrder: true`). Defaults to `false`.
+ * - `vitestFileUnits`: how a verified, coverage-disabled Vitest step is split.
+ *   Left out, a step that runs at least 16 test files with Vitest 1 or later
+ *   becomes 2 to 16 observed `--shard=<i>/<n>` steps (`Typed.splitDefaultVitestStep`).
+ *   `true` instead makes one observed step per test file (`inOrder: true`),
+ *   and also for a step held to its inputs. `false` keeps every Vitest step whole.
  * - `onTyped`: optional observer called with the {@link Typed.TypedReport} of
  *   recognized `tsc`/`Vitest` commands and actionable diagnostics.
  *
@@ -504,18 +508,32 @@ export const splitWith = <R = never>(
       }
     }
     const scripts = try readScriptFiles(tree, steps)
-    let typedByStep: ReadonlyMap<Step, Typed.TypedStepAnalysis> | undefined
-    if (options.vitestFileUnits === true || options.onTyped !== undefined) {
-      const typedFiles = try readTypedFiles(tree, steps, workspace)
-      const report = Typed.analyzeInventory(inventory, {
-        files: tree.files,
-        readFile: (file) => typedFiles.get(file),
-        workspace
-      })
+    // Vitest is split by default only where a step or the script it runs names it: the analysis reads every
+    // TypeScript and Vitest configuration of the repository.
+    const shards = options.vitestFileUnits === undefined && tree.files.size >= 16 &&
+      (steps.some((step) => step.command.includes("vitest")) || [...scripts.values()].some((content) => {
+        if (!content?.includes("vitest")) return false
+        const commands = readObject(content)?.["scripts"]
+        return typeof commands === "object" && commands !== null &&
+          Object.values(commands).some((body) => typeof body === "string" && body.includes("vitest"))
+      }))
+    let vitestUnits: ((step: Step) => ReadonlyArray<Step> | undefined) | undefined
+    if (options.vitestFileUnits === true || shards || options.onTyped !== undefined) {
+      const typedFiles = try readTypedFiles(tree, steps, workspace, scripts)
+      const readTyped = (file: string) => typedFiles.get(file)
+      const report = Typed.analyzeInventory(inventory, { files: tree.files, readFile: readTyped, workspace })
       const notify = options.onTyped
       if (notify !== undefined) try sync(() => { notify(report) })
+      const typedByStep = new Map(steps.map((step, index) => [step, report.steps[index]!]))
       if (options.vitestFileUnits === true) {
-        typedByStep = new Map(steps.map((step, index) => [step, report.steps[index]!]))
+        vitestUnits = (step) => Typed.splitOptInVitestStep(step, typedByStep.get(step)!)
+      } else if (shards) {
+        vitestUnits = (step) =>
+          Typed.splitDefaultVitestStep(step, typedByStep.get(step)!, {
+            readFile: readTyped,
+            prior: priors.get(step)!,
+            relied: postInstallRelied.has(step)
+          })
       }
     }
     // The same jobs with their steps replaced are still the repository's CI: `withSteps` keeps every job and its needs.
@@ -531,15 +549,14 @@ export const splitWith = <R = never>(
           relied.has(step),
           postInstallSteps.has(step)
         )
-        // A step nothing else changed may run a script that is a chain of scripts, or an opted-in Vitest suite.
+        // A step nothing else changed may run a script that is a chain of scripts, or a Vitest suite.
         if (made.length === 1 && made[0] === step) {
           const links = chained(step, scripts, job.steps.length > 1 && job.steps[0] === step)
-          const optIn = links.length === 1 && links[0] === step && typedByStep !== undefined
-            ? Typed.splitOptInVitestStep(step, typedByStep.get(step)!)
-            : undefined
-          replacedSteps.push(optIn ?? links)
-        } else if (made.length === 1 && made[0]!.command === step.command && typedByStep !== undefined) {
-          replacedSteps.push(Typed.splitOptInVitestStep(step, typedByStep.get(step)!) ?? made)
+          const units = links.length === 1 && links[0] === step ? vitestUnits?.(step) : undefined
+          replacedSteps.push(units ?? links)
+        } else if (made.length === 1 && made[0]!.command === step.command && options.vitestFileUnits === true) {
+          // Only the opt-in trades a step held to its inputs for observed files; the default keeps it held.
+          replacedSteps.push(vitestUnits!(step) ?? made)
         } else {
           replacedSteps.push(made)
         }

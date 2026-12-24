@@ -20,7 +20,13 @@ import { runOf } from "./Script.vibe"
 import { type Command, commands } from "./Shell.vibe"
 import { inspectTscStep, inspectTscWords, type RecognizedTsc } from "./Tsc.ts"
 import type { ReadRepoFile } from "./Tsconfig.ts"
-import { inspectVitestStep, inspectVitestWords, type RecognizedVitest, splitVitestStep } from "./Vitest.ts"
+import {
+  inspectVitestStep,
+  inspectVitestWords,
+  type RecognizedVitest,
+  shardVitestStep,
+  splitVitestStep
+} from "./Vitest.ts"
 import { join, type Manager, type Package, readObject, type Workspace } from "./Workspace.vibe"
 
 /**
@@ -425,3 +431,107 @@ export const splitOptInVitestStep = (
   analysis.recognized?.kind === "vitest"
     ? splitVitestStep(step, analysis.recognized, analysis.wrapper?.manager)
     : undefined
+
+/**
+ * What {@link splitDefaultVitestStep} reads beside a step's analysis: the
+ * repository's files, the steps before it in its working tree, and whether a
+ * later step relies on it (a trailing cache save does not).
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface ShardContext {
+  readonly readFile: ReadRepoFile
+  readonly prior: ReadonlyArray<Step>
+  readonly relied: boolean
+}
+
+// A generated cache save is already excluded by context.relied. Never infer from a
+// script name (including "build" or "lint") that it leaves the configuration intact.
+const shardWaived = new Set(["vitest-step-followed", "vitest-preceded-by-writes", "vitest-too-few-files"])
+
+/**
+ * Only non-mutating setup and installs without lifecycle scripts allow automatic sharding.
+ *
+ * @category checking
+ * @since 1.0.0
+ * @throws {never}
+ */
+export const leavesShardsDecided = (step: Step): boolean =>
+  inspectInstallStep(step, true).ok || (isBenignPrefixStep(step) && !step.command.includes("SMITHERS_CI_CACHE_STORE"))
+
+// The package can explicitly confirm that its install hooks leave test discovery and configuration intact.
+// Other writes are still a blocker. A child package never inherits the parent's choice.
+const shardSetting = (cwd: string, readFile: ReadRepoFile): unknown => {
+  const text = readFile(manifestPathOf(cwd))
+  const options = typeof text === "string" ? readObject(text)?.["smithersCi"] : undefined
+  return typeof options === "object" && options !== null && Object.hasOwn(options, "vitestShards")
+    ? (options as Record<string, unknown>)["vitestShards"]
+    : undefined
+}
+
+const vitestSpecIn = (manifest: string, readFile: ReadRepoFile): string | undefined => {
+  const text = readFile(manifest)
+  const parsed = typeof text === "string" ? readObject(text) : undefined
+  for (const field of ["devDependencies", "dependencies"]) {
+    const declared = parsed?.[field]
+    if (typeof declared === "object" && declared !== null && !Array.isArray(declared)) {
+      const spec = (declared as Record<string, unknown>)["vitest"]
+      if (typeof spec === "string") return spec
+    }
+  }
+  return undefined
+}
+
+// One release or caret, tilde or `>=` range: `^2.1.0`, `~3.0`, `>=1`, `4.0.0-beta.1`, `npm:vitest@^3`.
+const simpleRange = /^(?:npm:vitest@)?(?:\^|~|>=\s*)?v?(\d+)(?:\.(?:\d+|x|\*)){0,2}(?:-[0-9A-Za-z.-]+)?$/
+
+/**
+ * True when the package that runs Vitest in `cwd`, or else the root package,
+ * declares a Vitest release of 1 or later, which all have `--shard`. A
+ * catalog, workspace or compound range is not read, and returns false.
+ *
+ * @category checking
+ * @since 1.0.0
+ * @throws {never}
+ */
+export const declaresShardableVitest = (cwd: string, readFile: ReadRepoFile): boolean => {
+  const spec = vitestSpecIn(manifestPathOf(cwd), readFile) ??
+    (cwd === "" ? undefined : vitestSpecIn("package.json", readFile))
+  const match = spec === undefined ? null : simpleRange.exec(spec.trim())
+  return match !== null && Number(match[1]) >= 1
+}
+
+/**
+ * The default split of a Vitest step: `vitest --shard=<i>/<n>` steps that run
+ * observed, from {@link shardVitestStep}, or `undefined` when the step stays
+ * whole. It stays whole when a later step relies on it, an earlier step can
+ * change the test script or Vitest's configuration
+ * ({@link leavesShardsDecided}), the package does not declare Vitest 1 or
+ * later, or any per-file blocker but order, earlier checks and file count
+ * holds: coverage, a time limit, a sharded run or job state. The shards run
+ * at the same time unless the suite ran one file at a time (a Vitest option
+ * the analysis does not model, or a `VITEST_*` variable).
+ *
+ * @category planning
+ * @since 1.0.0
+ * @throws {never}
+ */
+export const splitDefaultVitestStep = (
+  step: Step,
+  analysis: TypedStepAnalysis,
+  context: ShardContext
+): ReadonlyArray<Step> | undefined => {
+  const target = analysis.recognized
+  if (target?.kind !== "vitest" || context.relied || target.bail !== undefined) return undefined
+  if (target.shellFileSplitBlockers.some((item) => !shardWaived.has(item.code))) return undefined
+  if (!declaresShardableVitest(target.cwd, context.readFile)) return undefined
+  const setting = shardSetting(target.cwd, context.readFile)
+  if (setting !== undefined && setting !== true) return undefined
+  const safePrior = (earlier: Step) =>
+    leavesShardsDecided(earlier) || (setting === true && inspectInstallStep(earlier).ok)
+  if (!context.prior.every(safePrior)) return undefined
+  const parallel = !target.typedTargetBlockers.some((item) => item.code === "vitest-cli-option-unmodeled") &&
+    !Object.keys(step.env).some((name) => /^VITEST_/i.test(name))
+  return shardVitestStep(step, target, { wrapperManager: analysis.wrapper?.manager, parallel })
+}

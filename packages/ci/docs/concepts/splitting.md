@@ -332,11 +332,91 @@ or follows project references can depend on more than declarations. Imported
 compiler commands keep their shell invocation. For a native typecheck target,
 Smithers can narrow eligible dependencies to their declarations.
 
-For example, a package might run two independent tests with `vitest run`.
-With `splitWith({ vitestFileUnits: true })`, Smithers can run each file
-separately and record what it reads. Tests still depend on runtime code.
-Use this option only when the tracked files describe the full suite and
-running the files separately preserves its behavior.
+### Vitest shards
+
+A Vitest suite is often the longest step of a TypeScript project's CI, and
+one step reruns it whole when any file a test reads changes. By default,
+Smithers splits a suite of at least 16 test files into shards with Vitest's
+own `--shard` option:
+
+```text
+npm test        ──>     npm test -- --shard=1/4     reruns when a file its tests read changes
+(32 test files)         npm test -- --shard=2/4
+                        npm test -- --shard=3/4
+                        npm test -- --shard=4/4
+```
+
+Each shard runs in the open and records what it reads, so an edit reruns only
+the shards whose tests read the edited file. Vitest chooses each shard's files
+when it runs, from the same configuration as the whole suite. The shards run
+every test file the suite runs, including one added after `apply`, so a new
+test file does not make the generated files out of date. Adding or removing a
+test file can move files between shards, and the shards that change run again.
+
+| Test files  | Shards |
+| ----------- | ------ |
+| 0 to 15     | 1      |
+| 16 to 31    | 2      |
+| 32 to 63    | 4      |
+| 64 to 255   | 8      |
+| 256 or more | 16     |
+
+The planner budgets at least eight files per shard on average. Startup
+can dominate cheap tests, so measure the result. Vitest gives every shard but the last the same
+number of files, so with too few files the last shard gets none and Vitest
+fails it; 16 shards wait for 256 files to rule that out. When every shard has to run, as after a lockfile
+change, the step costs at most 15 more Vitest start-ups than one run. Files in
+`dist`, `cypress`, `.cache` and the other directories that Vitest 1 to 3
+leave out by default are not counted.
+
+The shards run at the same time, as Vitest runs the files of one suite. A
+suite given a Vitest option that changes how many files run at once
+(`--no-file-parallelism`, `--maxWorkers`, `--pool`), `--silent`, or a
+`VITEST_*` variable runs its shards one after another, and stops at the first
+that fails. Each shard leaves Vitest's results cache,
+`node_modules/.vite/vitest`, out of what it reads: the cache orders files and
+does not decide a result.
+
+A Vitest step stays whole when it:
+
+- has coverage enabled, or coverage settings Smithers cannot read. A
+  threshold for the whole suite can fail on one shard.
+- is already sharded, filters files or test names, or uses watch mode.
+- uses dynamic configuration, `globalSetup`, projects, `isolate: false` or a
+  custom sequence. The shards might not run as the suite does.
+- is followed by a later step of its job other than a cache save. The later
+  step reads what the whole step left.
+- uses `--bail`, which counts failures across the entire suite.
+- follows a build, lint script, cache restore or other command that could
+  rewrite the test script or configuration. A script name cannot establish
+  what it writes. Installs with lifecycle scripts also keep the suite whole
+  unless the package explicitly allows sharding.
+- runs Vitest from a package that declares no Vitest release of 1 or later
+  in one plain range, such as `^3.2.0`. A catalog, `workspace:` or compound
+  range is not read, and releases before 0.29 have no `--shard`.
+- has a time limit, or redirects its output. Both are for the whole suite.
+- is held to its inputs by a package split. It stays confined, so it can run
+  beside other confined checks.
+
+`analyzeTyped` reports the coverage, configuration and command diagnostics.
+Set `splitWith({ vitestFileUnits: false })` to keep every Vitest step whole.
+
+Before enabling shards after an install that runs lifecycle scripts, verify
+those hooks leave the test command, configuration and test discovery intact.
+In a disposable copy, set `"smithersCi": { "vitestShards": true }` in the
+package running the tests. Inspect the generated labels, compare all test
+verdicts including a failing test, and measure cold and incremental wall time
+with equal CPU limits. Keep the setting only if it helps. Set the field to
+`false` to keep this package's suites whole. Never disable install hooks to
+make a split eligible.
+
+### One step per test file
+
+With `splitWith({ vitestFileUnits: true })`, Smithers instead runs each test
+file as its own step, one after another, and records what each reads. Use
+this option only when the tracked files describe the full suite and running
+the files separately preserves its behavior: the generated files list each
+test file, so a new test file makes them out of date until `apply` runs again.
 
 A coverage threshold for the whole suite can fail on individual files, and
 one run could overwrite another's report. Smithers keeps the suite together
@@ -402,6 +482,9 @@ Where Smithers CI differs, it reads more:
 - Bun, [`bun --filter`](https://bun.com/docs/pm/filter): "Bun respects package
   dependency order when running scripts."
 - npm, [Workspaces](https://docs.npmjs.com/cli/v11/using-npm/workspaces).
+- Vitest, [Command Line Interface](https://vitest.dev/guide/cli) (`--shard`) and
+  [Improving Performance](https://vitest.dev/guide/improving-performance) (sharding):
+  Vitest splits the test files it found into the shards itself.
 
 ## See also
 

@@ -1,8 +1,9 @@
 /**
  * The decompose part: splits a coarse CI step into steps that name what
  * they read (contract 10, `Decompose`), splits safe post-install workspace
- * commands for observed execution, and recognizes safe typed `tsc` and
- * `Vitest` commands with actionable diagnostics.
+ * commands for observed execution, splits Vitest suites into observed
+ * `--shard` steps, and recognizes safe typed `tsc` and `Vitest` commands with
+ * actionable diagnostics.
  *
  * @since 0.1.0
  */

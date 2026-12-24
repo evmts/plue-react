@@ -1,0 +1,202 @@
+/**
+ * The default Vitest shard split through the parts the program runs (`cli/parts.vibe`): `decomposeStatic`, which
+ * `apply` writes from, and `decompose`, which the replay runs each commit with. Then through the generator, to the
+ * targets Smithers build runs.
+ */
+
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { expect, it } from "@effect/vitest"
+import * as ChildProcess from "effect/process/ChildProcess"
+import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner"
+import { WebCrypto } from "@smthrs/crypto"
+import { parts as program } from "../../src/cli/parts.vibe"
+import { type Ci, ci as ciOf, Inventory, type Step } from "../../src/contract/Inventory.vibe"
+import type { Decompose } from "../../src/contract/Parts.vibe"
+import { splitWith } from "../../src/decompose/index.ts"
+import { files } from "../../src/generate/index.vibe"
+import { packagePath } from "../../src/generate/Render.ts"
+
+// The program's parts are typed for its whole host. The split reads files and runs git, and nothing else.
+type Reads = FileSystem.FileSystem | Path.Path | ChildProcessSpawner
+const parts = {
+  decompose: program.decompose as unknown as Decompose<Reads>,
+  decomposeStatic: program.decomposeStatic as unknown as Decompose<Reads>
+}
+
+effect function git(root: string, args: ReadonlyArray<string>) {
+  const spawner = try ChildProcessSpawner
+  const code = Number(try spawner.exitCode(ChildProcess.make("git", args, { cwd: root })))
+  try Effect.try(() => expect(code).toBe(0))
+}
+
+/** Writes `added` and deletes `removed` in `root`, then commits: one revision of the repository's history. */
+effect function revision(root: string, added: Readonly<Record<string, string>>, removed: ReadonlyArray<string> = []) {
+  const fs = try FileSystem.FileSystem
+  const path = try Path.Path
+  for (const [name, text] of Object.entries(added)) {
+    try fs.makeDirectory(path.dirname(path.join(root, name)), { recursive: true })
+    try fs.writeFileString(path.join(root, name), text)
+  }
+  for (const name of removed) {
+    try fs.remove(path.join(root, name))
+  }
+  try git(root, ["add", "--all"])
+  try git(root, ["-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "--quiet", "--allow-empty", "-m", "c"])
+}
+
+effect function repository(added: Readonly<Record<string, string>>) {
+  const fs = try FileSystem.FileSystem
+  const root = try fs.makeTempDirectoryScoped()
+  try git(root, ["init", "--quiet"])
+  try revision(root, added)
+  return root
+}
+
+const step = (id: string, command: string, extra: Partial<Step> = {}): Step => ({
+  id,
+  command,
+  cwd: "",
+  env: {},
+  secrets: [],
+  ...extra
+})
+
+const ci = (steps: ReadonlyArray<Step>): Ci => ciOf({
+  version: 1,
+  repository: "example/app",
+  commit: "0000000000000000000000000000000000000001",
+  toolchains: [],
+  jobs: [{
+    id: "ci.yml:test",
+    source: "github-actions",
+    file: ".github/workflows/ci.yml",
+    name: "test",
+    needs: [],
+    triggers: ["push"],
+    matrix: [],
+    steps,
+    unsupported: []
+  }]
+})
+
+const testFiles = (from: number, to: number): Record<string, string> =>
+  Object.fromEntries(
+    Array.from({ length: to - from }, (_, index) => [`test/t${String(from + index).padStart(3, "0")}.test.ts`, "export {}\n"])
+  )
+
+const app = {
+  "package.json": JSON.stringify({
+    name: "app",
+    scripts: { lint: "eslint .", test: "vitest run" },
+    devDependencies: { eslint: "^9.0.0", vitest: "^3.2.4" }
+  }),
+  "package-lock.json": "{\"lockfileVersion\":3}\n",
+  "src/index.ts": "export const one = 1\n",
+  ...testFiles(0, 32)
+}
+
+// A GitHub job as real TypeScript projects write it: install, verify Node, test, then the cache save `setup-node` adds.
+const job = ci([
+  step("ci.yml:test:1", "npm ci --ignore-scripts"),
+  step("ci.yml:test:2", "node -v"),
+  step("ci.yml:test:3", "npm test", { name: "Test" }),
+  step("ci.yml:test:4", "__store=$SMITHERS_CI_CACHE_STORE\necho \"Cache saved with key: $__key\"")
+])
+
+const shardCommands = (inventory: Inventory): ReadonlyArray<string> =>
+  inventory.jobs.flatMap((each) => each.steps).filter((each) => each.from === "ci.yml:test:3").map((each) => each.command)
+
+it.layer(Layer.mergeAll(NodeServices.layer, WebCrypto.layer))("default Vitest shards", (it) => {
+  it.effect("apply and the replay split a Vitest step into shards by default, and the generator runs them observed", () =>
+    effect {
+      const root = try repository(app)
+      const split = try parts.decomposeStatic(root, job)
+      // What `apply` writes is a valid inventory: the shard steps decode.
+      const applied = try Schema.decodeUnknownEffect(Inventory)(split)
+      const steps = applied.jobs.flatMap((each) => each.steps)
+      try Effect.try(() => {
+        expect(steps.map((each) => each.id)).toEqual([
+          "ci.yml:test:1",
+          "ci.yml:test:2",
+          "ci.yml:test:3:shard-1-of-4",
+          "ci.yml:test:3:shard-2-of-4",
+          "ci.yml:test:3:shard-3-of-4",
+          "ci.yml:test:3:shard-4-of-4",
+          "ci.yml:test:4"
+        ])
+        expect(steps[2]).toEqual({
+          id: "ci.yml:test:3:shard-1-of-4",
+          name: "Test (shard 1/4)",
+          command: "npm test -- --shard=1/4",
+          cwd: "",
+          env: {},
+          secrets: [],
+          from: "ci.yml:test:3",
+          atOnce: true,
+          shares: ["node_modules/.vite/vitest"]
+        })
+        // The steps around the test keep their commands.
+        expect(steps[0]).toEqual(job.jobs[0]!.steps[0])
+        expect(steps[1]).toEqual(job.jobs[0]!.steps[1])
+        expect(steps[6]).toEqual(job.jobs[0]!.steps[3])
+      })
+
+      // The replay's part makes the same split, so the replay measures what `apply` writes.
+      const replayed = try parts.decompose(root, job)
+      expect(shardCommands(replayed)).toEqual(shardCommands(applied))
+
+      // The generator makes one observed target per shard, each leaving Vitest's results cache out of its reads.
+      const generated = try files(split)
+      const source = generated.find((file) => file.path === packagePath)!.content
+      try Effect.try(() => {
+        for (const index of [1, 2, 3, 4]) expect(source).toContain(`npm test -- --shard=${index}/4`)
+        expect(source).toContain("\"node_modules/.vite/vitest\"")
+      })
+    })
+
+  it.effect("keeps the generated split across revisions that add a test, and leaves small suites whole", () =>
+    effect {
+      const root = try repository(app)
+      const before = shardCommands(try parts.decomposeStatic(root, job))
+      // A new test file: Vitest puts it in a shard when it runs, so the generated files stay up to date.
+      try revision(root, testFiles(32, 33))
+      expect(shardCommands(try parts.decomposeStatic(root, job))).toEqual(before)
+      // Down to 15 test files: one Vitest start costs less than the shards would save.
+      try revision(root, {}, Object.keys(testFiles(15, 33)))
+      expect(try parts.decomposeStatic(root, job)).toEqual(job)
+    })
+
+  it.effect("keeps a Vitest step whole when the split cannot be decided from the repository", () =>
+    effect {
+      const root = try repository(app)
+      // Opted out, still reporting what it recognized.
+      expect(try splitWith({ vitestFileUnits: false })(root, job)).toEqual(job)
+      let recognized = 0
+      const reported = try splitWith({ vitestFileUnits: false, onTyped: (report) => { recognized = report.recognized.length } })(root, job)
+      expect(reported).toEqual(job)
+      expect(recognized).toBe(1)
+      // A later step relies on the test step.
+      const followed = ci([...job.jobs[0]!.steps.slice(0, 3), step("ci.yml:test:5", "npm run build")])
+      expect(try parts.decomposeStatic(root, followed)).toEqual(followed)
+      // Script names do not establish which files they write.
+      for (const command of ["npm run build", "npm run lint", "npm ci"]) {
+        const mutable = ci([step("ci.yml:test:1", command), job.jobs[0]!.steps[2]!])
+        expect(try parts.decomposeStatic(root, mutable)).toEqual(mutable)
+      }
+      // An earlier step may rewrite the script or the configuration.
+      const generated = ci([step("ci.yml:test:1", "npm ci --ignore-scripts"), step("ci.yml:test:2", "node scripts/gen.mjs"), job.jobs[0]!.steps[2]!])
+      expect(try parts.decomposeStatic(root, generated)).toEqual(generated)
+
+      // Coverage on in the configuration, or a Vitest release older than 1.
+      const covered = try repository({
+        ...app,
+        "vitest.config.ts": "export default { test: { coverage: { enabled: true } } }\n"
+      })
+      expect(try parts.decomposeStatic(covered, job)).toEqual(job)
+      const old = try repository({
+        ...app,
+        "package.json": JSON.stringify({ name: "app", scripts: { lint: "eslint .", test: "vitest run" }, devDependencies: { vitest: "^0.34.6" } })
+      })
+      expect(try parts.decomposeStatic(old, job)).toEqual(job)
+    })
+})

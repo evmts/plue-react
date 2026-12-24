@@ -28,7 +28,6 @@ Optimize this repository’s build graph, prove which work Smithers can safely r
    tool=$(mktemp -d /tmp/smithers-tool.XXXXXXXX)
    (cd "$tool" && npm view smithers-ci@1.0.0-rc.28 version engines.node --json > release.json)
    preview=$(cd "$tool" && node -p 'require("./release.json").version')
-   test "$preview" = "1.0.0-rc.28"
    : "${tool:?missing tool directory}" "${preview:?missing preview}"
    printf 'tool=%s\npreview=%s\n' "$tool" "$preview"
    (cd "$tool" && node -p 'require("./release.json")["engines.node"]')
@@ -46,7 +45,7 @@ Optimize this repository’s build graph, prove which work Smithers can safely r
    printf 'launcher=%s\ncli=%s\n' "$launcher" "$cli"
    ```
 
-   Verify the CLI reports exactly `$preview`. Record it and reuse that installation throughout, even if a newer version is published. Do not replace the project's Node to satisfy Smithers.
+   Confirm the registry response matches the requested pin before installing. Verify the CLI reports exactly `$preview`. Record it and reuse that installation throughout, even if a newer version is published. Do not replace the project's Node to satisfy Smithers.
 
 ## 3. Optimize and verify
 
@@ -56,7 +55,7 @@ Read the actual source, workspace manifests, TypeScript references, exports, tes
 
 For an imported workflow, inspect the proposed graph at the same commit. A read-only preview needs no second checkout. For writes, use a detached worktree inside the disposable clone, never one linked to my checkout. If the installed release supports JSON plan inspection, run `"$launcher" "$cli" apply --check --json` once. Exit 1 with valid JSON means generated files would change. Use inventory, notReplayed, inventoryMs, planMs and targetMap.targets from that result. Group by job, variant and original step, then count distinct labels, shared labels and split parts. On earlier releases, run `"$launcher" "$cli" inventory --json` and `"$launcher" "$cli" apply` in the scratch copy and inspect the generated workspace and NOT-REPRODUCED.txt. For an existing native workspace, preserve it and inspect its own target definitions and exact CI patterns instead. Never overwrite authored files.
 
-Build and validate the best equivalent graph the installed tools support. Trace heavy commands through their scripts. Give independent checks separate targets when safe, share equivalent prerequisites and retain ordering for side effects. Use declaration-only edges only for eligible native typechecks. Runtime checks still need implementations. Preserve suite-wide setup, coverage, matrix variants, services, environment, lockfiles and outputs. Never split a suite if that changes its behavior. For each expensive step report the original command, actual target labels, remaining whole work and why. If the importer leaves an opportunity, implement a reusable configuration in the scratch copy, show its diff and test it there. Do not claim that importing a compiler command enables typed caching.
+Build and validate the best equivalent graph the installed tools support. Trace heavy commands through their scripts. Give independent checks separate targets when safe, share equivalent prerequisites and retain ordering for side effects. Use declaration-only edges only for eligible native typechecks. Runtime checks still need implementations. Preserve suite-wide setup, coverage, matrix variants, services, environment, lockfiles and outputs. Never split a suite if that changes its behavior. If this release supports Vitest shards, check the actual labels for eligible suites. For a suite after install hooks, first prove the hooks cannot change test discovery, configuration or commands. Only then try "smithersCi": { "vitestShards": true } in that package’s manifest in the scratch copy. Never disable hooks. Test all verdicts at equal CPU limits and keep sharding only when measured wall time improves. If automatic sharding regresses, verify the same graph with vitestShards set to false. Report unsupported optimizations explicitly. For each expensive step report the original command, actual target labels, remaining whole work and why. If the importer leaves an opportunity, implement a reusable configuration in the scratch copy, show its diff and test it there. Do not claim that importing a compiler command enables typed caching.
 
 Verify the graph before extending the benchmark. In isolated copies test an implementation-only edit, an exported type change where applicable, and a deliberately failing check. Compare each with the original CI on the same inputs. Confirm affected checks rerun, independent work is reused where safe, and the failure is caught. Record actual executions and cache hits. If the graph is wrong, fix it and repeat. If it adds overhead, profile recording, startup and invalidation, then remeasure. Report blockers and regressions.
 
