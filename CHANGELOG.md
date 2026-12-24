@@ -52,7 +52,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-731 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+732 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -115,6 +115,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **migrate:** keep absolute gateway checkpoint paths native ([0c9ba445e8](https://github.com/smithersai/smithers/commit/0c9ba445e87c5afa35d0e6fe6e97fbb1b186faf0))
 - **agent:** resolve fallback seats on demand and preserve provider identity ([a8019a8cd8](https://github.com/smithersai/smithers/commit/a8019a8cd8f192d305dbd1fd55b5b9b1eb513fde))
 - **agent:** distinguish interrupted retry targets from unknown actions ([9b7413f91e](https://github.com/smithersai/smithers/commit/9b7413f91e4cf1a0fe9673bf42bcd7f4ea1025cf))
 - **ci:** explain replay disk stops and avoid repeated CLI polling in worker tests ([6df25cb531](https://github.com/smithersai/smithers/commit/6df25cb53192342389c177c1f7d3b43ec1fd04a9))
