@@ -62,6 +62,9 @@
 
 ### Fixed
 
+- Gateway checkpoints use native paths on Windows. Verification recognizes
+  older checkpoint paths and still reports changed or newly added files.
+
 - `Layers.rules` strips the trailing backslash from a Windows root or
   absolute run-state directory (`C:\project\`, `D:\runtime\`), which
   matched neither the directory nor its children. A drive root keeps its own.
