@@ -50,7 +50,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-724 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+726 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -429,6 +429,8 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(ci):** validate coordinator timing in CLI replay progress ([39e2d88466](https://github.com/smithersai/smithers/commit/39e2d88466a9e9231263dca802f7c25f2a80f7f0))
+- **flows:** run ten researched workflows with checked decisions and standalone exports ([1e01ba2fca](https://github.com/smithersai/smithers/commit/1e01ba2fcac27ed14db4e0cef7b635a2a4dc8f85))
 - **test(release):** record reviewed agent declarations and CI locale coverage ([184e58eb08](https://github.com/smithersai/smithers/commit/184e58eb08c2c237416473ae8faaf4730ab7b764))
 - **flows:** consolidate creation and playback controls around Patterns ([776c7a963c](https://github.com/smithersai/smithers/commit/776c7a963c14a028e4dc4fd25abd47d0895137a3))
 - **test(cli):** resolve installed dependencies before relocating the build bundle ([099a7b56f2](https://github.com/smithersai/smithers/commit/099a7b56f29d60c6ebea0dd3efd8c293f7033046))
