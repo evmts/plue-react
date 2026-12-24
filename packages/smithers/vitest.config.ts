@@ -6,6 +6,8 @@ import vibelang from "vibelang-vite"
 import { configDefaults, defineConfig } from "vitest/config"
 import CliSequencer from "./test/support/cli-sequencer.ts"
 
+const startup = "test/BinFlowStart.test.ts"
+
 export default defineConfig({
   // Tests start Node on source that reaches VibeLang packages; register: true loads .vibe in those processes.
   plugins: [vibelang({ project: "tsconfig.test.json", register: true })],
@@ -19,8 +21,23 @@ export default defineConfig({
     // `vitest.faults.config.ts` instead, serially and without coverage: its
     // cases kill process groups and bind ports, which no unit suite sharing
     // this machine can survive beside them.
-    include: ["test/**/*.test.{ts,vibe}"],
-    exclude: [...configDefaults.exclude, "test/faults/**"],
+    // Measure the two ten-second process deadlines before the six workers
+    // launch competing CLIs. Both groups share one run and coverage gate.
+    projects: [
+      {
+        extends: true,
+        test: { name: "startup", include: [startup], sequence: { groupOrder: 1 } }
+      },
+      {
+        extends: true,
+        test: {
+          name: "cli",
+          include: ["test/**/*.test.{ts,vibe}"],
+          exclude: [...configDefaults.exclude, "test/faults/**", startup],
+          sequence: { groupOrder: 2 }
+        }
+      }
+    ],
     environment: "node",
     setupFiles: ["./test/setup.ts"],
     // Files launch real CLI hosts, SQLite engines, and child process trees.
