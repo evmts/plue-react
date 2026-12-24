@@ -1,5 +1,6 @@
 @import "./onboarding.css";
 @import "./modes.css";
+@import "./menu.css";
 @import "./component.css";
 @import "./agent.css";
 @import "./agent-evidence.css";
@@ -57,9 +58,6 @@ i, .ico { display: inline-flex; align-items: center; flex-shrink: 0 }
 .btn { height: 37px; padding: 0 13px; font-size: 13px; font-weight: 550 }
 .btn.primary { color: white; background: #175e47; border-color: #12563f }
 .btn.primary:hover { background: #124e3c }
-.btn[data-action=export] { gap: 0 }
-.btn[data-action=export] svg { margin-right: 8px }
-.btn[data-action=export] span { white-space: pre }
 #top {
   height: 68px; display: flex; align-items: center; gap: 10px; padding-right: 22px;
   border-bottom: 1px solid var(--line);
@@ -444,12 +442,17 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); 
 .guide-body :is(a, button) { scroll-margin-top: var(--pinned) }
 #guide .pattern-actions { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; align-items: center }
 #guide .pattern-actions .btn { height: 34px; font-size: 12px; padding: 0 11px; gap: 5px }
-#guide.insert-only [data-pattern=open] { display: none }
+#guide.insert-only :is([data-pattern=open], [data-action=my-flows]) { display: none }
+.guide-head [data-action=my-flows] { height: 30px; margin: 0 0 0 auto; padding-inline: 10px; gap: 6px; font-size: 12.5px; color: var(--ink); white-space: nowrap }
+#my-flows { width: min(100%, 540px); margin: auto; padding: 8px 24px 28px }
+#my-flows .variant-panel { border-top: 0 }
+.starter-steps { display: flex; align-items: center; justify-content: center; gap: 10px; height: 72px; color: var(--accent); background: var(--paper); border-bottom: 1px solid var(--line) }
+.starter-steps .ico:nth-child(even) { color: var(--wire) }
 #guide .empty { display: none; padding: 64px 20px; color: var(--muted); font-size: 13.5px; text-align: center }
 #total { color: var(--muted); font-variant-numeric: tabular-nums }
 .paths { display: grid; gap: 8px }
 .paths div { display: flex; gap: 4px }
-#popup > [data-action=patterns], #popup > [data-action=guide] { width: 100%; margin-top: 15px }
+#popup > [data-action=patterns] { width: 100%; margin-top: 15px }
 @media (max-width: 1050px) {
   #guide .grid { grid-template-columns: repeat(2, minmax(0, 1fr)) }
 }
@@ -464,7 +467,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); 
   #guide .diagram { height: 156px }
 }
 @media (max-width: 600px) {
-  .tools [data-action=templates] :is(span, i), #total { display: none }
+  #total { display: none }
 }
 @media (max-height: 1000px) {
   #palette section { margin-top: 12px; gap: 6px }
@@ -501,7 +504,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); 
 }
 @media (max-width: 1020px) {
   .brand { flex: 0; padding-left: 12px }
-  .brand span, [data-action=preview] span { display: none }
+  .brand span { display: none }
   #top .btn { padding-inline: 9px }
 }
 @media (max-width: 640px) {
@@ -521,7 +524,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--paper); 
   .config-actions { padding-top: 10px }
   .type-label { padding: 9px 0 }
   .config :is(input,textarea,select) { font-size: 16px }
-  .tools button[data-action=new] span { display: none }
   .tools .btn { padding-inline: 8px }
   dialog { padding: 16px }
 }
@@ -609,17 +611,14 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
   #top { gap: 4px; padding-inline: 10px }
   #top .brand svg { width: 74px }
   #top .btn { padding-inline: 6px; gap: 5px }
-  #top [data-action=export] span { display: none }
   .history button[title] { min-width: 28px }
 }
 @media (max-width: 375px) {
   #top { gap: 3px; padding-inline: 6px }
   #top .brand svg { width: 62px }
   #top .btn { padding-inline: 5px; font-size: 12px }
-  #top .btn[data-action=export] svg { margin-right: 4px }
   .history button[title] { min-width: 24px }
 }
-[data-action=create-flow] { color: var(--accent) }
 #composer { width: 580px }
 #composer .muted, #generate-status:not(:empty), #composer .model-info { margin: 12px 0 }
 #generate-status { font-size: 13px; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 135px; overflow-y: auto }
@@ -633,9 +632,6 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
 .outline strong { display: block; font-size: 12px; margin-top: 10px }
 .outline .outline { margin: 7px 0 0 }
 #composer .foot { flex-wrap: wrap }
-@media (max-width: 470px), (min-width: 851px) and (max-width: 1120px) {
-  .tools [data-action=create-flow] span { display: none }
-}
 @media (max-width: 355px) {
   .tools { gap: 4px; left: 7px; right: 7px }
   .tools .btn { padding-inline: 6px; gap: 4px }
@@ -661,7 +657,7 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
 .named-inputs small:empty, .foot [role=alert]:empty { display: none }
 .named-inputs small, .foot [role=alert] { color: #b0483e; font-size: 12px }
 .foot [role=alert] { margin-right: auto; flex: 1 1 140px }
-#popup:has(.draft-actions), .skill-panel { width: 488px }
+.skill-panel { width: 488px }
 .import-panel { width: 565px }
 .link-panel textarea { margin-top: 16px }
 .import-panel textarea, .link-panel textarea { font: 13px/1.6 ui-monospace, monospace }
@@ -778,7 +774,7 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
 #guide [data-pattern=link]:hover { background: color-mix(in srgb, var(--accent) 12%, transparent) }
 /* On small screens only the title, close button and search stay pinned; filters scroll away. */
 @media (max-width: 720px), (max-height: 600px) {
-  #guide { --pinned: 104px }
+  #guide { --pinned: 108px }
   .guide-head :is(.filters, .pills) button { scroll-margin-top: var(--pinned) }
   .guide-head, .guide-head .toolbar { display: contents }
   .guide-head .heading {
@@ -796,7 +792,7 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
   .guide-body { padding-top: 14px }
 }
 @media (max-height: 360px) {
-  #guide { --pinned: 87px }
+  #guide { --pinned: 89px }
   .guide-head .heading { height: 40px; padding-block: 4px }
   .guide-head .guide-search { top: 40px; padding-block: 2px 4px }
   .guide-head .filters { margin-top: 5px }
@@ -844,12 +840,8 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
   .named-inputs small, .foot [role=alert], #trace [data-status=failed] small { color: #f29a90 }
 }
 [data-action=connect] { position: relative }
-[data-action=connect].connected .connect-label { display: none }
 @media (max-width: 850px) {
   .connect-label { display: none }
-}
-@media (max-width: 420px) {
-  #top [data-action=connect] svg { display: none }
 }
 [data-action=connect].connected { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)) }
 [data-action=connect].connected::after {
@@ -908,13 +900,6 @@ body:has(#playback[open]) :is(#library,.tools,.slot,.port,.zoom,#count) { displa
 #run-progress:not(:empty) { margin-top: 3px }
 #trace .output-toggle { margin-top: 6px; font-size: 13px; color: var(--accent); padding: 3px 0 }
 
-.source-menu { position: relative }
-#advanced { position: absolute; top: calc(100% + 5px); right: 0; z-index: 2; white-space: nowrap }
-#advanced:not([hidden]) { display: grid; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y }
-#advanced { padding: 5px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 5px 18px #0002 }
-#advanced .btn { width: 100%; justify-content: start; border: none; box-shadow: none }
-#advanced .btn:focus-visible { outline-offset: -2px }
-#advanced small { display: block; margin: 5px 0 0; padding: 8px 11px 2px; border-top: 1px solid var(--line); color: var(--muted) }
 #source textarea {
   flex: 1; min-height: 0; width: 100%; padding: 14px; resize: none;
   font: 13px/1.65 ui-monospace, SFMono-Regular, Consolas, monospace;

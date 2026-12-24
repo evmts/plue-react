@@ -1,9 +1,13 @@
 import { TOPICS, TRIGGER_FILTERS, tagCard } from "./catalog-tags.mjs"
 import { matchesTask } from "./search.mjs"
 import { esc, icon } from "./icons.mjs"
+import { starter, starterSection } from "./starters.mjs"
 
 // Classify the catalog once, when the library first opens.
-export function library(guide, cards) {
+// `saved` renders the person's own flows, shown in place of the results.
+export function library(guide, cards, saved) {
+  guide.querySelector("#catalog").insertAdjacentHTML("afterbegin", starterSection())
+  const cardOf = el => starter(el.dataset.starter) ?? cards[el.dataset.index]
   const search = guide.querySelector("#search")
   const groups = { filter: ".filters", topic: "#topics", trigger: "#triggers" }
   const pills = (kind, options) => {
@@ -14,18 +18,20 @@ export function library(guide, cards) {
   pills("trigger", TRIGGER_FILTERS)
   const labels = new Map([...TOPICS, ...TRIGGER_FILTERS].map(({ key, label }) => [key, label]))
   const entries = [...guide.querySelectorAll(".card")].map(el => {
-    const tags = tagCard(cards[el.dataset.index], el.dataset.kind)
+    const card = cardOf(el)
+    const tags = tagCard(card, el.dataset.kind, card.make?.())
     const triggers = [tags.triggerGroup]
     if (tags.installed) triggers.push("installed")
     if (tags.hasApproval) triggers.push("approval")
     el.querySelector(".badges").innerHTML = [tags.topic, ...triggers].map(key =>
       `<span>${esc(labels.get(key))}</span>`).join("") + (tags.installed ? "" : "<span>Skill draft</span>")
-    if (cards[el.dataset.index].name === "Eval suite") {
+    if (card.name === "Eval suite") {
       el.querySelector(".pattern-actions").insertAdjacentHTML("afterbegin",
         '<button class="btn" data-action="project-evals">Project evals</button>')
     }
-    el.querySelector("[data-pattern=link]").innerHTML = icon("link", 15) + "Copy link"
-    return { el, grid: el.parentElement, name: cards[el.dataset.index].name.toLowerCase(), topic: tags.topic, triggers }
+    const link = el.querySelector("[data-pattern=link]")
+    if (link) link.innerHTML = icon("link", 15) + "Copy link"
+    return { el, card, grid: el.parentElement, name: card.name.toLowerCase(), topic: tags.topic, triggers }
   })
   const sections = [...guide.querySelectorAll(".section")]
   const catalog = sections[0].parentElement
@@ -40,11 +46,11 @@ export function library(guide, cards) {
   function apply() {
     const query = search.value.trim().toLowerCase()
     let visible = 0
-    for (const { el, topic, triggers } of entries) {
+    for (const { el, card, topic, triggers } of entries) {
       el.hidden = (active.filter !== "all" && active.filter !== el.dataset.kind) ||
         (active.topic !== "all" && active.topic !== topic) ||
         (active.trigger !== "all" && !triggers.includes(active.trigger)) ||
-        !matchesTask(cards[el.dataset.index], query, el.dataset.search)
+        !matchesTask(card, query, el.dataset.search)
       if (!el.hidden) visible++
     }
     rank(query)
@@ -72,7 +78,16 @@ export function library(guide, cards) {
     }
   }
   search.oninput = apply
-  return insertOnly => {
+  const mine = guide.querySelector("#my-flows"), toggle = guide.querySelector("[data-action=my-flows]")
+  function show(own) {
+    mine.innerHTML = own ? saved() : ""
+    mine.hidden = !own
+    for (const el of guide.querySelectorAll(".toolbar, .facets, .guide-body, #visible-count")) el.hidden = own
+    toggle.innerHTML = own ? icon("book", 15) + "All patterns" : icon("file", 15) + "My flows"
+    guide.scrollTop = 0
+  }
+  function open(insertOnly) {
+    show(false)
     search.value = ""
     for (const kind of Object.keys(groups)) {
       choose(kind, "all")
@@ -83,4 +98,5 @@ export function library(guide, cards) {
     guide.showModal()
     search.focus()
   }
+  return { open, toggle: () => show(mine.hidden) }
 }

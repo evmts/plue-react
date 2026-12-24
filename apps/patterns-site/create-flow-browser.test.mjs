@@ -1,5 +1,6 @@
 // Browser + MCP end-to-end test for Create a Workflow.
 // Run with: node --test apps/patterns-site/create-flow-browser.test.mjs
+import { toolbarAction } from "./tour/toolbar-actions.mjs"
 import assert from "node:assert/strict"
 import { after, before, test } from "node:test"
 import { chromium } from "playwright"
@@ -38,7 +39,7 @@ async function reviewExample(page) {
   await page.locator("#popup[open]").waitFor()
   await page.keyboard.press("Escape")
   await page.locator("#popup[open]").waitFor({ state: "detached" })
-  await page.locator('[data-action="create-flow"]').click()
+  await toolbarAction(page, "create-flow")
   const request = page.locator(".cfw-request")
   const example = await request.getAttribute("placeholder")
   assert.equal(example, "Every Friday at 9am UTC, review open issues, then ask for approval, then write a team digest.")
@@ -188,7 +189,7 @@ test("review_draft with exact runId and revision, stale rejected", async t => {
 test("disconnected case: wizard opens without agent, shows manual state", async t => {
   const page = await openPage(t)
 
-  await page.locator('[data-action="create-flow"]').click()
+  await toolbarAction(page, "create-flow")
   await page.waitForSelector("#create-flow:not([hidden])")
 
   assert.ok(await page.locator("#create-flow").evaluate(el => el.classList.contains("cfw-waiting")))
@@ -196,7 +197,7 @@ test("disconnected case: wizard opens without agent, shows manual state", async 
   assert.ok(agentText.includes("Not connected") || agentText.includes("Connect"), "shows disconnected")
 
   const footer = await page.locator("#create-flow .cfw-footer").textContent()
-  assert.ok(footer.includes("Connect MCP"), "offers MCP connection")
+  assert.ok(footer.includes("Connect agent"), "offers MCP connection")
 
   // The wizard also works without an agent.
   const next = page.locator('[data-cfw-action="describe"]')
@@ -232,7 +233,7 @@ test("the example request stops at its approval in the dry run and exports witho
 // Describe a workflow by hand and stop at the choice of approach.
 async function chooseWithoutAgent(page) {
   const root = page.locator("#create-flow")
-  await page.locator('[data-action="create-flow"]').click()
+  await toolbarAction(page, "create-flow")
   await root.locator(".cfw-request").fill("Every Friday at 9am UTC, review open issues then summarize commits")
   assert.equal(await root.locator(".cfw-canvas-caption p").textContent(), "Select Next to find existing workflows.")
   await root.locator('[data-cfw-action="describe"]').click()
@@ -467,7 +468,7 @@ test("mobile responsive: vertical layout at 600px", async t => {
   await page.goto(host.url)
   await page.waitForSelector("#world .node")
 
-  await page.locator('[data-action="create-flow"]').click()
+  await toolbarAction(page, "create-flow")
   await page.waitForSelector("#create-flow:not([hidden])")
 
   const display = await page.locator("#create-flow").evaluate(el => getComputedStyle(el).display)
@@ -485,7 +486,7 @@ test("mobile responsive: vertical layout at 600px", async t => {
 test("auto-next toggle and wizard open/close cycle", async t => {
   const page = await openPage(t)
 
-  await page.locator('[data-action="create-flow"]').click()
+  await toolbarAction(page, "create-flow")
   await page.waitForSelector("#create-flow:not([hidden])")
 
   assert.equal(await page.locator("#create-flow h1").first().textContent(), "Create a workflow")

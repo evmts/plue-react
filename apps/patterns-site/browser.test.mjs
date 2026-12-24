@@ -1,5 +1,6 @@
 // Run with node --test apps/patterns-site/browser.test.mjs. Set PATTERNS_URL
 // to exercise the same tests against a deployed copy in fresh browser contexts.
+import { toolbarAction as action } from "./tour/toolbar-actions.mjs"
 import assert from "node:assert/strict"
 import { installPrompt } from "./site/install-prompt.mjs"
 import { readFileSync } from "node:fs"
@@ -70,7 +71,10 @@ async function open(t, width) {
   return page
 }
 
-const action = (page, key) => page.locator(`[data-action="${key}"]:visible`).first().click()
+const myFlows = async page => {
+  await action(page, "guide")
+  await action(page, "my-flows")
+}
 const downloadSkill = async page => {
   await action(page, "export")
   await page.locator(".skill-install [data-action=preview]").click()
@@ -135,12 +139,14 @@ test("build from scratch, fill both paths, change trigger and reopen a downloade
     await page.locator(".route").nth(index).click()
     await page.locator("#popup [data-kind=" + kind + "]").click()
   }
-  await action(page, "templates")
+  await myFlows(page)
   const draft = await download(page, "save")
-  await action(page, "template-research")
-  await action(page, "templates")
+  await action(page, "my-flows")
+  await page.locator('[data-starter="research"] [data-pattern="open"]').click()
+  assert.equal(await page.locator("#name").inputValue(), "Research brief")
+  await myFlows(page)
   await page.locator("#import").setInputFiles({ name: draft.filename, mimeType: "application/json", buffer: Buffer.from(draft.contents) })
-  await page.waitForSelector("#popup", { state: "hidden" })
+  await page.waitForSelector("#guide", { state: "hidden" })
   await action(page, "preview")
   await action(page, "trigger")
   assert.equal(JSON.parse(await page.locator("#popup pre").textContent()).cron, "42 13 * * 1-5")
@@ -164,7 +170,8 @@ test("small touch screen supports block insertion, the pattern guide and zoom", 
   await page.locator("#popup [data-kind=approve]").tap()
   await action(page, "deselect")
   assert.equal(await page.locator(".node").count(), 6)
-  await page.locator('button[data-action="guide"]:visible').first().tap()
+  await page.tap("#new-flow")
+  await page.locator('.tools [data-action="guide"]').tap()
   await page.locator("#search").fill("Friday update bot")
   await page.locator('.card:visible button[data-pattern="open"]').tap()
   assert.equal(await page.locator("#name").inputValue(), "Friday update bot")
@@ -180,7 +187,7 @@ test("small touch screen supports block insertion, the pattern guide and zoom", 
 })
 
 const draft = async page => {
-  await action(page, "templates")
+  await myFlows(page)
   const file = await download(page, "save")
   await page.keyboard.press("Escape")
   return readDraft(file.contents)
@@ -195,7 +202,7 @@ const choosePattern = async (page, name, use) => {
 
 test("Dreaming opens from a memory search and exports the scheduled review before the write", async t => {
   const page = await open(t)
-  await page.locator('button[data-action="guide"]:visible').first().click()
+  await action(page, "guide")
   await page.locator("#search").fill("memory consolidation")
   const card = page.locator(".card:visible").filter({ has: page.getByRole("heading", { name: "Dreaming", exact: true }) })
   assert.match(await card.innerText(), /Approval-gated/i)
@@ -213,7 +220,7 @@ test("Dreaming opens from a memory search and exports the scheduled review befor
 test("open a real scheduled pattern, edit it, export it and undo the replacement", async t => {
   const page = await open(t)
   const original = await draft(page)
-  await page.locator('button[data-action="guide"]:visible').first().click()
+  await action(page, "guide")
   await choosePattern(page, "Friday update bot", "open")
   const friday = await draft(page)
   assert.equal(friday.name, "Friday update bot")
@@ -310,11 +317,11 @@ test("wire an output by dragging, undo it and insert a reference at the text cur
 
 async function prepareRun(page, steps, input, manual = true) {
   const flow = { name: "Human driven engine test", trigger: runBlock("manual"), steps }
-  await action(page, "templates")
+  await myFlows(page)
   await page.locator("#import").setInputFiles({
     name: "engine-test.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(flow))
   })
-  await page.waitForSelector("#popup", { state: "hidden" })
+  await page.waitForSelector("#guide", { state: "hidden" })
   await action(page, "play")
   await page.locator("#playback").waitFor({ state: "visible" })
   await page.locator("#run-input").fill(input)
@@ -424,7 +431,6 @@ if (process.env.SMITHERS_LIVE_MODEL_TESTS === "1") {
     assert.match(await rows.nth(1).textContent(), /apricot/i)
     assert.match(await rows.nth(2).textContent(), /apricot/i)
     await page.keyboard.press("Escape")
-    await page.click("#more")
     await action(page, "generate")
     await page.locator("#description").fill("Every Friday, summarize this week's meeting notes and list the next actions.")
     await page.locator("#use-model").check()
@@ -487,7 +493,6 @@ test("replacing a flow with a downstream block selected clears stale output cont
 test("generate previews paths, invalidates a stale plan and opens one undoable draft", async t => {
   const page = await open(t)
   const before = await draft(page)
-  await page.click("#more")
   await action(page, "generate")
   await page.locator('[data-example="0"]').click()
   await page.locator("#generate").click()
@@ -509,7 +514,6 @@ test("on small screens a description is inert text and cancel preserves the curr
   const name = page.locator("#name")
   const before = await name.inputValue()
   assert.ok((await name.boundingBox()).y < (await page.locator("#top").boundingBox()).height)
-  await page.click("#more")
   await action(page, "generate")
   await page.locator("#description").fill('Review <img src=x onerror="throw Error(1)"> then write a digest')
   await page.locator("#generate").click()
@@ -583,18 +587,17 @@ test("export confirms download, keeps Copy icon, selects broken blocks and flags
 
 test("pattern library pluralizes 1 result, resets search on reopen, and generate keeps its icon", async t => {
   const page = await open(t)
-  await page.locator('button[data-action="guide"]:visible').first().click()
+  await action(page, "guide")
   await page.locator("#search").fill("Friday update bot")
   assert.equal(await page.locator("#visible-count").textContent(), "1 pattern")
   await page.locator('#guide [data-action="close"]').click()
   await page.waitForSelector("#guide", { state: "hidden" })
-  await page.locator('button[data-action="guide"]:visible').first().click()
+  await action(page, "guide")
   assert.equal(await page.locator("#search").inputValue(), "")
-  assert.equal(await page.locator("#visible-count").textContent(), "216 patterns")
+  assert.equal(await page.locator("#visible-count").textContent(), "219 patterns")
   await page.locator('#guide [data-action="close"]').click()
   await page.waitForSelector("#guide", { state: "hidden" })
 
-  await page.click("#more")
   await action(page, "generate")
   await page.locator('[data-example="2"]').click()
   await page.locator("#generate").click()
@@ -678,7 +681,7 @@ test("a copied flow opens at boot and on hash change, leaving the local draft re
 test("paste, edit, reopen and drop Markdown skills or JSON on the canvas", async t => {
   const page = await open(t)
   const markdown = '---\nname: "summarize"\nmodel: petite\n---\n# Summarize\n## Analyze\nRead the <notes>.\n## Output\nReturn one paragraph.'
-  await action(page, "templates")
+  await myFlows(page)
   await action(page, "import-skill")
   await action(page, "apply-import-skill")
   assert.match(await page.locator("#popup [role=alert]").innerText(), /non-empty/)
@@ -691,9 +694,9 @@ test("paste, edit, reopen and drop Markdown skills or JSON on the canvas", async
   const edited = await draft(page)
   const exported = exportSkill(edited).markdown
   await action(page, "new")
-  await action(page, "templates")
+  await myFlows(page)
   await page.locator("#import").setInputFiles({ name: "SKILL.md", mimeType: "text/markdown", buffer: Buffer.from(exported) })
-  await page.waitForSelector("#popup", { state: "hidden" })
+  await page.waitForSelector("#guide", { state: "hidden" })
   assert.equal(exportSkill(await draft(page)).markdown, exported)
   for (const [name, text, expected] of [["skill.markdown", markdown, "Read the <notes>."], ["draft.json", JSON.stringify(edited), "Extract three findings."]]) {
     const dataTransfer = await page.evaluateHandle(([name, text]) => {
@@ -862,7 +865,9 @@ test("topic, trigger, category and search compose, copy a permalink and reset on
   await page.keyboard.press("Escape")
   await action(page, "guide")
   assert.equal(await page.inputValue("#search"), "")
-  assert.equal(await cards.count(), 216)
+  assert.equal(await cards.count(), 219)
+  assert.equal(await page.locator(".card[data-index]:visible").count(), 216)
+  assert.equal(await page.locator(".card[data-starter]:visible").count(), 3)
   for (const kind of ["filter", "topic", "trigger"]) {
     assert.equal(await page.locator(`[data-${kind}=all]`).getAttribute("aria-pressed"), "true")
   }
@@ -909,7 +914,7 @@ test("headers, controls and dialogs fit narrow and wide screens in both themes",
         assert.deepEqual(overflow, [0, 0], selector + " at " + width + " in " + colorScheme)
       }
       await check("#top")
-      assert.match(await page.locator('[data-action="connect"]').innerText(), /MCP/)
+      assert.equal(await page.locator('[data-action="connect"]').getAttribute("aria-label"), "Connect agent")
       const header = await page.locator("#top").boundingBox()
       const name = await page.locator("#name").boundingBox()
       assert.ok(name.y + name.height <= header.height)
@@ -2085,14 +2090,13 @@ test("popup dialogs expose accessible names and place initial focus inside conte
   const page = await open(t)
   await page.context().grantPermissions([])
 
-  await action(page, "templates")
-  await assertPopup(page, "Templates and drafts")
+  await myFlows(page)
   await action(page, "import-skill")
   const importInfo = await assertPopup(page, "Import SKILL.md")
   assert.equal(importInfo.activeTag, "TEXTAREA")
   await page.keyboard.press("Escape")
   await page.waitForSelector("#popup", { state: "hidden" })
-  await page.waitForFunction(() => document.activeElement?.dataset?.action === "templates")
+  await page.waitForFunction(() => document.activeElement?.id === "new-flow")
 
   await action(page, "skill-settings")
   const skillInfo = await assertPopup(page, "Skill settings")
@@ -2776,7 +2780,7 @@ test("subflows preserve canvas assignments, subscriptions, step history and dire
 test("project evals open from the catalog and menu and display local JSON without changing the draft", async t => {
   for (const width of [390, 1400]) {
     const page = await open(t, width)
-    if (width === 390) await page.click("#more")
+    if (width === 390) await page.click("#play-options")
     else {
       await action(page, "guide")
       await page.locator("#search").fill("Eval suite")
@@ -2887,10 +2891,9 @@ test("the More menu lists every action inside the canvas at each width", async t
       return { left, right, top, inside: el.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2)) }
     }))
     assert.deepEqual((await page.locator("#advanced button").allInnerTexts()).map(text => text.trim()), [
-      "Generate with local AI", ...width <= 360 ? ["Point at blocks"] : [], "Setup", "Inbox", "Project evals",
-      "Run history", "Download flow.ts", "Switch to code mode"
+      "Setup", ...width <= 360 ? ["Point at blocks"] : [], "Inbox", "Download flow.ts", "Switch to code mode"
     ])
-    assert.equal(boxes.length, width <= 360 ? 8 : 7)
+    assert.equal(boxes.length, width <= 360 ? 5 : 4)
     for (const [i, box] of boxes.entries()) {
       assert.ok(box.inside && box.left >= 0 && box.right <= width, `item ${i} is reachable at ${width}px`)
       if (i) assert.ok(box.top > boxes[i - 1].top, `item ${i} has its own row at ${width}px`)

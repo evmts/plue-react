@@ -52,7 +52,6 @@ const paths = {
   code: "m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16",
   check: "m4 12 5 5L20 6",
   cloud: "M6 18a5 5 0 0 1 0-10 7 7 0 0 1 13 1 5 5 0 0 1 0 9m-11-3 3 3 5-6",
-  templates: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   down: "m6 9 6 6 6-6",
   arrow: "M4 12h16m-6-6 6 6-6 6",
   grip: "M9 5h.1M15 5h.1M9 12h.1M15 12h.1M9 19h.1M15 19h.1",

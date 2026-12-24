@@ -1,6 +1,6 @@
 import { connectors } from "./connector-catalog.mjs"
 import { installTargets } from "./codegen.mjs"
-import { days, events, formats, hasPaths, isFork, isTrigger, lanes, templates, types } from "./flow.mjs"
+import { days, events, formats, hasPaths, isFork, isTrigger, lanes, types } from "./flow.mjs"
 import { tile } from "./canvas.mjs"
 import { componentLabel, shelf } from "./component-frame.mjs"
 import { checksEditor, checkTiles, modelInputs, settingInputs } from "./control-panel.mjs"
@@ -127,10 +127,8 @@ export function picker() {
   return heading("Insert step") + button("patterns", "book", "Insert pattern") + `<div class="choices">${palette("", true)}</div>`
 }
 
-export function templatePanel(variants = "") {
-  return heading("Templates and drafts") + button("guide", "book", "Browse all patterns") + `<div class="options">${Object.entries(templates).map(([key, make]) =>
-    button("template-" + key, make().trigger.kind, key === "blank" ? "Blank flow" : make().name)
-  ).join("")}</div>${variants}<div class="foot draft-actions">${button("import-skill", "file", "Import SKILL.md")}${button("save", "download", "Save draft")}${button("load", "upload", "Open draft")}</div>`
+export function savedPanel(variants) {
+  return `${variants}<div class="foot draft-actions">${button("import-skill", "file", "Import SKILL.md")}${button("save", "download", "Save draft")}${button("load", "upload", "Open draft")}</div>`
 }
 
 export function importPanel() {

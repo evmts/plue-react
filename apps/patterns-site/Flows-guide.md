@@ -54,11 +54,11 @@ Edit **Test event (JSON)** and select **Test trigger** to check locally whether 
 
 When a host is connected, **Setup** passes preflight (including a GitHub repository and active webhook for GitHub triggers), and a local test matches the current draft, select **Enable trigger** to publish the trigger and active provider selections to the host. Draft edits made afterward remain local while the published trigger runs on the host. Select **Disable trigger** while connected to the same host and account to turn the trigger off. The activation receipt stays in this tab. After a reload, manage the running trigger on its host. When a host leaves an enable or disable request unconfirmed, verify the trigger status on the host before retrying (retrying an unconfirmed activation applies to the original workflow and target).
 
-When working offline, open **Export skill**, choose **More export options** and switch to the **Trigger** tab to copy or download the trigger entry and add it under `contributes.triggers` on your Smithers host. Exported triggers stay inactive until registered on a host.
+When working offline, open the **Export** icon, choose **More export options** and switch to the **Trigger** tab to copy or download the trigger entry and add it under `contributes.triggers` on your Smithers host. Exported triggers stay inactive until registered on a host.
 
 ## Agent Hand-Off and Exporting
 
-To hand a workflow off to an agent, open **Export skill**, choose your coding agent, and select **Copy prompt**. Paste the copied prompt into your agent at the **project root** to install a skill that calls the workflow. Review the **Preview prompt and setup** section beforehand, and review proposed changes before letting the agent enable a trigger.
+To hand a workflow off to an agent, open the **Export** icon, choose your coding agent, and select **Copy prompt**. Paste the copied prompt into your agent at the **project root** to install a skill that calls the workflow. Review the **Preview prompt and setup** section beforehand, and review proposed changes before letting the agent enable a trigger.
 
 **More export options** opens tabs for direct file hand-offs.
 
@@ -67,7 +67,7 @@ To hand a workflow off to an agent, open **Export skill**, choose your coding ag
 - **Smithers TS** — Copy or download `flow.ts` (containing action implementations and `run` for installed programs, or a plan ready for your action implementations).
 - **Trigger** — Copy or download the `contributes.triggers` entry for host registration.
 
-Use **Skill settings** to set a custom skill name, activation description, allowed tools, capabilities, preferred model, or automatic model invocation toggle. Use **Import SKILL.md** under **Templates and drafts** to paste a Markdown skill into the canvas and review the converted steps before installing.
+Use **Skill settings** to set a custom skill name, activation description, allowed tools, capabilities, preferred model, or automatic model invocation toggle. Use **Import SKILL.md** under **New flow → Patterns → My flows** to paste a Markdown skill into the canvas and review the converted steps before installing.
 
 ## Create a Workflow
 
@@ -77,7 +77,7 @@ Select **Create a workflow** in the toolbar or [open the creator directly](https
 
 Type what you want and select **Next**. Try “Every Friday at 9am UTC, review open issues, then ask for approval, then write a team digest.”
 
-To work with an agent, select **Connect MCP** and paste the prompt into your agent’s chat. Describe the workflow there. The agent can call `guide_workflow` with your request and any relevant project or skill references.
+To work with an agent, select **Connect agent** and paste the prompt into your agent’s chat. Describe the workflow there. The agent can call `guide_workflow` with your request and any relevant project or skill references.
 
 ### Search
 
@@ -125,7 +125,7 @@ All controls are keyboard-accessible. Animations respect `prefers-reduced-motion
 
 ## Engineering patterns
 
-Open **Patterns**, choose a title, then **Play**. Replace the sample JSON with your evidence. This browser runs the installed program locally. A completion receipt means the analysis finished. Read the verdict inside it before acting. Edited outlines no longer match the installed program. The TypeScript tab exports a standalone Smithers program for each original outline.
+Open **New flow → Patterns**, choose a title, then **Play**. Replace the sample JSON with your evidence. This browser runs the installed program locally. A completion receipt means the analysis finished. Read the verdict inside it before acting. Edited outlines no longer match the installed program. The TypeScript tab exports a standalone Smithers program for each original outline.
 
 | Pattern | Input and result |
 |---|---|
@@ -154,7 +154,7 @@ The Lean engineering specification covers gate, isolation, notification, classif
 
 ## Marketing videos
 
-Open **Patterns → Marketing**. Pick a format and choose **Play**.
+Open **New flow → Patterns → Marketing**. Pick a format and choose **Play**.
 
 | Pattern | Cut | Shots |
 |---|---|---|

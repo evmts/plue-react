@@ -1,5 +1,6 @@
 // Every draft step must be reachable and editable in short creator windows.
 // Run with: node --test apps/patterns-site/creator-layout-browser.test.mjs
+import { toolbarAction } from "./tour/toolbar-actions.mjs"
 import assert from "node:assert/strict"
 import { after, before, test } from "node:test"
 import { chromium } from "playwright"
@@ -33,7 +34,7 @@ async function draft(t, width, height) {
   })
   await page.goto(host.url)
   await page.locator('#popup.welcome [data-action="close"]').first().click()
-  await page.locator('[data-action="create-flow"]').click()
+  await toolbarAction(page, "create-flow")
   await page.locator(".cfw-request").fill(request)
   assert.ok(await inView(page.locator(".cfw-request")), "the request is on screen")
   await page.locator('[data-cfw-action="describe"]').click()

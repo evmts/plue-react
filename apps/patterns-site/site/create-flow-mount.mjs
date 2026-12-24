@@ -288,7 +288,7 @@ export function mountCreateFlow(studio, options) {
     if (!wizard) return
     const s = options.getMcpBridge().getState()
     const label = options.clientName()
-    wizard.setAgent(s.agentConnected ? label : "Connect an agent", s.agentConnected ? "MCP" :
+    wizard.setAgent(s.agentConnected ? label : "Connect agent", s.agentConnected ? "MCP" :
       s.status === "connected" ? "Waiting for connection" : s.status === "connecting" ? "Connecting…" : "Optional", s.agentConnected)
     pause()
   }
@@ -341,7 +341,7 @@ export function mountCreateFlow(studio, options) {
     options.getMcpBridge()?.notifyState()
     studio.hidden = false
     try { sessionStorage.removeItem(resumeKey) } catch {}
-    studio.querySelector("[data-action=create-flow]")?.focus()
+    studio.querySelector("#new-flow")?.focus({ preventScroll: true })
   }
   function restore() {
     try {

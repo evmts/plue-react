@@ -1,5 +1,6 @@
 // A canvas notice must leave when its problem or Undo offer does, and only then.
 // Run with: node --test apps/patterns-site/notice-browser.test.mjs
+import { toolbarAction as action } from "./tour/toolbar-actions.mjs"
 import assert from "node:assert/strict"
 import { after, before, test } from "node:test"
 import { chromium } from "playwright"
@@ -34,7 +35,6 @@ async function open(t, [width, height], path = "/") {
   return page
 }
 
-const action = (page, key) => page.locator(`[data-action="${key}"]:visible`).first().click()
 const notice = page => page.evaluate(() => {
   const el = document.querySelector("#notice")
   return el.hidden ? null : el.textContent

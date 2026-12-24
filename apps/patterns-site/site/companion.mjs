@@ -405,8 +405,13 @@ export function companion(canvas, sync, host) {
 export function guideView(guide, cards) {
   if (!guide.open) return null
   const active = key => guide.querySelector("[data-" + key + "].active")?.dataset[key] ?? "all"
-  const visible = [...guide.querySelectorAll(".card:not([hidden])")]
+  const mine = !guide.querySelector("#my-flows").hidden
+  const shown = kind => mine ? [] : [...guide.querySelectorAll(`.card[data-${kind}]:not([hidden])`)]
+  // Catalog patterns and starters load through different tools, so list them apart.
+  const visible = shown("index")
   return {
+    view: mine ? "my-flows" : "patterns",
+    starters: shown("starter").map(el => el.dataset.starter),
     query: guide.querySelector("#search").value,
     category: active("filter"), topic: active("topic"), trigger: active("trigger"),
     count: visible.length,

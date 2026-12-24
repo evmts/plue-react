@@ -1,0 +1,33 @@
+/* New flow, Play and More. This file loads before studio.css, so rules that
+   change a toolbar button carry its region for weight. */
+.menu-anchor { position: relative; display: flex }
+.menu {
+  position: absolute; top: calc(100% + 5px); left: 0; z-index: 22; width: max-content; max-width: calc(100vw - 16px);
+  padding: 5px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface);
+  box-shadow: 0 10px 28px #1c2a221f, 0 2px 5px #1c2a2212; white-space: nowrap; cursor: default;
+}
+.menu:not([hidden]) { display: grid; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; animation: menu-in .12s ease-out }
+:is(#top, .tools) .menu .btn {
+  width: 100%; height: 36px; padding: 0 11px; gap: 9px; justify-content: start; font-size: 13px;
+  border: 0; border-radius: 6px; box-shadow: none;
+}
+.menu .btn svg { color: var(--muted) }
+.menu .btn:focus-visible { outline-offset: -2px }
+.menu small { display: block; margin: 5px 0 0; padding: 8px 11px 2px; border-top: 1px solid var(--line); color: var(--muted) }
+.menu #total { margin-left: auto; padding-left: 18px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums }
+
+#new-flow i svg { width: 13px; height: 13px }
+.menu-anchor > [aria-expanded=true] { background: var(--paper) }
+
+.split > .btn:first-child { border-radius: 8px 0 0 8px }
+#top #play-options { width: 28px; margin-left: -1px; padding: 0; border-radius: 0 8px 8px 0; color: var(--accent) }
+#play-options svg { width: 14px; height: 14px }
+.split > .btn:focus-visible { position: relative; z-index: 1 }
+.component-scope .split { display: none }
+
+@media (pointer: coarse) {
+  :is(#top, .tools) .menu .btn { height: 44px }
+  #top #play-options { width: 34px }
+}
+@keyframes menu-in { from { opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { .menu:not([hidden]) { animation: none } }

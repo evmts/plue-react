@@ -31,7 +31,7 @@ function facts(flow, { trigger, uses, dependencies }) {
   ].filter(Boolean)
 }
 
-export function skillFiles({ client, current, load, modal, popup, notify, reportIssue }) {
+export function skillFiles({ client, current, load, modal, popup, guide, notify, reportIssue }) {
   let output, active, target = "claude", copyTimer
   const find = selector => popup.querySelector(selector)
 
@@ -144,15 +144,16 @@ export function skillFiles({ client, current, load, modal, popup, notify, report
 
   async function openFile(file) {
     if (!file) return
+    const dismiss = () => { popup.close(); guide.close() }
     try {
       if (file.size > 4 * 1024 * 1024) throw new Error()
       const raw = (await file.text()).trimStart()
       const draft = file.name.toLowerCase().endsWith(".json") || raw.startsWith("{")
         ? readDraft(raw) : importSkill(raw)
-      popup.close()
+      dismiss()
       load(draft)
     } catch {
-      popup.close()
+      dismiss()
       notify("Choose a valid Smithers Flows JSON draft or SKILL.md under 4 MB.")
     }
   }
@@ -169,6 +170,7 @@ export function skillFiles({ client, current, load, modal, popup, notify, report
         }
       },
       "import-skill": () => {
+        guide.close()
         modal(importPanel(), "import-panel")
       },
       "apply-import-skill": () => {

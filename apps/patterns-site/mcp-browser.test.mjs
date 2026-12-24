@@ -1,5 +1,6 @@
 // End-to-end Playwright test of live MCP UI control and workflow authoring
 // over Streamable HTTP MCP + WebSockets against the actual Patterns Studio UI.
+import { toolbarAction } from "./tour/toolbar-actions.mjs"
 import assert from "node:assert/strict"
 import { after, before, test } from "node:test"
 import { chromium } from "playwright"
@@ -35,7 +36,7 @@ test("agent connects to live browser studio via MCP, authors workflows, controls
   const connect = page.locator('[data-action="connect"]')
   const setup = page.locator('[data-action="connect"].primary')
   assert.ok(await setup.isVisible())
-  assert.equal(await connect.innerText(), "Connect MCP")
+  assert.equal(await connect.innerText(), "Connect agent")
   await page.locator(".welcome [data-action=close]").last().click()
   await connect.click()
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
@@ -574,39 +575,40 @@ test("agent writes over a person's edit are refused until a fresh read, in fligh
   await reread("Person three", "Agent four")
 })
 
-test("Templates creates a personal copy on edit and preserves the saved parent when forking", async t => {
+test("My flows creates a personal copy on edit and preserves the saved parent when forking", async t => {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
   page.setDefaultTimeout(6000)
   t.after(() => page.close())
   const click = action => page.locator(`[data-action="${action}"]`).click()
+  const myFlows = async () => { await toolbarAction(page, "guide"); await click("my-flows") }
   await page.goto(host.url)
   await page.locator(".welcome [data-action=close]").last().click()
   const title = page.locator("#name")
   await title.fill("Personal review")
-  await click("templates")
+  await myFlows()
   assert.equal(await page.locator("#variant-list optgroup").getAttribute("label"), "Pull request review")
   assert.equal(await page.locator("#variant-list optgroup option").count(), 1)
   await page.locator("#variant-name").fill("Team rules")
   await click("save-current")
   await title.fill("Experimental review")
-  await click("templates")
+  await myFlows()
   await page.locator("#variant-name").fill("Team rules")
   await click("fork-variant")
   assert.match(await page.locator(".variant-panel [role=alert]").textContent(), /different name/)
   await page.locator("#variant-name").fill("Stricter rules")
   await click("fork-variant")
   await page.reload()
-  await click("templates")
-  assert.ok(await page.locator("#popup").evaluate(el => el.scrollWidth <= el.clientWidth))
+  await myFlows()
+  assert.ok(await page.locator("#guide").evaluate(el => el.scrollWidth <= el.clientWidth))
   await page.locator("#variant-list").selectOption({ label: "Team rules" })
   await click("open-variant")
   assert.equal(await title.inputValue(), "Personal review")
   await click("undo")
   assert.equal(await title.inputValue(), "Experimental review")
-  await click("templates")
-  await click("template-review")
+  await toolbarAction(page, "guide")
+  await page.locator('[data-starter="review"] [data-pattern="open"]').click()
   assert.equal(await title.inputValue(), "Pull request review")
-  await click("templates")
+  await myFlows()
   assert.equal(await page.locator("#variant-list optgroup option").count(), 2)
 })
 
@@ -644,8 +646,8 @@ test("MCP saves and forks local variants within the active family only", async t
   assert.equal((await control("open_variant", { variantId })).payload.name, "First family")
   await tool("rename_workflow", { name: "Revised" })
   assert.equal((await control("save_current")).payload.ui.variants.currentId, variantId)
-  await page.locator('[data-action="templates"]').click()
-  await page.locator('[data-action="template-research"]').click()
+  await toolbarAction(page, "guide")
+  await page.locator('[data-starter="research"] [data-pattern="open"]').click()
   const state = await tool("get_studio_state", {})
   assert.equal(state.payload.ui.variants.builtIn, true)
   assert.deepEqual(state.payload.ui.variants.items, [])
@@ -682,7 +684,7 @@ test("agent guidance preserves selection, camera and keyboard focus and shows th
   await input.blur()
   await control({ action: "point_at", nodeIndex: null })
   assert.equal(await page.locator(".agent-target").count(), 0)
-  await page.locator('[data-action="guide"]').first().click()
+  await toolbarAction(page, "guide")
   await page.fill("#search", "Service-desk dispatcher")
   const guide = (await inspect()).ui.guide
   assert.equal(guide.query, "Service-desk dispatcher")

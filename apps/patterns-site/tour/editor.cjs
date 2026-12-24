@@ -80,7 +80,7 @@ require("./rec.cjs")(async () => {
         "filter",
         "Explore Patterns",
         "Combine category, topic, trigger and search",
-        "Patterns is the library inside Flows. Its cards range from small primitives to composites and full use cases. Combine filters to find a scheduled research task, then search for Friday. Copy link points to the original pattern."
+        "Choose New flow, then Patterns. Its cards range from small primitives to composites and full use cases. Combine filters to find a scheduled research task, then search for Friday. Copy link points to the original pattern."
       )
       await a("guide")
       await c("[data-filter=primitive]")
@@ -131,23 +131,24 @@ require("./rec.cjs")(async () => {
       await snap(".card:visible .badges")
       await esc()
       chapter(
-        "templates",
+        "starters",
         "Choose a starting point",
         "Review  /  research brief  /  weekly digest  /  blank",
-        "Templates gives you four starting points. Research brief asks one agent to gather evidence and another to challenge it. Weekly digest adds a scheduled trigger, a tool and a human decision. Blank flow gives you a manual trigger and an empty canvas."
+        "Choose a starting point in Patterns. Research brief asks one agent to gather evidence and another to challenge it. Weekly digest adds a scheduled trigger, a tool and a human decision. Blank flow gives you a manual trigger and an empty canvas."
       )
-      for (let k of ["research", "digest", "blank"]) {
-        await a("templates")
-        await a("template-" + k)
+      for (const key of ["research", "digest"]) {
+        await openStarter(key)
         await snap(node(0), 1.2)
       }
+      await a("new")
+      await snap(node(0), 1.2)
     },
     build: async () => {
       chapter(
         "triggers",
         "Set the trigger",
         "Manual requests, UTC schedules and GitHub events",
-        "Choose New flow and name it Release brief. Pick Schedule for a Friday morning request in universal time. Switch to Push to watch a branch, or Pull request to specify a base branch and an activity. These choices describe events for a host to register."
+        "Choose New flow, then Blank flow. Name it Release brief. Pick Schedule for a Friday morning request in universal time. Switch to Push to watch a branch, or Pull request to specify a base branch and an activity. These choices describe events for a host to register."
       )
       await a("new")
       await a("rename")
@@ -278,7 +279,7 @@ require("./rec.cjs")(async () => {
       await c(btn("Continue"))
       await done()
       await esc()
-      await a("templates")
+      await openDrafts()
       await dl(act("save"), "release-brief.json")
       await esc()
     },
@@ -338,8 +339,7 @@ require("./rec.cjs")(async () => {
         "Weekly digest  /  the decision controls the next step",
         "The weekly digest is a useful safety check. We can stop while the tool is waiting. Run again, paste the result, and decline the draft. The final step stays untouched. On the next attempt, approve it and watch the output complete."
       )
-      await a("templates")
-      await a("template-digest")
+      await openStarter("digest")
       await c(node(3))
       await snap(field("text"))
       await a("play")
@@ -362,8 +362,7 @@ require("./rec.cjs")(async () => {
         "Research brief  /  two paths and a join",
         "In Research brief, look at the instruction on the parallel block. It tells the agent how to combine the evidence. Name the paths, run the outline, and inspect how both results feed the join before the final brief."
       )
-      await a("templates")
-      await a("template-research")
+      await openStarter("research")
       await c(node(1))
       await fill('[data-lane="0"]', "Evidence")
       await fill('[data-lane="1"]', "Critique")
@@ -381,7 +380,6 @@ require("./rec.cjs")(async () => {
         "Separate steps with “then” or a new line",
         "Generate turns a description into an editable proposal. Try the pull request example for a condition, then switch to the weekly digest for parallel work. The quick parser needs no download. Changing the description invalidates the old proposal. Use this flow accepts it as one edit."
       )
-      await c("#more")
       await a("generate")
       await c('[data-example="1"]')
       await c("#generate")
@@ -398,7 +396,6 @@ require("./rec.cjs")(async () => {
         "Monday at 10:00 UTC  /  Check suite",
         "Mention a pattern by its exact name to reuse it on a schedule. Here Check suite becomes a Monday morning task. Inspect the steps before accepting. Closing this dialog leaves your current flow intact."
       )
-      await c("#more")
       await a("generate")
       await fill("#description", "Every Monday at 10:00 UTC, use the Check suite pattern.")
       await c("#generate")
@@ -411,7 +408,6 @@ require("./rec.cjs")(async () => {
         "Set a stop condition and a hard limit of 1–20 passes",
         "The revision example creates a loop. Select Repeat, set a hard limit of two, and inspect the slot inside the loop. In dry run, answer No to revise once more. Then answer Yes to exit. A limit protects against a condition that never becomes true."
       )
-      await c("#more")
       await a("generate")
       await c('[data-example="2"]')
       await c("#generate")

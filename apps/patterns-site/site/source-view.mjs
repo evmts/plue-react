@@ -4,6 +4,7 @@ import { exportTypeScript, instructionTemplate } from "./codegen.mjs"
 import { executableProblem as problem } from "./flow.mjs"
 import { liveDefinition } from "./live.mjs"
 import { esc } from "./icons.mjs"
+import { mountMenu } from "./menu.mjs"
 import { download } from "./skill-io.mjs"
 
 const token = /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`|\b(?:import|export|from|default|type|const|let|if|else|for|return|async|function|await|throw|new|of|as|typeof|try|catch|finally|true|false|undefined|null|readonly)\b|\b\d+(?:\.\d+)?\b|\b[A-Z]\w*|\b\w+(?=\()/g
@@ -35,42 +36,7 @@ function setupMenu(current, notify) {
     if (issue) notify(issue)
     else download(exportTypeScript(flow), "flow.ts", "text/plain")
   }
-  const canvas = menu.closest("#canvas")
-  // The canvas clips its children, so keep the menu inside it and scroll the rest.
-  function place() {
-    if (menu.hidden) return
-    menu.style.right = "0"
-    const bounds = canvas.getBoundingClientRect(), box = menu.getBoundingClientRect()
-    menu.style.right = Math.min(0, box.left - bounds.left - 8) + "px"
-    menu.style.maxHeight = bounds.bottom - box.top - 8 + "px"
-  }
-  function toggle(open) {
-    menu.hidden = !open
-    more.setAttribute("aria-expanded", String(open))
-    place()
-    if (open) menu.querySelector("button").focus()
-  }
-  new ResizeObserver(place).observe(canvas)
-  // The canvas pans on wheel and cancels native scrolling.
-  menu.addEventListener("wheel", event => event.stopPropagation())
-  menu.parentElement.addEventListener("focusout", event => {
-    if (!menu.hidden && event.relatedTarget && !menu.parentElement.contains(event.relatedTarget)) toggle(false)
-  })
-  // The command will be hidden when the dialog closes. Give the browser a
-  // visible return target before the delegated action opens its dialog.
-  menu.addEventListener("click", event => {
-    if (event.target.closest("button")) more.focus({ preventScroll: true })
-  })
-  more.onclick = () => toggle(menu.hidden)
-  document.addEventListener("click", event => {
-    if (!menu.hidden && !more.contains(event.target)) toggle(false)
-  })
-  document.addEventListener("keydown", event => {
-    if (event.key !== "Escape" || menu.hidden) return
-    event.stopImmediatePropagation()
-    toggle(false)
-    more.focus()
-  })
+  mountMenu(more, menu, { within: menu.closest("#canvas"), align: "end" })
 }
 
 export function sourceView(panel, notify, current, commit) {

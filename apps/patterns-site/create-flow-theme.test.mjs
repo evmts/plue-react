@@ -1,5 +1,6 @@
 // The creator follows the Studio theme in a real browser.
 // Run with: node --test apps/patterns-site/create-flow-theme.test.mjs
+import { toolbarAction } from "./tour/toolbar-actions.mjs"
 import assert from "node:assert/strict"
 import { after, before, test } from "node:test"
 import { chromium } from "playwright"
@@ -95,7 +96,7 @@ for (const scheme of ["light", "dark"]) {
       await page.keyboard.press("Escape")
       await page.locator("dialog[open]").waitFor({ state: "detached" })
       const paper = await background(page, "#canvas")
-      await page.locator('[data-action="create-flow"]').first().click()
+      await toolbarAction(page, "create-flow")
       await page.locator("#create-flow .cfw-graph-node").first().waitFor()
       await assertTheme(page, scheme, "describe")
       if (scheme === "light") {
@@ -164,7 +165,7 @@ for (const scheme of ["light", "dark"]) {
 test("an open creator follows a theme change without reopening", async t => {
   const page = await openPage(t, "light")
   await page.keyboard.press("Escape")
-  await page.locator('[data-action="create-flow"]').first().click()
+  await toolbarAction(page, "create-flow")
   await page.locator("#create-flow .cfw-graph-node").first().waitFor()
   for (const scheme of ["dark", "light"]) {
     await page.emulateMedia({ colorScheme: scheme })

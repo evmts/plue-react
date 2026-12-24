@@ -42,8 +42,7 @@ function inferTopic(card, sectionKey) {
   return "code"
 }
 
-export function tagCard(card, sectionKey) {
-  const flow = patternFlow(card)
+export function tagCard(card, sectionKey, flow = patternFlow(card)) {
   const triggerKind = flow.trigger.kind
   const triggerGroup = (triggerKind === "pull" || triggerKind === "push") ? "github" : triggerKind
   const hasApproval = [...walk(flow.steps)].some(step => step.kind === "approve")

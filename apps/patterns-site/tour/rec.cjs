@@ -61,11 +61,23 @@ module.exports = async (fn) => {
     await snap(x, 0.65, "click")
     await loc(x).selectOption(v)
   }
-  const a = (k, w) => c(act(k), w),
+  const a = async (k, w) => {
+    if (["new", "guide", "generate", "create-flow"].includes(k)) await c("#new-flow")
+    if (["preview", "project-evals", "run-history"].includes(k)) await c("#play-options")
+    await c(act(k), w)
+  },
     esc = async () => {
       await p.keyboard.press("Escape")
       await wait(100)
     }
+  const openStarter = async key => {
+    await a("guide")
+    await c(`[data-starter="${key}"] [data-pattern=open]`)
+  }
+  const openDrafts = async () => {
+    await a("guide")
+    await c("[data-action=my-flows]")
+  }
   const go = async (id = "") => {
     await p.goto(url + (id ? "?pattern=" + id : ""))
     await p.waitForSelector(".node")
@@ -132,6 +144,8 @@ module.exports = async (fn) => {
     a,
     esc,
     go,
+    openStarter,
+    openDrafts,
     drag,
     dl,
     done,

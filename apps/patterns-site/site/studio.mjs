@@ -14,6 +14,7 @@ import { showInbox, subscription } from "./inbox.mjs"
 import { openProjectEvals } from "./project-panel.mjs"
 import { openHistory } from "./run-history.mjs"
 import { openRun } from "./playback.mjs"
+import { mountMenu } from "./menu.mjs"
 import { mountModes } from "./modes.mjs"
 import { revisionOf } from "./run-trace.mjs"
 import { addInput, bindings, connect, editInput, highlight } from "./connections.mjs"
@@ -23,6 +24,7 @@ import { readUrlFlow } from "./share.mjs"
 import { mountCreateFlow } from "./create-flow-mount.mjs"
 import { originFor, variantsFor } from "./variants.mjs"
 import { library } from "./guide.mjs"
+import { starter, starters } from "./starters.mjs"
 import { patternFlow } from "./patterns.mjs"
 import { block, wrapInRepeat, cloneStep, diagnose, insert, isTrigger, lanes, executableProblem as problem, readDraft, skillName, templates, walk } from "./flow.mjs"
 import {
@@ -45,12 +47,13 @@ import { blockCanvas } from "./block-canvas.mjs"
 import { usesModel } from "./controls.mjs"
 import { draw } from "./canvas.mjs"
 import { icon } from "./icons.mjs"
-import { palette, picker, settings, syncConnector, skillPanel, templatePanel } from "./panels.mjs"
+import { palette, picker, settings, syncConnector, skillPanel, savedPanel } from "./panels.mjs"
 
 const $ = selector => document.querySelector(selector)
 const studio = $("#studio"), libraryEl = $("#library")
 const canvas = $("#canvas"), world = $("#world"), popup = $("#popup"), inspector = $("#inspector")
 const cards = JSON.parse($("#catalog-data").textContent).sections.flatMap(section => section.items)
+$("#total").textContent = cards.length + starters.length
 const agent = companion(canvas, () => mcpBridge?.notifyState(true), {
   flow: () => flow,
   root: () => components.host(), // The agent's flow while a person edits a component.
@@ -96,6 +99,8 @@ const codeView = sourceView(sourcePanel, notify, () => ({ flow, selected, resolv
   for (const [step, text] of changes) step.text = text
   update(selected, false)
 })
+mountMenu($("#new-flow"), $("#new-menu"), { within: canvas })
+mountMenu($("#play-options"), $("#play-menu"), { align: "end" })
 function isVisible(el) {
   return !!el && !el.hidden && !el.closest("[hidden],[inert]") && el.getClientRects().length > 0
 }
@@ -215,7 +220,7 @@ function issueFixed({ message, step, field }) {
 function showDraftStatus() {
   const { dirty } = variants.summary(flow)
   $("#saved").innerHTML = icon("check", 15) + (dirty ? "Draft saved" : "Saved locally")
-  $("#saved").title = dirty ? "Use Templates to save changes to this variant or fork a new one." : ""
+  $("#saved").title = dirty ? "Use New flow → Patterns → My flows to save changes to this variant or fork a new one." : ""
 }
 
 const planWarning = "This edit switched to a generated plan. Bind the actions or undo to restore the installed program."
@@ -265,7 +270,7 @@ function persist(edited = true) {
     showDraftStatus()
   } catch {
     $("#saved").textContent = "Unsaved"
-    notify("Local storage unavailable. Save a draft from Templates.")
+    notify("Local storage unavailable. Save a draft from New flow → Patterns → My flows.")
   }
   $('[data-action="undo"]').disabled = !past.length
   $('[data-action="redo"]').disabled = !future.length
@@ -573,7 +578,7 @@ function manageVariant(action, args, local = false) {
     persist(false)
     notify("Saved locally · " + name)
   }
-  if (popup.open && popup.querySelector(".variant-panel")) popup.close()
+  if ($("#guide .variant-panel")) $("#guide").close()
 }
 
 function variantAction(action) {
@@ -610,8 +615,8 @@ function browse(slot, insertOnly = false) {
   hideNotice()
   popup.close()
   target = slot
-  openGuide ??= library($("#guide"), cards)
-  openGuide(insertOnly)
+  openGuide ??= library($("#guide"), cards, () => savedPanel(variants.panel(flow)))
+  openGuide.open(insertOnly)
 }
 
 const connectView = state =>
@@ -661,7 +666,8 @@ function refreshConnectDialog(state = mcpBridge?.getState()) {
   if (btn) {
     btn.classList.toggle("primary", !state.agentConnected)
     btn.classList.toggle("connected", state.agentConnected)
-    btn.title = state.agentConnected ? "MCP agent connected" : "Connect MCP to your agent"
+    btn.querySelector(".connect-label").textContent = state.agentConnected ? "Connected" : "Connect agent"
+    btn.title = state.agentConnected ? "Agent connected" : "Connect agent"
     btn.setAttribute("aria-label", btn.title)
   }
   if (popup.open && popup.classList.contains("connect")) {
@@ -781,7 +787,7 @@ const modes = mountModes({
     start.click()
   }
 })
-const files = skillFiles({ client: () => mcpClient, current: () => children.expand(flow), load, modal, popup, notify, reportIssue })
+const files = skillFiles({ client: () => mcpClient, current: () => children.expand(flow), load, modal, popup, guide: $("#guide"), notify, reportIssue })
 const actions = {
   setup: () => openSetup(children.expand(flow), paint),
   assign: () => {
@@ -847,7 +853,10 @@ const actions = {
   inbox: showInbox,
   "project-evals": () => {
     $("#guide").close()
-    $("#run-history")?.remove()
+    // Closing first returns focus to the control that opened the history.
+    const records = $("#run-history")
+    records?.close()
+    records?.remove()
     openProjectEvals()
   },
   "run-history": () => openHistory(children.expand(flow), variants.context.family),
@@ -864,11 +873,11 @@ const actions = {
   reset: () => zoomTo(1),
   fit,
   new: () => load(templates.blank()),
-  templates: () => modal(templatePanel(variants.panel(flow))),
   "save-current": variantAction("save_current"),
   "fork-variant": variantAction("save_variant"),
   "open-variant": variantAction("open_variant"),
   guide: () => browse(after(selected)),
+  "my-flows": () => openGuide.toggle(),
   patterns: () => browse(target, true),
   extend: () => {
     checkpoint()
@@ -936,9 +945,9 @@ document.addEventListener("click", event => {
   }
   if (slot !== undefined) return choose(view.slots[slot])
   if (pattern !== undefined) {
-    const card = cards[el.closest("article").dataset.index]
-    if (pattern === "link") return files.copyPattern(card, el)
-    const draft = patternFlow(card)
+    const { index, starter: id } = el.closest("article").dataset
+    if (pattern === "link") return files.copyPattern(cards[index], el)
+    const draft = id ? starter(id).make() : patternFlow(cards[index])
     $("#guide").close()
     if (pattern === "open") return load(draft, originFor(draft, true))
     return add(draft.steps, target)
@@ -973,11 +982,6 @@ document.addEventListener("click", event => {
   if (action.startsWith("lane-")) {
     const list = selected.lists[Number(action.slice(5))]
     return choose({ list, index: list.length })
-  }
-  if (action.startsWith("template-")) {
-    popup.close()
-    const next = templates[action.slice(9)]()
-    return load(next, originFor(next, action !== "template-blank"))
   }
   if (action.startsWith("pair-")) return void copyConnectPrompt(action.slice(5))
   if (action === "mcp-rotate") {
@@ -1329,7 +1333,7 @@ function activeDialogName() {
     for (const panel of ["skill-panel", "import-panel", "link-panel"]) {
       if (popup.classList.contains(panel)) return panel
     }
-    return "templates"
+    return "dialog"
   }
   return "none"
 }
@@ -1597,7 +1601,8 @@ async function executeStudioCommand(command, args = {}) {
         document.querySelectorAll("dialog[open]").forEach(d => d.close())
         const dialog = args.dialog
         if (dialog === "none") return getStudioState()
-        if (dialog === "guide") {
+        // Older agents still ask for "templates". Starters now lead Patterns.
+        if (dialog === "guide" || dialog === "templates") {
           browse(after(selected))
           if (typeof args.category === "string") {
             const btn = [...document.querySelectorAll("#guide [data-filter]")].find(el => el.dataset.filter === args.category)
@@ -1607,10 +1612,6 @@ async function executeStudioCommand(command, args = {}) {
             $("#search").value = args.search
             $("#search").dispatchEvent(new Event("input"))
           }
-          return getStudioState()
-        }
-        if (dialog === "templates") {
-          actions.templates()
           return getStudioState()
         }
         if (dialog === "composer") {

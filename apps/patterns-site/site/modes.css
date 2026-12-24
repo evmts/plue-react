@@ -136,19 +136,13 @@ body[data-workspace=debug] .node[data-status=paused]::after { background: #a43b3
   #top .connect-label { display: none }
 }
 @media (max-width: 1400px) {
-  #top [data-action=preview] span, .filename [data-action=share] span { display: none }
+  .filename [data-action=share] span { display: none }
 }
 @media (max-width: 1180px) {
   #top .brand { flex: 0 0 auto }
   #top .brand span, #top [data-action=play] span { display: none }
 }
-@media (max-width: 950px) {
-  #top [data-action=export] span { display: none }
-}
 /* Two rows: actions, then the flow name beside the switch. */
-@media (min-width: 641px) and (max-width: 760px) {
-  .tools [data-action=create-flow] span { display: none }
-}
 @media (max-width: 950px) {
   body { --header: 90px }
   body #top { height: var(--header); padding-top: 8px; padding-left: 12px; flex-wrap: wrap; align-content: flex-start; row-gap: 6px }

@@ -324,7 +324,7 @@ export function renderFooter(state) {
   html += '<span class="cfw-sp"></span>'
   if (stage === 0 && state.agentStatus) return state.agentStatus.connected
     ? '<small>Continue in your connected chat</small>'
-    : '<button class="cfw-outline" data-cfw-action="connect">Connect MCP</button><span class="cfw-sp"></span>' +
+    : '<button class="cfw-outline" data-cfw-action="connect">Connect agent</button><span class="cfw-sp"></span>' +
       `<button class="cfw-primary" data-cfw-action="describe">Next${icon("arrow", 16)}</button>`
   const disabled = stage === 0 && !request?.trim() || stage === Stage.review && exportBlocked(state.checks)
   const label = stage === Stage.review ? "Export draft" : "Next"

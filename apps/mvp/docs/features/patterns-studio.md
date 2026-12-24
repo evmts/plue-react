@@ -6,7 +6,7 @@ This guide describes the available editor. For the wider product direction, see 
 
 On a first visit to [Smithers Flows](https://flows.smithers.sh/), choose your agent and copy the prompt into the client you trust. Patterns opens on its first live request. If you prefer to explore alone, choose **Browse patterns** or **Explore the sample**. Neither choice creates a session. Shared links and existing drafts open directly.
 
-Use **Connect MCP** on the toolbar to pair from the canvas. Keep the prompt private. Have the agent confirm the open flow. Ask it to suggest a pattern for a recurring job and explain the input, decisions and required services before editing or running. Use **Patterns** to choose one yourself. The connection alone does not register events or grant GitHub access.
+Use **Connect agent** on the toolbar to pair from the canvas. Keep the prompt private. Have the agent confirm the open flow. Ask it to suggest a pattern for a recurring job and explain the input, decisions and required services before editing or running. Use **New flow → Patterns** to choose one yourself. The connection alone does not register events or grant GitHub access.
 
 ## Create a workflow
 
@@ -21,12 +21,12 @@ remaining steps have not run. A failed dry run blocks export until corrected.
 
 ## Start on the canvas
 
-Open [Smithers Flows](https://flows.smithers.sh), choose **New flow** or a template,
+Open [Smithers Flows](https://flows.smithers.sh), choose **New flow → Blank flow** or **New flow → Patterns**,
 and name the flow. Choose a trigger, then drag steps onto a connector or a block.
 Dropping on a block inserts after it, except when dragging **Repeat** from
 the library. The **+** buttons also work by keyboard
 or touch. Select a block to edit its instructions, move it with its contents,
-duplicate it or remove it. Search **Patterns** for any example.
+duplicate it or remove it. Search **New flow → Patterns** for any example.
 Filter by category, topic and trigger together. **Approval-gated** finds
 patterns that ask for a decision, whatever starts them. **Copy link** shares
 the original example. **Open flow** replaces the
@@ -68,7 +68,7 @@ adds a checklist, JSON keys or verdict choices to an instruction. Use
 **Skill settings** beside the flow name to set allowed tools, capabilities,
 a preferred model or to disable automatic model invocation.
 
-The browser keeps one local draft. **Templates → Save draft** downloads
+The browser keeps one local draft. **New flow → Patterns → My flows → Save draft** downloads
 editable JSON. Use **Open draft** or drop a JSON draft or Markdown file on
 the canvas. **Import SKILL.md** also accepts pasted text. Check the resulting
 blocks before using a third-party skill. Studio infers steps from its headings
@@ -130,7 +130,7 @@ a numeric threshold. A verdict can branch on pass or fail or end a loop.
 
 ## Dreaming
 
-Open **Patterns → Dreaming** to review what an agent should remember between sessions. The draft defaults to 02:00 UTC daily. Opening it leaves scheduling off.
+Open **New flow → Patterns → Dreaming** to review what an agent should remember between sessions. The draft defaults to 02:00 UTC daily. Opening it leaves scheduling off.
 
 For example, if you asked for mobile screenshots in three reviews, the agent could propose adding that preference once, citing the three sessions. A night with no supported change skips approval and writing. Declining stops the run.
 
@@ -157,7 +157,7 @@ the output in a single group. The proposal applies to that instance. Saving
 a new definition or forking one into **Mine** is a separate operation.
 Direct editing commands still apply immediately.
 
-An edit to a built-in makes a personal copy in this browser. Open **Templates** to name it. **Save current** updates your version. **Fork new variant** starts another from your draft changes and keeps the previous save. Reopen saved variants from the list grouped by origin. Download a draft for a portable copy. Local variants do not automatically sync across devices.
+An edit to a built-in makes a personal copy in this browser. Open **New flow → Patterns → My flows** to name it. **Save current** updates your version. **Fork new variant** starts another from your draft changes and keeps the previous save. Reopen saved variants from the list grouped by origin. Download a draft for a portable copy. Local variants do not automatically sync across devices.
 
 The agent can inspect the active family through `ui.variants` and use `save_current`, `save_variant` and `open_variant` through `ui_control`. It can use `point_at` for guidance and read the current guide filters and up to 20 matches. The live session shares the current workflow and waiting prompts. Use sample data where needed. A tool prompt can take a supplied result and branch prompts require an explicit choice. When `requiresHuman` is true the person must respond in the run panel. A supplied tool result alone does not prove an external service ran.
 
@@ -172,7 +172,7 @@ Edit on the canvas to refresh the read-only source. An agent can use `ui_control
 
 ## Build with code
 
-Choose **Connect MCP** (**MCP** on small screens), select your coding agent,
+Choose **Connect agent** (the plug icon on small screens), select your coding agent,
 then choose **Copy prompt** and paste it into the agent’s chat. **View prompt**
 reveals the full instructions and private token. Only share it with an agent
 you trust to edit and run this flow. The button stays highlighted until the
@@ -197,12 +197,12 @@ one undoable edit. **Play** runs the flow separately. Implement your actions
 before using the exported TypeScript in a project.
 
 To move a local draft, open **Recover a Patterns draft** in the original
-browser, download the JSON, then choose **Templates → Open draft**. Session
+browser, download the JSON, then choose **New flow → Patterns → My flows → Open draft**. Session
 credentials stay in the original tab.
 
 ## Generate an editable draft
 
-Choose **Generate** and describe the flow. Try “Every Friday at 09:00 UTC,
+Choose **New flow → Generate with local AI** and describe the flow. Try “Every Friday at 09:00 UTC,
 review open issues and summarize commits in parallel, then ask for approval,
 then write a digest.” Separate steps with *then* or new lines. The quick
 version understands common English instructions, including *if … otherwise*,
@@ -332,10 +332,10 @@ other project metadata before sharing the file.
 
 ## Run project evals
 
-Open **More → Project evals** or choose **Project evals** on the **Eval suite**
+Open the dropdown beside **Play** and select **Project evals** or choose **Project evals** on the **Eval suite**
 pattern. This panel reads the native [Smithers eval](../../../../packages/smithers/agent/evals/docs/guides/author-a-suite.md)
 JSON. The suite defines its own target. Opening it leaves the canvas alone.
-For checks against saved browser runs, use **Run history → Evals**.
+For checks against saved browser runs, use **Play dropdown → Run history → Evals**.
 
 1. In a trusted project root, run `smthrs eval list --format json`. Paste
    the JSON and choose **Read JSON**. Listing finds modules under `evals/`
@@ -365,9 +365,9 @@ paths and metadata and use the local viewer for sensitive or large reports.
 
 ## Add a flow to your project
 
-Choose **Export skill → Add to project → Copy prompt**. Paste the prompt into
+Choose **Export → Add to project → Copy prompt**. Paste the prompt into
 the coding agent working in your project. This prompt describes the workflow
-and its dependencies. The separate **Connect MCP** prompt grants access to a
+and its dependencies. The separate **Connect agent** prompt grants access to a
 live editor session. Keep that private.
 
 The installation prompt asks the agent to find existing workflows and tools,
@@ -406,7 +406,7 @@ remote host, use the same `--remote` destination throughout. Check your
 
 ## Run the exported TypeScript
 
-**Preview → Smithers TS** exports a plan. For a general draft, bind the
+**Play dropdown → Preview → Smithers TS** exports a plan. For a general draft, bind the
 exported actions with `.toLayer` and supply the resulting layer to the
 Smithers interpreter. Register an event or schedule on your host separately.
 An installed example includes its implementation. See the
@@ -421,7 +421,7 @@ action to a real reviewer before enabling writes.
 
 ## Run the skill
 
-For the standalone instructions, choose **Preview → SKILL.md → Download SKILL.md**. Put the downloaded
+For the standalone instructions, choose **Play dropdown → Preview → SKILL.md → Download SKILL.md**. Put the downloaded
 `SKILL.md` inside a folder matching its frontmatter name in your agent's skills
 directory. For Smithers, use a registered skill library, for example
 `skills/pull-request-review/SKILL.md` with
@@ -442,7 +442,7 @@ stop repeating and how to combine independent results. Parallel execution
 depends on the agent host. Treat approvals in a prompt as instructions to the
 agent. Enforce mandatory permissions and approval gates in the host.
 
-**Preview → Trigger** exports a separate `@smthrs/triggers` manifest row.
+**Play dropdown → Preview → Trigger** exports a separate `@smthrs/triggers` manifest row.
 Add it to the host plugin's `contributes.triggers` array and register the skill
 under the same flow name. The host supplies manual input, verified GitHub
 push or pull request events, or scheduled runs in UTC. Downloading a file

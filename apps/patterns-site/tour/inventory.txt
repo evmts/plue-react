@@ -18,9 +18,9 @@ open|Inspect a card|Each card shows a diagram, number, category, use case, badge
 open|Open flow|Replaces title, trigger and steps. The previous draft is one undo away within the same session.
 insert|Insert at a plus sign|Insert pattern in the step picker targets that slot, even inside a branch. Inserted blocks are independent copies. Undo removes the insertion together.
 badges|Check trigger and capability badges|Manual, GitHub and Scheduled classify how a flow starts. Approval-gated looks anywhere for a human decision. Core primitives identifies installed programs.
-badges|Separate programs from drafts|Installed examples have implementations. Other entries are templates for skills. A badge for a service does not establish a connection to that service.
-templates|Choose a template|Pull request review, Research brief, Weekly digest and Blank flow are available. Browse all patterns opens the larger library.
-templates|Start fresh|New flow and Blank flow start with one Manual trigger. Give the flow a display name and use Add your first step.
+badges|Separate programs from drafts|Installed examples have implementations. Other patterns can be exported as skills. A badge for a service does not establish a connection to that service.
+starters|Choose a pattern|Open New flow → Patterns to find Pull request review, Research brief or Weekly digest.
+starters|Start fresh|New flow → Blank flow starts with one Manual trigger. Give the flow a display name and use Add your first step.
 copylink|Insert after selection|Insert steps keeps your current trigger. It inserts after the selected block, first after a selected trigger, or at the end with no selection.
 copylink|Copy manually|When clipboard access fails, the editor selects the URL or text for manual copy. Closing the link dialog restores the filtered library.
 triggers|Edit names and triggers|Use the pencil or edit the title directly, up to 80 characters. Choose a trigger tile, drag one to the canvas or use the inspector selector. Each flow has one trigger.
@@ -65,19 +65,19 @@ host|Install to workspace|Hosts implementing installSkill receive the skill, Typ
 aiplan|Plan with local AI|Use local AI in Generate shares the local model with Play. Stop cancels generation. Verify ordering, tool calls, assumptions and approvals before accepting.
 agent-plan|Request an external plan|Choose a saved Smithers agent opens a separate window. The description is handed off for review. A returned plan is proposed in the editor. The signed-in portion was not run.
 manual-path|Override model routing|Choose paths and loop decisions myself switches model routing to manual control. In this run the local model answered No to an input containing “apricot”. The second run forces Yes.
-backup|Save locally or download JSON|Editing updates one local draft. Templates → Save draft downloads an editable snapshot. Open draft loads a selected JSON or Markdown file.
+backup|Save locally or download JSON|Editing updates one local draft. New flow → Patterns → My flows → Save draft downloads an editable snapshot. Open draft loads a selected JSON or Markdown file.
 import|Import SKILL.md|Paste Markdown or drop a .md, .markdown or JSON file on the canvas. The file loader accepts up to 4 MiB. Review inferred steps and keep unsupported metadata and companion files separately.
 share|Share the current draft|Share encodes the full draft in the URL fragment, compressed when supported. Anyone with the link can read it. For drafts above 64 KiB, save JSON. Keep secrets out.
 share|Open a shared flow|Opening preserves the stored draft until you edit. Undo can restore it. Editing saves the new draft locally and removes the imported link state.
 recover|Recover the old site’s draft|Open patterns.smithers.sh/recover.html in the original profile. Download draft, then open the JSON in Flows. This recovers local content only. The recording uses sample storage.
 headless|Configure headless MCP|View prompt shows client setup. The headless endpoint supports catalog discovery, authoring, validation, skill export and creating a session. The full tool list follows the inventory.
-session|Connect MCP|Select Claude Code, Antigravity, Codex, Cursor or HTTP. The prompt includes a secret in a live session. Give it only to a trusted client. The indicator distinguishes waiting from connected.
+session|Connect agent|Select Claude Code, Antigravity, Codex, Cursor or HTTP. The prompt includes a secret in a live session. Give it only to a trusted client. The indicator distinguishes waiting from connected.
 remote|Edit through the live bridge|A session client can inspect state, change blocks and wiring, drive dialogs and start a run. A person decides on approvals. The tour uses the local worker handler and WebSocket bridge with an isolated session.
 remote|Author with code|The author_flow tool builds a draft and TypeScript from JavaScript in an isolated QuickJS realm. Applying to Studio is optional. Invoke it through an MCP client. The video shows create_workflow instead.
 handoff|Take over and resume|The agent can highlight a step without taking the inspector. Take over pauses agent commands until you resume.
 revoke|Revoke access|New token invalidates the previous setup prompt. Disconnect revokes the session. Start live session creates a fresh connection.
 mobile|Use touch layouts and dark mode|On narrow screens Blocks opens a drawer. Compact controls, settings and the insert picker work at phone width. Colors follow system appearance. The recording uses a 390-pixel viewport.
-markdown|Preview, copy and download|Preview shows the exported SKILL.md. Export opens the agent picker. Copy the prompt to reuse existing workflows, or switch to Markdown to download SKILL.md. The format tabs support arrow keys, Home and End. Copy and download act on the current format.
+markdown|Preview, copy and download|The dropdown beside Play contains Preview, which shows the exported SKILL.md. Export opens the agent picker. Copy the prompt to reuse existing workflows, or switch to Markdown to download SKILL.md. The format tabs support arrow keys, Home and End. Copy and download act on the current format.
 install|Choose an installation destination|Claude Code uses .claude/skills, Codex uses .agents/skills, Antigravity uses .agent/skills and Smithers uses skills. Inspect the command before running it. Existing files may be replaced.
 bundle|Export Smithers TS|Download or copy flow.ts. General plans need implemented actions and validation in the destination environment. The tour checks the export, without compiling the generated plan.
 bundle|Export a trigger manifest|Download a manual, GitHub push, pull request or UTC cron row. Register it on a host under contributes.triggers with the matching skill name. Exporting leaves triggers inactive.

@@ -18,7 +18,7 @@ after(async () => {
   await host?.close()
 })
 
-const everywhere = ["Generate with local AI", "Setup", "Inbox", "Project evals", "Run history", "Download flow.ts", "Switch to code mode"]
+const everywhere = ["Setup", "Inbox", "Download flow.ts", "Switch to code mode"]
 // The smallest screens hide the canvas Point button, so More carries it.
 const commandsAt = (width, height) => width <= 360 || height <= 360 ? everywhere.toSpliced(1, 0, "Point at blocks") : everywhere
 const sizes = [[1366, 768], [1024, 768], [900, 420], [844, 390], [568, 320], [390, 844], [320, 568]]
@@ -154,6 +154,7 @@ const usable = page => page.evaluate(() => {
 for (const [width, height] of [[1366, 768], [1024, 400], [800, 560], [844, 390], [568, 320], [390, 844], [390, 664], [320, 568]]) {
   test(`Patterns leaves room for results at ${width}x${height}`, async t => {
     const page = await open(t, width, height)
+    await press(page, "#new-flow")
     await press(page, ".tools [data-action=guide]")
     for (const selector of ["#search", "#guide [data-action=close]", "[data-filter=all]", "[data-topic=all]", "[data-trigger=all]"]) {
       assert.ok(await hit(page, selector), selector + " is reachable on open")
@@ -193,6 +194,7 @@ const covered = (links, center) => links.flatMap(link => {
 for (const [width, height] of [[1366, 768], [1024, 768], [730, 700], [375, 667], [320, 568]]) {
   test(`Patterns shows every source link at ${width}x${height}`, async t => {
     const page = await open(t, width, height)
+    await press(page, "#new-flow")
     await press(page, ".tools [data-action=guide]")
     const links = page.locator("#guide .source a")
     assert.ok(await links.count() > 500)
@@ -239,6 +241,7 @@ const focusState = page => page.evaluate(async () => {
 for (const [width, height] of [[1366, 768], [1024, 640], [900, 601], [740, 612], [721, 601], [720, 700], [844, 390], [568, 320], [390, 844], [320, 568]]) {
   test(`Patterns never covers the focused control at ${width}x${height}`, async t => {
     const page = await open(t, width, height)
+    await press(page, "#new-flow")
     await press(page, ".tools [data-action=guide]")
     assert.ok(await page.locator("#search").evaluate(el => el === document.activeElement))
     const covered = []
@@ -272,6 +275,7 @@ for (const [width, height] of [[1366, 768], [1024, 640], [900, 601], [740, 612],
 
 test("short screens keep every filter reachable from the keyboard",async t => {
   const page = await open(t, 320, 568)
+  await press(page, "#new-flow")
   await press(page, ".tools [data-action=guide]")
   const count = await page.locator("#guide :is(.filter, .pills button)").count()
   assert.ok(count > 10)
@@ -288,28 +292,74 @@ test("short screens keep every filter reachable from the keyboard",async t => {
   assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-pressed")), "true")
 })
 
-test("closing a command dialog returns keyboard focus to More", async t => {
+test("closing a command dialog returns keyboard focus to its menu button", async t => {
   const page = await open(t, 390, 844)
   for (const action of ["generate", "inbox", "project-evals", "run-history", "setup"]) {
-    await page.locator("#more").press("Enter")
-    await page.locator('#advanced [data-action="' + action + '"]').press("Enter")
+    const toggle = page.locator(action === "generate" ? "#new-flow" :
+      ["project-evals", "run-history"].includes(action) ? "#play-options" : "#more")
+    await toggle.press("Enter")
+    await page.locator('[data-action="' + action + '"]:visible').first().press("Enter")
     await page.locator("dialog[open]").first().waitFor()
     await page.keyboard.press("Escape")
     await page.locator("dialog[open]").first().waitFor({ state: "detached" })
-    assert.ok(await page.evaluate(() => document.activeElement.id === "more"), action)
-    assert.equal(await page.locator("#more").getAttribute("aria-expanded"), "false")
+    assert.ok(await toggle.evaluate(el => document.activeElement === el), action)
+    assert.equal(await toggle.getAttribute("aria-expanded"), "false")
   }
 })
 
 test("a toolbar dialog has a return target even when clicks leave the body focused", async t => {
   const page = await open(t, 1366, 768)
-  for (const action of ["templates", "preview", "skill-settings", "export", "connect", "guide", "setup", "play"]) {
+  for (const action of ["preview", "skill-settings", "export", "connect", "guide", "setup", "play"]) {
+    const menu = { preview: "#play-options", guide: "#new-flow", setup: "#more" }[action]
+    if (menu) await page.locator(menu).click()
     const button = page.locator('[data-action="' + action + '"]:visible').first()
     // WebKit does not focus the invoking button on pointer activation.
     await button.evaluate(el => { document.activeElement.blur(); el.click() })
     await page.locator("dialog[open]").first().waitFor()
     await page.keyboard.press("Escape")
     await page.locator("dialog[open]").first().waitFor({ state: "detached" })
-    assert.ok(await button.evaluate(el => el === document.activeElement), action)
+    const back = menu ? page.locator(menu) : button
+    assert.ok(await back.evaluate(el => el === document.activeElement), action)
   }
 })
+
+for (const [width, height] of [[1440, 900], [390, 844], [320, 568], [568, 320]]) {
+  test(`the compact toolbar keeps every creation and Play option reachable at ${width}x${height}`, async t => {
+    const page = await open(t, width, height)
+    assert.equal(await page.locator(".tools #new-flow:visible").count(), 1)
+    assert.equal(await page.locator('.tools [data-action]:visible:not([data-action="library"])').count(), 0)
+    const top = page.locator("#top")
+    assert.equal(await top.locator('[data-action="play"]:visible').count(), 1)
+    assert.equal(await top.locator('[data-action="preview"]:visible').count(), 0)
+    const output = top.locator('[data-action="export"]')
+    assert.equal((await output.innerText()).trim(), "")
+    assert.ok(await output.locator("svg").isVisible())
+    assert.match(await output.getAttribute("aria-label"), /Export/)
+    assert.equal(await top.locator('[data-action="connect"]').getAttribute("aria-label"), "Connect agent")
+    for (const [button, menu, commands] of [
+      ["#new-flow", "#new-menu", ["new", "create-flow", "guide", "generate"]],
+      ["#play-options", "#play-menu", ["preview", "run-history", "project-evals"]]
+    ]) {
+      await press(page, button)
+      assert.deepEqual(await page.locator(menu + " button:visible").evaluateAll(buttons =>
+        buttons.map(b => b.dataset.action)), commands)
+      assert.equal(await page.locator(button).getAttribute("aria-expanded"), "true")
+      for (const command of commands) {
+        const selector = menu + ' [data-action="' + command + '"]'
+        await page.locator(selector).scrollIntoViewIfNeeded()
+        assert.ok(await hit(page, selector), command + " is reachable")
+      }
+      await page.keyboard.press("End")
+      assert.equal(await page.evaluate(() => document.activeElement.dataset.action), commands.at(-1))
+      await page.keyboard.press("Escape")
+      assert.ok(await page.locator(menu).isHidden())
+      assert.ok(await page.locator(button).evaluate(el => el === document.activeElement))
+    }
+    await press(page, "#new-flow")
+    await press(page, "#play-options")
+    assert.ok(await page.locator("#new-menu").isHidden())
+    await press(page, '#top [data-action="play"]')
+    assert.ok(await page.locator("#play-menu").isHidden())
+    await page.locator("#playback[open]").waitFor()
+  })
+}

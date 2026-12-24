@@ -7,14 +7,14 @@ require("./rec.cjs")(async () => {
       "backup",
       "Save and reopen drafts",
       "One local draft  /  editable JSON for every version you keep",
-      "The editor remembers one local draft. Save a copy before trying another template. Here we download a research brief, open a blank flow and load that file again. A reload confirms that the restored draft is now the local one."
+      "The editor remembers one local draft. Save a copy before trying another pattern. Here we download a research brief, open a blank flow and load that file again. A reload confirms that the restored draft is now the local one."
     )
-    await a("templates")
-    await a("template-research")
-    await a("templates")
+    await openStarter("research")
+    await openDrafts()
     await dl(act("save"), "research.json")
-    await a("template-blank")
-    await a("templates")
+    if (await p.locator("#guide").isVisible()) await esc()
+    await a("new")
+    await openDrafts()
     let fc = p.waitForEvent("filechooser")
     await a("load")
     await (await fc).setFiles("../examples/research.json")
@@ -25,9 +25,9 @@ require("./rec.cjs")(async () => {
       "import",
       "Import a skill",
       "Paste Markdown or drop a Markdown or JSON file on the canvas",
-      "Paste an existing skill into Templates. Flows uses headings and lists to infer editable steps. Inspect the result and keep companion files separately. You can also drop a file on the canvas. Here the release brief comes back with its named input."
+      "In Patterns, choose My flows and Import Skill. Paste an existing skill. Flows uses headings and lists to infer editable steps. Inspect the result and keep companion files separately. You can also drop a file on the canvas. Here the release brief comes back with its named input."
     )
-    await a("templates")
+    await openDrafts()
     await a("import-skill")
     await fill(
       "#skill-import-text",
@@ -54,14 +54,13 @@ require("./rec.cjs")(async () => {
       "share",
       "Share a snapshot",
       "Anyone with the link can read the draft",
-      "Share copies the entire draft into the link. Leave credentials out. To see how opening works, switch to another template, then follow our copied link. The shared draft opens temporarily. Undo takes us back. Editing the shared copy makes it the local draft."
+      "Share copies the entire draft into the link. Leave credentials out. To see how opening works, switch to another pattern, then follow our copied link. The shared draft opens temporarily. Undo takes us back. Editing the shared copy makes it the local draft."
     )
     await a("share")
     await snap("#notice")
     const link = await p.evaluate(() => navigator.clipboard.readText())
     assert(link.includes("#flow="))
-    await a("templates")
-    await a("template-digest")
+    await openStarter("digest")
     await snap(node(0))
     await p.goto(link)
     await snap("#notice", 1.4)
@@ -89,7 +88,7 @@ require("./rec.cjs")(async () => {
     await dl("button", "recovered.json")
     await snap("main")
     await go()
-    await a("templates")
+    await openDrafts()
     await snap(act("load"))
     await p.setInputFiles("#import", "../examples/recovered.json")
     await snap(node(1))
@@ -99,7 +98,7 @@ require("./rec.cjs")(async () => {
       "markdown",
       "Preview and export the skill",
       "SKILL.md  /  the prompt your agent will read",
-      "Open Preview to check the packages and host services the skill needs. Read through the steps, then choose Export. Copy the project prompt to your agent. It asks the agent to reuse existing workflows, add missing dependencies, and supply services such as a virtual file system. Download the instructions from the Markdown tab. Permissions stay separate."
+      "Open the dropdown beside Play and choose Preview to check the packages and host services the skill needs. Read through the steps, then choose Export. Copy the project prompt to your agent. It asks the agent to reuse existing workflows, add missing dependencies, and supply services such as a virtual file system. Download the instructions from the Markdown tab. Permissions stay separate."
     )
     await a("preview")
     await snap("#popup pre")

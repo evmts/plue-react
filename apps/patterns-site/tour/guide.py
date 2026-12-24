@@ -129,7 +129,7 @@ out = [
     "",
     "## Try the recorded examples",
     "",
-    "In Templates, choose Open draft and select [release brief](examples/release-brief.json), [two simultaneous tools](examples/compare-evidence.json), [routing](examples/route.json), [research](examples/research.json) or [nested limits](examples/nested-checks.json). The last intentionally exceeds the action budget. Compare [regression](examples/sample-run.json), [control](examples/control-run.json) and [browser](examples/browser-run.json) receipts. Inspect the [exported ZIP](examples/review.zip) or [implemented greeting](examples/greeting.ts).",
+    "Choose New flow → Patterns → My flows → Open draft and select [release brief](examples/release-brief.json), [two simultaneous tools](examples/compare-evidence.json), [routing](examples/route.json), [research](examples/research.json) or [nested limits](examples/nested-checks.json). The last intentionally exceeds the action budget. Compare [regression](examples/sample-run.json), [control](examples/control-run.json) and [browser](examples/browser-run.json) receipts. Inspect the [exported ZIP](examples/review.zip) or [implemented greeting](examples/greeting.ts).",
 ]
 last = ""
 trans = ["# Smithers Flows · Transcript", ""]

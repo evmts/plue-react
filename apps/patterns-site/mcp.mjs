@@ -148,13 +148,13 @@ const HEADLESS_TOOLS = [
   },
   {
     name: "list_templates",
-    description: "List the built-in starter workflow templates (review, research, digest, blank).",
+    description: "List starter patterns by template id (review, research, digest) and the blank flow.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true, idempotentHint: true }
   },
   {
     name: "create_workflow",
-    description: "Create a validated Smithers workflow from a natural-language description, a catalog pattern name, a starter template, or an explicit flow object. In a live studio session this replaces the canvas flow as one undoable step unless applyToStudio is false.",
+    description: "Create a validated Smithers workflow from a natural-language description, a catalog pattern name, a starter pattern's template id, or an explicit flow object. In a live studio session this replaces the canvas flow as one undoable step unless applyToStudio is false.",
     inputSchema: {
       type: "object",
       properties: {
@@ -169,7 +169,7 @@ const HEADLESS_TOOLS = [
         template: {
           type: "string",
           enum: ["review", "research", "digest", "blank"],
-          description: "Built-in starter template id."
+          description: "Starter pattern id from list_templates, or blank."
         },
         flow: {
           type: "object",
@@ -219,7 +219,7 @@ const CREATE_SESSION_TOOL = {
     properties: {
       description: { type: "string", description: "Optional workflow description to preload into the new studio session." },
       pattern: { type: "string", description: "Optional catalog pattern name to preload." },
-      template: { type: "string", enum: ["review", "research", "digest", "blank"], description: "Optional template to preload (default 'review')." },
+      template: { type: "string", enum: ["review", "research", "digest", "blank"], description: "Optional starter pattern to preload (default 'review')." },
       flow: { type: "object", description: "Optional explicit flow draft to preload." }
     },
     additionalProperties: false
@@ -536,7 +536,7 @@ const SESSION_TOOLS = [
         dialog: {
           type: "string",
           enum: ["guide", "templates", "composer", "prompt", "preview", "install", "typescript", "trigger", "playback", "none"],
-          description: "preview = installable skill instructions (SKILL.md), install = commands, prompt = project handoff."
+          description: "guide = Patterns (templates is a legacy alias), preview = installable skill instructions (SKILL.md), install = commands, prompt = project handoff."
         },
         search: { type: "string", description: "For open_dialog 'guide': prefill the pattern search box." },
         category: { type: "string", enum: ["all", "primitive", "composite", "recipe"], description: "For open_dialog 'guide': activate a category filter." },

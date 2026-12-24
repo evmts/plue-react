@@ -1,5 +1,6 @@
 // Keyboard focus must survive the switch between the phone sheet and the desktop sidebar.
 // Run with: node --test apps/patterns-site/rotation-browser.test.mjs
+import { toolbarAction } from "./tour/toolbar-actions.mjs"
 import assert from "node:assert/strict"
 import { after, before, test } from "node:test"
 import { chromium } from "playwright"
@@ -112,13 +113,14 @@ test("resizing leaves focus outside the library alone", async t => {
 
   await page.locator('#inspector [data-action="deselect"]').click()
   await page.locator("#find").fill("approval")
-  await page.locator('[data-action="templates"]').click()
-  await page.locator("#popup[open]").waitFor()
+  await toolbarAction(page, "guide")
+  await page.locator('[data-action="my-flows"]').click()
+  await page.locator("#variant-name").focus()
   await page.evaluate(() => { document.activeElement.dataset.probe = "dialog" })
-  await stays('#popup [data-probe="dialog"]')
+  await stays('#guide [data-probe="dialog"]')
   await page.keyboard.press("Escape")
 
-  await page.locator('[data-action="create-flow"]').click()
+  await toolbarAction(page, "create-flow")
   await page.locator(".cfw-request").fill("Review open issues")
   await stays(".cfw-request")
 })

@@ -24,10 +24,17 @@
       <button data-action="undo" title="Undo" data-icon="undo" disabled></button>
       <button data-action="redo" title="Redo" data-icon="redo" disabled></button>
     </div>
-    <button class="btn primary" data-action="connect" data-icon="plug" title="Connect agent (MCP)"><span><span class="connect-label">Connect </span>MCP</span></button>
-    <button class="btn" data-action="play" data-icon="play" title="Play flow"><span>Play</span></button>
-    <button class="btn" data-action="preview" data-icon="file" title="Preview skill"><span>Preview</span></button>
-    <button class="btn primary" data-action="export" data-icon="upload" title="Add to project">Export<span> skill</span></button>
+    <button class="btn primary" data-action="connect" data-icon="plug" title="Connect agent" aria-label="Connect agent"><span class="connect-label">Connect agent</span></button>
+    <div class="menu-anchor split">
+      <button class="btn" data-action="play" data-icon="play" title="Play flow"><span>Play</span></button>
+      <button class="btn" id="play-options" data-icon="down" aria-expanded="false" aria-controls="play-menu" aria-label="Advanced play options" title="Advanced play options"></button>
+      <div class="menu" id="play-menu" hidden>
+        <button class="btn" data-action="preview" data-icon="file">Preview</button>
+        <button class="btn" data-action="run-history" data-icon="refresh">Run history</button>
+        <button class="btn" data-action="project-evals" data-icon="check">Project evals</button>
+      </div>
+    </div>
+    <button class="btn primary" data-action="export" data-icon="upload" aria-label="Export skill" title="Export skill"></button>
   </header>
   <div id="studio">
     <aside id="library" aria-label="Block library">
@@ -46,18 +53,20 @@
       <div id="world"></div>
       <div class="tools">
         <button class="btn narrow" data-action="library" data-icon="blocks">Blocks</button>
-        <button class="btn" data-action="guide" data-icon="book">Patterns <span id="total"></span></button>
-        <button class="btn" data-action="templates" data-icon="templates" title="Templates and drafts"><span>Templates</span><i data-icon="down"></i></button>
-        <button class="btn" data-action="create-flow" data-icon="spark" title="Create a workflow"><span>Create a workflow</span></button>
-        <button class="btn" data-action="new" data-icon="plus" title="New flow"><span>New flow</span></button>
-        <div class="source-menu">
-          <button class="btn" id="more" aria-expanded="false" aria-controls="advanced" aria-label="More" title="More">•••</button>
-          <div id="advanced" hidden>
+        <div class="menu-anchor">
+          <button class="btn" id="new-flow" data-icon="plus" aria-expanded="false" aria-controls="new-menu">New flow<i data-icon="down"></i></button>
+          <div class="menu" id="new-menu" hidden>
+            <button class="btn" data-action="new" data-icon="plus">Blank flow</button>
+            <button class="btn" data-action="create-flow" data-icon="pen">Describe a workflow</button>
+            <button class="btn" data-action="guide" data-icon="book">Patterns <span id="total"></span></button>
             <button class="btn" data-action="generate" data-icon="spark">Generate with local AI</button>
+          </div>
+        </div>
+        <div class="menu-anchor">
+          <button class="btn" id="more" aria-expanded="false" aria-controls="advanced" aria-label="More" title="More">•••</button>
+          <div class="menu" id="advanced" hidden>
             <button class="btn" data-action="setup" data-icon="settings">Setup</button>
             <button class="btn" data-action="inbox" data-icon="book">Inbox</button>
-            <button class="btn" data-action="project-evals" data-icon="check">Project evals</button>
-            <button class="btn" data-action="run-history" data-icon="refresh">Run history</button>
             <button class="btn" data-source="download" data-icon="download">Download flow.ts</button>
             <small>Advanced</small>
             <button class="btn" data-action="code" data-icon="code">Switch to code mode</button>
@@ -98,13 +107,14 @@
   <dialog id="composer" aria-label="Describe a flow"></dialog>
   <dialog id="playback" aria-label="Run flow"></dialog>
   <dialog id="popup"></dialog>
-  <dialog id="guide" aria-label="Pattern library">
+  <dialog id="guide" aria-label="Patterns">
     <div class="guide-head">
       <div class="heading">
         <div class="guide-title">
-          <h2>Pattern library</h2>
+          <h2>Patterns</h2>
           <span class="count" id="visible-count" role="status"></span>
         </div>
+        <button class="btn" data-action="my-flows" aria-controls="my-flows"></button>
         <button data-action="close" data-icon="close" title="Close guide"></button>
       </div>
       <nav class="toolbar" aria-label="Pattern filters">
@@ -128,6 +138,7 @@
       <div id="catalog"></div>
       <div class="empty" id="empty">No patterns match that search.</div>
     </div>
+    <section id="my-flows" aria-label="My flows" hidden></section>
   </dialog>
   <script type="application/json" id="catalog-data">
 {"sections": [
@@ -479,7 +490,6 @@
     };
 
     const catalog = document.querySelector("#catalog");
-    document.querySelector("#total").textContent = sections.reduce((total, section) => total + section.items.length, 0)
     let serial = 0;
     catalog.innerHTML = sections.map(section => `
       <section class="section" data-section="${section.key}">
