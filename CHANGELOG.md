@@ -52,7 +52,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-737 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+738 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -115,6 +115,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **ci:** refresh the Flows target index and wait for terminal session creation ([798e2aa6c4](https://github.com/smithersai/smithers/commit/798e2aa6c4ef6dbf48a094da20e6c1c2cf0f7f35))
 - **migrate:** handle denied Windows directory flushes after rename ([f2499d0947](https://github.com/smithersai/smithers/commit/f2499d0947d80e3306ad8ce97c5aa42875d418da))
 - **migrate:** keep absolute gateway checkpoint paths native ([0c9ba445e8](https://github.com/smithersai/smithers/commit/0c9ba445e87c5afa35d0e6fe6e97fbb1b186faf0))
 - **agent:** resolve fallback seats on demand and preserve provider identity ([a8019a8cd8](https://github.com/smithersai/smithers/commit/a8019a8cd8f192d305dbd1fd55b5b9b1eb513fde))
