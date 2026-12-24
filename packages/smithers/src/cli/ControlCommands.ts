@@ -14,7 +14,6 @@ import { BudgetOnExceeded } from "@smthrs/registry/Descriptor"
 import { Clock, Effect, Option, Schema } from "effect"
 import { Cli, z } from "incur"
 import { randomUUID } from "node:crypto"
-import { existsSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import { dirname } from "node:path"
 import * as CliError from "../CliError.ts"
@@ -29,6 +28,7 @@ import { defaultApprovalScope } from "../internal/ApprovalScope.ts"
 import * as BoundedEvents from "../internal/BoundedEvents.ts"
 import * as Failure from "../internal/Failure.ts"
 import * as FeaturedFlows from "../internal/FeaturedFlows.ts"
+import { flowArgs, missingProject, start } from "../internal/FlowProject.ts"
 import * as RunListing from "../internal/RunListing.ts"
 import * as NodeControl from "../NodeControl.ts"
 import * as TriggerPlans from "../operator/TriggerPlans.ts"
@@ -88,7 +88,6 @@ export { cancelAll }
 
 const options = Bridge.connectionOptions
 const runArgs = z.object({ run: z.string().min(1).describe("Durable run ID") })
-const flowArgs = z.object({ flow: z.string().min(1).describe("Discovered flow name") })
 const statuses = ["accepted", "running", "parked", "waiting-approval", "cancelled", "completed", "failed"] as const
 
 /** The filters `runs list` and `runs count` share. */
@@ -271,9 +270,7 @@ export const createFlowCli = (runtime: Bridge.Runtime = {}) =>
         })
     })
     .command("start", {
-      description: "Plan, approve, and start one flow; optionally detach after durable admission",
-      mcp: false,
-      args: flowArgs,
+      ...start,
       options: options.extend({
         data: z.string().optional(),
         detached: z.boolean().default(false),
@@ -293,10 +290,8 @@ export const createFlowCli = (runtime: Bridge.Runtime = {}) =>
             throw new CliError.UsageError({ message: "--wait and --detached cannot be combined" })
           }
           if (!Bridge.isRemote(c.options, runtime)) {
-            const root = Project.root(c.options.root, process.cwd())
-            if (!existsSync(Project.flowsDirectory(root)) && !existsSync(Project.stateDirectory(root))) {
-              throw new CliError.Refused({ fault: "user", code: "no_flows", message: `No flows found in ${root}` })
-            }
+            const refusal = missingProject(c.options.root, process.cwd())
+            if (refusal) throw refusal
           }
           return Bridge.launch(
             Effect.andThen(

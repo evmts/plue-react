@@ -261,7 +261,7 @@ describe("the --json stdout contract", processBudget, () => {
 })
 
 describe("flow start outside a repository", processBudget, () => {
-  it("refuses without loading the retained Effect command tree", () =>
+  it.each([false, true])("refuses without loading the retained Effect command tree (explicit root %s)", (explicit) =>
     inEmptyDirectory((cwd) => {
       const log = join(cwd, "modules.json")
       // Observes the real process's module loading and changes none of it.
@@ -293,7 +293,8 @@ describe("flow start outside a repository", processBudget, () => {
         executable,
         "flow",
         "start",
-        "missing"
+        "missing",
+        ...(explicit ? ["--root", cwd] : [])
       ], {
         cwd,
         encoding: "utf8",
@@ -308,19 +309,20 @@ describe("flow start outside a repository", processBudget, () => {
         readonly during?: string
         readonly after?: string
       }
-      expect(observed.during).toBe(join(packageRoot, "tsconfig.json"))
+      expect(observed.during).toBe(explicit ? join(packageRoot, "tsconfig.json") : undefined)
       expect(observed.after).toBeUndefined()
       const loaded = observed.urls.map((url) => url.split("?")[0]!)
       const loads = (path: string) => loaded.includes(pathToFileURL(join(packageRoot, "src", path)).href)
-      // The command's own modules prove the observer saw this graph.
-      expect(loads("cli/ControlBridge.ts")).toBe(true)
-      expect(loads("cli/ControlCommands.ts")).toBe(true)
+      expect(loads("internal/FlowProject.ts")).toBe(true)
+      expect(loads("Cli.ts")).toBe(explicit)
+      expect(loads("cli/ControlBridge.ts")).toBe(explicit)
+      expect(loads("cli/ControlCommands.ts")).toBe(explicit)
       // Register the commands without loading GitHub clients or stack operations.
-      expect(loads("operator/Integrations.ts")).toBe(true)
+      expect(loads("operator/Integrations.ts")).toBe(explicit)
       expect(loads("internal/backend/Stack.ts")).toBe(false)
       expect(loaded.some((url) => url.endsWith("/github/GitHubClient.ts"))).toBe(false)
       // Register the fleet commands without initializing their local collectors.
-      expect(loads("commands/Node.ts")).toBe(true)
+      expect(loads("commands/Node.ts")).toBe(explicit)
       expect(loads("node/Collectors.ts")).toBe(false)
       expect(
         ["Command.ts", "Legacy.ts", "Doctor.ts", "ClaudeMirror.ts", "commands/Migrate.ts", "commands/Claude.ts"]

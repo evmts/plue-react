@@ -12,6 +12,7 @@ import { type Context, Effect } from "effect"
 import { Cli } from "incur"
 import { profileInvocation, withRegistryProject } from "../internal/Bootstrap.ts"
 import * as Failure from "../internal/Failure.ts"
+import type { earlyRefusal } from "../internal/FlowProject.ts"
 import * as Invocation from "../internal/Invocation.ts"
 import { monitorArguments, normalizeArguments } from "./Arguments.ts"
 import * as Argv from "./Argv.ts"
@@ -33,7 +34,9 @@ export interface Host extends BuildHost {
   readonly waitForDisconnect?: ((signal: AbortSignal) => Promise<void>) | undefined
 }
 
-const profileCli = (config: Runtime) => {
+type FlowRefusal = ReturnType<typeof earlyRefusal>
+
+const scopedCli = (config: Runtime, refusal?: FlowRefusal) => {
   const globals = Positionals.globalOptions
   const cli = Positionals.guard(
     Cli.create(Invocation.identity.cliName, {
@@ -46,7 +49,8 @@ const profileCli = (config: Runtime) => {
   )
   cli.use(Invocation.personOnly(config.environment ?? process.env, () => false))
   cli.use((context, next) => Presentation.scope(context, config, next))
-  cli.command(createEnvironmentCli(config))
+  if (refusal) cli.command(refusal)
+  else cli.command(createEnvironmentCli(config))
   const invoke = cli.serve.bind(cli)
   cli.serve = (argv = process.argv.slice(2), options) => {
     const prepared = Invocation.prepare(cli, argv, options)
@@ -119,8 +123,12 @@ const runMain = async (
       mcp
     })
     const executable = host.env === process.env ? process.argv[1] : undefined
-    const makeCli = profileInvocation(host.argv)
-      ? profileCli
+    const refusal = host.argv[0] === "flow" && host.argv[1] === "start"
+      ? (await withRegistryProject(() => import("../internal/FlowProject.ts"), host.env, executable))
+        .earlyRefusal(host.argv, host.env, process.cwd())
+      : undefined
+    const makeCli = refusal || profileInvocation(host.argv)
+      ? (config: Runtime) => scopedCli(config, refusal)
       : (await withRegistryProject(() => import("../Cli.ts"), host.env, executable)).makeCli
     if (controller.signal.aborted) return
     const cli = makeCli({

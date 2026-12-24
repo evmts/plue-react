@@ -40,3 +40,19 @@ describe("flow start outside a repository", processBudget, () => {
       expect(existsSync(join(cwd, ".flows"))).toBe(false)
     }))
 })
+
+it("reports an empty local project without importing the build command registry", processBudget, () =>
+  inEmptyDirectory((cwd) => {
+    const preload = join(import.meta.dirname, "fixtures", "missing-startup-module.ts")
+    const result = spawnNodeSync(["--no-warnings", "--import", preload, executable, "flow", "start", "example", "--json"], {
+      cwd,
+      encoding: "utf8",
+      timeout: 10_000,
+      env: { PATH: process.env.PATH, HOME: cwd, XDG_CONFIG_HOME: cwd, NODE_OPTIONS: "" }
+    })
+    expect(result.error).toBeUndefined()
+    expect(result.status).toBe(1)
+    expect(result.stderr).toBe("")
+    expect(JSON.parse(result.stdout)).toEqual({ code: "no_flows", message: `No flows found in ${cwd}` })
+    expect(existsSync(join(cwd, ".flows"))).toBe(false)
+  }))
