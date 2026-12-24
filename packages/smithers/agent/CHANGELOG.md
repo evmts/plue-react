@@ -49,6 +49,10 @@
 
 ### Fixed
 
+- `runs retry --from` now identifies an interrupted action with no recorded
+  settlement and warns when retrying earlier could repeat completed work.
+  A completed sibling with the same action name is no longer selected silently.
+
 - A scoped `StandardFlows.memory` binding no longer hashes its handler's
   source text into the key of its `remember` and `recall` calls. The scope's
   body digest took `Function.prototype.toString` of the handler beside the

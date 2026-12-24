@@ -35,6 +35,19 @@ export const select = (
       ? refused("has no failed step; name the step to retry from")
       : { _tag: "Step", nodeId: failed }
   }
+  // A scheduled call can lose its settlement on cancellation. Never silently
+  // substitute a completed sibling with the same action name.
+  const interrupted = inspection.steps.find((candidate) =>
+    candidate.kind === "ActionCall" && candidate.action !== null &&
+    candidate.status === "running" && candidate.settledAtMs === null &&
+    (candidate.nodeId === step || candidate.action === step)
+  )
+  if (interrupted !== undefined) {
+    return refused(
+      `scheduled ${interrupted.action} (${interrupted.nodeId}) but recorded no finished attempt. ` +
+        "It cannot be a retry point. Retrying from an earlier step can repeat completed work."
+    )
+  }
   const named = ran.filter((candidate) => candidate.nodeId === step || candidate.action === step)
   if (named.length === 1) return { _tag: "Step", nodeId: named[0]!.nodeId }
   return named.length === 0

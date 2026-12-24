@@ -222,6 +222,15 @@ The module exports the pieces this half is built from
 the same ones. Their signatures are in the
 [API reference](../api.md#wait-and-driver-helpers).
 
+### Retrying a cancelled parallel run
+
+A scheduled action can be interrupted before the run records its outcome.
+If `runs retry --from` names that action, the command identifies the node
+and explains why there is no finished attempt to retry from. Inspect the
+journal and any external effects before choosing a different node. Retrying
+from an earlier point can repeat a sibling that already finished. If two
+actions share a name, use a specific node ID to select a completed one.
+
 ## Frame exhaustion
 
 A successful stream exit alone does not complete a session. The final frame

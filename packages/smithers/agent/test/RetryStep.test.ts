@@ -67,6 +67,28 @@ describe("RetryStep.select", () => {
     expect(RetryStep.select("run-1", ran, "root.finish.b")).toEqual({ _tag: "Step", nodeId: "root.finish.b" })
   })
 
+  it("distinguishes a scheduled action with no settled attempt from an unknown action", () => {
+    const interrupted = { ...step("root.c", "Blocked", "running", { ran: false }), settledAtMs: null }
+    const cancelled = inspection([step("root.a", "First"), step("root.b", "Second"), interrupted])
+    for (const name of ["Blocked", "root.c"]) {
+      expect(RetryStep.select("cancelled", cancelled, name)).toEqual({
+        _tag: "Refused",
+        reason:
+          "run cancelled scheduled Blocked (root.c) but recorded no finished attempt. It cannot be a retry point. Retrying from an earlier step can repeat completed work."
+      })
+    }
+  })
+
+  it("does not silently retry a completed sibling that shares the interrupted action's name", () => {
+    const interrupted = { ...step("root.b", "Save", "running", { ran: false }), settledAtMs: null }
+    const cancelled = inspection([step("root.a", "Save"), interrupted])
+    expect(RetryStep.select("cancelled", cancelled, "Save")).toMatchObject({
+      _tag: "Refused",
+      reason: expect.stringContaining("root.b")
+    })
+    expect(RetryStep.select("cancelled", cancelled, "root.a")).toEqual({ _tag: "Step", nodeId: "root.a" })
+  })
+
   it("refuses a step that did not run, listing each action that did once", () => {
     for (const named of ["app/Nope", "app/Never", "root.flow", "app/Child"]) {
       expect(RetryStep.select("run-1", ran, named)).toEqual({
