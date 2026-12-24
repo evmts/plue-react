@@ -267,14 +267,16 @@ describe("EngineStore.drive with a budget", () => {
       const first = yield* Effect.forkChild(drive(1, body, [], minute), { startImmediately: true })
       yield* Deferred.await(left)
       yield* Deferred.await(right)
-      // Both are running when the budget is spent.
+      // Either action may start first. Both must start exactly once before the budget expires.
+      const startedTogether = [...ran]
+      expect([...startedTogether].sort()).toEqual(["left", "right"])
       yield* TestClock.adjust(Duration.minutes(2))
       yield* Deferred.succeed(release, undefined)
       expect(yield* Fiber.join(first)).toEqual({ _tag: "Yielded" })
-      expect(ran).toEqual(["left", "right"])
+      expect(ran).toEqual(startedTogether)
 
       expect(yield* drive(2, body, [], minute)).toEqual({ _tag: "Settled", status: "completed" })
-      expect(ran).toEqual(["left", "right", "after"])
+      expect(ran).toEqual([...startedTogether, "after"])
     })))
 
   it("treats an action a running step calls as part of that step", () =>
