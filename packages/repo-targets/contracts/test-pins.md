@@ -175,6 +175,7 @@ only.
 | `smithers/build/build-cli`           | `answers the envelope contract through a real codex session`                                                           | `it.skipIf(SMTHRS_CODEX_SMOKE !== "1")`                                                                                                                                                                                                                                               |
 | `smithers/build/build-cli`           | `reads the pinned base through Linux FUSE and seals observations of a private fork`                                    | `it.skipIf(process.platform !== "linux" || !process.env["SMTHRS_TEST_FUSE"])` requires a Linux host with a usable FUSE device and explicit opt-in.                                                                                                                                    |
 | `smithers/build/build-cli`           | `names the programs requesting rights`                                                                                 | `it.skipIf(!recordsRights && expectedRights === undefined)` requires a Linux host with a working recorder. The recorder workflow requires both outcomes.                                                                                                                              |
+| `smithers/build/build-cli`           | `a step recorded with ${name} that starts a program asking for rights`                                                 | `describe.skipIf(unavailable)` requires a working recorder. The recorder workflow requires both recorders under both Linux permission states.                                                                                                                                         |
 | `smithers/agent/std`                 | `streams a file larger than available memory (skipped: a hermetic test cannot exhaust its runner)`                     | `it.skip`                                                                                                                                                                                                                                                                             |
 | `testing`                            | `registers a skipped layered Effect body`                                                                              | `test.skip`                                                                                                                                                                                                                                                                           |
 | `smithers`                           | `runs a prompt on the Codex subscription with no provider keys`                                                        | `it.skipIf(SMITHERS_LIVE_MODEL_TESTS !== "1")`                                                                                                                                                                                                                                        |
@@ -255,7 +256,12 @@ requesting file rights. Hosts without a working observer cannot produce
 those records. Use the recorder workflow on Linux to exercise both cases.
 It sets `SMTHRS_TEST_RIGHTS` to `allowed` and then `denied` under
 `setpriv --no-new-privs`. An explicit expectation makes a missing observer
-fail the test, so losing the record cannot silently pass that workflow.
+fail the test. The workflow also runs the observed command cases with
+both smthrs-observe and strace and rejects a fallback between them.
+Workspace tests read the Linux permission state independently. An ordinary
+runner must repeat the command outside the jail. A restricted runner must
+report the precise refusal, remember the required rights when possible,
+and never report a cached success or start an unrestricted command.
 
 **Configuration ownership and callback replay:** `16d282b8981a` retained the
 configuration writer race as known broken: another writer can replace the file

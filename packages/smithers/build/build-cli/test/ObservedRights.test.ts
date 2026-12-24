@@ -158,29 +158,57 @@ const counted = (base: string, name: string): string => `printf x >> ${Path.join
 
 const why = /^it started \/.*\/tools\/id, which needs rights its jail takes away$/
 const theirs = expect.stringMatching(/^\/.*\/tools\/id$/)
-/**
- * Whether a run here may gain the rights a program's file asks for: a sandbox such as bubblewrap sets
- * `no_new_privs` on everything it starts, and then no program gains them. A case that needs them runs where they can
- * be gained, and on CI, so a CI that cannot is red instead of quietly dropping the case; elsewhere its name says why
- * it is skipped.
- */
-const gains = process.platform === "linux" && !executionServicesLive.noNewPrivileges()
-const runsGaining = gains || process.env["CI"] === "true"
-const gaining = (name: string): string =>
-  runsGaining ? name : `${name} (skipped: needs a process that may gain privileges; no_new_privs is set)`
-const gainingIt = it.skipIf(!runsGaining)
-/** And where this host gives a machine a `/tmp` of its own, which a run with no jail goes without. */
-const gainingMountedIt = it.skipIf(!runsGaining || !("bwrap" in mount))
+// A workspace test can inherit no_new_privs from installed-tree protection. Read the kernel
+// independently of the service under test. The recorder workflow requires both real states
+// and both actual recorders, so strace fallback cannot pass for smthrs-observe there.
+const denied = process.platform === "linux" &&
+  /^NoNewPrivs:\s*1$/m.test(NodeFs.readFileSync("/proc/self/status", "utf8"))
+const expectedRights = process.env["SMTHRS_TEST_RIGHTS"]
+const refused = (result: Result | undefined, program: string) => {
+  expect(result).toMatchObject({
+    status: "failed",
+    rights: [program],
+    error: expect.stringContaining(
+      `it started ${program}, which needs rights its jail takes away, and this run has no new privileges itself: ` +
+        "write this job back into the workflow as the repository had it"
+    )
+  })
+  expect(result?.notStored).toBeUndefined()
+}
 
 for (const [name, observer] of recorders) {
-  describe.skipIf("reason" in observer)(`a step recorded with ${name} that starts a program asking for rights`, () => {
-    gainingIt(gaining("runs again with no jail, is never stored, and then goes straight to that run"), async () => {
-      const { run, runs, logs } = await fixture(observer, (base) => ({
+  const unavailable = "reason" in observer && expectedRights === undefined
+  describe.skipIf(unavailable)(`a step recorded with ${name} that starts a program asking for rights`, () => {
+    if (expectedRights !== undefined) {
+      it("uses the required recorder and Linux permission state", () => {
+        expect(process.platform).toBe("linux")
+        expect(ObservedReads.recorderOf(observer).name).toBe(name)
+        expect(denied ? "denied" : "allowed").toBe(expectedRights)
+      })
+    }
+
+    const rerun = denied
+      ? "remembers the refusal without running the command again"
+      : "runs again with no jail, is never stored, and then goes straight to that run"
+    it(rerun, async () => {
+      const { base, run, runs, logs } = await fixture(observer, (base) => ({
         own: on("job", `${idOf(base)} -u > /dev/null && ${counted(base, "own")}`),
         other: on("job", `${idOf(base)} -g > /dev/null && ${counted(base, "other")}`),
         fails: on("job", `${idOf(base)} -u > /dev/null; exit 3`)
       }))
-      expect((await run(["own"]))["own"]).toMatchObject({
+      const first = (await run(["own"]))["own"]
+      if (denied) {
+        refused(first, idOf(base))
+        expect(runs("own")).toBe(1)
+        refused((await run(["own"]))["own"], idOf(base))
+        expect(runs("own")).toBe(1)
+        refused((await run(["other"]))["other"], idOf(base))
+        expect(runs("other")).toBe(1)
+        refused((await run(["fails"]))["fails"], idOf(base))
+        expect(logs.some((line) => line.endsWith("it runs again without the jail"))).toBe(false)
+        return
+      }
+      expect(first, first?.error).toMatchObject({
         status: "ran",
         rights: [theirs],
         notStored: expect.stringMatching(why)
@@ -206,34 +234,41 @@ for (const [name, observer] of recorders) {
       expect((await run(["fails"]))["fails"]).toMatchObject({ status: "failed", rights: [theirs] })
     })
 
-    gainingIt(gaining("records again at every run where what it needs cannot be remembered"), async () => {
-      const { root, run, runs } = await fixture(observer, (base) => ({
+    it("records again at every run where what it needs cannot be remembered", async () => {
+      const { base, root, run, runs } = await fixture(observer, (base) => ({
         own: on("job", `${idOf(base)} -u > /dev/null && ${counted(base, "own")}`)
       }))
       // A file stands where the build keeps what it remembers.
       await Fs.mkdir(Path.join(root, ".flows"), { recursive: true })
       await Fs.writeFile(Path.join(root, ".flows", "evidence"), "")
-      expect((await run(["own"]))["own"]).toMatchObject({ status: "ran", rights: [theirs] })
-      expect((await run(["own"]))["own"]).toMatchObject({ status: "ran", rights: [theirs] })
-      expect(runs("own")).toBe(4)
+      for (const attempt of [1, 2]) {
+        const own = (await run(["own"]))["own"]
+        if (denied) refused(own, idOf(base))
+        else expect(own, own?.error).toMatchObject({ status: "ran", rights: [theirs] })
+        expect(runs("own")).toBe(attempt * (denied ? 1 : 2))
+      }
     })
 
-    gainingIt(
-      gaining("runs again in the tree the recorded run left, with what the jailed step was given"),
+    it(
+      denied
+        ? "leaves only the recorded run in the tree"
+        : "runs again in the tree the recorded run left, with what the jailed step was given",
       async () => {
-        const { base, run } = await fixture(
+        const { base, run, runs } = await fixture(
           observer,
           (base) => ({
             twice: on(
               "job",
-              `echo run >> runs.log; ${idOf(base)} -u > /dev/null; ` +
+              `echo run >> runs.log; ${counted(base, "calls")}; ${idOf(base)} -u > /dev/null; ` +
                 `env > ${Path.join(base, "env")}; test "$(wc -l < runs.log)" -eq 2`
             )
           }),
           { SMITHERS_CACHE_TOKEN: "rights-canary-token-0123456789" }
         )
-        // The second run found the line the first run wrote: it runs in the tree that run left.
-        expect((await run(["twice"]))["twice"]?.status).toBe("ran")
+        const twice = (await run(["twice"]))["twice"]
+        if (denied) refused(twice, idOf(base))
+        else expect(twice?.status, twice?.error).toBe("ran")
+        expect(runs("calls")).toBe(denied ? 1 : 2)
         const seen = Object.fromEntries(
           (await Fs.readFile(Path.join(base, "env"), "utf8")).split("\n").filter((line) => line.includes("=")).map(
             (line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]
@@ -260,8 +295,10 @@ for (const [name, observer] of recorders) {
       })
     })
 
-    gainingMountedIt(
-      gaining("shares the host's /tmp with another machine's run only while neither left a name there"),
+    it.skipIf(!("bwrap" in mount))(
+      denied
+        ? "refuses each machine before it can write to the host temporary directory"
+        : "shares the host's /tmp with another machine's run only while neither left a name there",
       async () => {
         const left = (base: string, machine: string): string =>
           `${idOf(base)} -u > /dev/null && touch /tmp/${Path.basename(base)}-${machine}`
@@ -281,6 +318,17 @@ for (const [name, observer] of recorders) {
         try {
           // Neither run left a name in /tmp: each runs with no jail.
           const quiet = await run(["one", "two"])
+          if (denied) {
+            refused(quiet["one"], idOf(base))
+            refused(quiet["two"], idOf(base))
+            for (const target of ["three", "four", "fiveA", "fiveB"]) {
+              refused((await run([target]))[target], idOf(base))
+            }
+            for (const machine of ["three", "four", "five"]) {
+              expect(NodeFs.existsSync(`/tmp/${Path.basename(base)}-${machine}`)).toBe(false)
+            }
+            return
+          }
           expect([quiet["one"]?.status, quiet["two"]?.status]).toEqual(["ran", "ran"])
           // The first to run left one, and the other would find it there.
           const results = await run(["three", "four"])
@@ -309,6 +357,11 @@ for (const [name, observer] of recorders) {
           "if ping -c1 -W2 127.0.0.1 > /dev/null 2>&1; then grep -qx ok data.txt; else echo 'no ICMP here: skipped'; fi"
         )
       }))
+      if (denied) {
+        refused((await run(["ping"]))["ping"], "/usr/bin/ping")
+        refused((await run(["skips"]))["skips"], "/usr/bin/ping")
+        return
+      }
       const results = await run(["ping", "skips"])
       // ping works, so the step passes; the step that tests for it checks the file, which is bad, and fails.
       expect(results["ping"]).toMatchObject({ status: "ran", rights: ["/usr/bin/ping"] })
