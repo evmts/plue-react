@@ -4,7 +4,7 @@
  */
 
 import * as Environment from "@smthrs/integrations/Environment"
-import * as GitHub from "@smthrs/integrations/github"
+import * as GitHubConfig from "@smthrs/integrations/github/Config"
 import { Effect, Redacted } from "effect"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import { Cli, z } from "incur"
@@ -62,7 +62,7 @@ export type Integration = z.infer<typeof entry>
 const authority = {
   github: {
     tokenEnv: ["SMITHERS_GITHUB_TOKEN", "GITHUB_TOKEN"],
-    apiBaseUrl: GitHub.Config.DEFAULT_API_BASE_URL,
+    apiBaseUrl: GitHubConfig.DEFAULT_API_BASE_URL,
     apiBaseUrlEnv: "SMITHERS_GITHUB_API_BASE_URL",
     credentialIdsEnv: "SMITHERS_GITHUB_CREDENTIAL_IDS"
   }
@@ -227,15 +227,16 @@ const secret = async (options: LocalOptions, entry: Integration): Promise<string
 const probeEffect = (entry: Integration, token: string, timeoutMs = 10_000) =>
   Effect.gen(function*() {
     const env = Environment.ambientEnvironment()
-    const resolved = GitHub.Config.resolve({ token, apiBaseUrl: entry.apiBaseUrl }, env)
+    const resolved = GitHubConfig.resolve({ token, apiBaseUrl: entry.apiBaseUrl }, env)
     if (!endpoint.safeParse(resolved.apiBaseUrl).success) {
       return yield* Effect.fail(
         refused("user", `Integration ${entry.id} resolves an invalid ${entry.provider} API endpoint`)
       )
     }
     authorize({ ...entry, apiBaseUrl: resolved.apiBaseUrl }, env)
+    const GitHubClient = yield* Effect.promise(() => import("@smthrs/integrations/github/GitHubClient"))
     const operation = Effect.flatMap(
-      GitHub.GitHubClient.make(resolved, {}),
+      GitHubClient.make(resolved, {}),
       (client) => client.request("GET", "/rate_limit")
     )
     return yield* operation.pipe(

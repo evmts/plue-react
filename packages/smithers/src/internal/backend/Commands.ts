@@ -25,7 +25,6 @@ import { misc } from "./Misc.ts"
 import { repositories } from "./Repositories.ts"
 import { type Handler, resources } from "./Resources.ts"
 import { runs } from "./Runs.ts"
-import { stacks } from "./Stack.ts"
 import { workspaceChildren } from "./WorkspaceChildren.ts"
 import { workspaces } from "./Workspaces.ts"
 
@@ -52,9 +51,10 @@ export const handlers: Record<string, Handler> = {
   ...misc,
   ...workspaces,
   ...workspaceChildren,
-  ...Object.fromEntries(
-    Object.entries(stacks).filter(([name]) => !["stack land", "stack submit", "stack sync"].includes(name))
-  ),
+  // Only these two stack operations use the compatibility backend. Load
+  // its GitHub client when invoked, never just to register the commands.
+  "stack unsubmit": async (...args) => (await import("./Stack.ts")).stacks["stack unsubmit"]!(...args),
+  "stack status": async (...args) => (await import("./Stack.ts")).stacks["stack status"]!(...args),
   ...egress,
   ...history,
   "agent ask": ask,

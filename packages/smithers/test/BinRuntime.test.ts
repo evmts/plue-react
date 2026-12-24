@@ -288,6 +288,8 @@ describe("flow start outside a repository", processBudget, () => {
         timeout: 10_000,
         env: { ...process.env, HOME: cwd, NODE_OPTIONS: "" }
       })
+      expect(result.error).toBeUndefined()
+      expect(result.signal).toBeNull()
       expect(result.status).not.toBe(0)
       expect(result.stdout).toContain("code: no_flows")
       expect(existsSync(join(cwd, ".flows"))).toBe(false)
@@ -347,6 +349,10 @@ describe("flow start outside a repository", processBudget, () => {
       // The command's own modules prove the observer saw this graph.
       expect(loads("cli/ControlBridge.ts")).toBe(true)
       expect(loads("cli/ControlCommands.ts")).toBe(true)
+      // Register the commands without loading GitHub clients or stack operations.
+      expect(loads("operator/Integrations.ts")).toBe(true)
+      expect(loads("internal/backend/Stack.ts")).toBe(false)
+      expect(loaded.some((url) => url.endsWith("/github/GitHubClient.ts"))).toBe(false)
       // Register the fleet commands without initializing their local collectors.
       expect(loads("commands/Node.ts")).toBe(true)
       expect(loads("node/Collectors.ts")).toBe(false)

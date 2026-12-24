@@ -13,6 +13,7 @@ import { type Host, repoFromRemote, resolveRepo } from "../src/commands/Open.ts"
 import { ask } from "../src/internal/backend/AgentDocs.ts"
 import { auth } from "../src/internal/backend/Auth.ts"
 import { Client, object } from "../src/internal/backend/Client.ts"
+import { handlers } from "../src/internal/backend/Commands.ts"
 import * as HostService from "../src/internal/backend/HostService.ts"
 import { local } from "../src/internal/backend/Local.ts"
 import { misc } from "../src/internal/backend/Misc.ts"
@@ -996,6 +997,17 @@ describe("workspace selection and local changes", () => {
 
 describe("stack lifecycle", () => {
   const changes = [{ change_id: "abcdefgh", position: 0, pr_number: 7, branch_name: "smithers/abcdefgh" }]
+  it("loads only the two compatibility stack handlers through the CLI", async () => {
+    const { c, request } = await fixture()
+    expect(Object.keys(handlers).filter((name) => name.startsWith("stack ")).sort()).toEqual([
+      "stack status",
+      "stack unsubmit"
+    ])
+    request.status(404)
+    expect(await handlers["stack status"]!(c, {}, options)).toMatchObject({ state: "inactive" })
+    expect(await handlers["stack unsubmit"]!(c, {}, options)).toMatchObject({ stack_deleted: false })
+  })
+
   it.each(["status", "sync", "land", "unsubmit"])("handles an absent active stack for %s", async (action) => {
     const { c, home, request } = await fixture()
     if (action === "sync") {
