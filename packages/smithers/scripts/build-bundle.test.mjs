@@ -49,6 +49,40 @@ const withTree = async (files, body) => {
   }
 }
 
+const installDependencies = (source, destination) => {
+  // A single junction to node_modules leaves hoisted dependencies behind
+  // and can chain directory links through another volume on Windows. Resolve
+  // each direct dependency and required peer before relocating the CLI.
+  const bundle = pathToFileURL(join(source, "dist/bundle-build/bin.js")).href
+  const { dependencies, peerDependencies, peerDependenciesMeta } = JSON.parse(readFileSync(join(source, "package.json"), "utf8"))
+  const peers = Object.keys(peerDependencies ?? {}).filter((name) => !peerDependenciesMeta?.[name]?.optional)
+  for (const name of new Set([...Object.keys(dependencies), ...peers])) {
+    const link = join(destination, "node_modules", name)
+    mkdirSync(dirname(link), { recursive: true })
+    symlinkSync(packageRoot(bundle, [name]), link, "junction")
+  }
+}
+
+test("the temporary CLI installation preserves local and hoisted dependencies across relocation", () =>
+  withTree({
+    "checkout/cli/package.json": {
+      dependencies: { "@smthrs/build-cli": "1", outer: "1" },
+      peerDependencies: { effect: "1", outer: "1", optional: "1" },
+      peerDependenciesMeta: { optional: { optional: true } }
+    },
+    "checkout/node_modules/effect/package.json": { name: "effect" },
+    "checkout/cli/node_modules/outer/package.json": { name: "outer" },
+    "checkout/node_modules/@smthrs/build-cli/package.json": { name: "@smthrs/build-cli" },
+    "installed/cli/package.json": { name: "@smthrs/cli" }
+  }, (root) => {
+    const destination = join(root, "installed/cli")
+    installDependencies(join(root, "checkout/cli"), destination)
+    const bundle = pathToFileURL(join(destination, "dist/bundle-build/bin.js")).href
+    assert.equal(packageRoot(bundle, ["effect"]), join(root, "checkout/node_modules/effect"))
+    assert.equal(packageRoot(bundle, ["outer"]), join(root, "checkout/cli/node_modules/outer"))
+    assert.equal(packageRoot(bundle, ["@smthrs/build-cli"]), join(root, "checkout/node_modules/@smthrs/build-cli"))
+  }))
+
 /** `@smthrs/cli` installed with a dependency `outer`, which brings its own `inner`. */
 const installation = {
   "package.json": { name: "@smthrs/cli", version: "1.0.0" },
@@ -467,7 +501,7 @@ if (process.argv[2] === "session") {
   await bundle.runBuild({ args })
 }`
     }, (root) => {
-      symlinkSync(join(cliRoot, "node_modules"), join(root, "cli/node_modules"), "junction")
+      installDependencies(cliRoot, join(root, "cli"))
       const invoke = (mode) => {
         const run = spawnSync(process.execPath, ["dispatch.mjs", mode], {
           cwd: join(root, "work"),
