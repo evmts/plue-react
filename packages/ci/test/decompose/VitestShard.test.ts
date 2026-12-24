@@ -44,7 +44,19 @@ const recognized = (words: ReadonlyArray<string>, files: ReadonlyArray<string>, 
 describe("shardCountFor", () => {
   it("gives at least 8 files to a shard, in powers of two, at most 16 shards", () => {
     expect([0, 1, 15, 16, 31, 32, 63, 64, 127, 128, 255, 256, 10_000].map(shardCountFor)).toEqual([
-      1, 1, 1, 2, 2, 4, 4, 8, 8, 8, 8, 16, 16
+      1,
+      1,
+      1,
+      2,
+      2,
+      4,
+      4,
+      8,
+      8,
+      8,
+      8,
+      16,
+      16
     ])
   })
 
@@ -135,9 +147,13 @@ describe("shardVitestStep", () => {
     const halfDist = recognized(["vitest", "run"], [...testFiles(8), ...testFiles(8, "dist")])
     expect(shardVitestStep(step("vitest run"), halfDist, plan)).toBeUndefined()
     // Already sharded, or coverage on.
-    expect(shardVitestStep(step("vitest run --shard=1/2"), recognized(["vitest", "run", "--shard=1/2"], testFiles(32)), plan))
+    expect(
+      shardVitestStep(step("vitest run --shard=1/2"), recognized(["vitest", "run", "--shard=1/2"], testFiles(32)), plan)
+    )
       .toBeUndefined()
-    expect(shardVitestStep(step("vitest run --coverage"), recognized(["vitest", "run", "--coverage"], testFiles(32)), plan))
+    expect(
+      shardVitestStep(step("vitest run --coverage"), recognized(["vitest", "run", "--coverage"], testFiles(32)), plan)
+    )
       .toBeUndefined()
     // Redirected output, more than one command, or no command.
     expect(shardVitestStep(step("vitest run > out.log"), suite, plan)).toBeUndefined()
@@ -172,8 +188,12 @@ describe("declaresShardableVitest", () => {
       expect(declaresShardableVitest("", readerOf({ "package.json": manifest(spec) })), spec).toBe(false)
     }
     expect(declaresShardableVitest("", readerOf({ "package.json": JSON.stringify({ name: "x" }) }))).toBe(false)
-    expect(declaresShardableVitest("", readerOf({ "package.json": JSON.stringify({ devDependencies: [] }) }))).toBe(false)
-    expect(declaresShardableVitest("", readerOf({ "package.json": JSON.stringify({ devDependencies: { vitest: 3 } }) })))
+    expect(declaresShardableVitest("", readerOf({ "package.json": JSON.stringify({ devDependencies: [] }) }))).toBe(
+      false
+    )
+    expect(
+      declaresShardableVitest("", readerOf({ "package.json": JSON.stringify({ devDependencies: { vitest: 3 } }) }))
+    )
       .toBe(false)
     expect(declaresShardableVitest("", readerOf({ "package.json": null }))).toBe(false)
     expect(declaresShardableVitest("", readerOf({}))).toBe(false)
@@ -257,9 +277,10 @@ describe("splitDefaultVitestStep", () => {
     const analysis = analyze(test, prior)
     const context = { prior, readFile, relied: false }
     expect(splitDefaultVitestStep(test, analysis, context)).toBeUndefined()
-    const setting = (vitestShards: unknown) => readerOf({
-      "package.json": JSON.stringify({ devDependencies: { vitest: "^3.2.0" }, smithersCi: { vitestShards } })
-    })
+    const setting = (vitestShards: unknown) =>
+      readerOf({
+        "package.json": JSON.stringify({ devDependencies: { vitest: "^3.2.0" }, smithersCi: { vitestShards } })
+      })
     expect(splitDefaultVitestStep(test, analysis, { ...context, readFile: setting(true) })).toHaveLength(4)
     for (const flag of [false, "true", null]) {
       expect(splitDefaultVitestStep(test, analysis, { ...context, prior: [], readFile: setting(flag) })).toBeUndefined()

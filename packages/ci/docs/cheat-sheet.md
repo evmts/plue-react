@@ -15,23 +15,23 @@ Read https://ci.smithers.sh/prompt.md and follow it to onboard me onto Smithers 
 
 ## Core CLI commands
 
-| Goal                           | Command                                                 |
-| ------------------------------ | ------------------------------------------------------- |
-| Inspect repo CI jobs           | `npx --yes smithers-ci@1.0.0-rc.28 inventory`           |
-| Inspect jobs as JSON           | `npx --yes smithers-ci@1.0.0-rc.28 inventory --json`    |
-| [Review the generated graph](getting-started/quickstart.md#verify-the-build-graph) | `npx --yes smithers-ci@1.0.0-rc.28 apply --check` |
-| Pilot after graph verification | `npx --yes smithers-ci@1.0.0-rc.28 --commits 1 --json`  |
-| Extend a verified pilot        | `npx --yes smithers-ci@1.0.0-rc.28 --commits 10`        |
-| Benchmark with raw JSON        | `npx --yes smithers-ci@1.0.0-rc.28 --commits 10 --json` |
-| Preview generated CI files     | `smithers-ci setup --check`                             |
-| Write GitHub Actions workflow  | `smithers-ci setup`                                     |
-| Write Smithers Cloud workflow  | `smithers-ci setup --hosted`                            |
-| Run only affected checks       | `smthrs affected`                                       |
-| Dry-run affected plan          | `smthrs affected --base HEAD~1 --dry-run --explain`     |
-| Run all configured checks      | `smithers-ci check`                                     |
-| Run with risk-ordered checks   | `smithers-ci check --predict --stage pr`                |
-| Shadow-log predictions safely  | `smithers-ci check --shadow --json`                     |
-| Reproduce last failure locally | `smithers-ci reproduce`                                 |
+| Goal                                                                               | Command                                                 |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Inspect repo CI jobs                                                               | `npx --yes smithers-ci@1.0.0-rc.28 inventory`           |
+| Inspect jobs as JSON                                                               | `npx --yes smithers-ci@1.0.0-rc.28 inventory --json`    |
+| [Review the generated graph](getting-started/quickstart.md#verify-the-build-graph) | `npx --yes smithers-ci@1.0.0-rc.28 apply --check`       |
+| Pilot after graph verification                                                     | `npx --yes smithers-ci@1.0.0-rc.28 --commits 1 --json`  |
+| Extend a verified pilot                                                            | `npx --yes smithers-ci@1.0.0-rc.28 --commits 10`        |
+| Benchmark with raw JSON                                                            | `npx --yes smithers-ci@1.0.0-rc.28 --commits 10 --json` |
+| Preview generated CI files                                                         | `smithers-ci setup --check`                             |
+| Write GitHub Actions workflow                                                      | `smithers-ci setup`                                     |
+| Write Smithers Cloud workflow                                                      | `smithers-ci setup --hosted`                            |
+| Run only affected checks                                                           | `smthrs affected`                                       |
+| Dry-run affected plan                                                              | `smthrs affected --base HEAD~1 --dry-run --explain`     |
+| Run all configured checks                                                          | `smithers-ci check`                                     |
+| Run with risk-ordered checks                                                       | `smithers-ci check --predict --stage pr`                |
+| Shadow-log predictions safely                                                      | `smithers-ci check --shadow --json`                     |
+| Reproduce last failure locally                                                     | `smithers-ci reproduce`                                 |
 
 > If your repo enforces pnpm, replace `npx --yes` with `pnpm dlx`. A full 10-commit benchmark needs 11 first-parent commits (`git rev-list --first-parent --count --max-count=11 HEAD`).
 

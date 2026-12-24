@@ -165,8 +165,9 @@ describe.each(Object.entries(ways))("smithers-ci %s", (_way, exec) => {
           if (command === "apply" && flag === "json") args.push("--check")
           const outcome = await exec(args, repo())
           // A fresh repository has none of the generated files, so the check finds them missing.
-          if (accepted) expect(outcome.code, outcome.stderr).toBe(args.includes("--check") ? exitCodes.mismatch : exitCodes.ok)
-          else {
+          if (accepted) {
+            expect(outcome.code, outcome.stderr).toBe(args.includes("--check") ? exitCodes.mismatch : exitCodes.ok)
+          } else {
             expect(outcome.code).toBe(exitCodes.usage)
             expect(outcome.stdout).toBe("")
             expect(outcome.stderr).toContain(`--${flag}`)

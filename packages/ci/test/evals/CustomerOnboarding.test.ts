@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest"
 import {
   aggregateAllWaves,
   aggregateFalseCacheMisses,
+  compareRepos,
   formatMarkdownSummary,
   loadCorpus100,
   promoteDefault10InCorpus
@@ -120,11 +121,58 @@ describe("CustomerOnboarding 100-repo corpus", () => {
 })
 
 describe("CustomerOnboarding blind prompt & strict 1-5 scorecard caps", () => {
+  it("measures the median of repo ratios and keeps missing onboarding times unknown", () => {
+    const onboarding = { checkoutMs: 7, installMs: 12, planReadyMs: 45, firstVerifiedMs: 90 }
+    const metrics = makeReport().metrics
+    expect(compareRepos([]).medianRepoSpeedup).toBeNull()
+    expect(compareRepos([makeReport({ metrics: { ...metrics, simulated: true } })]).measuredRepos).toBe(0)
+    expect(compareRepos([makeReport()]).onboarding.installP50Ms).toBeNull()
+    expect(compareRepos([
+      makeReport({ metrics: { ...metrics, onboarding } }),
+      makeReport({ repo: "org/b", metrics: { ...metrics, baselineP50Ms: 100, smithersP50Ms: 10, speedupPct: 90 } }),
+      makeReport({
+        repo: "org/c",
+        verdict: "skip",
+        score1to5: 2,
+        ecstatic: false,
+        metrics: { ...metrics, baselineP50Ms: 250, smithersP50Ms: 500, speedupPct: -100 }
+      }),
+      makeReport({ repo: "org/failed", crashed: true }),
+      makeReport({ repo: "org/mismatch", metrics: { ...metrics, mismatches: 1 } }),
+      makeReport({ repo: "org/retry" }),
+      makeReport({ repo: "Org/Retry" })
+    ])).toEqual({
+      measuredRepos: 3,
+      unqualifiedRepos: 3,
+      slowerRepos: 1,
+      unchangedRepos: 0,
+      atLeast10xRepos: 1,
+      medianRepoSpeedup: 2,
+      onboarding: { repos: 1, checkoutP50Ms: 7, installP50Ms: 12, planReadyP50Ms: 45, firstVerifiedP50Ms: 90 }
+    })
+    for (
+      const bad of [null, {}, { ...onboarding, installMs: 0 }, { ...onboarding, planReadyMs: 100 }, {
+        ...onboarding,
+        firstVerifiedMs: Infinity
+      }]
+    ) {
+      const report = makeReport({ metrics: { ...metrics, onboarding: bad as typeof onboarding } })
+      expect(validateScorecard(report).valid).toBe(false)
+    }
+  })
+
   it("generates zero-knowledge customer prompts for repos and all 6 user journeys", () => {
     const corpus = loadCorpus100()
     const repo = corpus.repos[0]!
-    const prompt = buildCustomerOnboardingPrompt(repo, { evaluatorAgent: "claude-fable" })
+    expect(buildCustomerOnboardingPrompt(repo)).not.toContain("--commits 10")
+    const prompt = buildCustomerOnboardingPrompt(repo, { evaluatorAgent: "claude-fable", commitsToMeasure: 10 })
 
+    const graph = prompt.indexOf("Optimize the build graph")
+    const pilot = prompt.indexOf("--commits 1 --json")
+    expect(graph).toBeGreaterThan(0)
+    expect(pilot).toBeGreaterThan(graph)
+    expect(prompt.indexOf("--commits 10 --json")).toBeGreaterThan(pilot)
+    expect(prompt).toContain("firstVerifiedMs")
     expect(prompt).toContain(repo.repo)
     expect(prompt).toContain("Public info ONLY")
     expect(prompt).toContain("False Cache Miss Autopsy")

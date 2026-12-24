@@ -87,7 +87,20 @@ export interface CustomerOnboardingCorpus {
   readonly userJourneys: ReadonlyArray<CustomerUserJourney>
 }
 
+export interface OnboardingTiming {
+  readonly checkoutMs: number
+  /** Time spent installing Smithers, including retries. */
+  readonly installMs: number
+  /** Elapsed from before checkout through review of the generated graph. */
+  readonly planReadyMs: number
+  /** Same origin through the first verified baseline and Smithers pair. */
+  readonly firstVerifiedMs: number
+}
+
 export interface CustomerEvalMetrics {
+  readonly simulated?: boolean
+  /** Missing in historical reports and attempts that never verified a pair. */
+  readonly onboarding?: OnboardingTiming
   readonly baselineP50Ms: number
   readonly smithersP50Ms: number
   readonly baselineMeanMs: number
@@ -251,6 +264,21 @@ export const validateScorecard = (report: CustomerEvalReport): ScorecardValidati
   }
 
   const m = report.metrics
+  const t = m.onboarding
+  if (
+    t !== undefined && (
+      t === null || ![t.checkoutMs, t.installMs, t.planReadyMs, t.firstVerifiedMs].every((v) =>
+        Number.isFinite(v) && v > 0
+      ) ||
+      t.checkoutMs > t.planReadyMs || t.installMs > t.planReadyMs || t.planReadyMs > t.firstVerifiedMs
+    )
+  ) {
+    violations.push({
+      code: "invalid_metric",
+      message:
+        "onboarding requires finite positive durations, checkout and install within graph time, then first verified pair"
+    })
+  }
   const metricPairs: ReadonlyArray<readonly [string, number]> = [
     ["baselineP50Ms", m.baselineP50Ms],
     ["smithersP50Ms", m.smithersP50Ms],

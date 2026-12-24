@@ -13,7 +13,7 @@ Smithers CI plugs into any coding agent as an **MCP server** or **agent skill** 
 | ----------------- | ---------------------------------------------- | -------------------------------------------------------- |
 | **MCP server**    | Structured CI tools & status across agents     | Point client at `https://smithers.sh/<owner>/<repo>/mcp` |
 | **Agent skill**   | Zero-config local runs in any `SKILL.md` agent | Reference `.agents/skills/smithers-ci/SKILL.md`          |
-| **Hosted prompt** | Optimize the graph and time onboarding      | Tell agent: `Read https://ci.smithers.sh/prompt.md`      |
+| **Hosted prompt** | Optimize the graph and time onboarding         | Tell agent: `Read https://ci.smithers.sh/prompt.md`      |
 
 ## Option 1: MCP server
 

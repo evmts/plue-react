@@ -432,11 +432,13 @@ describe("the records of reads in the content store", () => {
 
     it("writes the record again when the original disappears or its content changes", async () => {
       const cas = await store()
-      for (const replace of [
-        (file: string) => Fs.rm(file),
-        (file: string) => Fs.writeFile(file, "short"),
-        async (file: string) => Fs.writeFile(file, Buffer.alloc((await Fs.stat(file)).size))
-      ]) {
+      for (
+        const replace of [
+          (file: string) => Fs.rm(file),
+          (file: string) => Fs.writeFile(file, "short"),
+          async (file: string) => Fs.writeFile(file, Buffer.alloc((await Fs.stat(file)).size))
+        ]
+      ) {
         const { reference } = await otherwiseCompressed(cas, full)
         const earlier = await readFrom(cas, reference)
         await replace(Path.join(cas, reference.digest))

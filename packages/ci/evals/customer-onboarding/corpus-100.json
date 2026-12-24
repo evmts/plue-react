@@ -1188,13 +1188,13 @@
       "description": "A skeptical maintainer copies the exact onboarding prompt from the public Smithers CI landing page, pastes it into an AI coding agent on a cold repository, and runs cached CI with zero insider help.",
       "persona": "First-time maintainer of an active TypeScript monorepo with zero prior knowledge of Smithers CI internals.",
       "preconditions": [
-        "Fresh isolated sandbox with repository checked out (>= 11 first-parent commits)",
+        "Fresh isolated sandbox. Time checkout and installation, then inspect HEAD. A pilot requires a parent.",
         "Only public smithers.ci landing prompt, README, and CLI --help are accessible"
       ],
       "steps": [
         "Copy the exact public landing-page onboarding prompt verbatim.",
         "Execute the onboarding flow via external coding agent against the target repository.",
-        "Run baseline vs Smithers CI replay (`--commits 10`) and verify generated CI config or diff.",
+        "Optimize and verify the generated graph first. Time through graph review and the first matching pair (`--commits 1`). Only then extend to `--commits 10` with 11 first-parent commits.",
         "Audit whether any undocumented flags, internal patches, or manual hacks were needed."
       ],
       "successCriteria": [

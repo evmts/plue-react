@@ -14,6 +14,7 @@ import {
   formatMarkdownSummary,
   type FullEvalAggregate,
   loadCorpus100,
+  percentile,
   round1
 } from "../../../../packages/ci/evals/customer-onboarding/aggregate.ts"
 import { buildCustomerOnboardingPrompt } from "../../../../packages/ci/evals/customer-onboarding/prompt.ts"
@@ -55,7 +56,7 @@ export const CLOUD_MAX_FORK_SECONDS = 900
 export const DEFAULT_CFBOX_HOST = "williams-macbook-pro-2.tailb2be76.ts.net"
 export const DEFAULT_SMITHERS_CI_PACKAGE = "smithers-ci@1.0.0-rc.28"
 export const DEFAULT_EVALUATOR_AGENT = "codex-astra"
-export const DEFAULT_COMMITS_TO_MEASURE = 10
+export const DEFAULT_COMMITS_TO_MEASURE = 1
 export const DEFAULT_CONCURRENCY = 10
 export const DEFAULT_MAX_DURATION_MINUTES = 60
 export const DEFAULT_MAX_BUDGET_MICRO_USD = 1_000_000
@@ -489,26 +490,97 @@ export const persistRepoArtifacts = (outDir: string, run: RepoEvalExecution): vo
   atomicWriteFile(reportPathForRepo(outDir, run.repo), `${JSON.stringify(run.report, null, 2)}\n`)
 }
 
-/**
- * Static POSIX shell pipeline executed inside an isolated Linux container
- * (`smithers-cloud` fork or `cfbox` Cloudflare Sandbox) with real
- * `smthrs-observe` seccomp caching. Parameters arrive strictly through validated
- * environment variables (`EVAL_REPO`, `EVAL_COMMITS`, `EVAL_PACKAGE`,
- * `EVAL_AGENT`, `EVAL_WAVE`, `EVAL_TIER`) — zero string interpolation.
- */
+// SSH joins remote argv with spaces. Pass only validated, shell-safe words and send
+// the static scripts over stdin. Only these two files may enter the container.
 export const LINUX_CONTAINER_EVAL_SCRIPT = [
   "set -eu",
-  "work=$(mktemp -d \"${TMPDIR:-/tmp}/smithers-eval.XXXXXX\")",
+  "work=$(mktemp -d)",
   "trap 'rm -rf -- \"$work\"' EXIT",
-  "depth=$((EVAL_COMMITS + 1))",
-  "git clone --quiet --depth \"$depth\" \"https://github.com/${EVAL_REPO}.git\" \"$work/repo\"",
-  "cd \"$work/repo\"",
-  "if command -v bunx >/dev/null 2>&1; then runner=\"bunx\"; else runner=\"npx --yes\"; fi",
-  "$runner \"$EVAL_PACKAGE\" inventory --json > \"$work/inventory.json\"",
-  "$runner \"$EVAL_PACKAGE\" apply --check > \"$work/apply-check.txt\" 2>&1 || true",
-  "$runner \"$EVAL_PACKAGE\" replay --commits \"$EVAL_COMMITS\" --json > \"$work/replay.json\"",
-  "cat \"$work/replay.json\""
-].join("\n")
+  "cat > \"$work/sandbox.mjs\" <<'SMITHERS_SCRIPT'",
+  readFileSync(new URL("../../../../packages/ci/evals/customer-onboarding/sandbox.mjs", import.meta.url), "utf8"),
+  "SMITHERS_SCRIPT",
+  "cat > \"$work/launch\" <<'SMITHERS_LAUNCH'",
+  "set -eu",
+  "useradd -m -s /bin/bash runner",
+  "apt-get update -qq >/tmp/apt 2>&1",
+  "DEBIAN_FRONTEND=noninteractive apt-get install -qy bubblewrap strace >/tmp/apt 2>&1",
+  "install -m 0444 sandbox.mjs /home/runner/",
+  "cd /home/runner",
+  "runuser -u runner -- env -i HOME=/home/runner PATH=\"$PATH\" LANG=C.UTF-8 CI=1 GIT_TERMINAL_PROMPT=0 " +
+  "SMITHERS_CI_REQUIRE_JAIL=1 EVAL_PACKAGE=\"$EVAL_PACKAGE\" EVAL_REPO=\"$EVAL_REPO\" EVAL_COMMITS=\"$EVAL_COMMITS\" node sandbox.mjs",
+  "SMITHERS_LAUNCH",
+  "\"$@\" \"$work\" -- bash launch"
+].join("\n") + "\n"
+
+interface PilotEvidence {
+  readonly repo: string
+  readonly targets: number
+  readonly onboarding: NonNullable<CustomerEvalReport["metrics"]["onboarding"]>
+  readonly pairs: Array<{
+    commit: string
+    baseline: number
+    smithers: number
+    hits: number
+    ran: number
+    misses: Array<{ step: string; reason: string }>
+  }>
+}
+
+/** Mechanical results cannot claim customer enthusiasm, willingness to pay or an inferred false miss. */
+export const pilotReport = (raw: string, task: PlannedRepoTask, count: number): CustomerEvalReport => {
+  const result: PilotEvidence = JSON.parse(raw.trim())
+  const { pairs, onboarding } = result
+  if (
+    result.repo !== task.repo || !onboarding || !(result.targets > 0) || pairs.length !== count ||
+    new Set(pairs.map((p) => p.commit)).size !== count ||
+    pairs.some((p) =>
+      !/^[a-f0-9]{40}$/.test(p.commit) || ![p.baseline, p.smithers].every((n) => Number.isFinite(n) && n > 0) ||
+      ![p.ran, p.hits].every((n) => Number.isInteger(n) && n >= 0) || p.ran + p.hits === 0
+    )
+  ) {
+    throw Error("Incomplete sandbox measurements")
+  }
+  const base = pairs.map((p) => p.baseline)
+  const normal = pairs.map((p) => p.smithers)
+  const baselineP50Ms = percentile(base, 50)
+  const smithersP50Ms = percentile(normal, 50)
+  const hits = pairs.reduce((n, p) => n + p.hits, 0)
+  const ran = pairs.reduce((n, p) => n + p.ran, 0)
+  const faster = smithersP50Ms < baselineP50Ms
+  const report: CustomerEvalReport = {
+    repo: task.repo,
+    wave: task.wave,
+    ciTier: task.ciTier,
+    evaluatorAgent: "cfbox-measured",
+    evaluatedAt: new Date().toISOString(),
+    zeroTouch: true,
+    crashed: false,
+    manualHacksRequired: false,
+    verdict: faster ? "maybe" : "skip",
+    score1to5: faster ? 3 : 2,
+    ecstatic: false,
+    willingToPayMonthlyUsd: 0,
+    metrics: {
+      onboarding,
+      baselineP50Ms,
+      smithersP50Ms,
+      baselineMeanMs: base.reduce((a, b) => a + b, 0) / count,
+      smithersMeanMs: normal.reduce((a, b) => a + b, 0) / count,
+      baselineP95Ms: percentile(base, 95),
+      smithersP95Ms: percentile(normal, 95),
+      speedupPct: 100 * (1 - smithersP50Ms / baselineP50Ms),
+      cacheHitRatePct: 100 * hits / (ran + hits),
+      mismatches: 0
+    },
+    falseCacheMissAutopsy: [],
+    recommendedAction: faster ? "onboarding_prompt_pr" : "smithers_engine_pr",
+    actionSummary:
+      `Automatic graph with ${result.targets} targets and ${count} verified pairs. Review actual misses and validate edits before recommending adoption.`,
+    frictionNotes: pairs.flatMap((p) => p.misses.map((m) => `${p.commit} ${m.step} ${m.reason}`))
+  }
+  if (!validateScorecard(report).valid) throw Error("Invalid measured scorecard")
+  return report
+}
 
 /**
  * Builds the fixed-argv command for dispatching one isolated Linux evaluation
@@ -523,6 +595,14 @@ export const buildCfboxArgv = (
 ): ReadonlyArray<string> => {
   assertSafeRepo(task.repo)
   assertSafeHost("cfboxHost", config.cfboxHost)
+  if (
+    config.cfboxHost.startsWith("-") || !CFBOX_IMAGES.includes(config.cfboxImage) ||
+    !CFBOX_CPUS.includes(config.cfboxCpu) ||
+    !/^smithers-ci@\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(config.smithersCiPackage) ||
+    !Number.isInteger(config.commitsToMeasure) || config.commitsToMeasure < 1 || config.commitsToMeasure > 100
+  ) {
+    throw Error("Invalid sandbox settings")
+  }
   const jobId = `eval-w${task.wave}-${sanitizeSlotKey(task.repo).slice(0, 32)}-${requestId.slice(0, 8)}`
   if (!SAFE_JOB_ID_PATTERN.test(jobId)) {
     throw new Error(`Invalid cfbox job ID "${jobId}"`)
@@ -534,6 +614,9 @@ export const buildCfboxArgv = (
     "-o",
     "ConnectTimeout=15",
     config.cfboxHost,
+    "sh",
+    "-s",
+    "--",
     "~/.vibe-orch/bin/cfbox",
     "run",
     "--cpu",
@@ -545,21 +628,9 @@ export const buildCfboxArgv = (
     "--env",
     `EVAL_REPO=${task.repo}`,
     "--env",
-    `EVAL_WAVE=${String(task.wave)}`,
-    "--env",
-    `EVAL_TIER=${task.ciTier}`,
-    "--env",
     `EVAL_COMMITS=${String(config.commitsToMeasure)}`,
     "--env",
-    `EVAL_PACKAGE=${config.smithersCiPackage}`,
-    "--env",
-    `EVAL_AGENT=${config.evaluatorAgent}`,
-    "/tmp",
-    "--",
-    "sh",
-    "-eu",
-    "-c",
-    LINUX_CONTAINER_EVAL_SCRIPT
+    `EVAL_PACKAGE=${config.smithersCiPackage}`
   ]
 }
 
@@ -587,7 +658,8 @@ export const runDryRunEvaluation = (input: RuntimeDispatchInput): RuntimeDispatc
   const { config, task } = input
   assertSafeRepo(task.repo)
 
-  const bucket = deterministicInt(`${task.repo}:${task.promptSha256}`, 0, 9)
+  // Editing the prompt must not change synthetic outcomes or hide a regression fixture.
+  const bucket = deterministicInt(`simulation:${task.repo}`, 0, 9)
   const baselineP50Ms = deterministicInt(`base:${task.repo}`, 14_000, 68_000)
 
   const hasFalseMiss = bucket >= 7
@@ -655,6 +727,7 @@ export const runDryRunEvaluation = (input: RuntimeDispatchInput): RuntimeDispatc
     ecstatic: score1to5 === 5,
     willingToPayMonthlyUsd,
     metrics: {
+      simulated: true,
       baselineP50Ms,
       smithersP50Ms,
       baselineMeanMs,
@@ -833,7 +906,7 @@ const runCfboxEvaluation = async (input: RuntimeDispatchInput): Promise<RuntimeD
   const startedAt = Date.now()
   return await new Promise<RuntimeDispatchOutput>((resolveRun, rejectRun) => {
     const child = spawn(bin, args, {
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: ["pipe", "pipe", "pipe"],
       env: scrubbedSubprocessEnv(environment),
       signal
     })
@@ -847,6 +920,12 @@ const runCfboxEvaluation = async (input: RuntimeDispatchInput): Promise<RuntimeD
       rejectRun(new Error(`cfbox eval timed out after ${task.perRepoTimeoutSeconds}s for ${task.repo}`))
     }, task.perRepoTimeoutSeconds * 1000)
 
+    child.stdin.on("error", (error) => {
+      clearTimeout(timer)
+      child.kill("SIGTERM")
+      rejectRun(error)
+    })
+    child.stdin.end(LINUX_CONTAINER_EVAL_SCRIPT)
     child.stdout.setEncoding("utf8")
     child.stderr.setEncoding("utf8")
     child.stdout.on("data", (chunk: string) => {
@@ -871,7 +950,7 @@ const runCfboxEvaluation = async (input: RuntimeDispatchInput): Promise<RuntimeD
         return
       }
       try {
-        const report = parseReportJsonFromOutput(stdout, task.repo)
+        const report = pilotReport(stdout, task, config.commitsToMeasure)
         resolveRun({
           report,
           completedStages: REPO_PIPELINE_STAGES,

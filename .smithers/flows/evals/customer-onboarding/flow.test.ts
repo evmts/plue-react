@@ -33,6 +33,8 @@ import {
   defaultRepoRoot,
   defaultRuntimeExecutor,
   type EvalRuntimeExecutor,
+  LINUX_CONTAINER_EVAL_SCRIPT,
+  pilotReport,
   prepareWaveSelection,
   runDryRunEvaluation
 } from "./runtime.ts"
@@ -122,6 +124,8 @@ test("runs full Wave 1 (10 repos) end-to-end in dry-run mode with scorecard vali
     assert.ok(result.topFalseCacheMissCategories.length > 0, "dry-run exercises False Cache Miss aggregation")
     assert.ok(result.pooled.baselineP50Ms > result.pooled.smithersP50Ms)
     assert.ok(result.pooled.pooledSpeedupPct > 0)
+    assert.equal(result.pooled.comparison.measuredRepos, 0)
+    assert.equal(result.pooled.comparison.medianRepoSpeedup, null)
 
     for (const repoRun of result.repoRuns) {
       assert.equal(repoRun.status, "ok")
@@ -355,4 +359,32 @@ test("flow is discovered and loads cleanly as a self-contained module flow via @
     )
   )
   assert.equal(loaded.delegate, undefined)
+})
+
+test("measures a real pilot separately from simulated ratings and rejects incomplete evidence", async () => {
+  await withTempDir(async (dir) => {
+    const selection = prepareWaveSelection({ wave: 1, runtime: "cfbox", outDir: dir }, repoRoot, {})
+    const task = selection.repos[0]!
+    assert.equal(selection.config.commitsToMeasure, 1)
+    const argv = buildCfboxArgv(selection.config, task, "abcdef1234")
+    assert.ok(argv.includes("EVAL_COMMITS=1"))
+    assert.ok(!argv.includes("/tmp"))
+    assert.ok(!argv.includes(LINUX_CONTAINER_EVAL_SCRIPT))
+    assert.throws(() => buildCfboxArgv({ ...selection.config, cfboxHost: "-invalid" }, task, "abcdef1234"))
+    const plan = LINUX_CONTAINER_EVAL_SCRIPT.indexOf("\"apply\", \"--check\"")
+    const pilot = LINUX_CONTAINER_EVAL_SCRIPT.indexOf("const pilot = replay(1)")
+    assert.ok(plan > 0 && plan < pilot && pilot < LINUX_CONTAINER_EVAL_SCRIPT.indexOf(" : replay(count)"))
+    const onboarding = { checkoutMs: 10, installMs: 25, planReadyMs: 30, firstVerifiedMs: 60 }
+    const pair = { commit: "a".repeat(40), baseline: 5, smithers: 10, hits: 1, ran: 1, misses: [] }
+    const raw = { repo: task.repo, targets: 2, onboarding, pairs: [pair] }
+    const parsed = pilotReport(JSON.stringify(raw), task, 1)
+    assert.deepEqual(parsed.metrics.onboarding, onboarding)
+    assert.equal(parsed.metrics.cacheHitRatePct, 50)
+    assert.equal(parsed.metrics.speedupPct, -100)
+    assert.equal(parsed.score1to5, 2)
+    assert.throws(() => pilotReport(JSON.stringify(raw), task, 2))
+    assert.throws(() => pilotReport(JSON.stringify({ ...raw, pairs: [pair, pair] }), task, 2))
+    assert.throws(() => pilotReport(JSON.stringify({ ...raw, targets: 0 }), task, 1))
+    assert.throws(() => pilotReport(JSON.stringify({ ...raw, onboarding: null }), task, 1))
+  })
 })

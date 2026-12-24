@@ -470,7 +470,7 @@ export const parseRunnerArgs = (argv: ReadonlyArray<string>): RunnerOptions | "h
   let evaluatorAgent: EvaluatorAgent = "codex-astra"
   let mbpHost = DEFAULT_MBP_HOST
   let outDir: string | undefined
-  let commitsToMeasure = 10
+  let commitsToMeasure = 1
   let smithersCiPackage = "smithers-ci@1.0.0-rc.28"
 
   const requireValue = (flag: string, next: string | undefined): string => {
@@ -560,7 +560,7 @@ const USAGE_TEXT = [
   "  --agent <name>                     Evaluator persona agent (default: codex-astra)",
   `  --mbp-host <host>                  MacBook Pro SSH host (default: ${DEFAULT_MBP_HOST})`,
   "  --out <dir>                        Write generated prompts and plan.json to directory",
-  "  --commits <N>                      Measured commits per repo (default: 10)",
+  "  --commits <N>                      Measured commits per repo (default: 1 after warmup)",
   "  --package <spec>                   Published smithers-ci package spec",
   "  -h, --help                         Show this help"
 ].join("\n")

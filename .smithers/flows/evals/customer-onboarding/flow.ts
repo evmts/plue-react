@@ -101,7 +101,7 @@ export const Request = Schema.Struct({
   outDir: Schema.optionalKey(Schema.NonEmptyString),
   /** Override path to `corpus-100.json`. */
   corpusPath: Schema.optionalKey(Schema.NonEmptyString),
-  /** Measured commits per repository during Linux replay (default: `10`). */
+  /** Measured commits per repository during Linux replay (default: `1` after warmup). */
   commitsToMeasure: Schema.optionalKey(Schema.Int),
   /** Evaluator persona agent identifier (default: `"codex-astra"`). */
   evaluatorAgent: Schema.optionalKey(Schema.NonEmptyString),
@@ -184,6 +184,13 @@ export const WaveSelection = Schema.Struct({
 })
 
 const CustomerEvalMetricsSchema = Schema.Struct({
+  simulated: Schema.optionalKey(Schema.Boolean),
+  onboarding: Schema.optionalKey(Schema.Struct({
+    checkoutMs: Schema.Finite,
+    installMs: Schema.Finite,
+    planReadyMs: Schema.Finite,
+    firstVerifiedMs: Schema.Finite
+  })),
   baselineP50Ms: Schema.Finite,
   smithersP50Ms: Schema.Finite,
   baselineMeanMs: Schema.Finite,
@@ -258,6 +265,21 @@ const FalseCacheMissCategorySummarySchema = Schema.Struct({
 })
 
 const PooledLatencyMetricsSchema = Schema.Struct({
+  comparison: Schema.Struct({
+    measuredRepos: Schema.Int,
+    unqualifiedRepos: Schema.Int,
+    slowerRepos: Schema.Int,
+    unchangedRepos: Schema.Int,
+    atLeast10xRepos: Schema.Int,
+    medianRepoSpeedup: Schema.NullOr(Schema.Finite),
+    onboarding: Schema.Struct({
+      repos: Schema.Int,
+      checkoutP50Ms: Schema.NullOr(Schema.Finite),
+      installP50Ms: Schema.NullOr(Schema.Finite),
+      planReadyP50Ms: Schema.NullOr(Schema.Finite),
+      firstVerifiedP50Ms: Schema.NullOr(Schema.Finite)
+    })
+  }),
   baselineP50Ms: Schema.Finite,
   smithersP50Ms: Schema.Finite,
   baselineMeanMs: Schema.Finite,
@@ -324,7 +346,7 @@ export const SelectWave = Action.make("evals/customer-onboarding/select-wave", {
 /**
  * Stage 2 (parallel per-repo node): Execute or resume one repo's isolated
  * onboarding evaluation (`clone` -> `inventory` -> `apply --check` ->
- * 10-commit replay -> False Cache Miss Autopsy -> strict scorecard check).
+ * verified pilot and optional extended replay -> False Cache Miss Autopsy -> strict scorecard check).
  *
  * @since 1.0.0
  * @category actions

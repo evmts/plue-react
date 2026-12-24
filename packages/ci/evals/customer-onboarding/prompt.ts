@@ -18,7 +18,7 @@ export interface CustomerPromptOptions {
 
 const DEFAULT_PACKAGE_SPEC = "smithers-ci@1.0.0-rc.28"
 const DEFAULT_DOCS_URL = "https://ci.smithers.sh"
-const DEFAULT_COMMITS = 10
+const DEFAULT_COMMITS = 1
 
 /**
  * Generates the strict Zero-Knowledge Customer-Persona Onboarding Prompt for an external
@@ -50,6 +50,7 @@ export const buildCustomerOnboardingPrompt = (
       ecstatic: false,
       willingToPayMonthlyUsd: 0,
       metrics: {
+        onboarding: { checkoutMs: 3500, installMs: 24000, planReadyMs: 62000, firstVerifiedMs: 105000 },
         baselineP50Ms: 12000,
         smithersP50Ms: 6000,
         baselineMeanMs: 12500,
@@ -92,10 +93,15 @@ export const buildCustomerOnboardingPrompt = (
     `4. **Honesty over cheerleading:** Be ruthlessly candid. Slowdowns, confusing errors, false cache misses, or exit-code mismatches are gold — report them verbatim.`,
     ``,
     `## Evaluation Protocol`,
-    `1. Clone \`https://github.com/${repo.repo}.git\` inside the sandbox with at least **${warmupPlusMeasured} first-parent commits** (1 warmup commit + ${commits} measured commits).`,
-    `2. Follow ONLY public Smithers CI onboarding instructions (e.g., \`bunx ${packageSpec} --commits ${commits}\` or \`npx ${packageSpec} --commits ${commits}\`, plus \`setup\` / \`inventory\` / \`check\` as directed by public docs).`,
-    `3. Measure paired baseline vs. Smithers CI wall-clock timings over the ${commits} measured commits: \`baselineP50Ms\`, \`smithersP50Ms\`, \`baselineMeanMs\`, \`smithersMeanMs\`, \`baselineP95Ms\`, \`smithersP95Ms\`, \`speedupPct\`, \`cacheHitRatePct\`, and \`mismatches\`.`,
-    `4. **Mandatory False Cache Miss Autopsy:** For EVERY commit where a target unexpectedly re-ran despite \`editedPaths\` not affecting that target, inspect the recorded inputs/trace and append an entry to \`falseCacheMissAutopsy\` with:`,
+    `1. Start a monotonic timer before checkout. Clone https://github.com/${repo.repo}.git inside the sandbox. HEAD is enough to plan. Include setup, inspection, edits and retries in elapsed times. Install ${packageSpec} once in a private directory outside the repo, verify its version, reuse it and record checkoutMs and installMs separately.`,
+    `2. Optimize the build graph before replay. Trace scripts, workspaces, TypeScript references, tests, services and required checks. Use apply --check --json if supported, otherwise inventory --json and apply in a disposable copy. Review actual target labels, inputs, outputs and dependencies. Record omissions, opaque commands, safe splits and planReadyMs from the original start. Never delete checks to improve a score.`,
+    `3. Prove equivalence in scratch with a body edit, a public type change and an intentional failure. With a parent available run --commits 1 --json on clean history. Verify the same jobs, tools, exits and outputs, no unexplained skips or mismatches. Record firstVerifiedMs from the same start. A pilot is diagnostic. Never attribute a scratch-only change to historical replay.`,
+    `4. Stop on missing coverage, disagreement or setup failure. Report the blocker and elapsed time in frictionNotes, omit incomplete onboarding, and never invent timings. Keep slow results.`,
+    commits === 1 ?
+      "Use the verified pilot as the one measured pair. Label it diagnostic." :
+      `Only after a verified pilot extend to --commits ${commits} --json with at least ${warmupPlusMeasured} first-parent commits including a separate warmup.`,
+    `5. Measure paired baseline vs. Smithers CI wall-clock timings over the ${commits} measured commits: \`baselineP50Ms\`, \`smithersP50Ms\`, \`baselineMeanMs\`, \`smithersMeanMs\`, \`baselineP95Ms\`, \`smithersP95Ms\`, \`speedupPct\`, \`cacheHitRatePct\`, and \`mismatches\`.`,
+    `6. **Mandatory False Cache Miss Autopsy:** For EVERY commit where a target unexpectedly re-ran despite \`editedPaths\` not affecting that target, inspect the recorded inputs/trace and append an entry to \`falseCacheMissAutopsy\` with:`,
     `   - \`commitSha\`: commit where the unexpected rerun happened`,
     `   - \`editedPaths\`: array of files modified in that commit`,
     `   - \`unexpectedlyReranTarget\`: exact job/target name`,

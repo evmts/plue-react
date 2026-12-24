@@ -431,7 +431,7 @@ describe("every docs page", () => {
       expect(copy).toContain("deliberately failing check")
       expect(copy).toContain("time to this first verified result")
       expect(pilot).toBeGreaterThan(plan)
-      expect(copy.indexOf('--commits 10 --json')).toBeGreaterThan(pilot)
+      expect(copy.indexOf("--commits 10 --json")).toBeGreaterThan(pilot)
       expect(copy).not.toMatch(/Node(?:\.js)? \d/)
       expect(copy.slice(0, setup)).toMatch(/stop before cloning, setup,? or execution/)
     }
@@ -468,8 +468,7 @@ describe("every docs page", () => {
       "page.md: `smithers-ci inventory` does not accept `--mode`",
       "page.md: unknown command `smithers-ci rerun`"
     ])
-    const html =
-      "<p><code>bunx smithers-ci@1.0.0-rc.23 apply --out</code> and <code>smithers-ci --cache=URL</code></p>"
+    const html = "<p><code>bunx smithers-ci@1.0.0-rc.23 apply --out</code> and <code>smithers-ci --cache=URL</code></p>"
     expect(surfaceProblems("page.html", html)).toEqual({
       problems: ["page.html: `smithers-ci apply` does not accept `--out`"],
       uses: ["apply", "--out", "", "--cache"]

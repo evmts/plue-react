@@ -15,7 +15,24 @@ import {
   type WaveNumber
 } from "./schema.ts"
 
+export interface ComparisonMetrics {
+  readonly measuredRepos: number
+  readonly unqualifiedRepos: number
+  readonly slowerRepos: number
+  readonly unchangedRepos: number
+  readonly atLeast10xRepos: number
+  readonly medianRepoSpeedup: number | null
+  readonly onboarding: {
+    readonly repos: number
+    readonly checkoutP50Ms: number | null
+    readonly installP50Ms: number | null
+    readonly planReadyP50Ms: number | null
+    readonly firstVerifiedP50Ms: number | null
+  }
+}
+
 export interface PooledLatencyMetrics {
+  readonly comparison: ComparisonMetrics
   readonly baselineP50Ms: number
   readonly smithersP50Ms: number
   readonly baselineMeanMs: number
@@ -128,9 +145,55 @@ export const loadCorpus100 = (corpusPath?: string): CustomerOnboardingCorpus => 
   return parsed
 }
 
+// Do not give repeated submissions extra weight or silently select the best retry.
+export const compareRepos = (reports: ReadonlyArray<CustomerEvalReport>): ComparisonMetrics => {
+  const unique = new Map<string, CustomerEvalReport | null>()
+  for (const r of reports) {
+    const key = r.repo.toLowerCase()
+    unique.set(key, unique.has(key) ? null : r)
+  }
+  const factors: number[] = []
+  const checkout: number[] = []
+  const install: number[] = []
+  const plan: number[] = []
+  const verified: number[] = []
+  for (const r of unique.values()) {
+    if (!r || r.metrics.simulated || r.crashed || r.metrics.mismatches !== 0 || !validateScorecard(r).valid) continue
+    const { baselineP50Ms, smithersP50Ms, onboarding } = r.metrics
+    if (baselineP50Ms <= 0 || smithersP50Ms <= 0) continue
+    const ratio = baselineP50Ms / smithersP50Ms
+    if (!Number.isFinite(ratio)) continue
+    factors.push(ratio)
+    if (onboarding) {
+      checkout.push(onboarding.checkoutMs)
+      install.push(onboarding.installMs)
+      plan.push(onboarding.planReadyMs)
+      verified.push(onboarding.firstVerifiedMs)
+    }
+  }
+  const median = (values: number[]) => values.length ? percentile(values, 50) : null
+  return {
+    measuredRepos: factors.length,
+    unqualifiedRepos: unique.size - factors.length,
+    slowerRepos: factors.filter((x) => x < 1).length,
+    unchangedRepos: factors.filter((x) => x === 1).length,
+    atLeast10xRepos: factors.filter((x) => x >= 10).length,
+    medianRepoSpeedup: median(factors),
+    onboarding: {
+      repos: install.length,
+      checkoutP50Ms: median(checkout),
+      installP50Ms: median(install),
+      planReadyP50Ms: median(plan),
+      firstVerifiedP50Ms: median(verified)
+    }
+  }
+}
+
 const computePooledMetrics = (reports: ReadonlyArray<CustomerEvalReport>): PooledLatencyMetrics => {
+  const comparison = compareRepos(reports)
   if (reports.length === 0) {
     return {
+      comparison,
       baselineP50Ms: 0,
       smithersP50Ms: 0,
       baselineMeanMs: 0,
@@ -160,6 +223,7 @@ const computePooledMetrics = (reports: ReadonlyArray<CustomerEvalReport>): Poole
     : 0
 
   return {
+    comparison,
     baselineP50Ms,
     smithersP50Ms,
     baselineMeanMs,
@@ -552,6 +616,9 @@ export const aggregateAllWaves = (
 }
 
 export const formatMarkdownSummary = (summary: FullEvalAggregate): string => {
+  const { comparison } = summary.overallPooled
+  const timing = comparison.onboarding
+  const ms = (value: number | null) => value === null ? "unmeasured" : String(value) + "ms"
   const lines: Array<string> = [
     `# Customer-Persona Onboarding Eval Summary`,
     ``,
@@ -560,6 +627,14 @@ export const formatMarkdownSummary = (summary: FullEvalAggregate): string => {
     `- **Ecstatic 5/5 Rate:** ${summary.overallEcstatic5RatePct}%`,
     `- **Buy/Use Rate:** ${summary.overallBuyOrUseRatePct}%`,
     `- **Mean Capped Score:** ${summary.overallMeanScore1to5} / 5`,
+    `- **Per-repo P50 speedup** ${
+      comparison.medianRepoSpeedup === null ? "unmeasured" : String(comparison.medianRepoSpeedup) + "× median"
+    } across ${comparison.measuredRepos} repos. ${comparison.slowerRepos} slower, ${comparison.unchangedRepos} unchanged, ${comparison.atLeast10xRepos} at least 10×, ${comparison.unqualifiedRepos} unqualified among submitted repos.`,
+    `- **Onboarding medians** across ${timing.repos} timed repos. Checkout ${ms(timing.checkoutP50Ms)}, install ${
+      ms(timing.installP50Ms)
+    }, checkout through graph review ${ms(timing.planReadyP50Ms)}, checkout through first verified pair ${
+      ms(timing.firstVerifiedP50Ms)
+    }.`,
     `- **Pooled P50 / Mean / P95:** Baseline ${summary.overallPooled.baselineP50Ms}ms / ${summary.overallPooled.baselineMeanMs}ms / ${summary.overallPooled.baselineP95Ms}ms vs Smithers ${summary.overallPooled.smithersP50Ms}ms / ${summary.overallPooled.smithersMeanMs}ms / ${summary.overallPooled.smithersP95Ms}ms (${summary.overallPooled.pooledSpeedupPct}% P50 speedup)`,
     ``,
     `## Wave-by-Wave Breakdown`,
