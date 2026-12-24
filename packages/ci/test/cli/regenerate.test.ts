@@ -165,7 +165,7 @@ describe("the same commit elsewhere", () => {
 
 describe("a replayed commit that adds a package", () => {
   it("runs that package's failing test in normal mode, though the newest commit has no such package", async () => {
-    const root = workspace()
+    const root = workspace(hostRunner)
     made.push(root)
     commit(root, "a package with a failing test", failing)
     const added = head(root)
@@ -173,7 +173,7 @@ describe("a replayed commit that adds a package", () => {
     git(root, "rm", "--quiet", "-r", "packages/c")
     git(root, "commit", "--quiet", "--message", "remove it")
     const outcome = await spawn(bin, ["replay", "--commits", "2", "--no-apply-check", "--json"], root)
-    expect(outcome.code, outcome.stderr).toBe(exitCodes.ok)
+    expect(outcome.code, outcome.stderr + outcome.stdout).toBe(exitCodes.ok)
     const report = Schema.decodeUnknownSync(ReplayReport)(JSON.parse(outcome.stdout))
     const byCommit = new Map(report.commits.map((replayed) => [replayed.commit, replayed]))
     const failed = byCommit.get(added)
