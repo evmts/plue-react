@@ -52,7 +52,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-743 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+744 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -437,6 +437,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(build-cli):** verify real Linux permission refusals and unrestricted reruns ([1c6e983178](https://github.com/smithersai/smithers/commit/1c6e98317832dc7ee382c24ed3a3c50fa8ad4aad))
 - **test(cli):** verify both test tiers against the files on disk ([16eea9eed6](https://github.com/smithersai/smithers/commit/16eea9eed6449a5200b4da32a5bcef570570f271))
 - **test(cli):** run startup deadlines before the parallel process suites ([77360ec42f](https://github.com/smithersai/smithers/commit/77360ec42f4fc0d2e76cac88fb3100e1da5f7b48))
 - **test(engine-store):** wait for the retried cancellation to settle independently ([e160d16b4a](https://github.com/smithersai/smithers/commit/e160d16b4ae2904f125ce8eb25588317b94a0236))
