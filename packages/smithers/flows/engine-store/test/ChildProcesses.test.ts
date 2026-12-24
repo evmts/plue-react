@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from "vitest"
+import { afterEach, expect, it, vi } from "vitest"
 import * as ChildProcesses from "./ChildProcesses.ts"
 
 afterEach(ChildProcesses.reap)
@@ -15,6 +15,21 @@ const listeners = (child: ReturnType<typeof launch>) => [
   child.listenerCount("error"),
   child.listenerCount("exit")
 ]
+
+it("distinguishes a forced tree exit from clean completion and unrelated signals", () => {
+  const killed = { code: null, signal: "SIGKILL" } as const
+  const terminated = { code: 1, signal: null }
+  expect(ChildProcesses.matchesForcedExit(killed, "linux")).toBe(true)
+  expect(ChildProcesses.matchesForcedExit(killed, "darwin")).toBe(true)
+  expect(ChildProcesses.matchesForcedExit(terminated, "linux")).toBe(false)
+  expect(ChildProcesses.matchesForcedExit(terminated, "win32")).toBe(true)
+  expect(ChildProcesses.matchesForcedExit(killed, "win32")).toBe(false)
+  for (const platform of ["win32", "linux", "darwin"] as const) {
+    expect(ChildProcesses.matchesForcedExit({ code: 0, signal: null }, platform)).toBe(false)
+    expect(ChildProcesses.matchesForcedExit({ code: null, signal: null }, platform)).toBe(false)
+    expect(ChildProcesses.matchesForcedExit({ code: null, signal: "SIGTERM" }, platform)).toBe(false)
+  }
+})
 
 it("waits for a complete marker split across chunks, ignoring telemetry and removing its listeners", async () => {
   const child = launch(String.raw`
@@ -84,6 +99,30 @@ it("kills a grandchild along with the child that started it", async () => {
   await ChildProcesses.waitForLine(child, ready, options)
   await ChildProcesses.kill(child)
   await closed
+})
+
+it.runIf(process.platform === "darwin")("requires proof a denied group disappeared", async () => {
+  const child = launch("process.exit(0)")
+  await new Promise<void>((resolve) => child.once("exit", () => resolve()))
+  const denied = Object.assign(new Error("denied"), { code: "EPERM" })
+  const gone = Object.assign(new Error("gone"), { code: "ESRCH" })
+  const deny = () => {
+    throw denied
+  }
+  const kill = vi.spyOn(process, "kill").mockImplementation(deny)
+  try {
+    // A successful zero-signal probe means the group still exists.
+    kill.mockImplementationOnce(deny).mockReturnValueOnce(true)
+    await expect(ChildProcesses.kill(child)).rejects.toBe(denied)
+    kill.mockClear()
+    kill.mockImplementationOnce(deny).mockImplementationOnce(deny).mockImplementationOnce(() => {
+      throw gone
+    })
+    await ChildProcesses.kill(child)
+    expect(kill.mock.calls).toEqual([[-child.pid!, "SIGKILL"], [-child.pid!, 0], [-child.pid!, 0]])
+  } finally {
+    kill.mockRestore()
+  }
 })
 
 it.runIf(process.platform === "win32")(

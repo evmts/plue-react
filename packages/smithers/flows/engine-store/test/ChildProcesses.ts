@@ -72,16 +72,53 @@ export const killGroup = (child: ChildProcess, signal: NodeJS.Signals = "SIGKILL
   }
 }
 
+/**
+ * Check the exit after a successful killGroup. Windows taskkill /T /F reports
+ * a process exit code. Reject normal completion on either platform.
+ */
+export const matchesForcedExit = (
+  exit: { readonly code: number | null; readonly signal: NodeJS.Signals | null },
+  platform: NodeJS.Platform = process.platform
+): boolean =>
+  platform === "win32"
+    ? exit.signal === null && exit.code !== null && exit.code !== 0
+    : exit.signal === "SIGKILL" && exit.code === null
+
+// Darwin can report EPERM while the last group member is a zombie.
+// Never repeat a denied signal. Probe without signalling, and only accept
+// ESRCH as proof the group disappeared. A live or inaccessible group fails.
+const signalForCleanup = async (child: ChildProcess, signal: NodeJS.Signals): Promise<boolean> => {
+  try {
+    return killGroup(child, signal)
+  } catch (cause) {
+    if (process.platform !== "darwin" || child.pid === undefined || (cause as NodeJS.ErrnoException).code !== "EPERM") {
+      throw cause
+    }
+    for (let attempt = 0; attempt < 50; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      try {
+        process.kill(-child.pid, 0)
+        break
+      } catch (probe) {
+        const code = (probe as NodeJS.ErrnoException).code
+        if (code === "ESRCH") return false
+        if (code !== "EPERM") throw probe
+      }
+    }
+    throw cause
+  }
+}
+
 /** Kills the child's process group and resolves once the leader has exited. */
 export const kill = async (child: ChildProcess, signal: NodeJS.Signals = "SIGKILL"): Promise<void> => {
   // Listen before signalling: the exit can arrive before the next turn.
   const done = exited(child) || child.pid === undefined
     ? Promise.resolve()
     : new Promise<void>((resolve) => child.once("exit", () => resolve()))
-  killGroup(child, signal)
+  const sent = await signalForCleanup(child, signal)
   await done
   // The leader is gone; a grandchild it left in the group is not.
-  killGroup(child, "SIGKILL")
+  if (sent) await signalForCleanup(child, "SIGKILL")
   live.delete(child)
 }
 

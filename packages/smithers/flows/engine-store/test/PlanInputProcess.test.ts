@@ -37,7 +37,8 @@ it(
       })
       expect(await readFile(join(root, "config.txt"), "utf8")).toBe("initial!")
       expect(ChildProcesses.killGroup(child)).toBe(true)
-      expect((await exited).signal).toBe("SIGKILL")
+      const exit = await exited
+      expect(ChildProcesses.matchesForcedExit(exit), JSON.stringify(exit)).toBe(true)
       const resumed = await promisify(execFile)(
         process.execPath,
         [ChildProcesses.vibeImport, fixture, root, "resume"],

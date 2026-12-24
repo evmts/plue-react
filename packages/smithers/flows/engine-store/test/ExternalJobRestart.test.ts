@@ -64,8 +64,12 @@ it("receives a receipt split across stdout chunks", async () => {
     const firstChunk = once(child.stdout, "data")
     const completed = receipt(child, "completed")
     await firstChunk
+    // Let the writer finish naturally. Signalling its process group while
+    // it exits can race the last stdout chunk on macOS.
+    const closed = once(child, "close")
     child.stdin.end("continue")
     expect(await completed).toEqual({ status: "completed", value: "split" })
+    expect(await closed).toEqual([0, null])
   } finally {
     await ChildProcesses.kill(child)
   }

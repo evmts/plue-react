@@ -40,7 +40,8 @@ for (const frontier of ["intent", "completion"] as const) {
       })
       expect(await readFile(join(root, "shared.txt"), "utf8")).toBe(frontier === "intent" ? "initial" : "winner")
       expect(ChildProcesses.killGroup(child)).toBe(true)
-      expect((await exited).signal).toBe("SIGKILL")
+      const exit = await exited
+      expect(ChildProcesses.matchesForcedExit(exit), JSON.stringify(exit)).toBe(true)
       const resumed = await promisify(execFile)(process.execPath, [
         ChildProcesses.vibeImport,
         fixture,
