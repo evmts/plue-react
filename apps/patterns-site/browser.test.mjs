@@ -523,7 +523,7 @@ test("on small screens a description is inert text and cancel preserves the curr
   assert.equal(await name.inputValue(), before)
 })
 
-test("all 216 editable patterns compile into browser Smithers plans with canvas block order", async t => {
+test("all 226 editable patterns compile into browser Smithers plans with canvas block order", async t => {
   const page = await open(t)
   const checked = await page.evaluate(async () => {
     const { plan } = await import("./smithers-runtime.mjs")
@@ -539,7 +539,7 @@ test("all 216 editable patterns compile into browser Smithers plans with canvas 
       return draft.name
     })
   })
-  assert.equal(new Set(checked).size, 216)
+  assert.equal(new Set(checked).size, 226)
 })
 
 test("two human decisions in a parallel group can be answered independently and cancellation stops both", async t => {
@@ -594,7 +594,7 @@ test("pattern library pluralizes 1 result, resets search on reopen, and generate
   await page.waitForSelector("#guide", { state: "hidden" })
   await action(page, "guide")
   assert.equal(await page.locator("#search").inputValue(), "")
-  assert.equal(await page.locator("#visible-count").textContent(), "219 patterns")
+  assert.equal(await page.locator("#visible-count").textContent(), "229 patterns")
   await page.locator('#guide [data-action="close"]').click()
   await page.waitForSelector("#guide", { state: "hidden" })
 
@@ -865,17 +865,17 @@ test("topic, trigger, category and search compose, copy a permalink and reset on
   await page.keyboard.press("Escape")
   await action(page, "guide")
   assert.equal(await page.inputValue("#search"), "")
-  assert.equal(await cards.count(), 219)
-  assert.equal(await page.locator(".card[data-index]:visible").count(), 216)
+  assert.equal(await cards.count(), 229)
+  assert.equal(await page.locator(".card[data-index]:visible").count(), 226)
   assert.equal(await page.locator(".card[data-starter]:visible").count(), 3)
   for (const kind of ["filter", "topic", "trigger"]) {
     assert.equal(await page.locator(`[data-${kind}=all]`).getAttribute("aria-pressed"), "true")
   }
-  assert.match(await page.innerText("[data-trigger=installed]"), /Core primitives/)
+  assert.match(await page.innerText("[data-trigger=installed]"), /Ready to run/)
   await page.click("[data-trigger=installed]")
-  assert.equal(await cards.count(), 29)
+  assert.equal(await cards.count(), 39)
   await page.click("[data-topic=marketing]")
-  assert.deepEqual(await cards.locator("h3").allInnerTexts(), ["Product launch video", "Feature walkthrough video", "Social video"])
+  assert.deepEqual(await cards.locator("h3").allInnerTexts(), ["Product launch video", "Feature walkthrough video", "Social video", "Localized app screenshots"])
   await page.click("[data-topic=all]")
   await page.click("[data-trigger=approval]")
   assert.ok(await cards.count() > 0)

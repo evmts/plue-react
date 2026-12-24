@@ -1010,6 +1010,12 @@ dialog.child-editor { width: 490px; overflow-wrap: anywhere }
 .film canvas, .film video { width: auto; max-width: 100%; max-height: 38vh; border-radius: 10px; justify-self: center; background: #101125 }
 .film p { font-size: 12px; margin: 0 }
 .film-actions .btn { display: inline-flex; align-items: center; color: var(--ink); padding: 0 10px; font-size: 12px; text-decoration: none }
+.svg-files { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px 8px; padding: 12px 0; align-items: start }
+.svg-file { display: grid; gap: 6px; min-width: 0; border-radius: 8px; color: var(--ink); font-size: 12px; line-height: 1.35; text-align: center; text-decoration: none; overflow-wrap: anywhere }
+.svg-file img { display: block; box-sizing: border-box; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px }
+.svg-file:hover { color: var(--accent) }
+.svg-file:hover img { border-color: currentColor }
+.svg-file:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
 .film-shots > div { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 6px }
 .film-shots button { padding: 6px 8px; border-radius: 6px; font-size: 13px; color: var(--ink); text-align: left; overflow-wrap: anywhere; cursor: pointer; background: var(--paper); border: 1px solid var(--line) }
 .film-shots button:first-child { grid-column: 1 / -1 }

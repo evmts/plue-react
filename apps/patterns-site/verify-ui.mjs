@@ -1,32 +1,11 @@
 // Finite-state refinement checks. Use the actual transition functions to
 // construct a total relation, then ask Z3 for a counterexample at any state.
 // The abstraction excludes payload contents, wall clocks and host callbacks.
-import { spawnSync } from "node:child_process"
+import { verify } from "./verify-relation.mjs"
 import assert from "node:assert/strict"
 import { EVENTS, STATES, transition } from "./site/providers.mjs"
 import { advance, initial, settle } from "./site/run-records.mjs"
 import { createInbox } from "./site/inbox-model.mjs"
-
-function verify(name, cases, property) {
-  const variables = Object.keys(cases[0])
-  const query = [
-    "(set-logic QF_LIA)",
-    ...variables.map(v => "(declare-const " + v + " Int)"),
-    "(assert (or",
-    ...cases.map(row => "(and " + variables.map(v => {
-      assert(Number.isSafeInteger(row[v]) && row[v] >= 0)
-      return "(= " + v + " " + row[v] + ")"
-    }).join(" ") + ")"),
-    "))",
-    "(assert (not " + property + "))",
-    "(check-sat)"
-  ].join("\n")
-  const solver = spawnSync("z3", ["-in"], { input: query, encoding: "utf8", timeout: 15000 })
-  if (solver.error) throw solver.error
-  assert.equal(solver.status, 0, solver.stderr + solver.stdout.slice(0, 150))
-  assert.equal(solver.stdout.trim(), "unsat", name + ": property not proven")
-  console.log(name, cases.length, "transitions verified")
-}
 
 assert.deepEqual(STATES, ["unset", "selected", "ready", "stale", "unavailable"])
 assert.deepEqual(EVENTS, ["select", "clear", "match", "change", "down"])

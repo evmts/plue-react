@@ -150,7 +150,7 @@ const cards = catalog.sections.flatMap(section => section.items)
 const pattern = name => patternFlow(cards.find(card => card.name === name))
 
 test("every catalog card opens an independent editable draft with a complete skill export", () => {
-  assert.deepEqual(catalog.sections.map(section => section.items.length), [46, 67, 103])
+  assert.deepEqual(catalog.sections.map(section => section.items.length), [46, 67, 113])
   for (const card of cards) {
     const source = JSON.stringify(card)
     const flow = patternFlow(card)

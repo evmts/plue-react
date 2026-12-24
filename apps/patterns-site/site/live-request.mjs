@@ -1,3 +1,5 @@
+import { researchDefinitions } from "./research.mjs"
+
 export const definitions = [
   {"id":"product-launch-video","name":"Product launch video","film":true,"label":"Product and captions (JSON)","maxLength":3500,"sample":"{\"product\":\"Folio\",\"captions\":[\"One inbox for every idea.\",\"Drop in a voice note.\",\"Find it by topic.\",\"Try it today.\"]}"},
   {"id":"feature-walkthrough-video","name":"Feature walkthrough video","film":true,"label":"Product and captions (JSON)","maxLength":3500,"sample":"{\"product\":\"Tempo\",\"captions\":[\"Make a shared playlist.\",\"Choose a collection.\",\"Add your favorite tracks.\",\"Invite a friend.\",\"Start listening together.\"]}"},
@@ -51,7 +53,8 @@ export const definitions = [
   { id: "durable-memory", name: "Durable memory", label: "Notebook (docs, news or journal) and draft (JSON)", maxLength: 2048,
     sample: "{\"scope\":\"docs\",\"draft\":\"One step at a time.\"}" },
   { id: "idempotent-side-effects", name: "Idempotent side effects", label: "Bookmark ID, HTTPS URL and action (save or undo)", maxLength: 2048,
-    sample: "{\"id\":\"guide\",\"url\":\"https://smithers.sh/\",\"action\":\"save\"}" }
+    sample: "{\"id\":\"guide\",\"url\":\"https://smithers.sh/\",\"action\":\"save\"}" },
+  ...researchDefinitions
 ]
 
 /**

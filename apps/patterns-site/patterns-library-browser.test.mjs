@@ -41,7 +41,7 @@ test("Patterns is the only library entry and no visible text says Templates", as
   const page = await open(t)
   assert.equal(await page.locator('.tools [data-action="guide"]').count(), 1)
   assert.equal(await page.locator('[data-action="templates"], [data-action^="template-"]').count(), 0)
-  assert.equal(await page.locator("#total").textContent(), "219")
+  assert.equal(await page.locator("#total").textContent(), "229")
   const words = () => page.evaluate(() => document.body.innerText + [...document.querySelectorAll("[title],[aria-label]")]
     .map(el => el.title + " " + el.getAttribute("aria-label")).join(" "))
   assert.doesNotMatch(await words(), /templates/i)
@@ -172,7 +172,7 @@ test("agents keep template ids, land in Patterns and see which view is open", as
   assert.equal(ui.dialog, "guide")
   assert.equal(ui.guide.view, "patterns")
   assert.deepEqual(ui.guide.starters, ["review", "research", "digest"])
-  assert.equal(ui.guide.count, 216)
+  assert.equal(ui.guide.count, 226)
   assert.ok(await page.locator('[data-starter="review"]').isVisible())
 
   await act(page, "my-flows")
@@ -182,4 +182,113 @@ test("agents keep template ids, land in Patterns and see which view is open", as
   assert.ok(await page.locator("#guide").isHidden())
   await tool("create_workflow", { template: "research" })
   assert.equal(await page.inputValue("#name"), "Research brief")
+})
+
+test("each researched pattern opens from search and its share link, runs locally and saves its evidence", async t => {
+  const { research } = await import("./site/research.mjs")
+  const { patternSlug } = await import("./site/share.mjs")
+  const { runCatalog } = await import("./site/smithers-runtime.mjs")
+  const page = await open(t)
+  const downloaded = async locator => {
+    const [file] = await Promise.all([page.waitForEvent("download"), locator.click()])
+    return readFileSync(await file.path(), "utf8")
+  }
+  for (const { name, id, sample } of research) {
+    await act(page, "guide")
+    await page.fill("#search", name)
+    const card = page.locator("#catalog .card:visible").filter({ has: page.getByRole("heading", { name, exact: true }) })
+    assert.equal(await card.count(), 1, name)
+    assert.doesNotMatch(await card.innerText(), /Skill draft/)
+    await card.locator("[data-pattern=open]").click()
+    assert.equal(await page.inputValue("#name"), name)
+    await page.goto(new URL("/?pattern=" + patternSlug(name), host.url).href)
+    await page.waitForFunction(title => document.querySelector("#name").value === title, name)
+    await act(page, "play")
+    await page.waitForSelector('#run-setup[data-runtime="ready"]')
+    assert.deepEqual(JSON.parse(await page.inputValue("#run-input")), JSON.parse(sample))
+    await page.click("#start-run")
+    await page.waitForFunction(() => document.querySelector("#run-status").textContent === "Completed · This browser")
+    const { receipt } = JSON.parse(await downloaded(page.locator("#save-run")))
+    assert.equal(receipt.host, "browser")
+    assert.equal(receipt.result, (await runCatalog(id, sample)).result, id)
+    if (id === "localized-screenshots") {
+      const files = page.locator(".svg-file")
+      assert.equal(await files.count(), JSON.parse(sample).locales.length)
+      for (const file of await files.all()) {
+        await file.locator("img").evaluate(img => img.decode())
+        const svg = await downloaded(file)
+        assert.match(svg, /^<svg /)
+        assert.ok(receipt.result.includes(svg))
+      }
+    }
+    await page.keyboard.press("Escape")
+  }
+})
+
+test("research workflows search finds exactly the ten runnable programs together", async t => {
+  const { research } = await import("./site/research.mjs")
+  const page = await open(t, 390, 844)
+  await act(page, "guide")
+  await page.fill("#search", "Research workflows")
+  const names = () => page.locator("#catalog .card:visible h3").allInnerTexts()
+  assert.deepEqual((await names()).sort(), research.map(card => card.name).sort())
+  await page.getByRole("button", { name: "Ready to run", exact: true }).click()
+  assert.equal((await names()).length, 10)
+})
+
+test("screenshot text stays inside its box when Chromium draws it", async t => {
+  const { loadProgram } = await import("./test-program.mjs")
+  const { sources } = await import("./site/live-sources.mjs")
+  const { quality } = await import("./site/research-quality.mjs")
+  const screenshots = await loadProgram(sources["localized-screenshots"])
+  const sample = quality.find(entry => entry.id === "localized-screenshots").sample
+  // Grow each field to the longest text the layout accepts, then measure the drawn glyphs.
+  const longest = (value, set, words) => {
+    let kept = value, low = 1, high = 60
+    while (high - low > 1) {
+      const count = Math.floor((low + high) / 2)
+      const next = structuredClone(value)
+      set(next.translations[0], Array.from({ length: count }, (_, at) => words[at % words.length]).join(" ").slice(0, 160))
+      if (screenshots.assess(next).decision === "generated") [kept, low] = [next, count]
+      else high = count
+    }
+    return kept
+  }
+  const scripts = { "en-US": ["WWW", "mm", "OK"], "ru-RU": ["Жщю", "ШЩ"], "ar-EG": ["ضصس", "كل"], "ja-JP": ["漢字", "メモ"], "hi-IN": ["नमस्ते", "क्षेत्र"], "th-TH": ["สวัสดี", "เมนู"] }
+  await Promise.all(["iphone", "ipad", "android"].map(async device => {
+    const page = await browser.newPage()
+    t.after(() => page.close())
+    for (const [locale, words] of Object.entries(scripts)) {
+      let value = JSON.parse(sample)
+      {
+        value.device = device
+        value.locales = [locale]
+        const short = words[0]
+        value.translations = [{ locale, headline: short, caption: short, screen: { title: short, action: short,
+          rows: Array.from({ length: 5 }, () => ({ label: short, detail: short })) } }]
+      }
+      for (const set of [(copy, text) => { copy.headline = text }, (copy, text) => { copy.caption = text },
+        (copy, text) => { copy.screen.title = text }, (copy, text) => { copy.screen.action = text },
+        (copy, text) => { copy.screen.rows[4].label = text }, (copy, text) => { copy.screen.rows[4].detail = text }]) {
+        value = longest(value, set, words)
+      }
+      const [file] = screenshots.assess(value).files
+      await page.setContent(file.svg)
+      const outside = await page.evaluate(() => {
+        const svg = document.querySelector("svg")
+        const rects = [...svg.querySelectorAll("rect")].map(rect => rect.getBBox())
+        const texts = [...svg.querySelectorAll("text")]
+        const inside = (a, b) => a.x >= b.x && a.x + a.width <= b.x + b.width && a.y >= b.y && a.y + a.height <= b.y + b.height
+        const card = rects[1]
+        return texts.map((text, index) => {
+          const box = text.getBBox()
+          const anchor = { x: +text.getAttribute("x"), y: +text.getAttribute("y") }
+          const holder = rects.findLast(rect => inside({ ...anchor, width: 0, height: 0 }, rect))
+          const overCard = holder === rects[0] && box.y + box.height > card.y
+          return !inside(box, holder) || overCard ? index + ": " + text.textContent : ""
+        }).filter(Boolean)
+      })
+      assert.deepEqual(outside, [], device + " " + locale)
+    }
+  }))
 })

@@ -6,6 +6,7 @@ import { bindingsFor, toolStatus } from "./readiness.mjs"
 import { runTimer, setupTimer } from "./live-timer.mjs"
 import { runReview, setupReview } from "./live-review.mjs"
 import { editBrief, showFilm } from "./film.mjs"
+import { showSvgFiles, svgFiles, svgSummary } from "./svg-files.mjs"
 import { liveDefinition } from "./live.mjs"
 import { liveModes, runLive } from "./live-play.mjs"
 import { caption, isTrigger, problem, walk } from "./flow.mjs"
@@ -449,6 +450,7 @@ export function openRun(flow, notify, download, hostServices, context = { family
         receipt = await runLive(live, input.value, mode, dialog, signal, hostServices?.live)
         signal.throwIfAborted()
         if (live.film) disposeFilm = showFilm(find("#film-result"), JSON.parse(receipt.result), live.id)
+        if (live.id === "localized-screenshots") disposeFilm = showSvgFiles(find("#film-result"), svgFiles(receipt.result))
         const group = flow.steps[0]
         if (group.kind === "parallel") {
           if (!Array.isArray(receipt.lanes) || receipt.lanes.length !== group.lists.length) {
@@ -469,7 +471,7 @@ export function openRun(flow, notify, download, hostServices, context = { family
           }
         }
         emit({ step: group, status: receipt.exhausted ? "stopped" : "done", text: host + " · " + receipt.executionId, result: receipt.result })
-        if (live.id === "durable-memory" || live.id === "idempotent-side-effects") {
+        if (live.research || live.id === "durable-memory" || live.id === "idempotent-side-effects") {
           emit({ step: flow.steps[1], status: "done", text: receipt.result.split("\n", 1)[0] })
         }
         if (live.id === "subflow") {
@@ -483,7 +485,8 @@ export function openRun(flow, notify, download, hostServices, context = { family
           if (path?.length !== 1) throw new Error("Missing branch result.")
           emit({ step: path[0], status: "done", text: receipt.result })
         } else {
-          emit({ step: flow.steps.at(-1), status: "done", text: receipt.result })
+          const text = live.id === "localized-screenshots" ? svgSummary(receipt.result) : receipt.result
+          emit({ step: flow.steps.at(-1), status: "done", text, result: receipt.result })
         }
         outcome = receipt.exhausted ? "stopped" : "completed"
         status.textContent = (receipt.exhausted ? "Limit reached · " : "Completed · ") + host

@@ -9,6 +9,7 @@ import { createServer } from "node:http"
 import { gunzipSync, inflateSync, inflateRawSync, gzipSync, deflateSync, deflateRawSync } from "node:zlib"
 import { test } from "node:test"
 import { promisify } from "node:util"
+import { loadProgram } from "./test-program.mjs"
 import { compileRuntime, liveSources } from "./build.mjs"
 import { cloudCommand, parseExecution } from "./cloud-run.mjs"
 
@@ -35,6 +36,12 @@ test("Cloud runner downloads and executes the pinned browser artifact and reject
     const { stdout } = await promisify(execFile)(process.execPath, ["--input-type=module", "-e", code, match[2], match[3]], { cwd })
     return parseExecution({ exitCode: 0, durationMs: performance.now() - started, output: stdout })
   }
+  const { research } = await import("./site/research.mjs")
+  for (const { id, sample } of research) {
+    const receipt = await run(hash, id, sample)
+    assert.ok(receipt.result.length > 10, id)
+  }
+  assert.throws(() => parseExecution({ exitCode: 0, output: " ".repeat(65537), durationMs: 1 }), /Cloud execution failed/)
   const input = original
   const receipt = await run(hash)
   assert.equal(receipt.result, "Hello, " + input + ".")
@@ -135,16 +142,7 @@ async function exported(name, slug) {
 }
 
 async function compileProgram(contents) {
-  const { build } = await import("esbuild")
-  const { default: vibelang } = await import("vibelang-unplugin/esbuild")
-  const { fileURLToPath } = await import("node:url")
-  const output = await build({
-    stdin: { contents, loader: "ts", resolveDir: fileURLToPath(new URL(".", import.meta.url)) },
-    plugins: [vibelang({ root: fileURLToPath(new URL("../../packages/smithers/flows/engine/", import.meta.url)) })],
-    write: false, bundle: true, minify: true, platform: "browser", format: "esm"
-  })
-  const { run } = await import("data:text/javascript;base64," + Buffer.from(output.outputFiles[0].contents).toString("base64"))
-  return run
+  return (await loadProgram(contents)).run
 }
 
 test("the exported Race program propagates a real compression limit failure", async () => {

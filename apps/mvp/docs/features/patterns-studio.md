@@ -473,3 +473,37 @@ node --test apps/patterns-site/*.test.mjs
 PATTERNS_URL=https://flows.smithers.sh node --test apps/patterns-site/browser.test.mjs
 SMITHERS_LIVE_MODEL_TESTS=1 node --test --test-name-pattern='real on-device' apps/patterns-site/browser.test.mjs
 ```
+
+## Research workflows
+
+Choose **New flow → Patterns** and search for `research workflows` to see all ten. Open one and choose
+**Play** and run the example locally before replacing the JSON with your
+records. Use the same input with the command line after running
+`node build.mjs` in `apps/patterns-site`, for example
+`node run-catalog.mjs canary-health < metrics.json`. Save the receipt to
+inspect the result or download the TypeScript for the original pattern.
+Editing the steps makes a custom draft and disconnects the installed program.
+
+These ten families had checked examples of repeat use across multiple
+organizations in the December research. Each program uses the records you
+provide. It cannot establish whether a record is authentic or complete.
+No program changes a live ticket, account, payment, test suite or rollout.
+
+| Pattern | Command ID | What to check |
+| --- | --- | --- |
+| Meeting commitment tracker | `meeting-commitments` | Open commitments without an owner or due date and overdue items at the review date. |
+| Support request assignment | `support-assignment` | Assignment by priority, skill and remaining capacity. Escalations keep their reason. |
+| Supplier invoice matching | `invoice-match` | Order, receipts, prior billing and invoice amounts in integer minor units. A match still needs payment approval. |
+| Sales prospect routing | `prospect-routing` | Existing owner first, then one territory. Resolve missing or ambiguous links yourself. |
+| Sales forecast risk review | `forecast-risk` | Open and at-risk amounts at the snapshot date. Resolve excluded records before relying on the totals. |
+| Flaky test quarantine | `flake-quarantine` | A time-limited proposal needs mixed results in the same environment at one revision, plus an owner. |
+| Canary health gate | `canary-health` | Each slice needs current control and canary readings with enough requests. Review absolute and relative limits. |
+| Visual regression check | `visual-regressions` | Compare small matching RGBA crops in row order, eight hex digits per pixel. Review differences before changing baselines. |
+| Flaky test repair validation | `flake-repair` | Check the required number of independent passing sessions on the candidate. Future failures remain possible. |
+| Localized app screenshots | `localized-screenshots` | Generate SVG layouts from localized copy and screen rows. Review every locale before converting to PNG. |
+
+After building, run `node verify-research.mjs` with Z3 installed. This
+checks each exported decision function over the Cartesian product of the
+input values listed in the script. It checks decisions and selected counts
+within those bounds. It does not verify external services, translation
+quality, rendering across devices or correctness for arbitrary inputs.

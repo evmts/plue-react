@@ -216,7 +216,7 @@
       sets[tab].forEach((t, i) => {
         let title = is ? t.name : t.title,
           info = is
-            ? (t.installed ? "Core primitives" : "Skill draft") + " · " + t.topic
+            ? (t.installed ? "Ready to run" : "Skill draft") + " · " + t.topic
             : tab === "tour"
               ? t.section
               : t.tip
@@ -267,7 +267,7 @@
       q.value = ""
       document.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.tab === t))
       f.replaceChildren(new Option("All sections", ""))
-      if (t === "patterns") f.append(new Option("Core primitives", "installed"), new Option("Approval-gated", "approval"))
+      if (t === "patterns") f.append(new Option("Ready to run", "installed"), new Option("Approval-gated", "approval"))
       for (let s of new Set(sets[t].map((x) => x.section))) f.add(new Option(s, s))
       draw()
     }

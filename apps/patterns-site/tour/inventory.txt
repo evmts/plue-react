@@ -17,7 +17,7 @@ filter|Copy a pattern link|The query parameter ?pattern= identifies the original
 open|Inspect a card|Each card shows a diagram, number, category, use case, badges, references and actions. Follow its source links to inspect the implementation.
 open|Open flow|Replaces title, trigger and steps. The previous draft is one undo away within the same session.
 insert|Insert at a plus sign|Insert pattern in the step picker targets that slot, even inside a branch. Inserted blocks are independent copies. Undo removes the insertion together.
-badges|Check trigger and capability badges|Manual, GitHub and Scheduled classify how a flow starts. Approval-gated looks anywhere for a human decision. Core primitives identifies installed programs.
+badges|Check trigger and capability badges|Manual, GitHub and Scheduled classify how a flow starts. Approval-gated looks anywhere for a human decision. Ready to run identifies installed programs.
 badges|Separate programs from drafts|Installed examples have implementations. Other patterns can be exported as skills. A badge for a service does not establish a connection to that service.
 starters|Choose a pattern|Open New flow → Patterns to find Pull request review, Research brief or Weekly digest.
 starters|Start fresh|New flow → Blank flow starts with one Manual trigger. Give the flow a display name and use Add your first step.

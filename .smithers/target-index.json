@@ -56210,6 +56210,22 @@
         "path": "apps/patterns-site/live.test.mjs"
       },
       {
+        "kind": "file",
+        "path": "apps/patterns-site/research-business.test.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/research-quality.test.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/research-live.test.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/test-program.mjs"
+      },
+      {
         "kind": "glob",
         "pattern": "apps/patterns-site/site/**",
         "exclude": []
@@ -56414,11 +56430,47 @@
       },
       {
         "kind": "file",
+        "path": "apps/patterns-site/live/canary-health.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/live/flake-quarantine.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/live/flake-repair.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/live/forecast-risk.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/live/invoice-match.ts"
+      },
+      {
+        "kind": "file",
         "path": "apps/patterns-site/live/launch-readiness.ts"
       },
       {
         "kind": "file",
+        "path": "apps/patterns-site/live/localized-screenshots.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/live/meeting-commitments.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/live/prospect-routing.ts"
+      },
+      {
+        "kind": "file",
         "path": "apps/patterns-site/live/sidecar-shadow.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/live/support-assignment.ts"
       },
       {
         "kind": "file",
@@ -56427,6 +56479,10 @@
       {
         "kind": "file",
         "path": "apps/patterns-site/live/video.ts"
+      },
+      {
+        "kind": "file",
+        "path": "apps/patterns-site/live/visual-regressions.ts"
       },
       {
         "kind": "file",

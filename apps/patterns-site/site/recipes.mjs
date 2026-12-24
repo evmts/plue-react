@@ -1,4 +1,5 @@
 import { task, use, ask, result, loop, choose, together, input, scheduled, pull, push, checks, verdict, review, report, quiet, parallelWork } from "./pattern-parts.mjs"
+import { research } from "./research.mjs"
 
 const changes = () => task("Draft patch", "Produce a minimal patch addressing the findings and preserve unrelated changes.")
 const test = () => use("Test runner", "Run the relevant tests and return pass or fail with evidence.")
@@ -369,5 +370,7 @@ export const recipes = {
         result("Quiet night", "No supported changes found. Project memory stayed unchanged.")
       ]
     })
-  ], "*", "02:00")
+  ], "*", "02:00"),
+  ...Object.fromEntries(research.map(({ name, label, steps: [read, decide, output] }) =>
+    [name, input(label + ".", use(...read), use(...decide), result(...output))]))
 }

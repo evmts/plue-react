@@ -20,12 +20,12 @@ export const TRIGGER_FILTERS = [
   { key: "github", label: "GitHub" },
   { key: "schedule", label: "Scheduled" },
   { key: "approval", label: "Approval-gated" },
-  { key: "installed", label: "Core primitives" }
+  { key: "installed", label: "Ready to run" }
 ]
 
 function inferTopic(card, sectionKey) {
   if (card.name === "Dreaming" || sectionKey === "primitive" || sectionKey === "composite") return "orchestration"
-  if (card.name.endsWith(" video")) return "marketing"
+  if (card.name.endsWith(" video") || card.name === "Localized app screenshots") return "marketing"
   const text = `${card.name} ${card.description}`.toLowerCase()
   if (/\b(invoice|financial|receipt|sql|etl|form filler|survey|compliance|document exception|extract|schema|csv|ledger|reconciliation|due diligence|contract|redline)\b/.test(text)) {
     return "data"

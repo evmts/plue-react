@@ -120,8 +120,8 @@ require("./rec.cjs")(async () => {
       chapter(
         "badges",
         "Check what will run",
-        "Find approvals or explore core primitives",
-        "Reopening the library clears your filters. Approval gated finds a decision anywhere in the flow. Core primitives shows examples with a ready implementation. Other flows can run here too, when the host provides the services they need."
+        "Find approvals or runnable patterns",
+        "Reopening the library clears your filters. Approval gated finds a decision anywhere in the flow. Ready to run shows patterns you can execute immediately. Other flows can run here too, when the host provides the services they need."
       )
       await a("guide")
       await c("[data-trigger=approval]")

@@ -141,6 +141,16 @@ import { run as runLaunchReadiness } from "./live/launch-readiness.ts"
 import { run as runWorkOverlap } from "./live/work-overlap.ts"
 import { run as runActiveProjects } from "./live/active-projects.ts"
 import { run as runVibelangDialect } from "./live/vibelang-dialect.ts"
+import { run as runMeetingCommitments } from "./live/meeting-commitments.ts"
+import { run as runSupportAssignment } from "./live/support-assignment.ts"
+import { run as runInvoiceMatch } from "./live/invoice-match.ts"
+import { run as runProspectRouting } from "./live/prospect-routing.ts"
+import { run as runForecastRisk } from "./live/forecast-risk.ts"
+import { run as runFlakeQuarantine } from "./live/flake-quarantine.ts"
+import { run as runCanaryHealth } from "./live/canary-health.ts"
+import { run as runVisualRegressions } from "./live/visual-regressions.ts"
+import { run as runFlakeRepair } from "./live/flake-repair.ts"
+import { run as runLocalizedScreenshots } from "./live/localized-screenshots.ts"
 
 import { videoFlow } from "./live/video.ts"
 const films = new Map(definitions.filter(d => d.film).map(d => [d.id, videoFlow(d.id, d.name)]))
@@ -156,6 +166,16 @@ export async function runCatalog(id, input, signal) {
     case "work-overlap": return runWorkOverlap(request.input, signal)
     case "active-projects": return runActiveProjects(request.input, signal)
     case "vibelang-dialect": return runVibelangDialect(request.input, signal)
+    case "meeting-commitments": return runMeetingCommitments(request.input, signal)
+    case "support-assignment": return runSupportAssignment(request.input, signal)
+    case "invoice-match": return runInvoiceMatch(request.input, signal)
+    case "prospect-routing": return runProspectRouting(request.input, signal)
+    case "forecast-risk": return runForecastRisk(request.input, signal)
+    case "flake-quarantine": return runFlakeQuarantine(request.input, signal)
+    case "canary-health": return runCanaryHealth(request.input, signal)
+    case "visual-regressions": return runVisualRegressions(request.input, signal)
+    case "flake-repair": return runFlakeRepair(request.input, signal)
+    case "localized-screenshots": return runLocalizedScreenshots(request.input, signal)
     case "idempotent-side-effects": return runIdempotentSideEffects(request.input, signal)
     case "durable-memory": return runDurableMemory(request.input, signal)
     case "durable-timer": return runDurableTimer(request.input, signal)

@@ -176,3 +176,12 @@ echo '{"product":"Radio","captions":["Find a station.","Pick a mood.","Listen no
 ```
 
 The exported TypeScript and the CLI return the same ten-second cut list and WebVTT as Play. Only the interactive browser renderer reads local assets and encodes video. Lean models shot boundaries, durations and caption budgets. It does not prove browser encoding or media quality.
+
+### Try the ten research workflows
+
+Choose **New flow → Patterns** and search for `research workflows`.
+**Ready to run** shows the full set of installed programs. Open a pattern
+and choose **Play** to inspect its example data. Replace the JSON with your
+own records and save the run to keep a copy of the result. The
+[workflow reference](../mvp/docs/features/patterns-studio.md#research-workflows)
+lists each command, what the flow checks and where human review is needed.

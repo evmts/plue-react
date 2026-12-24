@@ -20,7 +20,7 @@ groups = {
     "mcp": "Connect an agent",
     "mobile": "Mobile",
     "export": "Export and install",
-    "live": "Core primitives",
+    "live": "Ready to run",
     "resume": "Pending work",
     "end": "Recap",
 }

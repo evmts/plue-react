@@ -63,10 +63,14 @@ const links = Smithers.NodeTest({
     Smithers.file("//apps/patterns-site/controls.test.mjs"),
     Smithers.file("//apps/patterns-site/controls-export.test.mjs"),
     Smithers.file("//apps/patterns-site/mcp.test.mjs"),
-    Smithers.file("//apps/patterns-site/live.test.mjs")
+    Smithers.file("//apps/patterns-site/live.test.mjs"),
+    Smithers.file("//apps/patterns-site/research-business.test.mjs"),
+    Smithers.file("//apps/patterns-site/research-quality.test.mjs"),
+    Smithers.file("//apps/patterns-site/research-live.test.mjs")
   ]),
   cache: false,
   srcs: [
+    Smithers.file("//apps/patterns-site/test-program.mjs"),
     Smithers.glob("//apps/patterns-site/site/**"),
     Smithers.file("//apps/patterns-site/catalog.mjs"),
     Smithers.file("//apps/patterns-site/catalog-data.mjs"),
