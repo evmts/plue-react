@@ -4,7 +4,7 @@ import type * as FileSystem from "effect/FileSystem"
 import * as Layer from "effect/Layer"
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { basename, join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import { FileHandover, Handover } from "../src/index.ts"
 
@@ -29,7 +29,8 @@ describe("the hand-over as a file", () => {
     await on(FileHandover.save(path, { done: true, position: { round: 0, cursor: 9 } }))
     await on(FileHandover.save(path, { done: true, position: { round: 0, cursor: 9 } }))
     expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ done: true, position: { round: 0, cursor: 9 } })
-    expect(readdirSync(directory).filter((name) => name.startsWith(path.split("/").at(-1)!))).toHaveLength(1)
+    const saved = basename(path)
+    expect(readdirSync(directory).filter((name) => name.startsWith(saved))).toEqual([saved])
   })
 
   it("is unavailable when the file cannot be written, or holds something that is not a hand-over", async () => {
