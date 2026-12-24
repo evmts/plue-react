@@ -44,7 +44,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-700 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+701 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -283,6 +283,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **tui:** reject invalid startup settings before loading the agent runtime ([fc8ade296e](https://github.com/smithersai/smithers/commit/fc8ade296e44d20f816e6eab6781e295e5379aa8))
 - **cli:** defer fleet collectors and isolate local database checks ([ea0582a154](https://github.com/smithersai/smithers/commit/ea0582a154e9879ed5b709d1bf4570d53622b333))
 - **testing:** share CLI startup compilation and stabilize stream and filesystem checks ([8a6258d668](https://github.com/smithersai/smithers/commit/8a6258d668f138ecdd16782ecebdf16168d08631))
 - **views:** run isolated QuickJS property cases in parallel batches ([26cb8a0ebf](https://github.com/smithersai/smithers/commit/26cb8a0ebfca7a6806fbcbdf912412cc33051388))
