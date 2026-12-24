@@ -41,6 +41,11 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildA
   testData: [
     "examples/**/*.mdx",
     "docs/**/*.md",
+    // vitestCoveragePaths loads these sibling configs and the CLI config's static import.
+    Smithers.file("//packages/smithers/vitest.config.ts"),
+    Smithers.file("//packages/smithers/test/support/cli-sequencer.ts"),
+    Smithers.file("//packages/smithers/agent/vitest.config.ts"),
+    Smithers.file("//packages/smithers/build/vitest.config.ts"),
     // The barrel test derives the public namespace from each package's group.
     Smithers.file("//packages/repo-targets/conformance/readWorkspaceInventory.ts"),
     Smithers.pnpmWorkspace("//pnpm-workspace.yaml")
