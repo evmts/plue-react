@@ -1,6 +1,6 @@
+import * as ScriptedJudge from "@smthrs/agent/ScriptedJudge"
 import * as Control from "@smthrs/control/Control"
-import * as Evaluator from "@smthrs/model/Evaluator"
-import { Effect, Layer, Option } from "effect"
+import { Effect, Option } from "effect"
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
@@ -9,6 +9,7 @@ import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import * as Cli from "../src/Cli.ts"
 import * as ControlBridge from "../src/cli/ControlBridge.ts"
+import * as Presentation from "../src/cli/Presentation.ts"
 import * as Auth from "../src/internal/backend/Auth.ts"
 import * as Catalog from "../src/internal/backend/Catalog.ts"
 import { Client } from "../src/internal/backend/Client.ts"
@@ -134,7 +135,7 @@ describe("@smthrs/cli Wave-9O Margin Builder (Backend Client/Session/Auth, Obser
 
   it(
     "covers backend Auth openObserve invalid ticket/502/409, NodeWorkspaceObservation, ControlBridge.host banner & Cli doctor/migrate Parked",
-    async () => {
+    async ({ signal }) => {
       await withTempDir("wave9o-2-", async (tmp) => {
         const validTok = "smthrs_" + "b".repeat(40)
         let handoffMode: "bad-ticket" | "slow-good" = "bad-ticket"
@@ -248,7 +249,7 @@ describe("@smthrs/cli Wave-9O Margin Builder (Backend Client/Session/Auth, Obser
             }).pipe(Effect.scoped)
           )
 
-          // 3. ControlBridge.host non-silent banner & approval token (lines 588-591!)
+          // 3. The local host reports readiness to this invocation only.
           const proj = join(tmp, "proj")
           mkdirSync(join(proj, ".smithers"), { recursive: true })
           await Effect.runPromise(
@@ -264,32 +265,38 @@ describe("@smthrs/cli Wave-9O Margin Builder (Backend Client/Session/Auth, Obser
             XDG_DATA_HOME: join(tmp, "data"),
             PATH: process.env.PATH
           }
-          const hostAc = new AbortController()
-          const hostChunks: Array<string> = []
-          const origStderrWrite = process.stderr.write.bind(process.stderr)
-          process.stderr.write = ((chunk: unknown) => {
-            const text = String(chunk)
-            hostChunks.push(text)
-            if (text.includes("approval token")) hostAc.abort()
-            return true
-          }) as typeof process.stderr.write
-          const fallbackTimer = setTimeout(() => hostAc.abort(), 2_000)
-          try {
-            await ControlBridge.host(
-              { host: "127.0.0.1", port: 0, listen: true, credential: undefined },
-              { root: proj, quiet: false },
-              {
-                environment: envCli,
-                signal: hostAc.signal,
-                presentation: { audience: "human", progress: "plain", interactive: false, color: false } as never,
-                evaluator: Layer.succeed(Evaluator.Evaluator, {} as never)
+          // Startup may take longer than two seconds on a cold runner. Stop on the
+          // real ready message or Vitest cancellation, without retaining the credential.
+          const ready = new AbortController()
+          let listening = false
+          const serving = Presentation.scope(
+            { command: "serve", globals: { audience: "human" } },
+            {
+              environment: envCli,
+              stderr: {
+                isTTY: false,
+                columns: 80,
+                write(text) {
+                  if (text.includes("smthrs serve listening on ")) listening = true
+                  // The banner also says "approval token required". Wait for the separate notice.
+                  if (/^  approval token  \S/.test(text)) ready.abort(new Error("Host ready"))
+                }
               }
-            ).catch(() => {})
-          } finally {
-            clearTimeout(fallbackTimer)
-            process.stderr.write = origStderrWrite
-          }
-          expect(hostChunks.join("")).toContain("approval token")
+            },
+            () =>
+              ControlBridge.host(
+                { host: "127.0.0.1", port: 0, listen: true, credential: undefined },
+                { root: proj, quiet: false },
+                {
+                  environment: envCli,
+                  signal: AbortSignal.any([signal, ready.signal]),
+                  evaluator: ScriptedJudge.layer
+                }
+              )
+          )
+          await expect(serving).rejects.toMatchObject({ code: "interrupted", fault: "user" })
+          expect(listening).toBe(true)
+          expect(ready.signal.aborted).toBe(true)
 
           // 4. Cli.ts doctor failing -> exit(1) (line 312)
           const brokenProj = join(tmp, "broken-doc")
