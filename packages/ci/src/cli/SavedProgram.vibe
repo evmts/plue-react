@@ -233,6 +233,8 @@ effect function inspect(base: string, id: string) {
       ? "Strict replay requires Linux namespaces. Run on a supported Linux host."
       : lines.some((line) => line.includes("SMITHERS_CI_ALLOW_UNCONFINED"))
       ? "Local confinement unavailable. Use a supported Linux host, or explicitly opt in only for a trusted repository."
+      : state === "failed" && lines.some((line) => line.startsWith("smithers-ci: the replay stopped before the disk filled:"))
+      ? "Replay stopped to preserve disk space. Free space on the temporary volume and start a new benchmark."
       : state === "stale" ? conflict : state === "failed" ? "Replay failed. Inspect the private progress log." : null
   }
 }

@@ -63,7 +63,25 @@ const fixture = () => {
     expect(result.code, result.stderr).toBe(0)
     return JSON.parse(result.stdout)
   }
-  return { home, root, env, state, base, run }
+  // Keep the real CLI checks at both boundaries, but wait for the worker's
+  // atomic receipt between them. Starting a new CLI on every tick can starve
+  // the worker, especially when several replay suites share a runner.
+  const settled = async (id: string, attempt: number, budgetMs: number) => {
+    const first = await run("status", id)
+    expect(first.attempt).toBe(attempt)
+    const done = join(base, id, String(attempt), "done.json")
+    if (first.code !== null) {
+      expect(existsSync(done)).toBe(true)
+      return first
+    }
+    const deadline = performance.now() + budgetMs
+    while (!existsSync(done) && performance.now() < deadline) await wait(100)
+    const last = await run("status", id)
+    expect(last.attempt).toBe(attempt)
+    expect(existsSync(done), JSON.stringify(last)).toBe(true)
+    return last
+  }
+  return { home, root, env, state, base, run, settled }
 }
 
 describe("private saved benchmarks", () => {
@@ -166,16 +184,12 @@ describe("private saved benchmarks", () => {
   it.runIf(process.platform === "darwin")(
     "keeps a controller's strict isolation requirement across the worker boundary",
     async () => {
-      const { root, env, run } = fixture()
+      const { root, env, settled } = fixture()
       const strict = { ...env, SMITHERS_CI_REQUIRE_JAIL: "1" }
       const worker = await spawn(bin, ["bench", "--background", "--commits", "1", "--json"], root, strict)
       expect(worker.code, worker.stderr).toBe(0)
       const { id } = JSON.parse(worker.stdout)
-      let status = await run("status", id)
-      for (let n = 0; n < 120 && status.code === null; n++) {
-        await wait(250)
-        status = await run("status", id)
-      }
+      const status = await settled(id, 1, 30_000)
       expect(status).toMatchObject({ code: 4, completedPairs: 0, state: "failed" })
       expect(status.reason).toContain("Strict replay requires Linux")
       expect((await spawn(bin, ["resume", id], root, env)).code).toBe(2)
@@ -183,7 +197,7 @@ describe("private saved benchmarks", () => {
     90000
   )
   it("stops idempotently, rejects a changed plan and resumes from an unchanged revision", async () => {
-    const { root, env, base, run } = fixture()
+    const { root, env, base, run, settled } = fixture()
     const warmup = git(root, "rev-parse", "HEAD").trim()
     commit(root, "measured revision", { "measured.txt": "included" })
     const before = snapshot(root)
@@ -198,11 +212,7 @@ describe("private saved benchmarks", () => {
     expect((await spawn(bin, ["resume", id], root, { ...env, SMITHERS_CI_ALLOW_UNCONFINED: "" })).code).toBe(2)
     expect(await run("resume", id)).toMatchObject({ attempt: 2, commits: 1 })
     expect((await spawn(bin, ["resume", id], root, env)).code).toBe(2)
-    let status = await run("status", id)
-    for (let n = 0; n < 240 && status.code === null; n++) {
-      await wait(500)
-      status = await run("status", id)
-    }
+    const status = await settled(id, 2, 120_000)
     expect(status).toMatchObject({ state: "complete", code: 0, completedPairs: 1 })
     expect(await run("report", "list")).toMatchObject([{ id, state: "complete", attempt: 2 }])
     const report = await run("report", id)

@@ -151,6 +151,28 @@ describe("saved benchmark handoff", () => {
     expect(await deliver()).toBe(2)
   })
 
+  it("reports a disk stop only on a failed replay without copying the private path", async () => {
+    const { start, run } = journal()
+    const { folder, id, save } = await start()
+    const log = join(folder, "progress")
+    const line =
+      "smithers-ci: the replay stopped before the disk filled: the disk that holds /private/work has 3.8 GB free"
+    writeFileSync(log, line + "\n")
+    expect(JSON.parse((await run(["status", id, "--json"])).out).reason).toBeNull()
+    save("done.json", { state: "failed", code: 4, at: Date.now() })
+    const status = await run(["status", id, "--json"])
+    expect(JSON.parse(status.out)).toMatchObject({
+      state: "failed",
+      code: 4,
+      reason: expect.stringContaining("disk space")
+    })
+    const list = await run(["report", "list"])
+    expect(list.out).toContain("disk space")
+    expect(status.out + list.out).not.toContain("/private/work")
+    writeFileSync(log, "other output: " + line)
+    expect((await run(["status", id])).out).toContain("Inspect the private progress log")
+  })
+
   it("honors strict isolation, diagnoses unavailable confinement and rejects a stale handoff", async () => {
     const { start, run, root } = journal({ SMITHERS_CI_REQUIRE_JAIL: "1", SMITHERS_CI_ALLOW_UNCONFINED: "1" })
     const strict = await start()

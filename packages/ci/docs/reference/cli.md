@@ -498,6 +498,9 @@ below follows `smithers-ci`.
 2. Check `status ID` for elapsed time, progress and completed pairs. An
    unknown health state means the worker missed its heartbeat. Wait and
    check again before starting another benchmark.
+   If a saved replay stops to preserve disk space, free space on the
+   temporary volume before starting a new benchmark. Replay reserves the
+   larger of 5 GB or 2% of that volume. Allow extra room for the work itself.
 3. Use `report ID` for a completed comparison, or `report list` to find IDs
    in this checkout. Reports describe the saved revision. Compare its hash
    with your current checkout before drawing conclusions. A mismatch keeps
