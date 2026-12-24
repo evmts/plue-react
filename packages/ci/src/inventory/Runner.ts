@@ -13,9 +13,15 @@
  * `RUNNER_TEMP` when a job starts, writes the shared functions there for the
  * steps after it, and reclaims abandoned state on a shared machine. A job
  * that is told its own temporary directory (`Inventory.jobTemporaryVariable`),
- * as a job on a machine of its own is, keeps its state there: no other job's
- * state is beside it, and it is gone when the job ends, so the job's next
- * run starts with none.
+ * as a job on a machine of its own is, keeps its state there, under
+ * `smithers-ci-runner`: no other job's state is beside it, and it is gone when
+ * the job ends, so the job's next run starts with none.
+ *
+ * This text runs around every step, and on a step that is watched each program
+ * it starts costs far more than the shell work it does. So it starts a program
+ * only for what a shell cannot do itself, and a step that hands nothing to
+ * later steps leaves no file: there is then nothing to keep for the step and
+ * nothing to put back before the ones after it.
  *
  * A job's first step does not name its job: its text is the same for two
  * jobs that start alike, so it can run once for both. What it leaves is kept
@@ -183,15 +189,29 @@ export interface StepFacts {
 
 /**
  * The runner text of a step with the mark of its job's first step, or why
- * its expressions cannot be finished in a shell. `alone` is the text of a
- * first step that turns out to be the only step of its job: nothing reads
- * what it leaves, so it leaves nothing and looks at no state but its own.
+ * its expressions cannot be finished in a shell.
+ *
+ * - `alone`: the text of a first step that turns out to be the only step of
+ *   its job. Nothing reads what it leaves, so it leaves nothing and looks at
+ *   no state but its own.
+ * - `told`: the text of a step whose outcome a later step reads. It leaves
+ *   `success` or `skipped` for that step, and `text` leaves neither. Both are
+ *   the same for a first step that is given no job: it may run once for
+ *   several jobs, so it always leaves its outcome.
+ * - `outcomes`: the keys of the steps whose outcome this step's expressions
+ *   read. Each of those takes its `told` text.
  *
  * @category models
  * @since 0.1.0
  */
 export type Written =
-  | { readonly text: string; readonly mark: string; readonly alone: string }
+  | {
+    readonly text: string
+    readonly mark: string
+    readonly alone: string
+    readonly told: string
+    readonly outcomes: ReadonlyArray<string>
+  }
   | { readonly problem: string }
 
 /** Ends a compilation that cannot go on. Caught where it started. */
@@ -236,6 +256,19 @@ const eventText = (event: string): string =>
     .replaceAll(JSON.stringify(commitMark).slice(1, -1), `'"$__sha"'`)
     .replaceAll(JSON.stringify(parentMark).slice(1, -1), `'"$__parent"'`)
 
+/** The files a runner gives a step, by the end of their names. Each starts empty but the last, which starts as `{}`. */
+const stepFiles: ReadonlyArray<string> = [
+  "output",
+  "env",
+  "path",
+  "summary",
+  "state",
+  "artifacts",
+  "artifacts-list"
+]
+
+const letters = "abcdefghijklmnopqrstuvwxyz"
+
 /**
  * The functions every step of a job shares. A value is held as text with a
  * tag: `s` for text, `t` for true, `f` for false or null, and `n` followed by the
@@ -245,8 +278,15 @@ const library = (job: JobFacts): string =>
   [
     `__ci_fail() { echo "smithers-ci: $1" >&2; exit 1; }`,
     // GitHub compares text without case. Here the letters a to z are folded. Text with other letters that is not
-    // equal as written may still be equal on GitHub, which this cannot tell: the step stops and says so.
-    `__ci_upper() { __u=$(printf '%sx' "$1" | LC_ALL=C tr 'a-z' 'A-Z'); __u=\${__u%X}; }`,
+    // equal as written may still be equal on GitHub, which this cannot tell: the step stops and says so. The shell
+    // folds a name or a word itself. Bash 3.2, which macOS has, lacks `^^` and is slow on long text, so that goes
+    // to tr.
+    `__ci_upper() {`,
+    `  __u=$1`,
+    `  case $1 in *[${letters}]*) ;; *) return 0;; esac`,
+    `  if [ \${#1} -gt 1000 ]; then __u=$(printf '%sx' "$1" | LC_ALL=C tr 'a-z' 'A-Z'); __u=\${__u%X}; return 0; fi`,
+    `  ${[...letters].map((letter) => `__u=\${__u//${letter}/${letter.toUpperCase()}}`).join("; ")}`,
+    `}`,
     `__ci_plain() {`,
     `  [ -z "$(printf %s "$1" | LC_ALL=C tr -d '\\000-\\177')" ] ||`,
     `    __ci_fail "text with letters beyond a to z is compared without case, which only GitHub decides"`,
@@ -313,15 +353,15 @@ const library = (job: JobFacts): string =>
     `    done) || __ci_fail "could not list or hash the files"`,
     `  __ci_finish_hash`,
     `}`,
-    // The variables a runner gives every step.
+    // The variables a runner gives every step. The job's first step makes the two directories, so a later one makes
+    // them only after a step removed one. RUNNER_OS and RUNNER_ARCH are set by the lines before these functions,
+    // which the first step writes with them.
     `__ci_start() {`,
-    `  mkdir -p -- "$__state/temp" "$__state/tool-cache" "$__state/steps" || exit 1`,
+    `  [ -d "$__state/temp" ] && [ -d "$__state/tool-cache" ] || mkdir -p -- "$__state/temp" "$__state/tool-cache" || exit 1`,
     // The job's name is given by the line after this, to the step that is told its job. What the machine holds
     // under that name is not the workflow's.
     // The planner needs the workspace exporter, but its host path is private to Smithers.
-    `  unset GITHUB_JOB __limit ${stateVariable} SMITHERS_WORKSPACE_JJ_EXPORT_BINARY`,
-    `  case $(uname -m) in arm64|aarch64) RUNNER_ARCH=ARM64;; x86_64|amd64) RUNNER_ARCH=X64;; *) RUNNER_ARCH=$(uname -m);; esac`,
-    `  case $(uname -s) in Linux) RUNNER_OS=Linux;; Darwin) RUNNER_OS=macOS;; *) RUNNER_OS=Windows;; esac`,
+    `  unset GITHUB_JOB __limit __outcome __own ${stateVariable} SMITHERS_WORKSPACE_JJ_EXPORT_BINARY`,
     `  export RUNNER_OS RUNNER_ARCH GITHUB_WORKSPACE="$__root" RUNNER_TEMP="$__state/temp" RUNNER_TOOL_CACHE="$__state/tool-cache"`,
     // A workflow may set CI itself. Every other runner variable is the runner's to set.
     `  export CI="\${CI-true}"${
@@ -367,9 +407,10 @@ const library = (job: JobFacts): string =>
     // What the steps before this one wrote to GITHUB_ENV and GITHUB_PATH, step by step in the order they ran. A
     // step's own variables, and the runner's, stay. Each step keeps what it wrote in a place of its own, named
     // after it, and a step asks only the places of the steps before it: it lists no directory, so what a later
-    // step left there on an earlier run is nothing it reads.
+    // step left there on an earlier run is nothing it reads. A step that wrote nothing has no place.
     `__ci_load() {`,
     `  for __k in $__before; do`,
+    `    [ -d "$__state/steps/$__k" ] || continue`,
     `    if [ -f "$__state/steps/$__k/vars" ]; then`,
     `      while IFS= read -r __n; do`,
     `        case " $1 " in *" $__n "*) continue;; esac`,
@@ -394,8 +435,18 @@ const library = (job: JobFacts): string =>
     `}`,
     // A step starts with nothing in its own place: what it left on an earlier run is gone before it runs or is
     // skipped. Steps split from one step share a place, and each keeps what the ones before it wrote there.
-    `__ci_fresh() { [ -n "\${__smithers_ci_part-}" ] || rm -rf -- "$__state/steps/$1" || exit 1; }`,
-    `__ci_outcome() { mkdir -p -- "$__state/steps/$1" && printf %s "$2" > "$__state/steps/$1/outcome" || exit 1; }`,
+    `__ci_fresh() {`,
+    `  [ -z "\${__smithers_ci_part-}" ] || return 0`,
+    `  [ -e "$__state/steps/$1" ] || [ -L "$__state/steps/$1" ] || return 0`,
+    `  rm -rf -- "$__state/steps/$1" || exit 1`,
+    `}`,
+    // The place is made with the first value the step leaves in it.
+    `__ci_place() { [ -d "$__state/steps/$1" ] || mkdir -p -- "$__state/steps/$1" || exit 1; }`,
+    `__ci_outcome() {`,
+    `  [ -n "\${__outcome-}" ] || return 0`,
+    `  __ci_place "$1"`,
+    `  printf %s "$2" > "$__state/steps/$1/outcome" || exit 1`,
+    `}`,
     // A directory decided while the job runs: one of the repository, as a step's `working-directory` is.
     `__ci_enter() {`,
     `  __to=$1`,
@@ -454,6 +505,7 @@ const library = (job: JobFacts): string =>
     `__ci_output() {`,
     `  __ci_upper "$2"`,
     `  case $__u in ''|*[!A-Z0-9_-]*) return 0;; esac`,
+    `  __ci_place "$1"`,
     `  printf %s "$3" > "$__state/steps/$1/out.$__u" || exit 1`,
     `}`,
     `__ci_env() {`,
@@ -461,6 +513,7 @@ const library = (job: JobFacts): string =>
     `    NODE_OPTIONS) __ci_fail "a step may not set NODE_OPTIONS for later steps: GitHub refuses it";;`,
     `    ''|[!A-Za-z_]*|*[!A-Za-z0-9_]*) __ci_fail "a step set a variable for later steps under a name a shell cannot hold";;`,
     `  esac`,
+    `  __ci_place "$__key"`,
     `  printf %s "$2" > "$__state/steps/$__key/env.$1" && printf '%s\\n' "$1" >> "$__state/steps/$__key/vars" || exit 1`,
     `}`,
     // Runs the step's script and stops it at its limit, as a runner stops a step at its `timeout-minutes`. The
@@ -478,13 +531,15 @@ const library = (job: JobFacts): string =>
     `}`,
     `__ci_limited() {`,
     `  __late="$__files.late"; __signal=; __end=; __wake=`,
+    // A run of the step that was ended from outside can have left either file. The mark would stop this run.
+    `  __ci_gone "$__late" && __ci_gone "$__files.wake" || __ci_fail "could not remove what an earlier run of this step left"`,
     // On macOS a sandboxed job can finish before its timer yet still wait the full
     // limit for the timer's sleep to exit. Use a cancellable Bash read there.
     // Unlink the pipe before starting the step and never pass its descriptor on.
     `  case "$OSTYPE" in darwin*)`,
-    `    if [ "$__limit" -le 2147483647 ] && mkfifo "$__files/wake" 2>/dev/null; then`,
-    `      exec 8<>"$__files/wake" || exit 1`,
-    `      rm -f -- "$__files/wake" || exit 1`,
+    `    if [ "$__limit" -le 2147483647 ] && mkfifo "$__files.wake" 2>/dev/null; then`,
+    `      exec 8<>"$__files.wake" || exit 1`,
+    `      rm -f -- "$__files.wake" || exit 1`,
     `      __wake=1`,
     `    fi;;`,
     `  esac`,
@@ -524,17 +579,31 @@ const library = (job: JobFacts): string =>
     `    __status=143`,
     `  fi`,
     `}`,
+    // Makes the files a runner gives a step. A step that runs whole has them under the same names each time, made
+    // of its place in the job, and first removes what a run of it that failed left there. The steps split from one
+    // step share its place and may run at once, so each has a directory of its own.
+    `__ci_files() {`,
+    `  __dir=; __files=$__state/step.$__nth`,
+    `  if [ -n "\${__smithers_ci_part-}" ]; then`,
+    `    __dir=$(mktemp -d "$__state/step.XXXXXX") || exit 1`,
+    `    __files=$__dir/step`,
+    `  else`,
+    `    for __f in ${stepFiles.join(" ")}; do`,
+    `      __ci_gone "$__files.$__f" || __ci_fail "could not remove $__files.$__f"`,
+    `    done`,
+    `  fi`,
+    // A step declares artifacts in one of them and reads the job's artifacts from another. Nothing is uploaded
+    // here, so the job has none.
+    `  ${stepFiles.slice(0, -1).map((name) => `: > "$__files.${name}"`).join(" && ")} &&`,
+    `    printf '{}' > "$__files.artifacts-list" || exit 1`,
+    `}`,
     `__ci_run() {`,
     `  __key=$1; __script=$2; shift 2`,
     `  __ci_fresh "$__key"`,
-    `  __files=$(mktemp -d "$__state/step.XXXXXX") || exit 1`,
-    `  : > "$__files/output"; : > "$__files/env"; : > "$__files/path"; : > "$__files/summary"; : > "$__files/state"`,
-    `  export GITHUB_OUTPUT="$__files/output" GITHUB_ENV="$__files/env" GITHUB_PATH="$__files/path"`,
-    `  export GITHUB_STEP_SUMMARY="$__files/summary" GITHUB_STATE="$__files/state"`,
-    // The files a step declares artifacts in and reads the job's artifacts from. Nothing is uploaded here, so
-    // the job has none.
-    `  : > "$__files/artifacts"; printf '{}' > "$__files/artifacts-list"`,
-    `  export GITHUB_ARTIFACTS="$__files/artifacts" GITHUB_ARTIFACTS_LIST="$__files/artifacts-list"`,
+    `  __ci_files`,
+    `  export GITHUB_OUTPUT="$__files.output" GITHUB_ENV="$__files.env" GITHUB_PATH="$__files.path"`,
+    `  export GITHUB_STEP_SUMMARY="$__files.summary" GITHUB_STATE="$__files.state"`,
+    `  export GITHUB_ARTIFACTS="$__files.artifacts" GITHUB_ARTIFACTS_LIST="$__files.artifacts-list"`,
     // A shell reports a program a signal ended with a line that holds the words it started it with. This shell
     // writes that line where nobody reads it: the script's error output is its own, and GitHub's runner, which
     // starts the script itself, writes no such line.
@@ -544,18 +613,22 @@ const library = (job: JobFacts): string =>
     // A step a replay may leave out leaves nothing for later steps. One that tried is stopped: without it the
     // steps after it would run on other values.
     `  if [ -n "\${__apart-}" ]; then`,
-    `    [ ! -s "$__files/output" ] && [ ! -s "$__files/env" ] && [ ! -s "$__files/path" ] ||`,
+    `    [ ! -s "$__files.output" ] && [ ! -s "$__files.env" ] && [ ! -s "$__files.path" ] ||`,
     `      __ci_fail "a step that only installs packages wrote a value for later steps, which a replay that leaves the step out cannot give them"`,
     `    exit 0`,
     `  fi`,
-    `  mkdir -p -- "$__state/steps/$__key" || exit 1`,
-    `  __ci_each "$__files/output" __ci_output "$__key"`,
-    `  __ci_each "$__files/env" __ci_env`,
+    `  __ci_each "$__files.output" __ci_output "$__key"`,
+    `  __ci_each "$__files.env" __ci_env`,
     `  while IFS= read -r __p || [ -n "$__p" ]; do`,
-    `    [ -z "$__p" ] || printf '%s\\n' "$__p" >> "$__state/steps/$__key/path" || exit 1`,
-    `  done < "$__files/path"`,
+    `    [ -n "$__p" ] || continue`,
+    `    __ci_place "$__key"`,
+    `    printf '%s\\n' "$__p" >> "$__state/steps/$__key/path" || exit 1`,
+    `  done < "$__files.path"`,
     `  __ci_outcome "$__key" success`,
-    `  rm -rf -- "$__files"`,
+    // The state of a job's only step goes as a whole when this shell ends, these files with it.
+    `  if [ -n "\${__own-}" ]; then exit 0; fi`,
+    `  if [ -n "$__dir" ]; then rm -rf -- "$__dir"`,
+    `  else rm -rf -- ${stepFiles.map((name) => `"$__files.${name}"`).join(" ")}; fi`,
     `  exit 0`,
     `}`
   ].join("\n")
@@ -616,7 +689,7 @@ const shellNames: ReadonlyMap<string, string> = new Map([
  * runtime value with one of these and the runner text knows where it is.
  *
  * - `output:STEP/NAME`: what a step wrote to `GITHUB_OUTPUT`, both in upper case.
- * - `outcome:STEP`: `success` or `skipped`.
+ * - `outcome:STEP`: `success` or `skipped`, left by a step that has its `Written.told` text.
  * - `env:{"name","held"}`: a variable a step may have set through `GITHUB_ENV`, and its value when none did.
  * - `process:NAME`: a variable of the job or the workflow, as the step finds it once `GITHUB_ENV` is loaded.
  * - `kept:NAME`: a value an earlier step of the job worked out and kept (`StepFacts.keeps`).
@@ -648,6 +721,7 @@ export const variableKinds: ReadonlyArray<string> = [
 interface Emitter {
   readonly lines: Array<string>
   readonly eventInputs: Set<string>
+  readonly outcomes: Set<string>
   readonly variants: ReadonlyArray<Readonly<Record<string, string>>>
   readonly matrixKeys: ReadonlyArray<string>
   readonly typedVariants?: JobFacts["typedVariants"]
@@ -655,6 +729,7 @@ interface Emitter {
 }
 
 const matrixPrefix = "matrix:"
+const outcomePrefix = "outcome:"
 
 /** The expression tree is immutable. Repeated tests of a subtree share its analysis. */
 const byNode = <A>(analyze: (node: Residual) => A): (node: Residual) => A => {
@@ -840,6 +915,7 @@ const compileInShell = (node: Residual, emitter: Emitter): number => {
     const { id, name } = node.variable
     const event = id.startsWith("process:") && name.startsWith("github.") ? id.slice("process:".length) : undefined
     if (event !== undefined) emitter.eventInputs.add(event)
+    if (id.startsWith(outcomePrefix)) emitter.outcomes.add(id.slice(outcomePrefix.length))
     const load = event !== undefined && hostedEventInputs.has(event)
       ? `__v=$__${event}; __t=s`
       : loadOf(node.variable)
@@ -940,14 +1016,17 @@ export const write = (job: JobFacts, step: StepFacts, command: string): Written 
   const emitter: Emitter = {
     lines: [],
     eventInputs: new Set(),
+    outcomes: new Set(),
     count: 0,
     matrixKeys: job.matrixKeys,
     variants: job.variants ?? [],
     typedVariants: job.typedVariants
   }
-  // Each matrix value under its key, with its length, so two variants never share a state whatever they hold.
+  // Each matrix value under its key. The mark that parts two values is written otherwise inside one, so two variants
+  // never share a state whatever they hold. A value's length would part them too, but it depends on the locale, and
+  // a step that sets its own would then look for the job's state under another name.
   const variant = job.matrixKeys.map((key) =>
-    `__m='\${{ matrix.${key} }}'; __variant="$__variant|${key}=\${#__m}:$__m"`
+    `__m='\${{ matrix.${key} }}'; __m=\${__m//%/%25}; __variant="$__variant|${key}=\${__m//|/%7C}"`
   )
   /** The shell words that give a value made of pieces. */
   const words = (parts: ReadonlyArray<Part>): string =>
@@ -1017,11 +1096,27 @@ export const write = (job: JobFacts, step: StepFacts, command: string): Written 
   ])
   const mark = step.after ??
     `${fnv1a32(work).toString(36)}-${fnv1a32(`${work}\n`).toString(36)}`
-  /** The lines that name a directory of the state after the repository's place and `name`, shell words. */
+  // Gives a state its name: FNV-1a over 64 bits, which the shell works out without starting a program. An ASCII
+  // character has one number in every locale and every Bash. Any other has a number that depends on both, and a
+  // step may set its own locale: text that holds one goes to cksum, which reads bytes.
+  const naming = [
+    `__ci_name() {`,
+    `  __h=-3750763034362895579`,
+    `  for ((__i = 0; __i < \${#1}; __i += 1)); do`,
+    `    printf -v __c %d "'\${1:__i:1}"`,
+    `    if [ "$__c" -lt 1 ] || [ "$__c" -gt 127 ]; then`,
+    `      __sum=$(printf %s "$1" | cksum)`,
+    `      case \${__sum// /} in ''|*[!0-9]*) ${fail("cksum gave no checksum to name the job's state with")};; esac`,
+    `      __name=\${__sum%% *}-\${__sum##* }; return 0`,
+    `    fi`,
+    `    __h=$(( (__h ^ __c) * 1099511628211 ))`,
+    `  done`,
+    `  printf -v __name %x "$__h"`,
+    `}`
+  ]
+  /** The line that names a directory of the state after the repository's place and `name`, shell words. */
   const named = (target: string, name: string): ReadonlyArray<string> => [
-    `__sum=$(printf %s "$__place|$__invocation|"${name}"$__variant" | cksum)`,
-    `case \${__sum// /} in ''|*[!0-9]*) ${fail("cksum gave no checksum to name the job's state with")};; esac`,
-    `${target}=$__base/\${__sum%% *}-\${__sum##* }`
+    `__ci_name "$__place|$__invocation|"${name}"$__variant"; ${target}=$__base/$__name`
   ]
   // The state a first step leaves for the jobs that start with it. Where jobs run at once in one checkout, as in
   // a baseline, `Inventory.script` names the job and each keeps its own.
@@ -1039,13 +1134,25 @@ export const write = (job: JobFacts, step: StepFacts, command: string): Written 
   ]
   /** A state of this run alone, removed as the step ends. */
   const own = [`__state=$(mktemp -d "$__base/only.XXXXXX") || exit 1`, `trap '__ci_gone "$__state"' EXIT`]
-  /** The lines that say where the state's checkout is and write the functions every step of the job reads. */
+  /**
+   * The lines that say where the state's checkout is, when it shares its directory with others, and write what every
+   * step of the job reads: the runner's system, asked for once, and the functions.
+   */
   const library_ = [
-    `printf %s "$__place" > "$__state/root.$$" && mv -f -- "$__state/root.$$" "$__state/root" || exit 1`,
-    `printf '%s\\n' ${quote(shared)} > "$__state/lib.sh" || exit 1`
+    `if [ -n "$__place" ]; then`,
+    `  printf %s "$__place" > "$__state/root.$$" && mv -f -- "$__state/root.$$" "$__state/root" || exit 1`,
+    `fi`,
+    `__os=$(uname -sm); __arch=\${__os##* }; __os=\${__os%% *}`,
+    `case $__arch in arm64|aarch64) __arch=ARM64;; x86_64|amd64) __arch=X64;; esac`,
+    `case $__os in Linux) ;; Darwin) __os=macOS;; *) __os=Windows;; esac`,
+    `printf 'RUNNER_OS=%q RUNNER_ARCH=%q\\n%s\\n' "$__os" "$__arch" ${quote(shared)} > "$__state/lib.sh" || exit 1`
   ]
-  const textOf = (alone: boolean): string =>
-    [
+  const textOf = (kind: "text" | "alone" | "told"): string => {
+    const alone = kind === "alone"
+    /** True for a step whose state is of this run alone and goes with it: there is nothing to tidy up. */
+    const owned = alone && step.after === undefined && !step.apart
+    const outcome = kind === "told" || (!alone && step.after === undefined && step.job === undefined)
+    return [
       `${runnerEntry}() {`,
       ...(job.triggers === undefined ? [] : [
         [hostedMarker, ...emitter.eventInputs].join(" "),
@@ -1081,22 +1188,26 @@ export const write = (job: JobFacts, step: StepFacts, command: string): Written 
       `      done;;`,
       `  esac`,
       `fi`,
+      // Removes a state, read-only directories and all, as a tool's own cache has them. False when it is still
+      // there. Most states have none, so the rights are changed only when something would not go.
+      `__ci_gone() {`,
+      `  [ -e "$1" ] || [ -L "$1" ] || return 0`,
+      `  rm -rf -- "$1" 2>/dev/null`,
+      `  [ -e "$1" ] || [ -L "$1" ] || return 0`,
+      `  [ -L "$1" ] || chmod -R -- u+w "$1" 2>/dev/null`,
+      `  rm -rf -- "$1" 2>/dev/null`,
+      `  [ ! -e "$1" ] && [ ! -L "$1" ]`,
+      `}`,
+      ...(owned || (step.apart && step.after === undefined) ? [] : naming),
+      `__variant=`,
+      ...variant,
       // The state is under /tmp whatever the step's own TMPDIR is, in a directory only this user can enter. Where
       // /tmp cannot be written, as inside a step held to its inputs, it is under the TMPDIR that step is given.
       // On a machine Smithers build made for the job, it is under that machine's temporary directory: a state
       // left under /tmp would be there when the job next runs, and a step that removes a directory another run
       // left has read something nobody can name, so its result would never be stored. The step's own script is
       // not told the variable.
-      // Removes a state, read-only directories and all, as a tool's own cache has them. False when it is still
-      // there.
-      `__ci_gone() {`,
-      `  [ -e "$1" ] || [ -L "$1" ] || return 0`,
-      `  [ -L "$1" ] || chmod -R -- u+w "$1" 2>/dev/null`,
-      `  rm -rf -- "$1" 2>/dev/null`,
-      `  [ ! -e "$1" ] && [ ! -L "$1" ]`,
-      `}`,
-      `__variant=`,
-      ...variant,
+      //
       // A state is named after the repository's place and holds it, so two checkouts that share /tmp keep
       // theirs apart and a checkout that is gone has its state removed. In the job's own directory there is no
       // other checkout: the name and the state hold no path, so a record of what a step read there answers in
@@ -1105,16 +1216,23 @@ export const write = (job: JobFacts, step: StepFacts, command: string): Written 
       // refuses a socket path longer than 107 bytes.
       `__base=/tmp; __place=$__root`,
       `if [ -n "\${${jobTemporaryVariable}-}" ] && [ -w "$${jobTemporaryVariable}" ]; then __place=; [ /tmp -ef "$${jobTemporaryVariable}" ] || __base=$${jobTemporaryVariable}; fi`,
-      // Private machines already isolate each invocation. On a shared machine, use the workflow run and
-      // attempt, or the local invoking process when the workflow host supplies neither.
+      `unset ${jobTemporaryVariable}`,
+      // Private machines already isolate each invocation, and hold the job's user alone. On a shared machine, use
+      // the workflow run and attempt, or the local invoking process when the workflow host supplies neither, and a
+      // directory named after the user.
       `__invocation=; __owner=$PPID`,
       `if [ -n "$__place" ]; then`,
       `  __id=GITHUB_RUN_''ID; __attempt=GITHUB_RUN_''ATTEMPT; __invocation=\${!__id:-$PPID}.\${!__attempt-}`,
       `  [ -z "\${!__id-}" ] || __owner="workflow $PPID"`,
+      `  [ -w "$__base" ] || __base=\${TMPDIR:-/tmp}`,
+      `  __base=$__base/smithers-ci-runner-$(id -u)`,
+      `else`,
+      `  __base=$__base/smithers-ci-runner`,
       `fi`,
-      `unset ${jobTemporaryVariable}; [ -w "$__base" ] || __base=\${TMPDIR:-/tmp}`,
-      `__base=$__base/smithers-ci-runner-$(id -u)`,
-      `mkdir -m 700 -- "$__base" 2>/dev/null; [ ! -L "$__base" ] && [ -d "$__base" ] && [ -O "$__base" ] && case $(ls -ld -- "$__base" 2>/dev/null) in drwx------*) ;; *) false;; esac || ${
+      `[ -d "$__base" ] || mkdir -m 700 -- "$__base" 2>/dev/null`,
+      // Anyone can make a directory in a shared /tmp first, so there its rights are read too.
+      `[ ! -L "$__base" ] && [ -d "$__base" ] && [ -O "$__base" ] &&`,
+      `  { [ -z "$__place" ] || case $(ls -ld -- "$__base" 2>/dev/null) in drwx------*) ;; *) false;; esac; } || ${
         fail("$__base is not a directory of this user")
       }`,
       ...(step.apart
@@ -1144,8 +1262,9 @@ export const write = (job: JobFacts, step: StepFacts, command: string): Written 
               // of its own, which each job that starts with it copies.
               ...named("__state", step.job === undefined ? shared_ : quote(job.id)),
               // The state of a checkout that is gone, such as a replay's copy, is removed with the first step of a
-              // job. A state whose place cannot be read is being written by another step and is left alone.
-              `for __d in "$__base"/*; do`,
+              // job. A state whose place cannot be read is being written by another step and is left alone. A
+              // job's own machine has no other checkout.
+              `[ -z "$__place" ] || for __d in "$__base"/*; do`,
               `  [ ! -L "$__d" ] && [ -f "$__d/root" ] || continue`,
               `  __r=; { IFS= read -r -d '' __r < "$__d/root"; } 2>/dev/null`,
               `  [ -n "$__r" ] || continue`,
@@ -1162,7 +1281,7 @@ export const write = (job: JobFacts, step: StepFacts, command: string): Written 
               `  __ci_gone "$__d"`,
               `done`,
               `__ci_gone "$__state" || ${fail("could not remove $__state")}`,
-              `mkdir -p -- "$__state" || exit 1`,
+              `mkdir -p -- "$__state" "$__state/temp" "$__state/tool-cache" || exit 1`,
               ...(step.job === undefined ? [] : [`printf %s ${quote(mark)} > "$__state/first" || exit 1`])
             ]),
           ...library_
@@ -1194,6 +1313,11 @@ export const write = (job: JobFacts, step: StepFacts, command: string): Written 
       `fi`,
       `. "$__state/lib.sh" || exit 1`,
       `__ci_start`,
+      // The step's place among the job's steps, whether its state goes with it, and whether it leaves how it ended.
+      // `__ci_start` forgot what the machine holds under the last two names.
+      `__nth=${step.before.length}`,
+      ...(owned ? [`__own=1`] : []),
+      ...(outcome ? [`__outcome=1`] : []),
       ...(step.python === true ? python(fail) : []),
       // A runner sets CI to true. What the machine holds under that name is the person's, not the workflow's.
       ...(step.ownCi === true ? [] : [`export CI=true`]),
@@ -1210,5 +1334,12 @@ export const write = (job: JobFacts, step: StepFacts, command: string): Written 
       `__ci_run ${quote(step.key)} "$__script" ${step.start.map(quote).join(" ")}`,
       `}`
     ].join("\n")
-  return { mark, text: textOf(false), alone: textOf(true) }
+  }
+  return {
+    mark,
+    text: textOf("text"),
+    alone: textOf("alone"),
+    told: textOf("told"),
+    outcomes: [...emitter.outcomes]
+  }
 }

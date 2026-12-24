@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -134,10 +135,10 @@ const defaults: StepFacts = {
 }
 
 /**
- * A step's facts as a test gives them: `first` for the job's first step, whose mark the steps after it name, and
- * `alone` for a first step that is the only step of its job.
+ * A step's facts as a test gives them: `first` for the job's first step, whose mark the steps after it name,
+ * `alone` for a first step that is the only step of its job, and `asked` for a step whose outcome a later one reads.
  */
-type Facts = Partial<StepFacts> & { readonly first?: boolean; readonly alone?: boolean }
+type Facts = Partial<StepFacts> & { readonly first?: boolean; readonly alone?: boolean; readonly asked?: boolean }
 
 /** The mark of the first step the test last ran. */
 let mark: string | undefined
@@ -152,7 +153,7 @@ const placed: Array<string> = []
 let shared = true
 
 /** Writes the runner text of a step, composes it as `Inventory.script` does and runs it with `Inventory.shell`. */
-const run = ({ alone, first: started, ...facts }: Facts, command: string, options: Options = {}): Ran => {
+const run = ({ alone, asked, first: started, ...facts }: Facts, command: string, options: Options = {}): Ran => {
   // A step a replay may leave out has no place: it neither starts the steps nor counts as one of them.
   const apart = facts.apart === true
   const first = !apart && (started === true || alone === true)
@@ -176,7 +177,7 @@ const run = ({ alone, first: started, ...facts }: Facts, command: string, option
     placed.length = 0
   } else if (!apart) begun.add(state)
   if (!apart && !placed.includes(key)) placed.push(key)
-  const runner = alone === true ? written.alone : written.text
+  const runner = alone === true ? written.alone : asked === true ? written.told : written.text
   const composed = expand(
     script({ command, runner, ...(options.part === true ? { from: "whole" } : {}) }, options.unit),
     options.variant ?? {}
@@ -218,6 +219,11 @@ const binary = (operator: "==" | "!=" | "&&" | "||" | "<", left: Residual, right
 /** The value an expression has while the job runs, written into a step's script as `${{ }}` is. */
 const valueOf = (expression: Residual, options: Options = {}): string =>
   pass({ fills: [["${{ x }}", expression]] }, `printf '[%s]' "\${{ x }}"`, options)
+
+/** A locale of this machine whose letters are UTF-8, or `undefined` where it has none. */
+const utf8 = spawnSync("locale", ["-a"], { encoding: "utf8" }).stdout.split("\n").find((name) =>
+  /^(?:C|en_US)\.utf-?8$/i.test(name)
+)
 
 /** RUNNER_ARCH: X64 or ARM64 on this machine. */
 const machine = spawnSync("uname", ["-m"], { encoding: "utf8" }).stdout.trim()
@@ -352,12 +358,45 @@ describe("write", () => {
   // Contexts: steps.<step_id>.outcome is success or skipped; a false if: skips the step and the job goes on.
   it("skips a step whose condition is false and records each step's outcome", () => {
     pass({ key: "SET", first: true }, `echo ran > "$RUNNER_TEMP/set"`)
-    const skipped = run({ key: "SKIP", condition: output("MISSING") }, `echo ran; exit 9`)
+    const skipped = run({ key: "SKIP", condition: output("MISSING"), asked: true }, `echo ran; exit 9`)
     expect(skipped).toEqual({ status: 0, stdout: "smithers-ci: not run, its condition is false\n", stderr: "" })
     expect(valueOf(named("outcome:SET"))).toBe("[success]")
     expect(valueOf(named("outcome:SKIP"))).toBe("[skipped]")
     expect(valueOf(named("outcome:NEVER"))).toBe("[]")
     expect(pass({ condition: binary("==", named("outcome:SET"), literal("success")) }, "echo ran")).toBe("ran\n")
+  })
+
+  // A step says how it ended only to a step that asks. What asks is known once the job is read, and the text that
+  // answers has the same mark, so the steps after it find the same state.
+  it("says whose outcome a step reads, and leaves an outcome only from the text that is for one", () => {
+    const textsOf = (facts: Partial<StepFacts>) => {
+      const written = write(job(), { ...defaults, ...facts }, "true")
+      if ("problem" in written) throw new Error(written.problem)
+      return written
+    }
+    const asks = binary("==", named("outcome:ACT.SET"), literal("success"))
+    expect(textsOf({ condition: binary("&&", asks, not(named("outcome:-2"))) }).outcomes).toEqual(["ACT.SET", "-2"])
+    expect(textsOf({ fills: [["@O@", named("outcome:SET")]], condition: named("sha") }).outcomes).toEqual(["SET"])
+    expect(textsOf({ condition: output("V") }).outcomes).toEqual([])
+
+    const first = textsOf({ after: undefined })
+    expect(first.told).not.toBe(first.text)
+    for (const text of [first.text, first.told]) expect(text).toContain(`printf %s '${first.mark}' > "$__state/first"`)
+    // A first step that is told no job may run once for two jobs, one of which asks.
+    const shared = textsOf({ after: undefined, job: undefined })
+    expect(shared.told).toBe(shared.text)
+
+    pass({ key: "SET", first: true, job: "build" }, "true")
+    expect(valueOf(named("outcome:SET"))).toBe("[]")
+    pass({ key: "SET", first: true, job: "build", asked: true }, "true")
+    expect(valueOf(named("outcome:SET"))).toBe("[success]")
+    pass({ key: "LATER" }, "true")
+    expect(valueOf(named("outcome:LATER"))).toBe("[]")
+    pass({ key: "LATER", asked: true }, "true")
+    expect(valueOf(named("outcome:LATER"))).toBe("[success]")
+    // Run again with no one to ask, it takes back what it left.
+    pass({ key: "LATER" }, "true")
+    expect(valueOf(named("outcome:LATER"))).toBe("[]")
   })
 
   describe("conditions, as GitHub evaluates expressions", () => {
@@ -778,7 +817,7 @@ describe("write", () => {
     it("keeps it under /tmp whatever a step's own TMPDIR is, in a directory of this user alone", () => {
       pass({ first: true }, `echo "KEPT=yes" >> "$GITHUB_ENV"`)
       expect(pass({}, `echo "$KEPT $RUNNER_TEMP"`, { env: { TMPDIR: "/var/tmp" } })).toMatch(
-        new RegExp(`^yes ${stateRoot}/\\d+-\\d+/temp\n$`)
+        new RegExp(`^yes ${stateRoot}/[0-9a-f]+/temp\n$`)
       )
       expect(statSync(stateRoot).mode & 0o077).toBe(0)
     })
@@ -790,9 +829,9 @@ describe("write", () => {
       pass({ first: true }, `echo "KEPT=yes" >> "$GITHUB_ENV"`, { env })
       // The steps of the job find the state there, and the step's own script is not told the variable.
       expect(pass({}, `echo "$KEPT $RUNNER_TEMP \${SMTHRS_MACHINE_TMP-unset}"`, { env })).toMatch(
-        new RegExp(`^yes ${machine}/smithers-ci-runner-${process.getuid?.()}/\\d+-\\d+/temp unset\n$`)
+        new RegExp(`^yes ${machine}/smithers-ci-runner/[0-9a-f]+/temp unset\n$`)
       )
-      expect(statSync(join(machine, `smithers-ci-runner-${process.getuid?.()}`)).mode & 0o077).toBe(0)
+      expect(statSync(join(machine, "smithers-ci-runner")).mode & 0o077).toBe(0)
       // The name of the state there holds no path of the checkout: the same job in another checkout, in its own
       // directory, keeps its state under the same name. Under /tmp the two checkouts have two names.
       const other = place(1)
@@ -806,9 +845,9 @@ describe("write", () => {
       expect(tempIn(other.repo, elsewhere).slice(elsewhere.length)).toBe(tempIn(at.repo, machine).slice(machine.length))
       expect(tempIn(other.repo, undefined)).not.toBe(tempIn(at.repo, undefined))
       // The state there holds no path either, where one under /tmp holds its checkout's.
-      const rootOf = (temp: string): string => readFileSync(join(temp, "..", "root"), "utf8")
-      expect(rootOf(tempIn(at.repo, machine))).toBe("")
-      expect(rootOf(tempIn(at.repo, undefined))).toBe(at.repo)
+      const rootOf = (temp: string): string => join(temp, "..", "root")
+      expect(existsSync(rootOf(tempIn(at.repo, machine)))).toBe(false)
+      expect(readFileSync(rootOf(tempIn(at.repo, undefined)), "utf8")).toBe(at.repo)
       // A directory that cannot be written is not the job's own: the state goes under /tmp, named after the place.
       expect(tempIn(at.repo, "/proc")).toBe(tempIn(at.repo, undefined))
     })
@@ -887,16 +926,46 @@ describe("write", () => {
     })
 
     it("stops when the job's state cannot be named", () => {
-      // A `cksum` that prints nothing would name every job's state alike.
+      // The shell names a state itself. One whose name holds other letters is named by `cksum`, and a `cksum` that
+      // prints nothing would name every such state alike.
       const bin = join(at.home, "bin")
       mkdirSync(bin)
       writeFileSync(join(bin, "cksum"), "#!/bin/sh\nexit 1\n", { mode: 0o755 })
-      const ran = run({ first: true }, "echo ran", { env: { PATH: `${bin}:${process.env.PATH}` } })
-      expect(ran).toEqual({
+      const env = { PATH: `${bin}:${process.env.PATH}` }
+      expect(run({ first: true, job: "build" }, "echo ran", { env, job: job({ id: "ci.yml:é" }) })).toEqual({
         status: 1,
         stdout: "",
         stderr: "smithers-ci: cksum gave no checksum to name the job's state with\n"
       })
+      expect(pass({ first: true, job: "build" }, "echo ran", { env, job: job({ id: "ci.yml:e" }) })).toBe("ran\n")
+    })
+
+    // A step may set its own locale, which decides how many characters a letter beyond ASCII is to the shell.
+    it.skipIf(utf8 === undefined)("finds the state whatever locale each step has", () => {
+      for (const os of ["linux", "Étape"]) {
+        const under = (locale: string): Options => ({
+          job: job({ matrixKeys: ["os"] }),
+          variant: { os },
+          env: { LC_ALL: locale }
+        })
+        pass({ key: "ONE", first: true, job: "build" }, `echo "KEPT=$LC_ALL" >> "$GITHUB_ENV"`, under("C"))
+        expect(pass({ key: "TWO" }, `echo "$KEPT $LC_ALL"`, under(utf8!))).toBe(`C ${utf8}\n`)
+        pass({ key: "ONE", first: true, job: "build" }, `echo "KEPT=$LC_ALL" >> "$GITHUB_ENV"`, under(utf8!))
+        expect(pass({ key: "TWO" }, `echo "$KEPT $LC_ALL"`, under("C"))).toBe(`${utf8} C\n`)
+      }
+    })
+
+    it("refuses a link where the job's machine keeps its states, and leaves what it names alone", () => {
+      const machine = join(at.tmp, "machine")
+      const elsewhere = join(at.tmp, "elsewhere")
+      for (const made of [machine, elsewhere]) mkdirSync(made)
+      symlinkSync(elsewhere, join(machine, "smithers-ci-runner"))
+      expect(run({ first: true, job: "build" }, "echo ran", { env: { SMTHRS_MACHINE_TMP: machine } })).toEqual({
+        status: 1,
+        stdout: "",
+        stderr: `smithers-ci: ${machine}/smithers-ci-runner is not a directory of this user\n`
+      })
+      expect(readdirSync(elsewhere)).toEqual([])
     })
 
     it("keeps two variants apart whose values run together the same way", () => {
@@ -909,6 +978,8 @@ describe("write", () => {
         pass({ first: true }, `echo "$RUNNER_TEMP"`, { job: pair, variant })
       expect(temp({ a: "1", b: "2|b=3" })).not.toBe(temp({ a: "1|b=2", b: "3" }))
       expect(temp({ a: "1", b: "2|b=1:3" })).not.toBe(temp({ a: "1|b=1:2", b: "3" }))
+      // Nor may it be taken for one that holds the text that stands for the mark.
+      expect(temp({ a: "1|2", b: "3" })).not.toBe(temp({ a: "1%7C2", b: "3" }))
     })
 
     // Two first steps that start together: one reads the other's `root` before it is written. A state whose
@@ -1132,7 +1203,10 @@ describe("write", () => {
   // A failed step fails the job: its exit status is the step's, and what it wrote is not passed on.
   it("gives a failing command's exit status and records no outcome", () => {
     pass({ first: true }, "true")
-    const failed = run({ key: "FAIL" }, `echo LATE=1 >> "$GITHUB_ENV"; echo out=1 >> "$GITHUB_OUTPUT"; exit 3`)
+    const failed = run(
+      { key: "FAIL", asked: true },
+      `echo LATE=1 >> "$GITHUB_ENV"; echo out=1 >> "$GITHUB_OUTPUT"; exit 3`
+    )
     expect(failed.status).toBe(3)
     expect(valueOf(named("outcome:FAIL"))).toBe("[]")
     expect(valueOf(named("output:FAIL/OUT", true))).toBe("[]")
@@ -1290,6 +1364,177 @@ describe("write", () => {
     })
   })
 
+  // This text runs around every step of every job. Where a step is watched, each program it starts costs many times
+  // what it does alone, and each file it leaves is kept for the step and put back before the steps after it.
+  describe("what it adds to a step, on a machine made for the job", () => {
+    let own: string
+    beforeEach(() => {
+      own = join(at.tmp, "machine")
+      mkdirSync(own)
+    })
+
+    const on = (env: Readonly<Record<string, string>> = {}): Options => ({
+      env: { SMTHRS_MACHINE_TMP: own, ...runValues("c".repeat(40), 7), ...env }
+    })
+
+    it("starts a program only for what the shell cannot do itself", () => {
+      // PATH holds the programs a step may start and no other. A step that asks for another writes an error.
+      const bin = join(at.home, "bin")
+      const log = join(at.home, "log")
+      mkdirSync(bin)
+      for (const program of ["bash", "mkdir", "mktemp", "rm", "uname"]) {
+        const real = spawnSync("sh", ["-c", `command -v ${program}`], { encoding: "utf8" }).stdout.trim()
+        writeFileSync(join(bin, program), `#!/bin/sh\necho ${program} >> ${quote(log)}\nexec ${quote(real)} "$@"\n`, {
+          mode: 0o755
+        })
+      }
+      const started = (facts: Facts, command: string): string => {
+        writeFileSync(log, "")
+        pass(facts, command, on({ PATH: bin }))
+        return readFileSync(log, "utf8").trim().split("\n").join(" ")
+      }
+      // The first `bash` runs this text, and the second runs the step's own script.
+      expect(started({ key: "ONE", first: true, job: "build" }, "true")).toBe("bash mkdir mkdir uname bash rm")
+      expect(started({ key: "CHECK" }, "true")).toBe("bash bash rm")
+      const set = `echo A=1 >> "$GITHUB_ENV"; echo b=2 >> "$GITHUB_OUTPUT"`
+      expect(started({ key: "SET" }, set)).toBe("bash bash mkdir rm")
+      expect(started({ key: "READ", condition: binary("==", output("B"), literal("2")) }, "true")).toBe("bash bash rm")
+      expect(started({ alone: true, job: "build" }, "true")).toBe("bash mktemp uname mkdir bash rm")
+    })
+
+    it("leaves in the job's state what a later step reads, and nothing else", () => {
+      const left = (): ReadonlyArray<string> =>
+        readdirSync(own, { recursive: true, encoding: "utf8" })
+          .map((name) => name.split("/").slice(2).join("/"))
+          .filter((name) => name !== "")
+          .toSorted()
+      pass({ key: "ONE", first: true, job: "build" }, "true", on())
+      const start = ["first", "lib.sh", "temp", "tool-cache"]
+      expect(left()).toEqual(start)
+      // What the machine holds under the names this text uses for itself decides nothing.
+      const note = `echo note >> "$GITHUB_STEP_SUMMARY"; echo x=1 >> "$GITHUB_STATE"`
+      pass({ key: "CHECK" }, note, on({ __own: "1", __outcome: "1" }))
+      expect(left()).toEqual(start)
+      expect(pass({ key: "SKIPPED", condition: output("B") }, "true", on())).toContain("not run")
+      expect(left()).toEqual(start)
+      const set = `echo A=1 >> "$GITHUB_ENV"; echo b=2 >> "$GITHUB_OUTPUT"; echo /made >> "$GITHUB_PATH"`
+      pass({ key: "SET" }, set, on())
+      const values = ["steps/SET", "steps/SET/env.A", "steps/SET/out.B", "steps/SET/path", "steps/SET/vars"]
+      expect(left()).toEqual([...start, "steps", ...values].toSorted())
+      pass({ key: "TOLD", asked: true }, "true", on())
+      const told = ["steps/TOLD", "steps/TOLD/outcome"]
+      expect(left()).toEqual([...start, "steps", ...values, ...told].toSorted())
+      // Run again with nothing to hand on, a step takes back what it left.
+      pass({ key: "SET" }, "true", on())
+      expect(left()).toEqual([...start, "steps", ...told].toSorted())
+    })
+
+    it("gives a step its files under the same names each time it runs, and no two steps the same", () => {
+      const show = `printf '%s\\n' "$GITHUB_OUTPUT" "$GITHUB_ENV" "$GITHUB_PATH" "$GITHUB_STEP_SUMMARY" `
+        + `"$GITHUB_STATE" "$GITHUB_ARTIFACTS" "$GITHUB_ARTIFACTS_LIST"`
+      const files = (): ReadonlyArray<string> =>
+        [
+          pass({ key: "ONE", first: true, job: "build" }, show, on()),
+          pass({ key: "TWO" }, show, on()),
+          pass({ key: "THREE" }, show, on())
+        ].flatMap((text) => text.trim().split("\n"))
+      const once = files()
+      expect(new Set(once).size).toBe(21)
+      expect(files()).toEqual(once)
+    })
+
+    it.each([
+      ["values", `echo OLD=1 >> "$GITHUB_ENV"; echo old=1 >> "$GITHUB_OUTPUT"`],
+      ["links", `for f in "$GITHUB_ENV" "$GITHUB_OUTPUT"; do ln -sf "$HOME/target" "$f"; done`],
+      [
+        "directories nothing can be removed from",
+        `for f in "$GITHUB_ENV" "$GITHUB_OUTPUT"; do rm "$f"; mkdir -p "$f/in"; chmod 555 "$f"; done`
+      ]
+    ])("starts a step that runs again with empty files, where the run that failed left %s", (_name, leave) => {
+      const target = join(at.home, "target")
+      writeFileSync(target, "OLD=1\n")
+      pass({ key: "ONE", first: true, job: "build" }, "true", on())
+      expect(run({ key: "TWO" }, `${leave}; exit 3`, on()).status).toBe(3)
+      pass(
+        { key: "TWO" },
+        `for f in "$GITHUB_ENV" "$GITHUB_OUTPUT"; do test -f "$f"; test ! -L "$f"; test ! -s "$f"; done; `
+          + `echo NEW=1 >> "$GITHUB_ENV"`,
+        on()
+      )
+      expect(pass({ key: "THREE" }, `echo "$NEW [\${OLD-}]"`, on())).toBe("1 []\n")
+      expect(readFileSync(target, "utf8")).toBe("OLD=1\n")
+    })
+
+    // A user with every right removes the files all the same.
+    it.skipIf(process.getuid?.() === 0)("stops a step whose earlier files cannot be removed", () => {
+      const state = join(pass({ key: "ONE", first: true, job: "build" }, `echo "$RUNNER_TEMP"`, on()).trim(), "..")
+      expect(run({ key: "TWO" }, `echo OLD=1 >> "$GITHUB_ENV"; exit 3`, on()).status).toBe(3)
+      chmodSync(state, 0o500)
+      try {
+        const ran = run({ key: "TWO" }, "echo ran", on())
+        expect({ status: ran.status, stdout: ran.stdout }).toEqual({ status: 1, stdout: "" })
+        expect(ran.stderr).toContain("smithers-ci: could not remove ")
+      } finally {
+        chmodSync(state, 0o700)
+      }
+    })
+
+    it("does not stop a step over the mark an earlier run of it left when its limit ran out", () => {
+      pass({ key: "ONE", first: true, job: "build" }, "true", on())
+      const limited = { key: "TWO", limit: 300 }
+      const late = pass(limited, `printf %s "$GITHUB_OUTPUT"`, on()).replace(/output$/, "late")
+      writeFileSync(late, "")
+      expect(pass(limited, "echo ran", on())).toBe("ran\n")
+      expect(existsSync(late)).toBe(false)
+    })
+
+    // The splitter turns one step into several that share its key and its place, and they may run at once.
+    it("gives each of the steps split from one step files of its own, and keeps what all of them wrote", () => {
+      pass({ key: "ONE", first: true, job: "build" }, "true", on())
+      const written = write(job(), { ...defaults, key: "TEST", after: mark, before: ["ONE"] }, "")
+      if ("problem" in written) throw new Error(written.problem)
+      // Each waits for the other to start, for ten seconds at most: both have their files at the same time.
+      const part = (mine: string, other: string): string =>
+        script({
+          command: `touch "$HOME/${mine}"; n=0; until [ -e "$HOME/${other}" ]; do sleep 0.1; n=$((n + 1)); `
+            + `[ "$n" -lt 100 ]; done; echo "${mine}=$GITHUB_ENV" >> "$GITHUB_ENV"`,
+          runner: written.text,
+          from: "TEST"
+        })
+      const both = spawnSync("bash", [
+        "-c",
+        `bash -e -c "$1" & a=$!; bash -e -c "$2" & b=$!; wait "$a"; one=$?; wait "$b" && exit "$one"`,
+        "parts",
+        part("A", "B"),
+        part("B", "A")
+      ], {
+        cwd: at.repo,
+        env: { PATH: process.env.PATH, HOME: at.home, TMPDIR: at.tmp, ...on().env },
+        encoding: "utf8"
+      })
+      expect({ status: both.status, stderr: both.stderr }).toEqual({ status: 0, stderr: "" })
+      const files = pass({ key: "LATER", before: ["ONE", "TEST"] }, `printf '%s\\n' "$A" "$B"`, on()).split("\n")
+      expect(files.map((file) => file.slice(-4))).toEqual([".env", ".env", ""])
+      expect(files[0]).not.toBe(files[1])
+    })
+
+    it("tells every step the runner's system, whatever the machine holds under those names", () => {
+      const system = process.platform === "darwin" ? "macOS" : "Linux"
+      const show = `echo "$RUNNER_OS $RUNNER_ARCH"`
+      const held = on({ RUNNER_OS: "Plan9", RUNNER_ARCH: "VAX" })
+      // A first step that is told no job, the second step, which takes a copy of what it left, and a third.
+      for (const facts of [{ key: "ONE", first: true }, { key: "TWO" }, { key: "THREE" }, { alone: true }]) {
+        expect(pass(facts, show, held)).toBe(`${system} ${arch}\n`)
+      }
+    })
+
+    it("gives a step its two directories again after a step removed them", () => {
+      pass({ key: "ONE", first: true, job: "build" }, `rm -rf "$RUNNER_TEMP" "$RUNNER_TOOL_CACHE"`, on())
+      pass({ key: "TWO" }, `rmdir "$RUNNER_TEMP" "$RUNNER_TOOL_CACHE"`, on())
+      pass({ key: "THREE" }, `test -d "$RUNNER_TEMP"; test -d "$RUNNER_TOOL_CACHE"`, on())
+    })
+  })
+
   // A step that only installs packages is left out of a replay on a machine that has them. The steps around it
   // must run the same with it and without it, so it has no place among them.
   describe("a step a replay may leave out", () => {
@@ -1437,7 +1682,7 @@ describe("write", () => {
       const textOf = (facts: Partial<StepFacts>, command: string): string => {
         const written = write(job({ event: JSON.stringify({ after: commitMark }) }), { ...defaults, ...facts }, command)
         if (!("text" in written)) throw new Error(written.problem)
-        return `${script({ command, runner: written.text })}\n${script({ command, runner: written.alone })}`
+        return [written.text, written.alone, written.told].map((runner) => script({ command, runner })).join("\n")
       }
       // Where the event file is tells as much as the commit: a step held to its files is keyed on the run when
       // its text names that variable too.
@@ -1708,7 +1953,7 @@ describe("a step with a time limit", () => {
     pass({ first: true }, "true")
     const pids = join(at.home, "pids")
     const ran = run(
-      { key: "SLOW", limit: 1 },
+      { key: "SLOW", limit: 1, asked: true },
       `sleep 300 & echo "$! $$" > ${quote(pids)}; echo started; sleep 300; echo LATE=1 >> "$GITHUB_ENV"; echo never`
     )
     expect(ran.status).toBe(124)
@@ -1751,7 +1996,7 @@ describe("a step with a time limit", () => {
     // The step takes away the right to write where the job keeps its state, and gives it back as it ends.
     const ran = run(
       { limit: 2 },
-      `state=$(dirname "$(dirname "$GITHUB_OUTPUT")"); chmod u-w "$state"; trap 'chmod u+w "$state"' EXIT; sleep 300`
+      `state=$(dirname "$GITHUB_OUTPUT"); chmod u-w "$state"; trap 'chmod u+w "$state"' EXIT; sleep 300`
     )
     expect(ran.status).not.toBe(0)
     expect(Date.now() - began).toBeLessThan(60_000)
@@ -1773,7 +2018,7 @@ describe("a step with a time limit", () => {
     const limit = 31_337 + (process.pid % 1000)
     const waiting = (): string => spawnSync("pgrep", ["-fx", `sleep ${limit}`], { encoding: "utf8" }).stdout
     const stdout = pass(
-      { key: "QUICK", limit },
+      { key: "QUICK", limit, asked: true },
       `cat; echo KEPT=1 >> "$GITHUB_ENV"; echo out=x >> "$GITHUB_OUTPUT"; echo $$; pgrep -P "$PPID"`
     )
     const [step, ...siblings] = stdout.trim().split("\n").map(Number)

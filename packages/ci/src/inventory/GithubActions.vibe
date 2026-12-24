@@ -202,6 +202,10 @@ interface JobState extends Shape {
   mark: string | undefined
   /** Where the job's first command is among its steps, and the runner text it takes when no command follows it. */
   only: { readonly at: number; readonly text: string } | undefined
+  /** Where each of those commands is among the job's steps, and the text it takes when a later one reads its outcome. */
+  readonly told: Array<{ readonly key: string; readonly at: number; readonly text: string }>
+  /** The keys of the commands whose outcome a command of the job reads (`Runner.Written.outcomes`). */
+  readonly outcomes: Set<string>
   /** Values to work out once, when the next command starts, and keep for later steps under a name. */
   readonly keeps: Array<readonly [name: string, parts: Entry]>
   /** How many local actions the job has had read, which a job that nests them without end would not stop. */
@@ -783,6 +787,7 @@ const addRun = (
     runner: written.text
   })
   if (job.steps.length > before) {
+    for (const key of written.outcomes) state.outcomes.add(key)
     if (!context.store) {
       state.ran = true
       if (!fromSetup) state.userRan = true
@@ -795,6 +800,7 @@ const addRun = (
     }
     state.placed += 1
     state.keys.push(context.key)
+    state.told.push({ key: context.key, at: before, text: written.told })
   }
 }
 
@@ -2065,6 +2071,8 @@ const readJob = (workflow: WorkflowContext, key: string, raw: unknown): Readonly
     apart: false,
     mark: undefined,
     only: undefined,
+    told: [],
+    outcomes: new Set(),
     setupNames: new Set(),
     python: false,
     keeps: [],
@@ -2103,6 +2111,11 @@ const readJob = (workflow: WorkflowContext, key: string, raw: unknown): Readonly
   const only = state.only === undefined ? undefined : job.steps[state.only.at]
   if (state.placed === 1 && only !== undefined && state.only?.at === job.steps.length - 1) {
     job.steps[state.only.at] = { ...only, runner: state.only.text }
+  }
+  // A command leaves how it ended only when a later one reads it. One that also wrote no value for later steps then
+  // leaves no file, so Smithers build keeps none for it and puts none back.
+  for (const { at, key: named, text } of state.told) {
+    if (state.outcomes.has(named)) job.steps[at] = { ...(job.steps[at] as Step), runner: text }
   }
   // A step's runner text holds its command, and each matrix value it names, in quotes, which a matrix value with a
   // quote would end. The line that names the job's state names every key.

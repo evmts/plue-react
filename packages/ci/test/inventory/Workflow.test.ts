@@ -70,6 +70,41 @@ jobs:
     ])
   })
 
+  // "Contexts: steps context": `steps.<id>.outcome` and `steps.<id>.conclusion` are `success` or `skipped`. A step
+  // whose condition is decided while the job runs leaves which, and it leaves it only for a later step that reads it.
+  it("tells a later step how an earlier one ended, and has no other step leave how it ended", () => {
+    const repo = withWorkflow(`
+on: pull_request
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - id: pick
+        run: echo "go=yes" >> "$GITHUB_OUTPUT"
+      - id: ran
+        if: steps.pick.outputs.go == 'yes'
+        run: echo ran
+      - id: skipped
+        if: steps.pick.outputs.go == 'no'
+        run: echo never
+      - id: unread
+        if: steps.pick.outputs.go == 'yes'
+        run: echo unread
+      - if: steps.ran.outcome == 'success' && steps.skipped.conclusion != 'success'
+        run: echo "\${{ steps.ran.conclusion }} \${{ steps.skipped.outcome }}"
+`)
+    const job = jobOf(repo, "ci.yml:test")
+    expect(job.unsupported).toEqual([])
+    expect(job.steps.map((step) => step.runner?.includes("\n__outcome=1\n"))).toEqual([false, true, true, false, false])
+    expect(outputs(runJob(repo, job))).toEqual([
+      "",
+      "ran",
+      "smithers-ci: not run, its condition is false",
+      "unread",
+      "success skipped"
+    ])
+  })
+
   // "Events that trigger workflows: pull_request": `github.event.pull_request.head.sha` and `base.sha`.
   it("stands for a pull request whose head is the commit and whose base is its first parent", () => {
     const repo = withWorkflow(`
