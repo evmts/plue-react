@@ -50,7 +50,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-711 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+719 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -113,6 +113,10 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **ci:** explain replay disk stops and avoid repeated CLI polling in worker tests ([6df25cb531](https://github.com/smithersai/smithers/commit/6df25cb53192342389c177c1f7d3b43ec1fd04a9))
+- **build:** refuse incomplete directory evidence from the native recorder ([a943cce91d](https://github.com/smithersai/smithers/commit/a943cce91d9cb2b00f3a8020dc2853ae491002e3))
+- **control:** settle cancelled runs after a crashed driver resumes ([8fec3cf16a](https://github.com/smithersai/smithers/commit/8fec3cf16aece9b50e04fdbfde7c176f635ee327))
+- **build:** recognize openat probes rejected before path lookup ([1de79e57a1](https://github.com/smithersai/smithers/commit/1de79e57a142e1656dbdabe2422bb01bc133b9bf))
 - **engine-store:** verify process cleanup and crash exits across platforms ([973f90c26f](https://github.com/smithersai/smithers/commit/973f90c26ffe4a934c0695168b6d27e5d0faa361))
 - **ci:** pass the run-owned compile cache to native CLI children ([308052125e](https://github.com/smithersai/smithers/commit/308052125eadad5b0fb49d88da452b4860741ff2))
 - **build-cli:** separate the run ID helper's module header from its import ([d4860144a0](https://github.com/smithersai/smithers/commit/d4860144a048f507fc6ce44b414d43295d060a73))
@@ -295,6 +299,8 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **ci:** avoid redundant shell helpers and empty step state ([a14360e0ea](https://github.com/smithersai/smithers/commit/a14360e0eaeb7cd2bcbda90158cf119fb0589e34))
+- **ci:** reuse the installed build bundle across eligible replay commits ([6d45a0f871](https://github.com/smithersai/smithers/commit/6d45a0f871d94b0c663d8d2ac2d12857ad92461b))
 - **build-cli:** avoid archiving repeated run-specific CI misses ([3823c5e3df](https://github.com/smithersai/smithers/commit/3823c5e3df155906a9511fd90896b9bf0047fb53))
 - **tui:** reject invalid startup settings before loading the agent runtime ([fc8ade296e](https://github.com/smithersai/smithers/commit/fc8ade296e44d20f816e6eab6781e295e5379aa8))
 - **cli:** defer fleet collectors and isolate local database checks ([ea0582a154](https://github.com/smithersai/smithers/commit/ea0582a154e9879ed5b709d1bf4570d53622b333))
@@ -421,6 +427,8 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **flows:** preview agent edits to component instances ([053c9eda31](https://github.com/smithersai/smithers/commit/053c9eda31bf3a4d085c319f3f06314ef9baad75))
+- **flows:** build reusable components with agents and inspect durable runs ([c4a6237cbf](https://github.com/smithersai/smithers/commit/c4a6237cbf2903aa5f732d941867902dc62177ed))
 - **test(ci):** select the host runner and report per-commit replay failures ([5b709ceb82](https://github.com/smithersai/smithers/commit/5b709ceb825da273a4f85e849edf2c4d7993590e))
 - **test(merge-queue):** check the saved handover filename on Windows and POSIX ([5c68f16ddb](https://github.com/smithersai/smithers/commit/5c68f16ddb5fa91b224fd839b7c034212f405e6d))
 - **test(release):** record reviewed internal CLI recovery declarations ([b18b2612fd](https://github.com/smithersai/smithers/commit/b18b2612fdd9654b95237c562335ef8d3fb45c5c))
