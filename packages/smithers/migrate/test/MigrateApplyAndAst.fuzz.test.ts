@@ -1,5 +1,4 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
-import * as ScriptedJudge from "@smthrs/agent/ScriptedJudge"
 import { Fuzz } from "@smthrs/fuzz"
 import { Capability, GrantStore, Workspace } from "@smthrs/kernel"
 import { Arbitrary, Effect, Layer, Schema } from "effect"
@@ -922,9 +921,8 @@ describe("@smthrs/migrate AST, Archive, Checkpoint, Lock, Verify, Command, Cli &
                   maxRepairRounds: succeed ? 1 : 0,
                   commands: { typecheck: [], test: "node -e \"process.exit(0)\"" }
                 }
-                const surveyed = yield* CommandModule.survey(chosen).pipe(
-                  Effect.provide(Layers.layerNodeScanned({ root: dir, evaluator: ScriptedJudge.layer }))
-                )
+                // Survey reads the project. The scripted apply below selects the verification sandbox.
+                const surveyed = yield* CommandModule.survey(chosen).pipe(Effect.provide(NodeServices.layer))
                 const script: Layers.Script = (asked) => {
                   const unit = /# Unit `([^`]+)`/.exec(asked)?.[1] ?? "unknown"
                   const result = {

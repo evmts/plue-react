@@ -11,6 +11,7 @@
  */
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { describe, expect, expectTypeOf, it } from "@effect/vitest"
+import * as ScriptedJudge from "@smthrs/agent/ScriptedJudge"
 import { Capability, CapabilitySet, GrantStore, Workspace } from "@smthrs/kernel"
 import * as KernelFileSystem from "@smthrs/kernel/FileSystem"
 import * as KernelProcessConfinement from "@smthrs/kernel/ProcessConfinement"
@@ -32,7 +33,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
-import { copyFixture, journeyHost, nodeLayer, sandboxAvailable } from "../fixtures/helpers.ts"
+import { copyFixture, hashTree, journeyHost, nodeLayer, sandboxAvailable } from "../fixtures/helpers.ts"
 
 /** Node's services with the confinement a real composition gives verification. */
 const hostVerification = Layer.merge(NodeServices.layer, Layers.layerVerificationConfinement(journeyHost))
@@ -249,6 +250,24 @@ describe("Layers.rules over a real grant store", () => {
           expect(failure.message).toContain("relative/project")
         }
       }
+    }))
+
+  it.effect("plans the same read-only survey with Node services and the full scanned host", () =>
+    Effect.gen(function*() {
+      const project = copyFixture("jsx-single")
+      const before = hashTree(project)
+      const survey = Command.survey({ root: project, mode: "apply" })
+      const bare = yield* survey.pipe(Effect.provide(NodeServices.layer))
+      const scanned = yield* survey.pipe(Effect.provide(Layers.layerNodeScanned({
+        root: project,
+        evaluator: ScriptedJudge.layer,
+        verifyUnconfined: journeyHost.verifyUnconfined
+      })))
+
+      expect(bare.commands.test).toEqual(Units.argv("npm", "run", "test"))
+      expect(scanned.commands).toEqual(bare.commands)
+      expect(scanned.seal).toEqual(bare.seal)
+      expect(hashTree(project)).toEqual(before)
     }))
 
   it.effect("lets a unit write inside the project", () =>

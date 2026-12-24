@@ -15,7 +15,6 @@
  */
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { describe, expect, it } from "@effect/vitest"
-import * as ScriptedJudge from "@smthrs/agent/ScriptedJudge"
 import type * as FlowRuntime from "@smthrs/flow/FlowRuntime"
 import * as KernelProcessConfinement from "@smthrs/kernel/ProcessConfinement"
 import * as Checkpoint from "@smthrs/migrate/flow/Checkpoint"
@@ -118,9 +117,8 @@ const apply = <Faulted = never>(
   Effect.gen(function*() {
     const written: Array<string> = []
     const chosen = options(root, overrides)
-    const surveyed = yield* Command.survey(chosen).pipe(
-      Effect.provide(Layers.layerNodeScanned({ root, evaluator: ScriptedJudge.layer }))
-    )
+    // Survey reads the project. The scripted apply below selects the verification sandbox.
+    const surveyed = yield* Command.survey(chosen).pipe(Effect.provide(NodeServices.layer))
     const composition = Layers.layerScripted({
       ...host,
       root,
