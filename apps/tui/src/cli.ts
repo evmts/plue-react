@@ -2,6 +2,8 @@
 import { statSync } from "node:fs"
 import { resolve } from "node:path"
 import { parseArgs } from "node:util"
+import * as ApprovalMode from "./approval-mode.ts"
+import * as Budget from "./budget.ts"
 
 export const usage = `Usage: smithers-tui [directory] [options]
 
@@ -79,4 +81,23 @@ export const parse = (args: ReadonlyArray<string>, cwd: string) => {
   } catch (error) {
     return { error: refusal(args, error) } as const
   }
+}
+
+/** Validate the environment and streams before loading the agent, host or session modules. */
+export const configure = (
+  parsed: Extract<ReturnType<typeof parse>, { cwd: string }>,
+  env: Readonly<Record<string, string | undefined>>,
+  terminal: boolean
+) => {
+  const { values } = parsed
+  const box = values.box ?? (env.SMITHERS_BOX || undefined)
+  if (box !== undefined && !validBox(box)) return { error: "SMITHERS_BOX needs owner/repo/workspace-id" } as const
+  const approvals = ApprovalMode.mode(env, { print: values.print !== undefined, flag: values.approve })
+  if (typeof approvals === "object") return approvals
+  const budget = Budget.policy(env, { tokens: values["budget-tokens"], daily: values["budget-daily-tokens"] })
+  if (budget !== undefined && "error" in budget) return budget
+  if (values.print === undefined && !terminal) {
+    return { error: "Interactive mode requires a terminal. Use --print <prompt>." } as const
+  }
+  return { ...parsed, box, approvals, budget } as const
 }

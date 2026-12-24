@@ -56,6 +56,20 @@ it("resolves a relative workspace and keeps prompt and model flags", () => {
   })
 })
 
+it("validates the workspace, approvals and budget before reporting a missing terminal", () => {
+  const parsed = Cli.parse([], "/")
+  if ("help" in parsed || "error" in parsed) throw new Error("Expected a valid workspace")
+  const invalid = { SMITHERS_TUI_APPROVE: "invalid", SMITHERS_TUI_BUDGET_TOKENS: "invalid" }
+  expect(Cli.configure(parsed, { ...invalid, SMITHERS_BOX: "bad" }, false)).toEqual({
+    error: "SMITHERS_BOX needs owner/repo/workspace-id"
+  })
+  expect(Cli.configure(parsed, invalid, false)).toEqual({ error: "SMITHERS_TUI_APPROVE must be ask, all or deny" })
+  expect(Cli.configure(parsed, { ...invalid, SMITHERS_TUI_APPROVE: "ask" }, false)).toEqual({
+    error: "SMITHERS_TUI_BUDGET_TOKENS must be a positive whole number, 0, or none"
+  })
+  expect(Cli.configure(parsed, { SMITHERS_TUI_APPROVE: "ask" }, true)).toMatchObject({ approvals: "ask" })
+})
+
 it("refuses redirected interactive streams while print mode still works", () => {
   const app = resolve(import.meta.dir, "../src/main.tsx")
   const sessions = mkdtempSync(join(tmpdir(), "tui-print-sessions-"))
@@ -92,9 +106,10 @@ it("print mode delegates, waits for its children and prints their aggregate", ()
 }, 30_000)
 
 it.each([
-  { flag: "--help", status: 0 },
-  { flag: "--unknown", status: 1 }
-])("handles $flag before loading the agent runtime", ({ flag, status }) => {
+  { args: ["--help"], status: 0, message: "Usage: smithers-tui" },
+  { args: ["--unknown"], status: 1, message: "Run smithers-tui --help" },
+  { args: [], status: 1, message: "Interactive mode requires a terminal. Use --print <prompt>." }
+])("handles $args before loading the agent runtime", ({ args, status, message }) => {
   const app = resolve(import.meta.dir, "../src/main.tsx")
   const probe = `Bun.plugin({
     name: "refuse-runtime",
@@ -102,14 +117,12 @@ it.each([
       build.onLoad({ filter: /\\/src\\/run\\.tsx$/ }, () => { throw new Error("agent runtime loaded") })
     }
   })
-  process.argv = ${JSON.stringify(["bun", app, flag])}
+  process.argv = ${JSON.stringify(["bun", app, ...args])}
   await import(${JSON.stringify(app)})`
   const result = spawnSync("bun", ["-e", probe], { encoding: "utf8", env: childEnv() })
   expect(result.status, result.stderr).toBe(status)
   expect(result.stderr).not.toContain("agent runtime loaded")
-  expect(status === 0 ? result.stdout : result.stderr).toContain(
-    status === 0 ? "Usage: smithers-tui" : "Run smithers-tui --help"
-  )
+  expect(status === 0 ? result.stdout : result.stderr).toContain(message)
 })
 
 it.each([{ args: ["--help"] }, { args: ["--print", "ping"] }])(

@@ -22,5 +22,10 @@ if ("error" in parsed) {
   console.error(`${parsed.error}\nRun smithers-tui --help for usage.`)
   process.exit(1)
 }
+const configured = Cli.configure(parsed, process.env, Boolean(process.stdin.isTTY && process.stdout.isTTY))
+if ("error" in configured) {
+  console.error(configured.error)
+  process.exit(1)
+}
 const { run } = await import("./run.tsx")
-await run(parsed)
+await run(configured)

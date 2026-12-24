@@ -18,8 +18,7 @@ import { spawnSync } from "node:child_process"
 import { resolve } from "node:path"
 import * as Approvals from "./approvals.ts"
 import * as Box from "./box.ts"
-import * as Budget from "./budget.ts"
-import * as Cli from "./cli.ts"
+import type * as Cli from "./cli.ts"
 import * as Debug from "./debug.ts"
 import { tuiRuntime } from "./effect-boundary.ts"
 import * as FlowControl from "./flow-control.ts"
@@ -30,27 +29,8 @@ import * as Session from "./session.ts"
 import * as Spend from "./spend.ts"
 
 /** Start the agent only after the entry point has accepted a workspace and options. */
-export const run = async (parsed: Extract<ReturnType<typeof Cli.parse>, { cwd: string }>): Promise<void> => {
-  const { values, cwd } = parsed
-  const box = values.box ?? (process.env.SMITHERS_BOX || undefined)
-  if (box !== undefined && !Cli.validBox(box)) {
-    console.error("SMITHERS_BOX needs owner/repo/workspace-id")
-    process.exit(1)
-  }
-  const approvals = Approvals.mode(process.env, { print: values.print !== undefined, flag: values.approve })
-  if (typeof approvals === "object") {
-    console.error(approvals.error)
-    process.exit(1)
-  }
-  const budget = Budget.policy(process.env, { tokens: values["budget-tokens"], daily: values["budget-daily-tokens"] })
-  if (budget !== undefined && "error" in budget) {
-    console.error(budget.error)
-    process.exit(1)
-  }
-  if (values.print === undefined && (!process.stdin.isTTY || !process.stdout.isTTY)) {
-    console.error("Interactive mode requires a terminal. Use --print <prompt>.")
-    process.exit(1)
-  }
+export const run = async (parsed: Extract<ReturnType<typeof Cli.configure>, { cwd: string }>): Promise<void> => {
+  const { values, cwd, box, approvals, budget } = parsed
   // Resolved before the chdir below, so a relative recording names the caller's file.
   const replay = process.env.SMITHERS_TUI_REPLAY === undefined ? undefined : resolve(process.env.SMITHERS_TUI_REPLAY)
   try {
