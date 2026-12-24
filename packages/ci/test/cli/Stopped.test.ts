@@ -10,6 +10,7 @@
  */
 import { EventEmitter } from "node:events"
 import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
 import { main, run } from "../../src/cli/main.vibe"
@@ -23,6 +24,7 @@ import {
   changed,
   commit,
   git,
+  hostRunner,
   remove,
   repository,
   snapshot,
@@ -200,7 +202,7 @@ const workflow = [
   "on: [push]",
   "jobs:",
   "  build:",
-  "    runs-on: ubuntu-latest",
+  `    runs-on: ${hostRunner}`,
   "    steps:",
   "      - uses: actions/checkout@v4",
   "      - run: test -f docs/readme.md",
@@ -213,11 +215,17 @@ describe("a build that leaves a directory nothing can be removed from where it k
     git(root, "init", "--quiet", "--initial-branch=main")
     commit(root, "base", { ".github/workflows/ci.yml": workflow, "docs/readme.md": "# Fixture\n" })
     commit(root, "docs only", { "docs/readme.md": "# Fixture\n\nMore words.\n" })
-    // The replay's directory is made in the temporary directory the program is given: this one holds no other.
-    const temp = keep(temporary("left-behind-tmp"))
+    // Keep this child of Vitest's private directory short so macOS can use the scratch volume for replay.
+    const temp = join(tmpdir(), "lb")
+    mkdirSync(temp, { mode: 0o700 })
+    keep(temp)
     const before = snapshot(root)
-    const outcome = await spawnWith(entry, ["leaves", "", "--commits", "1", "--json"], root, { TMPDIR: temp })
+    const marker = join(temp, "work.json")
+    const outcome = await spawnWith(entry, ["leaves", marker, "--commits", "1", "--json"], root, { TMPDIR: temp })
     expect(outcome.code, outcome.stderr).toBe(exitCodes.ok)
+    // macOS may choose a different directory to fit the planner socket.
+    const { directory } = JSON.parse(await awaited(marker)) as { directory: string }
+    expect(existsSync(directory)).toBe(false)
     // Making the replay's directory removable changed nothing of the repository, whose objects its clone links to.
     expect(changed(before, snapshot(root))).toEqual([])
     const report = JSON.parse(outcome.stdout) as ReplayReport
@@ -226,7 +234,7 @@ describe("a build that leaves a directory nothing can be removed from where it k
     const normal = report.commits[0]?.normal.counts
     expect([(normal?.hit ?? 0) + (normal?.ran ?? 0), normal?.failed, normal?.skipped]).toEqual([1, 0, 0])
     expect(report.mismatches).toBe(0)
-    expect(readdirSync(temp).filter((name) => name.startsWith("smithers-ci-"))).toEqual([])
+    expect(readdirSync(temp).filter((name) => name.startsWith("smithers-ci-") || name.startsWith("sci-"))).toEqual([])
     // Each run the replay announced is a stage the program can name when its work stops.
     const announced = outcome.stderr.split("\n").flatMap((line) =>
       /^smithers-ci: ((?:first run|1\/1) .*)$/.exec(line)?.[1] ?? []
