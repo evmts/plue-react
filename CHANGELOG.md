@@ -50,7 +50,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-722 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+724 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -429,6 +429,8 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(release):** record reviewed agent declarations and CI locale coverage ([184e58eb08](https://github.com/smithersai/smithers/commit/184e58eb08c2c237416473ae8faaf4730ab7b764))
+- **flows:** consolidate creation and playback controls around Patterns ([776c7a963c](https://github.com/smithersai/smithers/commit/776c7a963c14a028e4dc4fd25abd47d0895137a3))
 - **test(cli):** resolve installed dependencies before relocating the build bundle ([099a7b56f2](https://github.com/smithersai/smithers/commit/099a7b56f29d60c6ebea0dd3efd8c293f7033046))
 - **flows:** preview agent edits to component instances ([053c9eda31](https://github.com/smithersai/smithers/commit/053c9eda31bf3a4d085c319f3f06314ef9baad75))
 - **flows:** build reusable components with agents and inspect durable runs ([c4a6237cbf](https://github.com/smithersai/smithers/commit/c4a6237cbf2903aa5f732d941867902dc62177ed))
