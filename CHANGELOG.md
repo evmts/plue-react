@@ -50,7 +50,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-719 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+722 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -113,6 +113,8 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **agent:** resolve fallback seats on demand and preserve provider identity ([a8019a8cd8](https://github.com/smithersai/smithers/commit/a8019a8cd8f192d305dbd1fd55b5b9b1eb513fde))
+- **agent:** distinguish interrupted retry targets from unknown actions ([9b7413f91e](https://github.com/smithersai/smithers/commit/9b7413f91e4cf1a0fe9673bf42bcd7f4ea1025cf))
 - **ci:** explain replay disk stops and avoid repeated CLI polling in worker tests ([6df25cb531](https://github.com/smithersai/smithers/commit/6df25cb53192342389c177c1f7d3b43ec1fd04a9))
 - **build:** refuse incomplete directory evidence from the native recorder ([a943cce91d](https://github.com/smithersai/smithers/commit/a943cce91d9cb2b00f3a8020dc2853ae491002e3))
 - **control:** settle cancelled runs after a crashed driver resumes ([8fec3cf16a](https://github.com/smithersai/smithers/commit/8fec3cf16aece9b50e04fdbfde7c176f635ee327))
@@ -427,6 +429,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(cli):** resolve installed dependencies before relocating the build bundle ([099a7b56f2](https://github.com/smithersai/smithers/commit/099a7b56f29d60c6ebea0dd3efd8c293f7033046))
 - **flows:** preview agent edits to component instances ([053c9eda31](https://github.com/smithersai/smithers/commit/053c9eda31bf3a4d085c319f3f06314ef9baad75))
 - **flows:** build reusable components with agents and inspect durable runs ([c4a6237cbf](https://github.com/smithersai/smithers/commit/c4a6237cbf2903aa5f732d941867902dc62177ed))
 - **test(ci):** select the host runner and report per-commit replay failures ([5b709ceb82](https://github.com/smithersai/smithers/commit/5b709ceb825da273a4f85e849edf2c4d7993590e))
