@@ -52,19 +52,34 @@ end
 definitions = script.split("\n", 2).last.split(/^repo = ENV/).first
 Dir.mktmpdir("preview-", Dir.pwd) do |dir|
   path = "packages/ci/README.md"
-  preview = File.read(path)
+  # The live README is checked above. Keep these examples independent so that
+  # a Quickstart section cannot satisfy the checks for a broken guided intro.
+  header = File.read(path).split("</p>", 3).first(2).join("</p>") + "</p>\n"
+  overview = "## Overview\nA product.\n"
+  preview = header + <<~MARKDOWN + overview
+    <a id="quickstart"></a>
+
+    Try the **local preview** on Linux.
+
+    ```sh
+    bunx smithers-ci@1.0.0-rc.28 --commits 10
+    ```
+  MARKDOWN
   command = /^bunx smithers-ci@.*$/
   cases = {
+    "standard Quickstart" => [header + overview + "## Quickstart\nRun it.\n", nil],
+    "empty Quickstart" => [header + overview + "## Quickstart\n", "usage"],
     "guided preview" => [preview, nil],
     "broken anchor" => [preview.sub('id="quickstart"', 'id="other"'), "usage"],
     "missing context" => [preview.sub(/^Try the .*$/, ""), "usage"],
     "missing example" => [preview.sub(/^```sh\n.*?^```$/m, ""), "usage"],
     "empty example" => [preview.sub(command, " "), "usage"],
     "comment only" => [preview.sub(command, "# run CI"), "usage"],
-    "empty Overview" => [preview.sub(/## Overview\n.*?(?=^## )/m, "## Overview\n"), "Overview"]
+    "empty Overview" => [preview.sub(overview, "## Overview\n"), "Overview"]
   }
   FileUtils.mkdir_p(File.join(dir, File.dirname(path)))
   cases.each do |label, (content, failure)|
+    abort "#{label}: fixture did not change" if failure && content == preview
     File.write(File.join(dir, path), content)
     check("ruby - <<'RUBY'\n#{definitions}\nreadme('#{path}', 'Quickstart')\nRUBY", label, dir, failure)
   end
