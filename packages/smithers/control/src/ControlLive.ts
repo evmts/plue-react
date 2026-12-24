@@ -12,7 +12,20 @@ import { Notification, NotificationQueue } from "@smthrs/notifications"
 import * as SteerPayload from "@smthrs/notifications/SteerPayload"
 import { Registry } from "@smthrs/registry"
 import { inputDocument } from "@smthrs/registry/Descriptor"
-import { Cause, Config, Deferred, Effect, Exit, Layer, Metric, Option, Schema, Semaphore, Stream } from "effect"
+import {
+  Cause,
+  Config,
+  Deferred,
+  Effect,
+  Exit,
+  FiberMap,
+  Layer,
+  Metric,
+  Option,
+  Schema,
+  Semaphore,
+  Stream
+} from "effect"
 import * as Cancellation from "./Cancellation.ts"
 import {
   type ApprovalInput,
@@ -88,6 +101,12 @@ const snapshotPageSize = 1024
 const snapshotPartitionConcurrency = 8
 /** Partition ids a global watch reads per keyed inventory page. */
 const partitionPageSize = 100
+
+/** How often a global watch, and the follower of a claimed run, rereads durable state. */
+const watchInterval = Config.Duration("SMITHERS_CONTROL_WATCH_INTERVAL").pipe(
+  Config.withDefault("1 second"),
+  Effect.orDie
+)
 
 const unavailable = (feature: string): Unavailable =>
   new Unavailable({ feature, ticket: "control-runtime-engine-integration" })
@@ -464,6 +483,8 @@ export const layer: Layer.Layer<
         )
 
     const mutationSemaphore = yield* Semaphore.make(1)
+    /** One follower per run this plane claimed; the layer's scope ends them. */
+    const cancellationFollowers = yield* FiberMap.make<RunId>()
 
     /** Journals one control event and answers its journal sequence. */
     const record = (
@@ -939,11 +960,12 @@ export const layer: Layer.Layer<
         // about the run the operator named (spec item 3).
         const settled = yield* getRun(input.runId)
         yield* progress("observed")
-        if (terminal(settled.status)) {
-          return { _tag: "Terminal", runId: settled.runId, status: settled.status }
-        }
+        if (terminal(settled.status)) return yield* settledReceipt(settled)
         const principal = yield* runtime.stampPrincipal(input.principal)
-        return yield* mutate(
+        // Set by the mutation when it claimed the run, and left unset on the
+        // replay path and for a run some other host drives.
+        let claimedHere = false
+        const receipt = yield* mutate(
           "resume",
           input.idempotencyKey,
           principal,
@@ -952,9 +974,7 @@ export const layer: Layer.Layer<
             yield* progress("mutation-entered")
             const current = yield* getRun(input.runId)
             yield* progress("current-read")
-            if (terminal(current.status)) {
-              return { _tag: "Terminal", runId: current.runId, status: current.status }
-            }
+            if (terminal(current.status)) return yield* settledReceipt(current)
             // Every claim re-enters the flow's current code, so a changed flow
             // is refused before the claim and the run stays where it was.
             if (
@@ -1015,11 +1035,19 @@ export const layer: Layer.Layer<
               }
               return handedOff
             }
-            return claimed === undefined
-              ? accepted(input.idempotencyKey, input.runId)
-              : terminalOrAccepted(input.idempotencyKey, claimed)
+            if (claimed === undefined) return accepted(input.idempotencyKey, input.runId)
+            claimedHere = true
+            return terminalOrAccepted(input.idempotencyKey, claimed)
           })
-        ).pipe(Effect.tap(() => progress("completed")))
+        )
+        // Outside the mutation's transaction, so the follower only ever reads
+        // a committed claim. A retry can arrive after the receipt committed
+        // but before a follower started. Reattach on replay, too. Only the
+        // current owner passes claimFence. Replace any old follower, since it
+        // may already have observed a lost claim and be about to exit.
+        if (claimedHere || receipt._tag === "AlreadyApplied") yield* followCancellation(input.runId)
+        yield* progress("completed")
+        return receipt
       })
 
     /**
@@ -1088,6 +1116,69 @@ export const layer: Layer.Layer<
           })
         )
       )
+
+    /**
+     * The receipt for a resume of a run that has already settled.
+     *
+     * The engine may have cancelled the run before this plane claimed it, which
+     * leaves the control row live, so the cancellation is written here. A
+     * completed or failed run is left to its executor, whose terminal event
+     * carries the cause this plane does not have.
+     */
+    const settledReceipt = (run: RunSummary): Effect.Effect<Receipt> => {
+      const receipt: Receipt = { _tag: "Terminal", runId: run.runId, status: run.status }
+      return run.status === "cancelled"
+        ? Effect.as(reconcileTerminal(run.runId, run.status), receipt)
+        : Effect.succeed(receipt)
+    }
+
+    /**
+     * Settles a run this plane claimed once the engine has cancelled it.
+     *
+     * An executor writes a run's terminal control status from the flow body's
+     * exit. A driver that finds a cancel request on a run it is taking over
+     * cancels the engine row WITHOUT entering the body, because re-entering
+     * would repeat its effects. No body exits, so the control row stayed live
+     * and a watch waited forever for the terminal event (#5475).
+     *
+     * This only reads the engine, and its one write is fenced: it ends as soon
+     * as this process no longer owns the control row, whether the executor
+     * settled it, parked it, or a peer took it over, and a live peer that takes
+     * the row between the read and the write keeps it. A write that fails is
+     * logged and tried again at the next read.
+     */
+    const followCancellation = (runId: RunId): Effect.Effect<void> => {
+      const readExecution = Option.getOrUndefined(executor)?.readExecution
+      if (readExecution === undefined) return Effect.void
+      const released = runtime.claimFence(runId).pipe(
+        Effect.andThen(readExecution(runId)),
+        Effect.flatMap((observed) =>
+          observed._tag === "Observed" && observed.status === "cancelled"
+            ? reconcileTerminal(runId, observed.status)
+            : Effect.void
+        ),
+        Effect.as(false),
+        Effect.catchTag(["/control/ClaimLost", "/control/RunNotFound"], () => Effect.succeed(true)),
+        Effect.catchTag("/control/PersistenceError", (error) =>
+          Effect.as(
+            Effect.annotateLogs(Effect.logWarning("A claimed run's engine status could not be read"), {
+              runId,
+              operation: error.operation
+            }),
+            false
+          ))
+      )
+      return Effect.asVoid(FiberMap.run(
+        cancellationFollowers,
+        runId,
+        Effect.flatMap(watchInterval, (interval) =>
+          Stream.tick(interval).pipe(
+            Stream.mapEffect(() => released),
+            Stream.takeUntil((done) => done),
+            Stream.runDrain
+          ))
+      ))
+    }
 
     /**
      * Resumes a parked run whose park a steer has just answered.
@@ -1652,10 +1743,7 @@ export const layer: Layer.Layer<
         : Stream.unwrap(
           Effect.gen(function*() {
             const subscription = yield* journal.changes
-            const reconcileInterval = yield* Config.Duration("SMITHERS_CONTROL_WATCH_INTERVAL").pipe(
-              Config.withDefault("1 second"),
-              Effect.orDie
-            )
+            const reconcileInterval = yield* watchInterval
             // Subscribe first, then pin each partition's cutoff. A row
             // committed at or before its cutoff is read from the finite
             // snapshot; one committed after it is read from the buffered tail.

@@ -102,6 +102,11 @@
 
 ### Fixed
 
+- `Control.resume` of a crashed run whose cancellation was already requested
+  settles the control row and journals `control.run.cancelled` once the engine
+  cancels the run. The row stayed `running` and a watch, `smthrs runs resume`
+  included, never ended (#5475).
+
 - A `fires` listing restricted to a reader's own runs reads further into the
   ledger when the rows a page would read hold fewer of the reader's fires
   than the page needs, instead of answering an empty final page to a reader

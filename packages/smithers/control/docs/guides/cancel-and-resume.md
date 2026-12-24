@@ -111,6 +111,18 @@ execution, even when the plane claims a control-launched run. A run the caller
 claims creates no `pendingResumes` entry. An `Accepted` receipt does not
 establish that execution started.
 
+### A crashed run with a cancel request
+
+A process can die after a cancel is requested and before it acts on it. The
+driver that resumes such a run cancels the engine row without entering the flow
+body, so no step runs again. `resume` follows the engine row of the run it
+claimed and, when that row reaches `cancelled`, writes `cancelled` on the
+control row and journals `control.run.cancelled`, so a watch ends.
+`SMITHERS_CONTROL_WATCH_INTERVAL` sets how often it reads the engine row, one
+second by default. It stops when this process no longer owns the control row.
+If the engine had already cancelled the run, `resume` settles the control row
+and answers `Terminal`. An executor without `readExecution` is not followed.
+
 ### A run a live host parked
 
 A detached host that parks a run, for example over children released when its
