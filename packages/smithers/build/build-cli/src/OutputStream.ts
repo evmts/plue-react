@@ -94,6 +94,31 @@ const slowFiles = () => {
   return { add, summary: () => top.map(({ path, ms }) => `${path} ${ms}ms`).join(", ") }
 }
 
+// Istanbul's text table can clip both labels and ranges. Preserve the dots
+// so a partial location cannot be mistaken for a complete file and line.
+const coverageGaps = () => {
+  const gaps = new Set<string>()
+  const add = (line: string) => {
+    if (gaps.size >= 5 || !line.includes("|")) return
+    const cells = line.trim().split("|").map((cell) => cell.trim())
+    if (cells.length !== 6) return
+    const file = cells[0]!
+    const missing = cells[5]!
+    if (file.length > 96 || !/^(?:\.\.\.)?[\w-]+(?:\.[\w-]+)*\.(?:[cm]?[jt]sx?|vibe)$/.test(file)) return
+    if (
+      missing.length > 80 ||
+      !/^(?:\.\.\.)?[1-9]\d{0,6}(?:-[1-9]\d{0,6})?(?:,[1-9]\d{0,6}(?:-[1-9]\d{0,6})?)*$/.test(missing)
+    ) return
+    const percentages = cells.slice(1, 5)
+    if (
+      !percentages.every((value) => /^(?:100|\d{1,2}(?:\.\d{1,2})?)$/.test(value)) ||
+      percentages.every((value) => value === "100")
+    ) return
+    gaps.add(`${file}:${missing}`)
+  }
+  return { add, summary: () => [...gaps].join(", ") }
+}
+
 /**
  * Complete lines are redacted before truncation or display, including split secrets
  * and values spanning lines (a PEM block, a `util.inspect` concatenation).
@@ -129,6 +154,7 @@ export const make = (options: {
   const last: Array<readonly ["stdout" | "stderr", string]> = []
   const failures = { stdout: FailedTestFiles.make(), stderr: FailedTestFiles.make() }
   const timings = { stdout: slowFiles(), stderr: slowFiles() }
+  const coverage = { stdout: coverageGaps(), stderr: coverageGaps() }
   let unseen = 0
   const emit = (stream: "stdout" | "stderr", redacted: () => ReadonlyArray<string>): void => {
     try {
@@ -149,6 +175,7 @@ export const make = (options: {
           const [pipe, dropped] = last.shift()!
           failures[pipe].add(dropped)
           timings[pipe].add(dropped)
+          coverage[pipe].add(dropped)
           unseen += 1
         }
       }
@@ -203,6 +230,14 @@ export const make = (options: {
                 options.write(stream, `… slowest omitted test files: ${slow}\n`)
               } catch {
                 // A timing hint must never hide a failure summary.
+              }
+            }
+            const gaps = coverage[stream].summary()
+            if (gaps !== "") {
+              try {
+                options.write(stream, `… omitted coverage gaps: ${gaps}\n`)
+              } catch {
+                // Keep reporting failures and the tail even if this hint could not be written.
               }
             }
             const frame = failures[stream].frame()

@@ -94,6 +94,11 @@ one second in the omitted lines. Repeats use the longest observed duration.
 These times can overlap across workers. The summary is a diagnostic only and
 does not affect test results or captured output.
 
+If the V8 coverage table was truncated, look for `omitted coverage gaps`.
+Each stream shows up to five distinct file labels and uncovered line ranges
+from redacted rows, such as `check.ts:499`. An ellipsis means the reporter
+clipped the label or line range. Use the captured output for the full table.
+
 For a truncated Vitest failure, look for `first omitted test frame` and
 `failed test files in omitted output`. Each stream reports at most one
 location, such as `test/example.test.ts:42:7`, when the omitted frame

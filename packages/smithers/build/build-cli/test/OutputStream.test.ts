@@ -85,6 +85,63 @@ describe("bounded live subprocess output", () => {
     expect(lines.join("")).not.toContain(secret)
   })
 
+  it("preserves bounded V8 file and line hints from omitted coverage rows on each pipe", () => {
+    const lines: Array<string> = []
+    const observer = OutputStream.make({
+      maximumLines: 1,
+      lastLines: 1,
+      environment: { API_TOKEN: "sensitive-name" },
+      write: (stream, text) => lines.push(`${stream}:${text}`)
+    })
+    const row = (name: string, missing = "499") =>
+      `  ${name}    |   99.37 |    99.27 |     100 |   99.34 | ${missing}   \n`
+    observer.onStdout(Buffer.from(row("head.ts")))
+    for (
+      const name of [
+        "sensitive-name.ts",
+        "../other.ts",
+        "/tmp/private.ts",
+        "All files",
+        "log.txt",
+        "a".repeat(98) + ".ts"
+      ]
+    ) {
+      observer.onStdout(Buffer.from(row(name)))
+    }
+    for (const missing of ["", "0", "4 private", "5-6,source", "1".repeat(100)]) {
+      observer.onStdout(Buffer.from(row("skip.ts", missing)))
+    }
+    observer.onStdout(Buffer.from(row("skip.ts").replace("99.27", "101") + "private | message\n"))
+    observer.onStdout(Buffer.from("full.ts | 100 | 100 | 100 | 100 | 42\n"))
+    const chunk = Buffer.from(row("\u001b[31mcheck.ts\u001b[0m") + row("check.ts"))
+    for (const byte of chunk) observer.onStdout(Buffer.from([byte]))
+    observer.onStderr(Buffer.from(row("...edOverlay.ts", "...66-468,488-507")))
+    for (let n = 1; n <= 6; n++) observer.onStdout(Buffer.from(row(`file${n}.vibe`, "2,5-6")))
+    observer.onStdout(Buffer.from(row("tail.ts")))
+    observer.close()
+    expect(lines.filter((line) => line.includes("coverage gaps"))).toEqual([
+      "stdout:… omitted coverage gaps: check.ts:499, file1.vibe:2,5-6, file2.vibe:2,5-6, file3.vibe:2,5-6, file4.vibe:2,5-6\n",
+      "stderr:… omitted coverage gaps: ...edOverlay.ts:...66-468,488-507\n"
+    ])
+    expect(lines.at(-1)).toBe("stdout:" + row("tail.ts"))
+    expect(lines.join("")).not.toContain("sensitive-name")
+  })
+
+  it("keeps the tail when the coverage hint writer fails", () => {
+    const lines: Array<string> = []
+    const observer = OutputStream.make({
+      maximumLines: 0,
+      lastLines: 1,
+      write: (_, line) => {
+        if (line.includes("coverage gaps")) throw new Error("closed")
+        lines.push(line)
+      }
+    })
+    observer.onStdout(Buffer.from("RunStore.ts | 100 | 99.74 | 100 | 100 | 1374\nfailed\n"))
+    observer.close()
+    expect(lines.at(-1)).toBe("failed\n")
+  })
+
   it("keeps the five longest distinct Vitest file times from each omitted pipe", () => {
     const lines: Array<string> = []
     const observer = OutputStream.make({

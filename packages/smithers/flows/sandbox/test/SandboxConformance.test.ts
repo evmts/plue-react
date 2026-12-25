@@ -344,19 +344,36 @@ describe("SandboxConformance", () => {
       const owner = yield* Effect.scope
       let acquired = false
       let polledBeforeAcquisition = false
+      // Hold the shell until a real read misses the marker. Otherwise a fast
+      // spawn can publish it before the first poll and never exercise retry.
+      let observedMissing = false
+      let observedStart = false
+      const waitForPoll = "while [ ! -f conformance-allow-start ]; do sleep 0.05; done; "
       const detached = warped((session) => ({
         ...session,
         spawn: (command, options) =>
           command.includes("conformance-interrupt-started")
-            ? Scope.provide(session.spawn(command, options), owner).pipe(Effect.tap(() =>
+            ? Scope.provide(session.spawn(waitForPoll + command, options), owner).pipe(Effect.tap(() =>
               Effect.sync(() => {
                 acquired = true
               })
             ))
             : session.spawn(command, options),
         readFile: (path) => {
-          if (path.endsWith("/conformance-interrupt-started") && !acquired) polledBeforeAcquisition = true
-          return session.readFile(path)
+          if (!path.endsWith("/conformance-interrupt-started")) return session.readFile(path)
+          if (!acquired) polledBeforeAcquisition = true
+          return session.readFile(path).pipe(
+            Effect.tapError((error) => {
+              if (error.code !== "not_found" || observedMissing) return Effect.void
+              observedMissing = true
+              return session.writeFile(`${session.workdir}/conformance-allow-start`, new Uint8Array())
+            }),
+            Effect.tap(() =>
+              Effect.sync(() => {
+                observedStart = true
+              })
+            )
+          )
         }
       }))
       expect(
@@ -370,6 +387,8 @@ describe("SandboxConformance", () => {
       ).toContain("interrupts-a-running-command")
       expect(acquired).toBe(true)
       expect(polledBeforeAcquisition).toBe(false)
+      expect(observedMissing).toBe(true)
+      expect(observedStart).toBe(true)
     }).pipe(Effect.scoped), 120_000)
 
   it.live("does not count a command that already exited as interrupted", () =>
