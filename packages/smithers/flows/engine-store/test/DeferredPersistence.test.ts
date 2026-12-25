@@ -10,7 +10,7 @@ import { describe, expect, it } from "@effect/vitest"
 import type { DurableWriter } from "@smthrs/database/DurableWriter"
 import * as TestDatabase from "@smthrs/database/test/TestDatabase"
 import { FlowEngine } from "@smthrs/engine"
-import { DurableClock, DurableDeferred, Flow, FlowRuntime } from "@smthrs/flow"
+import { DurableClock, DurableDeferred, Flow, FlowRuntime, JournalDecode } from "@smthrs/flow"
 import { Journal, JournalEvent } from "@smthrs/journal"
 import * as SqlJournal from "@smthrs/journal/SqlJournal"
 import { Node } from "@smthrs/plan"
@@ -961,4 +961,40 @@ describe("a malformed sweep row is skipped, not fatal (B-08)", () => {
         true
       )
     }))
+
+  // The rows above decode; here the run a readable completion names does not.
+  it.effect("recovery goes past a run this build cannot read, and past nothing else", () =>
+    run(Effect.gen(function*() {
+      const state = yield* DurableEngineState.DurableEngineState
+      for (const executionId of ["a-refused", "b-readable"]) {
+        yield* owned(executionId)
+        yield* state.completeDeferred({
+          flowName: TestFlow._tag,
+          executionId,
+          deferredName: "answer",
+          exit: Exit.succeed("ready"),
+          completedAtMs: 1
+        })
+      }
+      const resumes: Array<string> = []
+      const recovering = (refusal: ReturnType<DeferredPersistence.Dependencies["scheduleResume"]>) =>
+        DeferredPersistence.make({
+          owner,
+          journalSource: "deferred-test",
+          scheduleResume: (_flowName, executionId) =>
+            executionId === "a-refused" ? refusal : Effect.sync(() => void resumes.push(executionId))
+        })
+      const unreadable = yield* recovering(
+        Effect.fail(new JournalDecode.JournalDecodeError({ stepTag: "state", objectId: "here", codeVersion: "old" }))
+      )
+      yield* unreadable.sweepDue(TestFlow._tag)
+      yield* unreadable.sweepFlows(new Set([TestFlow._tag]))
+      expect(resumes).toEqual(["b-readable", "b-readable"])
+      expect(yield* state.completedDeferreds(TestFlow._tag, "a-refused")).toHaveLength(1)
+
+      // A storage failure says nothing about the run, so recovery that hits one still fails as it did.
+      const unavailable = yield* recovering(Effect.die("storage unavailable"))
+      expect(Exit.isFailure(yield* Effect.exit(unavailable.sweepDue(TestFlow._tag)))).toBe(true)
+      expect(resumes).toHaveLength(2)
+    })))
 })

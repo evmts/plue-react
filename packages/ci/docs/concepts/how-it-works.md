@@ -417,8 +417,12 @@ Smithers checks the step command and parses JS and TypeScript files
 that the step read, including installed tools and files marked `readAsData`.
 The parser recognizes property access on `process.env`, `Bun.env` and
 `import.meta.env`, literal indexes, object destructuring and simple local
-string constants. A comment or string containing a name does not count as
-an access in JS or TS. A static read can count even in a branch that never
+string constants. It follows `process` through `globalThis` and every import
+form of `node:process`, including `default`. Through Node's older `global`, it
+counts only reads that name their variable. A module that re-exports `env` from
+`node:process` counts as reading every candidate variable, because its importers
+choose the names. A comment or string containing a name does not count as an
+access in JS or TS. A static read can count even in a branch that never
 executes. If the compiler is unavailable or a source exceeds the 8 MiB
 analysis limit, Smithers conservatively includes all candidate variables.
 
@@ -429,7 +433,8 @@ for strings shorter than six characters, including the attempt `1`.
 
 **Declare any input the parser cannot resolve.** Kernel file recording cannot
 see a process reading its environment. A dynamic lookup such as
-`process.env[chooseName()]`, an indirect helper, or a native program can
+`process.env[chooseName()]`, an indirect helper such as one that is passed
+`globalThis`, a module that re-exports `process` itself, or a native program can
 silently change a result. Also declare the name if a variable starts
 pointing to `process.env` only after a function call or a loop iteration.
 The parser reads the source in order and cannot predict the order of calls.

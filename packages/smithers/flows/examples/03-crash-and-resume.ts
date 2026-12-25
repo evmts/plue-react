@@ -7,7 +7,7 @@
  * The counters identify what repeats: the `Assess` implementation enters twice,
  * while the sealed read action before the wait executes once. This simulates an
  * engine restart after a durable suspension; it does not kill a process
- * mid-write.
+ * mid-write. Example 43 does.
  */
 import * as DurableEngineState from "@smthrs/engine-store/DurableEngineState"
 import { Action, DurableDeferred, Flow, FlowRuntime, Interpreter } from "@smthrs/flow"

@@ -49,3 +49,11 @@ headers, endpoint URLs or response bodies in the error.
 
 Example 41 reports unsuccessful repository initialization as the sandbox
 provider's typed `spawn_error`, preserving normal acquisition failure handling.
+
+## Refund after a crash
+
+Example 43 kills a worker while its refund request is open. Copy its three parts
+together: `Action.once` with a key the provider stores, a lookup that fails when
+it cannot tell, and the step's `idempotencyKey`. Without either of the first two
+a ticket is refunded twice; without the third the engine refuses to repeat the
+step. The host denies network access until `rules` allows the provider's origin.

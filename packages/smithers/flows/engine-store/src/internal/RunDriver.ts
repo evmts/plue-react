@@ -112,6 +112,16 @@ export type RequestedResumeReason = "deferred" | "clock" | "parent"
 export type ScheduledResumeReason = RequestedResumeReason | "operator" | "delegated"
 
 /**
+ * Why a wake was not recorded: this build cannot decode the run's row
+ * (`RunStoreError` with `decode_failed`) or the state saved in it. A newer
+ * build may have written either, so nothing about the run is changed.
+ *
+ * @since 1.0.0
+ * @category errors
+ */
+export type UnreadableRun = JournalDecode.JournalDecodeError | RunStore.RunStoreError
+
+/**
  * Who wakes the runs of this driver's store.
  *
  * `"process"` is a long-lived process: a fiber sweeps the store every
@@ -273,13 +283,19 @@ export interface Service {
    * (`Options.resumeConcurrency`).
    */
   readonly resumeHosted: (flow: Flow.Any, executionId: string, row?: RunStore.RunRow) => Effect.Effect<void>
+  /**
+   * Records and publishes a wake for a run that can still take one. Fails,
+   * with nothing recorded, only for a run this build cannot read: whether
+   * that ends the caller's work is the caller's to say. A storage failure is
+   * a defect.
+   */
   readonly scheduleResume: (
     flowName: string,
     executionId: string,
     reason: ScheduledResumeReason,
     sourceId?: string | undefined,
     ready?: Effect.Effect<boolean> | undefined
-  ) => Effect.Effect<void>
+  ) => Effect.Effect<void, UnreadableRun>
   readonly active: Effect.Effect<ReadonlySet<string>>
   /**
    * The runs whose parked flow scope this driver still holds. Cancellation
@@ -819,11 +835,24 @@ const readState = (stateJson: string) =>
 
 const decodeState = (stateJson: string): Effect.Effect<RunState> => readState(stateJson).pipe(Effect.orDie)
 
+/**
+ * A run's row, or `undefined` when the store holds none. Fails only for a row
+ * that does not decode; any other read failure is a defect.
+ */
+const readRun = (driver: Driver, runId: string): Effect.Effect<RunStore.RunRow | undefined, RunStore.RunStoreError> =>
+  driver.store.get(runId).pipe(
+    Effect.catch((error) =>
+      error.code === "not_found_row"
+        ? Effect.succeed(undefined)
+        : error.code === "decode_failed"
+        ? Effect.fail(error)
+        : Effect.die(error)
+    )
+  )
+
 /** A run's row, or `undefined` when the store holds none; any other read failure is a defect. */
 const findRun = (driver: Driver, runId: string): Effect.Effect<RunStore.RunRow | undefined> =>
-  driver.store.get(runId).pipe(
-    Effect.catch((error) => error.code === "not_found_row" ? Effect.succeed(undefined) : Effect.die(error))
-  )
+  Effect.orDie(readRun(driver, runId))
 
 /**
  * Tells the host that this driver is asking a PARKED execution to resume.
@@ -3639,15 +3668,31 @@ const sweepParked = (
 const sweepReadyEvents = (driver: Driver): Effect.Effect<void> =>
   sweepParked(driver, "event", { reason: "event", hasCompletion: true }, (waiting) =>
     Effect.gen(function*() {
+      // Store failures still retry the whole page.
       const row = yield* readSweptRow(driver, waiting.runId, "skipping unreadable event wait", {})
       if (row?.status !== "suspended") return
-      // A schema mismatch belongs to this row. Leave its completion for a compatible
-      // worker and continue the page. Store failures still retry the whole page.
-      const state = yield* readState(row.stateJson).pipe(Effect.annotateLogs({ runId: row.runId }), Effect.option)
-      if (Option.isNone(state) || !driver.registrations.has(state.value.flowName)) return
-      const ready = yield* driver.engineState.completedDeferreds(state.value.flowName, row.runId)
+      const flowName = yield* registeredFlowOf(driver, row)
+      if (flowName === undefined) return
+      const ready = yield* driver.engineState.completedDeferreds(flowName, row.runId)
       if (ready.length > 0) yield* driver.coordinator.schedule(row.runId, { resumed: true })
     }))
+
+/**
+ * The flow of a swept row this worker may resume, or `undefined` when no
+ * registration here serves it or its state does not decode.
+ *
+ * A schema mismatch belongs to its row. It is logged and the page goes on:
+ * dying here read the same page again every tick, so the rows after it never
+ * resumed. The row keeps its completion or due clock for a compatible worker.
+ */
+const registeredFlowOf = (driver: Driver, row: RunStore.RunRow): Effect.Effect<string | undefined> =>
+  readState(row.stateJson).pipe(
+    Effect.annotateLogs({ runId: row.runId }),
+    Effect.match({
+      onFailure: () => undefined,
+      onSuccess: (state) => driver.registrations.has(state.flowName) ? state.flowName : undefined
+    })
+  )
 
 /**
  * A timer can fire while a dead control owner is still inside its stale
@@ -3667,16 +3712,23 @@ const sweepReadyTimers = (driver: Driver): Effect.Effect<void> =>
     const nowMs = yield* Clock.currentTimeMillis
     yield* sweepParked(driver, "timer", { reason: "timer", dueBeforeMs: nowMs }, (waiting) =>
       Effect.gen(function*() {
-        const row = yield* driver.store.get(waiting.runId).pipe(Effect.catch(() => Effect.succeed(undefined)))
+        const row = yield* driver.store.get(waiting.runId).pipe(
+          Effect.tapError((error) =>
+            error.code === "not_found_row"
+              ? Effect.void
+              : Effect.logWarning("skipping unreadable timer wait", { error })
+          ),
+          Effect.catch(() => Effect.succeed(undefined))
+        )
         if (row === undefined || row.status !== "suspended") return
-        const state = yield* decodeState(row.stateJson)
-        if (!driver.registrations.has(state.flowName)) return
+        const flowName = yield* registeredFlowOf(driver, row)
+        if (flowName === undefined) return
         // One indexed read per candidate: a flow's whole completion set is
         // unbounded, and a page of candidates is not.
-        const ready = yield* driver.engineState.completedDeferreds(state.flowName, row.runId)
+        const ready = yield* driver.engineState.completedDeferreds(flowName, row.runId)
         if (ready.length > 0) return yield* driver.coordinator.schedule(row.runId, { resumed: true })
         if (driver.dependencies.fireDueClocks !== undefined) {
-          yield* driver.dependencies.fireDueClocks(state.flowName, row.runId)
+          yield* driver.dependencies.fireDueClocks(flowName, row.runId)
         }
       }))
   })
@@ -3692,12 +3744,8 @@ const readSweptRow = (
   skipped: string,
   annotations: Readonly<Record<string, unknown>>
 ): Effect.Effect<RunStore.RunRow | undefined> =>
-  driver.store.get(runId).pipe(
-    Effect.catch((error) =>
-      error.code === "not_found_row" ? Effect.succeed(undefined) : error.code === "decode_failed"
-        ? Effect.logWarning(skipped, { ...annotations, error }).pipe(Effect.as(undefined))
-        : Effect.die(error)
-    )
+  readRun(driver, runId).pipe(
+    Effect.catch((error) => Effect.logWarning(skipped, { ...annotations, error }).pipe(Effect.as(undefined)))
   )
 
 /**
@@ -4888,7 +4936,10 @@ const scheduleResume = Effect.fn("FlowEngine.scheduleResume")((
   ready?: Effect.Effect<boolean>
 ) =>
   recordWake(driver, flowName, executionId, reason, sourceId).pipe(
-    Effect.orDie,
+    Effect.catchTags({
+      "@smthrs/journal/JournalError": Effect.die,
+      "@smthrs/database/DatabaseError": Effect.die
+    }),
     // A host can write a separate database. Release the engine transaction
     // before calling it, but record its request before publishing the wake.
     Effect.flatMap((scheduled) =>
@@ -4899,7 +4950,8 @@ const scheduleResume = Effect.fn("FlowEngine.scheduleResume")((
 
 /**
  * Records a wake for a run that can still take one, answering whether the
- * run was parked, or `undefined` when nothing was scheduled.
+ * run was parked, or `undefined` when nothing was scheduled. Fails before it
+ * writes when this build cannot read the run.
  */
 const recordWake = (
   driver: Driver,
@@ -4911,7 +4963,7 @@ const recordWake = (
   driver.transactState(
     Effect.gen(function*() {
       yield* Effect.annotateCurrentSpan({ executionId, flow: flowName, reason })
-      const row = yield* findRun(driver, executionId)
+      const row = yield* readRun(driver, executionId)
       if (row === undefined) return
       // A settled run is not woken and then refused: it is not woken. The
       // terminal reject used to live one layer down, in `claimAndActivate`,
@@ -4920,7 +4972,7 @@ const recordWake = (
       // `wake-scheduled` decision into the journal of a run that can never
       // wake again — one per event, forever, on a durable channel.
       if (isSettled(row.status)) return
-      const state = yield* decodeState(row.stateJson)
+      const state = yield* readState(row.stateJson).pipe(Effect.annotateLogs({ runId: executionId }))
       if (state.flowName !== flowName) return
       const waiting = yield* driver.engineState.waiting(executionId)
       if (Option.isSome(waiting) && waiting.value.reason === "quarantine") {
@@ -5095,7 +5147,8 @@ const resume = Effect.fn("FlowEngine.resume")((
         ) return
       }
     } else {
-      yield* scheduleResume(driver, flow._tag, executionId, options?.delegated === true ? "delegated" : "operator")
+      const reason = options?.delegated === true ? "delegated" : "operator"
+      yield* scheduleResume(driver, flow._tag, executionId, reason).pipe(Effect.orDie)
     }
     yield* driver.coordinator.run(targetId, ask)
   })

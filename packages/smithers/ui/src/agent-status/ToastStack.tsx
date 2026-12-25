@@ -1,14 +1,54 @@
 /** @jsxImportSource react */
-import { Children, type ComponentProps, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { Children, type ComponentProps, type FocusEvent, type KeyboardEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../button";
 import { cn } from "@smthrs/ui-css";
 import { useInjectUiCss } from "../styles";
 import { isNoticeHotkey, isTypingTarget, NOTICE_GLYPHS, NOTICE_KEYS, NOTICE_WORDS, noticeKeyAction, type NoticeState } from "./notices";
-import { moveFocus } from "./roving";
+import { focusAfterRemoval, moveFocus } from "./roving";
 import { useToastClearance } from "./useToastClearance";
 
 /** What takes focus in each toast: its open button, else its action, else Hide. */
 const TOAST_FOCUS = '[data-slot="toast"] [data-toast-focus]';
+const TOAST = '[data-slot="toast"]';
+
+/**
+ * Keeps the keyboard's place when the control holding it leaves the page: its toast was hidden, expired, folded behind
+ * `+N` or replaced by its next version. Focus goes where `focusAfterRemoval` says, else to `+N`, else to `before`, and
+ * `moved` is set. Only focus the browser dropped moves, and only the keyboard's: a pointer's click shows no focus, so a
+ * letter typed after it must not reach a toast.
+ */
+function useKeptFocus(section: RefObject<HTMLElement | null>, before: RefObject<HTMLElement | null>, moved: RefObject<boolean>) {
+  const held = useRef<{ readonly control: Element; readonly toast: Element | null } | null>(null);
+  const shown = useRef<ReadonlyArray<Element>>([]);
+  useLayoutEffect(() => {
+    const was = shown.current;
+    shown.current = [...section.current?.querySelectorAll(TOAST) ?? []];
+    const left = held.current;
+    if (left === null || left.control.isConnected) return;
+    held.current = null;
+    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    const next = focusAfterRemoval(left.control, left.toast, was, shown.current, TOAST_FOCUS)
+      ?? section.current?.querySelector<HTMLElement>(".sui-toast-more")
+      ?? before.current;
+    if (next === null || !next.isConnected) return;
+    moved.current = true;
+    next.focus();
+  });
+  const hold = (control: Element) => {
+    held.current = { control, toast: control.closest(TOAST) };
+  };
+  return {
+    hold,
+    onFocus: (event: FocusEvent<HTMLElement>) => {
+      if (event.target.matches(":focus-visible")) hold(event.target);
+      else held.current = null;
+    },
+    // A window going to the background blurs its element too, which stays the document's active one.
+    onBlur: (event: FocusEvent<HTMLElement>) => {
+      if (document.activeElement !== event.target) held.current = null;
+    },
+  };
+}
 
 export type ToastStackProps = Omit<ComponentProps<"section">, "children"> & {
   /** The toasts, most urgent first. */
@@ -51,6 +91,8 @@ export type ToastStackProps = Omit<ComponentProps<"section">, "children"> & {
  * focus. Alt+T focuses its first toast outside editable fields, arrows (and J and K,
  * Home and End) move between its toasts, and Escape gives focus back. Renders
  * nothing while it has no toasts and nothing more.
+ * A focused toast that leaves passes the keyboard to its replacement (the toast
+ * with its `data-subject`), else the nearest toast, else `+N`, else back.
  */
 export function ToastStack({
   children,
@@ -63,6 +105,8 @@ export function ToastStack({
   avoid,
   className,
   onKeyDown,
+  onFocus,
+  onBlur,
   ...props
 }: ToastStackProps) {
   useInjectUiCss();
@@ -70,8 +114,18 @@ export function ToastStack({
   const section = useRef<HTMLElement>(null);
   // Where focus was before Alt+T brought it here, for Escape to give it back.
   const before = useRef<HTMLElement | null>(null);
+  // Set when a toast that left passed focus on, until another key goes down.
+  const moved = useRef(false);
+  const kept = useKeptFocus(section, before, moved);
   useEffect(() => {
     const onHotkey = (event: globalThis.KeyboardEvent) => {
+      // The key that hid a toast may still be down: its repeats must not act on what took focus.
+      if (moved.current && event.repeat) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      moved.current = false;
       if (isTypingTarget(event.target) || !isNoticeHotkey(event, "toasts")) return;
       const first = section.current?.querySelector<HTMLElement>(TOAST_FOCUS);
       if (first === null || first === undefined || section.current?.style.getPropertyValue("--sui-toast-room") === "0px") return;
@@ -95,6 +149,7 @@ export function ToastStack({
   const open = onMore === undefined && expanded && folded > 0;
 
   const keys = (event: KeyboardEvent<HTMLElement>) => {
+    kept.hold(event.target as Element);
     onKeyDown?.(event);
     if (event.defaultPrevented || isTypingTarget(event.target)) return;
     const action = noticeKeyAction(event);
@@ -122,6 +177,14 @@ export function ToastStack({
       aria-keyshortcuts={NOTICE_KEYS.toasts}
       className={cn("sui-toast-stack", className)}
       onKeyDown={keys}
+      onFocus={(event) => {
+        kept.onFocus(event);
+        onFocus?.(event);
+      }}
+      onBlur={(event) => {
+        kept.onBlur(event);
+        onBlur?.(event);
+      }}
       {...props}
     >
       {open ? toasts : toasts.slice(0, max)}

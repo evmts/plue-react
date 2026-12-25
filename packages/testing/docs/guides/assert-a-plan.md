@@ -97,6 +97,11 @@ There is no per-node conflict strategy or envelope to assert. Write overlap is
 checks a declaration against: a declaration outside it fails the build with
 `effect_outside_envelope`, which is what a test asserts instead.
 
+## Prove that a gate holds
+
+`expectGated(Graph.build(flow, input), { step: Publish, by: Review, denies: [{ ok: false }] })`
+fails with `ungated_step` if `Publish` can still run after `Review` answers `{ ok: false }`.
+
 ## Snapshot the whole plan
 
 `Plan.render` produces a stable, line-oriented canonical string: nodes and

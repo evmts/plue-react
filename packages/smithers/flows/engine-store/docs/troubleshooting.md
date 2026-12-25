@@ -448,6 +448,12 @@ register the flow can still reclaim it. Then check the waiting reason with
 clock redispatch, `quarantine` points at corrupt evidence, and `released` means
 a shutdown interrupted it and the sweep will re-drive it.
 
+If the log names the run under `engine-store.recovery.unreadable-run` or
+`smithers.journal.decode.failed`, this build cannot decode what is saved for it,
+usually because a newer build wrote it before a rollback. Nothing was lost: start
+a worker whose build reads the run over the same store and it resumes from its
+wait. Until then the engine leaves it parked and serves every other run.
+
 A SchedulerError may carry `cleanupErrors` if sibling attempt settlement failed
 after the primary scheduler failure. Preserve and investigate both: a failed
 cleanup transaction leaves its attempt for recovery and never publishes a

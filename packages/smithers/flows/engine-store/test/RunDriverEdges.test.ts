@@ -1037,6 +1037,22 @@ describe("RunDriver scheduleResume", () => {
       expect([...result.active]).toEqual([])
     }))
 
+  it.effect("fails, recording nothing, for a run this build cannot read", () =>
+    withCrypto(provideJournal(Effect.gen(function*() {
+      const store = yield* RunStore.RunStore
+      yield* store.create("newer", JSON.stringify({ version: 2, flowName: EdgeFlow._tag }))
+      const damaged = RunStore.makeNoop({
+        ...store,
+        get: (runId) => runId === "damaged" ? Effect.fail(storeError("decode_failed", "get")) : store.get(runId)
+      })
+      const driver = yield* makeDriver().pipe(Effect.provideService(RunStore.RunStore, damaged))
+      const refusal = (runId: string) => Effect.flip(driver.scheduleResume(EdgeFlow._tag, runId, "deferred"))
+      expect(yield* refusal("newer")).toMatchObject({ _tag: "JournalDecodeError" })
+      expect(yield* refusal("damaged")).toMatchObject({ code: "decode_failed" })
+      expect(yield* decisionsFor("newer")).toEqual([])
+      expect([...(yield* driver.active)]).toEqual([])
+    }))))
+
   it.effect("dies when the wake lookup hits a store failure that is not a missing row", () =>
     Effect.gen(function*() {
       const exit = yield* withCrypto(provideJournal(Effect.gen(function*() {

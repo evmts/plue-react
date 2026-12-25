@@ -189,6 +189,24 @@ const statusCode = (status: number | undefined): ModelErrorCode =>
     ? "invalid_request"
     : "provider_internal"
 
+/**
+ * The first Claude Code that reads the system prompt the way the Agent SDK
+ * sends it. An earlier one starts the session anyway, answers under its own
+ * coding assistant prompt and reports success.
+ */
+const minimumVersion = [2, 1, 110] as const
+
+/**
+ * The version Claude Code reported, when it is older than {@link minimumVersion}.
+ * One that states no version, or not as `major.minor.patch`, is not refused.
+ */
+const outdated = (version: unknown): string | undefined => {
+  const stated = typeof version === "string" ? /^(\d+)\.(\d+)\.(\d+)/.exec(version) : null
+  if (stated === null) return undefined
+  const differs = minimumVersion.findIndex((part, index) => Number(stated[index + 1]) !== part)
+  return differs !== -1 && Number(stated[differs + 1]) < minimumVersion[differs]! ? stated[0] : undefined
+}
+
 interface Session {
   readonly messages: AsyncIterator<Sdk.SDKMessage>
   /** The model, system prompt and parameters the session was started with. */
@@ -275,7 +293,8 @@ const usageOf = (raw: {
  * Reads one turn: its text, then its usage and why it stopped, from the turn's
  * result. The turn's cost is its share of the session's running total, so a
  * seat whose alias the rate card cannot price (`haiku`) still has a price; a
- * total that went backwards prices nothing.
+ * total that went backwards prices nothing. A turn that an outdated Claude Code
+ * opens is refused.
  */
 const read = async (
   messages: AsyncIterator<Sdk.SDKMessage>,
@@ -288,7 +307,16 @@ const read = async (
     const next = await messages.next()
     if (next.done === true) throw new ModelError({ code: "transport", message: "Claude Code exited mid-answer" })
     const message = next.value
-    if (message.type === "assistant" && message.parent_tool_use_id === null) {
+    if (message.type === "system" && message.subtype === "init") {
+      const version = outdated(message.claude_code_version)
+      if (version !== undefined) {
+        throw new ModelError({
+          code: "no_route",
+          message: `Claude Code ${version} ignores the system prompt Smithers sends, so its answer was not used. ` +
+            `Run \`claude update\` to get ${minimumVersion.join(".")} or later.`
+        })
+      }
+    } else if (message.type === "assistant" && message.parent_tool_use_id === null) {
       responseId = message.message.id
       if (message.error !== undefined) {
         failure = new ModelError({ code: errorCodes[message.error], message: `Claude Code: ${message.error}` })

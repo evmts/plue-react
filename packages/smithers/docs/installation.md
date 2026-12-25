@@ -58,7 +58,7 @@ The CLI declares `effect@^4.1.1` as a peer dependency (tested on `4.1.1`) and in
 | Provider | Setup command | Seat names | Behavior |
 | --- | --- | --- | --- |
 | **Codex (ChatGPT login)** | `codex login --device-auth` + `export SMITHERS_OPENAI_AUTH=chatgpt` | `codex:sol` or `openai:*` | Reads `$CODEX_HOME/auth.json` (`~/.codex/auth.json`) read-only, stamps the run cache key as session ID, and asks the Codex CLI to refresh expiring tokens (coordinated via `auth.json.refresh.guard.sqlite`; keep that empty guard file intact while Smithers runs). |
-| **Claude (Claude Code login)** | `claude auth login` (with `ANTHROPIC_API_KEY` unset) | `opus`, `sonnet`, `fable`, `claude-code:*` | Routes through your local Claude Code process. Reuses cached sessions only for identical history, serializes same-key concurrent calls, and interrupts cleanly on cancellation. |
+| **Claude (Claude Code login)** | `claude auth login` (with `ANTHROPIC_API_KEY` unset) | `opus`, `sonnet`, `fable`, `claude-code:*` | Routes through your local Claude Code process, which must be 2.1.110 or later (`claude update`). Reuses cached sessions only for identical history, serializes same-key concurrent calls, and interrupts cleanly on cancellation. |
 | **Completion judge** | Optional `AI_GATEWAY_API_KEY` | Automatic | Uses Jev when `AI_GATEWAY_API_KEY` is set; otherwise falls back to Claude Haiku on signed-in Claude Code, then GPT-6 Luna on Codex (`SMITHERS_OPENAI_AUTH=chatgpt`). Team hosts use their connected account pool. |
 
 No provider API key is required when using a subscription, and a failed subscription never silently falls back to an API key.

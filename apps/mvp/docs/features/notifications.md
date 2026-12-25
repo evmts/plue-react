@@ -114,6 +114,8 @@ The top bar's bell, a toast's E and Alt+N open it; Escape, × and a click outsid
 | H | hides it (Dismiss, in the panel, for a settled entry) |
 | R | marks it read |
 
+A focused toast that leaves passes focus to its run's new toast, else the nearest, else back where Alt+T came from.
+
 ## Postgres
 
 Migration `0020_notifications`:

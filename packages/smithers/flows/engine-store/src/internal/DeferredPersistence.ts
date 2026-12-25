@@ -18,6 +18,7 @@ import * as Schedule from "effect/Schedule"
 import type * as Scope from "effect/Scope"
 import * as DurableEngineState from "../DurableEngineState.ts"
 import * as JournalRecords from "./JournalRecords.ts"
+import type { UnreadableRun } from "./RunDriver.ts"
 import * as StateTransaction from "./StateTransaction.ts"
 
 /**
@@ -32,7 +33,8 @@ export type ResumeReason = "deferred" | "clock"
  * Dependencies for durable deferred and clock persistence.
  *
  * `scheduleResume` must enter the run coordinator and ownership claim path. It
- * must never invoke a flow handler directly.
+ * must never invoke a flow handler directly. It fails only for a run this
+ * build cannot read, having recorded nothing.
  *
  * @since 0.1.0
  * @category models
@@ -46,7 +48,7 @@ export interface Dependencies {
     reason: ResumeReason,
     sourceId?: string | undefined,
     ready?: Effect.Effect<boolean> | undefined
-  ) => Effect.Effect<void>
+  ) => Effect.Effect<void, UnreadableRun>
   /**
    * Redispatch policy for a durable clock whose fire failed. Defaults to
    * {@link defaultFireRetryPolicy}; a composition supplies its own the way
@@ -284,7 +286,8 @@ export const make = (
               Effect.map(state.completedDeferreds(row.flowName, row.executionId), (pending) => pending.length > 0)
             )
             : undefined
-        )
+          // The completion is committed. Whoever delivered it still hears that its run cannot be read here.
+        ).pipe(Effect.orDie)
         return admission.completion._tag
       })
 
@@ -434,7 +437,14 @@ export const make = (
         { discard: true }
       )
 
-    /** Schedules the resume each unconsumed completion is owed. */
+    /**
+     * Schedules the resume each unconsumed completion is owed.
+     *
+     * A run this build cannot read is logged and passed over. Dying on it
+     * failed the registration of its whole flow, and of every flow of a host
+     * that recovers them together, on each start. Its completion stays
+     * unconsumed, so a worker whose build reads the run still resumes it.
+     */
     const reschedule = (completions: ReadonlyArray<DurableEngineState.DeferredAddress>) =>
       Effect.forEach(
         completions,
@@ -450,6 +460,16 @@ export const make = (
                 address.deferredName
               ])
             }`
+          ).pipe(
+            Effect.catch((error) =>
+              Effect.logWarning("engine-store.recovery.unreadable-run", error).pipe(
+                Effect.annotateLogs({
+                  flow: address.flowName,
+                  executionId: address.executionId,
+                  deferredName: address.deferredName
+                })
+              )
+            )
           ),
         { discard: true }
       )

@@ -45,6 +45,7 @@ export const PlanAssertionCode = Schema.Literals([
   "missing_edge",
   "unexpected_edge",
   "coverage_mismatch",
+  "ungated_step",
   "snapshot_mismatch",
   "key_golden_mismatch",
   "purity_violation",

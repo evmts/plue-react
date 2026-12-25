@@ -6,7 +6,7 @@
  * rather than a stand-in, so they exercise Claude Code's own locking and merge.
  */
 import { createRequire } from "node:module"
-import { dirname } from "node:path"
+import { dirname, join } from "node:path"
 
 const sdk = createRequire(createRequire(import.meta.url).resolve("@anthropic-ai/claude-agent-sdk"))
 
@@ -22,6 +22,10 @@ const platformPackage = (): string => {
   }
   throw new Error(`The Agent SDK installed no Claude Code CLI for ${process.platform}-${process.arch}`)
 }
+
+/** The installed `claude` itself. */
+export const claudeExecutable = (): string =>
+  join(platformPackage(), process.platform === "win32" ? "claude.exe" : "claude")
 
 /** This process's `PATH` with the installed `claude` first. */
 export const claudePath = (): string => `${platformPackage()}:${process.env.PATH}`

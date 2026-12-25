@@ -4,6 +4,8 @@
  * @since 0.0.0
  */
 
+import { Graph } from "@smthrs/flow"
+import * as Node from "@smthrs/plan/Node"
 import * as Cause from "effect/Cause"
 import * as Effect from "effect/Effect"
 import { canonical, compare, same } from "./internal/Structural.ts"
@@ -377,3 +379,61 @@ export const expectPlans = (plans: ReadonlyArray<PlanLike>): PlansAssertions => 
       )
   }
 })
+
+/**
+ * Asserts that no route of a built graph reaches `step` once `by` gave an answer in `denies`.
+ * It runs the flow's own predicates and no step. Child flows and later rounds are not checked.
+ *
+ * @category assertions
+ * @since 1.0.0
+ */
+export const expectGated = <Answer>(graph: Graph.Graph, gate: {
+  readonly step: { readonly name: string }
+  readonly by: { readonly name: string; readonly successSchema: { readonly Type: Answer } }
+  readonly denies: readonly [NoInfer<Answer>, ...ReadonlyArray<NoInfer<Answer>>]
+}): Effect.Effect<void, PlanAssertionError> =>
+  Effect.suspend(() => {
+    const nodes = new Map(Graph.nodes(graph).map((node) => [node.id, node]))
+    const callsTo = (name: string) =>
+      Graph.nodes(graph).flatMap(({ ast, id }) => ast._tag === "ActionCall" && ast.action === name ? [id] : [])
+    // What a node yields on an answer, or undefined when that answer does not decide it.
+    const yields = (id: string, answer: unknown): { readonly of: unknown } | undefined => {
+      const ast = nodes.get(id)?.ast
+      if (ast?._tag === "ActionCall" && ast.action === gate.by.name) return { of: answer }
+      if (ast?._tag === "AndThen") return yields(`${id}.then`, answer)
+      if (ast?._tag !== "Map") return undefined
+      const first = yields(`${id}.map`, answer)
+      return first && { of: Node.mapper(ast)!(first.of) }
+    }
+    const arm = (id: string, answer: unknown) => {
+      const subject = yields(`${id}.branch`, answer)
+      return subject && (Node.predicate(nodes.get(id)!.ast)!(subject.of) ? "then" : "else")
+    }
+    // Whether a node always fails on an answer, so nothing after it runs.
+    const stops = (id: string, answer: unknown): boolean => {
+      const kind = nodes.get(id)?.kind
+      if (kind === "AndThen") return stops(`${id}.andThen`, answer) || stops(`${id}.then`, answer)
+      return kind === "Branch" ? stops(`${id}.${arm(id, answer)}`, answer) : kind === "Fail"
+    }
+    // Climbs to the latest answer a call waits for, and lists the denials it survives.
+    const leaks = (call: string): ReadonlyArray<string> => {
+      for (let id = call; id.includes("."); id = id.slice(0, id.lastIndexOf("."))) {
+        const parent = id.slice(0, id.lastIndexOf("."))
+        const side = id.slice(parent.length + 1)
+        const kind = nodes.get(parent)?.kind
+        const first = `${parent}.${kind === "Branch" ? "branch" : kind === "AndThen" ? "andThen" : "protected"}`
+        if (id === first || !callsTo(gate.by.name).some((one) => `${one}.`.startsWith(`${first}.`))) continue
+        const through = gate.denies.filter((answer) =>
+          kind === "Branch" ? (arm(parent, answer) ?? side) === side : kind === "Catch" || !stops(first, answer)
+        )
+        return through.map((answer) => `${call}: ${parent} goes on after ${inspect(answer)}`)
+      }
+      return [`${call}: it does not wait for '${gate.by.name}'`]
+    }
+    const calls = callsTo(gate.step.name)
+    if (calls.length === 0) return fail("missing_node", `The graph never calls '${gate.step.name}'.`)
+    const open = calls.flatMap(leaks)
+    return open.length === 0
+      ? Effect.void
+      : fail("ungated_step", `'${gate.step.name}' is not gated: ${open.join("; ")}.`, [], open)
+  })

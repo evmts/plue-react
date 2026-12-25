@@ -107,6 +107,10 @@
 
 ### Fixed
 
+- A `claude-code:*` seat refuses Claude Code older than 2.1.110 and says to run
+  `claude update`. Those releases ignored the system prompt, so a run got an
+  answer to Claude Code's own instructions and recorded it as a success.
+
 - Control journal projection refreshes membership each pass, then pages only runs whose committed journal head or rewind generation moved. Late records and children on completed runs remain visible; adapters without bulk reads retain per-run reads.
 
 - A `claude-code:` seat reports how many of a turn's output tokens Claude spent

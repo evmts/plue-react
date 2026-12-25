@@ -25,7 +25,8 @@
  * until persistence already in flight has drained, and refuses later writes.
  *
  * `withdraw` takes back a write not sent yet, under the same lock a send
- * claims its write with, so a write is never both sent and taken back.
+ * claims its write with. A server may still hold a write
+ * whose send got no answer: `Options.withdrawBeforeFirstSend` keeps those.
  *
  * The host supplies the library's entry point and storage as arguments
  * (`startOfflineExecutor`, `IndexedDBAdapter`), so this module imports and
@@ -107,6 +108,8 @@ export class NotAdmitted extends Data.TaggedError("NotAdmitted")<{
  *   succeeded), or was never made;
  * - `sending`: the write is being sent now, or was just sent or refused and is
  *   leaving the storage; it settles as usual;
+ * - `attempted`: the write was sent before, so a server may hold it, and
+ *   `Options.withdrawBeforeFirstSend` names its mutation; it is sent again;
  * - `storage`: reading or deleting the outbox's storage failed; the write is
  *   sent as usual;
  * - `ambiguous`: writes of more than one mutation wait under that idempotency
@@ -117,7 +120,7 @@ export class NotAdmitted extends Data.TaggedError("NotAdmitted")<{
  * @since 0.2.0
  */
 export class NotWithdrawn extends Data.TaggedError("NotWithdrawn")<{
-  readonly reason: "ambiguous" | "follower" | "gone" | "sending" | "storage"
+  readonly reason: "ambiguous" | "attempted" | "follower" | "gone" | "sending" | "storage"
 }> {}
 
 /**
@@ -196,6 +199,12 @@ export interface Options<R> {
   readonly principal?: Principal | undefined
   /** Stable dependency keys, derived from persisted payloads. Missing keys conservatively order against every write. */
   readonly orderingKeys?: Readonly<Record<string, (rows: ReadonlyArray<unknown>) => ReadonlyArray<string>>> | undefined
+  /**
+   * The mutations whose writes `withdraw` and `handoff` take back only before their first send, as a server may have
+   * applied a write whose answer was lost. A later try fails with `NotWithdrawn` `attempted`, also after a reload: the
+   * send is recorded in the stored write before the mutation runs. Other writes are taken back between two sends.
+   */
+  readonly withdrawBeforeFirstSend?: ReadonlyArray<string> | undefined
   /** Cross-context storage invalidations. Receivers reread storage; notifications never carry payloads or authority. */
   readonly changes?: {
     readonly publish: () => void
@@ -296,8 +305,9 @@ export interface Service {
    * Takes back a write not sent yet, by its idempotency key: it is deleted from the storage, never sent, and its
    * optimistic rows roll back, whether it was made by this program or restored after a reload. Its rows are gone when
    * `withdraw` succeeds, and its `settled` fails with `TransactionFailed`, whose cause is an error named
-   * `OutboxWithdrawn`. The check and the moment a send claims its write share one lock, so a write is never both sent
-   * and taken back: one being sent fails with `NotWithdrawn` `sending` and settles as usual. Fails with `follower`
+   * `OutboxWithdrawn`. The check and the moment a send claims its write share one lock, so a write is never taken
+   * back while it is being sent: it fails with `NotWithdrawn` `sending` and settles as usual. Fails with `attempted`
+   * as `Options.withdrawBeforeFirstSend` says, `follower`
    * when this program doesn't lead, `gone` when no write waiting to be sent has the key, and `storage` when the
    * storage can't be read or deleted from. Each call is a span, `outbox.withdraw`, with `outcome`.
    *
@@ -561,6 +571,8 @@ interface Metadata {
   readonly versions?: Readonly<Record<string, number>>
   /** Who queued the write (`Options.principal`); absent on a write stored before writes were stamped. */
   readonly principal?: string
+  /** A send of the write began, while `Options.withdrawBeforeFirstSend` named its mutation. */
+  readonly attempted?: true
 }
 
 // The principal a stored write names in its metadata, or none: unstamped, or not a write the library stored.
@@ -616,6 +628,7 @@ export const layer = <R>(options: Options<R>): Layer.Layer<Outbox, never, R> =>
       const handedOff = new Set<string>()
       // Each write this program made, until it settles: `withdraw` waits for it, so its rows are gone when it returns.
       const live = new Map<string, Promise<void>>()
+      const guarded = new Set(options.withdrawBeforeFirstSend)
 
       // Admission is the storage write of the write's own key; whoever waits on a write learns of it here.
       const admissions = new Map<string, Deferred.Deferred<void, NotAdmitted>>()
@@ -1056,6 +1069,22 @@ export const layer = <R>(options: Options<R>): Layer.Layer<Outbox, never, R> =>
           ) return "withdrawn" as const
           if (!(yield* stored)) return "sent_elsewhere" as const
           if (!owns(options.principal, metadata.principal)) return "sealed" as const
+          if (guarded.has(name) && metadata.attempted !== true) {
+            Object.assign(metadata, { attempted: true })
+            const key = `${KEY_PREFIX}${id}`
+            // A storage that can't record the send doesn't stop it: the library's next store of the write says it too.
+            yield* Effect.tryPromise(() =>
+              options.storage.withLock(key, async () => {
+                const write = JSON.parse((await options.storage.get(key))!)
+                write.metadata.attempted = true
+                await options.storage.set(key, JSON.stringify(write))
+              })
+            ).pipe(Effect.catch((error) =>
+              Effect.logWarning("outbox couldn't record an attempt").pipe(
+                Effect.annotateLogs({ name, error: errorName(error) })
+              )
+            ))
+          }
           inFlight = { id, retry: false }
           return "sent" as const
         }))
@@ -1322,6 +1351,9 @@ export const layer = <R>(options: Options<R>): Layer.Layer<Outbox, never, R> =>
           }
           // A write with an `outboxPhase` was sent or refused, and only its deletion is left.
           if (write.outboxPhase !== undefined || inFlight?.id === write.id) return yield* notWithdrawn("sending")
+          if (guarded.has(write.mutationFnName) && (write.metadata?.attempted === true || write.retryCount > 0)) {
+            return yield* notWithdrawn("attempted")
+          }
           if (retain) {
             const stored = yield* Effect.tryPromise({
               try: () => options.storage.get(`${KEY_PREFIX}${write.id}`),
