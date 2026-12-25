@@ -22,6 +22,7 @@ import * as NodePath from "node:path"
 import * as NodeUtil from "node:util/types"
 import { failureMessage, type FilePayload, WriteFileError, writeGeneratedFile } from "./GeneratedFile.ts"
 import * as Input from "./Input.ts"
+import { PublicationFileSystem } from "./internal/PublicationFileSystem.ts"
 import { ensureDirectory, reclaimStaleTemporaries } from "./internal/ScaffoldDirectory.ts"
 import { assertPackageName, License, merge, render } from "./PackageJson.ts"
 import * as SafeFs from "./SafeFs.ts"
@@ -338,16 +339,16 @@ export interface ScaffoldIo {
   readonly remove?: (path: string) => Promise<void>
 }
 
-const directoryIo = {
-  lstat: Fs.lstat,
-  mkdir: Fs.mkdir,
-  realpath: Fs.realpath,
-  readdir: Fs.readdir,
+const directoryOperations = (host: typeof Fs) => ({
+  lstat: host.lstat,
+  mkdir: host.mkdir,
+  realpath: host.realpath,
+  readdir: host.readdir,
   join: NodePath.join,
   inside: SafeFs.inside,
-  syncDirectory: SafeFs.syncDirectory,
+  syncDirectory: (path: string) => SafeFs.syncDirectory(path, host),
   errorCode: SafeFs.errorCode
-}
+})
 
 /**
  * Reads every file under a workspace template directory, sorted by path.
@@ -382,9 +383,9 @@ const readTemplate = async (root: string, template: string): Promise<ReadonlyArr
   return files.sort(([left], [right]) => Number(left > right) - Number(left < right))
 }
 
-const absent = async (path: string): Promise<boolean> => {
+const absent = async (host: typeof Fs, path: string): Promise<boolean> => {
   try {
-    await Fs.lstat(path)
+    await host.lstat(path)
     return false
   } catch (cause) {
     if (SafeFs.errorCode(cause) === "ENOENT") return true
@@ -407,6 +408,15 @@ export const scaffold = (
   options: ScaffoldOptions,
   payload: ScaffoldPayload
 ): Effect.Effect<ScaffoldReport, WriteFileError> =>
+  Effect.flatMap(PublicationFileSystem, (host) => scaffoldWith(options, payload, host ?? Fs))
+
+// Keep the host's publication capability across the nested generated-file
+// effects, from the first directory check through the final rename or cleanup.
+const scaffoldWith = (
+  options: ScaffoldOptions,
+  payload: ScaffoldPayload,
+  host: typeof Fs
+): Effect.Effect<ScaffoldReport, WriteFileError> =>
   Effect.tryPromise({
     try: async (signal): Promise<ScaffoldReport> => {
       const directory = Input.resolvePath("", payload.directory)
@@ -420,15 +430,19 @@ export const scaffold = (
       const tree = payload.template === undefined
         ? boilerplate(name, payload)
         : withTemplate(name, payload, await readTemplate(root, payload.template))
+      const directoryIo = directoryOperations(host)
       const parent = await ensureDirectory(root, directory, directoryIo)
       const destination = NodePath.join(parent, directoryName(name))
-      if (!await absent(destination)) throw new Error(`${created} already exists; scaffolding never overwrites`)
+      if (!await absent(host, destination)) throw new Error(`${created} already exists; scaffolding never overwrites`)
 
       const io = options.io
       const write = io?.writeFile ?? ((workspaceRoot, file, childSignal) =>
-        Effect.runPromise(writeGeneratedFile(workspaceRoot, file), { signal: childSignal }))
-      const rename = io?.rename ?? Fs.rename
-      const remove = io?.remove ?? ((path) => Fs.rm(path, { recursive: true, force: true }))
+        Effect.runPromise(
+          Effect.provideService(writeGeneratedFile(workspaceRoot, file), PublicationFileSystem, host),
+          { signal: childSignal }
+        ))
+      const rename = io?.rename ?? host.rename
+      const remove = io?.remove ?? ((path) => host.rm(path, { recursive: true, force: true }))
       await reclaimStaleTemporaries(parent, remove, directoryIo)
       const temporary = NodePath.join(parent, `.smthrs-scaffold-${randomUUID()}.tmp`)
       const temporaryRelative = NodePath.relative(root, temporary).split(NodePath.sep).join("/")
@@ -437,18 +451,18 @@ export const scaffold = (
       let published = false
       let primary: unknown
       try {
-        await Fs.mkdir(temporary)
+        await host.mkdir(temporary)
         temporaryCreated = true
         for (const [relative, contents] of tree) {
           signal.throwIfAborted()
           await write(root, { path: `${temporaryRelative}/${relative}`, contents }, signal)
           files.push(`${created}/${relative}`)
         }
-        await SafeFs.syncDirectory(temporary)
-        if (!await absent(destination)) throw new Error(`${created} already exists; scaffolding never overwrites`)
+        await directoryIo.syncDirectory(temporary)
+        if (!await absent(host, destination)) throw new Error(`${created} already exists; scaffolding never overwrites`)
         await rename(temporary, destination)
         published = true
-        await SafeFs.syncDirectory(parent)
+        await directoryIo.syncDirectory(parent)
       } catch (cause) {
         primary = cause
       }

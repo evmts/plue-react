@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto"
+import { constants } from "node:fs"
 import * as Fs from "node:fs/promises"
 import * as Os from "node:os"
 import * as NodePath from "node:path"
@@ -230,12 +231,13 @@ describe("SafeFs digest index", () => {
     }])
   })
 
-  it("resolves a path once per invocation, and asks again after a failure", async () => {
+  it.each(["native", "wrapped"])("resolves a path once and retries failures with a %s open", async (kind) => {
     const path = await write("a.txt", "alpha\n")
     await Fs.mkdir(NodePath.join(root, "dir.txt"))
     const statted: Array<string> = []
     const io: SafeFs.Io = {
       ...SafeFs.defaultIo,
+      open: kind === "native" ? SafeFs.defaultIo.open : (file) => SafeFs.defaultIo.open(file),
       lstat: (candidate) => {
         statted.push(NodePath.relative(root, candidate))
         return SafeFs.defaultIo.lstat(candidate)
@@ -243,13 +245,17 @@ describe("SafeFs digest index", () => {
     }
     const digests = SafeFs.makeDigestIndex()
     expect(await digest(path, io, digests)).toBe(sha256("alpha\n"))
+    // Resolution and descriptor confinement each stat the file. A wrapped
+    // open or a host without O_NOFOLLOW also checks for a swapped link.
+    const checks = kind === "native" && constants.O_NOFOLLOW ? 2 : 3
+    expect(statted).toEqual(Array(checks).fill("a.txt"))
     expect(await digest(path, io, digests)).toBe(sha256("alpha\n"))
+    expect(statted).toHaveLength(checks)
     expect(await digest(NodePath.join(root, "missing.txt"), io, digests)).toBeUndefined()
     expect(await digest(NodePath.join(root, "missing.txt"), io, digests)).toBeUndefined()
     const directory = NodePath.join(root, "dir.txt")
     await expect(digest(directory, io, digests)).rejects.toThrow(/not a regular file/)
     await expect(digest(directory, io, digests)).rejects.toThrow(/not a regular file/)
-    expect(statted.filter((name) => name === "a.txt")).toHaveLength(2)
     expect(statted.filter((name) => name === "missing.txt")).toHaveLength(1)
     expect(statted.filter((name) => name === "dir.txt")).toHaveLength(2)
   })
