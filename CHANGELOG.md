@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-780 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+782 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -418,6 +418,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📝 Documentation
 
+- **site:** explain rc.29 with short workflow and CLI examples ([cdb4c4c442](https://github.com/smithersai/smithers/commit/cdb4c4c4423259a9c02f9c03f36a799d59019bdf))
 - **ci:** restore benchmark caveats and the background replay example ([1b6ae0d330](https://github.com/smithersai/smithers/commit/1b6ae0d330b63b796add9e81a596b22472e7a62b))
 - **build-cli:** sync the service startup and probe references ([8164354977](https://github.com/smithersai/smithers/commit/8164354977c835e9271eb588c7d2e6c74fbd4978))
 - **build-cli:** register the Linux recorder capability test and both required outcomes ([8c3b856590](https://github.com/smithersai/smithers/commit/8c3b856590aacdfb0584375b60bbedd1efd9ce81))
@@ -458,6 +459,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **ci:** load typed analysis and Zig discovery on demand and document rule packages ([8c1dda08ee](https://github.com/smithersai/smithers/commit/8c1dda08ee2c95c23c64d57d0c63192ba434d3e0))
 - **test(build-cli):** distinguish remembered and fresh confinement failures ([000be4230f](https://github.com/smithersai/smithers/commit/000be4230f3e41e1e6f4a3c6f31375a27b6ab3f3))
 - Provision and verify the workflow Node and pnpm versions before paired replay ([198d2999c7](https://github.com/smithersai/smithers/commit/198d2999c7f00eeef08458ff36cd74457f10f647))
 - **test(bazel-site):** compare the ten-commit replay across npm and Bun ([76a462fc3b](https://github.com/smithersai/smithers/commit/76a462fc3b9d6da3b6bea6271e44778b3d6f6394))
