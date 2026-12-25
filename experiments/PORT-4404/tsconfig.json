@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "noEmit": true, "composite": false, "incremental": false, "types": ["node"], "allowImportingTsExtensions": true },
+  "include": ["*.ts", "src", "test", "bench", "demo"]
+}

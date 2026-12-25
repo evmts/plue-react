@@ -1,0 +1,29 @@
+{
+  "name": "port-4398-weave",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "bench": "node bench/run.ts",
+    "demo": "node demo/refactor.ts"
+  },
+  "dependencies": {
+    "@effect/platform-node": "4.1.1",
+    "@smthrs/agent": "1.0.0-rc.29",
+    "@smthrs/core": "1.0.0-rc.29",
+    "@smthrs/engine": "1.0.0-rc.29",
+    "@smthrs/flow": "1.0.0-rc.29",
+    "@smthrs/plan": "1.0.0-rc.29",
+    "@smthrs/platform-node": "1.0.0-rc.29",
+    "@smthrs/std": "1.0.0-rc.29",
+    "effect": "4.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "fast-check": "5.0.1",
+    "typescript": "5.9.3",
+    "vite": "8.4.4",
+    "vitest": "5.0.0"
+  }
+}

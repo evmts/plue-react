@@ -1,0 +1,9 @@
+{
+  "name": "port-4389-dependency-closures",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/closure.test.ts test/approvals.test.ts",
+    "test:faults": "node test/faults.mjs"
+  }
+}
