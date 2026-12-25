@@ -426,22 +426,22 @@ const sources = S.Filegroup({ srcs: [S.file("README.md")] })
 export const Package = S.Package({ targets: { sources, check: S.Shell.Test({ shell: "true", data: [sources] }) } })
 `
     )
-    const result = await jsonCommand(
-      root,
-      ["target", "//:sources"],
-      (config) => ({ ...config, cacheUrl: "http://127.0.0.1:1" })
-    )
+    // Planning already hashed the file group. Only its cacheable consumer should contact the remote.
+    const refused = (config: RuntimeConfig) => ({ ...config, cacheUrl: "http://127.0.0.1:1" })
+    const local = await jsonCommand(root, ["target", "//:sources"], refused)
+    expect(local.exitCode, local.envelope).toBe(0)
+    expect(local.stderr).not.toContain("remote cache disabled after a failure")
+    expect(`${local.envelope}${local.stderr}`).not.toContain("smithers_cachero_")
+    const result = await jsonCommand(root, ["target", "//:check"], refused)
     expect(result.exitCode, result.envelope).toBe(0)
     expect(result.stderr).toContain("remote cache disabled after a failure")
     expect(`${result.envelope}${result.stderr}`).not.toContain("smithers_cachero_")
-    const ci = await jsonCommand(root, ["ci", "//...", "--cache-dir", ".ci-cache"], (config) => ({
-      ...config,
-      cacheUrl: "http://127.0.0.1:1"
-    }))
+    const ci = await jsonCommand(root, ["ci", "//...", "--cache-dir", ".ci-cache"], refused)
     expect(ci.exitCode, ci.envelope).toBe(0)
     expect(ci.stderr).toContain("remote cache disabled after a failure")
+    expect(`${ci.envelope}${ci.stderr}`).not.toContain("smithers_cachero_")
     await write(root, "WORKSPACE.ts", workspace)
-    const shared = await jsonCommand(root, ["target", "//:sources", "--cache-dir", ".shared-cache"], (config) => ({
+    const shared = await jsonCommand(root, ["target", "//:check", "--cache-dir", ".shared-cache"], (config) => ({
       ...config,
       cacheUrl: "http://127.0.0.1:1",
       environment: { ...config.environment, SMITHERS_CACHE_TOKEN: "fixture-default-read-token" }
