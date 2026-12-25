@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-856 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+859 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -122,6 +122,9 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **ci:** preserve subprocess coverage and register cleanup with keeper startup ([a67f5cfc3e](https://github.com/smithersai/smithers/commit/a67f5cfc3e0bccedc3ed63da72c0873a9e483eaa))
+- **memory:** isolate both memory fixtures from shared migration ledgers (#5513) ([1d4ee3e93c](https://github.com/smithersai/smithers/commit/1d4ee3e93c9916ed151cf44b9fb352f7de244bf1))
+- **effect-code-storage:** keep API routes canonical after trailing slashes (#5512) ([c90c658082](https://github.com/smithersai/smithers/commit/c90c6580821941f8723438a728d334da4f55b0c5))
 - **ci:** validate required keepers when replay starts a job ([470eea0bdd](https://github.com/smithersai/smithers/commit/470eea0bdd2137b680b08f363db6b6f047867d74))
 - **targets:** honor the publication filesystem during scaffolding and check portable file operations ([29df92449b](https://github.com/smithersai/smithers/commit/29df92449b88d9441f289ed2215e0a0172454472))
 - **ci:** preserve platform errors for replay keeper exits and timeouts ([0a87c098f7](https://github.com/smithersai/smithers/commit/0a87c098f7ad5b39a1ce1d7d30ea9b008864195a))
