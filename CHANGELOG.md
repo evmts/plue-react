@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-850 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+851 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -519,6 +519,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(ci):** replay predictive check ordering on fresh and restored runners ([3852e2d1f6](https://github.com/smithersai/smithers/commit/3852e2d1f676fe9c47d77d51fd1840682b06a877))
 - **test(build-cli):** exercise refused remote reads on a cacheable consumer ([366f995718](https://github.com/smithersai/smithers/commit/366f995718eca3b44aed512d68cde4b8ad94aa6a))
 - **test(build-cli):** check exit before waiting for Linux to reap watch descendants ([dd340dd114](https://github.com/smithersai/smithers/commit/dd340dd114d2a9f68cf078c91e8f15bd1a590dbb))
 - **test(cli):** catch early native host exits and time cancellation stages ([d67ac96071](https://github.com/smithersai/smithers/commit/d67ac9607169dd48a048ad379e287daaa92c276d))
