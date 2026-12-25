@@ -655,14 +655,25 @@ describe.skipIf(process.platform === "win32")("onboarding with independently rel
       ["29", "legacy", true, "inventory --json"],
       ["30", "legacy", true, "apply --check --json"],
       ["30", "plan", true, "apply --check --json"],
+      ["30", "runtime", true, "apply --check --json"],
+      ["30", "mismatch", false, "apply --check --json"],
+      ["30", "multiple", false, "apply --check --json"],
+      ["30", "drift", false, "apply --check --json"],
       ["30", "invalid", false, "apply --check --json"],
       ["30", "refusal", false, "apply --check --json"]
     ] as const
   )("checks rc.%s in %s mode before replay", (rc, mode, ok, first) => {
     const root = mkdtempSync(join(tmpdir(), "onboarding-pin-"))
     try {
-      // Restrict PATH to these two no-op setup tools. No registry or real checkout.
-      for (const name of ["git", "npm"]) writeFileSync(join(root, name), "#!/bin/sh\nexit 0\n", { mode: 0o755 })
+      // Only local stand-ins on PATH. No registry or real checkout.
+      const stub = (name: string, script: string) =>
+        writeFileSync(join(root, name), "#!/bin/sh\n" + script + "\n", { mode: 0o755 })
+      stub("git", "exit 0")
+      stub("npm", "echo \"$@\" >> \"$INSTALLS\"")
+      stub("node", "echo v26.5.0")
+      mkdirSync(join(root, "runtime/node_modules/.bin"), { recursive: true })
+      stub("runtime/node_modules/.bin/node", mode === "mismatch" ? "echo v25.0.0" : "echo v24.18.0")
+      stub("runtime/node_modules/.bin/pnpm", "echo 10.33.0")
       for (const dir of ["repo", "scratch", "tool/node_modules/smithers-ci/bin"]) {
         mkdirSync(join(root, dir), { recursive: true })
       }
@@ -677,8 +688,18 @@ describe.skipIf(process.platform === "win32")("onboarding with independently rel
         if (cmd === "--version") console.log(process.env.EVAL_PACKAGE.split("@")[1])
         else if (cmd === "apply --check --json") {
           if (mode === "legacy") console.error("smithers-ci: Unrecognized flag: --json in command smithers-ci apply.")
-          if (mode === "plan") output({ targetMap: {targets: [{label: "//:unit"}]}, notReplayed: [], inventory: {} })
-          process.exitCode = mode === "invalid" || mode === "plan" ? 1 : 3
+          if (["plan", "runtime", "multiple", "mismatch", "drift"].includes(mode)) {
+            const toolchains = mode === "plan" || mode === "drift" ? [] : [
+              {name: "node", job: "test", version: "24"},
+              {name: "node", source: "package.json", version: ">=24"},
+              {name: "pnpm", job: "test"},
+              {name: "pnpm", source: "package.json", version: "10.33.0"}
+            ]
+            if (mode === "multiple") toolchains.push({name:"node", job:"other", version:"22"})
+            output({ targetMap: {targets: [{label: "//:unit"}]}, notReplayed: [], inventory: { toolchains } })
+            process.exit(1)
+          }
+          process.exitCode = mode === "invalid" ? 1 : 3
         } else if (cmd === "inventory --json") output({})
         else if (cmd === "apply") {
           mkdirSync(".smithers")
@@ -686,7 +707,8 @@ describe.skipIf(process.platform === "win32")("onboarding with independently rel
         } else if (cmd === "--commits 1 --json") {
           const jobs = {total: 1, replayed: 1}
           const run = {ok: true, wallMs: 10, counts: {hit: 0, ran: 1, skipped: 0}}
-          output({jobs, firstRun: {normalMs: 10}, mismatches: 0, commits: [
+          const toolVersions = mode === "drift" ? [{tool:"node", asked:"20", found:"24"}] : []
+          output({jobs, toolVersions, firstRun: {normalMs: 10}, mismatches: 0, commits: [
             {commit: "a".repeat(40), jobs, mismatches: [], baseline: run, normal: run}
           ]})
         } else process.exitCode = 7
@@ -701,6 +723,7 @@ describe.skipIf(process.platform === "win32")("onboarding with independently rel
         env: {
           PATH: root,
           CALLS: calls,
+          INSTALLS: join(root, "installs"),
           MODE: mode,
           EVAL_REPO: "example/project",
           EVAL_PACKAGE: "smithers-ci@1.0.0-rc." + rc,
@@ -709,9 +732,15 @@ describe.skipIf(process.platform === "win32")("onboarding with independently rel
       })
       const log = readFileSync(calls, "utf8").trim().split("\n")
       expect(result.status === 0, result.stderr).toBe(ok)
+      const installs = readFileSync(join(root, "installs"), "utf8").trim().split("\n")
+      if (mode === "runtime" || mode === "mismatch") {
+        expect(installs).toHaveLength(2)
+        expect(installs[1]).toContain("--prefix runtime node@24 pnpm@10.33.0")
+      } else expect(installs).toHaveLength(1)
       expect(log[0]).toBe(first)
       expect(log.includes("apply")).toBe(mode === "legacy")
-      expect(log.includes("--commits 1 --json")).toBe(ok)
+      expect(log.includes("--commits 1 --json")).toBe(ok || mode === "drift")
+      if (mode === "drift") expect(result.stderr).toContain("Workflow tool versions differ")
       if (ok) expect(JSON.parse(result.stdout).targets).toBe(1)
     } finally {
       rmSync(root, { recursive: true, force: true })

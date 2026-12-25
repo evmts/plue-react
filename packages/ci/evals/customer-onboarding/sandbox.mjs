@@ -58,8 +58,9 @@ const preview = () => {
 }
 const plan = preview()
 let targets
+let inventory = plan?.inventory
 if (plan === undefined) {
-  const inventory = JSON.parse(invoke("inventory", "--json"))
+  inventory = JSON.parse(invoke("inventory", "--json"))
   if (inventory.notRead?.length || inventory.notReplayed?.length) throw Error("Incomplete inventory")
   run("repo", "git", ["worktree", "add", "--quiet", "--detach", "../scratch", "HEAD"])
   run("scratch", process.execPath, [cli, "apply"])
@@ -72,12 +73,47 @@ if (plan === undefined) {
 if (!targets.length) throw Error("No generated checks")
 const planReadyMs = elapsed()
 phase("generated graph")
+// Keep the CLI on its verified launcher. Only provision explicit numeric
+// workflow requirements in a sibling directory, outside the subject repo.
+const toolchains = inventory.toolchains ?? []
+const requests = []
+for (const name of ["node", "pnpm"]) {
+  const jobs = toolchains.filter((t) => t.job && t.name === name)
+  if (!jobs.length) continue
+  const declared = jobs.map((t) => t.version).filter(Boolean)
+  if (name === "pnpm" && !declared.length) {
+    const manager = toolchains.find((t) => t.name === name && t.source === "package.json")
+    if (manager?.version) declared.push(manager.version)
+  }
+  const versions = [...new Set(declared.map((v) => v.replace(/^v/, "")))]
+  if (versions.length > 1) throw Error("Multiple " + name + " versions require separate environments")
+  const version = versions[0]
+  if (!version || !/^\d+(?:\.\d+){0,2}$/.test(version)) continue
+  const matches = (v) => (v.trim().replace(/^v/, "") + ".").startsWith(version + ".")
+  const current = spawnSync(name, ["--version"], { encoding: "utf8" })
+  if (current.status !== 0 || !matches(current.stdout)) requests.push({ name, version, matches })
+}
+if (requests.length) {
+  await prepare("npm", ["install", "--no-audit", "--no-fund", "--prefix", "runtime",
+    ...requests.map(({ name, version }) => name + "@" + version)])
+  process.env.PATH = process.cwd() + "/runtime/node_modules/.bin:" + process.env.PATH
+  for (const { name, matches } of requests) {
+    const actual = run(".", name, ["--version"]).trim()
+    if (!matches(actual)) throw Error("Provisioned " + name + " did not match the workflow")
+    console.error("Workflow runtime", name, actual)
+  }
+  phase("workflow tools ready")
+}
+
 const complete = (x) => x.jobs?.total > 0 && x.jobs.total === x.jobs.replayed &&
   ![x.notRead, x.notReplayed, x.stepsLeftOut, x.runnerSteps].some((items) => items?.length)
 const replay = (n) => {
   const report = JSON.parse(invoke("--commits", String(n), "--json"))
+  if (report.toolVersions?.length) {
+    throw Error("Workflow tool versions differ in " + report.toolVersions.length + " requests after " + elapsed() + "ms")
+  }
   if (report.commits.length !== n || !report.firstRun?.normalMs || report.mismatches !== 0 ||
-      report.flaky || report.toolVersions?.length || report.withheld?.length || report.stopped ||
+      report.flaky || report.withheld?.length || report.stopped ||
       report.notReplayedCommits?.length || !complete(report) || report.commits.some((pair) =>
         !complete(pair) || pair.mismatches.length || !pair.baseline.ok || !pair.normal.ok ||
         pair.baseline.counts.skipped || pair.normal.counts.skipped ||
