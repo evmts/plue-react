@@ -56,7 +56,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-753 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+754 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -442,6 +442,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(testing):** verify both output streams survive immediate process exit ([64807d9667](https://github.com/smithersai/smithers/commit/64807d966724207c8925b2c2e7e00894e732f6fb))
 - **test(release):** check each packed CLI and its aliases in isolation ([5c03226200](https://github.com/smithersai/smithers/commit/5c03226200d41c5d4a9553821fcac39a145b2b89))
 - Record reviewed CI graph and cache declaration changes for the next release ([b11cfdbb23](https://github.com/smithersai/smithers/commit/b11cfdbb23988f64ec49e8b4a860390cbc2340c5))
 - Time graph preparation and the first verified pair before extending customer evaluations ([e1513ca45e](https://github.com/smithersai/smithers/commit/e1513ca45ef555098c59c506c67ae380dc35c47c))
