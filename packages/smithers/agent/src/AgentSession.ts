@@ -110,11 +110,11 @@ import * as Stream from "effect/Stream"
 import * as Tracer from "effect/Tracer"
 import { Agent, type Child, layerSandbox, layerSandboxQuickJS, type Options as AgentOptions } from "./Agent.ts"
 import * as Budget from "./Budget.ts"
-import { agentOutcome } from "./internal/AgentOutcome.ts"
 import { callId } from "./internal/CallIdentity.ts"
 import { declaredEffort } from "./internal/Effort.ts"
 import { failureJson } from "./internal/FailureJson.ts"
 import { failureSummary } from "./internal/FailureSummary.ts"
+import * as OnDemandSeat from "./internal/OnDemandSeat.ts"
 import { latestPendingApproval } from "./internal/PendingApproval.ts"
 import * as RetryStep from "./internal/RetryStep.ts"
 import { unordered } from "./internal/TraceOrder.ts"
@@ -4215,12 +4215,14 @@ export const make = (
             return { decision, variant }
           })
           : undefined
-        const resolvedSeats = yield* Effect.forEach(
-          routing === undefined ? seatIds : [routing.decision.seat, ...routing.decision.backups],
-          (id) => seats.resolve(id, seatId)
+        const runSeats = routing === undefined ? seatIds : [routing.decision.seat, ...routing.decision.backups]
+        const seat = yield* seats.resolve(runSeats[0]!, seatId)
+        // The run uses a fallback only once a seat ahead of it is refused, so
+        // one the host cannot resolve is found out then and skipped.
+        const unavailable = new Map<string, string>()
+        const fallbackSeats = runSeats.slice(1).map((id) =>
+          OnDemandSeat.make(seats, id, seatId, unavailable, engineServices)
         )
-        const seat = resolvedSeats[0]!
-        const fallbackSeats = resolvedSeats.slice(1)
         const renderedRecord = promptRendered(rendered)
         const renderedMaterial = JSON.parse(JSON.stringify(renderedRecord.payload)) as Record<string, unknown>
         pending.push({
@@ -4406,7 +4408,7 @@ export const make = (
                     ),
                     stream
                   ),
-                (stream) => agentOutcome(stream, record),
+                (stream) => OnDemandSeat.outcome(stream, record, unavailable),
                 // A refusing host registers no approval, so its `park` budget fails.
                 (effect) =>
                   options.asks === "refuse"
@@ -5465,14 +5467,15 @@ export const make = (
         }
         if (promptFlow) {
           const seatIds = yield* approvedSeats(input.run.runId, input.plan.card, descriptor.value)
-          // Resolve the seat now, so a missing key refuses the launch as a
-          // typed failure instead of failing the run after it was accepted.
+          // Resolve the primary seat now, so a missing key refuses the launch
+          // as a typed failure instead of failing the run after it was
+          // accepted. A fallback is resolved only if the run reaches it.
           // An `auto` seat has no seat yet: Jev picks it when the run starts,
           // never here, so the launch only checks there is something to pick.
           if (seatIds[0] === Seat.auto || routedRole(seatIds) !== undefined) {
             yield* routingCatalog(input.run.runId)
           } else {
-            yield* Effect.forEach(seatIds, (seatId) => seats.resolve(seatId)).pipe(
+            yield* seats.resolve(seatIds[0]!).pipe(
               Effect.mapError((error) =>
                 new LaunchFailed({
                   runId: input.run.runId,
