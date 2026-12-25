@@ -724,7 +724,7 @@ const make = (credentials: Credentials): Effect.Effect<Client, CodeStorageError,
       Effect.mapError(() => new CodeStorageError({ operation: "configure", code: "invalid_key" }))
     )
     const client = yield* HttpClient.HttpClient
-    const base = credentials.apiUrl ?? `https://api.${credentials.org}.code.storage`
+    const base = (credentials.apiUrl ?? `https://api.${credentials.org}.code.storage`).replace(/\/+$/, "")
     const collection = `${base}/api/repos`
     /** A repository's route. `observe` has checked the name, so it is one path segment here. */
     const url = (repo: string, path = "") => `${collection}/${encodeURIComponent(repo)}${path}`

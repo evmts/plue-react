@@ -8,6 +8,8 @@
   (`CODE_STORAGE_GIT_URL`), so a host on another deployment no longer gets a
   production git URL with a freshly signed token. It defaults to
   `https://<org>.code.storage`, as before.
+- An `apiUrl` (`CODE_STORAGE_API_URL`) with a trailing slash no longer sends
+  every request to `//api/repos`. `gitUrl` already accepted one.
 - A repository name with an empty, `.` or `..` segment fails
   `invalid_argument` before a token is signed or a request sent, and is a
   `CodeStorageInvalidRepository` defect for `gitRemote`. `deleteRepo("")` no

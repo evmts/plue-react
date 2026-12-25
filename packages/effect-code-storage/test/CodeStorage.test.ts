@@ -694,7 +694,7 @@ describe("layers", () => {
     const provider = ConfigProvider.fromUnknown({
       CODE_STORAGE_ORG: ORG,
       CODE_STORAGE_KEY: pem.replaceAll("\n", "\\n"),
-      CODE_STORAGE_API_URL: "https://storage.internal"
+      CODE_STORAGE_API_URL: "https://storage.internal/prefix///"
     })
     const seen = await Effect.runPromise(
       Effect.flatMap(CodeStorage.CodeStorage, (client) => Effect.flip(client.listFiles("r"))).pipe(
@@ -704,6 +704,21 @@ describe("layers", () => {
     )
     expect(seen).toMatchObject({ code: "route_not_found", status: 404 })
     expect(service.seen[0]!.url.origin).toBe("https://storage.internal")
+    expect(service.seen[0]!.url.pathname).toMatch(/^\/prefix\/api\/repos\/r\//)
+  })
+
+  test("an API origin with a trailing slash reaches the same routes", async () => {
+    const service = codeStorage(publicKey)
+    await Effect.runPromise(
+      CodeStorage.CodeStorage.use((client) => client.createRepo({ name: "r" })).pipe(
+        Effect.provide(
+          CodeStorage.CodeStorage.layer({ org: ORG, key: Redacted.make(pem), apiUrl: `${BASE}/` }).pipe(
+            Layer.provide(httpClient(service.fetch))
+          )
+        )
+      )
+    )
+    expect(service.seen.map(({ url }) => url.href)).toEqual([`${BASE}/api/repos`])
   })
 
   test("layerConfig reads the git origin, so gitRemote follows a deployment that isn't production", async () => {
