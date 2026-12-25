@@ -257,6 +257,26 @@ for (const label of browserProbes.keys()) {
   })
 }
 
+test("TUI unit tests declare their workspace fixtures and keep reuse conditional on confinement", async () => {
+  const index = await packageIndex()
+  const targets = new Map(index.targets().map(({ label, target }) => [label, target]))
+  const suite = Target.metadata(targets.get("//apps/tui:unitTests"))
+  assert.equal(suite.attrs.cache, undefined)
+  for (const path of [
+    "//package.json",
+    "//bun.lock",
+    "//apps/tui/package.json",
+    "//packages/smithers/scripts/tui-native-helper.mjs",
+    "//packages/smithers/test/fixtures/module-layer/flows/fixture/flow.ts",
+    "//packages/smithers/agent/src/internal/memory/repo.ts"
+  ]) {
+    assert.ok(suite.inputs.some((input) => input._tag === "File" && input.path === path), path)
+  }
+  for (const label of ["//packages/smithers:nativeSources", "//.smithers/flows/review:reviewSources"]) {
+    assert.ok(suite.dependencies.includes(targets.get(label)), label)
+  }
+})
+
 test("confined suites declare the fixtures, manifests and documentation their cases read", async () => {
   // These paths were denied in Linux CI, forcing a second run without a reusable result.
   const index = await packageIndex()

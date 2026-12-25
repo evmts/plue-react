@@ -11,6 +11,7 @@
 import { ImportRules, WorkspaceSources } from "@smthrs/repo-targets"
 import { Smithers } from "@smthrs/targets"
 import { readdirSync } from "node:fs"
+import { Package as review } from "../../.smithers/flows/review/PACKAGE.ts"
 import { workspacePackages } from "../../packages/repo-targets/scripts/workspace-packages.mjs"
 import { Package as cli } from "../../packages/smithers/PACKAGE.ts"
 
@@ -90,9 +91,19 @@ const unitTests = Smithers.NodeTest({
   // Each file gets a fresh preload and scratch directory. Keep tmux e2e cases serial.
   runner: Smithers.testSuite(["./test"], { bunWorkers: 3 }),
   timeout: "15m",
-  srcs: sources,
+  // The React identity checks, native helper and real project flows read
+  // workspace files outside the app. Keep those reads in the unit test key.
+  srcs: [
+    ...sources,
+    Smithers.file("//package.json"),
+    Smithers.file("//bun.lock"),
+    Smithers.file("//apps/tui/package.json"),
+    Smithers.file("//packages/smithers/scripts/tui-native-helper.mjs"),
+    Smithers.file("//packages/smithers/test/fixtures/module-layer/flows/fixture/flow.ts"),
+    Smithers.file("//packages/smithers/agent/src/internal/memory/repo.ts")
+  ],
   cwd
-}).provide(cli.nativeSources)
+}).provide(cli.nativeSources, review.reviewSources)
 
 /**
  * The production terminal, command effects, cleanup, and packaged runtimes in

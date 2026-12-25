@@ -60841,10 +60841,35 @@
       {
         "kind": "file",
         "path": "apps/tui/bunfig.toml"
+      },
+      {
+        "kind": "file",
+        "path": "package.json"
+      },
+      {
+        "kind": "file",
+        "path": "bun.lock"
+      },
+      {
+        "kind": "file",
+        "path": "apps/tui/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/scripts/tui-native-helper.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/test/fixtures/module-layer/flows/fixture/flow.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/agent/src/internal/memory/repo.ts"
       }
     ],
     "outputs": [],
     "dependencies": [
+      "//.smithers/flows/review:reviewSources",
       "//packages/smithers:nativeSources"
     ],
     "source": {
