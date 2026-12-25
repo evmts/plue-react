@@ -69,6 +69,10 @@
       {
         "label": "Library API",
         "slug": "docs/reference/api"
+      },
+      {
+        "label": "Release notes for rc.29",
+        "slug": "changelogs/100-rc29"
       }
     ]
   }

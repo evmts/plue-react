@@ -1,9 +1,7 @@
 # smthrs
 
-This is the complete, commit-level changelog. For the guided tour of each
-release (what changed and why it matters, with screenshots and examples), see
-the release notes at
-[smithers.sh/changelogs/1.0.0-rc.0](https://smithers.sh/changelogs/1.0.0-rc.0).
+Read the [rc.29 release notes](https://github.com/smithersai/smithers/blob/main/apps/site/src/content/docs/changelogs/1.0.0-rc.29.md) for examples, or browse the full commit history below.
+The [1.0 rewrite notes](https://smithers.sh/changelogs/1.0.0-rc.0) cover the move from 0.x.
 
 ## Unreleased
 

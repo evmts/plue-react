@@ -828,6 +828,8 @@
 /changelogs/0.35.0/  /changelogs/0350/  301
 /changelogs/1.0.0-rc.0  /changelogs/100-rc0/  301
 /changelogs/1.0.0-rc.0/  /changelogs/100-rc0/  301
+/changelogs/1.0.0-rc.29  /changelogs/100-rc29/  301
+/changelogs/1.0.0-rc.29/  /changelogs/100-rc29/  301
 
 # Recover the pre-Starlight routes while preserving their fragments.
 # Order is load-bearing because Cloudflare uses the first matching rule.

@@ -94,7 +94,8 @@ test("the sidebar follows toc.ts, puts Install beside self-hosting and ends with
     items: [
       { label: "HTTP and RPC API", slug: "docs/reference/http-api" },
       { label: "CLI", slug: "docs/reference/cli" },
-      { label: "Library API", slug: "docs/reference/api" }
+      { label: "Library API", slug: "docs/reference/api" },
+      { label: "Release notes for rc.29", slug: "changelogs/100-rc29" }
     ]
   }
   assert.deepEqual(sidebar([
