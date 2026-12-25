@@ -57,7 +57,7 @@ smthrs flow start evals/customer-onboarding --data '{"wave": 1, "runtime": "dry-
 1. **`SelectWave`** (`evals/customer-onboarding/select-wave`): Loads `packages/ci/evals/customer-onboarding/corpus-100.json`, enforces zero-`eliza`, zero-Latitude, and Cloud budget guardrails (`67 micro-USD/s + 180s headroom + overhead`), and writes per-repo Zero-Knowledge prompts + `plan.json`.
 2. **`EvaluateWave`** (`evals/customer-onboarding/evaluate-wave`): Fans out up to `concurrency` (default `10`) parallel durable `EvaluateRepo` nodes via `Node.all`. Each repo executes:
    - Start timing before checkout. In cfbox, checkout and a pinned private install overlap.
-   - Inspect the generated graph with `apply --check --json`. The pinned rc.28 preview uses inventory and generation in a separate worktree.
+   - Inspect the generated graph with `apply --check --json`. Previews without JSON support use inventory and generation in a separate worktree. Other errors stop the run.
    - Run one measured pair after warmup. Require passing results, complete job coverage, matching verdicts and no unexplained skips. Use `commitsToMeasure: 10` to extend a valid pilot. Keep slow pairs.
    - Report checkout, install, elapsed through graph preparation and elapsed through first verified pair. Timings exclude container provisioning. Agent onboarding includes graph review and edits. Automated cfbox runs cover the generated graph only. Their mechanical ratings are capped at 3 and record observed miss reasons for later investigation.
    - Compare the median of per-repo P50 ratios. Count regressions and repositories at or above 10× separately. Missing, repeated, simulated and invalid measurements cannot establish fleet speedup.

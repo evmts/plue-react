@@ -1,4 +1,5 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { spawnSync } from "node:child_process"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
@@ -645,4 +646,75 @@ describe("CustomerOnboarding wave runner CLI & host RAM guard", () => {
     expect(() => parseRunnerArgs(["--backend", "bogus"])).toThrow(/cfbox/)
     expect(() => parseRunnerArgs(["--concurrency", "0"])).toThrow(/positive integer/)
   })
+})
+
+describe.skipIf(process.platform === "win32")("onboarding with independently released CLI versions", () => {
+  it.each(
+    [
+      ["28", "legacy", true, "inventory --json"],
+      ["29", "legacy", true, "inventory --json"],
+      ["30", "legacy", true, "apply --check --json"],
+      ["30", "plan", true, "apply --check --json"],
+      ["30", "invalid", false, "apply --check --json"],
+      ["30", "refusal", false, "apply --check --json"]
+    ] as const
+  )("checks rc.%s in %s mode before replay", (rc, mode, ok, first) => {
+    const root = mkdtempSync(join(tmpdir(), "onboarding-pin-"))
+    try {
+      // Restrict PATH to these two no-op setup tools. No registry or real checkout.
+      for (const name of ["git", "npm"]) writeFileSync(join(root, name), "#!/bin/sh\nexit 0\n", { mode: 0o755 })
+      for (const dir of ["repo", "scratch", "tool/node_modules/smithers-ci/bin"]) {
+        mkdirSync(join(root, dir), { recursive: true })
+      }
+      writeFileSync(
+        join(root, "tool/node_modules/smithers-ci/bin/smithers-ci.mjs"),
+        `
+        import { appendFileSync, mkdirSync, writeFileSync } from "node:fs"
+        const cmd = process.argv.slice(2).join(" ")
+        const mode = process.env.MODE
+        const output = x => console.log(JSON.stringify(x))
+        if (cmd !== "--version") appendFileSync(process.env.CALLS, cmd + "\\n")
+        if (cmd === "--version") console.log(process.env.EVAL_PACKAGE.split("@")[1])
+        else if (cmd === "apply --check --json") {
+          if (mode === "legacy") console.error("smithers-ci: Unrecognized flag: --json in command smithers-ci apply.")
+          if (mode === "plan") output({ targetMap: {targets: [{label: "//:unit"}]}, notReplayed: [], inventory: {} })
+          process.exitCode = mode === "invalid" || mode === "plan" ? 1 : 3
+        } else if (cmd === "inventory --json") output({})
+        else if (cmd === "apply") {
+          mkdirSync(".smithers")
+          writeFileSync(".smithers/WORKSPACE.smithers", "S.Shell.Test(")
+        } else if (cmd === "--commits 1 --json") {
+          const jobs = {total: 1, replayed: 1}
+          const run = {ok: true, wallMs: 10, counts: {hit: 0, ran: 1, skipped: 0}}
+          output({jobs, firstRun: {normalMs: 10}, mismatches: 0, commits: [
+            {commit: "a".repeat(40), jobs, mismatches: [], baseline: run, normal: run}
+          ]})
+        } else process.exitCode = 7
+      `
+      )
+      const calls = join(root, "calls")
+      const result = spawnSync(process.execPath, [
+        join(import.meta.dirname, "../../evals/customer-onboarding/sandbox.mjs")
+      ], {
+        cwd: root,
+        encoding: "utf8",
+        env: {
+          PATH: root,
+          CALLS: calls,
+          MODE: mode,
+          EVAL_REPO: "example/project",
+          EVAL_PACKAGE: "smithers-ci@1.0.0-rc." + rc,
+          EVAL_COMMITS: "1"
+        }
+      })
+      const log = readFileSync(calls, "utf8").trim().split("\n")
+      expect(result.status === 0, result.stderr).toBe(ok)
+      expect(log[0]).toBe(first)
+      expect(log.includes("apply")).toBe(mode === "legacy")
+      expect(log.includes("--commits 1 --json")).toBe(ok)
+      if (ok) expect(JSON.parse(result.stdout).targets).toBe(1)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }, 30_000)
 })

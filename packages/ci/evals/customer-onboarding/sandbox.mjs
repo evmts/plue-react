@@ -42,9 +42,23 @@ const [checkoutMs, installMs] = await Promise.all([
 ])
 phase("checkout and install")
 const invoke = (...args) => run("repo", process.execPath, [cli, ...args])
+// The release pin can advance independently of the bundled CLI features.
+// Skip a known unsupported command on published previews. For other builds,
+// fall back only when apply specifically rejects the JSON flag.
+const preview = () => {
+  if (/^1\.0\.0-rc\.(28|29)$/.test(pin)) return undefined
+  const result = spawnSync(process.execPath, [cli, "apply", "--check", "--json"], {
+    cwd: "repo", encoding: "utf8", maxBuffer: 64 * 1024 * 1024
+  })
+  if (result.error) throw result.error
+  if (result.status !== null && result.status !== 0 &&
+      /^smithers-ci: Unrecognized flag: --json in command smithers-ci apply\./m.test(result.stderr)) return undefined
+  if (result.status !== 0 && result.status !== 1) throw Error("Graph preview failed after " + elapsed() + "ms")
+  return JSON.parse(result.stdout)
+}
+const plan = preview()
 let targets
-if (pin === "1.0.0-rc.28") {
-  // Published preview lacks JSON apply. Force real generation in a separate worktree.
+if (plan === undefined) {
   const inventory = JSON.parse(invoke("inventory", "--json"))
   if (inventory.notRead?.length || inventory.notReplayed?.length) throw Error("Incomplete inventory")
   run("repo", "git", ["worktree", "add", "--quiet", "--detach", "../scratch", "HEAD"])
@@ -52,7 +66,6 @@ if (pin === "1.0.0-rc.28") {
   const graph = readFileSync("scratch/.smithers/WORKSPACE.smithers", "utf8")
   targets = graph.match(/S\.Shell\.(?:Test|Run|Build)\(/g) ?? []
 } else {
-  const plan = JSON.parse(run("repo", process.execPath, [cli, "apply", "--check", "--json"], [0, 1]))
   if (plan.notReplayed.length || plan.inventory.notRead?.length) throw Error("Incomplete plan")
   targets = [...new Set(plan.targetMap.targets.map((t) => t.label))]
 }
