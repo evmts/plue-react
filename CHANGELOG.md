@@ -56,7 +56,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-755 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+757 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -119,6 +119,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **flows:** avoid racing SessionStart verification against a closed pipe ([095f852743](https://github.com/smithersai/smithers/commit/095f852743c10e47e62eaa72fe5069e2044a46e4))
 - **ci:** distinguish overlapping Unix socket startup from a proven external connection ([cf95e6ff5a](https://github.com/smithersai/smithers/commit/cf95e6ff5ad1973d49dcf99eaaffa6c99f2777d8))
 - **ci:** refresh the Flows target index and wait for terminal session creation ([798e2aa6c4](https://github.com/smithersai/smithers/commit/798e2aa6c4ef6dbf48a094da20e6c1c2cf0f7f35))
 - **migrate:** handle denied Windows directory flushes after rename ([f2499d0947](https://github.com/smithersai/smithers/commit/f2499d0947d80e3306ad8ce97c5aa42875d418da))
@@ -443,6 +444,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- Keep unread installer outputs out of source environment analysis ([dfb03b07a7](https://github.com/smithersai/smithers/commit/dfb03b07a76869d230d97c4057a278b38d8acaaa))
 - **test(testing):** verify both output streams survive immediate process exit ([64807d9667](https://github.com/smithersai/smithers/commit/64807d966724207c8925b2c2e7e00894e732f6fb))
 - **test(release):** check each packed CLI and its aliases in isolation ([5c03226200](https://github.com/smithersai/smithers/commit/5c03226200d41c5d4a9553821fcac39a145b2b89))
 - Record reviewed CI graph and cache declaration changes for the next release ([b11cfdbb23](https://github.com/smithersai/smithers/commit/b11cfdbb23988f64ec49e8b4a860390cbc2340c5))
