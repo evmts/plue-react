@@ -8,17 +8,21 @@
  * reads, 93 of its 276 round trips, each holding a pooled connection throughout
  * (2026-11-03, `platform-cloudflare/test/Routing.test.ts`).
  *
- * Every engine table is named `flows_*`. `qualify` rewrites a statement only
- * when it can prove the statement is one plain `SELECT` over those tables, and
+ * The engine owns `flows_*` and the memory store owns its two note tables.
+ * `qualify` rewrites only a plain `SELECT` over these tables and
  * answers undefined for everything else, which stays framed. A name the rewrite
  * misses fails loudly: outside the search path it resolves nowhere, unless
  * `public` holds a table of that name. Each table position is checked, a
- * `FROM` clause may not list a second relation after a comma, and a `flows_*`
+ * `FROM` clause may not list a second relation after a comma, and a reserved
  * name anywhere but a table position or a table's column qualifier refuses the
  * rewrite, so no name is missed and no other name is prefixed.
  *
  * @since 1.0.0-rc.17
  */
+
+// Only the two relations used by note visibility. The memory_ prefix alone
+// does not establish ownership of a table in an application schema.
+const noteTable = (name: string) => name === "memory_notes" || name === "memory_note_supersedes"
 
 const REFUSED =
   /\b(for\s+(no\s+key\s+)?update|for\s+(key\s+)?share|current_schema|current_schemas|set_config|nextval|setval|currval|to_regclass|into|table)\b|\bpg_\w+|::\s*regclass/i
@@ -90,7 +94,7 @@ const commaJoin = (code: string): boolean => {
 }
 
 /**
- * `sql` with `schema` named on each `flows_*` table, when it is one plain read
+ * `sql` with `schema` named on each engine or note table, when it is one plain read
  * of only those tables; undefined when it isn't, or when that can't be proved.
  *
  * @category internals
@@ -105,22 +109,34 @@ export const qualify = (sql: string, schema: string): string | undefined => {
   // Each name in a table position must be an engine table, or a subquery's parenthesis.
   // A parenthesized join's first relation follows the parenthesis, where no name is read.
   const tables = new Set<string>()
+  let notes = false
   for (const match of code.matchAll(/\b(?:from|join)\s+([^\s(),]+|\(\s*\w*)/gi)) {
     if (match[1]!.startsWith("(")) {
       if (/^\(\s*select$/i.test(match[1]!)) continue
       return undefined
     }
-    if (!/^flows_\w+$/i.test(match[1]!)) return undefined
-    tables.add(match[1]!.toLowerCase())
+    const table = match[1]!.toLowerCase()
+    if (noteTable(table)) notes = true
+    else if (!/^flows_\w+$/i.test(match[1]!)) return undefined
+    tables.add(table)
   }
   if (tables.size === 0) return undefined
+  if (notes) {
+    // Keep the search path for casts, quoted names and function calls. The
+    // note reader needs only grouping and the NOT EXISTS visibility check.
+    if (sql.includes("\"") || /::|\bcollate\b|[\u0080-\uffff]/i.test(code)) return undefined
+    for (const [, token] of code.matchAll(/\b(\w+)\s*\(/g)) {
+      if (!/^(?:where|and|or|not|exists|in)$/i.test(token!)) return undefined
+    }
+  }
   if (commaJoin(code)) return undefined
   const name = `"${schema.replaceAll("\"", "\"\"")}"`
   let stray = false
   const qualified = parts
     .map((part) =>
       part.code
-        ? part.text.replace(/(?<![\w.])flows_\w+/gi, (table, at: number) => {
+        ? part.text.replace(/(?<![\w.])(?:flows|memory)_\w+/gi, (table, at: number) => {
+          if (/^memory_/i.test(table) && (!notes || !noteTable(table.toLowerCase()))) return table
           const placed = /\b(?:from|join)\s+$/i.test(part.text.slice(0, at)) ||
             (part.text[at + table.length] === "." && tables.has(table.toLowerCase()))
           if (!placed) stray = true

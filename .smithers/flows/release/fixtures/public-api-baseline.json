@@ -3666,7 +3666,7 @@
         "internal/WriteTally.d.ts": "dfa7f6d6def8b7919750559fec0c5d941591fce960bd49850f81a6bd655a9688",
         "node/NodeDatabase.d.ts": "1134bae5a0445e3719daec905a1b28f34e35907cec2fc43957f5adac5d4e9840",
         "postgres/PostgresDatabase.d.ts": "1279528596d93edb7bc1589b9216e27b62a6c7886c4d6d67a72c34c3d215b946",
-        "postgres/QualifiedRead.d.ts": "68667f57599fed81ab1337ba19dc2c8708117b09a07941c3c556176f630468eb",
+        "postgres/QualifiedRead.d.ts": "23ad4febbb84b7cdd83d1414bd8b47b50e2c89225a8c080b80df43f355816662",
         "test/SlowNetwork.d.ts": "22b688f89762d39654aac9dd8ee0fedfb28a79e7f20237d2b157d53f71bb62c4",
         "test/TestDatabase.d.ts": "f927b1d6cada3380eb6215ec523115a9c130fa770a365dfed0562d5a732bae0d"
       }

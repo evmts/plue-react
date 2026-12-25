@@ -26,6 +26,24 @@ describe("qualify", () => {
       .toBe(`SELECT coalesce(a, b), c FROM "s".flows_runs WHERE d IN (SELECT e FROM "s".flows_b) ORDER BY c, a`)
   })
 
+  it("names both memory tables in a visible-notes read without touching parameters or literals", () => {
+    const query = `SELECT id FROM memory_notes notes WHERE notes.namespace_id = $1 AND NOT EXISTS (
+      SELECT 1 FROM memory_note_supersedes edges JOIN memory_notes newer ON newer.id = edges.superseder_id
+      WHERE edges.target_id = notes.id AND newer.status = 'accepted')`
+    expect(qualify(query, "s")).toBe(
+      `SELECT id FROM "s".memory_notes notes WHERE notes.namespace_id = $1 AND NOT EXISTS (
+      SELECT 1 FROM "s".memory_note_supersedes edges JOIN "s".memory_notes newer ON newer.id = edges.superseder_id
+      WHERE edges.target_id = notes.id AND newer.status = 'accepted')`
+    )
+    expect(qualify(`SELECT memory_notes.id, 'memory_notes' FROM memory_notes`, `a"b`))
+      .toBe(`SELECT "a""b".memory_notes.id, 'memory_notes' FROM "a""b".memory_notes`)
+  })
+
+  it("leaves memory-prefixed columns alone outside the reserved table positions", () => {
+    expect(qualify(`SELECT memory_notes FROM flows_runs`, "s")).toBe(`SELECT memory_notes FROM "s".flows_runs`)
+    expect(qualify(`SELECT memory_rank FROM memory_notes`, "s")).toBe(`SELECT memory_rank FROM "s".memory_notes`)
+  })
+
   it("leaves a literal and an alias alone", () => {
     expect(qualify(`SELECT 'flows_runs' AS "flows_label", x FROM flows_runs`, "s"))
       .toBe(`SELECT 'flows_runs' AS "flows_label", x FROM "s".flows_runs`)
@@ -45,6 +63,20 @@ describe("qualify", () => {
   })
 
   it.each([
+    ["a non-ASCII name that lowercases to an engine name", `SELECT id FROM flows_K`],
+    ["a memory lookalike", `SELECT * FROM memory_notes_backup`],
+    ["a quoted memory table", `SELECT * FROM "memory_notes"`],
+    ["a qualified memory table", `SELECT * FROM public.memory_notes`],
+    ["a quoted column on a memory table", `SELECT "id" FROM memory_notes`],
+    ["a memory lock", `SELECT id FROM memory_notes FOR UPDATE`],
+    ["a memory write", `DELETE FROM memory_notes WHERE id = $1`],
+    ["a memory alias", `SELECT id AS memory_notes FROM memory_notes`],
+    ["a mixed memory join", `SELECT * FROM memory_notes n JOIN sessions s ON true`],
+    ["a memory comma join", `SELECT * FROM memory_notes, sessions`],
+    ["a schema-dependent call", `SELECT resolve_id(id) FROM memory_notes`],
+    ["a non-ASCII function", `SELECT résumé(id) FROM memory_notes`],
+    ["a schema-dependent type", `SELECT id::note_id FROM memory_notes`],
+    ["a memory table function", `SELECT * FROM memory_notes($1)`],
     ["a write", `INSERT INTO flows_runs (a) VALUES ($1)`],
     ["an update", `UPDATE flows_runs SET a = 1`],
     ["a CTE, which could write", `WITH x AS (DELETE FROM flows_runs RETURNING *) SELECT * FROM x`],
@@ -90,6 +122,30 @@ describe.skipIf(!url)("a lone read over PostgreSQL", () => {
       Layer.build(PostgresDatabase.layer({ url: url!, driver: Pg, schema })),
       (built) => Context.get(built, SqlClient)
     )
+
+  it("isolates note reads across pooled clients and sees uncommitted notes only inside their transaction", async () => {
+    const [a, b] = [TestSchemas.schemaName("notea"), TestSchemas.schemaName("noteb")]
+    await Effect.runPromise(Effect.scoped(Effect.gen(function*() {
+      const first = yield* client(a)
+      const second = yield* client(b)
+      yield* Effect.addFinalizer(() =>
+        Effect.all([TestDatabase.dropSchema(first, a), TestDatabase.dropSchema(second, b)]).pipe(Effect.orDie)
+      )
+      const read = `SELECT id FROM memory_notes ORDER BY id`
+      yield* first.unsafe(`CREATE TABLE memory_notes (id TEXT)`)
+      yield* first.unsafe(`INSERT INTO memory_notes VALUES ('first')`)
+      expect((yield* Effect.result(second.unsafe(read)))._tag).toBe("Failure")
+      yield* second.unsafe(`CREATE TABLE memory_notes (id TEXT)`)
+      yield* second.unsafe(`INSERT INTO memory_notes VALUES ('second')`)
+      expect(yield* second.unsafe(read)).toEqual([{ id: "second" }])
+      yield* first.withTransaction(Effect.gen(function*() {
+        yield* first.unsafe(`INSERT INTO memory_notes VALUES ('pending')`)
+        expect(yield* first.unsafe(read)).toEqual([{ id: "first" }, { id: "pending" }])
+        return yield* Effect.fail("rollback" as const)
+      })).pipe(Effect.ignore)
+      expect(yield* first.unsafe(read)).toEqual([{ id: "first" }])
+    })))
+  })
 
   it("reads its own schema's table, never another's or public's of the same name, and a missing one fails", async () => {
     const [a, b] = [TestSchemas.schemaName("quala"), TestSchemas.schemaName("qualb")]
