@@ -60606,6 +60606,46 @@
       },
       {
         "kind": "file",
+        "path": "apps/tui/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/LICENSE"
+      },
+      {
+        "kind": "file",
+        "path": "packages/repo-targets/scripts/private-effect-adapters.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/scripts/build-tui.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/scripts/build-tui-binaries.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/scripts/compiled-effect-runtime.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/scripts/tui-native-editor.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/scripts/tui-native-helper.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/scripts/tui-zembed-wasm.mjs"
+      },
+      {
+        "kind": "file",
         "path": "pnpm-workspace.yaml"
       },
       {

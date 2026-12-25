@@ -277,6 +277,30 @@ test("TUI unit tests declare their workspace fixtures and keep reuse conditional
   }
 })
 
+test("the terminal suite runs isolated files and keys both bundle builders and their helper modules", async () => {
+  const index = await packageIndex()
+  const targets = new Map(index.targets().map(({ label, target }) => [label, target]))
+  const suite = Target.metadata(targets.get("//apps/tui:e2eTests"))
+  assert.equal(suite.attrs.exclusive, true)
+  assert.equal(suite.attrs.cache, undefined)
+  assert.deepEqual(runnerFor(suite, index.workspace, "test"), ["bun", "test", "--parallel=4", "./e2e"])
+  for (const path of [
+    "//apps/tui/package.json",
+    "//packages/smithers/package.json",
+    "//packages/smithers/LICENSE",
+    "//packages/repo-targets/scripts/private-effect-adapters.mjs",
+    "//packages/smithers/scripts/build-tui.mjs",
+    "//packages/smithers/scripts/build-tui-binaries.mjs",
+    "//packages/smithers/scripts/compiled-effect-runtime.mjs",
+    "//packages/smithers/scripts/tui-native-editor.mjs",
+    "//packages/smithers/scripts/tui-native-helper.mjs",
+    "//packages/smithers/scripts/tui-zembed-wasm.mjs"
+  ]) {
+    assert.ok(suite.inputs.some((input) => input._tag === "File" && input.path === path), path)
+  }
+  assert.ok(suite.dependencies.includes(targets.get("//packages/smithers:nativeSources")))
+})
+
 test("confined suites declare the fixtures, manifests and documentation their cases read", async () => {
   // These paths were denied in Linux CI, forcing a second run without a reusable result.
   const index = await packageIndex()
@@ -865,14 +889,15 @@ test("required CI resolves package, app, script and evaluation suites to real ru
     if (row.label === "//apps/tui:e2eTests") {
       // The terminal tier types raw keys into the production entry inside a private tmux server.
       assert.equal(row.rule, "NodeTest")
-      assert.deepEqual(row.runner, ["bun", "test", "./e2e"])
+      assert.deepEqual(row.runner, ["bun", "test", "--parallel=4", "./e2e"])
       const driver = readFileSync(join(root, row.cwd, "e2e/tmux.ts"), "utf8")
       assert.match(driver, /process\.env\.TMUX_BIN \?\? "tmux"/)
       assert.match(driver, /spawnSync\(binary\(\), \["-S", this\.socket/)
-      assert.match(
-        readFileSync(join(root, row.cwd, "e2e/tui.test.ts"), "utf8"),
-        /Tui\.start\(\{[^}]*command: `(?:bun|\$\{bunCommand\}) \$\{join\(app, "src", "main\.tsx"\)\}/
-      )
+      const fixture = readFileSync(join(root, row.cwd, "e2e/tui-fixture.ts"), "utf8")
+      assert.match(fixture, /await Tui\.start\(options\)/)
+      assert.match(fixture, /openTerminal\(\{[^}]*command: `\$\{bunCommand\} \$\{join\(app, "src", "main\.tsx"\)\}/)
+      const startup = readFileSync(join(root, row.cwd, "e2e/tui.test.ts"), "utf8")
+      assert.match(startup, /names no mode by default/)
     }
     // General NodeTest/Vitest runners must never opt into unverified `cache: true`.
     // On hosts with declared-input confinement (CacheEvidence), `cacheable` may be

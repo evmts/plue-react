@@ -1,6 +1,6 @@
 import { expect, it } from "bun:test"
 import { spawnSync } from "node:child_process"
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { bunCommand, key, Tui } from "./tmux.ts"
@@ -41,18 +41,24 @@ for (const [cols, rows] of [[160, 50], [100, 40], [80, 30]] as const) {
       expect(screen).not.toContain("Recursive reviewRecursive review")
       const html = join(cwd, "main-view.html")
       const png = join(cwd, "main-view.png")
-      const chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-      if (existsSync(chrome)) {
+      // Headless builders can supply Chrome for Testing without a desktop login.
+      const chrome = process.env.CHROME_BIN ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+      if (process.env.CHROME_BIN !== undefined || existsSync(chrome)) {
         writeFileSync(html, await tui.html())
         const result = spawnSync(chrome, [
           "--headless",
           "--disable-gpu",
-          "--no-sandbox",
+          // A running desktop Chrome can own the default profile. Give the
+          // capture its own disposable profile under this test's scratch root.
+          `--user-data-dir=${join(cwd, "chrome")}`,
+          "--no-first-run",
+          "--disable-background-networking",
           `--window-size=2100,1000`,
           `--screenshot=${png}`,
           `file://${html}`
-        ], { encoding: "utf8" })
-        expect(result.status).toBe(0)
+        ], { encoding: "utf8", timeout: 30_000 })
+        expect(result.status, result.error?.message ?? result.stderr).toBe(0)
+        expect(readFileSync(png).subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a")
       }
       await tui.press(key.ctrlBackslash)
       await tui.until((screen) => screen.includes("Chat") && !screen.includes("Review in progress."))
