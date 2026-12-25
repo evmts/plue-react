@@ -138,6 +138,39 @@ The optional `integrity` string lets you compare the registry's declarations
 for a tag and an exact version. Redirects and ranged responses are rejected.
 Matching metadata alone cannot verify the downloaded bytes, installation or execution.
 
+### Has npm finished promoting every package?
+
+Use `npmRollout` for a release with a shared version. Load the reviewed list of
+package names and SHA-512 integrity values from your packed build. Supply its
+evidence link as the source URL. A failed workflow and a successful retry can
+both exist for that version.
+
+```ts
+import { npmRollout } from "./Sources.ts"
+
+const rollout = npmRollout(
+  { id: "rollout", label: "Registry promotion", owner: "Release", ttlMs: 30000, url: buildUrl },
+  (url, signal) =>
+    fetch(url, {
+      signal,
+      redirect: "error",
+      cache: "no-store",
+      headers: { Accept: "application/vnd.npm.install-v1+json" }
+    }),
+  { version: "2.0.0-rc.1", tag: "next", packages: manifest.packages }
+)
+```
+
+The adapter reads the public registry once per package, up to six in parallel.
+Allow one to 500 distinct names. Budget for the host's request limit. The 512 KiB
+limit applies to each response. The timestamp marks the start of the scan.
+The counts for the selected tag and `latest` describe their targets independently
+of matching integrity. A pass requires every digest and the selected tag to
+match. A missing package or digest mismatch fails. Tag lag is pending. Unreadable
+packages make an otherwise healthy result partial. A complete outage preserves
+the previous observation as unavailable. Use a new cache identity when changing
+the plan. Check default exposure, downloaded bytes and installation separately.
+
 ### Did the intended page reach users?
 
 Use `htmlPage` with one to eight named checks from your host. Use single-line

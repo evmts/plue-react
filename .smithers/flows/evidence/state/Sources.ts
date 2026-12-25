@@ -981,3 +981,110 @@ export function githubWorkflow(
     }
   })
 }
+
+/** Compare a reviewed release manifest with the public npm registry, independently of any workflow. */
+export function npmRollout(
+  info: About,
+  get: Get,
+  release: {
+    version: string
+    tag: string
+    packages: ReadonlyArray<{ name: string; integrity: string }>
+  },
+  now = Date.now
+): Source {
+  const { version: target, tag, packages } = release
+  if (
+    typeof target !== "string" || !version(target) || typeof tag !== "string" || !/^[a-z][a-z0-9-]{0,31}$/.test(tag) ||
+    !Array.isArray(packages) || !packages.length || packages.length > 500
+  ) throw new TypeError("Invalid npm rollout")
+  const seen = new Set<string>()
+  const entries = Array.from(packages, ({ name, integrity }) => {
+    if (
+      typeof name !== "string" || name.length > 214 || !registryTarget(name, tag) || seen.has(name) ||
+      typeof integrity !== "string" || !/^sha512-[A-Za-z0-9+/]{86}==$/.test(integrity)
+    ) throw new TypeError("Invalid npm rollout package")
+    seen.add(name)
+    return { name, integrity, url: "https://registry.npmjs.org/" + name.replace("/", "%2f") }
+  })
+  return {
+    ...info,
+    async read(signal) {
+      const at = now()
+      const total = entries.length
+      const groups: Record<"mismatch" | "missing" | "unknown" | "waiting", Array<number>> = {
+        mismatch: [],
+        missing: [],
+        unknown: [],
+        waiting: []
+      }
+      let latest = 0, selected = 0, matching = 0, cursor = 0
+      // One packument per name keeps tags and versions from the same observation.
+      async function check(index: number) {
+        const { name, integrity, url } = entries[index]!
+        const response = await get(url, signal)
+        if (response.redirected || response.headers.has("content-range") || response.status === 404) {
+          await response.body?.cancel()
+          if (response.redirected || response.headers.has("content-range")) {
+            throw new Error("Incomplete registry response")
+          }
+          return "missing"
+        }
+        const doc = await documentJson(response, 200)
+        if (!object(doc) || doc.name !== name || !object(doc.versions) || !object(doc["dist-tags"])) return "unknown"
+        const tags = doc["dist-tags"]
+        for (const key of [tag, "latest"]) {
+          const value = tags[key]
+          if (Object.hasOwn(tags, key) && (typeof value !== "string" || !version(value))) return "unknown"
+        }
+        if (tags.latest === target) latest++
+        if (tags[tag] === target) selected++
+        const pkg = doc.versions[target]
+        if (!Object.hasOwn(doc.versions, target)) return "missing"
+        if (
+          !object(pkg) || pkg.name !== name || pkg.version !== target || !object(pkg.dist) ||
+          typeof pkg.dist.integrity !== "string" || !pkg.dist.integrity
+        ) return "unknown"
+        if (pkg.dist.integrity !== integrity) return "mismatch"
+        matching++
+        if (tags[tag] !== target) return "waiting"
+      }
+      async function worker() {
+        while (cursor < total) {
+          signal.throwIfAborted()
+          const index = cursor++
+          try {
+            const issue = await check(index)
+            if (issue) groups[issue].push(index)
+          } catch {
+            signal.throwIfAborted()
+            groups.unknown.push(index)
+          }
+        }
+      }
+      await Promise.all(Array.from({ length: Math.min(6, total) }, worker))
+      signal.throwIfAborted()
+      const { mismatch, missing, unknown, waiting } = groups
+      if (unknown.length === total) throw new Error("Registry unavailable")
+      const status = mismatch.length || missing.length
+        ? "fail"
+        : unknown.length
+        ? "partial"
+        : waiting.length
+        ? "pending"
+        : "pass"
+      const detail = [
+        target,
+        "integrity " + matching + "/" + total,
+        tag + " " + selected + "/" + total,
+        ...(tag === "latest" ? [] : ["latest " + latest + "/" + total]),
+        "missing " + missing.length,
+        "mismatch " + mismatch.length,
+        "unknown " + unknown.length
+      ]
+      const first = Object.entries(groups).find(([, indexes]) => indexes.length)
+      if (first) detail.push(first[0] + " " + entries[Math.min(...first[1])]!.name.slice(0, 120))
+      return { at, status, detail: detail.join(" · "), subject: target }
+    }
+  }
+}

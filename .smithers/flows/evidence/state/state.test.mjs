@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createReader } from './State.ts'
 import { compareWorkspaceKeys, workspaceResults } from './WorkspaceResults.ts'
-import { documentJson, endpoint, githubWorkflow, htmlPage, npmCommand, npmManifest, recorded } from './Sources.ts'
+import { documentJson, endpoint, githubWorkflow, htmlPage, npmCommand, npmManifest, npmRollout, recorded } from './Sources.ts'
 
 const epoch = Date.UTC(2026, 0, 1)
 const now = () => epoch
@@ -2241,4 +2241,78 @@ test('startup and planning use the same shard and never add independent maxima',
   for (const start of [-1, Infinity, NaN, 'privacy-marker', null, 604800001]) {
     assert.equal(workspaceResults(2, [timed(0, start, 200)]), undefined)
   }
+})
+
+test('npm rollout distinguishes immutable content, selected tags, and default exposure', async () => {
+  const integrity = 'sha512-' + Buffer.alloc(64, 1).toString('base64')
+  const names = ['@group/core', ...Array.from({ length: 11 }, (_, i) => 'cli-' + i)]
+  const packages = names.map(name => ({ name, integrity }))
+  const release = { version: '2.0.0-rc.1', tag: 'next', packages }
+  let active = 0, peak = 0, calls = 0
+  const faults = new Map()
+  const get = async url => {
+    const index = names.findIndex(n => url === 'https://registry.npmjs.org/' + n.replace('/', '%2f'))
+    if (index < 0) throw Error('wrong destination')
+    calls++
+    peak = Math.max(++active, peak)
+    await Promise.resolve()
+    active--
+    const fault = faults.get(index)
+    if (fault === 'down') throw Error('provider-private')
+    if (fault === 'absent') return new Response(null, { status: 404 })
+    const version = '2.0.0-rc.1'
+    const name = names[index]
+    const dist = { integrity: fault === 'content' ? 'sha512-' + Buffer.alloc(64).toString('base64') : integrity }
+    const versions = fault === 'missing' ? {} : { [version]: { name, version, dist } }
+    if (fault === 'wrong') versions[version].name = 'another'
+    const latest = fault === 'default' ? version : '1.0.0'
+    return Response.json({ name, versions, 'dist-tags': { latest, next: fault === 'lag' ? latest : version } },
+      fault === 'range' ? { headers: { 'content-range': 'bytes 0-1/10' } } : undefined)
+  }
+  let tick = epoch
+  const rollout = npmRollout(info('rollout'), get, release, () => tick++)
+  packages[0].name = 'changed'
+  release.version = '3.0.0'
+  const reader = createReader({ ...options([rollout]), now: () => tick })
+  const first = await answer(reader)
+  assert.equal(first.verdict, 'verified')
+  assert.match(first.headline + first.evidence[0].detail, /2\.0\.0-rc\.1 .*integrity 12\/12 .*next 12\/12 .*latest 0\/12/)
+  assert.ok(peak > 1 && peak <= 6)
+  await answer(reader)
+  assert.equal(calls, 12)
+  faults.set(0, 'lag')
+  faults.set(1, 'default')
+  let row = (await answer(reader, true)).evidence[0]
+  assert.equal(row.status, 'pending')
+  assert.match(row.detail, /next 11\/12 .*latest 1\/12.*@group\/core/)
+  for (const fault of ['down', 'range', 'wrong']) {
+    faults.set(0, fault)
+    row = (await answer(reader, true)).evidence[0]
+    assert.equal(row.status, 'partial')
+    assert.match(row.detail, /unknown 1/)
+    assert.doesNotMatch(row.detail, /provider-private/)
+  }
+  faults.set(2, 'content')
+  faults.set(3, 'missing')
+  faults.set(4, 'absent')
+  row = (await answer(reader, true)).evidence[0]
+  assert.equal(row.status, 'fail')
+  assert.match(row.detail, /integrity 8\/12 .*missing 2 .*mismatch 1 .*unknown 1/)
+  assert.match(row.detail, /cli-1/)
+  names.forEach((_, i) => faults.set(i, 'down'))
+  row = (await answer(reader, true)).evidence[0]
+  assert.equal(row.status, 'unavailable')
+  const prior = calls
+  await assert.rejects(rollout.read(AbortSignal.abort()))
+  assert.equal(calls, prior)
+})
+
+test('npm rollout refuses unsafe or ambiguous release plans before I/O', () => {
+  const entry = { name: 'test', integrity: 'sha512-' + Buffer.alloc(64).toString('base64') }
+  const plan = { version: '1.0.0', tag: 'latest', packages: [entry] }
+  for (const bad of [
+    { version: 'latest' }, { tag: '1.0.0' }, { tag: '../path' }, { packages: [] },
+    { packages: [entry, entry] }, { packages: [{ ...entry, name: 'a/b' }] },
+    { packages: [{ ...entry, integrity: 'sha512-no' }] }, { packages: Array(501).fill(entry) }
+  ]) assert.throws(() => npmRollout(info('rollout'), assert.fail, { ...plan, ...bad }), TypeError)
 })
