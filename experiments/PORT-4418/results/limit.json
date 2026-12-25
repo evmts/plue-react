@@ -1,0 +1,1 @@
+[{"runs":23674,"failed":1060,"rounds":25,"firstAnswerMs":{"median":11.9,"p95":34.1,"min":9.3,"max":61.4},"explainMs":{"median":18.8,"p95":70.4,"min":17.3,"max":102.4}},{"runs":223334,"failed":10000,"rounds":25,"firstAnswerMs":{"median":78.5,"p95":246.7,"min":66.4,"max":324.3},"explainMs":{"median":169,"p95":504.4,"min":153.1,"max":569.9}}]

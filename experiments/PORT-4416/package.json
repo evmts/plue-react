@@ -1,0 +1,32 @@
+{
+  "name": "port-4416-flow-trees-without-a-database",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Experiment: durable flow trees on Cloudflare Durable Objects with no database server",
+  "engines": { "node": ">=26.15.1" },
+  "scripts": {
+    "check": "tsc -p tsconfig.json",
+    "test": "node --test test/*.test.ts",
+    "demo": "node demo/demo.ts",
+    "bench": "node bench/latency.ts"
+  },
+  "dependencies": {
+    "@effect/sql-pg": "4.1.1",
+    "@smthrs/capability": "1.0.0-rc.29",
+    "@smthrs/database": "1.0.0-rc.29",
+    "@smthrs/engine-store": "1.0.0-rc.29",
+    "@smthrs/flow": "1.0.0-rc.29",
+    "@smthrs/plan": "1.0.0-rc.29",
+    "@smthrs/platform-cloudflare": "1.0.0-rc.29",
+    "@smthrs/run-store": "1.0.0-rc.29",
+    "effect": "4.1.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261210.1",
+    "@types/node": "26.6.12",
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261210.1",
+    "typescript": "5.9.3"
+  }
+}

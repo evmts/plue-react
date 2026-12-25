@@ -1,0 +1,10 @@
+{"machines":20,"maxRuns":4,"maxBatch":2,"table":[
+{"day":"ordinary","queue":"today","runs":5,"landed":70,"rejected":0,"sentBack":10,"wronglySentBack":0,"targetMadeWorse":0,"executions":1260,"medianWaitSeconds":"9.7 8.7 8.9 8.6 8.7","longestWaitSeconds":"11.9 12.9 12.9 12.7 12.9"},
+{"day":"ordinary","queue":"cached","runs":5,"landed":70,"rejected":0,"sentBack":10,"wronglySentBack":0,"targetMadeWorse":0,"executions":676,"medianWaitSeconds":"16.6 19.8 21.8 14.8 21.9","longestWaitSeconds":"20.8 23.5 25.8 18.8 25.9"},
+{"day":"ordinary","queue":"improved","runs":5,"landed":70,"rejected":0,"sentBack":10,"wronglySentBack":0,"targetMadeWorse":0,"executions":318,"medianWaitSeconds":"8.1 8.4 8.4 7.7 7.6","longestWaitSeconds":"12.5 12.9 12.9 12.0 11.9"},
+{"day":"ordinary","queue":"evidence","runs":5,"landed":70,"rejected":0,"sentBack":10,"wronglySentBack":0,"targetMadeWorse":0,"executions":523,"auditProblems":0,"medianWaitSeconds":"5.7 5.9 6.0 6.0 5.8","longestWaitSeconds":"9.6 9.7 9.8 9.8 9.5"},
+{"day":"bad","queue":"today","runs":5,"landed":64,"rejected":6,"sentBack":53,"wronglySentBack":46,"targetMadeWorse":0,"executions":2926,"medianWaitSeconds":"9.9 24.3 10.0 16.2 9.8","longestWaitSeconds":"never never never never 21.1"},
+{"day":"bad","queue":"cached","runs":5,"landed":70,"rejected":0,"sentBack":19,"wronglySentBack":9,"targetMadeWorse":0,"executions":1174,"medianWaitSeconds":"29.4 23.4 23.1 23.8 19.1","longestWaitSeconds":"33.2 27.6 27.3 27.9 23.1"},
+{"day":"bad","queue":"improved","runs":5,"landed":70,"rejected":0,"sentBack":10,"wronglySentBack":0,"targetMadeWorse":0,"executions":460,"medianWaitSeconds":"13.9 17.1 13.6 13.7 13.5","longestWaitSeconds":"18.4 21.8 18.0 18.1 17.9"},
+{"day":"bad","queue":"evidence","runs":5,"landed":70,"rejected":0,"sentBack":10,"wronglySentBack":0,"targetMadeWorse":0,"executions":783,"auditProblems":0,"medianWaitSeconds":"8.1 7.8 7.7 11.3 7.7","longestWaitSeconds":"10.2 9.9 10.1 17.6 9.8"}
+]}

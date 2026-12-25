@@ -1,0 +1,45 @@
+{
+ "measuredAt": "2026-12-25T07:59:40.589Z",
+ "node": "v22.24.0",
+ "cores": 4,
+ "mode": "reload",
+ "steps": 10,
+ "summary": {
+  "today": {
+   "trials": 40,
+   "undisturbedStepMs": 59,
+   "exact": 30,
+   "runFailedForGood": 3,
+   "reportedSuccessButWrong": 7,
+   "appliedAnEditTwice": 7
+  },
+  "journal": {
+   "trials": 40,
+   "undisturbedStepMs": 72,
+   "exact": 40,
+   "runFailedForGood": 0,
+   "reportedSuccessButWrong": 0,
+   "appliedAnEditTwice": 0
+  },
+  "workspace": {
+   "trials": 40,
+   "undisturbedStepMs": 55,
+   "exact": 40,
+   "runFailedForGood": 0,
+   "reportedSuccessButWrong": 0,
+   "appliedAnEditTwice": 0
+  }
+ },
+ "notExact": [
+  {"arm":"today","edit":1,"after":30,"reload":true,"last":"mid:1","exact":false,"wrong":3,"twice":3,"ok":true,"first":"different /repo/packages/p0/package.json"},
+  {"arm":"today","edit":9,"after":15,"reload":true,"last":"start:9","exact":false,"wrong":1,"twice":0,"ok":false,"value":"Cause([Fail(\"Error: \\\"TODO(9)\\\" is not in /repo/src/todo.ts exactly once\")])","first":"extra /repo/src/mod9.ts"},
+  {"arm":"today","edit":7,"after":1,"reload":true,"last":"start:7","exact":false,"wrong":5,"twice":0,"ok":false,"value":"Cause([Fail(\"PlatformError: NotFound: FileSystem.rename (/repo/src/mod7.ts): ENOENT: no su","first":"different /repo/CHANGELOG.md"},
+  {"arm":"today","edit":1,"after":26,"reload":true,"last":"mid:1","exact":false,"wrong":3,"twice":3,"ok":true,"first":"different /repo/packages/p0/package.json"},
+  {"arm":"today","edit":5,"after":49,"reload":true,"last":"start:6","exact":false,"wrong":2,"twice":2,"ok":true,"first":"different /repo/packages/p0/package.json"},
+  {"arm":"today","edit":7,"after":20,"reload":true,"last":"mid:7","exact":false,"wrong":5,"twice":0,"ok":false,"value":"Cause([Fail(\"PlatformError: NotFound: FileSystem.rename (/repo/src/mod7.ts): ENOENT: no su","first":"different /repo/CHANGELOG.md"},
+  {"arm":"today","edit":6,"after":15,"reload":true,"last":"start:6","exact":false,"wrong":2,"twice":2,"ok":true,"first":"different /repo/packages/p0/package.json"},
+  {"arm":"today","edit":6,"after":2,"reload":true,"last":"start:6","exact":false,"wrong":1,"twice":1,"ok":true,"first":"different /repo/packages/p0/package.json"},
+  {"arm":"today","edit":3,"after":50,"reload":true,"last":"mid:3","exact":false,"wrong":2,"twice":2,"ok":true,"first":"different /repo/CHANGELOG.md"},
+  {"arm":"today","edit":4,"after":44,"reload":true,"last":"done:4","exact":false,"wrong":1,"twice":1,"ok":true,"first":"different /repo/CHANGELOG.md"}
+ ]
+}

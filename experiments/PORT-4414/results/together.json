@@ -1,0 +1,30 @@
+{
+ "measuredAt": "2026-12-25T07:50:54.889Z",
+ "node": "v22.24.0",
+ "cores": 4,
+ "steps": 5,
+ "summary": {
+  "today": {
+   "trials": 8,
+   "bothKept": 7,
+   "personLostSilently": 0,
+   "personRefused": 1,
+   "agentWrong": 0
+  },
+  "journal": {
+   "trials": 8,
+   "bothKept": 4,
+   "personLostSilently": 4,
+   "personRefused": 0,
+   "agentWrong": 0
+  },
+  "workspace": {
+   "trials": 8,
+   "bothKept": 8,
+   "personLostSilently": 0,
+   "personRefused": 0,
+   "agentWrong": 0
+  }
+ },
+ "notExact": []
+}

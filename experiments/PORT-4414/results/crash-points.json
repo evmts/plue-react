@@ -1,0 +1,45 @@
+{
+ "measuredAt": "2026-12-25T07:46:37.883Z",
+ "node": "v22.24.0",
+ "cores": 4,
+ "mode": "points",
+ "steps": 5,
+ "summary": {
+  "today": {
+   "trials": 15,
+   "undisturbedStepMs": 213,
+   "exact": 5,
+   "runFailedForGood": 5,
+   "reportedSuccessButWrong": 5,
+   "appliedAnEditTwice": 6
+  },
+  "journal": {
+   "trials": 20,
+   "undisturbedStepMs": 140,
+   "exact": 20,
+   "runFailedForGood": 0,
+   "reportedSuccessButWrong": 0,
+   "appliedAnEditTwice": 0
+  },
+  "workspace": {
+   "trials": 20,
+   "undisturbedStepMs": 105,
+   "exact": 20,
+   "runFailedForGood": 0,
+   "reportedSuccessButWrong": 0,
+   "appliedAnEditTwice": 0
+  }
+ },
+ "notExact": [
+  {"arm":"today","hold":"mid:0","exact":false,"wrong":1,"twice":1,"ok":true,"first":"different /repo/CHANGELOG.md"},
+  {"arm":"today","hold":"done:0","exact":false,"wrong":11,"twice":1,"ok":false,"value":"Cause([Fail(\"Error: \\\"TODO(0)\\\" is not in /repo/src/todo.ts exactly once\")])","first":"different /repo/CHANGELOG.md"},
+  {"arm":"today","hold":"mid:1","exact":false,"wrong":2,"twice":2,"ok":true,"first":"different /repo/packages/p0/package.json"},
+  {"arm":"today","hold":"done:1","exact":false,"wrong":4,"twice":4,"ok":true,"first":"different /repo/packages/p0/package.json"},
+  {"arm":"today","hold":"mid:2","exact":false,"wrong":5,"twice":0,"ok":false,"value":"Cause([Fail(\"PlatformError: NotFound: FileSystem.rename (/repo/src/mod2.ts): ENOENT: no su","first":"different /repo/CHANGELOG.md"},
+  {"arm":"today","hold":"done:2","exact":false,"wrong":4,"twice":0,"ok":false,"value":"Cause([Fail(\"PlatformError: NotFound: FileSystem.rename (/repo/src/mod2.ts): ENOENT: no su","first":"different /repo/CHANGELOG.md"},
+  {"arm":"today","hold":"mid:3","exact":false,"wrong":1,"twice":1,"ok":true,"first":"different /repo/src/a3.ts"},
+  {"arm":"today","hold":"done:3","exact":false,"wrong":2,"twice":2,"ok":true,"first":"different /repo/CHANGELOG.md"},
+  {"arm":"today","hold":"mid:4","exact":false,"wrong":1,"twice":0,"ok":false,"value":"Cause([Fail(\"Error: \\\"TODO(4)\\\" is not in /repo/src/todo.ts exactly once\")])","first":"extra /repo/src/mod4.ts"},
+  {"arm":"today","hold":"done:4","exact":true,"wrong":0,"twice":0,"ok":false,"value":"Cause([Fail(\"Error: \\\"TODO(4)\\\" is not in /repo/src/todo.ts exactly once\")])"}
+ ]
+}

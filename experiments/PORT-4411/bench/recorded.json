@@ -1,0 +1,106 @@
+{
+  "note": "Recorded durations copied from this repository at 4610240e6f75b58872a18c1364435d0aa4c5c5d7. Nothing here was measured by this experiment.",
+  "agents": {
+    "unit": "seconds",
+    "source": [
+      "packages/smithers/agent/harness/benchmarks/swebench/fullbench/reports/repl-ab-three-way.md (r94, r95, r95repl)",
+      "packages/smithers/agent/harness/benchmarks/swebench/fullbench/reports/airtight-scoreboard.md (r97, r90n)"
+    ],
+    "names": [
+      "astropy__astropy-14365", "astropy__astropy-14369", "astropy__astropy-7166", "astropy__astropy-8707",
+      "django__django-10914", "django__django-11299", "django__django-11490", "django__django-11815",
+      "django__django-12273", "django__django-12741", "django__django-13128", "django__django-13212",
+      "django__django-13343", "django__django-13346", "django__django-13406", "django__django-13821",
+      "django__django-14351", "django__django-15380", "django__django-15569", "django__django-15732",
+      "django__django-15987", "django__django-16612", "django__django-16662", "django__django-16899",
+      "django__django-16901", "matplotlib__matplotlib-20826", "matplotlib__matplotlib-20859",
+      "matplotlib__matplotlib-22865", "matplotlib__matplotlib-24970", "psf__requests-1766", "psf__requests-2317",
+      "pydata__xarray-7229", "pydata__xarray-7233", "pydata__xarray-7393", "pytest-dev__pytest-6197",
+      "sphinx-doc__sphinx-11445", "sphinx-doc__sphinx-7590", "sphinx-doc__sphinx-7757",
+      "sphinx-doc__sphinx-8721", "sympy__sympy-13372", "sympy__sympy-13878", "sympy__sympy-16450",
+      "sympy__sympy-18763", "sympy__sympy-19495", "sympy__sympy-20154"
+    ],
+    "runs": {
+      "r94": [
+        187, 252, 119, 150, 52, 123, 107, 172, 310, 122, 193, 333, 58, 312, 105, 803, 934, 490, 77, 188, 61, 55,
+        53, 198, 95, 78, 38, 151, 225, 56, 61, 129, 67, 222, 70, 130, 737, 201, 95, 26, 1102, 86, 57, 893, 125
+      ],
+      "r95": [
+        172, 244, 111, 452, 387, 328, 213, 260, 159, 256, 399, 473, 104, 192, 409, 249, 1075, 209, 235, 207, 111,
+        123, 267, 284, 134, 189, 76, 101, 103, 55, 1038, 538, 87, 549, 1154, 215, 466, 1177, 718, 65, 956, 46, 146,
+        369, 224
+      ],
+      "r95repl": [
+        48, 110, 47, 108, 117, 102, 77, 157, 121, 83, 117, 71, 66, 160, 74, 72, 232, 81, 84, 145, 106, 92, 76, 114,
+        276, 134, 63, 62, 87, 50, 216, 161, 57, 97, 211, 136, 167, 250, 74, 43, 649, 59, 87, 42, 53
+      ],
+      "r97": [
+        69, 122, 50, 131, 81, 451, 59, 72, 81, 69, 96, 121, 71, 116, 84, 64, 166, 66, 98, 102, 64, 100, 87, 103,
+        79, 131, 77, 97, 120, 76, 317, 261, 47, 66, 157, 390, 149, 73, 263, 66, 455, 54, 48, 66, 56
+      ],
+      "r90n": [
+        39, 136, 36, 100, 131, 64, 94, 100, 159, 77, 179, 152, 63, 140, 69, 91, 138, 46, 58, 114, 78, 46, 41, 54,
+        97, 78, 75, 91, 157, 53, 91, 168, 77, 79, 320, 117, 370, 80, 70, 46, 550, 159, 61, 226, 245
+      ]
+    }
+  },
+  "targets": {
+    "unit": "milliseconds",
+    "source": ["packages/repo-targets/ci/timings.json"],
+    "steps": ["check", "circular", "docs", "fmt", "lint"],
+    "packages": [
+      "packages/ci", "packages/effect-code-storage", "packages/effect-electric", "packages/effect-tanstack-db",
+      "packages/errors", "packages/fuzz", "packages/smithers/agent/chain", "packages/smithers/agent/evals",
+      "packages/smithers/agent/fs", "packages/smithers/agent/harness-detect", "packages/smithers/agent/harness",
+      "packages/smithers/agent/integrations", "packages/smithers/agent/memory", "packages/smithers/agent/model",
+      "packages/smithers/agent/plugin", "packages/smithers/agent/registry", "packages/smithers/agent/scorers",
+      "packages/smithers/agent/std", "packages/smithers/agent/triggers", "packages/smithers/agent",
+      "packages/smithers/app-core", "packages/smithers/build/build-cli", "packages/smithers/build/targets",
+      "packages/smithers/build", "packages/smithers/control", "packages/smithers/flows/artifacts",
+      "packages/smithers/flows/canonical", "packages/smithers/flows/capability", "packages/smithers/flows/core",
+      "packages/smithers/flows/crypto", "packages/smithers/flows/database",
+      "packages/smithers/flows/engine-store", "packages/smithers/flows/engine", "packages/smithers/flows/flow",
+      "packages/smithers/flows/jj", "packages/smithers/flows/journal", "packages/smithers/flows/kernel",
+      "packages/smithers/flows/keys", "packages/smithers/flows/merge-queue",
+      "packages/smithers/flows/observability", "packages/smithers/flows/patterns",
+      "packages/smithers/flows/plan-store", "packages/smithers/flows/plan",
+      "packages/smithers/flows/platform-browser", "packages/smithers/flows/platform-bun",
+      "packages/smithers/flows/platform-cloudflare", "packages/smithers/flows/platform-node",
+      "packages/smithers/flows/run-store", "packages/smithers/flows/sandbox", "packages/smithers/flows/secrets",
+      "packages/smithers/flows/step-cache", "packages/smithers/flows/sync",
+      "packages/smithers/flows/time-travel", "packages/smithers/flows", "packages/smithers/gateway",
+      "packages/smithers/mcp", "packages/smithers/migrate", "packages/smithers/notifications",
+      "packages/smithers/ui/views", "packages/smithers", "packages/smthrs-deprecation", "packages/testing"
+    ],
+    "durations": [
+      [42500, 5000, 128, 6700, 30200], [1268, 1600, 501, 4420, 5042], [1585, 1400, 140, 1089, 8280],
+      [1231, 1400, 117, 1077, 8563], [998, 1800, 137, 1167, 2451], [1100, 1200, 105, 981, 4400],
+      [1620, 1400, 107, 1248, 6833], [1311, 1600, 105, 1048, 6343], [1577, 1500, 141, 1232, 5566],
+      [942, 1200, 111, 995, 3594], [2876, 2200, 123, 1461, 12489], [2343, 1800, 106, 1372, 8490],
+      [1643, 1800, 148, 1372, 7206], [2545, 1400, 97, 1353, 8936], [1566, 1600, 106, 1080, 7310],
+      [4913, 1700, 126, 1244, 8265], [2520, 1200, 124, 1263, 6186], [2930, 1500, 97, 1283, 8752],
+      [1823, 1100, 108, 1313, 7244], [5538, 1700, 106, 1907, 13071], [2607, 1611, 269, 200, 6999],
+      [3977, 3900, 101, 1860, 27538], [4787, 2600, 111, 1752, 15751], [3258, 1700, 199, 1290, 12990],
+      [4459, 1600, 101, 1552, 8751], [1443, 1647, 140, 1133, 5333], [1014, 1700, 146, 1194, 5814],
+      [1043, 1200, 114, 1279, 4228], [1942, 2100, 110, 1239, 5935], [1071, 2000, 195, 1315, 5075],
+      [2521, 2800, 101, 1331, 8144], [7025, 4100, 116, 1828, 12892], [3570, 2200, 150, 1412, 7564],
+      [2139, 1600, 108, 1267, 11300], [2400, 2000, 103, 1301, 5558], [3515, 1200, 126, 1480, 7578],
+      [1730, 1500, 108, 1237, 8347], [1024, 1055, 98, 1171, 7169], [1415, 754, 103, 1562, 3704],
+      [2641, 1200, 103, 1224, 6480], [2948, 1500, 120, 1419, 8761], [1558, 1100, 106, 1122, 5975],
+      [1272, 1500, 113, 1361, 6585], [5897, 2200, 106, 1214, 19252], [4867, 1600, 105, 1218, 6885],
+      [4421, 1900, 106, 1646, 7108], [6295, 1700, 112, 1513, 9336], [1761, 1100, 105, 1303, 6779],
+      [2618, 1700, 110, 1270, 8383], [1318, 1500, 111, 1226, 5578], [1319, 1300, 109, 1089, 6050],
+      [2930, 1200, 106, 1313, 7271], [3314, 1400, 103, 1508, 7132], [4770, 1400, 215, 1474, 6738],
+      [4565, 2400, 106, 1576, 8217], [4712, 2600, 128, 1349, 9322], [5826, 4100, 104, 1423, 11783],
+      [1803, 1900, 107, 1354, 5819], [6402, 1400, 101, 1295, 10694], [15698, 3800, 164, 2222, 42225],
+      [1133, 1300, 119, 1161, 2691], [2499, 2600, 112, 1595, 9586]
+    ],
+    "tests": [
+      5100, 10800, 9300, 2500, 8300, 31900, 8600, 5200, 15200, 1800, 86400, 68100, 51500, 37600, 30300, 22600,
+      91500, 3000, 54500, 78186, 90800, 1071800, 5330, 1300328, 628500, 28700, 490400, 39600, 17100, 14200,
+      15100, 10900, 81000, 1200400, 105300, 43900, 81300, 165900, 37700, 7800, 8761, 42000, 40500, 107400, 77300,
+      142900, 49100, 147400, 247700, 64500, 433300, 6100, 32600, 64600, 240600, 115847, 48300, 30200, 266800,
+      16600, 64500, 1760556, 15000, 45400
+    ]
+  }
+}

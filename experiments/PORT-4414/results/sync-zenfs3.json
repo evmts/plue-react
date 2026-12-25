@@ -1,0 +1,13 @@
+{
+ "measuredAt": "2026-12-25T07:40:19.181Z",
+ "node": "v22.24.0",
+ "cores": 4,
+ "summary": {
+  "rounds": 200,
+  "stillOpenAfter": {
+   "sync": 0,
+   "barrier": 0
+  }
+ },
+ "notExact": []
+}

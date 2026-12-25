@@ -1,0 +1,61 @@
+{
+ "measuredAt": "2026-12-25T09:04:07.772Z",
+ "node": "v22.24.0",
+ "cores": 4,
+ "steps": 25,
+ "rounds": 7,
+ "summary": {
+  "today": {
+   "stepMs": {
+    "median": 49,
+    "p95": 96
+   },
+   "medianStepMsOfEachRound": [
+    41,
+    49,
+    67,
+    74,
+    43,
+    42,
+    47
+   ],
+   "storageKiBPerStep": 349,
+   "workerKiBGzipped": 972
+  },
+  "journal": {
+   "stepMs": {
+    "median": 71,
+    "p95": 123
+   },
+   "medianStepMsOfEachRound": [
+    90,
+    49,
+    95,
+    98,
+    53,
+    51,
+    80
+   ],
+   "storageKiBPerStep": 257,
+   "workerKiBGzipped": 979
+  },
+  "workspace": {
+   "stepMs": {
+    "median": 24,
+    "p95": 39
+   },
+   "medianStepMsOfEachRound": [
+    28,
+    21,
+    33,
+    25,
+    21,
+    22,
+    27
+   ],
+   "storageKiBPerStep": 0,
+   "workerKiBGzipped": 877
+  }
+ },
+ "notExact": []
+}

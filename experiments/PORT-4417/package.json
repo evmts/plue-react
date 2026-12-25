@@ -1,0 +1,12 @@
+{
+  "name": "port-4417-experiment",
+  "private": true,
+  "type": "module",
+  "description": "Side-by-side experiment: an in-process confined filesystem for @smthrs/platform-node",
+  "engines": { "node": ">=22.19.0" },
+  "scripts": {
+    "test": "node --no-warnings --test test/*.test.ts",
+    "demo": "node --no-warnings demo/demo.ts",
+    "bench": "node --no-warnings bench/bench.ts"
+  }
+}

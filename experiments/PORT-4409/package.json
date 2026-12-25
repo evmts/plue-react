@@ -1,0 +1,12 @@
+{
+  "name": "port-4409-evidence-queue",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test 'test/*.test.ts'",
+    "check": "tsc -p tsconfig.json",
+    "demo": "node demo.ts",
+    "bench": "node sim/bench.ts",
+    "bench:real": "node real/bench.ts"
+  }
+}

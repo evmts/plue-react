@@ -1,0 +1,47 @@
+{
+  "106 steps": {
+    "note": "bytes each more plan adds to a database file holding only that store",
+    "pairs": {
+      "base": {"nodes": 106, "shipped": 225280, "history": 151552, "objects": 111},
+      "again": {"nodes": 106, "shipped": 225280, "history": 0, "objects": 0},
+      "leaf": {"nodes": 106, "shipped": 225280, "history": 16384, "objects": 5},
+      "inserted": {"nodes": 108, "shipped": 229376, "history": 16384, "objects": 7},
+      "priority": {"nodes": 106, "shipped": 225280, "history": 8192, "objects": 4},
+      "root": {"nodes": 106, "shipped": 212992, "history": 8192, "objects": 5},
+      "everything": {"nodes": 106, "shipped": 229376, "history": 143360, "objects": 117},
+      "uncaptured-base": {"nodes": 106, "shipped": 241664, "history": 28672, "objects": 7},
+      "uncaptured-again": {"nodes": 106, "shipped": 229376, "history": 8192, "objects": 3}
+    }
+  },
+  "1006 steps": {
+    "note": "bytes each more plan adds to a database file holding only that store",
+    "pairs": {
+      "base": {"nodes": 1006, "shipped": 2097152, "history": 1425408, "objects": 1069},
+      "again": {"nodes": 1006, "shipped": 2125824, "history": 0, "objects": 0},
+      "leaf": {"nodes": 1006, "shipped": 2088960, "history": 8192, "objects": 6},
+      "inserted": {"nodes": 1008, "shipped": 2215936, "history": 114688, "objects": 36},
+      "priority": {"nodes": 1006, "shipped": 2121728, "history": 8192, "objects": 4},
+      "root": {"nodes": 1006, "shipped": 2084864, "history": 49152, "objects": 34},
+      "everything": {"nodes": 1006, "shipped": 2146304, "history": 1421312, "objects": 1055},
+      "uncaptured-base": {"nodes": 1006, "shipped": 2154496, "history": 184320, "objects": 41},
+      "uncaptured-again": {"nodes": 1006, "shipped": 2162688, "history": 73728, "objects": 20}
+    },
+    "versions": {
+      "count": 50,
+      "total": {"shipped": 104579072, "history": 2146304},
+      "laterVersion": {"shipped": {"median": 2093056, "min": 2076672, "max": 2113536}, "history": {"median": 12288, "min": 4096, "max": 28672}}
+    }
+  },
+  "9996 steps": {
+    "note": "bytes each more plan adds to a database file holding only that store",
+    "pairs": {
+      "base": {"nodes": 9996, "shipped": 20803584, "history": 14233600, "objects": 10601},
+      "again": {"nodes": 9996, "shipped": 21073920, "history": 0, "objects": 0},
+      "leaf": {"nodes": 9996, "shipped": 20971520, "history": 36864, "objects": 6},
+      "inserted": {"nodes": 9998, "shipped": 21884928, "history": 1138688, "objects": 307},
+      "priority": {"nodes": 9996, "shipped": 21237760, "history": 28672, "objects": 4},
+      "root": {"nodes": 9996, "shipped": 20967424, "history": 458752, "objects": 305},
+      "everything": {"nodes": 9996, "shipped": 21336064, "history": 14123008, "objects": 10571}
+    }
+  }
+}

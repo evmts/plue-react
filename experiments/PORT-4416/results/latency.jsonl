@@ -1,0 +1,90 @@
+{"arm":"today, 0 ms round trip","width":1,"round":0,"totalMs":1208,"firstChildMs":568,"lastChildMs":568,"roundTrips":609,"settled":true,"correct":true,"load":7.7}
+{"arm":"today, 5 ms round trip","width":1,"round":0,"totalMs":3611,"firstChildMs":1750,"lastChildMs":1750,"roundTrips":609,"settled":true,"correct":true,"load":7.6}
+{"arm":"today, 25 ms round trip","width":1,"round":0,"totalMs":14743,"firstChildMs":6953,"lastChildMs":6953,"roundTrips":612,"settled":true,"correct":true,"load":7.7}
+{"arm":"tree object","width":1,"round":0,"totalMs":343,"firstChildMs":138,"lastChildMs":138,"roundTrips":0,"settled":true,"correct":true,"load":7.7}
+{"arm":"federated, 0 ms hop","width":1,"round":0,"totalMs":465,"firstChildMs":183,"lastChildMs":183,"roundTrips":0,"settled":true,"correct":true,"load":7.7}
+{"arm":"federated, 25 ms hop","width":1,"round":0,"totalMs":419,"firstChildMs":188,"lastChildMs":188,"roundTrips":0,"settled":true,"correct":true,"load":7.7}
+{"arm":"today, 5 ms round trip","width":1,"round":1,"totalMs":4333,"firstChildMs":2128,"lastChildMs":2128,"roundTrips":609,"settled":true,"correct":true,"load":14.8}
+{"arm":"today, 25 ms round trip","width":1,"round":1,"totalMs":15858,"firstChildMs":7565,"lastChildMs":7565,"roundTrips":612,"settled":true,"correct":true,"load":14.3}
+{"arm":"tree object","width":1,"round":1,"totalMs":757,"firstChildMs":310,"lastChildMs":310,"roundTrips":0,"settled":true,"correct":true,"load":14.3}
+{"arm":"federated, 0 ms hop","width":1,"round":1,"totalMs":768,"firstChildMs":416,"lastChildMs":416,"roundTrips":0,"settled":true,"correct":true,"load":14.3}
+{"arm":"federated, 25 ms hop","width":1,"round":1,"totalMs":813,"firstChildMs":431,"lastChildMs":431,"roundTrips":0,"settled":true,"correct":true,"load":14.3}
+{"arm":"today, 0 ms round trip","width":1,"round":1,"totalMs":1932,"firstChildMs":965,"lastChildMs":965,"roundTrips":609,"settled":true,"correct":true,"load":14.3}
+{"arm":"today, 25 ms round trip","width":1,"round":2,"totalMs":15401,"firstChildMs":7193,"lastChildMs":7193,"roundTrips":612,"settled":true,"correct":true,"load":11.2}
+{"arm":"tree object","width":1,"round":2,"totalMs":531,"firstChildMs":234,"lastChildMs":234,"roundTrips":0,"settled":true,"correct":true,"load":11.2}
+{"arm":"federated, 0 ms hop","width":1,"round":2,"totalMs":597,"firstChildMs":300,"lastChildMs":300,"roundTrips":0,"settled":true,"correct":true,"load":11.2}
+{"arm":"federated, 25 ms hop","width":1,"round":2,"totalMs":628,"firstChildMs":281,"lastChildMs":281,"roundTrips":0,"settled":true,"correct":true,"load":11.2}
+{"arm":"today, 0 ms round trip","width":1,"round":2,"totalMs":1110,"firstChildMs":557,"lastChildMs":557,"roundTrips":609,"settled":true,"correct":true,"load":11.4}
+{"arm":"today, 5 ms round trip","width":1,"round":2,"totalMs":3967,"firstChildMs":1856,"lastChildMs":1856,"roundTrips":609,"settled":true,"correct":true,"load":11.4}
+{"arm":"tree object","width":1,"round":3,"totalMs":296,"firstChildMs":106,"lastChildMs":106,"roundTrips":0,"settled":true,"correct":true,"load":1.5}
+{"arm":"federated, 0 ms hop","width":1,"round":3,"totalMs":340,"firstChildMs":138,"lastChildMs":138,"roundTrips":0,"settled":true,"correct":true,"load":1.5}
+{"arm":"federated, 25 ms hop","width":1,"round":3,"totalMs":348,"firstChildMs":137,"lastChildMs":137,"roundTrips":0,"settled":true,"correct":true,"load":1.5}
+{"arm":"today, 0 ms round trip","width":1,"round":3,"totalMs":711,"firstChildMs":311,"lastChildMs":311,"roundTrips":609,"settled":true,"correct":true,"load":1.5}
+{"arm":"today, 5 ms round trip","width":1,"round":3,"totalMs":3178,"firstChildMs":1477,"lastChildMs":1477,"roundTrips":609,"settled":true,"correct":true,"load":1.5}
+{"arm":"today, 25 ms round trip","width":1,"round":3,"totalMs":14246,"firstChildMs":6689,"lastChildMs":6689,"roundTrips":612,"settled":true,"correct":true,"load":1.2}
+{"arm":"federated, 0 ms hop","width":1,"round":4,"totalMs":325,"firstChildMs":139,"lastChildMs":139,"roundTrips":0,"settled":true,"correct":true,"load":0.8}
+{"arm":"federated, 25 ms hop","width":1,"round":4,"totalMs":356,"firstChildMs":142,"lastChildMs":142,"roundTrips":0,"settled":true,"correct":true,"load":0.8}
+{"arm":"today, 0 ms round trip","width":1,"round":4,"totalMs":700,"firstChildMs":301,"lastChildMs":301,"roundTrips":609,"settled":true,"correct":true,"load":0.8}
+{"arm":"today, 5 ms round trip","width":1,"round":4,"totalMs":3194,"firstChildMs":1484,"lastChildMs":1484,"roundTrips":609,"settled":true,"correct":true,"load":0.8}
+{"arm":"today, 25 ms round trip","width":1,"round":4,"totalMs":14304,"firstChildMs":6707,"lastChildMs":6707,"roundTrips":612,"settled":true,"correct":true,"load":0.7}
+{"arm":"tree object","width":1,"round":4,"totalMs":336,"firstChildMs":132,"lastChildMs":132,"roundTrips":0,"settled":true,"correct":true,"load":0.7}
+{"arm":"today, 0 ms round trip","width":8,"round":0,"totalMs":2217,"firstChildMs":738,"lastChildMs":1742,"roundTrips":2378,"settled":true,"correct":true,"load":7.9}
+{"arm":"today, 5 ms round trip","width":8,"round":0,"totalMs":10783,"firstChildMs":2254,"lastChildMs":6220,"roundTrips":2485,"settled":true,"correct":true,"load":10.5}
+{"arm":"today, 25 ms round trip","width":8,"round":0,"totalMs":34262,"firstChildMs":11313,"lastChildMs":24111,"roundTrips":2483,"settled":true,"correct":true,"load":10}
+{"arm":"tree object","width":8,"round":0,"totalMs":1938,"firstChildMs":538,"lastChildMs":1667,"roundTrips":0,"settled":true,"correct":true,"load":10}
+{"arm":"federated, 0 ms hop","width":8,"round":0,"totalMs":1814,"firstChildMs":212,"lastChildMs":1105,"roundTrips":0,"settled":true,"correct":true,"load":10.4}
+{"arm":"federated, 25 ms hop","width":8,"round":0,"totalMs":2379,"firstChildMs":722,"lastChildMs":1712,"roundTrips":0,"settled":true,"correct":true,"load":10.4}
+{"arm":"today, 5 ms round trip","width":8,"round":1,"totalMs":10432,"firstChildMs":3496,"lastChildMs":8022,"roundTrips":2385,"settled":true,"correct":true,"load":14.2}
+{"arm":"today, 25 ms round trip","width":8,"round":1,"totalMs":36707,"firstChildMs":10282,"lastChildMs":24581,"roundTrips":2546,"settled":true,"correct":true,"load":14.5}
+{"arm":"tree object","width":8,"round":1,"totalMs":1838,"firstChildMs":767,"lastChildMs":1456,"roundTrips":0,"settled":true,"correct":true,"load":14.5}
+{"arm":"federated, 0 ms hop","width":8,"round":1,"totalMs":2928,"firstChildMs":343,"lastChildMs":1965,"roundTrips":0,"settled":true,"correct":true,"load":14}
+{"arm":"federated, 25 ms hop","width":8,"round":1,"totalMs":2607,"firstChildMs":744,"lastChildMs":1602,"roundTrips":0,"settled":true,"correct":true,"load":14}
+{"arm":"today, 0 ms round trip","width":8,"round":1,"totalMs":4726,"firstChildMs":1597,"lastChildMs":3846,"roundTrips":2372,"settled":true,"correct":true,"load":14.1}
+{"arm":"today, 25 ms round trip","width":8,"round":2,"totalMs":36564,"firstChildMs":15251,"lastChildMs":22238,"roundTrips":2592,"settled":true,"correct":true,"load":10.2}
+{"arm":"tree object","width":8,"round":2,"totalMs":1379,"firstChildMs":453,"lastChildMs":1049,"roundTrips":0,"settled":true,"correct":true,"load":10.2}
+{"arm":"federated, 0 ms hop","width":8,"round":2,"totalMs":1724,"firstChildMs":267,"lastChildMs":1131,"roundTrips":0,"settled":true,"correct":true,"load":10.2}
+{"arm":"federated, 25 ms hop","width":8,"round":2,"totalMs":1611,"firstChildMs":457,"lastChildMs":1011,"roundTrips":0,"settled":true,"correct":true,"load":10}
+{"arm":"today, 0 ms round trip","width":8,"round":2,"totalMs":3197,"firstChildMs":1031,"lastChildMs":2537,"roundTrips":2379,"settled":true,"correct":true,"load":10}
+{"arm":"today, 5 ms round trip","width":8,"round":2,"totalMs":8702,"firstChildMs":2898,"lastChildMs":6130,"roundTrips":2392,"settled":true,"correct":true,"load":9.1}
+{"arm":"tree object","width":8,"round":3,"totalMs":681,"firstChildMs":244,"lastChildMs":480,"roundTrips":0,"settled":true,"correct":true,"load":1.2}
+{"arm":"federated, 0 ms hop","width":8,"round":3,"totalMs":940,"firstChildMs":144,"lastChildMs":595,"roundTrips":0,"settled":true,"correct":true,"load":1.2}
+{"arm":"federated, 25 ms hop","width":8,"round":3,"totalMs":883,"firstChildMs":254,"lastChildMs":530,"roundTrips":0,"settled":true,"correct":true,"load":1.2}
+{"arm":"today, 0 ms round trip","width":8,"round":3,"totalMs":1553,"firstChildMs":537,"lastChildMs":1093,"roundTrips":2437,"settled":true,"correct":true,"load":1.1}
+{"arm":"today, 5 ms round trip","width":8,"round":3,"totalMs":5786,"firstChildMs":2294,"lastChildMs":4220,"roundTrips":2373,"settled":true,"correct":true,"load":1.1}
+{"arm":"today, 25 ms round trip","width":8,"round":3,"totalMs":29307,"firstChildMs":9658,"lastChildMs":20340,"roundTrips":2410,"settled":true,"correct":true,"load":0.8}
+{"arm":"federated, 0 ms hop","width":8,"round":4,"totalMs":1041,"firstChildMs":141,"lastChildMs":674,"roundTrips":0,"settled":true,"correct":true,"load":0.7}
+{"arm":"federated, 25 ms hop","width":8,"round":4,"totalMs":911,"firstChildMs":259,"lastChildMs":556,"roundTrips":0,"settled":true,"correct":true,"load":0.7}
+{"arm":"today, 0 ms round trip","width":8,"round":4,"totalMs":1559,"firstChildMs":475,"lastChildMs":1183,"roundTrips":2376,"settled":true,"correct":true,"load":0.7}
+{"arm":"today, 5 ms round trip","width":8,"round":4,"totalMs":6338,"firstChildMs":2158,"lastChildMs":4491,"roundTrips":2478,"settled":true,"correct":true,"load":0.6}
+{"arm":"today, 25 ms round trip","width":8,"round":4,"totalMs":28473,"firstChildMs":9029,"lastChildMs":21722,"roundTrips":2422,"settled":true,"correct":true,"load":0.5}
+{"arm":"tree object","width":8,"round":4,"totalMs":700,"firstChildMs":279,"lastChildMs":469,"roundTrips":0,"settled":true,"correct":true,"load":0.5}
+{"arm":"today, 0 ms round trip","width":32,"round":0,"totalMs":5666,"firstChildMs":719,"lastChildMs":4689,"roundTrips":8706,"settled":true,"correct":true,"load":1}
+{"arm":"today, 5 ms round trip","width":32,"round":0,"totalMs":21826,"firstChildMs":2372,"lastChildMs":16059,"roundTrips":8716,"settled":true,"correct":true,"load":0.9}
+{"arm":"today, 25 ms round trip","width":32,"round":0,"totalMs":99060,"firstChildMs":10109,"lastChildMs":74775,"roundTrips":8906,"settled":true,"correct":true,"load":0.4}
+{"arm":"tree object","width":32,"round":0,"totalMs":2484,"firstChildMs":237,"lastChildMs":2111,"roundTrips":0,"settled":true,"correct":true,"load":0.4}
+{"arm":"federated, 0 ms hop","width":32,"round":0,"totalMs":3350,"firstChildMs":187,"lastChildMs":2455,"roundTrips":0,"settled":true,"correct":true,"load":0.4}
+{"arm":"federated, 25 ms hop","width":32,"round":0,"totalMs":3308,"firstChildMs":433,"lastChildMs":2381,"roundTrips":0,"settled":true,"correct":true,"load":0.5}
+{"arm":"today, 5 ms round trip","width":32,"round":1,"totalMs":21445,"firstChildMs":2301,"lastChildMs":16240,"roundTrips":8703,"settled":true,"correct":true,"load":0.5}
+{"arm":"today, 25 ms round trip","width":32,"round":1,"totalMs":95485,"firstChildMs":10152,"lastChildMs":73062,"roundTrips":8893,"settled":true,"correct":true,"load":0.1}
+{"arm":"tree object","width":32,"round":1,"totalMs":2889,"firstChildMs":298,"lastChildMs":2567,"roundTrips":0,"settled":true,"correct":true,"load":0.3}
+{"arm":"federated, 0 ms hop","width":32,"round":1,"totalMs":3892,"firstChildMs":179,"lastChildMs":2842,"roundTrips":0,"settled":true,"correct":true,"load":0.3}
+{"arm":"federated, 25 ms hop","width":32,"round":1,"totalMs":3821,"firstChildMs":626,"lastChildMs":3010,"roundTrips":0,"settled":true,"correct":true,"load":0.3}
+{"arm":"today, 0 ms round trip","width":32,"round":1,"totalMs":7208,"firstChildMs":814,"lastChildMs":6283,"roundTrips":8707,"settled":true,"correct":true,"load":0.7}
+{"arm":"today, 25 ms round trip","width":32,"round":2,"totalMs":97738,"firstChildMs":8717,"lastChildMs":73189,"roundTrips":8861,"settled":true,"correct":true,"load":0.3}
+{"arm":"tree object","width":32,"round":2,"totalMs":2515,"firstChildMs":240,"lastChildMs":2190,"roundTrips":0,"settled":true,"correct":true,"load":0.4}
+{"arm":"federated, 0 ms hop","width":32,"round":2,"totalMs":3411,"firstChildMs":249,"lastChildMs":2561,"roundTrips":0,"settled":true,"correct":true,"load":0.4}
+{"arm":"federated, 25 ms hop","width":32,"round":2,"totalMs":3519,"firstChildMs":456,"lastChildMs":2506,"roundTrips":0,"settled":true,"correct":true,"load":0.5}
+{"arm":"today, 0 ms round trip","width":32,"round":2,"totalMs":5521,"firstChildMs":729,"lastChildMs":4671,"roundTrips":8688,"settled":true,"correct":true,"load":0.8}
+{"arm":"today, 5 ms round trip","width":32,"round":2,"totalMs":21548,"firstChildMs":2391,"lastChildMs":16416,"roundTrips":8728,"settled":true,"correct":true,"load":0.8}
+{"arm":"tree object","width":32,"round":3,"totalMs":2500,"firstChildMs":285,"lastChildMs":2172,"roundTrips":0,"settled":true,"correct":true,"load":0.9}
+{"arm":"federated, 0 ms hop","width":32,"round":3,"totalMs":3379,"firstChildMs":187,"lastChildMs":2521,"roundTrips":0,"settled":true,"correct":true,"load":0.9}
+{"arm":"federated, 25 ms hop","width":32,"round":3,"totalMs":3195,"firstChildMs":428,"lastChildMs":2220,"roundTrips":0,"settled":true,"correct":true,"load":0.9}
+{"arm":"today, 0 ms round trip","width":32,"round":3,"totalMs":5138,"firstChildMs":668,"lastChildMs":4216,"roundTrips":8693,"settled":true,"correct":true,"load":1}
+{"arm":"today, 5 ms round trip","width":32,"round":3,"totalMs":21871,"firstChildMs":2259,"lastChildMs":16908,"roundTrips":8710,"settled":true,"correct":true,"load":0.9}
+{"arm":"today, 25 ms round trip","width":32,"round":3,"totalMs":96795,"firstChildMs":9949,"lastChildMs":73775,"roundTrips":8883,"settled":true,"correct":true,"load":0.4}
+{"arm":"federated, 0 ms hop","width":32,"round":4,"totalMs":3807,"firstChildMs":209,"lastChildMs":2807,"roundTrips":0,"settled":true,"correct":true,"load":0.4}
+{"arm":"federated, 25 ms hop","width":32,"round":4,"totalMs":3520,"firstChildMs":557,"lastChildMs":2568,"roundTrips":0,"settled":true,"correct":true,"load":0.5}
+{"arm":"today, 0 ms round trip","width":32,"round":4,"totalMs":5562,"firstChildMs":743,"lastChildMs":4687,"roundTrips":8702,"settled":true,"correct":true,"load":0.5}
+{"arm":"today, 5 ms round trip","width":32,"round":4,"totalMs":21885,"firstChildMs":2184,"lastChildMs":16708,"roundTrips":8725,"settled":true,"correct":true,"load":0.6}
+{"arm":"today, 25 ms round trip","width":32,"round":4,"totalMs":97697,"firstChildMs":9579,"lastChildMs":74279,"roundTrips":8884,"settled":true,"correct":true,"load":0.2}
+{"arm":"tree object","width":32,"round":4,"totalMs":2282,"firstChildMs":216,"lastChildMs":1973,"roundTrips":0,"settled":true,"correct":true,"load":0.2}

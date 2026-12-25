@@ -1,0 +1,66 @@
+{
+"conditions": {"machine": "4 shared cores, Intel Xeon 2.30 GHz", "kernel": "6.18.44-fc-v5705", "bun": "1.4.5", "node": "v26.15.1", "note": "triples are median, p10, p90; load1 is the load average after the group"},
+"portability": [
+{"machine": "stock Linux, nothing installed", "today": "refused: bwrap is not on PATH", "current": "refused: bwrap is not on PATH", "native": "pass"},
+{"machine": "stock Linux with bubblewrap", "today": "refused: not a compiled application", "current": "pass", "native": "pass"},
+{"machine": "with bubblewrap, user namespaces refused", "today": "refused: not a compiled application", "current": "refused: No permissions to create new namespace", "native": "pass"},
+{"machine": "empty root filesystem, app is pid 1", "today": "refused: bwrap is not on PATH", "current": "refused: bwrap is not on PATH", "native": "pass"},
+{"machine": "empty root filesystem with bubblewrap", "today": "refused: not a compiled application", "current": "refused: Process group guardian unavailable", "native": "pass"},
+{"machine": "empty root filesystem, unprivileged user", "today": "refused: bwrap is not on PATH", "current": "refused: bwrap is not on PATH", "native": "pass"}
+],
+"spawn": [
+{"experiment": "one command, contained", "load1": 13.0, "today, from source": {"ms": [114.84, 82.63, 152.39], "cpuMsWholeRun": 1705}, "native, from source": {"ms": [27.02, 17.65, 35.78], "cpuMsWholeRun": 1125}, "today, compiled": "refused: not a compiled application", "current, compiled": {"ms": [99.16, 72.37, 136.31], "cpuMsWholeRun": 1093}, "native, compiled": {"ms": [25.68, 17.78, 36.99], "cpuMsWholeRun": 500}},
+{"experiment": "one command, contained and confined", "load1": 13.0, "today, from source": {"ms": [124.11, 95.76, 162.82], "cpuMsWholeRun": 1850}, "native, from source": {"ms": [27.36, 15.35, 46.38], "cpuMsWholeRun": 1109}, "today, compiled": "refused: not a compiled application", "current, compiled": {"ms": [119.74, 88.5, 175.74], "cpuMsWholeRun": 1262}, "native, compiled": {"ms": [21.75, 12.95, 37.23], "cpuMsWholeRun": 521}},
+{"experiment": "100 commands, eight at a time, contained and confined", "load1": 15.2, "today, from source": {"ms": [5362.72, 5163.68, 6192.09], "cpuMsWholeRun": 8182}, "native, from source": {"ms": [1499.93, 1332.43, 1647.56], "cpuMsWholeRun": 2088}, "today, compiled": "refused: not a compiled application", "current, compiled": {"ms": [5724.38, 5161.51, 5887.05], "cpuMsWholeRun": 7162}, "native, compiled": {"ms": [1426.58, 1246.86, 1711.19], "cpuMsWholeRun": 1414}},
+{"experiment": "1 command held", "load1": 13.1, "today, from source": {"startMs": [69.73, 45.28, 84.66], "stopMs": [39.37, 29.02, 47.55], "megabytes": [13.56, 13.4, 13.68], "cpuMsWholeRun": 956}, "native, from source": {"startMs": [41.59, 27.89, 64.09], "stopMs": [25.5, 17.2, 29.16], "megabytes": [0.85, 0.85, 0.86], "cpuMsWholeRun": 961}, "today, compiled": "refused: not a compiled application", "current, compiled": {"startMs": [78.37, 56.11, 118.4], "stopMs": [39.32, 25.91, 59.34], "megabytes": [23.88, 23.83, 23.97], "cpuMsWholeRun": 391}, "native, compiled": {"startMs": [41.22, 28.6, 45.61], "stopMs": [16.91, 14.51, 38.73], "megabytes": [0.86, 0.85, 0.86], "cpuMsWholeRun": 342}},
+{"experiment": "10 commands held", "load1": 11.7, "today, from source": {"startMs": [283.92, 270.86, 309.9], "stopMs": [329.52, 274.21, 403.12], "megabytes": [75.68, 75.01, 77.73], "cpuMsWholeRun": 1611}, "native, from source": {"startMs": [150.72, 106.9, 178.57], "stopMs": [119.84, 116.63, 148.37], "megabytes": [2.53, 2.5, 2.54], "cpuMsWholeRun": 1108}, "today, compiled": "refused: not a compiled application", "current, compiled": {"startMs": [279.62, 231.51, 310.34], "stopMs": [313.96, 267.23, 364.22], "megabytes": [84.1, 83.48, 84.81], "cpuMsWholeRun": 989}, "native, compiled": {"startMs": [177.38, 143.33, 199.31], "stopMs": [108.73, 78.58, 123.14], "megabytes": [2.54, 2.5, 2.54], "cpuMsWholeRun": 488}},
+{"experiment": "40 commands held", "load1": 13.2, "today, from source": {"startMs": [879.47, 842.18, 933.09], "stopMs": [1353.99, 1291.23, 1548.66], "megabytes": [232.1, 231.77, 232.59], "cpuMsWholeRun": 3635}, "native, from source": {"startMs": [427.66, 415.09, 446.16], "stopMs": [231.55, 199.98, 278.38], "megabytes": [7.9, 7.86, 7.92], "cpuMsWholeRun": 1361}, "today, compiled": "refused: not a compiled application", "current, compiled": {"startMs": [888.6, 735.41, 984.47], "stopMs": [1398.15, 992.75, 1518.01], "megabytes": [237.64, 237.54, 238.02], "cpuMsWholeRun": 2787}, "native, compiled": {"startMs": [433.71, 398.62, 501.91], "stopMs": [287.48, 198.39, 368.08], "megabytes": [7.88, 7.82, 7.95], "cpuMsWholeRun": 743}},
+{"experiment": "200 commands held", "load1": 13.8, "native, from source": {"startMs": [1512.86, 1340.44, 1752.34], "stopMs": [787.43, 656.74, 845.41], "megabytes": [35.3, 35.21, 35.39], "cpuMsWholeRun": 2462}, "native, compiled": {"startMs": [1399.21, 1024.88, 1648.26], "stopMs": [688.25, 361.16, 873.94], "megabytes": [35.28, 35.13, 35.34], "cpuMsWholeRun": 1836}}
+],
+"phasesMedianMs": [
+{"host": "today", "n": 100, "create": 19.97, "activate": 6.29, "observeExit": 3.48, "close": 6.13, "total": 36.2, "totalWithoutCreate": 16.05},
+{"host": "native", "n": 100, "create": 1.55, "activate": 0.97, "observeExit": 0.73, "close": 1.05, "total": 4.47, "totalWithoutCreate": 2.8}
+],
+"cleanupColumns": "rounds, rounds with survivors, most survivors, what the host reported",
+"cleanup": [
+{"exits, leaving a background child": {"today": [5, 0, 0, "clean"], "native": [25, 0, 0, "clean"]}},
+{"exits, leaving a daemon": {"today": [5, 5, 1, "clean"], "native": [25, 0, 0, "clean"]}},
+{"exits, leaving a daemon that ignores SIGTERM": {"today": [5, 5, 1, "clean"], "native": [25, 0, 0, "clean"]}},
+{"is stopped while a daemon runs": {"today": [5, 0, 0, "clean"], "native": [25, 0, 0, "clean"]}},
+{"is stopped while starting many daemons": {"today": [5, 4, 105, "clean"], "native": [25, 0, 0, "clean"]}},
+{"loses its host to SIGKILL": {"today": [5, 0, 0, "host killed"], "native": [25, 0, 0, "host killed"]}},
+{"loses its host to SIGKILL while a daemon runs": {"today": [5, 0, 0, "host killed"], "native": [25, 0, 0, "host killed"]}},
+{"loses its owner process to SIGKILL": {"today": [5, 5, 1, "failed"], "native": [25, 0, 0, "clean"]}},
+{"loses its owner's helper to SIGKILL": {"today": [5, 0, 0, "clean"], "native": [25, 0, 0, "clean"]}},
+{"loses host and owner together": {"today": [5, 5, 1, "host killed"], "native": [25, 0, 0, "host killed"]}}
+],
+"confinementColumns": "wanted, bubblewrap, landlock; every probe was possible unconfined",
+"confinement": [
+{"reads a granted file": ["possible", "possible", "possible"]},
+{"writes a granted directory": ["possible", "possible", "possible"]},
+{"uses its private temporary directory": ["possible", "possible", "possible"]},
+{"uses a pipe pair": ["possible", "possible", "possible"]},
+{"connects to TCP when the network is open": ["possible", "possible", "possible"]},
+{"writes a directory granted for reading": ["refused", "refused", "refused"]},
+{"reads a workspace file nobody granted": ["refused", "refused", "refused"]},
+{"reads a file outside the workspace": ["refused", "refused", "refused"]},
+{"follows a link out of the workspace": ["refused", "refused", "refused"]},
+{"writes outside the workspace": ["refused", "refused", "refused"]},
+{"connects to TCP": ["refused", "refused", "refused"]},
+{"sends UDP": ["refused", "refused", "refused"]},
+{"connects to a host service's Unix socket": ["refused", "refused", "refused"]},
+{"connects to that socket with the network open": ["refused", "refused", "refused"]},
+{"signals a host process": ["refused", "refused", "refused"]},
+{"reads a host process's environment": ["refused", "refused", "refused"]},
+{"holds a capability": ["refused", "possible", "refused"]},
+{"reads a host process's command line": ["refused", "refused", "possible"]},
+{"sees that a file outside exists, and its size": ["refused", "refused", "possible"]},
+{"changes the timestamp of a file outside": ["refused", "refused", "possible"]}
+],
+"moves": {"hosts": ["published Bun host", "published Node host", "native, from source", "native, one file"], "passed": "every pair, 16 of 16"},
+"crashes": [
+{"host": "published Bun host", "processesBelowTheHost": 6, "allGone": true, "quietAfterMs": 2069, "parkedAfterRestart": "suspended", "finished": "completed", "executions": ["build", "build", "publish"]},
+{"host": "native, from source", "processesBelowTheHost": 4, "allGone": true, "quietAfterMs": 31, "parkedAfterRestart": "suspended", "finished": "completed", "executions": ["build", "build", "publish"]},
+{"host": "native, one file", "processesBelowTheHost": 3, "allGone": true, "quietAfterMs": 12, "parkedAfterRestart": "suspended", "finished": "completed", "executions": ["build", "build", "publish"]}
+]
+}

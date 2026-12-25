@@ -1,0 +1,34 @@
+{
+  "name": "port-4408-observed-keys",
+  "private": true,
+  "type": "module",
+  "description": "Experiment: answer a flow step by what its body read, over ordinary key1_ keys",
+  "engines": { "node": ">=22.19.0" },
+  "scripts": {
+    "check": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "demo": "node demo/demo.ts",
+    "bench:edits": "node bench/edits.ts",
+    "bench:cost": "node bench/cost.ts"
+  },
+  "dependencies": {
+    "@smthrs/canonical": "1.0.0-rc.29",
+    "@smthrs/capability": "1.0.0-rc.29",
+    "@smthrs/database": "1.0.0-rc.29",
+    "@smthrs/flow": "1.0.0-rc.29",
+    "@smthrs/flows": "1.0.0-rc.29",
+    "@smthrs/keys": "1.0.0-rc.29",
+    "@smthrs/patterns": "1.0.0-rc.29",
+    "@smthrs/plan": "1.0.0-rc.29",
+    "@smthrs/platform-node": "1.0.0-rc.29",
+    "@smthrs/step-cache": "1.0.0-rc.29",
+    "effect": "4.1.1"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "4.1.1",
+    "@types/node": "26.6.12",
+    "fast-check": "5.0.1",
+    "typescript": "5.9.3",
+    "vitest": "5.0.0"
+  }
+}

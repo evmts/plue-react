@@ -1,0 +1,24 @@
+{
+ "measuredAt": "2026-12-25T07:47:45.689Z",
+ "node": "v22.24.0",
+ "cores": 4,
+ "mode": "points",
+ "steps": 5,
+ "summary": {
+  "sabotage": {
+   "trials": 5,
+   "undisturbedStepMs": 78,
+   "exact": 0,
+   "runFailedForGood": 3,
+   "reportedSuccessButWrong": 2,
+   "appliedAnEditTwice": 2
+  }
+ },
+ "notExact": [
+  {"arm":"sabotage","hold":"committed:0","exact":false,"wrong":11,"twice":0,"ok":false,"value":"Cause([Fail(\"Error: \\\"TODO(0)\\\" is not in /repo/src/todo.ts exactly once\")])","first":"different /repo/CHANGELOG.md"},
+  {"arm":"sabotage","hold":"committed:1","exact":false,"wrong":4,"twice":4,"ok":true,"first":"different /repo/packages/p0/package.json"},
+  {"arm":"sabotage","hold":"committed:2","exact":false,"wrong":4,"twice":0,"ok":false,"value":"Cause([Fail(\"PlatformError: NotFound: FileSystem.rename (/repo/src/mod2.ts): ENOENT: renam","first":"different /repo/CHANGELOG.md"},
+  {"arm":"sabotage","hold":"committed:3","exact":false,"wrong":2,"twice":2,"ok":true,"first":"different /repo/CHANGELOG.md"},
+  {"arm":"sabotage","hold":"committed:4","exact":true,"wrong":0,"twice":0,"ok":false,"value":"Cause([Fail(\"Error: \\\"TODO(4)\\\" is not in /repo/src/todo.ts exactly once\")])"}
+ ]
+}
