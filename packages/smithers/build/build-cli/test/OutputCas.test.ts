@@ -38,6 +38,28 @@ const storeIndex = async (cas: string, index: unknown) => {
 }
 
 describe("bounded output CAS", () => {
+  it("measures only completed restore operations and cleans up on interruption", async () => {
+    const cas = await fresh()
+    const bytes = Buffer.from("payload")
+    const digest = hash(bytes)
+    const phases: Array<string> = []
+    const record = (phase: string, ms: number) => {
+      expect(ms).toBeGreaterThanOrEqual(0)
+      phases.push(phase)
+    }
+    const restore = (beforeSync?: () => Promise<void>) =>
+      writeBlob(cas, digest, bytes, undefined, undefined, undefined, beforeSync, record)
+    await expect(restore(async () => {
+      throw new Error("interrupted")
+    })).rejects.toThrow("interrupted")
+    expect(phases).toEqual(["blobDigestMs", "blobOpenMs", "blobWriteMs", "blobCloseMs"])
+    expect(await Fs.readdir(cas)).toEqual([])
+    phases.length = 0
+    await restore()
+    expect(phases).toEqual(["blobDigestMs", "blobOpenMs", "blobWriteMs", "blobSyncMs", "blobCloseMs", "blobPublishMs"])
+    expect(await Fs.readFile(Path.join(cas, digest))).toEqual(bytes)
+  })
+
   it("initializes a missing store for parallel first writes and refuses a file in its place", async () => {
     const root = await fresh()
     const cas = Path.join(root, "nested", "cas")

@@ -1092,6 +1092,12 @@ describe("opt-in granular telemetry and option validation", () => {
     expect(snap?.phases.metadataLookupMs).toBeGreaterThanOrEqual(0)
     expect(snap?.phases.downloadMs).toBeGreaterThanOrEqual(0)
     expect(snap?.phases.verificationAndWriteMs).toBeGreaterThanOrEqual(0)
+    const operations = Object.entries(snap!.phases).filter(([key]) => key.startsWith("blob"))
+    expect(operations).toHaveLength(6)
+    const measured = operations.reduce((sum, [, ms]) => sum + ms, 0)
+    expect(measured).toBeGreaterThan(0)
+    // Each phase and the enclosing timer are rounded independently to 0.01 ms.
+    expect(measured).toBeLessThanOrEqual(snap!.phases.verificationAndWriteMs + 0.04)
     expect(snap?.byTarget).toHaveLength(1)
     expect(snap?.byTarget[0]).toMatchObject({ target: "Build", label: "//pkg:tel", remoteHits: 1 })
     await opted.cache.close()

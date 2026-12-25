@@ -95,6 +95,12 @@ export interface CacheTelemetrySnapshot {
     readonly metadataLookupMs: number
     readonly downloadMs: number
     readonly verificationAndWriteMs: number
+    readonly blobDigestMs: number
+    readonly blobOpenMs: number
+    readonly blobWriteMs: number
+    readonly blobSyncMs: number
+    readonly blobCloseMs: number
+    readonly blobPublishMs: number
     readonly localWriteMs: number
     readonly prepareMs: number
     readonly findMissingMs: number
@@ -241,6 +247,12 @@ export const createTelemetryCollector = (
     metadataLookupMs: 0,
     downloadMs: 0,
     verificationAndWriteMs: 0,
+    blobDigestMs: 0,
+    blobOpenMs: 0,
+    blobWriteMs: 0,
+    blobSyncMs: 0,
+    blobCloseMs: 0,
+    blobPublishMs: 0,
     localWriteMs: 0,
     prepareMs: 0,
     findMissingMs: 0,
@@ -353,6 +365,12 @@ export const createTelemetryCollector = (
         metadataLookupMs: round2(phases.metadataLookupMs),
         downloadMs: round2(phases.downloadMs),
         verificationAndWriteMs: round2(phases.verificationAndWriteMs),
+        blobDigestMs: round2(phases.blobDigestMs),
+        blobOpenMs: round2(phases.blobOpenMs),
+        blobWriteMs: round2(phases.blobWriteMs),
+        blobSyncMs: round2(phases.blobSyncMs),
+        blobCloseMs: round2(phases.blobCloseMs),
+        blobPublishMs: round2(phases.blobPublishMs),
         localWriteMs: round2(phases.localWriteMs),
         prepareMs: round2(phases.prepareMs),
         findMissingMs: round2(phases.findMissingMs),

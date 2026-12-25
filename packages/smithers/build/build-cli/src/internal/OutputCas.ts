@@ -168,6 +168,12 @@ export const hasFile = async (
   }
 }
 
+// Internal accumulator for completed operations on a downloaded blob.
+type RecordBlobPhase = (
+  phase: "blobDigestMs" | "blobOpenMs" | "blobWriteMs" | "blobSyncMs" | "blobCloseMs" | "blobPublishMs",
+  ms: number
+) => void
+
 // A successful rename consumes the temporary. Only clean up after a failed
 // publication, and only after we have exclusively created our own file.
 const publishBlob = async (
@@ -177,11 +183,13 @@ const publishBlob = async (
   write: (handle: Fs.FileHandle) => Promise<void>,
   signal?: AbortSignal,
   rename = Fs.rename,
-  beforeSync?: () => Promise<void>
+  beforeSync?: () => Promise<void>,
+  record?: RecordBlobPhase
 ): Promise<void> => {
   const temporary = Path.join(cas, digest + ".tmp-" + randomUUID())
   // A restore already created and checked the CAS directory. Avoid a recursive
   // mkdir per blob, but let a first writer initialize a missing store.
+  let start = record ? performance.now() : 0
   const handle = await Fs.open(temporary, "wx", 0o600).catch(async (cause: unknown) => {
     if (errorCode(cause) !== "ENOENT") throw cause
     await Fs.mkdir(cas, { recursive: true })
@@ -190,13 +198,21 @@ const publishBlob = async (
   let published = false
   try {
     try {
+      record?.("blobOpenMs", performance.now() - start)
+      if (record) start = performance.now()
       await write(handle)
+      record?.("blobWriteMs", performance.now() - start)
       if (beforeSync) await beforeSync()
+      if (record) start = performance.now()
       await handle.sync()
+      record?.("blobSyncMs", performance.now() - start)
     } finally {
+      if (record) start = performance.now()
       await handle.close()
+      record?.("blobCloseMs", performance.now() - start)
     }
     signal?.throwIfAborted()
+    if (record) start = performance.now()
     try {
       await rename(temporary, Path.join(cas, digest))
       published = true
@@ -208,6 +224,7 @@ const publishBlob = async (
       if (!await hasFile(cas, digest, size)) throw cause
       signal?.throwIfAborted()
     }
+    record?.("blobPublishMs", performance.now() - start)
   } finally {
     if (!published) await Fs.rm(temporary, { force: true })
   }
@@ -224,13 +241,25 @@ export const writeBlob = async (
   signal?: AbortSignal,
   rename = Fs.rename,
   onVerified?: () => void,
-  beforeSync?: () => Promise<void>
+  beforeSync?: () => Promise<void>,
+  record?: RecordBlobPhase
 ): Promise<void> => {
+  const start = record ? performance.now() : 0
   if (!hex.test(digest) || bytes.byteLength > chunkBytes || hash(bytes) !== digest) {
     throw new CasArtifactInvalid({ message: "CAS artifact failed verification" })
   }
+  record?.("blobDigestMs", performance.now() - start)
   onVerified?.()
-  await publishBlob(cas, digest, bytes.byteLength, (handle) => handle.writeFile(bytes), signal, rename, beforeSync)
+  await publishBlob(
+    cas,
+    digest,
+    bytes.byteLength,
+    (handle) => handle.writeFile(bytes),
+    signal,
+    rename,
+    beforeSync,
+    record
+  )
 }
 
 const decodeIndex = (bytes: Uint8Array): ChunkIndex => {

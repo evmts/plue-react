@@ -219,7 +219,8 @@ for (const [name, make] of [["hosted", worker], ["self-hosted", service]]) {
           retriesTimeout: counts.retriesTimeout,
           metadataMs: phases.metadataLookupMs,
           summedDownloadMs: phases.downloadMs,
-          summedVerificationAndWriteMs: phases.verificationAndWriteMs
+          summedVerificationAndWriteMs: phases.verificationAndWriteMs,
+          summedBlobMs: Object.fromEntries(Object.entries(phases).filter(([key]) => key.startsWith("blob")))
         })
         expect(hit, timing).not.toBeNull()
         // One at a time is 520 x 20ms = 10.4s of waiting alone.
