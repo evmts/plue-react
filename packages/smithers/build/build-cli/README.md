@@ -100,9 +100,10 @@ from redacted rows, such as `check.ts:499`. An ellipsis means the reporter
 clipped the label or line range. Use the captured output for the full table.
 
 For a truncated Vitest failure, look for `first omitted test frame` and
-`failed test files in omitted output`. Each stream reports at most one
-location, such as `test/example.test.ts:42:7`, when the omitted frame
-matches a relative test path already listed as failing on that stream.
+`failed test files in omitted output`. For each failing file already listed on
+that stream, the observer shows its first matching location, such as
+`test/example.test.ts:42:7`. The list holds at most 32 relative paths
+per stream within a 1,500-character budget.
 Open that line and column at the tested commit to start investigating.
 The hint omits test titles, assertion messages and absolute paths.
 

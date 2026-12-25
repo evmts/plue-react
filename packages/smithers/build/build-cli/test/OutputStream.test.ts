@@ -231,7 +231,7 @@ describe("bounded live subprocess output", () => {
     ])
   })
 
-  it("reports only the first matching omitted Vitest frame on each pipe", () => {
+  it("reports only the first matching omitted Vitest frame for a file on each pipe", () => {
     const lines: Array<readonly ["stdout" | "stderr", string]> = []
     const observer = OutputStream.make({
       maximumLines: 0,
@@ -267,6 +267,43 @@ describe("bounded live subprocess output", () => {
     expect(FailedTestFiles.fromAttempt(lines)).toBe("tests/other.spec.vibe, test/NativeSandbox.test.ts")
     expect(FailedTestFiles.attemptDetails(lines).frame).toBe("tests/other.spec.vibe:8:2")
     expect(lines.at(-1)).toEqual(["stdout", "end\n"])
+  })
+
+  it("keeps a location for each omitted failing file without exposing assertions or changing the retry key", () => {
+    const lines: Array<readonly ["stdout" | "stderr", string]> = []
+    const observer = OutputStream.make({
+      maximumLines: 0,
+      lastLines: 1,
+      environment: { API_TOKEN: "secret-name" },
+      write: (stream, text) => lines.push([stream, text])
+    })
+    const first = "test/FindingStore.test.ts"
+    const second = "test/GeneratedFile.test.ts"
+    observer.onStderr(Buffer.from([
+      " FAIL  " + first + " > private title",
+      " ❯ " + first + ":266:26",
+      " FAIL  " + first + " > another private title",
+      " ❯ " + first + ":268:7",
+      " FAIL  test/secret-name.test.ts > private",
+      " ❯ test/secret-name.test.ts:18:2",
+      " FAIL  test\\GeneratedFile.test.ts > private",
+      " ❯ " + second + ":120:8 private assertion",
+      " ❯ " + second + ":141:45",
+      "tail",
+      ""
+    ].join("\n")))
+    observer.close()
+    expect(lines.filter(([, line]) => line.includes("test frame"))).toEqual([
+      ["stderr", "… first omitted test frame: " + first + ":266:26\n"],
+      ["stderr", "… first omitted test frame: " + second + ":141:45\n"]
+    ])
+    expect(lines.flat().join("")).not.toMatch(/private|secret-name|268:7|120:8/)
+    expect(FailedTestFiles.attemptDetails(lines)).toEqual({
+      summary: first + ", " + second,
+      frame: first + ":266:26",
+      key: createHash("sha256").update(first).digest("hex")
+    })
+    expect(lines.at(-1)).toEqual(["stderr", "tail\n"])
   })
 
   it("keeps the first matching location in the discarded log only on the pipe that reported the failure", () => {
@@ -365,6 +402,18 @@ describe("bounded live subprocess output", () => {
     expect(lines[0]).toBe("[REDACTED]\n")
     expect(lines[2]).toBe("… failed test files in omitted output: test/file.test.ts\n")
     expect(lines.at(-1)).toBe("end\n")
+  })
+
+  it("bounds omitted locations by the admitted names even when the frames come last", () => {
+    const lines: Array<string> = []
+    const observer = OutputStream.make({ maximumLines: 0, lastLines: 1, write: (_, text) => lines.push(text) })
+    for (let i = 0; i < 40; i++) observer.onStderr(Buffer.from(` FAIL  test/${i}.test.ts > title\n`))
+    for (let i = 39; i >= 0; i--) observer.onStderr(Buffer.from(` ❯ test/${i}.test.ts:7:4\n`))
+    observer.onStderr(Buffer.from("tail\n"))
+    observer.close()
+    expect(lines.filter((line) => line.startsWith(FailedTestFiles.framePrefix))).toEqual(
+      Array.from({ length: 32 }, (_, i) => `… first omitted test frame: test/${31 - i}.test.ts:7:4\n`)
+    )
   })
 
   it("bounds the failure list and reports when additional names do not fit", () => {

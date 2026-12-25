@@ -247,8 +247,7 @@ export const make = (options: {
             } catch {
               // A closed pipe must not suppress the other pipe's summary or the tail.
             }
-            const frame = failures[stream].frame()
-            if (frame !== undefined) {
+            for (const frame of failures[stream].frames()) {
               try {
                 options.write(stream, `${FailedTestFiles.framePrefix}${frame}\n`)
               } catch {
