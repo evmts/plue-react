@@ -24,7 +24,7 @@ import * as Dialect from "@smthrs/database/Dialect"
 import * as NodeDatabase from "@smthrs/database/node/NodeDatabase"
 import * as ReplayOnly from "@smthrs/engine-store/ReplayOnly"
 import * as Evaluator from "@smthrs/model/Evaluator"
-import { type Duration, Effect, Layer } from "effect"
+import { Context, type Duration, Effect, Layer } from "effect"
 import { SqlClient } from "effect/sql/SqlClient"
 import { randomBytes } from "node:crypto"
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
@@ -197,9 +197,8 @@ export const recordedSteps = (filename: string, runId: string): Effect.Effect<Re
   reading(filename, Effect.flatMap(tree(runId), recorded))
 
 /** The run once it has moved past `since` and stopped moving. */
-const settled = (runId: RunId, since: number) =>
+const settled = (runtime: ControlRuntime.Service, runId: RunId, since: number) =>
   Effect.gen(function*() {
-    const runtime = yield* ControlRuntime.ControlRuntime
     while (true) {
       const run = yield* runtime.getRun(runId)
       if (run.updatedAt > since && run.status !== "running" && run.status !== "accepted") return run
@@ -329,7 +328,13 @@ const one = (
         options.modules
       )
       const drove = yield* Effect.gen(function*() {
-        const runtime = yield* ControlRuntime.ControlRuntime
+        // Read the copied control store before starting the executor. A settled
+        // run cannot resume and needs no module registration. Reuse this scope
+        // and memo map so a live run resumes against the very same runtime.
+        const scope = yield* Effect.scope
+        const memo = yield* Layer.makeMemoMap
+        const services = yield* Layer.buildWithMemoMap(engine.runtime, memo, scope)
+        const runtime = Context.get(services, ControlRuntime.ControlRuntime)
         const before = yield* runtime.getRun(runId)
         if (terminal(before.status)) {
           if (all) return { runId, status: before.status } satisfies Settled
@@ -341,7 +346,8 @@ const one = (
             )
           )
         }
-        const receipt = yield* (yield* Control.Control).resume({
+        const executor = yield* Layer.buildWithMemoMap(control, memo, scope)
+        const receipt = yield* Context.get(executor, Control.Control).resume({
           runId,
           idempotencyKey: `verify:${runId}`,
           allowCodeDrift: true
@@ -356,7 +362,7 @@ const one = (
             )
           )
         }
-        yield* settled(runId, before.updatedAt).pipe(
+        yield* settled(runtime, runId, before.updatedAt).pipe(
           Effect.timeoutOrElse({
             duration: options.settleWithin ?? "10 minutes",
             orElse: () =>
@@ -364,7 +370,7 @@ const one = (
           })
         )
         return undefined
-      }).pipe(Effect.provide(Layer.merge(control, engine.runtime)), Effect.scoped)
+      }).pipe(Effect.scoped)
       if (drove !== undefined) return { _tag: "Settled", settled: drove } satisfies Outcome
       // The drive may have spawned runs the original never recorded.
       const runs = new Set(yield* reading(copies.engine, tree(runId)))

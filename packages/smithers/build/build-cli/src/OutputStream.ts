@@ -240,20 +240,20 @@ export const make = (options: {
                 // Keep reporting failures and the tail even if this hint could not be written.
               }
             }
-            const frame = failures[stream].frame()
-            if (frame !== undefined) {
-              try {
-                options.write(stream, `… first omitted test frame: ${frame}\n`)
-              } catch {
-                // A closed writer cannot suppress the file summary or tail.
-              }
-            }
             const files = failures[stream].summary()
             if (files === "") continue
             try {
               options.write(stream, `${FailedTestFiles.omittedPrefix}${files}\n`)
             } catch {
               // A closed pipe must not suppress the other pipe's summary or the tail.
+            }
+            const frame = failures[stream].frame()
+            if (frame !== undefined) {
+              try {
+                options.write(stream, `${FailedTestFiles.framePrefix}${frame}\n`)
+              } catch {
+                // A closed writer cannot suppress the other pipe or the tail.
+              }
             }
           }
           options.write(first[0], `… ${unseen} more lines not shown; the last ${kept.length} follow\n`)
