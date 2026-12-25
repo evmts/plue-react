@@ -3,10 +3,11 @@ import { Effect, PlatformError } from "effect"
 import * as Fs from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
+import { setTimeout as delay } from "node:timers/promises"
 import { afterEach, describe, expect, it } from "vitest"
 import * as ContainedProcess from "../src/internal/ContainedProcess.ts"
 import * as Watch from "../src/Watch.ts"
-import { processState } from "./helpers/ProcessState.ts"
+import { processSnapshot, processState } from "./helpers/ProcessState.ts"
 
 const fixtureEntry = {
   services: Watch.makeServices(),
@@ -30,6 +31,29 @@ const alive = (pid: number) => {
     return false
   }
 }
+
+// A dead orphan can still answer signal 0 until PID 1 reaps it. At the
+// handoff, require proof of exit. Never give a live process time to stop.
+const expectExited = (pid: number) => {
+  if (!alive(pid)) return
+  const snapshot = processSnapshot(pid)
+  if (snapshot === undefined) {
+    // The process may have disappeared between the signal and /proc reads.
+    expect(alive(pid), `pid ${pid}: cannot verify exit`).toBe(false)
+    return
+  }
+  expect(snapshot.zombie, snapshot.detail).toBe(true)
+}
+
+const expectReaped = async (...children: Array<number>) => {
+  const deadline = performance.now() + 1_000
+  while (children.some(alive) && performance.now() < deadline) {
+    for (const pid of children) expectExited(pid)
+    await delay(10)
+  }
+  for (const pid of children) expect(alive(pid), processState(pid)).toBe(false)
+}
+
 afterEach(async () => {
   fixtureEntry.drop = false
   fixtureEntry.rootReads = 0
@@ -116,6 +140,10 @@ setInterval(() => {}, 1000);
 `
 
 describe.skipIf(process.platform === "win32")("watch process-group containment", () => {
+  it("rejects a live process at the handoff", () => {
+    expect(() => expectExited(process.pid)).toThrow(`pid ${process.pid}`)
+  })
+
   it.for(["change", "abort"])(
     "surfaces real runner cleanup failure after %s and starts no replacement",
     async (trigger, { signal }) => {
@@ -290,14 +318,15 @@ describe.skipIf(process.platform === "win32")("watch process-group containment",
         cycleCompleted: () => {
           left = [descendant, leaderPid].filter((pid) => pid > 1 && alive(pid)).map(processState).join("; ")
           expect(descendant, errors).toBeGreaterThan(1)
-          expect(alive(descendant)).toBe(false)
-          expect(alive(leaderPid)).toBe(false)
+          expectExited(descendant)
+          expectExited(leaderPid)
           expect(alive(-leaderPid)).toBe(false)
           completed = true
         }
       })
       expect(result).toEqual({ cycles: 1, exitCode: 1, stopped: true })
       expect(completed, left).toBe(true)
+      await expectReaped(descendant, leaderPid)
     }
   )
 
@@ -326,7 +355,7 @@ describe.skipIf(process.platform === "win32")("watch process-group containment",
     })
     expect(result).toEqual({ cycles: 1, exitCode: 0, stopped: false })
     expect(descendant).toBeGreaterThan(1)
-    expect(alive(descendant)).toBe(false)
+    await expectReaped(descendant)
   })
 
   it("waits for group cleanup before surfacing a watcher error", async ({ signal }) => {
@@ -353,7 +382,7 @@ describe.skipIf(process.platform === "win32")("watch process-group containment",
       stderr: () => {}
     })).rejects.toBe(failure)
     expect(descendant).toBeGreaterThan(1)
-    expect(alive(descendant)).toBe(false)
+    await expectReaped(descendant)
   })
 
   it("does not launch a replacement until the stale cycle's descendant is gone", async ({ signal }) => {
@@ -382,7 +411,7 @@ describe.skipIf(process.platform === "win32")("watch process-group containment",
           firstDescendant = message.descendant
           changed = Fs.writeFile(join(root, "changed.txt"), "new input")
         } else {
-          expect(alive(firstDescendant)).toBe(false)
+          expectExited(firstDescendant)
           controller.abort()
         }
       },
@@ -391,7 +420,7 @@ describe.skipIf(process.platform === "win32")("watch process-group containment",
     await changed
     expect(frames).toBe(2)
     expect(result).toEqual({ cycles: 2, exitCode: 1, stopped: true })
-    expect(pids.every((pid) => !alive(pid))).toBe(true)
+    await expectReaped(...pids)
   })
 
   it.for(["dropped", "unnamed"])(

@@ -5,13 +5,19 @@
  */
 import { readFileSync } from "node:fs"
 
-export const processState = (pid: number): string => {
+export const processSnapshot = (pid: number) => {
   let status: string
   try {
     status = readFileSync(`/proc/${pid}/status`, "utf8")
   } catch {
-    return `pid ${pid}: no /proc entry`
+    return undefined
   }
   const field = (name: string): string => new RegExp(`^${name}:\\s*(.*)$`, "m").exec(status)?.[1] ?? "?"
-  return `pid ${pid}: ${field("Name")}, state ${field("State")}, parent ${field("PPid")}`
+  const state = field("State")
+  return {
+    zombie: /^Z(?:\s|$)/.test(state),
+    detail: `pid ${pid}: ${field("Name")}, state ${state}, parent ${field("PPid")}`
+  }
 }
+
+export const processState = (pid: number): string => processSnapshot(pid)?.detail ?? `pid ${pid}: no /proc entry`
