@@ -339,11 +339,15 @@ decided with the [cache contract](../workspace/caching.md).
 - **A blob holds the coverage of every included source file.** For the build
   CLI that is 5 MB per unit.
 - **Some tests run together.** In a coverage plan, `test` and `ci` group files
-  that need all declared inputs. For example, a runtime filesystem lookup can
-  observe a file that no static import mentions. A documentation comment about
+  that need all declared inputs into batches of at most eight. The first file
+  names the batch. If Smithers retries a failed sandbox attempt, only that
+  batch reruns. Each batch still depends on every declared input. The final
+  coverage check merges every batch and individual file. A runtime filesystem
+  lookup can observe a file that no static import mentions. A documentation comment about
   that lookup before a top-level statement does not by itself force grouping.
   If the shared config has unresolved imports or unbounded runtime reads, the
-  planner keeps the entire target together. Windows also runs the target whole.
+  planner keeps the entire target together. The same applies if the filter list
+  exceeds the command size limit. Windows also runs the target whole.
 
 ## Measured
 
