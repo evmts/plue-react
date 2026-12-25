@@ -31,10 +31,11 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-334 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+337 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
+- **evidence:** identify failed tests in discarded Vitest groups ([a58c5f9661](https://github.com/smithersai/smithers/commit/a58c5f96612c51bb6b2aa5e872ad480405d8d2ed))
 - **cache:** explain time spent restoring verified files ([a1cc23d5be](https://github.com/smithersai/smithers/commit/a1cc23d5be8a55e1f17d9f93f9c060179caddcab))
 - **evidence:** separate replay agreement from passing checks ([26735d6f8d](https://github.com/smithersai/smithers/commit/26735d6f8d4b5c335a7fffcab32d7384ad9f6f3d))
 - **evidence:** identify failing tests in discarded CI attempts without copying logs ([f747415816](https://github.com/smithersai/smithers/commit/f747415816dd93bd153982e2a4aba7d41a049932))
@@ -306,6 +307,8 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### 📦 Other changes
 
+- Rebuild tracked Smithers CI declarations and compare the resulting Git tree ([d61ad8e766](https://github.com/smithersai/smithers/commit/d61ad8e76609e5f5a3afff144ef4262f6bfac0ae))
+- Build, verify and review an executable Factory change stack on pinned Git inputs ([a2557357b1](https://github.com/smithersai/smithers/commit/a2557357b13d2ebc79dcaecda778c4e7c586af43))
 - **test(engine-store):** cover cancellation recovery and CLI retention (#5515) ([775970b9a5](https://github.com/smithersai/smithers/commit/775970b9a55c510ee1c94aa2cb40bea490c5bfd8))
 - **test(cli):** preserve process evidence and stop stalled commands on live run timeouts ([fa946a6b17](https://github.com/smithersai/smithers/commit/fa946a6b1709b7e3597ab59cc5b19163ba747353))
 - **test(ci):** replay predictive check ordering on fresh and restored runners ([3852e2d1f6](https://github.com/smithersai/smithers/commit/3852e2d1f676fe9c47d77d51fd1840682b06a877))
