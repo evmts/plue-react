@@ -67,6 +67,10 @@
 
 ### Fixed
 
+- `TestMemory.layer` and `TestMemory.layerWithDatabase` isolate their database
+  from fixtures over `TestDatabase.layer`, such as `TestJournal.layer()`. They used
+  to share one database within a layer build, and the build failed with
+  "Migration 1_journal_initial would be skipped" whenever memory migrated first.
 - A namespace id or bank name containing U+0000 is refused with
   `invalid_namespace` at the namespace boundary on every backend. SQLite
   stored such a namespace while PostgreSQL, which cannot hold that character
