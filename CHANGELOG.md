@@ -56,10 +56,11 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-771 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+772 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
+- **evidence:** report verified TLS expiry separately from API health ([a97c0d0529](https://github.com/smithersai/smithers/commit/a97c0d0529921057d0854c866d9f7303ae086557))
 - **evidence:** compare registry integrity and promotion across a release ([2932d8bf11](https://github.com/smithersai/smithers/commit/2932d8bf112df80ab2981d311583e6d16e657ddf))
 - **flows:** wrap loop bodies and add scored evals and visual fork and join patterns ([9827e27619](https://github.com/smithersai/smithers/commit/9827e2761909db3daa60dee5cfdd100582795c6b))
 - **build-cli:** retain the first matching test frame in truncated CI logs ([6397871dfd](https://github.com/smithersai/smithers/commit/6397871dfde45ea95a988b270902fedd4966adb5))
