@@ -1455,7 +1455,7 @@ export const run = <R>(request: ReplayRequest, parts: ReplayParts<R>): ReplayRep
           ),
           "could not start the keeper of a job"
         )
-        if (keeps && job === undefined) throw failure("command-failed", "the keeper of a job ended before accepting steps")
+        if (keeps && job === undefined) throw failure("command-failed", "the job has no jail for its keeper")
         if (job !== undefined) try Scope.addFinalizer(keeping, sync(count(job.pid)))
         const results: Array<TargetResult> = []
         let failed: string | undefined = undefined

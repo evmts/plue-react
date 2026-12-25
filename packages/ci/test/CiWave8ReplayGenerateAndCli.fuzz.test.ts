@@ -529,13 +529,13 @@ describe("packages/ci Wave-8 Confine, Disk, Stall, Job, History, Kept, CLI & Gen
                   expect(yield* JobMod.processesBefore(keeper, undefined)).toBeUndefined()
                   expect(yield* JobMod.reaperIn(okPlace)).toBeUndefined()
                   expect(yield* JobMod.keepsPrograms(makeJailPlace(fakeBwrapExit))).toBe(true)
-                  const badKeeper = yield* JobMod.keeperIn(
+                  const badKeeper = yield* Effect.flip(JobMod.keeperIn(
                     makeJailPlace(fakeBwrapExit),
                     [],
                     join(root, "k2"),
                     () => Effect.void
-                  )
-                  expect(badKeeper).toBeUndefined()
+                  ))
+                  expect(badKeeper.message).toBe("the keeper of a job ended before accepting steps (exit 0)")
                   expect(yield* JobMod.reaperIn(noJailPlace, () => fakeBwrapExit)).toBe(fakeBwrapExit)
                   yield* JobMod.endLeftIn(undefined, root)
                 })

@@ -40,7 +40,7 @@ const work = (): string => {
 
 const onNode = <A, E>(
   body: Effect.Effect<A, E, NodeServices.NodeServices | Scope.Scope>,
-  spawner?: Layer.Layer<ChildProcessSpawner>
+  spawner?: Layer.Layer<ChildProcessSpawner, never, NodeServices.NodeServices>
 ): Promise<A> => {
   const scoped = Effect.scoped(body)
   const withSpawner = spawner === undefined ? scoped : Effect.provide(scoped, spawner)
@@ -88,7 +88,9 @@ describe("a job's keeper where it cannot be had", () => {
     await onNode(
       Effect.provide(
         Effect.scoped(
-          keeperIn(jailedBy(root, "/bin/true"), [], jobs, (line) => Effect.sync(() => void said.push(line)))
+          Effect.flip(
+            keeperIn(jailedBy(root, "/bin/true"), [], jobs, (line) => Effect.sync(() => void said.push(line)))
+          )
         ),
         locked
       )
@@ -105,17 +107,46 @@ describe("a job's keeper where it cannot be had", () => {
     expect(await onNode(keepsPrograms(jailedBy(work(), "/bin/false")))).toBe(false)
   })
 
+  it("rejects a socket left by a keeper that has already exited", async () => {
+    const root = work()
+    const jobs = join(root, "jobs")
+    const exited = Layer.effect(
+      ChildProcessSpawner,
+      Effect.map(
+        ChildProcessSpawner,
+        (real) => makeSpawner((command) => Effect.tap(real.spawn(command), (handle) => handle.exitCode))
+      )
+    )
+    const script = program(join(root, "bwrap"), ": > keeper.sock; exit 0")
+    const reason = await onNode(Effect.flip(keeperIn(jailedBy(root, script), [], jobs, quiet)), exited)
+    expect(reason.message).toBe("the keeper of a job ended before accepting steps (exit 0)")
+    expect(readdirSync(jobs)).toEqual([])
+  })
+
+  it("reports termination without inventing an exit code", async () => {
+    const root = work()
+    const script = program(join(root, "bwrap"), "kill -TERM $$")
+    const reason = await onNode(Effect.flip(keeperIn(jailedBy(root, script), [], join(root, "jobs"), quiet)))
+    expect(reason.message).toBe("the keeper of a job ended before accepting steps")
+    expect(readdirSync(join(root, "jobs"))).toEqual([])
+  })
+
   it.each([
-    { state: "exited", command: "exit 0" },
+    { state: "exited", command: "exit 17" },
     { state: "live but unresponsive", command: "exec /bin/sleep 60" }
-  ])("cleans up a $state keeper, waiting for readiness only while it is live", async ({ state, command }) => {
+  ])("cleans up the $state keeper, waiting for readiness only while it is live", async ({ state, command }) => {
     const root = work()
     // A bubblewrap that starts nothing: the keeper's socket never appears.
     const deaf = join(root, "bwrap")
     writeFileSync(deaf, `#!/bin/sh\n${command}\n`)
     chmodSync(deaf, 0o755)
     const started = Date.now()
-    expect(await onNode(keeperIn(jailedBy(root, deaf), [], join(root, "jobs"), quiet))).toBeUndefined()
+    const reason = await onNode(Effect.flip(keeperIn(jailedBy(root, deaf), [], join(root, "jobs"), quiet)))
+    expect(reason.message).toBe(
+      state === "exited"
+        ? "the keeper of a job ended before accepting steps (exit 17)"
+        : "the keeper of a job did not accept steps within 10 seconds"
+    )
     const waited = Date.now() - started
     if (state === "exited") expect(waited).toBeLessThan(10_000)
     else expect(waited).toBeGreaterThanOrEqual(10_000)
