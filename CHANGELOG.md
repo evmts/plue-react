@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-809 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+810 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -120,6 +120,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **build-cli:** never retry timed out commands as write refusals ([570127ecc1](https://github.com/smithersai/smithers/commit/570127ecc19647477f566c25e42830bd9a14b9c5))
 - **ci:** resolve the npm fixture with the same PATH as the CI step ([3b3c4b0860](https://github.com/smithersai/smithers/commit/3b3c4b0860b179f89d93360a40185b9be874323c))
 - **build-cli:** keep validated test locations after a passing retry ([8856717c3a](https://github.com/smithersai/smithers/commit/8856717c3a781e7cfe477427a4cca2131ef313e5))
 - **land:** include the release process module in projection drift checks ([f6fc0f8970](https://github.com/smithersai/smithers/commit/f6fc0f8970d4287a14569b89dd39af499d491144))
