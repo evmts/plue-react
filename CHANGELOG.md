@@ -56,7 +56,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-761 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+762 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -120,6 +120,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **ci:** request all three commits in the fast-mode report regression ([55c93044e8](https://github.com/smithersai/smithers/commit/55c93044e8a0ed17150ded6b9784bb11fbd66e4e))
 - **flows:** avoid racing SessionStart verification against a closed pipe ([095f852743](https://github.com/smithersai/smithers/commit/095f852743c10e47e62eaa72fe5069e2044a46e4))
 - **ci:** distinguish overlapping Unix socket startup from a proven external connection ([cf95e6ff5a](https://github.com/smithersai/smithers/commit/cf95e6ff5ad1973d49dcf99eaaffa6c99f2777d8))
 - **ci:** refresh the Flows target index and wait for terminal session creation ([798e2aa6c4](https://github.com/smithersai/smithers/commit/798e2aa6c4ef6dbf48a094da20e6c1c2cf0f7f35))
