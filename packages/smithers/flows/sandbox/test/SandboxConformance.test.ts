@@ -62,6 +62,25 @@ describe("SandboxConformance", () => {
         .toContain("deletes-inherited-environment-or-refuses")
     }), 120_000)
 
+  for (const code of ["spawn_error", "unavailable"] as const) {
+    it.live(
+      `distinguishes explicit refusal from an outage during guest variable deletion: ${code}`,
+      () =>
+        Effect.gen(function*() {
+          const refusing = warped((session) => ({
+            ...session,
+            spawn: (command, options) =>
+              options.env && Object.hasOwn(options.env, "HOME") && options.env["HOME"] === undefined
+                ? Effect.fail(new ProviderError({ code, message: "guest environment change failed" }))
+                : session.spawn(command, options)
+          }))
+          const checks = checkNames(yield* SandboxConformance.check(refusing))
+          expect(checks.includes("deletes-inherited-environment-or-refuses")).toBe(code === "unavailable")
+        }),
+      120_000
+    )
+  }
+
   it.live("does not accept deleting an already absent guest variable as proof", () =>
     Effect.gen(function*() {
       const absent = warped((session) => ({
@@ -146,7 +165,7 @@ describe("SandboxConformance", () => {
             })
         }
         const violations = yield* SandboxConformance.check(recording, {
-          provides: { kill: true, ping: true }
+          provides: { kill: true, ping: true, interrupt: true }
         })
         expect(violations).toEqual([])
         expect(acquired[0]).toBe("sandbox-conformance")
@@ -321,12 +340,24 @@ describe("SandboxConformance", () => {
 
   it.live("names a session whose command outlives its interrupted caller", () =>
     Effect.gen(function*() {
-      // The lie: every command runs in a scope of its own that nothing ever
-      // closes, so interrupting the caller reaches nothing.
+      // Keep the real command alive past its caller, but release it with the test.
+      const owner = yield* Effect.scope
+      let acquired = false
+      let polledBeforeAcquisition = false
       const detached = warped((session) => ({
         ...session,
         spawn: (command, options) =>
-          Effect.flatMap(Scope.make(), (orphaned) => Scope.provide(session.spawn(command, options), orphaned))
+          command.includes("conformance-interrupt-started")
+            ? Scope.provide(session.spawn(command, options), owner).pipe(Effect.tap(() =>
+              Effect.sync(() => {
+                acquired = true
+              })
+            ))
+            : session.spawn(command, options),
+        readFile: (path) => {
+          if (path.endsWith("/conformance-interrupt-started") && !acquired) polledBeforeAcquisition = true
+          return session.readFile(path)
+        }
       }))
       expect(
         checkNames(
@@ -337,6 +368,52 @@ describe("SandboxConformance", () => {
           })
         )
       ).toContain("interrupts-a-running-command")
+      expect(acquired).toBe(true)
+      expect(polledBeforeAcquisition).toBe(false)
+    }).pipe(Effect.scoped), 120_000)
+
+  it.live("does not count a command that already exited as interrupted", () =>
+    Effect.gen(function*() {
+      const exited = warped((session) => ({
+        ...session,
+        spawn: (command, options) =>
+          command.includes("conformance-interrupt-started")
+            ? session.spawn("printf started > conformance-interrupt-started", options).pipe(
+              Effect.tap((process) => process.exitCode)
+            )
+            : session.spawn(command, options)
+      }))
+      const violations = yield* SandboxConformance.check(exited, {
+        session: "trial-already-exited",
+        provides: { interrupt: true },
+        commands: SandboxConformance.posixCommands
+      })
+      expect(violations?.find(({ check }) => check === "interrupts-a-running-command")?.actual)
+        .toContain("\"interrupted\":false")
+    }), 120_000)
+
+  it.live("reports a refused interrupt probe without waiting for a start marker", () =>
+    Effect.gen(function*() {
+      let polled = false
+      const refusing = warped((session) => ({
+        ...session,
+        spawn: (command, options) =>
+          command.includes("conformance-interrupt-started")
+            ? Effect.fail(new ProviderError({ code: "spawn_error", message: "interrupt probe refused" }))
+            : session.spawn(command, options),
+        readFile: (path) => {
+          if (path.endsWith("/conformance-interrupt-started")) polled = true
+          return session.readFile(path)
+        }
+      }))
+      const violations = yield* SandboxConformance.check(refusing, {
+        session: "trial-interrupt-refused",
+        provides: { interrupt: true },
+        commands: SandboxConformance.posixCommands
+      })
+      expect(violations?.find(({ check }) => check === "interrupts-a-running-command")?.actual)
+        .toContain("interrupt probe refused")
+      expect(polled).toBe(false)
     }), 120_000)
 
   it.live("names a session whose release keeps what it wrote", () =>

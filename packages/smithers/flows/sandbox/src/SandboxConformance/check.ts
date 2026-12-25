@@ -5,6 +5,8 @@
  */
 
 import * as CommandLine from "@smthrs/kernel/CommandLine"
+import * as Cause from "effect/Cause"
+import * as Deferred from "effect/Deferred"
 import type * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import * as Exit from "effect/Exit"
@@ -349,9 +351,11 @@ export interface CheckOptions {
  *
  * Four more checks run only when the caller opts in, so a provider that makes
  * no such claim is not held to it. `provides.interrupt` runs
- * `interrupts-a-running-command`: a command and the background child it
- * started are interrupted two seconds before each would write a file, and
- * neither file may appear. `provides.ephemeral` runs
+ * `interrupts-a-running-command`. A command and its background child each
+ * try to write a file after two seconds. Once the provider returns a handle
+ * and the command marks its start, the check interrupts the owning fiber.
+ * The fiber must exit by interruption and neither late file may appear.
+ * `provides.ephemeral` runs
  * `releases-ephemeral-state`: a file written before release must be absent
  * after reacquiring the key. `isolation.hostSentinel` runs `hides-host-paths`
  * and `isolation.egressProbe` runs `refuses-egress`; see
@@ -464,10 +468,30 @@ export const check = (
         Effect.gen(function*() {
           const path = (name: string) =>
             `${live.workdir}/${name}`
+          // The shell can write its marker before spawn returns a handle.
+          // Interrupt the owner of a running process only after acquisition,
+          // and report a refused spawn instead of polling until the deadline.
+          const acquired = yield* Deferred.make<RemoteProcess, ProviderError>()
+          // An interruption during scope cleanup can hide a command that
+          // already finished. Observe the wait before the scope closes.
+          let waitInterrupted = false
           const running = yield* Effect.forkChild(
-            Effect.scoped(Effect.flatMap(live.spawn(interruptFixture.command, {}), (process) =>
-              process.exitCode))
+            live.spawn(interruptFixture.command, {}).pipe(
+              Effect.onExit((exit) =>
+                Deferred.done(acquired, exit)
+              ),
+              Effect.flatMap((process) =>
+                process.exitCode
+              ),
+              Effect.onExit((exit) =>
+                Effect.sync(() => {
+                  waitInterrupted = Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)
+                })
+              ),
+              Effect.scoped
+            )
           )
+          yield* Deferred.await(acquired)
           let started = false
           while (!started) {
             started = (yield* lookup(live, path(interruptFixture.started))) === "present"
@@ -478,6 +502,7 @@ export const check = (
           yield* Fiber.interrupt(running)
           yield* elapsed(interruptFixture.settleMs)
           return {
+            interrupted: waitInterrupted,
             survived: yield* lookup(live, path(interruptFixture.survived)),
             child: yield* lookup(live, path(interruptFixture.child))
           }
@@ -609,7 +634,7 @@ export const check = (
         actual: describeExit(reacquired)
       },
       interrupted === undefined ||
-        Exit.isSuccess(interrupted) && interrupted.value.survived === "not_found" &&
+        Exit.isSuccess(interrupted) && interrupted.value.interrupted && interrupted.value.survived === "not_found" &&
           interrupted.value.child === "not_found"
         ? undefined
         : {
