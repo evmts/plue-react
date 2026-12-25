@@ -68,13 +68,28 @@ done
 if ! "$manual"; then
   run /home/runner/inst/node_modules/.bin/smithers-ci apply --check --json 2> >(append_log setup.log) |
     run node -e '
-      const plan = JSON.parse(require("fs").readFileSync(0, "utf8"))
+      const text = require("fs").readFileSync(0, "utf8")
+      if (!text) process.exit(1)
+      const plan = JSON.parse(text)
       const targets = plan.targetMap.targets
       if (!Array.isArray(targets) || !targets.length || !Array.isArray(plan.notReplayed)) process.exit(1)
       console.log("graph_targets", new Set(targets.map(t => t.label)).size, "excluded", plan.notReplayed.length)
     ' >> "$out/box.txt"
   preview=("${PIPESTATUS[@]}")
-  if (( preview[0] > 1 || preview[1] != 0 )); then
+  if (( preview[0] == 3 )); then
+    # A hand-written workspace also refuses apply when targets are inferred.
+    # An unrelated refusal must never be mistaken for a native workspace.
+    run /home/runner/inst/node_modules/.bin/smithers-ci inventory --json 2> >(append_log setup.log) |
+      run node -e '
+        const data = JSON.parse(require("fs").readFileSync(0, "utf8"))
+        if (!data.unsupported?.some(row => row.feature === "smithers-build" && row.detail)) process.exit(1)
+      '
+    inventory=("${PIPESTATUS[@]}")
+    if (( inventory[0] != 0 || inventory[1] != 0 )); then
+      say "could not confirm a native workspace"; exit 4
+    fi
+    manual=true
+  elif (( preview[0] > 1 || preview[1] != 0 )); then
     say "could not inspect generated checks"; exit 4
   fi
 fi
@@ -94,9 +109,11 @@ copy_result() {
   run sh -c 'test -f "$1" && ! test -L "$1" && cat -- "$1"' sh "$1" > "$out/$2" || rm -f "$out/$2"
 }
 copy_result /home/runner/report.html report.html.txt
-run /home/runner/inst/node_modules/.bin/smithers-ci apply 2>&1 | append_log replay.log
-if [ "${PIPESTATUS[0]}" -eq 0 ]; then
-  copy_result .smithers/ci/NOT-REPRODUCED.txt NOT-REPRODUCED.txt
+if ! "$manual"; then
+  run /home/runner/inst/node_modules/.bin/smithers-ci apply 2>&1 | append_log replay.log
+  if [ "${PIPESTATUS[0]}" -eq 0 ]; then
+    copy_result .smithers/ci/NOT-REPRODUCED.txt NOT-REPRODUCED.txt
+  fi
 fi
 say "results:"; ls -la "$out"
 exit "$code"

@@ -54,7 +54,13 @@ runuser() {
       esac
       [[ "$stage" != mismatch ]] ;;
     */smithers-ci)
+      if [[ "$2" == inventory ]]; then
+        if [[ "$stage" == "native" ]]; then echo '{"unsupported":[{"feature":"smithers-build","detail":"WORKSPACE.ts"}]}'
+        else echo '{}'; fi
+        return 0
+      fi
       if [[ $# == 4 && "$2" == apply && "$3" == --check && "$4" == --json ]]; then
+        [[ "$stage" == "native" || "$stage" == "other refusal" ]] && return 3
         [[ "$stage" == "bad preview" ]] && { echo '{}'; return 1; }
         echo '{"targetMap":{"targets":[{"label":"unit"}]},"notReplayed":[]}'
         [[ "$stage" == "preview failure" ]] && return 2
@@ -90,6 +96,8 @@ it.skipIf(!available)("exercises box provisioning, replay receipts, and both app
     ["clone", 3],
     ["missing checkout", 3],
     ["checkout", 3],
+    ["native", 0],
+    ["other refusal", 4],
     ["preview failure", 4],
     ["bad preview", 4],
     ["mismatch", 1],
@@ -166,26 +174,30 @@ it.skipIf(!available)("exercises box provisioning, replay receipts, and both app
         expect(seen.stdout).toContain("the replay jail could not start for runner")
         expect(existsSync(join(root, "out", "exit"))).toBe(false)
       }
-      if (stage === "preview failure" || stage === "bad preview") {
+      if (stage === "preview failure" || stage === "bad preview" || stage === "other refusal") {
         expect(existsSync(join(root, "out", "replay.json"))).toBe(false)
       }
       if (status >= 3) continue
       const out = join(root, "out")
       const times = readFileSync(join(out, "box.txt"), "utf8")
-      expect(times).toContain("graph_targets 1 excluded 0")
-      expect(times).toMatch(/install_ms \d+ checkout_ms \d+ plan_ms \d+ manual_targets false/)
+      const native = stage === "native"
+      if (!native) expect(times).toContain("graph_targets 1 excluded 0")
+      expect(times).toMatch(/install_ms \d+ checkout_ms \d+ plan_ms \d+ manual_targets /)
+      expect(times).toContain("manual_targets " + String(native))
       expect(times).toMatch(/through_replay_ms \d+/)
       expect(readFileSync(join(out, "exit"), "utf8").trim(), stage).toBe(String(status))
       expect(readFileSync(join(out, "replay.json"), "utf8").trim()).toBe("{\"commits\":[]}")
       expect(seen.stderr, stage).toContain("replay-output\n")
-      expect(readFileSync(join(out, "replay.log"), "utf8")).toBe(small ? "replay-" : "replay-output\napply-output\n")
+      expect(readFileSync(join(out, "replay.log"), "utf8")).toBe(
+        small ? "replay-" : native ? "replay-output\n" : "replay-output\napply-output\n"
+      )
       if (small) {
         expect(readFileSync(join(out, "setup.log"), "utf8")).toBe("apt out")
         expect(readFileSync(join(out, "install.log"), "utf8")).toBe("npm out")
         expect(readFileSync(join(out, "clone.log"), "utf8")).toBe("clone o")
       }
       expect(existsSync(join(out, "report.html.txt"))).toBe(stage !== "missing report" && stage !== "linked report")
-      expect(existsSync(join(out, "NOT-REPRODUCED.txt"))).toBe(stage !== "apply failure")
+      expect(existsSync(join(out, "NOT-REPRODUCED.txt"))).toBe(!native && stage !== "apply failure")
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
