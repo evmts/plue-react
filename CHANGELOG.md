@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-835 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+837 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -122,6 +122,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **jj:** handle Windows lock contention and run portable host probes ([632d113a35](https://github.com/smithersai/smithers/commit/632d113a355d78fd2ee6deccd01691599e003551))
 - **release:** preserve legacy cache snapshots and review checkpoint declarations ([d21ce4ba5a](https://github.com/smithersai/smithers/commit/d21ce4ba5a1668d8f54ed888add9b2e4d48a698f))
 - **std:** enforce checkpoint deadlines when timeout is unavailable ([f27f5630db](https://github.com/smithersai/smithers/commit/f27f5630dbe45b631fceb34fc4ac87c600b95336))
 - **release:** align reviewed build CLI diagnostics declarations ([5cef43888d](https://github.com/smithersai/smithers/commit/5cef43888dd70c9299cd9b2c8d2ad663b0480c46))
@@ -343,6 +344,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **tui:** reuse compiler caches across terminal tests and wait for keyboard readiness ([97c52cb580](https://github.com/smithersai/smithers/commit/97c52cb5802fc47b05b4959d41780119388773bb))
 - **ci:** schedule advisory platforms independently of required Linux checks ([747f210cae](https://github.com/smithersai/smithers/commit/747f210caee28d1d624613ae44e64681233aa18d))
 - **ci:** avoid rollback copies for standalone jobs during generated file checks ([2cd9416795](https://github.com/smithersai/smithers/commit/2cd9416795a7bb8cb4e282baea679cd943e1a73a))
 - **build-cli:** use four Linux test workers after checking git process reaping ([bc1dd90434](https://github.com/smithersai/smithers/commit/bc1dd90434f7865352f3ed850e7a9d7fce36ea89))
