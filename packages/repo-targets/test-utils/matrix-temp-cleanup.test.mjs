@@ -38,10 +38,12 @@ test("the matrix can launch its Vitest entry point from scratch", () => {
   }
 })
 
-for (const scenario of ["success", "failure", "publishing", "aliased failure"]) {
+for (const scenario of ["success", "failure", "publishing", "aliased failure", "coverage shortfall"]) {
   const aliased = scenario === "aliased failure"
   const fails = scenario === "failure" || aliased
   const preserve = scenario === "publishing"
+  const shortfall = scenario === "coverage shortfall"
+  const optOut = scenario === "success"
   test(`real SQLite/Postgres matrix and merged coverage leave no scratch after ${scenario}`, () => {
     const directory = mkdtempSync(join(tmpdir(), "m-"))
     const root = join(directory, "suite")
@@ -51,7 +53,9 @@ for (const scenario of ["success", "failure", "publishing", "aliased failure"]) 
     try {
       linkTools(root)
       writeFileSync(join(root, "package.json"), JSON.stringify({ type: "module" }))
-      writeFileSync(join(root, "value.js"), "export const value = 1;")
+      writeFileSync(join(root, "value.js"), shortfall
+        ? "export const value = 1; export function uncovered() { return 2 }"
+        : "export const value = 1;")
       writeFileSync(
         join(root, "case.test.js"),
         `import { test, expect } from 'vitest'; import {value} from './value.js'; test('earlier', () => expect(value).toBe(1)); test('private case title', () => expect(value).toBe(${
@@ -75,12 +79,24 @@ for (const scenario of ["success", "failure", "publishing", "aliased failure"]) 
         writeFileSync(join(sibling, "external.test.js"),
           "test('external', () => expect(Boolean(process.env.SMITHERS_TEST_PG_URL)).toBe(false))")
       }
+      // Observe a real transform and both evaluations. Keep the marker outside
+      // scratch so that the matrix can remove its private transform cache.
+      if (preserve) {
+        writeFileSync(join(root, "value.js"), `
+          import { appendFileSync } from 'node:fs'
+          appendFileSync('evaluations', process.env.SMITHERS_TEST_PG_URL ? 'p' : 's')
+          export const value = 1
+        `)
+      }
       // Deliberately no globalSetup: Vitest's mergeReports never initializes it.
       writeFileSync(
         join(root, "vitest.config.js"),
         `
         import {tmpdir} from 'node:os'; import {join} from 'node:path';
-        export default {cacheDir:join(tmpdir(), 'vite'),resolve:{preserveSymlinks:${aliased}},
+        import {appendFileSync} from 'node:fs'
+        export default {plugins:[{name:'count-transforms',transform(code, id){
+          if(id.endsWith('/value.js')) appendFileSync('transforms','t')
+        }}],cacheDir:join(tmpdir(), 'vite'),resolve:{preserveSymlinks:${aliased}},
           test: {globals:${aliased},include:['case.test.js','linked/external.test.js','extra-*.test.js'], maxWorkers:1,
           coverage:{enabled:true,provider:'v8',include:['value.js'],reporter:['json'],
           reportsDirectory:join(tmpdir(), 'flows-matrix-probe-coverage-' + process.pid)}}};
@@ -91,6 +107,8 @@ for (const scenario of ["success", "failure", "publishing", "aliased failure"]) 
       const result = spawnSync(process.execPath, [
         resolve("../smithers/flows/database/scripts/test-matrix.mjs"),
         ...(aliased ? ["--root", alias] : []),
+        ...(optOut ? ["--no-fs-module-cache"] : []),
+        ...(shortfall ? ["--coverage.thresholds.functions=100"] : []),
         ...(preserve
           ? [
             "--coverage.reportsDirectory",
@@ -105,7 +123,7 @@ for (const scenario of ["success", "failure", "publishing", "aliased failure"]) 
         encoding: "utf8",
         timeout: 30_000
       })
-      assert.equal(result.status === 0, !fails, `${result.stdout}\n${result.stderr}`)
+      assert.equal(result.status === 0, !fails && !shortfall, `${result.stdout}\n${result.stderr}`)
       assert.match(result.stdout, /Storage matrix: sqlite/)
       assert.match(result.stdout, /Storage matrix: postgres/)
       // The CLI retains a separate stderr tail even when test output fills stdout.
@@ -113,6 +131,11 @@ for (const scenario of ["success", "failure", "publishing", "aliased failure"]) 
       assert.match(result.stderr, fails ? /Storage matrix postgres failed after \d+ms/ : /Storage matrix postgres passed after \d+ms/)
       assert.match(result.stderr, /Storage matrix timings · sqlite \d+ms, postgres \d+ms, merge \d+ms/)
       assert.match(result.stderr, /Storage matrix merge (passed|failed) after \d+ms/)
+      if (shortfall) {
+        assert.match(result.stderr, /Storage matrix failed \(merge\)/)
+        assert.match(result.stdout + result.stderr, /coverage for functions .*threshold/i)
+      }
+      if (optOut) assert.equal(readFileSync(join(root, "transforms"), "utf8"), "tt")
       // Keep the costliest files even when Vitest's normal output is truncated.
       const spans = result.stderr.trim().split("\n").slice(-80).filter((line) => line.startsWith("Storage matrix test spans "))
       assert.equal(spans.length, 2)
@@ -130,7 +153,16 @@ for (const scenario of ["success", "failure", "publishing", "aliased failure"]) 
       assert.doesNotMatch(spans.join("\n"), /private case title|external\.test\.js|expected 1/)
       assert.equal(result.stderr.split("Storage matrix timings · ").length, 2)
       assert.doesNotMatch(result.stderr, /postgres:\/\//)
-      if (preserve) assert.equal(existsSync(join(root, "published", "coverage-final.json")), true)
+      if (preserve) {
+        const report = JSON.parse(readFileSync(join(root, "published", "coverage-final.json"), "utf8"))
+        const files = Object.values(report)
+        assert.equal(files.length, 1)
+        assert.match(files[0].path, /value[.]js$/)
+        assert.ok(Object.values(files[0].s).some((count) => count === 14), "merge all seven files on each backend")
+        assert.equal(readFileSync(join(root, "evaluations"), "utf8"), "sssssssppppppp")
+        assert.equal(readFileSync(join(root, "transforms"), "utf8"), "t")
+        assert.equal(existsSync(join(root, "node_modules/.vitest-cache")), false)
+      }
       if (fails) {
         assert.match(result.stdout + result.stderr, /expected 1 to be 2/)
         // The build transcript retains the last 80 lines after truncation.

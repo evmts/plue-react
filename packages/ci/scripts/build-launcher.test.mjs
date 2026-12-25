@@ -196,7 +196,24 @@ describe("scripts/build-native.mjs helpers", () => {
   })
 })
 
+// esbuild preserves plugin namespaces and their host-native path separators.
+// Normalize source names only. Output keys must still match graph edges exactly.
+const isSource = (input, module) => {
+  const path = input?.replaceAll("\\", "/")
+  return path === "src/" + module || path?.endsWith("/src/" + module) === true
+}
+
 describe("decomposition rule loading", () => {
+  it("recognizes Windows and POSIX source names without matching lookalike entries", () => {
+    assert.ok(isSource(String.raw`vibelang:C:\repo\src\cli\parts.vibe`, "cli/parts.vibe"))
+    assert.ok(isSource("vibelang:/repo/src/cli/main.vibe", "cli/main.vibe"))
+    assert.ok(isSource("src/decompose/Tsc.ts", "decompose/Tsc.ts"))
+    assert.ok(isSource(String.raw`src\closure\zig\Strategy.vibe`, "closure/zig/Strategy.vibe"))
+    assert.equal(isSource(undefined, "cli/main.vibe"), false)
+    assert.equal(isSource("src/othercli/main.vibe", "cli/main.vibe"), false)
+    assert.equal(isSource("src/cli/parts.vibe.map", "cli/parts.vibe"), false)
+  })
+
   it("keeps typed analysis, Zig discovery and unrelated services out of the eager CLI graph", async () => {
     const { build } = await import("esbuild")
     const { default: vibelang } = await import("vibelang-unplugin/esbuild")
@@ -216,9 +233,9 @@ describe("decomposition rule loading", () => {
     })
 
     const outputs = Object.entries(metafile.outputs)
-    const entry = outputs.find(([, file]) => file.entryPoint?.endsWith("cli/parts.vibe"))
+    const entry = outputs.find(([, file]) => isSource(file.entryPoint, "cli/parts.vibe"))
     assert.ok(entry, "expected the CLI planner entry")
-    const main = outputs.find(([, file]) => file.entryPoint?.endsWith("cli/main.vibe"))
+    const main = outputs.find(([, file]) => isSource(file.entryPoint, "cli/main.vibe"))
     assert.ok(main, "expected the CLI main entry")
     const eager = new Set([entry[0], main[0]])
     const packages = new Set()
@@ -236,7 +253,7 @@ describe("decomposition rule loading", () => {
     }
     for (const module of ["decompose/Typed.ts", "decompose/Tsc.ts", "decompose/Vitest.ts", "decompose/VitestConfig.ts", "closure/zig/Strategy.vibe"]) {
       const owners = outputs.filter(([, file]) =>
-        Object.keys(file.inputs).some((input) => input.endsWith(module))
+        Object.keys(file.inputs).some((input) => isSource(input, module))
       )
       assert.ok(owners.length > 0, "missing analyzer " + module)
       for (const [path] of owners) assert.ok(!eager.has(path), module + " is eager in " + path)
