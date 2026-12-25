@@ -60,7 +60,29 @@ const importRules = ImportRules({
  * on a result that predated the edit.
  */
 const fixtures = Smithers.glob("test/fixtures/**/*")
-const routedFixture = Smithers.file("test/fixtures/force-spec/.github/PACKAGE.ts")
+// Globs stop at nested packages. Keep this frozen workspace explicit so
+// discovery sees its root, routing files and every package in a confined run.
+const sweepWorkspace = [
+  ".github/PACKAGE.ts",
+  ".smithers/WORKSPACE.ts",
+  ".smithers/agents.ts",
+  ".smithers/sandbox.ts",
+  ".storybook/PACKAGE.ts",
+  "PACKAGE.ts",
+  "data/PACKAGE.ts",
+  "package.json",
+  "patches/PACKAGE.ts",
+  "playwright/PACKAGE.ts",
+  "smithers.d.ts",
+  "src/Apps/Auction/PACKAGE.ts",
+  "src/Apps/Order2/PACKAGE.ts",
+  "src/Apps/Settings/PACKAGE.ts",
+  "src/PACKAGE.ts",
+  "src/Server/PACKAGE.ts",
+  "workflows/adding-a-new-app-route/PACKAGE.ts",
+  "workflows/beep/PACKAGE.ts",
+  "workflows/fix-sentry-issue/PACKAGE.ts"
+].map((path) => Smithers.file(`test/fixtures/force-spec/${path}`))
 
 /** `Docs.test.ts` reads the package documentation, so it is key material. */
 const prose = Smithers.glob("docs/**/*.md")
@@ -130,7 +152,16 @@ const test = Smithers.Vitest({
     examples,
     helpers,
     fixtures,
-    routedFixture,
+    ...sweepWorkspace,
+    // RecordedCalls and BuildObserve import the builder. FetchZig also runs the downloader.
+    Smithers.file("scripts/build-observe.mjs"),
+    Smithers.file("scripts/fetch-zig.mjs"),
+    Smithers.file("//packages/testing/src/ProcessTable.ts"),
+    // The Lean differential test runs check.mjs and checks a digest of these files.
+    Smithers.glob("spec/lean/remote_cache/*.lean"),
+    Smithers.file("spec/lean/remote_cache/check.mjs"),
+    Smithers.file("spec/lean/remote_cache/lakefile.toml"),
+    Smithers.file("spec/lean/remote_cache/lean-toolchain"),
     Smithers.file("test/fixtures/target-body/src/value.ts"),
     ...testSetup,
     prose,

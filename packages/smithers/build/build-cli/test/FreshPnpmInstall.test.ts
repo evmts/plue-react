@@ -261,7 +261,11 @@ const StoreProbe = Target.make("B17.PnpmStoreProbe", {
 const storeProbe = async (root: string, marker?: string) => {
   // Match the host's admitted program, including pnpm/action-setup's shell shim.
   // The alias itself need not be mounted inside an action's sandbox.
-  const pnpm = ProcessSandbox.launcher("pnpm", process.env.PATH, [], root, ProcessSandbox.host()).program
+  const host = ProcessSandbox.host()
+  const { program } = ProcessSandbox.launcher("pnpm", process.env.PATH, [], root, host)
+  // A launcher already covered by a runtime mount (such as /usr) can keep its bare name.
+  const pnpm = host.executable(program)
+  if (pnpm === undefined) throw new Error(`Missing pnpm launcher: ${program}`)
   expect(Path.isAbsolute(pnpm)).toBe(true)
   await write(
     root,

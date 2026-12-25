@@ -121,6 +121,32 @@ test("Build CLI file units include the nested fixture and share the observer sui
   }
 })
 
+test("Build CLI confined units can read nested packages, reference models and test helpers", async () => {
+  const index = await packageIndex()
+  const cwd = "packages/smithers/build/build-cli"
+  const suite = index.targets().find(({ label }) => label === `//${cwd}:test`)
+  assert.ok(suite)
+  const files = new Set()
+  for (const input of Target.metadata(suite.target).inputs) {
+    if (input._tag === "File") files.add(Input.resolvePath(cwd, input.path))
+    if (input._tag === "Glob" && input.pattern.startsWith("spec/lean/")) {
+      for (const file of await Input.expandGlob(root, cwd, input)) files.add(file)
+    }
+  }
+  // This fixture contains packages of its own. The regular test glob stops at each boundary.
+  const workspace = await Input.expandGlob(root, cwd, "test/fixtures/force-spec/**/*", { packageScoped: false })
+  assert.ok(workspace.includes(`${cwd}/test/fixtures/force-spec/.smithers/WORKSPACE.ts`))
+  const required = [
+    ...workspace,
+    `${cwd}/scripts/build-observe.mjs`,
+    `${cwd}/scripts/fetch-zig.mjs`,
+    "packages/testing/src/ProcessTable.ts",
+    ...["check.mjs", "Main.lean", "OperationGroup.lean", "RemoteCircuit.lean", "lakefile.toml", "lean-toolchain"]
+      .map((name) => `${cwd}/spec/lean/remote_cache/${name}`)
+  ]
+  assert.deepEqual(required.filter((path) => !files.has(path)), [])
+})
+
 test("terminal unit tests select their directory rather than matching browser test filenames", async () => {
   const index = await packageIndex()
   const declaration = index.targets().find((target) =>

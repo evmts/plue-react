@@ -105097,6 +105097,107 @@
       },
       {
         "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/force-spec/.smithers/WORKSPACE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/force-spec/.smithers/agents.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/force-spec/.smithers/sandbox.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/force-spec/.storybook/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/force-spec/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/force-spec/data/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/force-spec/package.json"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/force-spec/patches/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/force-spec/playwright/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/force-spec/smithers.d.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/force-spec/src/Apps/Auction/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/force-spec/src/Apps/Order2/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/force-spec/src/Apps/Settings/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/force-spec/src/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/force-spec/src/Server/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/force-spec/workflows/adding-a-new-app-route/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/force-spec/workflows/beep/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/test/fixtures/force-spec/workflows/fix-sentry-issue/PACKAGE.ts"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/scripts/build-observe.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/scripts/fetch-zig.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/testing/src/ProcessTable.ts"
+      },
+      {
+        "kind": "glob",
+        "pattern": "packages/smithers/build/build-cli/spec/lean/remote_cache/*.lean",
+        "exclude": []
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/spec/lean/remote_cache/check.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/spec/lean/remote_cache/lakefile.toml"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/spec/lean/remote_cache/lean-toolchain"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/build/build-cli/test/fixtures/target-body/src/value.ts"
       },
       {
