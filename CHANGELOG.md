@@ -56,7 +56,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-767 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+768 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -315,6 +315,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **cli:** retain compiled checkout modules between CI commands ([f365be20e6](https://github.com/smithersai/smithers/commit/f365be20e6d9f088b4f491dea924ed68a4e731ba))
 - **registry:** overlap bounded compiler config reads during discovery ([77d3f7222a](https://github.com/smithersai/smithers/commit/77d3f7222a088e09e33df5d0022e30414abdf6aa))
 - **cli:** report missing local flow projects before loading the command registry ([66300f9974](https://github.com/smithersai/smithers/commit/66300f997449798067c8783a2048d248aeae434d))
 - **cli:** defer GitHub clients until stack operations or integration probes ([0ddb9de0dd](https://github.com/smithersai/smithers/commit/0ddb9de0dd805080d294043f6c8249433dbc4b26))
