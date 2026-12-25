@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-789 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+790 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -319,6 +319,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **release:** run independent package imports and MCP installs concurrently ([e7b01915da](https://github.com/smithersai/smithers/commit/e7b01915dae59babc4a590f98a134ea71716e21f))
 - **ci:** load only the host and model modules used by the CLI ([ebd02bb655](https://github.com/smithersai/smithers/commit/ebd02bb655b671c0f0963454aa6287d5a8b455fc))
 - **registry:** overlap ordered package lookup with bounded compiler config reads ([df1071daa8](https://github.com/smithersai/smithers/commit/df1071daa8f064de08e5a4e673c774cd42db5086))
 - **ci:** reuse freshly compiled modules in the CLI bundle ([ae8beba57a](https://github.com/smithersai/smithers/commit/ae8beba57ae0597b23c198793f998620f5f05cb1))
