@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-792 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+794 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -120,6 +120,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **ci:** preserve failed test summaries and refresh reviewed declarations and target index ([52b76a4c16](https://github.com/smithersai/smithers/commit/52b76a4c16d124446e414e24bfc75b7dd099b39f))
 - **ci:** declare the CLI catalog and VibeLang sources for incremental builds ([668c52f72c](https://github.com/smithersai/smithers/commit/668c52f72c25f59916dfa51d2e1eca649d1ee50b))
 - **sandbox:** require an acquired command and interrupted owner in the session check ([a83f2cefec](https://github.com/smithersai/smithers/commit/a83f2cefec68c73736402fe1b96e2cfd7b2e97d2))
 - **ci:** report invalid attempt history with the shard timing error ([f2bd080b66](https://github.com/smithersai/smithers/commit/f2bd080b668fafc8a8bbffa919b9b87f717bb414))
@@ -321,6 +322,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **ci:** share plain command parsing and skip unrelated dependency walks ([de5480d537](https://github.com/smithersai/smithers/commit/de5480d53724ba262edf4daf5fb5848d4e6bb9bb))
 - **release:** run independent package imports and MCP installs concurrently ([e7b01915da](https://github.com/smithersai/smithers/commit/e7b01915dae59babc4a590f98a134ea71716e21f))
 - **ci:** load only the host and model modules used by the CLI ([ebd02bb655](https://github.com/smithersai/smithers/commit/ebd02bb655b671c0f0963454aa6287d5a8b455fc))
 - **registry:** overlap ordered package lookup with bounded compiler config reads ([df1071daa8](https://github.com/smithersai/smithers/commit/df1071daa8f064de08e5a4e673c774cd42db5086))
