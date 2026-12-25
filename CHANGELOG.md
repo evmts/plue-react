@@ -56,7 +56,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-763 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+764 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -448,6 +448,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- Refresh public commands from matching npm packages ([66606b1ebc](https://github.com/smithersai/smithers/commit/66606b1ebc5917275fd2fdd78f6c5d3966215500))
 - Keep hand-written workspace targets intact during box replay preflight ([75f3d9722a](https://github.com/smithersai/smithers/commit/75f3d9722adf6c221e206e1e2ab20af2b0c85fad))
 - Preview the box replay graph and measure onboarding before expanding history ([f5aa66d2e1](https://github.com/smithersai/smithers/commit/f5aa66d2e11824732b9493ed136ed1d5fa37b9d3))
 - Keep unread installer outputs out of source environment analysis ([dfb03b07a7](https://github.com/smithersai/smithers/commit/dfb03b07a76869d230d97c4057a278b38d8acaaa))
