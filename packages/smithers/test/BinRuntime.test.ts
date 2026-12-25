@@ -592,6 +592,47 @@ describe("the smithers bin shim", processBudget, () => {
     }
   })
 
+  it("retains compiled checkout modules across repeated CI commands and a bundled launch", () => {
+    const root = mkdtempSync(temporaryDirectoryPrefix)
+    try {
+      stageInstallation(root)
+      const tmp = join(root, "tmp")
+      const env = {
+        PATH: process.env["PATH"],
+        HOME: root,
+        TMPDIR: tmp,
+        TEMP: tmp,
+        TMP: tmp,
+        VIBELANG_CACHE_DIR: process.env["VIBELANG_CACHE_DIR"]
+      }
+      mkdirSync(tmp)
+      const start = () => {
+        const result = spawnSync(process.execPath, [join(binDirectory, "smithers.mjs"), "ci", "--help"], {
+          cwd: root,
+          encoding: "utf8",
+          timeout: 180_000,
+          env
+        })
+        expect(result.status, result.stderr).toBe(0)
+        return result.stdout
+      }
+      const first = start()
+      const directory = readdirSync(tmp).find((name) => name.startsWith("smthrs-") && name.includes("compile-cache-"))
+      expect(directory).toBeDefined()
+      const cache = join(tmp, directory!)
+      // A checkout loads thousands of modules. Keep the test meaningful if the graph shrinks.
+      for (let i = filesIn(cache).length; i <= 512; i++) writeFileSync(join(cache, `module-${i}`), "")
+      const marker = join(cache, "first-start")
+      writeFileSync(marker, "")
+      expect(start()).toBe(first)
+      expect(existsSync(marker)).toBe(true)
+      expect(startStaged(root, { TMP: tmp, TEMP: tmp }).status).toBe(0)
+      expect(existsSync(marker)).toBe(true)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   it("empties its own directory of compiled code once it holds more than 512 files", () => {
     // Each start leaves a few files no later start reads: a workspace's
     // declaration files are compiled under a new address every time.

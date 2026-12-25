@@ -283,8 +283,10 @@ const runFullBundle = async () => {
   await start(bundle.href)
 }
 
-/** How many files the launcher's own directory of compiled code holds before the launcher empties it. */
-const compiledFilesLimit = 512
+// The installed bundle needs only a few entries. A source checkout loads
+// thousands (2,791 files for `ci --help` on Node 26). Give the source and
+// bundle separate, bounded directories so neither flushes the other's work.
+const compiledFilesLimit = checkout ? 8192 : 512
 
 /** Makes a directory only this account can read or write. False when the name is taken. */
 const makePrivate = (directory) => {
@@ -311,7 +313,8 @@ const makePrivate = (directory) => {
  */
 const ownCompiledCode = () => {
   const account = process.getuid?.()
-  const directory = join(tmpdir(), `smthrs-compile-cache-${account ?? "user"}`)
+  const prefix = checkout ? "smthrs-source-compile-cache" : "smthrs-compile-cache"
+  const directory = join(tmpdir(), `${prefix}-${account ?? "user"}`)
   if (makePrivate(directory)) return directory
   try {
     const status = lstatSync(directory)
