@@ -4,7 +4,6 @@ import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as Schedule from "effect/Schedule"
 import * as TestClock from "effect/testing/TestClock"
-import { execFileSync } from "node:child_process"
 import { existsSync } from "node:fs"
 import { link, mkdir, mkdtemp, readdir, readFile, realpath, rm, rmdir, unlink, writeFile } from "node:fs/promises"
 import { hostname, tmpdir } from "node:os"
@@ -13,6 +12,7 @@ import { fileURLToPath } from "node:url"
 import { nodeHost, NodeJjHost, type NodeJjHostService } from "../src/internal/NodeJjHost.ts"
 import { Jj, RepositoryMutation } from "../src/Jj.ts"
 import * as NodeJj from "../src/node/NodeJj.ts"
+import { compileFixture } from "./compileFixture.ts"
 import { inTemporaryDirectory } from "./inTemporaryDirectory.ts"
 
 // Faults enter through the `NodeJjHost` service: each case replaces the one
@@ -58,15 +58,7 @@ const executable = process.platform === "win32" ? "jj-shim.exe" : "jj-shim"
 let compiled: string
 beforeAll(async () => {
   compiled = await mkdtemp(join(tmpdir(), "flows-jj-lock-probe-"))
-  execFileSync("bun", [
-    "build",
-    "--compile",
-    "--no-compile-autoload-dotenv",
-    "--no-compile-autoload-bunfig",
-    join(import.meta.dirname, "fixtures", "lock-probe.ts"),
-    "--outfile",
-    join(compiled, executable)
-  ], { cwd: compiled, stdio: "pipe" })
+  compileFixture(compiled, executable, "lock-probe.ts")
 })
 afterAll(async () => {
   if (compiled) await rm(compiled, { recursive: true, force: true })
@@ -425,6 +417,84 @@ describe("NodeJj repository locks", () => {
         )
         expect(failure.message).toContain("EACCES")
         expect(existsSync(join(root, "started"))).toBe(false)
+      })
+    ))
+
+  for (const owner of ["dead", "empty", "live"] as const) {
+    it.live(`recognizes Windows rename contention with a ${owner} lock`, () =>
+      fixture((root) =>
+        Effect.gen(function*() {
+          const jj = yield* Effect.provide(Jj, NodeJj.layerAt(root))
+          const lock = join(root, ".jj", "smithers.lock")
+          const entry = join(lock, `${hostname()}-${owner === "live" ? process.pid : 2147483647}-owner`)
+          yield* Effect.promise(async () => {
+            await mkdir(lock)
+            if (owner !== "empty") await writeFile(entry, "")
+          })
+          let collisions = 0
+          const snapshot = jj.snapshot().pipe(withHost({
+            rename: async (from, to) => {
+              if (to === lock && existsSync(lock)) {
+                collisions++
+                throw errno("EPERM")
+              }
+              await nodeHost.rename(from, to)
+            }
+          }))
+          if (owner === "live") {
+            const pending = yield* Effect.forkChild(snapshot)
+            yield* until(async () => collisions >= 2)
+            expect(existsSync(entry)).toBe(true)
+            expect(existsSync(join(root, "started"))).toBe(false)
+            yield* Effect.promise(() => unlink(entry))
+            expect((yield* Fiber.join(pending)).commitId).toBe("0abc")
+          } else {
+            expect((yield* snapshot).commitId).toBe("0abc")
+          }
+          expect(collisions).toBeGreaterThan(0)
+          expect(existsSync(lock)).toBe(false)
+        })
+      ))
+  }
+
+  it.live("can acquire after the owner disappears between EPERM and inspection", () =>
+    fixture((root) =>
+      Effect.gen(function*() {
+        const jj = yield* Effect.provide(Jj, NodeJj.layerAt(root))
+        const snapshot = yield* jj.snapshot().pipe(withHost({
+          rename: once(nodeHost.rename, () => Promise.reject(errno("EPERM")))
+        }))
+        expect(snapshot.commitId).toBe("0abc")
+      })
+    ))
+
+  it.live("leaves an unrelated file at the lock path untouched after EPERM", () =>
+    fixture((root) =>
+      Effect.gen(function*() {
+        const lock = join(root, ".jj", "smithers.lock")
+        yield* Effect.promise(() => writeFile(lock, "keep"))
+        const jj = yield* Effect.provide(Jj, NodeJj.layerAt(root))
+        const failure = yield* Effect.flip(
+          jj.snapshot().pipe(withHost({
+            rename: () => Promise.reject(errno("EPERM"))
+          }))
+        )
+        expect(failure.cause).toMatchObject({ code: "EPERM" })
+        expect(yield* Effect.promise(() => readFile(lock, "utf8"))).toBe("keep")
+      })
+    ))
+
+  it.live("reports persistent EPERM without a competing lock and leaves no candidates", () =>
+    fixture((root) =>
+      Effect.gen(function*() {
+        const jj = yield* Effect.provide(Jj, NodeJj.layerAt(root))
+        const denied = yield* Effect.flip(
+          jj.snapshot().pipe(withHost({
+            rename: () => Promise.reject(errno("EPERM"))
+          }))
+        )
+        expect(denied.cause).toMatchObject({ code: "EPERM" })
+        expect(yield* Effect.promise(() => readdir(join(root, ".jj")))).toEqual(["repo"])
       })
     ))
 

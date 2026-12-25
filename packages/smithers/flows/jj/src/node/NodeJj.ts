@@ -41,7 +41,7 @@ import type * as Scope from "effect/Scope"
 import * as Semaphore from "effect/Semaphore"
 import * as Stream from "effect/Stream"
 import * as ChildProcess from "node:child_process"
-import { realpathSync, statSync } from "node:fs"
+import { lstatSync, realpathSync, statSync } from "node:fs"
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { hostname } from "node:os"
 import { dirname, isAbsolute, join, resolve } from "node:path"
@@ -370,6 +370,10 @@ const removeLockOwner = async (host: NodeJjHostService, lockPath: string, owner:
   } catch (cause) {
     if (!errnoIs(cause, "ENOENT")) throw cause
   }
+  await removeEmptyLock(host, lockPath)
+}
+
+const removeEmptyLock = async (host: NodeJjHostService, lockPath: string): Promise<void> => {
   try {
     await host.rmdir(lockPath)
   } catch (cause) {
@@ -422,6 +426,9 @@ const lockOwnerIsDead = async (host: NodeJjHostService, owner: string): Promise<
 const reclaimDeadLock = async (host: NodeJjHostService, lockPath: string): Promise<void> => {
   try {
     const owners = await host.readdir(lockPath)
+    // A crash between unlink and rmdir leaves an empty directory. Windows
+    // cannot rename over it. rmdir still protects a newly populated lock.
+    if (owners.length === 0) await removeEmptyLock(host, lockPath)
     for (const owner of owners) {
       if (await lockOwnerIsDead(host, owner)) await removeLockOwner(host, lockPath, owner)
     }
@@ -476,13 +483,29 @@ const acquireLockFile = (
     const owner = yield* io(() => lockOwnerOf(host, candidate.slice(candidate.lastIndexOf("-") + 1)))
     yield* io(() => writeFile(join(candidate, owner), "", { flag: "wx", mode: 0o600 }))
     const acquire = Effect.gen(function*() {
+      let retriedMissing = false
       for (;;) {
         const claimed = yield* io(async () => {
           try {
             await host.rename(candidate, lockPath)
             return true
           } catch (cause) {
-            if (!errnoIs(cause, "ENOTEMPTY") && !errnoIs(cause, "EEXIST")) throw cause
+            if (errnoIs(cause, "EPERM")) {
+              // Windows reports a directory collision as EPERM. Only inspect
+              // a real lock directory, never a link or an unrelated file.
+              const target = lstatSync(lockPath, { throwIfNoEntry: false })
+              if (target === undefined) {
+                // The owner may have just released it. Retry once, preserving
+                // a persistent permission failure instead of waiting two minutes.
+                if (retriedMissing) throw cause
+                retriedMissing = true
+                return false
+              }
+              if (!target.isDirectory()) throw cause
+            } else if (!errnoIs(cause, "ENOTEMPTY") && !errnoIs(cause, "EEXIST")) {
+              throw cause
+            }
+            retriedMissing = false
             await reclaimDeadLock(host, lockPath)
             return false
           }

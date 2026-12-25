@@ -10,12 +10,12 @@ import * as Logger from "effect/Logger"
 import * as Path from "effect/Path"
 import * as References from "effect/References"
 import * as TestClock from "effect/testing/TestClock"
-import { execFileSync } from "node:child_process"
 import { chmod, copyFile, link, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Jj } from "../src/Jj.ts"
 import * as NodeJj from "../src/node/NodeJj.ts"
+import { compileFixture } from "./compileFixture.ts"
 import { inTemporaryDirectory } from "./inTemporaryDirectory.ts"
 
 // Compile once for the host. Windows CreateProcess needs a real .exe and
@@ -25,15 +25,7 @@ const executable = windows ? "jj.exe" : "jj"
 let fixture: string
 beforeAll(async () => {
   fixture = await mkdtemp(join(tmpdir(), "flows-jj-probe-"))
-  execFileSync("bun", [
-    "build",
-    "--compile",
-    "--no-compile-autoload-dotenv",
-    "--no-compile-autoload-bunfig",
-    join(import.meta.dirname, "fixtures", "version-probe.mjs"),
-    "--outfile",
-    join(fixture, executable)
-  ], { cwd: fixture, stdio: "pipe" })
+  compileFixture(fixture, executable, "version-probe.mjs")
 })
 afterAll(async () => {
   if (fixture) await rm(fixture, { recursive: true, force: true })

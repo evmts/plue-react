@@ -121612,6 +121612,11 @@
       },
       {
         "kind": "glob",
+        "pattern": "packages/smithers/flows/jj/test/fixtures/version-probe.mjs",
+        "exclude": []
+      },
+      {
+        "kind": "glob",
         "pattern": "packages/smithers/flows/jj/README.md",
         "exclude": []
       },

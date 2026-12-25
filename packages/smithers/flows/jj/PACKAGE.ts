@@ -15,6 +15,7 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildA
   // Docs.test.ts checks the error vocabulary across the package and its guides.
   testData: [
     "wasm/**",
+    "test/fixtures/version-probe.mjs",
     "README.md",
     "CHANGELOG.md",
     "docs/**/*.md",
