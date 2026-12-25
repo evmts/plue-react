@@ -10,3 +10,46 @@ diff --git a/project.mjs b/project.mjs
        diagnostic = undefined
      } else if (diagnostic && line) {
        diagnostic.text += "\n" + line
+diff --git a/bun.mjs b/bun.mjs
+--- a/bun.mjs
++++ b/bun.mjs
+@@ -467,6 +467,9 @@
+       file = resolve(file)
+       const emittedSource = code !== undefined
+       if (!emittedSource && !/\.[cm]?[jt]sx?$/.test(file)) return
++      // A resolved physical path already visited needs no second realpath.
++      // New symlink spellings still go through the canonical path check.
++      if (discovered.has(file)) return
+       let physical = file
+       try { physical = realpathSync(file) } catch { if (!emittedSource) return }
+       if (discovered.has(physical)) return
+@@ -489,7 +492,15 @@
+           ({ path }) => resolveImports(path, readFileSync(path, "utf8"), loaderOf(path)))
+         rewrittenFiles.add(physical)
+       }
++      // Both scans can name the same import. Resolve each spelling once per file.
++      const visited = new Set()
+       for (const entry of imports) {
++        // Defer explicit dynamic TypeScript paths until Bun requests them.
++        // Keep static edges so the loader can register their rewrites first.
++        if (pathSpecifier.test(entry.path) && /\.tsx?$/.test(entry.path) &&
++            entry.kind === "dynamic-import") continue
++        if (visited.has(entry.path)) continue
++        visited.add(entry.path)
+         try {
+           const target = isRelative(entry.path) ? extensionlessImport(dirname(file), entry.path) : vibeImport(dirname(file), entry.path)
+           discover(target ?? Bun.resolveSync(entry.path, dirname(file)))
+@@ -544,6 +555,13 @@
+         // Bun.resolveSync(path, directory) names that directory as the importer (Bun 1.4.4).
+         const from = pathOf(importer)
+         const origin = !from || !isAbsolute(from) ? process.cwd() : isDirectory(from) ? from : dirname(from)
++        // Native TypeScript files may be referenced thousands of times.
++        // Bun handles them directly after discovery. A deleted source can
++        // still redirect to its migrated sibling.
++        if (/\.tsx?$/.test(path)) {
++          const file = resolve(origin, path)
++          if (discovered.has(file) && existsSync(file)) return undefined
++        }
+         const migrated = migratedTypeScriptImport(origin, path)
+         if (migrated !== undefined) return { path: migrated }
+         discover(Bun.resolveSync(path, origin))

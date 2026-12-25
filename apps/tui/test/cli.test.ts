@@ -111,7 +111,12 @@ it.each([
   { args: [], status: 1, message: "Interactive mode requires a terminal. Use --print <prompt>." }
 ])("handles $args before loading the agent runtime", ({ args, status, message }) => {
   const app = resolve(import.meta.dir, "../src/main.tsx")
-  const probe = `Bun.plugin({
+  // Observe discovery too. An onLoad guard alone misses a loader walking
+  // the entire agent graph just to answer --help. Return no replacement.
+  const probe = `const routes = Symbol.for("vibelang.bun.import-resolvers")
+  globalThis[routes] ??= new Map()
+  globalThis[routes].set("@smthrs/agent/ScriptedJudge", () => { console.error("agent runtime scanned") })
+  Bun.plugin({
     name: "refuse-runtime",
     setup(build) {
       build.onLoad({ filter: /\\/src\\/run\\.tsx$/ }, () => { throw new Error("agent runtime loaded") })
@@ -122,6 +127,7 @@ it.each([
   const result = spawnSync("bun", ["-e", probe], { encoding: "utf8", env: childEnv() })
   expect(result.status, result.stderr).toBe(status)
   expect(result.stderr).not.toContain("agent runtime loaded")
+  expect(result.stderr).not.toContain("agent runtime scanned")
   expect(status === 0 ? result.stdout : result.stderr).toContain(message)
 })
 
