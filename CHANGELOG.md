@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-841 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+843 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -122,6 +122,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **build-cli:** identify the failing test files in a batched run ([4de671a466](https://github.com/smithersai/smithers/commit/4de671a4661888f368061d45e0c60e40a6e79390))
 - **build-cli:** bound retries for transient scoped opens in Linux probes ([090178e286](https://github.com/smithersai/smithers/commit/090178e2869c67de53f11e0f02a8e38417bd9dd6))
 - **ci:** validate both workflow files and isolate CLI guide deadlines ([861b69cdd3](https://github.com/smithersai/smithers/commit/861b69cdd3bbbab4f4eb62f6103a93797f53e648))
 - **jj:** handle Windows lock contention and run portable host probes ([632d113a35](https://github.com/smithersai/smithers/commit/632d113a355d78fd2ee6deccd01691599e003551))
@@ -346,6 +347,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **ci:** declare the quickstart input for isolated replay history tests ([82b63c0123](https://github.com/smithersai/smithers/commit/82b63c01230994fdec6764d05a7d795f9470a32f))
 - **build-cli:** avoid remote lookups for already measured file groups ([b3096e409f](https://github.com/smithersai/smithers/commit/b3096e409f022a9dec60f1869db09a9f749d7cee))
 - **ci:** declare confined Flow and registry test inputs for cache reuse ([f0b0dbca73](https://github.com/smithersai/smithers/commit/f0b0dbca735bdd36b71712b75a6e8bb9f928b43d))
 - **tui:** reuse compiler caches across terminal tests and wait for keyboard readiness ([97c52cb580](https://github.com/smithersai/smithers/commit/97c52cb5802fc47b05b4959d41780119388773bb))
