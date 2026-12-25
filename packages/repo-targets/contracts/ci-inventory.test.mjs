@@ -588,6 +588,25 @@ test("planning loads workspace declarations in a child without cache or registry
 
   const batch = createPlanner({ inventoryRoot: directory })
   t.after(() => batch.close())
+  const full = await batch.plan("ci", ["//:check"], directory)
+  const compact = await batch.inventoryPlan("ci", ["//:check"], directory)
+  assert.deepEqual(compact.roots, full.roots)
+  assert.equal(full.targets.length, 1)
+  const originalTarget = full.targets[0]
+  assert.ok(originalTarget.keyMaterial && originalTarget.declaredInputs.some((input) => input.files.length))
+  assert.deepEqual(
+    compact.targets,
+    full.targets.map(({ label, target, kinds, attrs, keyPreview, cacheable, declaredInputs }) => ({
+      label,
+      target,
+      kinds,
+      attrs,
+      keyPreview,
+      cacheable,
+      declaredInputs: declaredInputs.map(({ declaration }) => ({ declaration }))
+    }))
+  )
+  assert.equal(await batch.verifyInventory(), true)
   const plan = () => batch.inventoryPlan("test", ["//:check"], directory)
   assert.deepEqual((await plan()).roots, ["//:check"])
   assert.equal(await batch.verifyInventory(), true)

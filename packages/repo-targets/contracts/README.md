@@ -28,7 +28,10 @@ across the serial selections. Before accepting the inventory, it checks the
 workspace declarations again, resolves every dependency directory again
 (including missing ones) and measures the trees without cached fingerprints.
 A change invalidates the batch. Each command still reads its own source inputs,
-and the worker never passes a plan to execution.
+and the worker never passes a plan to execution. For aggregate `ci` commands,
+the worker reads the full CLI plan and returns the roots, runner metadata,
+action keys, cache policy and input declarations. Expanded file lists and
+key material stay in the worker. The public `--plan --json` output is unchanged.
 
 Each row's `platform` identifies the workflow runner. The report's top-level
 `platform` identifies the machine that measured the checkout. Compare action
