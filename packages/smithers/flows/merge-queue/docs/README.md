@@ -227,6 +227,9 @@ done
 `commit` is one commit id, or a jj revset of a stack of commits such as `"<first> | <second>"`. A stack is
 rebased, tested and landed whole.
 
+End the line with a line break. A line the queue reads while it is still being written is taken once it is whole,
+and `FileInbox.append` refuses to append until the last line ends in a newline. Serialize writers that split a line across multiple writes.
+
 When generated files must be rebuilt after a rebase, set `MQ_FINISH_COMMAND`. It runs on each change after the
 change is replayed on the tip (and on the changes before it), may resolve conflicts and add commits on top, and
 prints the commit that now stands for the change. That commit is the one tested and the one that lands.
