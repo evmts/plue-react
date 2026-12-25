@@ -21,11 +21,31 @@ const { bench, check, circular, docs, docsFiles, fmt, lib, lint, test } = BuildA
   // Scanners copy entire legacy projects, including hidden workflow trees.
   // Docs and the facade generator are exercised directly by the suite.
   testTools: [Smithers.Host.bin("git"), Smithers.Host.bin("jj")],
-  testData: ["package.json", "README.md", "docs/**/*.md", "scripts/generate-facade-exports.mjs", "test/fixtures/**"],
+  testData: [
+    "package.json",
+    "README.md",
+    "docs/**/*.md",
+    "scripts/generate-facade-exports.mjs",
+    "test/fixtures/**",
+    // Both Dependencies suites import the adapter validator at runtime. The version
+    // contract also loads release helpers. The lib output grants access to neither.
+    Smithers.file("//.smithers/flows/package.json"),
+    Smithers.file("//.smithers/flows/release/build-release.mjs"),
+    Smithers.file("//.smithers/flows/release/pack-release.mjs"),
+    Smithers.file("//.smithers/flows/release/packed-export-targets.mjs"),
+    Smithers.file("//.smithers/flows/release/private-vibe-runtime.mjs"),
+    Smithers.file("//.smithers/flows/release/publish-release.mjs"),
+    Smithers.file("//.smithers/flows/release/published-packages.mjs"),
+    Smithers.file("//.smithers/flows/release/release-native-helpers.mjs"),
+    Smithers.file("//packages/repo-targets/contracts/check-single-effect-version.mjs"),
+    Smithers.file("//packages/repo-targets/scripts/private-effect-adapters.mjs"),
+    Smithers.file("//packages/repo-targets/scripts/workspace-packages.mjs"),
+    Smithers.file("//packages/repo-targets/scripts/workspace-root.mjs"),
+    Smithers.file("//packages/smithers/build/build-cli/scripts/build-observe.mjs"),
+    Smithers.file("//packages/smithers/build/build-cli/src/internal/RecordedCalls.ts")
+  ],
   reads: [...Object.values(workspaceSources)],
   sources: Input.glob("{src,examples}/**/*.ts"),
-  // The shared builder declares the private Effect adapter validator as an
-  // exact lib input; the test's lib dependency already keys its identity.
   cwd
 })
 

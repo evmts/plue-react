@@ -148792,6 +148792,62 @@
       },
       {
         "kind": "file",
+        "path": ".smithers/flows/package.json"
+      },
+      {
+        "kind": "file",
+        "path": ".smithers/flows/release/build-release.mjs"
+      },
+      {
+        "kind": "file",
+        "path": ".smithers/flows/release/pack-release.mjs"
+      },
+      {
+        "kind": "file",
+        "path": ".smithers/flows/release/packed-export-targets.mjs"
+      },
+      {
+        "kind": "file",
+        "path": ".smithers/flows/release/private-vibe-runtime.mjs"
+      },
+      {
+        "kind": "file",
+        "path": ".smithers/flows/release/publish-release.mjs"
+      },
+      {
+        "kind": "file",
+        "path": ".smithers/flows/release/published-packages.mjs"
+      },
+      {
+        "kind": "file",
+        "path": ".smithers/flows/release/release-native-helpers.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/repo-targets/contracts/check-single-effect-version.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/repo-targets/scripts/private-effect-adapters.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/repo-targets/scripts/workspace-packages.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/repo-targets/scripts/workspace-root.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/scripts/build-observe.mjs"
+      },
+      {
+        "kind": "file",
+        "path": "packages/smithers/build/build-cli/src/internal/RecordedCalls.ts"
+      },
+      {
+        "kind": "file",
         "path": "packages/smithers/migrate/vitest.config.ts"
       }
     ],

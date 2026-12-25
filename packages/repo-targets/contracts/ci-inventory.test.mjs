@@ -344,7 +344,10 @@ test("confined suites declare the fixtures, manifests and documentation their ca
       "smithers/flows/sandbox:test", "docs/limits.md", "eslint.config.js", "//eslint.invariants.js",
       "//eslint.jsdoc.js", "test/fixtures/retained-job-child.mjs", "//packages/testing/src/ProcessTable.ts"
     ],
-    ["smithers/migrate:test", "package.json"],
+    [
+      "smithers/migrate:test", "package.json", "//packages/repo-targets/scripts/private-effect-adapters.mjs",
+      "//packages/repo-targets/contracts/check-single-effect-version.mjs", "//.smithers/flows/release/pack-release.mjs"
+    ],
     ["smithers/flows:test", "//packages/repo-targets/conformance/readWorkspaceInventory.ts"],
     ["smithers/flows/jj:test", "docs/quickstart.md", "//packages/testing/src/ProcessTable.ts"],
     [
