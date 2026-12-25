@@ -434,6 +434,41 @@ describe("what the toolchain never opens", () => {
   const found = (searchPath: string, overrides: Partial<ProcessSandbox.Host> = {}) =>
     ProcessSandbox.toolchain(searchPath, workspace, { ...facts(searchPath), ...overrides })
 
+  it("matches the per-path scan for regular files and sees replacement links on the next scan", () => {
+    const directory = p(base, "scan-tools")
+    const file = p(directory, "tool")
+    const target = p(base, "outside-scan", "target")
+    program(file, "echo local")
+    program(target, "echo external")
+    program(p(directory, "tool-\ufffd"), "echo replacement")
+    link("missing", p(directory, "dangling"))
+    NodeFs.mkdirSync(p(directory, "nested"))
+    const slow = () => found(directory, { entries: (path) => NodeFs.readdirSync(path) })
+    expect(found(directory)).toEqual(slow())
+    expect(found(directory).reads).toEqual([directory])
+    NodeFs.unlinkSync(file)
+    link(target, file)
+    const changed = found(directory)
+    expect(changed).toEqual(slow())
+    expect(changed.reads).toContain(NodePath.dirname(target))
+    expect(found(directory, { entries: () => [] }).reads).toEqual([directory])
+  })
+
+  it("tolerates a PATH directory that disappears between admission and listing", () => {
+    const directory = p(base, "vanishing-tools")
+    NodeFs.mkdirSync(directory)
+    const result = found(directory, {
+      exists: (path) => {
+        if (path !== directory) return NodeFs.existsSync(path)
+        if (NodeFs.existsSync(path)) NodeFs.rmdirSync(path)
+        return true
+      }
+    })
+    expect(result.links).toEqual([])
+    expect(result.privateLinks).toEqual([])
+    expect(result.selections).toEqual([])
+  })
+
   it("skips an entry that is empty, relative, missing, a file, or named twice", () => {
     const bin = `${home}/.bun/bin`
     const once = found(bin)

@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect"
 import * as NodeFs from "node:fs"
 import * as NodeOs from "node:os"
 import * as NodePath from "node:path"
-import { afterAll, describe, test } from "vitest"
+import { afterAll, describe, expect, test } from "vitest"
 import { defaultLimits } from "../src/AtomicFileSystem.ts"
 import * as EgressHttpClient from "../src/EgressHttpClient.ts"
 import * as HostLiveness from "../src/HostLiveness.ts"
@@ -89,6 +89,22 @@ describe("@smthrs/platform-node", () => {
       const readDecoded = Protocol.decode(framedRead, defaultLimits)
       if (statDecoded.ok) await Effect.runPromise(Protocol.convert(statReq, statDecoded.value, defaultLimits))
       if (readDecoded.ok) await Effect.runPromise(Protocol.convert(readReq, readDecoded.value, defaultLimits))
+    }).run({ time: 120, warmupTime: 30 })
+  })
+
+  test("ProcessSandbox.toolchain (512 programs on PATH)", async ({ bench }) => {
+    // Set up once outside the timed scan. Keep the tools outside the workspace
+    // so the resolver cannot reject the directory without inspecting it.
+    const tools = NodePath.join(scratchBase, "tools")
+    NodeFs.mkdirSync(tools, { recursive: true })
+    for (let index = 0; index < 512; index++) {
+      NodeFs.writeFileSync(NodePath.join(tools, "tool-" + index), "#!/bin/sh\nexit 0\n", { mode: 0o755 })
+    }
+    const facts = ProcessSandbox.host({ PATH: tools })
+    const scan = () => ProcessSandbox.toolchain(tools, workspaceRoot, facts)
+    expect(scan().reads).toContain(tools)
+    await bench("ProcessSandbox.toolchain x512", () => {
+      scan()
     }).run({ time: 120, warmupTime: 30 })
   })
 
