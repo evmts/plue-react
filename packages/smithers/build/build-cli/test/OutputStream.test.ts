@@ -207,7 +207,7 @@ describe("bounded live subprocess output", () => {
       ["stderr", "… first omitted test frame: test/NativeSandbox.test.ts:252:45\n"]
     ])
     expect(lines.flat().join("")).not.toMatch(/private|extra data|unrelated/)
-    expect(FailedTestFiles.fromAttempt(lines).summary).toBe("tests/other.spec.vibe, test/NativeSandbox.test.ts")
+    expect(FailedTestFiles.fromAttempt(lines)).toBe("tests/other.spec.vibe, test/NativeSandbox.test.ts")
     expect(lines.at(-1)).toEqual(["stdout", "end\n"])
   })
 
@@ -242,12 +242,14 @@ describe("bounded live subprocess output", () => {
     )
     observer.onStdout(Buffer.from(" FAIL test/private-value.test.ts > assertion\n"))
     observer.close()
-    expect(FailedTestFiles.fromAttempt(lines)).toEqual({
+    const summary: string = FailedTestFiles.fromAttempt(lines)
+    expect(summary).toBe("test/first.test.ts, tests/middle.spec.js, test/log.test.ts")
+    expect(FailedTestFiles.attemptDetails(lines)).toEqual({
       summary: "test/first.test.ts, tests/middle.spec.js, test/log.test.ts",
       key: createHash("sha256").update("test/first.test.ts").digest("hex")
     })
     expect(
-      FailedTestFiles.fromAttempt([
+      FailedTestFiles.attemptDetails([
         [
           "stderr",
           "… failed test files in omitted output: /outside.test.js, test/../bad.test.ts, test/a.test.ts > title"
@@ -257,7 +259,8 @@ describe("bounded live subprocess output", () => {
         ["stdout", "Storage matrix failed (merge)"]
       ]).summary
     ).toBe("test/a.test.ts, src/b.spec.vibe")
-    expect(FailedTestFiles.fromAttempt([])).toEqual({ summary: "", key: undefined })
+    expect(FailedTestFiles.fromAttempt([])).toBe("")
+    expect(FailedTestFiles.attemptDetails([])).toEqual({ summary: "", key: undefined })
   })
 
   it("handles byte-split color codes before redacting and recognizing a failed file", () => {

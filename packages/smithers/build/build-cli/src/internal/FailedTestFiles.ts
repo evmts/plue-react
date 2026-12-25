@@ -59,7 +59,7 @@ export const make = () => {
  * @category diagnostics
  * @since 1.0.0
  */
-export const fromAttempt = (output: ReadonlyArray<readonly ["stdout" | "stderr", string]>) => {
+export const attemptDetails = (output: ReadonlyArray<readonly ["stdout" | "stderr", string]>) => {
   const files = make()
   for (const [, line] of output) {
     const row = line.trim()
@@ -79,3 +79,12 @@ export const fromAttempt = (output: ReadonlyArray<readonly ["stdout" | "stderr",
     key: first === undefined ? undefined : createHash("sha256").update(first).digest("hex")
   }
 }
+
+/**
+ * The formatted list for existing callers. Only the separate key from
+ * `attemptDetails` may cross the portable receipt boundary.
+ * @category diagnostics
+ * @since 1.0.0
+ */
+export const fromAttempt = (output: ReadonlyArray<readonly ["stdout" | "stderr", string]>): string =>
+  attemptDetails(output).summary

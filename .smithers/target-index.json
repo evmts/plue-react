@@ -64002,7 +64002,9 @@
       }
     ],
     "outputs": [],
-    "dependencies": [],
+    "dependencies": [
+      "//packages/ci:cliSources"
+    ],
     "source": {
       "file": "packages/ci/PACKAGE.ts"
     }
@@ -155005,11 +155007,6 @@
       {
         "kind": "file",
         "path": "packages/smithers/tsconfig.test.json"
-      },
-      {
-        "kind": "glob",
-        "pattern": "packages/smithers/src/**/*.json",
-        "exclude": []
       }
     ],
     "outputs": [],

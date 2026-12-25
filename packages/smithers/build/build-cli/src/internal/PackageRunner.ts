@@ -2745,7 +2745,7 @@ const executeWith = (
           // the line limit of the live view, with the sandbox's reading of it.
           const failure = Executor.describeFailure(Cause.squash(attempt.cause))
           const denied = CacheEvidence.deniedLines(failure)
-          const { key, summary: files } = FailedTestFiles.fromAttempt(buffered)
+          const { key, summary: files } = FailedTestFiles.attemptDetails(buffered)
           if (key !== undefined) discardedTests.set(node.label, key)
           yield* joined(() =>
             CacheEvidence.rememberFailedAttempt(root, cacheDirectory, identity, writer, {
