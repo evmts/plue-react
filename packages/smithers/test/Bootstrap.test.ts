@@ -91,17 +91,19 @@ it("leaves execution, discovery and configured connections to the full flow comm
     mkdirSync(join(root, ".git"))
     expect(earlyRefusal(argv, env, root)).toBeDefined()
     expect(earlyRefusal([...argv, "--json"], env, root)).toBeDefined()
-    for (const flags of [
-      ["flow", "show", "example"],
-      ["flow", "start"],
-      ["flow", "start", "--help"],
-      ["flow", "start", ""],
-      [...argv, "--mcp"],
-      [...argv, "--http"],
-      [...argv, "--root", root],
-      [...argv, "--json", "--cloud"],
-      [...argv, "--wait", "--detached"]
-    ]) expect(earlyRefusal(flags, env, root)).toBeUndefined()
+    for (
+      const flags of [
+        ["flow", "show", "example"],
+        ["flow", "start"],
+        ["flow", "start", "--help"],
+        ["flow", "start", ""],
+        [...argv, "--mcp"],
+        [...argv, "--http"],
+        [...argv, "--root", root],
+        [...argv, "--json", "--cloud"],
+        [...argv, "--wait", "--detached"]
+      ]
+    ) expect(earlyRefusal(flags, env, root)).toBeUndefined()
     for (const key of ["SMITHERS_REMOTE", "SMITHERS_MCP_CONFIG", "SMITHERS_API_ORIGIN", "SMITHERS_URL"]) {
       expect(earlyRefusal(argv, { ...env, [key]: "https://example.invalid" }, root)).toBeUndefined()
     }
