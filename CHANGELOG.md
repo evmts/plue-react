@@ -56,7 +56,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-772 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+773 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -316,6 +316,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **ci:** stop discarded database matrix attempts on first failure ([03b6d03315](https://github.com/smithersai/smithers/commit/03b6d0331584d5cc1e491812dd304370ee103336))
 - **canonical:** count long unescaped ASCII fields without a per-byte loop ([9ccaf638ed](https://github.com/smithersai/smithers/commit/9ccaf638ed7eb2f417e7d8266b2f2341201dbab2))
 - **cli:** retain compiled checkout modules between CI commands ([f365be20e6](https://github.com/smithersai/smithers/commit/f365be20e6d9f088b4f491dea924ed68a4e731ba))
 - **registry:** overlap bounded compiler config reads during discovery ([77d3f7222a](https://github.com/smithersai/smithers/commit/77d3f7222a088e09e33df5d0022e30414abdf6aa))
