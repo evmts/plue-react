@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-790 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+791 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -119,6 +119,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **ci:** declare the CLI catalog and VibeLang sources for incremental builds ([668c52f72c](https://github.com/smithersai/smithers/commit/668c52f72c25f59916dfa51d2e1eca649d1ee50b))
 - **sandbox:** require an acquired command and interrupted owner in the session check ([a83f2cefec](https://github.com/smithersai/smithers/commit/a83f2cefec68c73736402fe1b96e2cfd7b2e97d2))
 - **ci:** report invalid attempt history with the shard timing error ([f2bd080b66](https://github.com/smithersai/smithers/commit/f2bd080b668fafc8a8bbffa919b9b87f717bb414))
 - **ci:** type cache inputs consistently for workflow consumers ([a2f7834887](https://github.com/smithersai/smithers/commit/a2f783488785fa1b5068b07a89641cfe2320bc2c))
