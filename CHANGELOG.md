@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-816 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+817 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -120,6 +120,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **ci:** declare the TUI suite workspace fixtures ([60feeafefe](https://github.com/smithersai/smithers/commit/60feeafefec70828e70efa608c5ea5d3667e36f6))
 - **release:** align reviewed declarations for cache, history and tool discovery ([af27385ac9](https://github.com/smithersai/smithers/commit/af27385ac935ad32eb1143aa946bd415c4ba35ba))
 - **ci:** attribute peer releases and report push cancellations with job evidence ([9f17e0d909](https://github.com/smithersai/smithers/commit/9f17e0d909f33d5365e162cb3623a50cd4ec74ad))
 - **ci:** inject history copy failures and verify coverage imports by binding ([09da73ae3a](https://github.com/smithersai/smithers/commit/09da73ae3a8be0b0e82b42485f2af1eec2581246))
