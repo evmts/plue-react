@@ -106,6 +106,12 @@ matches a relative test path already listed as failing on that stream.
 Open that line and column at the tested commit to start investigating.
 The hint omits test titles, assertion messages and absolute paths.
 
+When a confined attempt fails and the fallback passes, look for
+`first discarded test frame` in the cache diagnostic. Open that location
+at the tested revision to investigate why the result could not be stored.
+The fallback still determines the verdict. The portable receipt retains only
+the hash of the first failed test path, without the line or column.
+
 When the recorder build needs to download Zig, it tries the pinned archive
 up to three times on transient network errors or HTTP 408, 502, 503 and 504.
 A checksum mismatch rejects the archive immediately, before extraction.

@@ -265,7 +265,35 @@ describe("bounded live subprocess output", () => {
     ])
     expect(lines.flat().join("")).not.toMatch(/private|extra data|unrelated/)
     expect(FailedTestFiles.fromAttempt(lines)).toBe("tests/other.spec.vibe, test/NativeSandbox.test.ts")
+    expect(FailedTestFiles.attemptDetails(lines).frame).toBe("tests/other.spec.vibe:8:2")
     expect(lines.at(-1)).toEqual(["stdout", "end\n"])
+  })
+
+  it("keeps the first matching location in the discarded log only on the pipe that reported the failure", () => {
+    const file = "test/cli/Saved.test.ts"
+    const lines = [
+      ["stderr", " FAIL  " + file + " > private title"],
+      ["stdout", " ❯ " + file + ":1:2"],
+      ["stderr", " ❯ " + file + ":0:3"],
+      ["stderr", " ❯ " + file + ":5:3 assertion details"],
+      ["stderr", " ❯ test/other.test.ts:8:2"],
+      ["stderr", " ❯ /tmp/" + file + ":9:4"],
+      ["stderr", "… first omitted test frame: test/../bad.test.ts:2:4"],
+      ["stdout", "… first omitted test frame: test/injected.test.ts (1 test | 1 failed)"],
+      ["stdout", " ❯ test/injected.test.ts:4:8"],
+      ["stderr", "… failed test files in omitted output: test/../bad.test.ts"]
+    ] as const
+    expect(FailedTestFiles.attemptDetails(lines).frame).toBeUndefined()
+    const details = FailedTestFiles.attemptDetails([
+      ...lines,
+      ["stderr", " ❯ test\\cli\\Saved.test.ts:216:20\n"],
+      ["stderr", " ❯ " + file + ":240:4"]
+    ])
+    expect(details).toEqual({
+      summary: file,
+      key: createHash("sha256").update(file).digest("hex"),
+      frame: file + ":216:20"
+    })
   })
 
   it("keeps the failure list and tail if a test frame cannot be written", () => {
