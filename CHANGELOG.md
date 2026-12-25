@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-825 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+826 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -496,6 +496,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 📦 Other changes
 
+- **test(build-cli):** check exit before waiting for Linux to reap watch descendants ([dd340dd114](https://github.com/smithersai/smithers/commit/dd340dd114d2a9f68cf078c91e8f15bd1a590dbb))
 - **test(cli):** catch early native host exits and time cancellation stages ([d67ac96071](https://github.com/smithersai/smithers/commit/d67ac9607169dd48a048ad379e287daaa92c276d))
 - **test(ci):** resolve replay helper paths through macOS temp aliases ([5121bacea5](https://github.com/smithersai/smithers/commit/5121bacea5c7ca23d161a660af72218054717bd7))
 - **test(migrate):** distinguish private home mounts in nested sandboxes ([0e50f72e4a](https://github.com/smithersai/smithers/commit/0e50f72e4aae66d4a5f1fa5b24acafc9fce8d935))
