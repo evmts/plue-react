@@ -109,7 +109,7 @@ export const Package = S.Package({ targets: { reached, test, docs } })
   git("add", "-A")
   git("-c", "user.email=t@t.t", "-c", "user.name=t", "commit", "-qm", "init")
   /** One run of the real program over b's suite and docs; answers each one's status. */
-  const run = (stored = true): Record<string, string> => {
+  const run = (attempt: "stored" | "failed" | "remembered" = "stored"): Record<string, string> => {
     const result = NodeChildProcess.spawnSync(
       process.execPath,
       [main, "ci", "//packages/b:test", "//packages/b:docs", "--workspace", root, "--jobs", "1", "--ui", "plain"],
@@ -127,8 +127,12 @@ export const Package = S.Package({ targets: { reached, test, docs } })
     const output = `${result.stdout}${result.stderr}`
     expect(result.status, output).toBe(0)
     // The report names each result the run did not store, with the reason.
-    if (stored) expect(output).not.toContain("notStored")
-    else expect(output).toContain("notStored: \"it passed, but failed when confined to its declared inputs\"")
+    if (attempt === "stored") expect(output).not.toContain("notStored")
+    else {
+      const reason = "it passed, but failed when confined to its declared inputs"
+      const expected = attempt === "remembered" ? reason + ", on an earlier run" : reason
+      expect(output).toContain(`notStored: "${expected}"`)
+    }
     const statuses: Record<string, string> = {}
     // The report is a table when every row has the same fields, and a list of rows otherwise.
     const rows = [
@@ -172,9 +176,9 @@ describe.skipIf(!provable)("a stored result over the workspace packages a suite 
       "packages/b/test/b.test.ts",
       "set -e\n/bin/cat ../a/src/index.ts ../a/extra.txt > /dev/null\n"
     )
-    expect(run(false).test).toBe("ran")
+    expect(run("failed").test).toBe("ran")
     // The same declaration is not tried confined again.
-    expect(run(false).test).toBe("ran")
+    expect(run("remembered").test).toBe("ran")
     const declaration = Path.join(root, "packages/b/PACKAGE.ts")
     const text = await Fs.readFile(declaration, "utf8")
     await write(
