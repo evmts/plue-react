@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-801 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+802 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -326,6 +326,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### ⚡ Performance
 
+- **tui:** load interactive flow controls only for terminal sessions ([732db75c05](https://github.com/smithersai/smithers/commit/732db75c059b3ec4d5c6b08ff2f8348c64d8b7f1))
 - **cli:** reuse restart fixture compilation and time cleanup from signal receipt ([6bdd53c669](https://github.com/smithersai/smithers/commit/6bdd53c669a21e8fe7133a39a810433b80e2ef0b))
 - **database:** avoid transaction setup for isolated PostgreSQL note reads ([5c79a1bac8](https://github.com/smithersai/smithers/commit/5c79a1bac8c595951471a69ac894072b047a56d8))
 - **ci:** retain validated retry times when an unrelated target fails ([a5d78762c4](https://github.com/smithersai/smithers/commit/a5d78762c4f557610015c88f62af0f0a42840b90))
