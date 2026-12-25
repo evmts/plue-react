@@ -3,10 +3,10 @@ import { test } from "node:test"
 import { spawn } from "node:child_process"
 import { once } from "node:events"
 import { alive, descendantsOf, exited, processStates, processTable, selfReportedPid } from "./fixtures/installed-consumer/process-state.mjs"
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { captureProcess, consumerEnv, redactCredentials, superviseProcess } from "./release-process.mjs"
+import { captureProcess, consumerEnv, mapReleasePackages, probePackageImports, redactCredentials, superviseProcess } from "./release-process.mjs"
 
 /**
  * A deadline a spawned Node must outlast to start, read its input and write.
@@ -16,6 +16,49 @@ import { captureProcess, consumerEnv, redactCredentials, superviseProcess } from
 const startupMs = 5000
 
 const node = (source, options) => captureProcess(process.execPath, ["--eval", source], process.cwd(), options)
+
+test("package results stay in manifest order when a later package finishes first", async () => {
+  const { promise, resolve } = Promise.withResolvers()
+  const started = []
+  const complete = []
+  const results = mapReleasePackages(["first", "second", "third"], async (name) => {
+    started.push(name)
+    if (name === "first") await promise
+    complete.push(name)
+    return name.toUpperCase()
+  }, 2)
+  assert.deepEqual(started, ["first", "second"])
+  await new Promise((done) => setImmediate(done))
+  assert.deepEqual(complete, ["second", "third"])
+  resolve()
+  assert.deepEqual(await results, ["FIRST", "SECOND", "THIRD"])
+  assert.deepEqual(await mapReleasePackages([], () => assert.fail()), [])
+})
+
+test("a broken ESM entry still gets a fresh CommonJS process and cannot hide a later package failure", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "smthrs-imports-"))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const entries = [{ name: "bad-import" }, { name: "bad-require" }, { name: "both" }]
+  for (const { name } of entries) {
+    const directory = join(root, "node_modules", name)
+    mkdirSync(directory, { recursive: true })
+    writeFileSync(join(directory, "package.json"), JSON.stringify({
+      name, exports: { import: "./entry.mjs", require: "./entry.cjs" }
+    }))
+    for (const [file, mode] of [["entry.mjs", "import"], ["entry.cjs", "require"]]) {
+      writeFileSync(join(directory, file), name === "bad-" + mode
+        ? 'throw new Error("failed ' + mode + '")'
+        : 'console.log(process.pid)')
+    }
+  }
+  const results = await probePackageImports(entries, root, captureProcess, 2)
+  assert.deepEqual(results.map(({ entry, esm, cjs }) => [entry.name, esm.ok, cjs.ok]), [
+    ["bad-import", false, true], ["bad-require", true, false], ["both", true, true]
+  ])
+  assert.match(results[0].esm.output, /failed import/)
+  assert.match(results[1].cjs.output, /failed require/)
+  assert.notEqual(results[2].esm.output, results[2].cjs.output)
+})
 
 test("drains all output before classifying a successful release probe", async () => {
   const result = await node('process.stdout.write("x".repeat(200_000)); process.stderr.write("end")')

@@ -58,13 +58,14 @@ import {
   releasePackageManager,
   runBinConsumer,
   runCliMcpConsumer,
-  runConsumerMatrix
+  runConsumerMatrix,
+  runManagerChecks
 } from "./release-consumers.mjs"
 import { verifyPackagedNativeHelpers } from "./release-native-helpers.mjs"
 import { assertNodeSupport } from "./release-node-support.mjs"
 import { assertSmokeNpmSupport } from "./release-npm-support.mjs"
 import { peerRangesOf, smokeVibePeers } from "./release-peer-ranges.mjs"
-import { captureProcess, consumerEnv } from "./release-process.mjs"
+import { captureProcess, consumerEnv, probePackageImports } from "./release-process.mjs"
 import { releaseRegistry } from "./release-registry.mjs"
 import { repoRoot } from "../../../packages/repo-targets/scripts/workspace-packages.mjs"
 
@@ -240,18 +241,9 @@ try {
   // Every packed package, through its published entry, in a project that has
   // no access to the workspace.
   const failures = []
-  for (const entry of packManifest) {
+  const imports = await phase("isolated imports", () => probePackageImports(packManifest, smokeRoot, runQuietly))
+  for (const { entry, esm, cjs } of imports) {
     const size = (await stat(join(absolutePackDirectory, entry.filename))).size
-    const esm = await runQuietly(
-      process.execPath,
-      ["--input-type=module", "--eval", `await import(${JSON.stringify(entry.name)})`],
-      smokeRoot
-    )
-    const cjs = await runQuietly(
-      process.execPath,
-      ["--eval", `require(${JSON.stringify(entry.name)})`],
-      smokeRoot
-    )
     if (noticeOnly.has(entry.name)) {
       // The unscoped `smthrs` package is a migration notice: loading is
       // supposed to fail with the notice as the message. A load that succeeds
@@ -391,10 +383,11 @@ try {
 
   await phase("installed CLI MCP handshake", async () => {
     const cliVersion = packManifest.find((entry) => entry.name === "@smthrs/cli").version
-    for (const manager of ["npm", "pnpm"]) {
-      const { managerVersion, serverInfo, tree } = await runCliMcpConsumer(manager, registry.url, cliVersion, {
-        env: cliEnv
-      })
+    // Each manager installs into its own project with an empty cache. Drain both
+    // before the shared registry closes, including when one install fails.
+    const handshakes = await runManagerChecks(["npm", "pnpm"], (manager) =>
+      runCliMcpConsumer(manager, registry.url, cliVersion, { env: cliEnv }))
+    for (const { manager, managerVersion, serverInfo, tree } of handshakes) {
       console.log(
         `MCP smoke ok: ${manager} ${managerVersion}, installed smthrs --mcp answered initialize as ` +
           `${serverInfo.name} ${serverInfo.version}; ${tree.effectFamily.length} Effect-family packages on one effect@${tree.effectVersion}`

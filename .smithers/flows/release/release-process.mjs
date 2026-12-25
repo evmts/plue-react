@@ -1,5 +1,6 @@
 /** Bounded subprocess capture for disposable installed-package release probes. */
 import { spawn } from "node:child_process"
+import { availableParallelism } from "node:os"
 
 const posix = process.platform !== "win32"
 
@@ -154,3 +155,42 @@ export const captureProcess = async (command, args, cwd, { timeoutMs = 120_000, 
     ?? (code === 0 ? undefined : `Command failed: ${[command, ...args].join(" ")} ${signal === null ? `exited with ${code}` : `was killed by ${signal}`}`)
   return error === undefined ? { ok: true, output } : { ok: false, output: `${output}\n${error}` }
 }
+
+// Allow up to four concurrent package checks with at least 2 GiB available per
+// worker. A constrained host still runs the entire manifest, one package at a time.
+const packageSlots = () =>
+  Math.max(1, Math.min(4, availableParallelism(), Math.floor((process.availableMemory?.() ?? 0) / 2 ** 31)))
+
+/** Keep results in manifest order. On an exception drain active work before the caller removes the project. */
+export const mapReleasePackages = async (packages, check, slots = packageSlots()) => {
+  if (!Number.isSafeInteger(slots) || slots < 1) throw new RangeError("Expected a positive worker count")
+  const results = []
+  const pending = packages.entries()
+  let failure
+  const worker = async () => {
+    while (!failure) {
+      const next = pending.next()
+      if (next.done) return
+      const [index, member] = next.value
+      try {
+        results[index] = await check(member)
+      } catch (error) {
+        // Report the first failing package in workspace order, independent of timing.
+        if (!failure || index < failure.index) failure = { index, error }
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(slots, packages.length) }, worker))
+  if (failure) throw failure.error
+  return results
+}
+
+/** Each worker starts two distinct processes in sequence. A failed load is
+ * a result, so both formats of every package are checked before reporting. */
+export const probePackageImports = (entries, root, probe, slots) =>
+  mapReleasePackages(entries, async (entry) => {
+    const specifier = JSON.stringify(entry.name)
+    const esm = await probe(process.execPath, ["--input-type=module", "--eval", `await import(${specifier})`], root)
+    const cjs = await probe(process.execPath, ["--eval", `require(${specifier})`], root)
+    return { entry, esm, cjs }
+  }, slots)

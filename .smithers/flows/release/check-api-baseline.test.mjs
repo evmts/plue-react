@@ -36,7 +36,7 @@ it("bounds declaration compilers and visits each package exactly once", async ()
     assert.equal(peak, Math.min(slots, members.length))
     assert.equal(active, 0)
   }
-  await assert.rejects(compileDeclarations(members, () => {}, 0), /positive compiler count/)
+  await assert.rejects(compileDeclarations(members, () => {}, 0), /positive worker count/)
 })
 
 it("drains active declarations before cleanup and reports the earliest failed package in workspace order", async () => {

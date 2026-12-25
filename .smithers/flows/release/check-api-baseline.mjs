@@ -2,10 +2,11 @@
 import { execFile } from "node:child_process"
 import { createHash } from "node:crypto"
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { availableParallelism, tmpdir } from "node:os"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { promisify } from "node:util"
 import ts from "typescript"
+import { mapReleasePackages } from "./release-process.mjs"
 import {
   copyInputDeclarations,
   packageCompiler,
@@ -146,29 +147,8 @@ const compile = promisify(execFile)
 
 // Packages read workspace sources and write only their own temporary dist.
 // Reserve 2 GiB per compiler, including its private adapter build.
-const compilerSlots = () =>
-  Math.max(1, Math.min(4, availableParallelism(), Math.floor((process.availableMemory?.() ?? 0) / 2 ** 31)))
-
-/** Stop taking packages on failure, then drain active writes before the caller removes their tree. */
-export const compileDeclarations = async (packages, emit, slots = compilerSlots()) => {
-  if (!Number.isSafeInteger(slots) || slots < 1) throw new RangeError("Expected a positive compiler count")
-  const pending = packages.entries()
-  let failure
-  const worker = async () => {
-    while (!failure) {
-      const next = pending.next()
-      if (next.done) return
-      const [index, member] = next.value
-      try {
-        await emit(member)
-      } catch (error) {
-        // Report the first failing package in workspace order, independent of timing.
-        if (!failure || index < failure.index) failure = { index, error }
-      }
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(slots, packages.length) }, worker))
-  if (failure) throw failure.error
+export const compileDeclarations = async (packages, emit, slots) => {
+  await mapReleasePackages(packages, emit, slots)
 }
 
 /** Compile release declarations and their private adapter types without shared outputs. */

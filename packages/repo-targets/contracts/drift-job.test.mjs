@@ -391,6 +391,10 @@ test('CLI combines declaration build and baseline update from current source', a
       include: ['src/**/*.ts'],
     }))
     await write(root, 'packages/example/src/index.ts', 'export function value(input: string): string { return input }\n')
+    await cp(
+      join(repositoryRoot, '.smithers/flows/release/release-process.mjs'),
+      join(root, '.smithers/flows/release/release-process.mjs')
+    )
     await cp(join(repositoryRoot, '.smithers/flows/release/check-api-baseline.mjs'), cli)
     await cp(
       join(repositoryRoot, '.smithers/flows/release/set-release-version.mjs'),

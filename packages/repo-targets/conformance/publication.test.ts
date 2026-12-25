@@ -231,9 +231,26 @@ describe("publication conformance", () => {
     assert.ok(packScript.includes("\"pack\""))
     assert.ok(smokeScript.includes("\"pnpm\","))
     assert.ok(smokeScript.includes("\"add\""))
-    assert.ok(smokeScript.includes("for (const entry of packManifest)"))
-    assert.ok(smokeScript.includes("await import(${JSON.stringify(entry.name)})"))
-    assert.ok(smokeScript.includes("require(${JSON.stringify(entry.name)})"))
+    assert.ok(smokeScript.includes("probePackageImports(packManifest, smokeRoot, runQuietly)"))
+    // Check the actual Node commands for every package independent of scheduling.
+    const { probePackageImports } = await import(
+      pathToFileURL(join(packagesDir, "..", ".smithers", "flows", "release", "release-process.mjs")).href
+    )
+    const entries = [{ name: "smthrs" }, { name: "@smthrs/cli" }, { name: "smithers-ci" }]
+    const probes = await probePackageImports(
+      entries,
+      "consumer",
+      (command: string, args: ReadonlyArray<string>, cwd: string) => ({ command, args, cwd })
+    )
+    assert.deepEqual(probes, entries.map((entry) => ({
+      entry,
+      esm: {
+        command: process.execPath,
+        args: ["--input-type=module", "--eval", `await import(${JSON.stringify(entry.name)})`],
+        cwd: "consumer"
+      },
+      cjs: { command: process.execPath, args: ["--eval", `require(${JSON.stringify(entry.name)})`], cwd: "consumer" }
+    })))
     // Validation after publish cannot protect the release that was just
     // exposed. The smoke check and publication live in the same gated job.
     assert.doesNotMatch(release, /^\s+smoke:\s*$/m)

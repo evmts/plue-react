@@ -94,6 +94,8 @@ time node .smithers/flows/release/release-consumers.mjs "${PACK_DIR:?Set PACK_DI
 
 npm and pnpm run side by side against one local registry. Each manager installs one project at a time in a fresh directory. Their output can interleave. Both finish before the Bun profiles run, and the receipt preserves manager order. Compare the individual `consumer ok` lines and final `consumerMatrix` counts as well as elapsed time. This command runs only the consumer matrix. It neither publishes packages nor replaces the full release checks.
 
+The full smoke run also logs elapsed milliseconds for `isolated imports` and `installed CLI MCP handshake`. Use the end event for each phase when comparing wall time. Individual probes can overlap. Each package still runs in two fresh Node processes, first ESM and then CommonJS. Up to four packages load at once, limited by available CPUs and memory. Check the package summaries in manifest order and verify both manager handshakes before accepting the receipt.
+
 ### Prereleases
 
 A suffixed version such as `1.0.0-rc.1` is a prerelease. It publishes under the npm `next` dist-tag only. The publish job runs two parallel lanes.
