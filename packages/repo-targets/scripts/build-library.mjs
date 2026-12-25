@@ -278,7 +278,7 @@ export const emptyDirectory = (directory) => {
 
 export const buildLibrary = async (
   packageRoot,
-  { esmOnly = [], declarationTimeoutMs = 90_000, commonJsPlatform = "neutral" } = {}
+  { esmOnly = [], declarationTimeoutMs = 90_000, commonJsPlatform = "neutral", beforeAdapterRelocation } = {}
 ) => {
   const require = createRequire(join(packageRoot, "package.json"))
   const { build } = require("esbuild")
@@ -322,5 +322,6 @@ export const buildLibrary = async (
     if (rewritten !== text) writeFileSync(file, rewritten)
   }
   copyCommonJsDeclarations(packageRoot)
+  await beforeAdapterRelocation?.()
   await buildPrivateEffectAdapters(packageRoot)
 }

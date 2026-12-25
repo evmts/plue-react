@@ -235,53 +235,56 @@ const overlay = (externals) => ({
 })
 
 /** Virtual CLI dispatcher entry for `dist/bundle/cli.js` with lazy command chunks. */
-export const bundleEntrySource = [
+const dispatcher = (entry) => [
   `export const runBundled = async (args, cwd, environment, entryPath) => {`,
   `  if (args[0] === "worktree" || args[0] === "sandbox") {`,
-  `    const { runWorkspaceCommand } = await import("./src/worktree/Command.vibe")`,
+  `    const { runWorkspaceCommand } = await import("${entry("worktree/Command.vibe")}")`,
   `    return await runWorkspaceCommand(args, cwd, environment)`,
   `  }`,
   `  if (args[0] === "github") {`,
-  `    const { github } = await import("./src/live/GitHub.vibe")`,
+  `    const { github } = await import("${entry("live/GitHub.vibe")}")`,
   `    return await github(args.slice(1), environment)`,
   `  }`,
   `  if (args[0] === "compare") {`,
-  `    const { compare } = await import("./src/live/Compare.vibe")`,
+  `    const { compare } = await import("${entry("live/Compare.vibe")}")`,
   `    return await compare(args.slice(1))`,
   `  }`,
   `  if (args[0] === "reproduce") {`,
-  `    const { reproduce } = await import("./src/live/Check.vibe")`,
+  `    const { reproduce } = await import("${entry("live/Check.vibe")}")`,
   `    return await reproduce(args.slice(1), cwd, environment)`,
   `  }`,
   `  if (args[0] === "setup") {`,
-  `    const { setup } = await import("./src/live/Setup.vibe")`,
+  `    const { setup } = await import("${entry("live/Setup.vibe")}")`,
   `    return await setup(args.slice(1), cwd, environment)`,
   `  }`,
   `  if (args[0] === "check") {`,
-  `    const { check } = await import("./src/live/Check.vibe")`,
+  `    const { check } = await import("${entry("live/Check.vibe")}")`,
   `    return await check(args.slice(1), cwd, environment)`,
   `  }`,
   `  if (args[0] === "predict") {`,
-  `    const { predict } = await import("./src/predictive/Cli.vibe")`,
+  `    const { predict } = await import("${entry("predictive/Cli.vibe")}")`,
   `    return await predict(args.slice(1), cwd, environment)`,
   `  }`,
   `  if (args[0] === "mcp") {`,
-  `    const { serve } = await import("./src/mcp/Server.vibe")`,
+  `    const { serve } = await import("${entry("mcp/Server.vibe")}")`,
   `    return await serve(args.slice(1), cwd, entryPath, {`,
   `      state: environment.XDG_STATE_HOME,`,
   `      strict: environment.SMITHERS_CI_REQUIRE_JAIL === "1"`,
   `    })`,
   `  }`,
   `  const [{ main }, { listenTo }] = await Promise.all([`,
-  `    import("./src/cli/main.vibe"),`,
-  `    import("./src/cli/Signals.ts")`,
+  `    import("${entry("cli/main.vibe")}"),`,
+  `    import("${entry("cli/Signals.ts")}")`,
   `  ])`,
   `  return await main(args, cwd, environment, listenTo(process))`,
   `}`,
   ""
 ].join("\n")
 
-const entryModule = () => ({
+export const bundleEntrySource = dispatcher((file) => `./src/${file}`)
+export const bundleEntryEsm = dispatcher((file) => `./dist/esm/${file.replace(/\.(?:ts|vibe)$/, ".js")}`)
+
+const entryModule = (contents) => ({
   name: "ci-bundle-entry",
   setup(context) {
     context.onResolve({ filter: /^ci-bundle:/ }, ({ path }) => ({
@@ -291,7 +294,7 @@ const entryModule = () => ({
     context.onLoad({ filter: /^entry$/, namespace: "ci-bundle" }, () => ({
       resolveDir: packageRoot,
       loader: "js",
-      contents: bundleEntrySource
+      contents
     }))
   }
 })
@@ -365,7 +368,7 @@ export const nodeResolution = { mainFields: ["main"], conditions: ["module-sync"
 /** Warnings that mean an inlined module will look for a file the bundle does not hold. */
 const fatalWarnings = new Set(["require-resolve-not-external", "unsupported-require-call"])
 
-export const buildBundle = async ({ logLevel = "warning", outdir = resolve(packageRoot, "dist/bundle") } = {}) => {
+const prepareBundle = async (entry, { logLevel = "warning", outdir = resolve(packageRoot, "dist/bundle") } = {}) => {
   const result = await build({
     entryPoints: { cli: "ci-bundle:entry" },
     outdir,
@@ -382,9 +385,13 @@ export const buildBundle = async ({ logLevel = "warning", outdir = resolve(packa
     write: false,
     logLevel,
     logOverride: Object.fromEntries([...fatalWarnings].map((id) => [id, "error"])),
-    plugins: [entryModule(), locating(vibelang({ root: packageRoot })), overlay(new Set(externalPackages))]
+    plugins: [entryModule(entry), locating(vibelang({ root: packageRoot })), overlay(new Set(externalPackages))]
   })
   if (result.errors.length > 0) throw new Error("The smithers-ci CLI bundle failed to build")
+  return { result, outdir }
+}
+
+const writeBundle = ({ result, outdir }) => {
   const chains = dependencyChains(result.metafile, packageRoot)
   const chainOf = (key) => {
     const chain = chains.get(key)
@@ -416,9 +423,24 @@ const isDirectExecution = () => {
   }
 }
 
-if (isDirectExecution()) {
-  // The program finds its own install through `import.meta.url`, in CommonJS too.
-  await buildLibrary(packageRoot, { commonJsPlatform: "node" })
-  // The bundled Node CLI entry a published installation runs (`dist/esm` stays intact).
-  await buildBundle()
+// A standalone bundle request always starts from source. A checkout may have stale dist files.
+export const buildBundle = async (options) => writeBundle(await prepareBundle(bundleEntrySource, options))
+
+/**
+ * Reuse the library compiler's output for local modules. Bundle before the
+ * library rewrites adapter imports to dist/vendor, or workspace dependencies
+ * and the CLI would inline separate copies. Write the chunks afterwards so
+ * the library's relocation pass never scans or edits them.
+ */
+export const buildDistribution = async (options) => {
+  let bundle
+  await buildLibrary(packageRoot, {
+    commonJsPlatform: "node",
+    beforeAdapterRelocation: async () => {
+      bundle = await prepareBundle(bundleEntryEsm, options)
+    }
+  })
+  return writeBundle(bundle)
 }
+
+if (isDirectExecution()) await buildDistribution()

@@ -44,6 +44,8 @@ export declare const buildLibrary: (
     readonly esmOnly?: ReadonlyArray<string>
     readonly declarationTimeoutMs?: number
     readonly commonJsPlatform?: "neutral" | "node"
+    /** Read the fresh module trees before private adapter imports are rewritten. Keep extra outputs outside dist until the build completes. */
+    readonly beforeAdapterRelocation?: () => Promise<void>
   }
 ) => Promise<void>
 export const emptyDirectory: (directory: string) => void

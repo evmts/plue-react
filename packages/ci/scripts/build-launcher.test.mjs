@@ -8,6 +8,7 @@ import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import {
+  bundleEntryEsm,
   bundleEntrySource,
   dependencyChains,
   externalPackages,
@@ -117,6 +118,16 @@ describe("scripts/build.mjs bundle helpers", () => {
     assert.deepEqual(chains.get("smithers-ci"), [])
     assert.deepEqual(chains.get("pkg-a@1.0.0"), ["pkg-a"])
     assert.deepEqual(chains.get("pkg-b@2.0.0"), ["pkg-a", "pkg-b"])
+  })
+
+  it("routes every lazy command to its emitted JavaScript without changing dispatch", () => {
+    const imports = [...bundleEntryEsm.matchAll(/import\("([^"]+)"\)/g)].map((match) => match[1])
+    assert.equal(imports.length, 10)
+    for (const path of imports) assert.match(path, /^\.\/dist\/esm\/[\w/]+\.js$/)
+    assert.equal(
+      bundleEntryEsm,
+      bundleEntrySource.replaceAll("./src/", "./dist/esm/").replace(/\.(?:vibe|ts)"/g, '.js"')
+    )
   })
 
   it("splits optional heavy commands into dynamic imports in the bundle entry", () => {

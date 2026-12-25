@@ -323,7 +323,14 @@ const vibePackage = (root: string, name: string) => {
 it("builds a VibeLang package's ESM, declarations, maps and CommonJS with vibelang", async () => {
   const root = vibePackage(scratch(), "vibe-fixture")
   expect(packageCompiler(root).name).toBe("vibelang")
-  await buildLibrary(root)
+  write(join(root, "dist/esm/index.js"), "stale")
+  const observed: Array<string> = []
+  await buildLibrary(root, {
+    beforeAdapterRelocation: async () => {
+      observed.push(read(join(root, "dist/esm/index.js")))
+    }
+  })
+  expect(observed).toEqual([read(join(root, "dist/esm/index.js"))])
   for (const file of ["Lookup.js", "Lookup.js.map", "Lookup.d.ts", "Lookup.d.ts.map", "index.js", "index.d.ts"]) {
     expect(existsSync(join(root, "dist/esm", file)), `dist/esm/${file}`).toBe(true)
     expect(existsSync(join(root, "dist/cjs", file)), `dist/cjs/${file}`).toBe(true)
