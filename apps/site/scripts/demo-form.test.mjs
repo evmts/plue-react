@@ -5,6 +5,7 @@ import { setImmediate } from "node:timers/promises"
 import { runInNewContext } from "node:vm"
 
 const page = readFileSync(new URL("../src/pages/demo/index.astro", import.meta.url), "utf8")
+const read = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8")
 const script = page.match(/<script define:vars=\{\{ endpoint \}\}>([\s\S]*?)<\/script>/)[1]
 
 let submissions = 0
@@ -19,7 +20,7 @@ function mount(t, fetch, timeoutName = "TimeoutError") {
   const status = { textContent: "", classList: { add: (name) => classes.add(name), remove: (name) => classes.delete(name) } }
   const label = { textContent: "Continue" }
   const button = { disabled: false, querySelector: () => label }
-  const thanks = { hidden: true }
+  const thanks = { hidden: true, focused: 0, focus() { assert.equal(this.hidden, false); this.focused++ } }
   const listeners = new Map()
   const form = {
     hidden: false,
@@ -94,6 +95,7 @@ test("successful submission sends trimmed values and restores controls", async (
   assert.match(submissionId, /^[A-Za-z0-9_-]{16,128}$/)
   assert.equal(ui.form.hidden, true)
   assert.equal(ui.thanks.hidden, false)
+  assert.equal(ui.thanks.focused, 1, "focus follows the form to its confirmation")
   assert.equal(ui.button.disabled, false)
   assert.equal(ui.label.textContent, "Continue")
 })
@@ -187,4 +189,43 @@ test("the pitch beside the form explains the call and what to bring", () => {
   assert.match(pitch, /one candidate flow or one repository with slow CI/)
   assert.match(pitch, /5-day measured CI replay or a flow pilot/)
   assert.match(pitch, /Bring a repo link or flow config/)
+})
+
+test("each required mark shares its label's line", () => {
+  assert.equal((page.match(/<em>\*<\/em>/g) ?? []).length, 4)
+  assert.equal((page.match(/<span>[^<]+ <em>\*<\/em><\/span>/g) ?? []).length, 4)
+})
+
+test("the workspace copy keeps the space before PACKAGE.ts", () => {
+  assert.match(page, /cache settings\.\{" "\}\s*<code>PACKAGE\.ts/)
+})
+
+test("the code stage does not inherit its section's centered text", () => {
+  assert.match(page, /\.play \{[^}]*text-align: center/)
+  assert.match(read("components/HeroStage.astro"), /\.stage \{[^}]*text-align: start/)
+})
+
+test("form errors and field edges stay legible in both schemes", () => {
+  assert.match(page, /\.status\.error \{ color: var\(--danger\)/)
+  assert.match(page, /border: 1px solid var\(--control-border\)/)
+  const css = read("styles/site.css")
+  assert.match(css, /--control-border: var\(--text-faint\)/)
+  const luminance = (hex) => {
+    const [r, g, b] = hex.match(/\w\w/g).map((part) => {
+      const value = parseInt(part, 16) / 255
+      return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const contrast = (a, b) => {
+    const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y)
+    return (high + 0.05) / (low + 0.05)
+  }
+  for (const [scheme, block] of Object.entries({ light: css.split("@media")[0], dark: css.split("@media")[1] })) {
+    const token = (name) => block.match(new RegExp(`--${name}: (#\\w{6})`))[1]
+    assert.ok(contrast(token("danger"), token("surface")) >= 4.5, `${scheme} error text`)
+    for (const surface of ["bg", "surface"]) {
+      assert.ok(contrast(token("text-faint"), token(surface)) >= 3, `${scheme} field edge on ${surface}`)
+    }
+  }
 })

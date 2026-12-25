@@ -44,7 +44,7 @@ function trace(h: H, run: Run, now = 0, chosen = "", disconnected: ReadonlyArray
   return h.div([h.Class("vl-trace")], [
     h.div([h.Class("vl-trace-steps")], [steps(h, run, true)]),
     h.div([h.Class("vl-term")], [
-      h.div([h.Class("vl-term-bar")], [title(run.flow), duration(run, now, disconnected)]),
+      h.div([h.Class("vl-term-bar")], [h.span([], [title(run.flow)]), h.span([], [duration(run, now, disconnected)])]),
       h.pre([h.Class("vl-term-body"), h.AriaLabel("Logs")], [step === undefined ? "" : `${title(step.name)} · ${step.state}`]),
       ...(run.result === "" ? [] : [h.div([h.Class("vl-term-bar"), h.AriaLabel("Result")], [resultText(run.result, run.flow)])]),
     ]),

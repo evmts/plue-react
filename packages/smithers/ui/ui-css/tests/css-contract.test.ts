@@ -145,6 +145,20 @@ describe("css contract", () => {
     }
   });
 
+  test("mounted links, rows and disclosures draw a solid focus outline, not the faint halo alone", () => {
+    for (const selector of [
+      "button.sui-agent-status", "button.sui-toast-open", "button.sui-notification-row", ".sui-json-value-summary",
+      ".sui-flow-form-check", ".sui-issues-filter", ".sui-issues-list", ".sui-issues-link", ".sui-issues-meta-link",
+      ".sui-link-tabs > a", ".sui-item-aside-link", ".sui-item-conv-external", ".sui-run-list-flow a",
+      ".sui-run-list-toggle a", ".sui-run-details-step > summary", ".sui-span-tree-row", "button.sui-waterfall-track",
+      ".sui-segmented-item", ".sui-snippet-copy", ".sui-vault-outline-item", ".sui-flow-draft-file-path",
+      ".sui-profile-tab", ".sui-msg-scroller-button",
+    ]) {
+      const rule = smithersUiCss.split(`\n${selector}:focus-visible {`)[1]?.split("}")[0] ?? "";
+      expect(rule, selector).toContain(`outline:2px solid ${tokens.ringBorder}`);
+    }
+  });
+
   test("sandbox identity typography follows the host mono font", () => {
     const rule = sandboxCss.match(/\.sui-sandbox-workspace, \.sui-sandbox-repository \{([^}]+)\}/)![1]!;
     expect(rule).toContain(`font-family:${tokens.fontMono}`);

@@ -16,7 +16,8 @@ html, body { margin: 0; min-height: 100%; }
 body { background: var(--bg); color: var(--text); font-family: var(--font-sans, system-ui, sans-serif); -webkit-font-smoothing: antialiased; }
 button { font: inherit; }
 
-.vl-app { min-height: 100dvh; display: flex; flex-direction: column; }
+/* Fixed surfaces start below the top bar: one height for all of them, raised where the bar wraps to two rows. */
+.vl-app { --vl-header-height: 60px; min-height: 100dvh; display: flex; flex-direction: column; }
 
 /* ── top bar ─────────────────────────────────────────────────────────────────── */
 /* Above maximized panes (45), which start below it, so its menus open over them; below the palette (50). */
@@ -34,7 +35,10 @@ button { font: inherit; }
 .vl-icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .vl-link { padding: 0; border: 0; background: none; color: var(--brand); font-size: 14px; text-decoration: none; cursor: pointer; }
 .vl-link:hover { text-decoration: underline; }
-.vl-mode { text-decoration: none; cursor: pointer; white-space: nowrap; }
+:is(.vl-link, .vl-mode, .vl-people-toggle, .vl-wiki-crumb button, .vl-wiki-edit, .ix-tree a, .ix-mini > a):focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+/* The scrolling page list clips anything drawn outside a link. */
+.vl-wiki-page-link:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.vl-mode { display: inline-flex; align-items: center; min-height: 24px; text-decoration: none; cursor: pointer; white-space: nowrap; }
 .vl-mode::after { content: "⇄"; margin-left: 4px; opacity: .7; }
 .vl-mode[data-mode="live"] { color: var(--muted-foreground, inherit); background: transparent; border-color: var(--border); }
 .vl-mode:hover, .vl-mode:focus-visible { border-color: var(--brand); color: var(--brand); }
@@ -53,17 +57,18 @@ button { font: inherit; }
 .vl-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 32px; }
 .vl-primary { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border: 1px solid var(--brand); border-radius: var(--r-2, 10px); background: var(--brand); color: var(--inverse-text, #fff); font-size: 15px; font-weight: 650; cursor: pointer; transition: filter .15s ease, box-shadow .15s ease; }
 .vl-primary:hover { filter: brightness(1.12); }
+.vl-primary:active { filter: brightness(.92); }
 .vl-primary:focus-visible { outline: 0; box-shadow: 0 0 0 3px var(--ring, var(--brand)); }
 /* The secondary actions: Ask the agent and Contribute. */
 .vl-ask { text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 1px solid var(--brand-border, var(--brand)); border-radius: var(--r-2, 10px); background: var(--brand-soft, transparent); color: var(--brand); font-size: 15px; font-weight: 650; cursor: pointer; transition: background .15s ease, box-shadow .15s ease; }
 .vl-ask:hover { background: var(--brand-soft-strong, var(--hover)); }
 .vl-ask:focus-visible { outline: 0; box-shadow: 0 0 0 3px var(--ring, var(--brand)); }
-.vl-install { display: inline-block; margin: 24px 0 0; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--r-2, 10px); background: var(--code-bg, var(--surface-2)); color: var(--code-text, var(--text)); font-family: var(--font-mono, ui-monospace, monospace); font-size: 14px; }
+.vl-install { display: inline-block; max-width: 100%; margin: 24px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--r-2, 10px); background: var(--code-bg, var(--surface-2)); color: var(--code-text, var(--text)); font-family: var(--font-mono, ui-monospace, monospace); font-size: 14px; }
 .vl-install::before { content: "$ "; color: var(--text-faint, var(--text-muted)); }
 .vl-media { margin: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 14px; background: #0e0e11; box-shadow: var(--shadow-3, 0 24px 60px rgb(0 0 0 / .25)); }
 .vl-media video { display: block; width: 100%; height: auto; }
 @media (max-width: 900px) {
-  .vl-splash { grid-template-columns: 1fr; gap: 36px; padding: 24px 16px 64px; }
+  .vl-splash { grid-template-columns: minmax(0, 1fr); gap: 36px; padding: 24px 16px 64px; }
   .vl-minimize { top: 4px; right: 16px; }
 }
 @media (max-width: 600px) {
@@ -94,6 +99,8 @@ button { font: inherit; }
 .vl-dots { display: inline-block; width: 28px; height: 10px; background: radial-gradient(circle, var(--text-muted) 2px, transparent 2.5px) 0 50% / 9px 10px repeat-x; animation: vl-dots 1s steps(3) infinite; }
 @keyframes vl-dots { from { width: 0; } to { width: 28px; } }
 .vl-send { border: 0; background: var(--brand); color: var(--inverse-text, #fff); cursor: pointer; }
+.vl-send:not(:disabled):hover { filter: brightness(1.12); }
+.vl-send:not(:disabled):active { filter: brightness(.92); }
 .vl-send:disabled { opacity: .35; cursor: default; }
 
 /* ── ⌘K ──────────────────────────────────────────────────────────────────────── */
@@ -136,7 +143,7 @@ html { overflow-anchor: none; }
 .vl-docs-toggle:hover { color: var(--text); border-color: var(--border-strong, var(--brand)); }
 .vl-docs-toggle:focus-visible { outline: 0; box-shadow: 0 0 0 3px var(--ring, var(--brand)); }
 .vl-docs-frame { display: block; width: 100%; height: min(56vh, 540px); border: 0; background: var(--bg); }
-.vl-docs[data-maximized="true"] { position: fixed; inset: 60px 0 0; z-index: 45; border-radius: 0; border-width: 1px 0 0; }
+.vl-docs[data-maximized="true"] { position: fixed; inset: var(--vl-header-height) 0 0; z-index: 45; border-radius: 0; border-width: 1px 0 0; }
 .vl-docs[data-maximized="true"] .vl-docs-frame { flex: 1; height: auto; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -168,8 +175,6 @@ html { overflow-anchor: none; }
 .vl-sb { display: grid; grid-template-columns: 10px minmax(0,1fr) auto; align-items: center; gap: 10px; }
 .vl-sb-name { min-width: 0; color: var(--text); font-family: var(--font-mono); font-size: 12px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vl-sb-meta { color: var(--text-muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.vl-dot { width: 8px; height: 8px; border-radius: var(--r-full); background: var(--text-muted); }
-.vl-dot-run { background: var(--brand); animation: vl-pulse 1.2s ease-in-out infinite; }
 .vl-term { border-top: 1px solid var(--border); background: var(--code-bg); min-width: 0; }
 .vl-term-body { margin: 0; padding: 12px 14px; color: var(--code-text); font-family: var(--font-mono); font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 150px; max-height: min(50vh, 480px); overflow-y: auto; }
 .vl-docs[data-maximized="true"] .vl-term { flex: 1; display: flex; flex-direction: column; }
@@ -190,8 +195,9 @@ html { overflow-anchor: none; }
 .vl-term-prompt { display: flex; gap: 8px; padding: 0 14px 14px; font-family: var(--font-mono); font-size: 12px; }
 .vl-term-input { min-width: 0; flex: 1; border: 0; border-radius: var(--r-1); background: transparent; color: var(--code-text); font: inherit; }
 .vl-term-input:focus-visible, .vl-term-body:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+/* The title's glyph sits on the text's middle, a word space away; the title still ends in an ellipsis. */
+.vl-sandboxes .vl-docs-page .vl-icon { margin-right: 8px; vertical-align: -3px; }
 .vl-sandboxes .sui-table-container { margin: 12px; width: auto; }
-@media (prefers-reduced-motion: reduce) { .vl-dot-run, .vl-ind { animation: none; } }
 
 /* Brick 2: the roles designer's account, badges and People pane. Native select popups escape pane clipping. */
 .vl-identity-tools { display:flex; align-items:center; gap:4px; flex:none; }
@@ -206,6 +212,7 @@ html { overflow-anchor: none; }
 .vl-people-bar { display:flex; align-items:center; gap:8px; padding:6px 8px 6px 16px; border-bottom:1px solid var(--border); color:var(--text-muted); font-size:13px; }
 .vl-people-bar strong { color:var(--text); font-weight:650; flex:1; }
 .vl-people-toggle { display:inline-grid; place-items:center; width:30px; height:30px; padding:0; border:1px solid var(--border); border-radius:var(--r-1); background:transparent; color:var(--text-muted); cursor:pointer; }
+.vl-people-toggle:hover { color:var(--text); border-color:var(--border-strong); }
 .vl-people-list { display:grid; overflow:auto; border-radius:0 0 var(--r-bubble) var(--r-bubble); }
 .vl-person { display:flex; align-items:center; gap:10px; padding:8px 16px; border-bottom:1px solid var(--border); }
 .vl-person:last-child { border-bottom:0; }
@@ -219,19 +226,21 @@ html { overflow-anchor: none; }
 .vl-role-dialog::backdrop { background:rgb(0 0 0 / .45); backdrop-filter:blur(2px); }
 .vl-role-dialog h2 { margin:0; } .vl-role-dialog p { margin:8px 0 16px; }
 .vl-role-dialog[data-state="closed"] { display:none; }
-@media (max-width:600px) {
-  .vl-nav-role, .vl-visit-as { display:none; }
+/* A tablet's single row has no room for the role twice: the select and the account menu both name it. */
+@media (max-width:960px) { .vl-nav-role, .vl-visit-as { display:none; } }
+@media (max-width:710px) {
   /* The identity tools wrap the nav to a second row in mock and live mode alike; surfaces start below both rows. */
   .vl-app:has(.vl-identity-tools) { --vl-header-height:92px; }
   .vl-top:has(.vl-identity-tools) { min-height:var(--vl-header-height); }
   .vl-nav:has(.vl-identity-tools) { max-width:calc(100vw - 64px); flex-wrap:wrap; justify-content:flex-end; row-gap:4px; }
+}
+@media (max-width:600px) {
   .vl-top .vl-logo img { height:20px; }
-  .vl-docs[data-maximized="true"], .vl-docs[data-driving="true"] { inset-block-start:var(--vl-header-height, 60px); }
-  .vl-esc { top:calc(var(--vl-header-height, 60px) + 4px); }
+  .vl-esc { top:calc(var(--vl-header-height) + 4px); }
   .vl-top { gap:8px; padding:12px; }
-  .vl-top:has(.vl-identity-tools) .vl-home .vl-logo { width:24px; overflow:hidden; }
+  .vl-top:has(.vl-identity-tools) .vl-home .vl-logo { width:20px; overflow:hidden; }
   .vl-visit .sui-select-trigger { min-width:0; max-width:116px; }
-  .vl-people[data-maximized="true"] { inset:calc(var(--vl-header-height, 60px) + 10px) 12px 130px; }
+  .vl-people[data-maximized="true"] { inset:calc(var(--vl-header-height) + 10px) 12px 130px; }
 }
 
 
@@ -288,7 +297,12 @@ html { overflow-anchor: none; }
   .d-bar { gap: 6px; }
 }
 
-.ix-surface { position: fixed; inset: var(--vl-header-height, 56px) 0 0; overflow: auto; z-index: 10; background: var(--bg); }
+.ix-surface { position: fixed; inset: var(--vl-header-height) 0 0; overflow: auto; z-index: 10; background: var(--bg); }
+/* No toast corner in this app: the header ends on the same edge as the page below it. */
+.ix-surface .sui-page-header-inner { padding-right: 24px; }
+@media (max-width: 720px) { .ix-surface .sui-page-header-inner { padding-right: 16px; } }
+/* Back links and tree rows are small text; give them a full pointer target (WCAG 2.5.8). */
+.ix-surface .sui-page-header-back a, .vl-wiki-crumb button, .vl-docs-page > .vl-link { display: inline-flex; align-items: center; min-height: 24px; }
 .ix-error { padding: 12px 14px; display: grid; gap: 10px; justify-items: start; }
 .ix-dialog:not([open]) { display: none; }
 /* Centered by inset and margin alone: the shared .sui-dialog-content translate would move it half its size off a phone. */
@@ -313,7 +327,7 @@ html { overflow-anchor: none; }
 /* Wiki pane from wiki/designs/wiki/index.html. */
 .vl-wiki { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-bubble); background: var(--surface); }
 .vl-wiki-bar { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 16px; border-bottom: 1px solid var(--border); color: var(--text-muted); font-size: 13px; }
-.vl-wiki-crumb { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; display: flex; align-items: baseline; gap: 6px; }
+.vl-wiki-crumb { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; display: flex; align-items: center; gap: 6px; }
 .vl-wiki-crumb b { color: var(--text); font-weight: 650; }
 .vl-wiki-crumb button { padding: 0; border: 0; background: none; color: var(--text-muted); font: inherit; cursor: pointer; }
 .vl-wiki-crumb button:hover { color: var(--text); text-decoration: underline; }
@@ -343,15 +357,14 @@ html { overflow-anchor: none; }
 .vl-wiki-edit-footer { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--border); }
 .vl-wiki[data-maximized="true"] .vl-wiki-edit-body { flex: 1; height: auto; }
 /* maximized over the chat, as the docs pane does */
-.vl-wiki[data-maximized="true"] { position: fixed; inset: 60px 0 0; z-index: 45; border-radius: 0; border-width: 1px 0 0; }
+.vl-wiki[data-maximized="true"] { position: fixed; inset: var(--vl-header-height) 0 0; z-index: 45; border-radius: 0; border-width: 1px 0 0; }
 .vl-wiki[data-maximized="true"] .vl-wiki-body { flex: 1; height: auto; }
 @media (max-width: 720px) {
   .vl-wiki-body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0,1fr); }
-  .vl-wiki-pages { grid-row: 1; display: flex; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--border); padding: 6px 8px; }
+  .vl-wiki-pages { grid-row: 1; display: flex; align-items: center; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--border); padding: 6px 8px; }
   .vl-wiki-find { width: 140px; margin: 0 6px 0 0; flex: 0 0 auto; }
   .vl-wiki-pages-head { display: none; }
   .vl-wiki-page-link { flex: 0 0 auto; }
-  .vl-wiki[data-maximized="true"] { inset: var(--vl-header-height, 56px) 0 0; }
 }
 
 .vl-nav button.vl-nav-link { border: 0; background: none; font: inherit; cursor: pointer; }
@@ -370,7 +383,8 @@ html { overflow-anchor: none; }
 .vl-wiki .sui-md pre code { padding: 0; font-size: inherit; }
 .vl-wiki .sui-skeleton { height: 20px; background: var(--surface-2); border-radius: 6px; }
 .vl-nav button.vl-nav-link { font-size: 14px; font-weight: 500; }
-@media (max-width: 720px) {
+@media (min-width: 601px) and (max-width: 960px) { .vl-top { padding-inline: 16px; } }
+@media (max-width: 960px) {
   .vl-top { gap: 8px; }
   .vl-nav { gap: 2px; }
   .vl-nav-link { padding-inline: 6px; }
@@ -382,15 +396,15 @@ html { overflow-anchor: none; }
 
 /* All landed feature links stay reachable on a phone: the links scroll, and the nav itself never clips, so the
    account menu below it stays clickable. */
-@media (max-width: 720px) {
+@media (max-width: 960px) {
   .vl-home { flex-shrink: 0; }
   .vl-nav { min-width: 0; }
   .vl-nav > * { flex-shrink: 0; }
   .vl-nav > .vl-nav-links { flex:1 1 auto; min-width:0; overflow-x:auto; scrollbar-width:none; }
   .vl-nav-links > * { flex-shrink:0; }
 }
-/* Wiki adds a fifth control: keep every landed header control visible at the design's phone width. */
-@media (max-width: 720px) {
+/* Wiki adds a fifth control: keep every landed header control visible at the design's phone width and on a tablet. */
+@media (max-width: 960px) {
   .vl-top .vl-nav .vl-nav-link { font-size: 13px; padding-inline: 4px; gap: 4px; }
 }
 
@@ -410,6 +424,9 @@ html { overflow-anchor: none; }
 .vl-dot-bad { background: var(--danger); }
 .vl-dot-run { background: var(--brand); animation: vl-pulse 1.2s ease-in-out infinite; }
 .vl-dot-warn { background: var(--warning); }
+@keyframes vl-pulse { 50% { opacity: .4; } }
+@keyframes vl-ind { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .vl-dot-run, .vl-ind { animation: none; } }
 .vl-run { display: grid; grid-template-columns: 10px minmax(0,1fr) auto; align-items: center; gap: 10px; }
 .vl-run-main { min-width: 0; display: grid; gap: 1px; }
 .vl-run-title { min-width: 0; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -445,6 +462,16 @@ html { overflow-anchor: none; }
 .vl-actions-pane .vl-docs-page { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .vl-actions-pane .vl-docs-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 .vl-actions-pane { min-width: 0; }
+/* On a narrow phone the run's controls take their own row, so its status is never cut. */
+@media (max-width: 600px) {
+  .vl-actions-pane .vl-docs-bar { flex-wrap: wrap; row-gap: 6px; }
+  .vl-actions-pane .vl-docs-actions { margin-left: auto; }
+}
+/* The shared list styles expect plain elements; these rows are buttons, so drop the browser's own button look. */
+.vl-actions-pane button.sui-plan-step-label { min-height: 24px; text-align: left; }
+.vl-actions-pane .sui-plan-step-elapsed { color: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.vl-chat button.sui-completion-option, .vl-palette button.sui-completion-option { width: 100%; border: 0; background: transparent; color: inherit; text-align: left; }
+.vl-chat button.sui-completion-option:is(:hover, [data-highlighted="true"], [aria-selected="true"]), .vl-palette button.sui-completion-option:is(:hover, [data-highlighted="true"], [aria-selected="true"]) { background: var(--brand-soft); }
 
 /* The specification keeps all four answers and their action in view on phones. */
 .ix-spec-reviews { width: 100%; }
@@ -475,7 +502,7 @@ html { overflow-anchor: none; }
 .vl-app[data-tour=on] .vl-esc{z-index:103}
 /* While the agent drives, Esc sits under the top bar on every width, so it never covers a nav control (the top bar
    fills its centre once the Mock switch, Visit as and Sign in are there). */
-.vl-app[data-tour=on] .vl-esc{top:calc(var(--vl-header-height, 60px) + 8px)}
+.vl-app[data-tour=on] .vl-esc{top:calc(var(--vl-header-height) + 8px)}
 .vl-app[data-tour=on] .vl-wiki[data-maximized=true],.vl-app[data-tour=on] .vl-sandboxes[data-maximized=true]{bottom:220px}
 .vl-app[data-tour=on] .ix-surface{max-height:calc(100dvh - 270px);overflow:auto}
 .vl-app[data-tour=on] .sui-chat-composer[data-docked="true"]{bottom:230px}

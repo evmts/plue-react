@@ -23,7 +23,7 @@ flowchart LR
 ## Progressive disclosure tiers
 
 - **Inline:** Chat and activity summary beside a compact pane preview.
-- **Side inspector:** Split grid showing chat and the active pane side by side.
+- **Side inspector:** Split grid showing chat and the active pane side by side; the pane takes the whole width while there is no chat or activity.
 - **Full pane:** Maximized pane outside chat for Plan Tree, BYOA MCP attach, workflow run inspection, state machine proofs, diff review, or repository hosting waitlist.
 
 Plan node sources with valid HTTP or HTTPS URLs open in a new tab. File paths and other source references stay readable as text. Artifact links use the viewer’s existing access.

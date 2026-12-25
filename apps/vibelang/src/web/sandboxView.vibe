@@ -8,8 +8,11 @@ import { hasMinutes } from "./viewLabelDecision.vibe"
 import { accountOf, Message, type Message as AppMessage, type Model } from "./main.vibe"
 type H = HtmlBuilder<AppMessage>
 
-function icon(h: H, max = false): Html {
-  return h.svg([h.Class("vl-icon"), h.ViewBox("0 0 24 24"), h.AriaHidden(true)], [h.path([h.D(max ? "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" : "M4 5l6 6-6 6M12 19h8")], [])])
+const TERMINAL = "M4 5l6 6-6 6M12 19h8"
+const MAXIMIZE = "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"
+const MINIMIZE = "M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"
+function icon(h: H, d: string): Html {
+  return h.svg([h.Class("vl-icon"), h.ViewBox("0 0 24 24"), h.AriaHidden(true)], [h.path([h.D(d)], [])])
 }
 function minutes(model: Model, h: H, suffix = ""): Html {
   const left = model.sandbox?.remaining ?? 0
@@ -20,18 +23,18 @@ export function sandboxPane(model: Model, h: H): Html {
   const account = accountOf(model)
   const c = sandboxControls(snapshot !== undefined, snapshot?.status ?? "", snapshot?.id ?? "", snapshot?.role ?? "viewer", !!model.sandboxBusy, account.pending)
   const pane = sandboxPaneView(model.sandboxPane, c.running, model.sandboxBusy, mayStart(c.actor), snapshot?.role ?? "", model.sandboxOperation, snapshot?.remaining === 0)
-  if (!pane.open) return h.button([h.Class("vl-pane"), h.Type("button"), h.AriaLabel("Sandboxes"), h.OnClick(Message.ClickedSandboxes())], [icon(h), h.span([h.Class("vl-pane-text")], ["Sandboxes"]), ...(snapshot ? [minutes(model, h)] : []), icon(h, true)])
+  if (!pane.open) return h.button([h.Class("vl-pane"), h.Type("button"), h.AriaLabel("Sandboxes"), h.OnClick(Message.ClickedSandboxes())], [icon(h, TERMINAL), h.span([h.Class("vl-pane-text")], ["Sandboxes"]), ...(snapshot ? [minutes(model, h)] : []), icon(h, MAXIMIZE)])
   const remaining = snapshot?.remaining ?? 0
   const allowance = snapshot?.allowance ?? 0
   const max = model.sandboxPane === "max"
   const button = (label: string, message: AppMessage, extra = "", disabled = false) => h.button([h.Type("button"), h.Class(`sui-button sui-button-sm ${extra}`), h.Disabled(disabled), h.OnClick(message)], [label])
   return h.section([h.Class("vl-docs vl-sandboxes"), h.AriaLabel("Sandboxes"), h.DataAttribute("maximized", String(max))], [
     h.div([h.Class("vl-docs-bar")], [
-      h.span([h.Class("vl-docs-page")], [icon(h), c.title]),
+      h.span([h.Class("vl-docs-page")], [icon(h, TERMINAL), c.title]),
       h.div([h.Class("vl-sb-controls")], [
         minutes(model, h, c.suffix),
         ...(c.stop ? [button("Stop", Message.StoppedSandbox(), "sui-button-destructive", pane.stopDisabled)] : []),
-        h.button([h.Type("button"), h.Class("vl-docs-toggle"), h.AriaLabel(max ? "Minimize Sandboxes" : "Maximize Sandboxes"), h.OnClick(Message.MaximizedSandboxes())], [icon(h, true)]),
+        h.button([h.Type("button"), h.Class("vl-docs-toggle"), h.AriaLabel(max ? "Minimize Sandboxes" : "Maximize Sandboxes"), h.OnClick(Message.MaximizedSandboxes())], [icon(h, max ? MINIMIZE : MAXIMIZE)]),
       ]),
     ]),
     ...(pane.gate !== "ok" ? [h.div([h.Class("sui-empty")], [h.div([h.Class("sui-empty-title")], [pane.gate === "sign-in" ? "Sign in to start a sandbox" : "Contributor required"]), ...(pane.gate === "sign-in" ? [h.button([h.Class("sui-button sui-empty-action"), h.Type("button"), h.Disabled(account.pending), h.OnClick(Message.ClickedSignIn())], [c.signIn])] : [])])] : [

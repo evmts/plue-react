@@ -27,20 +27,20 @@ const endpoint = "https://bug.smithers.sh/api/demo-requests"
       <form class="card" id="demo-form" action={endpoint} method="post" novalidate>
         <div class="row">
           <label>
-            First name <em>*</em>
+            <span>First name <em>*</em></span>
             <input name="firstName" type="text" placeholder="Jane" required autocomplete="given-name" />
           </label>
           <label>
-            Last name <em>*</em>
+            <span>Last name <em>*</em></span>
             <input name="lastName" type="text" placeholder="Smith" required autocomplete="family-name" />
           </label>
         </div>
         <label>
-          Work email <em>*</em>
+          <span>Work email <em>*</em></span>
           <input name="workEmail" type="email" placeholder="jane@company.com" required autocomplete="email" />
         </label>
         <label>
-          Message <em>*</em>
+          <span>Message <em>*</em></span>
           <textarea name="message" rows="5" placeholder="Tell us how we can help..." required></textarea>
         </label>
         <button class="btn primary" type="submit">
@@ -50,7 +50,7 @@ const endpoint = "https://bug.smithers.sh/api/demo-requests"
         <p class="status" data-status role="status" aria-live="polite"></p>
       </form>
 
-      <div class="thanks" data-thanks hidden>
+      <div class="thanks" data-thanks tabindex="-1" hidden>
         <h2>Thanks. We'll be in touch.</h2>
         <p>Your request is in. We read every one and usually reply within a day.</p>
       </div>
@@ -59,7 +59,7 @@ const endpoint = "https://bug.smithers.sh/api/demo-requests"
     <section class="play">
       <h2>Explore a Smithers 1.0 workspace</h2>
       <p>
-        A root{" "}<code>WORKSPACE.ts</code> declares shared tooling and cache settings.
+        A root{" "}<code>WORKSPACE.ts</code> declares shared tooling and cache settings.{" "}
         <code>PACKAGE.ts</code> declares test targets. Open <code>flow.ts</code> to see a
         versioned action inside a durable flow.
       </p>
@@ -72,7 +72,7 @@ const endpoint = "https://bug.smithers.sh/api/demo-requests"
   .demo { padding: 3.5rem 0 4rem; }
   .grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 3.5rem; align-items: start; }
 
-  .pitch h1 { font-size: clamp(1.9rem, 3.4vw, 2.7rem); letter-spacing: -0.02em; margin: 0 0 1.2rem; }
+  .pitch h1 { font-size: clamp(1.9rem, 3.4vw, 2.7rem); letter-spacing: -0.02em; margin: 0 0 1.2rem; line-height: 1.15; text-wrap: balance; }
   .pitch p, .pitch ol { color: var(--text-muted); line-height: 1.65; margin: 0 0 1.1rem; max-width: 34rem; }
   .pitch li + li { margin-top: 0.4rem; }
   .play code { font-family: var(--font-mono); font-size: 0.88em; color: var(--brand); }
@@ -88,17 +88,21 @@ const endpoint = "https://bug.smithers.sh/api/demo-requests"
   label em { color: var(--brand); font-style: normal; }
   input, textarea {
     font: inherit; font-weight: 400; color: var(--text);
-    background: var(--bg); border: 1px solid var(--border-strong); border-radius: 10px;
+    background: var(--bg); border: 1px solid var(--control-border); border-radius: 10px;
     padding: 0.65rem 0.8rem; width: 100%; box-sizing: border-box;
     transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease);
   }
   input::placeholder, textarea::placeholder { color: var(--text-faint); }
-  input:focus, textarea:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 22%, transparent); }
+  input:user-invalid, textarea:user-invalid { border-color: var(--danger); }
+  /* The transparent outline becomes the ring in forced-colors mode. */
+  input:focus, textarea:focus { outline: 2px solid transparent; border-color: var(--brand); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 22%, transparent); }
   textarea { resize: vertical; min-height: 6rem; }
   .card .btn { justify-content: center; cursor: pointer; font: inherit; font-weight: 600; }
   .card .btn[disabled] { opacity: 0.6; cursor: progress; transform: none; box-shadow: none; }
   .status { margin: 0; font-size: 0.85rem; min-height: 1.2em; }
-  .status.error { color: #e06c75; }
+  /* An empty live region stays mounted but gives back the flex gap above it. */
+  .status:empty { min-height: 0; margin-top: -1.1rem; }
+  .status.error { color: var(--danger); }
 
   .thanks { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 2.2rem 1.8rem; box-shadow: var(--shadow-2); }
   .thanks h2 { margin: 0 0 0.6rem; font-size: 1.25rem; }
@@ -108,6 +112,11 @@ const endpoint = "https://bug.smithers.sh/api/demo-requests"
   .play h2 { font-size: clamp(1.4rem, 2.4vw, 1.9rem); letter-spacing: -0.01em; margin: 0 0 0.7rem; }
   .play > p { color: var(--text-muted); max-width: 46rem; margin: 0 auto; line-height: 1.65; }
 
+  /* iOS zooms the page into any field set below 16px. */
+  @media (pointer: coarse) {
+    input, textarea { font-size: 1rem; }
+    input { min-height: 44px; }
+  }
   @media (max-width: 900px) {
     .grid { grid-template-columns: 1fr; gap: 2.2rem; }
     .row { grid-template-columns: 1fr; }
@@ -166,6 +175,8 @@ const endpoint = "https://bug.smithers.sh/api/demo-requests"
       if (submissionId !== sentId) return
       form.hidden = true
       thanks.hidden = false
+      // The focused submit button just disappeared with the form.
+      thanks.focus()
     } catch (error) {
       status.textContent = error?.name === "TimeoutError" || error?.name === "AbortError"
         ? "Sending timed out. Your entries are still here. Try again, or email will@smithers.sh."

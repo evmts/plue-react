@@ -30,7 +30,8 @@ export function ChangedFiles({ files }: { readonly files: ReadonlyArray<ChangedF
     if (nextEl !== null) {
       event.preventDefault()
       nextEl.focus()
-      nextEl.scrollIntoView({ block: "nearest" })
+      // Its name, not the card: a card taller than the window already covers it, so scrolling to that would do nothing.
+      nextEl.querySelector(".changed-file-name")?.scrollIntoView({ block: "nearest" })
     }
   }
 

@@ -1,4 +1,5 @@
 /** The flow-draft card's sheet: key-value rows, questions with their default, the files and the check chips. */
+import { linkFocus } from "../focus.ts";
 import { tokens as t } from "../tokens.ts";
 
 export const flowDraftViewCss = `
@@ -22,7 +23,7 @@ export const flowDraftViewCss = `
 .sui-flow-draft-tag[data-tone='needs_you'] { color:${t.warning}; font-weight:650; }
 .sui-flow-draft-file { border:1px solid ${t.border}; border-radius:${t.radiusControl}; }
 .sui-flow-draft-file-path { padding:4px 8px; cursor:pointer; font-family:${t.fontMono}; font-size:${t.fontSizeCompact}; }
-.sui-flow-draft-file-path:focus-visible { outline:none; box-shadow:0 0 0 3px ${t.ring}; border-radius:${t.radiusControl}; }
+.sui-flow-draft-file-path:focus-visible { ${linkFocus} border-radius:${t.radiusControl}; }
 .sui-flow-draft-file-text { margin:0; padding:8px; max-height:24rem; overflow:auto; border-top:1px solid ${t.border}; background:${t.codeBg}; color:${t.codeText}; font-family:${t.fontMono}; font-size:${t.fontSizeCompact}; white-space:pre-wrap; overflow-wrap:anywhere; }
 .sui-flow-draft-checks { flex-direction:row; flex-wrap:wrap; }
 .sui-flow-draft-check { padding:0 8px; border-radius:${t.radiusFull}; background:${t.successSoft}; color:${t.success}; font-size:${t.fontSizeCompact}; line-height:22px; }

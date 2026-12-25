@@ -1,3 +1,4 @@
+import { focusRing as solidFocusRing } from "../focus.ts";
 import { tokens as t } from "../tokens.ts";
 
 const focusRing = `outline:none; border-color:${t.ringBorder}; box-shadow:0 0 0 3px ${t.ring};`;
@@ -60,5 +61,5 @@ export const conversationFoundationCss = `
 .sui-msg-scroller-button[data-target='start'] { bottom:auto; top:14px; }
 .sui-msg-scroller-button[data-active='false'] { display:none; }
 .sui-msg-scroller-button:hover { background:${t.secondary}; }
-.sui-msg-scroller-button:focus-visible { ${focusRing} }
+.sui-msg-scroller-button:focus-visible { ${solidFocusRing} }
 `;

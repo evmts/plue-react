@@ -7,11 +7,12 @@
  * and failures are ember").
  */
 import { LOADING_DELAY_MS } from "../loading-delay.ts";
+import { focusRing, insetFocus, linkFocus } from "../focus.ts";
 import { tokens as t } from "../tokens.ts";
 
 export const agentStatusCss = `
 button.sui-agent-status { cursor:pointer; font:inherit; font-size:12px; font-weight:650; }
-button.sui-agent-status:focus-visible { outline:none; box-shadow:0 0 0 3px ${t.ring}; }
+button.sui-agent-status:focus-visible { ${focusRing} }
 .sui-agent-status-glyph { flex:none; font-size:11px; line-height:1; }
 /* Working is the one loading pattern: it shows once the work has lasted the loading delay, so brief work never
    flashes it, and it holds still. */
@@ -21,6 +22,8 @@ button.sui-agent-status:focus-visible { outline:none; box-shadow:0 0 0 3px ${t.r
 .sui-needs-you-prompt { margin:0; font-size:15px; overflow-wrap:anywhere; }
 .sui-needs-you[data-compact] { padding:0; border:0; background:transparent; }
 .sui-needs-you-row { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:0; }
+/* An option can be a whole branch or sentence: it wraps inside its button instead of leaving the card. */
+.sui-needs-you-row > .sui-button { min-width:0; max-width:100%; padding-block:4px; white-space:normal; overflow-wrap:anywhere; }
 .sui-needs-you-field { flex:1 1 180px; font-size:16px; }
 .sui-needs-you-answered { display:flex; flex-direction:column; gap:2px; min-width:0; padding:0 2px; color:${t.mutedForeground}; font-size:13px; }
 .sui-needs-you-answered-label { font-size:12px; font-weight:650; }
@@ -45,6 +48,8 @@ button.sui-agent-status:focus-visible { outline:none; box-shadow:0 0 0 3px ${t.r
 .sui-toast-unread { flex:none; width:6px; height:6px; margin-right:-2px; border-radius:${t.radiusFull}; background:${t.primary}; }
 .sui-toast-text { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .sui-toast-text b { font-weight:650; }
+/* The count floats over the page as its toasts do, so it needs their surface to be read. */
+.sui-toast-more { border-color:${t.borderStrong}; background:${t.card}; }
 .sui-toast-hide { flex:none; color:${t.mutedForeground}; }
 @media (max-width: 640px) { .sui-toast-stack[data-placement='fixed'] { left:16px; right:16px; bottom:64px; width:auto; } }
 /* Anchored: hung from the bottom of its positioned parent, at its end edge; no height in the flow, so nothing under it moves. */
@@ -53,7 +58,7 @@ button.sui-agent-status:focus-visible { outline:none; box-shadow:0 0 0 3px ${t.r
 .sui-toast-stack[data-placement='anchored'][data-clearance] { top:calc(100% + 6px + var(--sui-toast-clearance, 0px)); max-width:380px; margin-left:auto; max-height:var(--sui-toast-room); overflow:var(--sui-toast-overflow, visible); pointer-events:var(--sui-toast-pointer, none); }
 .sui-toast-stack[data-clearance] > * { flex-shrink:0; }
 button.sui-toast-open { flex:1; min-width:0; display:flex; align-items:center; gap:8px; padding:2px 0; border:0; border-radius:${t.radius}; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; }
-button.sui-toast-open:focus-visible { outline:none; box-shadow:0 0 0 3px ${t.ring}; }
+button.sui-toast-open:focus-visible { ${linkFocus} }
 .sui-toast:has(button.sui-toast-open:hover) { border-color:${t.primaryBorder}; }
 .sui-notification-panel { position:fixed; z-index:50; top:12px; right:12px; display:flex; flex-direction:column; width:min(420px, calc(100vw - 24px)); max-height:min(640px, calc(100dvh - 24px)); border:1px solid ${t.borderStrong}; border-radius:${t.radius}; background:${t.card}; color:${t.foreground}; box-shadow:${t.shadow3}; }
 .sui-notification-panel-head { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 6px 6px 14px; border-bottom:1px solid ${t.border}; }
@@ -65,7 +70,7 @@ button.sui-toast-open:focus-visible { outline:none; box-shadow:0 0 0 3px ${t.rin
 .sui-notification-head { display:flex; align-items:center; gap:2px; }
 button.sui-notification-row { flex:1; min-width:0; display:flex; align-items:center; gap:8px; padding:8px 6px 8px 10px; border:0; border-radius:${t.radius}; background:transparent; color:inherit; font:inherit; font-size:13px; text-align:left; cursor:pointer; }
 button.sui-notification-row:hover { background:${t.accent}; }
-button.sui-notification-row:focus-visible { outline:none; box-shadow:0 0 0 3px ${t.ring}; }
+button.sui-notification-row:focus-visible { ${insetFocus} }
 .sui-notification-unread { flex:none; width:6px; height:6px; margin-right:-2px; border-radius:${t.radiusFull}; background:${t.primary}; }
 .sui-notification-glyph { flex:none; font-size:12px; color:${t.mutedForeground}; }
 .sui-notification[data-tone='needs_you'] .sui-notification-glyph { color:${t.warning}; }

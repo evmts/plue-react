@@ -24,7 +24,7 @@ const examples = [landingCopy.sdk, landingCopy.ci]
             <div class="landing-example">
               <div class="landing-file">
                 <span>{example.filename}</span>
-                <button type="button" data-copy-example hidden>Copy</button>
+                <button type="button" data-copy-example aria-live="polite" hidden>Copy</button>
               </div>
               <pre tabindex="0" aria-label={example.filename}><code>{example.code}</code></pre>
               <p class="landing-note">{example.note} <a href={example.href}>Read the guide</a></p>
@@ -44,14 +44,16 @@ const examples = [landingCopy.sdk, landingCopy.ci]
     const code = button.closest(".landing-example")?.querySelector("code")
     if (!navigator.clipboard || !code) continue
     button.hidden = false
+    let reset: ReturnType<typeof setTimeout> | undefined
     button.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(code.textContent ?? "")
         button.textContent = "Copied"
-        setTimeout(() => { button.textContent = "Copy" }, 2000)
       } catch {
         button.textContent = "Try again"
       }
+      clearTimeout(reset)
+      reset = setTimeout(() => { button.textContent = "Copy" }, 2000)
     })
   }
 </script>
@@ -67,20 +69,25 @@ const examples = [landingCopy.sdk, landingCopy.ci]
   .landing-examples { min-width:0; border:0; margin:0; padding:0; }
   .landing-examples .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
   .landing-runner { display:inline-flex; gap:2px; padding:2px; border:1px solid var(--border-strong); border-radius:8px; background:var(--surface); }
-  .landing-runner label { position:relative; padding:3px 10px; border-radius:6px; font:13px var(--font-mono); color:var(--text-muted); cursor:pointer; }
+  .landing-runner label { position:relative; display:flex; align-items:center; min-height:28px; padding:0 10px; border-radius:6px; font:13px var(--font-mono); color:var(--text-muted); cursor:pointer; }
   .landing-runner input { position:absolute; inset:0; margin:0; opacity:0; cursor:pointer; }
+  .landing-runner label:hover { color:var(--text); }
   .landing-runner label:has(input:checked) { background:var(--bg); color:var(--text); box-shadow:inset 0 0 0 1px var(--border-strong); }
   .landing-runner label:has(input:focus-visible) { outline:2px solid var(--text); outline-offset:2px; }
   .landing-example { display:none; margin-top:8px; }
   .landing-examples:has(label:first-child input:checked) .landing-example:nth-of-type(2),
   .landing-examples:has(label:last-child input:checked) .landing-example:nth-of-type(3) { display:block; }
   .landing-file { display:flex; align-items:center; justify-content:space-between; min-height:34px; padding:4px 12px; border:1px solid var(--border-strong); border-radius:8px 8px 0 0; font:13px var(--font-mono); }
-  .landing-file button { padding:4px 8px; border:1px solid var(--border-strong); border-radius:4px; background:var(--surface); color:inherit; cursor:pointer; }
+  .landing-file button { min-width:76px; min-height:28px; padding:0 8px; font:500 12px var(--font-ui); border:1px solid var(--border-strong); border-radius:4px; background:var(--surface); color:inherit; cursor:pointer; }
+  .landing-file button:hover { border-color:var(--text-muted); }
   .landing-example pre { box-sizing:border-box; margin:0; padding:12px; overflow:auto; max-height:24rem; border:1px solid var(--border-strong); border-top:0; border-radius:0 0 8px 8px; background:var(--surface); font:13px/1.5 var(--font-mono); }
-  .landing-note { margin:8px 0 0; font-size:13px; line-height:1.5; color:var(--text-muted); }
+  .landing-note { margin:8px 0 0; font-size:13px; line-height:1.5; color:var(--text-muted); overflow-wrap:break-word; }
+  .landing-note a { color:var(--brand); text-decoration:underline; text-underline-offset:3px; }
   .landing-actions { display:flex; flex-wrap:wrap; gap:8px; margin:32px 0 0; }
   .landing-button { display:flex; align-items:center; height:40px; padding:0 16px; border:1px solid var(--border-strong); border-radius:8px; background:var(--surface); color:inherit; font:500 14px var(--font-ui); text-decoration:none; }
   .landing-button:hover { border-color:var(--text-muted); }
+  .landing-button:active, .landing-file button:active { background:var(--bg); }
   #landing :focus-visible { outline:2px solid currentColor; outline-offset:4px; }
+  @media(pointer:coarse) { .landing-runner label, .landing-file button, .landing-button { min-height:44px; } }
   @media(max-width:600px) { .landing-main { padding-top:40px; } .landing-main h1 { font-size:30px; } .landing-sub { font-size:17px; margin-bottom:32px; } }
 </style>

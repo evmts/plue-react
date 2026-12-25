@@ -3,9 +3,9 @@
  * Composed into `smithersUiCss` like every other sheet; every color flows
  * through `tokens.ts` so light and dark themes work automatically.
  */
+import { focusRing, insetFocus, linkFocus } from "./focus.ts";
 import { tokens as t } from "./tokens.ts";
 
-const focusRing = `outline:none; border-color:${t.ringBorder}; box-shadow:0 0 0 3px ${t.ring};`;
 const interaction = "transition:background-color .12s ease, border-color .12s ease, color .12s ease;";
 
 export const profileCss = `
@@ -30,7 +30,7 @@ export const profileCss = `
 .sui-profile-detail-text { min-width:0; overflow-wrap:anywhere; }
 .sui-profile-detail-link { min-width:0; color:${t.foreground}; text-decoration:none; overflow-wrap:anywhere; }
 .sui-profile-detail-link:hover { color:${t.primary}; text-decoration:underline; }
-.sui-profile-detail-link:focus-visible { ${focusRing} border-radius:${t.radiusControl}; }
+.sui-profile-detail-link:focus-visible { ${linkFocus} border-radius:${t.radiusControl}; }
 .sui-profile-section { display:grid; gap:10px; padding-top:16px; border-top:1px solid ${t.border}; }
 .sui-profile-section-title { margin:0; font-size:15px; font-weight:650; color:${t.foreground}; }
 .sui-profile-orgs { display:flex; flex-wrap:wrap; gap:6px; margin:0; padding:0; list-style:none; }
@@ -42,7 +42,7 @@ export const profileCss = `
 .sui-profile-tabs { display:flex; align-items:center; gap:4px; min-width:0; overflow-x:auto; border-bottom:1px solid ${t.border}; }
 .sui-profile-tab { display:inline-flex; align-items:center; gap:6px; min-height:${t.controlHeight}; padding:8px 12px; border:none; border-bottom:2px solid transparent; margin-bottom:-1px; background:transparent; color:${t.mutedForeground}; font:inherit; font-size:13px; font-weight:500; text-decoration:none; cursor:pointer; white-space:nowrap; ${interaction} }
 .sui-profile-tab:hover { color:${t.foreground}; }
-.sui-profile-tab:focus-visible { ${focusRing} border-radius:${t.radiusControl}; }
+.sui-profile-tab:focus-visible { ${insetFocus} border-radius:${t.radiusControl}; }
 .sui-profile-tab[aria-current='page'] { color:${t.foreground}; border-bottom-color:${t.primary}; font-weight:650; }
 .sui-profile-tab-count { padding:0 6px; border-radius:${t.radiusFull}; background:${t.muted}; color:${t.mutedForeground}; font-size:${t.fontSizeCompact}; font-weight:650; line-height:18px; font-variant-numeric:tabular-nums; }
 
@@ -61,7 +61,7 @@ export const profileCss = `
 .sui-profile-repo-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0; }
 .sui-profile-repo-name { color:${t.primary}; font-size:15px; font-weight:650; text-decoration:none; overflow-wrap:anywhere; }
 .sui-profile-repo-name:hover { text-decoration:underline; }
-.sui-profile-repo-name:focus-visible { ${focusRing} border-radius:${t.radiusControl}; }
+.sui-profile-repo-name:focus-visible { ${linkFocus} border-radius:${t.radiusControl}; }
 .sui-profile-repo-desc { margin:0; color:${t.mutedForeground}; font-size:13px; line-height:1.45; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 .sui-profile-repo-meta { display:flex; align-items:center; flex-wrap:wrap; gap:6px 14px; color:${t.mutedForeground}; font-size:${t.fontSizeCompact}; font-variant-numeric:tabular-nums; }
 .sui-profile-meta-item { display:inline-flex; align-items:center; gap:4px; }

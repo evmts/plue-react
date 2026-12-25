@@ -16,5 +16,10 @@
   font-size: 13px;
   line-height: 1.45;
   color: var(--text-muted, #665f54);
-  margin: 0;
+  margin: 0 0 12px;
+}
+
+/* On a touch screen a plan node's title is a 32 px target, as every control is. */
+@media (max-width: 960px) {
+  .workbench-screen [data-slot="plan-tree-select"] { min-height: 32px; min-width: 32px; }
 }

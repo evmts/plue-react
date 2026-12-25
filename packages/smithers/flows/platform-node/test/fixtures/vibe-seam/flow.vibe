@@ -1,0 +1,40 @@
+// A two-step durable flow in idiomatic VibeLang, run by VibelangSeam.integration.test.ts.
+import { Action, Flow, Plan } from "@smthrs/flows"
+import { note, reported } from "./ledger.ts"
+
+const { Node } = Plan
+schema Order { sku: Schema.String, quantity: Schema.Int }
+schema Quote { sku: Schema.String, total: Schema.Int }
+export schema error OutOfStock { sku: Schema.String }
+
+const Price = Action.make("seam/Price", {
+  payload: Order, success: Quote, error: OutOfStock,
+  implementationVersion: "price-v1", idempotencyKey: ({ sku, quantity }) => `${sku}:${quantity}`
+})
+const Reserve = Action.make("seam/Reserve", { payload: Quote, success: Schema.String })
+
+export const layer = Layer.mergeAll(
+  Price.toLayer(effect ({ sku, quantity }) => {
+    try yieldNow
+    note("price")
+    if (sku === "gone") throw new OutOfStock({ sku })
+    return { sku, total: reported(quantity * 7) }
+  }, { implementationVersion: "price-v1" }),
+  Reserve.toLayer(effect ({ sku, total }) => {
+    try yieldNow
+    note("reserve")
+    return `${sku}:${total}`
+  })
+)
+
+/** The two callbacks the durable plan identifies by their compiled source. */
+export const label = (receipt: string) => `receipt/${receipt}`
+export const shout = (receipt: string) => receipt |> String(%).trim() |> String(%).toUpperCase()
+
+export const Checkout = Flow.make("seam/Checkout", {
+  payload: Order, success: Schema.String, error: OutOfStock,
+  body: (order) => Price.call(order)
+    |> Node.bindPlanned(%, (quote) => Reserve.call(quote))
+    |> Node.map(%, label)
+    |> Node.map(%, shout)
+})

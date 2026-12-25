@@ -1,3 +1,5 @@
+import { insetFocus } from "../focus.ts";
+
 /**
  * vault lane CSS fragment. All classes `sui-vault-*` namespaced and colored
  * only through the tokens bridge (`var(--house-token, lightFallback)` /
@@ -28,9 +30,9 @@ export const vaultCss = `
 .sui-vault-link-label { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .sui-vault-link-path { min-width:0; max-width:50%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-faint, #6c655a); font-family:var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace); font-size:11px; }
 .sui-vault-outline { min-width:0; display:flex; flex-direction:column; gap:1px; }
-.sui-vault-outline-item { display:flex; align-items:center; width:100%; min-height:28px; padding:2px 8px; border:none; border-radius:var(--r-1, 6px); background:transparent; color:var(--text, #211d18); font:inherit; font-size:13px; text-align:left; cursor:pointer; transition:background-color .12s ease, border-color .12s ease, color .12s ease; }
+.sui-vault-outline-item { display:flex; align-items:center; width:100%; min-height:28px; padding:2px 8px; border:none; border-radius:var(--r-1, 6px); background:transparent; color:var(--text, #211d18); font:inherit; font-size:13px; text-align:left; overflow-wrap:anywhere; cursor:pointer; transition:background-color .12s ease, border-color .12s ease, color .12s ease; }
 .sui-vault-outline-item:hover { background:var(--hover, #efeae0); }
-.sui-vault-outline-item:focus-visible { outline:none; box-shadow:0 0 0 3px var(--ring, color-mix(in srgb, var(--brand, #0f766e) 22%, transparent)); }
+.sui-vault-outline-item:focus-visible { ${insetFocus} }
 .sui-vault-outline-item[data-depth='1'] { font-weight:650; }
 .sui-vault-outline-empty { margin:0; padding:8px; color:var(--text-muted, #665f54); font-size:var(--fs-2, 12px); }
 `;

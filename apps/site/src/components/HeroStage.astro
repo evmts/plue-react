@@ -73,7 +73,7 @@ const tree: Array<
 </section>
 
 <style>
-  .stage { position: relative; margin: 2.4rem auto; width: min(1120px, 100%); --base: 500ms;
+  .stage { position: relative; margin: 2.4rem auto; width: min(1120px, 100%); text-align: start; --base: 500ms;
     --surface: var(--sl-color-gray-6, #0b253a); --surface-2: var(--sl-color-gray-5, #1d3b53);
     --border: var(--sl-color-gray-5, #1d3b53); --border-strong: var(--sl-color-gray-4, #5f7f97);
     --text-faint: var(--sl-color-gray-3, #8badc1); --font-mono: var(--sl-font-mono, monospace);
@@ -123,6 +123,9 @@ const tree: Array<
   .pane.current :global(.line) { animation: typed 240ms var(--ease) forwards; animation-delay: calc(var(--base) + var(--n, 0) * 45ms); }
   @keyframes typed { to { opacity: 1; transform: none; } }
 
+  @media (pointer: coarse) {
+    .node { min-height: 36px; }
+  }
   @media (max-width: 720px) {
     .editor { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
     .tree { border-right: 0; border-bottom: 1px solid rgb(214 222 235 / 8%); }

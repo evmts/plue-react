@@ -1,9 +1,10 @@
-import { useRef, type ReactNode } from "react"
+import { useLayoutEffect, useRef, type ReactNode } from "react"
 import {
   AudienceSwitch,
   Badge,
   Button,
   CauseTrail,
+  EmptyState,
   ForkBadge,
   FrameScrubber,
   PaneFrame,
@@ -129,19 +130,25 @@ export function WorkbenchShell({
     ? maxFrame
     : Math.min(Math.max(0, Number.isSafeInteger(layout.frame) ? layout.frame : maxFrame), maxFrame)
   const isFull = layout.size === "full"
+  // A column with neither chat nor activity takes no room beside the pane.
+  const showsChat = !isFull && ((chatColumn !== undefined && chatColumn !== null) || activityBursts.length > 0)
 
+  // A tier's own button leaves with it, so the control to focus is found once the new tier is in the page.
+  const focusNext = useRef<string | null>(null)
   const focusPaneControlAfterTransition = (targetLabel: string) => {
-    if (typeof queueMicrotask !== "function") return
-    queueMicrotask(() => {
-      const container = paneContainerRef.current
-      if (!container) return
-      const target =
-        container.querySelector<HTMLElement>(`button[aria-label="${targetLabel}"]`) ??
-        container.querySelector<HTMLElement>('[data-slot="pane-frame-controls"] button') ??
-        container
-      target.focus()
-    })
+    focusNext.current = targetLabel
   }
+  useLayoutEffect(() => {
+    const container = paneContainerRef.current
+    const targetLabel = focusNext.current
+    if (container === null || targetLabel === null) return
+    focusNext.current = null
+    const target =
+      container.querySelector<HTMLElement>(`button[aria-label="${targetLabel}"]`) ??
+      container.querySelector<HTMLElement>('[data-slot="pane-frame-controls"] button') ??
+      container
+    target.focus()
+  }, [layout.size])
 
   const paneTitle = PANE_LABEL[layout.pane]
 
@@ -171,7 +178,7 @@ export function WorkbenchShell({
             onRevealCause={(receipt) => onDispatch({ type: "revealCause", causeRef: receipt.outputRef })}
           />
         ) : (
-          <div data-slot="workbench-empty-pane">No workflow run selected.</div>
+          <EmptyState data-slot="workbench-empty-pane" title="No workflow run selected." />
         )
       case "state-machine":
         return stateMachine ? (
@@ -185,7 +192,7 @@ export function WorkbenchShell({
             {...(stateMachine.onVerifyProof !== undefined ? { onVerifyProof: stateMachine.onVerifyProof } : {})}
           />
         ) : (
-          <div data-slot="workbench-empty-pane">No state machine loaded.</div>
+          <EmptyState data-slot="workbench-empty-pane" title="No state machine loaded." />
         )
       case "diff":
         return (
@@ -204,14 +211,14 @@ export function WorkbenchShell({
                 </Button>
               ))}
             </div>
-            {diffContent ?? <div data-slot="workbench-empty-pane">No diff changes in this scope.</div>}
+            {diffContent ?? <EmptyState data-slot="workbench-empty-pane" title="No diff changes in this scope." />}
           </div>
         )
       case "waitlist":
         return waitlist ? (
           <WaitlistCard {...waitlist} />
         ) : (
-          <div data-slot="workbench-empty-pane">Waitlist unavailable.</div>
+          <EmptyState data-slot="workbench-empty-pane" title="Waitlist unavailable." />
         )
       case "playground":
         return playground ? (
@@ -220,7 +227,7 @@ export function WorkbenchShell({
             {...(playground.onInvoke !== undefined ? { onInvoke: playground.onInvoke } : {})}
           />
         ) : (
-          <div data-slot="workbench-empty-pane">No interactive playground is configured for this repository.</div>
+          <EmptyState data-slot="workbench-empty-pane" title="No interactive playground is configured for this repository." />
         )
     }
   })()
@@ -235,8 +242,8 @@ export function WorkbenchShell({
       onKeyDown={(event) => {
         if (event.key === "Escape" && isFull) {
           event.preventDefault()
-          onDispatch({ type: "restore" })
           focusPaneControlAfterTransition(`Maximize ${paneTitle}`)
+          onDispatch({ type: "restore" })
         }
       }}
       style={{ display: "flex", flexDirection: "column", gap: "12px", minWidth: 0, maxWidth: "100%", overflowWrap: "anywhere" }}
@@ -335,7 +342,7 @@ export function WorkbenchShell({
         style={{
           display: "grid",
           gridTemplateColumns:
-            isFull || layout.size === "inline"
+            !showsChat || layout.size === "inline"
               ? "minmax(0, 1fr)"
               : "repeat(auto-fit, minmax(min(100%, 300px), 1fr))",
           gap: "12px",
@@ -343,7 +350,7 @@ export function WorkbenchShell({
           minWidth: 0,
         }}
       >
-        {!isFull ? (
+        {showsChat ? (
           <section
             data-slot="workbench-chat-column"
             aria-label="Chat and activity"
@@ -382,20 +389,20 @@ export function WorkbenchShell({
             size={layout.size}
             origin="core"
             onInspect={() => {
-              onDispatch({ type: "inspect" })
               focusPaneControlAfterTransition(`Maximize ${paneTitle}`)
+              onDispatch({ type: "inspect" })
             }}
             onMaximize={() => {
-              onDispatch({ type: "maximize" })
               focusPaneControlAfterTransition(`Restore ${paneTitle}`)
+              onDispatch({ type: "maximize" })
             }}
             onRestore={() => {
-              onDispatch({ type: "restore" })
               focusPaneControlAfterTransition(`Maximize ${paneTitle}`)
+              onDispatch({ type: "restore" })
             }}
             onClose={() => {
-              onDispatch({ type: "close" })
               focusPaneControlAfterTransition(`Inspect ${paneTitle}`)
+              onDispatch({ type: "close" })
             }}
             {...(actionStrip !== undefined ? { actionStrip } : {})}
           >
