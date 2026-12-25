@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-795 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+796 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -120,6 +120,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **evidence:** format discarded test file validation for the drift check ([f1044d603e](https://github.com/smithersai/smithers/commit/f1044d603e27b71f267df335cbe843e0e18e9136))
 - **ci:** preserve failed test summaries and refresh reviewed declarations and target index ([52b76a4c16](https://github.com/smithersai/smithers/commit/52b76a4c16d124446e414e24bfc75b7dd099b39f))
 - **ci:** declare the CLI catalog and VibeLang sources for incremental builds ([668c52f72c](https://github.com/smithersai/smithers/commit/668c52f72c25f59916dfa51d2e1eca649d1ee50b))
 - **sandbox:** require an acquired command and interrupted owner in the session check ([a83f2cefec](https://github.com/smithersai/smithers/commit/a83f2cefec68c73736402fe1b96e2cfd7b2e97d2))
