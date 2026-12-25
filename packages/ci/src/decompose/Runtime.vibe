@@ -1,0 +1,33 @@
+/**
+ * Entry for the CLI. Public inspection helpers remain available from index.ts.
+ *
+ * @since 1.0.0
+ */
+
+import { splitWith } from "./Split.vibe"
+
+export { splitWith } from "./Split.vibe"
+
+// Only the replay path with a recognized Zig build may ask for repository discovery.
+effect function groups(root: string, steps: ReadonlyArray<string>) {
+  const zig = try promise(() => import("../closure/zig/Strategy.vibe"))
+  return try zig.groups(root, steps)
+}
+
+/**
+ * Splits the steps of a repository's CI, with the contract 10 type
+ * `Decompose`. A step that is nothing but `zig build <step>` becomes one
+ * step per named step when its build step only groups named steps.
+ *
+ * @category parts
+ * @since 0.1.0
+ */
+export const split = splitWith({ zigGroups: groups })
+
+/**
+ * Splits steps using only static repository data.
+ *
+ * @category parts
+ * @since 0.1.0
+ */
+export const splitStatic = splitWith()

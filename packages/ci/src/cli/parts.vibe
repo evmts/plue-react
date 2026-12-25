@@ -6,7 +6,7 @@
  */
 
 import { planned } from "../apply/Planned.vibe"
-import { split, splitWith } from "../decompose/index.ts"
+import { split, splitWith } from "../decompose/Runtime.vibe"
 import { files } from "../generate/index.vibe"
 import { legsPath, notesPath, packIgnorePath, workflowPath, workspacePath } from "../generate/Render.ts"
 import { read, readHere } from "../inventory/index.vibe"

@@ -17,7 +17,7 @@ import * as PostInstall from "./PostInstall.ts"
 import * as Script from "./Script.vibe"
 import { extendsTargetsOf } from "./Tsconfig.ts"
 import { readConfig } from "./Turbo.vibe"
-import * as Typed from "./Typed.ts"
+import type { TypedReport } from "./Typed.ts"
 import * as Zig from "./Zig.ts"
 import {
   assemble,
@@ -37,6 +37,10 @@ import {
   type Workspace
 } from "./Workspace.vibe"
 import { runGit } from "../inventory/HostGit.vibe"
+
+// Keep the typed analyzers behind the same demand check as their configuration reads.
+// The explicit diagnostics path always needs the group.
+const loadTyped = () => import("./Typed.ts")
 
 /** File types that hold no path or package name a program follows. */
 const unscanned =
@@ -384,7 +388,7 @@ effect function loadTree(root: string): Tree!Failure!(FileSystem.FileSystem | Pa
  *   becomes 2 to 16 observed `--shard=<i>/<n>` steps (`Typed.splitDefaultVitestStep`).
  *   `true` instead makes one observed step per test file (`inOrder: true`),
  *   and also for a step held to its inputs. `false` keeps every Vitest step whole.
- * - `onTyped`: optional observer called with the {@link Typed.TypedReport} of
+ * - `onTyped`: optional observer called with the {@link TypedReport} of
  *   recognized `tsc`/`Vitest` commands and actionable diagnostics.
  *
  * @category models
@@ -398,7 +402,7 @@ export interface Options<R = never> {
   readonly turboWrappers?: ReadonlyArray<string> | undefined
   readonly postInstall?: boolean | undefined
   readonly vitestFileUnits?: boolean | undefined
-  readonly onTyped?: ((report: Typed.TypedReport) => void) | undefined
+  readonly onTyped?: ((report: TypedReport) => void) | undefined
 }
 
 /**
@@ -412,11 +416,12 @@ export interface Options<R = never> {
 export effect function analyzeTyped(
   root: string,
   inventory: Ci
-): Typed.TypedReport!Failure!(FileSystem.FileSystem | Path.Path | ChildProcessSpawner) {
+): TypedReport!Failure!(FileSystem.FileSystem | Path.Path | ChildProcessSpawner) {
   const tree = try loadTree(root)
   const workspace = try readWorkspace(tree)
   const steps = inventory.jobs.flatMap((job) => job.steps)
   const typedFiles = try readTypedFiles(tree, steps, workspace)
+  const Typed = try promise(loadTyped)
   return Typed.analyzeInventory(inventory, {
     files: tree.files,
     readFile: (file) => typedFiles.get(file),
@@ -519,6 +524,7 @@ export const splitWith = <R = never>(
       }))
     let vitestUnits: ((step: Step) => ReadonlyArray<Step> | undefined) | undefined
     if (options.vitestFileUnits === true || shards || options.onTyped !== undefined) {
+      const Typed = try promise(loadTyped)
       const typedFiles = try readTypedFiles(tree, steps, workspace, scripts)
       const readTyped = (file: string) => typedFiles.get(file)
       const report = Typed.analyzeInventory(inventory, { files: tree.files, readFile: readTyped, workspace })

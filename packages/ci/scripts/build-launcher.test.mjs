@@ -195,3 +195,42 @@ describe("scripts/build-native.mjs helpers", () => {
     assert.equal(nativeExternals.includes("jsonc-parser"), false)
   })
 })
+
+describe("decomposition rule loading", () => {
+  it("keeps typed analysis and Zig discovery out of the CLI planner's static import graph", async () => {
+    const { build } = await import("esbuild")
+    const { default: vibelang } = await import("vibelang-unplugin/esbuild")
+    const { metafile } = await build({
+      absWorkingDir: packageRoot,
+      entryPoints: ["src/decompose/Runtime.vibe"],
+      packages: "external",
+      bundle: true,
+      splitting: true,
+      platform: "node",
+      format: "esm",
+      write: false,
+      outdir: "dist/check",
+      metafile: true,
+      logLevel: "error",
+      plugins: [vibelang({ root: packageRoot })]
+    })
+
+    const outputs = Object.entries(metafile.outputs)
+    const entry = outputs.find(([, file]) => file.entryPoint?.endsWith("decompose/Runtime.vibe"))
+    assert.ok(entry, "expected the CLI planner entry")
+    const eager = new Set([entry[0]])
+    for (const path of eager) {
+      for (const edge of metafile.outputs[path].imports) {
+        if (!edge.external && edge.kind !== "dynamic-import") eager.add(edge.path)
+      }
+    }
+    for (const module of ["decompose/Typed.ts", "decompose/Tsc.ts", "decompose/Vitest.ts", "decompose/VitestConfig.ts", "closure/zig/Strategy.vibe"]) {
+      const owners = outputs.filter(([, file]) =>
+        Object.keys(file.inputs).some((input) => input.endsWith(module))
+      )
+      assert.ok(owners.length > 0, "missing analyzer " + module)
+      for (const [path] of owners) assert.ok(!eager.has(path), module + " is eager in " + path)
+    }
+  }, 30_000)
+})
+
