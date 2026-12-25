@@ -85,6 +85,14 @@ const shortEscaped = new Set([0x08, 0x09, 0x0a, 0x0c, 0x0d])
  * @since 1.0.0
  */
 export const encodedStringBytes = (value: string, maximum = Infinity): number | undefined => {
+  // Each UTF-16 code unit needs at least one byte, plus the quotes. Bound
+  // the scan first, even when a caller supplies a tiny budget for a huge log.
+  const minimum = value.length + 2
+  if (!(minimum <= maximum)) return undefined
+  // Large plain ASCII fields dominate history projections. Search for the
+  // first escape or non-ASCII unit in native code, keeping the exact UTF-8
+  // and surrogate checks below for everything else.
+  if (value.length >= 1024 && !/["\\]|[^\x20-\x7f]/.test(value)) return minimum
   let bytes = 2
   for (let index = 0; index < value.length; index++) {
     const unit = value.charCodeAt(index)
@@ -100,7 +108,7 @@ export const encodedStringBytes = (value: string, maximum = Infinity): number | 
     else bytes += 3
     if (bytes > maximum) return undefined
   }
-  return bytes <= maximum ? bytes : undefined
+  return bytes
 }
 
 /**

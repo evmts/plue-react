@@ -27,6 +27,24 @@ describe("bounded JSON admission", () => {
       .toMatchObject({ ok: true, bytes: Buffer.byteLength(JSON.stringify(value)) })
   })
 
+  it("counts large plain strings exactly and checks escapes and surrogate pairs anywhere in them", () => {
+    const text = "x".repeat(4096)
+    for (const value of [text.slice(0, 1023), text.slice(0, 1024), text, text + "\x7f", " " + text + "/"]) {
+      expect(BoundedJson.encodedStringBytes(value, value.length + 2)).toBe(value.length + 2)
+      expect(BoundedJson.encodedStringBytes(value, value.length + 1)).toBeUndefined()
+    }
+    for (const special of ["\0", "\t", "\x1f", "\"", "\\", "\x80", "€", "😀"]) {
+      for (const value of [special + text, text + special, text + special + text]) {
+        const bytes = Buffer.byteLength(JSON.stringify(value))
+        expect(BoundedJson.encodedStringBytes(value, bytes)).toBe(bytes)
+        expect(BoundedJson.encodedStringBytes(value, bytes - 1)).toBeUndefined()
+      }
+    }
+    expect(BoundedJson.encodedStringBytes(text + "\ud800")).toBeUndefined()
+    expect(BoundedJson.encodedStringBytes("\udfff" + text)).toBeUndefined()
+    expect(BoundedJson.encodedStringBytes(text, NaN)).toBeUndefined()
+  })
+
   it("keeps per-container and cumulative member budgets distinct", () => {
     const value = { left: [1, 2], right: [3, 4] }
     expect(accepted(value, { maxMembers: 2 })).toMatchObject({ ok: true })
