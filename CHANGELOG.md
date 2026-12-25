@@ -54,7 +54,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 <!-- commits:1.0.0-rc.29 -->
 
-827 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
+828 commits since [v1.0.0-rc.28](https://github.com/smithersai/smithers/commit/2aff47b865).
 
 ### ✨ Features
 
@@ -120,6 +120,7 @@ directory for its supervisor sockets and removes it when the command ends.
 
 ### 🐛 Bug fixes
 
+- **ci:** check private proc mounts before installing replay tools ([0acd0dcb96](https://github.com/smithersai/smithers/commit/0acd0dcb96c13e11965f5193ed49a6d83c175217))
 - **build-cli:** retain the first omitted location for each failed test file ([ec3b157194](https://github.com/smithersai/smithers/commit/ec3b1571946ac01b726da8edb7c692c74c262683))
 - **targets:** reject a link to the original file after a following open ([d1ce351561](https://github.com/smithersai/smithers/commit/d1ce3515613bdc08ac77104d769ec0d0f1325a9d))
 - **build-cli:** ignore passing test titles when retrying write refusals ([38a771d42d](https://github.com/smithersai/smithers/commit/38a771d42dbd0045f3cdc0e8f1689920893c0f63))
