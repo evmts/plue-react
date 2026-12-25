@@ -31,7 +31,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 <!-- commits:1.0.0-rc.30 -->
 
-334 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
+335 commits since [v1.0.0-rc.29](https://github.com/smithersai/smithers/commit/53f6a431ca).
 
 ### ✨ Features
 
@@ -185,6 +185,7 @@ Smithers CI avoids rebuilding cache archives for steps that repeatedly depend on
 
 ### ⚡ Performance
 
+- **ci:** declare the README links checked by the harness suite ([2c5e33d08a](https://github.com/smithersai/smithers/commit/2c5e33d08a18bca142ee9697cd63a9f4405fd43b))
 - **ci:** avoid saving extra reports for disposable replay builds ([2dbfcc0463](https://github.com/smithersai/smithers/commit/2dbfcc0463f450849514eb430ea5ca162f6665f4))
 - **ci:** send compact aggregate plans to the inventory reader ([118f30e1e3](https://github.com/smithersai/smithers/commit/118f30e1e32ff097c1a35edba57d93c8a64d8aba))
 - **migrate:** declare the validation modules read by isolated dependency tests ([17f8a5f16b](https://github.com/smithersai/smithers/commit/17f8a5f16b464d8655efa3f5f47f1e3a7e928503))
