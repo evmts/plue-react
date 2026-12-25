@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "demo": "node demo.ts",
+    "faults": "node test/faults.ts",
+    "test": "node --test test/"
+  }
+}

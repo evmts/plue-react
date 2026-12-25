@@ -1,0 +1,12 @@
+{
+  "name": "port-4386-call-log",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --import ./register.mjs --test 'test/*.test.ts'",
+    "demo": "node --import ./register.mjs bench/demo.ts",
+    "bench": "node --import ./register.mjs bench/run.ts",
+    "cpu": "node --import ./register.mjs bench/cpu.ts",
+    "faults": "node test/seeded-faults.mjs"
+  }
+}

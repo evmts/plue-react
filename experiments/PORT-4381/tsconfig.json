@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+    "target": "ES2024",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "noUncheckedIndexedAccess": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "allowImportingTsExtensions": true,
+    "allowArbitraryExtensions": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+    "typeRoots": ["../../packages/smithers/agent/fs/node_modules/@types"],
+    "paths": {
+      "@babel/parser": ["../../packages/smithers/agent/registry/node_modules/@babel/parser"],
+      "@smthrs/fs": ["../../packages/smithers/agent/fs/src/index.ts"],
+      "@smthrs/registry/*": ["../../packages/smithers/agent/registry/src/*"],
+      "@smthrs/*": ["../../packages/smithers/agent/fs/node_modules/@smthrs/*"],
+      "effect": ["../../packages/smithers/agent/fs/node_modules/effect"],
+      "effect/*": ["../../packages/smithers/agent/fs/node_modules/effect/dist/*"],
+      "@effect/platform-node/*": ["../../packages/smithers/agent/fs/node_modules/@effect/platform-node/dist/*"]
+    }
+  },
+  "include": ["src", "arms", "bench", "test", "*.ts"]
+}
