@@ -11,8 +11,8 @@
  * (`include/uapi/asm-generic/unistd.h`), Linux 7.0.
  */
 
-/** The program, to be written to a file and run by `python3`. */
-export const program = String.raw`
+/** Probe functions without the command-line entry point, for deterministic syscall tests. */
+export const definitions = String.raw`
 import ctypes, os, platform, struct, sys, threading
 
 libc = ctypes.CDLL(None, use_errno=True)
@@ -379,9 +379,21 @@ def resolved(form, path, base="data/root", flags=os.O_RDONLY):
         resolve = 0
         for part in form.split("+"):
             resolve |= RESOLVE[part]
-        r, e = openat2(os.open(base, os.O_RDONLY | os.O_DIRECTORY), path, resolve, flags)
-        if r < 0 and e == EAGAIN and resolve & RESOLVE["cached"]:  # not in the cache: asked again, as io_uring does
-            r, e = openat2(os.open(base, os.O_RDONLY | os.O_DIRECTORY), path, resolve & ~RESOLVE["cached"], flags)
+        directory = os.open(base, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            r, e = openat2(directory, path, resolve, flags)
+            if r < 0 and e == EAGAIN and resolve & RESOLVE["cached"]:
+                resolve &= ~RESOLVE["cached"]  # ask again without cache-only lookup, as io_uring does
+                r, e = openat2(directory, path, resolve, flags)
+            # Concurrent renames can prevent Linux from proving a scoped lookup
+            # stayed inside its root. Retry with the same root and constraints.
+            if resolve & (RESOLVE["in-root"] | RESOLVE["beneath"]):
+                for _ in range(3):
+                    if r >= 0 or e != EAGAIN:
+                        break
+                    r, e = openat2(directory, path, resolve, flags)
+        finally:
+            os.close(directory)
         if r < 0 and e == ELOOP and resolve & RESOLVE["no-symlinks"]:
             return True  # the link is there, as the repository holds it
         return r >= 0 and good(fd_text(r))
@@ -803,7 +815,10 @@ ways = {
 for how in ("opath", "fchdir", "in-root", "dotdot"):
     for name in ("statx", "faccessat2", "readlinkat", "getdents64"):
         ways[name + "-in-a-directory-by-" + how] = (lambda n, h: lambda: by_dir(n, h))(name, how)
+`
 
+/** The program, to be written to a file and run by `python3`. */
+export const program = definitions + String.raw`
 way = sys.argv[1]
 try:
     os.makedirs("build", exist_ok=True)
