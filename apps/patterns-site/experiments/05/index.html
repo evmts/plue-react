@@ -1,0 +1,70 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Compose from patterns · Smithers Flows</title><style>
+.orange{--o:#ce5b1e;--t:#ffeddc}.violet{--o:#7950c0;--t:#f0e9fe}.amber{--o:#ab7410;--t:#fff3cc}.blue{--o:#316ec0;--t:#e4efff}.green{--o:#208362;--t:#ddf4e8}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 Geist,system-ui,sans-serif;color:#212923;background:#fffefa}
+button,textarea{font:inherit;color:inherit;border:1px solid #cfd3c9;border-radius:8px;background:#fffefa;padding:7px 12px;text-align:left}
+header{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid #dedfd8;font-weight:650}header i{font:21px Georgia;margin-right:auto}.go{background:#175e47;color:#fff}
+main{display:grid;grid-template-columns:250px minmax(0,1fr)}aside,section{padding:16px}section{background:#f6f6ef;min-height:92vh}section>*{display:block;max-width:680px;margin:0 auto 10px}
+textarea{width:100%;font-size:18px}small{display:block;color:#5f6862;font-size:13px}
+.t{width:100%;margin-bottom:6px;border-left:4px solid var(--o)}.c{display:flex;justify-content:space-between;width:100%;background:var(--t);border-color:var(--o)}.why .c{background:#fffefa;border-style:dashed}[aria-expanded=true]{box-shadow:0 0 0 2px var(--o)}
+.x{white-space:pre-wrap;background:#fffefa;border:1px solid #cfd3c9;border-radius:8px;padding:12px;margin:6px 0}.w{text-align:center}
+@media(max-width:800px){main{display:block}aside{display:flex;overflow:auto;gap:6px}.t{flex:none;width:auto}.t small{display:none}}
+</style><header>smithers <i>Flows</i><button class="go" data-do="run">Run sample</button></header><main><aside aria-label="Patterns"></aside><section><label for="goal"><b>Describe the result you want</b></label><textarea id="goal" rows="3"></textarea><div id="eg"></div><small id="tally"></small><b id="say" role="status"></b><div id="flow"></div></section></main><script>
+const TR='typed records',J=JSON.stringify,cache=new Map,led=new Map
+const EG={'Support triage':'When a support email arrives, route it by urgency, draft a reply and post it to Slack.','Invoice check':'Every Friday, check invoices, write a summary and send it by email.'}
+const SRC={'Support inbox':[/support emails?/i,['SUP-41|Dana|Please refund the duplicate charge of $89','SUP-42|Omar|Checkout is down in every store']],'Accounts payable':[/invoices?/i,['INV-207|Acme|40 cartons for PO-11, $1,840','INV-208|Globex|June haulage for PO-12, $5,300','INV-209|Acme|40 cartons for PO-11, $1,840']]}
+// name, color, rank, needs, gives, phrase, cue
+const P={manual:['Manual','orange',0],
+schedule:['Scheduled trigger','orange',0,,,'Every Friday',/every \w*day/i],
+event:['Event trigger','orange',0,,,'When something arrives',/\bwhen/i],
+read:['Task','violet',1,,'plain text'],
+extract:['Typed extraction','violet',2,,TR,'extract the details',/extract[ \w]*/i],
+classify:['Classifier switchboard','blue',3,TR,'verdicts','route by urgency',/route[ \w]*|triage/i],
+check:['Check suite','blue',3,TR,'verdicts','check each record',/\bcheck/i],
+draft:['Staged pipeline','violet',5,TR,'a draft','draft a summary',/(draft|write)( an?)? \w+|summarize/i],
+approval:['Human approval','amber',7,'a draft','an approval','ask me first',/approv\w+|ask me first/i],
+write:['Exactly-once external write','green',8,'an approval','a receipt','post it to Slack',/(post|send)( \w+ (to|by) (?<a>#?\w+))?/i]}
+const NEED={[TR]:'extract','a draft':'draft','an approval':'approval'}
+function plan(g){const hits=[],steps=[],stops=[],have=new Set;let no
+const hit=(id,x,a)=>{const m=x?.exec(g);if(!m)return;const h={id,at:m.index,n:m[0].length,a:a||m.groups?.a},w=/(never|without|don't) $/i.exec(g.slice(0,h.at));hits.push(h);if(w){h.id=0;h.at-=w[0].length;h.n+=w[0].length;if(id=='approval')no=h}}
+for(const k in SRC)if(!hits[0])hit('read',SRC[k][0],k)
+if(!hits[0])stops.push('Name what to read, such as support emails or invoices.')
+for(const k in P)hit(k,P[k][6])
+for(const c of g.matchAll(/((?!\band\b)[^,.])+/g))if(c[0].trim().split(' ').length>2&&!hits.some(h=>h.at>=c.index&&h.at<c.index+c[0].length))stops.push(`No pattern covers “${c[0].trim()}”. Rephrase or delete it.`)
+const r=h=>P[h.id][2],add=(h,why)=>{const[n,,,q,out]=P[h.id];if(steps.some(s=>s.id==h.id||!r(s)&&!r(h)))return
+if(q&&!have.has(q))q=='an approval'&&no?stops.push('“without approval” removes the decision before an external write, so this flow will not start.'):add({id:NEED[q]},`${n} needs ${q}.`)
+have.add(out);steps.push({...h,why,name:h.id=='read'?h.a:n,out:out||'a request'})}
+const live=hits.filter(h=>h.id);if(live.every(r))add({id:'manual'})
+live.sort((a,b)=>r(a)-r(b)).forEach(h=>add(h));return{steps,stops,no}}
+const work={read(v,a){v.t=SRC[a][1];return v.t.length+' sample records read.'},
+extract(v){v.r=v.t.map(l=>l.split('|'));return v.r.length+' typed records.'},
+classify(v){v.r.forEach(r=>r[3]=/down|never/.test(r[2])?'Urgent':'Routine');return'Each record has a route.'},
+check(v){v.r.forEach(r=>{const f=v.r.find(x=>x[2]==r[2]);r[3]=f!=r?'Repeats '+f[0]:''});return v.r.filter(r=>r[3]).length+' failed a check.'},
+draft(v){const w=r=>!r[3]||r[3]=='Routine';v.r.sort((a,b)=>w(a)-w(b));v.d=[`${v.r.length} items. Start with ${v.r[0][1]}.`,...v.r.map(r=>`• ${r[1]}: ${r[3]?r[3]+'. ':''}${r[2]}`)];return'Most pressing first.'}}
+function go(R,yes){const s=R.s[R.i];if(!s||R.q){for(;R.i<R.s.length;)R.l[R.i++]=['skipped'];R.done=1;return}
+const v=JSON.parse(J(R.v)),k=J([s.id,s.a,s.id=='write'?v.d:v]);let st='ran now',o,note
+if(s.id=='approval'){R.wait=yes==null;note=R.wait?'Your decision is needed.':yes?'You approved.':'You denied.';if(yes===false)R.q='Denied. Nothing was posted.'}
+else if(s.id=='write'){o=led.get(k)||{n:0};st=o.n++?'reused':'simulated';led.set(k,o);note=`${s.a||'The channel'} holds 1 copy. Runs: ${o.n}. Simulated.`}
+else if(P[s.id][2]>1&&(o=cache.get(k))){st='reused';Object.assign(v,o.v);note=o.note}
+else{note=work[s.id]?.(v,s.a)||'Sample start.';cache.set(k,JSON.parse(J({v,note})))}
+R.l[R.i]=[R.wait?'waiting':st,note,v];if(R.wait)return;R.v=v;R.i++}
+//UI
+const $=s=>document.querySelector(s),E=s=>(s+'').replace(/[&<>"]/g,c=>`&#${c.charCodeAt()};`),B=(d,t,x='',c='')=>`<button class="${c}" data-do="${d}" data-x="${x}">${t}</button> `,box=$('#goal')
+let goal=EG['Support triage'],sel=0,R,C,msg='',tm
+const set=g=>{clearTimeout(tm);goal=g;R=0;msg='';draw()},show=v=>(v.d||v.r?.map(r=>r.filter(Boolean).join(' | '))||v.t||[]).join('\n')
+function draw(){C=plan(goal);sel=Math.min(sel,C.steps.length-1);const f=document.activeElement;if(box.value!=goal)box.value=goal
+$('#eg').innerHTML=Object.keys(EG).map(n=>B('eg',n,n)).join('')
+$('#tally').textContent=`${C.steps.filter(s=>s.n).length} patterns from your words, ${C.steps.filter(s=>s.why).length} added where a seam needed one.`
+$('aside').innerHTML=Object.keys(P).filter(k=>P[k][5]).map(k=>B('add',`<b>${P[k][0]}</b><small>${P[k][3]||'any start'} → ${P[k][4]||'a request'}</small>`,k,'t '+P[k][1])).join('')
+$('#say').textContent=msg
+$('#flow').innerHTML=C.stops.map(s=>`<div class="x">${E(s)}</div>`).join('')+(C.no?B('fix','Restore approval'):'')+C.steps.map((s,i)=>{const l=R?.l?.[i]||[],w=l[0]=='waiting'
+return`<div class="${P[s.id][1]}${s.why?' why':''}"><button class="c" data-do="pick" data-x="${i}" aria-expanded="${i==sel}"><span><b>${s.name}</b><small>${s.why?'Added: '+s.why:s.n?`“${E(goal.substr(s.at,s.n))}”`:'You start it'}</small></span>${l[0]||''}</button><small>${l[1]||''}</small>${(i==sel||w)&&l[2]?`<div class="x">${E(show(l[2]))}${w?'<br>'+B('yes','Approve','','go')+B('no','Deny'):''}</div>`:''}<small class="w">↓ ${s.out}</small></div>`}).join('')
+if(!f.isConnected)$('[aria-expanded=true]').focus()}
+function tick(yes){go(R,yes);msg=R.wait?'Waiting for your decision.':R.done?R.q||'Finished.':'Running.';if(!R.wait&&!R.done)tm=setTimeout(tick,150);draw()}
+const act={run(){clearTimeout(tm);if(C.stops[0]){msg='This flow cannot start yet.';draw()}else{R={s:C.steps,i:0,l:[],v:{}};tick()}},yes:()=>tick(true),no:()=>tick(false),eg:n=>set(EG[n]),pick:i=>{sel=+i;draw()},
+fix:()=>set((goal.slice(0,C.no.at)+goal.slice(C.no.at+C.no.n)).trim()),
+add(k){const i=C.steps.findIndex(s=>s.id==k),s=P[k][5],g=goal.replace(/[.,\s]+$/,'');if(i>=0){sel=i;draw()}else set(P[k][2]?`${g}, ${s}.`:`${s}, ${g}.`)}}
+document.onclick=e=>{const b=e.target.closest('[data-do]');b&&act[b.dataset.do](b.dataset.x)}
+box.oninput=()=>set(box.value)
+document.onkeydown=e=>{const m={ArrowDown:1,ArrowUp:-1}[e.key];if(e.key=='Enter'&&(e.ctrlKey||e.metaKey))act.run();else if(m&&e.target.className=='c'){e.preventDefault();sel=Math.max(0,Math.min(C.steps.length-1,sel+m));draw();$('[aria-expanded=true]').focus()}}
+draw()
+</script></html>
